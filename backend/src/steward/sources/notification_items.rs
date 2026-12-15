@@ -56,9 +56,10 @@ fn item(source: &str, n: &Notification, file: i64) -> Item {
 }
 
 impl App {
-    /// Collect a notifications source: what was delivered since its cursor and in the last half
-    /// hour, for the apps it collects. How many items are new or changed comes back.
-    pub(in crate::steward) fn collect_notifications(&self, source: &Source) -> Result<usize> {
+    /// Collect a notifications source, from Notification Center's database `db`: what was
+    /// delivered since its cursor and in the last half hour, for the apps it collects. How many
+    /// items are new or changed comes back.
+    pub(in crate::steward) fn collect_notifications(&self, source: &Source, db: &Path) -> Result<usize> {
         let now = now_ms();
         let keep_from = now - KEEP_MS;
         let wanted: Vec<&str> = source.collected_apps().collect();
@@ -66,7 +67,7 @@ impl App {
         if wanted.is_empty() {
             return Ok(0);
         }
-        let (conn, file) = notifications::open_file(Path::new(&source.path), self.language())?;
+        let (conn, file) = notifications::open_file(db, self.language())?;
         let window = Mark::at(now - AGAIN_MS);
         let keep = |read: &[Notification], cursor: Option<&NotificationCursor>| -> Result<usize> {
             let items: Vec<Item> =
@@ -108,7 +109,7 @@ impl App {
             .db
             .list::<Source>()?
             .into_iter()
-            .filter(|s| s.kind == SourceKind::Notifications)
+            .filter(|s| s.kind() == SourceKind::Notifications)
             .map(|s| s.id)
             .collect();
         if self.db.expire_notifications(&sources, now_ms() - KEEP_MS)? > 0 {

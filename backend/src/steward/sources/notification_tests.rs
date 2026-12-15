@@ -27,7 +27,7 @@ fn source(name: &str, apps: &[&str]) -> (Arc<App>, String, PathBuf) {
     let v = app.add_steward_source(typed(json!({ "kind": "notifications" }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
     let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
-    s.path = db.to_string_lossy().into_owned();
+    notified(&mut s).0.clone_from(&db.to_string_lossy().into_owned());
     app.db.put(&s, 0).unwrap();
     app.update_steward_source(&id, typed(json!({ "apps": apps }))).unwrap();
     (app, id, db)
@@ -52,6 +52,14 @@ fn words(app: &App, id: &str) -> Vec<String> {
         .collect();
     w.sort();
     w
+}
+
+/// A notifications source's database and apps, to change in a test.
+fn notified(s: &mut Source) -> (&mut String, &mut Vec<String>) {
+    match &mut s.reads {
+        crate::steward::Reads::Notifications { path, apps } => (path, apps),
+        _ => panic!("not a notifications source"),
+    }
 }
 
 #[test]
@@ -101,7 +109,7 @@ async fn messages_contacts_and_photos_are_never_read() {
 
     // Picked before the lines were drawn.
     let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
-    s.apps.push(SMS.into());
+    notified(&mut s).1.push(SMS.into());
     app.db.put(&s, 0).unwrap();
     assert_eq!(collect(&app).await, 1);
     assert_eq!(words(&app, &id), ["明天上午十点开会"], "only Slack's words were read");
@@ -110,8 +118,9 @@ async fn messages_contacts_and_photos_are_never_read() {
     assert_eq!(shown.as_array().unwrap().len(), 1, "{shown}");
     // Another app turned on: the old one over the line does not come back.
     app.update_steward_source(&id, typed(json!({ "app": { "app": WECHAT, "collect": true } }))).unwrap();
-    let s = app.db.get::<Source>(&id).unwrap().unwrap();
-    assert!(s.apps.iter().all(|a| a != SMS), "{:?}", s.apps);
+    let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
+    let apps = notified(&mut s).1;
+    assert!(apps.iter().all(|a| a != SMS), "{apps:?}");
 }
 
 #[tokio::test]
@@ -139,7 +148,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
     assert!(err.contains("完整磁盘访问"), "{err}");
 
     let mut s = app.db.get::<Source>(&id).unwrap().unwrap();
-    s.path = db.to_string_lossy().into_owned();
+    notified(&mut s).0.clone_from(&db.to_string_lossy().into_owned());
     app.db.put(&s, 0).unwrap();
     collect(&app).await;
     assert_eq!(app.db.item_counts(0, i64::MAX).unwrap().get(&id), None, "no app picked, nothing read");
@@ -150,7 +159,7 @@ async fn only_the_apps_picked_are_read_and_never_janus_itself() {
 
     // Janus asked for too: never read.
     app.update_steward_source(&id, typed(json!({ "apps": [SLACK, JANUS_APP] }))).unwrap();
-    assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().apps, [SLACK, JANUS_APP]);
+    assert_eq!(*notified(&mut app.db.get::<Source>(&id).unwrap().unwrap()).1, [SLACK, JANUS_APP]);
     assert_eq!(collect(&app).await, 1);
     let items = app.db.find_items("", None, 10).unwrap();
     assert_eq!(items.len(), 1, "Janus's own notification is not read: {items:?}");

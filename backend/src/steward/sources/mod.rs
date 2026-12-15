@@ -23,7 +23,7 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::steward::connectors::{Preset, Use};
 use crate::steward::store::Item;
-use crate::steward::{JanusRecords, Records, Source, SourceKind};
+use crate::steward::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -73,8 +73,8 @@ const SAID_TEXT: usize = 1200;
 /// Every file of a folder, as items, with a file's text head only when it changed since `known`;
 /// and whether that is all of it. Each folder is read in name order, so a folder past
 /// `FOLDER_FILES` gives the same files each time.
-fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Result<(Vec<Item>, bool)> {
-    let root = PathBuf::from(&source.path);
+fn folder(source: &str, path: &str, known: &std::collections::HashMap<String, i64>) -> Result<(Vec<Item>, bool)> {
+    let root = PathBuf::from(path);
     if !root.is_dir() {
         anyhow::bail!("文件夹 {} 不存在", root.display());
     }
@@ -113,7 +113,7 @@ fn folder(source: &Source, known: &std::collections::HashMap<String, i64>) -> Re
             };
             items.push(Item {
                 id: crate::base::util::new_id("i"),
-                source: source.id.clone(),
+                source: source.to_string(),
                 key: rel.clone(),
                 title: rel.clone(),
                 // An unchanged file keeps the text it has; `collect` leaves it alone.
@@ -272,7 +272,7 @@ impl Part {
 /// `hint`) everything when it holds nothing, else what there is one of and is not there yet.
 // @project-doc docs/domains/20261206-steward_sources.md#sources
 pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
-    let preset_of = |s: &Source| s.connector.as_ref().map(|c| c.preset);
+    let preset_of = |s: &Source| s.connector().map(|c| c.preset);
     let mut entries = vec![
         (SourceKind::Folder, None, tr!(l, "文件夹…", "Folder…"), tr!(l, "读里面的文件", "The files in it")),
         (SourceKind::Sessions, None, tr!(l, "Agent 会话", "Agent sessions"), agent_names(l)),
@@ -292,13 +292,13 @@ pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
     let parts: Vec<Value> = Part::ALL
         .iter()
         .map(|&part| {
-            let mine: Vec<&Source> = sources.iter().filter(|s| Part::of(s.kind, preset_of(s)) == part).collect();
+            let mine: Vec<&Source> = sources.iter().filter(|s| Part::of(s.kind(), preset_of(s)) == part).collect();
             let items: Vec<Value> = entries
                 .iter()
                 .filter(|(kind, preset, ..)| Part::of(*kind, *preset) == part)
                 .map(|(kind, preset, name, sub)| {
                     let single = kind.only_one() || preset.is_some_and(Preset::on_this_mac);
-                    let one = mine.iter().find(|s| single && s.kind == *kind && preset_of(s) == *preset);
+                    let one = mine.iter().find(|s| single && s.kind() == *kind && preset_of(s) == *preset);
                     let (added, sub) = match one {
                         Some(_) if *kind == SourceKind::Sessions => {
                             (false, tr!(l, "加另一个账号的目录…", "Another account's folder…"))
@@ -434,9 +434,9 @@ fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
     Ok(Records { of, path: dir.to_string_lossy().into_owned() })
 }
 
-fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
+fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap<String, i64>) -> Vec<Item> {
     let mut items = vec![];
-    for records in &source.records {
+    for records in records {
         let agent = records.of.profile().name();
         for (file, at) in record_files(records) {
             let key = file.to_string_lossy().into_owned();
@@ -448,7 +448,7 @@ fn sessions(source: &Source, known: &std::collections::HashMap<String, i64>) -> 
             let body = format!("{agent} · {project}\n\n{}", said.join("\n---\n"));
             items.push(Item {
                 id: crate::base::util::new_id("i"),
-                source: source.id.clone(),
+                source: source.to_string(),
                 key,
                 title: format!("{agent} · {}", crate::base::text::one_line(first, 80)),
                 body: crate::base::text::clip(&body, SESSION_TEXT),
@@ -501,7 +501,7 @@ impl App {
         let force = kinds != crate::steward::agent::work::CONNECTOR_SOURCES;
         let mut total = 0;
         let mut news = false;
-        for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind)) {
+        for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind())) {
             if let Some((n, changed)) = self.collect_and_note(&source.id, force).await? {
                 total += n;
                 news |= changed;
@@ -530,8 +530,8 @@ impl App {
     async fn collect_and_note(self: &Arc<Self>, id: &str, force: bool) -> Result<Option<(usize, bool)>> {
         let result = match self.db.get::<Source>(id)? {
             None => return Ok(None),
-            Some(s) if s.connector.as_ref().is_some_and(|c| c.preset.is_account()) => return Ok(None),
-            Some(s) if s.kind == SourceKind::Connector => self.collect_apple(id, force).await,
+            Some(s) if s.connector().is_some_and(|c| c.preset.is_account()) => return Ok(None),
+            Some(s) if s.kind() == SourceKind::Connector => self.collect_apple(id, force).await,
             Some(_) => {
                 let app = self.clone();
                 let id = id.to_string();
@@ -557,7 +557,7 @@ impl App {
         let mut all = self.steward.collected.lock().unwrap();
         let Some(source) = self.db.get::<Source>(id)? else { return Ok(None) };
         let collected =
-            if source.kind == SourceKind::Connector { collected } else { Collected { fault: None, ..collected } };
+            if source.kind() == SourceKind::Connector { collected } else { Collected { fault: None, ..collected } };
         let before = all.insert(id.to_string(), collected.clone());
         // A look that found nothing still moves the time the page shows: the app hears of it
         // once that minute changes, not on every look.
@@ -566,7 +566,7 @@ impl App {
 
     /// Collect source `id` now, as its first collection once it was connected.
     pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
-        let account = self.db.get::<Source>(id)?.and_then(|s| s.connector).is_some_and(|c| c.preset.is_account());
+        let account = self.db.get::<Source>(id)?.is_some_and(|s| s.connector().is_some_and(|c| c.preset.is_account()));
         let mut news = false;
         if account {
             for (id, result) in self.collect_accounts(Some(id), true).await? {
@@ -592,12 +592,12 @@ impl App {
         if self.steward_settings()?.consented_at.is_none() {
             return Ok(None);
         }
-        let new = match source.kind {
+        let new = match &source.reads {
             // Collected on its own (`collect_apple`, `collect_accounts`).
-            SourceKind::Connector => return Ok(None),
-            SourceKind::Folder => {
+            Reads::Connector(_) => return Ok(None),
+            Reads::Folder { path, .. } => {
                 let known = self.db.item_keys(&source.id)?;
-                let (items, whole) = folder(&source, &known)?;
+                let (items, whole) = folder(&source.id, path, &known)?;
                 // A file is gone only when the whole folder was read: past the most it reads,
                 // what it did not get to is not taken for removed.
                 if whole {
@@ -609,13 +609,13 @@ impl App {
                 let items: Vec<_> = items.into_iter().filter(|i| !i.body.is_empty()).collect();
                 self.db.keep_items(&source.id, &items, &[])?
             }
-            SourceKind::Sessions => {
+            Reads::Sessions { janus, records } => {
                 let known = self.db.item_keys(&source.id)?;
-                let mut items = self.janus_items(&source)?;
-                items.extend(sessions(&source, &known));
+                let mut items = self.janus_items(&source.id, janus)?;
+                items.extend(sessions(&source.id, records, &known));
                 self.db.keep_items(&source.id, &items, &[])?
             }
-            SourceKind::Notifications => self.collect_notifications(&source)?,
+            Reads::Notifications { path, .. } => self.collect_notifications(&source, Path::new(path))?,
         };
         Ok(Some(new))
     }
@@ -624,10 +624,10 @@ impl App {
     /// run: a team run's goal first, then their messages, without slash commands (a team's
     /// `/goal` is Janus wrapping the goal) or what they took back. Each is compared whole on
     /// saving, so only a run with something new is written again.
-    fn janus_items(&self, source: &Source) -> Result<Vec<Item>> {
+    fn janus_items(&self, source: &str, janus: &[JanusRecords]) -> Result<Vec<Item>> {
         let l = self.language();
         let mut items = vec![];
-        for &records in &source.janus {
+        for &records in janus {
             let label = records.label(l);
             for w in self.db.person_words(records.record_kind(), SESSIONS_MAX)? {
                 let goal = (records == JanusRecords::Runs).then(|| (w.goal.clone(), w.created_at));
@@ -642,7 +642,7 @@ impl App {
                 let body = format!("{label} · {}\n\n{}", w.place, texts.join("\n---\n"));
                 items.push(Item {
                     id: crate::base::util::new_id("i"),
-                    source: source.id.clone(),
+                    source: source.to_string(),
                     key: janus_key(records, &w.run),
                     title: format!("{label} · {}", crate::base::text::one_line(first, 80)),
                     body: crate::base::text::clip(&body, SESSION_TEXT),
@@ -662,32 +662,19 @@ impl App {
         let _acting = self.steward.acting.lock().unwrap();
         let kind = ask.kind;
         // One of each: two would read the same sessions or notifications, and tell each twice.
-        if kind.only_one() && self.db.list::<Source>()?.iter().any(|s| s.kind == kind) {
+        if kind.only_one() && self.db.list::<Source>()?.iter().any(|s| s.kind() == kind) {
             match kind {
                 SourceKind::Notifications => bail!("已经有一个系统通知信息源了：在它上面选要读的应用"),
                 _ => bail!("已经有一个 Agent 会话信息源了：在它上面添加目录"),
             }
         }
         let home = &self.cfg.host_home;
-        let mut source = Source {
-            id: crate::base::util::new_id("s"),
-            kind,
-            name: String::new(),
-            enabled: true,
-            path: String::new(),
-            records: vec![],
-            janus: vec![],
-            apps: vec![],
-            connector: None,
-            tidy: crate::steward::TidyEvery::Off,
-            created_at: crate::base::util::now_ms(),
-        };
-        match kind {
-            SourceKind::Folder => {}
+        let reads = match kind {
+            SourceKind::Folder => Reads::Folder { path: String::new(), tidy: crate::steward::TidyEvery::Off },
             // The usual places, where they are; others (another profile's) the person adds.
-            SourceKind::Sessions => {
-                source.janus = JanusRecords::ALL.to_vec();
-                source.records = AgentKind::ALL
+            SourceKind::Sessions => Reads::Sessions {
+                janus: JanusRecords::ALL.to_vec(),
+                records: AgentKind::ALL
                     .iter()
                     .flat_map(|&of| {
                         of.profile()
@@ -695,14 +682,22 @@ impl App {
                             .into_iter()
                             .map(move |p| Records { of, path: p.to_string_lossy().into_owned() })
                     })
-                    .collect();
-            }
-            SourceKind::Notifications => {
-                source.path = notifications::default_path(home).to_string_lossy().into_owned();
-            }
+                    .collect(),
+            },
+            SourceKind::Notifications => Reads::Notifications {
+                path: notifications::default_path(home).to_string_lossy().into_owned(),
+                apps: vec![],
+            },
             // An account is connected through its sign-in (`connect_begin`), not added here.
             SourceKind::Connector => anyhow::bail!("连接账号要走「添加 › 连接」"),
-        }
+        };
+        let mut source = Source {
+            id: crate::base::util::new_id("s"),
+            name: String::new(),
+            enabled: true,
+            reads,
+            created_at: crate::base::util::now_ms(),
+        };
         self.edit_source(&mut source, ask.edit)?;
         self.db.put(&source, crate::base::util::now_ms())?;
         self.steward_changed();
@@ -716,30 +711,30 @@ impl App {
         // what it read before what is no longer read goes; the next reads it as changed.
         // A connected account's collection is a run of its agent: a change does not wait for it
         // (what it keeps is checked against the source as it is then).
-        let local = self.db.get::<Source>(id)?.is_some_and(|s| s.kind != SourceKind::Connector);
+        let local = self.db.get::<Source>(id)?.is_some_and(|s| s.kind() != SourceKind::Connector);
         let _collecting = local.then(|| self.steward.sources.hold(id));
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
-        let was = source.connector.as_ref().map(|c| c.uses);
+        let was = source.connector().map(|c| c.uses);
         self.edit_source(&mut source, ask)?;
         if !self.db.replace(&source, crate::base::util::now_ms())? {
             return Ok(None);
         }
         // Switched to collecting: the first collection starts now, not at its next turn.
-        let uses = source.connector.as_ref().map(|c| c.uses);
+        let uses = source.connector().map(|c| c.uses);
         if uses == Some(Use::Collect) && was != uses {
             self.collect_first(id);
         }
         // What came from a directory or a Janus conversation no longer read goes with it.
-        if source.kind == SourceKind::Sessions {
+        if let Reads::Sessions { janus: reads, records } = &source.reads {
             let mut janus = std::collections::HashSet::new();
-            for &r in &source.janus {
+            for &r in reads {
                 janus.extend(self.db.person_words(r.record_kind(), SESSIONS_MAX)?.iter().map(|w| janus_key(r, &w.run)));
             }
             let gone: Vec<String> = self
                 .db
                 .item_keys(&source.id)?
                 .into_keys()
-                .filter(|k| !janus.contains(k) && !source.records.iter().any(|r| Path::new(k).starts_with(&r.path)))
+                .filter(|k| !janus.contains(k) && !records.iter().any(|r| Path::new(k).starts_with(&r.path)))
                 .collect();
             self.db.drop_items(&source.id, &gone)?;
         }
@@ -755,67 +750,72 @@ impl App {
             source.enabled = on;
         }
         if let Some(u) = ask.uses {
-            let c = source.connector.as_mut().filter(|c| c.preset == Preset::Custom);
+            let c = source.connector_mut().filter(|c| c.preset == Preset::Custom);
             c.context("只有自己加的 MCP 服务器能在只查和也收之间切换")?.uses = u;
         }
         // What the person wants of an account; emptied, what its preset wants at first.
-        if let (Some(c), Some(want)) = (source.connector.as_mut(), ask.want) {
+        if let (Some(c), Some(want)) = (source.connector_mut(), ask.want) {
             c.want = crate::steward::connectors::checked_want(&want)?;
             if c.want.is_empty() {
                 c.want = c.preset.default_want(self.language());
             }
         }
-        if source.kind == SourceKind::Folder {
-            if let Some(path) = &ask.path {
-                let p = crate::base::util::expand_home(path.trim(), &self.cfg.host_home);
-                if !p.is_absolute() || !p.is_dir() {
-                    anyhow::bail!("文件夹 {} 不存在", p.display());
-                }
-                source.path = p.to_string_lossy().into_owned();
-            }
-            if source.path.is_empty() {
-                anyhow::bail!("要选一个文件夹");
-            }
-            if let Some(every) = ask.tidy {
-                source.tidy = every;
-            }
-        }
-        if let (SourceKind::Sessions, Some(asked)) = (source.kind, ask.records) {
-            source.records = vec![];
-            for r in asked {
-                let r = records_dir(r, &self.cfg.host_home)?;
-                if !source.records.contains(&r) {
-                    source.records.push(r);
-                }
-            }
-        }
-        if let (SourceKind::Sessions, Some(asked)) = (source.kind, ask.janus) {
-            // Always in the same order, whichever the person added back first.
-            source.janus = JanusRecords::ALL.iter().copied().filter(|r| asked.contains(r)).collect();
-        }
-        if source.kind == SourceKind::Notifications && (ask.apps.is_some() || ask.app.is_some()) {
-            let asked: Vec<String> = match (ask.app, ask.apps) {
-                // One app on or off; the others stay as they are.
-                (Some(one), _) => {
-                    let mut all: Vec<String> =
-                        source.collected_apps().filter(|a| *a != one.app).map(str::to_string).collect();
-                    if one.collect {
-                        all.push(one.app);
+        // The apps it collects as they are, for one turned on or off.
+        let collected: Vec<String> = source.collected_apps().map(str::to_string).collect();
+        match &mut source.reads {
+            Reads::Folder { path: folder, tidy } => {
+                if let Some(path) = &ask.path {
+                    let p = crate::base::util::expand_home(path.trim(), &self.cfg.host_home);
+                    if !p.is_absolute() || !p.is_dir() {
+                        anyhow::bail!("文件夹 {} 不存在", p.display());
                     }
-                    all
+                    *folder = p.to_string_lossy().into_owned();
                 }
-                (None, apps) => apps.unwrap_or_default(),
-            };
-            let mut apps: Vec<String> = vec![];
-            for app in asked {
-                if notifications::over_red_line(&app) {
-                    bail!("管家不读短信、通讯录和照片，它们的通知也不读");
+                if folder.is_empty() {
+                    anyhow::bail!("要选一个文件夹");
                 }
-                if !apps.contains(&app) {
-                    apps.push(app);
+                if let Some(every) = ask.tidy {
+                    *tidy = every;
                 }
             }
-            source.apps = apps;
+            Reads::Sessions { janus, records } => {
+                if let Some(asked) = ask.records {
+                    records.clear();
+                    for r in asked {
+                        let r = records_dir(r, &self.cfg.host_home)?;
+                        if !records.contains(&r) {
+                            records.push(r);
+                        }
+                    }
+                }
+                if let Some(asked) = ask.janus {
+                    // Always in the same order, whichever the person added back first.
+                    *janus = JanusRecords::ALL.iter().copied().filter(|r| asked.contains(r)).collect();
+                }
+            }
+            Reads::Notifications { apps, .. } if ask.apps.is_some() || ask.app.is_some() => {
+                let asked: Vec<String> = match (ask.app, ask.apps) {
+                    // One app on or off; the others stay as they are.
+                    (Some(one), _) => {
+                        let mut all: Vec<String> = collected.into_iter().filter(|a| *a != one.app).collect();
+                        if one.collect {
+                            all.push(one.app);
+                        }
+                        all
+                    }
+                    (None, apps) => apps.unwrap_or_default(),
+                };
+                apps.clear();
+                for app in asked {
+                    if notifications::over_red_line(&app) {
+                        bail!("管家不读短信、通讯录和照片，它们的通知也不读");
+                    }
+                    if !apps.contains(&app) {
+                        apps.push(app);
+                    }
+                }
+            }
+            Reads::Notifications { .. } | Reads::Connector(_) => {}
         }
         Ok(())
     }
@@ -840,7 +840,8 @@ impl App {
     pub fn notification_apps(&self, id: &str) -> Result<Value> {
         let l = self.language();
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        let mut apps = notifications::apps(Path::new(&source.path), l)?;
+        let Reads::Notifications { path, .. } = &source.reads else { bail!("这不是系统通知信息源") };
+        let mut apps = notifications::apps(Path::new(path), l)?;
         let line =
             apps.is_empty().then(|| tr!(l, "通知中心里还没有通知", "Notification Center has no notifications yet"));
         let mut left: Vec<&str> = source.collected_apps().filter(|p| !apps.iter().any(|a| a["app"] == *p)).collect();

@@ -302,7 +302,7 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
     let view = app.connect_view(&flow).unwrap();
     assert_eq!((view["signed"].as_str(), view["problem"].as_str()), (Some("done"), None));
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    let saved = |app: &App| app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector.unwrap();
+    let saved = |app: &App| app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().unwrap().clone();
     let c = saved(&app);
     assert!(c.known.contains(&"create_issue".to_string()) && c.tools.contains(&"list_notifications".to_string()));
     assert_eq!(c.account, "@wanglei");
@@ -454,7 +454,7 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     let c = card(&app, &id);
     assert_eq!((c["use"]["collect"].as_bool(), c["status"]["kind"].as_str()), (Some(false), Some("lookup")), "{c}");
     assert!(c["want"].is_null() && c["today"].is_null(), "{c}");
-    let saved = app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector.unwrap();
+    let saved = app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().unwrap().clone();
     assert_eq!(saved.want, "团队知识库里的发布流程");
     assert!(!servers.log().contains("kb_delete"));
 }

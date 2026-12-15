@@ -544,7 +544,7 @@ impl App {
             .list::<Source>()?
             .into_iter()
             .filter_map(|s| {
-                let c = s.connector.clone()?;
+                let c = s.connector().cloned()?;
                 Some((s, c))
             })
             .collect())
@@ -572,7 +572,7 @@ impl App {
     /// for the person to sign in again.
     pub fn sign_out_connector(&self, id: &str) -> Result<Value> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        let c = source.connector.as_ref().context("这个信息源不是连接的账号")?;
+        let c = source.connector().context("这个信息源不是连接的账号")?;
         if c.login == Login::System {
             bail!("macOS 的授权在「系统设置 › 隐私与安全性」里收回，不用退出登录");
         }
@@ -614,7 +614,7 @@ impl App {
     /// already, paused, consent withdrawn); how many items are new or changed otherwise.
     pub(crate) async fn collect_apple(self: &Arc<Self>, id: &str, force: bool) -> Result<Option<usize>> {
         let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
-        let Some(c) = source.connector.clone().filter(|c| c.uses == Use::Collect && c.preset.on_this_mac()) else {
+        let Some(c) = source.connector().cloned().filter(|c| c.uses == Use::Collect && c.preset.on_this_mac()) else {
             return Ok(None);
         };
         if self.steward_settings()?.consented_at.is_none() || !self.connector_due(id, &c, force) {
@@ -671,15 +671,9 @@ mod tests {
         let (app, _) = crate::steward::tests::ready("signout-stuck");
         let source = Source {
             id: "s-gmail".into(),
-            kind: crate::steward::SourceKind::Connector,
             name: "Gmail".into(),
             enabled: true,
-            path: String::new(),
-            records: vec![],
-            janus: vec![],
-            apps: vec![],
-            connector: Some(Connector::sample(Preset::Gmail)),
-            tidy: crate::steward::TidyEvery::Off,
+            reads: crate::steward::Reads::Connector(Connector::sample(Preset::Gmail)),
             created_at: 0,
         };
         app.db.put(&source, 0).unwrap();

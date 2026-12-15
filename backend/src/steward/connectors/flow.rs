@@ -14,7 +14,7 @@ use crate::base::problem::{Problem, account};
 use crate::base::util::{new_id, now_ms};
 use crate::base::wire::wire_enum;
 use crate::library::mcp::client::{Backend, Refused};
-use crate::steward::{Source, SourceKind};
+use crate::steward::Source;
 use anyhow::{Context, Result, bail};
 use rmcp::transport::auth::AuthorizationManager;
 use serde::Deserialize;
@@ -237,7 +237,7 @@ impl App {
         let (source, connector, secrets) = match &ask.source {
             Some(id) => {
                 let s = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-                let c = s.connector.clone().context("这个信息源不是连接的账号")?;
+                let c = s.connector().cloned().context("这个信息源不是连接的账号")?;
                 (Some(id.clone()), c, self.connector_secrets(id)?)
             }
             None => {
@@ -697,7 +697,7 @@ impl App {
                     if let Some(name) = choice.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
                         s.name = given_name(&c, name, l);
                     }
-                    s.connector = Some(c.clone());
+                    s.reads = crate::steward::Reads::Connector(c.clone());
                     if c.login != Login::System {
                         self.save_connector_secrets(id, &secrets)?;
                     }
@@ -720,15 +720,9 @@ impl App {
                     let name = given_name(&c, &name, l);
                     let s = Source {
                         id: new_id("s"),
-                        kind: SourceKind::Connector,
                         name,
                         enabled: true,
-                        path: String::new(),
-                        records: vec![],
-                        janus: vec![],
-                        apps: vec![],
-                        connector: Some(c.clone()),
-                        tidy: crate::steward::TidyEvery::Off,
+                        reads: crate::steward::Reads::Connector(c.clone()),
                         created_at: now_ms(),
                     };
                     // macOS keeps an app's permission: nothing to keep to sign in with.

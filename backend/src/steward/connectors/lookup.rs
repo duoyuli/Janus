@@ -118,7 +118,7 @@ impl App {
         let name = args["tool"].as_str().unwrap_or_default();
         let s =
             self.db.get::<crate::steward::Source>(id)?.filter(|s| s.enabled).context("没有这个来源，或者它暂停了")?;
-        let c = s.connector.clone().context("这个来源不是连接的账号")?;
+        let c = s.connector().cloned().context("这个来源不是连接的账号")?;
         // Checked here, whatever the model was told: only a tool the person turned on and the
         // server marked read-only when they did.
         if !c.tools.iter().any(|t| t == name) || !c.read_only.iter().any(|t| t == name) {

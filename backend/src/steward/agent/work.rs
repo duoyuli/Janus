@@ -543,7 +543,7 @@ impl App {
     /// since the last one too, as the folder's turn at its interval does.
     pub fn steward_tidy_now(self: &Arc<Self>, id: &str) -> Result<Value> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        if source.kind != SourceKind::Folder || source.tidy == crate::steward::TidyEvery::Off {
+        if source.tidy() == crate::steward::TidyEvery::Off {
             bail!("先在这个文件夹上选每天或每周收拾");
         }
         self.organize_now(Some(source.id))

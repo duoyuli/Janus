@@ -313,30 +313,88 @@ pub struct Records {
     pub path: String,
 }
 
-/// A source the person turned on: one row of `ConfigKind::StewardSource`.
+/// A source the person turned on: one row of `ConfigKind::StewardSource`. What it reads is
+/// one of four kinds, each with its own fields (`Reads`); stored flat, as it always was
+/// (`SourceRow`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(try_from = "SourceRow", into = "SourceRow")]
 pub struct Source {
     pub id: String,
-    pub kind: SourceKind,
     pub name: String,
     pub enabled: bool,
-    /// A folder source's directory; empty for the other kinds.
-    pub path: String,
-    /// A sessions source's record directories; empty for the other kinds.
-    pub records: Vec<Records>,
-    /// The Janus conversations a sessions source reads, listed before its directories; empty for
-    /// the other kinds.
-    pub janus: Vec<JanusRecords>,
-    /// The bundle ids of the apps a notifications source collects; an app not listed is not
-    /// read, and none listed reads none.
-    // @project-doc docs/domains/20261206-steward_sources.md#notifications
-    pub apps: Vec<String>,
-    /// A connector's server, how it signs in and what it reads; none for the other kinds.
-    pub connector: Option<connectors::Connector>,
-    /// How often the steward proposes tidying a folder source; `Off` for the other kinds.
-    pub tidy: TidyEvery,
+    pub reads: Reads,
     pub created_at: i64,
+}
+
+/// What a source reads, by kind.
+#[derive(Clone, Debug)]
+pub enum Reads {
+    /// A folder's files (`path`, absolute), and how often the steward proposes tidying it.
+    Folder { path: String, tidy: TidyEvery },
+    /// The Janus conversations it reads, listed before its record directories.
+    Sessions { janus: Vec<JanusRecords>, records: Vec<Records> },
+    /// Notification Center's database (`path`), and the bundle ids of the apps it collects: an
+    /// app not listed is not read, and none listed reads none.
+    // @project-doc docs/domains/20261206-steward_sources.md#notifications
+    Notifications { path: String, apps: Vec<String> },
+    /// A connector's server, how it signs in and what it reads.
+    Connector(connectors::Connector),
+}
+
+/// A source as stored: every kind's fields side by side, the other kinds' empty.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceRow {
+    id: String,
+    kind: SourceKind,
+    name: String,
+    enabled: bool,
+    path: String,
+    records: Vec<Records>,
+    janus: Vec<JanusRecords>,
+    apps: Vec<String>,
+    connector: Option<connectors::Connector>,
+    tidy: TidyEvery,
+    created_at: i64,
+}
+
+impl TryFrom<SourceRow> for Source {
+    type Error = String;
+    fn try_from(r: SourceRow) -> std::result::Result<Source, String> {
+        let reads = match r.kind {
+            SourceKind::Folder => Reads::Folder { path: r.path, tidy: r.tidy },
+            SourceKind::Sessions => Reads::Sessions { janus: r.janus, records: r.records },
+            SourceKind::Notifications => Reads::Notifications { path: r.path, apps: r.apps },
+            SourceKind::Connector => Reads::Connector(r.connector.ok_or("a connector source with no connector")?),
+        };
+        Ok(Source { id: r.id, name: r.name, enabled: r.enabled, reads, created_at: r.created_at })
+    }
+}
+
+impl From<Source> for SourceRow {
+    fn from(s: Source) -> SourceRow {
+        let kind = s.kind();
+        let mut r = SourceRow {
+            id: s.id,
+            kind,
+            name: s.name,
+            enabled: s.enabled,
+            path: String::new(),
+            records: vec![],
+            janus: vec![],
+            apps: vec![],
+            connector: None,
+            tidy: TidyEvery::Off,
+            created_at: s.created_at,
+        };
+        match s.reads {
+            Reads::Folder { path, tidy } => (r.path, r.tidy) = (path, tidy),
+            Reads::Sessions { janus, records } => (r.janus, r.records) = (janus, records),
+            Reads::Notifications { path, apps } => (r.path, r.apps) = (path, apps),
+            Reads::Connector(c) => r.connector = Some(c),
+        }
+        r
+    }
 }
 
 impl Setting for Source {
@@ -347,6 +405,48 @@ impl Setting for Source {
 }
 
 impl Source {
+    /// Its kind, as `reads` is.
+    pub fn kind(&self) -> SourceKind {
+        match self.reads {
+            Reads::Folder { .. } => SourceKind::Folder,
+            Reads::Sessions { .. } => SourceKind::Sessions,
+            Reads::Notifications { .. } => SourceKind::Notifications,
+            Reads::Connector(_) => SourceKind::Connector,
+        }
+    }
+
+    /// A connected account's connector; none for the other kinds.
+    pub fn connector(&self) -> Option<&connectors::Connector> {
+        match &self.reads {
+            Reads::Connector(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// `connector`, to change.
+    pub fn connector_mut(&mut self) -> Option<&mut connectors::Connector> {
+        match &mut self.reads {
+            Reads::Connector(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    /// A folder source's directory; none for the other kinds.
+    pub fn folder(&self) -> Option<&str> {
+        match &self.reads {
+            Reads::Folder { path, .. } => Some(path),
+            _ => None,
+        }
+    }
+
+    /// How often a folder source is tidied; `Off` for the other kinds.
+    pub fn tidy(&self) -> TidyEvery {
+        match self.reads {
+            Reads::Folder { tidy, .. } => tidy,
+            _ => TidyEvery::Off,
+        }
+    }
+
     /// What it is called in `l`: the name the person gave it, else its kind's (a folder's own
     /// name, the service of a connected account). The kind's name is never stored, so it follows
     /// the language.
@@ -354,14 +454,13 @@ impl Source {
         if !self.name.is_empty() {
             return self.name.clone();
         }
-        match self.kind {
-            SourceKind::Folder => std::path::Path::new(&self.path)
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default(),
-            SourceKind::Sessions => crate::base::lang::tr!(l, "Agent 会话", "Agent sessions"),
-            SourceKind::Notifications => crate::base::lang::tr!(l, "系统通知", "Notifications"),
-            SourceKind::Connector => self.connector.as_ref().map(|c| c.preset.name(l)).unwrap_or_default(),
+        match &self.reads {
+            Reads::Folder { path, .. } => {
+                std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            }
+            Reads::Sessions { .. } => crate::base::lang::tr!(l, "Agent 会话", "Agent sessions"),
+            Reads::Notifications { .. } => crate::base::lang::tr!(l, "系统通知", "Notifications"),
+            Reads::Connector(c) => c.preset.name(l),
         }
     }
 
@@ -369,7 +468,11 @@ impl Source {
     /// them out, and a change that names one is refused); this keeps them unread even so, as
     /// defense in depth.
     pub(crate) fn collected_apps(&self) -> impl Iterator<Item = &str> {
-        self.apps.iter().map(String::as_str).filter(|a| !sources::notifications::over_red_line(a))
+        let apps = match &self.reads {
+            Reads::Notifications { apps, .. } => apps.as_slice(),
+            _ => &[],
+        };
+        apps.iter().map(String::as_str).filter(|a| !sources::notifications::over_red_line(a))
     }
 }
 

@@ -219,12 +219,19 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         (
             ConfigKind::StewardSource,
             back::<crate::steward::Source>,
-            vec![json!({
-                "id": "s", "kind": "connector", "name": "n", "enabled": true, "path": "/p",
-                "records": [{ "of": "claude", "path": "/p" }], "janus": ["chats"],
-                "apps": ["a"], "connector": connector, "tidy": "off",
-                "createdAt": 1,
-            })],
+            // One of each kind that has fields of its own: a source keeps only its kind's.
+            vec![
+                json!({
+                    "id": "s", "kind": "connector", "name": "n", "enabled": true, "path": "",
+                    "records": [], "janus": [], "apps": [], "connector": connector, "tidy": "off",
+                    "createdAt": 1,
+                }),
+                json!({
+                    "id": "s", "kind": "sessions", "name": "n", "enabled": true, "path": "",
+                    "records": [{ "of": "claude", "path": "/p" }], "janus": ["chats"],
+                    "apps": [], "connector": null, "tidy": "off", "createdAt": 1,
+                }),
+            ],
         ),
         (
             ConfigKind::Loop,

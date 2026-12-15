@@ -3,8 +3,8 @@
 // @project-doc docs/domains/20261202-steward.md#wakes
 
 use crate::base::lang::{Lang, tr};
+use crate::steward::Reads;
 use crate::steward::Source;
-use crate::steward::SourceKind;
 
 /// The system prompt of every wake.
 pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
@@ -12,31 +12,27 @@ pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
         .iter()
         .filter(|s| s.enabled)
         .map(|s| {
-            let kind = match s.kind {
-                SourceKind::Folder if s.tidy != crate::steward::TidyEvery::Off => tr!(
+            let kind = match &s.reads {
+                Reads::Folder { tidy, .. } if *tidy != crate::steward::TidyEvery::Off => tr!(
                     l,
                     "文件夹，用户允许你提收拾方案（list_folder、propose_tidy）",
                     "folder, the person lets you propose tidying it (list_folder, propose_tidy)"
                 ),
-                SourceKind::Folder => tr!(l, "文件夹，只读", "folder, read only"),
-                SourceKind::Sessions => {
+                Reads::Folder { .. } => tr!(l, "文件夹，只读", "folder, read only"),
+                Reads::Sessions { .. } => {
                     tr!(
                         l,
                         "用户在 Janus 的对话、团队和编码 Agent 会话里说的话",
                         "what the person said in Janus chats, team runs and coding-agent sessions"
                     )
                 }
-                SourceKind::Notifications => tr!(l, "系统通知", "system notifications"),
-                SourceKind::Connector => match &s.connector {
-                    Some(c) if c.uses == crate::steward::connectors::Use::Lookup => {
-                        tr!(
-                            l,
-                            "连接的账号，不收条目，要查时用 source_tools",
-                            "a connected account; nothing collected, look it up with source_tools"
-                        )
-                    }
-                    _ => tr!(l, "连接的账号，只读", "a connected account, read only"),
-                },
+                Reads::Notifications { .. } => tr!(l, "系统通知", "system notifications"),
+                Reads::Connector(c) if c.uses == crate::steward::connectors::Use::Lookup => tr!(
+                    l,
+                    "连接的账号，不收条目，要查时用 source_tools",
+                    "a connected account; nothing collected, look it up with source_tools"
+                ),
+                Reads::Connector(_) => tr!(l, "连接的账号，只读", "a connected account, read only"),
             };
             format!("- {} ({}): {kind}", s.label(l), s.id)
         })

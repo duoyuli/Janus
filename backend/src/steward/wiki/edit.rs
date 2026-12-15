@@ -251,7 +251,8 @@ impl App {
     fn only_said(&self, refs: &[Citation], section: &str, l: Lang) -> Result<()> {
         let sources = self.db.list::<crate::steward::Source>()?;
         for c in refs {
-            let kind = self.db.item(&c.item)?.and_then(|it| sources.iter().find(|s| s.id == it.source).map(|s| s.kind));
+            let kind =
+                self.db.item(&c.item)?.and_then(|it| sources.iter().find(|s| s.id == it.source).map(|s| s.kind()));
             if kind != Some(crate::steward::SourceKind::Sessions) {
                 bail!(
                     "{}",

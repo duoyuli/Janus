@@ -101,6 +101,14 @@ impl crate::steward::agent::work::Wake {
     }
 }
 
+/// The record directories sessions source `id` reads.
+fn records_of(app: &App, id: &str) -> Vec<Records> {
+    match app.db.get::<Source>(id).unwrap().unwrap().reads {
+        crate::steward::Reads::Sessions { records, .. } => records,
+        _ => panic!("not a sessions source"),
+    }
+}
+
 pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
     let (app, d) = app(name);
     crate::base::testkit::set_up_steward(&app, json!({}));
@@ -426,7 +434,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     // Nothing at the usual places: the source starts with no folder.
     let empty =
         app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap()["id"].as_str().unwrap().to_string();
-    assert!(app.db.get::<Source>(&empty).unwrap().unwrap().records.is_empty());
+    assert!(records_of(&app, &empty).is_empty());
     // There is one sessions source: another folder is added on it, not as a second source.
     let err = app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap_err();
     assert!(err.to_string().contains("已经有一个 Agent 会话信息源了"), "{err}");
@@ -460,9 +468,8 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
         { "of": "codex", "path": d.join("codex-home") },
     ]);
     app.update_steward_source(&id, typed(json!({ "records": records }))).unwrap();
-    let s = app.db.get::<Source>(&id).unwrap().unwrap();
     assert_eq!(
-        s.records,
+        records_of(&app, &id),
         vec![
             Records {
                 of: crate::agents::kinds::AgentKind::Claude,
@@ -480,7 +487,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     let missing = json!({ "records": [{ "of": "claude", "path": d.join("nowhere") }] });
     let err = app.update_steward_source(&id, typed(missing.clone())).unwrap_err();
     assert!(format!("{err:#}").contains("不存在"), "{err:#}");
-    assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().records.len(), 2, "a refused change keeps the folders");
+    assert_eq!(records_of(&app, &id).len(), 2, "a refused change keeps the folders");
 
     app.update_steward_source(&id, typed(json!({ "records": [{ "of": "codex", "path": d.join("codex-home") }] })))
         .unwrap();
@@ -508,12 +515,7 @@ async fn a_picked_folder_finds_whose_sessions_it_holds() {
         app.update_steward_source(&id, typed(json!({ "records": records })))
     };
     picked(&["root-claude", "root-codex", "root-pi", "records-only/sessions", "new/.pi"]).unwrap();
-    let found: Vec<(String, String)> = app
-        .db
-        .get::<Source>(&id)
-        .unwrap()
-        .unwrap()
-        .records
+    let found: Vec<(String, String)> = records_of(&app, &id)
         .iter()
         .map(|r| (r.of.as_str().to_string(), r.path.strip_prefix(&*d.to_string_lossy()).unwrap().to_string()))
         .collect();
@@ -532,7 +534,7 @@ async fn a_picked_folder_finds_whose_sessions_it_holds() {
 
     let err = picked(&["elsewhere"]).unwrap_err();
     assert!(format!("{err:#}").contains("认不出"), "{err:#}");
-    assert_eq!(app.db.get::<Source>(&id).unwrap().unwrap().records.len(), 5, "a folder of no agent's is refused");
+    assert_eq!(records_of(&app, &id).len(), 5, "a folder of no agent's is refused");
 }
 
 #[tokio::test]
@@ -1603,4 +1605,26 @@ async fn items_are_searched_by_terms_best_first_and_follow_changes() {
     assert_eq!(ids("matcha"), ["c"]);
     app.db.drop_items(&source, &["b".into()]).unwrap();
     assert_eq!(ids("端口被占用"), ["a"]);
+}
+
+/// A source is stored as it always was, every kind's fields side by side, and read back by its
+/// kind: a folder's tidying stays with a folder, an account's connector with an account.
+#[test]
+fn a_source_is_stored_flat_and_read_by_its_kind() {
+    let row = json!({ "id": "s1", "kind": "folder", "name": "", "enabled": true, "path": "/tmp/dl",
+        "records": [], "janus": [], "apps": [], "connector": null, "tidy": "daily", "createdAt": 5 });
+    let s: Source = serde_json::from_value(row.clone()).unwrap();
+    assert!(
+        matches!(&s.reads, crate::steward::Reads::Folder { path, tidy } if path == "/tmp/dl" && *tidy == crate::steward::TidyEvery::Daily)
+    );
+    assert_eq!(serde_json::to_value(&s).unwrap(), row);
+    // A notifications source keeps its database; a connector source needs its connector.
+    let notified = json!({ "id": "s2", "kind": "notifications", "name": "", "enabled": true, "path": "/db",
+        "records": [], "janus": [], "apps": ["com.tinyspeck.slackmacgap"], "connector": null, "tidy": "off", "createdAt": 5 });
+    let s: Source = serde_json::from_value(notified.clone()).unwrap();
+    assert_eq!((s.kind(), s.collected_apps().count()), (SourceKind::Notifications, 1));
+    assert_eq!(serde_json::to_value(&s).unwrap(), notified);
+    let bare = json!({ "id": "s3", "kind": "connector", "name": "", "enabled": true, "path": "",
+        "records": [], "janus": [], "apps": [], "connector": null, "tidy": "off", "createdAt": 5 });
+    assert!(serde_json::from_value::<Source>(bare).is_err());
 }

@@ -148,27 +148,27 @@ impl App {
             .db
             .list::<Source>()?
             .iter()
-            .any(|s| s.kind == SourceKind::Folder && s.enabled && s.tidy != TidyEvery::Off))
+            .any(|s| s.kind() == SourceKind::Folder && s.enabled && s.tidy() != TidyEvery::Off))
     }
 
-    /// Folder source `id`, when the steward may tidy it: a folder, on, that the person lets it
-    /// tidy.
-    fn tidy_source(&self, id: &str) -> Result<Source> {
+    /// Folder source `id` and its folder, when the steward may tidy it: a folder, on, that the
+    /// person lets it tidy.
+    fn tidy_source(&self, id: &str) -> Result<(Source, String)> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        if source.kind != SourceKind::Folder || !source.enabled {
+        let Some(path) = source.folder().filter(|_| source.enabled).map(str::to_string) else {
             bail!("这不是一个开着的文件夹信息源");
-        }
-        if source.tidy == TidyEvery::Off {
+        };
+        if source.tidy() == TidyEvery::Off {
             bail!("用户没有允许收拾这个文件夹");
         }
-        Ok(source)
+        Ok((source, path))
     }
 
     /// A folder's tool (`list_folder`, `propose_tidy`).
     pub(super) fn tidy_tool(&self, wake: &mut Wake, name: &str, args: &Value, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
-        let source = self.tidy_source(&s("source"))?;
-        let root = Path::new(&source.path);
+        let (source, path) = self.tidy_source(&s("source"))?;
+        let root = Path::new(&path);
         match name {
             "list_folder" => {
                 let c = self.clock();
@@ -194,7 +194,7 @@ impl App {
                 let p = TidyPlan {
                     id: new_id("p"),
                     source: source.id.clone(),
-                    path: source.path.clone(),
+                    path: path.clone(),
                     title: crate::base::text::clip(&title, 120),
                     why: crate::base::text::clip(&why, 600),
                     changes,
@@ -236,9 +236,9 @@ impl App {
             .db
             .list::<Source>()?
             .into_iter()
-            .filter(|s| s.kind == SourceKind::Folder && s.enabled)
+            .filter(|s| s.kind() == SourceKind::Folder && s.enabled)
             .find(|s| {
-                let Some(period) = s.tidy.period_ms() else { return false };
+                let Some(period) = s.tidy().period_ms() else { return false };
                 looked.get(&s.id).is_none_or(|at| now - at >= period)
             })
             .map(|s| s.id))
@@ -247,18 +247,12 @@ impl App {
     /// Folder source `id` as a look takes it along: its top level and the plan still waiting,
     /// for the prompt.
     pub(super) fn tidy_part(&self, id: &str, c: &Clock, l: Lang) -> Result<TidyPart> {
-        let source = self.tidy_source(id)?;
+        let (source, path) = self.tidy_source(id)?;
         let when = |ms: i64| c.format(ms, "%Y-%m-%d");
-        let listing = ops::list(Path::new(&source.path), "", LIST_MAX, &when, l)?.join("\n");
+        let listing = ops::list(Path::new(&path), "", LIST_MAX, &when, l)?.join("\n");
         let waiting = self.db.open_tidy_plans()?.into_iter().find(|p| p.source == source.id).map(|p| p.title);
-        let prompt = crate::steward::agent::prompts::tidy(
-            l,
-            &source.label(l),
-            &source.id,
-            &source.path,
-            &listing,
-            waiting.as_deref(),
-        );
+        let prompt =
+            crate::steward::agent::prompts::tidy(l, &source.label(l), &source.id, &path, &listing, waiting.as_deref());
         Ok(TidyPart { source: source.id.clone(), name: source.label(l), prompt })
     }
 
@@ -295,7 +289,7 @@ impl App {
             bail!("这个方案已经处理过了");
         }
         let source = self.db.get::<Source>(&p.source)?.context("这个方案的文件夹信息源已经删了")?;
-        if source.path != p.path {
+        if source.folder() != Some(p.path.as_str()) {
             bail!("这个信息源换了文件夹，方案不再适用");
         }
         let picked: Vec<&crate::steward::store::tidy::TidyChange> =
@@ -370,7 +364,7 @@ impl App {
     pub(super) fn tidied_undo_blocked(&self, t: &TidiedLog) -> Result<Option<String>> {
         Ok(match self.db.get::<Source>(&t.source)? {
             None => Some("这个文件夹信息源已经删了，没法撤销".into()),
-            Some(s) if s.path != t.path => Some("这个文件夹信息源换了文件夹，没法撤销".into()),
+            Some(s) if s.folder() != Some(t.path.as_str()) => Some("这个文件夹信息源换了文件夹，没法撤销".into()),
             Some(_) => None,
         })
     }
@@ -429,7 +423,7 @@ impl App {
 
     /// What a folder source's card says of tidying: how often, the choices, and how it stands.
     pub(super) fn tidy_card(&self, s: &Source, plans: &[Value], c: &Clock, l: Lang) -> Result<Value> {
-        if s.kind != SourceKind::Folder {
+        if s.kind() != SourceKind::Folder {
             return Ok(Value::Null);
         }
         let last = self
@@ -440,14 +434,14 @@ impl App {
             .map(|e| e.at)
             .max();
         let waiting = plans.iter().any(|p| p["sourceId"] == s.id.as_str());
-        let line = match (s.tidy, waiting, last) {
+        let line = match (s.tidy(), waiting, last) {
             (TidyEvery::Off, _, _) => tr!(l, "管家只读这个文件夹，不收拾", "The steward only reads this folder"),
             (_, true, _) => tr!(l, "有一份收拾方案等你看", "A tidy plan is waiting for you"),
             (_, false, Some(at)) => tr!(l, "上次 {} 看过", "Last looked at {}", c.date_time(at, l)),
             (_, false, None) => tr!(l, "很快会看一次", "It will look at it soon"),
         };
         Ok(json!({
-            "every": s.tidy,
+            "every": s.tidy(),
             "choices": TidyEvery::ALL.iter().map(|&e| json!({ "every": e, "label": every_label(e, l) })).collect::<Vec<_>>(),
             "line": line,
             // A look asked for now waits for the background work under way.

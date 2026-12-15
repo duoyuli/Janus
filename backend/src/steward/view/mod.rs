@@ -18,7 +18,7 @@ use crate::steward::store::activity::{Activity, ActivityData, ActivityKind};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{MessageKind, Via};
 use crate::steward::wiki::store::Author;
-use crate::steward::{Source, SourceKind};
+use crate::steward::{Reads, Source, SourceKind};
 use activity::{kept, kind_label};
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -43,11 +43,14 @@ fn source_line(
     if let Some(e) = collected.and_then(|got| got.error.as_ref()) {
         return Problem::of_error(e, l).title;
     }
-    if s.kind == SourceKind::Notifications && s.apps.is_empty() {
-        return tr!(l, "还没选读哪些应用的通知", "No apps picked yet");
-    }
-    if s.kind == SourceKind::Sessions && s.records.is_empty() && s.janus.is_empty() {
-        return tr!(l, "还没有会话目录，加一个", "No session folders yet; add one");
+    match &s.reads {
+        Reads::Notifications { apps, .. } if apps.is_empty() => {
+            return tr!(l, "还没选读哪些应用的通知", "No apps picked yet");
+        }
+        Reads::Sessions { janus, records } if janus.is_empty() && records.is_empty() => {
+            return tr!(l, "还没有会话目录，加一个", "No session folders yet; add one");
+        }
+        _ => {}
     }
     match collected {
         Some(got) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", c.date_time(got.at, l)),
@@ -239,7 +242,7 @@ impl App {
             .map(|s| {
                 let count = counts.get(&s.id).copied().unwrap_or(0);
                 // A connected account's card, its line the card's status.
-                let card = match &s.connector {
+                let card = match s.connector() {
                     Some(k) => Some(self.connector_card(
                         s,
                         k,
@@ -254,16 +257,21 @@ impl App {
                     Some(card) => card["status"]["line"].as_str().unwrap_or_default().to_string(),
                     None => source_line(s, count, collected.get(&s.id), l, &c),
                 };
+                let (path, janus, records) = match &s.reads {
+                    Reads::Folder { path, .. } | Reads::Notifications { path, .. } => (path.as_str(), &[][..], &[][..]),
+                    Reads::Sessions { janus, records } => ("", janus.as_slice(), records.as_slice()),
+                    Reads::Connector(_) => ("", &[][..], &[][..]),
+                };
                 Ok(json!({
                     "id": s.id,
-                    "kind": s.kind,
+                    "kind": s.kind(),
                     "name": s.label(l),
                     "enabled": s.enabled,
-                    "path": s.path,
-                    "records": s.records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.profile().name() })).collect::<Vec<_>>(),
+                    "path": path,
+                    "records": records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.profile().name() })).collect::<Vec<_>>(),
                     // Janus's own conversations, each read (`on`) or not, for a sessions source: not
                     // folders, so marked as Janus's own database (`tag`, `path`), with what of them.
-                    "janus": if s.kind == SourceKind::Sessions {
+                    "janus": if s.kind() == SourceKind::Sessions {
                         crate::steward::JanusRecords::ALL
                             .iter()
                             .map(|&r| json!({
@@ -272,7 +280,7 @@ impl App {
                                 "tag": tr!(l, "Janus 数据库", "Janus database"),
                                 "reads": r.reads(l),
                                 "path": self.cfg.layout.db(),
-                                "on": s.janus.contains(&r),
+                                "on": janus.contains(&r),
                             }))
                             .collect::<Vec<_>>()
                     } else {
@@ -286,7 +294,7 @@ impl App {
                     "problem": collected
                         .get(&s.id)
                         .and_then(|c| c.error.as_ref())
-                        .filter(|_| s.connector.is_none())
+                        .filter(|_| s.connector().is_none())
                         .map(|e| Problem::of_error(e, l)),
                     "connector": card,
                     // A folder's tidying: how often, the choices, how it stands; null for the rest.

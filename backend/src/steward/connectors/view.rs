@@ -531,7 +531,7 @@ impl App {
         let mut s = self.db.get::<Source>(id)?.context("没有这个信息源")?;
         let skipped = self.db.skipped(id, 0, SKIPPED)?;
         let k = skipped.iter().find(|k| k.key == ask.key).context("这一条已经不在跳过的列表里了")?;
-        let c = s.connector.as_mut().context("这个信息源不是连接的账号")?;
+        let c = s.connector_mut().context("这个信息源不是连接的账号")?;
         let more = tr!(
             l,
             "像「{}」这类也要收（之前因为「{}」跳过了）。",
@@ -605,7 +605,7 @@ impl App {
                 let name = s.map_or_else(|| tr!(l, "已移除的来源", "a removed source"), |s| s.label(l));
                 json!({
                     "source": x.source,
-                    "preset": s.and_then(|s| s.connector.as_ref()).map(|c| c.preset),
+                    "preset": s.and_then(|s| s.connector()).map(|c| c.preset),
                     "line": tr!(l, "查了 {name} {} 次", "Looked into {name} {} times", x.count),
                 })
             })
