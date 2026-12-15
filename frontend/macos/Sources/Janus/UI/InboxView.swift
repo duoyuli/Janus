@@ -19,7 +19,10 @@ struct InboxView: View {
                            subtitle: pending.isEmpty ? L.text("所有团队的待处理") : L.text("所有团队的待处理 · \(pending.count) 件"))
                 if pending.isEmpty {
                     EmptyState(title: L.text("清空了，没有待处理的事。"),
-                               detail: working.isEmpty ? L.text("也没有在干活的任务。") : L.text("\(working.count) 个任务在干活，需要你拍板时会出现在这里。"))
+                               detail: working.isEmpty ? L.text("也没有在干活的任务。") : L.text("\(working.count) 个任务在干活，需要你拍板时会出现在这里。")) {
+                        // Nothing has come here yet: what would, shown on the demonstration.
+                        if store.teams.isEmpty { Button(L.text("看一次演示")) { store.startTour() } }
+                    }
                 } else {
                     Card(padding: 4) {
                         ForEach(pending) { e in
@@ -122,6 +125,7 @@ struct InboxView: View {
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 12)
+        .tourSpot(.inboxEntry, store.tourStage, when: e.run == store.tourStage?.run)
     }
 
     /// The side of an `IconButton` of size 13, which the later menu and the empty place match.

@@ -38,10 +38,12 @@ struct WorkbenchView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color.card)
+                .tourSpot(.session, run.store.tourStage)
                 if wide {
                     Divider()
                     // Clipped at its own width: nothing in it may push the window wider.
                     InspectorPanel(run: run, st: st).frame(width: Self.inspector).clipped()
+                        .tourSpot(.subtasks, run.store.tourStage)
                 }
             }
             .overlay(alignment: .trailing) {
@@ -52,6 +54,7 @@ struct WorkbenchView: View {
                         .clipShape(RoundedRectangle(cornerRadius: Radius.panel))
                         .overlay(RoundedRectangle(cornerRadius: Radius.panel).strokeBorder(Color.line))
                         .shadow(color: .black.opacity(0.18), radius: 18, y: 6)
+                        .tourSpot(.subtasks, run.store.tourStage)
                         .padding(12)
                 }
             }

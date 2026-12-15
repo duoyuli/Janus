@@ -22,6 +22,7 @@ import SwiftUI
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser; the card of that version when given)
 ///     report-open (the first report on the open run's delivery card, as its 「打开」 opens it in the browser)
+///     tour | tour-next | tour-click | tour-end [setup] | tour-mark | tour-seal | tour-save (the demonstration: Snapshots+Tour.swift)
 @MainActor
 enum Snapshots {
     /// The proposal whose card in run `r` is still open, as a click on that card names it.
@@ -350,6 +351,7 @@ enum Snapshots {
         case "problem-report": if let p = store.problems.last { await store.reportProblem(p) }
         case "problem-close": if let p = store.problems.last { store.dismissProblem(p.id) }
         case let command where command.hasPrefix("steward-"): await steward(command, arg, store: store)
+        case let command where command == "tour" || command.hasPrefix("tour-"): await tour(command, arg, store: store)
         case "back": store.back()
         case "forward": store.goForward()
         // Look at both appearances without changing the system's.

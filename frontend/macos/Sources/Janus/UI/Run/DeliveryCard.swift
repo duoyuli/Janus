@@ -260,6 +260,7 @@ struct ReviewBody: View {
         let ok = st.allowed.ok("accept")
         return Button(title) { Task { await run.act(.accept) } }.buttonStyle(.primary)
             .disabled(!ok).help(ok ? help : st.allowed.why("accept"))
+            .tourSpot(.accept, run.store.tourStage)
     }
 
     private func subtasks(_ acceptance: [DeliveryAcceptance]) -> some View {

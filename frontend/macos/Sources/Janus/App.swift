@@ -61,6 +61,7 @@ struct MenuBarLabel: View {
             Notifier.shared.onOpen = { screen in
                 openWindow(id: "main")
                 QuietWindows.activate()
+                model.store?.endTour()
                 model.store?.open(screen)
             }
             Notifier.shared.shown = { model.store?.shownRun }
@@ -142,7 +143,8 @@ struct JanusCommands: Commands {
     let model: AppModel
 
     var body: some Commands {
-        let store = model.store
+        // While the demonstration shows, the window's commands wait: they would act on pages out of sight.
+        let store = model.store?.tour == nil ? model.store : nil
         let run = store?.run
         let onRun = store?.screen?.record != nil && run != nil
         // A chat's or a Loop's page has no workbench, audit or member views, and nothing to pause or
@@ -216,6 +218,7 @@ struct JanusCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button(L.text("新手引导")) { store?.replayGuide() }.disabled(store == nil)
+            Button(L.text("观看演示")) { store?.startTour() }.disabled(store == nil)
             Button(L.text("反馈问题…")) { store?.openSettings(.feedback) }.disabled(store == nil)
             Button(L.text("打开日志")) { model.openLogs() }
         }
@@ -255,7 +258,9 @@ final class AppModel {
         permissions.prepareForLaunch()
         await backend.start()
         if backend.phase == .ready {
-            let s = AppStore(api: API(base: backend.base, home: backend.home), permissions: permissions)
+            // A test that records the demonstration (`just tour`) keeps what the app reads.
+            let recorder = Snapshots.active ? TourRecorder() : nil
+            let s = AppStore(api: API(base: backend.base, home: backend.home, recorder: recorder), permissions: permissions)
             s.serverNotice = backend.notice
             store = s
             await s.boot()
@@ -383,7 +388,9 @@ struct RootView: View {
     var body: some View {
         Group {
             if let store = model.store {
-                MainView(store: store)
+                // The demonstration takes the window's place while it shows; the person's own
+                // pages come back as they were.
+                if let tour = store.tour { TourView(tour: tour) } else { MainView(store: store) }
             } else {
                 StartupView(model: model)
             }

@@ -32,6 +32,8 @@ extension Snapshots {
             "history": ["back": JSON.array(store.backStack.map { JSON(String(describing: Optional($0))) }),
                         "forward": JSON.array(store.forwardStack.map { JSON(String(describing: Optional($0))) }), "canGoBack": JSON(store.canGoBack)],
             "settingsTab": JSON(store.settingsTab.rawValue),
+            // The demonstration over the window, if it shows (`tourState`).
+            "tour": tourState(store),
             // Which sheet of a team is open: its settings or its shared context.
             "editingTeam": store.editingTeam?["id"] ?? .null, "editingSharedContext": store.editingSharedContext?["id"] ?? .null,
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.

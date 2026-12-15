@@ -8,10 +8,16 @@ final class API: Sendable {
     private let home: JanusHome?
     private let session: URLSession
     private let streams: URLSession
+    /// The demonstration's recording, played back instead of a server (`Tour`): nothing is sent.
+    let replay: TourReplay?
+    /// Where what is read goes while `just tour` records the demonstration; nil otherwise.
+    let recorder: TourRecorder?
 
-    init(base: URL, home: JanusHome? = nil) {
+    init(base: URL, home: JanusHome? = nil, recorder: TourRecorder? = nil) {
         self.base = base
         self.home = home
+        self.recorder = recorder
+        replay = nil
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 60
         session = URLSession(configuration: cfg)
@@ -20,6 +26,16 @@ final class API: Sendable {
         long.timeoutIntervalForRequest = 24 * 3600
         long.timeoutIntervalForResource = 7 * 24 * 3600
         streams = URLSession(configuration: long)
+    }
+
+    /// The API of the demonstration: every answer comes from `replay`.
+    init(replay: TourReplay) {
+        base = URL(string: "http://tour.invalid")!
+        home = nil
+        recorder = nil
+        self.replay = replay
+        session = URLSession(configuration: .ephemeral)
+        streams = session
     }
 
     /// The address of `path`, in the app's language: the server writes every view's words in the
@@ -36,9 +52,12 @@ final class API: Sendable {
     }
 
     func get(_ path: String, timeout: TimeInterval? = nil) async throws -> JSON {
+        if let replay { return replay.answer(path) }
         var req = URLRequest(url: url(path))
         if let timeout { req.timeoutInterval = timeout }
-        return try await send(req)
+        let answer = try await send(req)
+        recorder?.note(path, answer)
+        return answer
     }
 
     func post(_ path: String, _ body: JSON = [:], timeout: TimeInterval? = nil) async throws -> JSON {
@@ -50,6 +69,10 @@ final class API: Sendable {
     }
 
     private func write(_ method: String, _ path: String, _ body: JSON, timeout: TimeInterval?) async throws -> JSON {
+        if let replay {
+            replay.wrote(method, path, body)
+            return [:]
+        }
         var req = URLRequest(url: url(path))
         req.httpMethod = method
         if let timeout { req.timeoutInterval = timeout }
@@ -59,6 +82,7 @@ final class API: Sendable {
     }
 
     func delete(_ path: String) async throws {
+        if let replay { return replay.wrote("DELETE", path, [:]) }
         var req = URLRequest(url: url(path))
         req.httpMethod = "DELETE"
         _ = try await send(req)
@@ -71,7 +95,8 @@ final class API: Sendable {
 
     /// Raw bytes of a response (a digital employee's picture).
     func data(_ path: String) async throws -> Data {
-        try await body(URLRequest(url: url(path)))
+        if replay != nil { return Data() }
+        return try await body(URLRequest(url: url(path)))
     }
 
     private func send(_ req: URLRequest) async throws -> JSON {
@@ -101,11 +126,12 @@ final class API: Sendable {
     /// A run's or a Solo's events (`GET {record}/stream?after=`, `record` being `/api/runs/{id}` or
     /// `/api/solos/{id}`), its running calls worded in the app's language.
     func stream(record: String, after: Int) -> AsyncThrowingStream<StreamItem, Error> {
-        stream(path: "\(record)/stream?after=\(after)")
+        if let replay { return replay.stream(ready: false) }
+        return stream(path: "\(record)/stream?after=\(after)")
     }
 
     /// News of every run (`GET /api/stream`): a notice per new event and per status change.
-    func streamAll() -> AsyncThrowingStream<StreamItem, Error> { stream(path: "/api/stream") }
+    func streamAll() -> AsyncThrowingStream<StreamItem, Error> { replay?.stream(ready: true) ?? stream(path: "/api/stream") }
 
     private func stream(path: String) -> AsyncThrowingStream<StreamItem, Error> {
         let req = authorized(URLRequest(url: url(path)))

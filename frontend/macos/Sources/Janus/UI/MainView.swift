@@ -45,6 +45,8 @@ struct MainView: View {
     private var split: some View {
         NavigationSplitView {
             Sidebar(store: store)
+                .tourSpot(.sidebar, store.tourStage)
+                .tourLayer(store, card: false)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
         } detail: {
             // The toolbar goes on a container that stays the same view whatever page is shown: on
@@ -55,6 +57,7 @@ struct MainView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color.page)
             }
+            .tourLayer(store, card: true)
             // One way back and forth on every page, as in Finder: ⌘[ and ⌘] do the same.
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {
@@ -358,8 +361,11 @@ struct NoTeamView: View {
             VStack(alignment: .leading, spacing: 16) {
                 GetStartedBar(store: store)
                 EmptyState(title: L.text("还没有团队"), detail: L.text("团队 = 一个目录 + 一组数字员工")) {
-                    Button(L.text("新建团队")) { store.editingTeam = AppStore.blankTeam }
-                        .buttonStyle(.primary)
+                    HStack {
+                        Button(L.text("新建团队")) { store.editingTeam = AppStore.blankTeam }
+                            .buttonStyle(.primary)
+                        Button(L.text("先看一次演示")) { store.startTour() }
+                    }
                 }
             }
             .padding(24)

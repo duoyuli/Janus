@@ -14,7 +14,8 @@ let package = Package(
             name: "Janus",
             path: "Sources/Janus",
             // Keep the language tags intact on SwiftPM versions that lowercase processed localizations.
-            resources: [.copy("en.lproj"), .copy("zh-Hans.lproj")]
+            // `Tour` is the demonstration's recording (`just tour`), played back by 「观看演示」.
+            resources: [.copy("en.lproj"), .copy("zh-Hans.lproj"), .copy("Tour")]
         ),
         // The steward's reader of Calendar, Reminders and Notes, run by the server from Janus.app
         // (docs/decisions/20261206-steward_apple_apps.md).

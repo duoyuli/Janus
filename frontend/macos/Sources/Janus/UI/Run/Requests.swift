@@ -14,12 +14,16 @@ struct RequestCard: View {
     var showAsked: (() -> Void)?
 
     var body: some View {
-        switch card.kind {
-        case .question, .decision: QuestionAsk(run: run, card: card)
-        case .approval: ApprovalAsk(run: run, st: st, card: card, docked: docked, showAsked: showAsked)
-        case .link, .form: InputAsk(run: run, card: card)
-        case .session: SessionAsk(run: run, st: st, card: card)
+        Group {
+            switch card.kind {
+            case .question, .decision: QuestionAsk(run: run, card: card)
+            case .approval: ApprovalAsk(run: run, st: st, card: card, docked: docked, showAsked: showAsked)
+            case .link, .form: InputAsk(run: run, card: card)
+            case .session: SessionAsk(run: run, st: st, card: card)
+            }
         }
+        // Docked above the composer while the run waits: where the person answers it.
+        .tourSpot(.question, run.store.tourStage, when: card.kind == .question || card.kind == .decision)
     }
 }
 

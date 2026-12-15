@@ -182,6 +182,12 @@ final class AppStore {
     var editingTeam: JSON?
     /// The guide for setting Janus up and using it.
     let guide = Guide()
+    /// The demonstration shown over the window, on a store of its own (`startTour`).
+    var tour: Tour?
+    /// Set on the demonstration's own store only: what its steps point at (`Tour`).
+    var tourStage: TourStage?
+    /// This is the demonstration's store, reading the recording: nothing reaches the system.
+    var touring: Bool { api.replay != nil }
     /// Team whose shared context is edited in its own sheet; its `sharedContext` is what the sheet
     /// opens with (the saved text, or that with a lead's suggested lines added).
     var editingSharedContext: JSON?
@@ -361,7 +367,8 @@ final class AppStore {
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
         } catch { fail(error, context: L.text("读取设置失败")) }
-        await AvatarImages.shared.sync(employees, api: api)
+        // The pictures are shared by every store: the demonstration's would take the person's away.
+        if !touring { await AvatarImages.shared.sync(employees, api: api) }
         // How each employee's subtasks went in recent runs; the list works without it.
         employeeStats = (try? await api.get("/api/employees/stats")) ?? .null
     }

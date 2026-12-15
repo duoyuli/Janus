@@ -35,6 +35,7 @@ struct StewardFollowUpsPage: View {
         ForEach(Array(list.enumerated()), id: \.element["id"].str) { i, f in
             if i > 0 { Divider() }
             StewardFollowUpRow(store: store, row: f, sendTo: followUps["sendTo"].array, manage: true)
+                .tourSpot(.followUp, store.tourStage, when: f["id"].str == store.tourStage?.followUp)
         }
     }
 }
@@ -107,6 +108,7 @@ struct StewardFollowUpRow: View {
             Spacer(minLength: 8)
             if row["sendable"].truthy {
                 StewardSendButton(store: store, row: row, sendTo: sendTo)
+                    .tourSpot(.followUpSend, store.tourStage, when: manage && id == store.tourStage?.followUp)
             }
             if manage {
                 if open {

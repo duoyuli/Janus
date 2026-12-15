@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The guide: one page that hands setting Janus up to an agent on this Mac. It says what to do,
-/// shows the line the server gives (`byAgent.prompt`, with this Janus's own path) and copies it;
+/// The guide: one page with the two ways in. 「观看演示」 plays the demonstration (`Tour`), how the
+/// parts of Janus work together, on recorded data; below it, setting Janus up is handed to an agent
+/// on this Mac: it shows the line the server gives (`byAgent.prompt`, with this Janus's own path) and copies it;
 /// a switch at the top changes the app's language at once, since a new Janus opens here before
 /// the person has found Settings. Esc or 「自己来配」 closes it.
 // @project-doc docs/architecture/20261206-macos_screens.md#guide
@@ -15,6 +16,21 @@ struct GuideSheet: View {
             GuideLanguage(store: store)
         } content: {
             VStack(alignment: .leading, spacing: 14) {
+                Card(tint: .accent) {
+                    HStack(alignment: .center, spacing: 14) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(L.text("先看看 Janus 怎么干活")).font(.headline)
+                            Text(L.text("两分钟，用演示数据走一遍：管家记下你说的事，团队把它做完并拿出证据，你在收件箱里拍板。不连模型，也不碰你的东西。"))
+                                .font(.callout).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        Spacer(minLength: 0)
+                        Button(L.text("观看演示")) {
+                            store.guide.close()
+                            store.startTour()
+                        }
+                    }
+                }
                 Text(L.text("最快的配法：找一个你电脑上的 Agent（比如终端里的 Claude Code 或 Codex），把下面这句话发给它，照它说的做。"))
                     .fixedSize(horizontal: false, vertical: true)
                 AgentSetupLine(store: store)
@@ -34,7 +50,7 @@ struct GuideSheet: View {
             .disabled(store.byAgent["prompt"].str.isEmpty)
         }
         .onExitCommand { store.guide.close() }
-        .frame(minWidth: 560, idealWidth: 600, minHeight: 320, idealHeight: 340)
+        .frame(minWidth: 580, idealWidth: 620, minHeight: 420, idealHeight: 440)
     }
 }
 
