@@ -106,8 +106,6 @@ final class AppStore {
     var stewardWikiPage: JSON?
     /// What the steward's pages have open.
     let stewardPanels = StewardPanels()
-    /// An account being connected to the steward, while its sheet shows.
-    var stewardConnect: StewardConnect?
     /// The brief the steward's page shows; none for the latest.
     var stewardBrief: String?
     /// The wiki's Git repository being connected, while its form shows.

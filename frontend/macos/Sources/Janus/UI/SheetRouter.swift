@@ -38,6 +38,7 @@ struct SheetRouter: View {
             }
         case .followUpSend: StewardFollowUpSendSheet(store: store)
         case .wikiPage(let p): StewardWikiEditor(store: store, page: p)
+        case .connect: StewardConnectSheet(store: store)
         }
     }
 

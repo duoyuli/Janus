@@ -199,7 +199,12 @@ extension AppStore {
     func connectCancel() async {
         let flow = stewardConnect?.flowId
         stewardConnect = nil
-        if let flow { try? await api.delete("/api/steward/connect/\(API.q(flow))") }
+        if let flow { await dropConnect(flow) }
+    }
+
+    /// Give up connection `flow` on the server.
+    func dropConnect(_ flow: String) async {
+        try? await api.delete("/api/steward/connect/\(API.q(flow))")
     }
 
     /// Read the connection again: the steward changed (the browser came back from signing in).

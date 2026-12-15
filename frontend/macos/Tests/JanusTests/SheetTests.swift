@@ -27,6 +27,22 @@ struct SheetTests {
         #expect(s.stewardSend?.goal == "y" && s.sheet?.id == "follow-up:f1")
     }
 
+    /// Connecting an account is a sheet of the router like the rest: what the person types stays
+    /// in it, another sheet replaces it, and closing it ends it.
+    @Test func connectingAnAccountIsOneOfTheSheets() {
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        s.openConnect(["preset": "github", "steps": [["key": "about"], ["key": "login"]]])
+        #expect(s.sheet?.id == "connect:github")
+        s.stewardConnect?.address = "a@b.c"
+        s.stewardConnect?.step += 1
+        #expect(s.stewardConnect?.address == "a@b.c" && s.stewardConnect?.key == "login" && s.sheet?.id == "connect:github")
+        s.closeSheet()
+        #expect(s.stewardConnect == nil && s.sheet == nil)
+        s.openConnect(["preset": "gmail"])
+        s.editingMemory = ["id": "m1"]
+        #expect(s.stewardConnect == nil && s.sheet?.id == "memory:m1", "no second sheet over the window")
+    }
+
     /// The guide asked for at launch shows once the permissions review closes, not over it.
     @Test func theGuideWaitsForThePermissionsReview() {
         let permissions = MacPermissions(installation: .init(bundleID: "local.janus.test", requirement: ""), system: .init(

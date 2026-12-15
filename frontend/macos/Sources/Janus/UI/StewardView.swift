@@ -39,9 +39,6 @@ struct StewardView: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { store.stewardConnect != nil }, set: { if !$0 { Task { await store.connectCancel() } } })) {
-            StewardConnectSheet(store: store)
-        }
         .navigationTitle(store.stewardName)
         .toolbar {
             if ready {

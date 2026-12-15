@@ -26,6 +26,8 @@ enum AppSheet: Identifiable {
     case followUpSend(FollowUpSend)
     /// A wiki page's Markdown, as it was when opened.
     case wikiPage(JSON)
+    /// An account being connected to the steward, as its sheet goes through it.
+    case connect(StewardConnect)
 
     /// The same sheet while it shows, whatever is changed in it: another id replaces it.
     var id: String {
@@ -44,6 +46,7 @@ enum AppSheet: Identifiable {
         case .stewardPlan(let id): "steward-plan:\(id)"
         case .followUpSend(let s): "follow-up:\(s.id)"
         case .wikiPage(let p): "wiki:\(p["name"].str)"
+        case .connect(let c): "connect:\(c.preset["preset"].str)"
         }
     }
 }
@@ -61,11 +64,12 @@ extension AppStore {
 
     /// The person closed the sheet (Cancel, Esc, its own button): what closing it keeps, then
     /// the next one waiting. A proposal keeps what was ticked and changed for the next time it
-    /// opens; the guide is not shown by itself again.
+    /// opens; the guide is not shown by itself again; a connection under way is given up.
     func closeSheet() {
         switch sheet {
         case .proposal(let p): proposalDrafts[p.chat] = p
         case .guide: guide.seen = true
+        case .connect(let c): if let flow = c.flowId { Task { await dropConnect(flow) } }
         default: break
         }
         sheet = nil
@@ -136,6 +140,11 @@ extension AppStore {
     var stewardSend: FollowUpSend? {
         get { sheet { if case .followUpSend(let s) = $0 { s } else { nil } } }
         set { setSheet(newValue, AppSheet.followUpSend) { if case .followUpSend(let s) = $0 { s } else { nil } } }
+    }
+    /// An account being connected to the steward, while its sheet shows.
+    var stewardConnect: StewardConnect? {
+        get { sheet { if case .connect(let c) = $0 { c } else { nil } } }
+        set { setSheet(newValue, AppSheet.connect) { if case .connect(let c) = $0 { c } else { nil } } }
     }
     /// The guide is showing.
     var guideShown: Bool { if case .guide = sheet { true } else { false } }

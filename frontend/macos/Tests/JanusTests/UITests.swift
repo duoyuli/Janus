@@ -109,9 +109,9 @@ private func uiLines(containing text: String) throws -> [String] {
 
 /// Sheets open through the window's one router (`AppSheet`, shown by `MainView`): a page that
 /// presents its own sheet can ask for the window while another is up. The macOS permissions
-/// review comes before the pages (`App.swift`); connecting an account keeps its own flow's sheet.
+/// review comes before the pages (`App.swift`).
 @Test func sheetsOpenThroughTheRouter() throws {
-    let found = try lines(containing: ".sheet(", except: ["MainView.swift", "App.swift", "StewardView.swift"])
+    let found = try lines(containing: ".sheet(", except: ["MainView.swift", "App.swift"])
     #expect(found.isEmpty, "add a case to AppSheet: \(found)")
 }
 
