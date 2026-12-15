@@ -14,7 +14,7 @@ pub(super) fn memory_view(m: &Memory, lang: Lang) -> Value {
     let title = m.record_title.as_deref().map(crate::engine::view::goal_title);
     let mut v = json!(m);
     v["recordTitle"] = json!(title);
-    memory_words(&mut v, lang);
+    memory_words(m, &mut v, lang);
     v
 }
 
@@ -97,7 +97,7 @@ impl App {
             external: false,
             basis: MemoryBasis::Said,
             record_id: None,
-            who: "user",
+            who: Actor::User,
             author: "你",
         };
         let by = ChangeBy { change: MemoryChange::Rewritten, changed_in: None, reason: "", into_id: None };

@@ -21,7 +21,7 @@ use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
-use crate::engine::record::{RecordKind, SoloKind};
+use crate::engine::record::{Actor, RecordKind, SoloKind};
 use crate::engine::session::Holder;
 use crate::engine::tools::MemoryAccess;
 use crate::team::memory::store::{Memory, MemoryBasis, MemoryKind, MemoryRevision};
@@ -401,32 +401,28 @@ fn basis_label(basis: MemoryBasis, l: Lang) -> &'static str {
     }
 }
 
-fn memory_words(m: &mut Value, lang: Lang) {
+fn memory_words(m: &Memory, v: &mut Value, lang: Lang) {
     let l = lang;
-    let s = |k: &str| m[k].as_str().unwrap_or_default().to_string();
-    let kind = MemoryKind::parse(&s("kind")).unwrap_or_default();
-    let (tone, kind) = (kind_tone(kind), kind_label(kind, l));
-    let author = s("author");
-    let source = if s("who") == "user" {
+    let (tone, kind) = (kind_tone(m.kind), kind_label(m.kind, l));
+    let author = &m.author;
+    let source = if m.by_user() {
         l.pick("你", "You").to_string()
-    } else if s("recordStatus") == "cancelled" {
+    } else if !m.in_use() {
         tr!(l, "{author} · 来自已取消的任务", "{author} · from a cancelled run")
     } else {
-        let run = m["recordTitle"]
+        let run = v["recordTitle"]
             .as_str()
             .map(str::to_owned)
             .unwrap_or_else(|| l.pick("已删除的任务", "Deleted run").into());
         format!("{author} · {run}")
     };
-    let body: Vec<&str> =
-        m["body"].as_str().unwrap_or_default().lines().map(str::trim).filter(|x| !x.is_empty()).collect();
-    let line = format!("{}：{}", s("title"), body.join(" "));
-    let basis = basis_label(MemoryBasis::parse(&s("basis")).unwrap_or_default(), l);
-    m["kindLabel"] = json!(kind);
-    m["kindTone"] = json!(tone);
-    m["basisLabel"] = json!(basis);
-    m["source"] = json!(source);
-    m["sharedContextLine"] = json!(line);
+    let body: Vec<&str> = m.body.lines().map(str::trim).filter(|x| !x.is_empty()).collect();
+    let line = format!("{}：{}", m.title, body.join(" "));
+    v["kindLabel"] = json!(kind);
+    v["kindTone"] = json!(tone);
+    v["basisLabel"] = json!(basis_label(m.basis, l));
+    v["source"] = json!(source);
+    v["sharedContextLine"] = json!(line);
 }
 
 /// The memories that match `query`, best first (`base::search`): a term in a memory's title
@@ -544,9 +540,10 @@ mod tests {
     /// A memory's kind is drawn in its colour: a trap stands out, the person's request reads as theirs.
     #[test]
     fn a_memorys_kind_has_its_colour() {
-        let mut m = json!({ "kind": "pitfall", "title": "端口", "body": "" });
-        memory_words(&mut m, Lang::Zh);
-        assert_eq!((m["kindLabel"].as_str(), m["kindTone"].as_str()), (Some("坑"), Some("amber")));
+        let mut m = sample("端口", "");
+        m.kind = MemoryKind::Pitfall;
+        let v = history::memory_view(&m, Lang::Zh);
+        assert_eq!((v["kindLabel"].as_str(), v["kindTone"].as_str()), (Some("坑"), Some("amber")));
         assert_eq!(kind_tone(MemoryKind::Preference), Tone::Violet);
         assert_eq!(kind_tone(MemoryKind::Fact), Tone::Gray);
     }
@@ -563,7 +560,7 @@ mod tests {
             external: false,
             basis: MemoryBasis::Inferred,
             record_id: None,
-            who: "lead".into(),
+            who: Actor::Lead,
             author: "lead".into(),
             created_at: 0,
             updated_at: 0,
@@ -631,7 +628,7 @@ mod tests {
         let found = MemoryFacts { recalls: HashMap::from([("m1".to_string(), (7, now))]), ..facts };
         assert!(found.usage(&m, Lang::Zh).starts_with("被检索 7 次，最近 "));
         assert!(!found.unused(&m, now), "found once is of use");
-        m.who = "user".into();
+        m.who = Actor::User;
         assert!(found.written(&m, Lang::En, now).starts_with("written by the person on "));
     }
 }

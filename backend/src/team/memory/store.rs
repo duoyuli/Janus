@@ -4,6 +4,8 @@
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 
 use crate::base::wire::wire_enum;
+use crate::engine::record::Actor;
+use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::store::db::Db;
 use anyhow::{Result, bail};
@@ -65,7 +67,7 @@ pub struct MemoryRef {
 
 /// One memory, as stored and as the app and the agents read it. `record_id` and `who` say who
 /// wrote this version: a member of that run, or the agent of that consolidation (`who` is its member
-/// id, `author` its name), or the person (`who` is `user`, no record); who wrote it first is in its
+/// id, `author` its name), or the person (`who` is `Actor::User`, no record); who wrote it first is in its
 /// revisions. `external`: a session that wrote it, or a memory merged into it, had read outside
 /// content first. `record_title` (a run's goal, a Solo's title) and `record_status` are read from
 /// the record beside it: a memory from a cancelled run is not handed to later runs, and the next
@@ -83,7 +85,7 @@ pub struct Memory {
     pub external: bool,
     pub basis: MemoryBasis,
     pub record_id: Option<String>,
-    pub who: String,
+    pub who: Actor,
     pub author: String,
     pub created_at: i64,
     pub updated_at: i64,
@@ -99,7 +101,7 @@ impl Memory {
 
     /// Whether this version is the person's own.
     pub fn by_user(&self) -> bool {
-        self.who == "user"
+        self.who == Actor::User
     }
 }
 
@@ -113,7 +115,7 @@ pub struct MemoryWrite<'a> {
     pub external: bool,
     pub basis: MemoryBasis,
     pub record_id: Option<&'a str>,
-    pub who: &'a str,
+    pub who: Actor,
     pub author: &'a str,
 }
 
@@ -161,7 +163,7 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
         external: r.get(7)?,
         basis: MemoryBasis::parse(&r.get::<_, String>(15)?).unwrap_or_default(),
         record_id: r.get(8)?,
-        who: r.get(9)?,
+        who: Actor::of(&r.get::<_, String>(9)?),
         author: r.get(10)?,
         created_at: r.get(11)?,
         updated_at: r.get(12)?,
@@ -225,7 +227,7 @@ impl Db {
                 refs_json(w.refs),
                 w.external,
                 w.record_id,
-                w.who,
+                w.who.as_str(),
                 w.author,
                 now,
                 w.basis.as_str()
@@ -251,7 +253,7 @@ impl Db {
                 refs_json(w.refs),
                 w.external,
                 w.record_id,
-                w.who,
+                w.who.as_str(),
                 w.author,
                 now,
                 w.basis.as_str()
@@ -320,7 +322,7 @@ impl Db {
                 refs_json(&m.refs),
                 m.external,
                 m.record_id,
-                m.who,
+                m.who.as_str(),
                 m.author,
                 m.created_at,
                 now,
@@ -340,9 +342,9 @@ impl Db {
         tx.execute(
             "INSERT INTO memory_revisions (memory_id, team, kind, title, hook, body, refs, external, record_id, who, author,
                                            created_at, written_at, change, changed_at, changed_in, reason, into_id)
-             SELECT id, team, kind, title, '', '', '[]', 0, NULL, 'user', '', created_at, updated_at, ?2, ?3, NULL, '', NULL
+             SELECT id, team, kind, title, '', '', '[]', 0, NULL, ?4, '', created_at, updated_at, ?2, ?3, NULL, '', NULL
                FROM memories WHERE id = ?1",
-            params![id, MemoryChange::UserDeleted.as_str(), now],
+            params![id, MemoryChange::UserDeleted.as_str(), now, Actor::User.as_str()],
         )?;
         tx.execute("DELETE FROM memories WHERE id = ?1", params![id])?;
         tx.commit()?;
@@ -358,10 +360,10 @@ impl Db {
     pub fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>> {
         self.rows(
             &format!(
-                "{SELECT_REVISION} WHERE m.team = ?1 AND m.change != 'user_deleted'
+                "{SELECT_REVISION} WHERE m.team = ?1 AND m.change != ?2
                AND m.seq = (SELECT MIN(seq) FROM memory_revisions WHERE memory_id = m.memory_id)"
             ),
-            params![team],
+            params![team, MemoryChange::UserDeleted.as_str()],
             |r| revision_row(r).map(|v| (v.memory.id.clone(), v)),
         )
     }
@@ -382,12 +384,12 @@ impl Db {
         self.rows(
             &format!(
                 "{SELECT_REVISION}
-             WHERE m.team = ?1 AND m.change IN ('merged', 'removed')
+             WHERE m.team = ?1 AND m.change IN (?2, ?3)
                AND m.seq = (SELECT MAX(seq) FROM memory_revisions WHERE memory_id = m.memory_id)
                AND m.memory_id NOT IN (SELECT id FROM memories)
              ORDER BY m.changed_at DESC, m.seq DESC"
             ),
-            params![team],
+            params![team, MemoryChange::Merged.as_str(), MemoryChange::Removed.as_str()],
             revision_row,
         )
     }
@@ -408,18 +410,18 @@ impl Db {
     /// The titles of the memories of a team the person deleted since its last consolidation.
     pub fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>> {
         self.rows(
-            "SELECT title FROM memory_revisions WHERE team = ?1 AND change = 'user_deleted' ORDER BY changed_at",
-            params![team],
+            "SELECT title FROM memory_revisions WHERE team = ?1 AND change = ?2 ORDER BY changed_at",
+            params![team, MemoryChange::UserDeleted.as_str()],
             |r| r.get(0),
         )
     }
 
     /// A consolidation was told what the person deleted: the titles go.
     pub fn forget_user_deleted_memories(&self, team: &str) -> Result<()> {
-        self.0
-            .lock()
-            .unwrap()
-            .execute("DELETE FROM memory_revisions WHERE team = ?1 AND change = 'user_deleted'", params![team])?;
+        self.0.lock().unwrap().execute(
+            "DELETE FROM memory_revisions WHERE team = ?1 AND change = ?2",
+            params![team, MemoryChange::UserDeleted.as_str()],
+        )?;
         Ok(())
     }
 
@@ -428,10 +430,10 @@ impl Db {
         Ok(self.0.lock().unwrap().execute(
             "DELETE FROM memory_revisions WHERE memory_id IN (
                SELECT m.memory_id FROM memory_revisions m
-                WHERE m.change IN ('merged', 'removed') AND m.changed_at < ?1
+                WHERE m.change IN (?2, ?3) AND m.changed_at < ?1
                   AND m.seq = (SELECT MAX(seq) FROM memory_revisions WHERE memory_id = m.memory_id)
                   AND m.memory_id NOT IN (SELECT id FROM memories))",
-            params![before],
+            params![before, MemoryChange::Merged.as_str(), MemoryChange::Removed.as_str()],
         )?)
     }
 
@@ -440,8 +442,8 @@ impl Db {
     pub fn memory_recalls(&self) -> Result<HashMap<String, (usize, i64)>> {
         self.rows(
             "SELECT j.value, COUNT(*), MAX(e.ts) FROM events e, json_each(e.data, '$.ids') j
-              WHERE e.type = 'memory.recalled' GROUP BY j.value",
-            [],
+              WHERE e.type = ?1 GROUP BY j.value",
+            params![EventKind::MemoryRecalled.as_str()],
             |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as usize, r.get(2)?))),
         )
     }
@@ -477,7 +479,7 @@ mod tests {
             external: false,
             basis: MemoryBasis::Inferred,
             record_id: None,
-            who: "lead",
+            who: Actor::Lead,
             author: "Ada",
         };
         let by = |change, reason| ChangeBy { change, changed_in: None, reason, into_id: None };

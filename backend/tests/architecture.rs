@@ -281,17 +281,50 @@ fn no_database_write_is_thrown_away() {
     assert!(found.is_empty(), "pass the error up with `?`, or through `config::logged`:\n{}", found.join("\n"));
 }
 
-/// A query names a record's or an attempt's status through its enum (`RecordStatus`,
-/// `AttemptStatus`, written into SQL by `sql_status` and `sql_statuses`), never as a quoted word:
-/// a set such as the working runs is one rule of the enum (`is_active`), not a list each query
-/// keeps. Migrations are history and may name the statuses of their time.
+/// Every word an enum is stored as: each value of a `wire_enum!`, the words of `Actor` (the
+/// person, Janus, the steward, the lead) and a goal run's kind (`RecordKind::Goal`).
+fn stored_words() -> Vec<String> {
+    let mut words: Vec<String> = ["user", "janus", "steward", "lead", "goal"].map(String::from).to_vec();
+    for path in sources("backend/src", &["rs"]) {
+        let text = fs::read_to_string(&path).unwrap();
+        for (at, _) in text.match_indices("wire_enum! {") {
+            let mut depth = 0i64;
+            for line in text[at..].lines() {
+                let code = line.trim();
+                if code.starts_with("//") {
+                    continue;
+                }
+                depth += code.matches('{').count() as i64 - code.matches('}').count() as i64;
+                if let Some((_, value)) = code.split_once("= \"") {
+                    words.push(value.split('"').next().unwrap_or_default().to_string());
+                }
+                if depth <= 0 {
+                    break;
+                }
+            }
+        }
+    }
+    words.sort();
+    words.dedup();
+    words
+}
+
+/// A query names what an enum stores (a record's status, a Solo's kind, an event's kind, who wrote
+/// something) through the enum: bound from `as_str()`, or for a set such as the working runs written
+/// by `sql_status` and `sql_statuses` from one rule of the enum (`is_active`), never as a quoted
+/// word, so a renamed or added value cannot be missed. Migrations are history and may name the
+/// words of their time; two files quote words that are not Janus's: the page's content security
+/// policy (`'self'`, `'none'`) and the tables of macOS's notification database.
 #[test]
-fn queries_name_statuses_through_their_enum() {
-    let words =
-        ["queued", "starting", "running", "delivered", "accepted", "cancelled", "failed", "interrupted", "succeeded"];
+fn queries_name_stored_words_through_their_enum() {
+    let words = stored_words();
+    assert!(
+        ["running", "chat", "memory.recalled", "user_deleted", "user"].iter().all(|w| words.contains(&w.to_string()))
+    );
+    let not_janus = ["backend/src/api/artifacts.rs", "backend/src/steward/sources/notifications.rs"];
     let mut found = Vec::new();
     for path in sources("backend/src", &["rs"]) {
-        if rel(&path).contains("store/migrations") {
+        if rel(&path).contains("store/migrations") || not_janus.contains(&rel(&path).as_str()) {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -302,7 +335,11 @@ fn queries_name_statuses_through_their_enum() {
             }
         }
     }
-    assert!(found.is_empty(), "write the status from its enum (`sql_status`, `sql_statuses`):\n{}", found.join("\n"));
+    assert!(
+        found.is_empty(),
+        "bind the word from its enum (`as_str()`, `sql_status`, `sql_statuses`):\n{}",
+        found.join("\n")
+    );
 }
 
 /// `config::log` puts `janus: ` before each line of Janus's log, so a line never says it twice

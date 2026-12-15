@@ -2,6 +2,7 @@
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
 use crate::base::wire::wire_enum;
+use crate::chat::model::{ChatDir, ChatWith};
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::{AttemptStatus, RunOrigin};
 use crate::engine::record::status::{CommandState, RecordStatus};
@@ -824,11 +825,12 @@ impl Db {
     pub fn records_page(&self, page: &RecordsPage) -> Result<(Vec<RecordRow>, bool)> {
         let conn = self.0.lock().unwrap();
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
-        // A run's kind is always a goal (?1 unused there); a Solo has no Loop that dispatched it.
+        // A run's kind is always a goal (?1 named there only so both take the same parameters); a
+        // Solo has no Loop that dispatched it.
         let (sql, row): (String, fn(&rusqlite::Row<'_>) -> rusqlite::Result<RecordRow>) = match page.kind {
             RecordKind::Goal => (
                 select_runs(
-                    "WHERE ?1 = 'goal'
+                    "WHERE ?1 IS NOT NULL
                        AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
                        AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
                        AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
@@ -892,9 +894,9 @@ impl Db {
     /// most `limit` of them.
     pub fn chat_projects(&self, limit: usize) -> Result<Vec<String>> {
         self.rows(
-            "SELECT workdir FROM solos WHERE kind = 'chat' AND json_extract(snapshot, '$.chat.dir') = 'project'
+            "SELECT workdir FROM solos WHERE kind = ?2 AND json_extract(snapshot, '$.chat.dir') = ?3
              GROUP BY workdir ORDER BY MAX(created_at) DESC LIMIT ?1",
-            params![limit as i64],
+            params![limit as i64, SoloKind::Chat.as_str(), ChatDir::Project.as_str()],
             |r| r.get(0),
         )
     }
@@ -905,11 +907,11 @@ impl Db {
         Ok(conn
             .query_row(
                 &select_solos(
-                    "WHERE kind = 'chat' AND origin = 'user' AND json_extract(snapshot, '$.chat.with') = 'agent'
+                    "WHERE kind = ?2 AND origin = ?3 AND json_extract(snapshot, '$.chat.with') = ?4
                        AND json_extract(snapshot, '$.members[0].agent') = ?1
                      ORDER BY created_at DESC, id DESC LIMIT 1",
                 ),
-                params![agent],
+                params![agent, SoloKind::Chat.as_str(), RunOrigin::User.as_str(), ChatWith::Agent.as_str()],
                 solo_row,
             )
             .optional()?)
@@ -922,8 +924,8 @@ impl Db {
         Ok(conn
             .query_row(
                 "SELECT json_extract(snapshot, '$.members[0].agent') FROM solos
-                 WHERE kind = 'chat' AND origin = 'user' ORDER BY created_at DESC, id DESC LIMIT 1",
-                [],
+                 WHERE kind = ?1 AND origin = ?2 ORDER BY created_at DESC, id DESC LIMIT 1",
+                params![SoloKind::Chat.as_str(), RunOrigin::User.as_str()],
                 |r| r.get::<_, Option<String>>(0),
             )
             .optional()?

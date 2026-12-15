@@ -243,12 +243,13 @@ impl App {
         };
         // The member who wrote it: the main session's, or the collaborator holding this subtask.
         let member = match seat {
-            SessionKey::Lead => "lead".to_string(),
+            SessionKey::Lead => Actor::Lead,
             SessionKey::Subtask(subtask) => h
                 .seat_member(seat)
+                .map(|m| Actor::of(&m))
                 .ok_or_else(|| tr!(lang, "看板上没有子任务 {subtask}", "No subtask {subtask} on the board"))?,
         };
-        let author = h.hub().member_name(&member).to_string();
+        let author = h.hub().member_name(member.as_str()).to_string();
         let outside = self.read_outside(h, seat);
         let failed = |e: anyhow::Error| format!("{e:#}");
         let (id, created, alike) = match args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
@@ -268,7 +269,7 @@ impl App {
                     external: outside || old.external,
                     basis: basis.unwrap_or(old.basis),
                     record_id: Some(h.hub().id.as_str()),
-                    who: &member,
+                    who: member.clone(),
                     author: &author,
                 };
                 let by = ChangeBy {
@@ -299,7 +300,7 @@ impl App {
                     external: outside,
                     basis: basis.unwrap_or_default(),
                     record_id: Some(h.hub().id.as_str()),
-                    who: &member,
+                    who: member.clone(),
                     author: &author,
                 };
                 let id = crate::base::util::new_id("m");
@@ -317,10 +318,7 @@ impl App {
         if !shared_context.is_empty() {
             data["sharedContext"] = json!(shared_context);
         }
-        self.emit(
-            h,
-            ev(EventKind::MemoryRemembered, Actor::of(&member), format!("{verb}团队记忆：{title}")).data(data),
-        );
+        self.emit(h, ev(EventKind::MemoryRemembered, member, format!("{verb}团队记忆：{title}")).data(data));
         let _ = self.changes.send(Change::Memory { team });
         let suggested = if shared_context.is_empty() {
             ""

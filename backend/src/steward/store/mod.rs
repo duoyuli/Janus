@@ -253,8 +253,9 @@ impl Db {
         use crate::engine::record::events::EventKind;
         let conn = self.0.lock().unwrap();
         let newest = match kind {
+            // A run is always a goal: ?1 is named only so both take the same parameters.
             RecordKind::Goal => {
-                "SELECT id, goal, workdir, snapshot, created_at FROM runs WHERE ?1 = 'goal' ORDER BY created_at DESC, id DESC LIMIT ?2"
+                "SELECT id, goal, workdir, snapshot, created_at FROM runs WHERE ?1 IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT ?2"
             }
             RecordKind::Solo(_) => {
                 "SELECT id, title AS goal, workdir, snapshot, created_at FROM solos WHERE kind = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2"

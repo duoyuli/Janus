@@ -21,7 +21,7 @@ pub(super) fn write_memory(h: &Harness, team: &str, id: &str, title: &str) {
         external: false,
         basis: Default::default(),
         record_id: None,
-        who: "lead",
+        who: crate::engine::record::Actor::Lead,
         author: "负责人",
     };
     h.app.db.insert_memory(id, team, &write, now_ms()).unwrap();
