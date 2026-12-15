@@ -94,9 +94,10 @@ pub(super) fn lint(page: &Page, l: Lang) -> Vec<String> {
 impl App {
     /// 「关于你」 for a session starting now, in `l`: none when the person turned it off
     /// (`Settings::about_you`), when their page is private or missing, or when its two sections
-    /// are empty.
+    /// are empty, or when the steward's settings cannot be read (logged: the session starts
+    /// without it rather than not at all).
     pub(crate) fn about_you_now(&self, l: Lang) -> Option<AboutYou> {
-        if !self.steward_settings().ok()?.about_you {
+        if !crate::base::config::logged(self.steward_settings(), "steward settings not read for 关于你")?.about_you {
             return None;
         }
         self.about_you_snapshot(l)
