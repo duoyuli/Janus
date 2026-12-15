@@ -51,6 +51,11 @@ enum Conversation {
         let open: Bool
     }
 
+    /// What a served row is (`Row` in `backend/src/engine/view/turns.rs`, its `kind`).
+    enum RowKind: String, CaseIterable {
+        case section, item, head, activity, text, edits, post
+    }
+
     /// One row as it shows now. Ids are the server's: stable while events arrive.
     enum Row: Identifiable, Equatable {
         /// A section's opening event and what Janus injected under it.
@@ -93,7 +98,7 @@ enum Conversation {
         let inSummary = { (r: JSON, id: Int) in r["open"].bool.map { Folded(text: r["summary"].string, open: open[id] ?? $0) } }
         // Each turn's line as it stands: the person's click, else how it starts.
         var folded = Set<Int>()
-        for r in all where r["kind"].str == "head" {
+        for r in all where RowKind(rawValue: r["kind"].str) == .head {
             guard let start = r["open"].bool, let id = r["id"].int, let turn = r["turn"].int else { continue }
             if !(open[id] ?? start) { folded.insert(turn) }
         }
@@ -103,18 +108,18 @@ enum Conversation {
             let id = r["id"].int ?? 0
             let hidden = r["fold"].bool == true && r["turn"].int.map(folded.contains) == true
             if hidden { continue }
-            switch r["kind"].str {
-            case "section":
+            switch RowKind(rawValue: r["kind"].str) {
+            case .section:
                 guard let e = r["seq"].int.flatMap(events) else { continue }
                 out.append(.section(e, injected: evs(r["injected"]), gap: gap))
-            case "item":
+            case .item:
                 guard let e = r["seq"].int.flatMap(events) else { continue }
                 out.append(.item(e, gap: gap))
-            case "head":
+            case .head:
                 let h = Head(turn: r["turn"].int ?? 0, member: r["member"].str, running: r["running"].bool ?? false,
                              start: r["start"].double ?? 0, end: r["end"].double ?? 0, stats: r["stats"].str, summary: r["summary"].str)
                 out.append(.head(id: id, h, open: r["open"].bool.map { open[id] ?? $0 }, gap: gap))
-            case "activity":
+            case .activity:
                 // The step the agent is on, split off its group: the group shows whole once clicked.
                 if let whole = r["partOf"].int, open[whole] != nil { continue }
                 var shown = evs(r["events"])
@@ -131,15 +136,15 @@ enum Conversation {
                 // the group is opened (`RunModel.viewPath`); meanwhile it is drawn without them.
                 guard !shown.isEmpty || !r["events"].array.isEmpty else { continue }
                 out.append(.activity(id: id, events: shown, open: state, summary: r["summary"].str, gap: gap))
-            case "text":
+            case .text:
                 let shown = evs(r["events"])
                 guard !shown.isEmpty else { continue }
                 out.append(.text(id: id, events: shown, reply: r["reply"].bool ?? false, folded: inSummary(r, id), gap: gap))
-            case "edits":
+            case .edits:
                 out.append(.edits(id: id, files: r["files"].array.map(EditedFile.init), gap: gap))
-            case "post":
+            case .post:
                 out.append(.post(id: id, Post(r["post"]), folded: inSummary(r, id), gap: gap))
-            default:
+            case nil:
                 continue
             }
         }
@@ -325,6 +330,11 @@ struct LivePreview: Equatable {
 /// A reply has none: it is the agent's own text.
 // @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 enum ServedLine {
+    /// What a served line is (`Line` in `backend/src/engine/view/lines.rs`, its `kind`).
+    enum Kind: String, CaseIterable {
+        case divider, attempt, note, prompt, bubbles, result, request, tool, thought, proposal, artifact
+    }
+
     struct Bubble { let text: String; let images: [String]; let via: String; let insert: Bool }
     struct Tool {
         /// Where the call stands, as the server says.
@@ -374,18 +384,18 @@ enum ServedLine {
 
     init?(_ j: JSON) {
         let tone = Tone(rawValue: j["tone"].str)
-        switch j["kind"].str {
-        case "divider": self = .divider(text: j["text"].str, sub: j["sub"].string, git: j["git"].string, images: j["images"].strings)
-        case "attempt": self = .attempt(title: j["title"].str, git: j["git"].string, promptLabel: j["promptLabel"].str)
-        case "note": self = .note(j["text"].str, tone)
-        case "prompt": self = .prompt(label: j["label"].str, hint: j["hint"].str)
-        case "bubbles": self = .bubbles(j["items"].array.map { Bubble(text: $0["text"].str, images: $0["images"].strings, via: $0["via"].str, insert: $0["insert"].bool ?? false) })
-        case "result":
+        switch Kind(rawValue: j["kind"].str) {
+        case .divider: self = .divider(text: j["text"].str, sub: j["sub"].string, git: j["git"].string, images: j["images"].strings)
+        case .attempt: self = .attempt(title: j["title"].str, git: j["git"].string, promptLabel: j["promptLabel"].str)
+        case .note: self = .note(j["text"].str, tone)
+        case .prompt: self = .prompt(label: j["label"].str, hint: j["hint"].str)
+        case .bubbles: self = .bubbles(j["items"].array.map { Bubble(text: $0["text"].str, images: $0["images"].strings, via: $0["via"].str, insert: $0["insert"].bool ?? false) })
+        case .result:
             self = .result(title: j["title"].str, pills: j["pills"].array.map { ($0["text"].str, $0.tone()) },
                            evidence: j["evidence"].string, risks: j["risks"].string)
-        case "request": self = .request(key: j["key"].str, open: j["open"].bool ?? false, text: j["text"].str, tone: tone, docked: j["docked"].str)
-        case "thought": self = .thought(label: j["label"].str)
-        case "tool":
+        case .request: self = .request(key: j["key"].str, open: j["open"].bool ?? false, text: j["text"].str, tone: tone, docked: j["docked"].str)
+        case .thought: self = .thought(label: j["label"].str)
+        case .tool:
             self = .tool(Tool(board: j["board"].bool ?? false, tag: j["tag"].str, verb: j["verb"].str, what: j["what"].str, mono: j["mono"].bool ?? false,
                               state: Tool.State(rawValue: j["state"].str) ?? .done,
                               badge: j["badge"].isNull ? nil : (j["badge"]["text"].str, j["badge"].tone()),
@@ -393,9 +403,9 @@ enum ServedLine {
                               icon: j["icon"].str, took: j["took"].str, about: j["about"].str,
                               open: j["open"].array.map { CallFile(path: $0["path"].str, name: $0["name"].str, line: $0["line"].int) },
                               preview: j["preview"].str))
-        case "proposal": self = .proposal(ProposalLine(j))
-        case "artifact": self = .artifact(ArtifactLine(j))
-        default: return nil
+        case .proposal: self = .proposal(ProposalLine(j))
+        case .artifact: self = .artifact(ArtifactLine(j))
+        case nil: return nil
         }
     }
 }

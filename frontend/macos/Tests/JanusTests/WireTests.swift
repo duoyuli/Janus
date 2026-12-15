@@ -166,6 +166,12 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(Library.Catalog.allCases.map(\.rawValue)) == Set([catalog.output[1].substring, catalog.output[2].substring].compactMap { $0.map(String.init) }))
 }
 
+/// What a conversation's rows and lines are.
+@Test func conversationKindsMatchTheBackend() throws {
+    #expect(Set(Conversation.RowKind.allCases.map(\.rawValue)) == (try backendVariants("engine/view/turns.rs", "Row")))
+    #expect(Set(ServedLine.Kind.allCases.map(\.rawValue)) == (try backendVariants("engine/view/lines.rs", "Line")))
+}
+
 /// The symbols an event is drawn with: the names `event_mark` gives.
 @Test func eventIconsMatchTheBackend() throws {
     let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
