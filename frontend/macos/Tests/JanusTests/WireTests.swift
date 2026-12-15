@@ -166,6 +166,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(Library.Catalog.allCases.map(\.rawValue)) == Set([catalog.output[1].substring, catalog.output[2].substring].compactMap { $0.map(String.init) }))
 }
 
+/// What an output of a run is.
+@Test func outputKindsMatchTheBackend() throws {
+    #expect(Set(OutputKind.allCases.map(\.rawValue)) == (try backendEnum("OutputKind")))
+}
+
 /// How a message went into a session, which the app also knows as `pending` before the server said.
 @Test func deliveriesMatchTheBackend() throws {
     #expect(Set(MessageDelivery.allCases.map(\.rawValue)) == (try backendEnum("Delivery")).union(["pending"]))

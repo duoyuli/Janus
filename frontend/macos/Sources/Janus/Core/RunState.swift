@@ -60,8 +60,16 @@ struct Attempt {
     }
 }
 
+/// What an output is (`OutputKind` in `backend/src/team/run/model/event_data.rs`).
+enum OutputKind: String, CaseIterable {
+    case report
+    case subtaskChanges = "subtask_changes", runChanges = "run_changes"
+}
+
 struct Output: Hashable {
-    let name, kind, path, desc, hash: String
+    let name, path, desc, hash: String
+    /// Nil for a kind this app does not know.
+    let kind: OutputKind?
     let bytes: Int?
     /// The subtask it belongs to; empty for the whole run's changes (`run_changes`).
     let subtask: String
@@ -70,7 +78,7 @@ struct Output: Hashable {
     let by: String
 
     init(_ j: JSON) {
-        name = j["name"].str; kind = j["kind"].str; path = j["path"].str; desc = j["desc"].str; hash = j["hash"].str
+        name = j["name"].str; kind = OutputKind(rawValue: j["kind"].str); path = j["path"].str; desc = j["desc"].str; hash = j["hash"].str
         bytes = j["bytes"].int
         subtask = j["subtask"].str
         attempt = j["attempt"].int ?? 0
@@ -80,9 +88,9 @@ struct Output: Hashable {
 
     /// Changes to review: a subtask's (`subtask_changes`) or the whole run's against where it started
     /// (`run_changes`).
-    var isDiff: Bool { kind == "subtask_changes" || ofRun }
+    var isDiff: Bool { kind == .subtaskChanges || ofRun }
     /// The whole run's changes: everything accepting brings back, the lead's own edits included.
-    var ofRun: Bool { kind == "run_changes" }
+    var ofRun: Bool { kind == .runChanges }
 }
 
 struct Question {

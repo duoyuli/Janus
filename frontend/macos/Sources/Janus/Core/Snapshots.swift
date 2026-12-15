@@ -428,7 +428,7 @@ enum Snapshots {
             }
         // The review window for a subtask's latest diff, in the open run.
         case "review":
-            if let run = store.run, let a = run.state.outputs.last(where: { $0.subtask == arg && $0.kind == "subtask_changes" }) { DiffWindow.open(run: run, output: a) }
+            if let run = store.run, let a = run.state.outputs.last(where: { $0.subtask == arg && $0.kind == .subtaskChanges }) { DiffWindow.open(run: run, output: a) }
         // In the newest review window: search its files by path, or show one file's hunks.
         case "review-search": DiffWindow.reviews.last?.query = arg
         case "review-file": if let r = DiffWindow.reviews.last, let id = Int(arg) { await r.loadFile(id) }
