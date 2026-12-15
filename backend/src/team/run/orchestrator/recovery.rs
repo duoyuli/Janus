@@ -127,7 +127,7 @@ impl App {
         // A delivered goal comes back delivered, before its session opens: until a message opens
         // a turn, nobody reads its board (`RunSt::lead_on_duty`).
         if conversation {
-            run.hub.st.lock().unwrap().lead.phase = LeadPhase::Delivered(delivery_summary(&events));
+            run.hub.st.lock().unwrap().lead.restore_delivered(delivery_summary(&events));
         }
         self.runs.insert(run.clone());
         if conversation {

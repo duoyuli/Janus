@@ -31,7 +31,7 @@ impl App {
 impl Run {
     /// Still pursuing the goal the run was started with, before its first delivery.
     fn pursuing(&self) -> bool {
-        !self.hub.st.lock().unwrap().lead.phase.ended()
+        !self.hub.st.lock().unwrap().lead.phase().ended()
     }
 }
 

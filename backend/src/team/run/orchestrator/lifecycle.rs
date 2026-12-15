@@ -204,7 +204,7 @@ impl App {
                 // waits for the person; the run ends once the lead is done and no subtask is running
                 // or can still start.
                 // A round after delivery is the lead's turn to end: it delivers it (`Ready`).
-                let outcome = match (&st.lead.phase, finished) {
+                let outcome = match (st.lead.phase(), finished) {
                     (LeadPhase::Failed(err), true) => Outcome::LeadFailed(err.clone()),
                     (LeadPhase::Ready(_), true) => Outcome::Deliver,
                     (LeadPhase::Delivered(_), true) if !st.main.in_turn() => Outcome::Settled,
@@ -454,7 +454,7 @@ impl App {
                 files.into_iter().collect()
             });
             // The lead reports how the goal went, in the last message of the turn that ended it.
-            let report = match &st.lead.phase {
+            let report = match st.lead.phase() {
                 LeadPhase::Ready(text) => LeadReport::of(text),
                 _ => LeadReport::default(),
             };
@@ -484,9 +484,7 @@ impl App {
         };
         {
             let mut st = run.hub.st.lock().unwrap();
-            if let LeadPhase::Ready(text) = &st.lead.phase {
-                st.lead.phase = LeadPhase::Delivered(text.clone());
-            }
+            st.lead.delivered();
             st.traces.new_round();
         }
         self.emit(run, ev(EventKind::RunDelivered, Actor::Janus, "负责人完成了目标，交付结果已准备好").data(result));

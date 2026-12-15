@@ -12,7 +12,7 @@ impl App {
         if st.main.idle_since().is_none() || st.cancelled() {
             return false;
         }
-        st.lead.phase.ended() && !run.hub.driving.active()
+        st.lead.phase().ended() && !run.hub.driving.active()
     }
 
     /// Record that the session closes for `why`; the caller closes it. The run keeps its status.

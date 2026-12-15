@@ -520,7 +520,8 @@ impl RunState {
 /// What the run knows about its lead beyond its main session (`HubState::main`).
 #[derive(Default)]
 pub(crate) struct LeadState {
-    pub(crate) phase: LeadPhase,
+    /// Changed only through its methods, which keep to the steps `LeadPhase::can_go` allows.
+    phase: LeadPhase,
     /// The last event the lead has seen on the board, through `wait` or pushed into its session.
     pub(crate) cursor: i64,
     /// The lead is inside `wait`, which hands it the board itself.
@@ -535,14 +536,14 @@ impl HubState<RunState> {
     /// a message. Otherwise nobody does, so questions go to the person and nothing is pushed.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(crate) fn lead_on_duty(&self) -> bool {
-        !self.lead.phase.ended() || self.main.in_turn()
+        !self.lead.phase().ended() || self.main.in_turn()
     }
 
     /// The lead's turn ended with `report` to deliver. The turn is over from here, under the same
     /// lock: the delivery that follows takes the person's acceptance as soon as it shows, instead
     /// of telling them the lead is still at work (`lead_off_turn` does the rest of ending the turn).
     pub(crate) fn lead_ready(&mut self, report: String) {
-        self.lead.phase = LeadPhase::Ready(report);
+        self.lead.ready(report);
         self.main.set_in_turn(false);
     }
 }
@@ -567,6 +568,69 @@ pub(crate) enum LeadPhase {
 impl LeadPhase {
     pub(crate) fn ended(&self) -> bool {
         *self != LeadPhase::Pursuing
+    }
+
+    /// Whether the lead may go from `self` to `to`: its goal is (re)started on a run that has not
+    /// delivered, a turn ends it once, a later round's report follows a delivery, and only a
+    /// report waiting is delivered.
+    fn can_go(&self, to: &LeadPhase) -> bool {
+        use LeadPhase::*;
+        matches!(
+            (self, to),
+            (Pursuing | Failed(_), Pursuing)
+                | (Pursuing, Ready(_) | Failed(_))
+                | (Ready(_) | Delivered(_), Ready(_))
+                | (Ready(_), Delivered(_))
+        )
+    }
+}
+
+impl LeadState {
+    pub(crate) fn phase(&self) -> &LeadPhase {
+        &self.phase
+    }
+
+    /// Move to `to`; an illegal step is a bug, so tests stop on it and a release build records it
+    /// and stays where it was.
+    fn go(&mut self, to: LeadPhase) {
+        if !self.phase.can_go(&to) {
+            crate::base::config::log(format!("lead: illegal step {:?} -> {to:?}", self.phase));
+            debug_assert!(false, "lead: {:?} -> {to:?}", self.phase);
+            return;
+        }
+        self.phase = to;
+    }
+
+    /// The goal is pursued: the run starts or continues from where it stopped.
+    pub(crate) fn pursue(&mut self) {
+        self.go(LeadPhase::Pursuing);
+    }
+
+    /// The lead's first goal ended as `done` (a report, or a failure); `false` when it had ended
+    /// before (a turn of the conversation after it).
+    pub(crate) fn end_goal(&mut self, done: LeadPhase) -> bool {
+        if self.phase.ended() {
+            return false;
+        }
+        self.go(done);
+        true
+    }
+
+    /// A turn of the lead ended with `report` to deliver.
+    pub(crate) fn ready(&mut self, report: String) {
+        self.go(LeadPhase::Ready(report));
+    }
+
+    /// The report waiting was delivered; nothing when none waits.
+    pub(crate) fn delivered(&mut self) {
+        if let LeadPhase::Ready(text) = &self.phase {
+            self.phase = LeadPhase::Delivered(text.clone());
+        }
+    }
+
+    /// A delivered run comes back after a restart: the event log already decided it.
+    pub(crate) fn restore_delivered(&mut self, report: String) {
+        self.phase = LeadPhase::Delivered(report);
     }
 }
 
@@ -754,5 +818,35 @@ impl Holder for Run {
 impl Own for RunState {
     fn stopped(&self) -> bool {
         self.cancelled()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The lead's goal ends once; a later round's report follows a delivery; a delivered run is
+    /// not pursued again as a first goal.
+    #[test]
+    fn the_lead_moves_only_by_the_steps_it_may_take() {
+        use LeadPhase::*;
+        let mut lead = LeadState::default();
+        assert!(lead.end_goal(Ready("r1".into())));
+        assert!(!lead.end_goal(Failed("later".into())), "the first goal ended already");
+        lead.delivered();
+        assert_eq!(lead.phase(), &Delivered("r1".into()));
+        lead.delivered();
+        assert_eq!(lead.phase(), &Delivered("r1".into()), "nothing waits");
+        lead.ready("r2".into());
+        assert_eq!(lead.phase(), &Ready("r2".into()));
+        for (from, to, ok) in [
+            (Pursuing, Pursuing, true),
+            (Failed("x".into()), Pursuing, true),
+            (Delivered("x".into()), Pursuing, false),
+            (Pursuing, Delivered("x".into()), false),
+            (Failed("x".into()), Ready("x".into()), false),
+        ] {
+            assert_eq!(from.can_go(&to), ok, "{from:?} -> {to:?}");
+        }
     }
 }

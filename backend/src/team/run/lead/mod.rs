@@ -62,7 +62,7 @@ impl App {
         let token = random_token()?;
         {
             let mut st = run.hub.st.lock().unwrap();
-            st.lead.phase = LeadPhase::Pursuing;
+            st.lead.pursue();
             // Changes already in the directory are not this run's: a subtask's diff starts from here.
             if run.git && st.last_diff.is_empty() {
                 st.last_diff = working_diff(&run.hub.workdir, "HEAD", &[]);
@@ -101,7 +101,7 @@ impl App {
                 let worked = since.is_none_or(|seq| app.lead_worked_since(&r, seq));
                 let again = worked
                     && err.downcast_ref::<GoalRefused>().is_none()
-                    && !r.hub.st.lock().unwrap().lead.phase.ended();
+                    && !r.hub.st.lock().unwrap().lead.phase().ended();
                 let error = format!("{err:#}");
                 let text = if again {
                     format!(
@@ -145,15 +145,7 @@ impl App {
             };
             // The lead sets this when its first goal completes, while the session stays open for
             // conversation. Do not replace the delivered summary with a later chat reply.
-            let first = {
-                let mut st = r.hub.st.lock().unwrap();
-                if !st.lead.phase.ended() {
-                    st.lead.phase = done;
-                    true
-                } else {
-                    false
-                }
-            };
+            let first = r.hub.st.lock().unwrap().lead.end_goal(done);
             if first {
                 app.lead_off_turn(&r);
             } else {
@@ -250,7 +242,7 @@ impl App {
                 let st = run.hub.st.lock().unwrap();
                 // A session that ended after its goal ends the pushes; before the goal ends the
                 // session may not be open yet.
-                if st.cancelled() || (st.lead.phase.ended() && st.main.sid().is_none()) {
+                if st.cancelled() || (st.lead.phase().ended() && st.main.sid().is_none()) {
                     return;
                 }
             }
