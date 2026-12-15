@@ -351,8 +351,8 @@ extension Snapshots {
                         "suggestNote": offered?.note.map(JSON.init) ?? .null,
                         "blocked": offered?.blocked.map(JSON.init) ?? .null,
                         // The Janus command whose panel is open over the composer, and what it shows.
-                        "janus": r.janusPanel[target].map(JSON.init) ?? .null,
-                        "resources": r.janusPanel[target].flatMap { c in r.sessionResources[target].map { $0[c == "mcp" ? "mcp" : "skills"] } } ?? .null,
+                        "janus": r.janusPanel[target].map { JSON($0.rawValue) } ?? .null,
+                        "resources": r.janusPanel[target].flatMap { c in r.sessionResources[target].map { $0[c.rawValue] } } ?? .null,
                         // The message Esc takes back, and the label under each message bubble shown.
                         "retract": info.retract.map { JSON($0.id) } ?? .null,
                         "bubbles": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in

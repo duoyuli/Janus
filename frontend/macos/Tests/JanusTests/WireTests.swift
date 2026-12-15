@@ -166,6 +166,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(Library.Catalog.allCases.map(\.rawValue)) == Set([catalog.output[1].substring, catalog.output[2].substring].compactMap { $0.map(String.init) }))
 }
 
+/// The commands Janus answers itself in a session's composer.
+@Test func janusCommandsMatchTheBackend() throws {
+    #expect(Set(Conversation.JanusCommand.allCases.map(\.rawValue)) == (try backendEnum("JanusCommand")))
+}
+
 /// What a conversation's rows and lines are.
 @Test func conversationKindsMatchTheBackend() throws {
     #expect(Set(Conversation.RowKind.allCases.map(\.rawValue)) == (try backendVariants("engine/view/turns.rs", "Row")))

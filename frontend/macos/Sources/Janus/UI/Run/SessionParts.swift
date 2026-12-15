@@ -70,7 +70,7 @@ struct PlanStrip: View {
     }
 
     /// What picking a Janus command does: open its panel over the composer.
-    @ObservationIgnored var opened: (String) -> Void = { _ in }
+    @ObservationIgnored var opened: (Conversation.JanusCommand) -> Void = { _ in }
 
     /// Take `row`: a Janus command opens its panel and leaves the draft empty, nothing to send;
     /// anything else is written into the draft.

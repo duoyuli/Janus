@@ -338,7 +338,7 @@ final class RunModel {
     var suggestions: [SessionTarget: Conversation.Suggestions] = [:]
     /// The Janus command (`mcp`, `skills`) whose panel is open over a composer, and what reached
     /// that session from the resource library (`GET /api/runs/{id}/resources`).
-    var janusPanel: [SessionTarget: String] = [:]
+    var janusPanel: [SessionTarget: Conversation.JanusCommand] = [:]
     var sessionResources: [SessionTarget: JSON] = [:]
 
     @ObservationIgnored private var streamTask: Task<Void, Never>?

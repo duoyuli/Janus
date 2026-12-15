@@ -10,13 +10,13 @@ import SwiftUI
 struct SessionResources: View {
     let run: RunModel
     let target: SessionTarget
-    /// `mcp` or `skills`.
-    let command: String
+    /// Which panel: the session's MCP servers or its skills.
+    let command: Conversation.JanusCommand
     /// The rows' own height.
     @Local private var height: CGFloat = 0
 
     var body: some View {
-        let mcp = command == "mcp"
+        let mcp = command == .mcp
         VStack(alignment: .leading, spacing: 10) {
             if let r = run.sessionResources[target] {
                 let section = r[mcp ? "mcp" : "skills"]
