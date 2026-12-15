@@ -336,14 +336,24 @@ impl App {
         } else if edit.project.is_some() || edit.employee.is_some() || edit.agent.is_some() {
             bail!("给团队的草稿只能改目标");
         }
-        let said = self.db.message(&d.said)?;
-        let run = match d.to {
-            DispatchTo::Team(_) => self.enqueue_dispatch(&d, said.as_ref())?,
-            DispatchTo::Chat { .. } => self.start_dispatch_chat(&d, said.as_ref())?,
-        };
-        if !self.db.decide_draft(&d, Some(&run), now_ms())? {
+        // Decided before its run or chat is started: one that fails to start waits again, and is
+        // never started twice.
+        if !self.db.claim_draft(&d, now_ms())? {
             bail!("这个草稿已经处理过了");
         }
+        let said = self.db.message(&d.said)?;
+        let started = match d.to {
+            DispatchTo::Team(_) => self.enqueue_dispatch(&d, said.as_ref()),
+            DispatchTo::Chat { .. } => self.start_dispatch_chat(&d, said.as_ref()),
+        };
+        let run = match started {
+            Ok(run) => run,
+            Err(e) => {
+                crate::base::config::logged(self.db.reopen_draft(&d.id), "draft not reopened");
+                return Err(e);
+            }
+        };
+        self.db.draft_went(&d.id, &run)?;
         let goal = goal_title(&d.goal);
         let dispatched =
             DispatchedLog { from: DispatchedFrom::Dispatch(d.id.clone()), run: run.clone(), to: self.passed(&d), goal };
@@ -394,10 +404,18 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
+    /// Drafts left claimed but never started, by a Janus that stopped while sending them, wait
+    /// again.
+    pub fn reopen_unstarted_drafts(&self) -> Result<()> {
+        let _one = self.steward.dispatching.lock().unwrap();
+        self.db.reopen_unstarted_drafts()?;
+        Ok(())
+    }
+
     /// Draft `d` does not go: whether it was still waiting.
     pub(super) fn decline_draft(&self, d: &Dispatch) -> Result<bool> {
         let _one = self.steward.dispatching.lock().unwrap();
-        self.db.decide_draft(d, None, now_ms())
+        self.db.decline_draft(d, now_ms())
     }
 
     /// When the person's message `said` sends a draft or says not to (「派3」, 「不派3」; a bare

@@ -556,6 +556,39 @@ mod tests {
         assert_eq!(draft_words("派出所在哪"), None);
     }
 
+    /// A draft is claimed before its chat is started: one that fails to start waits again, a
+    /// second send of a claimed one starts nothing, and one Janus stopped sending waits again.
+    #[test]
+    fn a_draft_is_started_once_and_one_that_failed_waits_again() {
+        use crate::steward::store::teams::{ChatWho, DispatchTo};
+        let (app, _) = crate::steward::tests::ready("steward-draft-once");
+        let draft = Dispatch {
+            to: DispatchTo::Chat { project: String::new(), with: ChatWho::Employee("gone".into()) },
+            goal: "整理发布说明".into(),
+            created_at: crate::base::util::now_ms(),
+            ..draft(1, "u1", 1)
+        };
+        app.db.put_dispatch(&draft).unwrap();
+        // Its employee is gone: no chat, and the draft still waits for the person.
+        assert!(app.send_steward_draft("d1", Default::default()).is_err());
+        let now = app.db.dispatch("d1").unwrap().unwrap();
+        assert_eq!((now.state, now.run, now.decided_at, now.chat_sends), (DispatchState::Draft, None, None, 0));
+        // Claimed once only: a second send finds it taken and starts nothing.
+        assert!(app.db.claim_draft(&draft, 5).unwrap());
+        assert!(!app.db.claim_draft(&draft, 6).unwrap());
+        let refused = app.send_steward_draft("d1", Default::default()).unwrap_err();
+        assert!(refused.to_string().contains("处理过"), "{refused}");
+        // Left claimed by a Janus that stopped before starting it: the next check reopens it.
+        app.reopen_unstarted_drafts().unwrap();
+        assert_eq!(app.db.dispatch("d1").unwrap().unwrap().state, DispatchState::Draft);
+        // Once it went, nothing reopens it.
+        assert!(app.db.claim_draft(&draft, 7).unwrap());
+        app.db.draft_went("d1", "r1").unwrap();
+        app.reopen_unstarted_drafts().unwrap();
+        let went = app.db.dispatch("d1").unwrap().unwrap();
+        assert_eq!((went.state, went.run.as_deref()), (DispatchState::Dispatched, Some("r1")));
+    }
+
     /// The steward sees only the teams the person lets it: each with its folder, its members
     /// (the lead marked, one whose employee is gone by its id), its shared context and its goals.
     #[test]

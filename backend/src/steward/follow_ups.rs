@@ -448,10 +448,10 @@ impl App {
             bail!("这条跟进已经派给这个团队了");
         }
         let run = self.enqueue_now(&team.id, goal, &[], Origin::Steward { key })?;
-        if !self.db.follow_up_sent(&f.id, &run, f.run.as_deref())? {
+        // The run and its team in one write: the follow-up is out with it, or was sent already.
+        if !self.db.follow_up_sent(&f.id, (&team.id, &run), f.run.as_deref())? {
             bail!("这条跟进已经派出去了");
         }
-        self.db.set_follow_up_team(&f.id, &team.id)?;
         let dispatched = DispatchedLog {
             from: DispatchedFrom::FollowUp(f.id.clone()),
             run: run.clone(),

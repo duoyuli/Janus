@@ -369,12 +369,6 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// Follow-up `id` is for team `team`.
-    pub fn set_follow_up_team(&self, id: &str, team: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE steward_follow_ups SET team = ?2 WHERE id = ?1", params![id, team])?;
-        Ok(())
-    }
-
     /// Follow-ups open, and those closed since `closed_since` but not deleted: the open ones
     /// first, by due time, then the closed ones, latest first.
     pub fn follow_ups(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
@@ -449,12 +443,12 @@ impl Db {
         Ok(conn.query_row(&format!("{FOLLOW_UP} WHERE id = ?1"), params![id], follow_up_of).optional()?)
     }
 
-    /// Note that follow-up `id` went to goal run `run`, while it still went to `was` (none: never
-    /// sent; else the run that stopped or failed): whether it was.
-    pub fn follow_up_sent(&self, id: &str, run: &str, was: Option<&str>) -> Result<bool> {
+    /// Note that follow-up `id` went to goal run `run` of team `team`, while it still went to
+    /// `was` (none: never sent; else the run that stopped or failed): whether it was.
+    pub fn follow_up_sent(&self, id: &str, (team, run): (&str, &str), was: Option<&str>) -> Result<bool> {
         let n = self.0.lock().unwrap().execute(
-            "UPDATE steward_follow_ups SET run_id = ?2 WHERE id = ?1 AND run_id IS ?3",
-            params![id, run, was],
+            "UPDATE steward_follow_ups SET run_id = ?2, team = ?3 WHERE id = ?1 AND run_id IS ?4",
+            params![id, run, team, was],
         )?;
         Ok(n > 0)
     }

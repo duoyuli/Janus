@@ -268,22 +268,59 @@ impl Db {
         )?)
     }
 
-    /// Draft `d` is decided on: sent as run or chat `run` (with the goal, and for a chat where and
-    /// with whom, as the person last edited them; its first message the steward's), or not
-    /// wanted; it keeps its number. Whether it was still a draft: a draft is decided once.
-    pub fn decide_draft(&self, d: &Dispatch, run: Option<&str>, at: i64) -> Result<bool> {
-        let state = if run.is_some() { DispatchState::Dispatched } else { DispatchState::Declined };
+    /// Draft `d` goes, as it now reads (its goal, folder and who it is with): claimed before its
+    /// run or chat is started, so it is started once however that goes. Whether it was still
+    /// waiting.
+    pub fn claim_draft(&self, d: &Dispatch, at: i64) -> Result<bool> {
         let (project, employee, agent) = match &d.to {
             DispatchTo::Team(_) => ("", "", ""),
             DispatchTo::Chat { project, with: ChatWho::Employee(e) } => (project.as_str(), e.as_str(), ""),
             DispatchTo::Chat { project, with: ChatWho::Agent(a) } => (project.as_str(), "", a.as_str()),
         };
-        let sends = i64::from(run.is_some() && d.to.target() == DispatchTarget::Chat);
+        let sends = i64::from(d.to.target() == DispatchTarget::Chat);
         let n = self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = ?2, run_id = ?3, goal = ?4, decided_at = ?5,
-                 project = ?6, employee = ?7, agent = ?8, chat_sends = ?9
+            "UPDATE steward_dispatches SET state = 'dispatched', run_id = NULL, goal = ?2, decided_at = ?3,
+                 project = ?4, employee = ?5, agent = ?6, chat_sends = ?7
              WHERE id = ?1 AND state = 'draft'",
-            params![d.id, state.as_str(), run, d.goal, at, project, employee, agent, sends],
+            params![d.id, d.goal, at, project, employee, agent, sends],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Draft `id`, claimed, became run or chat `run`.
+    pub fn draft_went(&self, id: &str, run: &str) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "UPDATE steward_dispatches SET run_id = ?2 WHERE id = ?1 AND state = 'dispatched' AND run_id IS NULL",
+            params![id, run],
+        )?;
+        Ok(())
+    }
+
+    /// Draft `id`, claimed, could not be started: it waits again, as it was.
+    pub fn reopen_draft(&self, id: &str) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "UPDATE steward_dispatches SET state = 'draft', decided_at = NULL, chat_sends = 0
+             WHERE id = ?1 AND state = 'dispatched' AND run_id IS NULL",
+            params![id],
+        )?;
+        Ok(())
+    }
+
+    /// Every draft claimed whose run or chat never started (Janus stopped in between): they wait
+    /// again. Only while no draft is being sent.
+    pub fn reopen_unstarted_drafts(&self) -> Result<usize> {
+        Ok(self.0.lock().unwrap().execute(
+            "UPDATE steward_dispatches SET state = 'draft', decided_at = NULL, chat_sends = 0
+             WHERE state = 'dispatched' AND run_id IS NULL",
+            [],
+        )?)
+    }
+
+    /// Draft `d` does not go: whether it was still waiting.
+    pub fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool> {
+        let n = self.0.lock().unwrap().execute(
+            "UPDATE steward_dispatches SET state = 'declined', decided_at = ?2 WHERE id = ?1 AND state = 'draft'",
+            params![d.id, at],
         )?;
         Ok(n > 0)
     }
