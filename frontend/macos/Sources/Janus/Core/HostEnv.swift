@@ -12,15 +12,24 @@ enum HostEnv {
 
     /// The hidden paths the list shows: those on this Mac, and those the person added.
     static func shown(_ hidden: [JSON]) -> [JSON] {
-        hidden.filter { $0["here"].bool == true || $0["why"].str == "custom" }
+        hidden.filter { $0["here"].bool == true || Why.of($0) == .custom }
     }
 
-    /// How a hidden path is labelled: an agent's own settings, something sensitive, or the person's.
+    /// Why a path is hidden (`why` of the list, from `Why` in `backend/src/agents/host_env.rs`):
+    /// an agent's own settings or something sensitive by default, or the person added it.
+    enum Why: String, CaseIterable {
+        case agent, sensitive, custom
+
+        /// Of entry `e`; one this app does not know reads as the person's.
+        static func of(_ e: JSON) -> Why { Why(rawValue: e["why"].str) ?? .custom }
+    }
+
+    /// How a hidden path is labelled.
     static func why(_ entry: JSON) -> String {
-        switch entry["why"].str {
-        case "agent": return L.text("Agent 的配置")
-        case "sensitive": return L.text("敏感")
-        default: return L.text("你加的")
+        switch Why.of(entry) {
+        case .agent: L.text("Agent 的配置")
+        case .sensitive: L.text("敏感")
+        case .custom: L.text("你加的")
         }
     }
 }
