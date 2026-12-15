@@ -21,8 +21,6 @@ import ServiceManagement
 
     private let item: LoginItem
     private(set) var state: State
-    /// Why the last change did not take, as macOS said it.
-    private(set) var failure: String?
 
     init(item: LoginItem) {
         self.item = item
@@ -32,14 +30,11 @@ import ServiceManagement
     /// Reads the state again: the person may have changed it in System Settings meanwhile.
     func refresh() { state = item.state }
 
-    func set(_ on: Bool) {
-        do {
-            if on { try item.register() } else { try item.unregister() }
-            failure = nil
-        } catch {
-            failure = error.localizedDescription
-        }
-        refresh()
+    /// Turns it on or off; when macOS refuses, the state stays what macOS says and the error is
+    /// the caller's to show.
+    func set(_ on: Bool) throws {
+        defer { refresh() }
+        if on { try item.register() } else { try item.unregister() }
     }
 
     func openSystemSettings() { item.openSystemSettings() }

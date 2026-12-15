@@ -376,7 +376,7 @@ enum Snapshots {
         // The send key, as Settings › 通用 saves it.
         case "send-key": SendKeySetting.shared.value = SendKey(rawValue: arg) ?? .standard
         // The login item switch, as Settings › 通用 sets it.
-        case "launch-at-login": LaunchAtLogin.shared.set(arg != "off")
+        case "launch-at-login": try? LaunchAtLogin.shared.set(arg != "off")
         // The automatic update switch, as Settings › 关于 › 更新 saves it.
         case "auto-update": Updater.shared.automatic = arg != "off"
         case "update-channel": Updater.shared.channel = Updater.Channel(rawValue: arg) ?? .stable
