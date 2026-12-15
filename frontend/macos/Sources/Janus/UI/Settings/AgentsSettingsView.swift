@@ -123,7 +123,7 @@ struct AgentRow: View {
         } else if CheckStatus.of(agent) == .error {
             VStack(alignment: .leading, spacing: 8) {
                 if let p = Problem(agent["problem"]) {
-                    ProblemNote(problem: p, store: store, here: "agents")
+                    ProblemNote(problem: p, store: store, here: .agents)
                 }
                 HStack {
                     Button(L.text("重新检查")) { Task { await store.checkAgent(agent["id"].str) } }
@@ -415,7 +415,7 @@ struct AgentEditor: View {
 
     @ViewBuilder private func importPreview(_ k: JSON) -> some View {
         if let problem = preview.problem {
-            ProblemNote(problem: problem, store: store, here: "agents")
+            ProblemNote(problem: problem, store: store, here: .agents)
         } else if let p = preview.value {
             if p["files"].array.isEmpty && p["env"].array.isEmpty {
                 Note(text: L.text("在 \(p["source"].str) 没有找到 \(k["name"].str) 的配置。"), tone: .amber) {

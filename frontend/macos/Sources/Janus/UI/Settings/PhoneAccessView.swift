@@ -43,7 +43,7 @@ struct PhoneAccessView: View {
                     ProblemNote(problem: problem, store: store) { await store.loadDevices() }
                 }
                 if let problem = Problem(access["problem"]) {
-                    ProblemNote(problem: problem, store: store, here: "devices")
+                    ProblemNote(problem: problem, store: store, here: .phoneAccess)
                 }
                 if listening {
                     qrSection

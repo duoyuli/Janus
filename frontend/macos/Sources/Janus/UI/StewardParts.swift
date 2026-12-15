@@ -255,7 +255,7 @@ struct StewardSourceCard: View {
                 if !connector.isNull { ConnectorStatusAction(store: store, source: source) }
             }
             if let p = Problem(connector["status"]["problem"]) ?? Problem(source["problem"]) {
-                ProblemNote(problem: p, store: store, here: "stewardSources")
+                ProblemNote(problem: p, store: store, here: .stewardSources)
             }
             if !open, let today = connector["today"]["line"].string {
                 Text(L.text("今天：\(today)")).font(.caption).foregroundStyle(.secondary)
@@ -388,7 +388,7 @@ struct NotificationApps: View {
         let collected = Set(source["apps"].array.map(\.str))
         VStack(alignment: .leading, spacing: 4) {
             if let problem = read.flatMap({ Problem($0["problem"]) }) {
-                ProblemNote(problem: problem, store: store, here: "stewardSources") { await store.loadNotificationApps(id) }
+                ProblemNote(problem: problem, store: store, here: .stewardSources) { await store.loadNotificationApps(id) }
             } else if let apps = read?["apps"].array {
                 Text(read?["note"].str ?? "")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

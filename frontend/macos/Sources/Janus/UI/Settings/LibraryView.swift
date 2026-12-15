@@ -225,7 +225,7 @@ struct LibraryView: View {
                     .treeLeaf(last: true)
                 }
             } footer: {
-                if let p = Problem(s["problem"]) { ProblemNote(problem: p, store: store, here: "library") }
+                if let p = Problem(s["problem"]) { ProblemNote(problem: p, store: store, here: .library) }
                 HStack(spacing: 8) {
                     Image(systemName: "link").font(.caption).foregroundStyle(.tertiary)
                     Text(s["url"].str).font(.caption).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).truncationMode(.middle)

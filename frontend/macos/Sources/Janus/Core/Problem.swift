@@ -14,10 +14,15 @@ struct Problem: Equatable, Identifiable {
     /// own to the internet that got no answer, or anything else the app met.
     enum Kind { case served, unreachable, network, local }
 
+    /// A place in the app a button opens (`Place` in `backend/src/base/problem/mod.rs`).
+    enum Place: String, CaseIterable {
+        case general, permissions, steward, agents, library, phoneAccess, stewardSources, stewardWiki
+    }
+
     /// Where a button takes the person, or what it does.
     enum Target: Equatable {
-        /// A place in the app (`problem::Place`), `item` what to show there.
-        case open(place: String, item: String?)
+        /// A place in the app, `item` what to show there.
+        case open(place: Place, item: String?)
         /// Do again what failed, as the place it is shown knows how.
         case retry
         /// Continue the run from where it stopped.
@@ -26,7 +31,7 @@ struct Problem: Equatable, Identifiable {
 
         init?(_ j: JSON) {
             switch j["kind"].str {
-            case "open": self = .open(place: j["place"].str, item: j["item"].string)
+            case "open": guard let place = Place(rawValue: j["place"].str) else { return nil }; self = .open(place: place, item: j["item"].string)
             case "retry": self = .retry
             case "resume": self = .resume
             case "link": guard let url = URL(string: j["url"].str) else { return nil }; self = .link(url)
@@ -36,7 +41,7 @@ struct Problem: Equatable, Identifiable {
 
         var json: JSON {
             switch self {
-            case .open(let place, let item): ["kind": "open", "place": JSON(place), "item": JSON(item)]
+            case .open(let place, let item): ["kind": "open", "place": JSON(place.rawValue), "item": JSON(item)]
             case .retry: ["kind": "retry"]
             case .resume: ["kind": "resume"]
             case .link(let url): ["kind": "link", "url": JSON(url.absoluteString)]
@@ -233,25 +238,24 @@ extension AppStore {
         }
     }
 
-    /// A place a problem's button opens (`problem::Place`).
-    func open(place: String, item: String?) {
+    /// A place a problem's button opens.
+    func open(place: Problem.Place, item: String?) {
         switch place {
-        case "general": openSettings(.general)
-        case "permissions": openSettings(.permissions)
-        case "steward": openSettings(.steward)
-        case "agents":
+        case .general: openSettings(.general)
+        case .permissions: openSettings(.permissions)
+        case .steward: openSettings(.steward)
+        case .agents:
             if let item, !item.isEmpty { editAgent(.existing(item)) } else { openSettings(.agents) }
-        case "library": openSettings(.library)
-        case "phoneAccess": openSettings(.phoneAccess)
-        case "stewardSources":
+        case .library: openSettings(.library)
+        case .phoneAccess: openSettings(.phoneAccess)
+        case .stewardSources:
             showingSettings = false
             open(.steward)
             showStewardBackstage(.sources)
-        case "stewardWiki":
+        case .stewardWiki:
             showingSettings = false
             open(.steward)
             showStewardBackstage(.wiki)
-        default: break
         }
     }
 }

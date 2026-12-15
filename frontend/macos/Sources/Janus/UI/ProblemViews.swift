@@ -10,7 +10,7 @@ struct ProblemView: View {
     /// What 「重试」 does here; nil where there is none.
     var retry: (@MainActor () async -> Void)?
     /// The place it is shown in (`problem::Place`): a button to it is left out.
-    var here: String?
+    var here: Problem.Place?
     @Local private var showingDetail = false
 
     private var tone: Tone { problem.owner == .wait ? .amber : .red }
@@ -104,7 +104,7 @@ extension View {
 struct ProblemNote: View {
     let problem: Problem
     var store: AppStore
-    var here: String?
+    var here: Problem.Place?
     var retry: (@MainActor () async -> Void)?
 
     var body: some View {

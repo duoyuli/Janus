@@ -93,6 +93,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
 }
 
+/// The places a problem's button opens.
+@Test func problemPlacesMatchTheBackend() throws {
+    #expect(Set(Problem.Place.allCases.map(\.rawValue)) == (try backendEnum("Place", in: "base/problem/mod.rs")))
+}
+
 /// Which network a phone pairing link is on.
 @Test func phoneNetworksMatchTheBackend() throws {
     #expect(Set(PhoneNetwork.allCases.map(\.rawValue)) == (try backendVariants("devices/mod.rs", "Network")))
