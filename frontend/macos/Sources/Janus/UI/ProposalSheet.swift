@@ -163,10 +163,8 @@ struct ProposalSheetView: View {
             }
             SheetActions(primary: changes ? L.text("保存 \(picked) 位") : L.text("创建 \(picked) 位"), busy: creating, disabled: picked == 0,
                          help: picked == 0 ? (changes ? L.text("先勾选要保存的数字员工") : L.text("先勾选要创建的数字员工")) : "") {
-                creating = true
-                Task {
+                $creating.run {
                     await store.createProposed()
-                    creating = false
                 }
             }
         }

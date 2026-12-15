@@ -254,16 +254,14 @@ struct AgentEditor: View {
         .task { await showSavedValues() }
         .onChange(of: draft["envText"].str) { store.agentEditorEnv = draft["envText"].str }
         .onDisappear { store.agentEditorEnv = nil }
-        .task(id: "\(draft["kind"].str)|\(draft["source"].str)|\(draft["auth"].str)") {
+        .task(id: "\(draft["kind"].str)|\(draft["source"].str)|\(draft["auth"].str)", debounce: .milliseconds(250)) {
             guard draft["auth"].str == "import" else { return }
             preview = .loading
-            try? await Task.sleep(nanoseconds: 250_000_000)
             if let read = await Loadable.read(L.text("读不到本机配置"), { try await store.localConfig(kind: draft["kind"].str, source: draft["source"].str) }) { preview = read }
         }
-        .task(id: "\(draft["kind"].str)|\(draft["name"].str)") {
+        .task(id: "\(draft["kind"].str)|\(draft["name"].str)", debounce: .milliseconds(200)) {
             // Readable id = folder name, suggested from type and name until the user types their own.
             guard !editing, !idTouched else { return }
-            try? await Task.sleep(nanoseconds: 200_000_000)
             if let id = await store.suggestedAgentId(kind: draft["kind"].str, name: draft["name"].str), !idTouched { draft["newId"] = id }
         }
     }
@@ -475,10 +473,9 @@ struct AgentEditor: View {
 
     /// Saving always checks: the editor closes and the card shows the check (or the login) as it runs.
     private func save() {
-        saving = true
         var body = draft
         for (k, v) in secrets where !v.isEmpty { body[k] = JSON(v) }
-        Task {
+        $saving.run {
             do {
                 let agent = try await store.save(.agents, body)
                 let id = agent["id"].str
@@ -487,7 +484,6 @@ struct AgentEditor: View {
                 dismiss()
                 if auth != nil && store.agent(id)?["loggedIn"].truthy != true { await store.login(id) } else { await store.checkAgent(id) }
             } catch { store.fail(error) }
-            saving = false
         }
     }
 }

@@ -30,9 +30,7 @@ struct SkillEditor: View {
     private func field(_ k: String) -> Binding<String> { Binding(get: { d[k].str }, set: { d[k] = JSON($0) }) }
 
     private func save() {
-        saving = true
-        Task {
-            defer { saving = false }
+        $saving.run {
             do {
                 let body: JSON = ["name": d["name"], "description": d["description"], "content": d["content"]]
                 let item = try await store.saveSkill(d["id"].str, body)

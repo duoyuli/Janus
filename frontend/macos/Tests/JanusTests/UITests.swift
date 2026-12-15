@@ -86,3 +86,23 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
     }
     #expect(found.isEmpty, "move into the store: \(found)")
 }
+
+/// The lines of the interface's sources (`UI/`) that contain `text`, comments left out.
+private func uiLines(containing text: String) throws -> [String] {
+    let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Janus/UI").standardizedFileURL
+    var found: [String] = []
+    for case let url as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
+        for (n, line) in try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+            let code = line.components(separatedBy: "//").first ?? ""
+            if code.contains(text) { found.append("\(url.lastPathComponent):\(n + 1)") }
+        }
+    }
+    return found
+}
+
+/// A page's busy flag goes up before the task starts (`Binding.run`, `AsyncButton`): raised
+/// inside the task, a second click before it ran sent the same thing twice.
+@Test func busyFlagsGoUpBeforeTheTask() throws {
+    let found = try ["busy = true", "saving = true"].flatMap { try uiLines(containing: $0) }
+    #expect(found.isEmpty, "use $flag.run { … }: \(found)")
+}

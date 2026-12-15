@@ -80,10 +80,8 @@ struct StewardWikiRemote: View {
                 Spacer(minLength: 8)
                 if syncing { ProgressView().controlSize(.mini) }
                 Button(remote["sync"].str) {
-                    syncing = true
-                    Task {
+                    $syncing.run {
                         await store.syncWikiNow()
-                        syncing = false
                     }
                 }
                 .buttonStyle(.link)

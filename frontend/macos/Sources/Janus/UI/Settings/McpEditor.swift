@@ -206,9 +206,7 @@ struct McpEditor: View {
     }
 
     private func save() {
-        saving = true
-        Task {
-            defer { saving = false }
+        $saving.run {
             do {
                 var saved: [JSON] = []
                 var warnings: [String] = []

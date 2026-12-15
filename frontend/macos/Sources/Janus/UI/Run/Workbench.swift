@@ -439,10 +439,8 @@ struct GoalPanel: View {
     }
 
     private func send(_ text: String) {
-        sending = true
-        Task {
+        $sending.run {
             if await run.act(.goal(text.trimmingCharacters(in: .whitespacesAndNewlines))) { close() }
-            sending = false
         }
     }
 }

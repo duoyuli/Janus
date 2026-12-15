@@ -448,10 +448,8 @@ struct StewardWikiEditor: View {
             TextArea(text: $text, minHeight: 360, mono: true, label: L.text("这一页的 Markdown"))
         } footer: {
             SheetActions(primary: L.text("保存"), dirty: text != page["text"].str, busy: busy, disabled: text == page["text"].str) {
-                busy = true
-                Task {
+                $busy.run {
                     if await store.saveWikiPage(page["name"].str, text: text, base: base) { dismiss() }
-                    busy = false
                 }
             }
         }

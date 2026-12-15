@@ -151,11 +151,9 @@ struct MemoryEditor: View {
     }
 
     private func save() {
-        saving = true
         let body: JSON = ["kind": JSON(kind), "title": JSON(title), "hook": JSON(hook), "body": JSON(text)]
-        Task {
+        $saving.run {
             if await store.saveMemory(original, body) { dismiss() }
-            saving = false
         }
     }
 

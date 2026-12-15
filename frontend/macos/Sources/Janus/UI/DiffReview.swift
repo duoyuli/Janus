@@ -99,9 +99,7 @@ struct DiffReviewView: View {
         .frame(minWidth: 720, minHeight: 480)
         .background(Color.page)
         // A search waits for the typing to pause: each one reads the whole diff.
-        .task(id: review.query) {
-            if !review.query.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
-            guard !Task.isCancelled else { return }
+        .task(id: review.query, debounce: review.query.isEmpty ? .zero : .milliseconds(300)) {
             await review.load()
             if let id = selected, !files.contains(where: { $0.id == id }) { selected = nil }
         }

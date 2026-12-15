@@ -525,12 +525,10 @@ struct StewardModelForm: View {
                         .help(L.text("让模型回一句话，看设置对不对、有多快"))
                 }
                 Button(L.text("保存")) {
-                    saving = true
-                    Task {
+                    $saving.run {
                         var body: JSON = ["api": JSON(api), "baseUrl": JSON(baseUrl), "model": JSON(model)]
                         if !key.isEmpty { body["key"] = JSON(key) }
                         if await store.saveStewardSettings(body) { key = "" }
-                        saving = false
                     }
                 }
                 .buttonStyle(.primary)

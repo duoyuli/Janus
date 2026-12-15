@@ -165,7 +165,7 @@ struct StewardFollowUpSendSheet: View {
             TextArea(text: goal, minHeight: 220, label: L.text("目标"))
         } footer: {
             SheetActions(primary: L.text("派出"), busy: busy, disabled: goal.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
-                Task { busy = true; await store.confirmFollowUpSend(); busy = false }
+                $busy.run { await store.confirmFollowUpSend() }
             }
         }
         .frame(minWidth: 520, idealWidth: 560, minHeight: 340, idealHeight: 420)
@@ -208,10 +208,8 @@ struct StewardSuggestionRow: View {
     }
 
     private func answer(_ id: String, adopt: Bool) {
-        busy = true
-        Task {
+        $busy.run {
             await store.answerSuggestion(id, adopt: adopt)
-            busy = false
         }
     }
 }

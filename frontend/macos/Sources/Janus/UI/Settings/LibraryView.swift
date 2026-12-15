@@ -138,8 +138,7 @@ struct LibraryView: View {
             sectionHeader(L.text("已添加"), count: skills.count, caption: L.text("按来源分组")) {
                 if !store.librarySources.isEmpty {
                     Button(checking ? L.text("正在检查…") : L.text("检查 GitHub 更新")) {
-                        checking = true
-                        Task { await store.checkSources(); checking = false }
+                        $checking.run { await store.checkSources() }
                     }
                     .buttonStyle(.link).font(.callout).disabled(checking)
                     .help(L.text("服务每 6 小时检查一次"))
@@ -580,9 +579,7 @@ struct LibraryView: View {
     private func addSource() {
         let url = link.trimmingCharacters(in: .whitespaces)
         guard !url.isEmpty, !adding else { return }
-        adding = true
-        Task {
-            defer { adding = false }
+        $adding.run {
             do {
                 let s = try await store.addLibrarySource(url)
                 link = ""

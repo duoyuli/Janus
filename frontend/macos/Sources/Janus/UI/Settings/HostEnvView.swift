@@ -122,10 +122,8 @@ struct HostEnvView: View {
     private func runCommand() {
         let c = command.trimmingCharacters(in: .whitespaces)
         guard !c.isEmpty else { return }
-        trying = true
-        Task {
+        $trying.run {
             _ = await store.tryOnHost(c)
-            trying = false
         }
     }
 }

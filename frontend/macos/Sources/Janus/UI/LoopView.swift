@@ -195,7 +195,7 @@ struct LoopEditor: View {
                         .padding(.leading, 24)
                 }
             }
-            .task(id: scheduled ? schedule.cron : "") { await check() }
+            .task(id: scheduled ? schedule.cron : "", debounce: .milliseconds(300)) { await check() }
           }
         } footer: {
             // A new Loop can also be made without starting it; the main action starts it at once.
@@ -294,8 +294,6 @@ struct LoopEditor: View {
     /// Ask the server when the schedule comes round, a moment after the person stops changing it.
     private func check() async {
         guard scheduled else { (upcoming, problem) = ("", nil); return }
-        try? await Task.sleep(for: .milliseconds(300))
-        if Task.isCancelled { return }
         let cron = schedule.cron
         if cron.isEmpty { (upcoming, problem) = ("", L.text("写一条 5 段的 cron 表达式：分 时 日 月 星期")); return }
         let (next, error) = await store.preview(cron: cron)
@@ -324,12 +322,10 @@ struct LoopEditor: View {
     }
 
     private func save(wakeNow: Bool) {
-        saving = true
         let when: JSON = scheduled ? ["cron": JSON(schedule.cron)] : .null
         let body: JSON = ["name": JSON(name), "prompt": JSON(prompt), "schedule": when, "wakeNow": JSON(wakeNow)]
-        Task {
+        $saving.run {
             if await store.saveLoop(original, body) { dismiss() }
-            saving = false
         }
     }
 }

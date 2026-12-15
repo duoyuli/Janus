@@ -176,11 +176,9 @@ struct StewardDraftSheet: View {
             }
         } footer: {
             SheetActions(primary: L.text("派出"), busy: busy, disabled: goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                         secondary: (L.text("不用了"), { Task { busy = true; await store.declineStewardDraft(draft["id"].str); busy = false; answered() } })) {
-                Task {
-                    busy = true
+                         secondary: (L.text("不用了"), { $busy.run { await store.declineStewardDraft(draft["id"].str); answered() } })) {
+                $busy.run {
                     await store.dispatchStewardDraft(draft["id"].str, goal: goal, chat: draft["chat"].exists ? (project, with) : nil)
-                    busy = false
                     answered()
                 }
             }

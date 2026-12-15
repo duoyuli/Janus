@@ -76,3 +76,15 @@ extension AsyncButton where Label == Text {
         self.init(role: role, action: action) { busy in Text(busy ? busyTitle ?? title : title) }
     }
 }
+
+extension View {
+    /// `task(id:)` that waits `delay` after the last change of `id` before doing `work`: a change
+    /// within it starts the wait over, and a wait cut short does nothing (typing in a search, a
+    /// folder's path).
+    func task<ID: Equatable>(id: ID, debounce delay: Duration, _ work: @escaping @MainActor () async -> Void) -> some View {
+        task(id: id) {
+            do { try await Task.sleep(for: delay) } catch { return }
+            await work()
+        }
+    }
+}

@@ -445,8 +445,7 @@ struct EmployeeEditor: View {
     }
 
     private func save() {
-        saving = true
-        Task {
+        $saving.run {
             do {
                 let saved = try await store.save(.employees, draft)
                 switch picture {
@@ -457,7 +456,6 @@ struct EmployeeEditor: View {
                 store.show(L.text("已保存数字员工 \(saved["name"].str)"))
                 dismiss()
             } catch { store.fail(error) }
-            saving = false
         }
     }
 

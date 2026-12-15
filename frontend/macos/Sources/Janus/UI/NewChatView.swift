@@ -208,10 +208,8 @@ struct NewChatView: View {
 
     private func start(_ empty: Bool) {
         guard !empty, !starting, store.chatPick != .none else { return }
-        starting = true
-        Task {
+        $starting.run {
             await store.startChat()
-            starting = false
         }
     }
 }

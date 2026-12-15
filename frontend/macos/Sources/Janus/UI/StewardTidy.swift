@@ -93,11 +93,11 @@ struct StewardPlanSheet: View {
             Spacer(minLength: 0)
             Button(L.text("取消")) { answered() }.keyboardShortcut(.cancelAction)
             Button(L.text("不用了")) {
-                Task { busy = true; await store.dismissStewardPlan(plan["id"].str); busy = false; answered() }
+                $busy.run { await store.dismissStewardPlan(plan["id"].str); answered() }
             }
             .disabled(busy)
             Button(busy ? L.text("正在收拾…") : kept.count == all.count ? L.text("全部执行") : L.text("执行选中的 \(kept.count) 项")) {
-                Task { busy = true; await store.runStewardPlan(plan["id"].str, skip: Array(left).sorted()); busy = false; answered() }
+                $busy.run { await store.runStewardPlan(plan["id"].str, skip: Array(left).sorted()); answered() }
             }
             .buttonStyle(.primary)
             .keyboardShortcut(.defaultAction)

@@ -88,10 +88,8 @@ struct StewardSchedule: View {
 
     private func save() {
         let at = on ? String(format: "%02d:%02d", hour, minute) : ""
-        saving = true
-        Task {
+        $saving.run {
             if await store.setStewardBrief(at: at, to: to) { store.stewardPanels.scheduleOpen = false }
-            saving = false
         }
     }
 }

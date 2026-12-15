@@ -503,8 +503,7 @@ struct TeamEditor: View {
         }
         .frame(minWidth: 600, idealWidth: 640, minHeight: 440, idealHeight: 640)
         .onAppear(perform: setup)
-        .task(id: path) {
-            try? await Task.sleep(nanoseconds: 250_000_000)
+        .task(id: path, debounce: .milliseconds(250)) {
             // Not `empty ? nil : …`: JSON takes nil literals, so that `nil` would be `JSON.null`.
             if path.trimmingCharacters(in: .whitespaces).isEmpty { inspect = nil } else { inspect = await store.inspectFolder(path) }
         }
@@ -601,7 +600,6 @@ struct TeamEditor: View {
     }
 
     private func save() {
-        saving = true
         // The server keeps the lead to one instance (`agents/teams.rs`).
         let members = store.employees.map(\.id).filter { on.contains($0) }.map { id -> JSON in
             let n = clones[id] ?? 1
@@ -610,14 +608,13 @@ struct TeamEditor: View {
         // The team is saved whole: keep its shared context as saved now.
         let sharedContext = store.team(original["id"].str).map { JSON($0.sharedContext) } ?? original["sharedContext"]
         let body: JSON = ["id": original["id"], "name": JSON(name), "path": JSON(path), "lead": JSON(lead), "members": .array(members), "sharedContext": sharedContext]
-        Task {
+        $saving.run {
             do {
                 let saved = try await store.save(.teams, body)
                 store.show(L.text("已保存团队 \(saved["name"].str)"))
                 dismiss()
                 store.open(.home(saved["id"].str))
             } catch { store.fail(error) }
-            saving = false
         }
     }
 
@@ -673,15 +670,13 @@ struct SharedContextEditor: View {
     }
 
     private func save() {
-        saving = true
         let body = Self.body(store.team(original["id"].str)?.json ?? original, sharedContext: draft)
-        Task {
+        $saving.run {
             do {
                 _ = try await store.save(.teams, body)
                 store.show(L.text("已保存共享资料"))
                 dismiss()
             } catch { store.fail(error) }
-            saving = false
         }
     }
 }
