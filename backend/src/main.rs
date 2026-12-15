@@ -262,20 +262,50 @@ async fn main() -> Result<()> {
 }
 
 /// Run `job` once `first` has passed, then every `every`, for as long as Janus runs. A round that
-/// fails is logged (`what` says what did not happen) and the next one runs anyway.
+/// fails is logged (`what` says what did not happen) and the next one runs anyway; so does a round
+/// that panics, which would otherwise end the job for good without a word.
 fn periodic<F, Fut>(app: &Arc<App>, what: &'static str, first: Duration, every: Duration, job: F)
 where
     F: Fn(Arc<App>) -> Fut + Send + 'static,
-    Fut: Future<Output = Result<()>> + Send,
+    Fut: Future<Output = Result<()>> + Send + 'static,
 {
     let app = app.clone();
     tokio::spawn(async move {
         tokio::time::sleep(first).await;
         loop {
-            crate::base::config::logged(job(app.clone()).await, what);
+            round(what, job(app.clone())).await;
             tokio::time::sleep(every).await;
         }
     });
+}
+
+/// One round of a periodic job, on a task of its own so a panic in it is caught and logged.
+async fn round(what: &'static str, job: impl Future<Output = Result<()>> + Send + 'static) {
+    let r = match tokio::spawn(job).await {
+        Ok(r) => r,
+        Err(e) => Err(anyhow::anyhow!("panicked: {e}")),
+    };
+    crate::base::config::logged(r, what);
+}
+
+#[cfg(test)]
+mod periodic_tests {
+    /// A round that panics is logged and the next one runs.
+    #[tokio::test]
+    async fn a_round_that_panics_does_not_stop_the_job() {
+        let rounds = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        for _ in 0..2 {
+            let n = rounds.clone();
+            super::round("test round", async move {
+                if n.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                    panic!("the first round breaks");
+                }
+                Ok(())
+            })
+            .await;
+        }
+        assert_eq!(rounds.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
 }
 
 #[cfg(test)]
