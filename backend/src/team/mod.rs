@@ -179,10 +179,6 @@ impl App {
         Ok(team)
     }
 
-    /// Delete a team; what belongs to it hears so (`Happened::TeamGone`): its Loops and its team
-    /// memory go too. Its runs stay, with the name and folder they recorded, and so do its
-    /// consolidations; the runs its Loops dispatched are the person's work. A Loop made meanwhile
-    /// deletes itself when it finds its team gone (`create_loop`).
     /// Delete a digital employee, unless a team has it as a member: the person takes it out of
     /// the team first.
     pub fn delete_employee(&self, id: &str) -> Result<()> {
@@ -192,6 +188,10 @@ impl App {
         self.remove_employee(id)
     }
 
+    /// Delete a team; what belongs to it hears so (`Happened::TeamGone`): its Loops and its team
+    /// memory go too. Its runs stay, with the name and folder they recorded, and so do its
+    /// consolidations; the runs its Loops dispatched are the person's work. A Loop made meanwhile
+    /// deletes itself when it finds its team gone (`create_loop`).
     pub fn delete_team(&self, id: &str) -> Result<()> {
         self.db.delete_config(ConfigKind::Team, id)?;
         let _ = self.changes.send(crate::app::Change::Teams);
