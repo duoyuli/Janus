@@ -43,12 +43,46 @@ struct GeneralSettingsView: View {
             SettingRow(title: L.text("发送消息"), detail: L.text("输入框里发送消息的按键。\(sendKey.note)")) {
                 ChoiceBar(items: SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { SendKeySetting.shared.value = $0 }
             }
+            LaunchAtLoginRow()
         }
         .frame(maxWidth: 760, alignment: .leading)
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
+}
+
+/// 开机时打开: a switch for Janus.app as a login item, off until turned on. The state is macOS's,
+/// read again whenever Janus comes to the front, since System Settings can change it too.
+// @project-doc docs/architecture/20261031-frontend.md#launch_at_login
+struct LaunchAtLoginRow: View {
+    private var login: LaunchAtLogin { LaunchAtLogin.shared }
+
+    var body: some View {
+        SettingRow(title: L.text("开机时打开"), detail: detail) {
+            HStack(spacing: 12) {
+                if login.state == .needsApproval {
+                    Button(L.text("打开系统设置")) { login.openSystemSettings() }
+                }
+                Toggle(L.text("开机时打开"), isOn: Binding(get: { login.state == .on || login.state == .needsApproval }, set: { login.set($0) }))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .disabled(login.state == .unavailable)
+            }
+        }
+        .onAppear { login.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in login.refresh() }
+    }
+
+    private var detail: String {
+        let line = switch login.state {
+        case .off, .on: L.text("登录这台 Mac 时自动打开 Janus，值班和管家照常按时开工")
+        case .needsApproval: L.text("还要在系统设置 › 通用 › 登录项里允许 Janus")
+        case .unavailable: L.text("从源码运行的 Janus 不能开机时打开，用 just app 打包后可以")
+        }
+        guard let failure = login.failure else { return line }
+        return L.text("\(line)。没有设好：\(failure)")
+    }
 }
 
 /// The time zone Janus keeps time in: following the system, or one chosen. Loops wake, the

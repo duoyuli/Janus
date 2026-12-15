@@ -122,6 +122,8 @@ extension Snapshots {
             // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
             "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePick.open ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZonePick.query.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
             "sendKey": JSON(SendKeySetting.shared.value.rawValue),
+            // Settings › 通用 › 开机时打开: what the switch says of Janus as a login item.
+            "launchAtLogin": JSON(LaunchAtLogin.shared.state.rawValue),
             // Settings › 关于 › 更新: whether updates install themselves.
             "autoUpdate": JSON(Updater.shared.automatic),
             "updateChannel": JSON(Updater.shared.channel.rawValue),

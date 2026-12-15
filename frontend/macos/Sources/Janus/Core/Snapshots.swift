@@ -16,6 +16,7 @@ import SwiftUI
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text>
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
+///     launch-at-login on|off (Settings › 通用 › 开机时打开, kept in memory while a test drives the app)
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
 ///     agent-setup home|settings (「让 Agent 来配置」's popover there; no place closes it)
 ///     artifact-open [version] (the first artifact card in the open run's lead conversation, as its 「打开」 opens it in the browser; the card of that version when given)
@@ -374,6 +375,8 @@ enum Snapshots {
             store.run?.loadServed()
         // The send key, as Settings › 通用 saves it.
         case "send-key": SendKeySetting.shared.value = SendKey(rawValue: arg) ?? .standard
+        // The login item switch, as Settings › 通用 sets it.
+        case "launch-at-login": LaunchAtLogin.shared.set(arg != "off")
         // The automatic update switch, as Settings › 关于 › 更新 saves it.
         case "auto-update": Updater.shared.automatic = arg != "off"
         case "update-channel": Updater.shared.channel = Updater.Channel(rawValue: arg) ?? .stable
