@@ -621,7 +621,7 @@ impl App {
         }
         let mut event_data = json!({
             "summary": result.summary, "evidence": result.evidence, "risks": result.risks,
-            "checks": result.checks, "acceptedBy": "lead", "reason": reason
+            "checks": result.checks, "acceptedBy": Actor::Lead, "reason": reason
         });
         if let Some(h) = &result.handoff {
             event_data["handoff"] = json!(h);
@@ -906,7 +906,7 @@ impl App {
         self.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
             .map_err(|e| format!("{e:#}"))?;
         self.emit(run, ev(EventKind::QuestionEscalated, Actor::Lead, format!("负责人请你决定：{}", clip(question, 60))).to(Actor::User).data(json!({
-            "key": key, "question": question, "options": options, "recommend": recommend, "reason": why, "from": "lead"
+            "key": key, "question": question, "options": options, "recommend": recommend, "reason": why, "from": Actor::Lead
         })));
         Ok(())
     }

@@ -5,6 +5,16 @@
 use crate::base::wire::wire_enum;
 
 wire_enum! {
+    /// What follows the lead's session breaking off (`lead.failed`, `data.next`).
+    pub enum LeadNext {
+        /// Janus goes back to its session after a pause.
+        Reopen = "reopen",
+        /// The run stops: the person decides.
+        Stop = "stop",
+    }
+}
+
+wire_enum! {
     /// What an output is (`outputs.kind`, `output.created` `data.kind`).
     pub enum OutputKind {
         /// A subtask's final reply in a turn.

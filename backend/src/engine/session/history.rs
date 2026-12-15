@@ -128,7 +128,8 @@ fn text_of(d: &Value) -> String {
 /// A question the lead handed the person (`ask_user`): the escalation says it is from the lead.
 /// A collaborator's question that went to the person is escalated by Janus for its subtask.
 pub(crate) fn is_lead_question(e: &Event) -> bool {
-    e.kind() == EventKind::QuestionEscalated && e.data.as_ref().is_some_and(|d| d["from"] == "lead")
+    e.kind() == EventKind::QuestionEscalated
+        && e.data.as_ref().is_some_and(|d| crate::engine::record::actor::named(&d["from"]) == Some(Actor::Lead))
 }
 
 /// The questions the lead handed the person that nobody has answered or withdrawn, oldest first:

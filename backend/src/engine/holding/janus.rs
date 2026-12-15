@@ -14,6 +14,7 @@ use crate::engine::record::LogOwner;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::SessionKey;
+use crate::engine::session::calls::CallEnd;
 use crate::engine::session::turn::summarize_input;
 use crate::engine::tools::{MemoryAccess, Tools, Toolset};
 use crate::library::artifacts::tool::ArtifactTool;
@@ -147,7 +148,7 @@ impl App {
         let text = if failed { format!("{tool} 失败") } else { format!("{tool} 返回结果") };
         let completed = ev(EventKind::ToolCompleted, Actor::of(who), text).data(json!({
             "callId": call_id, "tool": tool, "input": input, "args": args, "output": clip(output, 8000),
-            "status": if failed { "failed" } else { "completed" }
+            "status": if failed { CallEnd::Failed } else { CallEnd::Completed }
         }));
         self.emit_in(holding, completed.in_session(seat));
         result

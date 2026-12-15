@@ -54,6 +54,11 @@ impl Actor {
     }
 }
 
+/// Who a field of an event's data names (`acceptedBy`, `from`), when it names anyone.
+pub fn named(v: &serde_json::Value) -> Option<Actor> {
+    v.as_str().map(Actor::of)
+}
+
 impl std::fmt::Display for Actor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())

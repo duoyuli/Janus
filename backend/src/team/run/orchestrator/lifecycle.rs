@@ -221,7 +221,7 @@ impl App {
                 );
             }
             for (id, dep, vd) in blocked {
-                let mut data = json!({ "dependency": dep, "kind": "hard" });
+                let mut data = json!({ "dependency": dep });
                 let text = match vd {
                     Some(vd) => {
                         data["verdict"] = json!(vd);

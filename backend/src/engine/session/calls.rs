@@ -15,22 +15,28 @@ use std::path::Path;
 /// call.
 pub(crate) const FULL: usize = 16_000;
 
-/// How the call ended, once it did: `completed`, `failed` or `cancelled`. A call Claude Code
-/// stopped because the turn was interrupted comes back as failed with
-/// `_meta.claudeCode.nonExecutionKind`; ACP v2 says `cancelled` itself.
-pub(crate) fn ended(call: &Value) -> Option<&'static str> {
+crate::base::wire::wire_enum! {
+    /// How a tool call ended (`tool.call` and `tool.completed`, `data.status`).
+    pub enum CallEnd {
+        Completed = "completed",
+        Failed = "failed",
+        /// Stopped with its turn before it came back.
+        Cancelled = "cancelled",
+    }
+}
+
+/// How the call ended, once it did. A call Claude Code stopped because the turn was interrupted
+/// comes back as failed with `_meta.claudeCode.nonExecutionKind`; ACP v2 says `cancelled` itself.
+pub(crate) fn ended(call: &Value) -> Option<CallEnd> {
     let aborted = matches!(call["_meta"]["claudeCode"]["nonExecutionKind"].as_str(), Some("interrupted" | "cancelled"));
-    match call["status"].as_str()? {
-        "completed" => Some("completed"),
-        "failed" if aborted => Some("cancelled"),
-        "failed" => Some("failed"),
-        "cancelled" => Some("cancelled"),
-        _ => None,
+    match CallEnd::parse(call["status"].as_str()?)? {
+        CallEnd::Failed if aborted => Some(CallEnd::Cancelled),
+        end => Some(end),
     }
 }
 
 /// The record of call `id` that ended as `status`; `ms` is how long it ran, when Janus saw it start.
-pub(crate) fn record(id: &str, call: &Value, status: &str, cwd: &Path, ms: Option<i64>) -> Value {
+pub(crate) fn record(id: &str, call: &Value, status: CallEnd, cwd: &Path, ms: Option<i64>) -> Value {
     let title = call["title"].as_str().unwrap_or("工具调用");
     let input = summarize_input(&call["rawInput"], title);
     let output = summarize_output(call);
@@ -233,7 +239,7 @@ mod tests {
         let long: String = (1..=3000).map(|i| format!("line {i}\n")).collect();
         let cmd = "cargo test --workspace -- --nocapture ".repeat(10);
         let call = json!({ "kind": "execute", "title": "cargo test", "rawInput": { "command": cmd }, "status": "completed", "content": text(&long) });
-        let r = record("c1", &call, "completed", Path::new("/w"), Some(12_000));
+        let r = record("c1", &call, CallEnd::Completed, Path::new("/w"), Some(12_000));
         assert!(r["input"].as_str().unwrap().ends_with('…'), "the summary is clipped");
         assert_eq!(r["full"]["input"], cmd.trim(), "the whole command");
         assert!(r["full"].get("inputChars").is_none());
@@ -244,7 +250,7 @@ mod tests {
         assert_eq!(r["ms"], 12_000);
         // Short ones are their summaries: nothing more is kept.
         let short = json!({ "kind": "read", "title": "Read a.rs", "rawInput": { "path": "/w/a.rs" }, "content": text("fn a() {}") });
-        let r = record("c2", &short, "completed", Path::new("/w"), None);
+        let r = record("c2", &short, CallEnd::Completed, Path::new("/w"), None);
         assert_eq!(r["full"]["input"], "{\n  \"path\": \"/w/a.rs\"\n}", "a structured input in full");
         assert!(r["full"].get("output").is_none() && r.get("ms").is_none());
     }
@@ -252,9 +258,9 @@ mod tests {
     #[test]
     fn an_interrupted_call_is_cancelled() {
         let call = |status: &str, kind: Option<&str>| json!({ "status": status, "_meta": { "claudeCode": { "nonExecutionKind": kind } } });
-        assert_eq!(ended(&call("failed", Some("interrupted"))), Some("cancelled"));
-        assert_eq!(ended(&call("failed", Some("user-rejected"))), Some("failed"));
-        assert_eq!(ended(&call("cancelled", None)), Some("cancelled"));
+        assert_eq!(ended(&call("failed", Some("interrupted"))), Some(CallEnd::Cancelled));
+        assert_eq!(ended(&call("failed", Some("user-rejected"))), Some(CallEnd::Failed));
+        assert_eq!(ended(&call("cancelled", None)), Some(CallEnd::Cancelled));
         assert_eq!(ended(&call("in_progress", None)), None);
     }
 
@@ -274,7 +280,7 @@ mod tests {
     fn files_descriptions_and_mcp_tools() {
         let call = json!({ "kind": "read", "locations": [{ "path": "src/a.rs", "line": 3 }, { "path": "/w/src/a.rs" }],
             "_meta": { "jetbrains": { "air": { "commandTitle": " List files " } } } });
-        let r = record("c", &call, "completed", Path::new("/w"), None);
+        let r = record("c", &call, CallEnd::Completed, Path::new("/w"), None);
         assert_eq!(r["files"], json!([{ "path": "/w/src/a.rs", "line": 3 }]));
         assert_eq!(r["about"], "List files");
         let claude = json!({ "rawInput": { "name": "github__search_issues", "arguments": {} },

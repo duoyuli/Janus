@@ -16,6 +16,7 @@ use crate::base::pill::Tone;
 use crate::base::text::clip;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
+use crate::engine::session::watch::StallReason;
 use crate::store::db::Event;
 use crate::team::run::model::event_data::ReopenReason;
 use crate::team::run::model::evidence::Verdict;
@@ -278,6 +279,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.group = true;
             p.text = text(&d["summary"]);
             let target = &t.verifies;
+            let accepted_by_lead = crate::engine::record::actor::named(&d["acceptedBy"]) == Some(Actor::Lead);
             (p.title, p.tone) = match d["verdict"].as_str().and_then(Verdict::parse) {
                 Some(Verdict::Approved) => (tr!(l, "验证通过 {target}", "Verified {target}"), Some(Tone::Green)),
                 Some(Verdict::Rejected) => {
@@ -286,12 +288,12 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 Some(Verdict::Inconclusive) => {
                     (tr!(l, "验证没有结论 {target}", "No verdict on {target}"), Some(Tone::Amber))
                 }
-                _ if d["acceptedBy"] == "lead" => {
+                _ if accepted_by_lead => {
                     (l.pick("负责人接受了结果", "The lead took the result").into(), Some(Tone::Amber))
                 }
                 _ => (l.pick("交了结果", "Handed in").into(), Some(Tone::Green)),
             };
-            if d["acceptedBy"] == "lead" {
+            if accepted_by_lead {
                 p.by = Actor::Lead;
                 p.text = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
@@ -570,7 +572,7 @@ fn checks_line(checks: &[Value], w: &Words) -> String {
 /// What a stall report says about `who`.
 fn stalled(who: &str, d: &Value, w: &Words) -> String {
     let l = w.lang;
-    if d["reason"] == "loop" {
+    if d["reason"].as_str().and_then(StallReason::parse) == Some(StallReason::Loop) {
         let tool = text(&d["tool"]);
         let n = d["repeats"].as_i64().unwrap_or(0);
         tr!(

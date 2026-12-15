@@ -264,12 +264,13 @@ crate::base::wire::wire_enum! {
 impl CallState {
     /// The state of call `e` (`tool.started`, or its record) with data `d`.
     fn of(e: &Event, d: &Value) -> CallState {
-        match (e.kind(), text(&d["status"]).as_str()) {
+        use crate::engine::session::calls::CallEnd;
+        match (e.kind(), d["status"].as_str().and_then(CallEnd::parse)) {
             (EventKind::ToolStarted, _) if truthy(&d["live"]) => CallState::Running,
             (EventKind::ToolStarted, _) => CallState::Waiting,
-            (_, "failed") => CallState::Failed,
-            (_, "cancelled") => CallState::Cancelled,
-            _ => CallState::Done,
+            (_, Some(CallEnd::Failed)) => CallState::Failed,
+            (_, Some(CallEnd::Cancelled)) => CallState::Cancelled,
+            (_, Some(CallEnd::Completed) | None) => CallState::Done,
         }
     }
 

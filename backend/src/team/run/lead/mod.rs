@@ -42,6 +42,7 @@ use crate::store::db::Event;
 use crate::team::run::board::entries::*;
 use crate::team::run::lead::report::*;
 use crate::team::run::lead::resume::*;
+use crate::team::run::model::event_data::LeadNext;
 use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::changes::*;
 use crate::team::run::orchestrator::prompts::*;
@@ -115,7 +116,7 @@ impl App {
                 app.emit(
                     &r,
                     ev(EventKind::LeadFailed, Actor::Janus, text)
-                        .data(json!({ "error": error, "next": if again { "reopen" } else { "stop" } })),
+                        .data(json!({ "error": error, "next": if again { LeadNext::Reopen } else { LeadNext::Stop } })),
                 );
                 if !again {
                     break;

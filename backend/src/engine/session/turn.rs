@@ -9,6 +9,7 @@ use crate::engine::acp::client::{AcpConn, Incoming};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
+use crate::engine::session::calls::CallEnd;
 use crate::engine::session::delivery::PromptChannel;
 use crate::engine::session::goal_settle::GoalState;
 use crate::engine::session::status::*;
@@ -457,7 +458,7 @@ impl App {
                     }
                     let ms = turn.started.remove(&id).map(|at| now_ms() - at);
                     let (seq, edited) = self.record_call(h, &id, &entry, status, ms, ctx);
-                    if status == "completed" {
+                    if status == CallEnd::Completed {
                         self.record_skill_reads(h, &entry, &mut turn.skills_read, ctx);
                     }
                     h.call_ended(self, ctx, &entry, &edited, seq);
@@ -494,11 +495,11 @@ impl App {
         h: &H,
         id: &str,
         call: &Value,
-        status: &str,
+        status: CallEnd,
         ms: Option<i64>,
         ctx: &Ctx<'_>,
     ) -> (i64, Vec<String>) {
-        let edited = if status == "completed" { edited_paths(call, &h.hub().workdir) } else { vec![] };
+        let edited = if status == CallEnd::Completed { edited_paths(call, &h.hub().workdir) } else { vec![] };
         let mut data = crate::engine::session::calls::record(id, call, status, &h.hub().workdir, ms);
         if !edited.is_empty() {
             data["paths"] = json!(edited);
@@ -524,7 +525,7 @@ impl App {
         open.sort_by(|a, b| a.0.cmp(&b.0));
         for (id, call) in open {
             let ms = turn.started.remove(&id).map(|at| now_ms() - at);
-            self.record_call(h, &id, &call, "cancelled", ms, ctx);
+            self.record_call(h, &id, &call, CallEnd::Cancelled, ms, ctx);
         }
     }
 

@@ -1238,7 +1238,7 @@ impl RunState {
             // its risks.
             x.checks = list(&d["checks"]).to_vec();
             x.risks = texts(&d["risks"]);
-            if d["acceptedBy"] != "lead" {
+            if crate::engine::record::actor::named(&d["acceptedBy"]) != Some(Actor::Lead) {
                 x.trace_gaps = texts(&d["traceGaps"]);
             }
             self.end_live(id);
