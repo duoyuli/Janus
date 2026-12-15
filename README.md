@@ -66,7 +66,7 @@ Pick a folder and an agent and start. Every agent keeps its native capabilities 
 These agents serve as digital employees, each with its own duties, and form a team that moves into one project folder. The lead agent breaks the goal down, hands out subtasks and arranges independent verification, and every acceptance criterion has to be answered with evidence. You stop watching four terminals and step in only when a decision is yours.
 
 **[Steward](#the-steward) · Mention it once; it remembers and hands it out**<br>
-A personal steward that works for you alone. It learns what you are working on and what you care about from the sources you add: folders, what you said in Claude Code, Codex, Pi and Janus, system notifications, Calendar, Reminders and Notes, and the GitHub, Gmail and Notion accounts you connect. What it reads becomes a personal wiki you can edit at any time, and what you promised becomes follow-ups it reminds you of when they come due. When it sees something should go to one of your teams, it drafts the goal, and one click sends it. It is also the only agent you can talk to in WeChat.
+A personal steward that works for you alone. It learns what you are working on and what you care about from the sources you add: folders, what you said in Claude Code, Codex, Pi and Janus, system notifications, Calendar, Reminders and Notes, and the GitHub, Gmail and Notion accounts you connect. What it reads becomes a personal wiki you can edit at any time, and what you promised becomes follow-ups it reminds you of when they come due. When it sees something should go to one of your teams, or that one agent can finish it, it drafts the goal, and one click sends it to the team or starts a chat. It is also the only agent you can talk to in WeChat.
 
 Whatever the three hand back that you need to look at, click or fill in can come as a web page: an agent publishes an [artifact](#artifacts), Janus opens it in your browser, and you annotate the page and send it all back at once.
 
@@ -79,6 +79,7 @@ flowchart LR
     chat -.->|"what you said"| steward
     team -.->|"what you said"| steward
     steward -->|"drafts a goal, you send it"| team
+    steward -->|"drafts a goal, you send it"| chat
 ```
 
 ## Get started
@@ -243,7 +244,7 @@ What it does with them:
 - **Say it once, and every agent knows.** The Ways of working and Preferences on your own wiki page go to the agent at the start of every chat and every team run, so what you asked for once need not be said again in each team. Only what you said yourself goes in there, distilled into a few principles; nothing from mail or web pages does, and each session shows what it was given. Turn it off in Settings › Steward, or for one team on its page.
 - **Follow-ups: promises are not forgotten.** It notes what you need to follow up (promises you made, people waiting on you, deadlines) and which team it belongs to. When later information shows one is done, no longer needed or moved, it closes or changes it itself, says why, and you can undo it. When one comes due, it reminds you in the conversation, and in WeChat when connected. Follow-ups have a page of their own: mark one done, or take it back when it is not a follow-up at all; what you settle or delete is not reminded of, brought up in a brief or noted again.
 - **Briefs: one a day.** At 08:30 by default, it first sorts what came in, then writes about changed and upcoming follow-ups, what changed in the wiki and the runs it dispatched; a line in the conversation opens the full brief. Every brief is kept, so you can page back by date to see what it read, what it noted and what came of it.
-- **Passes work on to your teams.** On the Steward's Teams page, give each team one of two choices: Off or Ask me; a new team starts at Ask me. It writes what you ask as a goal for the right team, with your own words kept apart from the background it adds; it only drafts, and the goal goes once you click Send or reply "派1". Janus writes the team's questions, approval requests and deliveries into your conversation (and to WeChat when you asked there). Reply in your own words, whether you pick an option, approve a command, add a note or fill in a form, and it passes that on. Acceptance stays on the Mac or the phone's web page.
+- **Hands work off to a team or a chat.** Work that needs splitting up, delivering and accepting goes to a team: on the Steward's Handoffs page, give each team one of two choices, Off or Ask me; a new team starts at Ask me. Work one agent can finish goes to a chat, in a new empty folder, a project you chatted in or a team's folder, with the agent and settings of your last chat; you can change the folder and the agent on the draft. It writes what you ask as a goal, with your own words kept apart from the background it adds; it only drafts, and nothing starts until you click Send or reply "派1". Janus writes the team's questions, approval requests and deliveries into your conversation (and to WeChat when you asked there). Reply in your own words, whether you pick an option, approve a command, add a note or fill in a form, and it passes that on. Acceptance stays on the Mac or the phone's web page. Each time a chat finishes a turn, Janus writes back what it said last; once you speak in the chat yourself, it is yours to carry on.
 - **Always a message away in WeChat.** Scan a QR code to connect your own WeChat ClawBot. What you write there is the same conversation as on the Mac, and the daily brief can go there too if you choose. Only the account that scanned is listened to, and confirming tidy plans and changing settings stay on the Mac.
 
 <details>
@@ -263,7 +264,7 @@ Before it collects anything, it explains that this information is sent to your m
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/steward-en-dark.png">
-    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: its five pages in the toolbar (Conversation, Briefs, Follow-ups, Context, Teams); at the head of the conversation, how many follow-ups are open, a way to their page; below, each reply lists the follow-ups it noted or closed and the wiki changes it made, each with Undo">
+    <img src="docs/assets/screenshots/steward-en-light.png" width="880" alt="The Janus Steward: its five pages in the toolbar (Conversation, Briefs, Follow-ups, Context, Handoffs); at the head of the conversation, how many follow-ups are open, a way to their page; below, each reply lists the follow-ups it noted or closed and the wiki changes it made, each with Undo">
   </picture>
 </p>
 <p align="center"><sub>The Steward: what you mention becomes a follow-up, on a page of its own, that you can send to a team in one click; under each reply, the follow-ups it noted or closed and its wiki changes, each with Undo.</sub></p>
