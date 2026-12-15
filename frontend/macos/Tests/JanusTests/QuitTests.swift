@@ -1,0 +1,24 @@
+import Foundation
+import Testing
+@testable import Janus
+
+/// Quitting asks the server what is at work now, not the lists, which may lag: a list row still
+/// marked at work does not hold quitting up once the server says nothing is.
+@MainActor @Test func quittingAsksTheServerNotTheLists() async throws {
+    let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
+    let s = AppStore(api: API(replay: TourReplay(tape)))
+    s.chatAttention = [["id": "c1", "atWork": true]]
+    var asked = false
+    #expect(await s.mayQuit { asked = true; return false })
+    #expect(!asked)
+}
+
+/// A server that does not answer may still have work going: the person is asked, and their answer
+/// stands.
+@MainActor @Test func quittingWithoutAnAnswerAsksThePerson() async {
+    let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+    var asked = 0
+    #expect(await !s.mayQuit { asked += 1; return false })
+    #expect(await s.mayQuit { asked += 1; return true })
+    #expect(asked == 2)
+}

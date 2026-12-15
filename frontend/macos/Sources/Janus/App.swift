@@ -372,13 +372,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Quitting stops the server the app started; its running runs become interrupted and can be
         // resumed later. A server the app found running (the launchd service) keeps going.
         // Installing an update: the person already agreed to quit.
-        if !Updater.shared.quitting, model.backend.owned, let s = model.store,
-           !s.working.isEmpty {
-            // Chats count too: a chat answering or waiting on an approval is cut off as well.
-            if !confirm(L.text("退出 Janus？"), L.text("还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。"), ok: L.text("退出")) { return .terminateCancel }
+        guard !Updater.shared.quitting, model.backend.owned, let s = model.store else {
+            model.backend.stop()
+            return .terminateNow
         }
-        model.backend.stop()
-        return .terminateNow
+        Task { @MainActor in
+            let quit = await s.mayQuit {
+                confirm(L.text("退出 Janus？"), L.text("还有任务或对话在跑。退出会中断它们；下次打开 Janus 时，任务自动接着做。"), ok: L.text("退出"))
+            }
+            if quit { self.model.backend.stop() }
+            sender.reply(toApplicationShouldTerminate: quit)
+        }
+        return .terminateLater
     }
 }
 

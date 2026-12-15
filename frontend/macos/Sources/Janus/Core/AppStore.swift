@@ -320,13 +320,17 @@ final class AppStore {
     /// Whether the server has a run at work now (`atWork` of `GET /api/meta`), asked afresh rather
     /// than read from the lists, which may lag; no answer counts as at work.
     // @project-doc docs/architecture/20261031-frontend.md#auto_update
-    func runsAtWork() async -> Bool {
-        guard let m = try? await api.get("/api/meta") else { return true }
+    func runsAtWork(timeout: TimeInterval? = nil) async -> Bool {
+        guard let m = try? await api.get("/api/meta", timeout: timeout) else { return true }
         return !m["atWork"].array.isEmpty
     }
 
-    /// Goals and chats still at work: quitting the server Janus started would interrupt them.
-    var working: [JSON] { (attention + chatAttention + loopAttention).filter { $0["atWork"].truthy } }
+    /// Whether quitting the server Janus started may go ahead: nothing is at work as the server says
+    /// now (a goal, a chat answering or waiting on an approval, a Loop), or the person agrees to
+    /// interrupt it. The lists are not asked: they may lag behind a turn that just started.
+    func mayQuit(confirm: () -> Bool) async -> Bool {
+        await !runsAtWork(timeout: 3) || confirm()
+    }
     /// The goals at work (the server's `atWork`), which the inbox and the menu bar count as
     /// "N 个任务在干活"; chats and Loops are not counted there.
     var goalsAtWork: [JSON] { attention.filter { $0["atWork"].truthy } }
