@@ -21,7 +21,6 @@ struct Grok;
 const XAI_TEAM: &str = "5Y6N3AJ54S";
 
 const RUNTIME: RuntimeDef = RuntimeDef {
-    id: "grok",
     name: "Grok",
     source: Source::NpmPacked(Packed {
         package: "@xai-official/grok",

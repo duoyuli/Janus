@@ -3,6 +3,7 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
+use crate::agents::kinds::AgentKind;
 use crate::app::App;
 use crate::base::util::expand_home;
 use crate::base::wire::wire_enum;
@@ -268,9 +269,8 @@ pub(super) async fn local_config(State(app): State<Arc<App>>, Params(q): Params<
 /// The ACP runtimes: installed versions, the newest known one, and any install in progress.
 /// The runtimes, each with its runtime line in `lang` (`setup_view::runtimes`).
 fn runtimes_in(app: &App, lang: crate::base::lang::Lang) -> Value {
-    let mut a = app.runtimes();
-    crate::agents::runtimes::view::dress(&mut a, crate::base::util::now_ms() as f64, lang);
-    a
+    let list = crate::agents::runtimes::view::dress(app.runtimes(), crate::base::util::now_ms(), lang);
+    json!({ "runtimes": list, "dir": app.cfg.layout.runtimes() })
 }
 
 pub(super) async fn runtimes(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
@@ -287,10 +287,11 @@ pub(super) async fn runtime_action(
     body: Option<Body<RuntimeVersion>>,
 ) -> ApiResult {
     let action = RuntimeAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
+    let kind = AgentKind::parse(&id).ok_or_else(|| ApiError::not_found(format!("没有这个运行组件：{id}")))?;
     let version = body.and_then(|Body(b)| b.version).filter(|v| !v.is_empty());
     match action {
-        RuntimeAction::Install => app.start_runtime_install(&id, version),
-        RuntimeAction::Use => app.use_runtime_version(&id, version.as_deref().unwrap_or("")),
+        RuntimeAction::Install => app.start_runtime_install(kind, version),
+        RuntimeAction::Use => app.use_runtime_version(kind, version.as_deref().unwrap_or("")),
     }?;
     reply(runtimes_in(&app, lang))
 }

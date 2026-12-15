@@ -18,7 +18,6 @@ use std::path::Path;
 struct Opencode;
 
 const RUNTIME: RuntimeDef = RuntimeDef {
-    id: "opencode",
     name: "OpenCode",
     source: Source::NpmProgram { package: "@opencode/cli", program: "bin/opencode", args: &["acp"] },
 };

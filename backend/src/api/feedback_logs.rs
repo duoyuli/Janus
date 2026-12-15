@@ -45,7 +45,7 @@ impl App {
                 vec![(dir.join("check.log"), LINES), (dir.join("login.log"), LINES)]
             }
             Some(Logs::Runtime { id }) => {
-                if !crate::agents::runtimes::defs().any(|r| r.id == id) {
+                if crate::agents::kinds::AgentKind::parse(id).is_none() {
                     return Err(anyhow!("没有这个运行组件：{id}"));
                 }
                 vec![(layout.runtime_log(id), LINES)]

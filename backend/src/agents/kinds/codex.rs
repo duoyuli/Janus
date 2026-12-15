@@ -18,8 +18,7 @@ use std::path::{Path, PathBuf};
 
 struct Codex;
 
-const RUNTIME: RuntimeDef =
-    RuntimeDef { id: "codex", name: "Codex", source: Source::Npm("@agentclientprotocol/codex-acp") };
+const RUNTIME: RuntimeDef = RuntimeDef { name: "Codex", source: Source::Npm("@agentclientprotocol/codex-acp") };
 
 pub(super) static PROFILE: Profile = Profile {
     catalog: Kind {

@@ -162,14 +162,14 @@ impl App {
 
         let outcome: Result<Found> = async {
             // An agent's runtime is installed the first time it is needed: here, before the check uses it.
-            let runtime = c0.kind.profile().runtime;
+            let kind = c0.kind;
             self.check_step(id, &mut check, "运行组件", None, "检查运行组件…".into());
             let app = self.clone();
-            let installed = tokio::task::spawn_blocking(move || app.ensure_runtime(runtime.id)).await?;
+            let installed = tokio::task::spawn_blocking(move || app.ensure_runtime(kind)).await?;
             match installed {
                 Ok(Some(v)) => self.check_step(id, &mut check, "运行组件", Some(true), format!("已安装 {v}")),
                 Ok(None) => {
-                    let v = self.runtime_version(runtime.id).unwrap_or_default();
+                    let v = self.runtime_version(kind).unwrap_or_default();
                     self.check_step(id, &mut check, "运行组件", Some(true), format!("已安装 {v}"));
                 }
                 Err(err) => {
@@ -318,7 +318,7 @@ impl App {
             return Ok(());
         }
         let spec = self.spec_for(id)?;
-        let (entry, _pin) = self.runtime_entry(c.kind.as_str())?;
+        let (entry, _pin) = self.runtime_entry(c.kind)?;
         let (program, args) = c.kind.profile().runtime.command(&entry, &self.cfg.node, login.args);
         let logs = self.cfg.layout.agent_logs(id);
         std::fs::create_dir_all(&logs)?;

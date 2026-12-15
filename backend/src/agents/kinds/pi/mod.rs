@@ -34,7 +34,7 @@ const PI: Fixed = Fixed {
     },
 };
 
-const RUNTIME: RuntimeDef = RuntimeDef { id: "pi", name: "Pi", source: Source::Fixed(PI) };
+const RUNTIME: RuntimeDef = RuntimeDef { name: "Pi", source: Source::Fixed(PI) };
 
 /// The variable Janus's launcher reads a session's opening from (`launch_opening`).
 const PI_LAUNCH_VAR: &str = "JANUS_PI_LAUNCH";

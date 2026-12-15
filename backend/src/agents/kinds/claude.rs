@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 struct Claude;
 
 const RUNTIME: RuntimeDef =
-    RuntimeDef { id: "claude", name: "Claude Code", source: Source::Npm("@agentclientprotocol/claude-agent-acp") };
+    RuntimeDef { name: "Claude Code", source: Source::Npm("@agentclientprotocol/claude-agent-acp") };
 
 pub(super) static PROFILE: Profile = Profile {
     catalog: Kind {

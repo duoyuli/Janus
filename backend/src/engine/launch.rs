@@ -50,8 +50,8 @@ impl App {
             env.push((var.to_string(), b));
         }
         env.extend(kind.profile().launch_env(&c, &secret).into_iter().map(|(k, v)| (k.to_string(), v)));
-        let (entry, version) = self.runtime_entry(kind.as_str())?;
-        env.extend(self.runtime_env(kind.as_str(), &entry));
+        let (entry, version) = self.runtime_entry(kind)?;
+        env.extend(self.runtime_env(kind, &entry));
         let runtime = kind.profile().runtime;
         let (program, mut args) = runtime.command(&entry, &self.cfg.node, runtime.acp_args());
         if let ConfigDir::Flag(flag) = kind.profile().config_dir {

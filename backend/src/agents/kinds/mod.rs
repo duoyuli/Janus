@@ -143,14 +143,6 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    /// A runtime is installed, found and shown by its id, which is the kind of agent it starts.
-    #[test]
-    fn each_kind_runs_its_own_runtime() {
-        for kind in AgentKind::ALL {
-            assert_eq!(kind.profile().runtime.id, kind.as_str());
-        }
-    }
-
     /// What each kind gives agrees with itself: the folder its own setup is in is hidden from
     /// every agent by default; a custom API whose key Janus checks has a key field, and one Janus
     /// cannot check is filled in as environment lines; only a kind Janus logs in has a login; and

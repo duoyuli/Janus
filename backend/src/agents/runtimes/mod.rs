@@ -22,8 +22,10 @@
 //! Pi's runtime is the exception (`Fixed`): `pi-acp` and Pi run in the versions Janus tested
 //! together, with Janus's launcher and extension beside them, and change only with Janus.
 
+mod jobs;
 mod packed;
 mod release;
+pub use jobs::RuntimeState;
 pub use packed::Packed;
 pub use release::Release;
 pub(crate) mod view;
@@ -31,14 +33,14 @@ pub(crate) mod view;
 use crate::agents::kinds::AgentKind;
 use crate::app::{App, Change};
 use crate::base::util::now_ms;
-use crate::base::wire::wire_enum;
 use anyhow::{Context, Result, anyhow, bail};
+use jobs::{JobAction, JobGuard, JobView};
+use serde::Serialize;
 use serde_json::{Value, json};
-use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How often installed runtimes are checked for a newer version.
@@ -46,8 +48,8 @@ pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
 /// How long after start the first check waits, so it never holds up the start.
 pub const FIRST_CHECK_AFTER: Duration = Duration::from_secs(45);
 
+/// A kind of agent's runtime (`Profile::runtime`); the kind is its id, in its folder and its routes.
 pub struct RuntimeDef {
-    pub id: &'static str,
     pub name: &'static str,
     /// Where it is installed from, and what a session runs.
     pub source: Source,
@@ -136,107 +138,10 @@ pub struct Fixed {
     pub env: fn(&Path, &str) -> Vec<(String, String)>,
 }
 
-/// Every runtime: each kind of agent's (`Profile::runtime`).
+/// Every runtime, each kind of agent's (`Profile::runtime`), with the kind it belongs to.
 // @project-doc docs/architecture/20261031-runtimes.md#catalog
-pub fn defs() -> impl Iterator<Item = &'static RuntimeDef> {
-    AgentKind::ALL.iter().map(|kind| kind.profile().runtime)
-}
-
-fn def(id: &str) -> Result<&'static RuntimeDef> {
-    defs().find(|a| a.id == id).ok_or_else(|| anyhow!("没有这个运行组件：{id}"))
-}
-
-wire_enum! {
-    /// What is going on with one runtime right now: an install in progress, or how the last one
-    /// ended. Kept in memory; the log file has the full output. A restart leaves no job at all, so
-    /// there is no stale "running" to clear.
-    #[derive(Default)]
-    pub(crate) enum JobState {
-        #[default]
-        Idle = "idle",
-        Running = "running",
-        Ok = "ok",
-        Error = "error",
-    }
-}
-
-wire_enum! {
-    /// Who started the job: Janus checking for a newer version by itself, or a person installing a
-    /// version, retrying, or resuming automatic updates.
-    pub(crate) enum JobAction {
-        Install = "install",
-        Auto = "auto",
-    }
-}
-
-#[derive(Clone)]
-struct Job {
-    state: JobState,
-    action: JobAction,
-    detail: String,
-    started: i64,
-    ended: i64,
-}
-
-/// Version directories that sessions run from, and how many sessions each.
-type Pins = Arc<Mutex<HashMap<PathBuf, usize>>>;
-
-/// What this Janus is doing with its runtimes: the install running for each, the newest versions
-/// npm offered, and the version directories sessions run from. `App` holds it, so two homes (or
-/// tests running in parallel) never share it.
-#[derive(Default)]
-pub struct RuntimeState {
-    jobs: Mutex<HashMap<String, Job>>,
-    /// The newest version npm offers, from the last check: (version, checked at).
-    latest: Mutex<HashMap<String, (String, i64)>>,
-    /// The version directories sessions run from; `prune` never removes them.
-    pins: Pins,
-}
-
-impl RuntimeState {
-    fn begin(&self, id: &str, action: JobAction) -> Result<()> {
-        let mut jobs = self.jobs.lock().unwrap();
-        if jobs.get(id).is_some_and(|j| j.state == JobState::Running) {
-            bail!("运行组件正在更新，等它结束后再试");
-        }
-        jobs.insert(
-            id.to_string(),
-            Job { state: JobState::Running, action, detail: String::new(), started: now_ms(), ended: 0 },
-        );
-        Ok(())
-    }
-
-    fn finish(&self, id: &str, r: Result<String>) {
-        let mut jobs = self.jobs.lock().unwrap();
-        if let Some(j) = jobs.get_mut(id) {
-            j.ended = now_ms();
-            match r {
-                Ok(detail) => (j.state, j.detail) = (JobState::Ok, detail),
-                Err(err) => (j.state, j.detail) = (JobState::Error, format!("{err:#}")),
-            }
-        }
-    }
-
-    /// Forget how the last job ended, so its failure mark goes away (the person picked a version).
-    fn clear_job(&self, id: &str) {
-        let mut jobs = self.jobs.lock().unwrap();
-        if jobs.get(id).is_some_and(|j| j.state != JobState::Running) {
-            jobs.remove(id);
-        }
-    }
-
-    fn running(&self, id: &str) -> bool {
-        self.jobs.lock().unwrap().get(id).is_some_and(|j| j.state == JobState::Running)
-    }
-
-    fn pin(&self, dir: PathBuf) -> Arc<VersionPin> {
-        *self.pins.lock().unwrap().entry(dir.clone()).or_default() += 1;
-        Arc::new(VersionPin { dir, pins: self.pins.clone() })
-    }
-
-    fn pinned(&self, dir: &Path) -> bool {
-        dir.canonicalize().is_ok_and(|d| self.pins.lock().unwrap().contains_key(&d))
-    }
+pub fn defs() -> impl Iterator<Item = (AgentKind, &'static RuntimeDef)> {
+    AgentKind::ALL.iter().map(|kind| (*kind, kind.profile().runtime))
 }
 
 /// Held by a session started from a runtime version, for as long as it runs (`AgentSpec::pin`):
@@ -244,7 +149,18 @@ impl RuntimeState {
 #[derive(Debug)]
 pub struct VersionPin {
     dir: PathBuf,
-    pins: Pins,
+    pins: jobs::Pins,
+}
+
+impl RuntimeState {
+    fn pin(&self, dir: PathBuf) -> Arc<VersionPin> {
+        *self.pins.lock().unwrap().entry(dir.clone()).or_default() += 1;
+        Arc::new(VersionPin { dir, pins: self.pins.clone() })
+    }
+
+    fn in_use(&self, dir: &Path) -> bool {
+        dir.canonicalize().is_ok_and(|d| self.pins.lock().unwrap().contains_key(&d))
+    }
 }
 
 impl Drop for VersionPin {
@@ -259,174 +175,207 @@ impl Drop for VersionPin {
     }
 }
 
+/// Where a runtime is installed from, as `GET /api/runtimes` lists it.
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum SourceView {
+    Npm { package: Option<&'static str> },
+    Release { manifest: Option<String> },
+}
+
+/// One installed version, as `GET /api/runtimes` lists it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct VersionView {
+    pub version: String,
+    pub installed_at: Option<i64>,
+    #[serde(rename = "ref")]
+    pub reference: Value,
+    pub current: bool,
+}
+
+/// One runtime as `GET /api/runtimes` lists it (docs/architecture/20261031-runtimes.md#api_shape).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RuntimeView {
+    pub id: AgentKind,
+    pub name: &'static str,
+    pub package: Option<&'static str>,
+    pub source: SourceView,
+    pub current: Option<String>,
+    /// The versions installed, the one installed last first.
+    pub versions: Vec<VersionView>,
+    pub pinned: bool,
+    pub fixed: bool,
+    pub latest: Option<String>,
+    pub checked_at: Option<i64>,
+    pub update_available: bool,
+    pub job: Option<JobView>,
+    pub log: String,
+}
+
 impl App {
     fn runtimes_dir(&self) -> PathBuf {
         self.cfg.layout.runtimes()
     }
 
-    fn runtime_log(&self, id: &str) -> PathBuf {
-        self.cfg.layout.runtime_log(id)
+    fn runtime_dir(&self, kind: AgentKind) -> PathBuf {
+        self.runtimes_dir().join(kind.as_str())
+    }
+
+    fn runtime_log(&self, kind: AgentKind) -> PathBuf {
+        self.cfg.layout.runtime_log(kind.as_str())
     }
 
     /// The version directory `current` points to, if the runtime is installed.
-    fn runtime_current(&self, id: &str) -> Option<PathBuf> {
-        let link = self.runtimes_dir().join(id).join("current");
-        link.canonicalize().ok().filter(|p| p.is_dir())
+    fn runtime_current(&self, kind: AgentKind) -> Option<PathBuf> {
+        self.runtime_dir(kind).join("current").canonicalize().ok().filter(|p| p.is_dir())
+    }
+
+    /// Whether the runtime is installed in a version sessions may start from: any, or for a fixed
+    /// runtime the one this Janus fixed.
+    fn runtime_ready(&self, kind: AgentKind) -> Option<PathBuf> {
+        let want = kind.profile().runtime.fixed().map(|f| f.version);
+        self.runtime_current(kind).filter(|dir| want.is_none_or(|v| dir.ends_with(v)))
     }
 
     // @project-doc docs/architecture/20261031-runtimes.md#running_sessions
     /// The script a session of this runtime runs, and a pin that keeps its version installed
     /// while the session holds it.
-    pub fn runtime_entry(&self, id: &str) -> Result<(PathBuf, Arc<VersionPin>)> {
-        let d = def(id)?;
+    pub fn runtime_entry(&self, kind: AgentKind) -> Result<(PathBuf, Arc<VersionPin>)> {
+        let d = kind.profile().runtime;
         let dir = self
-            .runtime_current(id)
-            .filter(|dir| d.fixed().is_none_or(|f| dir.ends_with(f.version)))
+            .runtime_ready(kind)
             .ok_or_else(|| anyhow!("{} 的运行组件还没有安装：在「设置 › Agent」中检查 Agent 会自动安装", d.name))?;
         Ok((entry_in(d, &dir)?, self.runtime_state.pin(dir)))
     }
 
-    /// The variables a session of runtime `id` needs from the version it starts from (`entry`, as
-    /// `runtime_entry` gave it): only a fixed runtime has any.
-    pub fn runtime_env(&self, id: &str, entry: &Path) -> Vec<(String, String)> {
-        let Ok(d) = def(id) else { return vec![] };
-        let (Some(f), Some(dir)) = (d.fixed(), version_dir(entry)) else { return vec![] };
+    /// The variables a session of `kind`'s runtime needs from the version it starts from (`entry`,
+    /// as `runtime_entry` gave it): only a fixed runtime has any.
+    pub fn runtime_env(&self, kind: AgentKind, entry: &Path) -> Vec<(String, String)> {
+        let (Some(f), Some(dir)) = (kind.profile().runtime.fixed(), version_dir(entry)) else { return vec![] };
         (f.env)(dir, &self.cfg.node)
     }
 
-    /// The version the person switched to by hand, if they did: automatic updates leave it alone.
-    /// A pin naming a version that is gone (someone emptied `cache/`) is no pin: there is nothing
-    /// to stay on, and the next install starts following the newest version again.
-    fn runtime_pinned(&self, id: &str) -> Option<String> {
-        let v = std::fs::read_to_string(self.cfg.layout.runtime_pin(id)).ok()?.trim().to_string();
-        self.runtime_version_installed(id, &v).then_some(v)
+    /// Whether the person pinned the current version: they switched to it by hand, and automatic
+    /// updates leave it alone. The pin file names the version they picked, and holds only while
+    /// that version is current: any install that switches away ends it.
+    fn runtime_pinned(&self, kind: AgentKind) -> bool {
+        let pin = std::fs::read_to_string(self.cfg.layout.runtime_pin(kind.as_str())).unwrap_or_default();
+        !pin.trim().is_empty() && self.runtime_version(kind).as_deref() == Some(pin.trim())
     }
 
-    fn pin_runtime(&self, id: &str, version: &str) -> Result<()> {
-        std::fs::create_dir_all(self.runtimes_dir().join(id))?;
-        std::fs::write(self.cfg.layout.runtime_pin(id), version)?;
-        Ok(())
-    }
-
-    fn unpin_runtime(&self, id: &str) {
-        let _ = std::fs::remove_file(self.cfg.layout.runtime_pin(id));
+    fn unpin_runtime(&self, kind: AgentKind) {
+        let _ = std::fs::remove_file(self.cfg.layout.runtime_pin(kind.as_str()));
     }
 
     /// The version `current` points to, if the runtime is installed.
-    pub fn runtime_version(&self, id: &str) -> Option<String> {
-        self.runtime_current(id).and_then(|d| d.file_name().map(|n| n.to_string_lossy().to_string()))
+    pub fn runtime_version(&self, kind: AgentKind) -> Option<String> {
+        self.runtime_current(kind).and_then(|d| d.file_name().map(|n| n.to_string_lossy().to_string()))
+    }
+
+    /// The versions installed, the one installed last first.
+    fn installed_versions(&self, kind: AgentKind, current: Option<&str>) -> Vec<VersionView> {
+        let mut versions: Vec<VersionView> = std::fs::read_dir(self.runtime_dir(kind))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().is_dir() && !e.path().is_symlink())
+            .filter_map(|e| {
+                let version = e.file_name().to_string_lossy().to_string();
+                let meta: Value = std::fs::read_to_string(e.path().join(".janus-runtime.json"))
+                    .ok()
+                    .and_then(|t| serde_json::from_str(&t).ok())?;
+                Some(VersionView {
+                    current: current == Some(version.as_str()),
+                    installed_at: meta["installedAt"].as_i64(),
+                    reference: meta["ref"].clone(),
+                    version,
+                })
+            })
+            .collect();
+        versions.sort_by_key(|v| std::cmp::Reverse(v.installed_at.unwrap_or(0)));
+        versions
     }
 
     /// Every runtime with its installed versions, the newest known version and the current job.
-    pub fn runtimes(&self) -> Value {
-        let jobs = self.runtime_state.jobs.lock().unwrap().clone();
+    pub(crate) fn runtimes(&self) -> Vec<RuntimeView> {
+        let jobs = self.runtime_state.jobs();
         let latest = self.runtime_state.latest.lock().unwrap().clone();
-        let list: Vec<Value> = defs()
-            .map(|d| {
-                let current = self
-                    .runtime_current(d.id)
-                    .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()));
-                let pinned = self.runtime_pinned(d.id);
-                let pinned_now = pinned.as_deref().is_some_and(|p| current.as_deref() == Some(p));
-                let mut versions: Vec<Value> = std::fs::read_dir(self.runtimes_dir().join(d.id))
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .filter(|e| e.path().is_dir() && !e.path().is_symlink())
-                    .filter_map(|e| {
-                        let name = e.file_name().to_string_lossy().to_string();
-                        let meta: Value = std::fs::read_to_string(
-                            e.path().join(".janus-runtime.json"),
-                        )
-                        .ok()
-                        .and_then(|t| serde_json::from_str(&t).ok())?;
-                        Some(json!({ "version": name, "installedAt": meta["installedAt"], "ref": meta["ref"], "current": Some(&name) == current.as_ref() }))
-                    })
-                    .collect();
-                versions.sort_by_key(|v| std::cmp::Reverse(v["installedAt"].as_i64().unwrap_or(0)));
-                let job = jobs.get(d.id).map(|j| json!({ "state": j.state.as_str(), "action": j.action.as_str(), "detail": j.detail, "started": j.started, "ended": j.ended }));
-                let (newest, checked) = match d.fixed() {
-                    Some(f) => (json!(f.version), Value::Null),
-                    None => latest.get(d.id).cloned().map(|(v, t)| (json!(v), json!(t))).unwrap_or((Value::Null, Value::Null)),
+        defs()
+            .map(|(kind, d)| {
+                let current = self.runtime_version(kind);
+                let (newest, checked_at) = match d.fixed() {
+                    Some(f) => (Some(f.version.to_string()), None),
+                    None => latest.get(&kind).cloned().map_or((None, None), |(v, t)| (Some(v), Some(t))),
                 };
-                let update = match (&current, newest.as_str()) {
+                let update_available = match (&current, &newest) {
                     (Some(c), Some(n)) if d.fixed().is_some() => c != n,
                     (Some(c), Some(n)) => newer(n, c),
                     _ => false,
                 };
-                json!({
-                    "id": d.id, "name": d.name, "package": d.package(),
-                    "source": match &d.source {
-                        Source::Release(r) => json!({ "kind": "release", "manifest": (r.manifest)() }),
-                        _ => json!({ "kind": "npm", "package": d.package() }),
+                RuntimeView {
+                    id: kind,
+                    name: d.name,
+                    package: d.package(),
+                    source: match &d.source {
+                        Source::Release(r) => SourceView::Release { manifest: (r.manifest)() },
+                        _ => SourceView::Npm { package: d.package() },
                     },
-                    "current": current, "versions": versions, "pinned": pinned_now,
-                    "fixed": d.fixed().is_some(),
-                    "latest": newest, "checkedAt": checked,
-                    "updateAvailable": update,
-                    "job": job, "log": crate::base::util::file_tail(&self.runtime_log(d.id), 15),
-                })
+                    versions: self.installed_versions(kind, current.as_deref()),
+                    pinned: self.runtime_pinned(kind),
+                    fixed: d.fixed().is_some(),
+                    current,
+                    latest: newest,
+                    checked_at,
+                    update_available,
+                    job: jobs.get(&kind).map(jobs::Job::view),
+                    log: crate::base::util::file_tail(&self.runtime_log(kind), 15),
+                }
             })
-            .collect();
-        json!({ "runtimes": list, "dir": self.runtimes_dir() })
+            .collect()
     }
 
     /// Start installing in the background: a version (the body's, else the newest). When the person
     /// had pinned an older version, this resumes automatic updates: the pin goes first, and the
     /// newest version already on disk becomes current without downloading it again.
-    /// A runtime's job starts; the app hears of it on the global stream.
-    fn runtime_begin(&self, id: &str, action: JobAction) -> Result<()> {
-        self.runtime_state.begin(id, action)?;
-        let _ = self.changes.send(Change::Runtimes);
-        Ok(())
-    }
-
-    /// A runtime's job ends, with what it came to.
-    fn runtime_finish(&self, id: &str, r: Result<String>) {
-        self.runtime_state.finish(id, r);
-        let _ = self.changes.send(Change::Runtimes);
-    }
-
-    pub fn start_runtime_install(self: &Arc<Self>, id: &str, version: Option<String>) -> Result<()> {
-        def(id)?;
-        self.runtime_begin(id, JobAction::Install)?;
-        let app = self.clone();
-        let id = id.to_string();
+    pub fn start_runtime_install(self: &Arc<Self>, kind: AgentKind, version: Option<String>) -> Result<()> {
+        let job = JobGuard::begin(self.clone(), kind, JobAction::Install)?;
         std::thread::spawn(move || {
-            let r = app.install_requested(&id, version.as_deref());
-            app.runtime_finish(&id, r.map(|v| format!("已安装 {v}")));
+            let r = job.app().install_requested(kind, version.as_deref());
+            job.finish(r.as_ref().map(|v| format!("已安装 {v}")));
         });
         Ok(())
     }
 
     /// An install the person asked for, blocking. Any install ends a pin: the person went back to
     /// following the newest version (or picked one, which a later release still replaces).
-    fn install_requested(&self, id: &str, version: Option<&str>) -> Result<String> {
-        if let Some(f) = def(id)?.fixed() {
-            return self.install_runtime(id, Some(f.version));
+    fn install_requested(&self, kind: AgentKind, version: Option<&str>) -> Result<String> {
+        if let Some(f) = kind.profile().runtime.fixed() {
+            return self.install_runtime(kind, Some(f.version));
         }
-        let resume = version.is_none() && self.runtime_pinned(id).is_some();
-        self.unpin_runtime(id);
-        if resume { self.resume_auto_updates(id) } else { self.install_runtime(id, version) }
+        let resume = version.is_none() && self.runtime_pinned(kind);
+        self.unpin_runtime(kind);
+        if resume { self.resume_auto_updates(kind) } else { self.install_runtime(kind, version) }
     }
 
     /// Make the newest version current again after the person resumes automatic updates, downloading
     /// it only if it is not on disk (so an offline resume still works when it is); offline with no
     /// known newest, the latest installed version is used.
-    fn resume_auto_updates(&self, id: &str) -> Result<String> {
-        let known = self.runtime_state.latest.lock().unwrap().get(id).map(|(v, _)| v.clone());
-        let newest = known.map(Ok).unwrap_or_else(|| self.latest_runtime_version(id));
+    fn resume_auto_updates(&self, kind: AgentKind) -> Result<String> {
+        let known = self.runtime_state.latest.lock().unwrap().get(&kind).map(|(v, _)| v.clone());
+        let newest = known.map(Ok).unwrap_or_else(|| self.latest_runtime_version(kind));
         match newest {
-            Ok(v) if self.runtime_version_installed(id, &v) => {
-                switch_current(&self.runtimes_dir().join(id), &v)?;
-                self.runtime_note(id, &format!("切换到 {v}（恢复自动更新）"));
+            Ok(v) if self.runtime_version_installed(kind, &v) => {
+                switch_current(&self.runtime_dir(kind), &v)?;
+                self.runtime_note(kind, &format!("切换到 {v}（恢复自动更新）"));
                 Ok(v)
             }
-            Ok(v) => self.install_runtime(id, Some(&v)),
-            Err(err) => match self.newest_installed(id) {
+            Ok(v) => self.install_runtime(kind, Some(&v)),
+            Err(err) => match self.newest_installed(kind) {
                 Some(v) => {
-                    switch_current(&self.runtimes_dir().join(id), &v)?;
-                    self.runtime_note(id, &format!("切换到 {v}（恢复自动更新，没能查询最新版本：{err:#}）"));
+                    switch_current(&self.runtime_dir(kind), &v)?;
+                    self.runtime_note(kind, &format!("切换到 {v}（恢复自动更新，没能查询最新版本：{err:#}）"));
                     Ok(v)
                 }
                 None => Err(err),
@@ -434,78 +383,77 @@ impl App {
         }
     }
 
-    fn runtime_version_installed(&self, id: &str, version: &str) -> bool {
-        self.runtimes_dir().join(id).join(version).join(".janus-runtime.json").is_file()
+    fn runtime_version_installed(&self, kind: AgentKind, version: &str) -> bool {
+        self.runtime_dir(kind).join(version).join(".janus-runtime.json").is_file()
     }
 
     /// The highest installed version by number, for a resume that cannot ask npm.
-    fn newest_installed(&self, id: &str) -> Option<String> {
-        std::fs::read_dir(self.runtimes_dir().join(id))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|e| e.path().is_dir() && !e.path().is_symlink())
-            .filter(|e| e.path().join(".janus-runtime.json").is_file())
-            .map(|e| e.file_name().to_string_lossy().to_string())
-            .max_by(|a, b| {
-                if newer(a, b) {
-                    std::cmp::Ordering::Greater
-                } else if newer(b, a) {
-                    std::cmp::Ordering::Less
-                } else {
-                    std::cmp::Ordering::Equal
-                }
-            })
+    fn newest_installed(&self, kind: AgentKind) -> Option<String> {
+        self.installed_versions(kind, None).into_iter().map(|v| v.version).max_by(|a, b| {
+            if newer(a, b) {
+                std::cmp::Ordering::Greater
+            } else if newer(b, a) {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        })
     }
 
     /// Make an installed version current again (roll back, or forward) and pin it: the person chose
-    /// it, so automatic updates leave it alone until they resume them.
-    pub fn use_runtime_version(&self, id: &str, version: &str) -> Result<()> {
-        if def(id)?.fixed().is_some() {
+    /// it, so automatic updates leave it alone until they resume them. It happens holding the
+    /// runtime's job slot, so no install starts, or switches the version, halfway through.
+    // @project-doc docs/architecture/20261031-runtimes.md#upgrade_rollback
+    pub fn use_runtime_version(&self, kind: AgentKind, version: &str) -> Result<()> {
+        if kind.profile().runtime.fixed().is_some() {
             bail!("这个运行组件的版本由 Janus 锁定，随 Janus 升级");
         }
-        if self.runtime_state.running(id) {
-            bail!("运行组件正在更新，等它结束后再切换");
-        }
-        let dir = self.runtimes_dir().join(id);
-        if version.contains('/') || version.starts_with('.') || !dir.join(version).join(".janus-runtime.json").is_file()
-        {
+        let dir = self.runtime_dir(kind);
+        if version.contains('/') || version.starts_with('.') || !self.runtime_version_installed(kind, version) {
             bail!("没有安装这个版本：{version}");
         }
-        switch_current(&dir, version)?;
-        self.pin_runtime(id, version)?;
-        self.runtime_state.clear_job(id);
-        self.runtime_note(id, &format!("切换到 {version} 并固定，不再自动更新"));
+        {
+            let mut jobs = self.runtime_state.slot(kind)?;
+            switch_current(&dir, version)?;
+            std::fs::write(self.cfg.layout.runtime_pin(kind.as_str()), version)?;
+            // The person picked a version: the last job's failure mark goes.
+            jobs.remove(&kind);
+        }
+        self.runtime_note(kind, &format!("切换到 {version} 并固定，不再自动更新"));
         let _ = self.changes.send(Change::Runtimes);
         Ok(())
     }
 
     // @project-doc docs/architecture/20261031-runtimes.md#on_demand
     /// Install the runtime now unless it is there already; for the agent check, which an
-    /// agent needs to pass before it is used.
-    pub fn ensure_runtime(&self, id: &str) -> Result<Option<String>> {
-        let d = def(id)?;
-        let want = d.fixed().map(|f| f.version);
-        if self.runtime_current(id).is_some_and(|dir| want.is_none_or(|v| dir.ends_with(v))) {
-            return Ok(None);
-        }
-        self.runtime_begin(id, JobAction::Install)?;
-        let r = self.install_runtime(id, want);
-        self.runtime_finish(id, r.as_ref().map(|v| format!("已安装 {v}")).map_err(|e| anyhow!("{e:#}")));
+    /// agent needs to pass before it is used. An install already running (the person's, or an
+    /// automatic update) is waited for rather than failed: it may be what installs it.
+    pub fn ensure_runtime(&self, kind: AgentKind) -> Result<Option<String>> {
+        let want = kind.profile().runtime.fixed().map(|f| f.version);
+        let job = loop {
+            if self.runtime_ready(kind).is_some() {
+                return Ok(None);
+            }
+            match JobGuard::begin(self, kind, JobAction::Install) {
+                Ok(job) => break job,
+                Err(_) => self.runtime_state.wait_idle(kind),
+            }
+        };
+        let r = self.install_runtime(kind, want);
+        job.finish(r.as_ref().map(|v| format!("已安装 {v}")));
         r.map(Some)
     }
 
-    fn runtime_note(&self, id: &str, line: &str) {
-        if let Ok(mut f) = crate::base::util::open_log(&self.runtime_log(id)) {
+    fn runtime_note(&self, kind: AgentKind, line: &str) {
+        if let Ok(mut f) = crate::base::util::open_log(&self.runtime_log(kind)) {
             let _ = writeln!(f, "== {} {line}", crate::base::config::utc(now_ms()));
         }
     }
 
     /// The newest version npm offers.
-    fn latest_runtime_version(&self, id: &str) -> Result<String> {
-        let d = def(id)?;
-        let v = newest_version(d)?;
-        self.runtime_state.latest.lock().unwrap().insert(id.to_string(), (v.clone(), now_ms()));
+    fn latest_runtime_version(&self, kind: AgentKind) -> Result<String> {
+        let v = newest_version(kind)?;
+        self.runtime_state.latest.lock().unwrap().insert(kind, (v.clone(), now_ms()));
         let _ = self.changes.send(Change::Runtimes);
         Ok(v)
     }
@@ -519,61 +467,61 @@ impl App {
     // @project-doc docs/architecture/20261031-runtimes.md#update_check
     pub fn check_runtime_updates(&self) {
         self.refresh_fixed_runtimes();
-        self.check_runtime_updates_with(newest_version, |id, version| self.install_runtime(id, Some(version)));
+        self.check_runtime_updates_with(newest_version, |kind, version| self.install_runtime(kind, Some(version)));
     }
 
     /// A fixed runtime that an older Janus installed is replaced by this one's versions, as an
     /// automatic update; nothing is asked of npm.
     fn refresh_fixed_runtimes(&self) {
-        for d in defs().filter(|d| !self.runtime_state.running(d.id)) {
-            let (Some(f), Some(current)) = (d.fixed(), self.runtime_version(d.id)) else { continue };
-            if current == f.version || self.runtime_begin(d.id, JobAction::Auto).is_err() {
+        for (kind, d) in defs() {
+            let (Some(f), Some(current)) = (d.fixed(), self.runtime_version(kind)) else { continue };
+            if current == f.version {
                 continue;
             }
-            let done = self.install_runtime(d.id, Some(f.version));
-            self.runtime_finish(d.id, done.map(|v| format!("已自动更新到 {v}")));
+            let Ok(job) = JobGuard::begin(self, kind, JobAction::Auto) else { continue };
+            let done = self.install_runtime(kind, Some(f.version));
+            job.finish(done.as_ref().map(|v| format!("已自动更新到 {v}")));
         }
     }
 
     fn check_runtime_updates_with(
         &self,
-        newest: impl Fn(&RuntimeDef) -> Result<String>,
-        install: impl Fn(&str, &str) -> Result<String>,
+        newest: impl Fn(AgentKind) -> Result<String>,
+        install: impl Fn(AgentKind, &str) -> Result<String>,
     ) {
-        for d in defs().filter(|d| {
-            d.fixed().is_none() && self.runtime_current(d.id).is_some() && !self.runtime_state.running(d.id)
+        for (kind, _) in defs().filter(|(kind, d)| {
+            d.fixed().is_none() && self.runtime_current(*kind).is_some() && !self.runtime_state.running(*kind)
         }) {
-            let current = self.runtime_version(d.id).unwrap_or_default();
-            match newest(d) {
+            match newest(kind) {
                 Ok(v) => {
-                    self.runtime_state.latest.lock().unwrap().insert(d.id.to_string(), (v.clone(), now_ms()));
+                    self.runtime_state.latest.lock().unwrap().insert(kind, (v.clone(), now_ms()));
                     let _ = self.changes.send(Change::Runtimes);
-                    if self.runtime_pinned(d.id).is_some() || !newer(&v, &current) {
-                        continue;
-                    }
-                    if self.runtime_begin(d.id, JobAction::Auto).is_err() {
-                        continue;
-                    }
-                    let done = install(d.id, &v);
-                    self.runtime_finish(d.id, done.map(|v| format!("已自动更新到 {v}")));
+                    // Whether to update is decided holding the job slot, so a version the person
+                    // picks meanwhile is never installed over.
+                    let wanted = |app: &App| {
+                        !app.runtime_pinned(kind) && newer(&v, &app.runtime_version(kind).unwrap_or_default())
+                    };
+                    let Ok(Some(job)) = JobGuard::begin_if(self, kind, JobAction::Auto, wanted) else { continue };
+                    let done = install(kind, &v);
+                    job.finish(done.as_ref().map(|v| format!("已自动更新到 {v}")));
                 }
-                Err(err) => crate::base::config::log(format!("{} runtime not checked for updates: {err:#}", d.id)),
+                Err(err) => crate::base::config::log(format!("{kind} runtime not checked for updates: {err:#}")),
             }
         }
     }
 
     // @project-doc docs/architecture/20261031-runtimes.md#install_steps
     /// Install a version in a staging directory, then make it current. Returns the version.
-    fn install_runtime(&self, id: &str, version: Option<&str>) -> Result<String> {
-        let d = def(id)?;
-        let dir = self.runtimes_dir().join(id);
+    fn install_runtime(&self, kind: AgentKind, version: Option<&str>) -> Result<String> {
+        let d = kind.profile().runtime;
+        let dir = self.runtime_dir(kind);
         std::fs::create_dir_all(&dir)?;
-        let log_path = self.runtime_log(id);
+        let log_path = self.runtime_log(kind);
         std::fs::create_dir_all(log_path.parent().unwrap())?;
         let staging = dir.join(format!(".staging-{}", now_ms()));
         // The log line names the version only: the app shows Janus's own lines in the failure
         // popover, and package names never belong in the interface (docs/architecture/20261031-runtimes.md#update_check).
-        self.runtime_note(id, &format!("开始安装 {}", version.unwrap_or("最新版本")));
+        self.runtime_note(kind, &format!("开始安装 {}", version.unwrap_or("最新版本")));
         let built = (|| -> Result<String> {
             std::fs::create_dir_all(&staging)?;
             let package = match &d.source {
@@ -605,7 +553,7 @@ impl App {
             Ok(x) => x,
             Err(err) => {
                 let _ = std::fs::remove_dir_all(&staging);
-                self.runtime_note(id, &format!("安装失败：{err:#}"));
+                self.runtime_note(kind, &format!("安装失败：{err:#}"));
                 return Err(err);
             }
         };
@@ -616,22 +564,24 @@ impl App {
         } else {
             if let Err(err) = entry_in(d, &staging) {
                 let _ = std::fs::remove_dir_all(&staging);
-                self.runtime_note(id, &format!("安装失败：{err:#}"));
+                self.runtime_note(kind, &format!("安装失败：{err:#}"));
                 return Err(err);
             }
             let _ = std::fs::remove_dir_all(&target);
             std::fs::write(
                 staging.join(".janus-runtime.json"),
                 serde_json::to_vec_pretty(
-                    &json!({ "id": id, "version": v, "ref": v, "package": d.package(), "installedAt": now_ms() }),
+                    &json!({ "id": kind, "version": v, "ref": v, "package": d.package(), "installedAt": now_ms() }),
                 )?,
             )?;
             std::fs::rename(&staging, &target)?;
         }
         let previous = std::fs::read_link(dir.join("current")).ok().map(|p| p.to_string_lossy().to_string());
         switch_current(&dir, &v)?;
-        prune(&dir, &v, previous.as_deref(), &self.runtime_state, self.runtime_pinned(id).as_deref());
-        self.runtime_note(id, &format!("已安装 {v} 并设为当前版本"));
+        // A version installed is followed again: a pin the person set on another version is over.
+        self.unpin_runtime(kind);
+        prune(&dir, &v, previous.as_deref(), &self.runtime_state);
+        self.runtime_note(kind, &format!("已安装 {v} 并设为当前版本"));
         Ok(v)
     }
 }
@@ -708,11 +658,10 @@ fn npm_platform() -> String {
     format!("{os}-{arch}")
 }
 
-// @project-doc docs/architecture/20261031-runtimes.md#layout
-/// Point `current` at `version`, atomically: a new link renamed over the old one.
 /// The newest version of what the runtime follows: the version npm's `latest` tag points at for
 /// its package, or its maker's newest release.
-fn newest_version(d: &RuntimeDef) -> Result<String> {
+fn newest_version(kind: AgentKind) -> Result<String> {
+    let d = kind.profile().runtime;
     let v = match (&d.source, d.package()) {
         (Source::Release(r), _) => release::newest(r)?.version,
         (_, Some(package)) => run_text(Command::new("npm").args(["view", package, "version"]))?.trim().to_string(),
@@ -733,6 +682,8 @@ fn newer(a: &str, b: &str) -> bool {
     parts(a) > parts(b)
 }
 
+// @project-doc docs/architecture/20261031-runtimes.md#layout
+/// Point `current` at `version`, atomically: a new link renamed over the old one.
 fn switch_current(dir: &Path, version: &str) -> Result<()> {
     let tmp = dir.join(format!(".current-{}", now_ms()));
     std::os::unix::fs::symlink(version, &tmp)?;
@@ -740,18 +691,12 @@ fn switch_current(dir: &Path, version: &str) -> Result<()> {
     Ok(())
 }
 
-/// Keep the current, the previous and the pinned version; remove older ones and leftover staging
-/// dirs. The pinned version stays even when it is neither current nor the one before it: the person
-/// chose it and can switch back to it.
-fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &RuntimeState, pinned: Option<&str>) {
+/// Keep the current and the previous version, and any a session still runs from; remove older ones
+/// and leftover staging dirs. A pinned version is the current one, so it stays too.
+fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &RuntimeState) {
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if name == "current"
-            || name == current
-            || Some(name.as_str()) == previous
-            || Some(name.as_str()) == pinned
-            || state.pinned(&e.path())
-        {
+        if name == "current" || name == current || Some(name.as_str()) == previous || state.in_use(&e.path()) {
             continue;
         }
         let stale_staging = name.starts_with(".staging-") || name.starts_with(".current-");
@@ -765,15 +710,22 @@ fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &RuntimeState
 /// Whether `node` is new enough for a runtime component of `what` (a runtime, the steward).
 /// The floor is 22.19, Pi's minimum.
 pub(crate) fn check_node(node: &str, what: &str) -> Result<()> {
-    let out = run_text(Command::new(node).arg("--version"))
-        .with_context(|| format!("找不到 Node（{node}），安装 {what} 的运行组件需要它"))?;
+    use crate::base::problem::install::{Fault, NodeError};
+    let out = run_text(Command::new(node).arg("--version")).map_err(|_| NodeError {
+        fault: Fault::NodeMissing,
+        message: format!("找不到 Node（{node}），安装 {what} 的运行组件需要它"),
+    })?;
     let v: Vec<u64> = out.trim().trim_start_matches('v').split('.').filter_map(|x| x.parse().ok()).collect();
     let old = match v.as_slice() {
         [major, minor, ..] => *major < 22 || (*major == 22 && *minor < 19),
         _ => true,
     };
     if old {
-        bail!("Node 版本 {} 太旧，运行组件需要 Node 22.19 以上", out.trim());
+        return Err(NodeError {
+            fault: Fault::NodeTooOld,
+            message: format!("Node 版本 {} 太旧，运行组件需要 Node 22.19 以上", out.trim()),
+        }
+        .into());
     }
     Ok(())
 }
@@ -828,6 +780,9 @@ fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::agents::kinds::AgentKind::{Claude, Opencode, Pi};
+    use std::collections::HashMap;
+    use std::sync::Mutex;
 
     #[test]
     fn versions_switch_atomically_and_old_ones_are_pruned() {
@@ -840,26 +795,11 @@ mod tests {
         switch_current(&dir, "1.1.0").unwrap();
         switch_current(&dir, "1.2.0").unwrap();
         assert_eq!(std::fs::read_link(dir.join("current")).unwrap(), PathBuf::from("1.2.0"));
-        prune(&dir, "1.2.0", Some("1.1.0"), &RuntimeState::default(), None);
+        prune(&dir, "1.2.0", Some("1.1.0"), &RuntimeState::default());
         let mut left: Vec<String> =
             std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         left.sort();
         assert_eq!(left, ["1.1.0", "1.2.0", "current"], "the previous version stays for rolling back");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// The version the person pinned stays through a clean-up even when it is neither current nor
-    /// the version before it: it is the one the menu switches back to.
-    #[test]
-    fn a_pinned_version_is_not_pruned() {
-        let dir = crate::base::scratch::dir("runtimes-keep-pinned");
-        for v in ["1.0.0", "1.1.0", "1.2.0"] {
-            std::fs::create_dir_all(dir.join(v)).unwrap();
-            std::fs::write(dir.join(v).join(".janus-runtime.json"), "{}").unwrap();
-        }
-        prune(&dir, "1.2.0", Some("1.1.0"), &RuntimeState::default(), Some("1.0.0"));
-        assert!(dir.join("1.0.0").is_dir(), "the version the person picked is kept");
-        assert!(dir.join("1.1.0").is_dir() && dir.join("1.2.0").is_dir());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -874,11 +814,11 @@ mod tests {
         }
         let state = RuntimeState::default();
         let session = state.pin(dir.join("1.0.0").canonicalize().unwrap());
-        prune(&dir, "1.2.0", Some("1.1.0"), &state, None);
-        assert!(!RuntimeState::default().pinned(&dir.join("1.0.0")), "pins belong to one Janus, not to the process");
+        prune(&dir, "1.2.0", Some("1.1.0"), &state);
+        assert!(!RuntimeState::default().in_use(&dir.join("1.0.0")), "pins belong to one Janus, not to the process");
         assert!(dir.join("1.0.0").is_dir(), "a running session keeps its version");
         drop(session);
-        prune(&dir, "1.2.0", Some("1.1.0"), &state, None);
+        prune(&dir, "1.2.0", Some("1.1.0"), &state);
         assert!(!dir.join("1.0.0").exists(), "once the session ends the version goes");
         assert!(dir.join("1.1.0").is_dir() && dir.join("1.2.0").is_dir());
         let _ = std::fs::remove_dir_all(&dir);
@@ -896,7 +836,14 @@ mod tests {
 
     /// One runtime as `GET /api/runtimes` lists it.
     fn listed(app: &Arc<App>, id: &str) -> Value {
-        app.runtimes()["runtimes"].as_array().unwrap().iter().find(|a| a["id"] == id).unwrap().clone()
+        serde_json::to_value(app.runtimes())
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|a| a["id"] == id)
+            .unwrap()
+            .clone()
     }
 
     /// An installed version on disk, as an earlier install would have left it.
@@ -926,12 +873,12 @@ mod tests {
         let installed = Mutex::new(vec![]);
         let mut heard = app.changes.subscribe();
         app.check_runtime_updates_with(
-            |d| {
-                asked.lock().unwrap().push(d.id);
+            |kind| {
+                asked.lock().unwrap().push(kind.as_str());
                 Ok("10.0.0".into())
             },
-            |id, v| {
-                installed.lock().unwrap().push((id.to_string(), v.to_string()));
+            |kind, v| {
+                installed.lock().unwrap().push((kind.to_string(), v.to_string()));
                 Ok(v.to_string())
             },
         );
@@ -951,8 +898,8 @@ mod tests {
         // The installed version is the newest: nothing starts.
         app.check_runtime_updates_with(
             |_| Ok("9.9.9".into()),
-            |id, v| {
-                installed.lock().unwrap().push((id.to_string(), v.to_string()));
+            |kind, v| {
+                installed.lock().unwrap().push((kind.to_string(), v.to_string()));
                 Ok(v.to_string())
             },
         );
@@ -972,7 +919,7 @@ mod tests {
         let dir = crate::base::scratch::dir("runtime-auto-failed");
         let app = crate::app::test_app(&dir);
         app.check_runtime_updates_with(
-            |d| Ok(if d.id == "claude" { "10.0.0" } else { "9.9.9" }.into()),
+            |kind| Ok(if kind == AgentKind::Claude { "10.0.0" } else { "9.9.9" }.into()),
             |_, _| bail!("离线"),
         );
         let claude = listed(&app, "claude");
@@ -984,23 +931,63 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A pin left naming a version no longer on disk (someone emptied `cache/`) is no pin: the
-    /// runtime is listed as not pinned and a newer version installs as usual.
+    /// A pin naming a version that is not the current one (gone from disk after someone emptied
+    /// `cache/`, or left behind when an update switched away) is no pin: the runtime is listed as
+    /// not pinned and a newer version installs as usual, so it never sits unpinned yet never
+    /// updated.
     #[test]
-    fn a_pin_naming_a_missing_version_is_ignored() {
+    fn a_pin_naming_another_version_is_ignored() {
         let dir = crate::base::scratch::dir("runtime-stale-pin");
         let app = crate::app::test_app(&dir);
         std::fs::write(app.cfg.layout.runtime_pin("claude"), "8.0.0").unwrap();
         assert_eq!(listed(&app, "claude")["pinned"], false);
+        add_version(&app, "claude", "9.0.0");
+        std::fs::write(app.cfg.layout.runtime_pin("claude"), "9.0.0").unwrap();
+        assert_eq!(listed(&app, "claude")["pinned"], false, "an installed version that is not current");
         let installed = Mutex::new(vec![]);
         app.check_runtime_updates_with(
-            |d| Ok(if d.id == "claude" { "10.0.0" } else { "9.9.9" }.into()),
-            |id, v| {
-                installed.lock().unwrap().push((id.to_string(), v.to_string()));
+            |kind| Ok(if kind == AgentKind::Claude { "10.0.0" } else { "9.9.9" }.into()),
+            |kind, v| {
+                installed.lock().unwrap().push((kind.to_string(), v.to_string()));
                 Ok(v.to_string())
             },
         );
         assert_eq!(*installed.lock().unwrap(), [("claude".to_string(), "10.0.0".to_string())]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Switching back waits for no install: while one runs it is turned down, so the version an
+    /// install makes current and the one the person picks never cross.
+    #[test]
+    fn a_version_is_not_switched_while_an_install_runs() {
+        let dir = crate::base::scratch::dir("runtime-use-busy");
+        let app = crate::app::test_app(&dir);
+        add_version(&app, "claude", "8.0.0");
+        let job = JobGuard::begin(&*app, Claude, JobAction::Auto).unwrap();
+        assert!(app.use_runtime_version(Claude, "8.0.0").unwrap_err().to_string().contains("正在更新"));
+        job.finish(Ok("完成".into()));
+        app.use_runtime_version(Claude, "8.0.0").unwrap();
+        assert_eq!(listed(&app, "claude")["pinned"], true);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The agent check needs the runtime while an install of it is already running (the person
+    /// pressed install, or an update started): it waits for that one instead of failing, and the
+    /// check passes once it has installed the runtime.
+    #[test]
+    fn ensuring_a_runtime_waits_for_the_install_already_running() {
+        let dir = crate::base::scratch::dir("runtime-ensure-wait");
+        let app = crate::app::test_app(&dir);
+        let current = app.runtimes_dir().join("claude").join("current");
+        std::fs::remove_file(&current).unwrap();
+        let job = JobGuard::begin(app.clone(), Claude, JobAction::Install).unwrap();
+        let installer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            std::os::unix::fs::symlink("9.9.9", job.app().runtime_dir(Claude).join("current")).unwrap();
+            job.finish(Ok("已安装 9.9.9".into()));
+        });
+        assert_eq!(app.ensure_runtime(Claude).unwrap(), None, "the install that ran put it in place");
+        installer.join().unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1010,17 +997,17 @@ mod tests {
     fn an_runtime_with_a_job_running_is_not_checked() {
         let dir = crate::base::scratch::dir("runtime-busy");
         let app = crate::app::test_app(&dir);
-        app.runtime_state.begin("claude", JobAction::Install).unwrap();
+        let job = JobGuard::begin(&*app, Claude, JobAction::Install).unwrap();
         let asked = Mutex::new(vec![]);
         app.check_runtime_updates_with(
-            |d| {
-                asked.lock().unwrap().push(d.id);
-                Ok(if d.id == "claude" { "10.0.0" } else { "9.9.9" }.into())
+            |kind| {
+                asked.lock().unwrap().push(kind.as_str());
+                Ok(if kind == Claude { "10.0.0" } else { "9.9.9" }.into())
             },
             |_, _| panic!("a running job is left alone"),
         );
         assert_eq!(*asked.lock().unwrap(), ["codex", "opencode", "antigravity", "grok"], "the busy runtime is skipped");
-        app.runtime_finish("claude", Ok("完成".into()));
+        job.finish(Ok("完成".into()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1031,14 +1018,14 @@ mod tests {
         let dir = crate::base::scratch::dir("runtime-pinned");
         let app = crate::app::test_app(&dir);
         add_version(&app, "claude", "10.0.0");
-        app.use_runtime_version("claude", "9.9.9").unwrap();
+        app.use_runtime_version(Claude, "9.9.9").unwrap();
         let claude = listed(&app, "claude");
         assert_eq!((claude["current"].as_str(), claude["pinned"].as_bool()), (Some("9.9.9"), Some(true)));
         assert_eq!(std::fs::read_to_string(app.cfg.layout.runtime_pin("claude")).unwrap().trim(), "9.9.9");
         assert!(claude["job"].is_null(), "picking a version clears the last job's failure mark");
 
         app.check_runtime_updates_with(
-            |d| Ok(if d.id == "claude" { "11.0.0" } else { "9.9.9" }.into()),
+            |kind| Ok(if kind == AgentKind::Claude { "11.0.0" } else { "9.9.9" }.into()),
             |_, _| panic!("a pinned runtime is left alone"),
         );
         let claude = listed(&app, "claude");
@@ -1064,14 +1051,14 @@ mod tests {
         let dir = crate::base::scratch::dir("runtime-resume");
         let app = crate::app::test_app(&dir);
         add_version(&app, "claude", "10.0.0");
-        app.use_runtime_version("claude", "9.9.9").unwrap();
+        app.use_runtime_version(Claude, "9.9.9").unwrap();
         // The newest known version is the one on disk.
         app.check_runtime_updates_with(
-            |d| Ok(if d.id == "claude" { "10.0.0" } else { "9.9.9" }.into()),
+            |kind| Ok(if kind == AgentKind::Claude { "10.0.0" } else { "9.9.9" }.into()),
             |_, _| panic!("pinned"),
         );
-        app.install_requested("claude", None).unwrap();
-        assert_eq!(app.runtime_version("claude").as_deref(), Some("10.0.0"));
+        app.install_requested(Claude, None).unwrap();
+        assert_eq!(app.runtime_version(Claude).as_deref(), Some("10.0.0"));
         assert!(!app.cfg.layout.runtime_pin("claude").exists());
         let claude = listed(&app, "claude");
         assert_eq!((claude["current"].as_str(), claude["pinned"].as_bool()), (Some("10.0.0"), Some(false)));
@@ -1090,7 +1077,7 @@ mod tests {
         let dir = crate::base::scratch::dir("runtime-safe-reason");
         let app = crate::app::test_app(&dir);
         // The test app runs `python3` as the runtime, and its version check refuses it.
-        app.start_runtime_install("claude", Some("10.0.0".into())).unwrap();
+        app.start_runtime_install(Claude, Some("10.0.0".into())).unwrap();
         let mut job = Value::Null;
         for _ in 0..200 {
             job = listed(&app, "claude")["job"].clone();
@@ -1100,6 +1087,9 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(job["state"], "error");
+        let line = serde_json::to_value(view::dress(app.runtimes(), now_ms(), crate::base::lang::Lang::Zh)).unwrap();
+        let claude = line.as_array().unwrap().iter().find(|a| a["id"] == "claude").unwrap();
+        assert_eq!(claude["line"]["problem"]["title"], "Node 版本太旧了", "Janus's own Node check, taken as it is");
         let detail = job["detail"].as_str().unwrap();
         for bad in ["npm", "@agentclientprotocol", "node_modules"] {
             assert!(!detail.to_lowercase().contains(bad), "`{bad}` shown in the reason: {detail}");
@@ -1119,13 +1109,13 @@ mod tests {
     fn a_fixed_runtime_starts_only_from_its_own_version() {
         let dir = crate::base::scratch::dir("runtime-fixed");
         let app = crate::app::test_app(&dir);
-        let fixed = def("pi").unwrap().fixed().unwrap();
-        let (entry, _pin) = app.runtime_entry("pi").unwrap();
+        let fixed = Pi.profile().runtime.fixed().unwrap();
+        let (entry, _pin) = app.runtime_entry(Pi).unwrap();
         let version = app.runtimes_dir().join("pi").join(fixed.version).canonicalize().unwrap();
-        let env: HashMap<String, String> = app.runtime_env("pi", &entry).into_iter().collect();
+        let env: HashMap<String, String> = app.runtime_env(Pi, &entry).into_iter().collect();
         assert_eq!(env["PI_ACP_PI_COMMAND"], version.join("janus-pi").to_string_lossy());
         assert_eq!(env["JANUS_NODE"], app.cfg.node);
-        assert!(app.runtime_env("claude", &app.runtime_entry("claude").unwrap().0).is_empty());
+        assert!(app.runtime_env(Claude, &app.runtime_entry(Claude).unwrap().0).is_empty());
         let pi = listed(&app, "pi");
         assert_eq!((pi["fixed"].as_bool(), pi["updateAvailable"].as_bool()), (Some(true), Some(false)));
 
@@ -1134,10 +1124,10 @@ mod tests {
         std::fs::create_dir_all(&old).unwrap();
         std::fs::write(old.join(".janus-runtime.json"), "{}").unwrap();
         switch_current(&app.runtimes_dir().join("pi"), "0.0.1").unwrap();
-        assert!(app.runtime_entry("pi").unwrap_err().to_string().contains("还没有安装"));
+        assert!(app.runtime_entry(Pi).unwrap_err().to_string().contains("还没有安装"));
         let pi = listed(&app, "pi");
         assert_eq!((pi["latest"].as_str(), pi["updateAvailable"].as_bool()), (Some(fixed.version), Some(true)));
-        let err = app.use_runtime_version("pi", fixed.version).unwrap_err().to_string();
+        let err = app.use_runtime_version(Pi, fixed.version).unwrap_err().to_string();
         assert!(err.contains("由 Janus 锁定"), "{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1147,7 +1137,7 @@ mod tests {
     fn a_fixed_runtime_gets_janus_files() {
         use std::os::unix::fs::PermissionsExt;
         let dir = crate::base::scratch::dir("runtime-files");
-        write_fixed_files(def("pi").unwrap().fixed().unwrap(), &dir).unwrap();
+        write_fixed_files(Pi.profile().runtime.fixed().unwrap(), &dir).unwrap();
         let mode = |f: &str| std::fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o111;
         assert_ne!(mode("janus-pi"), 0, "pi-acp runs it as a command");
         assert!(std::fs::read_to_string(dir.join("janus-pi.mjs")).unwrap().contains("--no-approve"));
@@ -1161,7 +1151,7 @@ mod tests {
     #[test]
     fn a_program_comes_from_the_package_for_this_platform() {
         let dir = crate::base::scratch::dir("runtime-program");
-        let d = def("opencode").unwrap();
+        let d = Opencode.profile().runtime;
         #[cfg(target_os = "macos")]
         assert!(npm_platform().starts_with("darwin-"), "{}", npm_platform());
         assert!(entry_in(d, &dir).is_err(), "nothing installed yet");
@@ -1177,7 +1167,7 @@ mod tests {
     #[test]
     fn entry_comes_from_the_package_bin() {
         let dir = crate::base::scratch::dir("runtime-entry");
-        let d = def("claude").unwrap();
+        let d = Claude.profile().runtime;
         let pkg = dir.join("node_modules").join(d.package().unwrap());
         std::fs::create_dir_all(pkg.join("dist")).unwrap();
         std::fs::write(

@@ -33,7 +33,6 @@ fn manifest() -> Option<String> {
 }
 
 const RUNTIME: RuntimeDef = RuntimeDef {
-    id: "antigravity",
     name: "Antigravity",
     source: Source::Release(Release { manifest, member: "antigravity", program: "agy", args: &["acp"] }),
 };

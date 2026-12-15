@@ -4,46 +4,35 @@
 //! Clients only lay these out; whether the person already saw an automatic update is theirs.
 // @project-doc docs/architecture/20261031-runtimes.md#api_shape
 
-use super::{JobAction, JobState};
+use super::RuntimeView;
+use super::jobs::{JobAction, JobState};
 use crate::base::lang::{Lang, tr};
-use serde::Deserialize;
-use serde_json::{Value, json};
+use crate::base::problem::Problem;
+use serde::Serialize;
 
 /// How long "已自动更新" stays after the automatic job ended (ms).
-const AUTO_UPDATED_FOR: f64 = 10.0 * 60.0 * 1000.0;
+const AUTO_UPDATED_FOR: i64 = 10 * 60 * 1000;
 
-/// The runtime's job, as far as it has one: its state and who started it.
-fn job(a: &Value) -> (Option<JobState>, Option<JobAction>) {
-    (JobState::deserialize(&a["job"]["state"]).ok(), JobAction::deserialize(&a["job"]["action"]).ok())
+fn running(a: &RuntimeView) -> bool {
+    a.job.as_ref().is_some_and(|j| j.state == JobState::Running)
 }
 
-fn running(a: &Value) -> bool {
-    job(a).0 == Some(JobState::Running)
+fn failed(a: &RuntimeView) -> bool {
+    a.job.as_ref().is_some_and(|j| j.state == JobState::Error)
 }
 
-fn failed(a: &Value) -> bool {
-    job(a).0 == Some(JobState::Error)
-}
-
-fn has_current(a: &Value) -> bool {
-    a["current"].as_str().is_some_and(|c| !c.is_empty())
+fn has_current(a: &RuntimeView) -> bool {
+    a.current.as_deref().is_some_and(|c| !c.is_empty())
 }
 
 /// The installed versions other than the current one, the version installed last first.
-fn others(a: &Value) -> Vec<String> {
-    let mut v: Vec<&Value> = a["versions"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|v| v["current"] != true && v["version"].as_str().is_some_and(|s| !s.is_empty()))
-        .collect();
-    v.sort_by(|x, y| y["installedAt"].as_f64().unwrap_or(0.0).total_cmp(&x["installedAt"].as_f64().unwrap_or(0.0)));
-    v.iter().map(|v| v["version"].as_str().unwrap_or("").to_string()).collect()
+fn others(a: &RuntimeView) -> Vec<String> {
+    a.versions.iter().filter(|v| !v.current && !v.version.is_empty()).map(|v| v.version.clone()).collect()
 }
 
 crate::base::wire::wire_enum! {
     /// The state after the version (`line.state`).
-    enum CardState {
+    pub(crate) enum CardState {
         Idle = "idle",
         Updating = "updating",
         Installing = "installing",
@@ -55,7 +44,7 @@ crate::base::wire::wire_enum! {
     }
 }
 
-fn state(a: &Value, now: f64) -> CardState {
+fn state(a: &RuntimeView, now: i64) -> CardState {
     if running(a) {
         return if has_current(a) { CardState::Updating } else { CardState::Installing };
     }
@@ -65,26 +54,25 @@ fn state(a: &Value, now: f64) -> CardState {
     if failed(a) {
         return CardState::Failed;
     }
-    if auto_updated_until(a).is_some_and(|until| now < until) {
+    if auto_updated(a).is_some_and(|(_, until)| now < until) {
         return CardState::AutoUpdated;
     }
     CardState::Idle
 }
 
-/// When "已自动更新" stops showing, if an automatic update just finished.
-fn auto_updated_until(a: &Value) -> Option<f64> {
-    (job(a) == (Some(JobState::Ok), Some(JobAction::Auto)))
-        .then(|| a["job"]["ended"].as_f64().unwrap_or(0.0) + AUTO_UPDATED_FOR)
+/// When the automatic update that just finished ended, and when "已自动更新" stops showing.
+fn auto_updated(a: &RuntimeView) -> Option<(i64, i64)> {
+    let j = a.job.as_ref().filter(|j| j.state == JobState::Ok && j.action == JobAction::Auto)?;
+    let ended = j.ended?;
+    Some((ended, ended + AUTO_UPDATED_FOR))
 }
 
 /// Janus's own notes about the last install: the log's `== <time> <note>` lines without the time,
 /// newest last. The tool's command line and output stay in the log (`GET /api/runtimes/{id}/log`);
 /// a line naming the package or `node_modules` (an older log) is skipped too.
-fn recent_notes(a: &Value, limit: usize) -> Vec<String> {
+fn recent_notes(log: &str, limit: usize) -> Vec<String> {
     const HIDDEN: [&str; 3] = ["npm", "@agentclientprotocol/", "node_modules"];
-    let notes: Vec<String> = a["log"]
-        .as_str()
-        .unwrap_or("")
+    let notes: Vec<String> = log
         .lines()
         .filter_map(|line| {
             let s = line.trim().strip_prefix("== ")?;
@@ -96,8 +84,52 @@ fn recent_notes(a: &Value, limit: usize) -> Vec<String> {
     notes[notes.len().saturating_sub(limit)..].to_vec()
 }
 
+crate::base::wire::wire_enum! {
+    /// What a version menu entry does.
+    pub(crate) enum MenuAction {
+        Install = "install",
+        Use = "use",
+    }
+}
+
+/// One entry of the version menu.
+#[derive(Serialize)]
+pub(crate) struct MenuItem {
+    action: MenuAction,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+    label: String,
+}
+
+/// The automatic update a card shows "已自动更新" for, and until when.
+#[derive(Serialize)]
+pub(crate) struct AutoUpdated {
+    key: String,
+    until: i64,
+}
+
 /// The runtime line of one runtime (`line` on each runtime of `GET /api/runtimes?lang=`).
-pub fn line(a: &Value, now: f64, lang: Lang) -> Value {
+#[derive(Serialize)]
+pub(crate) struct Line {
+    state: CardState,
+    word: Option<&'static str>,
+    failure: Option<&'static str>,
+    problem: Option<Problem>,
+    running: bool,
+    /// An action can be offered: install when nothing is, or the menu when it has something.
+    install: bool,
+    menu: Vec<MenuItem>,
+    notes: Vec<String>,
+    detail: String,
+    hover: &'static str,
+    /// Which automatic update this is and until when its word shows: a client that already
+    /// showed it once leaves it out.
+    #[serde(rename = "autoUpdated")]
+    auto_updated: Option<AutoUpdated>,
+}
+
+/// The runtime line of one runtime.
+pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
     let state = state(a, now);
     let word = match state {
         CardState::Updating => Some(lang.pick("更新中…", "Updating…")),
@@ -112,31 +144,29 @@ pub fn line(a: &Value, now: f64, lang: Lang) -> Value {
         _ => None,
     };
     let mut menu = vec![];
-    if a["pinned"] == true {
-        let latest = a["latest"].as_str().unwrap_or("");
-        let label = if latest.is_empty() {
-            lang.pick("恢复自动更新", "Resume Auto-Updates").to_string()
-        } else {
-            tr!(lang, "恢复自动更新（{latest}）", "Resume Auto-Updates ({latest})")
+    if a.pinned {
+        let label = match a.latest.as_deref().filter(|l| !l.is_empty()) {
+            None => lang.pick("恢复自动更新", "Resume Auto-Updates").to_string(),
+            Some(latest) => tr!(lang, "恢复自动更新（{latest}）", "Resume Auto-Updates ({latest})"),
         };
-        menu.push(json!({ "action": "install", "label": label }));
+        menu.push(MenuItem { action: MenuAction::Install, version: None, label });
     }
     // A fixed runtime (Pi) runs the versions this Janus tested: there is nothing to switch to.
-    let fixed = a["fixed"] == true;
-    for v in others(a).into_iter().filter(|_| !fixed) {
-        menu.push(json!({ "action": "use", "version": v, "label": tr!(lang, "切回 {v}", "Switch to {v}") }));
+    for v in others(a).into_iter().filter(|_| !a.fixed) {
+        let label = tr!(lang, "切回 {v}", "Switch to {v}");
+        menu.push(MenuItem { action: MenuAction::Use, version: Some(v), label });
     }
     let hover = if !has_current(a) {
         lang.pick(
             "第一次检查 Agent 时会自动装。装不上时可以在这里再来一次。",
             "It installs the first time you check the Agent. If that doesn't work, try again here.",
         )
-    } else if fixed {
+    } else if a.fixed {
         lang.pick(
             "Janus 用它启动 Agent。版本由 Janus 锁定，随 Janus 升级；正在跑的会话不受影响。",
             "Janus uses it to start Agents. Janus fixes its version and updates it with Janus; sessions already running keep their version.",
         )
-    } else if a["pinned"] == true {
+    } else if a.pinned {
         lang.pick(
             "你选了这个版本，它不会被自动更新，直到你恢复自动更新。",
             "You picked this version, so it won't auto-update until you resume auto-updates.",
@@ -147,107 +177,156 @@ pub fn line(a: &Value, now: f64, lang: Lang) -> Value {
             "Janus uses it to start Agents. It keeps itself up to date; sessions already running keep their version.",
         )
     };
-    let detail = a["job"]["detail"]
-        .as_str()
-        .filter(|d| !d.is_empty())
-        .unwrap_or(lang.pick("没有更多信息", "Nothing more to show"));
-    // What went wrong and what to do, read from the install's own words.
-    let problem = failure.map(|title| {
-        let raw = a["job"]["detail"].as_str().unwrap_or_default();
-        let name = a["name"].as_str().or(a["id"].as_str()).unwrap_or_default();
-        crate::base::problem::install::read(raw, a["log"].as_str().unwrap_or_default(), name, title, lang)
-            .logs(crate::base::problem::Logs::Runtime { id: a["id"].as_str().unwrap_or_default().to_string() })
+    let raw = a.job.as_ref().map(|j| j.detail.as_str()).unwrap_or_default();
+    // What went wrong and what to do, from what the failure came down to when it happened.
+    let problem = failure.zip(a.job.as_ref().and_then(|j| j.fault)).map(|(title, fault)| {
+        crate::base::problem::install::problem(fault, raw, &a.log, a.name, title, lang)
+            .logs(crate::base::problem::Logs::Runtime { id: a.id.as_str().to_string() })
     });
-    json!({
-        "state": state,
-        "word": word,
-        "failure": failure,
-        "problem": problem,
-        "running": running(a),
-        // An action can be offered: install when nothing is, or the menu when it has something.
-        "install": matches!(state, CardState::NotInstalled | CardState::InstallFailed) && menu.is_empty(),
-        "menu": menu,
-        "notes": recent_notes(a, 4),
-        "detail": detail,
-        "hover": hover,
-        // Which automatic update this is and until when its word shows: a client that already
-        // showed it once leaves it out.
-        "autoUpdated": auto_updated_until(a).map(|until| json!({
-            "key": format!("{}@{}", a["id"].as_str().unwrap_or(""), a["job"]["ended"].as_f64().unwrap_or(0.0) as i64),
-            "until": until,
-        })),
-    })
+    Line {
+        state,
+        word,
+        failure,
+        problem,
+        running: running(a),
+        install: matches!(state, CardState::NotInstalled | CardState::InstallFailed) && menu.is_empty(),
+        menu,
+        notes: recent_notes(&a.log, 4),
+        detail: if raw.is_empty() {
+            lang.pick("没有更多信息", "Nothing more to show").to_string()
+        } else {
+            raw.to_string()
+        },
+        hover,
+        auto_updated: auto_updated(a).map(|(ended, until)| AutoUpdated { key: format!("{}@{ended}", a.id), until }),
+    }
+}
+
+/// One runtime as `GET /api/runtimes?lang=` returns it: the runtime and its line.
+#[derive(Serialize)]
+pub(crate) struct Dressed {
+    #[serde(flatten)]
+    runtime: RuntimeView,
+    line: Line,
 }
 
 /// The runtimes as `GET /api/runtimes` returns them, each with its `line` in `lang`.
-pub fn dress(runtimes: &mut Value, now: f64, lang: Lang) {
-    for a in runtimes["runtimes"].as_array_mut().into_iter().flatten() {
-        a["line"] = line(a, now, lang);
-    }
+pub(crate) fn dress(runtimes: Vec<RuntimeView>, now: i64, lang: Lang) -> Vec<Dressed> {
+    runtimes.into_iter().map(|runtime| Dressed { line: line(&runtime, now, lang), runtime }).collect()
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::jobs::JobView;
+    use super::super::{SourceView, VersionView};
     use super::*;
+    use crate::agents::kinds::AgentKind;
     use crate::base::lang::Lang::{En, Zh};
+    use crate::base::problem::install::Fault;
 
-    fn runtime(job: Value) -> Value {
-        json!({ "id": "codex", "current": "1.2.0", "latest": "1.3.0", "job": job, "versions": [
-            { "version": "1.2.0", "current": true, "installedAt": 3 },
-            { "version": "1.0.0", "installedAt": 1 },
-            { "version": "1.1.0", "installedAt": 2 },
-        ] })
+    fn job(state: JobState, action: JobAction, ended: Option<i64>) -> Option<JobView> {
+        let fault = (state == JobState::Error).then_some(Fault::Unknown);
+        Some(JobView { state, action, detail: String::new(), started: 0, ended, fault })
+    }
+
+    fn missing(job: Option<JobView>) -> RuntimeView {
+        RuntimeView {
+            id: AgentKind::Codex,
+            name: "Codex",
+            package: None,
+            source: SourceView::Npm { package: None },
+            current: None,
+            versions: vec![],
+            pinned: false,
+            fixed: false,
+            latest: None,
+            checked_at: None,
+            update_available: false,
+            job,
+            log: String::new(),
+        }
+    }
+
+    fn runtime(job: Option<JobView>) -> RuntimeView {
+        let version = |v: &str, at: i64, current: bool| VersionView {
+            version: v.into(),
+            installed_at: Some(at),
+            reference: serde_json::Value::Null,
+            current,
+        };
+        RuntimeView {
+            current: Some("1.2.0".into()),
+            latest: Some("1.3.0".into()),
+            versions: vec![version("1.2.0", 3, true), version("1.1.0", 2, false), version("1.0.0", 1, false)],
+            ..missing(job)
+        }
     }
 
     #[test]
     fn a_runtime_line_says_how_its_version_stands() {
-        let now = 1_000_000.0;
-        assert_eq!(state(&runtime(json!({ "state": "running" })), now), CardState::Updating);
-        assert_eq!(state(&json!({ "job": { "state": "running" } }), now), CardState::Installing);
-        assert_eq!(state(&json!({ "job": { "state": "error" } }), now), CardState::InstallFailed);
-        assert_eq!(state(&json!({}), now), CardState::NotInstalled);
-        assert_eq!(state(&runtime(json!({ "state": "error" })), now), CardState::Failed);
-        let auto = runtime(json!({ "action": "auto", "state": "ok", "ended": now - 1000.0 }));
+        use JobAction::{Auto, Install};
+        use JobState::{Error, Ok, Running};
+        let now = 1_000_000;
+        assert_eq!(state(&runtime(job(Running, Install, None)), now), CardState::Updating);
+        assert_eq!(state(&missing(job(Running, Install, None)), now), CardState::Installing);
+        assert_eq!(state(&missing(job(Error, Install, Some(1))), now), CardState::InstallFailed);
+        assert_eq!(state(&missing(None), now), CardState::NotInstalled);
+        assert_eq!(state(&runtime(job(Error, Auto, Some(1))), now), CardState::Failed);
+        let auto = runtime(job(Ok, Auto, Some(now - 1000)));
         assert_eq!(state(&auto, now), CardState::AutoUpdated);
         assert_eq!(state(&auto, now + AUTO_UPDATED_FOR), CardState::Idle, "the word goes after a while");
-        let l = line(&auto, now, En);
+        let l = serde_json::to_value(line(&auto, now, En)).unwrap();
         assert_eq!(l["word"], "Auto-Updated");
-        assert_eq!(l["autoUpdated"]["key"], format!("codex@{}", (now - 1000.0) as i64));
-        assert_eq!(state(&runtime(json!({ "action": "install", "state": "ok" })), now), CardState::Idle);
+        assert_eq!(l["autoUpdated"]["key"], format!("codex@{}", now - 1000));
+        assert_eq!(state(&runtime(job(Ok, Install, Some(now))), now), CardState::Idle);
     }
 
     #[test]
     fn the_version_menu_resumes_updates_then_switches_back() {
-        let mut a = runtime(json!({ "state": "ok" }));
-        a["pinned"] = json!(true);
-        let l = line(&a, 0.0, Zh);
+        let mut a = runtime(job(JobState::Ok, JobAction::Install, Some(0)));
+        a.pinned = true;
+        let l = serde_json::to_value(line(&a, 0, Zh)).unwrap();
         let labels: Vec<&str> = l["menu"].as_array().unwrap().iter().map(|m| m["label"].as_str().unwrap()).collect();
         assert_eq!(labels, ["恢复自动更新（1.3.0）", "切回 1.1.0", "切回 1.0.0"]);
-        assert_eq!(l["menu"][1]["version"], "1.1.0");
-        assert_eq!(l["hover"], "你选了这个版本，它不会被自动更新，直到你恢复自动更新。");
-        let missing = line(&json!({ "job": { "state": "error", "detail": "网络不通" } }), 0.0, En);
         assert_eq!(
-            (missing["install"].as_bool(), missing["failure"].as_str()),
-            (Some(true), Some("Installation Didn't Finish"))
+            (l["menu"][0]["action"].as_str(), l["menu"][1]["version"].as_str()),
+            (Some("install"), Some("1.1.0"))
         );
-        assert_eq!(missing["detail"], "网络不通");
+        assert_eq!(l["hover"], "你选了这个版本，它不会被自动更新，直到你恢复自动更新。");
+        let mut failed = job(JobState::Error, JobAction::Install, Some(1));
+        failed.as_mut().unwrap().detail = "网络不通".into();
+        let l = serde_json::to_value(line(&missing(failed), 0, En)).unwrap();
+        assert_eq!((l["install"].as_bool(), l["failure"].as_str()), (Some(true), Some("Installation Didn't Finish")));
+        assert_eq!(l["detail"], "网络不通");
+        assert!(l["problem"]["title"].is_string(), "a failure says what to do");
+    }
+
+    /// The problem a failure shows comes from what it came down to when it failed, not from
+    /// reading its words again.
+    #[test]
+    fn a_failure_s_problem_follows_its_fault() {
+        let mut failed = job(JobState::Error, JobAction::Install, Some(1));
+        failed.as_mut().unwrap().fault = Some(Fault::NodeTooOld);
+        failed.as_mut().unwrap().detail = "安装命令失败".into();
+        let p = line(&missing(failed), 0, Zh).problem.unwrap();
+        assert_eq!(p.title, "Node 版本太旧了");
     }
 
     /// Pi's runtime runs the versions Janus fixed: no older one to switch back to, and the hover
     /// says why.
     #[test]
     fn a_fixed_runtime_offers_no_versions() {
-        let mut a = runtime(json!({ "state": "ok" }));
-        a["fixed"] = json!(true);
-        let l = line(&a, 0.0, Zh);
-        assert_eq!(l["menu"], json!([]));
-        assert!(l["hover"].as_str().unwrap().contains("版本由 Janus 锁定"), "{}", l["hover"]);
+        let mut a = runtime(job(JobState::Ok, JobAction::Install, Some(0)));
+        a.fixed = true;
+        let l = line(&a, 0, Zh);
+        assert!(l.menu.is_empty());
+        assert!(l.hover.contains("版本由 Janus 锁定"), "{}", l.hover);
     }
 
     #[test]
     fn the_failure_notes_are_janus_own() {
-        let a = json!({ "log": "== 10:00 开始安装 1.3.0\n$ npm install @agentclientprotocol/codex-acp\nadded 3 packages\n== 10:01 npm 退出码 1\n== 10:02 安装失败\n== 10:03 \n" });
-        assert_eq!(recent_notes(&a, 4), ["开始安装 1.3.0", "安装失败"]);
-        assert_eq!(recent_notes(&a, 1), ["安装失败"]);
+        let log = "== 10:00 开始安装 1.3.0\n$ npm install @agentclientprotocol/codex-acp\nadded 3 packages\n== 10:01 npm 退出码 1\n== 10:02 安装失败\n== 10:03 \n";
+        assert_eq!(recent_notes(log, 4), ["开始安装 1.3.0", "安装失败"]);
+        assert_eq!(recent_notes(log, 1), ["安装失败"]);
     }
 }
