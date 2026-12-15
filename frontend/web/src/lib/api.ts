@@ -54,7 +54,9 @@ export function record(owner: Owner, id: string): string {
 }
 
 /** Do something to a run or a Solo (`POST /api/runs/{id}/actions`, `/api/solos/{id}/actions`; `at`
- * is the record's path, `record`): answer, approve, fill in, message, interrupt. */
+ * is the record's path, `record`): answer, approve, fill in, message, interrupt. Without
+ * `expectedSequence`: the page follows no run's own events, so it has no exact newest seq; what an
+ * action must not do twice the service checks itself (docs/architecture/20261126-web.md#pages). */
 export function act(at: string, body: Json): Promise<Json> {
   return post(`${at}/actions`, { ...body, commandId: randomId() });
 }
