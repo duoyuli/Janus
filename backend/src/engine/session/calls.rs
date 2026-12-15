@@ -307,5 +307,10 @@ mod tests {
         assert!(!janus_own(&agy("janus-tools", "run_code", json!({ "code": "x" }))));
         assert!(!janus_own(&agy("github", "create_issue", json!({}))));
         assert!(!janus_own(&json!({ "rawInput": { "command": "rm -rf /" } })));
+        // Known by its server, not by its title: a command that only names Janus is not one.
+        assert!(!janus_own(&json!({ "title": "tail ~/.janus/logs/janus.log", "rawInput": { "command": "tail" } })));
+        let claude =
+            json!({ "title": "mcp__janus__wait", "_meta": { "claudeCode": { "toolName": "mcp__janus__wait" } } });
+        assert!(janus_own(&claude));
     }
 }

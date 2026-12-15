@@ -773,10 +773,10 @@ impl Holder for Run {
     }
 
     /// The watchdog looks for calls going in circles (the lead polls the board on purpose, so
-    /// only its other calls count), and the files a call edited join the run's traces.
+    /// only its calls other than Janus's own tools count), and the files a call edited join the
+    /// run's traces.
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
-        let title = entry["title"].as_str().unwrap_or_default();
-        if ctx.subtask.is_some() || !title.contains("janus") {
+        if ctx.subtask.is_some() || !crate::engine::session::calls::janus_own(entry) {
             app.watch_call(self, &ctx.session(), entry);
         }
         if !edited.is_empty() {

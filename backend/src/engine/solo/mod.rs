@@ -109,7 +109,7 @@ impl Holder for Solo {
 
     /// The watchdog looks for calls going in circles, Janus's own tools aside.
     fn call_ended(&self, app: &App, _ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
-        if !entry["title"].as_str().unwrap_or_default().contains("janus") {
+        if !crate::engine::session::calls::janus_own(entry) {
             app.watch_call(self, &SessionKey::Lead, entry);
         }
     }
