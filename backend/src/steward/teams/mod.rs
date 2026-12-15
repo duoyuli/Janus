@@ -589,6 +589,27 @@ mod tests {
         assert_eq!((went.state, went.run.as_deref()), (DispatchState::Dispatched, Some("r1")));
     }
 
+    /// A value Janus does not know, stored in a draft or a message (written by a newer Janus, or
+    /// broken), is an error where it is read, not taken for some state it is not: a draft read
+    /// as declined, a message read as the steward's.
+    #[test]
+    fn a_stored_state_janus_does_not_know_is_an_error_not_a_default() {
+        let (app, _) = crate::steward::tests::ready("steward-unknown-state");
+        app.db.put_dispatch(&draft(1, "u1", 1)).unwrap();
+        app.db.add_message(&said(2)).unwrap();
+        assert_eq!(app.db.drafts().unwrap().len(), 1);
+        assert_eq!(app.db.messages(0).unwrap().len(), 1);
+        let poke = |sql: &str| app.db.0.lock().unwrap().execute(sql, []).unwrap();
+        poke("UPDATE steward_dispatches SET via = 'fax'");
+        assert!(app.db.dispatch("d1").is_err());
+        poke("UPDATE steward_dispatches SET via = 'app', state = 'later'");
+        assert!(app.db.dispatch("d1").is_err());
+        poke("UPDATE steward_messages SET kind = 'aside'");
+        assert!(app.db.messages(0).is_err());
+        poke("UPDATE steward_messages SET kind = 'user', images = 'not json'");
+        assert!(app.db.messages(0).is_err());
+    }
+
     /// The steward sees only the teams the person lets it: each with its folder, its members
     /// (the lead marked, one whose employee is gone by its id), its shared context and its goals.
     #[test]

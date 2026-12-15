@@ -5,8 +5,8 @@
 
 use super::wechat::WechatDelivery;
 use crate::base::wire::wire_enum;
-use crate::steward::store::{Message, Via, add_message_in};
-use crate::store::db::Db;
+use crate::steward::store::{Message, Via, add_message_in, wire_or_none};
+use crate::store::db::{Db, wire};
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
@@ -131,34 +131,24 @@ const DISPATCH: &str = "SELECT id, said, via, said_at, words, team, goal, contex
     created_at, decided_at, target, project, employee, agent, chat_sends FROM steward_dispatches";
 
 fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
-    let via: String = r.get(2)?;
-    let state: String = r.get(8)?;
-    let target: String = r.get(13)?;
-    let to = match DispatchTarget::parse(&target) {
-        Some(DispatchTarget::Chat) => {
+    let to = match wire(r, 13, DispatchTarget::parse)? {
+        DispatchTarget::Chat => {
             let (employee, agent): (String, String) = (r.get(15)?, r.get(16)?);
             let with = if employee.is_empty() { ChatWho::Agent(agent) } else { ChatWho::Employee(employee) };
             DispatchTo::Chat { project: r.get(14)?, with }
         }
-        Some(DispatchTarget::Team) => DispatchTo::Team(r.get(5)?),
-        None => {
-            return Err(rusqlite::Error::FromSqlConversionFailure(
-                13,
-                rusqlite::types::Type::Text,
-                format!("不认识的派活对象 {target}").into(),
-            ));
-        }
+        DispatchTarget::Team => DispatchTo::Team(r.get(5)?),
     };
     Ok(Dispatch {
         id: r.get(0)?,
         said: r.get(1)?,
-        via: Via::parse(&via).unwrap_or_default(),
+        via: wire(r, 2, Via::parse)?,
         said_at: r.get(3)?,
         words: r.get(4)?,
         to,
         goal: r.get(6)?,
         context: r.get(7)?,
-        state: DispatchState::parse(&state).unwrap_or(DispatchState::Declined),
+        state: wire(r, 8, DispatchState::parse)?,
         code: r.get(9)?,
         run: r.get(10)?,
         created_at: r.get(11)?,
@@ -172,16 +162,14 @@ const TEAM_MESSAGE: &str =
     LEFT JOIN steward_wechat_outbox o ON o.message = t.message";
 
 fn team_message_of(r: &rusqlite::Row) -> rusqlite::Result<TeamMessage> {
-    let kind: String = r.get(3)?;
-    let wechat: Option<String> = r.get(6)?;
     Ok(TeamMessage {
         message: r.get(0)?,
         run: r.get(1)?,
         seq: r.get(2)?,
-        kind: TeamMessageKind::parse(&kind).unwrap_or(TeamMessageKind::Delivered),
+        kind: wire(r, 3, TeamMessageKind::parse)?,
         n: r.get(4)?,
         key: r.get(5)?,
-        wechat: wechat.as_deref().and_then(WechatDelivery::parse),
+        wechat: wire_or_none(r, 6, WechatDelivery::parse)?,
     })
 }
 
@@ -241,8 +229,8 @@ impl Db {
         };
         Ok(conn
             .query_row(
-                &format!("{DISPATCH} WHERE said = ?1 AND target = ?2 AND team = ?3 AND state != 'declined'"),
-                params![said, target.as_str(), team],
+                &format!("{DISPATCH} WHERE said = ?1 AND target = ?2 AND team = ?3 AND state != ?4"),
+                params![said, target.as_str(), team, DispatchState::Declined.as_str()],
                 dispatch_of,
             )
             .optional()?)
@@ -255,16 +243,26 @@ impl Db {
 
     /// The drafts not yet decided on, oldest first; whether each still may go is the caller's.
     pub fn drafts(&self) -> Result<Vec<Dispatch>> {
-        self.rows(&format!("{DISPATCH} WHERE state = 'draft' ORDER BY created_at, id"), [], dispatch_of)
+        self.rows(
+            &format!("{DISPATCH} WHERE state = ?1 ORDER BY created_at, id"),
+            params![DispatchState::Draft.as_str()],
+            dispatch_of,
+        )
     }
 
     /// The drafts for team `team` do not go: the person turned the team off. How many. They keep
     /// their numbers, so 「派N」 for one is told what became of it.
     pub fn decline_drafts_of(&self, team: &str, at: i64) -> Result<usize> {
         Ok(self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = 'declined', decided_at = ?2
-             WHERE target = 'team' AND team = ?1 AND state = 'draft'",
-            params![team, at],
+            "UPDATE steward_dispatches SET state = ?3, decided_at = ?2
+             WHERE target = ?4 AND team = ?1 AND state = ?5",
+            params![
+                team,
+                at,
+                DispatchState::Declined.as_str(),
+                DispatchTarget::Team.as_str(),
+                DispatchState::Draft.as_str()
+            ],
         )?)
     }
 
@@ -279,10 +277,20 @@ impl Db {
         };
         let sends = i64::from(d.to.target() == DispatchTarget::Chat);
         let n = self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = 'dispatched', run_id = NULL, goal = ?2, decided_at = ?3,
+            "UPDATE steward_dispatches SET state = ?8, run_id = NULL, goal = ?2, decided_at = ?3,
                  project = ?4, employee = ?5, agent = ?6, chat_sends = ?7
-             WHERE id = ?1 AND state = 'draft'",
-            params![d.id, d.goal, at, project, employee, agent, sends],
+             WHERE id = ?1 AND state = ?9",
+            params![
+                d.id,
+                d.goal,
+                at,
+                project,
+                employee,
+                agent,
+                sends,
+                DispatchState::Dispatched.as_str(),
+                DispatchState::Draft.as_str()
+            ],
         )?;
         Ok(n > 0)
     }
@@ -290,8 +298,8 @@ impl Db {
     /// Draft `id`, claimed, became run or chat `run`.
     pub fn draft_went(&self, id: &str, run: &str) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET run_id = ?2 WHERE id = ?1 AND state = 'dispatched' AND run_id IS NULL",
-            params![id, run],
+            "UPDATE steward_dispatches SET run_id = ?2 WHERE id = ?1 AND state = ?3 AND run_id IS NULL",
+            params![id, run, DispatchState::Dispatched.as_str()],
         )?;
         Ok(())
     }
@@ -299,9 +307,9 @@ impl Db {
     /// Draft `id`, claimed, could not be started: it waits again, as it was.
     pub fn reopen_draft(&self, id: &str) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = 'draft', decided_at = NULL, chat_sends = 0
-             WHERE id = ?1 AND state = 'dispatched' AND run_id IS NULL",
-            params![id],
+            "UPDATE steward_dispatches SET state = ?2, decided_at = NULL, chat_sends = 0
+             WHERE id = ?1 AND state = ?3 AND run_id IS NULL",
+            params![id, DispatchState::Draft.as_str(), DispatchState::Dispatched.as_str()],
         )?;
         Ok(())
     }
@@ -310,17 +318,17 @@ impl Db {
     /// again. Only while no draft is being sent.
     pub fn reopen_unstarted_drafts(&self) -> Result<usize> {
         Ok(self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = 'draft', decided_at = NULL, chat_sends = 0
-             WHERE state = 'dispatched' AND run_id IS NULL",
-            [],
+            "UPDATE steward_dispatches SET state = ?1, decided_at = NULL, chat_sends = 0
+             WHERE state = ?2 AND run_id IS NULL",
+            params![DispatchState::Draft.as_str(), DispatchState::Dispatched.as_str()],
         )?)
     }
 
     /// Draft `d` does not go: whether it was still waiting.
     pub fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool> {
         let n = self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = 'declined', decided_at = ?2 WHERE id = ?1 AND state = 'draft'",
-            params![d.id, at],
+            "UPDATE steward_dispatches SET state = ?3, decided_at = ?2 WHERE id = ?1 AND state = ?4",
+            params![d.id, at, DispatchState::Declined.as_str(), DispatchState::Draft.as_str()],
         )?;
         Ok(n > 0)
     }

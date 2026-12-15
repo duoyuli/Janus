@@ -5,7 +5,7 @@
 // @project-doc docs/domains/20261206-steward_storage.md#storage
 
 use crate::base::wire::wire_enum;
-use crate::store::db::Db;
+use crate::store::db::{Db, wire};
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
@@ -217,24 +217,23 @@ fn citation_of(r: &rusqlite::Row) -> rusqlite::Result<Citation> {
 }
 
 fn suggestion_of(r: &rusqlite::Row) -> rusqlite::Result<Suggestion> {
-    let (action, refs, state): (String, String, String) = (r.get(3)?, r.get(7)?, r.get(8)?);
     Ok(Suggestion {
         id: r.get(0)?,
         page: r.get(1)?,
         item: r.get(2)?,
-        action: SuggestionAction::parse(&action).unwrap_or(SuggestionAction::Update),
+        action: wire(r, 3, SuggestionAction::parse)?,
         was: r.get(4)?,
         text: r.get(5)?,
         why: r.get(6)?,
-        refs: serde_json::from_str(&refs).unwrap_or_default(),
-        state: SuggestionState::parse(&state).unwrap_or(SuggestionState::Dismissed),
+        refs: super::json(r, 7)?,
+        state: wire(r, 8, SuggestionState::parse)?,
         created_at: r.get(9)?,
         decided_at: r.get(10)?,
     })
 }
 
 fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
-    let state = crate::store::db::wire(r, 3, FollowUpState::parse)?;
+    let state = wire(r, 3, FollowUpState::parse)?;
     Ok(FollowUp {
         id: r.get(0)?,
         text: r.get(1)?,
@@ -267,9 +266,16 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "UPDATE steward_suggestions SET state = 'replaced', decided_at = ?3
-             WHERE page = ?1 AND item IS ?2 AND state = 'open' AND id != ?4",
-            params![s.page, s.item, s.created_at, s.id],
+            "UPDATE steward_suggestions SET state = ?5, decided_at = ?3
+             WHERE page = ?1 AND item IS ?2 AND state = ?6 AND id != ?4",
+            params![
+                s.page,
+                s.item,
+                s.created_at,
+                s.id,
+                SuggestionState::Replaced.as_str(),
+                SuggestionState::Open.as_str()
+            ],
         )?;
         tx.execute(
             "INSERT INTO steward_suggestions (id, page, item, action, was, text, why, refs, state, created_at, decided_at)
@@ -304,8 +310,8 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn.query_row(
             "SELECT COUNT(*) > 0 FROM steward_suggestions
-             WHERE state = 'dismissed' AND page = ?1 AND item IS ?2 AND action = ?3 AND was = ?4 AND text = ?5",
-            params![s.page, s.item, s.action.as_str(), s.was, s.text],
+             WHERE state = ?6 AND page = ?1 AND item IS ?2 AND action = ?3 AND was = ?4 AND text = ?5",
+            params![s.page, s.item, s.action.as_str(), s.was, s.text, SuggestionState::Dismissed.as_str()],
             |r| r.get(0),
         )?)
     }
@@ -316,8 +322,8 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "UPDATE steward_suggestions SET state = 'void', decided_at = ?2 WHERE page = ?1 AND state = 'open'",
-            params![page, at],
+            "UPDATE steward_suggestions SET state = ?3, decided_at = ?2 WHERE page = ?1 AND state = ?4",
+            params![page, at, SuggestionState::Void.as_str(), SuggestionState::Open.as_str()],
         )?;
         tx.execute("DELETE FROM steward_wiki_marks WHERE page = ?1", params![page])?;
         if let Some(title) = title {
@@ -329,7 +335,11 @@ impl Db {
 
     /// The suggestions waiting for the person, oldest first.
     pub fn open_suggestions(&self) -> Result<Vec<Suggestion>> {
-        self.rows(&format!("{SUGGESTION} WHERE state = 'open' ORDER BY created_at, id"), [], suggestion_of)
+        self.rows(
+            &format!("{SUGGESTION} WHERE state = ?1 ORDER BY created_at, id"),
+            params![SuggestionState::Open.as_str()],
+            suggestion_of,
+        )
     }
 
     /// Keep follow-up `f`, newly noted.
@@ -363,8 +373,8 @@ impl Db {
     ) -> Result<bool> {
         let n = self.0.lock().unwrap().execute(
             "UPDATE steward_follow_ups SET text = ?2, due = ?3
-             WHERE id = ?1 AND state = 'open' AND text = ?4 AND due IS ?5",
-            params![id, text, due, was.0, was.1],
+             WHERE id = ?1 AND state = ?6 AND text = ?4 AND due IS ?5",
+            params![id, text, due, was.0, was.1, FollowUpState::Open.as_str()],
         )?;
         Ok(n > 0)
     }
@@ -374,10 +384,10 @@ impl Db {
     pub fn follow_ups(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
         self.rows(
             &format!(
-                "{FOLLOW_UP} WHERE state = 'open' OR (state <> 'deleted' AND closed_at >= ?1)
-             ORDER BY state <> 'open', CASE WHEN state = 'open' THEN COALESCE(due, created_at) ELSE -closed_at END"
+                "{FOLLOW_UP} WHERE state = ?2 OR (state <> ?3 AND closed_at >= ?1)
+             ORDER BY state <> ?2, CASE WHEN state = ?2 THEN COALESCE(due, created_at) ELSE -closed_at END"
             ),
-            params![closed_since],
+            params![closed_since, FollowUpState::Open.as_str(), FollowUpState::Deleted.as_str()],
             follow_up_of,
         )
     }
@@ -385,8 +395,8 @@ impl Db {
     /// Every follow-up no longer open, deleted ones too, closed since `since`, latest first.
     pub fn closed_follow_ups(&self, since: i64) -> Result<Vec<FollowUp>> {
         self.rows(
-            &format!("{FOLLOW_UP} WHERE state <> 'open' AND closed_at >= ?1 ORDER BY closed_at DESC"),
-            params![since],
+            &format!("{FOLLOW_UP} WHERE state <> ?2 AND closed_at >= ?1 ORDER BY closed_at DESC"),
+            params![since, FollowUpState::Open.as_str()],
             follow_up_of,
         )
     }
@@ -395,8 +405,13 @@ impl Db {
     /// deleted, and the rest closed since `closed_since`.
     pub fn follow_ups_not_to_repeat(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
         self.rows(
-            &format!("{FOLLOW_UP} WHERE state IN ('open', 'dismissed', 'deleted') OR closed_at >= ?1"),
-            params![closed_since],
+            &format!("{FOLLOW_UP} WHERE state IN (?2, ?3, ?4) OR closed_at >= ?1"),
+            params![
+                closed_since,
+                FollowUpState::Open.as_str(),
+                FollowUpState::Dismissed.as_str(),
+                FollowUpState::Deleted.as_str()
+            ],
             follow_up_of,
         )
     }
@@ -406,9 +421,9 @@ impl Db {
     pub fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>> {
         self.rows(
             &format!(
-                "{FOLLOW_UP} WHERE state = 'open' AND due <= ?1 AND due > ?2 AND reminded_due IS NOT due ORDER BY due"
+                "{FOLLOW_UP} WHERE state = ?3 AND due <= ?1 AND due > ?2 AND reminded_due IS NOT due ORDER BY due"
             ),
-            params![now, after],
+            params![now, after, FollowUpState::Open.as_str()],
             follow_up_of,
         )
     }
@@ -425,8 +440,8 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let n = tx.execute(
-            "UPDATE steward_follow_ups SET reminded_due = ?2 WHERE id = ?1 AND state = 'open' AND reminded_due IS NOT ?2",
-            params![id, due],
+            "UPDATE steward_follow_ups SET reminded_due = ?2 WHERE id = ?1 AND state = ?3 AND reminded_due IS NOT ?2",
+            params![id, due, FollowUpState::Open.as_str()],
         )?;
         if n > 0 {
             crate::steward::store::add_message_in(&tx, m)?;

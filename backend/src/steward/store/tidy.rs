@@ -4,7 +4,7 @@
 // @project-doc docs/domains/20261206-steward_sources.md#tidy
 
 use crate::base::wire::wire_enum;
-use crate::store::db::Db;
+use crate::store::db::{Db, wire};
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -77,19 +77,14 @@ const PLAN: &str =
     "SELECT id, source, path, title, why, changes, state, created_at, decided_at FROM steward_tidy_plans";
 
 fn plan_of(r: &rusqlite::Row) -> rusqlite::Result<TidyPlan> {
-    let bad = |i: usize, e: Box<dyn std::error::Error + Send + Sync>| {
-        rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, e)
-    };
-    let changes: String = r.get(5)?;
-    let state: String = r.get(6)?;
     Ok(TidyPlan {
         id: r.get(0)?,
         source: r.get(1)?,
         path: r.get(2)?,
         title: r.get(3)?,
         why: r.get(4)?,
-        changes: serde_json::from_str(&changes).map_err(|e| bad(5, e.into()))?,
-        state: PlanState::parse(&state).ok_or_else(|| bad(6, format!("plan state {state}").into()))?,
+        changes: super::json(r, 5)?,
+        state: wire(r, 6, PlanState::parse)?,
         created_at: r.get(7)?,
         decided_at: r.get(8)?,
     })
@@ -102,8 +97,8 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         tx.execute(
-            "UPDATE steward_tidy_plans SET state = 'replaced', decided_at = ?2 WHERE source = ?1 AND state = 'open'",
-            params![p.source, p.created_at],
+            "UPDATE steward_tidy_plans SET state = ?3, decided_at = ?2 WHERE source = ?1 AND state = ?4",
+            params![p.source, p.created_at, PlanState::Replaced.as_str(), PlanState::Open.as_str()],
         )?;
         tx.execute(
             "INSERT INTO steward_tidy_plans (id, source, path, title, why, changes, state, created_at, decided_at)
@@ -131,7 +126,11 @@ impl Db {
 
     /// The plans waiting for the person, oldest first.
     pub fn open_tidy_plans(&self) -> Result<Vec<TidyPlan>> {
-        self.rows(&format!("{PLAN} WHERE state = 'open' ORDER BY created_at, id"), [], plan_of)
+        self.rows(
+            &format!("{PLAN} WHERE state = ?1 ORDER BY created_at, id"),
+            params![PlanState::Open.as_str()],
+            plan_of,
+        )
     }
 
     /// Decide open plan `id` (`Done` or `Dismissed`) at `at`: whether it was still open, so a plan
@@ -139,8 +138,8 @@ impl Db {
     pub fn decide_tidy_plan(&self, id: &str, state: PlanState, at: i64) -> Result<bool> {
         let conn = self.0.lock().unwrap();
         let n = conn.execute(
-            "UPDATE steward_tidy_plans SET state = ?2, decided_at = ?3 WHERE id = ?1 AND state = 'open'",
-            params![id, state.as_str(), at],
+            "UPDATE steward_tidy_plans SET state = ?2, decided_at = ?3 WHERE id = ?1 AND state = ?4",
+            params![id, state.as_str(), at, PlanState::Open.as_str()],
         )?;
         Ok(n > 0)
     }

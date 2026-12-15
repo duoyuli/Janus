@@ -14,7 +14,7 @@ pub(crate) mod wiki;
 use crate::base::wire::wire_enum;
 use crate::engine::record::RecordKind;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, activity_of};
-use crate::store::db::Db;
+use crate::store::db::{Db, wire};
 use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
@@ -75,9 +75,9 @@ impl Place {
 
     /// Read back from columns `i` (the kind) and `i + 1`.
     fn of(r: &rusqlite::Row, i: usize) -> rusqlite::Result<Place> {
-        Ok(match crate::store::db::wire(r, i, PlaceKind::parse)? {
+        Ok(match wire(r, i, PlaceKind::parse)? {
             PlaceKind::Whole => Place::Whole,
-            PlaceKind::Janus => Place::Janus(crate::store::db::wire(r, i + 1, crate::steward::JanusRecords::parse)?),
+            PlaceKind::Janus => Place::Janus(wire(r, i + 1, crate::steward::JanusRecords::parse)?),
             PlaceKind::Records => Place::Records(r.get(i + 1)?),
         })
     }
@@ -203,23 +203,34 @@ fn item_of(r: &rusqlite::Row) -> rusqlite::Result<Item> {
     })
 }
 
+/// Column `i` read as `T` where it may be empty (NULL): an error, like `wire`, when it holds a
+/// value `T` does not know, not taken for none.
+fn wire_or_none<T>(r: &rusqlite::Row<'_>, i: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<Option<T>> {
+    match r.get::<_, Option<String>>(i)? {
+        Some(_) => wire(r, i, parse).map(Some),
+        None => Ok(None),
+    }
+}
+
+/// Column `i`, JSON Janus wrote, read back: an error when it does not parse, not taken for empty.
+fn json<T: serde::de::DeserializeOwned>(r: &rusqlite::Row<'_>, i: usize) -> rusqlite::Result<T> {
+    let s: String = r.get(i)?;
+    serde_json::from_str(&s)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, e.into()))
+}
+
 const ITEM: &str = "SELECT id, source, key, title, body, summary, at, link, place_kind, place FROM steward_items";
 
 pub(crate) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
-    let kind: String = r.get(1)?;
-    let via: String = r.get(4)?;
-    let images: String = r.get(5)?;
-    let looked: String = r.get(6)?;
-    let pages: String = r.get(7)?;
     Ok(Message {
         id: r.get(0)?,
-        kind: MessageKind::parse(&kind).unwrap_or(MessageKind::Reply),
+        kind: wire(r, 1, MessageKind::parse)?,
         text: r.get(2)?,
         at: r.get(3)?,
-        via: Via::parse(&via).unwrap_or_default(),
-        images: serde_json::from_str(&images).unwrap_or_default(),
-        looked: serde_json::from_str(&looked).unwrap_or_default(),
-        pages: serde_json::from_str(&pages).unwrap_or_default(),
+        via: wire(r, 4, Via::parse)?,
+        images: json(r, 5)?,
+        looked: json(r, 6)?,
+        pages: json(r, 7)?,
     })
 }
 
@@ -630,8 +641,8 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT id, text, at FROM steward_messages WHERE kind = 'brief' AND at < ?1 ORDER BY at DESC LIMIT 1",
-                params![at],
+                "SELECT id, text, at FROM steward_messages WHERE kind = ?2 AND at < ?1 ORDER BY at DESC LIMIT 1",
+                params![at, MessageKind::Brief.as_str()],
                 |r| {
                     Ok(Message {
                         id: r.get(0)?,
@@ -655,10 +666,13 @@ impl Db {
         let tx = conn.transaction()?;
         tx.execute(
             "DELETE FROM steward_wechat_outbox WHERE message IN
-                 (SELECT id FROM steward_messages WHERE kind = 'brief' AND at >= ?1)",
-            params![at],
+                 (SELECT id FROM steward_messages WHERE kind = ?2 AND at >= ?1)",
+            params![at, MessageKind::Brief.as_str()],
         )?;
-        tx.execute("DELETE FROM steward_messages WHERE kind = 'brief' AND at >= ?1", params![at])?;
+        tx.execute(
+            "DELETE FROM steward_messages WHERE kind = ?2 AND at >= ?1",
+            params![at, MessageKind::Brief.as_str()],
+        )?;
         tx.execute(
             "DELETE FROM steward_activity WHERE kind = ?1 AND at >= ?2",
             params![ActivityKind::Brief.as_str(), at],
@@ -669,11 +683,10 @@ impl Db {
 
     /// Delete one brief; whether there was one.
     pub fn drop_brief(&self, id: &str) -> Result<bool> {
-        let n = self
-            .0
-            .lock()
-            .unwrap()
-            .execute("DELETE FROM steward_messages WHERE id = ?1 AND kind = 'brief'", params![id])?;
+        let n = self.0.lock().unwrap().execute(
+            "DELETE FROM steward_messages WHERE id = ?1 AND kind = ?2",
+            params![id, MessageKind::Brief.as_str()],
+        )?;
         self.0.lock().unwrap().execute("DELETE FROM steward_wechat_outbox WHERE message = ?1", params![id])?;
         Ok(n > 0)
     }
@@ -694,7 +707,7 @@ impl Db {
                  upto_id = NULL, summarized_at = NULL",
             params![crate::base::util::now_ms()],
         )?;
-        tx.execute("DELETE FROM steward_messages WHERE kind IN ('user', 'reply', 'team', 'due')", [])?;
+        tx.execute("DELETE FROM steward_messages WHERE kind <> ?1", params![MessageKind::Brief.as_str()])?;
         tx.execute(
             "DELETE FROM steward_wechat_outbox WHERE kind = ?1",
             params![crate::steward::store::wechat::OutboxKind::Answer.as_str()],
@@ -714,18 +727,22 @@ impl Db {
 
     /// Every brief, newest first, until the person deletes it.
     pub fn briefs(&self) -> Result<Vec<Message>> {
-        self.rows("SELECT id, text, at FROM steward_messages WHERE kind = 'brief' ORDER BY at DESC, id DESC", [], |r| {
-            Ok(Message {
-                id: r.get(0)?,
-                kind: MessageKind::Brief,
-                text: r.get(1)?,
-                at: r.get(2)?,
-                via: Via::App,
-                images: vec![],
-                looked: vec![],
-                pages: vec![],
-            })
-        })
+        self.rows(
+            "SELECT id, text, at FROM steward_messages WHERE kind = ?1 ORDER BY at DESC, id DESC",
+            params![MessageKind::Brief.as_str()],
+            |r| {
+                Ok(Message {
+                    id: r.get(0)?,
+                    kind: MessageKind::Brief,
+                    text: r.get(1)?,
+                    at: r.get(2)?,
+                    via: Via::App,
+                    images: vec![],
+                    looked: vec![],
+                    pages: vec![],
+                })
+            },
+        )
     }
 
     pub fn add_activity(&self, e: &Activity) -> Result<()> {
@@ -793,9 +810,11 @@ impl Db {
     /// The newest activity rows, newest first, without the looks over what came in: those come
     /// every interval, and would push out what the steward and the person did.
     pub fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
-        self.rows(&format!(
-            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind != 'organized' ORDER BY at DESC, id DESC LIMIT {limit}"
-        ), [], activity_of)
+        self.rows(
+            "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind != ?1 ORDER BY at DESC, id DESC LIMIT ?2",
+            params![ActivityKind::Organized.as_str(), limit as i64],
+            activity_of,
+        )
     }
 
     /// The activity rows from `from` until before `to`, oldest first.

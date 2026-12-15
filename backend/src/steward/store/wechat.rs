@@ -6,7 +6,7 @@
 // @project-doc docs/domains/20261206-steward_wechat.md#wechat
 
 use crate::base::wire::wire_enum;
-use crate::store::db::Db;
+use crate::store::db::{Db, wire};
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -254,12 +254,11 @@ impl Db {
     /// never to go there.
     pub fn outbox(&self, message: &str) -> Result<Option<(WechatDelivery, i64)>> {
         let conn = self.0.lock().unwrap();
-        let row: Option<(String, i64)> = conn
+        Ok(conn
             .query_row("SELECT outcome, at FROM steward_wechat_outbox WHERE message = ?1", params![message], |r| {
-                Ok((r.get(0)?, r.get(1)?))
+                Ok((wire(r, 0, WechatDelivery::parse)?, r.get(1)?))
             })
-            .optional()?;
-        Ok(row.and_then(|(o, at)| WechatDelivery::parse(&o).map(|d| (d, at))))
+            .optional()?)
     }
 
     /// The person's WeChat messages still waiting for their answer, oldest first.
@@ -308,19 +307,19 @@ impl Db {
     /// not answered yet, gone).
     pub fn outbox_to_go(&self, message: &str) -> Result<Option<(OutboxKind, super::Message)>> {
         let conn = self.0.lock().unwrap();
-        let row: Option<(String, String, Option<String>)> = conn
+        let row: Option<(OutboxKind, WechatDelivery, Option<String>)> = conn
             .query_row(
                 "SELECT kind, outcome, reply FROM steward_wechat_outbox WHERE message = ?1",
                 params![message],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((wire(r, 0, OutboxKind::parse)?, wire(r, 1, WechatDelivery::parse)?, r.get(2)?)),
             )
             .optional()?;
         let Some((kind, outcome, reply)) = row else { return Ok(None) };
-        let goes = match (OutboxKind::parse(&kind), WechatDelivery::parse(&outcome)) {
-            (Some(k @ (OutboxKind::Brief | OutboxKind::Team | OutboxKind::Due)), Some(WechatDelivery::Pending)) => {
+        let goes = match (kind, outcome) {
+            (k @ (OutboxKind::Brief | OutboxKind::Team | OutboxKind::Due), WechatDelivery::Pending) => {
                 Some((k, message.to_string()))
             }
-            (Some(OutboxKind::Answer), Some(WechatDelivery::Sending)) => reply.map(|r| (OutboxKind::Answer, r)),
+            (OutboxKind::Answer, WechatDelivery::Sending) => reply.map(|r| (OutboxKind::Answer, r)),
             _ => None,
         };
         drop(conn);
@@ -337,16 +336,9 @@ impl Db {
              JOIN steward_messages m ON m.id = o.message WHERE o.kind = ?1 AND m.at >= ?2",
         )?;
         let rows = stmt.query_map(params![OutboxKind::Answer.as_str(), since], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, String>(2)?))
+            Ok((r.get(0)?, r.get(1)?, wire(r, 2, WechatDelivery::parse)?))
         })?;
-        let mut out = vec![];
-        for row in rows {
-            let (said, reply, outcome) = row?;
-            if let Some(d) = WechatDelivery::parse(&outcome) {
-                out.push((said, reply, d));
-            }
-        }
-        Ok(out)
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// What of `kind` is still to go to WeChat, oldest first: what was written at `since` or
