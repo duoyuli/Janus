@@ -23,7 +23,7 @@ Janus 领域名字的唯一来源是[词汇表](domains/20261213-glossary.md)：
 - `frontend/`：所有客户端，一个客户端一个目录，各自的端到端测试在自己的 `e2e/` 里，总体见[端到端验证](operations/20261031-testing.md#e2e)。
   - `frontend/macos/`：macOS 应用（SwiftUI），源码结构见 [macOS 应用](architecture/20261031-frontend.md#source_layout)。
   - `frontend/web/`：Web 客户端（TypeScript、Vite、Preact），在手机上跟进任务、回答让任务停下来的请求，构建后嵌进编排器，见 [Web 客户端](architecture/20261126-web.md)。
-- `docs/`：本文档库。`docs/assets/` 放 README 和文档引用的图片：应用图标、界面截图（[怎样重拍](operations/20261206-e2e_tests.md#screenshots)），`wechat/` 里 README 在微信中派活的示意图（仿微信的页面，不是应用截图，由同目录的 HTML 渲染，命令写在 `wechat.css` 开头），以及 `architecture/` 里 README 的中英文架构图（由同目录的 HTML 渲染，命令写在 HTML 开头）。`docs/blog/` 放对外推广文章（如招募种子用户的公众号稿，文章自己用的图在 `docs/blog/assets/`）。`docs/assets/`、`docs/blog/`、`docs/changelog/`（按月归档的更新记录），以及根目录的 `README.md`、`CHANGELOG.md`、`LESSONS.md`（`AGENTS.md` 各条规则的来由）都不是文档库的成员。
+- `docs/`：本文档库。`docs/assets/` 放 README 和文档引用的图片：应用图标、界面截图（[怎样重拍](operations/20261206-e2e_tests.md#screenshots)），`demo/` 里 README 顶部的演示视频（GIF，[怎样重录](operations/20261206-e2e_tests.md#demo_video)），`wechat/` 里 README 在微信中派活的示意图（仿微信的页面，不是应用截图，由同目录的 HTML 渲染，命令写在 `wechat.css` 开头），以及 `architecture/` 里 README 的中英文架构图（由同目录的 HTML 渲染，命令写在 HTML 开头）。`docs/blog/` 放对外推广文章（如招募种子用户的公众号稿，文章自己用的图在 `docs/blog/assets/`）。`docs/assets/`、`docs/blog/`、`docs/changelog/`（按月归档的更新记录），以及根目录的 `README.md`、`CHANGELOG.md`、`LESSONS.md`（`AGENTS.md` 各条规则的来由）都不是文档库的成员。
 - `justfile`：开发、构建、安装和服务命令，见[部署方案](operations/20261031-deployment.md)。`.github/workflows/`：测试和发布工作流，见 [CI 与发布](operations/20261101-ci_release.md)。
 - `examples/calc/`：最小示例项目，用作团队目录前先复制到仓库之外。
 

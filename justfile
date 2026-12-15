@@ -39,6 +39,11 @@ e2e-upgrade *args:
 screenshots *args:
     python3 -I frontend/macos/e2e/screenshots.py {{args}}
 
+# @project-doc docs/operations/20261206-e2e_tests.md#demo_video
+# 重录 docs/assets/demo 里 README 的演示视频（GIF）：同一套演示数据走完一个任务，中英文、浅色和深色各一个（--lang en|zh、--out <目录>、--keep）；需要 ImageMagick
+video *args:
+    python3 -I frontend/macos/e2e/video.py {{args}}
+
 # 改了存储的数据结构并加了迁移后，更新 backend/testdata/data_shape.json
 data-shape:
     cd backend && cargo run -q -- migrate --shape > testdata/data_shape.json

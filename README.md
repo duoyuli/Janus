@@ -23,11 +23,11 @@ Janus turns the coding agents you already use into a team that divides the work,
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/delivery-en-dark.png">
-    <img src="docs/assets/screenshots/delivery-en-light.png" width="880" alt="A run delivered by a team in Janus: the sidebar is split into Steward, Team and Chat; in the middle the lead agent mentions you in the conversation to accept it, the delivery card says what changed and how each subtask's criteria were checked, and the four finished subtasks are listed beside it">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo/demo-en-dark.gif">
+    <img src="docs/assets/demo/demo-en-light.gif" width="880" alt="An animated demo of Janus in eight steps: a goal written on a team's home page and handed to the lead; the lead splits it into four subtasks with acceptance criteria; two digital employees work with their plans, thinking and edits in view; a third verifies independently; the lead asks you one question and you pick an option on the run page; the delivery card shows the evidence for every criterion; the inbox gathers what every team needs from you; the Steward notes as follow-ups what you promised in Claude Code">
   </picture>
 </p>
-<p align="center"><sub>A team's delivery: three subtasks by one employee, an independent verification by another, 8 of 8 criteria met, and two things left for you to look at.</sub></p>
+<p align="center"><sub>One run from start to finish: you write the goal and answer one question; the team does the rest and delivers with evidence for every criterion.</sub></p>
 
 ## Why Janus
 
@@ -154,7 +154,15 @@ flowchart LR
 
 Every subtask carries acceptance criteria. The agent that did it answers each one with evidence and says where the evidence comes from: a test it ran, a command it ran, code it read, or reasoning alone. Miss one, and Janus sends the result back. The lead agent can also arrange an independent verification: another employee is given the diff and returns a verdict.
 
-The delivery card (the screenshot at the top) gets straight to the point: the lead agent's conclusion first, then a line of counts separating what was actually run from what was only claimed, then what needs your eyes. Each item says where it comes from: a question the lead agent left for you, or something Janus found itself, such as a criterion that was not met, a subtask that changed files without independent verification, or a file the lead agent edited on its own.
+The delivery card gets straight to the point: the lead agent's conclusion first, then a line of counts separating what was actually run from what was only claimed, then what needs your eyes. Each item says where it comes from: a question the lead agent left for you, or something Janus found itself, such as a criterion that was not met, a subtask that changed files without independent verification, or a file the lead agent edited on its own.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/delivery-en-dark.png">
+    <img src="docs/assets/screenshots/delivery-en-light.png" width="880" alt="A run delivered by a team in Janus: the sidebar is split into Steward, Team and Chat; in the middle the lead agent mentions you in the conversation to accept it, the delivery card says what changed and how each subtask's criteria were checked, and the four finished subtasks are listed beside it">
+  </picture>
+</p>
+<p align="center"><sub>A team's delivery: three subtasks by one employee, an independent verification by another, 8 of 8 criteria met, and two things left for you to look at.</sub></p>
 
 When the delivery is a report (research, analysis, a plan), the lead publishes it as an [artifact](#artifacts): tables, charts, how it was checked and what is left undone are all on the page. The delivery card opens with the report's title and Open, and the reply holds only a one-line conclusion and the decisions that are yours.
 
@@ -415,7 +423,7 @@ Engineering documentation starts at [docs/index.md](docs/index.md). It is writte
 
 Outreach posts (in Chinese) are in [docs/blog/](docs/blog/). Every release and what it changed, fixes included, is in the [changelog](CHANGELOG.md). Agents working in this repository should read [AGENTS.md](AGENTS.md) first (`CLAUDE.md` points to the same file).
 
-The screenshots on this page show demonstration data in the real app.
+The screenshots and the demo on this page show demonstration data in the real app.
 
 ## License
 

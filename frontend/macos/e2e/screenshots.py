@@ -404,9 +404,10 @@ def content(t):
     }
 
 
-def steward(api, t, lines):
-    """The steward set up on the demonstration data, its lines file written to `lines`:
-    a brief, and three exchanges that note follow-ups, close one and add a line to the wiki."""
+def steward_setup(api, t, lines):
+    """The steward set up on the demonstration data, its lines file written to `lines`: a folder
+    and Agent sessions to read, today's brief, and what it answers to each of the three exchanges
+    (noting follow-ups, closing one, adding a line to the wiki)."""
     a = t["steward"]
     folder = os.path.join(BASE, "host", a["folder"])
     os.makedirs(folder)
@@ -430,154 +431,190 @@ def steward(api, t, lines):
     with open(lines, "w") as f:
         json.dump(script, f, ensure_ascii=False)
     api("POST", "/api/steward/brief", None, 120)
-    for said, _, _ in a["talk"]:
-        api("POST", "/api/steward/messages", {"text": said}, 120)
+
+
+class Stage:
+    """The demonstration data of one language on a scratch Janus home under `BASE`: a server,
+    the scripted agent, two agents, the default digital employees bound to them and three teams.
+    A context manager; leaving it quits the app and stops the server. The screenshots and the
+    demonstration video (video.py) stage the same world and differ in what they picture."""
+
+    def __init__(self, lang, server_bin, app_bin, node, raw):
+        self.lang, self.t, self.app_bin, self.node, self.raw = lang, TEXTS[lang], app_bin, node, raw
+        if os.path.exists(BASE):
+            if not os.path.exists(MARK):
+                raise Failure(f"{BASE} 已经存在，而且不是这个脚本留下的；先把它移走")
+            shutil.rmtree(BASE)
+        self.home, host, self.logs = (os.path.join(BASE, d) for d in ("janus", "host", "logs"))
+        for d in (self.home, host, self.logs):
+            os.makedirs(d)
+        open(MARK, "w").close()
+        stand_in_runtimes(self.home, sys.executable)
+        self.lines = os.path.join(BASE, "steward-lines.json")
+        stand_in_sidecar(self.home, sys.executable, self.lines)
+        self.addr = free_addr()
+        env = {"JANUS_NODE": node, "npm_config_registry": Registry().url, "JANUS_MAX_RUNNING_RUNS": "32"}
+        self.server = Server(server_bin, self.home, os.path.join(self.logs, "janus.log"), addr=self.addr, env=env, host_home=host)
+        self.app = None
+
+    def __enter__(self):
+        try:
+            self.server.start()
+            self._teams()
+        except BaseException:
+            self.server.stop()
+            raise
+        return self
+
+    def __exit__(self, *_):
+        if self.app:
+            self.app.quit()
+        self.server.stop()
+
+    def _teams(self):
+        t = self.t
+        self.fake = Fake(os.path.join(BASE, "agent"))
+        given = content(t)
+        self.fake.touch("content.json", json.dumps(given, ensure_ascii=False))
+        self.fake.script({tid: ["content"] for tid in given["subtasks"]})
+        # Agents, checked the way Settings does; the default digital employees, bound to them.
+        envtext = f"FAKE_DIR={self.fake.dir}"
+        self.api("POST", "/api/setup/agents", {"id": "codex", "kind": "codex", "name": "Codex", "auth": "apikey", "apiKey": "sk-demo-not-a-key", "envText": envtext})
+        self.api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude Code", "auth": "apikey",
+                                               "envText": envtext + "\nexport ANTHROPIC_AUTH_TOKEN=demo-not-a-token"})
+        for c in ("codex", "claude"):
+            self.api("POST", f"/api/agents/{c}/check")
+        wait(lambda: all(c.get("phase") == "ok" for c in self.api("GET", "/api/setup")["agents"]), "两个 Agent 的配置检查通过", 90)
+        employees = {r["id"]: r for r in self.api("GET", "/api/setup")["employees"]}
+        for rid, agent in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "claude")):
+            r = dict(employees[rid], agent=agent, lead=rid == "zhang-yiming")
+            if rid in t["employees"]:
+                r["name"], r["duty"] = t["employees"][rid]
+            self.api("POST", "/api/setup/employees", r)
+        members = [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]
+        for name, files, shared_context in (("ledger", LEDGER_FILES, t["shared_context"]),
+                                            ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
+                                            ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):
+            self.api("POST", "/api/setup/teams", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
+                                                  "lead": "zhang-yiming", "sharedContext": shared_context, "members": members})
+
+    def api(self, method, path, body=None, timeout=30):
+        return http(self.addr, method, path, body, timeout)
+
+    def events(self, run):
+        return self.api("GET", f"/api/runs/{run}")["events"]
+
+    def start(self, team, goal):
+        run = self.api("POST", "/api/runs", {"goal": goal, "team": team})["id"]
+        self.fake.wait_call("goal " + goal, 90)
+        return run
+
+    def lead(self, run, tool, args):
+        text, err = self.fake.board(run, "lead", 90).call(tool, args)
+        if err:
+            raise Failure(f"{tool} 被拒绝：{text}")
+
+    def done(self, run, *subtasks):
+        return {e.get("subtask") for e in self.events(run) if e["type"] == "subtask.succeeded"} >= set(subtasks)
+
+    def working(self, run, *subtasks):
+        return {e.get("subtask") for e in self.events(run) if e["type"] == "tool.started"} >= set(subtasks)
+
+    def deliver(self, run, key):
+        self.fake.touch("go-" + key)
+        wait(lambda: any(e["type"] == "run.delivered" for e in self.events(run)), f"{key} 交付", 120)
+
+    def history(self):
+        """What the other teams have going: an accepted run in the ledger's history, the handbook's
+        delivery with nothing to look at, and the storefront's approval and question from the lead,
+        both waiting for the person (its run is `self.store`)."""
+        t = self.t
+        old = self.start("ledger", t["old_goal"])
+        self.deliver(old, "old")
+        self.api("POST", f"/api/runs/{old}/actions", {"type": "accept"})
+        hand = self.start("handbook", t["hand_goal"])
+        self.lead(hand, "orchestrate", {"subtasks": t["hand_subtasks"]})
+        wait(lambda: self.done(hand, "H1", "H2"), "handbook 的子任务完成", 120)
+        self.deliver(hand, "hand")
+        self.store = self.start("storefront", t["store_goal"])
+        self.lead(self.store, "orchestrate", {"subtasks": [t["store_subtask"]]})
+        self.lead(self.store, "ask_user", t["store_ask"])
+        wait(lambda: any(e["type"] == "approval.requested" for e in self.events(self.store)), "storefront 的审批请求", 90)
+
+    def loops(self):
+        """Two Loops in the ledger team; the first has dispatched a run that is at work."""
+        tz = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
+        for i, (name, prompt, cron, _) in enumerate(self.t["loops"]):
+            made = self.api("POST", "/api/teams/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron, "tz": tz}, "wakeNow": True})
+            if i == 0:
+                self.lead(made["solo"], "dispatch", {"goal": self.t["dispatch"], "key": "github:acme/ledger#415", "source_url": "https://github.com/acme/ledger/issues/415"})
+
+    def open_app(self):
+        """The app on this home, as the person sees it: an ordinary window, with the translucent
+        fills a test's quiet, transparent window cannot give (QuietWindows)."""
+        self.app = App(self.app_bin, self.home, self.addr, self.raw, os.path.join(self.logs, "app.log"),
+                       settings={"janus.language": self.t["language"]}, env={"JANUS_E2E_VISIBLE": "1"})
+        self.app.ready()
+        # The window keeps the size of its last launch. Wide enough for the run page's side panel.
+        self.app.do("size 1280x800")
+        return self.app
+
+    def picture(self, name, *commands, settle=1.0):
+        """The window after `commands`, in the dark and the light appearance: `<name>-dark.png`
+        and `<name>-light.png` in `raw`. With its title bar and toolbar, drawn by the app itself:
+        the window server's picture needs Screen Recording, and without it `shot` falls back to the
+        content alone, the toolbar's page switcher lost."""
+        for look in ("dark", "light"):
+            self.app.do(f"appearance {look}", *commands)
+            time.sleep(settle)
+            self.app.do(f"shot-frame {name}-{look}")
 
 
 def stage(lang, server_bin, app_bin, node, raw):
     """Stage the data for `lang` on a scratch Janus home and picture the pages into `raw`."""
     t = TEXTS[lang]
-    if os.path.exists(BASE):
-        if not os.path.exists(MARK):
-            raise Failure(f"{BASE} 已经存在，而且不是这个脚本留下的；先把它移走")
-        shutil.rmtree(BASE)
-    home, host, logs = (os.path.join(BASE, d) for d in ("janus", "host", "logs"))
-    for d in (home, host, logs):
-        os.makedirs(d)
-    open(MARK, "w").close()
-    stand_in_runtimes(home, sys.executable)
-    lines = os.path.join(BASE, "steward-lines.json")
-    stand_in_sidecar(home, sys.executable, lines)
-    addr = free_addr()
-    env = {"JANUS_NODE": node, "npm_config_registry": Registry().url, "JANUS_MAX_RUNNING_RUNS": "32"}
-    server = Server(server_bin, home, os.path.join(logs, "janus.log"), addr=addr, env=env, host_home=host)
-    app = None
-    try:
-        server.start()
-
-        def api(method, path, body=None, timeout=30):
-            return http(addr, method, path, body, timeout)
-
-        fake = Fake(os.path.join(BASE, "agent"))
-        given = content(t)
-        fake.touch("content.json", json.dumps(given, ensure_ascii=False))
-        fake.script({tid: ["content"] for tid in given["subtasks"]})
-
-        # Agents, checked the way Settings does; the default digital employees, bound to them.
-        envtext = f"FAKE_DIR={fake.dir}"
-        api("POST", "/api/setup/agents", {"id": "codex", "kind": "codex", "name": "Codex", "auth": "apikey", "apiKey": "sk-demo-not-a-key", "envText": envtext})
-        api("POST", "/api/setup/agents", {"id": "claude", "kind": "claude", "name": "Claude Code", "auth": "apikey",
-                                               "envText": envtext + "\nexport ANTHROPIC_AUTH_TOKEN=demo-not-a-token"})
-        for c in ("codex", "claude"):
-            api("POST", f"/api/agents/{c}/check")
-        wait(lambda: all(c.get("phase") == "ok" for c in api("GET", "/api/setup")["agents"]), "两个 Agent 的配置检查通过", 90)
-        employees = {r["id"]: r for r in api("GET", "/api/setup")["employees"]}
-        for rid, agent in (("zhang-yiming", "codex"), ("qiu-bojun", "claude"), ("lei-jun", "claude")):
-            r = dict(employees[rid], agent=agent, lead=rid == "zhang-yiming")
-            if rid in t["employees"]:
-                r["name"], r["duty"] = t["employees"][rid]
-            api("POST", "/api/setup/employees", r)
-        members = [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]
-        for name, files, shared_context in (("ledger", LEDGER_FILES, t["shared_context"]),
-                                            ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
-                                            ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):
-            api("POST", "/api/setup/teams", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
-                                                  "lead": "zhang-yiming", "sharedContext": shared_context, "members": members})
-
-        def events(run):
-            return api("GET", f"/api/runs/{run}")["events"]
-
-        def start(team, goal):
-            run = api("POST", "/api/runs", {"goal": goal, "team": team})["id"]
-            fake.wait_call("goal " + goal, 90)
-            return run
-
-        def lead(run, tool, args):
-            text, err = fake.board(run, "lead", 90).call(tool, args)
-            if err:
-                raise Failure(f"{tool} 被拒绝：{text}")
-
-        def done(run, *subtasks):
-            return {e.get("subtask") for e in events(run) if e["type"] == "subtask.succeeded"} >= set(subtasks)
-
-        def deliver(run, key):
-            fake.touch("go-" + key)
-            wait(lambda: any(e["type"] == "run.delivered" for e in events(run)), f"{key} 交付", 120)
-
-        # An earlier run, accepted: the team's history.
-        old = start("ledger", t["old_goal"])
-        deliver(old, "old")
-        api("POST", f"/api/runs/{old}/actions", {"type": "accept"})
-        # The handbook: a delivery with nothing to look at.
-        hand = start("handbook", t["hand_goal"])
-        lead(hand, "orchestrate", {"subtasks": t["hand_subtasks"]})
-        wait(lambda: done(hand, "H1", "H2"), "handbook 的子任务完成", 120)
-        deliver(hand, "hand")
-        # The storefront: an approval and a question from the lead, both waiting for the person.
-        store = start("storefront", t["store_goal"])
-        lead(store, "orchestrate", {"subtasks": [t["store_subtask"]]})
-        lead(store, "ask_user", t["store_ask"])
-        wait(lambda: any(e["type"] == "approval.requested" for e in events(store)), "storefront 的审批请求", 90)
-
-        # Shown as the person sees it: an ordinary window, with the translucent fills a test's
-        # quiet, transparent window cannot give (QuietWindows).
-        app = App(app_bin, home, addr, raw, os.path.join(logs, "app.log"), settings={"janus.language": t["language"]},
-                  env={"JANUS_E2E_VISIBLE": "1"})
-        app.ready()
-        # The window keeps the size of its last launch. Wide enough for the run page's side panel.
-        app.do("size 1280x800")
+    with Stage(lang, server_bin, app_bin, node, raw) as s:
+        s.history()
+        app = s.open_app()
 
         def shoot(page, *commands):
             app.do("reload", *commands)
             time.sleep(1.5)
-            for look in ("dark", "light"):
-                app.do(f"appearance {look}", *commands)
-                time.sleep(1.0)
-                # With its title bar and toolbar, drawn by the app itself: the window server's
-                # picture needs Screen Recording, and without it `shot` falls back to the content
-                # alone, the toolbar's page switcher lost.
-                app.do(f"shot-frame {page}-{lang}-{look}")
+            s.picture(f"{page}-{lang}", *commands)
             say(f"  {lang}：{page}")
 
         # The main run: T3 and V1 are pictured at work, then it is delivered.
-        main_run = start("ledger", t["goal"])
-        lead(main_run, "orchestrate", {"subtasks": t["subtasks"]})
+        main_run = s.start("ledger", t["goal"])
+        s.lead(main_run, "orchestrate", {"subtasks": t["subtasks"]})
         for memory in t["memories"]:
-            lead(main_run, "remember", memory)
-        wait(lambda: done(main_run, "T2"), "T2 完成", 180)
-        wait(lambda: {e.get("subtask") for e in events(main_run) if e["type"] == "tool.started"} >= {"T3", "V1"}, "T3 和 V1 在干活", 120)
+            s.lead(main_run, "remember", memory)
+        wait(lambda: s.done(main_run, "T2"), "T2 完成", 180)
+        wait(lambda: s.working(main_run, "T3", "V1"), "T3 和 V1 在干活", 120)
         time.sleep(2)
         shoot("session", f"open run:{main_run}", "page workbench", "session-tab V1")
-        fake.touch("hold-T3")
-        fake.touch("hold-V1")
-        wait(lambda: done(main_run, "T3", "V1"), "T3 和 V1 完成", 120)
+        s.fake.touch("hold-T3")
+        s.fake.touch("hold-V1")
+        wait(lambda: s.done(main_run, "T3", "V1"), "T3 和 V1 完成", 120)
         # A decision the lead hands the person, still open at delivery: the review lists it first.
-        lead(main_run, "ask_user", t["ask"])
-        deliver(main_run, "main")
+        s.lead(main_run, "ask_user", t["ask"])
+        s.deliver(main_run, "main")
 
-        # Two Loops in the ledger team; the first has dispatched a run that is at work.
-        tz = os.path.realpath("/etc/localtime").split("zoneinfo/")[-1]
-        for i, (name, prompt, cron, _) in enumerate(t["loops"]):
-            made = api("POST", "/api/teams/ledger/loops", {"name": name, "prompt": prompt, "schedule": {"cron": cron, "tz": tz}, "wakeNow": True})
-            if i == 0:
-                lead(made["solo"], "dispatch", {"goal": t["dispatch"], "key": "github:acme/ledger#415", "source_url": "https://github.com/acme/ledger/issues/415"})
+        s.loops()
         time.sleep(3)
 
         shoot("delivery", f"open run:{main_run}", "page workbench", "session-tab", "inspector subtasks", "mention")
         shoot("team", "open home:ledger")
         shoot("inbox", "open inbox")
 
-        steward(api, t, lines)
+        steward_setup(s.api, t, s.lines)
+        for said, _, _ in t["steward"]["talk"]:
+            s.api("POST", "/api/steward/messages", {"text": said}, 120)
         shoot("steward", "open steward", "steward-page home")
 
         # The web version on a phone: the inbox, and the storefront's run with its approval and question.
-        run([node, os.path.join("e2e", "screenshots.ts"), f"http://{addr}", lang, store, raw], cwd=os.path.join(ROOT, "frontend", "web"),
-            env=dict(os.environ, JANUS_WEB_TOKEN=local_token(home)))
+        run([node, os.path.join("e2e", "screenshots.ts"), f"http://{s.addr}", lang, s.store, raw], cwd=os.path.join(ROOT, "frontend", "web"),
+            env=dict(os.environ, JANUS_WEB_TOKEN=local_token(s.home)))
         say(f"  {lang}：web")
-    finally:
-        if app:
-            app.quit()
-        server.stop()
 
 
 def publish(raw, out, lang):
@@ -615,6 +652,23 @@ def publish(raw, out, lang):
                 raise Failure(f"magick 处理 {name} 失败：{done.stderr.strip()[-400:]}")
 
 
+def each_language(langs, keep, do):
+    """Build the service (with the web version it embeds) and the app, then `do(lang, server_bin,
+    app_bin, node)` for each of `langs` (all when empty). `BASE` is removed after, unless `keep`."""
+    # The service embeds the web version as built: built first, as `just install` does.
+    run(["just", "web"], cwd=ROOT)
+    server_bin, app_bin, node = build(False)
+    try:
+        for lang in langs or sorted(TEXTS):
+            say(f"\n== {lang}")
+            do(lang, server_bin, app_bin, node)
+    except Failure as e:
+        sys.exit(f"\n✗ {e}")
+    finally:
+        if not keep and os.path.exists(MARK):
+            shutil.rmtree(BASE, ignore_errors=True)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--lang", action="append", choices=sorted(TEXTS), help="only these languages (repeatable)")
@@ -625,20 +679,12 @@ def main():
         sys.exit("需要 ImageMagick（brew install imagemagick）：截图用它转成 sRGB 并压缩")
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
-    # The service embeds the web version as built: built first, as `just install` does.
-    run(["just", "web"], cwd=ROOT)
-    server_bin, app_bin, node = build(False)
-    try:
-        for lang in a.lang or sorted(TEXTS):
-            say(f"\n== {lang}")
-            raw = os.path.join(BASE, "shots")
-            stage(lang, server_bin, app_bin, node, raw)
-            publish(raw, out, lang)
-    except Failure as e:
-        sys.exit(f"\n✗ {e}")
-    finally:
-        if not a.keep and os.path.exists(MARK):
-            shutil.rmtree(BASE, ignore_errors=True)
+
+    def do(lang, server_bin, app_bin, node):
+        raw = os.path.join(BASE, "shots")
+        stage(lang, server_bin, app_bin, node, raw)
+        publish(raw, out, lang)
+    each_language(a.lang, a.keep, do)
     say(f"\n截图在 {out}；提交前逐张看一遍")
 
 

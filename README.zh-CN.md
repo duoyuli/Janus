@@ -23,11 +23,11 @@ Janus 把你在用的编码 Agent 组成团队：分工、互相检查，交付�
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/delivery-zh-dark.png">
-    <img src="docs/assets/screenshots/delivery-zh-light.png" width="880" alt="Janus 里一个团队交付的任务：侧栏分成管家、团队、对话三块；中间负责人在对话里 @你 验收，交付卡片写着改了什么、每个子任务的验收标准怎样核对，右边列着 4 个已完成的子任务">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/demo/demo-zh-dark.gif">
+    <img src="docs/assets/demo/demo-zh-light.gif" width="880" alt="Janus 的演示动图，八步：在团队首页写下目标交给负责人；负责人拆成四个带验收标准的子任务；两名数字员工各自动手，计划、思考和改动都看得见；另一名数字员工独立验证；负责人只问你一个问题，你在任务页上选一个选项；交付卡片列出每条验收标准的证据；收件箱汇总各个团队等你处理的事；管家读到你在 Claude Code 里答应过的事，记成跟进">
   </picture>
 </p>
-<p align="center"><sub>团队的一次交付：一名数字员工做了三个子任务，另一名做独立验证，8 条验收标准全部通过，还有两件事留给你看。</sub></p>
+<p align="center"><sub>一个任务从头到尾：你写下目标、回答一个问题，其余由团队完成，交付时每条验收标准都有证据。</sub></p>
 
 ## 为什么需要 Janus
 
@@ -154,7 +154,15 @@ flowchart LR
 
 每个子任务都带验收标准。做事的 Agent 要逐条作答、拿出证据，并说明证据从哪来：跑了测试、执行了命令、读了代码，还是只靠推断。漏答一条，Janus 就把结果发回去补。负责人 Agent 还可以安排独立验证：让另一名数字员工拿着 diff 核对，给出结论。
 
-交付卡片（页首的截图）开门见山：最上面是负责人 Agent 的结论，接着一行数字分清哪些标准实际运行验证过、哪些只是说法，最后列出需要你过目的事。每一条都标明来源：要么是负责人 Agent 留给你的问题，要么是 Janus 自己查出来的，例如没通过的标准、改了文件却没经过独立验证的子任务、负责人 Agent 亲手改的文件。
+交付卡片开门见山：最上面是负责人 Agent 的结论，接着一行数字分清哪些标准实际运行验证过、哪些只是说法，最后列出需要你过目的事。每一条都标明来源：要么是负责人 Agent 留给你的问题，要么是 Janus 自己查出来的，例如没通过的标准、改了文件却没经过独立验证的子任务、负责人 Agent 亲手改的文件。
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/delivery-zh-dark.png">
+    <img src="docs/assets/screenshots/delivery-zh-light.png" width="880" alt="Janus 里一个团队交付的任务：侧栏分成管家、团队、对话三块；中间负责人在对话里 @你 验收，交付卡片写着改了什么、每个子任务的验收标准怎样核对，右边列着 4 个已完成的子任务">
+  </picture>
+</p>
+<p align="center"><sub>团队的一次交付：一名数字员工做了三个子任务，另一名做独立验证，8 条验收标准全部通过，还有两件事留给你看。</sub></p>
 
 交付的是调研、分析、方案这类报告时，负责人把它发布成一页 [Artifact](#artifacts)：表格、图表、怎样核对的、还有什么没做都在页面里。交付卡片最上面就是报告的标题和「打开」，回复只写一句结论和要你决定的事。
 
@@ -415,7 +423,7 @@ just mac       # 从源码运行应用，连接这个服务
 
 对外推广文章放在 [docs/blog/](docs/blog/)。每个版本的变化（包括缺陷修复）都记在[更新记录](CHANGELOG.md)里。在本仓库工作的编码 Agent 先读 [AGENTS.md](AGENTS.md)（`CLAUDE.md` 指向同一文件）。
 
-本页的截图是真实应用里的演示数据。
+本页的截图和演示动图是真实应用里的演示数据。
 
 ## 许可证
 

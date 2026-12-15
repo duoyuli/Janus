@@ -8,6 +8,7 @@ import SwiftUI
 ///     open inbox | open new-chat | open steward | open run:<id> | open home:<team> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|wechat for a section of a pane) | page workbench|audit|subtask:<id>|member:<id>
 ///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
 ///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
+///     goal-draft <text> (what is written in the open team's goal box)
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
@@ -208,6 +209,8 @@ enum Snapshots {
             if parts.count == 2 { store.chatPicks[parts[0]] = parts[1] }
         case "chat-in": store.chatIn(arg)
         case "chat-draft": store.chatDraft = arg
+        // What is written in a team's goal box, as the person types it.
+        case "goal-draft": store.goalDraft = arg
         case "steward-draft": store.stewardDraft = arg
         case "chat-send": await store.startChat()
         case "try-chat": await store.tryChat(employee: arg)
