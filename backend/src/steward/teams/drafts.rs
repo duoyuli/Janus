@@ -185,9 +185,9 @@ impl App {
         self.dispatch_line(&d, l)
     }
 
-    /// Put the goal of `d` on its team's queue, with the pictures of the person's message `said`
-    /// (none once the conversation was cleared); the run's id.
-    pub(super) fn enqueue_dispatch(&self, d: &Dispatch, said: Option<&Message>) -> Result<String> {
+    /// Put the goal of `d` on its team's queue as run `run`, with the pictures of the person's
+    /// message `said` (none once the conversation was cleared).
+    pub(super) fn enqueue_dispatch(&self, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
         let DispatchTo::Team(team) = &d.to else { bail!("这份草稿是给对话的") };
         let key = format!("steward:{}", d.said);
         if self.db.dispatched(team, crate::engine::record::status::RunOrigin::Steward, &key)?.is_some() {
@@ -195,7 +195,7 @@ impl App {
         }
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
         let text = goal_text(d, &self.clock(), self.language());
-        self.enqueue_now(team, &text, &images, Origin::Steward { key })
+        self.enqueue_now(run, team, &text, &images, Origin::Steward { key })
     }
 
     /// What became of `d`, for the model to tell the person.
@@ -206,7 +206,7 @@ impl App {
             Via::App => tr!(l, "对话", "the conversation"),
         };
         Ok(match (d.state, &d.run, d.code) {
-            (DispatchState::Dispatched, Some(run), _) => {
+            (DispatchState::Sending | DispatchState::Dispatched, Some(run), _) => {
                 let state = self.db.record(run)?.map(|r| state_line(&r, l)).unwrap_or_default();
                 match d.to {
                     DispatchTo::Team(_) => tr!(
@@ -278,7 +278,7 @@ impl App {
     pub(super) fn draft_gone(&self, d: &Dispatch, s: &Settings, l: Lang) -> Result<String> {
         let code = d.code.unwrap_or_default();
         Ok(match (d.state, &d.run) {
-            (DispatchState::Dispatched, Some(run)) => {
+            (DispatchState::Sending | DispatchState::Dispatched, Some(run)) => {
                 tr!(l, "草稿 {code} 已经派出了：{}", "Draft {code} went already: {}", self.went_to(d, run, l)?)
             }
             (DispatchState::Declined, _) => tr!(l, "草稿 {code} 已经不派了。", "Draft {code} was dropped."),
@@ -336,24 +336,23 @@ impl App {
         } else if edit.project.is_some() || edit.employee.is_some() || edit.agent.is_some() {
             bail!("给团队的草稿只能改目标");
         }
-        // Decided before its run or chat is started: one that fails to start waits again, and is
-        // never started twice.
-        if !self.db.claim_draft(&d, now_ms())? {
+        // Claimed under the id its run or chat will have, before it is started: one that fails
+        // to start waits again, and one that started is never started twice, even when what
+        // follows is not written down (`settle_sending_drafts` finds it by that id).
+        let run = new_id("r");
+        if !self.db.claim_draft(&d, &run, now_ms())? {
             bail!("这个草稿已经处理过了");
         }
         let said = self.db.message(&d.said)?;
         let started = match d.to {
-            DispatchTo::Team(_) => self.enqueue_dispatch(&d, said.as_ref()),
-            DispatchTo::Chat { .. } => self.start_dispatch_chat(&d, said.as_ref()),
+            DispatchTo::Team(_) => self.enqueue_dispatch(&d, &run, said.as_ref()),
+            DispatchTo::Chat { .. } => self.start_dispatch_chat(&d, &run, said.as_ref()),
         };
-        let run = match started {
-            Ok(run) => run,
-            Err(e) => {
-                crate::base::config::logged(self.db.reopen_draft(&d.id), "draft not reopened");
-                return Err(e);
-            }
-        };
-        self.db.draft_went(&d.id, &run)?;
+        if let Err(e) = started {
+            crate::base::config::logged(self.db.reopen_draft(&d.id), "draft not reopened");
+            return Err(e);
+        }
+        self.db.draft_went(&d.id)?;
         let goal = goal_title(&d.goal);
         let dispatched =
             DispatchedLog { from: DispatchedFrom::Dispatch(d.id.clone()), run: run.clone(), to: self.passed(&d), goal };
@@ -404,11 +403,11 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
-    /// Drafts left claimed but never started, by a Janus that stopped while sending them, wait
-    /// again.
-    pub fn reopen_unstarted_drafts(&self) -> Result<()> {
+    /// Drafts left going, by a Janus that stopped while sending them or could not write down how
+    /// it went: dispatched when their run or chat is there, waiting again when it is not.
+    pub fn settle_sending_drafts(&self) -> Result<()> {
         let _one = self.steward.dispatching.lock().unwrap();
-        self.db.reopen_unstarted_drafts()?;
+        self.db.settle_sending_drafts()?;
         Ok(())
     }
 

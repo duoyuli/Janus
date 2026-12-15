@@ -112,9 +112,9 @@ impl App {
         }
     }
 
-    /// Start the chat draft `d` became, as the steward's: its first message the goal as the team's
-    /// lead would read it, with the pictures of the person's message `said`; the chat's id.
-    pub(super) fn start_dispatch_chat(self: &Arc<Self>, d: &Dispatch, said: Option<&Message>) -> Result<String> {
+    /// Start the chat draft `d` became, as the steward's, under id `run`: its first message the
+    /// goal as the team's lead would read it, with the pictures of the person's message `said`.
+    pub(super) fn start_dispatch_chat(self: &Arc<Self>, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
         let DispatchTo::Chat { project, with } = &d.to else { bail!("这份草稿是给团队的") };
         let (with, employee) = match with {
             ChatWho::Employee(id) => (ChatWith::Employee, self.employee(id)?),
@@ -122,8 +122,9 @@ impl App {
         };
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
         let text = goal_text(d, &self.clock(), self.language());
-        let start = ChatStart { with, employee, project: project.clone(), text, images };
-        self.start_chat(start, crate::engine::record::status::RunOrigin::Steward)
+        let start = ChatStart { id: run.to_string(), with, employee, project: project.clone(), text, images };
+        self.start_chat(start, crate::engine::record::status::RunOrigin::Steward)?;
+        Ok(())
     }
 
     /// Whether the person spoke in chat `d` became themselves: more of their messages there than

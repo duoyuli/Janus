@@ -445,3 +445,43 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A follow-up names its run before the run is queued, so nothing is left to write once it is
+/// there: a send whose note of the follow-up fails queues nothing, and one that fails after its
+/// run was queued (the activity row) leaves the follow-up out with that run, never a second.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follow_up_is_queued_once_whatever_fails_around_it() {
+    let h = harness("steward-follow-up-once", &[("lead", false)], json!({}));
+    steward(&h, "ask");
+    let add = json!({ "text": "周五前把报价单发给王总", "team": "ws", "due": "2099-01-01" });
+    say(&h.app, &format!("call add_follow_up {add}")).await;
+    let id = h.app.db.follow_ups(0).unwrap()[0].id.clone();
+    let runs = |app: &App| app.db.records(RecordKind::Goal).unwrap().len();
+    let send = || h.app.send_follow_up(&id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" })));
+
+    h.app
+        .db
+        .exec_for_test(
+            "CREATE TRIGGER no_note BEFORE UPDATE OF run_id ON steward_follow_ups
+             BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+        )
+        .unwrap();
+    assert!(send().is_err());
+    assert_eq!(runs(&h.app), 0, "nothing queued before the follow-up names its run");
+    h.app.db.exec_for_test("DROP TRIGGER no_note").unwrap();
+
+    h.app
+        .db
+        .exec_for_test(
+            "CREATE TRIGGER no_log BEFORE INSERT ON steward_activity BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+        )
+        .unwrap();
+    assert!(send().is_err(), "what follows the run failed");
+    h.app.db.exec_for_test("DROP TRIGGER no_log").unwrap();
+    let run = h.app.db.follow_up(&id).unwrap().unwrap().run.expect("out with its run");
+    assert!(h.app.db.record(&run).unwrap().is_some());
+    let again = send().unwrap_err().to_string();
+    assert!(again.contains("已经派出去了"), "{again}");
+    assert_eq!(runs(&h.app), 1, "one run");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

@@ -39,9 +39,11 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
-/// What a chat starts with: who it is with, as the person or the steward picked them; the project
-/// it works in (empty for a directory of its own); its first message.
+/// What a chat starts with: its id (the steward's chosen before it starts, so a draft starts it
+/// once); who it is with, as the person or the steward picked them; the project it works in
+/// (empty for a directory of its own); its first message.
 pub(crate) struct ChatStart {
+    pub id: String,
     pub with: ChatWith,
     pub employee: Employee,
     pub project: String,
@@ -82,19 +84,25 @@ impl App {
     // @project-doc docs/domains/20261120-chats.md#chat_model
     pub async fn create_chat(self: &Arc<Self>, req: NewChat) -> Result<String> {
         let (with, employee) = self.chat_with(&req)?;
-        let start = ChatStart { with, employee, project: req.project, text: req.text, images: req.images };
+        let start = ChatStart {
+            id: crate::base::util::new_id("r"),
+            with,
+            employee,
+            project: req.project,
+            text: req.text,
+            images: req.images,
+        };
         self.start_chat(start, RunOrigin::User)
     }
 
-    /// Start chat `c`, for the person or for the steward (`origin`), as `create_chat` says.
+    /// Start chat `c`, for the person or for the steward (`origin`), as `create_chat` says; its id.
     pub(crate) fn start_chat(self: &Arc<Self>, c: ChatStart, origin: RunOrigin) -> Result<String> {
-        let ChatStart { with, employee, project, text, images } = c;
+        let ChatStart { id, with, employee, project, text, images } = c;
         let project = match project.trim() {
             "" => None,
             typed => Some(self.existing_folder(typed)?),
         };
         let member = self.single_member(&employee)?;
-        let id = crate::base::util::new_id("r");
         let (dir, workdir) = match project {
             Some(project) => (ChatDir::Project, project),
             None => (ChatDir::Own, self.own_workdir(SoloKind::Chat, &id)?),

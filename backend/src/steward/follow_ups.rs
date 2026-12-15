@@ -447,10 +447,17 @@ impl App {
         if self.db.dispatched(&team.id, crate::engine::record::status::RunOrigin::Steward, &key)?.is_some() {
             bail!("这条跟进已经派给这个团队了");
         }
-        let run = self.enqueue_now(&team.id, goal, &[], Origin::Steward { key })?;
-        // The run and its team in one write: the follow-up is out with it, or was sent already.
-        if !self.db.follow_up_sent(&f.id, (&team.id, &run), f.run.as_deref())? {
+        // The run's id and its team in one write before it is queued: the follow-up is out with
+        // it, or was sent already; nothing is left to write once the run is there, so it is never
+        // queued twice. A run that cannot be queued puts the follow-up back.
+        let run = new_id("r");
+        if !self.db.follow_up_sent(&f.id, (Some(&team.id), Some(&run)), f.run.as_deref())? {
             bail!("这条跟进已经派出去了");
+        }
+        if let Err(e) = self.enqueue_now(&run, &team.id, goal, &[], Origin::Steward { key }) {
+            let back = self.db.follow_up_sent(&f.id, (f.team.as_deref(), f.run.as_deref()), Some(&run));
+            crate::base::config::logged(back, "follow-up not put back");
+            return Err(e);
         }
         let dispatched = DispatchedLog {
             from: DispatchedFrom::FollowUp(f.id.clone()),

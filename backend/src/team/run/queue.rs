@@ -153,7 +153,8 @@ impl App {
     ) -> Result<String> {
         // Until this request has had its own turn at the slots, no other pump hands this run out,
         // so with a free slot it is set up before whoever asked is answered.
-        let id = self.queue_goal(team, goal, images, token_reference, carry, origin, true)?;
+        let id = crate::base::util::new_id("r");
+        self.queue_goal(&id, team, goal, images, token_reference, carry, origin, true)?;
         let mine = self.take_slots(Some(&id)).into_iter().fold(false, |mine, other| {
             if other == id {
                 return true;
@@ -171,21 +172,22 @@ impl App {
         Ok(id)
     }
 
-    /// Put a goal on the queue of `team` and hand out free slots in the background: whoever
-    /// asked hears at once that it is queued, not once it is set up (the steward's tools wait
-    /// for no worktree).
-    pub(crate) fn enqueue_now(&self, team: &str, goal: &str, images: &[Value], origin: Origin) -> Result<String> {
-        let id = self.queue_goal(team, goal, images, None, false, origin, false)?;
+    /// Put a goal on the queue of `team` as run `id` (the steward's, chosen before it is
+    /// queued) and hand out free slots in the background: whoever asked hears at once that it is
+    /// queued, not once it is set up (the steward's tools wait for no worktree).
+    pub(crate) fn enqueue_now(&self, id: &str, team: &str, goal: &str, images: &[Value], origin: Origin) -> Result<()> {
+        self.queue_goal(id, team, goal, images, None, false, origin, false)?;
         self.pump();
-        Ok(id)
+        Ok(())
     }
 
     /// Check what can be checked now (the team, its members, their agents) and write the queued
-    /// run with its first event. `hold` keeps it out of other pumps (`DispatchQueue::hold`) until the caller
+    /// run `id` with its first event. `hold` keeps it out of other pumps (`DispatchQueue::hold`) until the caller
     /// takes its own turn at the slots.
     #[allow(clippy::too_many_arguments)] // the goal's parts and who asked, each its own
     fn queue_goal(
         &self,
+        id: &str,
         team: &str,
         goal: &str,
         images: &[Value],
@@ -193,12 +195,10 @@ impl App {
         carry: bool,
         origin: Origin,
         hold: bool,
-    ) -> Result<String> {
+    ) -> Result<()> {
         let team = self.team(team)?;
         let (workdir, _) = self.startable_members(&team)?;
-        // Unique even for runs created in the same millisecond (side by side, as the e2e test does).
-        let id = crate::base::util::new_id("r");
-        let dirs = RecordKind::Goal.dirs(&self.cfg.layout, &id);
+        let dirs = RecordKind::Goal.dirs(&self.cfg.layout, id);
         let goal_images = crate::attachments::save(&dirs, images).inspect_err(|_| {
             crate::base::layout::remove(&dirs.data);
         })?;
@@ -215,19 +215,19 @@ impl App {
                 "goal": goal, "team": { "id": team.id, "name": team.name }, "images": goal_images,
                 "origin": origin.view(),
             }))
-            .into_event(&id, LogOwner::Run);
+            .into_event(id, LogOwner::Run);
         if hold {
-            self.queue.hold(&id);
+            self.queue.hold(id);
         }
         let queued = self.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin.row(), &first);
         if let Err(err) = queued {
-            self.queue.release(&id);
+            self.queue.release(id);
             crate::base::layout::remove(&dirs.data);
             return Err(err);
         }
         let _ = self.tx.send(first);
-        self.tell(Happened::Status { id: &id, owner: LogOwner::Run, status: RecordStatus::Queued });
-        Ok(id)
+        self.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Queued });
+        Ok(())
     }
 
     /// The team's directory and members, when a run could start there now: the directory exists

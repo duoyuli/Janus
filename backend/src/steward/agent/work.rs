@@ -532,7 +532,7 @@ impl App {
         crate::base::config::logged(self.sync_wiki(), "wiki not committed");
         let Ok(s) = self.steward_set_up() else { return Ok(()) };
         self.remind_due_follow_ups()?;
-        self.reopen_unstarted_drafts()?;
+        self.settle_sending_drafts()?;
         let idle = self.back_idle();
         // Conflicts with the person's repository hold its sync back: settled before anything else.
         if idle && self.merge_due() {

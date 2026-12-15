@@ -458,9 +458,15 @@ impl Db {
         Ok(conn.query_row(&format!("{FOLLOW_UP} WHERE id = ?1"), params![id], follow_up_of).optional()?)
     }
 
-    /// Note that follow-up `id` went to goal run `run` of team `team`, while it still went to
-    /// `was` (none: never sent; else the run that stopped or failed): whether it was.
-    pub fn follow_up_sent(&self, id: &str, (team, run): (&str, &str), was: Option<&str>) -> Result<bool> {
+    /// Note that follow-up `id` goes to goal run `run` of team `team` (or back to the run and team
+    /// it had), while it still goes to `was` (none: never sent; else the run that stopped or
+    /// failed, or the one it was about to go to): whether it was.
+    pub fn follow_up_sent(
+        &self,
+        id: &str,
+        (team, run): (Option<&str>, Option<&str>),
+        was: Option<&str>,
+    ) -> Result<bool> {
         let n = self.0.lock().unwrap().execute(
             "UPDATE steward_follow_ups SET run_id = ?2, team = ?3 WHERE id = ?1 AND run_id IS ?4",
             params![id, run, team, was],

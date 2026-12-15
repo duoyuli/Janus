@@ -154,3 +154,38 @@ async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
     assert_ne!(team.path, row.workdir);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A draft is claimed under the id its chat will have: when the chat started but the draft could
+/// not be written down as sent, it is not a draft again, and the minute's check finds the chat by
+/// that id and marks the draft sent, never starting a second.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_started_for_a_draft_is_never_started_again() {
+    use crate::steward::store::teams::DispatchState;
+    let h = harness("steward-chat-once", &[("lead", false), ("m1", true)], json!({}));
+    steward(&h, "off");
+    let ask = json!({ "goal": "整理发布说明", "employee": "m1" });
+    say(&h.app, &format!("整理\ncall dispatch {ask}")).await;
+    let draft = h.app.db.drafts().unwrap()[0].id.clone();
+    h.app
+        .db
+        .exec_for_test(
+            "CREATE TRIGGER no_went BEFORE UPDATE OF state ON steward_dispatches WHEN NEW.state = 'dispatched'
+             BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+        )
+        .unwrap();
+    assert!(h.app.send_steward_draft(&draft, DraftSend::default()).is_err(), "not written down as sent");
+    let started = chats(&h.app);
+    assert_eq!(started.len(), 1, "the chat started");
+    let d = h.app.db.dispatch(&draft).unwrap().unwrap();
+    assert_eq!((d.state, d.run.as_deref()), (DispatchState::Sending, Some(started[0].id.as_str())));
+    assert!(h.app.db.drafts().unwrap().is_empty(), "not a draft to send again");
+    assert!(h.app.send_steward_draft(&draft, DraftSend::default()).is_err());
+    h.app.db.exec_for_test("DROP TRIGGER no_went").unwrap();
+
+    h.app.settle_sending_drafts().unwrap();
+    let d = h.app.db.dispatch(&draft).unwrap().unwrap();
+    assert_eq!((d.state, d.run.as_deref()), (DispatchState::Dispatched, Some(started[0].id.as_str())));
+    assert!(h.app.send_steward_draft(&draft, DraftSend::default()).is_err());
+    assert_eq!(chats(&h.app).len(), 1, "one chat");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

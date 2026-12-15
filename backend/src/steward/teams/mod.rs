@@ -556,8 +556,9 @@ mod tests {
         assert_eq!(draft_words("派出所在哪"), None);
     }
 
-    /// A draft is claimed before its chat is started: one that fails to start waits again, a
-    /// second send of a claimed one starts nothing, and one Janus stopped sending waits again.
+    /// A draft is claimed, under the id its chat will have, before its chat is started: one that
+    /// fails to start waits again, a second send of a claimed one starts nothing, one Janus
+    /// stopped sending (its chat not there) waits again, and one that went stays sent.
     #[test]
     fn a_draft_is_started_once_and_one_that_failed_waits_again() {
         use crate::steward::store::teams::{ChatWho, DispatchTo};
@@ -574,17 +575,18 @@ mod tests {
         let now = app.db.dispatch("d1").unwrap().unwrap();
         assert_eq!((now.state, now.run, now.decided_at, now.chat_sends), (DispatchState::Draft, None, None, 0));
         // Claimed once only: a second send finds it taken and starts nothing.
-        assert!(app.db.claim_draft(&draft, 5).unwrap());
-        assert!(!app.db.claim_draft(&draft, 6).unwrap());
+        assert!(app.db.claim_draft(&draft, "r1", 5).unwrap());
+        assert!(!app.db.claim_draft(&draft, "r2", 6).unwrap());
         let refused = app.send_steward_draft("d1", Default::default()).unwrap_err();
         assert!(refused.to_string().contains("处理过"), "{refused}");
         // Left claimed by a Janus that stopped before starting it: the next check reopens it.
-        app.reopen_unstarted_drafts().unwrap();
-        assert_eq!(app.db.dispatch("d1").unwrap().unwrap().state, DispatchState::Draft);
+        app.settle_sending_drafts().unwrap();
+        let now = app.db.dispatch("d1").unwrap().unwrap();
+        assert_eq!((now.state, now.run), (DispatchState::Draft, None));
         // Once it went, nothing reopens it.
-        assert!(app.db.claim_draft(&draft, 7).unwrap());
-        app.db.draft_went("d1", "r1").unwrap();
-        app.reopen_unstarted_drafts().unwrap();
+        assert!(app.db.claim_draft(&draft, "r1", 7).unwrap());
+        app.db.draft_went("d1").unwrap();
+        app.settle_sending_drafts().unwrap();
         let went = app.db.dispatch("d1").unwrap().unwrap();
         assert_eq!((went.state, went.run.as_deref()), (DispatchState::Dispatched, Some("r1")));
     }

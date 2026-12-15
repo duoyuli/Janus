@@ -11,11 +11,15 @@ use anyhow::Result;
 use rusqlite::{OptionalExtension, params};
 
 wire_enum! {
-    /// Where a goal the steward wrote for a team is: waiting for the person to say go, sent to
-    /// the team's queue, or not wanted. That a draft lapsed (too old, the team no longer allowed)
-    /// is read from the time and the settings, not kept.
+    /// Where a goal the steward wrote for a team is: waiting for the person to say go, going
+    /// (its run or chat, under the id `run_id` chosen beforehand, being started), sent to the
+    /// team's queue or the chat, or not wanted. That a draft lapsed (too old, the team no longer
+    /// allowed) is read from the time and the settings, not kept.
     pub enum DispatchState {
         Draft = "draft",
+        /// Claimed to go: `run_id` names the run or chat being started. Settled under the
+        /// dispatching lock: dispatched once it is there, a draft again when it never came.
+        Sending = "sending",
         Dispatched = "dispatched",
         Declined = "declined",
     }
@@ -173,6 +177,9 @@ fn team_message_of(r: &rusqlite::Row) -> rusqlite::Result<TeamMessage> {
     })
 }
 
+/// A going draft's run or chat (`run_id`) is not there: neither a goal run nor a Solo.
+const NOT_STARTED: &str = "run_id NOT IN (SELECT id FROM runs UNION ALL SELECT id FROM solos)";
+
 impl Db {
     pub fn put_dispatch(&self, d: &Dispatch) -> Result<()> {
         let (team, project, employee, agent) = match &d.to {
@@ -266,10 +273,10 @@ impl Db {
         )?)
     }
 
-    /// Draft `d` goes, as it now reads (its goal, folder and who it is with): claimed before its
-    /// run or chat is started, so it is started once however that goes. Whether it was still
-    /// waiting.
-    pub fn claim_draft(&self, d: &Dispatch, at: i64) -> Result<bool> {
+    /// Draft `d` goes, as it now reads (its goal, folder and who it is with), as run or chat
+    /// `run`: claimed under that id before it is started, so it is started once however that
+    /// goes. Whether it was still waiting.
+    pub fn claim_draft(&self, d: &Dispatch, run: &str, at: i64) -> Result<bool> {
         let (project, employee, agent) = match &d.to {
             DispatchTo::Team(_) => ("", "", ""),
             DispatchTo::Chat { project, with: ChatWho::Employee(e) } => (project.as_str(), e.as_str(), ""),
@@ -277,7 +284,7 @@ impl Db {
         };
         let sends = i64::from(d.to.target() == DispatchTarget::Chat);
         let n = self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = ?8, run_id = NULL, goal = ?2, decided_at = ?3,
+            "UPDATE steward_dispatches SET state = ?8, run_id = ?10, goal = ?2, decided_at = ?3,
                  project = ?4, employee = ?5, agent = ?6, chat_sends = ?7
              WHERE id = ?1 AND state = ?9",
             params![
@@ -288,40 +295,53 @@ impl Db {
                 employee,
                 agent,
                 sends,
-                DispatchState::Dispatched.as_str(),
-                DispatchState::Draft.as_str()
+                DispatchState::Sending.as_str(),
+                DispatchState::Draft.as_str(),
+                run
             ],
         )?;
         Ok(n > 0)
     }
 
-    /// Draft `id`, claimed, became run or chat `run`.
-    pub fn draft_went(&self, id: &str, run: &str) -> Result<()> {
+    /// Draft `id`, claimed, has its run or chat: it is dispatched.
+    pub fn draft_went(&self, id: &str) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET run_id = ?2 WHERE id = ?1 AND state = ?3 AND run_id IS NULL",
-            params![id, run, DispatchState::Dispatched.as_str()],
+            "UPDATE steward_dispatches SET state = ?2 WHERE id = ?1 AND state = ?3",
+            params![id, DispatchState::Dispatched.as_str(), DispatchState::Sending.as_str()],
         )?;
         Ok(())
     }
 
-    /// Draft `id`, claimed, could not be started: it waits again, as it was.
+    /// Draft `id`, claimed, could not be started: it waits again, as it was. Not when its run or
+    /// chat is there after all.
     pub fn reopen_draft(&self, id: &str) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = ?2, decided_at = NULL, chat_sends = 0
-             WHERE id = ?1 AND state = ?3 AND run_id IS NULL",
-            params![id, DispatchState::Draft.as_str(), DispatchState::Dispatched.as_str()],
+            &format!(
+                "UPDATE steward_dispatches SET state = ?2, run_id = NULL, decided_at = NULL, chat_sends = 0
+                 WHERE id = ?1 AND state = ?3 AND {NOT_STARTED}"
+            ),
+            params![id, DispatchState::Draft.as_str(), DispatchState::Sending.as_str()],
         )?;
         Ok(())
     }
 
-    /// Every draft claimed whose run or chat never started (Janus stopped in between): they wait
-    /// again. Only while no draft is being sent.
-    pub fn reopen_unstarted_drafts(&self) -> Result<usize> {
-        Ok(self.0.lock().unwrap().execute(
-            "UPDATE steward_dispatches SET state = ?1, decided_at = NULL, chat_sends = 0
-             WHERE state = ?2 AND run_id IS NULL",
-            params![DispatchState::Draft.as_str(), DispatchState::Dispatched.as_str()],
-        )?)
+    /// Settle every draft left going (Janus stopped while sending it, or could not write down how
+    /// it went): dispatched when its run or chat is there, so it is never started twice; waiting
+    /// again when it is not. Only while no draft is being sent. How many waited again.
+    pub fn settle_sending_drafts(&self) -> Result<usize> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            &format!("UPDATE steward_dispatches SET state = ?1 WHERE state = ?2 AND NOT ({NOT_STARTED})"),
+            params![DispatchState::Dispatched.as_str(), DispatchState::Sending.as_str()],
+        )?;
+        let reopened = tx.execute(
+            "UPDATE steward_dispatches SET state = ?1, run_id = NULL, decided_at = NULL, chat_sends = 0
+             WHERE state = ?2",
+            params![DispatchState::Draft.as_str(), DispatchState::Sending.as_str()],
+        )?;
+        tx.commit()?;
+        Ok(reopened)
     }
 
     /// Draft `d` does not go: whether it was still waiting.
