@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.15.4
+
+- 新功能：管家也能把事转交给对话。一个 Agent 就能做完的事（调研、写一份文档、在某个项目里改一处），管家不再非得交给团队，而是起草一个对话：在新的空目录、你对话过的项目或团队的目录里做，默认用你上次对话的 Agent 和设置，也可以点名一名数字员工。和交给团队一样，你点「派出」或回复「派1」才开始，草稿上还能改文件夹和 Agent。对话每答完一轮，管家的对话里写回它最后说的话，能一键打开；你在对话里自己说了话，就交给你接着聊，不再写回。管家开的对话在侧栏行尾标着管家的名字。
+- 改进：管家工具栏的「与团队协作」改名「转交」，「最近转交的」同时列出派出的任务和开的对话。
+
+- New: the steward can hand work off to a chat too. Work one agent can finish (some research, a document, a change in one project) no longer has to go to a team: the steward drafts a chat, in a new empty folder, a project you chatted in or a team's folder, with the agent and settings of your last chat, or with a digital employee it names. As with a team, nothing starts until you click Send or reply "派1", and you can change the folder and the agent on the draft. Each time the chat finishes a turn, what it said last comes back into the steward's conversation, one click from the chat; once you speak in the chat yourself, it is yours and nothing more comes back. Chats the steward started carry its name at the end of their row in the sidebar.
+- Improved: Teams in the steward's toolbar is now Handoffs, and Recently Handed Off lists the runs dispatched and the chats started.
+
 ## 2026.12.15.3
 
 - 改进：管家干活不再被次数和时长截断。原来一轮最多调用 40 次工具、查 16 次资料，大约 4 分钟就停下：整理新内容时读不完要并进去的 Wiki 页，夜间回看只能看十几页，用 Shell 和资源库做长一点的事会停在半路。现在不限次数和时长，只在真卡住时停下：同一个操作连续很多次得到一模一样的结果（原地打转），或者 5 分钟没有任何动静。
