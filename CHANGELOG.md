@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.15
+
+- 新功能：开机时打开 Janus。在「设置 › 通用」最下面打开「开机时打开」，登录这台 Mac 后 Janus 自己打开，值班和管家照常按时开工，不用等你手动打开。默认关闭；也可以在「系统设置 › 通用 › 登录项」里改，Janus 跟着显示。
+
+- New: open Janus at login. Turn on Open at Login at the bottom of Settings › General, and Janus opens when you log in to this Mac, so loops and the steward keep their schedules without waiting for you to open it. Off by default; you can also change it in System Settings › General › Login Items, and Janus shows what you chose there.
+
 ## 2026.12.14.8
 
 - 新功能：跟进有了自己的一页（管家工具栏里的「跟进」）。对话卡片头只留一个按钮，写着还有几条要跟进、几条过期，点开就是跟进页。每条跟进可以点「完成」，也可以「撤销」（不是要跟进的事，多半是管家认错了），还能删除或派给团队；处理过的列在下面，30 天内能重新打开。
