@@ -38,8 +38,8 @@ use crate::team::run::attempts::session::*;
 use crate::team::run::board::member::{Handed, Question};
 use crate::team::run::model::event_data::FailReason;
 use crate::team::run::model::event_data::OutputKind;
+use crate::team::run::model::evidence::SaidVerdict;
 use crate::team::run::model::evidence::Summary;
-use crate::team::run::model::evidence::Verdict;
 use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::orchestrator::prompts::*;
@@ -645,7 +645,7 @@ impl App {
         if let Some(h) = &result.handoff {
             submitted_data["handoff"] = json!(h);
         }
-        if let Some(vd) = result.verdict.map(Verdict::as_str).or(result.verdict_error.as_deref()) {
+        if let Some(vd) = result.verdict.as_ref().map(SaidVerdict::as_str) {
             submitted_data["verdict"] = json!(vd);
         }
         self.emit(
@@ -673,8 +673,7 @@ impl App {
                 &result.summary,
                 &result.checks,
                 def.verifies.is_some(),
-                result.verdict,
-                result.verdict_error.as_deref(),
+                result.verdict.as_ref(),
                 run.hub.lang,
             )
         };
@@ -756,7 +755,7 @@ impl App {
             succeeded_data["contextRatio"] = json!(ratio);
         }
         // A verification's result is taken only with a verdict (`gaps_for`).
-        if let Some(vd) = result.verdict.filter(|_| def.verifies.is_some()) {
+        if let Some(vd) = result.verdict.as_ref().and_then(SaidVerdict::known).filter(|_| def.verifies.is_some()) {
             succeeded_data["verdict"] = json!(vd.as_str());
         }
         let seq = self.emit(

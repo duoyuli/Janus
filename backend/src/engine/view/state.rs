@@ -139,6 +139,14 @@ impl SessionTurn {
     }
 }
 
+/// Where a merge-back put a run's result: the branch it went to and the commit holding the
+/// result there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LastMerge {
+    pub branch: String,
+    pub result: String,
+}
+
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RunInfo {
@@ -160,12 +168,13 @@ pub struct RunInfo {
     pub repo: String,
     /// The branch a run in a worktree started on; empty when it started on a detached HEAD.
     pub branch: String,
-    /// Set once an acceptance or a delivery merged a result back.
+    /// Set once an acceptance or a delivery brought commits back. Its own fact, not the last
+    /// merge-back's: a later one that found the result already there leaves it set, and an
+    /// acceptance recorded before merge-backs named their result sets it with no `last_merge`.
     pub merged: bool,
-    /// The branch the last merge-back went to and the commit holding the result there; empty
-    /// before one.
-    pub merged_into: String,
-    pub merged_at: String,
+    /// Where the last merge-back put the result; none before one. The app does not read it.
+    #[serde(skip)]
+    pub last_merge: Option<LastMerge>,
     /// The branch the result goes to when chosen (`run.merge_target`); empty for where it started.
     pub target: String,
     /// The run's own new branch (`worktrees::own_branch`), for a run in a worktree.
@@ -182,11 +191,12 @@ pub struct RunInfo {
 }
 
 impl RunInfo {
-    /// A merge-back's record (`run.merged`, `run.accepted`): where the result is now.
+    /// A merge-back's record (`run.merged`, `run.accepted`): whether it brought commits, and
+    /// where the result is now.
     pub(super) fn merged_back(&mut self, d: &Value) {
+        self.merged |= d["commit"].is_string();
         if let Some(result) = d["result"].as_str() {
-            self.merged_into = text(&d["branch"]);
-            self.merged_at = result.to_string();
+            self.last_merge = Some(LastMerge { branch: text(&d["branch"]), result: result.to_string() });
         }
     }
 
@@ -942,18 +952,10 @@ impl RunState {
                 if let Some(r) = self.deliveries.last_mut() {
                     r.accepted = Some(e.ts);
                 }
-                if d["commit"].is_string() {
-                    self.run.merged = true;
-                }
                 self.run.merged_back(d);
             }
             // A delivery brought the result to the person's branch.
-            EventKind::RunMerged => {
-                if d["commit"].is_string() {
-                    self.run.merged = true;
-                }
-                self.run.merged_back(d);
-            }
+            EventKind::RunMerged => self.run.merged_back(d),
             EventKind::RunMergeTarget => self.run.target = text(&d["branch"]),
             _ => {}
         }

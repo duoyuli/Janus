@@ -100,8 +100,7 @@ impl App {
             &result.summary,
             &as_formed,
             verifier,
-            result.verdict,
-            result.verdict_error.as_deref(),
+            result.verdict.as_ref(),
             lang,
         );
         let handoff = args["handoff"].as_str().map_or(0, |h| h.trim().chars().count());

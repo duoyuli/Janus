@@ -725,7 +725,8 @@ fn a_new_verdict_holds_back_work_planned_before_it_is_stored() {
     let d1 = Subtask::new(def("D1", &["V1"], None), "m1".into(), 10);
     // The second conclusion rejects the work; its event is not stored yet.
     v1.set_phase(SubtaskPhase::Succeeded { seq: None });
-    v1.result = Some(SubtaskResult { verdict: Some(Verdict::Rejected), ..SubtaskResult::default() });
+    v1.result =
+        Some(SubtaskResult { verdict: Some(SaidVerdict::Known(Verdict::Rejected)), ..SubtaskResult::default() });
     let subtasks = vec![v1, d1];
     assert_eq!(DepGate::of(&subtasks).holds(&subtasks[1]), Some(("V1".into(), Some(Verdict::Rejected))));
 }

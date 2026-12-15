@@ -159,10 +159,9 @@ pub(crate) struct SubtaskResult {
     /// The agent's own check of each acceptance criterion, in order; `evidence::Check` carries the
     /// method behind each one.
     pub(crate) checks: Vec<Check>,
-    /// For a `verifies` subtask: its explicit judgment on the verified target (`approved`, `rejected`, `inconclusive`).
-    pub(crate) verdict: Option<Verdict>,
-    /// An unknown `verdict` string kept verbatim so `verify_result` reports it instead of coercing it.
-    pub(crate) verdict_error: Option<String>,
+    /// For a `verifies` subtask: its explicit judgment on the verified target (`approved`,
+    /// `rejected`, `inconclusive`), or what it wrote instead, which `verify_result` reports.
+    pub(crate) verdict: Option<SaidVerdict>,
     /// The files as they were when the result was handed in (Git working trees only).
     pub(crate) files: Option<crate::base::git::FilesState>,
 }
@@ -353,13 +352,14 @@ impl Subtask {
         if self.def.verifies.is_none() || self.status() != SubtaskStatus::Succeeded {
             return None;
         }
-        self.result.as_ref()?.verdict
+        self.result.as_ref()?.verdict.as_ref()?.known()
     }
 
     /// The judgment of a verification's last result, also while it waits to check reworked work
     /// again: what the rework acts on.
     pub(crate) fn last_verdict(&self) -> Option<Verdict> {
-        self.verdict().or_else(|| self.result.as_ref().filter(|_| self.def.verifies.is_some())?.verdict)
+        self.verdict()
+            .or_else(|| self.result.as_ref().filter(|_| self.def.verifies.is_some())?.verdict.as_ref()?.known())
     }
 }
 

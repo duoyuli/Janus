@@ -472,7 +472,9 @@ mod tests {
         approved.result = Some(SubtaskResult {
             summary: "Reproduced it".into(),
             evidence: vec!["python3 calc.py".into()],
-            verdict: Some(crate::team::run::model::evidence::Verdict::Approved),
+            verdict: Some(crate::team::run::model::evidence::SaidVerdict::Known(
+                crate::team::run::model::evidence::Verdict::Approved,
+            )),
             ..Default::default()
         });
         let mut failed = Subtask::new(def("V2", "T1"), "m3".into(), 1);

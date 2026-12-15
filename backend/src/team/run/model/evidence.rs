@@ -283,6 +283,46 @@ impl Verdict {
     }
 }
 
+/// The verdict a result gave, as it was written.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SaidVerdict {
+    /// One of the allowed verdicts.
+    Known(Verdict),
+    /// Anything else, kept as written so the check of the result names it instead of coercing it.
+    Unknown(String),
+}
+
+impl SaidVerdict {
+    /// The verdict a result's `verdict` gives: none when it is missing or blank.
+    pub fn of(raw: &Value) -> Option<SaidVerdict> {
+        if raw.is_null() || raw.as_str().is_some_and(|s| s.trim().is_empty()) {
+            return None;
+        }
+        Some(match raw.as_str().map(str::trim) {
+            Some(text) => {
+                Verdict::parse(text).map_or_else(|| SaidVerdict::Unknown(text.to_string()), SaidVerdict::Known)
+            }
+            None => SaidVerdict::Unknown(raw.to_string()),
+        })
+    }
+
+    /// The allowed verdict it is, if it is one.
+    pub fn known(&self) -> Option<Verdict> {
+        match self {
+            SaidVerdict::Known(v) => Some(*v),
+            SaidVerdict::Unknown(_) => None,
+        }
+    }
+
+    /// As written (an allowed one as the wire spells it).
+    pub fn as_str(&self) -> &str {
+        match self {
+            SaidVerdict::Known(v) => v.as_str(),
+            SaidVerdict::Unknown(raw) => raw,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Verification {
     pub subtask: String,
@@ -328,8 +368,7 @@ pub fn gaps_for(
     summary: &str,
     checks: &[Check],
     is_verifier: bool,
-    verdict: Option<Verdict>,
-    verdict_error: Option<&str>,
+    verdict: Option<&SaidVerdict>,
     lang: Lang,
 ) -> Vec<String> {
     let mut gaps = vec![];
@@ -337,7 +376,7 @@ pub fn gaps_for(
         gaps.push(tr!(lang, "结果缺少 summary", "The result has no summary"));
     }
     let allowed = || Verdict::ALL.iter().map(|v| v.as_str()).collect::<Vec<_>>().join(lang.pick("、", ", "));
-    if let Some(raw) = verdict_error {
+    if let Some(SaidVerdict::Unknown(raw)) = verdict {
         let allowed = allowed();
         gaps.push(tr!(
             lang,
@@ -376,7 +415,10 @@ pub fn gaps_for(
             gaps.push(invalid_method(i, criterion, raw, lang));
         }
     }
-    if is_verifier && verdict == Some(Verdict::Approved) && checks.iter().take(accept.len()).any(|c| !c.passed) {
+    if is_verifier
+        && verdict.and_then(SaidVerdict::known) == Some(Verdict::Approved)
+        && checks.iter().take(accept.len()).any(|c| !c.passed)
+    {
         gaps.push(tr!(
             lang,
             "verdict 写了 approved，但有验收标准填了 passed: false，请统一判定与逐条结论",
@@ -423,7 +465,18 @@ mod tests {
     }
 
     fn gaps(accept: &[String], summary: &str, checks: &[Check]) -> Vec<String> {
-        gaps_for(accept, summary, checks, false, None, None, Lang::Zh)
+        gaps_for(accept, summary, checks, false, None, Lang::Zh)
+    }
+
+    /// A verdict is read once into what it is: missing, one of the allowed ones, or something
+    /// else kept as written.
+    #[test]
+    fn a_verdict_is_read_as_allowed_or_as_written() {
+        assert_eq!(SaidVerdict::of(&json!(null)), None);
+        assert_eq!(SaidVerdict::of(&json!("  ")), None);
+        assert_eq!(SaidVerdict::of(&json!(" rejected ")), Some(SaidVerdict::Known(Verdict::Rejected)));
+        assert_eq!(SaidVerdict::of(&json!("maybe")), Some(SaidVerdict::Unknown("maybe".into())));
+        assert_eq!(SaidVerdict::of(&json!(3)).as_ref().map(SaidVerdict::as_str), Some("3"));
     }
 
     #[test]
@@ -539,39 +592,44 @@ mod tests {
                 "发现阻断缺陷",
                 std::slice::from_ref(&unmet),
                 true,
-                Some(Verdict::Rejected),
-                None,
+                Some(&SaidVerdict::Known(Verdict::Rejected)),
                 Lang::Zh
             )
             .is_empty()
         );
         // A verifier says what it found: without a verdict its result is not taken.
         assert!(
-            gaps_for(&accept(1), "发现阻断缺陷", std::slice::from_ref(&unmet), true, None, None, Lang::Zh)
+            gaps_for(&accept(1), "发现阻断缺陷", std::slice::from_ref(&unmet), true, None, Lang::Zh)
                 .iter()
                 .any(|g| g.contains("要给出 verdict"))
         );
         assert!(
-            gaps_for(&accept(1), "做完了", &[check("标准1", Some("test"), "ok")], false, None, None, Lang::Zh)
-                .is_empty()
+            gaps_for(&accept(1), "做完了", &[check("标准1", Some("test"), "ok")], false, None, Lang::Zh).is_empty()
         );
         // Without evidence, even a negative check is incomplete.
         let bare = Check::from_json(&json!({ "criterion": "标准1", "passed": false, "evidence": " " }));
         assert!(
-            gaps_for(&accept(1), "发现问题", &[bare], true, Some(Verdict::Rejected), None, Lang::Zh)
+            gaps_for(&accept(1), "发现问题", &[bare], true, Some(&SaidVerdict::Known(Verdict::Rejected)), Lang::Zh)
                 .iter()
                 .any(|g| g.contains("没有给出证据"))
         );
         // Contradicting `approved` with `passed: false` or naming an unknown verdict fails the check.
         assert!(
-            gaps_for(&accept(1), "没问题", &[unmet], true, Some(Verdict::Approved), None, Lang::Zh)
+            gaps_for(&accept(1), "没问题", &[unmet], true, Some(&SaidVerdict::Known(Verdict::Approved)), Lang::Zh)
                 .iter()
                 .any(|g| g.contains("approved"))
         );
         assert!(
-            gaps_for(&accept(1), "存疑", &[check("标准1", Some("test"), "ok")], true, None, Some("maybe"), Lang::Zh)
-                .iter()
-                .any(|g| g.contains("不是允许值"))
+            gaps_for(
+                &accept(1),
+                "存疑",
+                &[check("标准1", Some("test"), "ok")],
+                true,
+                Some(&SaidVerdict::Unknown("maybe".into())),
+                Lang::Zh
+            )
+            .iter()
+            .any(|g| g.contains("不是允许值"))
         );
     }
 
@@ -584,7 +642,7 @@ mod tests {
         assert!(s.reminders[0].contains("rests on reasoning"), "{:?}", s.reminders);
         assert_eq!(checks[0].line(Lang::En), "✓ [test] Tests pass: cargo test");
         assert_eq!(Summary::of(&accept(2), &checks).methods[0].label, "测试", "the app's record stays as it was");
-        let g = gaps_for(&accept(1), "", &[], false, None, None, Lang::En);
+        let g = gaps_for(&accept(1), "", &[], false, None, Lang::En);
         assert!(
             g.iter().any(|x| x.contains("has no summary")) && g.iter().any(|x| x.contains("was not checked")),
             "{g:?}"

@@ -278,7 +278,8 @@ fn a_worktree_run_says_where_its_result_is() {
     let s = log.state();
     assert!(s.run.repo == "/code/app" && s.run.branch == "main" && !s.run.merged);
     log.add(ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": "abc", "repo": "/code/app" })));
-    assert!(log.state().run.merged);
+    let s = log.state();
+    assert!(s.run.merged && s.run.last_merge.is_none(), "an old acceptance names no result");
     // A delivery merged before the person accepted: the result is on the branch.
     let mut delivered = Log::default();
     delivered.add(ev("run.created").actor("user").data(json!({
@@ -288,6 +289,12 @@ fn a_worktree_run_says_where_its_result_is() {
         .add(ev("run.merged").data(json!({ "branch": "main", "commit": "def", "result": "def", "repo": "/code/app" })));
     let merged = delivered.view();
     assert!(merged.state.run.merged && merged.state.run.status != Some(RecordStatus::Accepted));
+    let last = LastMerge { branch: "main".into(), result: "def".into() };
+    assert_eq!(merged.state.run.last_merge, Some(last.clone()));
+    // Accepting with nothing new keeps that commits were brought, and where the result is.
+    delivered.add(ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": null, "result": "def" })));
+    let s = delivered.state();
+    assert!(s.run.merged && s.run.last_merge == Some(last));
     // Started on a detached HEAD; an acceptance with nothing new merges nothing.
     let mut detached = Log::default();
     detached.add(ev("run.created").actor("user").data(json!({

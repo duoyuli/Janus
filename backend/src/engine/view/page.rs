@@ -705,8 +705,8 @@ fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {
     }
     let target = r.merge_target();
     let own = target == r.own_branch;
-    let to = if r.merged_into == target && !r.merged_at.is_empty() {
-        let at = short_sha(&r.merged_at);
+    let to = if let Some(last) = r.last_merge.as_ref().filter(|m| m.branch == target) {
+        let at = short_sha(&last.result);
         tr!(l, "结果已合并到 {target}（{at}）", "Result merged into {target} ({at})")
     } else if own {
         tr!(l, "交付时放到新分支 {target}", "Goes to the new branch {target} on delivery")

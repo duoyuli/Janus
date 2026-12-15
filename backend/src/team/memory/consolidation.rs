@@ -32,37 +32,51 @@ const SAID_MAX: usize = 1500;
 /// How much of one thing said in a run is told.
 const SAID_ITEM_MAX: usize = 300;
 
-/// What a consolidation did to one memory.
-#[derive(Clone, Copy, PartialEq, Debug)]
+/// What a consolidation did to one memory, with what only that has: the memory it wrote or
+/// rewrote as it left it (none when no version of it is on record), or why it took one out and,
+/// for a merge, the memory it went into.
+#[derive(Debug)]
 enum Did {
-    Wrote,
-    Rewrote,
-    Merged,
-    Removed,
+    Wrote(Option<Memory>),
+    Rewrote(Option<Memory>),
+    Merged { reason: String, into: String },
+    Removed { reason: String },
 }
 
 impl Did {
     /// The colour what it did is drawn in: a memory taken out reads red, one written or rewritten blue.
-    fn tone(self) -> Tone {
+    fn tone(&self) -> Tone {
         match self {
-            Did::Wrote | Did::Rewrote => Tone::Blue,
-            Did::Merged | Did::Removed => Tone::Red,
+            Did::Wrote(_) | Did::Rewrote(_) => Tone::Blue,
+            Did::Merged { .. } | Did::Removed { .. } => Tone::Red,
+        }
+    }
+
+    /// Why it took the memory out; nothing for one it wrote.
+    fn reason(&self) -> &str {
+        match self {
+            Did::Merged { reason, .. } | Did::Removed { reason } => reason,
+            Did::Wrote(_) | Did::Rewrote(_) => "",
+        }
+    }
+
+    /// The memory as the consolidation left it; none once taken out.
+    fn after(&self) -> Option<&Memory> {
+        match self {
+            Did::Wrote(after) | Did::Rewrote(after) => after.as_ref(),
+            Did::Merged { .. } | Did::Removed { .. } => None,
         }
     }
 }
 
-/// One memory a consolidation changed: what it did, why, the version the memory had before it (none
-/// for a new memory) and the memory after (none when taken out), and whether the memory is still as the
-/// consolidation left it.
+/// One memory a consolidation changed: what it did, the version the memory had before it (none
+/// for a new memory), and whether the memory is still as the consolidation left it.
 struct ConsolidationChange {
     id: String,
     /// The memory's title as the consolidation left it, or as it last had it.
     title: String,
     did: Did,
-    reason: String,
-    into: Option<String>,
     before: Option<MemoryRevision>,
-    after: Option<Memory>,
     still: bool,
 }
 
@@ -318,29 +332,31 @@ When you finish: send a message whose first line says what you changed (how many
             let mine: Vec<&MemoryRevision> = ended.iter().filter(|r| r.memory.id == id).collect();
             let before = (!created.contains(&id)).then(|| mine.first().map(|r| (*r).clone())).flatten();
             let current = self.db.memory(&id)?;
-            let (did, reason, into) = match taken.get(&id) {
-                Some((reason, Some(into))) => (Did::Merged, reason.clone(), Some(into.clone())),
-                Some((reason, None)) => (Did::Removed, reason.clone(), None),
-                None if created.contains(&id) => (Did::Wrote, String::new(), None),
-                None => (Did::Rewrote, String::new(), None),
-            };
             let last = self.db.memory_revisions(&id)?.into_iter().last();
-            let (after, still) = match did {
-                Did::Merged | Did::Removed => {
+            let (did, still) = match taken.get(&id) {
+                Some((reason, into)) => {
+                    let reason = reason.clone();
                     let out_here = last.as_ref().is_some_and(|r| r.changed_in.as_deref() == Some(run));
-                    (None, current.is_none() && out_here)
+                    let did = match into {
+                        Some(into) => Did::Merged { reason, into: into.clone() },
+                        None => Did::Removed { reason },
+                    };
+                    (did, current.is_none() && out_here)
                 }
-                Did::Wrote | Did::Rewrote => match current {
-                    Some(m) if m.record_id.as_deref() == Some(run) => (Some(m), true),
-                    _ => (written.iter().rev().find(|r| r.memory.id == id).map(|r| r.memory.clone()), false),
-                },
+                None => {
+                    let (after, still) = match current {
+                        Some(m) if m.record_id.as_deref() == Some(run) => (Some(m), true),
+                        _ => (written.iter().rev().find(|r| r.memory.id == id).map(|r| r.memory.clone()), false),
+                    };
+                    (if created.contains(&id) { Did::Wrote(after) } else { Did::Rewrote(after) }, still)
+                }
             };
-            let title = after
-                .as_ref()
+            let title = did
+                .after()
                 .or(last.as_ref().map(|r| &r.memory))
                 .or(before.as_ref().map(|r| &r.memory))
                 .map_or_else(|| id.clone(), |m| m.title.clone());
-            out.push(ConsolidationChange { id, title, did, reason, into, before, after, still });
+            out.push(ConsolidationChange { id, title, did, before, still });
         }
         Ok(out)
     }
@@ -357,18 +373,18 @@ When you finish: send a message whose first line says what you changed (how many
         let items: Vec<Value> = changes
             .iter()
             .map(|c| {
-                let into = c.into.as_deref().map(|i| {
-                    titles
-                        .get(i)
-                        .cloned()
-                        .or_else(|| self.db.memory(i).ok().flatten().map(|m| m.title))
-                        .unwrap_or_else(|| i.into())
-                });
-                let what = match (c.did, into) {
-                    (Did::Wrote, _) => lang.pick("新写", "Added").to_string(),
-                    (Did::Rewrote, _) => lang.pick("改写", "Rewrote").to_string(),
-                    (Did::Merged, Some(into)) => tr!(lang, "并进「{into}」", "Merged into \"{into}\""),
-                    (Did::Merged, None) | (Did::Removed, _) => lang.pick("删掉", "Removed").to_string(),
+                let what = match &c.did {
+                    Did::Wrote(_) => lang.pick("新写", "Added").to_string(),
+                    Did::Rewrote(_) => lang.pick("改写", "Rewrote").to_string(),
+                    Did::Merged { into: i, .. } => {
+                        let into = titles
+                            .get(i)
+                            .cloned()
+                            .or_else(|| self.db.memory(i).ok().flatten().map(|m| m.title))
+                            .unwrap_or_else(|| i.clone());
+                        tr!(lang, "并进「{into}」", "Merged into \"{into}\"")
+                    }
+                    Did::Removed { .. } => lang.pick("删掉", "Removed").to_string(),
                 };
                 // Once undone, what undoing did is said as a whole.
                 let state = if c.still || undone.is_some() {
@@ -381,9 +397,9 @@ When you finish: send a message whose first line says what you changed (how many
                     "title": c.title,
                     "did": what,
                     "tone": c.did.tone(),
-                    "reason": c.reason,
+                    "reason": c.did.reason(),
                     "before": c.before.as_ref().map(|r| history::memory_view(&r.memory, lang)),
-                    "after": c.after.as_ref().map(|m| history::memory_view(m, lang)),
+                    "after": c.did.after().map(|m| history::memory_view(m, lang)),
                     "still": c.still,
                     "state": state,
                 })
@@ -417,7 +433,7 @@ When you finish: send a message whose first line says what you changed (how many
                 continue;
             }
             let back = match (c.did, c.before) {
-                (Did::Wrote, _) => {
+                (Did::Wrote(_), _) => {
                     let out = ChangeBy { change: MemoryChange::Removed, ..by };
                     self.db.take_out_memory(&c.id, &out, now_ms())
                 }

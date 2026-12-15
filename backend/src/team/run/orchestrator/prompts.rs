@@ -218,7 +218,7 @@ pub(crate) fn previous_verdict(result: Option<&SubtaskResult>, lang: Lang) -> St
         return lang.pick("没有记录", "none on record").into();
     };
     let summary = clip(&r.summary, INLINE_SUMMARY);
-    let mut p = match (r.verdict, lang) {
+    let mut p = match (r.verdict.as_ref().and_then(SaidVerdict::known), lang) {
         (Some(vd), Lang::Zh) => format!("{}（{}）：{summary}", vd.label(), vd.as_str()),
         (Some(vd), Lang::En) => format!("{}: {summary}", vd.as_str()),
         (None, _) => summary,
@@ -373,21 +373,6 @@ fn person_trace(lang: Lang) -> String {
 
 pub(crate) const HANDOFF_LIMIT: usize = 1200;
 
-fn parse_verdict(raw: &Value) -> (Option<Verdict>, Option<String>) {
-    if raw.is_null() {
-        return (None, None);
-    }
-    let written = raw.as_str().map(str::trim).unwrap_or_default();
-    if written.is_empty() && raw.is_string() {
-        return (None, None);
-    }
-    let text = raw.as_str().map(|s| s.trim().to_string()).unwrap_or_else(|| raw.to_string());
-    match raw.as_str().map(str::trim).and_then(Verdict::parse) {
-        Some(v) => (Some(v), None),
-        None => (None, Some(text)),
-    }
-}
-
 fn parse_handoff(v: &Value) -> Option<String> {
     v["handoff"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(|s| clip(s, HANDOFF_LIMIT))
 }
@@ -401,15 +386,13 @@ pub(crate) fn result_from_json(d: &Value) -> SubtaskResult {
             .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).filter(|s| !s.trim().is_empty()).collect())
             .unwrap_or_default()
     };
-    let (verdict, verdict_error) = parse_verdict(&d["verdict"]);
     SubtaskResult {
         summary: d["summary"].as_str().unwrap_or("").trim().to_string(),
         handoff: parse_handoff(d),
         evidence: strings(&d["evidence"]),
         risks: strings(&d["risks"]),
         checks: checks_from(d),
-        verdict,
-        verdict_error,
+        verdict: SaidVerdict::of(&d["verdict"]),
         files: serde_json::from_value(d["files"].clone()).ok(),
     }
 }
