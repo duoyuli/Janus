@@ -140,6 +140,12 @@ enum ControlType: String, CaseIterable {
     static func of(_ x: JSON) -> ControlType { ControlType(rawValue: x["type"].str) ?? .select }
 }
 
+/// Where one step of an Agent's check is (`checks[].state`, from `check_steps` in
+/// `backend/src/setup/view/mod.rs`).
+enum CheckStepState: String, CaseIterable {
+    case ok, failed, running, pending
+}
+
 /// Where an account login is (`agents/agent.rs`, `LoginState`).
 enum LoginState: String, CaseIterable {
     case running, done, failed, timeout

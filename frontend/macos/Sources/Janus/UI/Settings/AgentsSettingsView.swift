@@ -160,11 +160,11 @@ struct CheckList: View {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(steps.enumerated()), id: \.offset) { _, st in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        switch st["state"].str {
-                        case "ok": Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.green.color)
-                        case "failed": Image(systemName: "xmark.circle.fill").foregroundStyle(Tone.red.color)
-                        case "running": ProgressView().controlSize(.mini)
-                        default: Image(systemName: "circle").foregroundStyle(.tertiary)
+                        switch CheckStepState(rawValue: st["state"].str) {
+                        case .ok: Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.green.color)
+                        case .failed: Image(systemName: "xmark.circle.fill").foregroundStyle(Tone.red.color)
+                        case .running: ProgressView().controlSize(.mini)
+                        case .pending, nil: Image(systemName: "circle").foregroundStyle(.tertiary)
                         }
                         Text(st["step"].str).font(.callout.weight(.medium)).frame(width: 80, alignment: .leading)
                         Text(st["detail"].str).font(.caption).foregroundStyle(.secondary).lineLimit(3)
