@@ -49,7 +49,7 @@ impl App {
             NewOutput {
                 subtask: Some(id),
                 attempt: n,
-                actor: member,
+                actor: Actor::of(member),
                 name: &format!("{id}-a{n}.diff"),
                 kind: OutputKind::SubtaskChanges,
                 bytes: diff.as_bytes(),
@@ -105,7 +105,7 @@ impl App {
             NewOutput {
                 subtask: None,
                 attempt: 0,
-                actor: "janus",
+                actor: Actor::Janus,
                 name: &name,
                 kind: OutputKind::RunChanges,
                 bytes: diff.as_bytes(),

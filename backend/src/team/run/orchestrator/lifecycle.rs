@@ -116,7 +116,7 @@ impl App {
             data["worktree"] =
                 json!({ "repo": w.repo, "included": w.included, "carried": w.carried, "branch": w.branch });
         }
-        self.emit(run, ev(EventKind::RunCreated, "user", format!("创建目标：{}", run.goal)).data(data));
+        self.emit(run, ev(EventKind::RunCreated, Actor::User, format!("创建目标：{}", run.goal)).data(data));
         self.goal(run, false).await
     }
 
@@ -216,7 +216,8 @@ impl App {
             for id in unblocked {
                 self.emit(
                     run,
-                    ev(EventKind::SubtaskUnblocked, "janus", format!("{id} 的依赖不再失败，重新等待开始")).subtask(&id),
+                    ev(EventKind::SubtaskUnblocked, Actor::Janus, format!("{id} 的依赖不再失败，重新等待开始"))
+                        .subtask(&id),
                 );
             }
             for (id, dep, vd) in blocked {
@@ -228,13 +229,13 @@ impl App {
                     }
                     None => format!("{id} 被失败的硬依赖 {dep} 阻塞"),
                 };
-                self.emit(run, ev(EventKind::SubtaskBlocked, "janus", text).subtask(&id).data(data));
+                self.emit(run, ev(EventKind::SubtaskBlocked, Actor::Janus, text).subtask(&id).data(data));
             }
             for (id, n, member, attempt_id) in starts {
                 if n == 1 {
                     self.emit(
                         run,
-                        ev(EventKind::SubtaskReady, "janus", format!("{id} 的依赖已满足，进入 ready"))
+                        ev(EventKind::SubtaskReady, Actor::Janus, format!("{id} 的依赖已满足，进入 ready"))
                             .subtask(&id)
                             .data(json!({ "subtasks": [id] })),
                     );
@@ -242,17 +243,17 @@ impl App {
                         run,
                         ev(
                             EventKind::SubtaskAssigned,
-                            "janus",
+                            Actor::Janus,
                             format!("{id} 分配给 {}", run.hub.member_name(&member)),
                         )
                         .subtask(&id)
-                        .to(&member)
+                        .to(Actor::of(&member))
                         .data(json!({ "member": member })),
                     );
                 }
                 self.emit(
                     run,
-                    ev(EventKind::AttemptLaunchRequested, "janus", format!("准备启动 {id} 第 {n} 次尝试"))
+                    ev(EventKind::AttemptLaunchRequested, Actor::Janus, format!("准备启动 {id} 第 {n} 次尝试"))
                         .subtask(&id)
                         .attempt(n)
                         .data(json!({ "attemptId": attempt_id })),
@@ -307,7 +308,7 @@ impl App {
                 DeliveryMerge::Merged { .. } | DeliveryMerge::Nothing | DeliveryMerge::Failed(_) => false,
             };
             if let DeliveryMerge::Merged { text, data, .. } = &merge {
-                self.emit(run, ev(EventKind::RunMerged, "janus", text.clone()).data(data.clone()));
+                self.emit(run, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()));
             }
             let note = self.delivery_note(&run.hub.id, w, &merge, again);
             let state = merge.state(again);
@@ -488,7 +489,7 @@ impl App {
             }
             st.traces.new_round();
         }
-        self.emit(run, ev(EventKind::RunDelivered, "janus", "负责人完成了目标，交付结果已准备好").data(result));
+        self.emit(run, ev(EventKind::RunDelivered, Actor::Janus, "负责人完成了目标，交付结果已准备好").data(result));
         self.set_status(run, RecordStatus::Delivered);
         if let Some((_, Some(hand))) = merge
             && let Err(err) = self.hand_merge_to_lead(run, &hand)

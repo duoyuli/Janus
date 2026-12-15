@@ -4,6 +4,7 @@
 use super::SessionTarget;
 use crate::app::App;
 use crate::app::told::Happened;
+use crate::engine::record::Actor;
 use crate::engine::session::messages::{Taken, retracted_event};
 use crate::engine::session::registry::Registry;
 use crate::engine::session::{Holder, Steer};
@@ -84,7 +85,7 @@ impl App {
             let m = crate::engine::view::retractable(&f.state, subtask, member).filter(|m| m.id == id).cloned();
             // What titles a chat is the first message the person did not take back.
             let first = m.as_ref().is_some_and(|m| {
-                f.state.msgs.iter().all(|x| x.by != "user" || x.seq >= m.seq || x.retracted.is_some())
+                f.state.msgs.iter().all(|x| x.by != Actor::User || x.seq >= m.seq || x.retracted.is_some())
             });
             m.map(|m| (m, first))
         })?;

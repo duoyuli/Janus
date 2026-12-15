@@ -3,6 +3,7 @@
 
 use crate::app::App;
 use crate::base::text::clip;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::{Ev, ev};
 use crate::engine::session::delivery::Delivery;
@@ -42,7 +43,7 @@ impl App {
         text: &str,
         images: &[Value],
     ) -> Msg {
-        let (id, e) = message_event(from.as_str(), to, subtask, text, images);
+        let (id, e) = message_event(from.actor(), to, subtask, text, images);
         self.emit(h, e);
         Msg { id, text: text.to_string(), from }
     }
@@ -61,7 +62,7 @@ impl App {
         images: &[Value],
         taken: (&str, &str),
     ) -> Msg {
-        let (id, mut e) = message_event("user", to, subtask, text, images);
+        let (id, mut e) = message_event(Actor::User, to, subtask, text, images);
         if let Some(d) = e.data.as_mut() {
             d["replaces"] = json!(taken.0);
         }
@@ -104,8 +105,8 @@ impl App {
             let ids: Vec<&str> = msgs.iter().map(|m| m.id.as_str()).collect();
             self.emit(
                 h,
-                ev(EventKind::MessageDelivered, "janus", why(msgs.len()))
-                    .to(ctx.member)
+                ev(EventKind::MessageDelivered, Actor::Janus, why(msgs.len()))
+                    .to(Actor::of(ctx.member))
                     .scope(ctx)
                     .data(json!({ "ids": ids })),
             );
@@ -126,8 +127,8 @@ impl App {
     pub(crate) fn take_goal<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, goal: Msg) -> String {
         self.emit(
             h,
-            ev(EventKind::MessageDelivered, "janus", format!("把新目标发给 {}", ctx.member))
-                .to(ctx.member)
+            ev(EventKind::MessageDelivered, Actor::Janus, format!("把新目标发给 {}", ctx.member))
+                .to(Actor::of(ctx.member))
                 .scope(ctx)
                 .data(json!({ "ids": [goal.id] })),
         );
@@ -141,9 +142,9 @@ impl App {
         let name = h.hub().member_name(ctx.member);
         self.emit(
             h,
-            ev(EventKind::SessionInterrupted, "user", format!("以当前结果完成 {name} 的子任务"))
+            ev(EventKind::SessionInterrupted, Actor::User, format!("以当前结果完成 {name} 的子任务"))
                 .scope(ctx)
-                .to(ctx.member)
+                .to(Actor::of(ctx.member))
                 .data(json!({ "finish": true })),
         );
     }
@@ -186,7 +187,7 @@ impl App {
                     } else {
                         "交还托管：负责人继续推进目标".to_string()
                     };
-                    self.emit(h, ev(EventKind::SessionHandedBack, "user", text).scope(ctx).to(member));
+                    self.emit(h, ev(EventKind::SessionHandedBack, Actor::User, text).scope(ctx).to(Actor::of(member)));
                     // The words handing it back go in with the messages queued meanwhile, after
                     // any slash command queued ahead of them has run as a turn of its own.
                     ctl.resume = Some(resume.to_string());
@@ -274,10 +275,10 @@ impl App {
             h,
             ev(
                 EventKind::MessageDelivered,
-                "janus",
+                Actor::Janus,
                 format!("把你留给 {member} 的 {} 条消息带进这次会话", notes.len()),
             )
-            .to(member)
+            .to(Actor::of(member))
             .data(json!({ "ids": ids })),
         );
     }
@@ -304,8 +305,8 @@ impl Batch {
 
 /// `message.routed`: message `id` to `agent`'s session (`subtask`, attempt `n`) went in as `delivery`.
 pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delivery: Delivery) -> Ev {
-    let mut e = ev(EventKind::MessageRouted, "janus", delivery.label())
-        .to(member)
+    let mut e = ev(EventKind::MessageRouted, Actor::Janus, delivery.label())
+        .to(Actor::of(member))
         .data(json!({ "id": id, "delivery": delivery.as_str() }));
     if !subtask.is_empty() {
         e = e.subtask(subtask);
@@ -317,7 +318,7 @@ pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delive
 }
 
 /// `user.message` for a message as it is sent, and its id.
-fn message_event(actor: &str, to: &str, subtask: &str, text: &str, images: &[Value]) -> (String, Ev) {
+fn message_event(actor: Actor, to: &str, subtask: &str, text: &str, images: &[Value]) -> (String, Ev) {
     let id = crate::base::util::new_id("m");
     let mut data = json!({ "id": id, "text": text, "delivery": Delivery::Pending });
     if !images.is_empty() {
@@ -328,7 +329,7 @@ fn message_event(actor: &str, to: &str, subtask: &str, text: &str, images: &[Val
     } else {
         format!("{}（附 {} 张图片）", clip(text.lines().next().unwrap_or(""), 60), images.len())
     };
-    let mut e = ev(EventKind::UserMessage, actor, label).to(to).data(data);
+    let mut e = ev(EventKind::UserMessage, actor, label).to(Actor::of(to)).data(data);
     if !subtask.is_empty() {
         e = e.subtask(subtask);
     }
@@ -357,8 +358,8 @@ pub(crate) fn retracted_event(member: &str, name: &str, subtask: &str, n: i64, t
         (true, true) => format!("撤回了 {name} 已读到的消息，停下这一轮"),
         (true, false) => format!("撤回了 {name} 已读到的消息"),
     };
-    let mut e = ev(EventKind::MessageRetracted, "user", text)
-        .to(member)
+    let mut e = ev(EventKind::MessageRetracted, Actor::User, text)
+        .to(Actor::of(member))
         .data(json!({ "id": id, "read": read, "stopped": stopped }));
     if !subtask.is_empty() {
         e = e.subtask(subtask);

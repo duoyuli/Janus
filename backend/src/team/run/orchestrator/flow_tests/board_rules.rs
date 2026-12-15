@@ -330,7 +330,7 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     // Something the lead has to act on: a stall of T1.
     h.app.emit(
         &r,
-        ev(EventKind::SubtaskStalled, "janus", "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
+        ev(EventKind::SubtaskStalled, Actor::Janus, "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
     );
     let before = r.hub.st.lock().unwrap().lead.cursor;
     h.app.push_board(&r);

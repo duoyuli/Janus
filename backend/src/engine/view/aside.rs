@@ -10,6 +10,7 @@ use super::{MsgView, RunState, data, list, text, truthy};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
 use crate::base::text::{compact, num};
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::delivery::Delivery;
 use crate::store::db::Event;
@@ -399,7 +400,7 @@ pub(super) fn pending(st: &RunState, subtask: Option<&str>, member: Option<&str>
 /// The person's newest message to a conversation, taken back or not: no other message of theirs
 /// came after it.
 pub fn last_from_person<'a>(st: &'a RunState, subtask: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
-    st.msgs.iter().filter(|m| m.by == "user" && in_session(st, m, subtask, member)).max_by_key(|m| m.seq)
+    st.msgs.iter().filter(|m| m.by == Actor::User && in_session(st, m, subtask, member)).max_by_key(|m| m.seq)
 }
 
 /// The message the person can take back in a conversation: their newest one there, unless they

@@ -20,6 +20,7 @@ use crate::employee::Employee;
 use crate::employee::file::EmployeeFile;
 use crate::engine::action::RecordAction;
 use crate::engine::action::SessionTarget;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::RunOrigin;
@@ -115,7 +116,7 @@ impl App {
             RunOrigin::Steward => format!("管家替你和 {name} 开始对话"),
             _ => format!("和 {name} 开始对话"),
         };
-        self.emit(&*solo, ev(EventKind::RunCreated, "user", line).data(data));
+        self.emit(&*solo, ev(EventKind::RunCreated, Actor::User, line).data(data));
         self.open_solo(solo.clone());
         if !text.trim().is_empty() || !images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };

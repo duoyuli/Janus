@@ -150,7 +150,7 @@ impl App {
             .collect();
         // Only a restart continues a goal on a schedule's behalf; the person continues it by hand.
         let auto = asker == Asker::Schedule;
-        let (actor, who) = if auto { ("janus", "服务重启后自动") } else { ("user", "") };
+        let (actor, who) = if auto { (Actor::Janus, "服务重启后自动") } else { (Actor::User, "") };
         self.emit(
             &run,
             ev(
@@ -205,7 +205,7 @@ impl App {
                             &id,
                             ev(
                                 EventKind::RunInterrupted,
-                                "janus",
+                                Actor::Janus,
                                 format!("服务重启后没能自动继续：{err:#}。可以从中断处继续"),
                             )
                             .data(json!({ "after": AfterRestart::Person, "error": format!("{err:#}") })),
@@ -230,7 +230,7 @@ impl App {
                 continue;
             }
             let Some(key) = asked.data.as_ref().and_then(|d| d["key"].as_str()) else { continue };
-            let mut e = ev(EventKind::DecisionWithdrawn, "janus", "服务重启了，没有人再等这个回答，撤回这个请求")
+            let mut e = ev(EventKind::DecisionWithdrawn, Actor::Janus, "服务重启了，没有人再等这个回答，撤回这个请求")
                 .data(json!({ "key": key }));
             if let Some(subtask) = asked.subtask.as_deref().filter(|t| !t.is_empty()) {
                 e = e.subtask(subtask).attempt(asked.attempt.unwrap_or_default());
@@ -270,7 +270,7 @@ impl App {
             let recovered = self
                 .record(
                     &id,
-                    ev(EventKind::RunInterrupted, "janus", INTERRUPTED_FOR_THE_PERSON)
+                    ev(EventKind::RunInterrupted, Actor::Janus, INTERRUPTED_FOR_THE_PERSON)
                         .data(json!({ "after": AfterRestart::Person })),
                 )
                 .and_then(|_| self.db.set_solo_status(&id, RecordStatus::Interrupted));
@@ -321,7 +321,7 @@ impl App {
             }
             AfterRestart::Person => INTERRUPTED_FOR_THE_PERSON,
         };
-        self.record(run_id, ev(EventKind::RunInterrupted, "janus", text).data(json!({ "after": goes_on })))?;
+        self.record(run_id, ev(EventKind::RunInterrupted, Actor::Janus, text).data(json!({ "after": goes_on })))?;
         self.db.set_run_status(run_id, RecordStatus::Interrupted)?;
         if goes_on == AfterRestart::GoesOn {
             self.queue.continue_later(run_id.to_string());
@@ -502,7 +502,7 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
             d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
         match (e.kind(), e.subtask.as_deref()) {
             (EventKind::ToolCall, Some(subtask)) if !paths.is_empty() => st.traces.record(subtask, &paths, e.seq),
-            (EventKind::ToolCall, None) if e.actor == "lead" && !paths.is_empty() => {
+            (EventKind::ToolCall, None) if e.actor() == Actor::Lead && !paths.is_empty() => {
                 st.traces.record_lead(&paths, e.seq);
             }
             (EventKind::LeadEdited, None) => {

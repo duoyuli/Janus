@@ -68,6 +68,18 @@ wire_enum! {
     }
 }
 
+impl Sender {
+    /// The message's `actor`.
+    pub(crate) fn actor(self) -> crate::engine::record::Actor {
+        use crate::engine::record::Actor;
+        match self {
+            Sender::User => Actor::User,
+            Sender::Lead => Actor::Lead,
+            Sender::Janus => Actor::Janus,
+        }
+    }
+}
+
 /// A message kept for an agent's next session. One about a subtask goes into that subtask's session
 /// only, not into whatever else the agent works on first (AT-12).
 pub(crate) struct Note {

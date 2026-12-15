@@ -7,6 +7,7 @@ use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::engine::acp::client::{AcpConn, Incoming};
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::delivery::{Delivery, PromptChannel};
@@ -536,8 +537,8 @@ impl App {
         };
         self.emit(
             h,
-            ev(EventKind::SessionPrompt, "janus", label)
-                .to(ctx.member)
+            ev(EventKind::SessionPrompt, Actor::Janus, label)
+                .to(Actor::of(ctx.member))
                 .scope(ctx)
                 .data(json!({ "channel": part.channel(), "via": via, "session": sid, "prompt": text })),
         );
@@ -556,10 +557,13 @@ impl App {
     ) {
         self.emit(
             h,
-            ev(EventKind::SessionPrompt, "janus", "向 Agent 注入「关于你」").to(ctx.member).scope(ctx).data(json!({
-                "channel": PromptChannel::AboutYou, "via": channel.as_str(), "session": sid, "prompt": about.text,
-                "commit": about.commit, "items": about.items, "leftOut": about.left_out,
-            })),
+            ev(EventKind::SessionPrompt, Actor::Janus, "向 Agent 注入「关于你」")
+                .to(Actor::of(ctx.member))
+                .scope(ctx)
+                .data(json!({
+                    "channel": PromptChannel::AboutYou, "via": channel.as_str(), "session": sid, "prompt": about.text,
+                    "commit": about.commit, "items": about.items, "leftOut": about.left_out,
+                })),
         );
     }
 

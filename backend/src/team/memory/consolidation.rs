@@ -8,6 +8,7 @@ use crate::app::told::{Happened, Listener};
 use crate::base::pill::Tone;
 use crate::base::turn::Turns;
 use crate::engine::action::Refused;
+use crate::engine::record::Actor;
 use crate::engine::record::LogOwner;
 use crate::engine::record::log::ev;
 use crate::engine::record::{RecordKind, SoloKind};
@@ -139,7 +140,7 @@ impl App {
         let run = self.new_solo(SoloKind::Consolidation, &id, member, workdir, "整理团队记忆", config)?;
         let mut data = crate::engine::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
-        self.emit(&run, ev(EventKind::RunCreated, "janus", "开始整理团队记忆").data(data));
+        self.emit(&run, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data));
         self.open_solo(run.clone());
         let clock = self.clock();
         let told = Told {
@@ -177,19 +178,19 @@ impl App {
         let goal = self.db.record(run_id).ok().flatten().map(|r| r.goal).unwrap_or_default();
         let text = |d: &Value, k: &str| d[k].as_str().unwrap_or_default().trim().to_string();
         let mut said: Vec<(i64, Speaker, String)> = vec![];
-        for e in of(EventKind::UserMessage).into_iter().filter(|e| e.actor == "user") {
+        for e in of(EventKind::UserMessage).into_iter().filter(|e| e.actor() == Actor::User) {
             let t = e.data.as_ref().map(|d| text(d, "text")).unwrap_or_default();
             if t != goal.trim() {
                 said.push((e.seq, Speaker::Person, t));
             }
         }
         for kind in [EventKind::QuestionAnswered, EventKind::InputAnswered] {
-            for e in of(kind).into_iter().filter(|e| e.actor == "user") {
+            for e in of(kind).into_iter().filter(|e| e.actor() == Actor::User) {
                 let t = e.data.as_ref().map(|d| text(d, "answer")).filter(|t| !t.is_empty()).unwrap_or(e.text);
                 said.push((e.seq, Speaker::Person, t));
             }
         }
-        for e in of(EventKind::SubtaskReopened).into_iter().filter(|e| e.actor == "lead") {
+        for e in of(EventKind::SubtaskReopened).into_iter().filter(|e| e.actor() == Actor::Lead) {
             let t = e.data.as_ref().map(|d| text(d, "description")).filter(|t| !t.is_empty()).unwrap_or(e.text);
             said.push((e.seq, Speaker::Rework, t));
         }
@@ -265,7 +266,7 @@ When you finish: send a message whose first line says what you changed (how many
         let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").trim_start_matches('#').trim();
         self.emit(
             run,
-            ev(EventKind::MemoryConsolidated, "lead", format!("整理完了：改了 {saved} 条，删了 {forgotten} 条"))
+            ev(EventKind::MemoryConsolidated, Actor::Lead, format!("整理完了：改了 {saved} 条，删了 {forgotten} 条"))
                 .data(json!({ "summary": clip(first, 200), "saved": saved, "forgotten": forgotten })),
         );
         self.set_solo_status(run, RecordStatus::Delivered);
@@ -432,7 +433,7 @@ When you finish: send a message whose first line says what you changed (how many
         self.note(
             &self.solos,
             run,
-            ev(EventKind::MemoryUndone, "user", text.clone()).data(json!({ "restored": restored, "left": left })),
+            ev(EventKind::MemoryUndone, Actor::User, text.clone()).data(json!({ "restored": restored, "left": left })),
         )?;
         if let Some(team) = row.snapshot["team"]["id"].as_str() {
             let _ = self.changes.send(Change::Memory { team: team.to_string() });

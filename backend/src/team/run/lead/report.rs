@@ -7,6 +7,7 @@
 
 use crate::app::App;
 use crate::base::lang::Lang;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::orchestrator::*;
@@ -115,7 +116,9 @@ pub(crate) fn replies_from_last(events: &[Event]) -> Vec<String> {
 // @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
 pub(crate) fn shared_context_suggestions(events: &[Event], since: i64) -> Vec<String> {
     let mut lines: Vec<String> = vec![];
-    for e in events.iter().filter(|e| e.seq > since && e.kind() == EventKind::MemoryRemembered && e.actor == "lead") {
+    for e in
+        events.iter().filter(|e| e.seq > since && e.kind() == EventKind::MemoryRemembered && e.actor() == Actor::Lead)
+    {
         if let Some(line) = e.data.as_ref().and_then(|d| d["sharedContext"].as_str()).filter(|l| !l.is_empty())
             && !lines.iter().any(|l| l == line)
         {

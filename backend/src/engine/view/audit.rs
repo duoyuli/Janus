@@ -6,6 +6,7 @@
 use super::words::Words;
 use super::{list, truthy};
 use crate::base::lang::tr;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use serde::Serialize;
@@ -89,7 +90,7 @@ impl AuditFold {
                 | EventKind::SubtaskReopened
                 | EventKind::SubtaskRetryScheduled
         ) || e.kind.starts_with("attempt.");
-        if orchestrator_only && e.actor != "janus" {
+        if orchestrator_only && e.actor() != Actor::Janus {
             self.bad_actor += 1;
         }
     }

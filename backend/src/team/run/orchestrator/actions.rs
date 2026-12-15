@@ -22,8 +22,8 @@ impl App {
     pub(super) fn hand_merge_to_lead(&self, run: &Run, hand: &HandBack) -> Result<()> {
         self.emit(
             run,
-            ev(EventKind::RunMergeHandedBack, "janus", format!("把结果带回时停下，交给负责人处理：{}", hand.why))
-                .to("lead")
+            ev(EventKind::RunMergeHandedBack, Actor::Janus, format!("把结果带回时停下，交给负责人处理：{}", hand.why))
+                .to(Actor::Lead)
                 .data(json!({ "stop": hand.key })),
         );
         let m = self.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
@@ -216,9 +216,9 @@ impl App {
         }
         self.emit(
             run,
-            ev(EventKind::AnswerDelivered, "janus", format!("通过 ACP 将回答发回 {subtask} 的会话"))
+            ev(EventKind::AnswerDelivered, Actor::Janus, format!("通过 ACP 将回答发回 {subtask} 的会话"))
                 .subtask(subtask)
-                .to(&member)
+                .to(Actor::of(&member))
                 .data(json!({ "key": key })),
         );
         Ok(())
@@ -247,7 +247,7 @@ impl App {
         } else {
             (EventKind::RunResumed, "继续任务")
         };
-        self.emit(run, ev(kind, "user", text));
+        self.emit(run, ev(kind, Actor::User, text));
         self.ensure_driver(run);
         run.wake.notify_one();
         // A paused run gives its slot to the queue; resuming takes one again.
@@ -265,7 +265,7 @@ impl App {
             facts_in(&st, delivered).allowed(RecordOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
-            self.emit(run, ev(EventKind::RunCancelled, "user", "取消这个目标"));
+            self.emit(run, ev(EventKind::RunCancelled, Actor::User, "取消这个目标"));
             (conns, self.move_status(run, &mut st, RecordStatus::Cancelled))
         };
         for c in conns {
@@ -285,7 +285,7 @@ impl App {
         // The lead's conversation stays open and works in the worktree, so it stays; the next
         // start removes it once nothing works there (`recover`).
         let (text, data) = self.accept_worktree(&run.hub.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
-        self.emit(run, ev(EventKind::RunAccepted, "user", text).data(data));
+        self.emit(run, ev(EventKind::RunAccepted, Actor::User, text).data(data));
         self.set_status(run, RecordStatus::Accepted);
         let keys: Vec<String> = run
             .hub
@@ -316,12 +316,13 @@ impl App {
         let worktree = WorktreeOf::of_snapshot(&row.snapshot);
         let base_ref = row.snapshot["baseRef"].as_str().unwrap_or_default();
         let (text, data) = self.accept_worktree(run_id, worktree.as_ref(), base_ref, row.goal.as_str(), true)?;
-        self.record(run_id, ev(EventKind::RunAccepted, "user", text).data(data))?;
+        self.record(run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
         self.set_stored_status(run_id, RecordStatus::Accepted)?;
         for (key, _) in crate::engine::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
             self.record(
                 run_id,
-                ev(EventKind::DecisionWithdrawn, "janus", Self::ACCEPTED_LEFT_QUESTION).data(json!({ "key": key })),
+                ev(EventKind::DecisionWithdrawn, Actor::Janus, Self::ACCEPTED_LEFT_QUESTION)
+                    .data(json!({ "key": key })),
             )?;
         }
         Ok(None)

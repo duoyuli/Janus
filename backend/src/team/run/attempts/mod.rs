@@ -8,6 +8,7 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::util::now_ms;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::AttemptStatus;
@@ -161,7 +162,7 @@ impl App {
             self.store_attempt_end(run, id, n, AttemptStatus::Cancelled, Some(&msg));
             self.emit(
                 run,
-                ev(EventKind::AttemptLateResult, "janus", format!("忽略已过期 Attempt {attempt_id} 的结果"))
+                ev(EventKind::AttemptLateResult, Actor::Janus, format!("忽略已过期 Attempt {attempt_id} 的结果"))
                     .subtask(id)
                     .attempt(n)
                     .data(json!({ "attemptId": attempt_id, "error": msg })),
@@ -177,7 +178,7 @@ impl App {
         self.store_attempt_end(run, id, n, AttemptStatus::Failed, Some(&msg));
         self.emit(
             run,
-            ev(EventKind::AttemptFailed, "janus", format!("{id} 第 {n} 次尝试失败"))
+            ev(EventKind::AttemptFailed, Actor::Janus, format!("{id} 第 {n} 次尝试失败"))
                 .subtask(id)
                 .attempt(n)
                 .data(json!({
@@ -188,7 +189,7 @@ impl App {
         if matches!(next, AfterFailure::Retry) {
             self.emit(
                 run,
-                ev(EventKind::SubtaskRetryScheduled, "janus", format!("按重试策略为 {id} 创建第 {} 次尝试", n + 1))
+                ev(EventKind::SubtaskRetryScheduled, Actor::Janus, format!("按重试策略为 {id} 创建第 {} 次尝试", n + 1))
                     .subtask(id)
                     .data(json!({
                         "next": n + 1, "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务描述、上游结果和上次失败原因"
@@ -199,7 +200,7 @@ impl App {
                 run,
                 ev(
                     EventKind::SubtaskFailed,
-                    "janus",
+                    Actor::Janus,
                     match reason {
                         FailReason::Verification => format!("{id} 验证没有通过，交给负责人决定"),
                         FailReason::NoResult => format!("{id} 没有交结果，交给负责人处理"),
@@ -305,10 +306,10 @@ impl App {
             }
             self.emit(
                 run,
-                ev(EventKind::AttemptStarted, "janus", format!("启动 {id} 第 {n} 次尝试 · {}", spec.name))
+                ev(EventKind::AttemptStarted, Actor::Janus, format!("启动 {id} 第 {n} 次尝试 · {}", spec.name))
                     .subtask(id)
                     .attempt(n)
-                    .to(member_id)
+                    .to(Actor::of(member_id))
                     .data(started_data),
             );
             if held {
@@ -317,12 +318,12 @@ impl App {
                     run,
                     ev(
                         EventKind::SessionTakenOver,
-                        "janus",
+                        Actor::Janus,
                         format!("服务重启前你接管了 {} 的会话，重启后仍等你的消息", run.hub.member_name(member_id)),
                     )
                     .subtask(id)
                     .attempt(n)
-                    .to(member_id),
+                    .to(Actor::of(member_id)),
                 );
             }
             // What each upstream subtask handed to this session: the fact behind "who used whose result".
@@ -425,10 +426,10 @@ impl App {
             let actor = h["fromMember"].as_str().unwrap_or("janus");
             self.emit(
                 run,
-                ev(EventKind::ContextHandoff, actor, format!("{from} 的结果交给 {id}"))
+                ev(EventKind::ContextHandoff, Actor::of(actor), format!("{from} 的结果交给 {id}"))
                     .subtask(id)
                     .attempt(n)
-                    .to(ctx.member)
+                    .to(Actor::of(ctx.member))
                     .data(h.clone()),
             );
         }
@@ -525,7 +526,7 @@ impl App {
             NewOutput {
                 subtask: Some(id),
                 attempt: n,
-                actor: ctx.member,
+                actor: Actor::of(ctx.member),
                 name: &format!("{id}-a{n}-report{suffix}.md"),
                 kind: OutputKind::Report,
                 bytes: text.as_bytes(),
@@ -551,9 +552,13 @@ impl App {
         let answer = self.wait_for(run, key, ctx.owner(), Ask::Question)?;
         self.emit(
             run,
-            ev(EventKind::QuestionAsked, member, clip(&q.text, 60)).subtask(id).attempt(n).to("lead").data(json!({
-                "key": key, "question": q.text, "options": q.options, "recommend": q.recommend, "blocking": true
-            })),
+            ev(EventKind::QuestionAsked, Actor::of(member), clip(&q.text, 60))
+                .subtask(id)
+                .attempt(n)
+                .to(Actor::Lead)
+                .data(json!({
+                    "key": key, "question": q.text, "options": q.options, "recommend": q.recommend, "blocking": true
+                })),
         );
         // The lead answers questions on the board (it reads them with `wait` or has them
         // pushed); while it is not there, they go to the person.
@@ -601,11 +606,11 @@ impl App {
                         }
                         Some(_) => {
                             ctl.set_hold(run, Hold::Person);
-                            self.emit(run, ev(EventKind::SessionTakenOver, "user", format!("接管 {} 的会话", run.hub.member_name(member))).subtask(id).attempt(n).to(member));
+                            self.emit(run, ev(EventKind::SessionTakenOver, Actor::User, format!("接管 {} 的会话", run.hub.member_name(member))).subtask(id).attempt(n).to(Actor::of(member)));
                             "（转为人工接管，在会话中继续）".into()
                         }
                     };
-                    self.emit(run, ev(EventKind::QuestionAnswered, "user", format!("在会话中回答：{}", clip(&reply, 40))).subtask(id).to(member).data(json!({ "key": key, "answer": reply, "via": "session" })));
+                    self.emit(run, ev(EventKind::QuestionAnswered, Actor::User, format!("在会话中回答：{}", clip(&reply, 40))).subtask(id).to(Actor::of(member)).data(json!({ "key": key, "answer": reply, "via": "session" })));
                     return Ok(next);
                 }
             }
@@ -645,10 +650,14 @@ impl App {
         }
         self.emit(
             run,
-            ev(EventKind::ResultSubmitted, ctx.member, format!("提交结构化结果：{}", clip(&result.summary, 60)))
-                .subtask(id)
-                .attempt(n)
-                .data(submitted_data),
+            ev(
+                EventKind::ResultSubmitted,
+                Actor::of(ctx.member),
+                format!("提交结构化结果：{}", clip(&result.summary, 60)),
+            )
+            .subtask(id)
+            .attempt(n)
+            .data(submitted_data),
         );
         // A result is taken only in good form; one still short of a criterion it reported unmet
         // was offered a second hand-in as it came in, so now it goes to the lead. A subtask the
@@ -721,7 +730,7 @@ impl App {
             self.store_attempt_end(run, id, n, AttemptStatus::Cancelled, None);
             self.emit(
                 run,
-                ev(EventKind::AttemptLateResult, "janus", format!("忽略已过期 Attempt {attempt_id} 的成功结果"))
+                ev(EventKind::AttemptLateResult, Actor::Janus, format!("忽略已过期 Attempt {attempt_id} 的成功结果"))
                     .subtask(id)
                     .attempt(n),
             );
@@ -752,7 +761,7 @@ impl App {
         }
         let seq = self.emit(
             run,
-            ev(EventKind::SubtaskSucceeded, "janus", format!("校验结构化结果与证据后，将 {id} 标记为完成"))
+            ev(EventKind::SubtaskSucceeded, Actor::Janus, format!("校验结构化结果与证据后，将 {id} 标记为完成"))
                 .subtask(id)
                 .attempt(n)
                 .data(succeeded_data),
@@ -823,7 +832,7 @@ impl App {
         let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         self.emit(
             run,
-            ev(EventKind::VerificationStarted, "janus", format!("核对 {id} 第 {n} 次尝试的结果"))
+            ev(EventKind::VerificationStarted, Actor::Janus, format!("核对 {id} 第 {n} 次尝试的结果"))
                 .subtask(id)
                 .attempt(n)
                 .data(json!({ "attemptId": attempt_id, "accept": def.accept })),
@@ -844,7 +853,7 @@ impl App {
             })?;
             self.emit(
                 run,
-                ev(EventKind::VerificationFailed, "janus", format!("{id} 没有通过验收核对：{}", clip(&message, 120)))
+                ev(EventKind::VerificationFailed, Actor::Janus, format!("{id} 没有通过验收核对：{}", clip(&message, 120)))
                     .subtask(id)
                     .attempt(n)
                     .data(json!({ "attemptId": attempt_id, "failures": failures, "checks": result.checks, "acceptance": summary })),
@@ -862,7 +871,7 @@ impl App {
         })?;
         self.emit(
             run,
-            ev(EventKind::VerificationPassed, "janus", format!("{id} 通过验收核对"))
+            ev(EventKind::VerificationPassed, Actor::Janus, format!("{id} 通过验收核对"))
                 .subtask(id)
                 .attempt(n)
                 .data(json!({ "attemptId": attempt_id, "checks": result.checks, "acceptance": summary })),

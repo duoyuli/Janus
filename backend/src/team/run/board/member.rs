@@ -7,6 +7,7 @@
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::team::run::board::tools::no_subtask;
@@ -228,9 +229,9 @@ impl App {
         let label = kind.label(Lang::Zh);
         self.emit(
             run,
-            ev(EventKind::BoardPosted, &member, format!("{label}：{}", clip(text, 80)))
+            ev(EventKind::BoardPosted, Actor::of(&member), format!("{label}：{}", clip(text, 80)))
                 .subtask(subtask)
-                .to("lead")
+                .to(Actor::Lead)
                 .data(json!({ "kind": kind, "text": text })),
         );
         Ok(lang.pick("已写到看板。", "Written to the board.").into())
@@ -301,9 +302,9 @@ impl App {
         }
         self.emit(
             run,
-            ev(EventKind::SubtaskSplitRequested, &member, format!("请求拆分子任务：{}", clip(reason, 80)))
+            ev(EventKind::SubtaskSplitRequested, Actor::of(&member), format!("请求拆分子任务：{}", clip(reason, 80)))
                 .subtask(subtask)
-                .to("lead")
+                .to(Actor::Lead)
                 .data(data),
         );
         Ok(())

@@ -8,6 +8,7 @@ use crate::app::App;
 use crate::app::told::Happened;
 use crate::base::lang::{Lang, tr};
 use crate::engine::acp::seats::Asker;
+use crate::engine::record::Actor;
 use crate::engine::record::LogOwner;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
@@ -221,7 +222,8 @@ impl Conversant for Solo {
         if let Some(reason) = crate::engine::session::goal_settle::goal_refused(prompt, text) {
             app.emit(
                 self,
-                ev(EventKind::SessionPrompt, "janus", format!("负责人没有把它当作新的目标：{reason}")).to("lead"),
+                ev(EventKind::SessionPrompt, Actor::Janus, format!("负责人没有把它当作新的目标：{reason}"))
+                    .to(Actor::Lead),
             );
         }
         Ok(Next::GoOn)
@@ -269,7 +271,9 @@ impl Conversant for Solo {
         self.hub.st.lock().unwrap().main.park();
         app.emit(
             self,
-            ev(EventKind::SessionParked, "janus", app.parked_text(why)).to("lead").data(json!({ "reason": why })),
+            ev(EventKind::SessionParked, Actor::Janus, app.parked_text(why))
+                .to(Actor::Lead)
+                .data(json!({ "reason": why })),
         );
         app.set_solo_status(self, RecordStatus::Interrupted);
     }

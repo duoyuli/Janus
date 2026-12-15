@@ -9,6 +9,7 @@ use crate::base::text::clip;
 use crate::base::text::span;
 use crate::base::util::now_ms;
 use crate::engine::acp::client::AcpConn;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::Ask;
@@ -148,7 +149,7 @@ impl App {
                     run,
                     ev(
                         EventKind::OrchestrationRejected,
-                        "lead",
+                        Actor::Lead,
                         format!("编排没有通过校验：{}", clip(&errors.join("；"), 120)),
                     )
                     .data(json!({ "errors": errors, "submitted": args })),
@@ -184,7 +185,7 @@ impl App {
             run,
             ev(
                 EventKind::OrchestrationAccepted,
-                "lead",
+                Actor::Lead,
                 format!("编排通过校验：{} 个子任务写入看板，开始执行", defs.len()),
             )
             .data(json!({ "subtasks": subtasks, "total": n, "plannedSeq": planned })),
@@ -312,9 +313,9 @@ impl App {
         if let Some(key) = question {
             self.emit(
                 run,
-                ev(EventKind::QuestionAnswered, "lead", format!("负责人回答：{}", clip(text, 40)))
+                ev(EventKind::QuestionAnswered, Actor::Lead, format!("负责人回答：{}", clip(text, 40)))
                     .subtask(subtask)
-                    .to(&member)
+                    .to(Actor::of(&member))
                     .data(json!({ "key": key, "answer": text })),
             );
             self.resolve(run, &key, Decision::Answer { answer: text.to_string(), note: String::new() })
@@ -510,11 +511,11 @@ impl App {
             Some(v) => format!("负责人要求 {subtask} 按 {v} 的意见{how}返工"),
             None => format!("负责人要求 {subtask} {how}重新执行"),
         };
-        self.emit(run, ev(EventKind::SubtaskReopened, "lead", title).subtask(subtask).data(data));
+        self.emit(run, ev(EventKind::SubtaskReopened, Actor::Lead, title).subtask(subtask).data(data));
         for id in &reverify {
             self.emit(
                 run,
-                ev(EventKind::SubtaskReopened, "janus", format!("{subtask} 返工，{id} 在它完成后重新验证"))
+                ev(EventKind::SubtaskReopened, Actor::Janus, format!("{subtask} 返工，{id} 在它完成后重新验证"))
                     .subtask(id)
                     .data(json!({ "reason": ReopenReason::TargetReworked.as_str(), "target": subtask })),
             );
@@ -522,7 +523,7 @@ impl App {
         for (id, up) in &revived {
             self.emit(
                 run,
-                ev(EventKind::SubtaskReopened, "janus", format!("{up} 重新执行，因它取消的 {id} 恢复等待"))
+                ev(EventKind::SubtaskReopened, Actor::Janus, format!("{up} 重新执行，因它取消的 {id} 恢复等待"))
                     .subtask(id)
                     .data(json!({ "reason": ReopenReason::UpstreamRetry.as_str(), "upstream": up })),
             );
@@ -627,7 +628,7 @@ impl App {
         }
         let seq = self.emit(
             run,
-            ev(EventKind::SubtaskSucceeded, "lead", format!("负责人接受 {subtask} 的结果：{}", clip(reason, 60)))
+            ev(EventKind::SubtaskSucceeded, Actor::Lead, format!("负责人接受 {subtask} 的结果：{}", clip(reason, 60)))
                 .subtask(subtask)
                 .attempt(submitted.attempt.unwrap_or(0))
                 .data(event_data),
@@ -680,7 +681,7 @@ impl App {
                 run,
                 ev(
                     EventKind::SubtaskReopened,
-                    "janus",
+                    Actor::Janus,
                     format!("{id} 的结论针对 {target} 之前的结果，在 {target} 的新结果上重新验证"),
                 )
                 .subtask(id)
@@ -778,7 +779,7 @@ impl App {
         };
         self.emit(
             run,
-            ev(EventKind::ResultAmended, "lead", format!("负责人修订 {subtask} 的结论：{}", clip(text, 60)))
+            ev(EventKind::ResultAmended, Actor::Lead, format!("负责人修订 {subtask} 的结论：{}", clip(text, 60)))
                 .subtask(subtask)
                 .data(json!({ "text": text })),
         );
@@ -850,7 +851,7 @@ impl App {
             };
             self.emit(
                 run,
-                ev(EventKind::SubtaskSkippedByDecision, "lead", text)
+                ev(EventKind::SubtaskSkippedByDecision, Actor::Lead, text)
                     .subtask(id)
                     .data(json!({ "reason": reason, "dependency": because })),
             );
@@ -904,7 +905,7 @@ impl App {
         // Nobody awaits the answer here: it reaches the lead through `wait`.
         self.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
             .map_err(|e| format!("{e:#}"))?;
-        self.emit(run, ev(EventKind::QuestionEscalated, "lead", format!("负责人请你决定：{}", clip(question, 60))).to("user").data(json!({
+        self.emit(run, ev(EventKind::QuestionEscalated, Actor::Lead, format!("负责人请你决定：{}", clip(question, 60))).to(Actor::User).data(json!({
             "key": key, "question": question, "options": options, "recommend": recommend, "reason": why, "from": "lead"
         })));
         Ok(())

@@ -6,6 +6,7 @@
 //! chat's (`chat::model`).
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 
+pub(crate) mod actor;
 pub(crate) mod events;
 pub(crate) mod log;
 pub(crate) mod ops;
@@ -13,6 +14,7 @@ pub(crate) mod status;
 
 use crate::base::layout::{Layout, RecordDirs};
 use crate::base::wire::wire_enum;
+pub(crate) use actor::Actor;
 use std::path::Path;
 
 wire_enum! {

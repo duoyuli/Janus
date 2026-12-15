@@ -16,6 +16,7 @@ use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::engine::acp::seats::Asker;
 use crate::engine::action::Refused;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::RecordStatus;
@@ -301,7 +302,7 @@ impl App {
         self.new_solo(SoloKind::Loop, &run_id, member, workdir.clone(), &title, config)?;
         self.record(
             &run_id,
-            ev(EventKind::RunCreated, "user", format!("新建值班：{title}")).data(json!({
+            ev(EventKind::RunCreated, Actor::User, format!("新建值班：{title}")).data(json!({
                 "kind": RecordKind::Solo(SoloKind::Loop), "workdir": workdir, "git": false, "loop": { "id": id, "name": title },
                 "employee": { "id": employee.id, "name": employee.name },
             })),
@@ -353,7 +354,7 @@ impl App {
                 &def.solo,
                 ev(
                     if pause { EventKind::LoopPaused } else { EventKind::LoopResumed },
-                    "user",
+                    Actor::User,
                     if pause { "暂停值班" } else { "继续值班" },
                 ),
             ),
@@ -397,7 +398,7 @@ impl App {
             self.note(
                 &self.solos,
                 &def.solo,
-                ev(EventKind::LoopScheduled, "janus", "排好下次开工")
+                ev(EventKind::LoopScheduled, Actor::Janus, "排好下次开工")
                     .data(json!({ "until": next.map(|n| n.0), "reason": next.map(|n| n.1) })),
             ),
             "recording a Loop's next wake",
@@ -485,7 +486,7 @@ impl App {
             }
             let seq = self.emit(
                 &run,
-                ev(EventKind::LoopWoke, "janus", format!("第 {n} 次开工")).data(json!({
+                ev(EventKind::LoopWoke, Actor::Janus, format!("第 {n} 次开工")).data(json!({
                     "reason": reason, "n": n, "since": since, "watchesFiles": dirty.is_some(),
                 })),
             );
@@ -591,7 +592,7 @@ impl App {
         self.db.set_solo_workdir(&def.solo, &workdir.to_string_lossy())?;
         self.record(
             &def.solo,
-            ev(EventKind::LoopMoved, "janus", format!("团队目录改为 {}，值班的会话随之移过去", workdir.display()))
+            ev(EventKind::LoopMoved, Actor::Janus, format!("团队目录改为 {}，值班的会话随之移过去", workdir.display()))
                 .data(json!({ "from": was, "to": workdir })),
         )?;
         Ok(())
@@ -672,7 +673,7 @@ impl App {
                 app.note(
                     &app.solos,
                     &def.solo,
-                    ev(EventKind::LoopDispatchEnded, "janus", format!("派出的任务 {run_id}（{key}）{status}"))
+                    ev(EventKind::LoopDispatchEnded, Actor::Janus, format!("派出的任务 {run_id}（{key}）{status}"))
                         .data(json!({ "run": run_id, "key": key, "status": status })),
                 ),
                 "recording that a dispatched run ended",
@@ -698,7 +699,8 @@ impl App {
             self.note(
                 &self.solos,
                 &def.solo,
-                ev(EventKind::LoopFailed, "janus", format!("值班没能开工：{error}")).data(json!({ "error": error })),
+                ev(EventKind::LoopFailed, Actor::Janus, format!("值班没能开工：{error}"))
+                    .data(json!({ "error": error })),
             ),
             "recording that a Loop's wake failed",
         );
@@ -753,10 +755,10 @@ impl App {
                     run,
                     ev(
                         EventKind::LoopTouched,
-                        "janus",
+                        Actor::Janus,
                         format!("值班在自己的副本里改了 {} 个文件，下次开工前清掉", touched.len()),
                     )
-                    .to("user")
+                    .to(Actor::User)
                     .data(json!({ "files": touched })),
                 );
             }
@@ -785,7 +787,7 @@ impl App {
         .unwrap_or_default();
         self.emit(
             run,
-            ev(EventKind::LoopSlept, "janus", "这次干完了，摸会儿鱼").data(json!({
+            ev(EventKind::LoopSlept, Actor::Janus, "这次干完了，摸会儿鱼").data(json!({
                 "until": next.map(|n| n.0), "reason": next.map(|n| n.1), "summary": summary,
             })),
         );
@@ -965,7 +967,7 @@ Decisions:
                 }
                 self.emit(
                     run,
-                    ev(EventKind::LoopNextWake, "lead", format!("约了这次干完后 {secs} 秒再来看一眼：{reason}"))
+                    ev(EventKind::LoopNextWake, Actor::Lead, format!("约了这次干完后 {secs} 秒再来看一眼：{reason}"))
                         .data(json!({ "seconds": secs, "reason": reason })),
                 );
                 Ok(tr!(

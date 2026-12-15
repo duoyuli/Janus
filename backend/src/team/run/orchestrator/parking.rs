@@ -22,7 +22,9 @@ impl App {
         run.hub.st.lock().unwrap().main.park();
         self.emit(
             run,
-            ev(EventKind::SessionParked, "janus", self.parked_text(why)).to("lead").data(json!({ "reason": why })),
+            ev(EventKind::SessionParked, Actor::Janus, self.parked_text(why))
+                .to(Actor::Lead)
+                .data(json!({ "reason": why })),
         );
     }
 }

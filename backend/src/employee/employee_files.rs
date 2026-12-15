@@ -6,6 +6,7 @@ use crate::app::App;
 use crate::base::util::new_id;
 use crate::employee::file::{EmployeeFile, group_name};
 use crate::employee::{Employee, EmployeeInput};
+use crate::engine::record::Actor;
 use anyhow::Result;
 use anyhow::bail;
 use serde::Deserialize;
@@ -110,11 +111,15 @@ impl App {
         }
     }
 
-    /// `base`, or `base-2`, `base-3`, … when a saved digital employee or one of `also` has it.
+    /// `base`, or `base-2`, `base-3`, … when a saved digital employee or one of `also` has it, or
+    /// it is a word the log uses for someone else (`Actor::RESERVED`).
     fn free_employee_id(&self, base: &str, also: &[Employee]) -> Result<String> {
         for n in 1.. {
             let id = if n == 1 { base.to_string() } else { format!("{base}-{n}") };
-            if !also.iter().any(|employee| employee.id == id) && self.db.get::<Employee>(&id)?.is_none() {
+            if !Actor::RESERVED.contains(&id.as_str())
+                && !also.iter().any(|employee| employee.id == id)
+                && self.db.get::<Employee>(&id)?.is_none()
+            {
                 return Ok(id);
             }
         }

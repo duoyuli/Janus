@@ -4,6 +4,7 @@
 
 use super::{SessionAction, SessionTarget};
 use crate::app::App;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::{Ev, ev};
 use crate::engine::session::delivery::Delivery;
@@ -69,7 +70,7 @@ impl App {
                     key,
                     subtask,
                     decided_by(assignee, member),
-                    ev(kind, "user", text).data(data),
+                    ev(kind, Actor::User, text).data(data),
                     Decision::Approval { allow: *allow, option: option.clone() },
                 )
             }
@@ -86,7 +87,7 @@ impl App {
                     key,
                     subtask,
                     decided_by(assignee, member),
-                    ev(EventKind::InputAnswered, "user", text).data(data),
+                    ev(EventKind::InputAnswered, Actor::User, text).data(data),
                     Decision::Input { action: *action, content },
                 )
             }
@@ -152,7 +153,7 @@ impl App {
         decision: Decision,
     ) -> Result<()> {
         self.pending_owner(h, key)?;
-        self.emit(h, e.to(to).subtask(subtask));
+        self.emit(h, e.to(Actor::of(to)).subtask(subtask));
         self.resolve(h, key, decision)
     }
 
@@ -170,9 +171,9 @@ impl App {
         let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
         self.emit(
             h,
-            ev(EventKind::QuestionAnswered, "user", format!("回答：{answer}"))
+            ev(EventKind::QuestionAnswered, Actor::User, format!("回答：{answer}"))
                 .subtask(subtask)
-                .to(member)
+                .to(Actor::of(member))
                 .data(data.clone()),
         );
         self.resolve(h, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;

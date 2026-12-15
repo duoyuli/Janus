@@ -73,10 +73,14 @@ impl App {
             let list = files.join("、");
             self.emit(
                 run,
-                ev(EventKind::SubtaskConflict, "janus", format!("{subtask} 和 {other} 都改了 {}", clip(&list, 80)))
-                    .subtask(subtask)
-                    .to("lead")
-                    .data(json!({ "other": other, "paths": files })),
+                ev(
+                    EventKind::SubtaskConflict,
+                    Actor::Janus,
+                    format!("{subtask} 和 {other} 都改了 {}", clip(&list, 80)),
+                )
+                .subtask(subtask)
+                .to(Actor::Lead)
+                .data(json!({ "other": other, "paths": files })),
             );
             for (me, them) in [(subtask, other.as_str()), (other.as_str(), subtask)] {
                 let (who, list) = (name(them), files.join(run.hub.lang.pick("、", ", ")));
@@ -91,10 +95,14 @@ impl App {
             let list = files.join("、");
             self.emit(
                 run,
-                ev(EventKind::SubtaskConflict, "janus", format!("{subtask} 改了 {other} 负责的 {}", clip(&list, 80)))
-                    .subtask(subtask)
-                    .to("lead")
-                    .data(json!({ "other": other, "paths": files, "owned": true })),
+                ev(
+                    EventKind::SubtaskConflict,
+                    Actor::Janus,
+                    format!("{subtask} 改了 {other} 负责的 {}", clip(&list, 80)),
+                )
+                .subtask(subtask)
+                .to(Actor::Lead)
+                .data(json!({ "other": other, "paths": files, "owned": true })),
             );
             let (who, list) = (name(&other), files.join(run.hub.lang.pick("、", ", ")));
             self.notify(run, subtask, &tr!(
@@ -160,10 +168,10 @@ impl App {
                 run,
                 ev(
                     EventKind::LeadEdited,
-                    "janus",
+                    Actor::Janus,
                     format!("负责人派出子任务后改了 {}", clip(&after_plan.join("、"), 80)),
                 )
-                .to("lead")
+                .to(Actor::Lead)
                 .data(json!({ "paths": after_plan })),
             );
         }
@@ -171,9 +179,9 @@ impl App {
             let list = files.join("、");
             self.emit(
                 run,
-                ev(EventKind::SubtaskConflict, "janus", format!("负责人改了 {other} 负责的 {}", clip(&list, 80)))
+                ev(EventKind::SubtaskConflict, Actor::Janus, format!("负责人改了 {other} 负责的 {}", clip(&list, 80)))
                     .subtask(&other)
-                    .to("lead")
+                    .to(Actor::Lead)
                     .data(json!({ "other": "lead", "byLead": true, "owned": true, "paths": files })),
             );
             self.notify(
@@ -190,9 +198,9 @@ impl App {
             let list = files.join("、");
             self.emit(
                 run,
-                ev(EventKind::SubtaskConflict, "janus", format!("负责人和 {other} 都改了 {}", clip(&list, 80)))
+                ev(EventKind::SubtaskConflict, Actor::Janus, format!("负责人和 {other} 都改了 {}", clip(&list, 80)))
                     .subtask(&other)
-                    .to("lead")
+                    .to(Actor::Lead)
                     .data(json!({ "other": "lead", "byLead": true, "paths": files })),
             );
             self.notify(

@@ -6,6 +6,7 @@
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
@@ -18,7 +19,7 @@ impl App {
     /// subtasks on the board.
     pub(crate) fn lead_worked_since(&self, run: &Run, seq: i64) -> bool {
         crate::base::config::logged(self.db.events(&run.hub.id, seq), "reading what the lead did")
-            .is_some_and(|evs| evs.iter().any(|e| e.actor == "lead" && e.kind().is_agent_progress()))
+            .is_some_and(|evs| evs.iter().any(|e| e.actor() == Actor::Lead && e.kind().is_agent_progress()))
     }
 }
 
@@ -125,7 +126,7 @@ pub(crate) fn board_on_resume(run: &Run, events: &[Event]) -> String {
                 && let Some(told) = events
                     .iter()
                     .filter(mine)
-                    .rfind(|e| e.kind() == EventKind::UserMessage && e.actor == "lead")
+                    .rfind(|e| e.kind() == EventKind::UserMessage && e.actor() == Actor::Lead)
             {
                 let told = clip(told.text.trim(), 200);
                 parts.push(tr!(lang, "你最后对它说：{told}", "your last message to it: {told}"));

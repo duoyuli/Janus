@@ -12,6 +12,7 @@ use crate::base::pill::{Pill, Tone};
 use crate::base::text::{Clock, clip, duration};
 use crate::chat::model::{ChatDir, ChatPlace, ChatWith};
 use crate::engine::acp::updates::StopReason;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::delivery::{Delivery, PromptChannel};
@@ -851,7 +852,7 @@ fn routed_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
     let l = c.words.lang;
     let st = c.st;
     let m = st.msgs.iter().find(|m| m.id == text(&d["id"]))?;
-    let lead = m.by == "lead";
+    let lead = m.by == Actor::Lead;
     let item = if super::delivery_of(d) == Some(Delivery::Steer) {
         let who = if lead { l.pick("负责人插话", "Lead Steering") } else { l.pick("插话", "Steer") };
         let state = if m.delivered_seq.is_some() {
@@ -883,7 +884,7 @@ fn delivered_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         .filter_map(|id| st.msgs.iter().find(|m| &m.id == id))
         .filter(|m| m.delivery != Delivery::Steer)
         .map(|m| {
-            let by = if m.by == "lead" { l.pick("负责人 · ", "Lead · ") } else { "" };
+            let by = if m.by == Actor::Lead { l.pick("负责人 · ", "Lead · ") } else { "" };
             let how = match m.delivery {
                 Delivery::Next => l.pick("留言 · 这次会话开始时已带上", "Note · Delivered when this session started"),
                 Delivery::Interrupt => {

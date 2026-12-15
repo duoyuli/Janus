@@ -39,7 +39,7 @@ async fn work_after_acceptance_is_delivered_again() {
     let r = h.app.run(&run).unwrap();
     h.app.emit(
         &r,
-        ev(EventKind::SubtaskStalled, "janus", "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
+        ev(EventKind::SubtaskStalled, Actor::Janus, "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
     );
 
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "补一份说明 [write extra.md]" }));
@@ -311,7 +311,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     h.app
         .record(
             &run,
-            ev(EventKind::QuestionEscalated, "janus", "负责人已经结束，协作者的提问转交给你")
+            ev(EventKind::QuestionEscalated, Actor::Janus, "负责人已经结束，协作者的提问转交给你")
                 .subtask("T1")
                 .data(json!({ "key": "q-member" })),
         )

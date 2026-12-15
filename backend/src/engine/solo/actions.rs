@@ -9,6 +9,7 @@ use crate::app::App;
 use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::action::{RecordAction, Refused, SessionAction};
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::ops::{Common, RecordOp, Why};
@@ -103,7 +104,7 @@ impl App {
             solo.facts(&st).allowed(RecordOp::Cancel)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
-            self.emit(solo, ev(EventKind::RunCancelled, "user", "停止"));
+            self.emit(solo, ev(EventKind::RunCancelled, Actor::User, "停止"));
             (conns, self.move_solo_status(solo, &mut st, RecordStatus::Cancelled))
         };
         for c in conns {

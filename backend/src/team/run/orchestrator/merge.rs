@@ -88,7 +88,11 @@ impl App {
         } else {
             format!("结果改合并回分支 {branch}")
         };
-        self.note(&self.runs, run_id, ev(EventKind::RunMergeTarget, "user", text).data(json!({ "branch": branch })))?;
+        self.note(
+            &self.runs,
+            run_id,
+            ev(EventKind::RunMergeTarget, Actor::User, text).data(json!({ "branch": branch })),
+        )?;
         // The lead's collaboration text says where the result goes and where to push: an open session hears
         // of the change now, a new one has it in its collaboration text.
         if let Some(run) = self.run(run_id) {
@@ -131,7 +135,7 @@ impl App {
             self.note(
                 &self.runs,
                 run_id,
-                ev(EventKind::RunMergeTarget, "janus", text).data(json!({ "branch": own, "gone": branch })),
+                ev(EventKind::RunMergeTarget, Actor::Janus, text).data(json!({ "branch": own, "gone": branch })),
             )?;
             branch = own;
         }
@@ -316,7 +320,7 @@ impl App {
         let changed = self.unmerged_files(run_id, &w, base_ref);
         let merge = self.merge_at_delivery(run_id, &w, base_ref, row.goal.as_str());
         if let DeliveryMerge::Merged { text, data, .. } = &merge {
-            self.record(run_id, ev(EventKind::RunMerged, "janus", text.clone()).data(data.clone()))?;
+            self.record(run_id, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()))?;
         }
         let (state, note) = match &merge {
             // The lead is not there to resolve it now: accepting hands it over.
@@ -343,7 +347,7 @@ impl App {
         });
         self.record(
             run_id,
-            ev(EventKind::RunDelivered, "janus", "验收之后负责人又做了改动，重启后再次交付").data(data),
+            ev(EventKind::RunDelivered, Actor::Janus, "验收之后负责人又做了改动，重启后再次交付").data(data),
         )?;
         self.set_stored_status(run_id, RecordStatus::Delivered)
     }

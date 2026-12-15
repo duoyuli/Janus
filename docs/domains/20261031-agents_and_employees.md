@@ -227,7 +227,7 @@ lead: false
 - Agent、模型、推理强度和会话控制项不进文件：它们是这台机器上的设置。默认数字员工的文件还可以写 `proposeEmployees: true`，只有它们读这个键。
 - 导出：分组菜单的「导出为文件…」让用户选一个文件夹，在里面新建以分组命名的文件夹，每人写一个 `<id>.md`（`GET /api/employees/{id}/file`），有头像的旁边写同名 PNG。文件由应用写，服务只给出内容。
 
-对话里提议的数字员工按同一套规则核对（`EmployeeFile::checked`），由同一个过程创建（`new_employees`：id 由名字生成，被占用时加 `-2`、`-3`，从不覆盖），见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。
+对话里提议的数字员工按同一套规则核对（`EmployeeFile::checked`），由同一个过程创建（`new_employees`：id 由名字生成，被占用或是 `user`、`janus`、`steward`、`lead` 之一时加 `-2`、`-3`，从不覆盖），见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。
 
 <a id="avatars"></a>
 ### 头像
@@ -255,7 +255,7 @@ lead: false
 
 - 负责人必须是开启了「可以担任负责人」（数字员工的字段 `lead`）并绑定提供 `/goal` 的 Agent（Claude Code 或 Codex）的数字员工，见[能担任负责人的 Agent](#lead_capable) 和[目标模式](20261031-goal_mode.md#lead_role)。
 - 除负责人外至少还要有一名成员。
-- Run 创建时，负责人的成员 id 变为 `lead`；如果某个数字员工的 id 本身是 `lead` 但不是负责人，改为 `lead-employee`。
+- Run 创建时，负责人的成员 id 变为 `lead`。事件的 `actor`、`to` 用 `user`、`janus`、`steward`、`lead` 指用户、Janus、管家和负责人（`Actor::RESERVED`），成员 id 不能和它们相同：数字员工的 id 是其中之一时（例如名字叫 User 时生成的 `user`，或不担任负责人的 `lead`），成员 id 改为 `<id>-employee`，它做的事不会被当成用户或 Janus 做的。
 - 协作者 `clones > 1` 时，`members_for` 把它展开为多个独立的 `Member` 实例（例如 `<id>-1`、`<id>-2`，若与团队中已有数字员工 id 冲突则顺延后缀），各自拥有独立的看板身份和资源快照目录，但共享同一个 `employee`，统计仍归到原来的数字员工。见 [ADR：角色并发槽位与全局并发上限](../decisions/20261118-role_slots_and_concurrency_cap.md)。
 
 <a id="team_shared_context"></a>

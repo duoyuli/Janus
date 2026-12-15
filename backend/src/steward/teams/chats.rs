@@ -9,6 +9,7 @@ use crate::agents::Agent;
 use crate::chat::ChatStart;
 use crate::chat::model::ChatWith;
 use crate::employee::Employee;
+use crate::engine::record::Actor;
 use crate::store::db::Event;
 use std::collections::HashSet;
 use std::path::Path;
@@ -132,7 +133,7 @@ impl App {
             .db
             .events_of_kinds(run, &[EventKind::UserMessage])?
             .into_iter()
-            .filter(|e| e.actor == "user" && e.subtask.is_none())
+            .filter(|e| e.actor() == Actor::User && e.subtask.is_none())
             .count();
         Ok(said as i64 > d.chat_sends)
     }

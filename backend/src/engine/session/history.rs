@@ -7,6 +7,7 @@
 use super::{HubState, Msg, Note, Sender};
 use crate::base::lang::Lang;
 use crate::base::text::clip;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::delivery::Delivery;
 use crate::store::db::Event;
@@ -109,7 +110,11 @@ pub(crate) fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lan
                 }
                 None => text_of(&d),
             };
-            let from = Sender::parse(e.actor.as_str()).unwrap_or(Sender::User);
+            let from = match e.actor() {
+                Actor::Lead => Sender::Lead,
+                Actor::Janus => Sender::Janus,
+                Actor::User | Actor::Steward | Actor::Member(_) => Sender::User,
+            };
             let msg = Msg { id: id.to_string(), text, from };
             st.notes.entry(member.to_string()).or_default().push(Note::new(msg, e.subtask.as_deref().unwrap_or("")));
         }

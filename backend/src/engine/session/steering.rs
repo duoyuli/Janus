@@ -4,6 +4,7 @@
 use crate::app::App;
 use crate::base::text::clip;
 use crate::engine::acp::client::AcpConn;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::delivery::Delivery;
@@ -52,8 +53,8 @@ impl App {
     fn delivered_steer<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, id: &str) {
         self.emit(
             h,
-            ev(EventKind::MessageDelivered, "janus", format!("{} 已经读到插入的消息", ctx.member))
-                .to(ctx.member)
+            ev(EventKind::MessageDelivered, Actor::Janus, format!("{} 已经读到插入的消息", ctx.member))
+                .to(Actor::of(ctx.member))
                 .scope(ctx)
                 .data(json!({ "ids": [id], "applied": true })),
         );
@@ -139,10 +140,10 @@ impl App {
         };
         self.emit(
             h,
-            ev(EventKind::SessionInterrupted, "user", text)
+            ev(EventKind::SessionInterrupted, Actor::User, text)
                 .subtask(subtask)
                 .attempt(n)
-                .to(member)
+                .to(Actor::of(member))
                 .data(json!({ "finish": finish })),
         );
         Ok(())
@@ -208,12 +209,12 @@ impl App {
                         h,
                         ev(
                             EventKind::SessionTakenOver,
-                            "user",
+                            Actor::User,
                             format!("接管 {} 的会话：这一轮结束后等你的消息", h.hub().member_name(member)),
                         )
                         .subtask(subtask)
                         .attempt(n)
-                        .to(member),
+                        .to(Actor::of(member)),
                     );
                 }
             }
@@ -225,12 +226,12 @@ impl App {
                         h,
                         ev(
                             EventKind::SessionHandedBack,
-                            "user",
+                            Actor::User,
                             format!("交还托管：{} 继续自主完成子任务", h.hub().member_name(member)),
                         )
                         .subtask(subtask)
                         .attempt(n)
-                        .to(member),
+                        .to(Actor::of(member)),
                     );
                 }
             }

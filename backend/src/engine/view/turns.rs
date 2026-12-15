@@ -446,7 +446,7 @@ impl<'a> Turn<'a> {
     fn member(&self) -> String {
         self.items
             .iter()
-            .find(|e| e.actor != "janus" && e.actor != "user" && role(e) != Role::Pinned)
+            .find(|e| e.actor().member().is_some() && role(e) != Role::Pinned)
             .map(|e| e.actor.clone())
             .or_else(|| self.opener.and_then(|o| o.to.clone()))
             .unwrap_or_default()

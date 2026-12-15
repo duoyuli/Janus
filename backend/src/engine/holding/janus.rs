@@ -9,6 +9,7 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::chat::ChatTool;
+use crate::engine::record::Actor;
 use crate::engine::record::LogOwner;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
@@ -133,7 +134,7 @@ impl App {
         let who = seat.who();
         let tool = format!("janus.{}", if name.is_empty() { "工具" } else { name });
         let input = summarize_input(args, name);
-        let started = ev(EventKind::ToolStarted, who, format!("调用 {tool}，等待返回")).data(json!({
+        let started = ev(EventKind::ToolStarted, Actor::of(who), format!("调用 {tool}，等待返回")).data(json!({
             "callId": call_id, "tool": tool, "input": input, "args": args, "status": "pending"
         }));
         self.emit_in(holding, started.in_session(seat));
@@ -144,7 +145,7 @@ impl App {
         let failed = result["isError"] == true;
         let output = result["content"][0]["text"].as_str().unwrap_or("");
         let text = if failed { format!("{tool} 失败") } else { format!("{tool} 返回结果") };
-        let completed = ev(EventKind::ToolCompleted, who, text).data(json!({
+        let completed = ev(EventKind::ToolCompleted, Actor::of(who), text).data(json!({
             "callId": call_id, "tool": tool, "input": input, "args": args, "output": clip(output, 8000),
             "status": if failed { "failed" } else { "completed" }
         }));

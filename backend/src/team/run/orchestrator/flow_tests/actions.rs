@@ -91,7 +91,7 @@ async fn answering_again_says_the_request_was_settled() {
     // Withdrawn requests read as such.
     h.app.emit(
         &h.app.run(&run).unwrap(),
-        ev(EventKind::DecisionWithdrawn, "janus", "撤回").data(json!({ "key": "q-gone" })),
+        ev(EventKind::DecisionWithdrawn, Actor::Janus, "撤回").data(json!({ "key": "q-gone" })),
     );
     let late = json!({ "type": "answer", "key": "q-gone", "answer": "好" });
     assert!(matches!(h.app.request_action(&run, &req(late)).await, Ok(ActionReply::Settled(Settled::Withdrawn))));

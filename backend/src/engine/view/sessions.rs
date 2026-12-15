@@ -9,6 +9,7 @@ use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text, turn_over};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{RecordKind, SoloKind};
@@ -116,14 +117,14 @@ impl SessionFold {
                 self.events.entry(subtask_key(&other)).or_default().push(e.seq);
             }
         }
-        let mut members: Vec<&str> = vec![];
+        let mut actors: Vec<Actor> = vec![];
         if shown {
-            members.extend([e.actor.as_str(), e.to.as_deref().unwrap_or("")]);
+            actors.extend([Some(e.actor()), e.to()].into_iter().flatten());
         }
         if LEAD_MARKS.contains(&kind) {
-            members.push("lead");
+            actors.push(Actor::Lead);
         }
-        members.retain(|a| !a.is_empty() && *a != "user" && *a != "janus");
+        let mut members: Vec<&str> = actors.iter().filter_map(Actor::member).filter(|a| !a.is_empty()).collect();
         members.dedup();
         for a in members {
             self.events.entry(member_key(a)).or_default().push(e.seq);

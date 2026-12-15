@@ -14,6 +14,7 @@ use super::{RunState, list, text, texts, truthy, visible_text};
 use crate::base::lang::tr;
 use crate::base::pill::Tone;
 use crate::base::text::clip;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::model::event_data::ReopenReason;
@@ -70,7 +71,7 @@ pub struct Post {
     pub ts: i64,
     pub kind: PostKind,
     /// Who says it: a member's id, `user` or `janus`.
-    pub by: String,
+    pub by: Actor,
     /// The subtask it is about: its topic shows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub subtask: Option<String>,
@@ -205,7 +206,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         seq: e.seq,
         ts: e.ts,
         kind: PostKind::Note,
-        by: e.actor.clone(),
+        by: e.actor(),
         subtask: subtask.clone(),
         other: None,
         group: false,
@@ -224,7 +225,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
     match e.kind() {
         EventKind::OrchestrationAccepted => {
             p.kind = PostKind::Dispatch;
-            p.by = "lead".into();
+            p.by = Actor::Lead;
             p.group = true;
             p.subtasks = list(&d["subtasks"])
                 .iter()
@@ -239,7 +240,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::AttemptStarted => {
             let t = st.subtask(&id)?;
             p.kind = PostKind::Start;
-            p.by = t.member.clone();
+            p.by = Actor::of(&t.member);
             p.group = true;
             let who = name(&t.member);
             let n = e.attempt.unwrap_or(1);
@@ -256,7 +257,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         }
         EventKind::AttemptFailed => {
             p.kind = PostKind::Failed;
-            p.by = "janus".into();
+            p.by = Actor::Janus;
             let n = e.attempt.unwrap_or(1);
             p.text = tr!(l, "第 {n} 次没做成：{}", "Attempt {n} did not finish: {}", clip(&text(&d["error"]), 200));
             p.tone = Some(Tone::Amber);
@@ -264,7 +265,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         }
         EventKind::VerificationFailed => {
             p.kind = PostKind::Failed;
-            p.by = "janus".into();
+            p.by = Actor::Janus;
             p.text = l.pick("交上来的结果没通过核对", "The result handed in did not pass the checks").into();
             p.lines = texts(&d["failures"]);
             p.tone = Some(Tone::Amber);
@@ -273,7 +274,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::SubtaskSucceeded => {
             let t = st.subtask(&id)?;
             p.kind = PostKind::Result;
-            p.by = t.member.clone();
+            p.by = Actor::of(&t.member);
             p.group = true;
             p.text = text(&d["summary"]);
             let target = &t.verifies;
@@ -291,7 +292,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 _ => (l.pick("交了结果", "Handed in").into(), Some(Tone::Green)),
             };
             if d["acceptedBy"] == "lead" {
-                p.by = "lead".into();
+                p.by = Actor::Lead;
                 p.text = d["reason"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
             }
             let handoff = text(&d["handoff"]);
@@ -308,7 +309,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         }
         EventKind::SubtaskFailed => {
             p.kind = PostKind::Failed;
-            p.by = "janus".into();
+            p.by = Actor::Janus;
             p.group = true;
             p.tone = Some(Tone::Red);
             p.text = if d["reason"] == crate::team::run::model::event_data::FailReason::Verification.as_str() {
@@ -323,7 +324,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             let reason = d["reason"].as_str().and_then(ReopenReason::parse);
             if reason == Some(ReopenReason::LeadRetry) {
                 p.kind = PostKind::Rework;
-                p.by = "lead".into();
+                p.by = Actor::Lead;
                 p.group = true;
                 p.tone = Some(Tone::Amber);
                 let from = text(&d["from"]);
@@ -336,7 +337,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                     [text(&d["note"]), text(&d["description"])].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
             } else {
                 p.kind = PostKind::Start;
-                p.by = "janus".into();
+                p.by = Actor::Janus;
                 let target = text(&d["target"]);
                 p.text = if reason == Some(ReopenReason::TargetReworked) {
                     tr!(
@@ -352,7 +353,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::SubtaskSkippedByDecision => {
             subtask.as_ref()?;
             p.kind = PostKind::Lead;
-            p.by = if e.actor == "lead" { "lead".into() } else { "janus".into() };
+            p.by = if e.actor() == Actor::Lead { Actor::Lead } else { Actor::Janus };
             p.group = true;
             let reason = text(&d["reason"]);
             p.text = if reason.is_empty() {
@@ -364,7 +365,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::ResultAmended => {
             subtask.as_ref()?;
             p.kind = PostKind::Lead;
-            p.by = "lead".into();
+            p.by = Actor::Lead;
             p.group = true;
             p.title = tr!(l, "修订了 {id} 的结论", "Revised {id}'s conclusion");
             p.text = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
@@ -372,7 +373,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::SubtaskConflict => {
             subtask.as_ref()?;
             p.kind = PostKind::Conflict;
-            p.by = "janus".into();
+            p.by = Actor::Janus;
             p.group = true;
             p.tone = Some(Tone::Amber);
             let other = text(&d["other"]);
@@ -400,7 +401,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             }
             subtask.as_ref()?;
             p.kind = PostKind::Stuck;
-            p.by = "janus".into();
+            p.by = Actor::Janus;
             p.group = true;
             p.tone = Some(Tone::Amber);
             p.text = stalled(&id, d, w);
@@ -410,7 +411,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
                 return None;
             }
             p.kind = PostKind::Stuck;
-            p.by = "janus".into();
+            p.by = Actor::Janus;
             p.subtask = None;
             p.group = true;
             p.tone = Some(Tone::Amber);
@@ -419,7 +420,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         EventKind::SubtaskBlocked => {
             subtask.as_ref()?;
             p.kind = PostKind::Stuck;
-            p.by = "janus".into();
+            p.by = Actor::Janus;
             p.group = true;
             p.tone = Some(Tone::Red);
             let dep = text(&d["dependency"]);
@@ -456,11 +457,11 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         // notices to it stay in its conversation.
         EventKind::UserMessage => {
             subtask.as_ref()?;
-            if d["id"].is_null() || !["user", "lead"].contains(&e.actor.as_str()) {
+            if d["id"].is_null() || !matches!(e.actor(), Actor::User | Actor::Lead) {
                 return None;
             }
             p.kind = PostKind::Message;
-            p.group = e.actor == "user";
+            p.group = e.actor() == Actor::User;
             p.text = visible_text(&d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone()));
             if st.msgs.iter().any(|m| d["id"] == m.id.as_str() && m.retracted.is_some()) {
                 p.lines = vec![l.pick("已撤回", "Taken back").into()];
@@ -468,7 +469,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         }
         EventKind::QuestionEscalated => {
             p.kind = PostKind::Ask;
-            p.by = "lead".into();
+            p.by = Actor::Lead;
             p.group = true;
             p.key = text(&d["key"]);
             p.text = match subtask.as_deref().and_then(|t| st.subtask(t)).and_then(|t| t.question.as_ref()) {
@@ -500,7 +501,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
         }
         EventKind::RunDelivered => {
             p.kind = PostKind::Delivery;
-            p.by = "lead".into();
+            p.by = Actor::Lead;
             p.subtask = None;
             p.group = true;
             p.n = st.deliveries.iter().find(|r| r.seq == e.seq)?.n;

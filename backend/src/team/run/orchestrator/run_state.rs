@@ -748,8 +748,8 @@ impl Holder for Run {
         if after_plan {
             app.emit(
                 self,
-                ev(EventKind::LeadRouted, "janus", format!("负责人派出子任务后调用了 {tool}"))
-                    .to("lead")
+                ev(EventKind::LeadRouted, Actor::Janus, format!("负责人派出子任务后调用了 {tool}"))
+                    .to(Actor::Lead)
                     .data(json!({ "tool": tool, "server": server })),
             );
         }

@@ -14,6 +14,7 @@ use crate::engine::action::ActionRequest;
 use crate::engine::action::RecordAction;
 use crate::engine::action::Refused;
 use crate::engine::action::SessionTarget;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::Holder;
@@ -462,12 +463,16 @@ impl App {
         let lang = h.hub().lang;
         let root = self.dirs(h).artifacts();
         let v = store::publish(&root, p, lang).map_err(|e| format!("{e:#}"))??;
-        let e = ev(EventKind::ArtifactPublished, seat.who(), format!("发布了 Artifact「{}」v{}", v.title, v.version))
-            .data(json!({
-                "artifact": v.artifact, "version": v.version, "title": v.title, "description": v.description,
-                "files": v.files.len(), "size": v.size,
-            }))
-            .in_session(seat);
+        let e = ev(
+            EventKind::ArtifactPublished,
+            Actor::of(seat.who()),
+            format!("发布了 Artifact「{}」v{}", v.title, v.version),
+        )
+        .data(json!({
+            "artifact": v.artifact, "version": v.version, "title": v.title, "description": v.description,
+            "files": v.files.len(), "size": v.size,
+        }))
+        .in_session(seat);
         self.emit_kept(h, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
         Ok(tr!(
             lang,

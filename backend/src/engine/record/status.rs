@@ -6,6 +6,7 @@
 
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::{Ev, ev};
 
@@ -106,7 +107,7 @@ impl RecordFailure {
     /// The record failing for this reason with `error` (`run.failed`): the reason is kept apart,
     /// so each reader words it in their own language (`text`); the event's text is the log's.
     pub(crate) fn event(self, error: &str) -> Ev {
-        ev(EventKind::RunFailed, "janus", self.text(Lang::Zh, error))
+        ev(EventKind::RunFailed, Actor::Janus, self.text(Lang::Zh, error))
             .data(serde_json::json!({ "error": error, "reason": self }))
     }
 

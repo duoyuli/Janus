@@ -5,6 +5,7 @@ use crate::app::App;
 use crate::base::text::clip;
 use crate::base::util::now_ms;
 use crate::engine::acp::client::AcpConn;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::delivery::Delivery;
@@ -67,19 +68,23 @@ impl App {
         let key = format!("req-{}-{}-{}", if subtask.is_empty() { ctx.member } else { subtask }, n, now_ms());
         let mode = params["mode"].as_str().unwrap_or("form");
         let mut e = if elicit {
-            ev(EventKind::InputRequested, ctx.member, format!("请你填写：{}", clip(&title, 50))).data(json!({
-                "key": key, "member": ctx.member, "mode": mode, "message": title,
-                "schema": params["requestedSchema"], "url": params["url"],
-                "toolCallId": params["toolCallId"], "meta": params["_meta"],
-            }))
+            ev(EventKind::InputRequested, Actor::of(ctx.member), format!("请你填写：{}", clip(&title, 50))).data(
+                json!({
+                    "key": key, "member": ctx.member, "mode": mode, "message": title,
+                    "schema": params["requestedSchema"], "url": params["url"],
+                    "toolCallId": params["toolCallId"], "meta": params["_meta"],
+                }),
+            )
         } else {
             // The call it asks about (`toolCallId`), so the conversation marks that call; `meta`
             // carries what the agent says of the request itself (AIR's title and default answer).
-            ev(EventKind::ApprovalRequested, ctx.member, format!("请求批准：{}", clip(&title, 50))).data(json!({
-                "key": key, "member": ctx.member, "command": command, "title": title,
-                "toolCallId": tool["toolCallId"], "toolKind": tool["kind"], "content": tool["content"],
-                "rawInput": tool["rawInput"], "options": options, "meta": params["_meta"],
-            }))
+            ev(EventKind::ApprovalRequested, Actor::of(ctx.member), format!("请求批准：{}", clip(&title, 50))).data(
+                json!({
+                    "key": key, "member": ctx.member, "command": command, "title": title,
+                    "toolCallId": tool["toolCallId"], "toolKind": tool["kind"], "content": tool["content"],
+                    "rawInput": tool["rawInput"], "options": options, "meta": params["_meta"],
+                }),
+            )
         };
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
@@ -139,7 +144,7 @@ impl App {
     /// Drop a pending decision nobody can act on any more, and tell the app to remove its card.
     pub(crate) fn withdraw<H: Holder + ?Sized>(&self, h: &H, key: &str, subtask: &str, n: i64, text: &str) {
         h.hub().st.lock().unwrap().pending.remove(key);
-        let mut e = ev(EventKind::DecisionWithdrawn, "janus", text).data(json!({ "key": key }));
+        let mut e = ev(EventKind::DecisionWithdrawn, Actor::Janus, text).data(json!({ "key": key }));
         if !subtask.is_empty() {
             e = e.subtask(subtask).attempt(n);
         }

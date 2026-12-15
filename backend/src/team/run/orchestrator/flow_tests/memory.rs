@@ -151,7 +151,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     // A session that read the web marks what it writes after; the others do not.
     h.app.emit(
         &h.app.run(&run).unwrap(),
-        ev(EventKind::ToolCall, "m1", "Fetch https://example.com")
+        ev(EventKind::ToolCall, Actor::Member("m1".into()), "Fetch https://example.com")
             .subtask("T1")
             .data(json!({ "tool": "fetch", "status": "completed" })),
     );
@@ -449,10 +449,12 @@ async fn enough_delivered_runs_start_a_consolidation() {
     let fifth = delivered(4);
     // What was said along the way: the person's words, rework the lead asked for, a failed check.
     for e in [
-        ev(EventKind::UserMessage, "user", "先给我看计划").to("lead").data(json!({ "text": "先给我看计划" })),
-        ev(EventKind::UserMessage, "janus", "继续").to("lead").data(json!({ "text": "Janus 的提醒" })),
-        ev(EventKind::SubtaskReopened, "lead", "返工").subtask("T1").data(json!({ "description": "改用空闲端口" })),
-        ev(EventKind::VerificationFailed, "janus", "T1 没有通过")
+        ev(EventKind::UserMessage, Actor::User, "先给我看计划").to(Actor::Lead).data(json!({ "text": "先给我看计划" })),
+        ev(EventKind::UserMessage, Actor::Janus, "继续").to(Actor::Lead).data(json!({ "text": "Janus 的提醒" })),
+        ev(EventKind::SubtaskReopened, Actor::Lead, "返工")
+            .subtask("T1")
+            .data(json!({ "description": "改用空闲端口" })),
+        ev(EventKind::VerificationFailed, Actor::Janus, "T1 没有通过")
             .subtask("T1")
             .data(json!({ "failures": ["cargo test 失败"] })),
     ] {

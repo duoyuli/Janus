@@ -9,6 +9,7 @@ use crate::app::told::Happened;
 use crate::base::turn::Turns;
 use crate::engine::acp::seats::Asker;
 use crate::engine::action::Refused;
+use crate::engine::record::Actor;
 use crate::engine::record::LogOwner;
 use crate::engine::record::RecordKind;
 use crate::engine::record::events::EventKind;
@@ -102,11 +103,11 @@ impl Origin {
     }
 
     /// Who the queue entry is from in the log.
-    fn actor(&self) -> &'static str {
+    fn actor(&self) -> Actor {
         match self {
-            Origin::User => "user",
-            Origin::Loop { .. } => "lead",
-            Origin::Steward { .. } => "steward",
+            Origin::User => Actor::User,
+            Origin::Loop { .. } => Actor::Lead,
+            Origin::Steward { .. } => Actor::Steward,
         }
     }
 
@@ -286,8 +287,11 @@ impl App {
             if fresh.contains(&id) && own != Some(id.as_str()) {
                 continue;
             }
-            match self.claim(&id, RecordStatus::Starting, ev(EventKind::RunStarting, "janus", "有了名额，开始准备"))
-            {
+            match self.claim(
+                &id,
+                RecordStatus::Starting,
+                ev(EventKind::RunStarting, Actor::Janus, "有了名额，开始准备"),
+            ) {
                 Ok(true) => {
                     free -= 1;
                     starting.push(id);
@@ -318,7 +322,8 @@ impl App {
     /// Start queued run `id` now, past the slots: the person decided it should not wait.
     pub(crate) fn start_now(&self, id: &str) -> Result<(), Refused> {
         let _turn = self.queue.turns.take();
-        if !self.claim(id, RecordStatus::Starting, ev(EventKind::RunStarting, "user", "立即开始，不等名额"))? {
+        if !self.claim(id, RecordStatus::Starting, ev(EventKind::RunStarting, Actor::User, "立即开始，不等名额"))?
+        {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
         self.spawn_start(id.to_string());
@@ -328,7 +333,7 @@ impl App {
     /// Cancel queued run `id`: it never starts.
     pub(crate) fn cancel_queued(&self, id: &str) -> Result<(), Refused> {
         let _turn = self.queue.turns.take();
-        if !self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, "user", "取消这个排队中的任务"))?
+        if !self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, Actor::User, "取消这个排队中的任务"))?
         {
             return Err(Refused::Conflict(anyhow::anyhow!("这个任务已经不在排队了")));
         }
@@ -339,14 +344,14 @@ impl App {
     /// `false` when it just started.
     pub(crate) fn leave_queue_for_delete(&self, id: &str) -> Result<bool> {
         let _turn = self.queue.turns.take();
-        self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, "user", "删除这个排队中的任务"))
+        self.claim(id, RecordStatus::Cancelled, ev(EventKind::RunCancelled, Actor::User, "删除这个排队中的任务"))
     }
 
     /// Put a goal run that never got its snapshot back on the queue, in its old place: the service
     /// stopped while it was being set up, or it could not start and the person continues it. Slots
     /// are handed out by whoever asked, when it is ready to (not during recovery).
     pub(crate) fn requeue(&self, id: &str, why: &str) -> Result<()> {
-        self.record(id, ev(EventKind::RunRequeued, "janus", why))?;
+        self.record(id, ev(EventKind::RunRequeued, Actor::Janus, why))?;
         self.db.set_run_status(id, RecordStatus::Queued)?;
         self.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Queued });
         Ok(())

@@ -66,10 +66,10 @@ impl Conversant for Run {
             self,
             ev(
                 EventKind::MessageDelivered,
-                "janus",
+                Actor::Janus,
                 format!("恢复会话，把你留给负责人的 {} 条消息发出去", notes.len()),
             )
-            .to("lead")
+            .to(Actor::Lead)
             .data(json!({ "ids": ids })),
         );
     }
@@ -113,7 +113,8 @@ impl Conversant for Run {
             }
             app.emit(
                 self,
-                ev(EventKind::SessionPrompt, "janus", format!("负责人没有把它当作新的目标：{reason}")).to("lead"),
+                ev(EventKind::SessionPrompt, Actor::Janus, format!("负责人没有把它当作新的目标：{reason}"))
+                    .to(Actor::Lead),
             );
         }
         Ok(Next::GoOn)

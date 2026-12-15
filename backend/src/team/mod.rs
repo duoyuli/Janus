@@ -12,6 +12,7 @@ use crate::base::util::expand_home;
 use crate::base::util::new_id;
 use crate::base::util::now_ms;
 use crate::employee::Employee;
+use crate::engine::record::Actor;
 use crate::engine::session::Member;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
@@ -200,13 +201,17 @@ impl App {
 
     /// Snapshot the environment into the run's members. The lead keeps the fixed member id "lead";
     /// a collaborator employee with `clones > 1` expands into multiple independent members that all
-    /// record the same `employee`.
+    /// record the same `employee`. A member's id is never a word the log uses for someone else
+    /// (`Actor::RESERVED`): an employee whose id is one (named User, say) is `<id>-employee`.
     // @project-doc docs/domains/20261031-agents_and_employees.md#member_snapshot
     pub fn members_for(&self, team: &Team) -> Result<(PathBuf, Vec<Member>)> {
-        let mut reserved: std::collections::HashSet<String> = ["lead".to_string()].into_iter().collect();
+        let member_id = |employee: &str| {
+            if Actor::RESERVED.contains(&employee) { format!("{employee}-employee") } else { employee.to_string() }
+        };
+        let mut reserved: std::collections::HashSet<String> = Actor::RESERVED.iter().map(|w| w.to_string()).collect();
         for m in &team.members {
             if m.employee != team.lead && m.clones() <= 1 {
-                reserved.insert(if m.employee == "lead" { "lead-employee".into() } else { m.employee.clone() });
+                reserved.insert(member_id(&m.employee));
             }
         }
         let mut members = vec![];
@@ -226,12 +231,12 @@ impl App {
             }
             let base = self.employee_member(&employee, &library, lead)?;
             let clones = if lead { 1 } else { m.clones() as usize };
-            let base_id = if employee.id == "lead" { "lead-employee" } else { employee.id.as_str() };
+            let base_id = member_id(&employee.id);
             for k in 1..=clones {
                 let (id, name) = if lead {
-                    ("lead".to_string(), base.name.clone())
+                    (Actor::Lead.to_string(), base.name.clone())
                 } else if clones == 1 {
-                    (base_id.to_string(), base.name.clone())
+                    (base_id.clone(), base.name.clone())
                 } else {
                     let mut candidate = format!("{base_id}-{k}");
                     let mut n = 2usize;
@@ -454,6 +459,53 @@ mod team_tests {
         let devs: Vec<&Member> = members.iter().filter(|m| m.employee == "dev").collect();
         assert_eq!(devs.len(), 3);
         assert_eq!(devs[0].name, "研发 #1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A digital employee whose id is a word the log uses for someone else (saved as `user`, or
+    /// `janus`) is a member under another id: what it does is never read as the person's or
+    /// Janus's.
+    #[test]
+    fn a_member_never_takes_a_word_the_log_uses_for_someone_else() {
+        let dir = crate::base::scratch::dir("team-reserved");
+        let app = test_app(&dir);
+        app.db
+            .put_config(
+                ConfigKind::Agent,
+                "codex-1",
+                &test_agent("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } })),
+                now_ms(),
+            )
+            .unwrap();
+        for (id, lead) in [("lead", true), ("user", false), ("janus", false), ("steward", false)] {
+            app.save_employee(&crate::base::testkit::input(
+                json!({ "id": id, "name": id, "agent": "codex-1", "lead": lead }),
+            ))
+            .unwrap();
+        }
+        let team = app
+            .save_team(&crate::base::testkit::input(json!({
+                "name": "W", "path": dir.to_string_lossy(), "lead": "lead",
+                "members": [{ "employee": "lead" }, { "employee": "user" }, { "employee": "janus", "clones": 2 }, { "employee": "steward" }]
+            })))
+            .unwrap();
+        let (_, members) = app.members_for(&team).unwrap();
+        let ids: Vec<&str> = members.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["lead", "user-employee", "janus-employee-1", "janus-employee-2", "steward-employee"]);
+        assert!(ids.iter().skip(1).all(|id| matches!(Actor::of(id), Actor::Member(_))));
+
+        // A new digital employee from a name that is one of those words gets another id.
+        let made = app
+            .new_employees(
+                [crate::employee::file::EmployeeFile {
+                    name: "User".into(),
+                    prompt: "你是用户研究员。".into(),
+                    ..Default::default()
+                }],
+                "",
+            )
+            .unwrap();
+        assert_eq!(made[0].id, "user-2");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

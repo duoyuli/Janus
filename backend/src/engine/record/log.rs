@@ -2,27 +2,28 @@
 //! session layer stamps it with the record's id, the time and the next seq (`App::write`).
 // @project-doc docs/interfaces/20261031-events.md#event_shape
 
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use serde_json::{Value, json};
 
 /// Builder for an event before it is stamped with its seq and time.
 pub struct Ev {
     pub(crate) kind: EventKind,
-    pub(crate) actor: String,
+    pub(crate) actor: Actor,
     pub(crate) text: String,
-    pub(crate) to: Option<String>,
+    pub(crate) to: Option<Actor>,
     pub(crate) subtask: Option<String>,
     pub(crate) attempt: Option<i64>,
     pub(crate) data: Option<Value>,
 }
 
-pub fn ev(kind: EventKind, actor: &str, text: impl Into<String>) -> Ev {
-    Ev { kind, actor: actor.into(), text: text.into(), to: None, subtask: None, attempt: None, data: None }
+pub fn ev(kind: EventKind, actor: Actor, text: impl Into<String>) -> Ev {
+    Ev { kind, actor, text: text.into(), to: None, subtask: None, attempt: None, data: None }
 }
 
 impl Ev {
-    pub(crate) fn to(mut self, to: &str) -> Ev {
-        self.to = Some(to.into());
+    pub(crate) fn to(mut self, to: Actor) -> Ev {
+        self.to = Some(to);
         self
     }
     pub(crate) fn subtask(mut self, subtask: &str) -> Ev {

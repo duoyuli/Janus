@@ -237,7 +237,8 @@ async fn a_loop_that_missed_its_time_wakes_once_after_a_restart() {
     let live = h.app.solo(&run).unwrap();
     h.app.emit(
         &live,
-        ev(EventKind::LoopScheduled, "janus", "排好下次开工").data(json!({ "until": now_ms() - 1, "reason": "timer" })),
+        ev(EventKind::LoopScheduled, Actor::Janus, "排好下次开工")
+            .data(json!({ "until": now_ms() - 1, "reason": "timer" })),
     );
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});

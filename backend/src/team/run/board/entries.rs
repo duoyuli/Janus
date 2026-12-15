@@ -4,6 +4,7 @@
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::text::span;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::LOOP_REPEAT;
 use crate::engine::session::watch::StallReason;
@@ -57,7 +58,7 @@ pub(crate) fn needs_lead(e: &Event) -> bool {
         }
         // The person's answer, to the lead's own question or to a collaborator's; not the lead's,
         // and not one the lead was sent as a message.
-        EventKind::QuestionAnswered => e.actor != "lead" && field("asMessage") != true,
+        EventKind::QuestionAnswered => e.actor() != Actor::Lead && field("asMessage") != true,
         _ => false,
     }
 }
@@ -265,7 +266,7 @@ pub(crate) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             }
         }
         // A collaborator's question the person answered in its session: the lead must not answer again.
-        EventKind::QuestionAnswered if e.actor != "lead" => {
+        EventKind::QuestionAnswered if e.actor() != Actor::Lead => {
             let answer = d["answer"].as_str().unwrap_or("");
             let note = answer_note(lang, &d);
             tr!(
@@ -328,7 +329,7 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     let lang = run.hub.lang;
     // The person's answer to a decision the lead handed them (`ask_user`): addressed to the lead,
     // about no subtask.
-    if e.kind() == EventKind::QuestionAnswered && e.subtask.is_none() && e.to.as_deref() == Some("lead") {
+    if e.kind() == EventKind::QuestionAnswered && e.subtask.is_none() && e.to() == Some(Actor::Lead) {
         if d["asMessage"] == true {
             return None;
         }
@@ -343,7 +344,7 @@ fn lead_entry(run: &Run, e: &Event, d: &Value) -> Option<String> {
     // The person stepping into a collaborator's session: the lead runs the board, so it hears of
     // it, with its next wake-up (this does not wake it by itself).
     // @project-doc docs/domains/20261031-goal_mode.md#board_flow
-    if e.actor == "user"
+    if e.actor() == Actor::User
         && let Some(entry) = user_intervention(run, e, d)
     {
         return Some(entry);

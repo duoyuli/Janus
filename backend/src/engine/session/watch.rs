@@ -7,6 +7,7 @@ use crate::base::text::clip;
 use crate::base::text::span;
 use crate::base::util::now_ms;
 use crate::base::wire::wire_enum;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::Holder;
@@ -242,10 +243,10 @@ impl App {
                     h,
                     ev(
                         EventKind::LeadStalled,
-                        "janus",
+                        Actor::Janus,
                         format!("负责人已有 {} 没有任何动静", span(idle, crate::base::lang::Lang::Zh)),
                     )
-                    .to("user")
+                    .to(Actor::User)
                     .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
                 );
                 continue;
@@ -254,12 +255,12 @@ impl App {
                 h,
                 ev(
                     EventKind::SubtaskStalled,
-                    "janus",
+                    Actor::Janus,
                     format!("{subtask} 已有 {} 没有任何动静", span(idle, crate::base::lang::Lang::Zh)),
                 )
                 .subtask(&subtask)
                 .attempt(n)
-                .to("lead")
+                .to(Actor::Lead)
                 .data(json!({ "reason": StallReason::Idle, "idleMs": idle })),
             );
         }
@@ -286,7 +287,7 @@ impl App {
         let SessionKey::Subtask(subtask) = session else {
             self.emit(
                 h,
-                ev(EventKind::LeadStalled, "janus", format!("负责人{text_body}")).to("user").data(
+                ev(EventKind::LeadStalled, Actor::Janus, format!("负责人{text_body}")).to(Actor::User).data(
                     json!({ "reason": StallReason::Loop, "tool": pattern, "repeats": repeats, "period": period }),
                 ),
             );
@@ -294,10 +295,10 @@ impl App {
         };
         self.emit(
             h,
-            ev(EventKind::SubtaskStalled, "janus", format!("{subtask} {text_body}"))
+            ev(EventKind::SubtaskStalled, Actor::Janus, format!("{subtask} {text_body}"))
                 .subtask(subtask)
                 .attempt(n)
-                .to("lead")
+                .to(Actor::Lead)
                 .data(json!({ "reason": StallReason::Loop, "tool": pattern, "repeats": repeats, "period": period })),
         );
     }

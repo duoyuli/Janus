@@ -78,6 +78,7 @@ use prompts::*;
 
 pub use run_state::*;
 
+use crate::engine::record::Actor;
 use crate::engine::record::log::ev;
 use crate::engine::session::converse::*;
 use crate::engine::session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
@@ -89,7 +90,7 @@ pub(crate) struct NewOutput<'a> {
     pub(crate) subtask: Option<&'a str>,
     pub(crate) attempt: i64,
     /// Who writes it: the member whose attempt it is, or `janus`.
-    pub(crate) actor: &'a str,
+    pub(crate) actor: Actor,
     pub(crate) name: &'a str,
     pub(crate) kind: OutputKind,
     pub(crate) bytes: &'a [u8],

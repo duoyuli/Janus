@@ -623,7 +623,10 @@ async fn restart_restores_failed_and_blocked() {
     let old = h.app.run(&run).unwrap();
     h.app.emit(
         &old,
-        ev(EventKind::SessionUsage, "m1", "用量").subtask("T1").attempt(1).data(json!({ "totalTokens": 2_000 })),
+        ev(EventKind::SessionUsage, Actor::Member("m1".into()), "用量")
+            .subtask("T1")
+            .attempt(1)
+            .data(json!({ "totalTokens": 2_000 })),
     );
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});

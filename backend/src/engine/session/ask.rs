@@ -5,6 +5,7 @@ use super::holder::Cancelled;
 use super::{Holder, Own};
 use crate::app::App;
 use crate::base::wire::wire_enum;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use anyhow::{Result, anyhow, bail};
@@ -176,7 +177,7 @@ impl App {
         for key in keys {
             self.emit(
                 h,
-                ev(EventKind::DecisionWithdrawn, "janus", text)
+                ev(EventKind::DecisionWithdrawn, Actor::Janus, text)
                     .subtask(subtask)
                     .attempt(owner.attempt)
                     .data(json!({ "key": key })),

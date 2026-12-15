@@ -4,6 +4,7 @@
 // @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 use super::{Request, RequestKind, RunState, SubtaskShown, data, text, texts, truthy};
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::store::db::Event;
@@ -285,7 +286,7 @@ impl BoardFold {
         }
         // A lead stall has no "resolved" of its own besides the watchdog's: the lead moving again
         // is the resolution.
-        if self.lead_stall.is_some() && e.actor == "lead" {
+        if self.lead_stall.is_some() && e.actor() == Actor::Lead {
             self.lead_stall = None;
         }
         let subtask = e.subtask.clone().unwrap_or_default();
@@ -341,7 +342,7 @@ impl BoardFold {
                     }
                 }
             }
-            EventKind::UserMessage if e.actor == "lead" => {
+            EventKind::UserMessage if e.actor() == Actor::Lead => {
                 self.splits.remove(&subtask);
             }
             _ => {}

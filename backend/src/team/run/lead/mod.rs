@@ -7,6 +7,7 @@ pub(crate) mod resume;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::RecordStatus;
@@ -112,7 +113,7 @@ impl App {
                 };
                 app.emit(
                     &r,
-                    ev(EventKind::LeadFailed, "janus", text)
+                    ev(EventKind::LeadFailed, Actor::Janus, text)
                         .data(json!({ "error": error, "next": if again { "reopen" } else { "stop" } })),
                 );
                 if !again {
@@ -362,8 +363,8 @@ impl App {
             if !live {
                 continue;
             }
-            let esc = ev(EventKind::QuestionEscalated, "janus", "负责人已经结束，协作者的提问转交给你")
-                .to("user")
+            let esc = ev(EventKind::QuestionEscalated, Actor::Janus, "负责人已经结束，协作者的提问转交给你")
+                .to(Actor::User)
                 .data(json!({
                     "key": key, "reason": "负责人的会话已经结束，没有人在看板上回答这个问题。",
                     "recommend": e.data.as_ref().map_or(&Value::Null, |d| &d["recommend"]),
@@ -460,14 +461,14 @@ impl App {
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
             if loaded
                 && crate::engine::session::history::held_when_stopped(&events[since..], |e| {
-                    e.subtask.is_none() && e.to.as_deref() == Some("lead")
+                    e.subtask.is_none() && e.to() == Some(Actor::Lead)
                 })
             {
                 ctl.set_hold(run, Hold::Person);
                 self.emit(
                     run,
-                    ev(EventKind::SessionTakenOver, "janus", "服务重启前你接管了负责人的会话，重启后仍等你的消息")
-                        .to("lead"),
+                    ev(EventKind::SessionTakenOver, Actor::Janus, "服务重启前你接管了负责人的会话，重启后仍等你的消息")
+                        .to(Actor::Lead),
                 );
                 let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
                 if let Some(next) = self.wait_for_person(run, &session, &mut ctl, &ctx, &prompt).await? {

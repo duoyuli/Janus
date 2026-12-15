@@ -5,6 +5,7 @@
 use super::*;
 use crate::base::pill::Pill;
 use crate::base::problem::Problem;
+use crate::engine::record::Actor;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::team::run::model::status::SubtaskStatus;
 
@@ -264,7 +265,7 @@ pub struct OutputView {
     pub subtask: String,
     pub attempt: i64,
     pub seq: i64,
-    pub by: String,
+    pub by: Actor,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -390,7 +391,8 @@ impl MemberView {
 pub struct MsgView {
     pub id: String,
     pub text: String,
-    pub by: String,
+    pub by: Actor,
+    /// The member it is for.
     pub to: String,
     pub subtask: Option<String>,
     pub seq: i64,
@@ -576,8 +578,12 @@ impl RunState {
     pub fn reply_waiting(&self) -> Option<&LeadReply> {
         let turn = self.lead_turn();
         let reply = self.lead_reply.as_ref().filter(|_| turn.idle && !turn.person)?;
-        let said =
-            self.msgs.iter().filter(|m| m.by == "user" && m.subtask.is_none() && m.to == "lead").map(|m| m.seq).max();
+        let said = self
+            .msgs
+            .iter()
+            .filter(|m| m.by == Actor::User && m.subtask.is_none() && m.to == Actor::Lead.as_str())
+            .map(|m| m.seq)
+            .max();
         (said.unwrap_or(0) < reply.seq).then_some(reply)
     }
 
@@ -627,7 +633,7 @@ impl RunState {
         self.run.now = e.ts;
         self.seq = e.seq;
         self.sessions.apply(e, d);
-        if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor == "lead" {
+        if e.kind() == EventKind::MemberMessage && e.subtask.is_none() && e.actor() == Actor::Lead {
             self.lead_reply = Some(LeadReply { seq: e.seq, ts: e.ts, text: text(&d["text"]) });
         }
         self.proposals.apply(e, d);
@@ -640,8 +646,8 @@ impl RunState {
                 by_lead: e.subtask.is_none(),
             });
         }
-        if !e.actor.is_empty() && e.actor != "user" && e.actor != "janus" {
-            self.member(&e.actor).beat = e.ts;
+        if let Some(member) = e.actor().member().filter(|m| !m.is_empty()) {
+            self.member(member).beat = e.ts;
         }
         let mut t = e.subtask.clone().filter(|t| self.subtask(t).is_some());
         // Where the scheduler put the subtask, read as a restart reads it.
@@ -762,7 +768,7 @@ impl RunState {
             }
             EventKind::ToolCompleted => {
                 if ["janus.wait", "janus.reply", "janus.orchestrate"].contains(&text(&d["tool"]).as_str()) {
-                    let lead = e.actor == "lead";
+                    let lead = e.actor() == Actor::Lead;
                     let a = self.member(&e.actor);
                     a.phase = if lead { MemberStatus::Coordinating } else { MemberStatus::Thinking };
                     a.say(e.text.clone());
@@ -1045,7 +1051,7 @@ impl RunState {
                 }
             // After a delivery the review says where the lead is, so its turn ending is not
             // a second entry.
-            } else if !(e.actor == "lead" && self.result().is_some())
+            } else if !(e.actor() == Actor::Lead && self.result().is_some())
                 && !self.has_session(SessionTarget::Member(e.actor.clone()))
             {
                 self.inbox.push(Request {
@@ -1065,7 +1071,7 @@ impl RunState {
     /// A message the person sent.
     fn on_user_message(&mut self, e: &Event, d: &Value) {
         if let Some(id) = d["id"].as_str() {
-            if e.actor == "user" && e.to.as_deref() == Some("lead") && e.subtask.is_none() {
+            if e.actor() == Actor::User && e.to() == Some(Actor::Lead) && e.subtask.is_none() {
                 self.lead_asks.push((e.seq, visible_text(&text(&d["text"]))));
                 if let Some(goal) = text(&d["text"]).trim_start().strip_prefix("/goal ") {
                     self.run.goal_now = Some(goal.trim().to_string());
@@ -1074,7 +1080,7 @@ impl RunState {
             self.msgs.push(MsgView {
                 id: id.into(),
                 text: text(&d["text"]),
-                by: e.actor.clone(),
+                by: e.actor(),
                 to: e.to.clone().unwrap_or_default(),
                 subtask: e.subtask.clone(),
                 seq: e.seq,
@@ -1188,7 +1194,7 @@ impl RunState {
             subtask: e.subtask.clone().unwrap_or_default(),
             attempt: e.attempt.unwrap_or(0),
             seq: e.seq,
-            by: e.actor.clone(),
+            by: e.actor(),
         };
         if let Some(x) = t.and_then(|id| self.subtask_mut(id)) {
             x.outputs.push(a.clone());

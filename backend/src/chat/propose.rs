@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::base::turn::Turns;
+use crate::engine::record::Actor;
 use crate::engine::record::log::ev;
 use crate::engine::tools::{act_hints, read_hints};
 
@@ -225,7 +226,7 @@ impl App {
             ));
         }
         let what = parts.join(lang.list_sep());
-        let e = ev(EventKind::EmployeesProposed, "lead", format!("提议了数字员工：{what}"))
+        let e = ev(EventKind::EmployeesProposed, Actor::Lead, format!("提议了数字员工：{what}"))
             .data(json!({ "employees": employees }));
         self.emit_kept(run, e).ok_or_else(|| tr!(lang, "没能记下这一批", "Could not record them"))?;
         Ok(tr!(
@@ -383,7 +384,7 @@ impl App {
         let ids = |employees: &[Employee]| {
             employees.iter().map(|employee| json!({ "id": employee.id, "name": employee.name })).collect::<Vec<_>>()
         };
-        let e = ev(EventKind::EmployeesCreated, "user", what.join("；"))
+        let e = ev(EventKind::EmployeesCreated, Actor::User, what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
         if let Err(err) = self.note(&self.solos, run_id, e) {
             self.take_back_employees(&made, &updates);
@@ -399,7 +400,7 @@ impl App {
         self.note(
             &self.solos,
             run_id,
-            ev(EventKind::EmployeesDeclined, "user", "不要这一批数字员工").data(json!({ "proposal": proposal })),
+            ev(EventKind::EmployeesDeclined, Actor::User, "不要这一批数字员工").data(json!({ "proposal": proposal })),
         )?;
         Ok(())
     }

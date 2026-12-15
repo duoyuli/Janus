@@ -5,7 +5,7 @@ use crate::base::wire::wire_enum;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::{AttemptStatus, RunOrigin};
 use crate::engine::record::status::{CommandState, RecordStatus};
-use crate::engine::record::{LogOwner, RecordKind, SoloKind};
+use crate::engine::record::{Actor, LogOwner, RecordKind, SoloKind};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -46,9 +46,19 @@ impl Event {
         EventKind::parse(&self.kind).unwrap_or(EventKind::Unknown)
     }
 
+    /// Who did it (`actor`).
+    pub fn actor(&self) -> Actor {
+        Actor::of(&self.actor)
+    }
+
+    /// Whom it was for (`to`), if anyone.
+    pub fn to(&self) -> Option<Actor> {
+        self.to.as_deref().map(Actor::of)
+    }
+
     /// Part of the lead's own session: the lead's step, or what reached it, outside any subtask.
     pub fn in_lead_session(&self) -> bool {
-        self.subtask.is_none() && (self.actor == "lead" || self.to.as_deref() == Some("lead"))
+        self.subtask.is_none() && (self.actor() == Actor::Lead || self.to() == Some(Actor::Lead))
     }
 }
 

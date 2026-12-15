@@ -24,6 +24,7 @@
 //!   and its reminders change nothing.
 
 use crate::base::lang::Lang;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::model::event_data::ReopenReason;
@@ -43,9 +44,6 @@ pub const MANY_COLLABORATORS: usize = 5;
 pub const IDLE_WITHOUT_SUCCESS: i64 = 30 * 60 * 1000;
 /// The run used this many tokens and no session reported a cost.
 pub const COST_BLIND_TOKENS: i64 = 100_000;
-
-/// The lead's actor in the events.
-pub const LEAD: &str = "lead";
 
 /// `session.usage`'s `source` for a reading of the agent's own records (`agent_records`).
 pub const RECORDS_SOURCE: &str = "records";
@@ -938,7 +936,7 @@ impl Scan {
             }
         });
         a.last_ms = a.last_ms.max(ts);
-        if actor != LEAD {
+        if actor != Actor::Lead.as_str() {
             self.collaborators.insert(actor.to_string());
         }
     }
@@ -1027,7 +1025,7 @@ impl Scan {
         });
         s.first_ms = s.first_ms.min(e.ts);
         s.last_ms = s.last_ms.max(e.ts);
-        if actor != LEAD {
+        if actor != Actor::Lead.as_str() {
             self.collaborators.insert(actor.to_string());
         }
         key
@@ -1099,12 +1097,17 @@ impl Scan {
 
         let run =
             Scope::over("run", sessions.iter(), self.created_ms.map(|c| end.saturating_sub(c)), wait_of(&|_| true));
-        let lead = Scope::over(LEAD, sessions.iter().filter(|s| s.actor == LEAD), None, wait_of(&|w| w.actor == LEAD));
+        let lead = Scope::over(
+            Actor::Lead.as_str(),
+            sessions.iter().filter(|s| s.actor == Actor::Lead.as_str()),
+            None,
+            wait_of(&|w| w.actor == Actor::Lead.as_str()),
+        );
         let collaborators = Scope::over(
             "collaborators",
-            sessions.iter().filter(|s| s.actor != LEAD),
+            sessions.iter().filter(|s| s.actor != Actor::Lead.as_str()),
             None,
-            wait_of(&|w| w.actor != LEAD),
+            wait_of(&|w| w.actor != Actor::Lead.as_str()),
         );
         let subtasks: Vec<Scope> = self
             .subtasks
@@ -1240,7 +1243,8 @@ fn reminders(ledger: &Ledger, declared_collaborators: usize) -> Vec<Reminder> {
     {
         out.push(Reminder::OneSubtask { subtask: subtask.id.clone(), total: n, share: used as f64 / n as f64 });
     }
-    let collaborators = declared_collaborators.max(ledger.members.iter().filter(|m| m.id != LEAD).count());
+    let collaborators =
+        declared_collaborators.max(ledger.members.iter().filter(|m| m.id != Actor::Lead.as_str()).count());
     if collaborators >= MANY_COLLABORATORS
         && !ledger.attempts.iter().any(|a| a.state == AttemptState::Succeeded)
         && ledger.run.duration_ms.is_some_and(|ms| ms >= IDLE_WITHOUT_SUCCESS)

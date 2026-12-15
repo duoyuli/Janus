@@ -14,6 +14,7 @@
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::Holder;
@@ -306,12 +307,14 @@ impl<H: Holder + Send + Sync + 'static> Reach for Seat<H> {
     /// which may carry what the person typed or a credential. A goal run puts its lead's calls
     /// after handing out subtasks in front of it.
     fn routed(&self, app: &App, tool: &Routed, ms: i64, error: Option<String>) {
-        let e = ev(EventKind::McpRouted, self.seat.who(), format!("经 MCP 路由调用 {}", tool.name)).data(json!({
-            "server": tool.item.name,
-            "tool": tool.name,
-            "ms": ms,
-            "error": error,
-        }));
+        let e = ev(EventKind::McpRouted, Actor::of(self.seat.who()), format!("经 MCP 路由调用 {}", tool.name)).data(
+            json!({
+                "server": tool.item.name,
+                "tool": tool.name,
+                "ms": ms,
+                "error": error,
+            }),
+        );
         app.emit(&*self.run, e.in_session(&self.seat));
         self.run.routed_call_ended(app, &self.seat, &tool.name, &tool.item.name);
     }

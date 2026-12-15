@@ -397,10 +397,11 @@ fn percent(ratio: f64) -> String {
 /// The ledger as an agent reads it on `janus.board`: one subtask's usage, its makeup and context,
 /// each attempt and the members that spent it, in the run's language.
 pub(super) mod agent {
-    use super::super::{Completeness, Context, Cost, LEAD, Ledger, Names, Tokens};
+    use super::super::{Completeness, Context, Cost, Ledger, Names, Tokens};
     use super::percent;
     use crate::base::lang::{Lang, tr};
     use crate::base::text::{money, num};
+    use crate::engine::record::Actor;
 
     impl Ledger {
         /// The usage part of `janus.board` on one subtask: the subtask, its makeup and context, each attempt and the
@@ -556,7 +557,7 @@ pub(super) mod agent {
     }
 
     pub(in crate::usage) fn who(actor: &str, names: &Names, lang: Lang) -> String {
-        if actor == LEAD {
+        if actor == Actor::Lead.as_str() {
             return lang.pick("负责人", "the lead").into();
         }
         names.get(actor).cloned().unwrap_or_else(|| actor.to_string())

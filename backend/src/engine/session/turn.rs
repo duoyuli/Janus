@@ -6,6 +6,7 @@ use crate::app::App;
 use crate::base::text::clip;
 use crate::base::util::now_ms;
 use crate::engine::acp::client::{AcpConn, Incoming};
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::delivery::PromptChannel;
@@ -229,7 +230,7 @@ impl App {
             h.hub().st.lock().unwrap().goal_active = false;
             self.emit(
                 h,
-                ev(EventKind::GoalStatus, "janus", "负责人确认目标已完成，Janus 结束了目标")
+                ev(EventKind::GoalStatus, Actor::Janus, "负责人确认目标已完成，Janus 结束了目标")
                     .data(json!({ "status": null, "by": "janus" })),
             );
             return Ok(Next::Done(if summary.is_empty() { s.out[..from].to_string() } else { summary }));
@@ -352,7 +353,9 @@ impl App {
         if raw.trim().is_empty() {
             return;
         }
-        let e = ev(EventKind::MemberMessage, ctx.member, clip(raw.trim(), 80)).data(json!({ "text": raw })).scope(ctx);
+        let e = ev(EventKind::MemberMessage, Actor::of(ctx.member), clip(raw.trim(), 80))
+            .data(json!({ "text": raw }))
+            .scope(ctx);
         self.emit(h, e);
     }
 
@@ -377,16 +380,16 @@ impl App {
             match ctx.subtask {
                 Some(subtask) => self.emit(
                     h,
-                    ev(EventKind::SubtaskStalled, "janus", format!("{subtask} 又有动静了"))
+                    ev(EventKind::SubtaskStalled, Actor::Janus, format!("{subtask} 又有动静了"))
                         .subtask(subtask)
                         .attempt(n)
-                        .to("lead")
+                        .to(Actor::Lead)
                         .data(json!({ "reason": "idle", "resolved": true })),
                 ),
                 None => self.emit(
                     h,
-                    ev(EventKind::LeadStalled, "janus", "负责人又有动静了")
-                        .to("user")
+                    ev(EventKind::LeadStalled, Actor::Janus, "负责人又有动静了")
+                        .to(Actor::User)
                         .data(json!({ "reason": "idle", "resolved": true })),
                 ),
             };
@@ -406,7 +409,7 @@ impl App {
                     h,
                     ev(
                         EventKind::GoalStatus,
-                        ctx.member,
+                        Actor::of(ctx.member),
                         match status.as_deref() {
                             Some("active") => "目标进行中".to_string(),
                             None | Some("cleared") => "目标已清除".to_string(),
@@ -449,7 +452,7 @@ impl App {
                         entry,
                         &summarize_input(&entry["rawInput"], &title),
                     );
-                    let e = ev(EventKind::ToolStarted, ctx.member, clip(&title, 80)).data(data).scope(ctx);
+                    let e = ev(EventKind::ToolStarted, Actor::of(ctx.member), clip(&title, 80)).data(data).scope(ctx);
                     self.emit(h, e);
                 }
                 if let Some(status) = ended {
@@ -477,7 +480,7 @@ impl App {
                         turn.last_status = now_ms();
                         self.emit(
                             h,
-                            ev(EventKind::MemberStatus, ctx.member, clip(&title, 80))
+                            ev(EventKind::MemberStatus, Actor::of(ctx.member), clip(&title, 80))
                                 .scope(ctx)
                                 .data(json!({ "status": phase })),
                         );
@@ -514,7 +517,7 @@ impl App {
             data["diffs"] = json!(diffs);
         }
         let title = call["title"].as_str().unwrap_or("工具调用");
-        (self.emit(h, ev(EventKind::ToolCall, ctx.member, clip(title, 80)).data(data).scope(ctx)), edited)
+        (self.emit(h, ev(EventKind::ToolCall, Actor::of(ctx.member), clip(title, 80)).data(data).scope(ctx)), edited)
     }
 
     /// The turn is over, however it ended: a call still not back never will be, and is recorded
@@ -571,7 +574,7 @@ impl App {
                 continue;
             };
             if seen.insert(name.clone()) {
-                let e = ev(EventKind::SkillUsed, ctx.member, format!("读了资源库的 Skill {name}"))
+                let e = ev(EventKind::SkillUsed, Actor::of(ctx.member), format!("读了资源库的 Skill {name}"))
                     .data(json!({ "skill": name, "item": item.id, "revision": item.revision }))
                     .scope(ctx);
                 self.emit(h, e);
@@ -586,7 +589,7 @@ impl App {
         (kind, text, data): crate::engine::acp::updates::Shown,
         ctx: &Ctx<'_>,
     ) {
-        let e = ev(kind, ctx.member, text).data(data).scope(ctx);
+        let e = ev(kind, Actor::of(ctx.member), text).data(data).scope(ctx);
         self.emit(h, e);
     }
 

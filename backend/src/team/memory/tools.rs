@@ -4,6 +4,7 @@
 // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 
 use super::*;
+use crate::engine::record::Actor;
 use crate::engine::record::log::ev;
 use crate::engine::session::Holder;
 use crate::engine::session::SessionKey;
@@ -132,7 +133,7 @@ impl App {
         // What a working session was handed, for how often each memory is of use.
         let handed = |ids: Vec<&str>, what: String| {
             if access == MemoryAccess::Write && !ids.is_empty() {
-                let e = ev(EventKind::MemoryRecalled, seat.who(), what).data(json!({ "ids": ids }));
+                let e = ev(EventKind::MemoryRecalled, Actor::of(seat.who()), what).data(json!({ "ids": ids }));
                 self.emit(h, e.in_session(seat));
             }
         };
@@ -316,7 +317,10 @@ impl App {
         if !shared_context.is_empty() {
             data["sharedContext"] = json!(shared_context);
         }
-        self.emit(h, ev(EventKind::MemoryRemembered, &member, format!("{verb}团队记忆：{title}")).data(data));
+        self.emit(
+            h,
+            ev(EventKind::MemoryRemembered, Actor::of(&member), format!("{verb}团队记忆：{title}")).data(data),
+        );
         let _ = self.changes.send(Change::Memory { team });
         let suggested = if shared_context.is_empty() {
             ""
@@ -376,7 +380,7 @@ impl App {
         }
         self.emit(
             h,
-            ev(EventKind::MemoryForgotten, "lead", format!("删掉团队记忆：{}", memory.title))
+            ev(EventKind::MemoryForgotten, Actor::Lead, format!("删掉团队记忆：{}", memory.title))
                 .data(json!({ "id": id, "title": memory.title, "reason": reason, "into": into_id })),
         );
         let _ = self.changes.send(Change::Memory { team });

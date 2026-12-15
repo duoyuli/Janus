@@ -8,6 +8,7 @@ use crate::base::util::now_ms;
 use crate::engine::acp::client::{AcpConn, Incoming};
 use crate::engine::acp::seats::Asker;
 use crate::engine::acp::seats::Seat;
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::delivery::PromptChannel;
@@ -420,8 +421,8 @@ impl App {
     ) {
         self.emit(
             h,
-            ev(EventKind::SessionPrompt, "janus", channel.label())
-                .to(ctx.member)
+            ev(EventKind::SessionPrompt, Actor::Janus, channel.label())
+                .to(Actor::of(ctx.member))
                 .scope(ctx)
                 .data(json!({ "channel": channel, "session": sid, "prompt": prompt })),
         );
