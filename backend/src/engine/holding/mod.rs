@@ -89,6 +89,7 @@ impl Listener for HoldingListener {
         match what {
             Happened::Status { id, status, .. } => app.record_changed(id, status),
             Happened::Gone(row) => app.status_told(row, row.status),
+            Happened::Relisted(id) => app.relisted(id),
             Happened::ItemChanged(id) => app.stop_item_servers(id),
             Happened::SeatWanted => app.park_idlest(),
             Happened::TeamMade(_) | Happened::TeamGone(_) | Happened::AgentGone(_) | Happened::TimeZoneChanged => {}
@@ -108,6 +109,16 @@ impl App {
     pub(crate) fn status_told(&self, row: &RecordRow, status: RecordStatus) {
         let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.origin.loop_id().map(str::to_string));
         let _ = self.changes.send(Change::Run { run, owner, status, loop_id });
+    }
+
+    /// Tell the global stream the lists show record `id` differently while its status stays
+    /// (`Happened::Relisted`). The clients read the lists again on it instead of guessing from its
+    /// events.
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
+    fn relisted(&self, id: &str) {
+        if let Some(row) = self.db.record(id).ok().flatten() {
+            self.status_told(&row, row.status);
+        }
     }
 
     /// The runs whose agents are at work now, which restarting the server (an app update) would

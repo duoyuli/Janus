@@ -197,6 +197,37 @@ async fn status_changes_reach_the_global_stream() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The lists hear of a chat when it is made and when its first message titles it, though its
+/// status stays: the global stream sends `run` for both, so the clients read the lists again on
+/// it instead of guessing from the chat's events.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_chat_and_its_title_reach_the_global_stream() {
+    let h = harness("actions-relisted", &[("lead", false), ("m1", true)], json!({}));
+    let mut rx = h.app.changes.subscribe();
+    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let told = |rx: &mut tokio::sync::broadcast::Receiver<Change>| -> Vec<&'static str> {
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|c| match c {
+                Change::Run { run, status, .. } if run == id => Some(status.as_str()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(told(&mut rx).first(), Some(&"starting"), "made, before its session opens");
+    wait_until(&h.app, &id, "the session waiting for the person", |evs| {
+        evs.iter().any(|e| {
+            e.kind.as_str() == "member.status" && e.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input")
+        })
+    })
+    .await;
+    told(&mut rx);
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "你好" }));
+    assert_eq!(told(&mut rx), ["running"], "titled by its first message");
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第二条" }));
+    assert!(told(&mut rx).is_empty(), "a later message leaves the lists as they are");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// An agent a running run uses cannot be deleted; once that run is stopped and its
 /// sessions are gone, it can, without a restart (FL-13).
 #[tokio::test(flavor = "multi_thread")]

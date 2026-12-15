@@ -5,9 +5,10 @@ import Foundation
 extension AppStore {
     /// Follows every run through the server's global stream (`GET /api/stream`) instead of polling:
     /// news of any run reads the inbox again (the server brings only that run up to date), and the
-    /// lists are read again when a run is created, changes status or a chat gets its title. When
-    /// the stream opens, lags or ends, everything is read once; then it reconnects. The inbox asks
-    /// again when the next entry put off comes back (`InboxModel.refresh`).
+    /// lists are read again when the server says they changed (`run`: a record made, deleted, given
+    /// another status or title). When the stream opens, lags or ends, everything is read once; then
+    /// it reconnects. The inbox asks again when the next entry put off comes back
+    /// (`InboxModel.refresh`).
     // @project-doc docs/architecture/20261031-frontend.md#server_sync
     func followEvents() {
         polls["events"]?.cancel()
@@ -58,7 +59,8 @@ extension AppStore {
                             if EventKind(wire: n["type"].str) == .artifactPublished, let version = n["version"].int {
                                 await self.openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str, version: version)
                             }
-                            self.note(lists: Self.listChanges(EventKind(wire: n["type"].str), run: n["run"].str, store: self))
+                            // What the lists show changes with a `run` notice of its own.
+                            self.note(lists: false)
                         default: break
                         }
                     }
@@ -70,17 +72,6 @@ extension AppStore {
                 await self?.readAll()
             }
         }
-    }
-
-    /// Whether an event changes what the lists show: a run they do not have yet, or a chat's first
-    /// message (its title), which goes again when the person takes it back. Status changes come as
-    /// their own notices.
-    static func listChanges(_ type: EventKind, run: String, store: AppStore) -> Bool {
-        if type == .runCreated { return true }
-        if type == .userMessage, let chat = store.chats.first(where: { $0["id"].str == run }) { return chat["goal"].str.isEmpty }
-        if type == .messageRetracted, let chat = store.chats.first(where: { $0["id"].str == run }) { return !chat["goal"].str.isEmpty }
-        return !store.attention.contains { $0["id"].str == run } && !store.chats.contains { $0["id"].str == run } && !store.runs.contains { $0["id"].str == run }
-            && !store.loops.contains { $0["solo"].str == run }
     }
 
     /// Tell the service the language the app is used in (`PUT /api/language`): what it tells agents

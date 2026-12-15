@@ -3,6 +3,7 @@
 
 use super::SessionTarget;
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::engine::session::messages::{Taken, retracted_event};
 use crate::engine::session::registry::Registry;
 use crate::engine::session::{Holder, Steer};
@@ -44,6 +45,7 @@ impl App {
         }
         if first {
             self.db.set_solo_title(&h.hub().id, "")?;
+            self.tell(Happened::Relisted(&h.hub().id));
         }
         Ok(())
     }
@@ -69,6 +71,7 @@ impl App {
         self.record(record_id, retracted_event(&m.to, &m.to, &to.subtask, 0, Taken { id, read, stopped: false }))?;
         if first {
             self.db.set_solo_title(record_id, "")?;
+            self.tell(Happened::Relisted(record_id));
         }
         Ok(())
     }

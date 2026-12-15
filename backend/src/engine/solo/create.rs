@@ -4,6 +4,7 @@
 
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::base::util::now_ms;
 use crate::employee::Employee;
 use crate::engine::acp::seats::Asker;
@@ -36,7 +37,7 @@ impl App {
 
     /// Record a Solo whose member is `member` (a chat, a Loop's session, a consolidation), working
     /// in `workdir`: its skills bundled, its snapshot (`extra` adds to it) and the Solo, not yet
-    /// live.
+    /// live. The lists hear it is there (`Happened::Relisted`).
     pub(crate) fn new_solo(
         &self,
         kind: SoloKind,
@@ -53,6 +54,7 @@ impl App {
             c.extend(more.clone());
         }
         self.db.insert_record(id, RecordKind::Solo(kind), goal, &workdir.to_string_lossy(), &config, now_ms())?;
+        self.tell(Happened::Relisted(id));
         Ok(Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,

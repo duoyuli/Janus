@@ -310,6 +310,7 @@ impl App {
         let schedule_changed = schedule != def.schedule;
         (def.name, def.prompt, def.schedule) = (name, prompt, schedule);
         self.db.set_solo_title(&def.solo, &def.title())?;
+        self.tell(Happened::Relisted(&def.solo));
         self.save_loop(&def)?;
         if schedule_changed && def.state == LoopState::Active {
             let kept = self.loops.timers.lock().unwrap().get(id).and_then(asked);

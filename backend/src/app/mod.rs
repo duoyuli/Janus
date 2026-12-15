@@ -156,7 +156,8 @@ pub struct App {
 /// new event; the app then reads just that one.
 #[derive(Clone, Debug)]
 pub enum Change {
-    /// A run's or a Solo's new status (`owner` says which); `loop_id` names the Loop that
+    /// A run or a Solo (`owner` says which) changed as the lists show it: made, deleted, or given
+    /// another status (`status` is its status now) or title; `loop_id` names the Loop that
     /// dispatched a goal run, whose page counts and lists it.
     Run { run: String, owner: LogOwner, status: RecordStatus, loop_id: Option<String> },
     /// A Loop: its settings, its clock, what it dispatched.

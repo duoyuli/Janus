@@ -165,8 +165,8 @@ fn event_notice(e: &db::Event) -> Value {
 
 /// Everything the app follows across runs and Solos, as it happens: a short notice for each new
 /// event of any of them (`event`: run (the record's id), owner, seq, type; `artifact` and
-/// `version` too for a published one), each change of a status (`run`: run, owner, status, and
-/// `loop` for a run a Loop dispatched), each change of a team Loop (`loop`: loop) and of a team's
+/// `version` too for a published one), each change the lists show (`run`: run, owner, status, and
+/// `loop` for a run a Loop dispatched; a record made, deleted, or given another status or title), each change of a team Loop (`loop`: loop) and of a team's
 /// team memory (`memory`: team). The app
 /// reads what it needs about a run only when that run has news, instead of polling every run.
 /// `ready` opens the stream (the app reads its lists once then), `lagged` asks it to read again.

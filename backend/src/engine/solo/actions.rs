@@ -6,6 +6,7 @@
 use super::ops::SoloFacts;
 use super::{Solo, SoloKind};
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::action::{RecordAction, Refused, SessionAction};
 use crate::engine::record::events::EventKind;
@@ -147,6 +148,8 @@ impl App {
             "" => "看看这些图片",
             t => t,
         };
-        self.db.set_solo_title(&solo.hub.id, title)
+        self.db.set_solo_title(&solo.hub.id, title)?;
+        self.tell(Happened::Relisted(&solo.hub.id));
+        Ok(())
     }
 }

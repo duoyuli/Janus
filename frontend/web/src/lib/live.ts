@@ -65,7 +65,8 @@ export function follow() {
     loadAll();
   });
   on("lagged", loadAll);
-  on("event", (d) => note(d.run, !runs.value?.some((r) => r.id === d.run)));
+  on("event", (d) => note(d.run, false));
+  // The lists changed (a record made, deleted, given another status or title): the service says so.
   on("run", (d) => note(d.run, true));
   on("inbox", () => note(undefined, false));
   on("timeZone", () => void zone.load());
