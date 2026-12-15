@@ -92,6 +92,9 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
             r.get(0)
         })
         .unwrap();
+    if version < 110 {
+        before_inbox_runs(conn);
+    }
     if version < 106 && has_pages {
         conn.execute_batch("ALTER TABLE steward_messages DROP COLUMN pages;").unwrap();
     }
@@ -150,6 +153,24 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
     }
     conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// Undo version 110 on a database at the latest version: the inbox's marks are a snooze time and
+/// an `ignored` flag again, with no run. A database undone already is left as it is.
+pub(super) fn before_inbox_runs(conn: &Connection) {
+    let undone: bool = conn
+        .query_row("SELECT COUNT(*) = 0 FROM pragma_table_info('inbox_marks') WHERE name = 'run'", [], |r| r.get(0))
+        .unwrap();
+    if undone {
+        return;
+    }
+    conn.execute_batch(
+        "CREATE TABLE inbox_marks_old (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);
+         INSERT INTO inbox_marks_old SELECT key, snoozed_until, state = 'ignored' FROM inbox_marks;
+         DROP TABLE inbox_marks;
+         ALTER TABLE inbox_marks_old RENAME TO inbox_marks;",
+    )
+    .unwrap();
 }
 
 /// Undo version 98 on a database at the latest version: the columns naming the run or Solo of an

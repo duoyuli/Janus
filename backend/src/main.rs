@@ -227,6 +227,8 @@ async fn main() -> Result<()> {
     );
     // What the runs the steward dispatched ask and deliver, into its conversation.
     app.watch_team_messages();
+    // The inbox's marks of entries that are gone: forgotten as runs move on, never while reading.
+    app.watch_inbox_marks();
     // The steward's WeChat: receive again if it is connected.
     crate::base::config::logged(app.wechat_resume(), "WeChat not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.

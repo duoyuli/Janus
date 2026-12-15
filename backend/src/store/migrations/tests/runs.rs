@@ -393,7 +393,8 @@ fn artifacts_of_attempts_become_outputs() {
             (103, 0),
             (104, 0),
             (105, 1),
-            (106, 0)
+            (106, 0),
+            (110, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -575,6 +576,7 @@ fn dreams_become_consolidations() {
         )
         .unwrap();
     }
+    super::before_inbox_runs(&conn);
     for key in ["rd/dream", "rd2/dream_failed", "rg/delivered-1"] {
         conn.execute("INSERT INTO inbox_marks (key, snoozed_until, ignored) VALUES (?1, NULL, 1)", [key]).unwrap();
     }
@@ -641,7 +643,8 @@ fn dreams_become_consolidations() {
             (103, 0),
             (104, 0),
             (105, 1),
-            (106, 0)
+            (106, 0),
+            (110, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1010,7 +1013,7 @@ fn solos_leave_runs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(97, 3), (98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 1), (106, 1)],
+        [(97, 3), (98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 1), (106, 1), (110, 0)],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();
@@ -1041,7 +1044,7 @@ fn solos_leave_runs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(97, 0), (98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0)]
+        [(97, 0), (98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0), (110, 0)]
     );
 }
 
@@ -1067,7 +1070,7 @@ fn records_name_their_record() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 0), (106, 1)]
+        [(98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 0), (106, 1), (110, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1086,7 +1089,7 @@ fn records_name_their_record() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0)]
+        [(98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0), (110, 0)]
     );
 }
 
@@ -1108,7 +1111,10 @@ fn memories_say_what_they_rest_on() {
     .unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(103, 2), (104, 0), (105, 0), (106, 1)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(103, 2), (104, 0), (105, 0), (106, 1), (110, 0)]
+    );
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT basis FROM memories"), "inferred");
@@ -1118,5 +1124,48 @@ fn memories_say_what_they_rest_on() {
     conn.pragma_update(None, "user_version", 102).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(103, 0), (104, 0), (105, 0), (106, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(103, 0), (104, 0), (105, 0), (106, 0), (110, 0)]
+    );
+}
+
+/// Version 110: an inbox mark is put off or ignored, and names its run. One that was both is
+/// ignored, one that was neither is gone, and each takes the run its key starts with.
+#[test]
+fn inbox_marks_name_their_run() {
+    let path = temp_path("inbox-marks-run");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    super::before_inbox_runs(&conn);
+    for (key, until, ignored) in
+        [("r1/q-1", Some(5), 0), ("r1/interrupted", None, 1), ("r2/delivered-1", Some(7), 1), ("r3/failed", None, 0)]
+    {
+        conn.execute(
+            "INSERT INTO inbox_marks (key, snoozed_until, ignored) VALUES (?1, ?2, ?3)",
+            params![key, until, ignored],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 109);
+    drop(conn);
+
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let rows: Vec<(String, String, String, Option<i64>)> = conn
+        .prepare("SELECT key, run, state, snoozed_until FROM inbox_marks ORDER BY key")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .flatten()
+        .collect();
+    let row = |k: &str, run: &str, state: &str, until: Option<i64>| (k.into(), run.into(), state.into(), until);
+    assert_eq!(
+        rows,
+        [
+            row("r1/interrupted", "r1", "ignored", None),
+            row("r1/q-1", "r1", "snoozed", Some(5)),
+            row("r2/delivered-1", "r2", "ignored", None),
+        ]
+    );
 }

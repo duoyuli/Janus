@@ -8,7 +8,7 @@ pub(crate) mod entries;
 #[cfg(test)]
 mod tests;
 
-pub use entries::{Alert, Candidate, InboxEntry, inbox_entries};
+pub use entries::{Alert, Candidate, InboxEntry, inbox_entries, reads_events};
 
 use crate::app::App;
 use crate::base::lang::Lang;
@@ -21,6 +21,7 @@ use crate::store::db::{InboxMark, RecordRow, RecordsPage};
 use anyhow::Result;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 /// The inbox as `GET /api/inbox` serves it.
 #[derive(Serialize)]
@@ -82,68 +83,70 @@ fn waiting_by_run(entries: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWai
     counts.into_iter().map(|(run, count)| (run, RunWaiting { count, label: pending(count, lang) })).collect()
 }
 
+/// The statuses of the runs the inbox reads: those that may ask the person something.
+const ASKING: [RecordStatus; 5] = [
+    RecordStatus::Starting,
+    RecordStatus::Running,
+    RecordStatus::Delivered,
+    RecordStatus::Interrupted,
+    RecordStatus::Failed,
+];
+
+/// The kinds of record the inbox reads.
+const KINDS: [RecordKind; 4] = [
+    RecordKind::Goal,
+    RecordKind::Solo(SoloKind::Chat),
+    RecordKind::Solo(SoloKind::Loop),
+    RecordKind::Solo(SoloKind::Consolidation),
+];
+
 impl App {
     /// Everything that waits on the person, in `lang`, split by what they put off; `now` is the
-    /// time a snooze is compared with. Marks of entries that are gone are forgotten.
+    /// time a snooze is compared with. A record whose entries cannot be read is left out (and
+    /// logged), not the whole inbox. Reading it changes nothing: marks of entries that are gone
+    /// are forgotten by `forget_gone_inbox_marks`.
     // @project-doc docs/architecture/20261206-macos_screens.md#inbox
     pub fn inbox(&self, lang: Lang, now: i64) -> Result<Inbox> {
-        use RecordStatus::*;
-        let rows = |kind: RecordKind| -> Result<Vec<RecordRow>> {
+        let mut candidates = vec![];
+        for kind in KINDS {
             let page = RecordsPage {
                 kind,
                 team: None,
-                statuses: Some(vec![Starting, Running, Delivered, Interrupted, Failed]),
+                statuses: Some(ASKING.to_vec()),
                 loop_id: None,
                 before: None,
                 limit: 500,
             };
-            Ok(self.db.records_page(&page)?.0)
-        };
-        // A chat with no open session asks nothing (the next message reopens it); a Loop asks
-        // whether or not its session is open.
-        let mut candidates = rows(RecordKind::Goal)?;
-        candidates.extend(rows(RecordKind::Solo(SoloKind::Chat))?.into_iter().filter(|r| r.status.is_active()));
-        candidates.extend(rows(RecordKind::Solo(SoloKind::Loop))?);
-        candidates.extend(rows(RecordKind::Solo(SoloKind::Consolidation))?);
+            candidates.extend(self.db.records_page(&page)?.0);
+        }
         let teams = self.teams()?;
         let names: HashMap<String, String> = teams.iter().map(|team| (team.id.clone(), team.name.clone())).collect();
         let mut all = vec![];
         let mut replies = vec![];
         let mut read = HashSet::new();
         for row in &candidates {
-            let team_id = crate::engine::view::text(&row.snapshot["team"]["id"]);
-            let team_name = if row.kind == RecordKind::Solo(SoloKind::Chat) {
-                lang.pick("对话", "Chat").to_string()
-            } else {
-                names.get(&team_id).cloned().unwrap_or_else(|| crate::engine::view::text(&row.snapshot["team"]["name"]))
-            };
-            let c = Candidate { row, team_name };
-            let words = Words::of(lang, &row.snapshot, self.time_zone());
-            let asks = if c.reads_events() {
+            if reads_events(row) {
                 read.insert(row.id.clone());
-                Some(self.run_asks(row, lang)?)
-            } else {
-                None
-            };
-            all.extend(inbox_entries(&c, asks.as_ref(), &words));
-            replies.extend(asks.as_ref().and_then(|a| Alert::reply(row, a, lang)));
+            }
+            match self.record_entries(row, &names, lang) {
+                Ok((entries, reply)) => {
+                    all.extend(entries);
+                    replies.extend(reply);
+                }
+                Err(err) => crate::base::config::log(format!("inbox: {} left out: {err:#}", row.id)),
+            }
         }
         self.views.keep_only(&read);
-        let keys: HashSet<String> = all.iter().map(|e| e.key.clone()).collect();
-        self.db.keep_inbox_marks(&keys)?;
         let marks = self.db.inbox_marks()?;
         let (mut pending, mut later) = (vec![], vec![]);
         for mut e in all {
-            let mark = marks.get(&e.key).copied().unwrap_or_default();
-            if mark.ignored {
-                continue;
-            }
-            match mark.snoozed_until.filter(|until| e.can_wait && *until > now) {
-                Some(until) => {
-                    e.snoozed_until = Some(until);
+            match marks.get(&e.key) {
+                Some(InboxMark::Ignored) => continue,
+                Some(InboxMark::Snoozed { until }) if e.can_wait && *until > now => {
+                    e.snoozed_until = Some(*until);
                     later.push(e);
                 }
-                None => pending.push(e),
+                _ => pending.push(e),
             }
         }
         pending.sort_by_key(|e| std::cmp::Reverse(e.ts));
@@ -155,6 +158,77 @@ impl App {
         let by_run = waiting_by_run(&pending, lang);
         let alerts = pending.iter().map(Alert::of).chain(replies).collect();
         Ok(Inbox { pending, later, next_wake, by_team, team_counts, by_run, alerts })
+    }
+
+    /// Record `row`'s entries in the inbox, and the reply of a chat waiting for the person; nothing
+    /// for a record the inbox does not read (a status that asks nothing, a chat with no open
+    /// session: the next message reopens it). `names` are the teams' names by id.
+    fn record_entries(
+        &self,
+        row: &RecordRow,
+        names: &HashMap<String, String>,
+        lang: Lang,
+    ) -> Result<(Vec<InboxEntry>, Option<Alert>)> {
+        let chat = row.kind == RecordKind::Solo(SoloKind::Chat);
+        if !KINDS.contains(&row.kind) || !ASKING.contains(&row.status) || (chat && !row.status.is_active()) {
+            return Ok((vec![], None));
+        }
+        let team_id = crate::engine::view::text(&row.snapshot["team"]["id"]);
+        let team_name = if chat {
+            lang.pick("对话", "Chat").to_string()
+        } else {
+            names.get(&team_id).cloned().unwrap_or_else(|| crate::engine::view::text(&row.snapshot["team"]["name"]))
+        };
+        let c = Candidate { row, team_name };
+        let words = Words::of(lang, &row.snapshot, self.time_zone());
+        let asks = if reads_events(row) { Some(self.run_asks(row, lang)?) } else { None };
+        let reply = asks.as_ref().and_then(|a| Alert::reply(row, a, lang));
+        Ok((inbox_entries(&c, asks.as_ref(), &words), reply))
+    }
+
+    /// Forget the marks whose entries are gone (answered elsewhere, a run that moved on), so an
+    /// entry that comes again under the same key (a run interrupted a second time) is shown
+    /// again: `run`'s marks, or every run's. Only the runs that have marks are read, each in full,
+    /// however many runs there are.
+    // @project-doc docs/architecture/20261206-macos_screens.md#inbox
+    pub fn forget_gone_inbox_marks(&self, run: Option<&str>) -> Result<()> {
+        let names: HashMap<String, String> = self.teams()?.into_iter().map(|t| (t.id, t.name)).collect();
+        for (run, keys) in self.db.inbox_marks_by_run(run)? {
+            let present: HashSet<String> = match self.db.record(&run)? {
+                Some(row) => self.record_entries(&row, &names, Lang::Zh)?.0.into_iter().map(|e| e.key).collect(),
+                None => HashSet::new(),
+            };
+            let gone: Vec<String> = keys.into_iter().filter(|k| !present.contains(k)).collect();
+            self.db.forget_inbox_marks(&gone)?;
+        }
+        Ok(())
+    }
+
+    /// Forget gone marks in the background: all of them now, then a run's whenever its status
+    /// changes, and all again when the stream of changes ran ahead of this.
+    pub fn watch_inbox_marks(self: &Arc<Self>) {
+        let app = self.clone();
+        let mut changes = self.changes.subscribe();
+        tokio::spawn(async move {
+            let mut run: Option<String> = None;
+            loop {
+                let a = app.clone();
+                let what = run.clone();
+                let swept = tokio::task::spawn_blocking(move || a.forget_gone_inbox_marks(what.as_deref())).await;
+                crate::base::config::logged(
+                    swept.map_err(anyhow::Error::from).and_then(|r| r),
+                    "inbox marks not tidied",
+                );
+                run = loop {
+                    match changes.recv().await {
+                        Ok(crate::app::Change::Run { run, .. }) => break Some(run),
+                        Ok(_) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => break None,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                    }
+                };
+            }
+        });
     }
 
     /// What waits in each team: `pending` folded into one row per goal of the team (its
@@ -214,14 +288,35 @@ impl App {
         Ok(out)
     }
 
-    /// What the person did with inbox entry `key`: put it off until a time (`None` brings it
-    /// back), or stopped being reminded of it.
-    pub fn mark_inbox(&self, key: &str, mark: InboxMark) -> Result<()> {
-        self.db.set_inbox_mark(key, mark)?;
+    /// What the person did with inbox entry `key`: put it off or stopped being reminded of it
+    /// (`Some`), or brought it back (`None`). Only an entry in the inbox now can be marked: the
+    /// mark records whose it is.
+    pub fn mark_inbox(&self, key: &str, mark: Option<InboxMark>) -> Result<()> {
+        match mark {
+            Some(mark) => {
+                let inbox = self.inbox(Lang::Zh, crate::base::util::now_ms())?;
+                let entry = inbox.pending.iter().chain(&inbox.later).find(|e| e.key == key);
+                let Some(entry) = entry else { anyhow::bail!(NotInInbox) };
+                self.db.set_inbox_mark(key, &entry.run, mark)?;
+            }
+            None => self.db.clear_inbox_mark(key)?,
+        }
         let _ = self.changes.send(crate::app::Change::Inbox);
         Ok(())
     }
 }
+
+/// The entry to mark is not in the inbox (any more).
+#[derive(Debug)]
+pub struct NotInInbox;
+
+impl std::fmt::Display for NotInInbox {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("收件箱里没有这一条")
+    }
+}
+
+impl std::error::Error for NotInInbox {}
 
 /// How pressing a colour of the inbox is, to pick a team row's from its entries'.
 fn pressing(t: crate::base::pill::Tone) -> u8 {

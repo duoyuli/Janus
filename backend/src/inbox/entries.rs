@@ -144,16 +144,13 @@ pub struct Candidate<'a> {
     pub team_name: String,
 }
 
-impl Candidate<'_> {
-    /// Its events are read: a run at work, a delivered one (after delivery the lead may still ask
-    /// something in its conversation), and a Loop (its questions outlive its session). A finished
-    /// run's row says all it asks.
-    pub fn reads_events(&self) -> bool {
-        let r = self.row;
-        r.status.is_active()
-            || (r.status == RecordStatus::Delivered && r.kind != RecordKind::Solo(SoloKind::Consolidation))
-            || r.kind == RecordKind::Solo(SoloKind::Loop)
-    }
+/// Whether the inbox reads record `r`'s events: a run at work, a delivered one (after delivery the
+/// lead may still ask something in its conversation), and a Loop (its questions outlive its
+/// session). A finished run's row says all it asks.
+pub fn reads_events(r: &RecordRow) -> bool {
+    r.status.is_active()
+        || (r.status == RecordStatus::Delivered && r.kind != RecordKind::Solo(SoloKind::Consolidation))
+        || r.kind == RecordKind::Solo(SoloKind::Loop)
 }
 
 /// Run `c`'s entries: its open items and its latest delivery from `asks` (when its events are

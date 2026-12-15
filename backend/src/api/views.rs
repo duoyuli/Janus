@@ -131,18 +131,29 @@ pub(super) async fn inbox(State(app): State<Arc<App>>, Wording(lang): Wording) -
 #[serde(rename_all = "camelCase")]
 pub(super) struct MarkBody {
     key: String,
-    /// Put off until then (ms); none brings it back.
+    /// Put off until then (ms).
     snoozed_until: Option<i64>,
+    /// Not to be reminded of again.
     #[serde(default)]
     ignored: bool,
 }
 
-/// Put an inbox entry off, bring it back, or stop being reminded of it.
+/// Put an inbox entry off, bring it back (neither), or stop being reminded of it; not both.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 pub(super) async fn mark(State(app): State<Arc<App>>, Body(b): Body<MarkBody>) -> ApiResult {
     if b.key.is_empty() {
         return Err(ApiError::bad_request("缺少 key"));
     }
-    app.mark_inbox(&b.key, InboxMark { snoozed_until: b.snoozed_until, ignored: b.ignored })?;
+    let mark = match (b.snoozed_until, b.ignored) {
+        (Some(_), true) => return Err(ApiError::bad_request("推迟和忽略只能选一个")),
+        (Some(until), false) => Some(InboxMark::Snoozed { until }),
+        (None, true) => Some(InboxMark::Ignored),
+        (None, false) => None,
+    };
+    super::blocking(move || match app.mark_inbox(&b.key, mark) {
+        Err(err) if err.is::<crate::inbox::NotInInbox>() => Err(ApiError::not_found(err.to_string())),
+        r => Ok(r?),
+    })
+    .await?;
     ok()
 }

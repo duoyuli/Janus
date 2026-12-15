@@ -953,3 +953,35 @@ pub(crate) fn logs_name_their_record(tx: &Transaction) -> Result<usize> {
     Ok(super::rename_column(tx, "events", "run_id", "record_id")?
         + super::rename_column(tx, "commands", "run_id", "record_id")?)
 }
+
+/// Data version 110: a mark of the inbox is one of two, put off or ignored (`state`), and names the
+/// run its entry belongs to (`run`, the part of the key before its `/`, as keys were made then). A
+/// row that was both is ignored; one that was neither is no mark. A table already in this shape is
+/// left alone.
+pub(crate) fn inbox_marks_name_their_run(tx: &Transaction) -> Result<usize> {
+    let done: bool =
+        tx.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('inbox_marks') WHERE name = 'run'", [], |r| r.get(0))?;
+    if done {
+        return Ok(0);
+    }
+    tx.execute_batch(
+        "CREATE TABLE inbox_marks_new (
+           key TEXT PRIMARY KEY,
+           run TEXT NOT NULL,
+           state TEXT NOT NULL,
+           snoozed_until INTEGER
+         );
+         INSERT INTO inbox_marks_new (key, run, state, snoozed_until)
+           SELECT key, substr(key, 1, instr(key, '/') - 1),
+                  CASE WHEN ignored != 0 THEN 'ignored' ELSE 'snoozed' END,
+                  CASE WHEN ignored != 0 THEN NULL ELSE snoozed_until END
+           FROM inbox_marks WHERE (ignored != 0 OR snoozed_until IS NOT NULL) AND instr(key, '/') > 1;",
+    )?;
+    let kept: i64 = tx.query_row("SELECT COUNT(*) FROM inbox_marks_new", [], |r| r.get(0))?;
+    tx.execute_batch(
+        "DROP TABLE inbox_marks;
+         ALTER TABLE inbox_marks_new RENAME TO inbox_marks;
+         CREATE INDEX inbox_marks_run ON inbox_marks (run);",
+    )?;
+    Ok(kept as usize)
+}

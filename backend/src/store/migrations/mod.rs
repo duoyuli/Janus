@@ -669,6 +669,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的回答记下 Janus 按用户说到的名字给它附了哪几页 Wiki（pages），回答下面写「参考了」；已有的回答都没有附页",
         steps: &[Step::Custom(steps::steward::replies_keep_the_pages_given)],
     },
+    Migration {
+        version: 110,
+        name: "收件箱的标记二选一：推迟（snoozed，带回来的时间）或忽略（ignored），记在 state；每条标记写明属于哪个 Run（run）。已有的按 key 中 / 前面的部分记 run，既推迟又忽略的算忽略，两样都没有的删掉",
+        steps: &[Step::Custom(steps::runs::inbox_marks_name_their_run)],
+    },
 ];
 
 /// The data version this build reads and writes.
