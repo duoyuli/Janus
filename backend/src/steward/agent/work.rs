@@ -311,7 +311,7 @@ impl App {
         }
         // What it may keep true: every wake that may change or close a follow-up sees them all.
         if job.may_use(tools::Purpose::Keep) {
-            system.push_str(&self.open_follow_ups_text(l)?);
+            system.push_str(&self.follow_ups_text(l)?);
         }
         // The teams a new follow-up may name.
         if job.may_use(tools::Purpose::FollowUp) && teams.is_none() {
@@ -760,7 +760,7 @@ impl App {
         let mut left = vec![];
         match &e.data {
             ActivityData::Wiki(w) => self.restore_wiki(&w.page, &w.commit)?,
-            ActivityData::FollowUp(f) => self.db.drop_follow_up(&f.follow_up)?,
+            ActivityData::FollowUp(f) => self.take_back_follow_up(&f.follow_up)?,
             ActivityData::FollowUpChanged(c) => self.undo_follow_up(&c.follow_up, Some(&c.was))?,
             ActivityData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, None)?,
             ActivityData::Dispatched(d) => {
@@ -792,11 +792,7 @@ impl App {
         let why: Result<Option<String>> = (|| {
             Ok(match &e.data {
                 ActivityData::Wiki(w) => self.wiki_restore_blocked(&w.page, &w.commit, &look.latest, &look.pending),
-                ActivityData::FollowUp(f) => match self.db.follow_up(&f.follow_up)? {
-                    None => Some("这条跟进已经删了".into()),
-                    Some(f) if self.follow_up_out(&f)? => Some("这条跟进已经派给团队了：先停止那个任务".into()),
-                    Some(_) => None,
-                },
+                ActivityData::FollowUp(f) => self.take_back_blocked(&f.follow_up)?,
                 ActivityData::FollowUpChanged(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
                 ActivityData::FollowUpClosed(c) => self.follow_up_undo_blocked(&c.follow_up, &e.data)?,
                 ActivityData::Dispatched(d) => match self.db.record(&d.run)? {

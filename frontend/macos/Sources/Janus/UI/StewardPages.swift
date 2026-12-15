@@ -156,7 +156,7 @@ struct StewardBriefs: View {
                     if let r = b["result"].string {
                         Text(r).font(.callout).foregroundStyle(.secondary)
                     }
-                    StewardBriefBlocks(store: store, brief: b, sendTo: view["today"]["sendTo"].array)
+                    StewardBriefBlocks(store: store, brief: b, sendTo: view["followUps"]["sendTo"].array)
                     SectionTitle(title: L.text("那天之后"))
                     let after = b["after"].array
                     if after.isEmpty {

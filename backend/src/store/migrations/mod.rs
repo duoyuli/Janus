@@ -654,6 +654,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "团队记忆写明从哪来（basis）：用户说的、核对过的、推断的；已有的记忆和它们的历史版本都算推断的",
         steps: &[Step::Custom(steps::memories::add_memory_basis)],
     },
+    Migration {
+        version: 104,
+        name: "跟进有了状态（state）：开着、完成、撤销（不算跟进）、管家关掉、删除；删掉的不再从库里抹去，留着免得再记一次。done_at 改名 closed_at；已有的按原样算开着、管家关掉（有 closed_why）或完成",
+        steps: &[Step::Custom(steps::steward::follow_ups_have_a_state)],
+    },
 ];
 
 /// The data version this build reads and writes.

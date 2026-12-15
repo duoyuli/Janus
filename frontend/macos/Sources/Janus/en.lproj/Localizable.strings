@@ -1643,8 +1643,15 @@
 "在干活" = "Working";
 "清空对话…" = "Clear Conversation…";
 "发消息给 %@ · ⌘V 贴截图 · %@ 发送" = "Message %1$@ · ⌘V to paste a screenshot · %2$@ to send";
-"收起跟进" = "Collapse follow-ups";
-"展开跟进" = "Expand follow-ups";
+"要跟进的" = "To follow up";
+"没有要跟进的事" = "Nothing to follow up";
+"处理过的" = "Settled";
+"最近 30 天完成、撤销的，和管家关掉的" = "Done or taken back in the last 30 days, and closed by the steward";
+"打开跟进页" = "Open the follow-ups page";
+"重新打开" = "Reopen";
+"撤销（跟进）" = "Take back";
+"这不是要跟进的事：管家以后不会再记它" = "Not something to follow up: the steward won't note it again";
+"删掉：不再列出，管家以后也不会再记它" = "Delete: no longer listed, and the steward won't note it again";
 "收起摘要" = "Collapse the summary";
 "展开摘要" = "Expand the summary";
 "与团队协作" = "Teams";

@@ -40,7 +40,7 @@ mod briefs;
 pub mod connectors;
 mod follow_ups;
 pub(crate) mod store;
-pub use follow_ups::{FollowUpSend, FollowUpTick};
+pub use follow_ups::{FollowUpMark, FollowUpSend};
 pub mod sidecar;
 mod sources;
 pub use sources::{NewSource, SourceEdit};

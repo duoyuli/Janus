@@ -1,31 +1,90 @@
 import SwiftUI
 
 // What the steward puts before the person to act on (docs/domains/20261202-steward.md): the
-// follow-ups it found, each to pass to a team once its goal was read, and its suggestions on what
-// the person wrote in the wiki. Every word and state is the server's (`today.followUps`,
-// `brief.send`, `wiki.suggestions`); these only lay it out and send what the person does.
+// follow-ups it found, on a page of their own, each to mark done, take back, delete or pass to a
+// team once its goal was read, and its suggestions on what the person wrote in the wiki. Every
+// word and state is the server's (`followUps`, `brief.send`, `wiki.suggestions`); these only lay
+// it out and send what the person does.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
 
+/// The follow-ups page: what the server says it is for, the open follow-ups, and those settled
+/// in the last 30 days (`followUps.open`, `followUps.settled`), each to mark, take back, delete,
+/// pass to a team or open again.
+struct StewardFollowUpsPage: View {
+    let store: AppStore
+    let followUps: JSON
+
+    var body: some View {
+        let open = followUps["open"].array
+        let settled = followUps["settled"].array
+        PageHeader(title: L.text("跟进"), subtitle: followUps["note"].str)
+        SectionTitle(title: L.text("要跟进的"), count: open.isEmpty ? nil : open.count)
+        Card {
+            if open.isEmpty {
+                Text(L.text("没有要跟进的事")).foregroundStyle(.secondary)
+            }
+            rows(open)
+        }
+        if !settled.isEmpty {
+            SectionTitle(title: L.text("处理过的"), count: settled.count, subtitle: L.text("最近 30 天完成、撤销的，和管家关掉的"))
+            Card { rows(settled) }
+        }
+    }
+
+    private func rows(_ list: [JSON]) -> some View {
+        ForEach(Array(list.enumerated()), id: \.element["id"].str) { i, f in
+            if i > 0 { Divider() }
+            StewardFollowUpRow(store: store, row: f, sendTo: followUps["sendTo"].array, manage: true)
+        }
+    }
+}
+
+/// The conversation's way to the follow-ups page: the server's line (how many are open, how many
+/// overdue), red while one is overdue.
+struct StewardFollowUpsButton: View {
+    let store: AppStore
+    let followUps: JSON
+
+    var body: some View {
+        Button { store.stewardPage = .followUps } label: {
+            Label(followUps["line"].str, systemImage: "checklist")
+                .foregroundStyle(followUps["overdue"].truthy ? Tone.red.color : .secondary)
+        }
+        .buttonStyle(.borderless)
+        .font(.callout)
+        .help(L.text("打开跟进页"))
+    }
+}
+
 /// One follow-up: what it is, when it is due (red once overdue), the wiki page it hangs on, and
-/// once sent the run's state with a way to it; until then a way to send it to a team. In the
-/// conversation's list (`manage`) it can also be ticked off and deleted.
+/// once sent the run's state with a way to it; until then a way to send it to a team. On the
+/// follow-ups page (`manage`) an open one is marked done by its checkbox, taken back (not one to
+/// follow up) or deleted; a settled one says how it was settled and opens again.
 struct StewardFollowUpRow: View {
     let store: AppStore
-    /// A row of `today.followUps` or `brief.send`.
+    /// A row of `followUps.open`, `followUps.settled` or `brief.send`.
     let row: JSON
-    /// The teams it can go to (`today.sendTo`), when the steward did not name one.
+    /// The teams it can go to (`followUps.sendTo`), when the steward did not name one.
     let sendTo: [JSON]
     var manage = false
 
     var body: some View {
-        let done = row["done"].truthy
+        let id = row["id"].str
+        let state = row["state"].str
+        let open = state == "open"
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if manage {
-                Toggle(L.text("做完了"), isOn: Binding(get: { done }, set: { on in Task { await store.tickFollowUp(row["id"].str, done: on) } }))
-                    .toggleStyle(.checkbox).labelsHidden()
+                if open || state == "done" {
+                    Toggle(L.text("完成"), isOn: Binding(get: { state == "done" }, set: { on in Task { await store.markFollowUp(id, on ? "done" : "open") } }))
+                        .toggleStyle(.checkbox).labelsHidden()
+                        .help(open ? L.text("做完了") : L.text("重新打开"))
+                } else {
+                    Image(systemName: state == "dismissed" ? "arrow.uturn.backward" : "xmark.circle")
+                        .font(.caption).foregroundStyle(.secondary).frame(width: 14).accessibilityHidden(true)
+                }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(row["text"].str).strikethrough(done).foregroundStyle(done ? .secondary : .primary)
+                Text(row["text"].str).strikethrough(state == "done").foregroundStyle(open ? .primary : .secondary)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 HStack(spacing: 8) {
                     if let due = row["due"].string {
@@ -40,7 +99,7 @@ struct StewardFollowUpRow: View {
                     }
                 }
                 .font(.caption)
-                // Closed by the steward, with what it rests on (the server's words).
+                // How it was settled, in the server's words.
                 if let closed = row["closed"].string {
                     Text(closed).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -50,8 +109,16 @@ struct StewardFollowUpRow: View {
                 StewardSendButton(store: store, row: row, sendTo: sendTo)
             }
             if manage {
-                IconButton(symbol: "xmark", label: L.text("删掉这条跟进"), size: 9) {
-                    Task { await store.dropFollowUp(row["id"].str) }
+                if open {
+                    Button(L.text(key: "撤销（跟进）", "撤销")) { Task { await store.markFollowUp(id, "dismissed") } }
+                        .controlSize(.small)
+                        .help(L.text("这不是要跟进的事：管家以后不会再记它"))
+                } else if state != "done" {
+                    Button(L.text("重新打开")) { Task { await store.markFollowUp(id, "open") } }
+                        .controlSize(.small)
+                }
+                IconButton(symbol: "xmark", label: L.text("删掉这条跟进"), size: 9, help: L.text("删掉：不再列出，管家以后也不会再记它")) {
+                    Task { await store.dropFollowUp(id) }
                 }
             }
         }

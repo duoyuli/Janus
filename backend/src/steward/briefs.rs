@@ -19,6 +19,7 @@ use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::conversation::{Answer, Asked};
 use crate::steward::agent::work::Job;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount};
+use crate::steward::store::wiki::FollowUpState;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::view::joined;
 use anyhow::{Result, bail};
@@ -137,13 +138,24 @@ impl App {
 
     /// What Janus gathers for the brief since `since` (the last brief): how the follow-ups
     /// changed, those due within two days or overdue, the wiki's changed pages and the latest
-    /// journal pages.
-    fn brief_materials(&self, since: i64, l: Lang) -> Result<String> {
+    /// journal pages. A follow-up the person settled (done, taken back, deleted) is left out: it
+    /// is not brought up again.
+    pub(super) fn brief_materials(&self, since: i64, l: Lang) -> Result<String> {
         let c = self.clock();
         let now = c.now;
         let none = || tr!(l, "- 没有", "- none");
+        let settled = |id: &str| -> Result<bool> { Ok(self.db.follow_up(id)?.is_none_or(|f| f.state.by_person())) };
         let mut changed: Vec<String> = vec![];
         for e in self.db.activity_between(since, now + 1)?.iter().filter(|e| e.undone_at.is_none()) {
+            let follow_up = match &e.data {
+                ActivityData::FollowUp(f) => &f.follow_up,
+                ActivityData::FollowUpChanged(f) => &f.follow_up,
+                ActivityData::FollowUpClosed(f) => &f.follow_up,
+                _ => continue,
+            };
+            if settled(follow_up)? {
+                continue;
+            }
             changed.push(match &e.data {
                 ActivityData::FollowUp(f) => tr!(l, "- 记了：{}", "- noted: {}", f.text),
                 ActivityData::FollowUpChanged(f) => tr!(l, "- 改了：{}（{}）", "- changed: {} ({})", f.text, f.why),
@@ -155,7 +167,7 @@ impl App {
             .db
             .follow_ups(now)?
             .iter()
-            .filter(|f| f.done_at.is_none() && f.due.is_some_and(|d| d <= now + DUE_SOON_MS))
+            .filter(|f| f.is_open() && f.due.is_some_and(|d| d <= now + DUE_SOON_MS))
             .map(|f| {
                 let when = c.format(f.due.unwrap_or_default(), "%Y-%m-%d %H:%M");
                 match f.due.is_some_and(|d| d < now) {
@@ -274,16 +286,18 @@ impl App {
         // From the brief on, with what its own run did just before it was written.
         let since: Vec<&Activity> = after.iter().filter(alive).filter(|e| e.at >= b.at || by_it(e)).collect();
         let mut lines = vec![];
+        // Those the person took back or deleted were not follow-ups.
         let noted: Vec<crate::steward::store::wiki::FollowUp> = since
             .iter()
             .filter_map(|e| match &e.data {
                 ActivityData::FollowUp(f) => self.db.follow_up(&f.follow_up).ok().flatten(),
                 _ => None,
             })
+            .filter(|f| !matches!(f.state, FollowUpState::Dismissed | FollowUpState::Deleted))
             .collect();
         if !noted.is_empty() {
-            let done = noted.iter().filter(|f| f.done_at.is_some()).count();
-            let sent = noted.iter().filter(|f| f.done_at.is_none() && f.run.is_some()).count();
+            let done = noted.iter().filter(|f| !f.is_open()).count();
+            let sent = noted.iter().filter(|f| f.is_open() && f.run.is_some()).count();
             let open = noted.len() - done - sent;
             lines.push(tr!(
                 l,

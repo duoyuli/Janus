@@ -81,9 +81,9 @@ def same_view(ctx, what, pick):
                          what, "open steward")
 
 
-@scenario("steward", budget=75)
+@scenario("steward", budget=90)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；文件夹默认只读，不提收拾方案；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；对话卡片头的按钮打开跟进页，用户在那里撤销这条跟进（不算跟进）后管家不能再记它，删掉后哪里都不再列出；文件夹默认只读，不提收拾方案；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
@@ -260,42 +260,61 @@ def steward(ctx, c):
         on_disk = f.read()
     c(on_disk.startswith("# 我\n") and "## 身份与工作\n- 周四要给客户演示网站首页 ^i1" in on_disk,
       "Wiki 的页是 Wiki 文件夹里的 Markdown 文件，种类看它在哪个文件夹（「我」在最上层），条目带 Obsidian 的块 id")
-    follow_up = view["today"]["followUps"][0]
-    c(len(view["today"]["followUps"]) == 1 and follow_up["text"] == "周五前把第三季度营收报表发给王总" and not follow_up["done"], "管家记下一条跟进")
+    follow_up = view["followUps"]["open"][0]
+    c(len(view["followUps"]["open"]) == 1 and follow_up["text"] == "周五前把第三季度营收报表发给王总" and follow_up["state"] == "open"
+      and view["followUps"]["line"] == "1 条要跟进", f"管家记下一条跟进，对话卡片头的按钮写着 {view['followUps']['line']}")
     kept = [(k["label"], k["text"]) for k in view["messages"][-1]["kept"]]
     c([k for k, _ in kept] == ["Wiki", "跟进"] and kept[0][1].startswith("「我」") and kept[1][1] == "周五前把第三季度营收报表发给王总",
       f"回复下面列出这次记下的：{kept}")
     c(view["today"]["tidyPlans"] == [] and all(x["tidy"]["every"] == "off" for x in view["sources"] if x["kind"] == "folder"),
       "文件夹默认只读：没允许收拾时没有收拾方案（收拾在 steward-tidy）")
     st = same("应用的主页（对话、跟进、Wiki）和上下文页的三张卡片和服务端一致",
-              lambda a: (a["messages"], a["today"]["followUps"], a["wiki"], a["glance"], a["backstage"]))
+              lambda a: (a["messages"], a["followUps"], a["wiki"], a["glance"], a["backstage"]))
     reading = sum(1 for s in st["steward"]["sources"] if s["enabled"])
     c(st["steward"]["backstage"]["wiki"] == "1 页" and st["steward"]["backstage"]["sources"] == f"{reading} 个在读",
       f"上下文页的卡片写着在读几个、Wiki 有几页：{st['steward']['backstage']}")
     app.do("open steward", "steward-page conversation", "shot steward-home")
-    c(drawn(app.picture("steward-home")), "应用：主页（对话卡片，卡片头下是跟进）画出来了（steward-home.png）")
+    c(drawn(app.picture("steward-home")), "应用：主页（对话卡片，卡片头右边是去跟进页的按钮）画出来了（steward-home.png）")
+    st = app.do("open steward", "steward-page followUps", "shot steward-follow-ups")
+    c(st["stewardPage"] == "followUps" and drawn(app.picture("steward-follow-ups")), "应用：跟进有自己的一页（steward-follow-ups.png）")
 
     # What came later says the follow-up is done: the steward closes it with its grounds, the
     # list says why, and the operations log takes it back.
     ask(ctx, call("close_follow_up", {"id": follow_up["id"], "why": "你说报表今天上午已经发给王总了"}))
     view = ctx.api("GET", "/api/steward?lang=zh")
-    closed = next(f for f in view["today"]["followUps"] if f["id"] == follow_up["id"])
-    c(closed["done"] and closed["closed"] == "管家关掉：你说报表今天上午已经发给王总了",
+    closed = next(f for f in view["followUps"]["settled"] if f["id"] == follow_up["id"])
+    c(closed["state"] == "closed" and closed["closed"] == "管家关掉：你说报表今天上午已经发给王总了",
       f"管家按后来的信息关掉了这条跟进，列表写着原因：{closed['closed']}")
     shut = next(r for d in view["activity"] for r in d["rows"] if r["kind"] == "跟进" and r["action"] == "undo" and r["line"].startswith("关掉了跟进"))
     c(shut["line"] == "关掉了跟进「周五前把第三季度营收报表发给王总」：你说报表今天上午已经发给王总了",
       f"「操作记录」记下关掉了哪条、为什么：{shut['line']}")
-    same("应用的跟进和「操作记录」和服务端一致", lambda a: (a["today"]["followUps"], a["activity"]))
+    same("应用的跟进和「操作记录」和服务端一致", lambda a: (a["followUps"], a["activity"]))
     st = app.do("open steward", "steward-page activity", "shot steward-activity")
     c(drawn(app.picture("steward-activity")) and st["stewardPage"] == "backstage" and st["stewardBackstage"] == "activity",
       "应用：「上下文」的「操作记录」画出来了（steward-activity.png）")
     app.do("open steward", f"steward-undo {shut['target']}")
-    wait(lambda: not next(f for f in ctx.api("GET", "/api/steward?lang=zh")["today"]["followUps"] if f["id"] == follow_up["id"])["done"],
+    wait(lambda: any(f["id"] == follow_up["id"] for f in ctx.api("GET", "/api/steward?lang=zh")["followUps"]["open"]),
          "撤销后跟进重新打开", 30)
     view = ctx.api("GET", "/api/steward?lang=zh")
-    reopened = next(f for f in view["today"]["followUps"] if f["id"] == follow_up["id"])
+    reopened = next(f for f in view["followUps"]["open"] if f["id"] == follow_up["id"])
     c(reopened["closed"] is None, "在应用里撤销：这条跟进重新打开，不再写着管家关掉的原因")
     same("应用显示这一步已撤销", lambda a: [(r["id"], r["undone"]) for d in a["activity"] for r in d["rows"]])
+
+    # On the follow-ups page the person takes it back: not one to follow up. It says so, and the
+    # steward cannot note it again; deleted, it is in no list.
+    app.do("open steward", "steward-page followUps", f"steward-follow-up {follow_up['id']} dismissed")
+    taken = wait(lambda: next((f for f in ctx.api("GET", "/api/steward?lang=zh")["followUps"]["settled"] if f["id"] == follow_up["id"]), None),
+                 "跟进页上撤销这条跟进", 30)
+    c(taken["state"] == "dismissed" and taken["closed"] == "撤销了：不算跟进", f"撤销后列在「处理过的」，写着 {taken['closed']}")
+    ask(ctx, call("add_follow_up", {"text": "周五前把第三季度营收报表发给王总"}))
+    view = ctx.api("GET", "/api/steward?lang=zh")
+    c(view["followUps"]["open"] == [] and view["followUps"]["line"] == "没有要跟进的", "管家再记同一条被拒绝，没有新的跟进")
+    same("应用的跟进页和服务端一致", lambda a: a["followUps"])
+    app.do("open steward", "steward-page followUps", "shot steward-follow-ups-settled")
+    c(drawn(app.picture("steward-follow-ups-settled")), "应用：跟进页的「处理过的」画出来了（steward-follow-ups-settled.png）")
+    app.do("open steward", "steward-page followUps", f"steward-follow-up {follow_up['id']} delete")
+    wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["followUps"]["settled"] == [], "删掉的跟进不再列出", 30)
+    same("应用的跟进页去掉了删掉的那条", lambda a: a["followUps"])
 
     ctx.api("POST", "/api/steward/brief", timeout=120)
     ctx.api("PUT", "/api/steward/settings", {"briefAt": "08:30"})

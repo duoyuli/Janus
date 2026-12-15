@@ -1,5 +1,5 @@
 {
-  "dataVersion": 103,
+  "dataVersion": 104,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX memories_team ON memories (team, updated_at)",
@@ -33,7 +33,7 @@
     "CREATE TABLE \"steward_citations\" ( id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL)",
     "CREATE TABLE \"steward_conversation\" ( id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, summary TEXT, upto_at INTEGER, upto_id TEXT, summarized_at INTEGER)",
     "CREATE TABLE \"steward_dispatches\" ( id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL, words TEXT NOT NULL, team TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL, state TEXT NOT NULL, code INTEGER, run_id TEXT, created_at INTEGER NOT NULL, decided_at INTEGER)",
-    "CREATE TABLE \"steward_follow_ups\" ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL, team TEXT, page TEXT, run_id TEXT, closed_why TEXT, reminded_due INTEGER)",
+    "CREATE TABLE \"steward_follow_ups\" ( id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, closed_at INTEGER, created_at INTEGER NOT NULL, team TEXT, page TEXT, run_id TEXT, closed_why TEXT, reminded_due INTEGER, state TEXT NOT NULL DEFAULT 'open')",
     "CREATE TABLE \"steward_items\" ( id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, link TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', UNIQUE (source, key))",
     "CREATE VIRTUAL TABLE steward_items_terms USING fts5( id UNINDEXED, seen UNINDEXED, title, summary, body, tokenize = \"unicode61 remove_diacritics 0 categories 'L* N* Co M*'\" )",
     "CREATE TABLE 'steward_items_terms_config'(k PRIMARY KEY, v) WITHOUT ROWID",

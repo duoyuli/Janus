@@ -2,7 +2,8 @@ import SwiftUI
 
 /// The steward's page: setting it up (the model, then consent to send what the sources
 /// hold to it), then its pages, a segment each in the window's toolbar: the conversation, laid out
-/// as a chat is, with what waits for approval and the follow-ups at its head; the briefs; its
+/// as a chat is, with what waits for approval at its head and a way to the follow-ups; the briefs;
+/// the follow-ups, to mark done, take back, delete or pass to a team; its
 /// context: the sources, the wiki it writes, and what it did; and how it works with the teams. What belongs
 /// to a page is set on it; its name, model, WeChat and privacy are Settings › 管家. Everything shown is the server's
 /// view (`GET /api/steward`); the page only lays it out and sends what the person does.
@@ -89,6 +90,7 @@ struct StewardView: View {
     @ViewBuilder private func page(_ a: JSON) -> some View {
         switch store.stewardPage {
         case .briefs: StewardBriefs(store: store, view: a)
+        case .followUps: StewardFollowUpsPage(store: store, followUps: a["followUps"])
         case .backstage: StewardBackstagePage(store: store, view: a)
         case .teams: StewardTeamsPage(store: store, teams: a["teams"])
         case .conversation: EmptyView()
@@ -140,8 +142,8 @@ struct StewardIdentity: View {
     }
 }
 
-/// The conversation, as a chat's card: its head, then what waits for approval and the follow-ups
-/// (`StewardStrip`), the person's messages and the replies by day, each reply with what it kept
+/// The conversation, as a chat's card: its head with a way to the follow-ups, then what waits for
+/// approval (`StewardStrip`), the person's messages and the replies by day, each reply with what it kept
 /// (to take back right there), and the field to write in at the foot with the settings that shape
 /// the replies beside the send button. A reply takes as long as the steward's run; the field stays
 /// open meanwhile, and what is sent then goes into that run.
@@ -158,6 +160,7 @@ struct StewardConversation: View {
                 Text(L.text("对话")).font(.headline)
                 Spacer()
                 if view["working"].string != nil { Pill(L.text("在干活"), .blue) }
+                StewardFollowUpsButton(store: store, followUps: view["followUps"])
             }
             .padding(12)
             Divider()
@@ -248,21 +251,18 @@ struct StewardConversation: View {
 }
 
 /// At the head of the conversation, as a chat's plan sits at the head of its card: each goal the
-/// steward drafted for a team, each folder tidying plan waiting for the person, and the follow-ups on one line that opens into the list (send to a
-/// team, tick, delete). Nothing when neither has anything.
+/// steward drafted for a team and each folder tidying plan waiting for the person. Nothing when
+/// neither has anything. The follow-ups have a page of their own.
 struct StewardStrip: View {
     let store: AppStore
     let view: JSON
-    @Local private var open = true
 
     var body: some View {
-        let t = view["today"]
         let drafts = view["teams"]["drafts"].array
-        let plans = t["tidyPlans"].array
-        let followUps = t["followUps"].array
-        if !drafts.isEmpty || !plans.isEmpty || !followUps.isEmpty {
-            // As tall as it is while the card has room, scrolling in place when not: a long list of
-            // follow-ups never pushes the conversation and its field out of the window.
+        let plans = view["today"]["tidyPlans"].array
+        if !drafts.isEmpty || !plans.isEmpty {
+            // As tall as it is while the card has room, scrolling in place when not: a long list
+            // never pushes the conversation and its field out of the window.
             Yielding {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(drafts.enumerated()), id: \.element["id"].str) { i, d in
@@ -273,45 +273,11 @@ struct StewardStrip: View {
                         if i > 0 || !drafts.isEmpty { Divider().padding(.leading, 12) }
                         StewardPlanLine(store: store, plan: p)
                     }
-                    if !followUps.isEmpty {
-                        if !drafts.isEmpty || !plans.isEmpty { Divider().padding(.leading, 12) }
-                        followUpLine(followUps)
-                        if open {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(followUps, id: \.["id"].str) { f in
-                                    StewardFollowUpRow(store: store, row: f, sendTo: t["sendTo"].array, manage: true)
-                                }
-                            }
-                            .padding(.leading, 30).padding(.trailing, 12).padding(.bottom, 10)
-                        }
-                    }
                 }
                 .font(.callout)
             }
             Divider()
         }
-    }
-
-    /// The follow-ups folded into one line: how many are left, and, folded, what they are.
-    private func followUpLine(_ followUps: [JSON]) -> some View {
-        let left = followUps.filter { !$0["done"].truthy }
-        return Button { withAnimation(Motion.quick) { open.toggle() } } label: {
-            HStack(spacing: 8) {
-                Text(L.text("跟进")).fontWeight(.semibold)
-                Text(verbatim: "\(left.count)").monospacedDigit().foregroundStyle(.secondary)
-                if !open {
-                    Text(verbatim: left.map { $0["text"].str }.joined(separator: " · ")).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-            }
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(open ? L.text("收起跟进") : L.text("展开跟进"))
-        .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
     }
 }
 

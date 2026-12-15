@@ -859,7 +859,7 @@ impl App {
         let follow_ups: Vec<Value> = self
             .follow_up_rows(&c, l)?
             .into_iter()
-            .filter(|f| f["page"] == t.as_str() && f["done"] == false)
+            .filter(|f| f["page"] == t.as_str() && f["state"] == "open")
             .map(|f| json!({ "id": f["id"], "text": f["text"], "due": f["due"] }))
             .collect();
         let summary_mine = p.parsed.summary.is_some_and(|(from, to)| (from..to).any(mine));

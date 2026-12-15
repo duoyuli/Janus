@@ -8,6 +8,7 @@ use super::*;
 use crate::engine::record::RecordKind;
 use crate::steward::store::MessageKind;
 use crate::steward::store::teams::TeamMessageKind;
+use crate::steward::store::wiki::FollowUpState;
 use crate::steward::tests::typed;
 
 /// Set up the steward of `h`'s app with the team of its team at `access`, and note what
@@ -372,12 +373,12 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     assert!(refused.contains("没有这个团队"), "{refused}");
 
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
-    let f = view["today"]["followUps"][0].clone();
+    let f = view["followUps"]["open"][0].clone();
     assert_eq!(f["team"]["id"], "ws", "{f}");
     assert!(f["run"].is_null());
     let goal = f["goal"].as_str().unwrap();
     assert!(goal.starts_with("周五前把报价单发给王总\n\n截止：") && goal.contains("管家"), "{goal}");
-    assert_eq!(view["today"]["sendTo"][0]["id"], "ws");
+    assert_eq!(view["followUps"]["sendTo"][0]["id"], "ws");
     let id = f["id"].as_str().unwrap();
     assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": " " }))).is_err(), "an empty goal");
     assert!(h.app.send_follow_up(id, typed(json!({ "team": "nope", "goal": goal }))).is_err(), "no such team");
@@ -390,7 +391,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     assert_eq!(row.dispatch_key.as_deref(), Some(format!("follow-up:{id}").as_str()));
     assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "再来" }))).is_err(), "once");
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
-    let f = &view["today"]["followUps"][0];
+    let f = &view["followUps"]["open"][0];
     assert_eq!(f["run"]["id"], run, "{f}");
     assert!(!f["run"]["line"].as_str().unwrap().is_empty());
     assert!(
@@ -421,21 +422,23 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     }
     assert_eq!(h.app.db.record(run).unwrap().unwrap().status, RecordStatus::Cancelled);
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
-    assert_eq!(view["today"]["followUps"][0]["sendable"], true, "{view}");
+    assert_eq!(view["followUps"]["open"][0]["sendable"], true, "{view}");
     let again = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
     let again = again["run"].as_str().unwrap();
     assert_ne!(again, run);
     let key = h.app.db.record(again).unwrap().unwrap().dispatch_key;
     assert_eq!(key.as_deref(), Some(format!("follow-up:{id}:{run}").as_str()));
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
-    assert_eq!(view["today"]["followUps"][0]["sendable"], false, "out again");
+    assert_eq!(view["followUps"]["open"][0]["sendable"], false, "out again");
     let stopped = h.app.db.activity(20).unwrap().into_iter().find(|e| e.id == dispatched.id).unwrap();
     assert!(h.app.undo_steward(&stopped.id).await.is_err(), "undone once");
 
-    // A follow-up done is not sent.
-    say(&h.app, &noted("回复小李", "ws")).await;
-    let other = h.app.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == "回复小李").unwrap();
-    h.app.edit_follow_up(&other.id, Some(true)).unwrap();
-    assert!(h.app.send_follow_up(&other.id, typed(json!({ "team": "ws", "goal": "回复小李" }))).is_err());
+    // A follow-up done or taken back is not sent.
+    for (text, state) in [("回复小李", FollowUpState::Done), ("回复小张", FollowUpState::Dismissed)] {
+        say(&h.app, &noted(text, "ws")).await;
+        let other = h.app.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == text).unwrap();
+        h.app.mark_follow_up(&other.id, Some(state)).unwrap();
+        assert!(h.app.send_follow_up(&other.id, typed(json!({ "team": "ws", "goal": text }))).is_err());
+    }
     let _ = std::fs::remove_dir_all(&h.dir);
 }

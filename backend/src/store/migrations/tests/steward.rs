@@ -590,6 +590,7 @@ fn follow_ups_keep_why_the_steward_closed_them() {
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
         "ALTER TABLE steward_follow_ups DROP COLUMN closed_why;
+         ALTER TABLE steward_follow_ups RENAME COLUMN closed_at TO done_at;
          INSERT INTO steward_follow_ups (id, text, created_at, done_at) VALUES ('t1', '回复', 0, 5);",
     )
     .unwrap();
@@ -598,11 +599,38 @@ fn follow_ups_keep_why_the_steward_closed_them() {
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let (done, why): (Option<i64>, Option<String>) = conn
-        .query_row("SELECT done_at, closed_why FROM steward_follow_ups WHERE id = 't1'", [], |r| {
+        .query_row("SELECT closed_at, closed_why FROM steward_follow_ups WHERE id = 't1'", [], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })
         .unwrap();
     assert_eq!((done, why), (Some(5), None), "ticked off by the person");
+}
+
+/// Version 104: a follow-up has a state; `done_at` is `closed_at`. One open stays open, one with
+/// the steward's grounds is closed by it, the rest were ticked off by the person.
+#[test]
+fn follow_ups_have_a_state() {
+    let path = temp_path("follow-up-state");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE steward_follow_ups DROP COLUMN state;
+         ALTER TABLE steward_follow_ups RENAME COLUMN closed_at TO done_at;
+         INSERT INTO steward_follow_ups (id, text, created_at, done_at, closed_why) VALUES
+           ('open', '回复', 0, NULL, NULL), ('done', '报价', 0, 5, NULL), ('closed', '周报', 0, 6, '已经发了');",
+    )
+    .unwrap();
+    rewind(&conn, 103);
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    let state = |id: &str| {
+        let f = db.follow_up(id).unwrap().unwrap();
+        (f.state, f.closed_at)
+    };
+    use crate::steward::store::wiki::FollowUpState;
+    assert_eq!(state("open"), (FollowUpState::Open, None));
+    assert_eq!(state("done"), (FollowUpState::Done, Some(5)));
+    assert_eq!(state("closed"), (FollowUpState::Closed, Some(6)));
 }
 
 /// Version 57: the steward no longer tidies folders: proposals and their log rows go, and a folder

@@ -15,11 +15,11 @@ final class StewardPanels {
 }
 
 /// The steward's pages, in the order of the toolbar's segments: the conversation (with what
-/// waits for approval and the follow-ups at its head), the briefs to look back at, its backstage
-/// (`StewardBackstage`), and how it works with the teams. Its name, model, WeChat
+/// waits for approval at its head and a way to the follow-ups), the briefs to look back at, the
+/// follow-ups, its backstage (`StewardBackstage`), and how it works with the teams. Its name, model, WeChat
 /// and privacy are Settings › 管家 (`StewardSettingsView`); the rest is set on the page it belongs to.
 enum StewardPage: String, CaseIterable, Identifiable {
-    case conversation, briefs, backstage, teams
+    case conversation, briefs, followUps, backstage, teams
     var id: String { rawValue }
 
     var title: String {
@@ -27,6 +27,7 @@ enum StewardPage: String, CaseIterable, Identifiable {
         // 「对话」 is a run's chat too, but in English the steward's is a Conversation.
         case .conversation: L.text(key: "对话（管家）", "对话")
         case .briefs: L.text("简报")
+        case .followUps: L.text("跟进")
         case .backstage: L.text("上下文")
         case .teams: L.text("与团队协作")
         }
@@ -304,16 +305,17 @@ extension AppStore {
         await loadSteward()
     }
 
-    /// Tick a follow-up off, or bring it back.
-    func tickFollowUp(_ id: String, done: Bool) async {
-        await stewardDo("PUT", "/follow-ups/\(API.q(id))", ["done": JSON(done)], failed: L.text("没存上"))
+    /// Mark a follow-up done, take it back (`dismissed`: not one to follow up), or open it again
+    /// (`open`).
+    func markFollowUp(_ id: String, _ state: String) async {
+        await stewardDo("PUT", "/follow-ups/\(API.q(id))", ["state": JSON(state)], failed: L.text("没存上"))
     }
 
     func dropFollowUp(_ id: String) async {
         await stewardDo("DELETE", "/follow-ups/\(API.q(id))", failed: L.text("没删掉"))
     }
 
-    /// Open the goal of follow-up `row` (a row of `today.followUps` or `brief.send`) to read and
+    /// Open the goal of follow-up `row` (a row of `followUps.open` or `brief.send`) to read and
     /// edit before it goes to team `team` (`{id, name}`).
     func prepareFollowUpSend(_ row: JSON, team: JSON) {
         stewardSend = FollowUpSend(id: row["id"].str, team: team["id"].str, teamName: team["name"].str, goal: row["goal"].str)

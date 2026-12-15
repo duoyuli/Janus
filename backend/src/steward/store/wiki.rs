@@ -71,6 +71,29 @@ pub struct Suggestion {
     pub decided_at: Option<i64>,
 }
 
+wire_enum! {
+    /// Where a follow-up stands. Every state but `Open` keeps it from being noted again: the
+    /// person settled it, or said it was not one.
+    pub enum FollowUpState {
+        Open = "open",
+        /// The person did it.
+        Done = "done",
+        /// The person took it back: not something to follow up (the steward read it wrongly).
+        Dismissed = "dismissed",
+        /// The steward closed it, on what it learned (`closed_why`).
+        Closed = "closed",
+        /// The person deleted it: in no list any more, kept so it is not noted again.
+        Deleted = "deleted",
+    }
+}
+
+impl FollowUpState {
+    /// Settled by the person: done, taken back or deleted.
+    pub fn by_person(self) -> bool {
+        matches!(self, Self::Done | Self::Dismissed | Self::Deleted)
+    }
+}
+
 /// Something the person has to follow up, noted by the steward: done by them, or passed to a
 /// team as a goal run (`run`) and followed there.
 #[derive(Clone, Debug, PartialEq)]
@@ -78,7 +101,9 @@ pub struct FollowUp {
     pub id: String,
     pub text: String,
     pub due: Option<i64>,
-    pub done_at: Option<i64>,
+    pub state: FollowUpState,
+    /// When it left `Open`; none while open.
+    pub closed_at: Option<i64>,
     pub created_at: i64,
     /// The team (its id) the steward thinks it is for.
     pub team: Option<String>,
@@ -86,16 +111,22 @@ pub struct FollowUp {
     pub page: Option<String>,
     /// The goal run it went to.
     pub run: Option<String>,
-    /// Why the steward closed it, when it did: what it learned that settled it. None while open,
-    /// or when the person ticked it off.
+    /// Why the steward closed it (`Closed`): what it learned that settled it. None in every other
+    /// state.
     pub closed_why: Option<String>,
+}
+
+impl FollowUp {
+    pub fn is_open(&self) -> bool {
+        self.state == FollowUpState::Open
+    }
 }
 
 const CITATION: &str = "SELECT id, item, source, title, quote, body, at, created_at FROM steward_citations";
 const SUGGESTION: &str =
     "SELECT id, page, item, action, was, text, why, refs, state, created_at, decided_at FROM steward_suggestions";
 const FOLLOW_UP: &str =
-    "SELECT id, text, due, done_at, created_at, team, page, run_id, closed_why FROM steward_follow_ups";
+    "SELECT id, text, due, state, closed_at, created_at, team, page, run_id, closed_why FROM steward_follow_ups";
 
 fn citation_of(r: &rusqlite::Row) -> rusqlite::Result<Citation> {
     Ok(Citation {
@@ -128,16 +159,18 @@ fn suggestion_of(r: &rusqlite::Row) -> rusqlite::Result<Suggestion> {
 }
 
 fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
+    let state: String = r.get(3)?;
     Ok(FollowUp {
         id: r.get(0)?,
         text: r.get(1)?,
         due: r.get(2)?,
-        done_at: r.get(3)?,
-        created_at: r.get(4)?,
-        team: r.get(5)?,
-        page: r.get(6)?,
-        run: r.get(7)?,
-        closed_why: r.get(8)?,
+        state: FollowUpState::parse(&state).unwrap_or(FollowUpState::Deleted),
+        closed_at: r.get(4)?,
+        created_at: r.get(5)?,
+        team: r.get(6)?,
+        page: r.get(7)?,
+        run: r.get(8)?,
+        closed_why: r.get(9)?,
     })
 }
 
@@ -228,24 +261,44 @@ impl Db {
 
     pub fn put_follow_up(&self, f: &FollowUp) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "INSERT INTO steward_follow_ups (id, text, due, done_at, created_at, team, page, run_id, closed_why)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, done_at = ?4, team = ?6, page = ?7, run_id = ?8, closed_why = ?9",
-            params![f.id, f.text, f.due, f.done_at, f.created_at, f.team, f.page, f.run, f.closed_why],
+            "INSERT INTO steward_follow_ups (id, text, due, state, closed_at, created_at, team, page, run_id, closed_why)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, state = ?4, closed_at = ?5, team = ?7, page = ?8, run_id = ?9, closed_why = ?10",
+            params![f.id, f.text, f.due, f.state.as_str(), f.closed_at, f.created_at, f.team, f.page, f.run, f.closed_why],
         )?;
         Ok(())
     }
 
-    pub fn drop_follow_up(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM steward_follow_ups WHERE id = ?1", params![id])?;
-        Ok(())
+    /// Follow-ups open, and those closed since `closed_since` but not deleted: the open ones
+    /// first, by due time, then the closed ones, latest first.
+    pub fn follow_ups(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
+        self.rows(
+            &format!(
+                "{FOLLOW_UP} WHERE state = 'open' OR (state <> 'deleted' AND closed_at >= ?1)
+             ORDER BY state <> 'open', CASE WHEN state = 'open' THEN COALESCE(due, created_at) ELSE -closed_at END"
+            ),
+            params![closed_since],
+            follow_up_of,
+        )
     }
 
-    /// Follow-ups not done, and those done since `done_since`, the open ones first.
-    pub fn follow_ups(&self, done_since: i64) -> Result<Vec<FollowUp>> {
-        self.rows(&format!(
-            "{FOLLOW_UP} WHERE done_at IS NULL OR done_at >= ?1 ORDER BY done_at IS NOT NULL, COALESCE(due, created_at)"
-        ), params![done_since], follow_up_of)
+    /// Every follow-up no longer open, deleted ones too, closed since `since`, latest first.
+    pub fn closed_follow_ups(&self, since: i64) -> Result<Vec<FollowUp>> {
+        self.rows(
+            &format!("{FOLLOW_UP} WHERE state <> 'open' AND closed_at >= ?1 ORDER BY closed_at DESC"),
+            params![since],
+            follow_up_of,
+        )
+    }
+
+    /// The follow-ups a new one must not repeat: the open ones, those the person took back or
+    /// deleted, and the rest closed since `closed_since`.
+    pub fn follow_ups_not_to_repeat(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
+        self.rows(
+            &format!("{FOLLOW_UP} WHERE state IN ('open', 'dismissed', 'deleted') OR closed_at >= ?1"),
+            params![closed_since],
+            follow_up_of,
+        )
     }
 
     /// The open follow-ups whose due time has come by `now` and was not yet told the person of,
@@ -253,7 +306,7 @@ impl Db {
     pub fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>> {
         self.rows(
             &format!(
-                "{FOLLOW_UP} WHERE done_at IS NULL AND due <= ?1 AND due > ?2 AND reminded_due IS NOT due ORDER BY due"
+                "{FOLLOW_UP} WHERE state = 'open' AND due <= ?1 AND due > ?2 AND reminded_due IS NOT due ORDER BY due"
             ),
             params![now, after],
             follow_up_of,
@@ -272,7 +325,7 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let n = tx.execute(
-            "UPDATE steward_follow_ups SET reminded_due = ?2 WHERE id = ?1 AND done_at IS NULL AND reminded_due IS NOT ?2",
+            "UPDATE steward_follow_ups SET reminded_due = ?2 WHERE id = ?1 AND state = 'open' AND reminded_due IS NOT ?2",
             params![id, due],
         )?;
         if n > 0 {

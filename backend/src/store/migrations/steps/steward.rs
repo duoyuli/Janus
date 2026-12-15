@@ -1211,3 +1211,18 @@ pub(crate) fn wechat_token_file(tx: &Transaction, home: Option<&Path>) -> Result
     plan.mv(secrets.join("weixin.json"), secrets.join("wechat.json"));
     plan.apply(tx, home, &[], &[], &[])
 }
+
+/// Version 104: a follow-up has a state (`state`): open, done by the person, taken back by them
+/// (not one to follow up), closed by the steward, or deleted by the person and kept so it is not
+/// noted again. `done_at` is `closed_at`, when it left open. Those there were open, closed by the
+/// steward (with `closed_why`) or ticked off by the person.
+pub(crate) fn follow_ups_have_a_state(tx: &Transaction) -> Result<usize> {
+    let mut changed = super::add_columns(tx, "steward_follow_ups", &[("state", "TEXT NOT NULL DEFAULT 'open'")])?;
+    changed += super::rename_column(tx, "steward_follow_ups", "done_at", "closed_at")?;
+    changed += tx.execute(
+        "UPDATE steward_follow_ups SET state = CASE WHEN closed_why IS NULL THEN 'done' ELSE 'closed' END
+         WHERE closed_at IS NOT NULL AND state = 'open'",
+        [],
+    )?;
+    Ok(changed)
+}

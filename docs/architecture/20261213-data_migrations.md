@@ -156,3 +156,4 @@
 | 101 | 新建信息源条目的全文索引 `steward_items_terms`（FTS5），建好时是空的，第一次按词搜索时补齐，见[检索](20261214-search.md#item_index) |
 | 102 | 管家的设置和团队加上 `aboutYou`（会话带上「关于你」），已有的为打开，见[关于你](../domains/20261206-steward_wiki.md#about_you) |
 | 103 | 团队记忆写明从哪来：`memories` 和 `memory_revisions` 加 `basis`（`said`、`checked`、`inferred`），已有的为 `inferred`（`add_memory_basis`），见[团队记忆](../domains/20261123-team_memory.md#memory_model) |
+| 104 | 跟进有了状态：`steward_follow_ups` 加 `state`（`open`、`done`、`dismissed`、`closed`、`deleted`），`done_at` 改名 `closed_at`；已有的没关的为 `open`，有 `closed_why` 的为 `closed`，其余关掉的为 `done`（`follow_ups_have_a_state`）。删除跟进从此只改状态，见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups) |

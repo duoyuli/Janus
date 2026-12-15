@@ -8,7 +8,8 @@ extension Snapshots {
         // The steward's page as the person uses it: a page (`steward-page conversation|briefs`, or a part
         // of the backstage page `sources|activity|wiki`), a source card opened to its settings
         // (`steward-source-open <id>`), a brief (`steward-brief <id>`, `latest`), undoing an activity
-        // entry (`steward-undo <id>`), ticking a follow-up off (`steward-follow-up-done <id>`),
+        // entry (`steward-undo <id>`), a follow-up marked as its buttons do (`steward-follow-up
+        // <id> done|dismissed|open|delete`),
         // changing a source (`steward-source`), writing in the field (`steward-draft <text>`).
         // Its settings are Settings › 管家 (`open settings:steward`).
         case "steward-page":
@@ -142,16 +143,20 @@ extension Snapshots {
         case "steward-wiki-sync": await store.syncWikiNow()
         case "steward-wiki-disconnect": await store.disconnectWikiRemote()
         case "steward-wiki-answer": await store.answerWikiRemote(arg)
-        case "steward-follow-up-done": await store.tickFollowUp(arg, done: true)
+        case "steward-follow-up":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 2 {
+                if p[1] == "delete" { await store.dropFollowUp(p[0]) } else { await store.markFollowUp(p[0], p[1]) }
+            }
         // A follow-up's goal opened before it goes, to the team the steward named or, when it
         // named none, the given one or the first it can go to (`steward-follow-up-send <id>
         // [team]`), and sent as it stands as 「派出」 does (`steward-follow-up-confirm`).
         case "steward-follow-up-send":
             let p = arg.split(separator: " ").map(String.init)
             let view = store.steward ?? .null
-            let rows = view["today"]["followUps"].array + view["brief"]["send"].array
+            let rows = view["followUps"]["open"].array + view["brief"]["send"].array
             if let row = rows.first(where: { $0["id"].str == p.first }) {
-                let targets = view["today"]["sendTo"].array
+                let targets = view["followUps"]["sendTo"].array
                 let team: JSON?
                 if row["team"]["id"].string != nil {
                     team = row["team"]

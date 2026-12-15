@@ -198,7 +198,7 @@
 | POST / DELETE | `/api/steward/wiki/remote` | 测试一个 Git 仓库地址、通过就同步过去；断开 |
 | POST | `/api/steward/wiki/remote/sync`、`/api/steward/wiki/remote/answer` | 立即同步 Wiki；回答同步时要用户决定的事 |
 | POST | `/api/steward/suggestions/{id}/adopt`、`/api/steward/suggestions/{id}/dismiss` | 采纳、不用管家的一条建议 |
-| PUT / DELETE | `/api/steward/follow-ups/{id}` | 勾掉、删一条跟进 |
+| PUT / DELETE | `/api/steward/follow-ups/{id}` | 完成、撤销、重新打开或删除一条跟进 |
 | POST | `/api/steward/follow-ups/{id}/send` | 把一条跟进派给团队 |
 | POST | `/api/steward/wechat/connect`、`/api/steward/wechat/pin`、`/api/steward/wechat/cancel` | 开始连接微信、交手机上显示的数字、取消连接 |
 | DELETE | `/api/steward/wechat` | 断开微信 |

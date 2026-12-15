@@ -144,7 +144,6 @@ impl App {
 
         let names: std::collections::HashMap<&str, String> =
             sources.iter().map(|s| (s.id.as_str(), s.label(l))).collect();
-        let follow_ups = self.follow_up_rows(&c, l)?;
         let (midnight, _) = c.today();
         let entries = self.db.activity(ACTIVITY_MAX)?;
 
@@ -408,10 +407,8 @@ impl App {
             "today": {
                 // The plans to tidy a folder waiting for the person.
                 "tidyPlans": plans,
-                "followUps": follow_ups,
-                // The teams a follow-up can go to.
-                "sendTo": self.follow_up_targets()?,
             },
+            "followUps": self.follow_ups_view(&c, l)?,
             "brief": self.brief_detail(&briefs, brief, &names, &c, l)?,
             "noBrief": no_brief,
             "briefs": crate::steward::briefs::brief_list(&briefs, &c, l),

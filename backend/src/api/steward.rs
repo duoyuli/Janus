@@ -218,13 +218,13 @@ async fn dismiss_suggestion(State(app): State<Arc<App>>, UrlPath(id): UrlPath<St
 async fn edit_follow_up(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(ask): Body<steward::FollowUpTick>,
+    Body(ask): Body<steward::FollowUpMark>,
 ) -> ApiResult {
-    reply(app.edit_follow_up(&id, Some(ask.done))?)
+    reply(app.mark_follow_up(&id, Some(ask.state))?)
 }
 
 async fn drop_follow_up(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.edit_follow_up(&id, None)?)
+    reply(app.mark_follow_up(&id, None)?)
 }
 
 async fn send_follow_up(
