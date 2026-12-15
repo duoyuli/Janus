@@ -518,7 +518,7 @@ impl App {
             }
         }
         s.me = kept;
-        self.db.replace(&s, crate::base::util::now_ms())?;
+        self.db.put_app_setting(&s, crate::base::util::now_ms())?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }

@@ -70,8 +70,8 @@ pub trait Setting: Serialize + serde::de::DeserializeOwned {
 }
 
 /// A setting that is the one row of its kind (`configs` row `KIND`, id `app`): the app's
-/// language and time zone, phone access, code mode, the library's settings. `Default` is what it
-/// is before the person sets it.
+/// language and time zone, phone access, code mode, the library's settings, the steward's
+/// settings. `Default` is what it is before the person sets it.
 pub trait AppSetting: Serialize + serde::de::DeserializeOwned + Default {
     const KIND: ConfigKind;
 }

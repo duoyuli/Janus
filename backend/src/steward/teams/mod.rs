@@ -205,7 +205,7 @@ impl App {
                 return Ok(false);
             }
             s.teams.insert(id.to_string(), TeamAccess::Ask);
-            self.db.put(&s, now_ms())?;
+            self.db.put_app_setting(&s, now_ms())?;
             Ok(true)
         })();
         match opened {

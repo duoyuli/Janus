@@ -21,7 +21,7 @@ fn the_assistant_gets_a_name() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let s = config(&conn, "steward", "steward");
+    let s = config(&conn, "steward", "app");
     assert_eq!((s["name"].as_str(), s["model"].as_str()), (Some(""), Some("m")));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -248,7 +248,7 @@ fn settings_from_before_judging_reach_the_shape_after_it() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let s = config(&conn, "steward", "steward");
+    let s = config(&conn, "steward", "app");
     assert!(["proactive", "quietFrom", "quietTo"].iter().all(|k| s.get(k).is_none()), "{s}");
     let grant: i64 =
         conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'steward_grant'", [], |r| r.get(0)).unwrap();
@@ -326,7 +326,7 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "steward", "steward")["briefWechat"], json!(false), "briefWechat since version 93");
+    assert_eq!(config(&conn, "steward", "app")["briefWechat"], json!(false), "briefWechat since version 93");
     // What became of the briefs in WeChat is in the outbox since version 67.
     let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_wechat_outbox", [], |r| r.get(0)).unwrap();
     assert_eq!(n, 0);
@@ -426,7 +426,7 @@ fn the_assistant_becomes_the_steward() {
     assert_eq!(old, 0, "no table or index keeps the old name");
     let text: String = conn.query_row("SELECT text FROM steward_follow_ups WHERE id = 't1'", [], |r| r.get(0)).unwrap();
     assert_eq!(text, "周五前回复");
-    assert_eq!(config(&conn, "steward", "steward")["briefAt"], json!(8 * 60 + 30), "a minute since version 64");
+    assert_eq!(config(&conn, "steward", "app")["briefAt"], json!(8 * 60 + 30), "a minute since version 64");
     assert_eq!(config(&conn, "steward_source", "s1")["name"], json!("下载"));
     let runs: Vec<(String, String)> = conn
         .prepare("SELECT origin, dispatch_key FROM runs ORDER BY id")
@@ -871,7 +871,7 @@ fn the_steward_may_use_the_library() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "steward", "steward")["library"], json!(true));
+    assert_eq!(config(&conn, "steward", "app")["library"], json!(true));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
@@ -893,7 +893,7 @@ fn the_steward_may_run_commands() {
     drop(conn);
     open(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
-    let after = config(&conn, "steward", "steward");
+    let after = config(&conn, "steward", "app");
     assert_eq!((after["shell"].clone(), after["library"].clone()), (json!(true), json!(false)));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
@@ -1054,5 +1054,34 @@ fn connectors_keep_only_their_own_way() {
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::connectors_keep_only_their_own_way);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+}
+
+/// Version 114: the steward's settings move to the id every one-row setting has, and read back as
+/// they were; a second run changes nothing.
+#[test]
+fn steward_settings_share_the_app_id() {
+    let path = temp_path("steward-settings-app-id");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+    s["name"] = json!("小管");
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', ?1, 0)",
+        params![s.to_string()],
+    )
+    .unwrap();
+    rewind(&conn, 113);
+    assert!(conn.query_row("SELECT 1 FROM configs WHERE kind = 'steward' AND id = 'steward'", [], |_| Ok(())).is_ok());
+    drop(conn);
+
+    let (db, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(114, 1)]);
+    assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().name, "小管");
+    let mut conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "steward", "app")["name"], "小管");
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::settings::steward_settings_share_the_app_id);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }

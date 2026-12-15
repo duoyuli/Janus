@@ -57,3 +57,9 @@ pub(crate) fn app_settings_share_one_id(tx: &Transaction) -> Result<usize> {
         [],
     )?)
 }
+
+/// Data version 114: the steward's settings are an `AppSetting` too, under the id `app`; they said
+/// `steward`. One already moved is left alone, so it can run again.
+pub(crate) fn steward_settings_share_the_app_id(tx: &Transaction) -> Result<usize> {
+    Ok(tx.execute("UPDATE configs SET id = 'app' WHERE kind = 'steward' AND id = 'steward'", [])?)
+}

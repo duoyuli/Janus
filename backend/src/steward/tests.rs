@@ -178,6 +178,18 @@ pub(super) async fn until_doing(app: &App, job: crate::steward::agent::work::Job
     panic!("the steward is at {:?}, not {job:?}", app.steward.doing.lock().unwrap());
 }
 
+/// The steward's settings are the one row of their kind; a row that cannot be read is an error,
+/// not the defaults it would have been read as.
+#[test]
+fn settings_that_cannot_be_read_are_not_taken_for_the_defaults() {
+    let (app, _d) = app("settings-unreadable");
+    assert_eq!(app.steward_settings().unwrap().name, "", "the defaults before any save");
+    app.save_steward_settings(typed(json!({ "name": "小管" }))).unwrap();
+    assert_eq!(app.steward_settings().unwrap().name, "小管");
+    app.db.exec_for_test("UPDATE configs SET data = json_set(data, '$.name', 1) WHERE kind = 'steward'").unwrap();
+    assert!(app.steward_settings().is_err());
+}
+
 #[test]
 fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     let (app, _d) = app("setup");
@@ -205,7 +217,7 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
 
     let view = app.steward_view(Lang::Zh, None).unwrap().to_string();
     assert!(!view.contains("sk-very-secret-value"), "the view never carries the key");
-    let row = app.db.get_config(crate::store::db::ConfigKind::Steward, "steward").unwrap().unwrap();
+    let row = app.db.get_config(crate::store::db::ConfigKind::Steward, "app").unwrap().unwrap();
     assert!(!row.to_string().contains("sk-very-secret-value"), "nor does the database");
     use std::os::unix::fs::PermissionsExt;
     let mode = std::fs::metadata(app.cfg.layout.steward_key()).unwrap().permissions().mode();

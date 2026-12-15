@@ -486,7 +486,7 @@ fn steward_names_follow_the_screens() {
             item("janus:chats:c1", "Janus 对话 · 你好", "Janus 对话 · /w"),
         ]
     );
-    let s = super::tests::config(&conn, "steward", "steward");
+    let s = super::tests::config(&conn, "steward", "app");
     assert_eq!((s.get("briefWeixin"), &s["briefWechat"]), (None, &json!(true)));
     assert_eq!(super::tests::config(&conn, "steward_source", "s1")["janus"], json!(["chats", "runs"]));
     let old: i64 = conn
@@ -521,7 +521,7 @@ fn answers_keep_the_pages_given() {
     let (db, report) = super::tests::open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(106, 1), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0), (112, 2), (113, 0)]
+        [(106, 1), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0), (112, 2), (113, 0), (114, 0)]
     );
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
     drop(db);
@@ -531,6 +531,6 @@ fn answers_keep_the_pages_given() {
     let (_, report) = super::tests::open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(106, 0), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0), (112, 0), (113, 0)]
+        [(106, 0), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0), (112, 0), (113, 0), (114, 0)]
     );
 }

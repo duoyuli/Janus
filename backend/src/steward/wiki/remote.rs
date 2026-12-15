@@ -344,7 +344,7 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.wiki_remote = Some(url);
-            self.db.put(&s, now_ms())?;
+            self.db.put_app_setting(&s, now_ms())?;
         }
         *self.steward.wiki_sync.state.lock().unwrap() = SyncState::default();
         {
@@ -368,7 +368,7 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.wiki_remote = None;
-            self.db.put(&s, now_ms())?;
+            self.db.put_app_setting(&s, now_ms())?;
         }
         let store = self.wiki();
         if store.exists() {

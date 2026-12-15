@@ -772,7 +772,7 @@ async fn a_late_confirmation_of_an_old_binding_keeps_nothing() {
     let third = app.steward.wechat.binding_era().unwrap();
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
-    app.db.put(&settings, crate::base::util::now_ms()).unwrap();
+    app.db.put_app_setting(&settings, crate::base::util::now_ms()).unwrap();
     let e = app.bound(third, &ilink, &confirmed(&url, "me"), &url).unwrap_err();
     assert!(format!("{e:#}").contains("同意"), "{e:#}");
     assert!(app.db.wechat_link().unwrap().is_none() && !app.cfg.layout.steward_wechat().exists());
@@ -788,7 +788,7 @@ async fn a_start_after_the_consent_went_does_not_receive() {
     connected(&app, &url, &s).await;
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
-    app.db.put(&settings, crate::base::util::now_ms()).unwrap();
+    app.db.put_app_setting(&settings, crate::base::util::now_ms()).unwrap();
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -1270,7 +1270,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     // The team is one the steward may see: notes of a team turned off are not written.
     let mut settings = app.steward_settings().unwrap();
     settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
-    app.db.put(&settings, 0).unwrap();
+    app.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1366,7 +1366,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     // A team turned off is not the steward's to see: nothing of it is noted.
     let mut settings = app.steward_settings().unwrap();
     settings.teams.clear();
-    app.db.put(&settings, 0).unwrap();
+    app.db.put_app_setting(&settings, 0).unwrap();
     passed("r-off", Via::App);
     app.note_team_event(&delivered("r-off", 5)).unwrap();
     assert!(note_of("r-off").is_none());
@@ -1384,7 +1384,7 @@ async fn a_note_waits_out_a_paused_token() {
     let app = ready("paused-note", &url);
     let mut settings = app.steward_settings().unwrap();
     settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
-    app.db.put(&settings, 0).unwrap();
+    app.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()

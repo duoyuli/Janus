@@ -28,7 +28,7 @@ use crate::base::wire::wire_enum;
 use crate::engine::record::LogOwner;
 use crate::engine::record::status::RunOrigin;
 use crate::engine::record::{RecordKind, SoloKind};
-use crate::store::db::{ConfigKind, Setting};
+use crate::store::db::{AppSetting, ConfigKind, Setting};
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -203,7 +203,7 @@ impl JanusRecords {
     }
 }
 
-/// The steward's settings: one row of `ConfigKind::Steward`. The key is not here: it is in
+/// The steward's settings: the one row of `ConfigKind::Steward` (`AppSetting`). The key is not here: it is in
 /// `data/secrets/steward/key.json` (`Layout::steward_key`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -298,11 +298,8 @@ impl Settings {
     }
 }
 
-impl Setting for Settings {
+impl AppSetting for Settings {
     const KIND: ConfigKind = ConfigKind::Steward;
-    fn id(&self) -> &str {
-        "steward"
-    }
 }
 
 /// A directory of session records (an absolute path, `~` already resolved) and the agent whose
@@ -660,9 +657,10 @@ impl Listener for StewardListener {
 }
 
 impl App {
-    /// The steward's settings; the defaults until the person saves some.
+    /// The steward's settings; the defaults until the person saves some. A row that cannot be
+    /// read is an error, not the defaults.
     pub fn steward_settings(&self) -> Result<Settings> {
-        Ok(self.db.get::<Settings>("steward")?.unwrap_or_default())
+        self.db.app_setting::<Settings>()
     }
 
     /// Whether a key for the model is saved.
@@ -778,16 +776,16 @@ impl App {
     /// be saved leave the key that was there.
     fn save_steward_key(&self, s: &mut Settings, key: Option<&str>) -> Result<()> {
         let file = self.cfg.layout.steward_key();
-        let Some(key) = key.map(str::trim) else { return self.db.put(s, now_ms()) };
+        let Some(key) = key.map(str::trim) else { return self.db.put_app_setting(s, now_ms()) };
         if key.is_empty() {
             remove_kept(&file)?;
             s.key_version = String::new();
-            return self.db.put(s, now_ms());
+            return self.db.put_app_setting(s, now_ms());
         }
         let was = std::fs::read(&file).ok();
         s.key_version = new_id("k");
         crate::agents::environment::write_secrets(&file, &json!({ "key": key, "version": s.key_version }))?;
-        let saved = self.db.put(s, now_ms());
+        let saved = self.db.put_app_setting(s, now_ms());
         if saved.is_err() {
             let back = match was {
                 Some(bytes) => crate::base::util::write_private(&file, &bytes),
@@ -806,7 +804,7 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = ask.agree.then(now_ms);
-            self.db.put(&s, now_ms())?;
+            self.db.put_app_setting(&s, now_ms())?;
             s
         };
         if s.consented_at.is_none() {
@@ -849,7 +847,7 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = None;
-            self.db.put(&s, now_ms())?;
+            self.db.put_app_setting(&s, now_ms())?;
             self.stop_back();
             self.wechat_stop()?;
             self.db.forget_steward()?;

@@ -704,6 +704,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的连接器只存预设推不出的连接方式：自己加的服务器存传输方式（transport），MCP 服务器存登录方式（login，用令牌的再存 header）；预设的传输方式、邮件服务器和本机应用的登录方式、不用令牌时的 header 都删掉",
         steps: &[Step::Custom(steps::steward::connectors_keep_only_their_own_way)],
     },
+    Migration {
+        version: 114,
+        name: "管家的设置也存在 id app 下，和其他只有一行的设置一样；原来是 steward",
+        steps: &[Step::Custom(steps::settings::steward_settings_share_the_app_id)],
+    },
 ];
 
 /// The data version this build reads and writes.
