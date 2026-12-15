@@ -393,7 +393,7 @@ extension Snapshots {
                             "reports": JSON.array(s.page.reports.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] }),
                             "reportOnly": JSON(s.page.reportOnly),
                             "requests": strings((s.review?.requests ?? []).map(\.text)),
-                            "signals": JSON.array((s.review?.signals ?? []).map { ["source": JSON(String(describing: $0.source)), "text": JSON($0.text)] }),
+                            "signals": JSON.array((s.review?.signals ?? []).map { ["source": JSON($0.source.rawValue), "text": JSON($0.text)] }),
                             "subtasks": strings((s.delivery?.subtasks ?? []).map(\.subtask)), "facts": JSON(s.delivery?.facts ?? ""),
                             "rows": JSON.array((s.delivery?.subtasks ?? []).map { ["subtask": JSON($0.subtask), "metrics": JSON($0.metrics), "markers": strings($0.markers), "open": .bool($0.needsAttention), "strength": JSON($0.strength.text)] })]
                 } ?? .null,

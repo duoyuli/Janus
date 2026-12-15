@@ -115,7 +115,9 @@ extension ReviewStage {
 
 /// One thing in a delivery the person should look at before accepting, and who says so.
 struct ReviewSignal: Equatable, Identifiable {
-    enum Source: Equatable { case lead, janus }
+    /// Who says so (`Signal.source` in `backend/src/engine/view/review.rs`): the lead's own
+    /// question, or what Janus found.
+    enum Source: String, CaseIterable { case lead, janus }
     let source: Source
     let text: String
     /// Where to look, or what the lead says about it.
@@ -125,7 +127,7 @@ struct ReviewSignal: Equatable, Identifiable {
     var id: String { "\(source)-\(text)" }
 
     init(_ j: JSON) {
-        source = j["source"].str == "lead" ? .lead : .janus
+        source = Source(rawValue: j["source"].str) ?? .janus
         text = j["text"].str
         detail = j["detail"].str
         subtask = j["subtask"].string
