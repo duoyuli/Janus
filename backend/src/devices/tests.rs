@@ -310,7 +310,7 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
     // Off: the listener refuses what still reaches it, and its streams end.
     let mut stream = phone(http().get(format!("{lan}/api/stream"))).send().await.unwrap();
     assert!(stream.chunk().await.unwrap().is_some());
-    app.devices.lan.lock().unwrap().stop = None;
+    *app.devices.lan.lock().unwrap() = super::LanListener::Off;
     app.devices.epoch.send_modify(|e| *e += 1);
     let ended = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while let Ok(Some(_)) = stream.chunk().await {}
@@ -465,6 +465,28 @@ fn networks_are_told_apart() {
     for ip in ["8.8.8.8", "100.63.255.255", "100.128.0.1", "2001:4860::8888", "::ffff:8.8.8.8"] {
         assert_eq!(of(ip), None, "{ip}");
     }
+}
+
+/// A listener that ends on its own is written back as failed: the app stops offering its links
+/// and says why. One the switch stopped, or an older one, changes nothing.
+#[test]
+fn a_listener_that_ends_on_its_own_stops_offering_its_links() {
+    let dir = crate::base::scratch::dir("lan-ended");
+    let app = test_app(&dir);
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let (_, older) = tokio::sync::watch::channel(false);
+    *app.devices.lan.lock().unwrap() = super::LanListener::Listening { stop };
+    let mut heard = app.changes.subscribe();
+    app.lan_ended(&older, std::io::Error::other("old"));
+    assert!(app.lan_listening(), "an older listener's end changes nothing");
+    app.lan_ended(&stopped, std::io::Error::other("网络断了"));
+    assert!(!app.lan_listening());
+    assert_eq!(app.links().len(), 1, "only this Mac's own");
+    let view = app.phone_access(crate::base::lang::Lang::Zh);
+    assert_eq!((view["listening"].as_bool(), view["urls"].as_array().map(Vec::len)), (Some(false), Some(1)));
+    assert!(view["problem"].to_string().contains("网络断了"), "{view}");
+    assert!(matches!(heard.try_recv(), Ok(crate::app::Change::Devices)));
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Without an address set, phone access listens on every interface, dual-stack first.

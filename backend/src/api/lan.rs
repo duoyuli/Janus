@@ -11,6 +11,7 @@
 
 use super::{Via, router};
 use crate::app::{App, Change};
+use crate::devices::LanListener;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
@@ -20,33 +21,45 @@ pub fn apply(app: &Arc<App>) {
     let want = app.lan_enabled();
     {
         let mut lan = app.devices.lan.lock().unwrap();
-        if want && lan.stop.is_none() {
-            match bind(app.cfg.lan_host, app.port()) {
-                Ok(listener) => {
-                    let (stop, mut stopped) = tokio::sync::watch::channel(false);
-                    lan.stop = Some(stop);
-                    lan.failed = None;
-                    let service = router(app.clone(), Via::Lan).into_make_service_with_connect_info::<SocketAddr>();
-                    tokio::spawn(async move {
-                        let shutdown = async move {
-                            let _ = stopped.wait_for(|s| *s).await;
-                        };
-                        if let Err(err) = axum::serve(listener, service).with_graceful_shutdown(shutdown).await {
-                            crate::base::config::log(format!("局域网监听停止：{err:#}"));
-                        }
-                    });
+        match (&*lan, want) {
+            (LanListener::Listening { .. }, true) => {}
+            (_, true) => *lan = start(app),
+            (_, false) => {
+                if let LanListener::Listening { stop } = std::mem::take(&mut *lan) {
+                    let _ = stop.send(true);
                 }
-                Err(err) => lan.failed = Some(err),
             }
-        } else if !want {
-            if let Some(stop) = lan.stop.take() {
-                let _ = stop.send(true);
-            }
-            lan.failed = None;
         }
     }
     app.devices.epoch.send_modify(|e| *e += 1);
     let _ = app.changes.send(Change::Devices);
+}
+
+/// Bind and serve: listening, or why it could not. A listener that ends without being told to
+/// stop is written back (`App::lan_ended`).
+fn start(app: &Arc<App>) -> LanListener {
+    let listener = match bind(app.cfg.lan_host, app.port()) {
+        Ok(listener) => listener,
+        Err(err) => return LanListener::Failed(err),
+    };
+    let (stop, stopped) = tokio::sync::watch::channel(false);
+    let service = router(app.clone(), Via::Lan).into_make_service_with_connect_info::<SocketAddr>();
+    let app = app.clone();
+    tokio::spawn(async move {
+        let mut told = stopped.clone();
+        let shutdown = async move {
+            let _ = told.wait_for(|s| *s).await;
+        };
+        let why = match axum::serve(listener, service).with_graceful_shutdown(shutdown).await {
+            Ok(()) => std::io::Error::other("监听意外结束"),
+            Err(err) => {
+                crate::base::config::log(format!("局域网监听停止：{err:#}"));
+                err
+            }
+        };
+        app.lan_ended(&stopped, why);
+    });
+    LanListener::Listening { stop }
 }
 
 /// Where the listener goes: `host` when one is set (`Config::lan_host`, tests), else every

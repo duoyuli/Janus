@@ -84,11 +84,15 @@ impl Default for DeviceState {
 
 /// The listener on the local network, as `http::lan` keeps it.
 #[derive(Default)]
-pub struct LanListener {
-    /// Tells the running listener to stop and close its connections.
-    pub stop: Option<tokio::sync::watch::Sender<bool>>,
-    /// Why the last start failed (the port taken on the network side), as the system said it.
-    pub failed: Option<std::io::Error>,
+pub enum LanListener {
+    /// Not listening: the switch is off.
+    #[default]
+    Off,
+    /// Listening; `stop` tells it to stop and close its connections.
+    Listening { stop: tokio::sync::watch::Sender<bool> },
+    /// Not listening though the switch is on: why it could not start (the port taken on the
+    /// network side) or why it stopped, as the system said it.
+    Failed(std::io::Error),
 }
 
 /// Whether phones on the local network may reach Janus: one row; none means off.
@@ -392,7 +396,22 @@ impl App {
 
     /// Whether the listener on the local network runs now.
     pub fn lan_listening(&self) -> bool {
-        self.devices.lan.lock().unwrap().stop.is_some()
+        matches!(*self.devices.lan.lock().unwrap(), LanListener::Listening { .. })
+    }
+
+    /// The listener that `stopped` tells to stop ended on its own, with `why`: unless the switch
+    /// turned it off or a newer one runs, it is written down as failed, and the app stops
+    /// offering its links.
+    pub fn lan_ended(&self, stopped: &tokio::sync::watch::Receiver<bool>, why: std::io::Error) {
+        {
+            let mut lan = self.devices.lan.lock().unwrap();
+            if !matches!(&*lan, LanListener::Listening { stop } if stop.subscribe().same_channel(stopped)) {
+                return;
+            }
+            *lan = LanListener::Failed(why);
+        }
+        self.devices.epoch.send_modify(|e| *e += 1);
+        let _ = self.changes.send(Change::Devices);
     }
 
     /// Keep the switch; the caller starts or stops the listener (`http::lan::apply`).
@@ -404,7 +423,10 @@ impl App {
 
     /// The switch, whether the listener runs, why it does not, and where it is reached.
     pub fn phone_access(&self, l: Lang) -> Value {
-        let problem = self.devices.lan.lock().unwrap().failed.as_ref().map(|e| lan_problem(e, self.port(), l));
+        let problem = match &*self.devices.lan.lock().unwrap() {
+            LanListener::Failed(e) => Some(lan_problem(e, self.port(), l)),
+            _ => None,
+        };
         let links = self.links();
         let urls: Vec<&str> = links.iter().map(|l| l.url.as_str()).collect();
         json!({
@@ -445,7 +467,7 @@ impl App {
     /// Let a test serve `http::router(.., Via::Lan)` on a port of its own, as though the listener
     /// on the network ran: binding every interface beside the loopback one works on macOS only.
     pub fn pretend_lan_listening(&self) {
-        self.devices.lan.lock().unwrap().stop = Some(tokio::sync::watch::channel(false).0);
+        *self.devices.lan.lock().unwrap() = LanListener::Listening { stop: tokio::sync::watch::channel(false).0 };
     }
 
     /// Make every open code `ms` older.
