@@ -76,7 +76,7 @@ impl App {
                 st.mcp_token = token;
             }
         }
-        self.set_status(run, RecordStatus::Running);
+        self.set_status(run, RecordStatus::Running)?;
         // Where the board stood when Janus stopped, taken before the scheduler starts subtasks again.
         let board = match resumed {
             true => Some(LeadResume {

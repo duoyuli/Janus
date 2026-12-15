@@ -6,6 +6,7 @@ use super::ctx::Ctx;
 use super::{Hub, SessionKey};
 use crate::app::App;
 use crate::base::layout::{Layout, RecordDirs};
+use crate::engine::record::status::RecordStatus;
 use crate::store::db::Event;
 use serde_json::Value;
 use std::sync::Arc;
@@ -37,12 +38,22 @@ pub(crate) trait Holder {
     /// The session in `seat` called library tool `tool` of `server` through the router. A goal
     /// run puts its lead's calls after handing out subtasks in front of it.
     fn routed_call_ended(&self, app: &App, seat: &SessionKey, tool: &str, server: &str);
+
+    /// Its status changed (`App::status_moved`): a goal run that stops working frees its slot for
+    /// the next queued one.
+    fn status_changed(&self, app: &App);
 }
 
 /// The holder's own state, as far as its sessions care.
 pub(crate) trait Own {
     /// The holder was stopped (a goal run cancelled): no session opens or waits any more.
     fn stopped(&self) -> bool;
+
+    /// Where the holder stands.
+    fn status(&self) -> RecordStatus;
+
+    /// Take on `status`, already checked and stored (`App::move_status`).
+    fn take_status(&mut self, status: RecordStatus);
 }
 
 impl<H: Holder + ?Sized> Holder for Arc<H> {
@@ -75,6 +86,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
     fn routed_call_ended(&self, app: &App, seat: &SessionKey, tool: &str, server: &str) {
         (**self).routed_call_ended(app, seat, tool, server)
     }
+
+    fn status_changed(&self, app: &App) {
+        (**self).status_changed(app)
+    }
 }
 
 impl<H: Holder + ?Sized> Holder for &H {
@@ -106,6 +121,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn routed_call_ended(&self, app: &App, seat: &SessionKey, tool: &str, server: &str) {
         (**self).routed_call_ended(app, seat, tool, server)
+    }
+
+    fn status_changed(&self, app: &App) {
+        (**self).status_changed(app)
     }
 }
 

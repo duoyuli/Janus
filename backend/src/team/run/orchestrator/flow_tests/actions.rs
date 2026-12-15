@@ -258,10 +258,39 @@ async fn a_move_decided_before_a_cancel_does_not_undo_it() {
     act(&h, &run, json!({ "type": "cancel" }));
     let r = h.app.run(&run).unwrap();
     for late in [RecordStatus::Running, RecordStatus::Delivered, RecordStatus::Failed] {
-        h.app.set_status(&r, late);
+        h.app.set_status(&r, late).unwrap();
         assert_eq!(r.hub.st.lock().unwrap().status, RecordStatus::Cancelled, "{late:?}");
         assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Cancelled, "{late:?}");
     }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A cancel the database does not take stops nothing: the person is told it failed, and the run
+/// stays running in memory, in the database and in its sessions, so a restart does not carry on
+/// with a run the person thinks stopped.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_that_cannot_be_stored_changes_nothing() {
+    let h = harness("actions-cancel-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
+    h.app
+        .db
+        .exec_for_test(
+            "CREATE TRIGGER no_cancel BEFORE UPDATE OF status ON runs WHEN NEW.status = 'cancelled'
+             BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+        )
+        .unwrap();
+    let r = h.app.run(&run).unwrap();
+    let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
+    assert!(format!("{refused:#}").contains("disk full"), "{refused:#}");
+    assert_eq!(r.hub.st.lock().unwrap().status, RecordStatus::Running);
+    assert!(!r.hub.st.lock().unwrap().sessions.is_empty(), "its sessions go on");
+    assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Running);
+    let events = h.app.db.events(&run, 0).unwrap();
+    assert!(!events.iter().any(|e| e.kind == "run.cancelled"), "no cancel on record");
+    h.app.db.exec_for_test("DROP TRIGGER no_cancel;").unwrap();
+    act(&h, &run, json!({ "type": "cancel" }));
+    assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Cancelled);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -273,7 +302,7 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = h.app.run(&run).unwrap();
-    h.app.set_status(&r, RecordStatus::Failed);
+    h.app.set_status(&r, RecordStatus::Failed).unwrap();
     let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("不能停止"), "{refused:#}");
     assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Failed);

@@ -100,17 +100,19 @@ impl App {
         let (conns, moved) = {
             // Asked and changed under one lock: a move of its own (failed, interrupted) comes
             // wholly before, and the rule sees it, or after, and is dropped.
+            // Stored first: a stop that could not be stored stops nothing.
             let mut st = solo.hub.st.lock().unwrap();
             solo.facts(&st).allowed(RecordOp::Cancel)?;
+            let moved = self.move_status(solo, &mut st, RecordStatus::Cancelled)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(solo, ev(EventKind::RunCancelled, Actor::User, "停止"));
-            (conns, self.move_solo_status(solo, &mut st, RecordStatus::Cancelled))
+            (conns, moved)
         };
         for c in conns {
             tokio::spawn(async move { c.kill().await });
         }
-        self.solo_status_moved(solo, RecordStatus::Cancelled, moved);
+        self.status_moved(solo, RecordStatus::Cancelled, moved);
         Ok(())
     }
 

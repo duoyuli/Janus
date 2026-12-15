@@ -26,6 +26,7 @@ pub(crate) mod router;
 pub(crate) mod snapshot;
 pub(crate) mod state;
 pub(crate) mod status;
+pub(crate) mod status_move;
 pub(crate) mod steer;
 pub(crate) mod steering;
 pub(crate) mod turn;

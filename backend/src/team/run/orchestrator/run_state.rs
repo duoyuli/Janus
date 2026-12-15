@@ -813,11 +813,26 @@ impl Holder for Run {
             );
         }
     }
+
+    /// A run that stops working frees its slot for the next queued one.
+    fn status_changed(&self, app: &App) {
+        app.pump();
+    }
 }
 
 impl Own for RunState {
     fn stopped(&self) -> bool {
         self.cancelled()
+    }
+
+    fn status(&self) -> RecordStatus {
+        self.status
+    }
+
+    /// A pause ends once the run leaves the statuses that hold one (`RecordStatus::holds_pause`).
+    fn take_status(&mut self, status: RecordStatus) {
+        self.status = status;
+        self.paused &= status.holds_pause();
     }
 }
 

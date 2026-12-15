@@ -78,7 +78,7 @@ impl App {
             && !run.hub.st.lock().unwrap().cancelled()
         {
             self.emit(run, crate::engine::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
-            self.set_status(run, RecordStatus::Failed);
+            crate::base::config::logged(self.set_status(run, RecordStatus::Failed), "failing a run");
             // A failed run is rebuilt from its event log when the person continues it.
             self.runs.remove(&run.hub.id);
         }
@@ -280,7 +280,7 @@ impl App {
                 Outcome::Running | Outcome::Paused => {
                     let status = run.hub.st.lock().unwrap().status;
                     if status != RecordStatus::Running {
-                        self.set_status(run, RecordStatus::Running);
+                        self.set_status(run, RecordStatus::Running)?;
                     }
                 }
             }
@@ -488,7 +488,7 @@ impl App {
             st.traces.new_round();
         }
         self.emit(run, ev(EventKind::RunDelivered, Actor::Janus, "负责人完成了目标，交付结果已准备好").data(result));
-        self.set_status(run, RecordStatus::Delivered);
+        crate::base::config::logged(self.set_status(run, RecordStatus::Delivered), "delivering a run");
         if let Some((_, Some(hand))) = merge
             && let Err(err) = self.hand_merge_to_lead(run, &hand)
         {

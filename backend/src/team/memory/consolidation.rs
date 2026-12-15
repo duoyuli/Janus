@@ -269,7 +269,7 @@ When you finish: send a message whose first line says what you changed (how many
             ev(EventKind::MemoryConsolidated, Actor::Lead, format!("整理完了：改了 {saved} 条，删了 {forgotten} 条"))
                 .data(json!({ "summary": clip(first, 200), "saved": saved, "forgotten": forgotten })),
         );
-        self.set_solo_status(run, RecordStatus::Delivered);
+        self.set_status(run, RecordStatus::Delivered)?;
         if let Some(team) = self.run_team(&run.hub.id) {
             let _ = self.changes.send(Change::Memory { team });
         }

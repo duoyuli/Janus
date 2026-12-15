@@ -136,7 +136,7 @@ impl App {
             self.spawn_conversation(run.clone());
             return Ok(run);
         }
-        self.set_status(&run, RecordStatus::Running);
+        self.set_status(&run, RecordStatus::Running)?;
         // What each subtask came back as, so the app rebuilds the same state.
         let restored: Vec<Value> = run
             .hub

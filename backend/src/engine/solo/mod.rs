@@ -122,10 +122,21 @@ impl Holder for Solo {
     }
 
     fn routed_call_ended(&self, _app: &App, _seat: &SessionKey, _tool: &str, _server: &str) {}
+
+    /// A Solo takes no slot of the dispatch queue.
+    fn status_changed(&self, _app: &App) {}
 }
 
 impl Own for SoloState {
     fn stopped(&self) -> bool {
         self.status == RecordStatus::Cancelled
+    }
+
+    fn status(&self) -> RecordStatus {
+        self.status
+    }
+
+    fn take_status(&mut self, status: RecordStatus) {
+        self.status = status;
     }
 }

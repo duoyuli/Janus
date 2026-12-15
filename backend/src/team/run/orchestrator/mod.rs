@@ -106,54 +106,6 @@ impl App {
         self.pump();
         Ok(())
     }
-
-    /// The only place a run's lifecycle state changes. `RecordStatus` states the legal moves;
-    /// cancelling also records the flag the schedulers check.
-    pub(crate) fn set_status(&self, run: &Run, status: RecordStatus) {
-        let moved = self.move_status(run, &mut run.hub.st.lock().unwrap(), status);
-        self.status_moved(run, status, moved);
-    }
-
-    /// Change the status in `st`, the run's state its caller holds, and store it: whether it
-    /// changed, or `None` when the move was dropped (the run was cancelled). `status_moved` does
-    /// the rest once the state is let go.
-    fn move_status(&self, run: &Run, st: &mut RunState, status: RecordStatus) -> Option<bool> {
-        {
-            // Nothing leaves `Cancelled`. A driver decides its next status (running again, delivered,
-            // failed) from the state it read before letting go of the lock; when the person cancelled
-            // in between, the driver lost that race and its move is dropped, so the cancel stands.
-            if st.cancelled() {
-                return None;
-            }
-            let changed = st.status != status;
-            if !st.status.can_transition_to(status) {
-                crate::base::config::log(format!("run {}: illegal status {:?} -> {:?}", run.hub.id, st.status, status));
-            }
-            debug_assert!(st.status.can_transition_to(status), "run {}: {:?} -> {:?}", run.hub.id, st.status, status);
-            st.status = status;
-            st.paused &= status.holds_pause();
-            // Stored while the state is held, so two changes reach the database in the order they
-            // were made: a late write cannot undo a cancel (and leave its slot taken).
-            crate::base::config::logged(self.db.set_run_status(&run.hub.id, status), "storing a run's status");
-            Some(changed)
-        }
-    }
-
-    /// What follows a status change (`move_status`) once the run's state is let go.
-    fn status_moved(&self, run: &Run, status: RecordStatus, moved: Option<bool>) {
-        let Some(changed) = moved else { return };
-        // A stopped run's library servers stop with it, mid-call too: nothing it started keeps
-        // acting after the person stopped it. A delivered run keeps them for the conversation.
-        // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-        if matches!(status, RecordStatus::Cancelled | RecordStatus::Failed | RecordStatus::Interrupted) {
-            run.hub.router.close();
-        }
-        if changed {
-            self.tell(Happened::Status { id: &run.hub.id, owner: LogOwner::Run, status });
-            // A run that stops working frees its slot for the next queued one.
-            self.pump();
-        }
-    }
 }
 
 impl App {

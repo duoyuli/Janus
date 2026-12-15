@@ -3,13 +3,11 @@
 //! or it breaks off. Its status follows the session.
 // @project-doc docs/domains/20261120-chats.md#chat_session
 
-use super::{Solo, SoloKind, SoloRecord, SoloState};
+use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::base::lang::{Lang, tr};
 use crate::engine::acp::seats::Asker;
 use crate::engine::record::Actor;
-use crate::engine::record::LogOwner;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::record::status::{RecordFailure, RecordStatus};
@@ -17,7 +15,7 @@ use crate::engine::session::converse::{AboutYou, Conversant, Next};
 use crate::engine::session::delivery::Delivery;
 use crate::engine::session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
 use crate::engine::session::status::{MemberStatus, StatusNote};
-use crate::engine::session::{Ask, Cancelled, HubState, Member, Msg, Owner, Parked, SessionKey, Steer, status_ev};
+use crate::engine::session::{Ask, Cancelled, Member, Msg, Owner, Parked, SessionKey, Steer, status_ev};
 use crate::store::db::Event;
 use anyhow::{Context, Result};
 use serde_json::json;
@@ -43,7 +41,7 @@ impl App {
             app.solo_kinds.of(solo.kind).broke_off(&app, &solo, &error);
             app.solos.remove(&solo.hub.id);
             app.emit(&*solo, RecordFailure::SessionEnded.event(&error));
-            app.set_solo_status(&solo, RecordStatus::Failed);
+            crate::base::config::logged(app.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
             crate::base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
         });
     }
@@ -100,47 +98,6 @@ impl App {
         Ok(solo)
     }
 
-    /// The only place a Solo's status changes; stored, and told to the global stream.
-    pub(crate) fn set_solo_status(&self, solo: &Solo, status: RecordStatus) {
-        let moved = self.move_solo_status(solo, &mut solo.hub.st.lock().unwrap(), status);
-        self.solo_status_moved(solo, status, moved);
-    }
-
-    /// Change the status in `st`, the Solo's state its caller holds, and store it: whether it
-    /// changed, or `None` when the move was dropped (nothing leaves `Cancelled`).
-    pub(crate) fn move_solo_status(
-        &self,
-        solo: &Solo,
-        st: &mut HubState<SoloState>,
-        status: RecordStatus,
-    ) -> Option<bool> {
-        if st.status == RecordStatus::Cancelled {
-            return None;
-        }
-        let changed = st.status != status;
-        if !st.status.can_transition_to(status) {
-            crate::base::config::log(format!("solo {}: illegal status {:?} -> {:?}", solo.hub.id, st.status, status));
-        }
-        st.status = status;
-        // Stored while the state is held, so two changes reach the database in the order they
-        // were made: a late write cannot undo a cancel.
-        crate::base::config::logged(self.db.set_solo_status(&solo.hub.id, status), "storing a Solo's status");
-        Some(changed)
-    }
-
-    /// What follows a status change (`move_solo_status`) once the Solo's state is let go.
-    pub(crate) fn solo_status_moved(&self, solo: &Solo, status: RecordStatus, moved: Option<bool>) {
-        let Some(changed) = moved else { return };
-        // A stopped Solo's library servers stop with it, mid-call too.
-        // @project-doc docs/domains/20261116-resource_library.md#mcp_router
-        if matches!(status, RecordStatus::Cancelled | RecordStatus::Failed | RecordStatus::Interrupted) {
-            solo.hub.router.close();
-        }
-        if changed {
-            self.tell(Happened::Status { id: &solo.hub.id, owner: LogOwner::Solo, status });
-        }
-    }
-
     /// Keep at most `max_open_chats` chats open: beyond that, the ones used longest ago (opened,
     /// messaged or answered) close, but never `used`, the one used just now, nor one at work or
     /// waiting on the person. When every other one is busy it stays over the limit until one of
@@ -181,7 +138,7 @@ impl Conversant for Solo {
     }
 
     fn session_opened(self: &Arc<Self>, app: &Arc<App>) {
-        app.set_solo_status(self, RecordStatus::Running);
+        crate::base::config::logged(app.set_status(&**self, RecordStatus::Running), "opening a Solo");
     }
 
     /// The messages that opened its session each go in as this new turn.
@@ -273,7 +230,7 @@ impl Conversant for Solo {
                 .to(Actor::Lead)
                 .data(json!({ "reason": why })),
         );
-        app.set_solo_status(self, RecordStatus::Interrupted);
+        crate::base::config::logged(app.set_status(self, RecordStatus::Interrupted), "parking a Solo");
     }
 }
 

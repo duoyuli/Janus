@@ -261,12 +261,15 @@ impl App {
         let (conns, moved) = {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
+            // Stored first: a cancel that could not be stored stops nothing, so a restart does
+            // not find the run unfinished and carry on with it.
             let mut st = run.hub.st.lock().unwrap();
             facts_in(&st, delivered).allowed(RecordOp::Cancel)?;
+            let moved = self.move_status(run, &mut st, RecordStatus::Cancelled)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
             self.emit(run, ev(EventKind::RunCancelled, Actor::User, "取消这个目标"));
-            (conns, self.move_status(run, &mut st, RecordStatus::Cancelled))
+            (conns, moved)
         };
         for c in conns {
             tokio::spawn(async move { c.kill().await });
@@ -286,7 +289,7 @@ impl App {
         // start removes it once nothing works there (`recover`).
         let (text, data) = self.accept_worktree(&run.hub.id, run.worktree.as_ref(), &run.base_ref, &run.goal, false)?;
         self.emit(run, ev(EventKind::RunAccepted, Actor::User, text).data(data));
-        self.set_status(run, RecordStatus::Accepted);
+        self.set_status(run, RecordStatus::Accepted)?;
         let keys: Vec<String> = run
             .hub
             .st
