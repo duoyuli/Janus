@@ -251,6 +251,28 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert_eq!(cards[1]["employees"][0]["name"], "合伙人", "the card shows what was proposed");
     assert_eq!(cards[1]["created"][1], json!({ "id": made[1].id, "name": "主办合伙人" }));
 
+    // Saving fails halfway (the chat's record takes no event): nobody stays saved and the proposal
+    // stays open, so saving it again makes each one once, with the id from its name.
+    let (_, err) =
+        call("propose_employees", json!({ "employees": [employee("Counsel", false), employee("Clerk", false)] })).await;
+    assert!(!err);
+    let fifth = h.app.open_proposal(&id).unwrap().unwrap().proposal;
+    h.app
+        .db
+        .exec_for_test(
+            "CREATE TRIGGER no_created BEFORE INSERT ON events WHEN NEW.type = 'employees.created'
+             BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
+        )
+        .unwrap();
+    let picks = ["1".to_string(), "2".to_string()];
+    assert!(h.app.create_proposed(&id, fifth, &picks, &none, "fake").is_err());
+    assert!(!h.app.employees().unwrap().iter().any(|r| r["name"] == "Counsel" || r["name"] == "Clerk"), "taken back");
+    assert_eq!(h.app.open_proposal(&id).unwrap().map(|p| p.proposal), Some(fifth), "still open");
+    h.app.db.exec_for_test("DROP TRIGGER no_created;").unwrap();
+    let made = h.app.create_proposed(&id, fifth, &picks, &none, "fake").unwrap();
+    let ids: Vec<&str> = made.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["counsel", "clerk"], "made once");
+
     // Created and declined at the same moment (two devices): it is settled once.
     let (_, err) = call("propose_employees", json!({ "employees": [employee("顾问", false)] })).await;
     assert!(!err);

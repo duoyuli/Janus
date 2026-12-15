@@ -359,15 +359,17 @@ impl App {
                     if employee.lead {
                         self.check_lead_runtime(&employee.name, &saved.agent)?;
                     }
-                    updates.push((saved, employee));
+                    let changed = self.changed_employee(&saved, employee)?;
+                    updates.push((saved, changed));
                 }
             }
         }
-        let made = self.make_employees(new, agent)?;
-        let updated = updates
-            .into_iter()
-            .map(|(saved, employee)| self.change_employee(&saved, employee))
-            .collect::<Result<Vec<_>>>()?;
+        // Everything is checked before anything is written, and written together with the record
+        // that the proposal was acted on: a failure leaves nobody saved and the proposal open, so
+        // saving it again does not make anyone twice.
+        let made = self.new_employees(new, agent)?;
+        self.put_employees(&made, &updates)?;
+        let updated: Vec<Employee> = updates.iter().map(|(_, employee)| employee.clone()).collect();
         let list = |employees: &[Employee]| {
             employees.iter().map(|employee| employee.name.as_str()).collect::<Vec<_>>().join("、")
         };
@@ -383,7 +385,10 @@ impl App {
         };
         let e = ev(EventKind::EmployeesCreated, "user", what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
-        self.note(&self.solos, run_id, e)?;
+        if let Err(err) = self.note(&self.solos, run_id, e) {
+            self.take_back_employees(&made, &updates);
+            return Err(err);
+        }
         Ok(made.into_iter().chain(updated).collect())
     }
 

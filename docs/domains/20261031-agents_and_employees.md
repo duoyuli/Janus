@@ -227,7 +227,7 @@ lead: false
 - Agent、模型、推理强度和会话控制项不进文件：它们是这台机器上的设置。默认数字员工的文件还可以写 `proposeEmployees: true`，只有它们读这个键。
 - 导出：分组菜单的「导出为文件…」让用户选一个文件夹，在里面新建以分组命名的文件夹，每人写一个 `<id>.md`（`GET /api/employees/{id}/file`），有头像的旁边写同名 PNG。文件由应用写，服务只给出内容。
 
-对话里提议的数字员工按同一套规则核对（`EmployeeFile::checked`），由同一个过程创建（`make_employees`：id 由名字生成，被占用时加 `-2`、`-3`，从不覆盖），见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。
+对话里提议的数字员工按同一套规则核对（`EmployeeFile::checked`），由同一个过程创建（`new_employees`：id 由名字生成，被占用时加 `-2`、`-3`，从不覆盖），见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。
 
 <a id="avatars"></a>
 ### 头像

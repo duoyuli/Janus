@@ -257,6 +257,13 @@ impl App {
     }
 
     pub fn save_employee(&self, input: &EmployeeInput) -> Result<Employee> {
+        let employee = self.employee_of(input)?;
+        self.put_employee(&employee)?;
+        Ok(employee)
+    }
+
+    /// The digital employee `input` saves, checked; nothing written yet (`save_employee`).
+    pub(crate) fn employee_of(&self, input: &EmployeeInput) -> Result<Employee> {
         let name = input.name.trim();
         if name.is_empty() {
             bail!("数字员工需要一个名字");
@@ -299,7 +306,6 @@ impl App {
             avatar: prev.as_ref().map(|p| p.avatar.clone()).unwrap_or_default(),
             seed: prev.and_then(|p| p.seed),
         };
-        self.put_employee(&employee)?;
         Ok(employee)
     }
 

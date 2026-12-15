@@ -1,5 +1,5 @@
 //! Digital employees to and from files (`file.rs` is the format): exporting one, making new ones
-//! from files or from a chat's proposal (`make_employees`), and the groups they are listed under.
+//! from files or from a chat's proposal (`new_employees`, `put_employees`), and the groups they are listed under.
 // @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
 
 use crate::app::App;
@@ -29,11 +29,11 @@ impl EmployeeFile {
 }
 
 impl App {
-    /// Save each of `employees` as a new digital employee on `agent` (empty: none
-    /// yet). Its id is the one it names, or one made from its name; an id already taken gets
-    /// `-2`, `-3`, …: making never replaces anyone. What it may do beyond its instructions
-    /// (`propose_employees`) is never taken from it.
-    pub fn make_employees(
+    /// The new digital employees `employees` on `agent` (empty: none yet), checked, nothing written
+    /// yet (`put_employees`). Its id is the one it names, or one made from its name; an id already
+    /// taken, by a saved one or one before it here, gets `-2`, `-3`, …: making never replaces
+    /// anyone. What it may do beyond its instructions (`propose_employees`) is never taken from it.
+    pub(crate) fn new_employees(
         &self,
         employees: impl IntoIterator<Item = EmployeeFile>,
         agent: &str,
@@ -41,29 +41,29 @@ impl App {
         if !agent.is_empty() {
             self.agent(agent)?;
         }
-        let mut made = vec![];
+        let mut made: Vec<Employee> = vec![];
         for employee in employees {
             let base = [employee.id.as_str(), employee.name.as_str()]
                 .into_iter()
                 .find_map(|raw| crate::base::text::slug(raw, 36))
                 .unwrap_or_else(|| new_id("r"));
             let input = EmployeeInput {
-                id: self.free_employee_id(&base)?,
+                id: self.free_employee_id(&base, &made)?,
                 agent: agent.into(),
                 ..EmployeeInput::from(&employee)
             };
-            made.push(self.save_employee(&input)?);
+            made.push(self.employee_of(&input)?);
         }
         Ok(made)
     }
 
-    /// Save the digital employee `employee` with what `file` says of it (name, duty, group, avatar,
-    /// whether it may lead, instructions); its agent, model, options and what it may do beyond its
-    /// instructions (`propose_employees`) stay as they are.
-    pub fn change_employee(&self, employee: &Employee, file: EmployeeFile) -> Result<Employee> {
+    /// Digital employee `employee` with what `file` says of it (name, duty, group, avatar, whether
+    /// it may lead, instructions), checked, nothing written yet; its agent, model, options and what
+    /// it may do beyond its instructions (`propose_employees`) stay as they are.
+    pub(crate) fn changed_employee(&self, employee: &Employee, file: EmployeeFile) -> Result<Employee> {
         let kept = EmployeeInput::from(employee);
         let file = EmployeeInput::from(&file);
-        self.save_employee(&EmployeeInput {
+        self.employee_of(&EmployeeInput {
             name: file.name,
             duty: file.duty,
             group: file.group,
@@ -75,11 +75,46 @@ impl App {
         })
     }
 
-    /// `base`, or `base-2`, `base-3`, … when a digital employee already has it.
-    fn free_employee_id(&self, base: &str) -> Result<String> {
+    /// Save new digital employees `made` and the changes `updated` (each as it was, and as it is
+    /// to be) together: a write that fails takes back the ones before it, so it is all or none.
+    pub(crate) fn put_employees(&self, made: &[Employee], updated: &[(Employee, Employee)]) -> Result<()> {
+        for (i, employee) in made.iter().enumerate() {
+            if let Err(err) = self.put_employee(employee) {
+                self.take_back_employees(&made[..i], &[]);
+                return Err(err);
+            }
+        }
+        for (i, (_, employee)) in updated.iter().enumerate() {
+            if let Err(err) = self.put_employee(employee) {
+                self.take_back_employees(made, &updated[..i]);
+                return Err(err);
+            }
+        }
+        Ok(())
+    }
+
+    /// Undo `put_employees`: the new ones go, the changed ones are as they were. What fails here
+    /// is logged.
+    pub(crate) fn take_back_employees(&self, made: &[Employee], updated: &[(Employee, Employee)]) {
+        for employee in made {
+            crate::base::config::logged(
+                self.remove_employee(&employee.id),
+                &format!("taking back new digital employee {}", employee.id),
+            );
+        }
+        for (before, _) in updated {
+            crate::base::config::logged(
+                self.put_employee(before),
+                &format!("taking back the change to digital employee {}", before.id),
+            );
+        }
+    }
+
+    /// `base`, or `base-2`, `base-3`, … when a saved digital employee or one of `also` has it.
+    fn free_employee_id(&self, base: &str, also: &[Employee]) -> Result<String> {
         for n in 1.. {
             let id = if n == 1 { base.to_string() } else { format!("{base}-{n}") };
-            if self.db.get::<Employee>(&id)?.is_none() {
+            if !also.iter().any(|employee| employee.id == id) && self.db.get::<Employee>(&id)?.is_none() {
                 return Ok(id);
             }
         }
