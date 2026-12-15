@@ -28,7 +28,7 @@ impl Db {
     /// Solos a previous process left open: their sessions ended with it.
     pub fn unfinished_solos(&self) -> Result<Vec<String>> {
         self.rows(
-            "SELECT id FROM solos WHERE status NOT IN ('queued', 'delivered', 'accepted', 'cancelled', 'failed', 'interrupted')",
+            &format!("SELECT id FROM solos WHERE status IN {}", super::sql_statuses(RecordStatus::is_active)),
             [],
             |r| r.get(0),
         )

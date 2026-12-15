@@ -267,6 +267,30 @@ fn no_database_write_is_thrown_away() {
     assert!(found.is_empty(), "pass the error up with `?`, or through `config::logged`:\n{}", found.join("\n"));
 }
 
+/// A query names a record's or an attempt's status through its enum (`RecordStatus`,
+/// `AttemptStatus`, written into SQL by `sql_status` and `sql_statuses`), never as a quoted word:
+/// a set such as the working runs is one rule of the enum (`is_active`), not a list each query
+/// keeps. Migrations are history and may name the statuses of their time.
+#[test]
+fn queries_name_statuses_through_their_enum() {
+    let words =
+        ["queued", "starting", "running", "delivered", "accepted", "cancelled", "failed", "interrupted", "succeeded"];
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        if rel(&path).contains("store/migrations") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            let t = line.trim();
+            if !t.starts_with("//") && words.iter().any(|w| t.contains(&format!("'{w}'"))) {
+                found.push(format!("{}:{}: {t}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "write the status from its enum (`sql_status`, `sql_statuses`):\n{}", found.join("\n"));
+}
+
 /// `config::log` puts `janus: ` before each line of Janus's log, so a line never says it twice
 /// and every line says it once.
 #[test]

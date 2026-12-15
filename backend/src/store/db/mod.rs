@@ -169,18 +169,29 @@ fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
 /// run's place in the dispatch queue is counted in the same statement, so it is of the same moment
 /// as its status.
 // @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
-macro_rules! select_runs {
-    ($rest:literal) => {
-        concat!(
-            "SELECT id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url,
-                    CASE WHEN status = 'queued' THEN (
-                      SELECT COUNT(*) FROM runs q WHERE q.status = 'queued'
-                        AND (q.created_at < runs.created_at OR (q.created_at = runs.created_at AND q.id <= runs.id))
-                    ) END
-             FROM runs ",
-            $rest
-        )
-    };
+fn select_runs(rest: &str) -> String {
+    let queued = sql_status(RecordStatus::Queued.as_str());
+    format!(
+        "SELECT id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url,
+                CASE WHEN status = {queued} THEN (
+                  SELECT COUNT(*) FROM runs q WHERE q.status = {queued}
+                    AND (q.created_at < runs.created_at OR (q.created_at = runs.created_at AND q.id <= runs.id))
+                ) END
+         FROM runs {rest}"
+    )
+}
+
+/// A status as SQL writes it (`'queued'`), from its enum: no query names a status by hand
+/// (`architecture.rs` checks).
+pub(crate) fn sql_status(status: &'static str) -> String {
+    format!("'{status}'")
+}
+
+/// The statuses of a record `which` keeps, as an SQL list: `('starting', 'running')`.
+fn sql_statuses(which: impl Fn(RecordStatus) -> bool) -> String {
+    let names: Vec<String> =
+        RecordStatus::ALL.iter().copied().filter(|s| which(*s)).map(|s| sql_status(s.as_str())).collect();
+    format!("({})", names.join(", "))
 }
 
 /// A `runs` row as the API and the orchestrator read it.
@@ -202,10 +213,8 @@ fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
 }
 
 /// A query over `solos` that reads whole rows (`solo_row`): `rest` follows `FROM solos`.
-macro_rules! select_solos {
-    ($rest:literal) => {
-        concat!("SELECT id, title, workdir, snapshot, status, created_at, kind, origin FROM solos ", $rest)
-    };
+fn select_solos(rest: &str) -> String {
+    format!("SELECT id, title, workdir, snapshot, status, created_at, kind, origin FROM solos {rest}")
 }
 
 /// A `solos` row as the API and the service read it.
@@ -348,12 +357,12 @@ impl Db {
         let conn = self.0.lock().unwrap();
         match kind {
             RecordKind::Goal => conn.execute(
-                "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, 'starting', ?5)",
-                params![id, goal, workdir, snapshot.to_string(), now],
+                "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![id, goal, workdir, snapshot.to_string(), RecordStatus::Starting.as_str(), now],
             )?,
             RecordKind::Solo(kind) => conn.execute(
-                "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 'starting', ?6)",
-                params![id, kind.as_str(), goal, workdir, snapshot.to_string(), now],
+                "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![id, kind.as_str(), goal, workdir, snapshot.to_string(), RecordStatus::Starting.as_str(), now],
             )?,
         };
         Ok(())
@@ -382,7 +391,7 @@ impl Db {
         let tx = conn.transaction()?;
         tx.execute(
             "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url)
-             VALUES (?1, ?2, ?3, ?4, 'queued', ?5, ?6, ?7, ?8, ?9)",
+             VALUES (?1, ?2, ?3, ?4, ?10, ?5, ?6, ?7, ?8, ?9)",
             params![
                 first.record_id,
                 goal,
@@ -392,7 +401,8 @@ impl Db {
                 origin.origin.as_str(),
                 origin.loop_id,
                 origin.key,
-                origin.source
+                origin.source,
+                RecordStatus::Queued.as_str()
             ],
         )?;
         insert_event_in(&tx, first)?;
@@ -406,8 +416,10 @@ impl Db {
     pub fn leave_queue(&self, id: &str, to: RecordStatus, event: Event) -> Result<Option<Event>> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        let left =
-            tx.execute("UPDATE runs SET status = ?2 WHERE id = ?1 AND status = 'queued'", params![id, to.as_str()])?;
+        let left = tx.execute(
+            "UPDATE runs SET status = ?2 WHERE id = ?1 AND status = ?3",
+            params![id, to.as_str(), RecordStatus::Queued.as_str()],
+        )?;
         if left == 0 {
             return Ok(None);
         }
@@ -433,8 +445,8 @@ impl Db {
     /// The goal runs a Loop dispatched (in one status), newest first.
     pub fn dispatched_runs(&self, loop_id: &str, status: Option<RecordStatus>, limit: usize) -> Result<Vec<RecordRow>> {
         self.rows(
-            select_runs!(
-                "WHERE loop_id = ?1 AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3"
+            &select_runs(
+                "WHERE loop_id = ?1 AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3",
             ),
             params![loop_id, status.map(|s| s.as_str()), limit as i64],
             run_row,
@@ -465,12 +477,18 @@ impl Db {
 
     /// The dispatch queue: queued runs, the one waiting longest first.
     pub fn queued_runs(&self) -> Result<Vec<String>> {
-        self.rows("SELECT id FROM runs WHERE status = 'queued' ORDER BY created_at, id", [], |r| r.get(0))
+        self.rows(
+            "SELECT id FROM runs WHERE status = ?1 ORDER BY created_at, id",
+            [RecordStatus::Queued.as_str()],
+            |r| r.get(0),
+        )
     }
 
     /// Goal runs working now (starting or running), the ones that take a slot of the queue.
     pub fn working_goal_runs(&self) -> Result<Vec<String>> {
-        self.rows("SELECT id FROM runs WHERE status IN ('starting', 'running')", [], |r| r.get(0))
+        self.rows(&format!("SELECT id FROM runs WHERE status IN {}", sql_statuses(RecordStatus::is_active)), [], |r| {
+            r.get(0)
+        })
     }
 
     /// Run raw SQL, for tests that make a write fail (a trigger) to see what the service does then.
@@ -480,7 +498,27 @@ impl Db {
         Ok(())
     }
 
+    /// Move run `id` to `status`, only from a status that may move there
+    /// (`RecordStatus::can_transition_to`): whoever writes a run's status, the move is checked
+    /// where it is stored. Refused, it fails and the run keeps its status; a run that is gone is
+    /// left alone.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#run_statuses
     pub fn set_run_status(&self, id: &str, status: RecordStatus) -> Result<()> {
+        let conn = self.0.lock().unwrap();
+        let from = sql_statuses(|s| s.can_transition_to(status));
+        let sql = format!("UPDATE runs SET status = ?2 WHERE id = ?1 AND status IN {from}");
+        if conn.execute(&sql, params![id, status.as_str()])? == 0
+            && let Some(now) =
+                conn.query_row("SELECT status FROM runs WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()?
+        {
+            anyhow::bail!("任务 {id} 的状态不能从 {now} 改为 {status}");
+        }
+        Ok(())
+    }
+
+    /// Set run `id`'s status whatever it was, for a test that starts from a given status.
+    #[cfg(test)]
+    pub fn force_run_status(&self, id: &str, status: RecordStatus) -> Result<()> {
         self.0.lock().unwrap().execute("UPDATE runs SET status = ?2 WHERE id = ?1", params![id, status.as_str()])?;
         Ok(())
     }
@@ -680,31 +718,31 @@ impl Db {
         let conn = self.0.lock().unwrap();
         let (time, id) = page.before.clone().unwrap_or((i64::MAX, String::new()));
         // A run's kind is always a goal (?1 unused there); a Solo has no Loop that dispatched it.
-        let (sql, row): (&str, fn(&rusqlite::Row<'_>) -> rusqlite::Result<RecordRow>) = match page.kind {
+        let (sql, row): (String, fn(&rusqlite::Row<'_>) -> rusqlite::Result<RecordRow>) = match page.kind {
             RecordKind::Goal => (
-                select_runs!(
+                select_runs(
                     "WHERE ?1 = 'goal'
                        AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
                        AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
                        AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
                        AND (?7 IS NULL OR loop_id = ?7)
-                     ORDER BY created_at DESC, id DESC LIMIT ?5"
+                     ORDER BY created_at DESC, id DESC LIMIT ?5",
                 ),
                 run_row,
             ),
             RecordKind::Solo(_) => (
-                select_solos!(
+                select_solos(
                     "WHERE kind = ?1
                        AND (?2 IS NULL OR json_extract(snapshot, '$.team.id') = ?2)
                        AND (created_at < ?3 OR (created_at = ?3 AND ?4 != '' AND id < ?4))
                        AND (?6 IS NULL OR status IN (SELECT value FROM json_each(?6)))
                        AND ?7 IS NULL
-                     ORDER BY created_at DESC, id DESC LIMIT ?5"
+                     ORDER BY created_at DESC, id DESC LIMIT ?5",
                 ),
                 solo_row,
             ),
         };
-        let mut stmt = conn.prepare(sql)?;
+        let mut stmt = conn.prepare(&sql)?;
         let statuses = page
             .statuses
             .as_ref()
@@ -735,16 +773,9 @@ impl Db {
 
     /// The runs and Solos still working (starting or running) in directory `workdir`, oldest first.
     pub fn active_in(&self, workdir: &str) -> Result<Vec<RecordRow>> {
-        let mut rows: Vec<RecordRow> = self.rows(
-            select_runs!("WHERE workdir = ?1 AND status IN ('starting', 'running')"),
-            params![workdir],
-            run_row,
-        )?;
-        let solos: Vec<RecordRow> = self.rows(
-            select_solos!("WHERE workdir = ?1 AND status IN ('starting', 'running')"),
-            params![workdir],
-            solo_row,
-        )?;
+        let active = format!("WHERE workdir = ?1 AND status IN {}", sql_statuses(RecordStatus::is_active));
+        let mut rows: Vec<RecordRow> = self.rows(&select_runs(&active), params![workdir], run_row)?;
+        let solos: Vec<RecordRow> = self.rows(&select_solos(&active), params![workdir], solo_row)?;
         rows.extend(solos);
         rows.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
         Ok(rows)
@@ -766,10 +797,10 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                select_solos!(
+                &select_solos(
                     "WHERE kind = 'chat' AND origin = 'user' AND json_extract(snapshot, '$.chat.with') = 'agent'
                        AND json_extract(snapshot, '$.members[0].agent') = ?1
-                     ORDER BY created_at DESC, id DESC LIMIT 1"
+                     ORDER BY created_at DESC, id DESC LIMIT 1",
                 ),
                 params![agent],
                 solo_row,
@@ -794,15 +825,15 @@ impl Db {
 
     /// Goal runs that work in a worktree (`snapshot.worktree`).
     pub fn worktree_runs(&self) -> Result<Vec<RecordRow>> {
-        self.rows(select_runs!("WHERE json_extract(snapshot, '$.worktree.repo') IS NOT NULL"), [], run_row)
+        self.rows(&select_runs("WHERE json_extract(snapshot, '$.worktree.repo') IS NOT NULL"), [], run_row)
     }
 
     /// One run or Solo by id, however old it is.
     pub fn record(&self, id: &str) -> Result<Option<RecordRow>> {
         let conn = self.0.lock().unwrap();
-        match conn.query_row(select_runs!("WHERE id = ?1"), params![id], run_row).optional()? {
+        match conn.query_row(&select_runs("WHERE id = ?1"), params![id], run_row).optional()? {
             Some(row) => Ok(Some(row)),
-            None => Ok(conn.query_row(select_solos!("WHERE id = ?1"), params![id], solo_row).optional()?),
+            None => Ok(conn.query_row(&select_solos("WHERE id = ?1"), params![id], solo_row).optional()?),
         }
     }
 
@@ -880,13 +911,16 @@ impl Db {
 
     /// Attempts left running by a previous process; recovery closes them instead of guessing.
     pub fn orphaned_attempts(&self) -> Result<Vec<(String, String, i64)>> {
-        self.rows("SELECT run_id, subtask, n FROM attempts WHERE status IN ('starting', 'running')", [], |r| {
+        let open = [AttemptStatus::Starting, AttemptStatus::Running].map(|s| sql_status(s.as_str())).join(", ");
+        self.rows(&format!("SELECT run_id, subtask, n FROM attempts WHERE status IN ({open})"), [], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?))
         })
     }
 
     pub fn unfinished_runs(&self) -> Result<Vec<String>> {
-        self.rows("SELECT id FROM runs WHERE status NOT IN ('queued', 'delivered', 'accepted', 'cancelled', 'failed', 'interrupted')", [], |r| r.get(0))
+        self.rows(&format!("SELECT id FROM runs WHERE status IN {}", sql_statuses(RecordStatus::is_active)), [], |r| {
+            r.get(0)
+        })
     }
 
     pub fn insert_output(&self, a: &OutputRow<'_>) -> Result<()> {
@@ -1112,6 +1146,31 @@ mod tests {
         };
         let (runs, _) = db.records_page(&waiting).unwrap();
         assert_eq!(runs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["r000"]);
+        let _ = std::fs::remove_dir_all(path);
+    }
+
+    /// A run's status is stored only along a legal move, whoever writes it; the working runs
+    /// and Solos are the ones `is_active` names.
+    #[test]
+    fn a_run_status_moves_only_along_a_legal_move() {
+        let (db, path) = temp_db("run-status-moves");
+        db.insert_record("r", RecordKind::Goal, "g", "/w", &json!({}), 1).unwrap();
+        db.insert_record("c", RecordKind::Solo(SoloKind::Chat), "", "/w", &json!({}), 2).unwrap();
+        let status = |id: &str| db.record(id).unwrap().unwrap().status;
+        db.set_run_status("r", RecordStatus::Running).unwrap();
+        db.set_run_status("r", RecordStatus::Cancelled).unwrap();
+        let refused = db.set_run_status("r", RecordStatus::Running).unwrap_err();
+        assert!(format!("{refused:#}").contains("cancelled"), "{refused:#}");
+        assert_eq!(status("r"), RecordStatus::Cancelled, "a refused move leaves the status");
+        db.set_run_status("gone", RecordStatus::Running).unwrap();
+        assert_eq!(db.unfinished_runs().unwrap(), Vec::<String>::new());
+        assert_eq!(db.unfinished_solos().unwrap(), ["c"]);
+        assert_eq!(db.active_in("/w").unwrap().iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["c"]);
+        db.force_run_status("r", RecordStatus::Starting).unwrap();
+        assert_eq!(
+            (db.working_goal_runs().unwrap(), db.unfinished_runs().unwrap()),
+            (vec!["r".into()], vec!["r".into()])
+        );
         let _ = std::fs::remove_dir_all(path);
     }
 

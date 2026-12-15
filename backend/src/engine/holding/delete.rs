@@ -90,7 +90,7 @@ mod delete_tests {
     #[tokio::test]
     async fn a_run_that_is_still_working_cannot_be_deleted() {
         let (app, dir) = finished_app("active");
-        app.db.set_run_status("r1", RecordStatus::Running).unwrap();
+        app.db.force_run_status("r1", RecordStatus::Running).unwrap();
         assert!(matches!(app.delete_record("r1").await, Err(Refused::Conflict(_))));
         assert!(app.db.record("r1").unwrap().is_some());
         assert_eq!(app.db.events("r1", 0).unwrap().len(), 2);

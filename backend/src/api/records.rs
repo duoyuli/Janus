@@ -6,7 +6,6 @@ use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
 use crate::chat::NewChat;
 use crate::engine::action::{ActionReply, ActionRequest};
-use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db;
 use crate::team::run::orchestrator::NewRun;
@@ -88,8 +87,7 @@ fn listed(
                 .ok_or_else(|| ApiError::bad_request(format!("cursor 不对：{c}")))?,
         ),
     };
-    use RecordStatus::*;
-    let statuses = (q.attention == Some(1)).then(|| vec![Starting, Running, Delivered, Interrupted, Failed]);
+    let statuses = (q.attention == Some(1)).then(|| crate::inbox::ASKING.to_vec());
     let page = db::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
     let (runs, more) = app.db.records_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
