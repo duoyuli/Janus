@@ -78,7 +78,58 @@ pub enum Install {
     Missing,
     Installing,
     Ready,
-    Failed(String),
+    /// What went wrong, and when: the background does not try again for `RETRY_AFTER`.
+    Failed {
+        error: String,
+        at: std::time::Instant,
+    },
+}
+
+/// How long after a failed install the background waits before it runs `npm ci` again; the
+/// person, sending a message or trying the model, tries again at once.
+const RETRY_AFTER: Duration = Duration::from_secs(30 * 60);
+
+/// Who needs the sidecar: the person, waiting on it, or the background's own work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum NeededBy {
+    Person,
+    Background,
+}
+
+/// An install under way, as `install` says: what it ends with, or, should it end without
+/// (a panic), that it was cut short, so it is never left installing.
+struct Installing<'a> {
+    app: &'a App,
+    ended: bool,
+}
+
+impl<'a> Installing<'a> {
+    fn begin(app: &'a App) -> Installing<'a> {
+        *app.steward.install.lock().unwrap() = Install::Installing;
+        app.steward_changed();
+        Installing { app, ended: false }
+    }
+
+    fn end(mut self, result: &Result<()>) {
+        self.ended = true;
+        self.set(match result {
+            Ok(()) => Install::Ready,
+            Err(e) => Install::Failed { error: format!("{e:#}"), at: std::time::Instant::now() },
+        });
+    }
+
+    fn set(&self, to: Install) {
+        *self.app.steward.install.lock().unwrap_or_else(|e| e.into_inner()) = to;
+        self.app.steward_changed();
+    }
+}
+
+impl Drop for Installing<'_> {
+    fn drop(&mut self) {
+        if !self.ended {
+            self.set(Install::Failed { error: "安装中断了".into(), at: std::time::Instant::now() });
+        }
+    }
 }
 
 impl App {
@@ -99,33 +150,28 @@ impl App {
     }
 
     /// Install the sidecar if it is not (blocking: `npm ci` downloads about 100 MB the first
-    /// time; an install under way is waited for). Older versions are removed once this one is in
-    /// place.
-    pub(crate) fn ensure_sidecar(&self) -> Result<PathBuf> {
+    /// time; an install under way is waited for and shared). Older versions are removed once
+    /// this one is in place. For the background, an install that failed lately is not run again.
+    pub(crate) fn ensure_sidecar(&self, by: NeededBy) -> Result<PathBuf> {
         let dir = self.sidecar_dir();
         if dir.join(MARKER).exists() {
             return Ok(dir);
         }
-        // An install under way is waited for and shared, not started twice.
-        loop {
-            let mut state = self.steward.install.lock().unwrap();
-            if *state != Install::Installing {
-                if dir.join(MARKER).exists() {
-                    return Ok(dir);
-                }
-                *state = Install::Installing;
-                break;
-            }
-            drop(state);
-            std::thread::sleep(std::time::Duration::from_millis(200));
+        if let Install::Failed { error, at } = &*self.steward.install.lock().unwrap()
+            && by == NeededBy::Background
+            && at.elapsed() < RETRY_AFTER
+        {
+            bail!("管家的运行组件没装好：{error}");
         }
-        self.steward_changed();
+        // One install at a time: the others wait here, then find it in place. A panic while
+        // installing leaves the lock as it was, not poisoned for good.
+        let _one = self.steward.installer.lock().unwrap_or_else(|e| e.into_inner());
+        if dir.join(MARKER).exists() {
+            return Ok(dir);
+        }
+        let installing = Installing::begin(self);
         let result = self.install_sidecar(&dir);
-        *self.steward.install.lock().unwrap() = match &result {
-            Ok(()) => Install::Ready,
-            Err(e) => Install::Failed(format!("{e:#}")),
-        };
-        self.steward_changed();
+        installing.end(&result);
         result.map(|()| dir)
     }
 
@@ -328,6 +374,28 @@ pub(crate) fn stand_in(layout: &crate::base::layout::Layout, script: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use super::{Install, Installing, NeededBy};
+
+    /// An install cut short (a panic) is not left installing; one that failed is not run again
+    /// by the background for a while, but is when the person needs it.
+    #[test]
+    fn a_failed_install_is_tried_again_by_the_person_not_the_background() {
+        let dir = crate::base::scratch::dir("steward-sidecar-install");
+        let app = crate::app::test_app(&dir);
+        drop(Installing::begin(&app));
+        assert!(matches!(app.sidecar_install(), Install::Failed { ref error, .. } if error == "安装中断了"));
+        // The test's `node` is no Node.js: the install fails.
+        *app.steward.install.lock().unwrap() = Install::Missing;
+        assert!(app.ensure_sidecar(NeededBy::Background).is_err());
+        let Install::Failed { at: first, .. } = app.sidecar_install() else { panic!("not failed") };
+        assert!(app.ensure_sidecar(NeededBy::Background).is_err());
+        let Install::Failed { at: again, .. } = app.sidecar_install() else { panic!("not failed") };
+        assert_eq!(again, first, "the background ran the failed install again");
+        assert!(app.ensure_sidecar(NeededBy::Person).is_err());
+        let Install::Failed { at: tried, .. } = app.sidecar_install() else { panic!("not failed") };
+        assert!(tried > first, "the person's try did not run the install");
+    }
+
     /// The context module's own tests (`backend/src/steward/sidecar/context.test.mjs`), with the Node.js on
     /// the path: they need no package.
     #[test]

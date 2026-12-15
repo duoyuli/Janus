@@ -406,6 +406,8 @@ pub struct StewardState {
     pub(crate) doing: Mutex<agent::work::Doing>,
     /// How installing the sidecar went (`sidecar`).
     pub(crate) install: Mutex<sidecar::Install>,
+    /// Held through an install of the sidecar: one at a time, the others waiting for it.
+    pub(crate) installer: Mutex<()>,
     /// What last went wrong in each kind of wake, and when, until the next of its kind goes
     /// well: a brief that failed one day is asked for the next.
     pub(crate) failure: Mutex<HashMap<agent::work::Job, Failure>>,

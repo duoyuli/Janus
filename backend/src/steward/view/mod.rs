@@ -126,7 +126,7 @@ impl App {
             _ => None,
         };
         let failure = match &install {
-            Install::Failed(e) => {
+            Install::Failed { error: e, .. } => {
                 let title = l.pick("管家的运行组件没装好", "The steward's runtime did not install");
                 let log = crate::base::util::file_tail(&self.cfg.layout.steward_log(), 15);
                 let p = crate::base::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);

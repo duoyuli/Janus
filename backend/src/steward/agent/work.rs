@@ -16,6 +16,7 @@ use crate::attachments::Checked;
 use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::{prompts, tools};
+use crate::steward::sidecar::NeededBy;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
 use crate::steward::store::{Message, MessageKind, Picture, Via};
 use crate::steward::{Source, SourceKind};
@@ -216,7 +217,7 @@ impl App {
         let era = self.back_era();
         self.steward.doing.lock().unwrap().back = Some(job);
         let _done = self.awake(false);
-        let mut result = self.run_wake(wake, prompt, Some(&self.steward.back.stop)).await;
+        let mut result = self.run_wake(wake, prompt, NeededBy::Background).await;
         if self.back_stopped(era) {
             result = Err(anyhow::anyhow!("已停止：管家的同意撤回了，或数据删除了"));
         }
@@ -224,19 +225,21 @@ impl App {
         result
     }
 
-    /// Run `wake` with `prompt` in a process of its own, in no lane: what a background wake runs,
-    /// and a preview of a collection. `stop`, when told, ends it. Its last words come back.
+    /// Run `wake` with `prompt` in a process of its own, in no lane: what a background wake runs
+    /// (stopping the background ends it), and a preview of a collection, for the person. Its last
+    /// words come back.
     pub(in crate::steward) async fn run_wake(
         self: &Arc<Self>,
         wake: &mut Wake,
         prompt: String,
-        stop: Option<&tokio::sync::Notify>,
+        by: NeededBy,
     ) -> Result<String> {
         // Read once the wake begins: the person may have withdrawn consent meanwhile.
         let settings = self.steward_set_up()?;
         let key = self.steward_key(&settings)?;
         let app = self.clone();
-        let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
+        let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(by)).await??;
+        let stop = (by == NeededBy::Background).then_some(&self.steward.back.stop);
         let l = self.language();
         let (system, tools) = match &wake.collecting {
             Some(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
@@ -455,7 +458,7 @@ impl App {
         let key = self.steward_key(&settings)?;
         let start = std::time::Instant::now();
         let app = self.clone();
-        let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
+        let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(NeededBy::Person)).await??;
         let line = json!({
             "type": "start",
             "api": settings.api,

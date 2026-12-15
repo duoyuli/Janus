@@ -460,7 +460,9 @@ impl App {
             Some(s) => s,
             None => {
                 let app = self.clone();
-                let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
+                let dir =
+                    tokio::task::spawn_blocking(move || app.ensure_sidecar(crate::steward::sidecar::NeededBy::Person))
+                        .await??;
                 let mut process = self.spawn_sidecar(&dir)?;
                 let summary = self.db.conversation()?.summary.map(|s| s.text);
                 process
