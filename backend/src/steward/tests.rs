@@ -1041,6 +1041,29 @@ async fn forgetting_the_steward_removes_everything_it_keeps() {
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["step"], "model");
 }
 
+/// Forgetting everything while the brief's ask waits behind an answer: it is not answered, and it
+/// does not hold the next brief back.
+#[tokio::test]
+async fn forgetting_the_steward_empties_the_conversation_s_line() {
+    let (app, d) = ready("forget-line");
+    let go = d.join("go");
+    let a = app.clone();
+    let slow = format!("wait {}", go.display());
+    let answering =
+        tokio::spawn(async move { a.steward_message(crate::steward::MessageAsk { text: slow, images: vec![] }).await });
+    crate::base::testkit::until("it answers", || app.steward.doing.lock().unwrap().front.is_some()).await;
+    let b = app.clone();
+    let brief = tokio::spawn(async move { b.steward_brief().await });
+    crate::base::testkit::until("the brief is asked for", || app.steward.briefing.is_up()).await;
+    app.forget_steward().unwrap();
+    std::fs::write(&go, "").unwrap();
+    let _ = answering.await.unwrap();
+    let brief = brief.await.unwrap();
+    assert!(!brief.as_ref().is_ok_and(|v| !v["id"].is_null()), "not answered: {brief:?}");
+    assert!(app.db.brief_before(i64::MAX).unwrap().is_none());
+    crate::base::testkit::until("the next may be asked for", || !app.steward.briefing.is_up()).await;
+}
+
 /// A key that could not be removed is not said to be gone: forgetting the steward, or saving an
 /// empty key, fails and the key stays; once it can be removed, doing it again goes through.
 #[tokio::test]

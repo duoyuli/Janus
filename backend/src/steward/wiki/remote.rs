@@ -51,6 +51,28 @@ pub struct WikiSync {
     /// One sync at a time: the minute's, the person's "sync now" and a merge wake's.
     pub(crate) one: tokio::sync::Mutex<()>,
     pub(crate) state: Mutex<SyncState>,
+    /// Raised each time everything is forgotten: a sync begun before writes nothing after.
+    era: std::sync::atomic::AtomicU64,
+}
+
+impl WikiSync {
+    fn era(&self) -> u64 {
+        self.era.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// The state to write, unless everything was forgotten since `era`.
+    fn state_since(&self, era: u64) -> Option<std::sync::MutexGuard<'_, SyncState>> {
+        let s = self.state.lock().unwrap();
+        (self.era() == era).then_some(s)
+    }
+
+    /// Forget how the sync went: the steward's data is forgotten. A sync under way writes nothing
+    /// more.
+    pub(crate) fn forget(&self) {
+        let mut s = self.state.lock().unwrap();
+        self.era.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *s = SyncState::default();
+    }
 }
 
 #[derive(Default)]
@@ -416,26 +438,29 @@ impl App {
         let store = self.wiki();
         store.ensure(self.language())?;
         self.sync_wiki()?;
-        let st = &self.steward.wiki_sync.state;
-        if st.lock().unwrap().ask.is_some() {
-            return Ok(());
-        }
-        let due = {
-            let s = st.lock().unwrap();
-            now || s.fetch_soon || s.fetched_at.is_none_or(|t| now_ms() - t >= FETCH_EVERY)
+        let sync = &self.steward.wiki_sync;
+        let era = sync.era();
+        let st = || sync.state_since(era);
+        let due = match st() {
+            None => return Ok(()),
+            Some(s) if s.ask.is_some() => return Ok(()),
+            Some(s) => now || s.fetch_soon || s.fetched_at.is_none_or(|t| now_ms() - t >= FETCH_EVERY),
         };
         if due {
             match self.fetch_wiki(&store, &url).await {
-                Err(e) => return self.sync_failed(e),
+                Err(e) => return self.sync_failed(era, e),
                 Ok(Some(ask)) => {
-                    st.lock().unwrap().ask = Some(ask);
+                    if let Some(mut s) = st() {
+                        s.ask = Some(ask);
+                    }
                     self.steward_changed();
                     return Ok(());
                 }
                 Ok(None) => {
-                    let mut s = st.lock().unwrap();
-                    s.fetched_at = Some(now_ms());
-                    s.fetch_soon = false;
+                    if let Some(mut s) = st() {
+                        s.fetched_at = Some(now_ms());
+                        s.fetch_soon = false;
+                    }
                 }
             }
         }
@@ -443,10 +468,11 @@ impl App {
             crate::base::git::read(&store.dir, &["rev-parse", "-q", "--verify", SYNCED]).map(|s| s.trim().to_string());
         if let Some(theirs) = &synced {
             let merged = {
-                let (removes, waiting) = {
-                    let s = st.lock().unwrap();
+                let Some((removes, waiting)) = st().map(|s| {
                     let removes = s.removes.as_ref().filter(|(t, _)| t == theirs).map(|(_, keep)| *keep);
                     (removes, s.waiting.clone().filter(|w| w.theirs == *theirs))
+                }) else {
+                    return Ok(());
                 };
                 let steward = self.steward_ready(&settings) && waiting.as_ref().is_none_or(|w| w.tries < MERGE_TRIES);
                 let answers = Answers { removes, picks: waiting.as_ref().and_then(|w| w.picks.as_ref()), steward };
@@ -454,16 +480,17 @@ impl App {
                 self.merge_in(&store, theirs, &answers)
             };
             match merged {
-                Err(e) => return self.sync_failed(e),
+                Err(e) => return self.sync_failed(era, e),
                 Ok(Merged::Busy) => return Ok(()),
                 Ok(Merged::Removes(pages)) => {
-                    st.lock().unwrap().ask = Some(Ask::Removes { theirs: theirs.clone(), pages });
+                    if let Some(mut s) = st() {
+                        s.ask = Some(Ask::Removes { theirs: theirs.clone(), pages });
+                    }
                     self.steward_changed();
                     return Ok(());
                 }
                 Ok(Merged::Ask(conflicts)) => {
-                    {
-                        let mut s = st.lock().unwrap();
+                    if let Some(mut s) = st() {
                         let tries = s
                             .waiting
                             .as_ref()
@@ -475,10 +502,10 @@ impl App {
                     return Ok(());
                 }
                 Ok(m) => {
-                    let mut s = st.lock().unwrap();
-                    s.waiting = None;
-                    s.removes = None;
-                    drop(s);
+                    if let Some(mut s) = st() {
+                        s.waiting = None;
+                        s.removes = None;
+                    }
                     if matches!(m, Merged::Done) {
                         self.steward_changed();
                     }
@@ -487,17 +514,21 @@ impl App {
         }
         let head = crate::base::git::read(&store.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string());
         let Some(head) = head.filter(|h| synced.as_ref() != Some(h)) else {
-            return self.sync_went_well();
+            return self.sync_went_well(era);
         };
         match self.remote_git(&store, &["push", &url, "HEAD:refs/heads/main"], TALK_LIMIT).await {
             Ok(_) => {
                 crate::base::git::write(&store.dir, &["update-ref", SYNCED, &head])?;
-                st.lock().unwrap().pushed_at = Some(now_ms());
-                self.sync_went_well()
+                if let Some(mut s) = st() {
+                    s.pushed_at = Some(now_ms());
+                }
+                self.sync_went_well(era)
             }
             Err(e) => {
-                st.lock().unwrap().fetch_soon = true;
-                self.sync_failed(e)
+                if let Some(mut s) = st() {
+                    s.fetch_soon = true;
+                }
+                self.sync_failed(era, e)
             }
         }
     }
@@ -529,14 +560,18 @@ impl App {
         Ok(None)
     }
 
-    fn sync_failed(&self, e: anyhow::Error) -> Result<()> {
-        self.steward.wiki_sync.state.lock().unwrap().failure = Some((now_ms(), format!("{e:#}")));
+    /// Keep what went wrong in the sync begun at `era`.
+    fn sync_failed(&self, era: u64, e: anyhow::Error) -> Result<()> {
+        if let Some(mut s) = self.steward.wiki_sync.state_since(era) {
+            s.failure = Some((now_ms(), format!("{e:#}")));
+        }
         self.steward_changed();
         Ok(())
     }
 
-    fn sync_went_well(&self) -> Result<()> {
-        if self.steward.wiki_sync.state.lock().unwrap().failure.take().is_some() {
+    /// The sync begun at `era` went well: what went wrong before is said no longer.
+    fn sync_went_well(&self, era: u64) -> Result<()> {
+        if self.steward.wiki_sync.state_since(era).is_some_and(|mut s| s.failure.take().is_some()) {
             self.steward_changed();
         }
         Ok(())
@@ -765,6 +800,18 @@ mod tests {
             assert!(address(wrong, false, l).is_err(), "{wrong}");
         }
         assert!(matches!(address("/tmp/wiki.git", true, l), Ok(Address::Local)));
+    }
+
+    /// A sync under way when everything is forgotten writes nothing after: what it found is of
+    /// the wiki that was.
+    #[test]
+    fn a_sync_begun_before_everything_was_forgotten_writes_nothing() {
+        let sync = WikiSync::default();
+        let era = sync.era();
+        sync.state_since(era).unwrap().fetch_soon = true;
+        sync.forget();
+        assert!(sync.state_since(era).is_none());
+        assert!(!sync.state.lock().unwrap().fetch_soon);
     }
 
     #[test]

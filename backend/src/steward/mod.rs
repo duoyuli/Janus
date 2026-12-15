@@ -728,6 +728,8 @@ impl App {
             self.wechat_stop()?;
             self.db.forget_steward()?;
             self.end_steward_conversation();
+            // The messages waiting for its answer go unanswered, the brief's ask with them.
+            self.drop_steward_line();
             self.steward.connectors.clear();
             // What could not be removed is said, and removing again goes on from there.
             remove_kept(&self.cfg.layout.steward_key())?;
@@ -738,7 +740,7 @@ impl App {
         }
         self.steward.collected.lock().unwrap().clear();
         self.steward.failure.lock().unwrap().clear();
-        *self.steward.wiki_sync.state.lock().unwrap() = Default::default();
+        self.steward.wiki_sync.forget();
         // Set up again, it starts afresh: the first look a month back, tonight's revisit.
         *self.steward.organized.lock().unwrap() = None;
         *self.steward.revisit_checked.lock().unwrap() = None;

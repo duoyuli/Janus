@@ -279,6 +279,14 @@ impl App {
         Asked(rx)
     }
 
+    /// Settle every message waiting in line, unanswered: everything is forgotten.
+    pub(crate) fn drop_steward_line(&self) {
+        let line = std::mem::take(&mut *self.steward.talking.line.lock().unwrap());
+        for mut a in line {
+            a.settle(Ok(None));
+        }
+    }
+
     /// Start a task giving the line to the agent, unless one does.
     fn drive_conversation_if_idle(self: &Arc<Self>) {
         if let Some(driving) = self.steward.talking.driving.raise() {
