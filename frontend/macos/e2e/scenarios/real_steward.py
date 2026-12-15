@@ -19,7 +19,9 @@ from scenarios.steward import PNG
 # The conversation's tools with no team, account tool or folder opened to it (`tools::definitions`),
 # and the shell, on by default (`agent::shell`).
 FRONT = sorted(["search_items", "read_item", "wiki_pages", "read_page", "wiki_search", "edit_page",
-                "add_follow_up", "update_follow_up", "close_follow_up", "shell"])
+                "add_follow_up", "update_follow_up", "close_follow_up", "shell",
+                # Handing work off: to a chat when no team is open.
+                "list_teams", "list_projects", "run_status", "dispatch", "tell_run", "answer_run", "stop_run"])
 
 
 class Model:
@@ -104,7 +106,7 @@ def real_steward(ctx, c):
             asked = list(model.others)
             tools = [sorted(t["function"]["name"] for t in b.get("tools", [])) for b in asked]
             c(len(asked) == 1, f"真实的 sidecar 装好后回答了第一句话，模型只收到 1 次请求（{len(asked)} 次）")
-            c(tools == [FRONT], f"请求带着对话固定的那组工具，没有团队、账号工具、文件夹和收集的工具（{tools}）")
+            c(tools == [FRONT], f"请求带着对话固定的那组工具（没有打开的团队也有转交的工具，能开对话），没有账号工具、文件夹和收集的工具（{tools}）")
             c("sk-e2e-not-a-key" not in json.dumps(asked, ensure_ascii=False), "密钥只在请求头里，不在请求体里")
             last = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]
             c(last["text"] == "看到了", f"回答写进了对话（{last['text']}）")
