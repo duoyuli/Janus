@@ -33,7 +33,29 @@ enum Library {
 
     /// Whether the router's catalog is too large to list every skill, so the agent searches it
     /// by keyword (`skillRouter.catalog` of `GET /api/library`).
-    static func searched(_ library: JSON?) -> Bool { library?["skillRouter"]["catalog"].str == "search" }
+    static func searched(_ library: JSON?) -> Bool { Catalog(rawValue: library?["skillRouter"]["catalog"].str ?? "") == .search }
+
+    /// How the router's catalog gives the agent the skills: all listed, or searched by keyword.
+    enum Catalog: String, CaseIterable {
+        case list, search
+    }
+
+    /// How an agent reaches an MCP server (`McpServer` in `backend/src/library/mcp/mod.rs`, its
+    /// `transport`): a command Janus starts, or a remote server Janus connects to.
+    enum Transport: String, CaseIterable {
+        case stdio, http, sse
+
+        /// Library item `i`'s; nil for a skill or one this app does not know.
+        static func of(_ i: JSON) -> Transport? { Transport(rawValue: i["server"]["transport"].str) }
+    }
+
+    /// Where a library item came from (`Origin` in `backend/src/library/mod.rs`, its `type`).
+    enum Origin: String, CaseIterable {
+        case created, folder, git
+
+        /// Library item `i`'s; nil for one this app does not know.
+        static func of(_ i: JSON) -> Origin? { Origin(rawValue: i["origin"]["type"].str) }
+    }
 
     /// How much a skill has been used: the service's words (`usageText`), and when it was last
     /// read, e.g. "被 3 个会话读过 · 最近一次：2 小时前".

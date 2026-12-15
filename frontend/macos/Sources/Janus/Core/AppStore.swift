@@ -393,6 +393,9 @@ final class AppStore {
     /// The resource library's tabs: skills and MCP servers, each with its own router.
     enum LibraryKind: String, CaseIterable {
         case skill, mcp
+
+        /// Library item `i`'s kind; nil for one this app does not know.
+        static func of(_ i: JSON) -> LibraryKind? { LibraryKind(rawValue: i["kind"].str) }
     }
 
     /// How many times the library changed since launch (the global stream's `library`): what a

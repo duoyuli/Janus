@@ -70,7 +70,7 @@ struct LibraryView: View {
     }
 
     private func items(_ kind: AppStore.LibraryKind) -> [JSON] {
-        store.libraryResources.filter { $0["kind"].str == kind.rawValue }
+        store.libraryResources.filter { AppStore.LibraryKind.of($0) == kind }
     }
 
     private func count(_ kind: AppStore.LibraryKind) -> Int { items(kind).count }
@@ -316,9 +316,9 @@ struct LibraryView: View {
                     ForEach(shown, id: \.self) { i in
                         if i != shown.first { Divider().padding(.leading, Self.inset + Self.tile + 10) }
                         HStack(alignment: .top, spacing: 10) {
-                            IconTile(symbol: i["server"]["transport"].str == "stdio" ? "terminal" : "globe", size: Self.tile)
+                            IconTile(symbol: Library.Transport.of(i) == .stdio ? "terminal" : "globe", size: Self.tile)
                                 .padding(.top, 3)
-                                .help(i["server"]["transport"].str == "stdio" ? L.text("命令启动") : L.text("由 Janus 连接"))
+                                .help(Library.Transport.of(i) == .stdio ? L.text("命令启动") : L.text("由 Janus 连接"))
                             row(i)
                         }
                         .padding(.horizontal, Self.inset).padding(.vertical, 4)
@@ -416,9 +416,9 @@ struct LibraryView: View {
     }
 
     private func details(_ i: JSON) -> some View {
-        let mcp = i["kind"].str == "mcp"
+        let mcp = AppStore.LibraryKind.of(i) == .mcp
         let lines = [i["endpoint"].str, i["description"].str, i["originText"].str, i["varsText"].str,
-                     i["server"]["transport"].str == "stdio" ? L.text("同一任务共用一个进程，用到才启动") : "", mcp ? "" : Library.usage(i, now: L.nowMs())].filter { !$0.isEmpty }
+                     Library.Transport.of(i) == .stdio ? L.text("同一任务共用一个进程，用到才启动") : "", mcp ? "" : Library.usage(i, now: L.nowMs())].filter { !$0.isEmpty }
         return VStack(alignment: .leading, spacing: 3) {
             ForEach(lines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
             // How findable the skill is: the agent picks it by its description alone.
@@ -428,9 +428,9 @@ struct LibraryView: View {
                 McpToolList(title: i["toolsTitle"].str, tools: i["tools"].array)
             }
             HStack(spacing: 12) {
-                if mcp || i["origin"]["type"].str == "created" { Button(L.text("编辑")) { edit(i) }.buttonStyle(.link) }
+                if mcp || Library.Origin.of(i) == .created { Button(L.text("编辑")) { edit(i) }.buttonStyle(.link) }
                 else { Button(L.text("查看")) { DocumentWindow.openSkill(store, id: i["id"].str, name: i["name"].str) }.buttonStyle(.link).help(L.text("只读查看 SKILL.md")) }
-                if i["origin"]["type"].str == "folder" { Button(L.text("刷新")) { refresh(i) }.buttonStyle(.link).help(L.text("从原文件夹重新复制")) }
+                if Library.Origin.of(i) == .folder { Button(L.text("刷新")) { refresh(i) }.buttonStyle(.link).help(L.text("从原文件夹重新复制")) }
                 Button(L.text("删除")) { store.removeMcp(i) }.buttonStyle(.link)
             }
             .padding(.top, 2)
@@ -495,7 +495,7 @@ struct LibraryView: View {
     // MARK: Actions
 
     private func edit(_ i: JSON) {
-        guard i["kind"].str == "skill" else { Task { await store.editMcp(i) }; return }
+        guard AppStore.LibraryKind.of(i) == .skill else { Task { await store.editMcp(i) }; return }
         Task {
             do {
                 let full = try await store.librarySkill(i["id"].str)

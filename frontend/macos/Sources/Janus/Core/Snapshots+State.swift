@@ -224,7 +224,7 @@ extension Snapshots {
             // The library's MCP tab as shown: the code-mode switch, and each server's line on how
             // preparing it went and the tools it listed.
             "mcp": ["codeMode": JSON(store.codeMode),
-                    "servers": JSON.array(store.libraryResources.filter { $0["kind"].str == "mcp" }.map {
+                    "servers": JSON.array(store.libraryResources.filter { AppStore.LibraryKind.of($0) == .mcp }.map {
                         ["name": $0["name"], "warm": $0["warmStatus"]["text"], "toolsTitle": $0["toolsTitle"], "tools": JSON.array($0["tools"].array.map { $0["name"] })]
                     })],
             // The library's skill tab as shown: the sources' auto-update switch, the router
@@ -233,10 +233,10 @@ extension Snapshots {
             "skills": [
                 "autoUpdate": JSON(store.autoUpdateSources),
                 "searched": JSON(Library.searched(store.library)),
-                "groups": JSON.array(Library.skillGroups(store.library, skills: store.libraryResources.filter { $0["kind"].str == "skill" }).map {
+                "groups": JSON.array(Library.skillGroups(store.library, skills: store.libraryResources.filter { AppStore.LibraryKind.of($0) == .skill }).map {
                     ["key": JSON(LibraryView.key($0.origin)), "items": JSON.array($0.items.map { $0["name"] })]
                 }),
-                "items": JSON.array(Library.catalogOrder(store.library, skills: store.libraryResources.filter { $0["kind"].str == "skill" }).map {
+                "items": JSON.array(Library.catalogOrder(store.library, skills: store.libraryResources.filter { AppStore.LibraryKind.of($0) == .skill }).map {
                     ["name": $0["name"], "sessions": $0["uses"]["sessions"], "usage": JSON(Library.usage($0, now: L.nowMs())),
                      "hints": JSON.array($0["hints"].array.map { $0["kind"] }), "hintText": $0["hintTexts"],
                      "warning": $0["warning"]]

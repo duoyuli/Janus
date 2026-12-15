@@ -96,11 +96,11 @@ extension AppStore {
         } catch { fail(error) }
     }
 
-    /// Adds a recommended skill or server (`kind`: skill or mcp): the service imports or adds it, or hands back the editor
+    /// Adds a recommended skill or server: the service imports or adds it, or hands back the editor
     /// for a server that needs a key.
-    func addRecommended(_ kind: String, _ id: String) async {
+    func addRecommended(_ kind: LibraryKind, _ id: String) async {
         do {
-            let r = try await api.post("/api/library/recommended/add", ["kind": JSON(kind), "id": JSON(id)], timeout: 240)
+            let r = try await api.post("/api/library/recommended/add", ["kind": JSON(kind.rawValue), "id": JSON(id)], timeout: 240)
             if r["editor"].exists {
                 editingMcp = McpEditing(edit: McpEdit(r["editor"]), item: nil, note: r["editor"]["note"].str)
                 return

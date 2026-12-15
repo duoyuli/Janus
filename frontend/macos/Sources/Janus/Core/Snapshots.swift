@@ -254,9 +254,9 @@ enum Snapshots {
             let p = arg.split(separator: " ").map(String.init)
             store.openLibrary(.mcp)
             if let first = p.first, first.hasPrefix("recommended:") {
-                await store.addRecommended("mcp", String(first.dropFirst("recommended:".count)))
+                await store.addRecommended(.mcp, String(first.dropFirst("recommended:".count)))
             } else {
-                await store.editMcp(store.libraryResources.first { $0["kind"].str == "mcp" && $0["name"].str == p.first }, json: p.last == "json")
+                await store.editMcp(store.libraryResources.first { AppStore.LibraryKind.of($0) == .mcp && $0["name"].str == p.first }, json: p.last == "json")
             }
         // The agent editor: `agent-edit <id>` or `agent-edit new [kind auth [template]]`.
         case "agent-edit":

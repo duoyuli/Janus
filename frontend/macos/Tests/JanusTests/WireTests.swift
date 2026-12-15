@@ -26,6 +26,18 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     return []
 }
 
+/// The variants of a Rust enum that serde writes by name (`rename_all = "lowercase"` or
+/// `"camelCase"`), from `file` under `backend/src`, as serde writes them.
+private func backendVariants(_ file: String, _ name: String) throws -> Set<String> {
+    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src").appendingPathComponent(file).standardizedFileURL
+    let text = try String(contentsOf: src, encoding: .utf8)
+    let start = try #require(text.firstMatch(of: try Regex("pub enum \(name) \\{")))
+    let variant = try Regex(#"^    ([A-Z]\w*)"#)
+    return Set(text[start.range.upperBound...].split(separator: "\n").prefix { !$0.hasPrefix("}") }
+        .compactMap { $0.firstMatch(of: variant)?.output[1].substring }.map { $0.prefix(1).lowercased() + $0.dropFirst() })
+}
+
 @Test func runAndAgentStatesMatchTheBackend() throws {
     #expect(Set(RecordKind.allCases.map(\.rawValue)) == (try backendEnum("SoloKind")).union(["goal"]))
     #expect(Set(Owner.allCases.map(\.rawValue)) == (try backendEnum("LogOwner")))
@@ -63,13 +75,19 @@ private func backendEnum(_ name: String) throws -> Set<String> {
     let entries = try String(contentsOf: src.appendingPathComponent("inbox/entries.rs"), encoding: .utf8)
     let own = Set(entries.matches(of: try Regex(#"InboxKind::\w+ => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(InboxKind.allCases.map(\.rawValue)) == (try backendEnum("PendingKind")).union(own))
-    // The shapes are the variants of `Shape`, tagged in camelCase.
-    let words = try String(contentsOf: src.appendingPathComponent("team/loops/words.rs"), encoding: .utf8)
-    let body = words[try #require(words.firstMatch(of: try Regex(#"pub enum Shape \{"#))).range.upperBound...]
-    let variant = try Regex(#"^    ([A-Z]\w*)"#)
-    let shapes = body.split(separator: "\n").prefix { !$0.hasPrefix("}") }
-        .compactMap { $0.firstMatch(of: variant)?.output[1].substring }.map { $0.prefix(1).lowercased() + $0.dropFirst() }
-    #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == Set(shapes))
+    #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
+}
+
+/// The library's kinds the app tells apart: an item's kind, an MCP server's transport, where an
+/// item came from, and how the router's catalog gives skills.
+@Test func libraryKindsMatchTheBackend() throws {
+    #expect(Set(AppStore.LibraryKind.allCases.map(\.rawValue)) == (try backendVariants("library/mod.rs", "ResourceKind")))
+    #expect(Set(Library.Transport.allCases.map(\.rawValue)) == (try backendVariants("library/mcp/mod.rs", "McpServer")))
+    #expect(Set(Library.Origin.allCases.map(\.rawValue)) == (try backendVariants("library/mod.rs", "Origin")))
+    let library = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src/library/mod.rs").standardizedFileURL, encoding: .utf8)
+    let catalog = try #require(library.firstMatch(of: try Regex(#"let catalog = if \w+\.listed \{ "(\w+)" \} else \{ "(\w+)" \}"#)))
+    #expect(Set(Library.Catalog.allCases.map(\.rawValue)) == Set([catalog.output[1].substring, catalog.output[2].substring].compactMap { $0.map(String.init) }))
 }
 
 /// How a message went into a session, which the app also knows as `pending` before the server said.

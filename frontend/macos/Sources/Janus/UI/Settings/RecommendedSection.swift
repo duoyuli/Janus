@@ -54,11 +54,10 @@ struct RecommendedSection: View {
 
     /// The tab's tiles, what the library doesn't have yet first, those a search finds.
     private var tiles: [Tile] {
-        let kindName = kind == .skill ? "skill" : "mcp"
         let q = query.lowercased()
         return store.recommended[kind == .skill ? "skills" : "servers"].array.filter { q.isEmpty || $0["search"].str.contains(q) }.map { t in
             Tile(id: t["id"].str, icon: t["icon"].str, title: t["title"].str, byline: t["byline"].str, blurb: t["blurb"].str,
-                 tags: t["tags"].strings, have: t["have"].truthy) { add(kindName, t["id"].str) }
+                 tags: t["tags"].strings, have: t["have"].truthy) { add(kind, t["id"].str) }
         }
     }
 
@@ -90,7 +89,7 @@ struct RecommendedSection: View {
 
     /// Imports a skill from its repository, or adds a server, as the service does it; a server that
     /// needs a key opens the editor on it.
-    private func add(_ kind: String, _ id: String) {
+    private func add(_ kind: AppStore.LibraryKind, _ id: String) {
         busy.insert(id)
         Task {
             await store.addRecommended(kind, id)
