@@ -102,9 +102,10 @@ enum ConnectorPreset: String, CaseIterable {
     case github, gmail, notion, calendar, reminders, notes, custom
 }
 
-/// Where an Agent's configuration check is (`agents/agent.rs`, `CheckStatus`).
+/// Where an Agent's configuration check is (`agents/mod.rs`, `CheckStatus`). `outdated` passed a
+/// check an older Janus read: it works as passed and is checked again in the background.
 enum CheckStatus: String, CaseIterable {
-    case unchecked, checking, ok, error
+    case unchecked, checking, ok, outdated, error
 
     /// Agent `c`'s check; nil for a state this app does not know, which offers no action.
     static func of(_ c: JSON) -> CheckStatus? { CheckStatus(rawValue: c["status"].str) }
@@ -165,7 +166,7 @@ enum LoginState: String, CaseIterable {
 /// A runtime's job (`backend/src/agents/runtimes/mod.rs`): where it is and who started it.
 enum RuntimeJob {
     enum State: String, CaseIterable {
-        case idle, running, ok, error
+        case running, ok, error
 
         /// Of `job`; nil for a state this app does not know, which is not running.
         static func of(_ job: JSON) -> State? { State(rawValue: job["state"].str) }
