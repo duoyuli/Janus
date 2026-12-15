@@ -3,6 +3,7 @@
 use super::*;
 use crate::base::lang::tr;
 use crate::engine::record::{RecordKind, SoloKind};
+use crate::engine::session::Deleted;
 use crate::team::run::model::status::MergeState;
 
 impl App {
@@ -502,7 +503,7 @@ impl App {
     /// and attempts would keep writing. A queued one leaves the queue first, so it cannot start
     /// while it is deleted. A delivered run keeps its lead conversation open for more work: it is
     /// taken out of memory and that session stopped before its worktree and files go.
-    pub(crate) async fn delete_goal(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
+    pub(crate) async fn delete_goal(self: &Arc<Self>, id: &str) -> Result<Deleted, Refused> {
         let _runs = self.runs.revival().await;
         let Some(row) = self.db.record(id)? else { return Err(Refused::NotFound) };
         self.stored_goal_facts(&row).allowed(RecordOp::Delete)?;
@@ -511,32 +512,20 @@ impl App {
         }
         self.views.forget(id);
         self.stop_for_delete(&self.runs, id).await;
-        self.remove_worktree_for_delete(&row)?;
-        Ok(self.remove_record(&row)?)
+        let patch = self.remove_worktree_for_delete(&row)?;
+        self.remove_record(&row)?;
+        Ok(Deleted { patch })
     }
 
     /// A goal run being deleted takes its worktree with it; changes never committed are kept as
-    /// a patch first. Nothing for a run without one.
-    pub(crate) fn remove_worktree_for_delete(&self, row: &RecordRow) -> Result<(), Refused> {
+    /// a patch first, whose path is returned. Nothing for a run without one.
+    pub(crate) fn remove_worktree_for_delete(&self, row: &RecordRow) -> Result<Option<PathBuf>, Refused> {
         let run_id = row.id.as_str();
         let snapshot = RecordSnapshot::of(&row.snapshot).map_err(Refused::Invalid)?;
-        if let Some(w) = &snapshot.worktree {
-            let repo = &w.repo;
-            let kept = self.cfg.layout.deleted_runs();
-            let removed = {
-                let _writing = self.worktree_writes.take();
-                crate::worktrees::remove(repo, &self.worktree_root(run_id), &kept, run_id)
-            };
-            match removed {
-                Ok(Some(patch)) => crate::base::config::log(format!(
-                    "run {run_id} deleted; its uncommitted changes are kept in {}",
-                    patch.display()
-                )),
-                Ok(None) => {}
-                Err(err) => return Err(Refused::Invalid(err)),
-            }
-        }
-        Ok(())
+        let Some(w) = &snapshot.worktree else { return Ok(None) };
+        let kept = self.cfg.layout.deleted_runs();
+        let _writing = self.worktree_writes.take();
+        crate::worktrees::remove(&w.repo, &self.worktree_root(run_id), &kept, run_id).map_err(Refused::Invalid)
     }
 
     /// A turn of a goal run's lead is watched for stalls until it ends (`lead_off_turn`). The

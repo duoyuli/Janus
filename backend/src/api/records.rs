@@ -156,9 +156,13 @@ pub(super) async fn create(State(app): State<Arc<App>>, Body(req): Body<NewRun>)
 /// Remove a run with every record and file Janus kept for it. Only a run that is not working can
 /// go; the team's own files are not touched.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
-pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    app.delete_run_or_loop(&id).await?;
-    ok()
+pub(super) async fn remove(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    let deleted = app.delete_run_or_loop(&id).await?;
+    reply(json!({ "ok": true, "note": deleted.note(lang) }))
 }
 
 #[derive(Deserialize)]

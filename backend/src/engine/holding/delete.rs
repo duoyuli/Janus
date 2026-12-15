@@ -6,7 +6,7 @@
 use crate::app::App;
 use crate::engine::action::Refused;
 use crate::engine::record::RecordKind;
-use crate::engine::session::Member;
+use crate::engine::session::{Deleted, Member};
 use std::sync::Arc;
 
 impl App {
@@ -17,20 +17,20 @@ impl App {
     /// would keep writing; stop it first. A chat has only its own session, which is stopped here.
     /// The team's own files are not touched.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
-    pub async fn delete_record(self: &Arc<Self>, record_id: &str) -> Result<(), Refused> {
+    pub async fn delete_record(self: &Arc<Self>, record_id: &str) -> Result<Deleted, Refused> {
         let Some(row) = self.db.record(record_id)? else { return Err(Refused::NotFound) };
         match row.kind {
             RecordKind::Goal => self.delete_goal(record_id).await,
-            RecordKind::Solo(_) => self.delete_solo(record_id).await,
+            RecordKind::Solo(_) => self.delete_solo(record_id).await.map(|()| Deleted::default()),
         }
     }
 
     /// Delete a run the person asked to delete. A Loop's session goes only with its Loop, so
     /// deleting it deletes the Loop.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
-    pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<(), Refused> {
+    pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<Deleted, Refused> {
         match self.loop_of(run_id) {
-            Some(def) => Ok(self.delete_loop(&def.id).await?),
+            Some(def) => Ok(self.delete_loop(&def.id).await.map(|()| Deleted::default())?),
             None => self.delete_record(run_id).await,
         }
     }

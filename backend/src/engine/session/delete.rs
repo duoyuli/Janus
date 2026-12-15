@@ -8,11 +8,33 @@ use super::Holder;
 use super::registry::Registry;
 use crate::app::App;
 use crate::app::told::Happened;
+use crate::base::lang::Lang;
 use crate::engine::acp::client::AcpConn;
 use crate::store::db::RecordRow;
 use anyhow::{Result, anyhow};
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
+
+/// What deleting a record kept for the person.
+#[derive(Debug, Default)]
+pub struct Deleted {
+    /// Where a goal's worktree changes that were never committed went
+    /// (`data/deleted-runs/<run>.patch`).
+    pub patch: Option<PathBuf>,
+}
+
+impl Deleted {
+    /// What the person is told once it is deleted: where their uncommitted changes are, if any
+    /// were kept.
+    pub fn note(&self, lang: Lang) -> Option<String> {
+        let patch = self.patch.as_ref()?.display();
+        Some(match lang {
+            Lang::Zh => format!("没提交的改动存成了补丁：{patch}"),
+            Lang::En => format!("Uncommitted changes were saved as a patch: {patch}"),
+        })
+    }
+}
 
 impl App {
     /// Take holder `id` out of `held` and stop everything it still runs: its log takes nothing

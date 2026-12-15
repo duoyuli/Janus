@@ -7,6 +7,7 @@
 //! runs still working in a directory outside git.
 
 use super::*;
+use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
 
 fn cwd_of(h: &Harness, run: &str) -> PathBuf {
@@ -297,7 +298,7 @@ async fn a_conflict_at_delivery_goes_to_the_lead() {
 }
 
 /// Deleting a run removes its worktree and keeps what was never committed (a file written after
-/// its delivery merged) as a patch.
+/// its delivery merged) as a patch, and the person is told where it is.
 #[tokio::test(flavor = "multi_thread")]
 async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     let h = harness("worktree-delete", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
@@ -309,9 +310,11 @@ async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     delivered(&h, &run).await;
     let cwd = cwd_of(&h, &run);
     std::fs::write(cwd.join("draft.md"), "half done\n").unwrap();
-    h.app.delete_record(&run).await.unwrap();
+    let deleted = h.app.delete_record(&run).await.unwrap();
     assert!(!cwd.exists());
     let patch = h.app.cfg.layout.deleted_runs().join(format!("{run}.patch"));
+    assert_eq!(deleted.patch.as_deref(), Some(patch.as_path()));
+    assert!(deleted.note(Lang::Zh).unwrap().ends_with(&patch.display().to_string()));
     assert!(std::fs::read_to_string(patch).unwrap().contains("draft.md"));
     assert!(git_out(&h.repo, &["worktree", "list"]).lines().count() == 1, "git forgot the worktree");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -412,7 +415,8 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     delivered(&h, &run).await;
     assert!(sub.join("notes.md").exists(), "delivering brings it back into the folder");
 
-    h.app.delete_record(&run).await.unwrap();
+    let deleted = h.app.delete_record(&run).await.unwrap();
+    assert!(deleted.note(Lang::En).is_none(), "nothing uncommitted, nothing to tell");
     assert!(!RecordKind::Goal.dirs(&h.app.cfg.layout, &run).work.exists(), "the whole worktree goes");
     assert_eq!(git_out(&h.repo, &["worktree", "list"]).lines().count(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
