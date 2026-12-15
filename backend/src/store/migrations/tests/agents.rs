@@ -352,7 +352,7 @@ fn agents_and_runtimes_take_the_screens_words() {
     }
 }
 
-/// Version 112: an Agent that passed a check before checks read each model's effort stands
+/// Version 109: an Agent that passed a check before checks read each model's effort stands
 /// `outdated` with no efforts read; one that has them, and one never checked, are left alone.
 #[test]
 fn agents_checked_before_efforts_by_model_are_outdated() {
@@ -373,11 +373,11 @@ fn agents_checked_before_efforts_by_model_are_outdated() {
         )
         .unwrap();
     }
-    rewind(&conn, 111);
+    rewind(&conn, 108);
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(112, 2), (113, 0), (114, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(109, 2), (110, 0), (111, 0)]);
     let conn = Connection::open(&path).unwrap();
     let agent = |id: &str| {
         let v = config(&conn, "agent", id);

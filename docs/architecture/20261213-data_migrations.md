@@ -158,8 +158,9 @@
 | 103 | 团队记忆写明从哪来：`memories` 和 `memory_revisions` 加 `basis`（`said`、`checked`、`inferred`），已有的为 `inferred`（`add_memory_basis`），见[团队记忆](../domains/20261123-team_memory.md#memory_model) |
 | 104 | 跟进有了状态：`steward_follow_ups` 加 `state`（`open`、`done`、`dismissed`、`closed`、`deleted`），`done_at` 改名 `closed_at`；已有的没关的为 `open`，有 `closed_why` 的为 `closed`，其余关掉的为 `done`（`follow_ups_have_a_state`）。删除跟进从此只改状态，见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups) |
 | 105 | 管家也能把事转交给对话：`steward_dispatches` 加 `target`（`team` 或 `chat`）、`project`、`employee`、`agent`、`chat_sends`，已有的是 `team`、空和 0；操作记录里起草、派出、转话、回复和停止的行加上 `to: team`；`solos` 加 `origin`（`user` 或 `steward`），已有的为 `user`（`dispatches_go_to_chats`），见[管家：对话](../domains/20261206-steward_teams.md#chats) |
-| 110 | 收件箱的标记二选一：`inbox_marks` 的 `ignored` 换成 `state`（`snoozed` 或 `ignored`），并加 `run`（条目所属的 Run，按 `key` 里 `/` 前面的部分填）；既推迟又忽略的算忽略，两样都没有的删掉（`inbox_marks_name_their_run`），见[收件箱](20261206-macos_screens.md#inbox) |
-| 111 | 资源库的 Git 来源加 `updateError`（自动更新失败的原因），和检查失败的 `checkError` 分开；已有的以「自动更新失败：」开头的 `checkError` 挪过去，其余为空（`sources_keep_update_errors`），见 [Git 来源](../domains/20261116-resource_library.md#sources) |
-| 112 | Agent 的会话选项都带 `effortByModel`；在检查会读它之前通过检查的 Agent 记为空（`{}`），`status` 从 `ok` 改为 `outdated`，照常算通过，启动时在后台重新检查一次（`agents_read_each_models_effort`），见 [各模型的推理强度](../domains/20261031-agents_and_employees.md#effort_by_model) |
-| 113 | 唯一索引 `runs_dispatch_key` 加上 `origin`：派发的 key 只在同一种来源（值班、管家）派给同一团队的任务里唯一，值班的 key 和管家的互不占用（`DISPATCH_KEYS_BY_ORIGIN`），见[值班的派发](../domains/20261121-loops.md) |
-| 114 | 只有一行的设置都存在 id `app` 下（`AppSetting`）：代码模式 `code_mode` 和资源库的设置 `library_settings` 原来是 `settings`（`app_settings_share_one_id`），见[数据模型](20261031-data_model.md#sqlite_tables) |
+| 106 | 管家的回答记下按用户说到的名字附了哪几页 Wiki：`steward_messages` 加 `pages`（页的路径列表），已有的回答都为空（`replies_keep_the_pages_given`），见[按名字附页](../domains/20261202-steward.md#named_pages) |
+| 107 | 收件箱的标记二选一：`inbox_marks` 的 `ignored` 换成 `state`（`snoozed` 或 `ignored`），并加 `run`（条目所属的 Run，按 `key` 里 `/` 前面的部分填）；既推迟又忽略的算忽略，两样都没有的删掉（`inbox_marks_name_their_run`），见[收件箱](20261206-macos_screens.md#inbox) |
+| 108 | 资源库的 Git 来源加 `updateError`（自动更新失败的原因），和检查失败的 `checkError` 分开；已有的以「自动更新失败：」开头的 `checkError` 挪过去，其余为空（`sources_keep_update_errors`），见 [Git 来源](../domains/20261116-resource_library.md#sources) |
+| 109 | Agent 的会话选项都带 `effortByModel`；在检查会读它之前通过检查的 Agent 记为空（`{}`），`status` 从 `ok` 改为 `outdated`，照常算通过，启动时在后台重新检查一次（`agents_read_each_models_effort`），见 [各模型的推理强度](../domains/20261031-agents_and_employees.md#effort_by_model) |
+| 110 | 唯一索引 `runs_dispatch_key` 加上 `origin`：派发的 key 只在同一种来源（值班、管家）派给同一团队的任务里唯一，值班的 key 和管家的互不占用（`DISPATCH_KEYS_BY_ORIGIN`），见[值班的派发](../domains/20261121-loops.md) |
+| 111 | 只有一行的设置都存在 id `app` 下（`AppSetting`）：代码模式 `code_mode` 和资源库的设置 `library_settings` 原来是 `settings`（`app_settings_share_one_id`），见[数据模型](20261031-data_model.md#sqlite_tables) |

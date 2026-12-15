@@ -30,7 +30,7 @@ pub(crate) const NO_TIME_OR_COST_LIMITS: &str = "INSERT INTO events (run_id, seq
              UPDATE runs SET config = json_remove(config, '$.costLimitUsd') WHERE json_type(config, '$.costLimitUsd') IS NOT NULL;";
 /// Data version 30.
 pub(crate) const LOOP_SESSIONS_ARE_NOT_DISPATCHED: &str = "UPDATE runs SET loop_id = NULL WHERE kind = 'loop';";
-/// Data version 113: a dispatch key is unique among the runs one kind of origin (the Loops, the
+/// Data version 110: a dispatch key is unique among the runs one kind of origin (the Loops, the
 /// steward) dispatched to a team, so a Loop's key and the steward's never take each other's place.
 pub(crate) const DISPATCH_KEYS_BY_ORIGIN: &str = "DROP INDEX IF EXISTS runs_dispatch_key;
              CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), origin, dispatch_key)
@@ -959,7 +959,7 @@ pub(crate) fn logs_name_their_record(tx: &Transaction) -> Result<usize> {
         + super::rename_column(tx, "commands", "run_id", "record_id")?)
 }
 
-/// Data version 110: a mark of the inbox is one of two, put off or ignored (`state`), and names the
+/// Data version 107: a mark of the inbox is one of two, put off or ignored (`state`), and names the
 /// run its entry belongs to (`run`, the part of the key before its `/`, as keys were made then). A
 /// row that was both is ignored; one that was neither is no mark. A table already in this shape is
 /// left alone.

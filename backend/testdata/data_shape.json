@@ -1,5 +1,5 @@
 {
-  "dataVersion": 114,
+  "dataVersion": 111,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",

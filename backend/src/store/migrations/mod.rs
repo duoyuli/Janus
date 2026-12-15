@@ -670,27 +670,27 @@ pub const MIGRATIONS: &[Migration] = &[
         steps: &[Step::Custom(steps::steward::replies_keep_the_pages_given)],
     },
     Migration {
-        version: 110,
+        version: 107,
         name: "收件箱的标记二选一：推迟（snoozed，带回来的时间）或忽略（ignored），记在 state；每条标记写明属于哪个 Run（run）。已有的按 key 中 / 前面的部分记 run，既推迟又忽略的算忽略，两样都没有的删掉",
         steps: &[Step::Custom(steps::runs::inbox_marks_name_their_run)],
     },
     Migration {
-        version: 111,
+        version: 108,
         name: "资源库的 Git 来源把自动更新失败的原因（updateError）和检查失败的原因（checkError）分开记，检查成功不再抹掉更新失败；已有的以「自动更新失败：」开头的检查错误挪到 updateError，其余的 updateError 为空",
         steps: &[Step::Custom(steps::library::sources_keep_update_errors)],
     },
     Migration {
-        version: 112,
+        version: 109,
         name: "Agent 的会话选项都带上各模型的推理强度（effortByModel）；在检查会读它之前通过检查的 Agent 记为空，状态改为 outdated（照常可用，启动时在后台重新检查一次），不再按缺不缺这个键认旧数据",
         steps: &[Step::Custom(steps::agents::agents_read_each_models_effort)],
     },
     Migration {
-        version: 113,
+        version: 110,
         name: "派发的 key 只在同一种来源（值班、管家）派给同一个团队的任务里唯一：唯一索引 runs_dispatch_key 加上 origin，值班的 key 和管家的不会互相占用",
         steps: &[Step::Sql(steps::runs::DISPATCH_KEYS_BY_ORIGIN)],
     },
     Migration {
-        version: 114,
+        version: 111,
         name: "只有一行的设置都存在 id app 下：代码模式和资源库的设置原来是 settings",
         steps: &[Step::Custom(steps::settings::app_settings_share_one_id)],
     },

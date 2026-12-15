@@ -394,11 +394,11 @@ fn artifacts_of_attempts_become_outputs() {
             (104, 0),
             (105, 1),
             (106, 0),
+            (107, 0),
+            (108, 0),
+            (109, 0),
             (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0)
+            (111, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -648,11 +648,11 @@ fn dreams_become_consolidations() {
             (104, 0),
             (105, 1),
             (106, 0),
+            (107, 0),
+            (108, 0),
+            (109, 0),
             (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0)
+            (111, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1032,11 +1032,11 @@ fn solos_leave_runs() {
             (104, 0),
             (105, 1),
             (106, 1),
+            (107, 0),
+            (108, 0),
+            (109, 0),
             (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0)
+            (111, 0)
         ],
         "a Loop and two rows, then four columns"
     );
@@ -1079,11 +1079,11 @@ fn solos_leave_runs() {
             (104, 0),
             (105, 0),
             (106, 0),
+            (107, 0),
+            (108, 0),
+            (109, 0),
             (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0)
+            (111, 0)
         ]
     );
 }
@@ -1120,11 +1120,11 @@ fn records_name_their_record() {
             (104, 0),
             (105, 0),
             (106, 1),
+            (107, 0),
+            (108, 0),
+            (109, 0),
             (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0)
+            (111, 0)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1154,11 +1154,11 @@ fn records_name_their_record() {
             (104, 0),
             (105, 0),
             (106, 0),
+            (107, 0),
+            (108, 0),
+            (109, 0),
             (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0)
+            (111, 0)
         ]
     );
 }
@@ -1183,7 +1183,7 @@ fn memories_say_what_they_rest_on() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(103, 2), (104, 0), (105, 0), (106, 1), (110, 0), (111, 0), (112, 0), (113, 0), (114, 0)]
+        [(103, 2), (104, 0), (105, 0), (106, 1), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1196,11 +1196,11 @@ fn memories_say_what_they_rest_on() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(103, 0), (104, 0), (105, 0), (106, 0), (110, 0), (111, 0), (112, 0), (113, 0), (114, 0)]
+        [(103, 0), (104, 0), (105, 0), (106, 0), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0)]
     );
 }
 
-/// Version 110: an inbox mark is put off or ignored, and names its run. One that was both is
+/// Version 107: an inbox mark is put off or ignored, and names its run. One that was both is
 /// ignored, one that was neither is gone, and each takes the run its key starts with.
 #[test]
 fn inbox_marks_name_their_run() {
@@ -1217,7 +1217,7 @@ fn inbox_marks_name_their_run() {
         )
         .unwrap();
     }
-    rewind(&conn, 109);
+    rewind(&conn, 106);
     drop(conn);
 
     open(&path).unwrap();
@@ -1240,7 +1240,7 @@ fn inbox_marks_name_their_run() {
     );
 }
 
-/// Version 111: a source's failed update is kept apart from its failed check. A check error that
+/// Version 108: a source's failed update is kept apart from its failed check. A check error that
 /// was an update's moves to `updateError`; any other stays, with no update error.
 #[test]
 fn sources_keep_update_errors_apart() {
@@ -1257,11 +1257,11 @@ fn sources_keep_update_errors_apart() {
         )
         .unwrap();
     }
-    rewind(&conn, 110);
+    rewind(&conn, 107);
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(111, 3), (112, 0), (113, 0), (114, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(108, 3), (109, 0), (110, 0), (111, 0)]);
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
         let v = config(&conn, "library_source", id);
@@ -1272,18 +1272,18 @@ fn sources_keep_update_errors_apart() {
     assert_eq!(errors("s3"), ("".into(), "".into()));
 }
 
-/// Version 113: a Loop and the steward may dispatch the same key to one team; the same origin
+/// Version 110: a Loop and the steward may dispatch the same key to one team; the same origin
 /// still may not.
 #[test]
 fn dispatch_keys_are_unique_by_origin() {
     let path = temp_path("dispatch-keys-by-origin");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
-    rewind(&conn, 112);
+    rewind(&conn, 109);
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), [113, 114]);
+    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), [110, 111]);
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
         conn.execute(
@@ -1297,7 +1297,7 @@ fn dispatch_keys_are_unique_by_origin() {
     assert!(insert("c", "steward").is_err(), "one key once for the steward");
 }
 
-/// Version 114: code mode and the library's settings move to the id every one-row setting has.
+/// Version 111: code mode and the library's settings move to the id every one-row setting has.
 #[test]
 fn app_settings_share_one_id() {
     let path = temp_path("app-settings-one-id");
@@ -1312,11 +1312,11 @@ fn app_settings_share_one_id() {
         )
         .unwrap();
     }
-    rewind(&conn, 113);
+    rewind(&conn, 110);
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(114, 2)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(111, 2)]);
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
     assert_eq!(config(&conn, "library_settings", "app")["autoUpdate"], false);

@@ -1,7 +1,7 @@
 //! The library's data versions: items no longer saying who may use them (11), command servers no
 //! longer saying how the MCP router runs them (29), and code mode's settings and the library's
 //! resources named as the app names them (96), and a source's failed update kept apart from its
-//! failed check (111).
+//! failed check (108).
 
 use anyhow::Result;
 use serde_json::Value;
@@ -79,7 +79,7 @@ pub(crate) fn edit_items(
     Ok(changed)
 }
 
-/// Data version 111: a Git source keeps why its last update made on its own failed apart from why
+/// Data version 108: a Git source keeps why its last update made on its own failed apart from why
 /// its last check failed (`updateError`), so a check that goes through no longer wipes it. A check
 /// error that was an update's (written then as 「自动更新失败：…」) moves there.
 pub(crate) fn sources_keep_update_errors(tx: &rusqlite::Transaction) -> Result<usize> {

@@ -441,7 +441,7 @@ fn dirs(dir: &Path) -> Vec<std::path::PathBuf> {
     entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()
 }
 
-/// Data version 112: an Agent's session options always hold `effortByModel`, the effort its check
+/// Data version 109: an Agent's session options always hold `effortByModel`, the effort its check
 /// read on each model. An Agent that passed a check before checks read it gets none (`{}`) and
 /// stands `outdated`: it works as passed and is checked again in the background on start
 /// (`check_outdated_agents`), so nothing tells old options apart by a missing key. An Agent that

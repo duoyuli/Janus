@@ -92,10 +92,10 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
             r.get(0)
         })
         .unwrap();
-    if version < 114 {
+    if version < 111 {
         conn.execute("UPDATE configs SET id = 'settings' WHERE kind IN ('code_mode', 'library_settings')", []).unwrap();
     }
-    if version < 113 {
+    if version < 110 {
         conn.execute_batch(
             "DROP INDEX runs_dispatch_key;
              CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), dispatch_key)
@@ -103,18 +103,18 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap();
     }
-    if version < 112 {
+    if version < 109 {
         conn.execute(
             "UPDATE configs SET data = json_set(data, '$.status', 'ok') WHERE kind = 'agent' AND data ->> '$.status' = 'outdated'",
             [],
         )
         .unwrap();
     }
-    if version < 111 {
+    if version < 108 {
         conn.execute("UPDATE configs SET data = json_remove(data, '$.updateError') WHERE kind = 'library_source'", [])
             .unwrap();
     }
-    if version < 110 {
+    if version < 107 {
         before_inbox_runs(conn);
     }
     if version < 106 && has_pages {
@@ -177,7 +177,7 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
     conn.pragma_update(None, "user_version", version).unwrap();
 }
 
-/// Undo version 110 on a database at the latest version: the inbox's marks are a snooze time and
+/// Undo version 107 on a database at the latest version: the inbox's marks are a snooze time and
 /// an `ignored` flag again, with no run. A database undone already is left as it is.
 pub(super) fn before_inbox_runs(conn: &Connection) {
     let undone: bool = conn

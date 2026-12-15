@@ -1,6 +1,6 @@
 //! Settings' data versions: a Loop's rhythm becoming a schedule (20), the per-path sharing of the
 //! person's home that the mirrored HOME replaced (21), phone access named as the app names it
-//! (96), and the one-row settings under one id (114).
+//! (96), and the one-row settings under one id (111).
 
 use super::super::edit_configs;
 use anyhow::Result;
@@ -48,7 +48,7 @@ pub(crate) fn phone_access_is_named_so(tx: &Transaction) -> Result<usize> {
     )?)
 }
 
-/// Data version 114: every one-row setting is stored under the id `app` (`AppSetting`); code mode
+/// Data version 111: every one-row setting is stored under the id `app` (`AppSetting`); code mode
 /// and the library's settings said `settings`. One already moved is left alone, so it can run
 /// again.
 pub(crate) fn app_settings_share_one_id(tx: &Transaction) -> Result<usize> {
