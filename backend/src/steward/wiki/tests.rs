@@ -161,7 +161,7 @@ async fn with_items(name: &str, files: &[(&str, &str)]) -> (Arc<App>, std::path:
         std::fs::write(f.join(n), t).unwrap();
     }
     app.add_steward_source(typed(json!({ "kind": "folder", "path": f }))).unwrap();
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     (app, d)
 }
 

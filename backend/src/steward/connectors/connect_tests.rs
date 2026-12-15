@@ -6,6 +6,7 @@
 use crate::app::{App, test_app_with};
 use crate::base::testkit::until;
 use crate::steward::connectors::{ConnectAsk, ConnectChoice};
+use crate::steward::sources::Pace;
 use crate::steward::tests::typed;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -188,7 +189,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     assert!(c["today"]["skipped"].as_array().unwrap().iter().all(|r| r["title"] != "Release v2.3"), "{c}");
     assert!(app.collect_kind(&id, serde_json::from_value(json!({ "key": key })).unwrap()).is_err(), "once");
     app.steward.collected.lock().unwrap().remove(&id);
-    let again = app.collect_accounts(Some(&id), true).await.unwrap();
+    let again = app.collect_accounts(Some(&id), Pace::Now).await.unwrap();
     assert!(again[0].1.is_ok(), "{again:?}");
     assert!(titles(&app, &id).contains(&"Release v2.3".to_string()));
 
@@ -196,7 +197,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     let want = |text: &str| app.update_steward_source(&id, typed(json!({ "want": text }))).unwrap();
     want("编一条看看");
     app.steward.collected.lock().unwrap().remove(&id);
-    app.collect_accounts(Some(&id), true).await.unwrap();
+    app.collect_accounts(Some(&id), Pace::Now).await.unwrap();
     assert!(!titles(&app, &id).contains(&"编的".to_string()), "nothing no tool returned is kept");
     want(" ");
     assert_eq!(card(&app, &id)["want"]["text"], card(&app, &id)["want"]["default"], "emptied, the default again");
@@ -256,7 +257,7 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
     // Due again: the minute's tick collects it.
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
     let c = card(&app, &id);
     assert_eq!(c["status"]["kind"], "login");
     assert_eq!(
@@ -381,7 +382,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
 
     reqwest::Client::new().post(format!("{}/control/revoke", servers.base)).send().await.unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
     assert_eq!(card(&app, &id)["status"]["kind"], "login");
 }
 
@@ -630,7 +631,7 @@ async fn calendar_is_read_once_macos_allows_it() {
     off["calendar"]["allowed"] = json!(false);
     std::fs::write(&file, off.to_string()).unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 20 * 60 * 1000;
-    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES).await.unwrap();
+    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
     let c = card(&app, &id);
     assert_eq!((c["status"]["kind"].as_str(), c["status"]["label"].as_str()), (Some("login"), Some("需要允许")));
     assert!(c["status"]["line"].as_str().unwrap().contains("macOS 没有允许 Janus 读日历 · 2 条留着"), "{c}");

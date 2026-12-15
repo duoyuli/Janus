@@ -23,6 +23,7 @@ use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
 use crate::library::mcp::client::{Backend, Refused};
 use crate::steward::Source;
+use crate::steward::sources::Pace;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -287,6 +288,25 @@ impl Preset {
     }
 }
 
+/// Whose a connector's server is reached and read for: a saved source's, by its id (what the
+/// server lists is noted for it, its OAuth token comes from its sign-in file, what it kept is read
+/// back), or a preview's in a sign-in flow, before there is a source.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ReadFor {
+    Source(String),
+    Preview,
+}
+
+impl ReadFor {
+    /// The source's id; none in a preview.
+    pub(crate) fn source(&self) -> Option<&str> {
+        match self {
+            ReadFor::Source(id) => Some(id),
+            ReadFor::Preview => None,
+        }
+    }
+}
+
 /// What a connector's sign-in file holds (`Layout::steward_source_secrets`, `0600`): never in
 /// the database, a log or any route's answer.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -500,14 +520,14 @@ impl App {
 
     /// Reach source `id`'s server, signed in: with its token, or a fresh OAuth access token.
     pub(crate) async fn open_connector(&self, id: &str, c: &Connector) -> Result<Arc<Backend>> {
-        self.open_signed(id, c, &self.connector_secrets(id)?, None).await
+        self.open_signed(&ReadFor::Source(id.to_string()), c, &self.connector_secrets(id)?, None).await
     }
 
-    /// Reach `c`'s server signed in with `secrets` (and `access`, an OAuth access token already
-    /// at hand), and note what it lists for source `id` when there is one.
+    /// Reach `c`'s server for `whose`, signed in with `secrets` (and `access`, an OAuth access
+    /// token already at hand), and note what it lists for a source.
     async fn open_signed(
         &self,
-        id: &str,
+        whose: &ReadFor,
         c: &Connector,
         secrets: &Secrets,
         access: Option<String>,
@@ -515,16 +535,17 @@ impl App {
         if matches!(c.transport, Transport::Imap | Transport::Apple) {
             bail!("{} 没有可查的工具", c.preset.name(self.language()));
         }
-        let access = match (c.login, access) {
-            (Login::Oauth, None) => Some(self.access_token(id, c, secrets).await?),
-            (_, access) => access,
+        let access = match (c.login, access, whose) {
+            (Login::Oauth, None, ReadFor::Source(id)) => Some(self.access_token(id, c, secrets).await?),
+            (Login::Oauth, None, ReadFor::Preview) => bail!("还没有登录"),
+            (_, access, _) => access,
         };
         let b = self.reach(c, Self::connector_headers(c, secrets, access)).await?;
-        if !id.is_empty()
+        if let ReadFor::Source(id) = whose
             && let Ok(tools) = b.tools(WAIT).await
         {
             let tools: Vec<ToolInfo> = tools.iter().filter_map(ToolInfo::of).collect();
-            self.steward.connectors.tools.lock().unwrap().insert(id.to_string(), tools);
+            self.steward.connectors.tools.lock().unwrap().insert(id.clone(), tools);
         }
         Ok(b)
     }
@@ -583,11 +604,14 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
-    /// Whether connector `c` of source `id` is due to be collected (`every`, or now when `force`,
-    /// but not twice in a minute).
-    pub(crate) fn connector_due(&self, id: &str, c: &Connector, force: bool) -> bool {
+    /// Whether connector `c` of source `id` is due to be collected at `pace`: its `every`, or now
+    /// but not twice in a minute.
+    pub(crate) fn connector_due(&self, id: &str, c: &Connector, pace: Pace) -> bool {
         let last = self.steward.collected.lock().unwrap().get(id).map(|c| c.at);
-        let gap = if force { 60_000 } else { c.preset.every().as_millis() as i64 };
+        let gap = match pace {
+            Pace::Now => 60_000,
+            Pace::WhenDue => c.preset.every().as_millis() as i64,
+        };
         !last.is_some_and(|at| crate::base::util::now_ms() - at < gap)
     }
 
@@ -605,12 +629,12 @@ impl App {
     /// Collect an app on this Mac, source `id`, when it is due: read it by its fixed rules from
     /// where the last collection got to. None when it was not collected (not due, collecting
     /// already, paused, consent withdrawn); how many items are new or changed otherwise.
-    pub(crate) async fn collect_apple(self: &Arc<Self>, id: &str, force: bool) -> Result<Option<usize>> {
+    pub(crate) async fn collect_apple(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<usize>> {
         let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
         let Some(c) = source.connector().cloned().filter(|c| c.uses == Use::Collect && c.preset.on_this_mac()) else {
             return Ok(None);
         };
-        if self.steward_settings()?.consented_at.is_none() || !self.connector_due(id, &c, force) {
+        if self.steward_settings()?.consented_at.is_none() || !self.connector_due(id, &c, pace) {
             return Ok(None);
         }
         let Some(_busy) = self.steward.sources.try_hold(id) else { return Ok(None) };
@@ -685,9 +709,44 @@ mod tests {
         // Signed out, it is said from its sign-in, the one place that says it: no collection is
         // kept for it, none is tried, and its card asks to sign in.
         assert!(!app.steward.collected.lock().unwrap().contains_key("s-gmail"));
-        assert!(app.collect_accounts(Some("s-gmail"), true).await.unwrap().is_empty());
+        assert!(app.collect_accounts(Some("s-gmail"), Pace::Now).await.unwrap().is_empty());
         let view = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
         let card = &view["sources"].as_array().unwrap().iter().find(|s| s["id"] == "s-gmail").unwrap()["connector"];
         assert_eq!(card["status"]["kind"], "login", "{card}");
+    }
+
+    /// The pace is said, not read from which sources are asked for: on the minute's tick a
+    /// connector waits for its `every`; asked now, it goes once a minute has passed.
+    #[test]
+    fn a_connector_is_due_at_the_pace_it_is_asked_at() {
+        use crate::steward::sources::{Collected, Outcome};
+        let (app, _) = crate::steward::tests::ready("connector-pace");
+        let c = Connector::sample(Preset::Gmail);
+        let collected = |ago: i64| {
+            let at = crate::base::util::now_ms() - ago;
+            app.steward.collected.lock().unwrap().insert("s".into(), Collected { at, outcome: Outcome::Went });
+        };
+        assert!(app.connector_due("s", &c, Pace::WhenDue));
+        collected(2 * 60_000);
+        assert!(!app.connector_due("s", &c, Pace::WhenDue));
+        assert!(app.connector_due("s", &c, Pace::Now));
+        collected(10_000);
+        assert!(!app.connector_due("s", &c, Pace::Now));
+    }
+
+    /// A preview reads for no source: an OAuth one not signed in yet is refused before anything
+    /// is read from a sign-in file or noted under an empty id.
+    #[tokio::test]
+    async fn a_preview_reads_for_no_source() {
+        let (app, _) = crate::steward::tests::ready("connector-preview");
+        let c = Connector::sample(Preset::Github);
+        assert_eq!(c.login, Login::Oauth);
+        let Err(refused) = app.open_signed(&ReadFor::Preview, &c, &Secrets::default(), None).await else {
+            panic!("a preview not signed in was reached")
+        };
+        assert!(refused.to_string().contains("还没有登录"), "{refused}");
+        assert!(app.steward.connectors.tools.lock().unwrap().is_empty());
+        assert_eq!(ReadFor::Source("s".into()).source(), Some("s"));
+        assert_eq!(ReadFor::Preview.source(), None);
     }
 }

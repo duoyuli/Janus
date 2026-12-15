@@ -38,7 +38,9 @@ fn add(db: &Path, rows: &[Fake]) -> Vec<i64> {
 }
 
 async fn collect(app: &Arc<App>) -> i64 {
-    app.collect_steward(&[SourceKind::Notifications]).await.unwrap()["new"].as_i64().unwrap()
+    app.collect_steward(&[SourceKind::Notifications], crate::steward::sources::Pace::Now).await.unwrap()["new"]
+        .as_i64()
+        .unwrap()
 }
 
 /// The words of each notification source `id` keeps, sorted: its items' last lines.
@@ -319,7 +321,9 @@ async fn while_a_collection_waits(app: &Arc<App>, id: &str, meanwhile: impl FnOn
     };
     held.1.recv().unwrap();
     let a = app.clone();
-    let waiting = tokio::spawn(async move { a.collect_steward(&[SourceKind::Notifications]).await });
+    let waiting = tokio::spawn(async move {
+        a.collect_steward(&[SourceKind::Notifications], crate::steward::sources::Pace::Now).await
+    });
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while app.steward.sources.waiting.load(std::sync::atomic::Ordering::SeqCst) == 0 {
             tokio::task::yield_now().await;

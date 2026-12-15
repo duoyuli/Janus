@@ -487,6 +487,15 @@ fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap
     items
 }
 
+/// When a connector is collected: on the minute's tick once it is due (its preset's `every`),
+/// or now, as the person asked or before a look (still not twice in a minute). Other sources are
+/// read whenever they are collected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pace {
+    WhenDue,
+    Now,
+}
+
 /// One app of a notifications source collected or not, as the app sends it.
 #[derive(Deserialize)]
 pub struct AppAsked {
@@ -508,33 +517,30 @@ impl App {
         };
         tokio::spawn(async move {
             let _done = done;
-            app.collect_steward(SourceKind::ALL).await
+            app.collect_steward(SourceKind::ALL, Pace::Now).await
         })
         .await?
     }
 
     /// Collect every enabled source of `kinds` now, one after the other, and the connected
-    /// accounts in one run of their agent; how each went is kept for the view, which hears of it
+    /// accounts in one run of their agent, each connector at `pace`; how each went is kept for the view, which hears of it
     /// only when something came in or a source's error changed. Nothing is collected before the
     /// person consented.
-    pub async fn collect_steward(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<Value> {
+    pub async fn collect_steward(self: &Arc<Self>, kinds: &[SourceKind], pace: Pace) -> Result<Value> {
         let settings = self.steward_settings()?;
         if settings.consented_at.is_none() {
             anyhow::bail!("还没有同意管家读取这些信息");
         }
-        // A connector is collected when it is due on the minute's tick, and at once otherwise
-        // (the person asked, or before a look).
-        let force = kinds != crate::steward::agent::work::CONNECTOR_SOURCES;
         let mut total = 0;
         let mut news = false;
         for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind())) {
-            if let Some((n, changed)) = self.collect_and_note(&source.id, force).await? {
+            if let Some((n, changed)) = self.collect_and_note(&source.id, pace).await? {
                 total += n;
                 news |= changed;
             }
         }
         if kinds.contains(&SourceKind::Connector) {
-            for (id, result) in self.collect_accounts(None, force).await? {
+            for (id, result) in self.collect_accounts(None, pace).await? {
                 if let Some((n, changed)) = self.note_collected(&id, result.map(Some))? {
                     total += n;
                     news |= changed;
@@ -553,11 +559,11 @@ impl App {
 
     /// Collect source `id` once, but a connected account (`collect_accounts` collects those
     /// together), and note how it went.
-    async fn collect_and_note(self: &Arc<Self>, id: &str, force: bool) -> Result<Option<(usize, bool)>> {
+    async fn collect_and_note(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<(usize, bool)>> {
         let result = match self.db.get::<Source>(id)? {
             None => return Ok(None),
             Some(s) if s.connector().is_some_and(|c| c.preset.is_account()) => return Ok(None),
-            Some(s) if s.kind() == SourceKind::Connector => self.collect_apple(id, force).await,
+            Some(s) if s.kind() == SourceKind::Connector => self.collect_apple(id, pace).await,
             Some(_) => {
                 let app = self.clone();
                 let id = id.to_string();
@@ -595,11 +601,11 @@ impl App {
         let account = self.db.get::<Source>(id)?.is_some_and(|s| s.connector().is_some_and(|c| c.preset.is_account()));
         let mut news = false;
         if account {
-            for (id, result) in self.collect_accounts(Some(id), true).await? {
+            for (id, result) in self.collect_accounts(Some(id), Pace::Now).await? {
                 news |= self.note_collected(&id, result.map(Some))?.is_some();
             }
         } else {
-            news = self.collect_and_note(id, true).await?.is_some();
+            news = self.collect_and_note(id, Pace::Now).await?.is_some();
         }
         if news {
             self.steward_changed();

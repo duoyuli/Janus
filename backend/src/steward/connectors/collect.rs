@@ -15,7 +15,7 @@
 //! connecting runs it once and keeps nothing.
 // @project-doc docs/domains/20261206-steward_sources.md#collect
 
-use super::{Connector, Secrets, ToolInfo, Transport, Use, call, mail};
+use super::{Connector, ReadFor, Secrets, ToolInfo, Transport, Use, call, mail};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;
@@ -23,6 +23,7 @@ use crate::library::mcp::client::Backend;
 use crate::steward::agent::prompts;
 use crate::steward::agent::tools::tool;
 use crate::steward::agent::work::{Task, Wake};
+use crate::steward::sources::Pace;
 use crate::steward::store::activity::{Activity, ActivityData, CollectedLog};
 use crate::steward::store::{Item, Skipped};
 use anyhow::{Context, Result, bail};
@@ -45,10 +46,16 @@ const NEEDLE_MIN: usize = 6;
 /// The tag of an account a preview reads, not saved yet.
 const NEW: &str = "new";
 
+/// How a collection runs: a preview, for the person, in no lane; or in the background lane it
+/// holds.
+enum CollectionRun<'a> {
+    Preview,
+    Background(&'a tokio::sync::MutexGuard<'a, ()>),
+}
+
 /// One account a collection reads.
 pub(crate) struct Reading {
-    /// The source's id; empty in a preview of one not saved yet.
-    pub id: String,
+    pub whose: ReadFor,
     name: String,
     connector: Connector,
     secrets: Secrets,
@@ -67,7 +74,7 @@ pub(crate) struct Reading {
 impl Reading {
     /// How the agent names it: its source's id, or `new` in a preview.
     fn tag(&self) -> &str {
-        if self.id.is_empty() { NEW } else { &self.id }
+        self.whose.source().unwrap_or(NEW)
     }
 }
 
@@ -211,11 +218,11 @@ fn excerpt(answer: &str, needle: &str) -> String {
 }
 
 impl App {
-    /// Reach the account of connector `c` (source `id`, empty in a preview) with `secrets` (and
-    /// `access`, an OAuth access token at hand), and list the tools a collection may call.
+    /// Reach the account of connector `c` for `whose` with `secrets` (and `access`, an OAuth
+    /// access token at hand), and list the tools a collection may call.
     async fn open_reading(
         &self,
-        id: &str,
+        whose: ReadFor,
         name: String,
         c: Connector,
         secrets: Secrets,
@@ -229,7 +236,7 @@ impl App {
                 (None, mail::tools(self.language()))
             }
             Transport::Http | Transport::Sse => {
-                let b = self.open_signed(id, &c, &secrets, access).await?;
+                let b = self.open_signed(&whose, &c, &secrets, access).await?;
                 let listed = b.tools(super::WAIT).await;
                 let listed = match listed {
                     Ok(t) => t,
@@ -254,7 +261,7 @@ impl App {
             bail!("没有打开的只读工具，收不了：在卡片的「选工具…」里勾上");
         }
         Ok(Reading {
-            id: id.to_string(),
+            whose,
             name,
             connector: c,
             secrets,
@@ -282,22 +289,23 @@ impl App {
             self.connector_sources()?.into_iter().filter(|(s, _)| s.enabled).map(|(s, _)| s.label(l)).collect();
         let mut accounts = String::new();
         for r in &c.reading {
-            let since = self.last_collected(&r.id)?;
-            let known: Vec<String> = if r.id.is_empty() {
-                vec![]
-            } else {
-                self.db
-                    .latest_items(&r.id, KNOWN_MAX)?
-                    .iter()
-                    .map(|it| {
-                        format!(
-                            "- {} · {} · {}",
-                            it.key,
-                            crate::base::text::one_line(&it.title, 60),
-                            clock.date_time(it.at, l)
-                        )
-                    })
-                    .collect()
+            let (since, known): (Option<i64>, Vec<String>) = match r.whose.source() {
+                None => (None, vec![]),
+                Some(id) => (
+                    self.last_collected(id)?,
+                    self.db
+                        .latest_items(id, KNOWN_MAX)?
+                        .iter()
+                        .map(|it| {
+                            format!(
+                                "- {} · {} · {}",
+                                it.key,
+                                crate::base::text::one_line(&it.title, 60),
+                                clock.date_time(it.at, l)
+                            )
+                        })
+                        .collect(),
+                ),
             };
             let tools: Vec<String> = r
                 .tools
@@ -330,9 +338,6 @@ impl App {
 
     /// When source `id` was last collected without an error, else when its newest item happened.
     fn last_collected(&self, id: &str) -> Result<Option<i64>> {
-        if id.is_empty() {
-            return Ok(None);
-        }
         let at = self.steward.collected.lock().unwrap().get(id).filter(|c| c.error().is_none()).map(|c| c.at);
         Ok(match at {
             Some(at) => Some(at),
@@ -399,7 +404,7 @@ impl App {
                 };
                 let item = Item {
                     id: crate::base::util::new_id("i"),
-                    source: r.id.clone(),
+                    source: r.whose.source().unwrap_or_default().to_string(),
                     key: needle.to_string(),
                     title: crate::base::text::one_line(title, 200),
                     body,
@@ -433,20 +438,18 @@ impl App {
         }
     }
 
-    /// Run a collection of `reading` (what it read and kept is in it afterwards), in no lane
-    /// when `one` is none (a preview), else in the background lane it holds.
+    /// Run a collection of `reading` as `run` says (what it read and kept is in it afterwards).
     async fn run_collection(
         self: &Arc<Self>,
-        one: Option<&tokio::sync::MutexGuard<'_, ()>>,
+        run: CollectionRun<'_>,
         reading: Vec<Reading>,
-        preview: bool,
     ) -> (Vec<Reading>, Result<String>) {
         let l = self.language();
-        let prompt = prompts::collect_now(l, preview);
+        let prompt = prompts::collect_now(l, matches!(run, CollectionRun::Preview));
         let mut wake = Wake::new(Task::Collect(Collecting { reading }), None, None);
-        let woke = match one {
-            Some(one) => self.wake_held(one, &mut wake, prompt).await,
-            None => self.run_wake(&mut wake, prompt, crate::steward::sidecar::NeededBy::Person).await,
+        let woke = match run {
+            CollectionRun::Background(one) => self.wake_held(one, &mut wake, prompt).await,
+            CollectionRun::Preview => self.run_wake(&mut wake, prompt, crate::steward::sidecar::NeededBy::Person).await,
         };
         let reading = match wake.task {
             Task::Collect(c) => c.reading,
@@ -460,7 +463,7 @@ impl App {
         (reading, woke)
     }
 
-    /// Collect the accounts that are due (each when `force`, but not twice in a minute; only
+    /// Collect the accounts that are due at `pace` (`connector_due`; only
     /// source `only` when given) in one run of the collection agent, and keep what it kept and
     /// left. Each account's outcome comes back: how many items are new or changed, or what went
     /// wrong reaching it or running the agent. None are collected while the steward is not set
@@ -468,7 +471,7 @@ impl App {
     pub(crate) async fn collect_accounts(
         self: &Arc<Self>,
         only: Option<&str>,
-        force: bool,
+        pace: Pace,
     ) -> Result<Vec<(String, Result<usize>)>> {
         let settings = self.steward_settings()?;
         if !self.steward_ready(&settings) {
@@ -482,7 +485,7 @@ impl App {
                 || c.uses != Use::Collect
                 || !c.preset.is_account()
                 || only.is_some_and(|o| o != s.id)
-                || !self.connector_due(&s.id, &c, force)
+                || !self.connector_due(&s.id, &c, pace)
                 // Signed out: nothing to reach it with, until the person signs in again.
                 || !self.connector_secrets(&s.id).is_ok_and(|x| x.signed(c.login))
             {
@@ -497,7 +500,7 @@ impl App {
         let mut reading = vec![];
         for (s, c) in due {
             let opened = match self.connector_secrets(&s.id) {
-                Ok(secrets) => self.open_reading(&s.id, s.label(l), c, secrets, None).await,
+                Ok(secrets) => self.open_reading(ReadFor::Source(s.id.clone()), s.label(l), c, secrets, None).await,
                 Err(e) => Err(e),
             };
             match opened {
@@ -509,14 +512,15 @@ impl App {
             return Ok(out);
         }
         let one = self.steward.busy.lock().await;
-        let (reading, woke) = self.run_collection(Some(&one), reading, false).await;
+        let (reading, woke) = self.run_collection(CollectionRun::Background(&one), reading).await;
         drop(one);
         let failed = woke.err().map(|e| format!("{e:#}"));
         for r in reading {
             let (kept, skipped) = (r.kept.len(), r.skipped.len());
-            let new = self.db.keep_items(&r.id, &r.kept, &r.skipped);
+            let ReadFor::Source(id) = r.whose else { continue };
+            let new = self.db.keep_items(&id, &r.kept, &r.skipped);
             if new.is_ok() && kept + skipped > 0 {
-                let log = CollectedLog { source: r.id.clone(), name: r.name.clone(), kept, skipped };
+                let log = CollectedLog { source: id.clone(), name: r.name.clone(), kept, skipped };
                 self.db.add_activity(&Activity::new(ActivityData::Collected(log), None, now_ms()))?;
             }
             // What it kept before the agent failed stays; the card says it failed.
@@ -525,7 +529,7 @@ impl App {
                 (Some(why), Ok(_)) => Err(anyhow::anyhow!("{why}")),
                 (None, Ok(n)) => Ok(n),
             };
-            out.push((r.id, result));
+            out.push((id, result));
         }
         self.db.expire_skipped(now_ms() - SKIPPED_MS)?;
         drop(held);
@@ -543,8 +547,8 @@ impl App {
         let l = self.language();
         let name = c.preset.name(l);
         // A preview reads as if never collected: what is there is told of, not what was kept.
-        let r = self.open_reading("", name, c, secrets, access).await?;
-        let (mut reading, woke) = self.run_collection(None, vec![r], true).await;
+        let r = self.open_reading(ReadFor::Preview, name, c, secrets, access).await?;
+        let (mut reading, woke) = self.run_collection(CollectionRun::Preview, vec![r]).await;
         woke?;
         let r = reading.pop().context("预览没有结果")?;
         Ok((r.kept, r.skipped))

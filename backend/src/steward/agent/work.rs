@@ -17,6 +17,7 @@ use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::{prompts, tools};
 use crate::steward::sidecar::NeededBy;
+use crate::steward::sources::Pace;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
 use crate::steward::store::{Message, MessageKind, Picture, Via};
 use crate::steward::{Source, SourceKind};
@@ -720,7 +721,7 @@ impl App {
         let started = now_ms();
         let era = self.back_era();
         *self.steward.organized.lock().unwrap() = Some(started);
-        self.collect_steward(SourceKind::ALL).await?;
+        self.collect_steward(SourceKind::ALL, Pace::Now).await?;
         let l = self.language();
         let c = self.clock();
         // New is what came in since (when collected), not what happened since: a file copied
@@ -781,7 +782,7 @@ impl App {
     }
 
     /// Collect the sources of `kinds`, while the steward is set up: notifications every minute,
-    /// the others at their pace. Notifications' words past their 30 days are cleared first, set
+    /// the others at their pace, each connector once it is due. Notifications' words past their 30 days are cleared first, set
     /// up or not.
     pub async fn steward_collect_tick(self: &Arc<Self>, kinds: &[SourceKind]) -> Result<()> {
         if kinds.contains(&SourceKind::Notifications) {
@@ -789,7 +790,7 @@ impl App {
         }
         let s = self.steward_settings()?;
         if self.steward_ready(&s) {
-            self.collect_steward(kinds).await?;
+            self.collect_steward(kinds, Pace::WhenDue).await?;
         }
         Ok(())
     }

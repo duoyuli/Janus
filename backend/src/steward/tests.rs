@@ -229,16 +229,19 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "hello").unwrap();
     folder(&app, &f);
-    assert!(app.collect_steward(SourceKind::ALL).await.is_err());
+    assert!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.is_err());
     assert!(app.steward_message(typed(json!({ "text": "hi" }))).await.is_err());
     assert_eq!(app.db.item_counts(0, i64::MAX).unwrap().len(), 0);
     assert!(!app.cfg.layout.steward_tmp().join("start.json").exists(), "no wake happened");
 
     app.steward_consent(typed(json!({ "agree": true }))).unwrap();
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     assert_eq!(app.db.item_counts(0, i64::MAX).unwrap().values().sum::<i64>(), 1);
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
-    assert!(app.collect_steward(SourceKind::ALL).await.is_err(), "withdrawn consent stops collecting");
+    assert!(
+        app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.is_err(),
+        "withdrawn consent stops collecting"
+    );
 }
 
 /// A look that finds nothing new still moves the time the page shows ("收集", "看过一遍"): the
@@ -250,10 +253,10 @@ async fn a_look_with_nothing_new_tells_the_app_once_its_minute_changes() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "x").unwrap();
     let id = folder(&app, &f);
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 60_000;
     let mut heard = app.changes.subscribe();
-    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 0);
+    assert_eq!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"], 0);
     assert!(matches!(heard.try_recv(), Ok(crate::app::Change::Steward)), "the shown time moved");
 
     let at = |ms: i64, error: Option<&str>| sources::Collected {
@@ -284,7 +287,7 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     std::fs::write(f.join("work/.hidden/a.md"), "x").unwrap();
     std::fs::write(f.join("node_modules/x/i.js"), "x").unwrap();
     let id = folder(&app, &f);
-    let got = app.collect_steward(SourceKind::ALL).await.unwrap();
+    let got = app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     assert_eq!((got["new"].as_i64(), got["note"].as_str()), (Some(2), Some("收进 2 条新内容")));
     let items = app.db.find_items("", None, 10).unwrap();
     let plan = items.iter().find(|i| i.key == "work/plan.md").unwrap();
@@ -292,18 +295,18 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     let photo = items.iter().find(|i| i.key == "photo.jpg").unwrap();
     assert!(photo.body.contains("2 KB") && !photo.body.contains('\0'));
 
-    let again = app.collect_steward(SourceKind::ALL).await.unwrap();
+    let again = app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     assert_eq!(
         (again["new"].as_i64(), again["note"].as_str()),
         (Some(0), Some("没有新内容")),
         "nothing changed, nothing new"
     );
     std::fs::remove_file(f.join("photo.jpg")).unwrap();
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     assert_eq!(app.db.item_keys(&id).unwrap().len(), 1, "a file gone from the folder is dropped");
 
     std::fs::remove_dir_all(&f).unwrap();
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let problem = &view["sources"][0]["problem"];
     assert!(problem["title"].as_str().unwrap().contains("不存在"), "{view}");
@@ -319,11 +322,11 @@ async fn a_folder_past_the_most_it_reads_keeps_what_it_did_not_get_to() {
         std::fs::write(f.join(format!("b{n:04}.txt")), "").unwrap();
     }
     let id = folder(&app, &f);
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     assert_eq!(app.db.item_keys(&id).unwrap().len(), 3000);
     // One more, first by name: the last by name is not read now, and is not taken for removed.
     std::fs::write(f.join("a.txt"), "").unwrap();
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     let keys = app.db.item_keys(&id).unwrap();
     assert_eq!(keys.len(), 3001);
     assert!(keys.contains_key("a.txt") && keys.contains_key("b2999.txt"));
@@ -388,7 +391,7 @@ async fn sessions_keep_only_what_the_person_said() {
         })))
         .unwrap();
     assert_eq!(v["records"][2]["path"], json!(d.join("pi/agent/sessions")), "Pi's own directory reads its sessions");
-    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 3);
+    assert_eq!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"], 3);
     let items = app.db.find_items("", None, 10).unwrap();
     let c = items.iter().find(|i| i.title.starts_with("Claude Code")).unwrap();
     assert!(c.body.contains("/Users/me/shop") && c.body.contains("结账页") && c.body.contains("顺便把测试补上"));
@@ -489,7 +492,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
         ],
         "a profile's directory reads the records inside it, once"
     );
-    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 2);
+    assert_eq!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"], 2);
 
     let missing = json!({ "records": [{ "of": "claude", "path": d.join("nowhere") }] });
     let err = app.update_steward_source(&id, typed(missing.clone())).unwrap_err();
@@ -924,7 +927,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         |m: i64| *app.steward.organized.lock().unwrap() = Some(crate::base::util::now_ms() - m * 60 * 1000);
     // A look went well before (the old file was in it): the next reads on from it, not the
     // month back (`wiki::tests`).
-    app.collect_steward(crate::steward::SourceKind::ALL).await.unwrap();
+    app.collect_steward(crate::steward::SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     app.db
         .add_activity(&crate::steward::store::activity::Activity::new(
             crate::steward::store::activity::ActivityData::Organized(crate::steward::store::activity::OrganizedLog {
@@ -1059,7 +1062,7 @@ async fn forgetting_the_steward_removes_everything_it_keeps() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("a.md"), "a").unwrap();
     folder(&app, &f);
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     say(&app, r#"call edit_page {"page":"我","kind":"me","summary":"x"}"#).await;
     say(&app, r#"call add_follow_up {"text":"回复王总"}"#).await;
     assert!(app.wiki().exists());
@@ -1122,7 +1125,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     std::fs::create_dir_all(&f).unwrap();
     std::fs::write(f.join("promise.md"), "答应小李周五前回复接口文档").unwrap();
     folder(&app, &f);
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     app.steward_brief().await.unwrap();
     let first = app.db.brief_before(i64::MAX).unwrap().unwrap();
 
@@ -1379,7 +1382,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
         (Some("Janus 数据库"), Some("你在对话里发的消息"))
     );
     assert_eq!(rows[1]["path"], json!(app.cfg.layout.db()));
-    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 2);
+    assert_eq!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"], 2);
     let items = app.db.find_items("", None, 10).unwrap();
     let chat = items.iter().find(|i| i.title.starts_with("Janus 对话")).unwrap();
     assert!(chat.body.contains("我习惯用表格") && chat.body.contains("/tmp/chat"), "{}", chat.body);
@@ -1390,9 +1393,17 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
     for not in ["Janus 的包装", "Janus 给负责人的说明"] {
         assert!(!goal.body.contains(not), "{not} is not the person's words: {}", goal.body);
     }
-    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 0, "nothing new, nothing written");
+    assert_eq!(
+        app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"],
+        0,
+        "nothing new, nothing written"
+    );
     said("c1", 5, "user", "user.message", json!({ "id": "m7", "text": "再加一张图" }));
-    assert_eq!(app.collect_steward(SourceKind::ALL).await.unwrap()["new"], 1, "the chat with something new");
+    assert_eq!(
+        app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"],
+        1,
+        "the chat with something new"
+    );
 
     // Leaving the chats out takes their items; added back, they are listed first again.
     app.update_steward_source(&id, typed(json!({ "janus": ["runs"] }))).unwrap();
@@ -1429,7 +1440,7 @@ async fn janus_chats_left_out_during_a_collection_stay_out() {
     app.db.insert_event(&e).unwrap();
     let v = app.add_steward_source(typed(json!({ "kind": "sessions", "records": [] }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
-    app.collect_steward(SourceKind::ALL).await.unwrap();
+    app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     let read = app.db.find_items("", None, 10).unwrap();
     assert_eq!(read.len(), 1);
 
