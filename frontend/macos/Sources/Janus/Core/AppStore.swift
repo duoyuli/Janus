@@ -575,9 +575,12 @@ final class AppStore {
 
     /// Delete run or Solo `id` on the server, then let it go everywhere: the open page closes, the
     /// lists and the inbox are read again and the history forgets it; `done` says so.
+    /// Delete a run or a chat. The server's `note` (where the run's uncommitted changes were kept)
+    /// takes the place of `done`.
     private func removeRun(_ id: String, _ owner: Owner, done: String) async {
+        let reply: JSON
         do {
-            try await api.delete(owner.path(id))
+            reply = try await api.send(.delete, owner.path(id))
         } catch {
             fail(error, context: L.text("删除失败"))
             return
@@ -589,7 +592,7 @@ final class AppStore {
         await loadRuns()
         await inbox.refresh(self)
         leave(.record(id, owner))
-        show(done)
+        show(reply["note"].string ?? done)
     }
 
     // MARK: Toast

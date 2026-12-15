@@ -72,7 +72,10 @@ def controls(ctx, c):
     code, _ = run.act_error("cancel")
     c(code in (400, 409), "已取消的 Run 不能再取消")
     ctx.ui(c, run.id, lambda r, s: r["status"] == "cancelled", "Run 显示已停止", pages=("workbench",))
-    ctx.api("DELETE", ctx.at(run.id))
+    gone = ctx.api("DELETE", ctx.at(run.id))
+    patch = os.path.join(ctx.home, "data", "deleted-runs", f"{run.id}.patch")
+    c((patch in (gone.get("note") or "")) if os.path.exists(patch) else gone.get("note") is None,
+      f"删除的回答说出没提交的改动存成的补丁在哪，没有补丁时不说（{gone.get('note')}）")
     code, _ = ctx.api_error("GET", ctx.at(run.id))
     c(code == 404, "删除后 Run 不存在（404）")
     c(run.id not in [r["id"] for r in ctx.api("GET", "/api/runs")["runs"]], "删除后不在 Run 列表中")
