@@ -165,3 +165,4 @@
 | 110 | 唯一索引 `runs_dispatch_key` 加上 `origin`：派发的 key 只在同一种来源（值班、管家）派给同一团队的任务里唯一，值班的 key 和管家的互不占用（`DISPATCH_KEYS_BY_ORIGIN`），见[值班的派发](../domains/20261121-loops.md) |
 | 111 | 只有一行的设置都存在 id `app` 下（`AppSetting`）：代码模式 `code_mode` 和资源库的设置 `library_settings` 原来是 `settings`（`app_settings_share_one_id`），见[数据模型](20261031-data_model.md#sqlite_tables) |
 | 112 | 管家的条目记下来自信息源的哪一处：`steward_items` 加 `place_kind`（`whole`、`janus`、`records`）和 `place`（Janus 的哪种会话，或记录目录的路径）。会话信息源已有的条目按 key 认一次：`janus:<种类>:<Run>` 的是那种 Janus 会话，其余的是包含它的最长的那个记录目录（都不包含时为空，下次改信息源时删掉）；别的信息源的都是 `whole`（`items_say_where_they_came_from`），见[信息源](../domains/20261206-steward_sources.md#sources) |
+| 113 | 管家的连接器只存预设推不出的连接方式：自己加的服务器留 `transport`，MCP 服务器（GitHub、Notion、自己加的）留 `login`，用令牌的再留 `header`；预设的传输、Gmail 和本机应用的登录方式、不用令牌时的 `header` 删掉（`connectors_keep_only_their_own_way`），见[连接器](../domains/20261206-steward_sources.md#connectors) |

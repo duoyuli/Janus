@@ -69,31 +69,49 @@ wire_enum! {
 }
 
 wire_enum! {
-    /// How a connector's server is reached.
-    #[derive(Default)]
+    /// How an MCP server answers.
     pub enum Transport {
-        /// MCP over Streamable HTTP.
-        #[default]
+        /// Streamable HTTP.
         Http = "http",
-        /// MCP over the older SSE transport.
+        /// The older SSE transport.
         Sse = "sse",
-        /// A mail server over IMAP (`mail`): Janus's own read-only tools for it.
-        Imap = "imap",
-        /// An app on this Mac, through `janus-apple` (`apple`): no tools, read by fixed rules.
-        Apple = "apple",
     }
 }
 
+/// How a connector is reached and signs in, each way with its own code: an MCP server through
+/// Janus's MCP client, a mail server over IMAP (`mail`, Janus's own read-only tools, signed in
+/// with an address and an app password), an app on this Mac through `janus-apple` (`apple`, read
+/// by fixed rules, allowed by macOS). A preset's way is its own (`Preset::way`) but for how an
+/// MCP preset signs in, which a token may take over; a server the person added keeps the
+/// transport it answered on.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Way {
+    Mcp { transport: Transport, login: McpLogin },
+    Mail,
+    Apple,
+}
+
+/// How an MCP server signs in.
+#[derive(Clone, Debug, PartialEq)]
+pub enum McpLogin {
+    /// It asks for nothing.
+    None,
+    /// A token or another value in one header: `Authorization` takes `Bearer <token>`.
+    Token { header: String },
+    /// OAuth, through the person's browser (`oauth`).
+    Oauth,
+}
+
 wire_enum! {
-    /// How a connector signs in.
+    /// How a connector signs in, as the sign-in's view says it (`Connector::login`).
     pub enum Login {
         /// It asks for nothing.
         None = "none",
-        /// A token or another value in one header (`Connector::header`).
+        /// A token or another value in one header (`McpLogin::Token`).
         Token = "token",
         /// OAuth, through the person's browser (`oauth`).
         Oauth = "oauth",
-        /// An address and an app password, for a mail server (`Connector::account`, `Secrets::password`).
+        /// An address and an app password, for a mail server (`Connector::account`, `Secrets::Password`).
         Password = "password",
         /// macOS asks the person whether Janus may read the app; nothing is kept to sign in with.
         System = "system",
@@ -123,16 +141,14 @@ wire_enum! {
     }
 }
 
-/// A connector source's server, how it signs in and what it reads (`Source::connector`).
+/// A connector source's server, how it signs in and what it reads (`Source::connector`). Stored
+/// as `ConnectorRow`: of its way, only what its preset does not say.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(into = "ConnectorRow", try_from = "ConnectorRow")]
 pub struct Connector {
     pub preset: Preset,
     pub url: String,
-    pub transport: Transport,
-    pub login: Login,
-    /// The header a token goes in, for `Login::Token`: `Authorization` takes `Bearer <token>`.
-    pub header: String,
+    pub way: Way,
     pub uses: Use,
     /// The tools the person turned on: read-only ones only.
     pub tools: Vec<String>,
@@ -150,6 +166,114 @@ pub struct Connector {
     pub want: String,
     /// When the person last signed in.
     pub signed_at: i64,
+}
+
+/// A connector as stored: its preset's way is not, only an MCP server's sign-in (`login`, with
+/// a token's `header`) and the transport of a server the person added.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ConnectorRow {
+    preset: Preset,
+    url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    transport: Option<Transport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    login: Option<Login>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    header: String,
+    uses: Use,
+    tools: Vec<String>,
+    known: Vec<String>,
+    read_only: Vec<String>,
+    account: String,
+    me: Vec<String>,
+    want: String,
+    signed_at: i64,
+}
+
+impl TryFrom<ConnectorRow> for Connector {
+    type Error = String;
+    fn try_from(r: ConnectorRow) -> std::result::Result<Connector, String> {
+        let way = match r.preset.way() {
+            Way::Mcp { transport, .. } => Way::Mcp {
+                transport: match r.preset {
+                    Preset::Custom => r.transport.ok_or("a server the person added with no transport")?,
+                    _ => transport,
+                },
+                login: match r.login {
+                    Some(Login::None) => McpLogin::None,
+                    Some(Login::Token) => McpLogin::Token { header: r.header },
+                    Some(Login::Oauth) => McpLogin::Oauth,
+                    other => return Err(format!("an MCP server signing in by {other:?}")),
+                },
+            },
+            way => way,
+        };
+        Ok(Connector {
+            preset: r.preset,
+            url: r.url,
+            way,
+            uses: r.uses,
+            tools: r.tools,
+            known: r.known,
+            read_only: r.read_only,
+            account: r.account,
+            me: r.me,
+            want: r.want,
+            signed_at: r.signed_at,
+        })
+    }
+}
+
+impl From<Connector> for ConnectorRow {
+    fn from(c: Connector) -> ConnectorRow {
+        let login = c.login();
+        let (transport, header) = match c.way {
+            Way::Mcp { transport, login } => (
+                (c.preset == Preset::Custom).then_some(transport),
+                match login {
+                    McpLogin::Token { header } => header,
+                    McpLogin::None | McpLogin::Oauth => String::new(),
+                },
+            ),
+            Way::Mail | Way::Apple => (None, String::new()),
+        };
+        ConnectorRow {
+            preset: c.preset,
+            url: c.url,
+            transport,
+            login: matches!(login, Login::None | Login::Token | Login::Oauth).then_some(login),
+            header,
+            uses: c.uses,
+            tools: c.tools,
+            known: c.known,
+            read_only: c.read_only,
+            account: c.account,
+            me: c.me,
+            want: c.want,
+            signed_at: c.signed_at,
+        }
+    }
+}
+
+impl Connector {
+    /// How it signs in, as the sign-in's view and its sign-in file say it.
+    pub fn login(&self) -> Login {
+        match &self.way {
+            Way::Mcp { login: McpLogin::None, .. } => Login::None,
+            Way::Mcp { login: McpLogin::Token { .. }, .. } => Login::Token,
+            Way::Mcp { login: McpLogin::Oauth, .. } => Login::Oauth,
+            Way::Mail => Login::Password,
+            Way::Apple => Login::System,
+        }
+    }
+
+    /// Sign an MCP server in by `login` from now on; another way's sign-in is its own.
+    fn sign_in_by(&mut self, to: McpLogin) {
+        if let Way::Mcp { login, .. } = &mut self.way {
+            *login = to;
+        }
+    }
 }
 
 impl Preset {
@@ -193,20 +317,14 @@ impl Preset {
         }
     }
 
-    fn login(self) -> Login {
+    /// Its way, as a sign-in begins: a server the person added is tried over Streamable HTTP
+    /// first and asks for nothing until it refuses.
+    fn way(self) -> Way {
         match self {
-            Preset::Gmail => Login::Password,
-            Preset::Custom => Login::None,
-            Preset::Github | Preset::Notion => Login::Oauth,
-            Preset::Calendar | Preset::Reminders | Preset::Notes => Login::System,
-        }
-    }
-
-    fn transport(self) -> Transport {
-        match self {
-            Preset::Gmail => Transport::Imap,
-            Preset::Calendar | Preset::Reminders | Preset::Notes => Transport::Apple,
-            Preset::Github | Preset::Notion | Preset::Custom => Transport::Http,
+            Preset::Gmail => Way::Mail,
+            Preset::Calendar | Preset::Reminders | Preset::Notes => Way::Apple,
+            Preset::Github | Preset::Notion => Way::Mcp { transport: Transport::Http, login: McpLogin::Oauth },
+            Preset::Custom => Way::Mcp { transport: Transport::Http, login: McpLogin::None },
         }
     }
 
@@ -307,37 +425,125 @@ impl ReadFor {
     }
 }
 
-/// What a connector's sign-in file holds (`Layout::steward_source_secrets`, `0600`): never in
-/// the database, a log or any route's answer.
-#[derive(Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct Secrets {
-    /// The headers its requests carry, by name (a token login's).
-    #[serde(default)]
-    pub headers: BTreeMap<String, String>,
+/// What a connector signs in with, kept in its sign-in file (`Layout::steward_source_secrets`,
+/// `0600`; `SecretsFile`), never in the database, a log or any route's answer: what its way of
+/// signing in takes, nothing of another way.
+#[derive(Clone, Default)]
+pub(crate) enum Secrets {
+    /// Nothing: it asks for nothing, macOS allows it, or it is not signed in yet.
+    #[default]
+    Nothing,
+    /// The headers a token login's requests carry, by name.
+    Token(BTreeMap<String, String>),
     /// A mail server's app password, for `Connector::account`.
-    #[serde(default)]
-    pub password: String,
-    /// The OAuth client registered for Janus on the server (DCR); a preset's own is Janus's
-    /// (`oauth::client`).
-    #[serde(default)]
+    Password(String),
+    Oauth(Box<OauthSecrets>),
+}
+
+/// What an OAuth sign-in keeps: the client registered for Janus on the server (DCR; a preset's
+/// own is Janus's, `oauth::client`), and the tokens and what they were granted, as rmcp keeps
+/// them, once signed in.
+#[derive(Clone, Default)]
+pub(crate) struct OauthSecrets {
     pub client_id: String,
-    #[serde(default)]
     pub client_secret: String,
-    /// The OAuth tokens and what they were granted, as rmcp keeps them.
-    #[serde(default)]
     pub credentials: Option<rmcp::transport::auth::StoredCredentials>,
 }
 
+/// A sign-in file: each way's fields side by side, only the one way's filled.
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SecretsFile {
+    #[serde(default)]
+    headers: BTreeMap<String, String>,
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    client_id: String,
+    #[serde(default)]
+    client_secret: String,
+    #[serde(default)]
+    credentials: Option<rmcp::transport::auth::StoredCredentials>,
+}
+
 impl Secrets {
+    /// What file `f` holds for a connector signing in by `login`: what another way left in it
+    /// (one signed in otherwise before) is not taken.
+    fn of_file(f: SecretsFile, login: Login) -> Secrets {
+        match login {
+            Login::Token if !f.headers.is_empty() => Secrets::Token(f.headers),
+            Login::Password if !f.password.is_empty() => Secrets::Password(f.password),
+            Login::Oauth => Secrets::Oauth(Box::new(OauthSecrets {
+                client_id: f.client_id,
+                client_secret: f.client_secret,
+                credentials: f.credentials,
+            })),
+            _ => Secrets::Nothing,
+        }
+    }
+
+    fn file(&self) -> SecretsFile {
+        match self.clone() {
+            Secrets::Nothing => SecretsFile::default(),
+            Secrets::Token(headers) => SecretsFile { headers, ..Default::default() },
+            Secrets::Password(password) => SecretsFile { password, ..Default::default() },
+            Secrets::Oauth(o) => SecretsFile {
+                client_id: o.client_id,
+                client_secret: o.client_secret,
+                credentials: o.credentials,
+                ..Default::default()
+            },
+        }
+    }
+
+    /// As the file holds them, for rmcp's store (`oauth::Store`).
+    pub(crate) fn to_vec(&self) -> serde_json::Result<Vec<u8>> {
+        serde_json::to_vec(&self.file())
+    }
+
     /// Whether it holds what `login` signs in with.
     pub(crate) fn signed(&self, login: Login) -> bool {
-        match login {
-            Login::None => true,
-            Login::Token => !self.headers.is_empty(),
-            Login::Oauth => self.credentials.is_some(),
-            Login::Password => !self.password.is_empty(),
-            Login::System => true,
+        match (login, self) {
+            (Login::None | Login::System, _) => true,
+            (Login::Token, Secrets::Token(h)) => !h.is_empty(),
+            (Login::Oauth, Secrets::Oauth(o)) => o.credentials.is_some(),
+            (Login::Password, Secrets::Password(p)) => !p.is_empty(),
+            _ => false,
+        }
+    }
+
+    /// The headers a token login's requests carry; none for another way.
+    pub(crate) fn headers(&self) -> Option<&BTreeMap<String, String>> {
+        match self {
+            Secrets::Token(h) => Some(h),
+            _ => None,
+        }
+    }
+
+    /// A mail server's app password; empty for another way.
+    pub(crate) fn password(&self) -> &str {
+        match self {
+            Secrets::Password(p) => p,
+            _ => "",
+        }
+    }
+
+    /// What OAuth keeps; an OAuth sign-in from now on when it was another way.
+    pub(crate) fn oauth_mut(&mut self) -> &mut OauthSecrets {
+        if !matches!(self, Secrets::Oauth(_)) {
+            *self = Secrets::Oauth(Box::default());
+        }
+        match self {
+            Secrets::Oauth(o) => o,
+            _ => unreachable!("made OAuth just above"),
+        }
+    }
+
+    /// What OAuth keeps, when it signs in by OAuth.
+    pub(crate) fn oauth(&self) -> Option<&OauthSecrets> {
+        match self {
+            Secrets::Oauth(o) => Some(o),
+            _ => None,
         }
     }
 }
@@ -474,27 +680,29 @@ impl App {
         format!("http://127.0.0.1:{port}/oauth/steward/callback")
     }
 
-    /// A connector source's sign-in; empty when it has none saved.
-    pub(crate) fn connector_secrets(&self, id: &str) -> Result<Secrets> {
+    /// What connector source `id`, signing in by `login`, signs in with; nothing when it has
+    /// none saved.
+    pub(crate) fn connector_secrets(&self, id: &str, login: Login) -> Result<Secrets> {
         match std::fs::read(self.cfg.layout.steward_source_secrets(id)) {
-            Ok(bytes) => serde_json::from_slice(&bytes).context("这个账号的登录文件读不懂，请重新连接"),
+            Ok(bytes) => {
+                let f = serde_json::from_slice(&bytes).context("这个账号的登录文件读不懂，请重新连接")?;
+                Ok(Secrets::of_file(f, login))
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Secrets::default()),
             Err(e) => Err(e.into()),
         }
     }
 
     pub(crate) fn save_connector_secrets(&self, id: &str, s: &Secrets) -> Result<()> {
-        crate::base::util::write_private(&self.cfg.layout.steward_source_secrets(id), &serde_json::to_vec(s)?)
+        crate::base::util::write_private(&self.cfg.layout.steward_source_secrets(id), &s.to_vec()?)
     }
 
-    /// Reach a connector's server with `headers` and initialize it.
-    async fn reach(&self, c: &Connector, headers: Vec<(String, String)>) -> Result<Arc<Backend>> {
+    /// Reach the MCP server at `url` over `transport` with `headers` and initialize it.
+    async fn reach(&self, url: &str, transport: Transport, headers: Vec<(String, String)>) -> Result<Arc<Backend>> {
         let keys: Vec<String> = headers.iter().map(|(k, _)| k.clone()).collect();
-        let server = match c.transport {
-            Transport::Http => crate::library::McpServer::Http { url: c.url.clone(), header_keys: keys },
-            Transport::Sse => crate::library::McpServer::Sse { url: c.url.clone(), header_keys: keys },
-            Transport::Imap => bail!("这是邮件服务器，不是 MCP 服务器"),
-            Transport::Apple => bail!("这是这台 Mac 上的应用，不是 MCP 服务器"),
+        let server = match transport {
+            Transport::Http => crate::library::McpServer::Http { url: url.to_string(), header_keys: keys },
+            Transport::Sse => crate::library::McpServer::Sse { url: url.to_string(), header_keys: keys },
         };
         let values = crate::library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
         let tmp = self.cfg.layout.steward_tmp();
@@ -513,14 +721,14 @@ impl App {
         }
         match access {
             Some(t) => h.push(("Authorization".into(), format!("Bearer {t}"))),
-            None => h.extend(secrets.headers.iter().map(|(k, v)| (k.clone(), v.clone()))),
+            None => h.extend(secrets.headers().into_iter().flatten().map(|(k, v)| (k.clone(), v.clone()))),
         }
         h
     }
 
     /// Reach source `id`'s server, signed in: with its token, or a fresh OAuth access token.
     pub(crate) async fn open_connector(&self, id: &str, c: &Connector) -> Result<Arc<Backend>> {
-        self.open_signed(&ReadFor::Source(id.to_string()), c, &self.connector_secrets(id)?, None).await
+        self.open_signed(&ReadFor::Source(id.to_string()), c, &self.connector_secrets(id, c.login())?, None).await
     }
 
     /// Reach `c`'s server for `whose`, signed in with `secrets` (and `access`, an OAuth access
@@ -532,15 +740,15 @@ impl App {
         secrets: &Secrets,
         access: Option<String>,
     ) -> Result<Arc<Backend>> {
-        if matches!(c.transport, Transport::Imap | Transport::Apple) {
+        let Way::Mcp { transport, login } = &c.way else {
             bail!("{} 没有可查的工具", c.preset.name(self.language()));
-        }
-        let access = match (c.login, access, whose) {
-            (Login::Oauth, None, ReadFor::Source(id)) => Some(self.access_token(id, c, secrets).await?),
-            (Login::Oauth, None, ReadFor::Preview) => bail!("还没有登录"),
+        };
+        let access = match (login, access, whose) {
+            (McpLogin::Oauth, None, ReadFor::Source(id)) => Some(self.access_token(id, c, secrets).await?),
+            (McpLogin::Oauth, None, ReadFor::Preview) => bail!("还没有登录"),
             (_, access, _) => access,
         };
-        let b = self.reach(c, Self::connector_headers(c, secrets, access)).await?;
+        let b = self.reach(&c.url, *transport, Self::connector_headers(c, secrets, access)).await?;
         if let ReadFor::Source(id) = whose
             && let Ok(tools) = b.tools(WAIT).await
         {
@@ -594,7 +802,7 @@ impl App {
     pub fn sign_out_connector(&self, id: &str) -> Result<Value> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
         let c = source.connector().context("这个信息源不是连接的账号")?;
-        if c.login == Login::System {
+        if c.way == Way::Apple {
             bail!("macOS 的授权在「系统设置 › 隐私与安全性」里收回，不用退出登录");
         }
         crate::steward::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
@@ -631,7 +839,7 @@ impl App {
     /// already, paused, consent withdrawn); how many items are new or changed otherwise.
     pub(crate) async fn collect_apple(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<usize>> {
         let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
-        let Some(c) = source.connector().cloned().filter(|c| c.uses == Use::Collect && c.preset.on_this_mac()) else {
+        let Some(c) = source.connector().cloned().filter(|c| c.uses == Use::Collect && c.way == Way::Apple) else {
             return Ok(None);
         };
         if self.steward_settings()?.consented_at.is_none() || !self.connector_due(id, &c, pace) {
@@ -715,6 +923,51 @@ mod tests {
         assert_eq!(card["status"]["kind"], "login", "{card}");
     }
 
+    /// A connector is stored with only what its preset does not say of its way, and read back
+    /// as it was; an MCP server stored signing in by a mail password is refused.
+    #[test]
+    fn a_connector_stores_only_the_way_its_preset_does_not_say() {
+        let stored = |c: &Connector| serde_json::to_value(c).unwrap();
+        let mut github = Connector::sample(Preset::Github);
+        assert_eq!((stored(&github).get("transport"), &stored(&github)["login"]), (None, &json!("oauth")));
+        github.sign_in_by(McpLogin::Token { header: "X-Token".into() });
+        assert_eq!(stored(&github)["header"], "X-Token");
+        let gmail = Connector::sample(Preset::Gmail);
+        let v = stored(&gmail);
+        assert!(v.get("transport").is_none() && v.get("login").is_none() && v.get("header").is_none(), "{v}");
+        let mut custom = Connector::sample(Preset::Custom);
+        if let Way::Mcp { transport, .. } = &mut custom.way {
+            *transport = Transport::Sse;
+        }
+        assert_eq!(stored(&custom)["transport"], "sse");
+        for c in [github, gmail, custom] {
+            assert_eq!(serde_json::from_value::<Connector>(stored(&c)).unwrap(), c);
+        }
+        let mut wrong = stored(&Connector::sample(Preset::Notion));
+        wrong["login"] = json!("password");
+        assert!(serde_json::from_value::<Connector>(wrong).is_err());
+    }
+
+    /// A sign-in file gives only what the connector's way signs in with: what another way left
+    /// in it (signed in otherwise before) is neither taken nor written back.
+    #[test]
+    fn a_sign_in_file_gives_only_what_its_way_signs_in_with() {
+        let file = || -> SecretsFile {
+            serde_json::from_value(json!({ "headers": { "X-Token": "t" }, "password": "p", "clientId": "c" })).unwrap()
+        };
+        let token = Secrets::of_file(file(), Login::Token);
+        assert!(token.signed(Login::Token) && !token.signed(Login::Oauth));
+        assert_eq!(token.password(), "");
+        let written: Value = serde_json::from_slice(&token.to_vec().unwrap()).unwrap();
+        assert_eq!((&written["password"], &written["clientId"]), (&json!(""), &json!("")), "{written}");
+        let oauth = Secrets::of_file(file(), Login::Oauth);
+        assert!(oauth.headers().is_none() && !oauth.signed(Login::Oauth), "registered, not signed in yet");
+        assert_eq!(oauth.oauth().unwrap().client_id, "c");
+        assert_eq!(Secrets::of_file(file(), Login::Password).password(), "p");
+        assert!(Secrets::of_file(SecretsFile::default(), Login::Token).headers().is_none());
+        assert!(Secrets::Nothing.signed(Login::System) && !Secrets::Nothing.signed(Login::Password));
+    }
+
     /// The pace is said, not read from which sources are asked for: on the minute's tick a
     /// connector waits for its `every`; asked now, it goes once a minute has passed.
     #[test]
@@ -740,7 +993,7 @@ mod tests {
     async fn a_preview_reads_for_no_source() {
         let (app, _) = crate::steward::tests::ready("connector-preview");
         let c = Connector::sample(Preset::Github);
-        assert_eq!(c.login, Login::Oauth);
+        assert_eq!(c.login(), Login::Oauth);
         let Err(refused) = app.open_signed(&ReadFor::Preview, &c, &Secrets::default(), None).await else {
             panic!("a preview not signed in was reached")
         };

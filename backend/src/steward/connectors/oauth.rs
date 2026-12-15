@@ -35,8 +35,8 @@ type Boxed<'a, T> = Pin<Box<dyn Future<Output = Result<T, AuthError>> + Send + '
 impl Store {
     fn write(&self) -> Result<(), AuthError> {
         let Some(file) = &self.file else { return Ok(()) };
-        let bytes = serde_json::to_vec(&*self.secrets.lock().unwrap())
-            .map_err(|e| AuthError::CredentialStoreError(e.to_string()))?;
+        let bytes =
+            self.secrets.lock().unwrap().to_vec().map_err(|e| AuthError::CredentialStoreError(e.to_string()))?;
         crate::base::util::write_private(file, &bytes).map_err(|e| AuthError::CredentialStoreError(format!("{e:#}")))
     }
 }
@@ -44,19 +44,19 @@ impl Store {
 // rmcp declares the trait with `async_trait`; its methods are written out as that expands them.
 impl CredentialStore for Store {
     fn load<'a: 'b, 'b>(&'a self) -> Boxed<'b, Option<StoredCredentials>> {
-        Box::pin(async move { Ok(self.secrets.lock().unwrap().credentials.clone()) })
+        Box::pin(async move { Ok(self.secrets.lock().unwrap().oauth().and_then(|o| o.credentials.clone())) })
     }
 
     fn save<'a: 'b, 'b>(&'a self, credentials: StoredCredentials) -> Boxed<'b, ()> {
         Box::pin(async move {
-            self.secrets.lock().unwrap().credentials = Some(credentials);
+            self.secrets.lock().unwrap().oauth_mut().credentials = Some(credentials);
             self.write()
         })
     }
 
     fn clear<'a: 'b, 'b>(&'a self) -> Boxed<'b, ()> {
         Box::pin(async move {
-            self.secrets.lock().unwrap().credentials = None;
+            self.secrets.lock().unwrap().oauth_mut().credentials = None;
             self.write()
         })
     }
@@ -83,7 +83,8 @@ fn github_metadata() -> Result<AuthorizationMetadata> {
 /// build; a stand-in server on this Mac takes none), else the one registered for it.
 fn client(c: &Connector, secrets: &Secrets) -> Result<(String, String)> {
     if c.preset != Preset::Github {
-        return Ok((secrets.client_id.clone(), secrets.client_secret.clone()));
+        let o = secrets.oauth().cloned().unwrap_or_default();
+        return Ok((o.client_id, o.client_secret));
     }
     let secret = GITHUB_CLIENT_SECRET.unwrap_or_default();
     let on_this_mac = reqwest::Url::parse(&c.url).is_ok_and(|u| is_loopback(&u));
@@ -147,8 +148,9 @@ pub(super) async fn begin(
         let registered = m.register_client("Janus", redirect, scopes).await.context("向服务器注册 Janus 失败")?;
         let secret = registered.client_secret.clone().unwrap_or_default();
         let mut s = store.secrets.lock().unwrap();
-        s.client_id = registered.client_id.clone();
-        s.client_secret = secret.clone();
+        let o = s.oauth_mut();
+        o.client_id = registered.client_id.clone();
+        o.client_secret = secret.clone();
         (registered.client_id, secret)
     } else {
         (id, secret)

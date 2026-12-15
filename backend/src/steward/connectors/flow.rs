@@ -6,7 +6,8 @@
 
 use super::oauth::{self, Store};
 use super::{
-    Connector, Login, Preset, Secrets, ToolInfo, Transport, Use, WAIT, apple, call, check_server_url, fault_of, mail,
+    Connector, Login, McpLogin, Preset, Secrets, ToolInfo, Transport, Use, WAIT, Way, apple, call, check_server_url,
+    fault_of, mail,
 };
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -158,20 +159,16 @@ enum Reached {
 /// Reach `c` with `headers` and list its tools; a custom server is tried over Streamable HTTP
 /// first, then SSE. A refusal to sign in comes back as such, not as an error.
 async fn reach_and_list(app: &App, c: &Connector, headers: Vec<(String, String)>) -> Result<Reached> {
-    let tries: &[Transport] = if c.preset == Preset::Custom {
-        &[Transport::Http, Transport::Sse]
-    } else {
-        std::slice::from_ref(&c.transport)
-    };
+    let Way::Mcp { transport, .. } = &c.way else { bail!("{} 不是 MCP 服务器", c.preset.name(app.language())) };
+    let tries: &[Transport] =
+        if c.preset == Preset::Custom { &[Transport::Http, Transport::Sse] } else { std::slice::from_ref(transport) };
     let mut first: Option<anyhow::Error> = None;
     for &t in tries {
-        let mut c = c.clone();
-        c.transport = t;
-        match app.reach(&c, headers.clone()).await {
+        match app.reach(&c.url, t, headers.clone()).await {
             Ok(b) => {
                 let listed = b.tools(WAIT).await;
                 let said = b.said.lock().unwrap().clone();
-                let (account, me) = who(&b, &c).await;
+                let (account, me) = who(&b, c).await;
                 b.stop();
                 let tools = listed?.iter().filter_map(ToolInfo::of).collect();
                 return Ok(Reached::In { tools, server: (said.title, said.says), account, me, transport: t });
@@ -238,7 +235,8 @@ impl App {
             Some(id) => {
                 let s = self.db.get::<Source>(id)?.context("没有这个信息源")?;
                 let c = s.connector().cloned().context("这个信息源不是连接的账号")?;
-                (Some(id.clone()), c, self.connector_secrets(id)?)
+                let secrets = self.connector_secrets(id, c.login())?;
+                (Some(id.clone()), c, secrets)
             }
             None => {
                 let preset = ask.preset.context("要选连接哪一种")?;
@@ -247,9 +245,7 @@ impl App {
                 let c = Connector {
                     preset,
                     url,
-                    transport: preset.transport(),
-                    login: preset.login(),
-                    header: "Authorization".into(),
+                    way: preset.way(),
                     uses: if preset == Preset::Custom { Use::Lookup } else { Use::Collect },
                     tools: vec![],
                     known: vec![],
@@ -262,9 +258,8 @@ impl App {
                 let mut c = c;
                 let secrets = custom_secrets(&ask)?;
                 // A pasted config that names a header signs in with it.
-                if let Some(h) = secrets.headers.keys().next() {
-                    c.login = Login::Token;
-                    c.header = h.clone();
+                if let Some(h) = secrets.headers().and_then(|h| h.keys().next()) {
+                    c.sign_in_by(McpLogin::Token { header: h.clone() });
                 }
                 (None, c, secrets)
             }
@@ -293,6 +288,9 @@ impl App {
             let secrets = p.secrets.clone();
             let mut s = secrets.lock().unwrap();
             if let Some(t) = ask.token.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+                if !matches!(p.connector.way, Way::Mcp { .. }) {
+                    bail!("这个连接不用令牌登录");
+                }
                 let header = ask.header.as_deref().map(str::trim).filter(|h| !h.is_empty()).unwrap_or("Authorization");
                 let value = if header.eq_ignore_ascii_case("authorization") && !t.contains(' ') {
                     format!("Bearer {t}")
@@ -301,37 +299,42 @@ impl App {
                 };
                 reqwest::header::HeaderName::from_bytes(header.as_bytes())
                     .map_err(|_| anyhow::anyhow!("header 名不对：{header}"))?;
-                s.headers = [(header.to_string(), value)].into();
-                p.connector.login = Login::Token;
-                p.connector.header = header.to_string();
+                *s = Secrets::Token([(header.to_string(), value)].into());
+                p.connector.sign_in_by(McpLogin::Token { header: header.to_string() });
                 enter(&st.states, flow, p, Stage::Needed { error: None });
             }
             if let (Some(address), Some(password)) = (&ask.address, &ask.password) {
+                if p.connector.way != Way::Mail {
+                    bail!("这个连接不用邮箱和密码登录");
+                }
                 // Google shows an app password in groups of four.
                 let password: String = password.chars().filter(|c| !c.is_whitespace()).collect();
                 let address = address.trim();
-                if !address.contains('@') || password.is_empty() {
+                if address.is_empty() || password.is_empty() {
                     bail!("先填邮箱地址和应用专用密码");
                 }
+                if !address.contains('@') {
+                    bail!("邮箱地址不对：要像 name@gmail.com 这样");
+                }
                 p.connector.account = address.to_string();
-                s.password = password;
+                *s = Secrets::Password(password);
                 enter(&st.states, flow, p, Stage::Needed { error: None });
             }
             // OAuth is reached once the browser came back; a token, a password or nothing, right
             // away; macOS is asked when the person said so.
-            let ready = match p.connector.login {
+            let ready = match p.connector.login() {
                 Login::Oauth => matches!(p.stage, Stage::Reached { .. }) || p.source.is_some(),
-                Login::Token => !s.headers.is_empty(),
-                Login::Password => !s.password.is_empty(),
-                Login::None => true,
+                login @ (Login::Token | Login::Password | Login::None) => s.signed(login),
                 Login::System => ask.allow == Some(true) || p.source.is_some(),
             };
             (p.connector.clone(), s.clone(), ready)
         };
-        if ready && c.login == Login::System {
-            self.connect_allow(flow, c.preset).await;
-        } else if ready {
-            self.connect_reach(flow, &c, &secrets).await;
+        if ready {
+            match &c.way {
+                Way::Apple => self.connect_allow(flow, c.preset).await,
+                Way::Mail => self.connect_check_mail(flow, &c, &secrets).await,
+                Way::Mcp { .. } => self.connect_reach(flow, &c, &secrets).await,
+            }
         }
         self.connect_view(flow)
     }
@@ -355,35 +358,37 @@ impl App {
         enter(&st.states, flow, p, next);
     }
 
-    /// Reach the server of sign-in `flow` with what it holds, and note how it went.
+    /// Sign in to the mail server of sign-in `flow` with the address and app password it holds,
+    /// and note how it went.
+    async fn connect_check_mail(&self, flow: &str, c: &Connector, secrets: &Secrets) {
+        let a = mail::Account { url: &c.url, address: &c.account, password: secrets.password() };
+        let checked = mail::check(&a).await;
+        let l = self.language();
+        let st = &self.steward.connectors;
+        let mut all = st.pending.lock().unwrap();
+        let Some(p) = all.get_mut(flow) else { return };
+        let next = match checked {
+            Ok(()) => {
+                p.connector.me = vec![c.account.clone()];
+                Stage::reached_nothing(None)
+            }
+            Err(e) => Stage::Needed {
+                error: Some(if e.downcast_ref::<mail::Refused>().is_some() {
+                    account::mail_refused(&c.preset.name(l), l)
+                } else {
+                    reach_failed(&e, c, l)
+                }),
+            },
+        };
+        enter(&st.states, flow, p, next);
+    }
+
+    /// Reach the MCP server of sign-in `flow` with what it holds, and note how it went.
     async fn connect_reach(&self, flow: &str, c: &Connector, secrets: &Secrets) {
-        if c.transport == Transport::Imap {
-            let a = mail::Account { url: &c.url, address: &c.account, password: &secrets.password };
-            let checked = mail::check(&a).await;
-            let l = self.language();
-            let st = &self.steward.connectors;
-            let mut all = st.pending.lock().unwrap();
-            let Some(p) = all.get_mut(flow) else { return };
-            let next = match checked {
-                Ok(()) => {
-                    p.connector.me = vec![c.account.clone()];
-                    Stage::reached_nothing(None)
-                }
-                Err(e) => Stage::Needed {
-                    error: Some(if e.downcast_ref::<mail::Refused>().is_some() {
-                        account::mail_refused(&c.preset.name(l), l)
-                    } else {
-                        reach_failed(&e, c, l)
-                    }),
-                },
-            };
-            enter(&st.states, flow, p, next);
-            return;
-        }
         // The browser sign-in it reaches with, if it signs in in the browser.
         let (auth, again) = {
             let all = self.steward.connectors.pending.lock().unwrap();
-            let p = all.get(flow).filter(|_| c.login == Login::Oauth);
+            let p = all.get(flow).filter(|_| c.login() == Login::Oauth);
             (p.and_then(|p| p.stage.auth()), p.and_then(|p| p.source.clone()))
         };
         let access = match (&auth, again) {
@@ -401,7 +406,7 @@ impl App {
             Err(e) => Err(e),
         };
         let offers = match &reached {
-            Ok(Reached::Refused { challenge, .. }) if c.preset == Preset::Custom && c.login != Login::Token => {
+            Ok(Reached::Refused { challenge, .. }) if c.preset == Preset::Custom && c.login() != Login::Token => {
                 oauth::offers_oauth(c, challenge.as_deref()).await
             }
             _ => false,
@@ -414,18 +419,20 @@ impl App {
             Ok(Reached::In { tools, server, account, me, transport }) => {
                 p.connector.account = account;
                 p.connector.me = me;
-                p.connector.transport = transport;
+                if let Way::Mcp { transport: t, .. } = &mut p.connector.way {
+                    *t = transport;
+                }
                 Stage::Reached { tools, server, auth }
             }
             Ok(Reached::Refused { challenge, status }) => {
                 p.challenge = challenge;
                 if offers {
-                    p.connector.login = Login::Oauth;
-                } else if p.connector.preset == Preset::Custom && p.connector.login == Login::None {
-                    p.connector.login = Login::Token;
+                    p.connector.sign_in_by(McpLogin::Oauth);
+                } else if p.connector.preset == Preset::Custom && p.connector.login() == Login::None {
+                    p.connector.sign_in_by(McpLogin::Token { header: "Authorization".into() });
                 }
-                let error = match (p.connector.login, status) {
-                    (Login::Token, _) if !p.secrets.lock().unwrap().headers.is_empty() => Some(Problem::user(
+                let error = match (p.connector.login(), status) {
+                    (Login::Token, _) if p.secrets.lock().unwrap().signed(Login::Token) => Some(Problem::user(
                         l.pick("服务器不认这个令牌", "The server refused this token"),
                         l.pick(
                             "可能填错了、过期了或者权限不够。到服务的网站上重新生成一个令牌，粘贴后再试。",
@@ -455,7 +462,7 @@ impl App {
         let (c, secrets, challenge) = {
             let all = self.steward.connectors.pending.lock().unwrap();
             let p = all.get(flow).context("这次连接已经过期了，重新开始")?;
-            if p.connector.login != Login::Oauth {
+            if p.connector.login() != Login::Oauth {
                 bail!("这个服务器不用在浏览器里登录");
             }
             (p.connector.clone(), p.secrets.clone(), p.challenge.clone())
@@ -545,14 +552,14 @@ impl App {
             }
             _ => tr!(l, "已连上 {}", "Connected: {}", c.account),
         });
-        let transport = match c.transport {
-            Transport::Http => "Streamable HTTP",
-            Transport::Sse => "SSE",
-            Transport::Imap => "IMAP",
-            Transport::Apple => "macOS",
+        let transport = match &c.way {
+            Way::Mcp { transport: Transport::Http, .. } => "Streamable HTTP",
+            Way::Mcp { transport: Transport::Sse, .. } => "SSE",
+            Way::Mail => "IMAP",
+            Way::Apple => "macOS",
         };
         let mut checks = vec![];
-        if c.preset == Preset::Custom && (done || p.challenge.is_some() || c.login != Login::None) {
+        if c.preset == Preset::Custom && (done || p.challenge.is_some() || c.login() != Login::None) {
             if done {
                 checks.push(json!({ "ok": true, "line": tr!(l, "连上了 · {transport}", "Connected · {transport}") }));
             }
@@ -565,7 +572,7 @@ impl App {
                     .join(l.pick("，", ", "));
                 checks.push(json!({ "ok": true, "line": tr!(l, "服务器：{said}", "Server: {said}") }));
             }
-            match c.login {
+            match c.login() {
                 Login::Oauth => checks.push(json!({ "ok": false, "line": l.pick("要登录：支持 OAuth，Janus 会自动注册一个客户端", "Sign-in needed: it supports OAuth; Janus registers a client itself") })),
                 Login::Token => checks.push(json!({ "ok": false, "line": l.pick("要登录：没有 OAuth，填一个 header 的值", "Sign-in needed: no OAuth, give a header’s value") })),
                 Login::None | Login::Password | Login::System => {}
@@ -579,15 +586,15 @@ impl App {
             "flow": flow,
             "source": p.source,
             "preset": c.preset,
-            "login": c.login,
+            "login": c.login(),
             "signed": signed,
             "signedLine": signed_line,
             "account": c.account,
-            "loginLine": (c.login == Login::Oauth).then(|| {
+            "loginLine": (c.login() == Login::Oauth).then(|| {
                 let to = if c.preset == Preset::Custom { host.clone() } else { c.preset.name(l) };
                 tr!(l, "在浏览器里登录 {to}", "Sign in to {to} in the browser")
             }),
-            "allow": (c.login == Login::System).then(|| json!({
+            "allow": (c.way == Way::Apple).then(|| json!({
                 "line": if denied { tr!(l, "再检查一次", "Check again") } else { tr!(l, "允许 Janus 读{}…", "Allow Janus to read {}…", c.preset.name(l)) },
                 "lead": tr!(l, "读{}要 macOS 允许。点下面的按钮，macOS 会弹出对话框，在那里点「允许」。", "Reading {} takes macOS’s permission. Click below, then Allow in the dialog macOS shows.", c.preset.name(l)),
                 "note": (c.preset == Preset::Notes).then(|| tr!(l, "macOS 的对话框会说「控制“备忘录”」，这是它对所有应用的统一说法。Janus 只读，读的时候「备忘录」会在后台打开。", "macOS’s dialog says “control Notes”, as it does for any app. Janus only reads; Notes opens in the background while it does.")),
@@ -670,12 +677,12 @@ impl App {
         if c.uses != Use::Collect {
             bail!("只查不收的连接不收东西，没有预览");
         }
-        if c.preset.on_this_mac() {
+        if c.way == Way::Apple {
             let items = apple::gather(self, "", c.preset, now_ms() - super::FIRST_MS).await?;
             return self.preview_view(&c, &items, &[]);
         }
         let auth = self.steward.connectors.pending.lock().unwrap().get(flow).and_then(|p| p.stage.auth());
-        let access = match (c.login, auth) {
+        let access = match (c.login(), auth) {
             (Login::Oauth, Some(m)) => Some(m.get_access_token().await?),
             _ => None,
         };
@@ -698,7 +705,7 @@ impl App {
                         s.name = given_name(&c, name, l);
                     }
                     s.reads = crate::steward::Reads::Connector(c.clone());
-                    if c.login != Login::System {
+                    if c.way != Way::Apple {
                         self.save_connector_secrets(id, &secrets)?;
                     }
                     self.db.replace(&s, now_ms())?;
@@ -726,7 +733,7 @@ impl App {
                         created_at: now_ms(),
                     };
                     // macOS keeps an app's permission: nothing to keep to sign in with.
-                    if c.login != Login::System {
+                    if c.way != Way::Apple {
                         self.save_connector_secrets(&s.id, &secrets)?;
                     }
                     self.db.put(&s, now_ms())?;
@@ -792,14 +799,14 @@ fn custom_url(ask: &ConnectAsk) -> Result<String> {
 
 /// The headers a pasted config names for its server: its sign-in, kept as a token login's.
 fn custom_secrets(ask: &ConnectAsk) -> Result<Secrets> {
-    let mut s = Secrets::default();
     if let Some(config) = ask.config.as_deref().filter(|c| !c.trim().is_empty())
         && let Ok((found, _)) = crate::library::mcp::parse_config(config)
         && let Some(f) = found.iter().find(|f| !matches!(f.server, crate::library::McpServer::Stdio { .. }))
+        && !f.values.headers.is_empty()
     {
-        s.headers = f.values.headers.clone();
+        return Ok(Secrets::Token(f.values.headers.clone()));
     }
-    Ok(s)
+    Ok(Secrets::Nothing)
 }
 
 impl super::ConnectorState {

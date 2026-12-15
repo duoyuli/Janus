@@ -995,3 +995,64 @@ fn items_say_where_they_came_from() {
     assert_eq!(got, want);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
+
+/// Version 113: a connector keeps of its way only what its preset does not say, and is read
+/// back the same way it was before; a second run changes nothing.
+#[test]
+fn connectors_keep_only_their_own_way() {
+    use crate::steward::connectors::{McpLogin, Transport, Way};
+    let path = temp_path("connector-ways");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 112);
+    let connector = |preset: &str, transport: &str, login: &str, header: &str| {
+        json!({ "preset": preset, "url": "https://x.example.com/mcp", "transport": transport, "login": login,
+            "header": header, "uses": "collect", "tools": [], "known": [], "readOnly": [], "account": "",
+            "me": [], "want": "", "signedAt": 0 })
+    };
+    let rows = [
+        ("c1", connector("github", "http", "oauth", "Authorization")),
+        ("c2", connector("github", "http", "token", "X-Token")),
+        ("c3", connector("gmail", "imap", "password", "Authorization")),
+        ("c4", connector("calendar", "apple", "system", "")),
+        ("c5", connector("custom", "sse", "token", "Authorization")),
+        ("c6", connector("custom", "http", "none", "Authorization")),
+    ];
+    for (id, c) in &rows {
+        let v = json!({ "id": id, "kind": "connector", "name": "", "enabled": true, "path": "", "records": [],
+            "janus": [], "apps": [], "connector": c, "tidy": "off", "createdAt": 1 });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', ?1, ?2, 0)",
+            params![id, v.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let kept = |id: &str| {
+        let c = &config(&conn, "steward_source", id)["connector"];
+        (c.get("transport").cloned(), c.get("login").cloned(), c.get("header").cloned())
+    };
+    assert_eq!(kept("c1"), (None, Some(json!("oauth")), None));
+    assert_eq!(kept("c2"), (None, Some(json!("token")), Some(json!("X-Token"))));
+    assert_eq!(kept("c3"), (None, None, None));
+    assert_eq!(kept("c4"), (None, None, None));
+    assert_eq!(kept("c5"), (Some(json!("sse")), Some(json!("token")), Some(json!("Authorization"))));
+    assert_eq!(kept("c6"), (Some(json!("http")), Some(json!("none")), None));
+    let way = |id: &str| db.get::<crate::steward::Source>(id).unwrap().unwrap().connector().unwrap().way.clone();
+    assert_eq!(way("c1"), Way::Mcp { transport: Transport::Http, login: McpLogin::Oauth });
+    assert_eq!(way("c2"), Way::Mcp { transport: Transport::Http, login: McpLogin::Token { header: "X-Token".into() } });
+    assert_eq!(way("c3"), Way::Mail);
+    assert_eq!(way("c4"), Way::Apple);
+    assert_eq!(
+        way("c5"),
+        Way::Mcp { transport: Transport::Sse, login: McpLogin::Token { header: "Authorization".into() } }
+    );
+    assert_eq!(way("c6"), Way::Mcp { transport: Transport::Http, login: McpLogin::None });
+    drop(conn);
+    let mut conn = Connection::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::connectors_keep_only_their_own_way);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+}

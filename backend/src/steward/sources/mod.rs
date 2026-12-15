@@ -21,7 +21,7 @@ pub(in crate::steward) mod notifications;
 use crate::agents::kinds::{AgentKind, Fit};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
-use crate::steward::connectors::{Preset, Use};
+use crate::steward::connectors::{Preset, Use, Way};
 use crate::steward::store::{Item, Place};
 use crate::steward::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
@@ -560,11 +560,11 @@ impl App {
     /// Collect source `id` once, but a connected account (`collect_accounts` collects those
     /// together), and note how it went.
     async fn collect_and_note(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<(usize, bool)>> {
-        let result = match self.db.get::<Source>(id)? {
-            None => return Ok(None),
-            Some(s) if s.connector().is_some_and(|c| c.preset.is_account()) => return Ok(None),
-            Some(s) if s.kind() == SourceKind::Connector => self.collect_apple(id, pace).await,
-            Some(_) => {
+        let Some(source) = self.db.get::<Source>(id)? else { return Ok(None) };
+        let result = match source.connector().map(|c| &c.way) {
+            Some(Way::Apple) => self.collect_apple(id, pace).await,
+            Some(Way::Mail | Way::Mcp { .. }) => return Ok(None),
+            None => {
                 let app = self.clone();
                 let id = id.to_string();
                 tokio::task::spawn_blocking(move || app.collect_source(&id)).await?
@@ -598,7 +598,7 @@ impl App {
 
     /// Collect source `id` now, as its first collection once it was connected.
     pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
-        let account = self.db.get::<Source>(id)?.is_some_and(|s| s.connector().is_some_and(|c| c.preset.is_account()));
+        let account = self.db.get::<Source>(id)?.is_some_and(|s| s.connector().is_some_and(|c| c.way != Way::Apple));
         let mut news = false;
         if account {
             for (id, result) in self.collect_accounts(Some(id), Pace::Now).await? {

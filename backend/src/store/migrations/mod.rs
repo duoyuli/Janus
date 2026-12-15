@@ -699,6 +699,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的条目记下来自信息源的哪一处（place_kind、place）：会话信息源的来自 Janus 的哪种会话或哪个会话目录，其余的为整个信息源；不再读的那一处的条目按它删，不按 key 的样子猜",
         steps: &[Step::Custom(steps::steward::items_say_where_they_came_from)],
     },
+    Migration {
+        version: 113,
+        name: "管家的连接器只存预设推不出的连接方式：自己加的服务器存传输方式（transport），MCP 服务器存登录方式（login，用令牌的再存 header）；预设的传输方式、邮件服务器和本机应用的登录方式、不用令牌时的 header 都删掉",
+        steps: &[Step::Custom(steps::steward::connectors_keep_only_their_own_way)],
+    },
 ];
 
 /// The data version this build reads and writes.

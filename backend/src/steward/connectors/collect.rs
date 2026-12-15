@@ -15,7 +15,7 @@
 //! connecting runs it once and keeps nothing.
 // @project-doc docs/domains/20261206-steward_sources.md#collect
 
-use super::{Connector, ReadFor, Secrets, ToolInfo, Transport, Use, call, mail};
+use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, mail};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;
@@ -228,14 +228,14 @@ impl App {
         secrets: Secrets,
         access: Option<String>,
     ) -> Result<Reading> {
-        let (server, tools) = match c.transport {
+        let (server, tools) = match c.way {
             // Signed in first, so a password taken back says so on the card, as a server does.
-            Transport::Imap => {
-                let a = mail::Account { url: &c.url, address: &c.account, password: &secrets.password };
+            Way::Mail => {
+                let a = mail::Account { url: &c.url, address: &c.account, password: secrets.password() };
                 mail::check(&a).await?;
                 (None, mail::tools(self.language()))
             }
-            Transport::Http | Transport::Sse => {
+            Way::Mcp { .. } => {
                 let b = self.open_signed(&whose, &c, &secrets, access).await?;
                 let listed = b.tools(super::WAIT).await;
                 let listed = match listed {
@@ -252,7 +252,7 @@ impl App {
                     .collect();
                 (Some(b), tools)
             }
-            Transport::Apple => bail!("这台 Mac 上的应用按固定的规则收，不用收集的 Agent"),
+            Way::Apple => bail!("这台 Mac 上的应用按固定的规则收，不用收集的 Agent"),
         };
         if tools.is_empty() {
             if let Some(b) = &server {
@@ -370,7 +370,7 @@ impl App {
                         let a = mail::Account {
                             url: &connector.url,
                             address: &connector.account,
-                            password: &secrets.password,
+                            password: secrets.password(),
                         };
                         mail::call(&a, threads, tool, &arguments).await
                     }
@@ -483,11 +483,11 @@ impl App {
         for (s, c) in self.connector_sources()? {
             if !s.enabled
                 || c.uses != Use::Collect
-                || !c.preset.is_account()
+                || c.way == Way::Apple
                 || only.is_some_and(|o| o != s.id)
                 || !self.connector_due(&s.id, &c, pace)
                 // Signed out: nothing to reach it with, until the person signs in again.
-                || !self.connector_secrets(&s.id).is_ok_and(|x| x.signed(c.login))
+                || !self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()))
             {
                 continue;
             }
@@ -499,7 +499,7 @@ impl App {
         let mut out: Vec<(String, Result<usize>)> = vec![];
         let mut reading = vec![];
         for (s, c) in due {
-            let opened = match self.connector_secrets(&s.id) {
+            let opened = match self.connector_secrets(&s.id, c.login()) {
                 Ok(secrets) => self.open_reading(ReadFor::Source(s.id.clone()), s.label(l), c, secrets, None).await,
                 Err(e) => Err(e),
             };

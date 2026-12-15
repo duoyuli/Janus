@@ -4,7 +4,7 @@
 //! to be. The app only lays it out.
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
-use super::{Connector, Fault, Login, Preset, Use};
+use super::{Connector, Fault, Preset, Use};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
@@ -198,7 +198,7 @@ impl App {
         let settings = self.steward_settings()?;
         let (midnight, _) = clock.today();
         let busy = self.steward.sources.is_held(&s.id);
-        let signed_in = self.connector_secrets(&s.id).is_ok_and(|x| x.signed(c.login));
+        let signed_in = self.connector_secrets(&s.id, c.login()).is_ok_and(|x| x.signed(c.login()));
         let fault = if signed_in { got.and_then(Collected::fault) } else { Some(Fault::Login) };
         let listed = self.steward.connectors.tools.lock().unwrap().get(&s.id).cloned();
         let fresh: Vec<String> = listed
@@ -216,7 +216,7 @@ impl App {
             .map(|x| x.count)
             .sum();
         let when = got.map(|g| clock.date_time(g.at, l));
-        let system = c.login == Login::System;
+        let system = c.way == super::Way::Apple;
         let (kind, label, line) = match (s.enabled, fault) {
             (false, _) => (
                 "off",
@@ -619,9 +619,7 @@ impl Connector {
         Connector {
             preset,
             url: String::new(),
-            transport: preset.transport(),
-            login: preset.login(),
-            header: String::new(),
+            way: preset.way(),
             uses: if preset == Preset::Custom { Use::Lookup } else { Use::Collect },
             tools: vec![],
             known: vec![],

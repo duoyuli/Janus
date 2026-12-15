@@ -1304,3 +1304,43 @@ pub fn items_say_where_they_came_from(tx: &Transaction) -> Result<usize> {
     }
     Ok(changed)
 }
+
+/// Version 113: a connector keeps of how it is reached only what its preset does not say: the
+/// transport of a server the person added, and an MCP server's sign-in (`login`, with a token's
+/// `header`). A preset's transport, a mail server's or a Mac app's sign-in, and a header no token
+/// goes in are dropped. How many sources changed.
+pub fn connectors_keep_only_their_own_way(tx: &Transaction) -> Result<usize> {
+    let sources: Vec<(String, String)> = tx
+        .prepare("SELECT id, data FROM configs WHERE kind = 'steward_source'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, data) in sources {
+        let mut v: serde_json::Value = serde_json::from_str(&data)?;
+        let Some(c) = v.get_mut("connector").and_then(|c| c.as_object_mut()) else { continue };
+        let preset = c.get("preset").and_then(|p| p.as_str()).unwrap_or_default().to_string();
+        let mcp = matches!(preset.as_str(), "github" | "notion" | "custom");
+        let token = c.get("login").and_then(|l| l.as_str()) == Some("token");
+        let mut drop = vec![];
+        if preset != "custom" {
+            drop.push("transport");
+        }
+        if !mcp {
+            drop.push("login");
+        }
+        if !(mcp && token) {
+            drop.push("header");
+        }
+        let before = c.len();
+        for key in drop {
+            c.remove(key);
+        }
+        if c.len() != before {
+            changed += tx.execute(
+                "UPDATE configs SET data = ?2 WHERE kind = 'steward_source' AND id = ?1",
+                rusqlite::params![id, v.to_string()],
+            )?;
+        }
+    }
+    Ok(changed)
+}
