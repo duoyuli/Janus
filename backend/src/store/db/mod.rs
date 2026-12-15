@@ -204,10 +204,7 @@ fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         status: wire(r, 4, RecordStatus::parse)?,
         created_at: r.get(5)?,
         kind: RecordKind::Goal,
-        origin: wire(r, 6, RunOrigin::parse)?,
-        loop_id: r.get(7)?,
-        dispatch_key: r.get(8)?,
-        source_url: r.get(9)?,
+        origin: RecordOrigin::read(wire(r, 6, RunOrigin::parse)?, r.get(7)?, r.get(8)?, r.get(9)?)?,
         queue_position: r.get(10)?,
     })
 }
@@ -227,10 +224,7 @@ fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         status: wire(r, 4, RecordStatus::parse)?,
         created_at: r.get(5)?,
         kind: RecordKind::Solo(wire(r, 6, SoloKind::parse)?),
-        origin: wire(r, 7, RunOrigin::parse)?,
-        loop_id: None,
-        dispatch_key: None,
-        source_url: None,
+        origin: RecordOrigin::read(wire(r, 7, RunOrigin::parse)?, None, None, None)?,
         queue_position: None,
     })
 }
@@ -243,8 +237,8 @@ fn wire<T>(r: &rusqlite::Row<'_>, i: usize, parse: fn(&str) -> Option<T>) -> rus
     })
 }
 
-/// A row of `runs` (a goal) or of `solos`, as the API sends it. A Solo has no dispatch or place in
-/// the queue (`None` and `None`); its origin is the person's, or the steward's for a chat it started.
+/// A row of `runs` (a goal) or of `solos`, as the API sends it. A Solo has no place in the queue;
+/// its origin is the person's, or the steward's (no key) for a chat it started.
 #[derive(Serialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordRow {
@@ -259,14 +253,84 @@ pub struct RecordRow {
     pub status: RecordStatus,
     pub created_at: i64,
     pub kind: RecordKind,
-    pub origin: RunOrigin,
-    /// The Loop that dispatched it (`origin` `loop`). A Loop's own session is found from the Loop
-    /// (`LoopDef.solo`), not from here.
-    pub loop_id: Option<String>,
-    pub dispatch_key: Option<String>,
-    pub source_url: Option<String>,
+    #[serde(flatten)]
+    pub origin: RecordOrigin,
     /// Its place in the dispatch queue, while it waits there.
     pub queue_position: Option<i64>,
+}
+
+/// Who asked for a record and what came with it (`runs.origin`, `loop_id`, `dispatch_key`,
+/// `source_url`), sent as `origin` with `loopId`, `dispatchKey` and `sourceUrl`. The dispatch key
+/// is unique among the runs one kind of origin dispatched to a team (`runs_dispatch_key`), so a
+/// Loop's key and the steward's never meet.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(tag = "origin", rename_all = "lowercase", rename_all_fields = "camelCase")]
+pub enum RecordOrigin {
+    /// The person.
+    User,
+    /// A Loop's dispatch: the Loop (a Loop's own session is found from the Loop, `LoopDef.solo`,
+    /// not from here), its key for what the run is about, and where that came from.
+    Loop { loop_id: String, dispatch_key: String, source_url: Option<String> },
+    /// The steward: a goal it dispatched, with its key, or a chat it started (none).
+    Steward { dispatch_key: Option<String> },
+}
+
+impl RecordOrigin {
+    pub fn kind(&self) -> RunOrigin {
+        match self {
+            RecordOrigin::User => RunOrigin::User,
+            RecordOrigin::Loop { .. } => RunOrigin::Loop,
+            RecordOrigin::Steward { .. } => RunOrigin::Steward,
+        }
+    }
+
+    /// The Loop that dispatched it.
+    pub fn loop_id(&self) -> Option<&str> {
+        match self {
+            RecordOrigin::Loop { loop_id, .. } => Some(loop_id),
+            _ => None,
+        }
+    }
+
+    /// The key it was dispatched under, by a Loop or the steward.
+    pub fn dispatch_key(&self) -> Option<&str> {
+        match self {
+            RecordOrigin::Loop { dispatch_key, .. } => Some(dispatch_key),
+            RecordOrigin::Steward { dispatch_key } => dispatch_key.as_deref(),
+            RecordOrigin::User => None,
+        }
+    }
+
+    /// The origin of a stored row: its kind, and the columns that go with it. A Loop's run
+    /// without its Loop or key is an error, not a default.
+    fn read(
+        kind: RunOrigin,
+        loop_id: Option<String>,
+        key: Option<String>,
+        source_url: Option<String>,
+    ) -> rusqlite::Result<RecordOrigin> {
+        Ok(match kind {
+            RunOrigin::User => RecordOrigin::User,
+            RunOrigin::Steward => RecordOrigin::Steward { dispatch_key: key },
+            RunOrigin::Loop => match (loop_id, key) {
+                (Some(loop_id), Some(dispatch_key)) => RecordOrigin::Loop { loop_id, dispatch_key, source_url },
+                _ => {
+                    return Err(rusqlite::Error::FromSqlConversionFailure(
+                        6,
+                        rusqlite::types::Type::Text,
+                        "值班派出的任务缺少值班或派发的 key".into(),
+                    ));
+                }
+            },
+        })
+    }
+}
+
+/// Whether the origin is of this kind.
+impl PartialEq<RunOrigin> for RecordOrigin {
+    fn eq(&self, kind: &RunOrigin) -> bool {
+        self.kind() == *kind
+    }
 }
 
 /// Event kinds as a SQL list, `'a', 'b'`: queries name kinds through `EventKind`, never as text.
@@ -428,15 +492,17 @@ impl Db {
         Ok(Some(Event { seq, ..event }))
     }
 
-    /// The run a team already has for a Loop's dispatch key, and its status.
-    pub fn dispatched(&self, team: &str, key: &str) -> Result<Option<(String, String)>> {
+    /// The run a team already has for dispatch key `key` of an origin (Loops or the steward:
+    /// each has keys of its own, `runs_dispatch_key`), and its status.
+    pub fn dispatched(&self, team: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>> {
         Ok(self
             .0
             .lock()
             .unwrap()
             .query_row(
-                "SELECT id, status FROM runs WHERE json_extract(snapshot, '$.team.id') = ?1 AND dispatch_key = ?2",
-                params![team, key],
+                "SELECT id, status FROM runs
+                 WHERE json_extract(snapshot, '$.team.id') = ?1 AND origin = ?2 AND dispatch_key = ?3",
+                params![team, origin.as_str(), key],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?)

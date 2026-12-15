@@ -106,7 +106,7 @@ impl App {
 
     /// Tell the global stream record `row` is now `status` (or gone, after its deletion).
     pub(crate) fn status_told(&self, row: &RecordRow, status: RecordStatus) {
-        let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.loop_id.clone());
+        let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.origin.loop_id().map(str::to_string));
         let _ = self.changes.send(Change::Run { run, owner, status, loop_id });
     }
 

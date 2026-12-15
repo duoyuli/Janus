@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::base::pill::Tone;
-use crate::engine::record::status::RunOrigin;
 use crate::engine::view::fold;
 use crate::engine::view::testkit::*;
 use crate::store::db::{Event, InboxMark};
@@ -17,10 +16,7 @@ fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {
         status,
         created_at: 1_000_000,
         kind,
-        origin: RunOrigin::User,
-        loop_id: None,
-        dispatch_key: None,
-        source_url: None,
+        origin: crate::store::db::RecordOrigin::User,
         queue_position: None,
     }
 }

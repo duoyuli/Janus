@@ -21,8 +21,6 @@ use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
-#[cfg(test)]
-use crate::engine::record::status::RunOrigin;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Holder;
 use crate::engine::tools::MemoryAccess;

@@ -396,7 +396,8 @@ fn artifacts_of_attempts_become_outputs() {
             (106, 0),
             (110, 0),
             (111, 0),
-            (112, 0)
+            (112, 0),
+            (113, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -648,7 +649,8 @@ fn dreams_become_consolidations() {
             (106, 0),
             (110, 0),
             (111, 0),
-            (112, 0)
+            (112, 0),
+            (113, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1030,7 +1032,8 @@ fn solos_leave_runs() {
             (106, 1),
             (110, 0),
             (111, 0),
-            (112, 0)
+            (112, 0),
+            (113, 0)
         ],
         "a Loop and two rows, then four columns"
     );
@@ -1075,7 +1078,8 @@ fn solos_leave_runs() {
             (106, 0),
             (110, 0),
             (111, 0),
-            (112, 0)
+            (112, 0),
+            (113, 0)
         ]
     );
 }
@@ -1114,7 +1118,8 @@ fn records_name_their_record() {
             (106, 1),
             (110, 0),
             (111, 0),
-            (112, 0)
+            (112, 0),
+            (113, 0)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1146,7 +1151,8 @@ fn records_name_their_record() {
             (106, 0),
             (110, 0),
             (111, 0),
-            (112, 0)
+            (112, 0),
+            (113, 0)
         ]
     );
 }
@@ -1171,7 +1177,7 @@ fn memories_say_what_they_rest_on() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(103, 2), (104, 0), (105, 0), (106, 1), (110, 0), (111, 0), (112, 0)]
+        [(103, 2), (104, 0), (105, 0), (106, 1), (110, 0), (111, 0), (112, 0), (113, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1184,7 +1190,7 @@ fn memories_say_what_they_rest_on() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(103, 0), (104, 0), (105, 0), (106, 0), (110, 0), (111, 0), (112, 0)]
+        [(103, 0), (104, 0), (105, 0), (106, 0), (110, 0), (111, 0), (112, 0), (113, 0)]
     );
 }
 
@@ -1249,7 +1255,7 @@ fn sources_keep_update_errors_apart() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(111, 3), (112, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(111, 3), (112, 0), (113, 0)]);
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
         let v = config(&conn, "library_source", id);
@@ -1258,4 +1264,29 @@ fn sources_keep_update_errors_apart() {
     assert_eq!(errors("s1"), ("".into(), "git clone：无法连接".into()));
     assert_eq!(errors("s2"), ("git ls-remote：超时".into(), "".into()));
     assert_eq!(errors("s3"), ("".into(), "".into()));
+}
+
+/// Version 113: a Loop and the steward may dispatch the same key to one team; the same origin
+/// still may not.
+#[test]
+fn dispatch_keys_are_unique_by_origin() {
+    let path = temp_path("dispatch-keys-by-origin");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 112);
+    drop(conn);
+
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), [113]);
+    let conn = Connection::open(&path).unwrap();
+    let insert = |id: &str, origin: &str| {
+        conn.execute(
+            "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key)
+             VALUES (?1, 'g', '/w', '{\"team\":{\"id\":\"t\"}}', 'queued', 0, ?2, 'l', 'steward:u1')",
+            params![id, origin],
+        )
+    };
+    insert("a", "loop").unwrap();
+    insert("b", "steward").unwrap();
+    assert!(insert("c", "steward").is_err(), "one key once for the steward");
 }

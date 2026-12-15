@@ -30,7 +30,10 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let (id, run) = new_loop(&h, "看看有什么新 issue", cron("0 * * * *"), true).await;
     assert_eq!(serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["kind"], "loop");
     assert_eq!(h.app.loop_of(&run).map(|d| d.id).as_deref(), Some(id.as_str()), "found from the Loop");
-    assert!(h.app.db.record(&run).unwrap().unwrap().loop_id.is_none(), "loop_id names only a dispatching Loop");
+    assert!(
+        h.app.db.record(&run).unwrap().unwrap().origin.loop_id().is_none(),
+        "loop_id names only a dispatching Loop"
+    );
 
     // One wake: the prompt goes in as a turn from Janus, the turn ends, the Loop sleeps until its
     // schedule comes round.
@@ -95,9 +98,14 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let made = h.app.db.dispatched_runs(&id, None, 10).unwrap();
     assert_eq!(made.len(), 1);
     let goal_run = made[0].id.clone();
-    assert_eq!(made[0].origin, RunOrigin::Loop);
-    assert_eq!(made[0].dispatch_key.as_deref(), Some("github:o/r#1"));
-    assert_eq!(made[0].source_url.as_deref(), Some("https://example.com/1"));
+    assert_eq!(
+        made[0].origin,
+        crate::store::db::RecordOrigin::Loop {
+            loop_id: id.clone(),
+            dispatch_key: "github:o/r#1".into(),
+            source_url: Some("https://example.com/1".into())
+        }
+    );
     let queued = events(&h.app, &goal_run).into_iter().find(|e| e.kind.as_str() == "run.queued").unwrap();
     assert_eq!(queued.data.unwrap()["origin"]["loop"], id.as_str());
     // The same key again: nothing new, and the Loop is told which run has it.
@@ -437,7 +445,8 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
             let (text, err) =
                 tool(&app, &run, "lead", "dispatch", json!({ "goal": format!("处理 {key}"), "key": key })).await;
             assert!(!err, "{text}");
-            app.db.dispatched(&app.loop_def(&app.loop_of(&run).unwrap().id).unwrap().team, &key).unwrap().unwrap().0
+            let team = app.loop_def(&app.loop_of(&run).unwrap().id).unwrap().team;
+            app.db.dispatched(&team, RunOrigin::Loop, &key).unwrap().unwrap().0
         }
     };
     let (a, b) = (dispatch("a").await, dispatch("b").await);

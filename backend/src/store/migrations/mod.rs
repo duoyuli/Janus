@@ -684,6 +684,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "Agent 的会话选项都带上各模型的推理强度（effortByModel）；在检查会读它之前通过检查的 Agent 记为空，状态改为 outdated（照常可用，启动时在后台重新检查一次），不再按缺不缺这个键认旧数据",
         steps: &[Step::Custom(steps::agents::agents_read_each_models_effort)],
     },
+    Migration {
+        version: 113,
+        name: "派发的 key 只在同一种来源（值班、管家）派给同一个团队的任务里唯一：唯一索引 runs_dispatch_key 加上 origin，值班的 key 和管家的不会互相占用",
+        steps: &[Step::Sql(steps::runs::DISPATCH_KEYS_BY_ORIGIN)],
+    },
 ];
 
 /// The data version this build reads and writes.

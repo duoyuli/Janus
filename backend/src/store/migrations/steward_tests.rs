@@ -519,12 +519,18 @@ fn answers_keep_the_pages_given() {
     .unwrap();
     drop(conn);
     let (db, report) = super::tests::open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(106, 1), (110, 0), (111, 0), (112, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(106, 1), (110, 0), (111, 0), (112, 0), (113, 0)]
+    );
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
     drop(db);
     let conn = Connection::open(&path).unwrap();
     conn.pragma_update(None, "user_version", 105).unwrap();
     drop(conn);
     let (_, report) = super::tests::open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(106, 0), (110, 0), (111, 0), (112, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(106, 0), (110, 0), (111, 0), (112, 0), (113, 0)]
+    );
 }

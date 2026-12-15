@@ -69,7 +69,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 
 | 表 | 主键 | 内容 |
 | --- | --- | --- |
-| `runs` | `id` | 目标 Run：为谁做（`origin`：`user`、`loop` 或 `steward`，`loop_id` 只表示派出它的值班）、值班或管家派发的 `dispatch_key`（管家的是 `steward:<用户消息>`）和值班的 `source_url`（`runs_dispatch_key`：同一团队的 key 唯一）、目标、工作目录（`workdir`：Git 仓库上的 Run 是它自己的 worktree `work/goals/<run>`，否则是团队目录）、状态、创建时间；`snapshot` 是 Run 开始时的[快照](#snapshots)（团队、权限摘要、是否 Git、基线、团队，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
+| `runs` | `id` | 目标 Run：为谁做（`origin`：`user`、`loop` 或 `steward`，`loop_id` 只表示派出它的值班）、值班或管家派发的 `dispatch_key`（管家的是 `steward:<用户消息>` 或 `follow-up:<跟进>`）和值班的 `source_url`（`runs_dispatch_key`：同一种来源派给同一团队的 key 唯一，值班的和管家的互不占用）。服务读出的行把这几列合成一个 `RecordOrigin`：值班派的一定有值班和 key，读到缺的报错、目标、工作目录（`workdir`：Git 仓库上的 Run 是它自己的 worktree `work/goals/<run>`，否则是团队目录）、状态、创建时间；`snapshot` 是 Run 开始时的[快照](#snapshots)（团队、权限摘要、是否 Git、基线、团队，worktree 中的 Run 另有 `worktree.repo` 和 `worktree.branch`） |
 | `solos` | `id` | Solo（一名 Agent 单独做的事，见 [ADR](../decisions/20261210-solos_and_session_layer.md)）：种类（`kind`：`chat` [对话](../domains/20261120-chats.md)、`loop` [值班](../domains/20261121-loops.md) 的会话或 `consolidation` [团队记忆的整理](../domains/20261123-team_memory.md#consolidation)）、列表里的名字（`title`：对话的第一条消息、值班的称呼）、工作目录（对话是 `work/chats/<id>`，选了项目的对话是那个项目文件夹，值班是团队目录或它的副本）、状态、创建时间和[快照](#snapshots)（成员、对话的 `chat`）。值班的会话由值班的 `solo` 找到，Solo 不反过来记值班 |
 | `events` | `(record_id, seq)` | 事件日志，Run 和 Solo 的唯一事实来源：`record_id` 是 Run 或 Solo 的 id（两张表的 id 不重复），`owner`（`run` 或 `solo`）写明是谁的记录 |
 | `attempts` | `(run_id, subtask, n)` | 每次尝试的执行者（`member`）、用的 Agent（`agent`）、会话、工作目录、状态、错误、起止时间 |

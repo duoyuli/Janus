@@ -190,7 +190,7 @@ impl App {
     pub(super) fn enqueue_dispatch(&self, d: &Dispatch, said: Option<&Message>) -> Result<String> {
         let DispatchTo::Team(team) = &d.to else { bail!("这份草稿是给对话的") };
         let key = format!("steward:{}", d.said);
-        if self.db.dispatched(team, &key)?.is_some() {
+        if self.db.dispatched(team, crate::engine::record::status::RunOrigin::Steward, &key)?.is_some() {
             bail!("这条消息已经交给过这个团队了");
         }
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();

@@ -161,3 +161,4 @@
 | 110 | 收件箱的标记二选一：`inbox_marks` 的 `ignored` 换成 `state`（`snoozed` 或 `ignored`），并加 `run`（条目所属的 Run，按 `key` 里 `/` 前面的部分填）；既推迟又忽略的算忽略，两样都没有的删掉（`inbox_marks_name_their_run`），见[收件箱](20261206-macos_screens.md#inbox) |
 | 111 | 资源库的 Git 来源加 `updateError`（自动更新失败的原因），和检查失败的 `checkError` 分开；已有的以「自动更新失败：」开头的 `checkError` 挪过去，其余为空（`sources_keep_update_errors`），见 [Git 来源](../domains/20261116-resource_library.md#sources) |
 | 112 | Agent 的会话选项都带 `effortByModel`；在检查会读它之前通过检查的 Agent 记为空（`{}`），`status` 从 `ok` 改为 `outdated`，照常算通过，启动时在后台重新检查一次（`agents_read_each_models_effort`），见 [各模型的推理强度](../domains/20261031-agents_and_employees.md#effort_by_model) |
+| 113 | 唯一索引 `runs_dispatch_key` 加上 `origin`：派发的 key 只在同一种来源（值班、管家）派给同一团队的任务里唯一，值班的 key 和管家的互不占用（`DISPATCH_KEYS_BY_ORIGIN`），见[值班的派发](../domains/20261121-loops.md) |

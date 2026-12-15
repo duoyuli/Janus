@@ -565,10 +565,7 @@ mod tests {
             status: RecordStatus::Delivered,
             created_at: 0,
             kind: RecordKind::Goal,
-            origin: RunOrigin::User,
-            loop_id: None,
-            dispatch_key: None,
-            source_url: None,
+            origin: crate::store::db::RecordOrigin::User,
             queue_position: None,
         }
     }

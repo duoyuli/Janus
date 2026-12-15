@@ -92,6 +92,14 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
             r.get(0)
         })
         .unwrap();
+    if version < 113 {
+        conn.execute_batch(
+            "DROP INDEX runs_dispatch_key;
+             CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), dispatch_key)
+               WHERE dispatch_key IS NOT NULL;",
+        )
+        .unwrap();
+    }
     if version < 112 {
         conn.execute(
             "UPDATE configs SET data = json_set(data, '$.status', 'ok') WHERE kind = 'agent' AND data ->> '$.status' = 'outdated'",

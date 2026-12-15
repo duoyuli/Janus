@@ -89,7 +89,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     let run = sent(&h.app, "把白屏修了", "修好 Safari 白屏").await;
     let row = h.app.db.record(&run).unwrap().unwrap();
     assert_eq!(row.origin, crate::engine::record::status::RunOrigin::Steward);
-    assert!(row.dispatch_key.as_deref().is_some_and(|k| k.starts_with("steward:u")));
+    assert!(row.origin.dispatch_key().is_some_and(|k| k.starts_with("steward:u")));
     // The goal: what the steward wrote, then the person's words as Janus copied them, then the
     // steward's background, each said for what it is.
     assert!(row.goal.starts_with("修好 Safari 白屏\n\n用户的原话"), "{}", row.goal);
@@ -391,7 +391,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     let row = h.app.db.record(run).unwrap().unwrap();
     assert_eq!(row.goal, "把报价单发给王总");
     assert_eq!(row.origin, crate::engine::record::status::RunOrigin::Steward);
-    assert_eq!(row.dispatch_key.as_deref(), Some(format!("follow-up:{id}").as_str()));
+    assert_eq!(row.origin.dispatch_key(), Some(format!("follow-up:{id}").as_str()));
     assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "再来" }))).is_err(), "once");
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     let f = &view["followUps"]["open"][0];
@@ -429,8 +429,8 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     let again = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
     let again = again["run"].as_str().unwrap();
     assert_ne!(again, run);
-    let key = h.app.db.record(again).unwrap().unwrap().dispatch_key;
-    assert_eq!(key.as_deref(), Some(format!("follow-up:{id}:{run}").as_str()));
+    let row = h.app.db.record(again).unwrap().unwrap();
+    assert_eq!(row.origin.dispatch_key(), Some(format!("follow-up:{id}:{run}").as_str()));
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["open"][0]["sendable"], false, "out again");
     let stopped = h.app.db.activity(20).unwrap().into_iter().find(|e| e.id == dispatched.id).unwrap();

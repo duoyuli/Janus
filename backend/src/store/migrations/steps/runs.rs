@@ -30,6 +30,11 @@ pub(crate) const NO_TIME_OR_COST_LIMITS: &str = "INSERT INTO events (run_id, seq
              UPDATE runs SET config = json_remove(config, '$.costLimitUsd') WHERE json_type(config, '$.costLimitUsd') IS NOT NULL;";
 /// Data version 30.
 pub(crate) const LOOP_SESSIONS_ARE_NOT_DISPATCHED: &str = "UPDATE runs SET loop_id = NULL WHERE kind = 'loop';";
+/// Data version 113: a dispatch key is unique among the runs one kind of origin (the Loops, the
+/// steward) dispatched to a team, so a Loop's key and the steward's never take each other's place.
+pub(crate) const DISPATCH_KEYS_BY_ORIGIN: &str = "DROP INDEX IF EXISTS runs_dispatch_key;
+             CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), origin, dispatch_key)
+               WHERE dispatch_key IS NOT NULL;";
 /// Data version 31.
 pub(crate) const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);";
 /// Data version 35.

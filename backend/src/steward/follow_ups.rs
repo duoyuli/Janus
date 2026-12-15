@@ -447,7 +447,7 @@ impl App {
             None => format!("follow-up:{}", f.id),
             Some(was) => format!("follow-up:{}:{was}", f.id),
         };
-        if self.db.dispatched(&team.id, &key)?.is_some() {
+        if self.db.dispatched(&team.id, crate::engine::record::status::RunOrigin::Steward, &key)?.is_some() {
             bail!("这条跟进已经派给这个团队了");
         }
         let run = self.enqueue_now(&team.id, goal, &[], Origin::Steward { key })?;

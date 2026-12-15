@@ -648,9 +648,9 @@ impl App {
         let run_id = run_id.to_string();
         tokio::spawn(async move {
             let Ok(Some(row)) = app.db.record(&run_id) else { return };
-            let Some(loop_id) = row.loop_id.as_deref() else { return };
+            let Some(loop_id) = row.origin.loop_id() else { return };
             let Ok(def) = app.loop_def(loop_id) else { return };
-            let key = row.dispatch_key.as_deref().unwrap_or("");
+            let key = row.origin.dispatch_key().unwrap_or_default();
             crate::base::config::logged(
                 app.note(
                     &app.solos,
@@ -969,7 +969,7 @@ Decisions:
         if goal.is_empty() || key.is_empty() {
             bail!(tr!(lang, "goal 和 key 都不能为空", "goal and key must both be given"));
         }
-        if let Some((id, _)) = self.db.dispatched(&def.team, key)? {
+        if let Some((id, _)) = self.db.dispatched(&def.team, crate::engine::record::status::RunOrigin::Loop, key)? {
             return self.dispatched_again(def, &id, key, goal, lang);
         }
         let source = args["source_url"].as_str().map(str::trim).filter(|s| !s.is_empty());
@@ -977,7 +977,7 @@ Decisions:
         let origin = Origin::Loop { id: def.id.clone(), key: key.to_string(), source: source.map(str::to_owned) };
         let id = match app.enqueue(&def.team, goal, &[], None, false, origin).await {
             Ok(id) => id,
-            Err(err) => match self.db.dispatched(&def.team, key)? {
+            Err(err) => match self.db.dispatched(&def.team, crate::engine::record::status::RunOrigin::Loop, key)? {
                 Some((id, _)) => return self.dispatched_again(def, &id, key, goal, lang),
                 None => return Err(err),
             },
@@ -993,7 +993,7 @@ Decisions:
     fn dispatched_again(&self, def: &LoopDef, id: &str, key: &str, news: &str, lang: Lang) -> Result<String> {
         let row = self.db.record(id)?.with_context(|| tr!(lang, "没有任务 {id}", "No run {id}"))?;
         let status = row.status;
-        let mine = row.loop_id.as_deref() == Some(def.id.as_str());
+        let mine = row.origin.loop_id() == Some(def.id.as_str());
         let live = match status {
             RecordStatus::Starting | RecordStatus::Running if mine => self.run(id),
             _ => None,
@@ -1060,7 +1060,12 @@ Decisions:
         runs.reverse();
         Ok(runs
             .into_iter()
-            .map(|r| Dispatched { key: r.dispatch_key.unwrap_or_default(), run: r.id, status: r.status, outcome: None })
+            .map(|r| Dispatched {
+                key: r.origin.dispatch_key().unwrap_or_default().to_string(),
+                run: r.id,
+                status: r.status,
+                outcome: None,
+            })
             .collect())
     }
 }
