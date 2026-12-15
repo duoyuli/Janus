@@ -782,7 +782,7 @@ impl Holder for Run {
         if !edited.is_empty() {
             match ctx.subtask {
                 Some(subtask) => app.record_edits(self, subtask, edited, seq),
-                None if ctx.member == "lead" => app.record_lead_edits(self, edited, seq),
+                None if Actor::of(ctx.member) == Actor::Lead => app.record_lead_edits(self, edited, seq),
                 None => {}
             }
         }

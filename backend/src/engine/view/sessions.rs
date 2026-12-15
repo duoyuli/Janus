@@ -343,7 +343,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
     for a in members(st) {
         let key = member_key(a);
         let mut events = seqs(&key);
-        if a == "lead" && st.run.kind.solo().is_some() {
+        if Actor::of(a) == Actor::Lead && st.run.kind.solo().is_some() {
             // What the person wrote is the prompt itself: it shows once, as their message.
             events.retain(|s| !st.sessions.followups.contains(s));
         }
@@ -381,7 +381,8 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     let status = st.run.status;
     let working = matches!(status, Some(RecordStatus::Starting | RecordStatus::Running));
     let turn = st.sessions.turn(a);
-    if a == "lead" && st.run.kind.solo().is_some() {
+    let lead = Actor::of(a) == Actor::Lead;
+    if lead && st.run.kind.solo().is_some() {
         Facts {
             open: live && working,
             // While its session is still starting a message waits for it, sent the plain way.
@@ -396,12 +397,12 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
     } else {
         let done = st.run.is_done();
         Facts {
-            open: st.subtasks.iter().any(|t| t.member == a && t.session.is_some()) || (a == "lead" && working),
+            open: st.subtasks.iter().any(|t| t.member == a && t.session.is_some()) || (lead && working),
             human: turn.person,
             idle: turn.idle,
             resume: matches!(status, Some(RecordStatus::Interrupted | RecordStatus::Failed)),
             leave: !(done || status == Some(RecordStatus::Cancelled)),
-            converse: a == "lead" && done,
+            converse: lead && done,
             chat: false,
         }
     }

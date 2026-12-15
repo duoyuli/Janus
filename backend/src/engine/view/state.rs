@@ -1250,7 +1250,7 @@ impl RunState {
             }
             let member = x.member.clone();
             let a = self.member(&member);
-            a.phase = if member == "lead" { MemberStatus::Coordinating } else { MemberStatus::Idle };
+            a.phase = if Actor::of(&member) == Actor::Lead { MemberStatus::Coordinating } else { MemberStatus::Idle };
             a.say(String::new());
             a.progress = None;
         }

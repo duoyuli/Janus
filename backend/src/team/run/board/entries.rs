@@ -92,8 +92,8 @@ pub(crate) fn inline_list(items: &[String], lang: Lang) -> (String, bool) {
 fn user_intervention(run: &Run, e: &Event, d: &Value) -> Option<String> {
     let lang = run.hub.lang;
     let subtask = e.subtask.as_deref();
-    let member = match (e.to.as_deref(), subtask) {
-        (Some(to), _) if to != "lead" => to.to_string(),
+    let member = match (e.to(), subtask) {
+        (Some(to), _) if to != Actor::Lead => to.as_str().to_string(),
         (None, Some(t)) => run.hub.st.lock().unwrap().subtasks.iter().find(|x| x.def.id == t)?.member.clone(),
         _ => return None,
     };

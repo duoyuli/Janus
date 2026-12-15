@@ -145,7 +145,7 @@ impl App {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
                 // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
                 // stops the running turn instead of waiting for it.
-                let lead = recipient == "lead" && to.subtask.is_empty();
+                let lead = Actor::of(&recipient) == Actor::Lead && to.subtask.is_empty();
                 self.message(run, text, images, to, &recipient, |text| {
                     Ok(lead && crate::engine::session::goal_settle::starts_goal(text))
                 })
