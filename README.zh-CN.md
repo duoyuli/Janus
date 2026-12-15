@@ -86,7 +86,7 @@ flowchart LR
 
 需要 Apple 芯片的 Mac、macOS 15 以上。Janus 服务和 Node.js 都打包在应用里；每种 Agent 第一次用到时，Janus 自己下载它的程序并核对校验，不用另装 CLI，也不运行官方的安装脚本。
 
-1. **下载安装**：在 [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) 下载 `Janus-<版本>.dmg`，把 Janus 拖进「应用程序」。安装包没有用 Apple 证书签名，第一次打开时 macOS 可能提示无法验证开发者：到「系统设置 › 隐私与安全性」点「仍要打开」。打开后的新手引导只有一页：把它给的一句话发给你电脑上的 Claude Code 或 Codex，由它帮你配好；引导里能直接切换中英文，之后在「设置 › 关于 › 新手引导」可以重看。也可以照下面几步自己配。
+1. **下载安装**：在 [GitHub Releases](https://github.com/duoyuli/Janus/releases/latest) 下载 `Janus-<版本>.dmg`，把 Janus 拖进「应用程序」。安装包没有用 Apple 证书签名，第一次打开时 macOS 可能提示无法验证开发者：到「系统设置 › 隐私与安全性」点「仍要打开」。打开后的新手引导只有一页：把它给的一句话发给你电脑上的 Claude Code 或 Codex，由它帮你配好；引导里能直接切换中英文，之后在「设置 › 关于 › 新手引导」可以重看。引导页最上面的「观看演示」用两分钟的演示数据走一遍管家、团队和收件箱怎样接力，不连模型、不花 token，「帮助 › 观看演示」随时再看。也可以照下面几步自己配。
 2. **接入 Agent**：在「设置 › Agent」中添加，并运行配置检查。选「复制本机配置」直接沿用这台 Mac 上已有的模型设置和登录；也可以重新登录、填 API Key，或者接自定义 API。
 
 到这一步就能开始**对话**：点侧栏「对话」旁的 ＋（⌥⌘N），选一个 Agent 和一个项目文件夹，直接开口。
