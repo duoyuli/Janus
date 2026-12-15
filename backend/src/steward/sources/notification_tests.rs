@@ -402,7 +402,7 @@ async fn a_replaced_database_that_cannot_be_read_yet_is_read_once_it_can() {
     )
     .unwrap();
     collect(&app).await;
-    assert!(app.steward.collected.lock().unwrap()[&id].error.is_some(), "the reading failed");
+    assert!(app.steward.collected.lock().unwrap()[&id].error().is_some(), "the reading failed");
     conn.execute_batch("ALTER TABLE record ADD COLUMN uuid BLOB;").unwrap();
     add(&db, &[Fake::new(SLACK, "新库", "新", at - 120.0)]);
     assert_eq!(collect(&app).await, 1, "the same file, read on once it can be");
@@ -451,7 +451,7 @@ async fn a_row_delivered_at_no_time_is_passed_over() {
     add(&db, &[Fake::new(WECHAT, "银行", "验证码", now() - 60.0), Fake::new(SLACK, "王总", "开会", now() - 30.0)]);
     Connection::open(&db).unwrap().execute("UPDATE record SET delivered_date = 'x' WHERE rec_id = 1", []).unwrap();
     assert_eq!(collect(&app).await, 1);
-    assert!(app.steward.collected.lock().unwrap()[&id].error.is_none());
+    assert!(app.steward.collected.lock().unwrap()[&id].error().is_none());
 }
 
 #[tokio::test]

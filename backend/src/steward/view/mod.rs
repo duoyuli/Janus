@@ -40,7 +40,7 @@ fn source_line(
     if !s.enabled {
         return tr!(l, "已暂停", "Paused");
     }
-    if let Some(e) = collected.and_then(|got| got.error.as_ref()) {
+    if let Some(e) = collected.and_then(|got| got.error()) {
         return Problem::of_error(e, l).title;
     }
     match &s.reads {
@@ -293,7 +293,7 @@ impl App {
                     // account says it on its card.
                     "problem": collected
                         .get(&s.id)
-                        .and_then(|c| c.error.as_ref())
+                        .and_then(|c| c.error())
                         .filter(|_| s.connector().is_none())
                         .map(|e| Problem::of_error(e, l)),
                     "connector": card,
@@ -305,7 +305,7 @@ impl App {
         let last_look = sources
             .iter()
             .filter(|s| s.enabled)
-            .filter_map(|s| collected.get(&s.id).filter(|c| c.error.is_none()).map(|c| c.at))
+            .filter_map(|s| collected.get(&s.id).filter(|c| c.error().is_none()).map(|c| c.at))
             .max();
         let briefs = self.db.briefs()?;
         let brief_at = s.brief_at.map(crate::steward::DayMinute::text);

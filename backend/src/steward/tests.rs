@@ -256,8 +256,13 @@ async fn a_look_with_nothing_new_tells_the_app_once_its_minute_changes() {
 
     let at = |ms: i64, error: Option<&str>| sources::Collected {
         at: ms,
-        error: error.map(|e| std::sync::Arc::new(anyhow::anyhow!("{e}"))),
-        fault: None,
+        outcome: match error {
+            None => sources::Outcome::Went,
+            Some(e) => sources::Outcome::Failed {
+                error: std::sync::Arc::new(anyhow::anyhow!("{e}")),
+                fault: connectors::Fault::Down,
+            },
+        },
     };
     let minute = 29_000_000 * 60_000;
     assert!(!at(minute + 59_999, None).shows_otherwise_than(&at(minute, None)), "the same minute shows the same");

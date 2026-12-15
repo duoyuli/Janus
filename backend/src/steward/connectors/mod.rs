@@ -569,7 +569,7 @@ impl App {
     }
 
     /// Sign a connector source out: its sign-in file goes, what it collected stays, and it waits
-    /// for the person to sign in again.
+    /// for the person to sign in again, not collected (its card says so from its sign-in).
     pub fn sign_out_connector(&self, id: &str) -> Result<Value> {
         let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
         let c = source.connector().context("这个信息源不是连接的账号")?;
@@ -578,14 +578,7 @@ impl App {
         }
         crate::steward::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
         self.steward.connectors.drop_source(id);
-        self.steward.collected.lock().unwrap().insert(
-            id.to_string(),
-            crate::steward::sources::Collected {
-                at: crate::base::util::now_ms(),
-                error: None,
-                fault: Some(Fault::Login),
-            },
-        );
+        self.steward.collected.lock().unwrap().remove(id);
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -689,5 +682,12 @@ mod tests {
         app.sign_out_connector("s-gmail").unwrap();
         assert!(!file.exists());
         app.sign_out_connector("s-gmail").unwrap();
+        // Signed out, it is said from its sign-in, the one place that says it: no collection is
+        // kept for it, none is tried, and its card asks to sign in.
+        assert!(!app.steward.collected.lock().unwrap().contains_key("s-gmail"));
+        assert!(app.collect_accounts(Some("s-gmail"), true).await.unwrap().is_empty());
+        let view = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+        let card = &view["sources"].as_array().unwrap().iter().find(|s| s["id"] == "s-gmail").unwrap()["connector"];
+        assert_eq!(card["status"]["kind"], "login", "{card}");
     }
 }

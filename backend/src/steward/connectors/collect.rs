@@ -316,7 +316,7 @@ impl App {
         if id.is_empty() {
             return Ok(None);
         }
-        let at = self.steward.collected.lock().unwrap().get(id).filter(|c| c.error.is_none()).map(|c| c.at);
+        let at = self.steward.collected.lock().unwrap().get(id).filter(|c| c.error().is_none()).map(|c| c.at);
         Ok(match at {
             Some(at) => Some(at),
             None => self.db.latest_item_at(id)?,
@@ -458,6 +458,8 @@ impl App {
                 || !c.preset.is_account()
                 || only.is_some_and(|o| o != s.id)
                 || !self.connector_due(&s.id, &c, force)
+                // Signed out: nothing to reach it with, until the person signs in again.
+                || !self.connector_secrets(&s.id).is_ok_and(|x| x.signed(c.login))
             {
                 continue;
             }

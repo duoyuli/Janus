@@ -30,20 +30,44 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// How a source's last collection went.
+/// How a source's last collection went, and when. One signed out is not collected, so has
+/// none: that it needs signing in is read from its sign-in (`Secrets::signed`), not kept here.
 #[derive(Clone, Debug)]
 pub struct Collected {
     pub at: i64,
-    /// Why it failed: the error itself, so the page can say what it means (`Problem::of_error`).
-    pub error: Option<Arc<anyhow::Error>>,
-    /// What the error means for a connector: sign in again, a limit, or down.
-    pub fault: Option<crate::steward::connectors::Fault>,
+    pub outcome: Outcome,
+}
+
+/// What came of a collection.
+#[derive(Clone, Debug)]
+pub enum Outcome {
+    /// It went well (whatever it kept).
+    Went,
+    /// It failed: the error itself, so the page can say what it means (`Problem::of_error`),
+    /// and what that means for a connected account: sign in again, a limit, or down.
+    Failed { error: Arc<anyhow::Error>, fault: crate::steward::connectors::Fault },
 }
 
 impl Collected {
+    /// Why it failed; none when it went well.
+    pub(crate) fn error(&self) -> Option<&Arc<anyhow::Error>> {
+        match &self.outcome {
+            Outcome::Went => None,
+            Outcome::Failed { error, .. } => Some(error),
+        }
+    }
+
+    /// What its failure means for a connected account; none when it went well.
+    pub(crate) fn fault(&self) -> Option<crate::steward::connectors::Fault> {
+        match &self.outcome {
+            Outcome::Went => None,
+            Outcome::Failed { fault, .. } => Some(*fault),
+        }
+    }
+
     /// The error's own words, all its causes.
     pub(crate) fn said(&self) -> Option<String> {
-        self.error.as_ref().map(|e| format!("{e:#}"))
+        self.error().map(|e| format!("{e:#}"))
     }
 
     /// Whether the steward's page shows this collection otherwise than `before`: another error,
@@ -51,7 +75,7 @@ impl Collected {
     pub(crate) fn shows_otherwise_than(&self, before: &Collected) -> bool {
         const MINUTE: i64 = 60_000;
         self.said() != before.said()
-            || self.fault != before.fault
+            || self.fault() != before.fault()
             || self.at.div_euclid(MINUTE) != before.at.div_euclid(MINUTE)
     }
 }
@@ -547,17 +571,17 @@ impl App {
         let now = crate::base::util::now_ms();
         let (n, collected) = match result {
             Ok(None) => return Ok(None),
-            Ok(Some(n)) => (n, Collected { at: now, error: None, fault: None }),
+            Ok(Some(n)) => (n, Collected { at: now, outcome: Outcome::Went }),
             Err(e) => {
                 let fault = crate::steward::connectors::fault_of(&e);
-                (0, Collected { at: now, error: Some(Arc::new(e)), fault: Some(fault) })
+                (0, Collected { at: now, outcome: Outcome::Failed { error: Arc::new(e), fault } })
             }
         };
         // Kept only while the source is: one removed while it was read leaves no state behind.
         let mut all = self.steward.collected.lock().unwrap();
-        let Some(source) = self.db.get::<Source>(id)? else { return Ok(None) };
-        let collected =
-            if source.kind() == SourceKind::Connector { collected } else { Collected { fault: None, ..collected } };
+        if self.db.get::<Source>(id)?.is_none() {
+            return Ok(None);
+        }
         let before = all.insert(id.to_string(), collected.clone());
         // A look that found nothing still moves the time the page shows: the app hears of it
         // once that minute changes, not on every look.
