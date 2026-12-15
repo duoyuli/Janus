@@ -24,16 +24,7 @@ impl App {
     /// Open run `run_id` again, its agents waiting for seats as `asker` (a Loop's timer as a
     /// schedule, the person's message first).
     pub async fn resume_run_by(self: &Arc<Self>, run_id: &str, asker: Asker) -> Result<Arc<Run>> {
-        // A session closing to free its seat (`park`) is not reused: wait for its run to leave
-        // memory, then open it anew, so nothing sent now goes to the closing session.
-        for _ in 0..600 {
-            match self.run(run_id) {
-                Some(run) if run.hub.st.lock().unwrap().main.parking() => {
-                    tokio::time::sleep(Duration::from_millis(50)).await
-                }
-                _ => break,
-            }
-        }
+        self.runs.parked_gone(run_id).await?;
         let _turn = self.runs.revival().await;
         if let Some(run) = self.run(run_id) {
             return Ok(run);

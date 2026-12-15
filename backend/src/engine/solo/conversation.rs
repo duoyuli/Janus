@@ -21,7 +21,6 @@ use anyhow::{Context, Result};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 
 impl App {
     /// A new or revived Solo goes live: its session opens, and takes the message left for it or
@@ -57,16 +56,7 @@ impl App {
     /// that asked for it is left as a note, which its session takes first.
     // @project-doc docs/domains/20261120-chats.md#chat_session
     pub(crate) async fn resume_solo_by(self: &Arc<Self>, id: &str, asker: Asker) -> Result<Arc<Solo>> {
-        // A session closing to free its seat (`park`) is not reused: wait for the Solo to leave
-        // memory, then open it anew, so nothing sent now goes to the closing session.
-        for _ in 0..600 {
-            match self.solo(id) {
-                Some(solo) if solo.hub.st.lock().unwrap().main.parking() => {
-                    tokio::time::sleep(Duration::from_millis(50)).await
-                }
-                _ => break,
-            }
-        }
+        self.solos.parked_gone(id).await?;
         let _turn = self.solos.revival().await;
         if let Some(solo) = self.solo(id) {
             return Ok(solo);

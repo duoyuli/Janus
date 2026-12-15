@@ -204,3 +204,27 @@ async fn a_goal_lead_is_parked_only_after_delivery() {
     .await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A message to a chat closing to free its seat waits for it to leave memory, then opens it
+/// anew: it is never handed the closing one, and it goes on as soon as that one is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_to_a_closing_chat_waits_for_it_to_go() {
+    let h = harness("seats-closing", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h, "你好").await;
+    let closing = h.app.solo(&id).unwrap();
+    closing.hub.st.lock().unwrap().main.park();
+    let app = h.app.clone();
+    let reopen = {
+        let id = id.clone();
+        tokio::spawn(async move { app.resume_solo(&id).await })
+    };
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!reopen.is_finished(), "it waits while the chat closes");
+    let conns: Vec<_> = closing.hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
+    for c in conns {
+        c.kill().await;
+    }
+    h.app.solos.remove(&id);
+    let reopened = tokio::time::timeout(Duration::from_secs(5), reopen).await.expect("woken once it left").unwrap();
+    assert!(!Arc::ptr_eq(&reopened.unwrap(), &closing), "a new Solo, not the closing one");
+}

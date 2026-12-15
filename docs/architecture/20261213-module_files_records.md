@@ -27,7 +27,7 @@
 | `backend/src/engine/session/steer.rs` | 从外面到达会话的消息（`Msg`、`Note`）和操作（`Steer`、`SessionControl`、`Hold`、`Parked`） |
 | `backend/src/engine/session/status.rs` | 会话报告的自己的状态：Agent 在做什么（`MemberStatus`）、Janus 写的状态说明（`StatusNote`） |
 | `backend/src/engine/session/holder.rs` | 会话层往上问持有者的小接口（`Holder`：它的 `Hub`、是否已停止、写入事件之后、文件目录、能否接管、一次工具调用结束之后、一个席位是哪名成员的、经资源库路由的调用结束之后），只有目标 Run 和 Solo 两个实现；持有者停止时的 `Cancelled` |
-| `backend/src/engine/session/registry.rs` | 内存里的持有者（`Registry`，`App.runs` 和 `App.solos` 各一个）：开始、恢复或打开后登记，删除或会话结束后移走；恢复、验收历史交付和删除一个不在内存里的持有者依次进行（`revival`） |
+| `backend/src/engine/session/registry.rs` | 内存里的持有者（`Registry`，`App.runs` 和 `App.solos` 各一个）：开始、恢复或打开后登记，删除或会话结束后移走；恢复、验收历史交付和删除一个不在内存里的持有者依次进行（`revival`）；消息等正在关闭以让出席位的持有者离开内存（`parked_gone`） |
 | `backend/src/engine/session/member.rs` | 会话的 Agent 是谁（`Member`）：持有者创建时数字员工的快照，由数字员工和它的 Agent 做成（`employee_member`），Skill 复制进它的资源包（`bundle_members`）；目标 Run 的团队和 Solo 的唯一成员都这样做 |
 | `backend/src/engine/session/ctx.rs` | 会话代表谁说话（`Ctx`：成员、子任务和尝试，以及是否跟随 Agent 的 `/goal`）和一轮所在的会话（`PromptSession`） |
 | `backend/src/engine/session/watch.rs` | 看门狗对每个开着的会话知道的事（`Watch`）、等人时的守卫（`Held`），判断工具调用在原地打转的指纹和记录（`call_fingerprint`、`CallLoop`），以及报告会话停滞（`App::watchdog`、`App::watch_call`，原因 `StallReason`） |
