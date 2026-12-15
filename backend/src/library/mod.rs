@@ -36,7 +36,14 @@ use std::path::{Path, PathBuf};
 pub struct LibraryState {
     lock: tokio::sync::Mutex<()>,
     /// How preparing each MCP server went, by item id, since this service started.
-    pub(crate) warm: std::sync::Mutex<HashMap<String, Warm>>,
+    pub(crate) warm: std::sync::Mutex<HashMap<String, Warming>>,
+}
+
+/// Preparing one MCP server: how it stands, and the task doing it, which deleting the server
+/// stops before its folders go.
+pub(crate) struct Warming {
+    pub(crate) state: Warm,
+    pub(crate) task: tokio::task::JoinHandle<()>,
 }
 
 /// Preparing an MCP server ahead of its runs (`App::warm_mcp`): a command started once in its
@@ -579,8 +586,14 @@ impl App {
         self.item(id)?;
         self.db.delete_config(ConfigKind::Resource, id)?;
         crate::base::util::check_id(id)?;
-        // Its servers stop before the sandbox they run in goes; then everything it owns goes.
+        // Its servers stop before the sandbox they run in goes, the one being prepared too; then
+        // everything it owns goes, and nothing writes into it afterwards.
         self.tell(Happened::ItemChanged(id));
+        let warming = self.library.warm.lock().unwrap().remove(id);
+        if let Some(w) = warming {
+            w.task.abort();
+            let _ = w.task.await;
+        }
         for path in self.cfg.layout.item_paths(id) {
             crate::base::layout::remove(&path);
         }
@@ -642,7 +655,14 @@ impl App {
 
     /// How preparing `item` went since this service started, for its current revision.
     pub(crate) fn warm_of(&self, item: &Resource) -> Option<Warm> {
-        self.library.warm.lock().unwrap().get(&item.id).filter(|w| w.revision() == item.revision).cloned()
+        self.library
+            .warm
+            .lock()
+            .unwrap()
+            .get(&item.id)
+            .map(|w| &w.state)
+            .filter(|w| w.revision() == item.revision)
+            .cloned()
     }
 
     fn item_json(&self, item: &Resource, sources: &[Source], notes: &SkillNotes) -> Result<Value> {

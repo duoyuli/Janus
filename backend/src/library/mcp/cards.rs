@@ -6,7 +6,7 @@
 
 use super::client::{Backend, Said};
 use crate::app::{App, Change};
-use crate::library::{McpServer, Resource};
+use crate::library::{McpServer, Resource, Warm, Warming};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -49,20 +49,23 @@ impl App {
         let Ok(item) = self.item(id) else { return };
         let crate::library::Body::Mcp { server } = item.body.clone() else { return };
         let revision = item.revision.clone();
-        self.library
-            .warm
-            .lock()
-            .unwrap()
-            .insert(item.id.clone(), crate::library::Warm::Preparing { revision: revision.clone() });
+        let mut warm = self.library.warm.lock().unwrap();
+        // The same revision once at a time; an older one being prepared is stopped.
+        match warm.get(&item.id) {
+            Some(w) if w.state == (Warm::Preparing { revision: revision.clone() }) => return,
+            Some(w) => w.task.abort(),
+            None => {}
+        }
         let app = self.clone();
-        tokio::spawn(async move {
+        let preparing = Warm::Preparing { revision: revision.clone() };
+        let task = tokio::spawn(async move {
             let sandbox = app.cfg.layout.server_sandbox(&item.id);
             let cwd = sandbox.tmp.join("warm");
             if let Err(e) = app.link_host(&sandbox) {
                 crate::base::config::log(format!("没能读出共享的本机环境：{e:#}"));
             }
             let log = app.cfg.layout.library_log(&item.id);
-            let got: Result<usize> = async {
+            let got: Result<Card> = async {
                 // Only a command runs here; a URL server needs no folder on this machine.
                 if matches!(server, McpServer::Stdio { .. }) {
                     std::fs::create_dir_all(&cwd)?;
@@ -78,22 +81,30 @@ impl App {
                 .await?;
                 let tools = b.tools(START_WAIT).await;
                 b.stop();
-                let card = Card { said: b.said.lock().unwrap().clone(), tools: tools? };
-                app.remember_card(&item, &card);
-                Ok(card.tools.iter().filter(|t| callable(t)).count())
+                Ok(Card { said: b.said.lock().unwrap().clone(), tools: tools? })
             }
             .await;
+            // One at a time with the library's edits: a server deleted or changed meanwhile gets no
+            // card, and this result only stands for its own revision.
+            let _edits = app.library.lock.lock().await;
+            if !app.item(&item.id).is_ok_and(|now| now.revision == revision) {
+                return;
+            }
             let done = match got {
-                Ok(tools) => crate::library::Warm::Ready { revision: revision.clone(), tools },
-                Err(err) => crate::library::Warm::Failed { revision: revision.clone(), error: format!("{err:#}") },
+                Ok(card) => {
+                    app.remember_card(&item, &card);
+                    Warm::Ready { revision: revision.clone(), tools: card.tools.iter().filter(|t| callable(t)).count() }
+                }
+                Err(err) => Warm::Failed { revision: revision.clone(), error: format!("{err:#}") },
             };
-            // A later save prepares the newer revision; this result only stands for its own.
-            let mut warm = app.library.warm.lock().unwrap();
-            if warm.get(&item.id).is_some_and(|w| w.revision() == revision) {
-                warm.insert(item.id.clone(), done);
+            if let Some(w) = app.library.warm.lock().unwrap().get_mut(&item.id)
+                && w.state.revision() == revision
+            {
+                w.state = done;
                 let _ = app.changes.send(Change::Library);
             }
         });
+        warm.insert(id.to_string(), Warming { state: preparing, task });
     }
 
     /// The card a server last gave, kept for its revision: what describing and listing show without

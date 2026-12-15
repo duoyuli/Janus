@@ -264,6 +264,25 @@ async fn deleting_an_item_takes_its_values() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A server being prepared is prepared once per revision, and deleting it stops that: nothing it
+/// owned comes back afterwards, and no result is kept for it.
+#[tokio::test]
+async fn deleting_a_server_being_prepared_leaves_nothing_behind() {
+    let (app, dir) = app("delete-warming");
+    let item = app.save_mcp(None, &json!({ "name": "slow", "command": "sleep", "args": ["30"] })).await.unwrap();
+    app.warm_mcp(&item.id);
+    let first = app.library.warm.lock().unwrap()[&item.id].task.id();
+    app.warm_mcp(&item.id);
+    assert_eq!(app.library.warm.lock().unwrap()[&item.id].task.id(), first, "the same revision once at a time");
+    app.delete_item(&item.id).await.unwrap();
+    assert!(!app.library.warm.lock().unwrap().contains_key(&item.id), "no result kept for it");
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    for path in app.cfg.layout.item_paths(&item.id) {
+        assert!(!path.exists(), "{} came back", path.display());
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A Git source lists what it offers; imported items follow it on update and stay when it drops them.
 #[tokio::test]
 async fn git_sources_offer_import_and_update() {
