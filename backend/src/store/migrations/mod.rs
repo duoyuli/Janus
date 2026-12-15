@@ -689,6 +689,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "派发的 key 只在同一种来源（值班、管家）派给同一个团队的任务里唯一：唯一索引 runs_dispatch_key 加上 origin，值班的 key 和管家的不会互相占用",
         steps: &[Step::Sql(steps::runs::DISPATCH_KEYS_BY_ORIGIN)],
     },
+    Migration {
+        version: 114,
+        name: "只有一行的设置都存在 id app 下：代码模式和资源库的设置原来是 settings",
+        steps: &[Step::Custom(steps::settings::app_settings_share_one_id)],
+    },
 ];
 
 /// The data version this build reads and writes.

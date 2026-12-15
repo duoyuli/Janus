@@ -10,7 +10,7 @@ use crate::app::{App, Change};
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::Problem;
 use crate::base::util::{hex, now_ms, random_bytes};
-use crate::store::db::{ConfigKind, Setting};
+use crate::store::db::{AppSetting, ConfigKind};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -96,16 +96,13 @@ pub enum LanListener {
 }
 
 /// Whether phones on the local network may reach Janus: one row; none means off.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Default)]
 struct PhoneAccess {
     enabled: bool,
 }
 
-impl Setting for PhoneAccess {
+impl AppSetting for PhoneAccess {
     const KIND: ConfigKind = ConfigKind::PhoneAccess;
-    fn id(&self) -> &str {
-        "app"
-    }
 }
 
 /// Why a claim was refused.
@@ -391,7 +388,7 @@ impl App {
 
     /// Whether the person let phones on the local network reach Janus.
     pub fn lan_enabled(&self) -> bool {
-        self.db.get::<PhoneAccess>("app").ok().flatten().is_some_and(|s| s.enabled)
+        self.db.app_setting_or_default::<PhoneAccess>().enabled
     }
 
     /// Whether the listener on the local network runs now.
@@ -417,7 +414,7 @@ impl App {
     /// Keep the switch; the caller starts or stops the listener (`http::lan::apply`).
     pub fn save_phone_access(&self, body: &Value) -> Result<()> {
         let enabled = body["enabled"].as_bool().context("enabled 必须是 true 或 false")?;
-        self.db.put(&PhoneAccess { enabled }, now_ms())?;
+        self.db.put_app_setting(&PhoneAccess { enabled }, now_ms())?;
         Ok(())
     }
 

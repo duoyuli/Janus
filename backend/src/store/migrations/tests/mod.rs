@@ -92,6 +92,9 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
             r.get(0)
         })
         .unwrap();
+    if version < 114 {
+        conn.execute("UPDATE configs SET id = 'settings' WHERE kind IN ('code_mode', 'library_settings')", []).unwrap();
+    }
     if version < 113 {
         conn.execute_batch(
             "DROP INDEX runs_dispatch_key;

@@ -150,20 +150,20 @@ fn resolve_skill_folder(path: &str, home: &Path) -> Result<PathBuf> {
 /// largest one read: a script, not a bundle.
 pub const SKILL_CODE: &str = "code.js";
 const SKILL_CODE_MAX: u64 = 256 * 1024;
-/// The id of code mode's one row of settings.
-const CODE_MODE: &str = "settings";
-
-/// Code mode: whether the MCP router gives `run_code`.
+/// Code mode: whether the MCP router gives `run_code`; on until the person turns it off.
 #[derive(Serialize, Deserialize)]
 struct CodeMode {
     enabled: bool,
 }
 
-impl crate::store::db::Setting for CodeMode {
-    const KIND: ConfigKind = ConfigKind::CodeMode;
-    fn id(&self) -> &str {
-        CODE_MODE
+impl Default for CodeMode {
+    fn default() -> Self {
+        CodeMode { enabled: true }
     }
+}
+
+impl crate::store::db::AppSetting for CodeMode {
+    const KIND: ConfigKind = ConfigKind::CodeMode;
 }
 
 /// The board MCP's and the router's names are reserved, in any case and with any punctuation
@@ -464,13 +464,13 @@ impl App {
 
     /// Whether the MCP router gives `run_code` (code mode); on until the person turns it off.
     pub fn code_mode(&self) -> bool {
-        self.db.get::<CodeMode>(CODE_MODE).ok().flatten().is_none_or(|s| s.enabled)
+        self.db.app_setting_or_default::<CodeMode>().enabled
     }
 
     /// Turn code mode on or off, for the sessions that start from now on.
     pub fn save_code_mode(&self, body: &Value) -> Result<Value> {
         let enabled = body["enabled"].as_bool().ok_or_else(|| anyhow!("enabled 只能是 true 或 false"))?;
-        self.db.put(&CodeMode { enabled }, now_ms())?;
+        self.db.put_app_setting(&CodeMode { enabled }, now_ms())?;
         Ok(json!({ "enabled": enabled }))
     }
 

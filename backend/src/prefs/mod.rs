@@ -11,30 +11,28 @@ use crate::app::told::Happened;
 use crate::app::{App, Change};
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
-use crate::store::db::{ConfigKind, Setting};
+use crate::store::db::{AppSetting, ConfigKind};
 use anyhow::{Context, Result};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// The language the app is used in: the one row of `ConfigKind::Language`.
-#[derive(Serialize, Deserialize)]
+/// The language the app is used in: the one row of `ConfigKind::Language`; Chinese until the
+/// app says.
+#[derive(Serialize, Deserialize, Default)]
 struct AppLanguage {
     language: Lang,
 }
 
-impl Setting for AppLanguage {
+impl AppSetting for AppLanguage {
     const KIND: ConfigKind = ConfigKind::Language;
-    fn id(&self) -> &str {
-        "app"
-    }
 }
 
 impl App {
     /// The language the person last used the app in; Chinese until the app says.
     pub fn language(&self) -> Lang {
-        self.db.get::<AppLanguage>("app").ok().flatten().map(|s| s.language).unwrap_or_default()
+        self.db.app_setting_or_default::<AppLanguage>().language
     }
 
     /// The language run `run_id` was created in, from its record.
@@ -48,30 +46,27 @@ impl App {
             .as_str()
             .and_then(Lang::parse)
             .ok_or_else(|| anyhow::anyhow!("language 只能是 zh 或 en"))?;
-        self.db.put(&AppLanguage { language: lang }, crate::base::util::now_ms())?;
+        self.db.put_app_setting(&AppLanguage { language: lang }, crate::base::util::now_ms())?;
         Ok(json!({ "language": lang }))
     }
 }
 
 /// The person's choice: the one row of `ConfigKind::TimeZone`.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, Default)]
 struct AppZone {
     /// An IANA name, e.g. `Asia/Shanghai`; empty follows the system.
     zone: String,
 }
 
-impl Setting for AppZone {
+impl AppSetting for AppZone {
     const KIND: ConfigKind = ConfigKind::TimeZone;
-    fn id(&self) -> &str {
-        "app"
-    }
 }
 
 impl App {
     /// The zone Janus keeps time in: the chosen one, or the system's when none is chosen (or the
     /// chosen one is no longer known).
     pub fn time_zone(&self) -> TimeZone {
-        let chosen = self.db.get::<AppZone>("app").ok().flatten().map(|z| z.zone).unwrap_or_default();
+        let chosen = self.db.app_setting_or_default::<AppZone>().zone;
         if chosen.is_empty() { None } else { TimeZone::get(&chosen).ok() }.unwrap_or_else(TimeZone::system)
     }
 
@@ -83,7 +78,7 @@ impl App {
     /// The general settings' time zone: what was chosen (`""` for the system's), the zone in use,
     /// and every zone to choose from, labelled with its offset now.
     pub fn time_zone_view(&self, l: Lang) -> Result<Value> {
-        let chosen = self.db.get::<AppZone>("app")?.map(|z| z.zone).unwrap_or_default();
+        let chosen = self.db.app_setting::<AppZone>()?.zone;
         let now = Timestamp::now();
         let system = zone_name(&TimeZone::system());
         let mut zones: Vec<(i32, String)> = jiff::tz::db()
@@ -114,7 +109,7 @@ impl App {
         if !zone.is_empty() {
             TimeZone::get(&zone).with_context(|| format!("没有这个时区：{zone}"))?;
         }
-        self.db.put(&AppZone { zone }, crate::base::util::now_ms())?;
+        self.db.put_app_setting(&AppZone { zone }, crate::base::util::now_ms())?;
         self.tell(Happened::TimeZoneChanged);
         let _ = self.changes.send(Change::TimeZone);
         Ok(json!({ "ok": true }))

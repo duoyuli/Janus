@@ -58,6 +58,16 @@ pub trait Setting: Serialize + serde::de::DeserializeOwned {
     fn id(&self) -> &str;
 }
 
+/// A setting that is the one row of its kind (`configs` row `KIND`, id `app`): the app's
+/// language and time zone, phone access, code mode, the library's settings. `Default` is what it
+/// is before the person sets it.
+pub trait AppSetting: Serialize + serde::de::DeserializeOwned + Default {
+    const KIND: ConfigKind;
+}
+
+/// The id of the one row of an `AppSetting`.
+const APP_SETTING: &str = "app";
+
 wire_enum! {
     /// What a row of `configs` is (`configs.kind`): the setup objects, the library's items and
     /// sources, team Loops, the hidden paths of the person's home, and Janus's own marks.
@@ -1066,6 +1076,26 @@ impl Db {
             .map_err(|e| anyhow::anyhow!("{} {id} 读不出来：{e}", T::KIND))
     }
 
+    /// An app-wide setting (`AppSetting`): its row, or its default when none is set. A row that
+    /// cannot be read is an error, not the default.
+    pub fn app_setting<T: AppSetting>(&self) -> Result<T> {
+        self.get_config(T::KIND, APP_SETTING)?
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| anyhow::anyhow!("{} 读不出来：{e}", T::KIND))
+            .map(Option::unwrap_or_default)
+    }
+
+    /// An app-wide setting, for code that goes on without it: a row that cannot be read is
+    /// logged and taken as the default.
+    pub fn app_setting_or_default<T: AppSetting>(&self) -> T {
+        crate::base::config::logged(self.app_setting(), &format!("reading the {} setting", T::KIND)).unwrap_or_default()
+    }
+
+    pub fn put_app_setting<T: AppSetting>(&self, setting: &T, now: i64) -> Result<()> {
+        self.put_config(T::KIND, APP_SETTING, &serde_json::to_value(setting)?, now)
+    }
+
     /// Every setting of a type, oldest first.
     pub fn list<T: Setting>(&self) -> Result<Vec<T>> {
         self.list_config(T::KIND)?.into_iter().map(|v| Ok(serde_json::from_value(v)?)).collect()
@@ -1212,6 +1242,28 @@ mod tests {
         };
         let (runs, _) = db.records_page(&waiting).unwrap();
         assert_eq!(runs.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["r000"]);
+        let _ = std::fs::remove_dir_all(path);
+    }
+
+    /// A one-row setting is its default until set, under the one id every such setting has; a
+    /// row that cannot be read is an error, which code that goes on without it logs.
+    #[test]
+    fn an_app_setting_is_its_default_until_set_and_a_broken_one_is_an_error() {
+        #[derive(Serialize, serde::Deserialize, Default, Debug, PartialEq)]
+        struct Sample {
+            enabled: bool,
+        }
+        impl AppSetting for Sample {
+            const KIND: ConfigKind = ConfigKind::CodeMode;
+        }
+        let (db, path) = temp_db("app-settings");
+        assert_eq!(db.app_setting::<Sample>().unwrap(), Sample::default());
+        db.put_app_setting(&Sample { enabled: true }, 1).unwrap();
+        assert_eq!(db.app_setting::<Sample>().unwrap(), Sample { enabled: true });
+        assert_eq!(db.get_config(ConfigKind::CodeMode, "app").unwrap(), Some(json!({ "enabled": true })));
+        db.put_config(ConfigKind::CodeMode, "app", &json!({ "enabled": "yes" }), 2).unwrap();
+        assert!(db.app_setting::<Sample>().is_err());
+        assert_eq!(db.app_setting_or_default::<Sample>(), Sample::default());
         let _ = std::fs::remove_dir_all(path);
     }
 

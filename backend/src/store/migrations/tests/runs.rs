@@ -397,7 +397,8 @@ fn artifacts_of_attempts_become_outputs() {
             (110, 0),
             (111, 0),
             (112, 0),
-            (113, 0)
+            (113, 0),
+            (114, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -650,7 +651,8 @@ fn dreams_become_consolidations() {
             (110, 0),
             (111, 0),
             (112, 0),
-            (113, 0)
+            (113, 0),
+            (114, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1033,7 +1035,8 @@ fn solos_leave_runs() {
             (110, 0),
             (111, 0),
             (112, 0),
-            (113, 0)
+            (113, 0),
+            (114, 0)
         ],
         "a Loop and two rows, then four columns"
     );
@@ -1079,7 +1082,8 @@ fn solos_leave_runs() {
             (110, 0),
             (111, 0),
             (112, 0),
-            (113, 0)
+            (113, 0),
+            (114, 0)
         ]
     );
 }
@@ -1119,7 +1123,8 @@ fn records_name_their_record() {
             (110, 0),
             (111, 0),
             (112, 0),
-            (113, 0)
+            (113, 0),
+            (114, 0)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1152,7 +1157,8 @@ fn records_name_their_record() {
             (110, 0),
             (111, 0),
             (112, 0),
-            (113, 0)
+            (113, 0),
+            (114, 0)
         ]
     );
 }
@@ -1177,7 +1183,7 @@ fn memories_say_what_they_rest_on() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(103, 2), (104, 0), (105, 0), (106, 1), (110, 0), (111, 0), (112, 0), (113, 0)]
+        [(103, 2), (104, 0), (105, 0), (106, 1), (110, 0), (111, 0), (112, 0), (113, 0), (114, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1190,7 +1196,7 @@ fn memories_say_what_they_rest_on() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(103, 0), (104, 0), (105, 0), (106, 0), (110, 0), (111, 0), (112, 0), (113, 0)]
+        [(103, 0), (104, 0), (105, 0), (106, 0), (110, 0), (111, 0), (112, 0), (113, 0), (114, 0)]
     );
 }
 
@@ -1255,7 +1261,7 @@ fn sources_keep_update_errors_apart() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(111, 3), (112, 0), (113, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(111, 3), (112, 0), (113, 0), (114, 0)]);
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
         let v = config(&conn, "library_source", id);
@@ -1277,7 +1283,7 @@ fn dispatch_keys_are_unique_by_origin() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), [113]);
+    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), [113, 114]);
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
         conn.execute(
@@ -1289,4 +1295,30 @@ fn dispatch_keys_are_unique_by_origin() {
     insert("a", "loop").unwrap();
     insert("b", "steward").unwrap();
     assert!(insert("c", "steward").is_err(), "one key once for the steward");
+}
+
+/// Version 114: code mode and the library's settings move to the id every one-row setting has.
+#[test]
+fn app_settings_share_one_id() {
+    let path = temp_path("app-settings-one-id");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    for (kind, data) in
+        [("code_mode", json!({ "enabled": false })), ("library_settings", json!({ "autoUpdate": false }))]
+    {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, 'app', ?2, 0)",
+            params![kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 113);
+    drop(conn);
+
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(114, 2)]);
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
+    assert_eq!(config(&conn, "library_settings", "app")["autoUpdate"], false);
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }

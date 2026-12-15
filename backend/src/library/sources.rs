@@ -65,21 +65,22 @@ impl Source {
     }
 }
 
-/// The id of the library's one row of settings.
-const LIBRARY_SETTINGS: &str = "settings";
-
-/// The library's settings: whether a source with news is updated on its own.
+/// The library's settings: whether a source with news is updated on its own; on until the person
+/// turns it off.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LibrarySettings {
     auto_update: bool,
 }
 
-impl crate::store::db::Setting for LibrarySettings {
-    const KIND: ConfigKind = ConfigKind::LibrarySettings;
-    fn id(&self) -> &str {
-        LIBRARY_SETTINGS
+impl Default for LibrarySettings {
+    fn default() -> Self {
+        LibrarySettings { auto_update: true }
     }
+}
+
+impl crate::store::db::AppSetting for LibrarySettings {
+    const KIND: ConfigKind = ConfigKind::LibrarySettings;
 }
 
 /// A folder of a GitHub repository, as a link names it.
@@ -357,14 +358,14 @@ impl App {
     /// Whether a source the check finds news in is updated on its own; on until the person turns
     /// it off.
     pub fn auto_update_sources(&self) -> bool {
-        self.db.get::<LibrarySettings>(LIBRARY_SETTINGS).ok().flatten().is_none_or(|s| s.auto_update)
+        self.db.app_setting_or_default::<LibrarySettings>().auto_update
     }
 
     /// Turn auto-update on or off. Turned on, the sources already waiting are updated now, in the
     /// background: the app hears of it on the global stream.
     pub fn save_library_settings(self: &Arc<Self>, body: &Value) -> Result<Value> {
         let auto_update = body["autoUpdate"].as_bool().ok_or_else(|| anyhow!("autoUpdate 只能是 true 或 false"))?;
-        self.db.put(&LibrarySettings { auto_update }, now_ms())?;
+        self.db.put_app_setting(&LibrarySettings { auto_update }, now_ms())?;
         if auto_update {
             let app = self.clone();
             tokio::spawn(async move { app.update_waiting_sources().await });
