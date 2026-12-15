@@ -392,7 +392,8 @@ fn artifacts_of_attempts_become_outputs() {
             (102, 0),
             (103, 0),
             (104, 0),
-            (105, 1)
+            (105, 1),
+            (106, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -639,7 +640,8 @@ fn dreams_become_consolidations() {
             (102, 0),
             (103, 0),
             (104, 0),
-            (105, 1)
+            (105, 1),
+            (106, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1008,7 +1010,7 @@ fn solos_leave_runs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(97, 3), (98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 1)],
+        [(97, 3), (98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 1), (106, 1)],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();
@@ -1039,7 +1041,7 @@ fn solos_leave_runs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(97, 0), (98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0)]
+        [(97, 0), (98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0)]
     );
 }
 
@@ -1065,7 +1067,7 @@ fn records_name_their_record() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 0)]
+        [(98, 4), (99, 0), (100, 0), (101, 0), (102, 0), (103, 2), (104, 0), (105, 0), (106, 1)]
     );
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1084,7 +1086,7 @@ fn records_name_their_record() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0)]
+        [(98, 0), (99, 0), (100, 0), (101, 0), (102, 0), (103, 0), (104, 0), (105, 0), (106, 0)]
     );
 }
 
@@ -1106,7 +1108,7 @@ fn memories_say_what_they_rest_on() {
     .unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(103, 2), (104, 0), (105, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(103, 2), (104, 0), (105, 0), (106, 1)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT basis FROM memories"), "inferred");
@@ -1116,5 +1118,5 @@ fn memories_say_what_they_rest_on() {
     conn.pragma_update(None, "user_version", 102).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(103, 0), (104, 0), (105, 0)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(103, 0), (104, 0), (105, 0), (106, 0)]);
 }

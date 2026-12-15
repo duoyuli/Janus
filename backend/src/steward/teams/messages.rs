@@ -275,6 +275,7 @@ impl App {
             via: d.via,
             images: vec![],
             looked: vec![],
+            pages: vec![],
         };
         let t = TeamMessage { message: m.id.clone(), run: row.id.clone(), seq: e.seq, kind, n, key, wechat };
         if self.db.add_team_message(&m, &t)? {

@@ -187,6 +187,7 @@ impl RunTalk<'_> {
         let (briefs, said): (Vec<usize>, Vec<usize>) =
             (0..=at).filter(|&i| open(&self.given[i])).partition(|&i| self.given[i].is_brief());
         let looked = std::mem::take(&mut self.wake.looked);
+        let pages = std::mem::take(&mut self.wake.pages);
         let mut kept_as = None;
         if !briefs.is_empty() {
             let id = self.wake.by.replace(new_id("a")).unwrap_or_else(|| new_id("a"));
@@ -198,6 +199,7 @@ impl RunTalk<'_> {
                 via: crate::steward::store::Via::App,
                 images: vec![],
                 looked: looked.clone(),
+                pages: vec![],
             };
             self.app.keep_brief(&m)?;
             for &i in &briefs {
@@ -217,6 +219,7 @@ impl RunTalk<'_> {
                 via: to.via,
                 images: vec![],
                 looked,
+                pages,
             };
             let others: Vec<String> = said[..said.len() - 1].iter().map(|&i| self.given[i].said.id.clone()).collect();
             let kept = self.app.db.add_reply(&to.id, &others, &m)?;
@@ -470,7 +473,17 @@ impl App {
         };
         // The items it read in runs before stay citable.
         talk.wake.read.extend(std::mem::take(&mut session.read));
-        let (system, tools) = self.steward_system(talk.wake.job, settings, l).await?;
+        let (mut system, tools) = self.steward_system(talk.wake.job, settings, l).await?;
+        // The wiki pages the person's words name, for this run only: the system prompt is
+        // replaced with each run, so they do not pile up in the context.
+        let words: Vec<&str> = talk.given.iter().filter(|a| !a.is_brief()).map(|a| a.said.text.as_str()).collect();
+        match self.named_pages(&words.join("\n"), l) {
+            Ok((named, pages)) => {
+                system.push_str(&named);
+                talk.wake.pages = pages;
+            }
+            Err(e) => crate::base::config::log(format!("管家没能按名字找 Wiki 的页：{e:#}")),
+        }
         let given: HashSet<String> = talk.given.iter().map(|a| a.said.id.clone()).collect();
         let newest = talk.given.iter().map(|a| (a.said.at, a.said.id.clone())).max().unwrap_or_default();
         let conversation = self.db.conversation()?;

@@ -265,7 +265,7 @@ impl Db {
     /// The person's WeChat messages still waiting for their answer, oldest first.
     pub fn wechat_pending(&self) -> Result<Vec<super::Message>> {
         self.rows(
-            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked FROM steward_wechat_outbox o
+            "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked, m.pages FROM steward_wechat_outbox o
              JOIN steward_messages m ON m.id = o.message
              WHERE o.kind = ?1 AND o.outcome = ?2 ORDER BY m.at, m.id",
             params![OutboxKind::Answer.as_str(), WechatDelivery::Pending.as_str()],

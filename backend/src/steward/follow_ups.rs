@@ -369,6 +369,7 @@ impl App {
                 via: crate::steward::store::Via::App,
                 images: vec![],
                 looked: vec![],
+                pages: vec![],
             };
             told |= self.db.add_due_note(&m, &f.id, due, wechat)?;
         }

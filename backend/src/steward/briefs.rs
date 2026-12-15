@@ -125,6 +125,7 @@ impl App {
             via: Via::App,
             images: vec![],
             looked: vec![],
+            pages: vec![],
         };
         Ok(Some(self.steward_ask(&ask, || true)))
     }

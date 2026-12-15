@@ -87,6 +87,14 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
 pub(super) fn rewind(conn: &Connection, version: u32) {
+    let has_pages: bool = conn
+        .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('steward_messages') WHERE name = 'pages'", [], |r| {
+            r.get(0)
+        })
+        .unwrap();
+    if version < 106 && has_pages {
+        conn.execute_batch("ALTER TABLE steward_messages DROP COLUMN pages;").unwrap();
+    }
     if version < 103 {
         conn.execute_batch("ALTER TABLE memories DROP COLUMN basis; ALTER TABLE memory_revisions DROP COLUMN basis;")
             .unwrap();

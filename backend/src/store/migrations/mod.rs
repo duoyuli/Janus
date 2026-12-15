@@ -664,6 +664,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家能把事转交给对话：派活 steward_dispatches 写明交给谁（target：团队 team 或对话 chat），对话的项目文件夹（project，空为对话自己的目录）、和哪名数字员工或哪个 Agent 对话（employee、agent），以及管家往对话里说过几次话（chat_sends），已有的都是交给团队；操作记录里起草、派出、转达、代答和停止（drafted、dispatched、relayed、answered、stopped）写明交给谁（to），已有的都是 team；Solo 记下是谁开的（origin：用户 user 或管家 steward），已有的都是用户",
         steps: &[Step::Custom(steps::steward::dispatches_go_to_chats)],
     },
+    Migration {
+        version: 106,
+        name: "管家的回答记下 Janus 按用户说到的名字给它附了哪几页 Wiki（pages），回答下面写「参考了」；已有的回答都没有附页",
+        steps: &[Step::Custom(steps::steward::replies_keep_the_pages_given)],
+    },
 ];
 
 /// The data version this build reads and writes.

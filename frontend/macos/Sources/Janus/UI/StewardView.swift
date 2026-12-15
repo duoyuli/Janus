@@ -370,6 +370,18 @@ struct StewardMessage: View {
                     }
                 }
             }
+            // The wiki pages it was given by the names the person said: 「参考了 张三」.
+            let pages = message["pages"]["pages"].array
+            if !pages.isEmpty {
+                FlowLayout(spacing: 6) {
+                    Text(message["pages"]["line"].str).foregroundStyle(.secondary)
+                    ForEach(pages, id: \.self) { p in
+                        StewardPageLink(store: store, name: p["page"].str)
+                    }
+                }
+                .font(.caption)
+                .help(message["pages"]["help"].str)
+            }
             StewardMessageVia(message: message)
         }
         .frame(maxWidth: SessionRhythm.reading, alignment: .leading)

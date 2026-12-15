@@ -504,3 +504,27 @@ fn steward_names_follow_the_screens() {
     let step = Step::Home(steps::steward::wechat_token_file);
     assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "run again, nothing to move");
 }
+
+/// Version 106: an answer keeps the wiki pages its run was given by name; the answers before
+/// were given none. Run again, it changes nothing.
+#[test]
+fn answers_keep_the_pages_given() {
+    let path = temp_path("steward-pages-given");
+    drop(super::tests::open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    super::tests::rewind(&conn, 105);
+    conn.execute_batch(
+        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked) VALUES ('a1', 'reply', '好', 1, 'app', '[]', '[]');",
+    )
+    .unwrap();
+    drop(conn);
+    let (db, report) = super::tests::open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(106, 1)]);
+    assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
+    drop(db);
+    let conn = Connection::open(&path).unwrap();
+    conn.pragma_update(None, "user_version", 105).unwrap();
+    drop(conn);
+    let (_, report) = super::tests::open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(106, 0)]);
+}

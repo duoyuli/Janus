@@ -80,6 +80,19 @@ pub struct Page {
     pub modified: i64,
 }
 
+impl Page {
+    /// Its title and other names.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        std::iter::once(title(&self.name)).chain(self.parsed.aliases.iter().map(String::as_str))
+    }
+
+    /// Whether it goes by `name`, names compared as `page::same_key` does.
+    pub fn goes_by(&self, name: &str) -> bool {
+        let k = page::same_key(name);
+        self.names().any(|n| page::same_key(n) == k)
+    }
+}
+
 pub struct Store {
     pub dir: PathBuf,
     /// The language of the files Janus writes, and of new folders.

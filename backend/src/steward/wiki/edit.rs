@@ -107,20 +107,15 @@ fn theirs(owner: Option<Author>, author: Author) -> bool {
 
 /// A new page is not another name of a page there is, and there is one page of the person.
 pub(super) fn check_new_page(pages: &[Page], name: &str, kind: PageKind, aliases: &[String]) -> Result<()> {
-    let mut mine: Vec<String> = vec![page::same_key(name)];
-    mine.extend(aliases.iter().map(|a| page::same_key(a)));
     for p in pages {
         if kind == PageKind::Me && p.kind == PageKind::Me {
             bail!("已经有用户自己的那一页「{}」了：改那一页", p.name);
         }
-        let short = super::store::title(&p.name).to_string();
-        let theirs: Vec<String> =
-            std::iter::once(&short).chain(p.parsed.aliases.iter()).map(|a| page::same_key(a)).collect();
-        if mine.iter().any(|m| theirs.contains(m)) {
+        if std::iter::once(name).chain(aliases.iter().map(String::as_str)).any(|n| p.goes_by(n)) {
             if p.parsed.private {
                 bail!("这个名字已经有一页了，是用户的私有页：不要再建");
             }
-            bail!("已经有「{short}」这一页（名字或别名相同）：改那一页，不要再建");
+            bail!("已经有「{}」这一页（名字或别名相同）：改那一页，不要再建", super::store::title(&p.name));
         }
     }
     Ok(())
@@ -135,6 +130,8 @@ struct Done {
     merged: usize,
     moved: usize,
     summary: bool,
+    /// Other names given a page there is.
+    aliases: Vec<String>,
     suggested: Vec<Suggestion>,
 }
 
@@ -148,6 +145,10 @@ impl Done {
                 (self.retracted, tr!(l, "撤回 {} 条", "retracted {}", self.retracted)),
                 (self.merged, tr!(l, "把 {} 条合成一条", "merged {} into one", self.merged)),
                 (self.moved, tr!(l, "挪了 {} 条", "moved {}", self.moved)),
+                (
+                    self.aliases.len(),
+                    tr!(l, "加了别名「{}」", "named it also {}", self.aliases.join(l.pick("」「", ", "))),
+                ),
             ],
             l,
         );
@@ -529,6 +530,36 @@ impl App {
             } else {
                 lines.set_summary(&summary);
                 done.summary = true;
+            }
+        }
+        // Other names for a page there is (a new one takes them as it is made): added, never taken
+        // out, and none that names another page, private ones too.
+        if let Some(this) = &existing {
+            for a in args["aliases"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::trim) {
+                let k = page::same_key(a);
+                if a.is_empty() || this.goes_by(a) || done.aliases.iter().any(|n| page::same_key(n) == k) {
+                    continue;
+                }
+                if !page::valid_name(a) {
+                    bail!(
+                        "别名「{a}」最多 {} 个字，不能含 / \\ : * ? \" < > | # ^ [ ]，也不能叫 index 或 log",
+                        page::NAME_MAX
+                    );
+                }
+                if let Some(base) = page::without_kind(a) {
+                    bail!("别名里不写种类：写「{base}」");
+                }
+                match pages.iter().find(|p| p.name != name && p.goes_by(a)) {
+                    Some(o) if o.parsed.private => bail!("「{a}」已经是用户一个私有页的名字：不能再给这一页"),
+                    Some(o) => bail!(
+                        "「{a}」已经是「{}」的名字或别名，一个名字只能指一页：不加别名，在小节里写一句怎么区分",
+                        super::store::title(&o.name)
+                    ),
+                    None => done.aliases.push(a.to_string()),
+                }
+            }
+            if !done.aliases.is_empty() {
+                lines.add_aliases(&done.aliases);
             }
         }
         for u in args["update"].as_array().into_iter().flatten() {

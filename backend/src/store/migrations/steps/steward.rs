@@ -1254,3 +1254,9 @@ pub(crate) fn dispatches_go_to_chats(tx: &Transaction) -> Result<usize> {
     changed += super::add_columns(tx, "solos", &[("origin", "TEXT NOT NULL DEFAULT 'user'")])?;
     Ok(changed)
 }
+
+/// Data version 106: an answer keeps the wiki pages Janus gave its run, found by the names the
+/// person said (`pages`); the answers before were given none.
+pub fn replies_keep_the_pages_given(tx: &Transaction) -> Result<usize> {
+    super::add_columns(tx, "steward_messages", &[("pages", "TEXT NOT NULL DEFAULT '[]'")])
+}

@@ -159,6 +159,9 @@ pub(crate) struct Wake {
     pub repeats: crate::steward::agent::loops::Repeats,
     /// The connectors it looked into, and how many times each.
     pub looked: Vec<crate::steward::store::Looked>,
+    /// The wiki pages (paths) given its run because the person's words name them
+    /// (`App::named_pages`): the answer kept next lists them.
+    pub pages: Vec<String>,
     /// Whether it is the first look over what came in, a month back: the pages it writes are not
     /// marked new to the person, or every page would be.
     pub first_look: bool,
@@ -182,6 +185,7 @@ impl Wake {
             read: Default::default(),
             repeats: Default::default(),
             looked: vec![],
+            pages: vec![],
             first_look: false,
             wiki_lines: vec![],
             planned: None,
@@ -400,6 +404,7 @@ impl App {
             via,
             images: vec![],
             looked: vec![],
+            pages: vec![],
         })
     }
 

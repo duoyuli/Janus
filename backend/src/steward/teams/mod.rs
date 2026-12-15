@@ -493,6 +493,7 @@ mod tests {
             via: Via::App,
             images: vec![],
             looked: vec![],
+            pages: vec![],
         }
     }
 

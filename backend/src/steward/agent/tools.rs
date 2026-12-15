@@ -186,7 +186,11 @@ fn all_definitions(l: Lang) -> Value {
             json!({
                 "page": { "type": "string" },
                 "kind": { "type": "string", "enum": ["me", "project", "person", "org", "topic", "journal"] },
-                "aliases": { "type": "array", "items": { "type": "string" }, "description": tr!(l, "新页的别名", "A new page's other names") },
+                "aliases": { "type": "array", "items": { "type": "string" }, "description": tr!(
+                    l,
+                    "别名：新页的别的叫法；已有的页写了就加上（只加不删，不能是别的页的名字或别名）",
+                    "Other names: a new page's; for a page there is, added to it (never taken out; none another page goes by)"
+                ) },
                 "summary": { "type": "string" },
                 "why": { "type": "string", "description": tr!(l, "改用户写的摘要时写理由", "Why, when the summary is the person's") },
                 "add": { "type": "array", "items": { "type": "object", "properties": {

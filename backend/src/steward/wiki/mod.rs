@@ -10,6 +10,9 @@ pub(crate) mod about_you;
 mod edit;
 pub(super) use edit::skip_page;
 pub mod merge;
+mod named;
+#[cfg(test)]
+mod named_tests;
 pub mod page;
 pub mod remote;
 pub use remote::{AnswerAsk, RemoteAsk};

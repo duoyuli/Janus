@@ -110,6 +110,9 @@ pub struct Message {
     pub images: Vec<Picture>,
     /// The connectors a reply looked into, and how often; empty for the others.
     pub looked: Vec<Looked>,
+    /// The wiki pages (paths) Janus gave the reply's run, found by the names the person said in
+    /// the message it answers (`App::named_pages`); empty for the others.
+    pub pages: Vec<String>,
 }
 
 /// Where the conversation the steward answers from begins, and how much of it is folded into a
@@ -164,6 +167,7 @@ pub(crate) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
     let via: String = r.get(4)?;
     let images: String = r.get(5)?;
     let looked: String = r.get(6)?;
+    let pages: String = r.get(7)?;
     Ok(Message {
         id: r.get(0)?,
         kind: MessageKind::parse(&kind).unwrap_or(MessageKind::Reply),
@@ -172,6 +176,7 @@ pub(crate) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         via: Via::parse(&via).unwrap_or_default(),
         images: serde_json::from_str(&images).unwrap_or_default(),
         looked: serde_json::from_str(&looked).unwrap_or_default(),
+        pages: serde_json::from_str(&pages).unwrap_or_default(),
     })
 }
 
@@ -418,9 +423,19 @@ impl Db {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
         let n = tx.execute(
-            "INSERT INTO steward_messages (id, kind, text, at, via, images, looked) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8
-             WHERE EXISTS (SELECT 1 FROM steward_messages WHERE id = ?7)",
-            params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), said, looked(&m.looked)],
+            "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8, ?9 WHERE EXISTS (SELECT 1 FROM steward_messages WHERE id = ?7)",
+            params![
+                m.id,
+                m.kind.as_str(),
+                m.text,
+                m.at,
+                m.via.as_str(),
+                pictures(&m.images),
+                said,
+                looked(&m.looked),
+                strings(&m.pages)
+            ],
         )?;
         for said in std::iter::once(said).chain(with.iter().map(String::as_str)) {
             tx.execute(
@@ -442,7 +457,7 @@ impl Db {
     /// The conversation's messages since `since`, oldest first.
     pub fn messages(&self, since: i64) -> Result<Vec<Message>> {
         self.rows(
-            "SELECT id, kind, text, at, via, images, looked FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
+            "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
             params![since],
             message_of,
         )
@@ -453,7 +468,7 @@ impl Db {
         let conn = self.0.lock().unwrap();
         Ok(conn
             .query_row(
-                "SELECT id, kind, text, at, via, images, looked FROM steward_messages WHERE id = ?1",
+                "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages WHERE id = ?1",
                 params![id],
                 message_of,
             )
@@ -507,7 +522,7 @@ impl Db {
         let conn = self.0.lock().unwrap();
         let (upto_at, upto_id) = c.summary.as_ref().map_or((i64::MIN, ""), |s| (s.upto_at, s.upto_id.as_str()));
         let mut stmt = conn.prepare(
-            "SELECT id, kind, text, at, via, images, looked FROM steward_messages
+            "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages
              WHERE at >= ?1 AND (at, id) > (?2, ?3) ORDER BY at, id",
         )?;
         let rows = stmt.query_map(params![c.since, upto_at, upto_id], message_of)?;
@@ -557,6 +572,7 @@ impl Db {
                         via: Via::App,
                         images: vec![],
                         looked: vec![],
+                        pages: vec![],
                     })
                 },
             )
@@ -638,6 +654,7 @@ impl Db {
                 via: Via::App,
                 images: vec![],
                 looked: vec![],
+                pages: vec![],
             })
         })
     }
@@ -805,6 +822,11 @@ fn looked(l: &[Looked]) -> String {
     serde_json::to_string(l).unwrap_or_else(|_| "[]".into())
 }
 
+/// The pages a reply was given, as stored.
+fn strings(p: &[String]) -> String {
+    serde_json::to_string(p).unwrap_or_else(|_| "[]".into())
+}
+
 /// A message's pictures as stored.
 fn pictures(p: &[Picture]) -> String {
     serde_json::to_string(p).unwrap_or_else(|_| "[]".into())
@@ -812,8 +834,18 @@ fn pictures(p: &[Picture]) -> String {
 
 pub(crate) fn add_message_in(conn: &rusqlite::Connection, m: &Message) -> Result<()> {
     conn.execute(
-        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![m.id, m.kind.as_str(), m.text, m.at, m.via.as_str(), pictures(&m.images), looked(&m.looked)],
+        "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        params![
+            m.id,
+            m.kind.as_str(),
+            m.text,
+            m.at,
+            m.via.as_str(),
+            pictures(&m.images),
+            looked(&m.looked),
+            strings(&m.pages)
+        ],
     )?;
     Ok(())
 }

@@ -203,6 +203,8 @@ impl App {
                     },
                     // Which connected accounts an answer looked into: 「查了 GitHub 2 次」.
                     "looked": self.looked_tags(&m.looked, &sources, l),
+                    // The wiki pages its run was given by the names the person said: 「参考了 张三」.
+                    "pages": self.given_pages(&m.pages, l),
                 }))
             })
             .collect::<Result<_>>()?;
@@ -223,7 +225,7 @@ impl App {
                     "Folded at {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
                     c.date_time(sum.at, l)
                 ),
-                "kept": [], "images": [], "looked": [], "parts": null,
+                "kept": [], "images": [], "looked": [], "pages": null, "parts": null,
             });
             messages.insert(at.unwrap_or(messages.len()), row);
         }

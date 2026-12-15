@@ -374,6 +374,7 @@ impl App {
             via: Via::App,
             images: vec![],
             looked: vec![],
+            pages: vec![],
         };
         // The draft went whatever becomes of the line: its run is there.
         if let Err(e) = self.db.add_message(&m) {
@@ -457,7 +458,16 @@ impl App {
         };
         // After the person's message even within its millisecond, so it reads after it.
         let at = now_ms().max(said.at + 1);
-        let m = Message { id, kind: MessageKind::Reply, text, at, via: said.via, images: vec![], looked: vec![] };
+        let m = Message {
+            id,
+            kind: MessageKind::Reply,
+            text,
+            at,
+            via: said.via,
+            images: vec![],
+            looked: vec![],
+            pages: vec![],
+        };
         let kept = self.db.add_reply(&said.id, &[], &m)?;
         self.steward_changed();
         Ok(kept.then_some(m))
