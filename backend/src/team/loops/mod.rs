@@ -79,6 +79,26 @@ wire_enum! {
     }
 }
 
+impl WakeReason {
+    /// Whether the person woke it (asked, answered), not its clock or its runs: it then wakes even
+    /// while paused, and waits for a seat as the person.
+    fn by_person(self) -> bool {
+        match self {
+            WakeReason::Manual | WakeReason::Answer => true,
+            WakeReason::Timer | WakeReason::Chosen | WakeReason::Dispatch => false,
+        }
+    }
+
+    /// One wake for two that came while it was awake: the person's goes before its clock's, so a
+    /// timer that comes after an answer does not leave a paused Loop asleep; otherwise the first.
+    fn merge(pending: Option<WakeReason>, new: WakeReason) -> WakeReason {
+        match pending {
+            Some(first) if first.by_person() || !new.by_person() => first,
+            _ => new,
+        }
+    }
+}
+
 /// A Loop as stored (`configs`, kind `loop`).
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LoopDef {
@@ -119,7 +139,8 @@ struct Timer {
     next: Option<(i64, WakeReason)>,
     /// The wake in progress, from the moment it is taken until its turn has settled.
     wake: Option<Wake>,
-    /// A wake that came while it was awake: it wakes again once that wake ends (more are merged).
+    /// A wake that came while it was awake: it wakes again once that wake ends (more are merged,
+    /// `WakeReason::merge`).
     pending: Option<WakeReason>,
 }
 
@@ -132,8 +153,8 @@ fn asked(t: &Timer) -> Option<i64> {
 #[derive(Clone, Default)]
 struct Wake {
     /// The message that woke it (its id) and the `loop.woke` before it: the turn that took the
-    /// message in is the wake's, so a turn the person started does not end it. Empty until sent.
-    msg: String,
+    /// message in is the wake's, so a turn the person started does not end it. `None` until sent.
+    msg: Option<String>,
     woke: i64,
     /// Where its changes are seen: its worktree's root (or the team's directory outside git).
     workdir: PathBuf,
@@ -420,9 +441,7 @@ impl App {
     // @project-doc docs/domains/20261121-loops.md#waking
     pub async fn wake_loop(self: &Arc<Self>, id: &str, reason: WakeReason) -> Result<()> {
         let def = self.loop_def(id)?;
-        if def.state == LoopState::Paused
-            && matches!(reason, WakeReason::Timer | WakeReason::Chosen | WakeReason::Dispatch)
-        {
+        if def.state == LoopState::Paused && !reason.by_person() {
             return Ok(());
         }
         let zone = self.time_zone();
@@ -430,7 +449,7 @@ impl App {
             let mut timers = self.loops.timers.lock().unwrap();
             let t = timers.entry(id.to_string()).or_default();
             if t.wake.is_some() {
-                t.pending = Some(reason);
+                t.pending = Some(WakeReason::merge(t.pending, reason));
                 return Ok(());
             }
             t.wake = Some(Wake::default());
@@ -457,10 +476,7 @@ impl App {
             let since = self.db.latest_event(&def.solo, EventKind::LoopSlept)?.map(|e| e.ts);
             // Its session opens again when it is closed (a restart, the first wake, parked while
             // it slept): like a chat, from its log. A timer's wake waits for a seat as a schedule.
-            let asker = match reason {
-                WakeReason::Timer | WakeReason::Chosen | WakeReason::Dispatch => Asker::Schedule,
-                WakeReason::Manual | WakeReason::Answer => Asker::Person,
-            };
+            let asker = if reason.by_person() { Asker::Person } else { Asker::Schedule };
             let run = self.resume_solo_by(&def.solo, asker).await?;
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
                 w.workdir = seen_at;
@@ -485,7 +501,7 @@ impl App {
             let text = wake_prompt(&def, &answers, &at_work, &ended, run.hub.lang);
             let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
-                w.msg = m.id.clone();
+                w.msg = Some(m.id.clone());
                 w.woke = seq;
             }
             self.send_steer(&run, "lead", "", Steer::Message(m))
@@ -714,12 +730,13 @@ impl App {
         else {
             return;
         };
-        let reached = !wake.msg.is_empty()
-            && crate::base::config::logged(
+        let reached = wake.msg.as_deref().is_some_and(|msg| {
+            crate::base::config::logged(
                 self.db.events(&run.hub.id, wake.woke),
                 "reading whether a wake reached the agent",
             )
-            .is_some_and(|later| crate::engine::session::history::reached_agent(&wake.msg, &later));
+            .is_some_and(|later| crate::engine::session::history::reached_agent(msg, &later))
+        });
         if !reached {
             return;
         }
@@ -823,7 +840,7 @@ impl App {
                         // Its time came: used up either way, a Loop that is awake wakes again after.
                         t.next = None;
                         if t.wake.is_some() {
-                            t.pending = Some(reason);
+                            t.pending = Some(WakeReason::merge(t.pending, reason));
                         } else {
                             due.push((id.clone(), reason));
                         }
@@ -1304,6 +1321,19 @@ impl KindHooks for LoopHooks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Wakes that come while it is awake are one: the person's is kept over a timer that comes
+    /// after it (a paused Loop would not wake for the timer), the first is kept otherwise.
+    #[test]
+    fn a_wake_the_person_caused_is_not_lost_behind_a_timer() {
+        use WakeReason::*;
+        assert_eq!(WakeReason::merge(None, Timer), Timer);
+        assert_eq!(WakeReason::merge(Some(Answer), Timer), Answer);
+        assert_eq!(WakeReason::merge(Some(Answer), Dispatch), Answer);
+        assert_eq!(WakeReason::merge(Some(Timer), Manual), Manual);
+        assert_eq!(WakeReason::merge(Some(Manual), Answer), Manual);
+        assert_eq!(WakeReason::merge(Some(Chosen), Timer), Chosen);
+    }
 
     #[test]
     fn a_time_it_asks_for_counts_only_before_its_schedule() {
