@@ -26,7 +26,7 @@ use crate::steward::Source;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -353,8 +353,6 @@ pub(crate) struct ConnectorState {
     states: Mutex<HashMap<String, String>>,
     /// Each OAuth source's rmcp manager, which refreshes its access token.
     auth: Mutex<HashMap<String, Arc<rmcp::transport::auth::AuthorizationManager>>>,
-    /// The sources being collected now.
-    busy: Mutex<HashSet<String>>,
     /// What each source's server listed last, for the tools the steward may call.
     tools: Mutex<HashMap<String, Vec<ToolInfo>>>,
 }
@@ -372,22 +370,6 @@ impl ConnectorState {
     pub(crate) fn drop_source(&self, id: &str) {
         self.auth.lock().unwrap().remove(id);
         self.tools.lock().unwrap().remove(id);
-    }
-}
-
-/// While a source is collected: the next collection of it waits for none and skips it.
-pub(crate) struct Busy<'a>(&'a ConnectorState, String);
-
-impl<'a> Busy<'a> {
-    /// Mark source `id` collected now; none when a collection of it is under way already.
-    pub(crate) fn take(st: &'a ConnectorState, id: &str) -> Option<Busy<'a>> {
-        st.busy.lock().unwrap().insert(id.to_string()).then(|| Busy(st, id.to_string()))
-    }
-}
-
-impl Drop for Busy<'_> {
-    fn drop(&mut self) {
-        self.0.busy.lock().unwrap().remove(&self.1);
     }
 }
 
@@ -638,7 +620,7 @@ impl App {
         if self.steward_settings()?.consented_at.is_none() || !self.connector_due(id, &c, force) {
             return Ok(None);
         }
-        let Some(_busy) = Busy::take(&self.steward.connectors, id) else { return Ok(None) };
+        let Some(_busy) = self.steward.sources.try_hold(id) else { return Ok(None) };
         let now = crate::base::util::now_ms();
         let since = self.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
         let items = apple::gather(self, id, c.preset, since).await?;

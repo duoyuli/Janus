@@ -122,25 +122,6 @@ pub struct MessageAsk {
     pub images: Vec<Value>,
 }
 
-/// While a wake runs: once it ends, however it ends, its lane is at nothing.
-pub(in crate::steward) struct Awake<'a> {
-    pub(in crate::steward) app: &'a App,
-    pub(in crate::steward) front: bool,
-}
-
-impl Drop for Awake<'_> {
-    fn drop(&mut self) {
-        {
-            let mut doing = self.app.steward.doing.lock().unwrap();
-            match self.front {
-                true => doing.front = None,
-                false => doing.back = None,
-            }
-        }
-        self.app.steward_changed();
-    }
-}
-
 /// What one wake keeps while it runs: made by whoever wakes the agent, handed to each of its
 /// tools, and read back once it ends. Nothing of it is on `App`, so a wake that fails or is
 /// stopped half way leaves nothing to the next.
@@ -213,6 +194,23 @@ impl crate::steward::sidecar::Talk for WakeTalk<'_> {
 }
 
 impl App {
+    /// A wake began in the front lane (`front`) or the background, already noted in `doing`: the
+    /// page hears of it now, and once it ends, however it ends, its lane is at nothing.
+    pub(in crate::steward) fn awake(self: &Arc<Self>, front: bool) -> crate::steward::held::Raised {
+        self.steward_changed();
+        let app = self.clone();
+        crate::steward::held::Raised::on_drop(move || {
+            {
+                let mut doing = app.steward.doing.lock().unwrap();
+                match front {
+                    true => doing.front = None,
+                    false => doing.back = None,
+                }
+            }
+            app.steward_changed();
+        })
+    }
+
     /// Run one background wake (`wake`: its job and what it keeps) with `prompt`, its lock
     /// (`busy`) already held: one at a time, beside the conversation's agent. Its last words
     /// come back.
@@ -224,9 +222,7 @@ impl App {
     ) -> Result<String> {
         let job = wake.job;
         self.steward.doing.lock().unwrap().back = Some(job);
-        self.steward_changed();
-        // Said done also when the wake is dropped half way.
-        let _done = Awake { app: self, front: false };
+        let _done = self.awake(false);
         let result = self.run_wake(wake, prompt).await;
         self.note_failure(job, result.as_ref().err());
         result

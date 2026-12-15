@@ -473,13 +473,15 @@ impl App {
     /// the collecting agent. One at a time; the page's button says it is under way (`look`) until
     /// it is done, even when the person's request went away before.
     pub async fn collect_steward_now(self: &Arc<Self>) -> Result<Value> {
-        if self.steward.collecting_now.swap(true, std::sync::atomic::Ordering::SeqCst) {
-            anyhow::bail!("正在收，等这一遍收完");
-        }
+        let Some(now) = self.steward.collecting_now.raise() else { anyhow::bail!("正在收，等这一遍收完") };
         self.steward_changed();
         let app = self.clone();
+        let done = {
+            let app = app.clone();
+            now.then(move || app.steward_changed())
+        };
         tokio::spawn(async move {
-            let _done = CollectedNow(app.clone());
+            let _done = done;
             app.collect_steward(SourceKind::ALL).await
         })
         .await?
@@ -562,11 +564,6 @@ impl App {
         Ok(Some((n, before.is_none_or(|b| collected.shows_otherwise_than(&b)))))
     }
 
-    /// The lock collecting source `id` holds (`StewardState::collecting`).
-    fn collecting_lock(&self, id: &str) -> Arc<std::sync::Mutex<()>> {
-        self.steward.collecting.lock().unwrap().entry(id.to_string()).or_default().clone()
-    }
-
     /// Collect source `id` now, as its first collection once it was connected.
     pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
         let account = self.db.get::<Source>(id)?.and_then(|s| s.connector).is_some_and(|c| c.preset.is_account());
@@ -590,8 +587,7 @@ impl App {
     /// off or removed, or consent withdrawn. How many items are new or changed comes back; none
     /// when it was not collected.
     fn collect_source(&self, id: &str) -> Result<Option<usize>> {
-        let lock = self.collecting_lock(id);
-        let _one = lock.lock().unwrap();
+        let _one = self.steward.sources.hold(id);
         let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
         if self.steward_settings()?.consented_at.is_none() {
             return Ok(None);
@@ -718,8 +714,10 @@ impl App {
         let _acting = self.steward.acting.lock().unwrap();
         // Changed between its collections: one under way, which read the source as it was, keeps
         // what it read before what is no longer read goes; the next reads it as changed.
-        let lock = self.collecting_lock(id);
-        let _collecting = lock.lock().unwrap();
+        // A connected account's collection is a run of its agent: a change does not wait for it
+        // (what it keeps is checked against the source as it is then).
+        let local = self.db.get::<Source>(id)?.is_some_and(|s| s.kind != SourceKind::Connector);
+        let _collecting = local.then(|| self.steward.sources.hold(id));
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
         let was = source.connector.as_ref().map(|c| c.uses);
         self.edit_source(&mut source, ask)?;
@@ -829,7 +827,6 @@ impl App {
             return Ok(false);
         }
         self.steward.collected.lock().unwrap().remove(id);
-        self.steward.collecting.lock().unwrap().remove(id);
         // Its sign-in goes with it; the service's own grant the person revokes there.
         self.steward.connectors.drop_source(id);
         crate::steward::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
@@ -855,15 +852,5 @@ impl App {
             "The notifications of the apps ticked come in every minute, and the looks over what came in turn them into follow-ups and the wiki. They stay on this Mac, and go to your model when looked over."
         );
         Ok(json!({ "apps": apps, "line": line, "note": note }))
-    }
-}
-
-/// Ends a collection the person asked for, however it ended: the page's button comes back.
-struct CollectedNow(Arc<App>);
-
-impl Drop for CollectedNow {
-    fn drop(&mut self) {
-        self.0.steward.collecting_now.store(false, std::sync::atomic::Ordering::SeqCst);
-        self.0.steward_changed();
     }
 }

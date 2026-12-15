@@ -16,7 +16,7 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
-use crate::steward::agent::conversation::{Answer, Asked};
+use crate::steward::agent::conversation::Asked;
 use crate::steward::agent::work::Job;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount};
 use crate::steward::store::wiki::FollowUpState;
@@ -26,7 +26,6 @@ use anyhow::{Result, bail};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::Ordering::SeqCst;
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -70,7 +69,7 @@ impl App {
     pub(super) fn brief_due(&self, s: &crate::steward::Settings) -> Result<bool> {
         let Some(at) = s.brief_at.map(crate::steward::DayMinute::get) else { return Ok(false) };
         let (midnight, minute) = self.clock().today();
-        if minute < at || self.steward.briefing.load(SeqCst) {
+        if minute < at || self.steward.briefing.is_up() {
             return Ok(false);
         }
         let done_today = self.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
@@ -81,9 +80,8 @@ impl App {
     /// The minute's check found the brief due: ask for it, and let the answer come on its own.
     pub(super) fn ask_brief(self: &Arc<Self>) -> Result<()> {
         if let Some(asked) = self.brief_asked()? {
-            let app = self.clone();
             tokio::spawn(async move {
-                crate::base::config::logged(app.brief_answer(asked).await.map(drop), "brief not written");
+                crate::base::config::logged(asked.answer().await.map(drop), "brief not written");
             });
         }
         Ok(())
@@ -96,27 +94,21 @@ impl App {
             bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
         }
         let Some(asked) = self.brief_asked()? else { bail!("正在写简报，等这一份写完") };
-        let answer = self.brief_answer(asked).await?;
+        let answer = asked.answer().await?;
         Ok(json!({ "id": answer.map(|a| a.reply.id) }))
     }
 
     /// Put the ask for the brief in the conversation's line, with what Janus gathered since the
     /// last one; none while one is asked and not answered.
     fn brief_asked(self: &Arc<Self>) -> Result<Option<Asked>> {
-        if self.steward.briefing.swap(true, SeqCst) {
-            return Ok(None);
-        }
+        // Held by the ask in line: let go once it is answered or leaves the line, however that
+        // ends, even when the person's request went away first.
+        let Some(briefing) = self.steward.briefing.raise() else { return Ok(None) };
         let l = self.language();
         // Since the brief before today's: one written again today covers the whole day again.
         let (midnight, _) = self.clock().today();
         let since = self.db.brief_before(midnight)?.map(|b| b.at).unwrap_or_else(|| now_ms() - DAY_MS);
-        let materials = match self.brief_materials(since, l) {
-            Ok(m) => m,
-            Err(e) => {
-                self.steward.briefing.store(false, SeqCst);
-                return Err(e);
-            }
-        };
+        let materials = self.brief_materials(since, l)?;
         let ask = Message {
             id: new_id("b"),
             kind: MessageKind::Brief,
@@ -127,14 +119,7 @@ impl App {
             looked: vec![],
             pages: vec![],
         };
-        Ok(Some(self.steward_ask(&ask, || true)))
-    }
-
-    /// The answer to the ask for the brief, once there; another may be asked from then on.
-    async fn brief_answer(&self, asked: Asked) -> Result<Option<Answer>> {
-        let answer = asked.answer().await;
-        self.steward.briefing.store(false, SeqCst);
-        answer
+        Ok(Some(self.steward_ask(&ask, || true, Some(briefing))))
     }
 
     /// What Janus gathers for the brief since `since` (the last brief): how the follow-ups

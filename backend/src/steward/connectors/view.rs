@@ -197,7 +197,7 @@ impl App {
     ) -> Result<Value> {
         let settings = self.steward_settings()?;
         let (midnight, _) = clock.today();
-        let busy = self.steward.connectors.busy.lock().unwrap().contains(&s.id);
+        let busy = self.steward.sources.is_held(&s.id);
         let signed_in = self.connector_secrets(&s.id).is_ok_and(|x| x.signed(c.login));
         let fault = if signed_in { got.and_then(|g| g.fault) } else { Some(Fault::Login) };
         let listed = self.steward.connectors.tools.lock().unwrap().get(&s.id).cloned();

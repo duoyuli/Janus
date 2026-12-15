@@ -39,6 +39,7 @@ pub mod agent;
 mod briefs;
 pub mod connectors;
 mod follow_ups;
+pub(crate) mod held;
 pub(crate) mod store;
 pub use follow_ups::{FollowUpMark, FollowUpSend};
 pub mod sidecar;
@@ -416,15 +417,17 @@ pub struct StewardState {
     pub(crate) kind_copies_folded: std::sync::atomic::AtomicBool,
     /// Whether the brief was asked for and is not answered yet: a second (the person's "write
     /// now", or the minute's check) is not asked.
-    pub(crate) briefing: std::sync::atomic::AtomicBool,
-    /// Whether a collection the person asked for (「现在收一遍」) is under way: a second waits for
-    /// it, and the page says so until it is done.
-    pub(crate) collecting_now: std::sync::atomic::AtomicBool,
+    /// Held by the ask in the conversation's line (`briefs`).
+    pub(crate) briefing: held::Flag,
+    /// Whether a collection the person asked for (「现在收一遍」) is under way: a second is
+    /// refused, and the page says so until it is done.
+    pub(crate) collecting_now: held::Flag,
     /// How each source's last collection went, by source id.
     pub(crate) collected: Mutex<HashMap<String, sources::Collected>>,
-    /// One lock a source, held while it is collected: the minute's collection and the person's
-    /// "look now" never read the same source at once.
-    pub(crate) collecting: Mutex<HashMap<String, std::sync::Arc<Mutex<()>>>>,
+    /// The sources being collected: the minute's collection, the person's "look now" and a
+    /// connected account's collection never read the same source at once, and a change of a
+    /// source waits for the collection under way.
+    pub(crate) sources: held::SourceLock,
     /// Held while a tool the agent called does its work (`tools`), and while the settings or a
     /// source are read, changed and written back (saving, consenting, forgetting): a tool writes
     /// all it writes (the thing and its log line) before a withdrawal, or finds the consent gone

@@ -14,7 +14,8 @@ use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::prompts;
-use crate::steward::agent::work::{Awake, Job, Wake};
+use crate::steward::agent::work::{Job, Wake};
+use crate::steward::held::{Flag, Raised};
 use crate::steward::sidecar::{Ended, Process, Talk};
 use crate::steward::store::{Message, MessageKind};
 use anyhow::{Result, anyhow};
@@ -47,11 +48,14 @@ impl Asked {
     }
 }
 
-/// A message waiting for the agent, and who waits for its answer: none once answered.
+/// A message waiting for the agent, and who waits for its answer: none once answered. What it
+/// holds (the ask for the brief, `briefing`) is let go as it is answered, or once it leaves the
+/// line and its run however that ends.
 struct Asking {
     said: Message,
     still: Box<dyn Fn() -> bool + Send + Sync>,
     tx: Option<oneshot::Sender<Result<Option<Answer>>>>,
+    held: Option<Raised>,
 }
 
 impl Asking {
@@ -61,6 +65,8 @@ impl Asking {
     }
 
     fn settle(&mut self, a: Result<Option<Answer>>) {
+        // Let go before the answer arrives: whoever hears it may ask again at once.
+        drop(self.held.take());
         if let Some(tx) = self.tx.take() {
             let _ = tx.send(a);
         }
@@ -70,7 +76,9 @@ impl Asking {
 /// The conversation's agent and the messages waiting for it.
 #[derive(Default)]
 pub(crate) struct Talking {
-    waiting: Mutex<Waiting>,
+    line: Mutex<VecDeque<Asking>>,
+    /// Raised while a task gives the line to the agent: one at a time.
+    driving: Flag,
     /// Told when a message joins the line: a run under way puts it in.
     came: Notify,
     /// The agent between its runs; taken out while one goes.
@@ -80,13 +88,6 @@ pub(crate) struct Talking {
     era: AtomicU64,
     /// Told then too: a run under way stops at once.
     pub(in crate::steward) stop: Notify,
-}
-
-#[derive(Default)]
-struct Waiting {
-    line: VecDeque<Asking>,
-    /// Whether a task gives the line to the agent: one at a time.
-    driving: bool,
 }
 
 /// The agent's process and what it holds.
@@ -258,29 +259,32 @@ impl App {
         said: &Message,
         still: impl Fn() -> bool + Send + Sync + 'static,
     ) -> Result<Option<Answer>> {
-        self.steward_ask(said, still).answer().await
+        self.steward_ask(said, still, None).answer().await
     }
 
     /// Put `said` in line for the conversation's agent, at once, so messages keep the order they
-    /// came in, however long the wait for each answer.
+    /// came in, however long the wait for each answer. What it `held` is let go once it is
+    /// answered or leaves the line.
     pub(crate) fn steward_ask(
         self: &Arc<Self>,
         said: &Message,
         still: impl Fn() -> bool + Send + Sync + 'static,
+        held: Option<Raised>,
     ) -> Asked {
         let (tx, rx) = oneshot::channel();
-        let asking = Asking { said: said.clone(), still: Box::new(still), tx: Some(tx) };
-        let start = {
-            let mut w = self.steward.talking.waiting.lock().unwrap();
-            w.line.push_back(asking);
-            !std::mem::replace(&mut w.driving, true)
-        };
+        let asking = Asking { said: said.clone(), still: Box::new(still), tx: Some(tx), held };
+        self.steward.talking.line.lock().unwrap().push_back(asking);
         self.steward.talking.came.notify_one();
-        if start {
-            let app = self.clone();
-            tokio::spawn(async move { app.drive_conversation().await });
-        }
+        self.drive_conversation_if_idle();
         Asked(rx)
+    }
+
+    /// Start a task giving the line to the agent, unless one does.
+    fn drive_conversation_if_idle(self: &Arc<Self>) {
+        if let Some(driving) = self.steward.talking.driving.raise() {
+            let app = self.clone();
+            tokio::spawn(async move { app.drive_conversation(driving).await });
+        }
     }
 
     /// The next message in line that needs the agent: one answered by Janus (words for a draft)
@@ -289,12 +293,11 @@ impl App {
     fn next_asking(self: &Arc<Self>, joining: bool) -> Option<Asking> {
         loop {
             let mut a = {
-                let mut w = self.steward.talking.waiting.lock().unwrap();
-                if joining && w.line.front().is_some_and(|a| !a.is_brief() && crate::steward::teams::to_drafts(&a.said))
-                {
+                let mut line = self.steward.talking.line.lock().unwrap();
+                if joining && line.front().is_some_and(|a| !a.is_brief() && crate::steward::teams::to_drafts(&a.said)) {
                     return None;
                 }
-                w.line.pop_front()?
+                line.pop_front()?
             };
             if a.is_brief() {
                 return Some(a);
@@ -307,17 +310,18 @@ impl App {
         }
     }
 
-    /// Give the line to the agent until it is empty.
-    async fn drive_conversation(self: Arc<Self>) {
+    /// Give the line to the agent until it is empty (`driving` held meanwhile). A message that
+    /// joined as it let go starts another task; one that panicked lets go too, and the next
+    /// message starts the line again.
+    async fn drive_conversation(self: Arc<Self>, driving: Raised) {
         loop {
             let first = self.next_asking(false);
             let Some(first) = first else {
-                let mut w = self.steward.talking.waiting.lock().unwrap();
-                if w.line.is_empty() {
-                    w.driving = false;
-                    return;
+                drop(driving);
+                if !self.steward.talking.line.lock().unwrap().is_empty() {
+                    self.drive_conversation_if_idle();
                 }
-                continue;
+                return;
             };
             let mut batch = vec![first];
             while let Some(a) = self.next_asking(true) {
@@ -364,8 +368,7 @@ impl App {
             }
             doing.front = Some(job_of(&batch));
         }
-        self.steward_changed();
-        let _done = Awake { app: self, front: true };
+        let _done = self.awake(true);
         let l = self.language();
         let said = batch.iter().rev().find(|a| !a.is_brief()).map(|a| a.said.clone());
         let mut talk = RunTalk {
@@ -425,9 +428,9 @@ impl App {
         }
         // Those not taken in are next.
         if !back.is_empty() {
-            let mut w = self.steward.talking.waiting.lock().unwrap();
+            let mut line = self.steward.talking.line.lock().unwrap();
             for a in back.drain(..).rev() {
-                w.line.push_front(a);
+                line.push_front(a);
             }
         }
         outcome

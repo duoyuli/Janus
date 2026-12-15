@@ -299,12 +299,11 @@ async fn words_go_after_30_days_and_with_their_source() {
 /// A collection of the notifications sources waits for `id` (another one holds it, on a thread of
 /// its own) while `meanwhile` happens; then it gets its turn and is done.
 async fn while_a_collection_waits(app: &Arc<App>, id: &str, meanwhile: impl FnOnce()) {
-    let lock = app.steward.collecting.lock().unwrap().entry(id.to_string()).or_default().clone();
     let (held, go) = (std::sync::mpsc::channel(), std::sync::mpsc::channel::<()>());
     let holder = {
-        let lock = lock.clone();
+        let (app, id) = (app.clone(), id.to_string());
         std::thread::spawn(move || {
-            let _one = lock.lock().unwrap();
+            let _one = app.steward.sources.hold(&id);
             held.0.send(()).unwrap();
             go.1.recv().unwrap();
         })
@@ -312,9 +311,8 @@ async fn while_a_collection_waits(app: &Arc<App>, id: &str, meanwhile: impl FnOn
     held.1.recv().unwrap();
     let a = app.clone();
     let waiting = tokio::spawn(async move { a.collect_steward(&[SourceKind::Notifications]).await });
-    // The waiting collection holds the lock's fourth handle: the map's, this one's, the holder's.
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
-        while Arc::strong_count(&lock) < 4 {
+        while app.steward.sources.waiting.load(std::sync::atomic::Ordering::SeqCst) == 0 {
             tokio::task::yield_now().await;
         }
     })

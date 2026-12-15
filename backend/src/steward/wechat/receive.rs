@@ -223,7 +223,7 @@ impl App {
                     // message is taken in while the steward answers this one.
                     let era = conn.era;
                     let app = self.clone();
-                    let asked = self.steward_ask(&said, move || app.wechat_live(era));
+                    let asked = self.steward_ask(&said, move || app.wechat_live(era), None);
                     let (app, conn) = (self.clone(), conn.clone());
                     answering.spawn(async move {
                         let outcome = app.answer_one(&conn, asked, &context, at).await;

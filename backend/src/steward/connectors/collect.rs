@@ -15,7 +15,7 @@
 //! connecting runs it once and keeps nothing.
 // @project-doc docs/domains/20261206-steward_sources.md#collect
 
-use super::{Busy, Connector, Secrets, ToolInfo, Transport, Use, call, mail};
+use super::{Connector, Secrets, ToolInfo, Transport, Use, call, mail};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::now_ms;
@@ -450,7 +450,6 @@ impl App {
             return Ok(vec![]);
         }
         let l = self.language();
-        let st = &self.steward.connectors;
         let mut held = vec![];
         let mut due = vec![];
         for (s, c) in self.connector_sources()? {
@@ -462,7 +461,7 @@ impl App {
             {
                 continue;
             }
-            if let Some(b) = Busy::take(st, &s.id) {
+            if let Some(b) = self.steward.sources.try_hold(&s.id) {
                 held.push(b);
                 due.push((s, c));
             }

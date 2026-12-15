@@ -313,7 +313,7 @@ impl App {
         Ok(json!({
             "name": s.name(),
             "backstage": backstage_lines(reading, pages, did_today, l),
-            "look": look_button(self.steward.collecting_now.load(std::sync::atomic::Ordering::SeqCst), doing.back, l),
+            "look": look_button(self.steward.collecting_now.is_up(), doing.back, l),
             "setup": {
                 "name": s.name,
                 "step": step,

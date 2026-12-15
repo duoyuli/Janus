@@ -909,6 +909,22 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     .await;
 }
 
+/// The person's "write the brief now" whose request went away before the brief was written: the
+/// brief is still written, and another may be asked for once it is.
+#[tokio::test]
+async fn a_brief_asked_for_by_a_request_that_went_away_does_not_hold_the_next() {
+    let (app, _d) = ready("brief-cancelled");
+    let asked = {
+        let app = app.clone();
+        tokio::spawn(async move { app.steward_brief().await })
+    };
+    crate::base::testkit::until("the brief is asked for", || app.steward.briefing.is_up()).await;
+    asked.abort();
+    crate::base::testkit::until("the brief is written", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    crate::base::testkit::until("another may be asked for", || !app.steward.briefing.is_up()).await;
+    app.steward_brief().await.unwrap();
+}
+
 #[tokio::test]
 async fn clearing_the_conversation_leaves_what_it_kept_and_sends_no_history() {
     let (app, _d) = ready("clear");
@@ -1067,10 +1083,10 @@ async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere(
     assert!(view()["failure"]["title"].as_str().unwrap().contains("回你的消息没做成"));
 
     // The person's look: one at a time, the button back once it is done.
-    app.steward.collecting_now.store(true, std::sync::atomic::Ordering::SeqCst);
+    let first = app.steward.collecting_now.raise().unwrap();
     assert_eq!(look(&view()), ("正在收…".into(), true));
     assert!(app.collect_steward_now().await.is_err(), "a second waits for the first");
-    app.steward.collecting_now.store(false, std::sync::atomic::Ordering::SeqCst);
+    drop(first);
     app.collect_steward_now().await.unwrap();
     assert_eq!(look(&view()), ("现在收一遍".into(), false));
 }
@@ -1294,8 +1310,7 @@ async fn janus_chats_left_out_during_a_collection_stay_out() {
     assert_eq!(read.len(), 1);
 
     // A collection under way: it read the chat while it was in, and keeps it once it is done.
-    let lock = app.steward.collecting.lock().unwrap().entry(id.clone()).or_default().clone();
-    let collecting = lock.lock().unwrap();
+    let collecting = app.steward.sources.hold(&id);
     let leaving = {
         let (app, id) = (app.clone(), id.clone());
         std::thread::spawn(move || app.update_steward_source(&id, typed(json!({ "janus": [] }))).unwrap().is_some())
