@@ -112,7 +112,7 @@ extension Snapshots {
             "stewardSend": store.stewardSend.map { ["id": JSON($0.id), "team": JSON($0.team), "goal": JSON($0.goal)] } ?? .null,
             // The guide: whether it shows and was seen, the line it gives to copy, the app's
             // language, and the first steps the server counts.
-            "guide": ["shown": JSON(store.guide.shown), "seen": JSON(store.guide.seen), "prompt": store.byAgent["prompt"], "language": JSON(L.serverLanguage),
+            "guide": ["shown": JSON(store.guideShown), "seen": JSON(store.guide.seen), "prompt": store.byAgent["prompt"], "language": JSON(L.serverLanguage),
                       "steps": JSON.array(store.getStarted.map { ["id": JSON($0.step.rawValue), "text": JSON($0.text), "done": JSON($0.done)] })],
             // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
             "agentSetup": ["open": store.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],

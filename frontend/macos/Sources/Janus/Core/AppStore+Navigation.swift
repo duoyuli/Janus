@@ -70,9 +70,22 @@ extension AppStore {
     func rememberTeam(_ id: String) { UserDefaults.janus.set(id, forKey: "janus.team") }
     var currentTeam: Team? { team(currentTeamId) ?? teams.first }
 
+    /// Open the agent editor over Settings › Agent: on a new agent, or on one by id.
     func editAgent(_ request: AgentEditorRequest) {
-        agentEditorRequest = request
         openSettings(.agents)
+        switch request {
+        case let .new(kind, auth, template): show(.agent(agentDraft(kind, auth: auth, template: template)))
+        case let .existing(id): if let agent = agent(id) { show(.agent(agent)) }
+        }
+    }
+
+    /// A new agent of `kind` on `auth` (its first when none), with that auth's environment
+    /// template when `template`.
+    private func agentDraft(_ kind: String, auth: String?, template: Bool) -> JSON {
+        let k = self.kind(kind)
+        let auth = auth ?? k?["auths"][0]["id"].str ?? ""
+        let env = template ? self.auth(kind, auth)?["template"].str ?? "" : ""
+        return ["kind": JSON(kind), "auth": JSON(auth), "name": k?["name"] ?? "", "api": "openai-completions", "prompt": "", "envText": JSON(env)]
     }
 
     func openLibrary(_ kind: LibraryKind) {

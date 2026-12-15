@@ -7,11 +7,6 @@ import Observation
 // @project-doc docs/architecture/20261206-macos_screens.md#guide
 @Observable @MainActor
 final class Guide {
-    /// The guide is showing.
-    var shown = false
-    /// Opening by itself waits for the macOS permissions review shown at the same launch.
-    @ObservationIgnored var pending = false
-
     static let seenKey = "janus.guideSeen"
 
     /// Whether the person has been through the guide on this Mac.
@@ -26,37 +21,29 @@ final class Guide {
         !seen && steps.contains { !$0.done }
     }
 
-    func open() { shown = true }
-
-    /// Closed by the person: it does not open by itself again.
-    func close() {
-        shown = false
-        seen = true
-    }
 }
 
 extension AppStore {
     /// The guide, as Settings › 关于 and the Help menu open it.
     func replayGuide() {
         showingSettings = false
-        guide.open()
+        show(.guide)
+    }
+
+    /// Closed by the person: it does not open by itself again.
+    func closeGuide() {
+        if guideShown { closeSheet() }
     }
 
     /// At launch, once the setup is read: the guide for a Janus not set up yet, after the macOS
-    /// permissions review when that is showing. A Janus already set up never shows it by itself.
+    /// permissions review when that is showing (`show` waits for it). A Janus already set up never
+    /// shows it by itself.
     func openGuideIfNew() {
         guard !guide.seen else { return }
         guard Guide.opensByItself(seen: false, steps: getStarted) else {
             if !servedGetStarted.isEmpty { guide.seen = true }
             return
         }
-        if permissions.reviewPresented { guide.pending = true } else { guide.open() }
-    }
-
-    /// The permissions review is closed: the guide that waited for it.
-    func openPendingGuide() {
-        guard guide.pending else { return }
-        guide.pending = false
-        guide.open()
+        show(.guide)
     }
 }

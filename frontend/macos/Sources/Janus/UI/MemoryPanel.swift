@@ -157,7 +157,7 @@ struct MemoryEditor: View {
         }
     }
 
-    /// Close this sheet, then open the shared context with the memory added as a line (as the
+    /// Open the shared context in this sheet's place, with the memory added as a line (as the
     /// server writes it, `sharedContextLine`); it counts as unsaved there. Changes made here are saved first.
     private func addToSharedContext() {
         let teamId = original["team"].str
@@ -169,8 +169,6 @@ struct MemoryEditor: View {
                 guard await store.saveMemory(original, body) else { return }
             }
             let line = store.memoryList(of: teamId).first { $0["id"] == original["id"] }?["sharedContextLine"].str ?? original["sharedContextLine"].str
-            dismiss()
-            try? await Task.sleep(nanoseconds: 400_000_000)
             await store.editSharedContext(team.json, adding: [line])
         }
     }

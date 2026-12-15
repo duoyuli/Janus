@@ -123,6 +123,13 @@ extension AppStore {
         if let r = await mutate(.post, "/api/library/resources/\(API.q(id))/refresh", then: loadLibrary) { show(r["text"].str) }
     }
 
+    /// Delete MCP server `item`, once the person confirmed.
+    func removeMcp(_ item: JSON) {
+        let note = L.text("进行中的任务不受影响；这个服务器会停下，它的值一起删除。")
+        guard confirm(L.text("删除 \(item["name"].str)？"), note, ok: L.text("删除")) else { return }
+        Task { await deleteResource(item["id"].str) }
+    }
+
     func deleteResource(_ id: String) async {
         await mutate(.delete, "/api/library/resources/\(API.q(id))", then: loadLibrary)
     }

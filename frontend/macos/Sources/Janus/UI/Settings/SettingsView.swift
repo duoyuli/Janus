@@ -22,9 +22,6 @@ struct SettingsView: View {
                 .padding(28)
         }
         .onExitCommand { store.showingSettings = false }
-        .sheet(isPresented: Binding(get: { store.editingEmployee != nil }, set: { if !$0 { store.closeEmployeeEditor() } })) {
-            if let employee = store.editingEmployee { EmployeeEditor(store: store, original: employee) }
-        }
     }
 
     private var panel: some View {

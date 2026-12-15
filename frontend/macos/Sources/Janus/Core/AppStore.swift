@@ -104,18 +104,12 @@ final class AppStore {
     /// (`GET /api/steward/wiki/page`), read again with the steward's view.
     var stewardWikiName: String?
     var stewardWikiPage: JSON?
-    /// A follow-up's goal opened to read and edit before it goes to a team.
-    var stewardSend: FollowUpSend?
     /// What the steward's pages have open.
     let stewardPanels = StewardPanels()
     /// An account being connected to the steward, while its sheet shows.
     var stewardConnect: StewardConnect?
     /// The brief the steward's page shows; none for the latest.
     var stewardBrief: String?
-    /// The goal the steward drafted for a team, opened to edit before it goes.
-    var stewardGoalDraft: String?
-    /// The tidying plan open in its sheet.
-    var stewardPlan: String?
     /// The wiki's Git repository being connected, while its form shows.
     var stewardWikiRemote: WikiRemoteForm?
     /// What the person is writing to the steward, and the pictures pasted with it, kept while
@@ -180,8 +174,10 @@ final class AppStore {
     var chatProjectNote: JSON?
     /// The projects the new-chat page offers (`GET /api/chats/projects`).
     var chatProjects: [JSON] = []
-    /// Team edited in the sheet (nil id for a new one): its folder, name, lead and members.
-    var editingTeam: JSON?
+    /// The form sheet over the window, if any (`Sheets.swift`).
+    var sheet: AppSheet?
+    /// Sheets asked for while the macOS permissions review showed, shown in order once it closes.
+    @ObservationIgnored var sheetsWaiting: [AppSheet] = []
     /// The guide for setting Janus up and using it.
     let guide = Guide()
     /// The demonstration shown over the window, on a store of its own (`startTour`).
@@ -190,13 +186,6 @@ final class AppStore {
     var tourStage: TourStage?
     /// This is the demonstration's store, reading the recording: nothing reaches the system.
     var touring: Bool { api.replay != nil }
-    /// Team whose shared context is edited in its own sheet; its `sharedContext` is what the sheet
-    /// opens with (the saved text, or that with a lead's suggested lines added).
-    var editingSharedContext: JSON?
-    /// Loop made or edited in the sheet (empty id for a new one).
-    var editingLoop: JSON?
-    /// A team memory's entry read or changed in the sheet.
-    var editingMemory: JSON?
     /// What the person is writing in Settings › 关于 › 反馈, kept while they look at other panes.
     var feedbackText = ""
     /// Since when the global stream has been down, until it is open again: a moment of it is a
@@ -221,18 +210,13 @@ final class AppStore {
     var devices: [JSON] = []
     /// The last command tried as the person and as an agent (`tryOnHost`).
     var hostTry: JSON?
-    /// The sheet that creates the digital employees a chat proposed, while it is open.
-    var proposalSheet: ProposalSheet?
-    /// Each chat's sheet as the person left it without creating (`closeProposal`).
+    /// Each chat's sheet as the person left it without creating (`closeSheet`).
     @ObservationIgnored var proposalDrafts: [String: ProposalSheet] = [:]
     /// Counts the clicks that open a proposal's sheet: only the latest one opens it.
     @ObservationIgnored var proposalAsks = 0
     /// Automatic updates already shown: leaving the settings page and coming back does not show
     /// "已自动更新" again (docs/architecture/20261031-runtimes.md#update_check).
     var autoUpdateSeen: Set<String> = []
-    /// Employee edited in the sheet (empty id for a new one). The sheet belongs to the settings panel,
-    /// so it opens only through `editEmployee`, which opens the panel too.
-    private(set) var editingEmployee: JSON?
     private(set) var run: RunModel?
     /// What every run is waiting on the person for, across teams.
     let inbox = InboxModel()
@@ -418,17 +402,14 @@ final class AppStore {
 
     enum AgentEditorRequest: Equatable {
         /// A new agent of `kind` on `auth`; `template` brings that auth's environment template in.
-        case new(kind: String, auth: String?, template: Bool)
+        case new(kind: String, auth: String? = nil, template: Bool = false)
         case existing(String)
     }
-    var agentEditorRequest: AgentEditorRequest?
     /// The environment text of the agent editor while it is open, for the end-to-end state.
     var agentEditorEnv: String?
     /// What the server said of the draft in the digital employee editor while it is open
     /// (`POST /api/employees/draft`), for the end-to-end state.
     var employeeEditorJudged: JSON?
-
-    var editingMcp: McpEditing?
 
     /// The settings page covers the main window; closing it shows the screen underneath again.
     var showingSettings = false
@@ -494,11 +475,11 @@ final class AppStore {
     /// Opens an employee in the editor, over the settings pane it belongs to.
     func editEmployee(_ employee: JSON) {
         openSettings(.employees)
-        editingEmployee = employee
+        show(.employee(employee))
     }
 
     func closeEmployeeEditor() {
-        editingEmployee = nil
+        if editingEmployee != nil { sheet = nil }
     }
 
     /// The kinds of setup object `/api/setup/{kind}` saves and deletes.

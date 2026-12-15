@@ -48,13 +48,6 @@ extension AppStore {
         proposalSheet = sheet
     }
 
-    /// Close the sheet without creating anyone; what the person ticked and changed is kept for
-    /// the next time it opens on the same proposal.
-    func closeProposal() {
-        if let sheet = proposalSheet { proposalDrafts[sheet.chat] = sheet }
-        proposalSheet = nil
-    }
-
     /// Whether `sheet` is still the one open: what comes back for it touches nothing else.
     private func showing(_ sheet: ProposalSheet) -> Bool {
         proposalSheet?.chat == sheet.chat && proposalSheet?.proposal.id == sheet.proposal.id

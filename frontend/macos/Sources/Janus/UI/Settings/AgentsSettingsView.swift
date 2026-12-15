@@ -19,19 +19,18 @@ struct AgentsSettingsView: View {
 /// Agents: each runs in its own process and config directory, without touching the user's own agents.
 struct AgentsSection: View {
     let store: AppStore
-    @Local private var editing: JSON?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(title: "Agent", subtitle: L.text("每个 Agent 在独立的进程和配置目录里运行，不影响你本机的 Agent。")) {
                 AgentSetupButton(store: store, place: .settings)
-                Button(L.text("添加 Agent")) { editing = newDraft(store.agents.isEmpty ? "codex" : "claude") }
+                Button(L.text("添加 Agent")) { store.editAgent(.new(kind: store.agents.isEmpty ? "codex" : "claude")) }
             }
             if store.agents.isEmpty {
                 EmptyState(title: L.text("还没有接入 Agent"), detail: L.text("把本机在用的 Agent 搬过来，配置和凭据一起带上。")) {
                     HStack {
                         ForEach(store.meta["kinds"].array, id: \.self) { k in
-                            Button { editing = newDraft(k["id"].str) } label: {
+                            Button { store.editAgent(.new(kind: k["id"].str)) } label: {
                                 HStack {
                                     Avatar(initials: k["init"].str, color: k["color"].str, size: 28)
                                     VStack(alignment: .leading) { Text(L.catalogText(k["name"].str)).fontWeight(.semibold); Text(L.text("复制本机配置")).font(.caption).foregroundStyle(.secondary) }
@@ -41,12 +40,12 @@ struct AgentsSection: View {
                             .help(L.text("复制本机 \(L.catalogText(k["name"].str)) 的配置和凭据"))
                         }
                     }
-                    Button(L.text("用 API Key 或其他方式添加")) { editing = newDraft("codex") }.buttonStyle(.link)
+                    Button(L.text("用 API Key 或其他方式添加")) { store.editAgent(.new(kind: "codex")) }.buttonStyle(.link)
                 }
             } else {
                 ForEach(store.agents, id: \.self) { agent in
                     Card(padding: 0, spacing: 0) {
-                        AgentRow(store: store, agent: agent) { editing = agent } newEmployee: { store.newEmployee(agent: agent["id"].str) }
+                        AgentRow(store: store, agent: agent) { store.show(.agent(agent)) } newEmployee: { store.newEmployee(agent: agent["id"].str) }
                         if let a = store.runtimes["runtimes"].array.first(where: { $0["id"].str == agent["kind"].str }) {
                             Divider().padding(.horizontal, 12)
                             RuntimeLine(store: store, a: a)
@@ -55,28 +54,6 @@ struct AgentsSection: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            if let d = editing { AgentEditor(store: store, draft: d) }
-        }
-        .onAppear(perform: takeAgentRequest)
-        .onChange(of: store.agentEditorRequest) { takeAgentRequest() }
-    }
-
-    /// Opens the agent editor another screen asked for: a new agent, or one by id.
-    private func takeAgentRequest() {
-        guard let request = store.agentEditorRequest else { return }
-        store.agentEditorRequest = nil
-        switch request {
-        case let .new(kind, auth, template): editing = newDraft(kind, auth: auth, template: template)
-        case let .existing(id): if let agent = store.agent(id) { editing = agent }
-        }
-    }
-
-    private func newDraft(_ kind: String, auth: String? = nil, template: Bool = false) -> JSON {
-        let k = store.kind(kind)
-        let auth = auth ?? k?["auths"][0]["id"].str ?? ""
-        let env = template ? store.auth(kind, auth)?["template"].str ?? "" : ""
-        return ["kind": JSON(kind), "auth": JSON(auth), "name": k?["name"] ?? "", "api": "openai-completions", "prompt": "", "envText": JSON(env)]
     }
 }
 

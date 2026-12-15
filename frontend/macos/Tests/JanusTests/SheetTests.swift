@@ -1,0 +1,47 @@
+import Foundation
+import Testing
+@testable import Janus
+
+/// The window's one form sheet (`AppSheet`): opening one from another replaces it, and what was
+/// asked for while the macOS permissions review showed waits for it to close. The store's API
+/// points at a closed port; no page reads anything.
+@MainActor
+struct SheetTests {
+    @Test func aSheetOpenedFromAnotherReplacesIt() {
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        s.editingMemory = ["id": "m1", "team": "t1"]
+        #expect(s.sheet?.id == "memory:m1")
+        s.editingSharedContext = ["id": "t1"]
+        #expect(s.sheet?.id == "shared-context:t1" && s.editingMemory == nil, "no wait for the first to close")
+        s.editingMemory = nil
+        #expect(s.editingSharedContext != nil, "closing another kind closes nothing")
+        s.editingSharedContext = nil
+        #expect(s.sheet == nil)
+    }
+
+    /// A change made in a sheet stays in it: the same sheet, changed in place.
+    @Test func aChangeInASheetKeepsIt() {
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        s.stewardSend = FollowUpSend(id: "f1", team: "t1", teamName: "A", goal: "x")
+        s.stewardSend?.goal = "y"
+        #expect(s.stewardSend?.goal == "y" && s.sheet?.id == "follow-up:f1")
+    }
+
+    /// The guide asked for at launch shows once the permissions review closes, not over it.
+    @Test func theGuideWaitsForThePermissionsReview() {
+        let permissions = MacPermissions(installation: .init(bundleID: "local.janus.test", requirement: ""), system: .init(
+            allowed: { _ in false }, requestScreen: { false }, openSettings: { _ in true }, revealApp: {}, relaunch: {}))
+        permissions.prepareForLaunch()
+        #expect(permissions.reviewPresented)
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), permissions: permissions)
+        let seen = s.guide.seen
+        defer { s.guide.seen = seen }
+        s.show(.guide)
+        #expect(s.sheet == nil)
+        permissions.dismissReview()
+        s.showWaiting()
+        #expect(s.guideShown)
+        s.closeGuide()
+        #expect(s.sheet == nil && s.guide.seen)
+    }
+}

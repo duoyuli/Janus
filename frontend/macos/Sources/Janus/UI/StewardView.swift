@@ -39,33 +39,6 @@ struct StewardView: View {
                 }
             }
         }
-        .sheet(isPresented: Binding(get: { store.stewardGoalDraft != nil }, set: { if !$0 { store.stewardGoalDraft = nil } })) {
-            if let d = a["teams"]["drafts"].array.first(where: { $0["id"].str == store.stewardGoalDraft }) {
-                StewardDraftSheet(store: store, draft: d, teams: a["teams"]) { store.stewardGoalDraft = nil }
-            } else {
-                // Sent, let go or lapsed meanwhile.
-                VStack(spacing: 12) {
-                    Text(L.text("这个草稿已经处理过了")).foregroundStyle(.secondary)
-                    Button(L.text("关闭")) { store.stewardGoalDraft = nil }
-                }
-                .padding(24).frame(width: 360)
-            }
-        }
-        .sheet(isPresented: Binding(get: { store.stewardPlan != nil }, set: { if !$0 { store.stewardPlan = nil } })) {
-            if let p = a["today"]["tidyPlans"].array.first(where: { $0["id"].str == store.stewardPlan }) {
-                StewardPlanSheet(store: store, plan: p) { store.stewardPlan = nil }
-            } else {
-                // Run, set aside or replaced meanwhile.
-                VStack(spacing: 12) {
-                    Text(L.text("这份收拾方案已经处理过了")).foregroundStyle(.secondary)
-                    Button(L.text("关闭")) { store.stewardPlan = nil }
-                }
-                .padding(24).frame(width: 360)
-            }
-        }
-        .sheet(isPresented: Binding(get: { store.stewardSend != nil }, set: { if !$0 { store.stewardSend = nil } })) {
-            StewardFollowUpSendSheet(store: store)
-        }
         .sheet(isPresented: Binding(get: { store.stewardConnect != nil }, set: { if !$0 { Task { await store.connectCancel() } } })) {
             StewardConnectSheet(store: store)
         }

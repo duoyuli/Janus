@@ -34,9 +34,9 @@ struct MainView: View {
             .animation(Motion.quick(reduceMotion), value: store.toast)
             .animation(Motion.quick(reduceMotion), value: store.problems)
         }
-        // A chat's proposal of digital employees, created once the person has looked.
-        .sheet(isPresented: Binding(get: { store.proposalSheet != nil }, set: { if !$0 { store.closeProposal() } })) {
-            ProposalSheetView(store: store)
+        // Every form sheet, one at a time (`AppSheet`).
+        .sheet(item: Binding(get: { store.sheet }, set: { if $0 == nil { store.closeSheet() } })) { sheet in
+            SheetRouter(store: store, sheet: sheet)
         }
         .tint(Color.accent)
         .disclosureGroupStyle(.row)
@@ -69,21 +69,6 @@ struct MainView: View {
                         .help(L.text("前进（⌘]）"))
                 }
             }
-        }
-        .sheet(isPresented: Binding(get: { store.editingTeam != nil }, set: { if !$0 { store.editingTeam = nil } })) {
-            if let team = store.editingTeam { TeamEditor(store: store, original: team) }
-        }
-        .sheet(isPresented: Binding(get: { store.guide.shown }, set: { if !$0 { store.guide.close() } })) {
-            GuideSheet(store: store)
-        }
-        .sheet(isPresented: Binding(get: { store.editingSharedContext != nil }, set: { if !$0 { store.editingSharedContext = nil } })) {
-            if let team = store.editingSharedContext { SharedContextEditor(store: store, original: team) }
-        }
-        .sheet(isPresented: Binding(get: { store.editingLoop != nil }, set: { if !$0 { store.editingLoop = nil } })) {
-            if let l = store.editingLoop { LoopEditor(store: store, original: l) }
-        }
-        .sheet(isPresented: Binding(get: { store.editingMemory != nil }, set: { if !$0 { store.editingMemory = nil } })) {
-            if let m = store.editingMemory { MemoryEditor(store: store, original: m) }
         }
     }
 

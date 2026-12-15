@@ -26,7 +26,7 @@ struct GuideSheet: View {
                         }
                         Spacer(minLength: 0)
                         Button(L.text("观看演示")) {
-                            store.guide.close()
+                            store.closeGuide()
                             store.startTour()
                         }
                     }
@@ -39,17 +39,17 @@ struct GuideSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } footer: {
-            Button(L.text("自己来配")) { store.guide.close() }
+            Button(L.text("自己来配")) { store.closeGuide() }
             Spacer(minLength: 0)
             Button(L.text("复制这句话")) {
                 store.copySetupLine()
-                store.guide.close()
+                store.closeGuide()
             }
             .buttonStyle(.primary)
             .keyboardShortcut(.defaultAction)
             .disabled(store.byAgent["prompt"].str.isEmpty)
         }
-        .onExitCommand { store.guide.close() }
+        .onExitCommand { store.closeGuide() }
         .frame(minWidth: 580, idealWidth: 620, minHeight: 420, idealHeight: 440)
     }
 }

@@ -262,7 +262,7 @@ extension AppStore {
             return false
         }
         showingSettings = false
-        guide.shown = false
+        if guideShown { sheet = nil }
         t.owner = self
         tour = t
         Task { await t.start() }
@@ -273,6 +273,6 @@ extension AppStore {
     func endTour(setUp: Bool = false) {
         tour?.close()
         tour = nil
-        if setUp { guide.open() }
+        if setUp { show(.guide) }
     }
 }

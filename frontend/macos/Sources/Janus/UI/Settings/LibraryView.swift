@@ -11,7 +11,6 @@ import SwiftUI
 struct LibraryView: View {
     let store: AppStore
     @Local private var query = ""
-    @Local private var sheet: Sheet?
     @Local private var link = ""
     @Local private var adding = false
     @Local private var checking = false
@@ -57,24 +56,6 @@ struct LibraryView: View {
         }
         // A server being prepared reports on the global stream when it is ready.
         .task { await store.loadLibrary() }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .skill(let d): SkillEditor(store: store, draft: d)
-            }
-        }
-        .sheet(item: Binding(get: { store.editingMcp }, set: { store.editingMcp = $0 })) { e in
-            McpEditor(store: store, start: e.edit, item: e.item, json: e.json, note: e.note, remove: e.item.map { i in { remove(i) } })
-        }
-    }
-
-    /// The one sheet open over the library.
-    enum Sheet: Identifiable {
-        case skill(JSON)
-        var id: String {
-            switch self {
-            case .skill(let d): return "skill-\(d["id"].str)"
-            }
-        }
     }
 
     /// Copying skills from a folder: picking it, reading what it offers, choosing, copying. The
@@ -149,7 +130,7 @@ struct LibraryView: View {
             HStack(spacing: 8) {
                 githubLink
                 Button(L.text("从文件夹…")) { scanFolder() }.disabled(folder.busy)
-                Button(L.text("新建")) { sheet = .skill(["name": "", "description": "", "content": ""]) }
+                Button(L.text("新建")) { store.show(.skill(["name": "", "description": "", "content": ""])) }
             }
             if folder.busy { ProgressView().controlSize(.small) }
             if let preview = folder.preview {
@@ -450,7 +431,7 @@ struct LibraryView: View {
                 if mcp || i["origin"]["type"].str == "created" { Button(L.text("编辑")) { edit(i) }.buttonStyle(.link) }
                 else { Button(L.text("查看")) { DocumentWindow.openSkill(store, id: i["id"].str, name: i["name"].str) }.buttonStyle(.link).help(L.text("只读查看 SKILL.md")) }
                 if i["origin"]["type"].str == "folder" { Button(L.text("刷新")) { refresh(i) }.buttonStyle(.link).help(L.text("从原文件夹重新复制")) }
-                Button(L.text("删除")) { remove(i) }.buttonStyle(.link)
+                Button(L.text("删除")) { store.removeMcp(i) }.buttonStyle(.link)
             }
             .padding(.top, 2)
         }
@@ -518,19 +499,13 @@ struct LibraryView: View {
         Task {
             do {
                 let full = try await store.librarySkill(i["id"].str)
-                sheet = .skill(["id": full["id"], "name": full["name"], "content": full["content"]])
+                store.show(.skill(["id": full["id"], "name": full["name"], "content": full["content"]]))
             } catch { store.fail(error) }
         }
     }
 
     private func refresh(_ i: JSON) {
         Task { await store.refreshResource(i["id"].str) }
-    }
-
-    private func remove(_ i: JSON) {
-        let note = L.text("进行中的任务不受影响；这个服务器会停下，它的值一起删除。")
-        guard confirm(L.text("删除 \(i["name"].str)？"), note, ok: L.text("删除")) else { return }
-        Task { await store.deleteResource(i["id"].str) }
     }
 
     private func scanFolder() {

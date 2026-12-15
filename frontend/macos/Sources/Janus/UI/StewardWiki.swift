@@ -253,7 +253,6 @@ private struct WikiWords: View {
 struct StewardWikiPage: View {
     let store: AppStore
     let page: JSON
-    @Local private var editing = false
     @Local private var deleting = false
     @Local private var history = false
 
@@ -272,7 +271,7 @@ struct StewardWikiPage: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                Button(L.text("改这一页")) { editing = true }
+                Button(L.text("改这一页")) { store.show(.wikiPage(page)) }
                 MoreMenu(label: L.text("这一页的操作")) {
                     Button(L.text("在 Obsidian 中打开")) { openInObsidian(page["path"].str) }
                     Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: page["path"].str)]) }
@@ -356,7 +355,6 @@ struct StewardWikiPage: View {
                 Text(L.text("历史")).font(.callout).foregroundStyle(.secondary)
             }
         }
-        .sheet(isPresented: $editing) { StewardWikiEditor(store: store, page: page) }
         .onChange(of: name) {
             deleting = false
             history = false

@@ -315,7 +315,7 @@ enum Snapshots {
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
         case "close-sheet":
-            store.guide.shown = false; store.closeEmployeeEditor(); store.closeProposal(); store.editingTeam = nil; store.editingSharedContext = nil; store.editingLoop = nil; store.editingMemory = nil; store.editingMcp = nil; store.showingSettings = false
+            store.closeSheet(); store.showingSettings = false
             model.permissions.dismissReview()
             // Done once the sheets are off the windows: a window shows one sheet at a time, and the
             // next command (`employee <id>` above all) opened its own while the last one was still
@@ -342,7 +342,7 @@ enum Snapshots {
         // (`guide-close`), its language switch (`guide-language zh-Hans|en`). Copying is left out:
         // it writes the person's clipboard.
         case "guide": store.replayGuide()
-        case "guide-close": store.guide.close()
+        case "guide-close": store.closeGuide()
         case "guide-language": if let l = AppLanguage(rawValue: arg) { await store.chooseLanguage(l) }
         // 「让 Agent 来配置」 opened where it sits (`agent-setup home|settings`), or closed (`agent-setup`).
         case "agent-setup": store.agentSetupOpen = AgentSetupPlace(rawValue: arg)

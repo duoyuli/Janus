@@ -397,7 +397,7 @@ struct RootView: View {
         }
         // The guide opening at the first launch waits for this review (`AppStore.openGuideIfNew`).
         .sheet(isPresented: Binding(get: { model.permissions.reviewPresented }, set: { if !$0 { model.permissions.dismissReview() } }),
-               onDismiss: { model.store?.openPendingGuide() }) {
+               onDismiss: { model.store?.showWaiting() }) {
             MacPermissionReview(permissions: model.permissions)
         }
         .onChange(of: L.locale.identifier) {

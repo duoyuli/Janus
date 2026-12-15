@@ -106,3 +106,25 @@ private func uiLines(containing text: String) throws -> [String] {
     let found = try ["busy = true", "saving = true"].flatMap { try uiLines(containing: $0) }
     #expect(found.isEmpty, "use $flag.run { … }: \(found)")
 }
+
+/// Sheets open through the window's one router (`AppSheet`, shown by `MainView`): a page that
+/// presents its own sheet can ask for the window while another is up. The macOS permissions
+/// review comes before the pages (`App.swift`); connecting an account keeps its own flow's sheet.
+@Test func sheetsOpenThroughTheRouter() throws {
+    let found = try lines(containing: ".sheet(", except: ["MainView.swift", "App.swift", "StewardView.swift"])
+    #expect(found.isEmpty, "add a case to AppSheet: \(found)")
+}
+
+/// A wait in the interface stops when its task is cancelled: a `try? await Task.sleep` goes on
+/// at once when cancelled, so what follows it checks (or `task(id:debounce:)` does the wait).
+@Test func sleepsCheckForCancellation() throws {
+    let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Janus/UI").standardizedFileURL
+    var found: [String] = []
+    for case let url as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
+        let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+        for (n, line) in lines.enumerated() where line.contains("try? await Task.sleep") {
+            if !lines[(n + 1)...min(n + 2, lines.count - 1)].contains(where: { $0.contains("isCancelled") }) { found.append("\(url.lastPathComponent):\(n + 1)") }
+        }
+    }
+    #expect(found.isEmpty, "check Task.isCancelled after the wait: \(found)")
+}
