@@ -36,8 +36,8 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::now_ms;
-use crate::steward::agent::work::{Job, Wake};
-use crate::steward::agent::{library, shell};
+use crate::base::wire::wire_enum;
+use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::Item;
 use crate::steward::store::activity::{Activity, ActivityData};
 use crate::steward::{Source, teams};
@@ -70,35 +70,77 @@ pub enum Purpose {
     /// Settling where the wiki and the person's Git repository changed the same lines: only in a
     /// wake for it (`wiki::merge`).
     Merge,
-    /// Keeping what a collection read in a connected account, or leaving it (`collect`).
-    Collect,
     /// The library's skills and MCP servers: only the conversation reaches them (`library`).
     Library,
     /// Running a command as the person: only the conversation does (`shell`).
     Shell,
 }
 
-/// What the tool `name` is for; none for a name that is no tool.
-pub fn purpose(name: &str) -> Option<Purpose> {
-    Some(match name {
-        "search_items" | "read_item" | "wiki_pages" | "read_page" | "wiki_search" => Purpose::Read,
-        "edit_page" => Purpose::Wiki,
-        "skip_page" => Purpose::Skip,
-        "add_follow_up" => Purpose::FollowUp,
-        "update_follow_up" | "close_follow_up" => Purpose::Keep,
-        "list_teams" | "list_projects" | "run_status" | "dispatch" | "tell_run" | "answer_run" | "stop_run" => {
-            Purpose::Team
+wire_enum! {
+    /// Every tool of the steward's agent, by the name the model calls it. A collection's own are
+    /// `connectors::collect::CollectTool`.
+    pub enum Tool {
+        SearchItems = "search_items",
+        ReadItem = "read_item",
+        WikiPages = "wiki_pages",
+        ReadPage = "read_page",
+        WikiSearch = "wiki_search",
+        EditPage = "edit_page",
+        SkipPage = "skip_page",
+        AddFollowUp = "add_follow_up",
+        UpdateFollowUp = "update_follow_up",
+        CloseFollowUp = "close_follow_up",
+        ListTeams = "list_teams",
+        ListProjects = "list_projects",
+        RunStatus = "run_status",
+        Dispatch = "dispatch",
+        TellRun = "tell_run",
+        AnswerRun = "answer_run",
+        StopRun = "stop_run",
+        SourceTools = "source_tools",
+        UseSource = "use_source_tool",
+        ListFolder = "list_folder",
+        ProposeTidy = "propose_tidy",
+        ResolveConflicts = "resolve_conflicts",
+        /// The library's router (`crate::library`) names these three.
+        FindTools = "find_tools",
+        Call = "call_tool",
+        RunCode = "run_code",
+        FindSkills = "find_skills",
+        ReadSkill = "read_skill",
+        Shell = "shell",
+    }
+}
+
+impl Tool {
+    /// What it is for, which decides the wakes that get it.
+    pub fn purpose(self) -> Purpose {
+        use Tool::*;
+        match self {
+            SearchItems | ReadItem | WikiPages | ReadPage | WikiSearch => Purpose::Read,
+            EditPage => Purpose::Wiki,
+            SkipPage => Purpose::Skip,
+            AddFollowUp => Purpose::FollowUp,
+            UpdateFollowUp | CloseFollowUp => Purpose::Keep,
+            ListTeams | ListProjects | RunStatus | Dispatch | TellRun | AnswerRun | StopRun => Purpose::Team,
+            SourceTools | UseSource => Purpose::Look,
+            ListFolder | ProposeTidy => Purpose::Folder,
+            ResolveConflicts => Purpose::Merge,
+            FindTools | Call | RunCode | FindSkills | ReadSkill => Purpose::Library,
+            Shell => Purpose::Shell,
         }
-        "source_tools" | "use_source_tool" => Purpose::Look,
-        "list_folder" | "propose_tidy" => Purpose::Folder,
-        "resolve_conflicts" => Purpose::Merge,
-        "keep_item" | "skip_item" => Purpose::Collect,
-        library::FIND_TOOLS | library::CALL_TOOL | library::RUN_CODE | library::FIND_SKILLS | library::READ_SKILL => {
-            Purpose::Library
-        }
-        shell::SHELL => Purpose::Shell,
-        _ => return None,
-    })
+    }
+}
+
+/// A tool's name as the model calls it: the steward's (`Tool`) or a collection's own.
+pub(in crate::steward) trait ToolName: Copy {
+    fn name(self) -> &'static str;
+}
+
+impl ToolName for Tool {
+    fn name(self) -> &'static str {
+        self.as_str()
+    }
 }
 
 /// The definitions of the tools `job` may use, as the sidecar hands them to the model; the
@@ -107,16 +149,22 @@ pub fn purpose(name: &str) -> Option<Purpose> {
 pub fn definitions(l: Lang, job: Job, looks: bool, folders: bool) -> Value {
     let all = all_definitions(l);
     let mine = all.as_array().into_iter().flatten().filter(|t| {
-        purpose(t["name"].as_str().unwrap_or_default())
+        Tool::parse(t["name"].as_str().unwrap_or_default())
+            .map(Tool::purpose)
             .is_some_and(|p| job.may_use(p) && (looks || p != Purpose::Look) && (folders || p != Purpose::Folder))
     });
     Value::Array(mine.cloned().collect())
 }
 
 /// A tool's definition as the model reads it.
-pub(in crate::steward) fn tool(name: &str, description: String, properties: Value, required: &[&str]) -> Value {
+pub(in crate::steward) fn tool(
+    name: impl ToolName,
+    description: String,
+    properties: Value,
+    required: &[&str],
+) -> Value {
     json!({
-        "name": name,
+        "name": name.name(),
         "description": description,
         "parameters": { "type": "object", "properties": properties, "required": required, "additionalProperties": false },
     })
@@ -128,7 +176,7 @@ fn all_definitions(l: Lang) -> Value {
     }, "required": ["item", "quote"] } });
     let mut all = json!([
         tool(
-            "search_items",
+            Tool::SearchItems,
             tr!(
                 l,
                 "在信息源收集的条目里找：有一个词对得上就算，最相关的在前（标题里有的最靠前）；中文不用空格分词。不给 words 就列最新的。since_days 只看最近几天。",
@@ -141,13 +189,13 @@ fn all_definitions(l: Lang) -> Value {
             &[],
         ),
         tool(
-            "read_item",
+            Tool::ReadItem,
             tr!(l, "读一个条目的全文。", "Read one item in full."),
             json!({ "id": { "type": "string" } }),
             &["id"],
         ),
         tool(
-            "wiki_pages",
+            Tool::WikiPages,
             tr!(
                 l,
                 "列出 Wiki 的页：名字、种类、别名、摘要开头、几条。Wiki 是你对用户的了解：用户自己一页，项目、人、组织、主题各一页，每天一页日记。",
@@ -157,7 +205,7 @@ fn all_definitions(l: Lang) -> Value {
             &[],
         ),
         tool(
-            "read_page",
+            Tool::ReadPage,
             tr!(
                 l,
                 "读 Wiki 的一页：原文（条目末尾的 ^i3 是条目 id，[^e…] 是出处），以及哪些条目是用户自己写的。",
@@ -167,7 +215,7 @@ fn all_definitions(l: Lang) -> Value {
             &["page"],
         ),
         tool(
-            "wiki_search",
+            Tool::WikiSearch,
             tr!(
                 l,
                 "在 Wiki 里找人、项目和事：按 words 里的词（空格分开）命中多少排序。",
@@ -177,7 +225,7 @@ fn all_definitions(l: Lang) -> Value {
             &["words"],
         ),
         tool(
-            "edit_page",
+            Tool::EditPage,
             tr!(
                 l,
                 "改 Wiki 的一页（page 写页名，不带种类），没有就新建：新建要写 kind（project、person、org、topic、journal；用户自己那一页是 me），页会放进这一类的文件夹。summary 改写摘要；add 新增条目，section 只能用这一类页的小节（read_page 会列出）；update 按 id 改写；retract 按 id 撤回并写 why；merge 把同一小节的几条合成一条（来源合在一起）；move 把你写的一条挪到对的小节，写 to 就挪到另一页（出处跟着走）；into 把这一页并进另一页（回看时，或用户要你并重复的页时；这一页全是你写的、条目已经挪空，它的名字成为那一页的别名；回答用户时挪到别的页、并页单独调用一次）。提到别的页用 [[页名]]，那一页要已经有。每条新内容的 refs 写这次读到的条目 id 和从它原文逐字摘的一句；用户在对话里亲口说的不写 refs，算用户写的；一次调用里两种不要混着写。用户自己写的内容你改不了，要改就写 why，会作为建议交给用户；用户不要过的建议别再提。",
@@ -214,7 +262,7 @@ fn all_definitions(l: Lang) -> Value {
             &["page"],
         ),
         tool(
-            "skip_page",
+            Tool::SkipPage,
             tr!(
                 l,
                 "记下你决定不建的页和原因（例如只出现过一次、和用户没有往来），写进这次归纳的记录。",
@@ -224,7 +272,7 @@ fn all_definitions(l: Lang) -> Value {
             &["page", "why"],
         ),
         tool(
-            "add_follow_up",
+            Tool::AddFollowUp,
             tr!(
                 l,
                 "给用户记一条跟进（对别人许下的承诺、别人在等他的、有截止时间的）。due 可选，写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM；team 可选，是哪个团队的事就写团队名，用户能一键派给它；page 可选，相关的 Wiki 页。",
@@ -234,7 +282,7 @@ fn all_definitions(l: Lang) -> Value {
             &["text"],
         ),
         tool(
-            "update_follow_up",
+            Tool::UpdateFollowUp,
             tr!(
                 l,
                 "改一条还开着的跟进：新信息说事情的内容或截止时间变了，就改它，不要另记一条。id 是跟进列表里的 id；text、due 给要改的（due 写成 YYYY-MM-DD 或 YYYY-MM-DD HH:MM，写 none 去掉截止时间）；why 写依据（哪条信息说的）。",
@@ -244,7 +292,7 @@ fn all_definitions(l: Lang) -> Value {
             &["id", "why"],
         ),
         tool(
-            "close_follow_up",
+            Tool::CloseFollowUp,
             tr!(
                 l,
                 "关掉一条还开着的跟进：新信息表明它已经做完、不再需要，或被另一条取代。id 是跟进列表里的 id；why 写依据（哪条信息说的），用户会看到。拿不准就不关。",
@@ -353,82 +401,52 @@ impl App {
     /// Call the tool `name` for a wake doing `job`. A tool the job may not use is refused
     /// whatever the model was told.
     async fn call_steward_tool(self: &Arc<Self>, wake: &mut Wake, name: &str, args: &Value, l: Lang) -> (String, bool) {
-        if wake.collecting.is_some() {
-            return match self.collect_tool(wake, name, args, l).await {
-                Ok(text) => (text, false),
-                Err(e) => (format!("{e:#}"), true),
+        // A collection has tools of its own (its accounts' read-only tools and keeping what they
+        // return), and none of the others.
+        if let Task::Collect(c) = &mut wake.task {
+            let answer = match crate::steward::connectors::collect::CollectTool::parse(name) {
+                Some(t) => self.collect_tool(c, t, args, l).await,
+                None => Err(anyhow::anyhow!("收集时没有这个工具：{name}")),
             };
+            return answer.map(|text| (text, false)).unwrap_or_else(|e| (format!("{e:#}"), true));
         }
-        let p = purpose(name);
-        if p.is_some_and(|p| !wake.job.may_use(p)) {
+        let Some(tool) = Tool::parse(name) else {
+            return (tr!(l, "没有这个工具：{name}", "There is no tool {name}."), true);
+        };
+        let p = tool.purpose();
+        if !wake.job().may_use(p) {
             return (tr!(l, "这次唤醒不能用 {name}。", "This wake cannot use {name}."), true);
         }
-        let withdrawn = || {
-            let text =
-                tr!(l, "管家的同意已经撤回，不再做这件事。", "The steward's consent was withdrawn; this is not done.");
-            (text, true)
-        };
         let ready = || self.steward_settings().is_ok_and(|s| self.steward_ready(&s));
-        let done = if p == Some(Purpose::Team) {
+        let done = match p {
             // What it does to a team is the team's, not the steward's data a withdrawal clears:
             // checked as it begins, not held through (it waits on the run).
-            if !ready() {
-                return withdrawn();
-            }
-            self.steward_team_tool(wake, name, args, l).await
-        } else if p == Some(Purpose::Library) {
-            // The library's servers act out there: consent and the person's leave are checked as
-            // a call begins; the activity it logs, as a tool's, only while the consent holds.
-            match self.steward_settings() {
-                Ok(s) if !self.steward_ready(&s) => return withdrawn(),
-                Ok(s) if !s.library => {
-                    let text = tr!(
-                        l,
-                        "用户在设置里关掉了资源库，不能用 {name}。",
-                        "The person turned the library off in the settings; {name} cannot be used."
-                    );
-                    return (text, true);
+            Purpose::Team if !ready() => return withdrawn(l),
+            Purpose::Team => self.steward_team_tool(wake, tool, args, l).await,
+            // The library's servers act out there, and a command acts as the person: consent and
+            // the person's leave are checked as a call begins; the activity it logs, as a tool's,
+            // only while the consent holds.
+            Purpose::Library | Purpose::Shell => {
+                if let Some(refused) = self.refused_outside(p, name, l) {
+                    return refused;
                 }
-                Ok(_) => {}
-                Err(e) => return (format!("{e:#}"), true),
+                let answer = match p {
+                    Purpose::Library => self.library_tool(wake, tool, args, l).await,
+                    _ => self.shell_tool(wake, args, l).await,
+                };
+                return answer.unwrap_or_else(|e| (format!("{e:#}"), true));
             }
-            return match self.library_tool(wake, name, args, l).await {
-                Ok(answer) => answer,
-                Err(e) => (format!("{e:#}"), true),
-            };
-        } else if p == Some(Purpose::Shell) {
-            // A command acts as the person: consent and their leave are checked as it begins; the
-            // activity it logs, as a tool's, only while the consent holds.
-            match self.steward_settings() {
-                Ok(s) if !self.steward_ready(&s) => return withdrawn(),
-                Ok(s) if !s.shell => {
-                    let text = tr!(
-                        l,
-                        "用户在设置里关掉了 shell，不能运行命令。",
-                        "The person turned the shell off in the settings; no command can run."
-                    );
-                    return (text, true);
+            // A connector answers over the network: consent is checked as it begins, and what it
+            // brings back writes nothing.
+            Purpose::Look if !ready() => return withdrawn(l),
+            Purpose::Look => self.connector_tool(wake, tool, args, l).await,
+            _ => {
+                let _acting = self.steward.acting.lock().unwrap();
+                if !ready() {
+                    return withdrawn(l);
                 }
-                Ok(_) => {}
-                Err(e) => return (format!("{e:#}"), true),
+                self.steward_tool_inner(wake, tool, args, l)
             }
-            return match self.shell_tool(wake, args, l).await {
-                Ok(answer) => answer,
-                Err(e) => (format!("{e:#}"), true),
-            };
-        } else if p == Some(Purpose::Look) {
-            // A connector answers over the network: consent is checked as it begins, and what
-            // it brings back writes nothing.
-            if !ready() {
-                return withdrawn();
-            }
-            self.connector_tool(wake, name, args, l).await
-        } else {
-            let _acting = self.steward.acting.lock().unwrap();
-            if !ready() {
-                return withdrawn();
-            }
-            self.steward_tool_inner(wake, name, args, l)
         };
         match done {
             Ok(text) => (text, false),
@@ -436,10 +454,36 @@ impl App {
         }
     }
 
-    fn steward_tool_inner(&self, wake: &mut Wake, name: &str, args: &Value, l: Lang) -> Result<String> {
+    /// Why a tool that acts outside Janus (`Purpose::Library`, `Purpose::Shell`) may not run
+    /// now: consent withdrawn, or the person turned it off in the settings; none when it may.
+    fn refused_outside(&self, p: Purpose, name: &str, l: Lang) -> Option<(String, bool)> {
+        let s = match self.steward_settings() {
+            Ok(s) => s,
+            Err(e) => return Some((format!("{e:#}"), true)),
+        };
+        if !self.steward_ready(&s) {
+            return Some(withdrawn(l));
+        }
+        let off = match p {
+            Purpose::Library if !s.library => tr!(
+                l,
+                "用户在设置里关掉了资源库，不能用 {name}。",
+                "The person turned the library off in the settings; {name} cannot be used."
+            ),
+            Purpose::Shell if !s.shell => tr!(
+                l,
+                "用户在设置里关掉了 shell，不能运行命令。",
+                "The person turned the shell off in the settings; no command can run."
+            ),
+            _ => return None,
+        };
+        Some((off, true))
+    }
+
+    fn steward_tool_inner(&self, wake: &mut Wake, tool: Tool, args: &Value, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
-        match name {
-            "search_items" => {
+        match tool {
+            Tool::SearchItems => {
                 let since = args["since_days"].as_i64().map(|d| now_ms() - d * 24 * 3600 * 1000);
                 let found = self.db.find_items(&s("words"), since, FOUND_MAX)?;
                 if found.is_empty() {
@@ -450,7 +494,7 @@ impl App {
                 let c = self.clock();
                 Ok(found.iter().map(|it| item_line(it, &sources, &c, l)).collect::<Vec<_>>().join("\n"))
             }
-            "read_item" => {
+            Tool::ReadItem => {
                 let it = self.db.item(&s("id"))?.context("没有这个条目")?;
                 wake.note_read([&it]);
                 let summary = match it.summary.is_empty() {
@@ -464,24 +508,58 @@ impl App {
                     crate::base::text::clip(&it.body, READ_MAX)
                 ))
             }
-            "wiki_pages" => Ok(self.wiki_pages_text(l)),
-            "read_page" => self.read_page_text(&s("page"), l),
-            "wiki_search" => Ok(self.wiki_search_text(&s("words"), l)),
-            "edit_page" => self.edit_page(args, wake, l),
-            "skip_page" => crate::steward::wiki::skip_page(args, wake, l),
-            "add_follow_up" => self.add_follow_up(args, wake, l),
-            "update_follow_up" => self.update_follow_up(args, wake, l),
-            "close_follow_up" => self.close_follow_up(args, wake, l),
-            "list_folder" | "propose_tidy" => self.tidy_tool(wake, name, args, l),
-            "resolve_conflicts" => wake.merging.as_mut().context("这次唤醒没有要合并的冲突")?.take(args, l),
+            Tool::WikiPages => Ok(self.wiki_pages_text(l)),
+            Tool::ReadPage => self.read_page_text(&s("page"), l),
+            Tool::WikiSearch => Ok(self.wiki_search_text(&s("words"), l)),
+            Tool::EditPage => self.edit_page(args, wake, l),
+            Tool::SkipPage => crate::steward::wiki::skip_page(args, wake, l),
+            Tool::AddFollowUp => self.add_follow_up(args, wake, l),
+            Tool::UpdateFollowUp => self.update_follow_up(args, wake, l),
+            Tool::CloseFollowUp => self.close_follow_up(args, wake, l),
+            Tool::ListFolder | Tool::ProposeTidy => self.tidy_tool(wake, tool, args, l),
+            Tool::ResolveConflicts => match &mut wake.task {
+                Task::Merge(m) => m.take(args, l),
+                _ => bail!("这次唤醒没有要合并的冲突"),
+            },
             other => bail!("没有这个工具：{other}"),
         }
     }
+}
+
+/// The answer to a tool called after the steward's consent was withdrawn.
+fn withdrawn(l: Lang) -> (String, bool) {
+    (tr!(l, "管家的同意已经撤回，不再做这件事。", "The steward's consent was withdrawn; this is not done."), true)
 }
 
 impl Wake {
     /// The wake read these items: it may cite them in the wiki.
     fn note_read<'a>(&mut self, items: impl IntoIterator<Item = &'a Item>) {
         self.read.extend(items.into_iter().map(|it| it.id.clone()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Purpose, Tool, all_definitions};
+    use crate::base::lang::Lang;
+
+    /// The tools given to the model and the registry are the same set: each given tool is a
+    /// `Tool`, once, and each `Tool` is given (the library's are given as the library has them).
+    #[test]
+    fn every_tool_given_is_registered_and_every_registered_one_given() {
+        let all = all_definitions(Lang::Zh);
+        let mut given: Vec<&str> = all.as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+        let shell = crate::steward::agent::shell::shell_definition(Lang::Zh);
+        given.push(shell["name"].as_str().unwrap());
+        for name in &given {
+            assert!(Tool::parse(name).is_some(), "{name} is not registered");
+        }
+        let mut once = given.clone();
+        once.sort();
+        once.dedup();
+        assert_eq!(once.len(), given.len(), "{given:?}");
+        for t in Tool::ALL.iter().filter(|t| t.purpose() != Purpose::Library) {
+            assert!(given.contains(&t.as_str()), "{t} is never given");
+        }
     }
 }

@@ -71,10 +71,12 @@ impl Job {
     pub fn may_use(self, p: tools::Purpose) -> bool {
         use tools::Purpose::*;
         match self {
-            Job::Reply | Job::Brief => !matches!(p, Skip | Merge | Collect),
-            Job::Organize => !matches!(p, Team | Merge | Collect | Library | Shell),
+            Job::Reply | Job::Brief => !matches!(p, Skip | Merge),
+            Job::Organize => !matches!(p, Team | Merge | Library | Shell),
             Job::Revisit => matches!(p, Read | Wiki | Keep),
-            Job::Collect => p == Collect,
+            // Only its own tools (`connectors::collect::CollectTool`): its accounts' read-only
+            // tools and keeping what they return.
+            Job::Collect => false,
             Job::Merge => matches!(p, Read | Merge),
         }
     }
@@ -118,7 +120,8 @@ pub struct MessageAsk {
 /// tools, and read back once it ends. Nothing of it is on `App`, so a wake that fails or is
 /// stopped half way leaves nothing to the next.
 pub(crate) struct Wake {
-    pub job: Job,
+    /// What it is doing, with what that alone keeps.
+    pub task: Task,
     /// The message it will write (its reply or brief): what it logs carries it as `by`, so the
     /// page can say what each brief and reply did.
     pub by: Option<String>,
@@ -135,36 +138,77 @@ pub(crate) struct Wake {
     /// The wiki pages (paths) given its run because the person's words name them
     /// (`App::named_pages`): the answer kept next lists them.
     pub pages: Vec<String>,
-    /// Whether it is the first look over what came in, a month back: the pages it writes are not
-    /// marked new to the person, or every page would be.
-    pub first_look: bool,
     /// What it did to the wiki, a line each (pages changed, pages let be and why): what a look
     /// appends to `log.md`.
     pub wiki_lines: Vec<String>,
     /// The plan it proposed: one a wake.
     pub planned: Option<String>,
-    /// The conflicts a merge wake settles, and what it picked so far.
-    pub merging: Option<crate::steward::wiki::merge::Merging>,
+}
+
+/// What a wake is doing (its `Job`), with what only that job keeps.
+pub(crate) enum Task {
+    Reply,
+    Brief,
+    /// Looking over what came in; `first_look`: the first, a month back, whose pages are not
+    /// marked new to the person, or every page would be.
+    Organize {
+        first_look: bool,
+    },
+    Revisit,
     /// The connectors a collection reads, what their tools returned, and what it kept and left.
-    pub collecting: Option<crate::steward::connectors::collect::Collecting>,
+    Collect(crate::steward::connectors::collect::Collecting),
+    /// The conflicts a merge settles, and what it picked so far.
+    Merge(crate::steward::wiki::merge::Merging),
+}
+
+impl Task {
+    /// The task of `job`, for a test: a collection and a merge carry what they read, so have
+    /// none of their own.
+    #[cfg(test)]
+    pub(crate) fn of(job: Job) -> Task {
+        match job {
+            Job::Reply => Task::Reply,
+            Job::Brief => Task::Brief,
+            Job::Organize => Task::Organize { first_look: false },
+            Job::Revisit => Task::Revisit,
+            Job::Collect | Job::Merge => panic!("{job:?} carries what it reads"),
+        }
+    }
+
+    pub(crate) fn job(&self) -> Job {
+        match self {
+            Task::Reply => Job::Reply,
+            Task::Brief => Job::Brief,
+            Task::Organize { .. } => Job::Organize,
+            Task::Revisit => Job::Revisit,
+            Task::Collect(_) => Job::Collect,
+            Task::Merge(_) => Job::Merge,
+        }
+    }
 }
 
 impl Wake {
-    pub(crate) fn new(job: Job, by: Option<String>, said: Option<Message>) -> Wake {
+    pub(crate) fn new(task: Task, by: Option<String>, said: Option<Message>) -> Wake {
         Wake {
-            job,
+            task,
             by,
             said,
             read: Default::default(),
             repeats: Default::default(),
             looked: vec![],
             pages: vec![],
-            first_look: false,
             wiki_lines: vec![],
             planned: None,
-            merging: None,
-            collecting: None,
         }
+    }
+
+    pub(crate) fn job(&self) -> Job {
+        self.task.job()
+    }
+
+    /// Whether it is the first look over what came in.
+    pub(crate) fn first_look(&self) -> bool {
+        matches!(self.task, Task::Organize { first_look: true })
     }
 }
 
@@ -213,7 +257,7 @@ impl App {
         wake: &mut Wake,
         prompt: String,
     ) -> Result<String> {
-        let job = wake.job;
+        let job = wake.job();
         let era = self.back_era();
         self.steward.doing.lock().unwrap().back = Some(job);
         let _done = self.awake(false);
@@ -241,9 +285,9 @@ impl App {
         let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(by)).await??;
         let stop = (by == NeededBy::Background).then_some(&self.steward.back.stop);
         let l = self.language();
-        let (system, tools) = match &wake.collecting {
-            Some(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
-            None => self.steward_system(wake.job, &settings, l).await?,
+        let (system, tools) = match &wake.task {
+            Task::Collect(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
+            _ => self.steward_system(wake.job(), &settings, l).await?,
         };
         let start = json!({
             "type": "start",
@@ -616,7 +660,7 @@ impl App {
         let heading = tr!(l, "{} 回看", "{} revisit", c.format(started, "%Y-%m-%d %H:%M"));
         let era = self.back_era();
         let one = self.steward.busy.lock().await;
-        let mut wake = Wake::new(Job::Revisit, None, None);
+        let mut wake = Wake::new(Task::Revisit, None, None);
         self.fold_kind_copies(&mut wake, l);
         let prompt = prompts::revisit(
             l,
@@ -709,8 +753,8 @@ impl App {
         let heading = c.format(started, "%Y-%m-%d %H:%M");
         let one = self.steward.busy.lock().await;
         // A copy named with its kind would take what this look writes for the page it copies.
-        self.fold_kind_copies(&mut Wake::new(Job::Revisit, None, None), l);
-        let mut wake = Wake { first_look: first, ..Wake::new(Job::Organize, None, None) };
+        self.fold_kind_copies(&mut Wake::new(Task::Revisit, None, None), l);
+        let mut wake = Wake::new(Task::Organize { first_look: first }, None, None);
         let woke = self.wake_held(&one, &mut wake, prompt).await;
         // Written as a tool writes, under `acting`: nothing once the background was stopped, so
         // a look whose consent was withdrawn, or whose data was forgotten, leaves no `Organized`.

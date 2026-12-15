@@ -3,7 +3,7 @@
 //! reply; a skill is read from the library, never a file outside it.
 
 use crate::base::lang::Lang;
-use crate::steward::agent::work::{Job, Wake};
+use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::activity::{ActivityData, UsedTool};
 use crate::steward::tests::{ready, typed};
 use serde_json::{Value, json};
@@ -58,7 +58,7 @@ async fn the_conversation_alone_gets_the_library_while_the_person_lets_it() {
     assert!(about("find_skills").contains("release-notes"), "{}", about("find_skills"));
 
     // A look over what came in may not use them, whatever the model was told.
-    let mut look = Wake::new(Job::Organize, None, None);
+    let mut look = Wake::new(Task::Organize { first_look: false }, None, None);
     let (text, error) = app.steward_tool(&mut look, "find_skills", &json!({}), Lang::Zh).await;
     assert!(error && text.contains("find_skills"), "{text}");
 
@@ -66,7 +66,7 @@ async fn the_conversation_alone_gets_the_library_while_the_person_lets_it() {
     app.save_steward_settings(typed(json!({ "library": false }))).unwrap();
     let names = tool_names(&app, Job::Reply).await;
     assert!(!names.iter().any(|n| library.contains(&n.as_str())), "{names:?}");
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     let (text, error) = app.steward_tool(&mut w, "find_tools", &json!({}), Lang::Zh).await;
     assert!(error && text.contains("关掉了资源库"), "{text}");
     // The setting is the server's to word.
@@ -79,7 +79,7 @@ async fn a_library_tool_runs_at_once_and_is_logged_under_the_reply() {
     let (app, d) = ready("library-call");
     let starts = d.join("starts.log");
     library(&app, &starts).await;
-    let mut w = Wake::new(Job::Reply, Some("m1".into()), None);
+    let mut w = Wake::new(Task::Reply, Some("m1".into()), None);
 
     let (text, error) = app.steward_tool(&mut w, "find_tools", &json!({ "query": "echo" }), Lang::Zh).await;
     assert!(!error && text.contains("probe__echo"), "{text}");
@@ -141,7 +141,7 @@ async fn a_skill_is_found_and_read_from_the_library_only() {
     library(&app, &d.join("starts.log")).await;
     let call = |name: &'static str, args: Value| {
         let app = app.clone();
-        async move { app.steward_tool(&mut Wake::new(Job::Reply, None, None), name, &args, Lang::Zh).await }
+        async move { app.steward_tool(&mut Wake::new(Task::Reply, None, None), name, &args, Lang::Zh).await }
     };
 
     let (text, error) = call("find_skills", json!({})).await;

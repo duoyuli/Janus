@@ -13,7 +13,7 @@ use crate::base::lang::{Lang, tr};
 use crate::engine::session::router::{McpRouter, Reach, Routed};
 use crate::library::skill::router::Entry;
 use crate::library::{Resource, ResourceKind};
-use crate::steward::agent::tools::{log_by, tool};
+use crate::steward::agent::tools::{Tool, log_by, tool};
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{ActivityData, UsedLog, UsedTool};
 use anyhow::{Context, Result, bail};
@@ -23,11 +23,6 @@ use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
 /// The router's tools, and the two that reach the skills.
-pub(in crate::steward) const FIND_TOOLS: &str = "find_tools";
-pub(in crate::steward) const CALL_TOOL: &str = "call_tool";
-pub(in crate::steward) const RUN_CODE: &str = "run_code";
-pub(in crate::steward) const FIND_SKILLS: &str = "find_skills";
-pub(in crate::steward) const READ_SKILL: &str = "read_skill";
 /// How much of what a tool, a script or a skill's file gave back the model reads.
 const ANSWER_MAX: usize = 40_000;
 /// The most skills `find_skills` lists for some words.
@@ -93,13 +88,13 @@ fn skill_definitions(entries: &[Entry], shell: bool, l: Lang) -> Vec<Value> {
     );
     vec![
         tool(
-            FIND_SKILLS,
+            Tool::FindSkills,
             crate::library::skill::router::named(head, entries, l),
             json!({ "words": { "type": "string", "description": tr!(l, "空格分开的词", "Words separated by spaces") } }),
             &[],
         ),
         tool(
-            READ_SKILL,
+            Tool::ReadSkill,
             if shell {
                 tr!(
                     l,
@@ -193,22 +188,22 @@ impl App {
     pub(in crate::steward) async fn library_tool(
         self: &Arc<Self>,
         wake: &Wake,
-        name: &str,
+        tool: Tool,
         args: &Value,
         l: Lang,
     ) -> Result<(String, bool)> {
-        match name {
-            FIND_SKILLS => return Ok((self.find_skills(args, l)?, false)),
-            READ_SKILL => return Ok((self.read_skill(args, l)?, false)),
+        match tool {
+            Tool::FindSkills => return Ok((self.find_skills(args, l)?, false)),
+            Tool::ReadSkill => return Ok((self.read_skill(args, l)?, false)),
             _ => {}
         }
         let who = self.steward_reach(l)?;
         let stop = CancellationToken::new();
         let work = async {
-            match name {
-                FIND_TOOLS => Ok(self.find_routed(&who, args).await),
-                CALL_TOOL => Ok(self.call_named(&who, args, &stop).await),
-                RUN_CODE => Ok(self.run_code(&who, args, &stop).await),
+            match tool {
+                Tool::FindTools => Ok(self.find_routed(&who, args).await),
+                Tool::Call => Ok(self.call_named(&who, args, &stop).await),
+                Tool::RunCode => Ok(self.run_code(&who, args, &stop).await),
                 other => Err(anyhow::anyhow!("没有这个工具：{other}")),
             }
         };
@@ -226,7 +221,11 @@ impl App {
             // As every tool's log line: only while the consent holds.
             let _acting = self.steward.acting.lock().unwrap();
             if self.steward_settings().is_ok_and(|s| self.steward_ready(&s)) {
-                log_by(self, ActivityData::Used(UsedLog { tools: used, code: name == RUN_CODE }), wake.by.clone())?;
+                log_by(
+                    self,
+                    ActivityData::Used(UsedLog { tools: used, code: tool == Tool::RunCode }),
+                    wake.by.clone(),
+                )?;
             }
         }
         Ok(answer_text(&answer))

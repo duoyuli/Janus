@@ -568,7 +568,7 @@ impl App {
 /// The tool of a merge wake, as the model reads it.
 pub(in crate::steward) fn definitions(l: Lang) -> Vec<Value> {
     vec![crate::steward::agent::tools::tool(
-        "resolve_conflicts",
+        crate::steward::agent::tools::Tool::ResolveConflicts,
         tr!(
             l,
             "给要合并的冲突选边：picks 里每一项写页（page，和提示里的一样）、第几处（n，从 1 开始）、选哪边（keep：local 本机的、remote 仓库里的、both 两边都留）和为什么（why）。可以分几次给，每一处都要选。",

@@ -358,7 +358,7 @@ impl App {
     /// what it did, for the model.
     pub(crate) fn edit_page(&self, args: &Value, wake: &mut Wake, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
-        let job = wake.job;
+        let job = wake.job();
         let author = author_of(job, args);
         // Answering, a call that moves or folds writes as the steward, the lines staying its own:
         // what the person tells it goes in a call of its own, as theirs.
@@ -823,7 +823,7 @@ impl App {
                     // New to the person until they open it; not what the first look writes, or
                     // every page would be.
                     let gone = folded && *page == name;
-                    if author == Author::Steward && !gone && !wake.first_look {
+                    if author == Author::Steward && !gone && !wake.first_look() {
                         self.db.wiki_changed(page, now)?;
                     }
                 }
@@ -831,7 +831,7 @@ impl App {
                     self.wiki_page_gone(&store, &name)?;
                 }
                 // A look over what came in, or the nightly revisit, lists it in the wiki's log.
-                if matches!(wake.job, Job::Organize | Job::Revisit) {
+                if matches!(wake.job(), Job::Organize | Job::Revisit) {
                     wake.wiki_lines.push(message);
                 }
             }

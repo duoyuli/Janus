@@ -14,7 +14,7 @@ use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::prompts;
-use crate::steward::agent::work::{Job, Wake};
+use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::held::{Flag, Raised};
 use crate::steward::sidecar::{Ended, Process, Talk};
 use crate::steward::store::{Message, MessageKind};
@@ -148,7 +148,7 @@ impl Talk for RunTalk<'_> {
                 // What it passes on to a team carries the person's newest words, and what it
                 // writes in the wiki from now on may be what they said.
                 self.wake.said = Some(a.said.clone());
-                self.wake.job = Job::Reply;
+                self.wake.task = Task::Reply;
             }
             self.given.push(a);
         } else {
@@ -377,7 +377,7 @@ impl App {
         let said = batch.iter().rev().find(|a| !a.is_brief()).map(|a| a.said.clone());
         let mut talk = RunTalk {
             app: self,
-            wake: Wake::new(job_of(&batch), Some(new_id("a")), said),
+            wake: Wake::new(task_of(&batch), Some(new_id("a")), said),
             l,
             given: batch,
             sent: vec![],
@@ -482,7 +482,7 @@ impl App {
         };
         // The items it read in runs before stay citable.
         talk.wake.read.extend(std::mem::take(&mut session.read));
-        let (mut system, tools) = self.steward_system(talk.wake.job, settings, l).await?;
+        let (mut system, tools) = self.steward_system(talk.wake.job(), settings, l).await?;
         // The wiki pages the person's words name, for this run only: the system prompt is
         // replaced with each run, so they do not pile up in the context.
         let words: Vec<&str> = talk.given.iter().filter(|a| !a.is_brief()).map(|a| a.said.text.as_str()).collect();
@@ -562,6 +562,14 @@ impl App {
 /// brief.
 fn job_of(batch: &[Asking]) -> Job {
     if batch.iter().all(Asking::is_brief) { Job::Brief } else { Job::Reply }
+}
+
+/// What a turn answering `batch` does.
+fn task_of(batch: &[Asking]) -> Task {
+    match job_of(batch) {
+        Job::Brief => Task::Brief,
+        _ => Task::Reply,
+    }
 }
 
 /// What the agent was started with that, changed, needs another: the model settings, the key

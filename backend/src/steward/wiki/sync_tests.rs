@@ -235,7 +235,11 @@ async fn the_steward_picks_between_two_stewards() {
     let view = remote_view(&app);
     assert!(view["line"].as_str().unwrap().contains("「张三」"), "{view}");
     // The steward may not change the page meanwhile.
-    let mut w = crate::steward::agent::work::Wake::new(crate::steward::agent::work::Job::Organize, None, None);
+    let mut w = crate::steward::agent::work::Wake::new(
+        crate::steward::agent::work::Task::Organize { first_look: false },
+        None,
+        None,
+    );
     let refused = app.edit_page(&json!({ "page": "张三", "summary": "别的" }), &mut w, crate::base::lang::Lang::Zh);
     assert!(format!("{:#}", refused.unwrap_err()).contains("合并"));
     app.steward_tick_done().await.unwrap();

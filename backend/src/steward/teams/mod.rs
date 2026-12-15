@@ -30,7 +30,7 @@ use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::session::InputAction;
 use crate::engine::view::{goal_title, row_label, row_title};
-use crate::steward::agent::tools::{log, log_by, tool};
+use crate::steward::agent::tools::{Tool, log, log_by, tool};
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
     ActivityData, AnsweredLog, DispatchedFrom, DispatchedLog, DraftedLog, PassedTo, RelayedLog, StoppedLog,
@@ -70,7 +70,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
     });
     vec![
         tool(
-            "list_teams",
+            Tool::ListTeams,
             tr!(
                 l,
                 "列出用户允许你把事交给的团队：名字、目录、共享资料的开头、成员和职责、派出前要不要用户确认，以及最近的目标。",
@@ -80,7 +80,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &[],
         ),
         tool(
-            "list_projects",
+            Tool::ListProjects,
             tr!(
                 l,
                 "列出交给对话时能用的项目文件夹（用户开过对话的、打开的团队的目录），和能对话的数字员工；不写项目时对话在一个新的空目录里。",
@@ -90,7 +90,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &[],
         ),
         tool(
-            "run_status",
+            Tool::RunStatus,
             tr!(
                 l,
                 "看你派出的一个任务或开的一个对话现在怎样：状态、在等用户处理的事、交付的结论或对话最后说的话。",
@@ -100,7 +100,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &["run"],
         ),
         tool(
-            "dispatch",
+            Tool::Dispatch,
             tr!(
                 l,
                 "把用户这条消息要做的事交出去：交给团队就写 team；交给对话就不写 team，可写 project（list_projects 里的路径；不写就在新的空目录里）和 employee（数字员工的名字；不写就用用户上次对话用的 Agent）。goal 写要达成什么，第一行是标题；context 只写对方用得上、而它不知道的背景（可空）。用户的原话由 Janus 附上，不用抄。一条消息给一个团队、给对话都只交一次；结果会说已起草，等用户确认。",
@@ -116,7 +116,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &["goal"],
         ),
         tool(
-            "tell_run",
+            Tool::TellRun,
             tr!(
                 l,
                 "把用户的话转给你派出的任务的负责人，或你开的对话：补充要求、改主意、做完后还要改的。Janus 会附上用户的原话。",
@@ -126,7 +126,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &["run", "text"],
         ),
         tool(
-            "answer_run",
+            Tool::AnswerRun,
             tr!(
                 l,
                 "用户回复了对话里团队或对话的 #N（提问、等你审批、等你输入）时，按用户的意思处理，不替用户做决定。choice 写用户选的那一项的字母（A、B……，#N 里列着）；批准必须选一项。answer 写选项之外用户要转达的话，没选选项时就是用户的回答；没有就空着。填写时 content 按字段名写要填的值；用户不想填时 decline 为 true。Janus 会附上用户的原话。",
@@ -142,7 +142,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &["n"],
         ),
         tool(
-            "stop_run",
+            Tool::StopRun,
             tr!(
                 l,
                 "用户要停掉你派出、还没交付的任务，或停下你开的对话正在做的这一轮时用。",
@@ -236,24 +236,24 @@ impl App {
             .context("没有这个团队：用 list_teams 看能交给哪些团队")
     }
 
-    /// Call team tool `name` for the wake answering the person.
-    pub(super) async fn steward_team_tool(
+    /// Call team tool `tool` for the wake answering the person.
+    pub(in crate::steward) async fn steward_team_tool(
         self: &Arc<Self>,
         wake: &mut Wake,
-        name: &str,
+        tool: Tool,
         args: &Value,
         l: Lang,
     ) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let settings = self.steward_settings()?;
-        match name {
-            "list_teams" => self.list_teams(&settings, l),
-            "list_projects" => self.list_projects(&settings, l),
-            "run_status" => {
+        match tool {
+            Tool::ListTeams => self.list_teams(&settings, l),
+            Tool::ListProjects => self.list_projects(&settings, l),
+            Tool::RunStatus => {
                 let (d, row) = self.dispatched_run(&settings, &s("run"))?;
                 self.run_status(&d, &row, l)
             }
-            "dispatch" => {
+            Tool::Dispatch => {
                 let ask = DispatchAsk {
                     team: s("team"),
                     project: s("project"),
@@ -263,8 +263,8 @@ impl App {
                 };
                 self.dispatch(wake, &settings, &ask, l)
             }
-            "tell_run" => self.tell_run(wake, &settings, &s("run"), &s("text"), l).await,
-            "answer_run" => {
+            Tool::TellRun => self.tell_run(wake, &settings, &s("run"), &s("text"), l).await,
+            Tool::AnswerRun => {
                 let reply = Reply {
                     n: args["n"].as_i64().context("n 要写 #N 的编号")?,
                     choice: s("choice"),
@@ -274,7 +274,7 @@ impl App {
                 };
                 self.answer_run(wake, &settings, &reply, l).await
             }
-            "stop_run" => {
+            Tool::StopRun => {
                 let (d, row) = self.dispatched_run(&settings, &s("run"))?;
                 self.stop_dispatched(d.to.target(), &row).await?;
                 log(self, wake, ActivityData::Stopped(StoppedLog { run: row.id, to: self.passed(&d) }))?;

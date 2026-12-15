@@ -3,7 +3,7 @@
 //! output, and stops at its time limit, when the shell is turned off or the conversation ends.
 
 use crate::base::lang::Lang;
-use crate::steward::agent::work::{Job, Wake};
+use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::activity::{ActivityData, RanEnd, RanLog};
 use crate::steward::tests::{ready, typed};
 use serde_json::json;
@@ -54,7 +54,7 @@ async fn the_conversation_alone_gets_the_shell_while_the_person_lets_it() {
     assert!(about(&tools, "shell").contains("一调用就执行"), "{}", about(&tools, "shell"));
 
     // A look over what came in may not run one, whatever the model was told.
-    let mut look = Wake::new(Job::Organize, None, None);
+    let mut look = Wake::new(Task::Organize { first_look: false }, None, None);
     let (text, error) = app.steward_tool(&mut look, "shell", &json!({ "command": "echo hi" }), Lang::Zh).await;
     assert!(error && text.contains("shell") && !text.contains("hi\n"), "{text}");
 
@@ -64,7 +64,7 @@ async fn the_conversation_alone_gets_the_shell_while_the_person_lets_it() {
     let (_, tools) = app.steward_system(Job::Reply, &s, Lang::Zh).await.unwrap();
     assert!(!tools.as_array().unwrap().iter().any(|t| t["name"] == "shell"));
     assert!(about(&tools, "read_skill").contains("不能运行命令"), "{}", about(&tools, "read_skill"));
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     let (text, error) = app.steward_tool(&mut w, "shell", &json!({ "command": "echo hi" }), Lang::Zh).await;
     assert!(error && text.contains("关掉了 shell"), "{text}");
     assert!(ran(&app).is_empty(), "nothing ran");
@@ -77,7 +77,7 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
     let (app, _d) = ready("shell-run");
     let home = &app.cfg.host_home;
     std::fs::create_dir_all(home).unwrap();
-    let mut w = Wake::new(Job::Reply, Some("m1".into()), None);
+    let mut w = Wake::new(Task::Reply, Some("m1".into()), None);
     let (text, error) = app
         .steward_tool(&mut w, "shell", &json!({ "command": "echo \"$HOME\"; pwd -P; echo 出错了 >&2" }), Lang::Zh)
         .await;
@@ -118,7 +118,7 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
 async fn a_command_stops_at_its_time_when_turned_off_and_with_the_conversation() {
     let (app, _d) = ready("shell-stop");
     std::fs::create_dir_all(&app.cfg.host_home).unwrap();
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     let started = Instant::now();
     let (text, error) =
         app.steward_tool(&mut w, "shell", &json!({ "command": "sleep 30", "timeout_secs": 1 }), Lang::Zh).await;
@@ -130,7 +130,7 @@ async fn a_command_stops_at_its_time_when_turned_off_and_with_the_conversation()
         let running = {
             let app = app.clone();
             tokio::spawn(async move {
-                let mut w = Wake::new(Job::Reply, None, None);
+                let mut w = Wake::new(Task::Reply, None, None);
                 app.steward_tool(&mut w, "shell", &json!({ "command": "sleep 30" }), Lang::Zh).await
             })
         };

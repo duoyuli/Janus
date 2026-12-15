@@ -8,7 +8,7 @@ use super::store::Author;
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::steward::SourceKind;
-use crate::steward::agent::work::{Job, Wake};
+use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::activity::{ActivityData, ActivityKind, WikiLog};
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;
@@ -171,7 +171,9 @@ fn item_id(app: &App, word: &str) -> String {
 
 /// Call tool `name` in `w`, as a wake doing `job`.
 async fn tool(app: &Arc<App>, w: &mut Wake, job: Job, name: &str, args: Value) -> (String, bool) {
-    w.job = job;
+    if w.job() != job {
+        w.task = Task::of(job);
+    }
     app.steward_tool(w, name, &args, Lang::Zh).await
 }
 
@@ -210,7 +212,7 @@ async fn a_failed_wake_leaves_nothing_to_the_next() {
 async fn what_it_writes_rests_on_what_it_read() {
     let (app, _d) = with_items("wiki-refs", &[("a.md", "下周的设计评审还是张三来主持，地点在三楼。")]).await;
     let item = item_id(&app, "张三");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     let add = |quote: &str| {
         json!({ "page": "张三", "kind": "person", "summary": "管设计评审",
                 "add": [{ "section": "和你的关系", "text": "主持设计评审", "refs": [{ "item": item, "quote": quote }] }] })
@@ -296,7 +298,7 @@ async fn what_the_person_wrote_is_theirs() {
     assert_eq!(view["sections"][0]["items"][0]["mine"], true, "{view}");
 
     let item = item_id(&app, "张三");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let (text, _) = tool(&app, &mut w, Job::Organize, "read_page", json!({ "page": "张三" })).await;
     assert!(text.contains("用户自己写的条目") && text.contains("^i1"), "{text}");
@@ -426,7 +428,7 @@ async fn what_the_person_wrote_is_theirs() {
 #[tokio::test]
 async fn a_wiki_git_cannot_read_is_not_taken_for_one_unchanged() {
     let (app, _d) = ready("wiki-unreadable");
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     let store = app.wiki();
     store.ensure(Lang::Zh).unwrap();
     let file = store.dir.join("我.md");
@@ -453,7 +455,7 @@ async fn a_wiki_git_cannot_read_is_not_taken_for_one_unchanged() {
 #[tokio::test]
 async fn edits_in_another_editor_become_the_person_s() {
     let (app, _d) = ready("wiki-editor");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     let store = app.wiki();
     store.ensure(Lang::Zh).unwrap();
     let file = store.dir.join("我.md");
@@ -501,7 +503,7 @@ async fn edits_in_another_editor_become_the_person_s() {
 #[tokio::test]
 async fn the_wiki_is_searched_by_the_terms_of_a_phrase() {
     let (app, _d) = ready("wiki-search");
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     app.save_wiki_page(typed(
         json!({ "name": "李四", "kind": "person", "text": "# 李四\n\n## 备注\n- 喜欢燕麦拿铁，不加糖\n" }),
     ))
@@ -521,7 +523,7 @@ async fn the_wiki_is_searched_by_the_terms_of_a_phrase() {
 #[tokio::test]
 async fn a_private_page_is_the_person_s_alone() {
     let (app, _d) = ready("wiki-private");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     app.save_wiki_page(typed(
         json!({ "name": "体检", "text": "---\nprivate: true\n---\n# 体检\n\n## 结果\n- 血压偏高\n" }),
     ))
@@ -608,7 +610,7 @@ async fn the_first_look_goes_a_month_back() {
 async fn the_steward_keeps_the_wiki_s_shape() {
     let (app, _d) = with_items("wiki-shape", &[("a.md", "和张三在三楼过了 Janus 的设计评审，定下周五发布。")]).await;
     let item = item_id(&app, "张三");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let r = |quote: &str| json!([{ "item": item, "quote": quote }]);
 
@@ -757,7 +759,7 @@ async fn the_steward_keeps_the_wiki_s_shape() {
 async fn pages_it_changed_are_new_until_opened() {
     let (app, _d) = with_items("wiki-seen", &[("a.md", "张三负责 Janus 的设计评审。")]).await;
     let item = item_id(&app, "张三");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let add = |page: &str, kind: &str| {
         json!({ "page": page, "kind": kind, "add": [{ "section": "是谁", "text": "设计评审的负责人",
@@ -774,12 +776,12 @@ async fn pages_it_changed_are_new_until_opened() {
             .map(|p| p["name"].as_str().unwrap().to_string())
             .collect()
     };
-    w.first_look = true;
+    w.task = Task::Organize { first_look: true };
     *app.steward.doing.lock().unwrap() = crate::steward::agent::work::Doing { front: None, back: Some(Job::Organize) };
     tool(&app, &mut w, Job::Organize, "edit_page", add("张三", "person")).await;
     tool(&app, &mut w, Job::Organize, "skip_page", json!({ "page": "李四", "why": "只出现过一次" })).await;
     assert!(unseen(&app).is_empty(), "the first look lights up nothing");
-    w.first_look = false;
+    w.task = Task::Organize { first_look: false };
     tool(&app, &mut w, Job::Organize, "edit_page", add("王五", "person")).await;
     assert_eq!(unseen(&app), ["人/王五"]);
     let lines = std::mem::take(&mut w.wiki_lines);
@@ -851,7 +853,7 @@ async fn the_night_revisits_what_changed() {
 async fn pages_fold_and_hold_what_the_person_wrote() {
     let (app, _d) = with_items("wiki-fold", &[("a.md", "和张三过了评审。老张说周五发布。")]).await;
     let item = item_id(&app, "张三");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let r = |quote: &str| json!([{ "item": item, "quote": quote }]);
 
@@ -1030,7 +1032,7 @@ async fn copies_named_with_their_kind_fold_back() {
     assert!(list.lines().any(|l| l.starts_with("- 张三 ·")), "{list}");
 
     let item = item_id(&app, "张三");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": item })).await;
     let r = json!([{ "item": item, "quote": "过了评审" }]);
     let (out, error) = tool(
@@ -1055,7 +1057,7 @@ async fn copies_named_with_their_kind_fold_back() {
     assert!(store.read("人/李四（人）（人）").unwrap().is_none(), "no page made");
     assert!(store.read("人/李四（人）").unwrap().unwrap().text.contains("评审"), "the page it means changed");
 
-    let mut w = Wake::new(Job::Revisit, None, None);
+    let mut w = Wake::new(Task::Revisit, None, None);
     app.fold_kind_copies(&mut w, Lang::Zh);
     assert!(store.read("人/张三（人）").unwrap().is_none(), "folded back");
     let p = store.read("人/张三").unwrap().unwrap();
@@ -1098,7 +1100,7 @@ async fn the_first_check_folds_the_copies_back() {
     let order: Vec<&str> = p.parsed.items.iter().map(|it| it.text.as_str()).collect();
     assert_eq!(order, ["2026-12-10 过了评审", "2026-12-09 10:01 · 见面，说「下周评审」"], "the copied one once");
     // Asked to fold the copy now gone, its name finds the page itself: said so, nothing moved.
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     let again =
         json!({ "page": "张三（人）", "move": [{ "id": "i1", "section": "往来", "to": "张三" }], "into": "张三" });
     let (out, error) = tool(&app, &mut w, Job::Reply, "edit_page", again).await;
@@ -1120,7 +1122,7 @@ async fn asked_the_steward_folds_a_page_in_the_conversation() {
         Author::Steward,
         &[("人/张三", "# 张三\n\n产品负责人。\n"), ("人/老张", "# 老张\n\n## 往来\n- 2026-12-05 过了评审 ^i1\n")],
     );
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     let fold = json!({ "page": "老张", "move": [{ "id": "i1", "section": "往来", "to": "张三" }], "into": "张三" });
     let (out, error) = tool(&app, &mut w, Job::Organize, "edit_page", fold.clone()).await;
     assert!(error && out.contains("回看"), "{out}");
@@ -1159,7 +1161,7 @@ async fn about_you_holds_only_what_the_person_said() {
     };
     app.db.keep_items(&sessions, &[said], &[]).unwrap();
     let said = item_id(&app, "客套话");
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": file })).await;
     tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": said })).await;
     let add = |section: &str, text: &str, item: &str, quote: &str| json!({ "page": "我", "kind": "me", "add": [{ "section": section, "text": text, "refs": [{ "item": item, "quote": quote }] }] });
@@ -1189,7 +1191,7 @@ async fn about_you_holds_only_what_the_person_said() {
     .await;
     assert!(error && text.contains("不从别处挪进来"), "{text}");
     // Answering the person, what they tell it goes in as theirs.
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     let (text, error) = tool(
         &app,
         &mut w,
@@ -1226,7 +1228,7 @@ async fn about_you_holds_principles_only() {
     let (app, _d) = ready("wiki-about-you-principles");
     let items: String = (1..=about_you::PRINCIPLES_MAX).map(|i| format!("- 原则 {i} ^i{i}\n")).collect();
     commit_pages(&app, Author::Steward, &[("我", &format!("# 我\n\n## 偏好\n{items}"))]);
-    let mut w = Wake::new(Job::Reply, None, None);
+    let mut w = Wake::new(Task::Reply, None, None);
     let add = |section: &str, text: &str| json!({ "page": "我", "add": [{ "section": section, "text": text }] });
 
     let (text, error) =

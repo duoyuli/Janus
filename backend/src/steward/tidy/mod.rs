@@ -16,6 +16,7 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
+use crate::steward::agent::tools::Tool;
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{Activity, ActivityData, TidiedLog, TidyDone, TidyLookedLog};
 use crate::steward::store::tidy::{PlanState, TidyOp, TidyPlan};
@@ -45,10 +46,10 @@ pub struct RunTidyPlan {
 
 /// The tools of a look at a folder, as the model reads them.
 pub(super) fn definitions(l: Lang) -> Vec<Value> {
-    let tool = crate::steward::agent::tools::tool;
+    use crate::steward::agent::tools::tool;
     vec![
         tool(
-            "list_folder",
+            Tool::ListFolder,
             tr!(
                 l,
                 "列出一个允许收拾的文件夹信息源里某个子文件夹的内容：文件夹名后面带 / 和里面有几项，文件带大小，都带最后修改的时间。path 相对于这个信息源的文件夹，不给就是最上层。",
@@ -58,7 +59,7 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             &["source"],
         ),
         tool(
-            "propose_tidy",
+            Tool::ProposeTidy,
             tr!(
                 l,
                 "提一份收拾文件夹的方案，用户确认后由 Janus 执行：新建文件夹（mkdir，写 path）、移动或改名（move，写 from 和 to）、移到废纸篓（trash，写 path）。路径相对于信息源的文件夹，按顺序执行，所以要先建文件夹再往里移。每项写 group（属于哪一类）。不能永久删除或覆盖文件；最近 7 天改过的不能移到废纸篓。只在用户允许收拾的文件夹上能用，一次唤醒提一份。",
@@ -165,18 +166,18 @@ impl App {
     }
 
     /// A folder's tool (`list_folder`, `propose_tidy`).
-    pub(super) fn tidy_tool(&self, wake: &mut Wake, name: &str, args: &Value, l: Lang) -> Result<String> {
+    pub(in crate::steward) fn tidy_tool(&self, wake: &mut Wake, tool: Tool, args: &Value, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let (source, path) = self.tidy_source(&s("source"))?;
         let root = Path::new(&path);
-        match name {
-            "list_folder" => {
+        match tool {
+            Tool::ListFolder => {
                 let c = self.clock();
                 let when = |ms: i64| c.format(ms, "%Y-%m-%d");
                 let names = ops::list(root, &s("path"), LIST_MAX, &when, l)?;
                 Ok(if names.is_empty() { tr!(l, "（空）", "(empty)") } else { names.join("\n") })
             }
-            "propose_tidy" => {
+            Tool::ProposeTidy => {
                 if wake.planned.is_some() {
                     bail!("这次已经提了一份方案");
                 }

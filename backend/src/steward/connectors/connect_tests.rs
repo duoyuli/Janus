@@ -403,15 +403,23 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     assert!(app.has_source_tools());
 
     let l = crate::base::lang::Lang::Zh;
-    let mut w = crate::steward::agent::work::Wake::new(crate::steward::agent::work::Job::Reply, None, None);
-    let listed = app.connector_tool(&mut w, "source_tools", &json!({}), l).await.unwrap();
+    let mut w = crate::steward::agent::work::Wake::new(crate::steward::agent::work::Task::Reply, None, None);
+    let listed =
+        app.connector_tool(&mut w, crate::steward::agent::tools::Tool::SourceTools, &json!({}), l).await.unwrap();
     assert!(listed.contains("kb_search") && !listed.contains("kb_delete"), "{listed}");
-    let refused = app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_delete" }), l).await;
+    let refused = app
+        .connector_tool(
+            &mut w,
+            crate::steward::agent::tools::Tool::UseSource,
+            &json!({ "source": id, "tool": "kb_delete" }),
+            l,
+        )
+        .await;
     assert!(refused.is_err());
     let found = app
         .connector_tool(
             &mut w,
-            "use_source_tool",
+            crate::steward::agent::tools::Tool::UseSource,
             &json!({ "source": id, "tool": "kb_search", "arguments": { "q": "发布" } }),
             l,
         )
@@ -424,7 +432,14 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     // Paused, it is not looked into.
     app.update_steward_source(&id, typed(json!({ "enabled": false }))).unwrap();
     assert!(
-        app.connector_tool(&mut w, "use_source_tool", &json!({ "source": id, "tool": "kb_search" }), l).await.is_err()
+        app.connector_tool(
+            &mut w,
+            crate::steward::agent::tools::Tool::UseSource,
+            &json!({ "source": id, "tool": "kb_search" }),
+            l
+        )
+        .await
+        .is_err()
     );
     assert!(!app.has_source_tools());
 

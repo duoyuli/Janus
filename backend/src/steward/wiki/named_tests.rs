@@ -7,7 +7,7 @@ use super::named::{NAMED_MAX, named};
 use super::store::{Author, Page};
 use crate::app::App;
 use crate::base::lang::Lang;
-use crate::steward::agent::work::{Job, Wake};
+use crate::steward::agent::work::{Task, Wake};
 use crate::steward::tests::{ready, say, started};
 use serde_json::json;
 use std::sync::Arc;
@@ -101,7 +101,7 @@ async fn an_answer_is_given_the_pages_named_and_lists_them() {
         ],
     );
     let note = |text: &str, page: Option<&str>| {
-        let mut w = Wake::new(Job::Reply, None, None);
+        let mut w = Wake::new(Task::Reply, None, None);
         let mut args = json!({ "text": text });
         if let Some(p) = page {
             args["page"] = json!(p);
@@ -155,7 +155,7 @@ async fn the_steward_names_a_page_there_is_once_told() {
     let edit = |args: serde_json::Value| {
         let app: Arc<App> = app.clone();
         async move {
-            let mut w = Wake::new(Job::Reply, None, None);
+            let mut w = Wake::new(Task::Reply, None, None);
             app.steward_tool(&mut w, "edit_page", &args, Lang::Zh).await
         }
     };

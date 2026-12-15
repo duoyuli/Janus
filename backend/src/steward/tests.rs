@@ -96,7 +96,9 @@ fn app(name: &str) -> (Arc<App>, PathBuf) {
 impl crate::steward::agent::work::Wake {
     /// This wake, now doing `job`: a test calls tools of several jobs in one wake.
     fn with(&mut self, job: crate::steward::agent::work::Job) -> &mut Self {
-        self.job = job;
+        if self.job() != job {
+            self.task = crate::steward::agent::work::Task::of(job);
+        }
         self
     }
 }
@@ -1292,7 +1294,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
 
     // A tool outside the job is refused whatever the model was told, and nothing is kept.
     let (app, _d) = ready("purposes");
-    let mut w = crate::steward::agent::work::Wake::new(Job::Reply, None, None);
+    let mut w = crate::steward::agent::work::Wake::new(crate::steward::agent::work::Task::Reply, None, None);
     let (text, error) =
         app.steward_tool(w.with(Job::Revisit), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(error && text.contains("add_follow_up"), "{text}");
@@ -1311,7 +1313,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
 async fn a_wake_looks_as_much_as_it_needs_and_only_going_round_in_circles_ends_it() {
     use crate::steward::agent::work::Job;
     let (app, _d) = ready("lookups");
-    let mut w = crate::steward::agent::work::Wake::new(Job::Reply, None, None);
+    let mut w = crate::steward::agent::work::Wake::new(crate::steward::agent::work::Task::Reply, None, None);
     // Far past the 16 lookups and 40 calls a run once had.
     for i in 0..60 {
         let (text, error) = app
@@ -1473,7 +1475,7 @@ fn a_save_does_not_bring_back_a_withdrawn_consent() {
 async fn a_tool_after_the_consent_went_keeps_nothing() {
     use crate::steward::agent::work::Job;
     let (app, _d) = ready("acting");
-    let mut w = crate::steward::agent::work::Wake::new(Job::Reply, None, None);
+    let mut w = crate::steward::agent::work::Wake::new(crate::steward::agent::work::Task::Reply, None, None);
     let held = app.steward.acting.lock().unwrap();
     let forgetting = {
         let app = app.clone();
@@ -1632,4 +1634,25 @@ fn a_source_is_stored_flat_and_read_by_its_kind() {
     let bare = json!({ "id": "s3", "kind": "connector", "name": "", "enabled": true, "path": "",
         "records": [], "janus": [], "apps": [], "connector": null, "tidy": "off", "createdAt": 5 });
     assert!(serde_json::from_value::<Source>(bare).is_err());
+}
+
+/// What a wake does is one value with what only it keeps: a collection has its own tools
+/// (`CollectTool`) and none of the others, whatever the model calls.
+#[tokio::test]
+async fn a_collection_is_refused_the_other_jobs_tools() {
+    let (app, _) = ready("collect-may-use");
+    let collecting = crate::steward::connectors::collect::Collecting { reading: vec![] };
+    let mut w =
+        crate::steward::agent::work::Wake::new(crate::steward::agent::work::Task::Collect(collecting), None, None);
+    assert_eq!(w.job(), crate::steward::agent::work::Job::Collect);
+    let (text, error) = app
+        .steward_tool(
+            &mut w,
+            "edit_page",
+            &json!({ "page": "我", "add": [{ "section": "偏好", "text": "早睡" }] }),
+            Lang::Zh,
+        )
+        .await;
+    assert!(error && text.contains("没有这个工具：edit_page"), "{text}");
+    assert!(app.wiki().read("我").unwrap().is_none());
 }

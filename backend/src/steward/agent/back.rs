@@ -9,7 +9,7 @@
 // @project-doc docs/domains/20261202-steward.md#wakes
 
 use crate::app::App;
-use crate::steward::agent::work::{Job, Wake};
+use crate::steward::agent::work::{Task, Wake};
 use crate::steward::held::{Flag, Raised};
 use anyhow::Result;
 use std::collections::VecDeque;
@@ -103,7 +103,7 @@ impl App {
             BackJob::Merge => self.steward_merge().await,
             BackJob::FoldCopies => {
                 let _one = self.steward.busy.lock().await;
-                self.fold_kind_copies(&mut Wake::new(Job::Revisit, None, None), self.language());
+                self.fold_kind_copies(&mut Wake::new(Task::Revisit, None, None), self.language());
                 Ok(())
             }
             BackJob::Brief => {

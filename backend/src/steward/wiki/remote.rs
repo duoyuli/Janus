@@ -589,12 +589,14 @@ impl App {
         let prompt = crate::steward::agent::prompts::merge(l, &self.conflicts_text(&merging, l));
         let done = {
             let one = self.steward.busy.lock().await;
-            let mut wake = crate::steward::agent::work::Wake {
-                merging: Some(merging),
-                ..crate::steward::agent::work::Wake::new(Job::Merge, None, None)
-            };
+            use crate::steward::agent::work::{Task, Wake};
+            let mut wake = Wake::new(Task::Merge(merging), None, None);
             let ran = self.wake_held(&one, &mut wake, prompt).await;
-            ran.ok().and(wake.merging).filter(Merging::done)
+            let merging = match wake.task {
+                Task::Merge(m) => Some(m),
+                _ => None,
+            };
+            ran.ok().and(merging).filter(Merging::done)
         };
         {
             let mut s = self.steward.wiki_sync.state.lock().unwrap();

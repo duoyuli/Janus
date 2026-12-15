@@ -3,7 +3,7 @@
 //! runs the plan, and can undo it all.
 
 use crate::base::lang::Lang;
-use crate::steward::agent::work::{Job, Wake};
+use crate::steward::agent::work::{Task, Wake};
 use crate::steward::store::activity::ActivityData;
 use crate::steward::store::tidy::{PlanState, TidyOp};
 use crate::steward::tests::{folder, ready, say, typed};
@@ -159,10 +159,10 @@ async fn one_plan_waits_per_folder_and_a_look_reaches_only_its_own() {
 
     // Not a folder the person no longer lets it tidy; nor in the nightly revisit.
     app.update_steward_source(&id, typed(json!({ "tidy": "off" }))).unwrap();
-    let mut w = Wake::new(Job::Organize, None, None);
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     let (text, error) = app.steward_tool(&mut w, "list_folder", &json!({ "source": id }), Lang::Zh).await;
     assert!(error && text.contains("没有允许收拾"), "{text}");
-    let mut w = Wake::new(Job::Revisit, None, None);
+    let mut w = Wake::new(Task::Revisit, None, None);
     let (_, error) = app.steward_tool(&mut w, "list_folder", &json!({ "source": other }), Lang::Zh).await;
     assert!(error, "the revisit has no folder tools");
 }
