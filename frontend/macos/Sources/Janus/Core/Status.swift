@@ -194,6 +194,12 @@ enum WechatStep: String, CaseIterable {
     case starting, scan, scanned, code
 }
 
+/// How the person answers an agent's form (`InputAction` in `backend/src/engine/session/ask.rs`):
+/// `accept` sends what the form holds.
+enum InputAction: String, CaseIterable {
+    case accept, decline, cancel
+}
+
 /// How far a step of an agent's plan is, as the agent says (ACP's plan entries).
 enum PlanStepStatus: String {
     case pending, inProgress = "in_progress", completed

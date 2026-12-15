@@ -417,7 +417,7 @@ enum Snapshots {
                 var form = run.forms[key] ?? [:]
                 if let name = f.first { form[name] = (try? JSON.parse(Data((f.count > 1 ? f[1] : "null").utf8))) ?? .null }
                 run.forms[key] = form
-            default: await run.answer(card, action: rest.isEmpty ? nil : rest)
+            default: await run.answer(card, action: InputAction(rawValue: rest) ?? .accept)
             }
         // ⌘↩ (`dock-answer primary`) or ⌘⌫ (`dock-answer deny`) from the 「任务」 menu, on the open run.
         case "dock-answer": store.run?.answerDocked(deny: arg == "deny")

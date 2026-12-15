@@ -215,8 +215,8 @@ struct InputAsk: View {
                 if !card.url.isEmpty { Link(card.url, destination: URL(string: card.url) ?? URL(string: "about:blank")!).font(.system(.callout, design: .monospaced)) }
             } controls: {
                 HStack {
-                    Button(L.text("拒绝")) { send("decline") }.disabled(!card.answerable)
-                    Button(L.text("我已完成")) { send("accept") }.buttonStyle(.primary).disabled(!card.answerable)
+                    Button(L.text("拒绝")) { send(.decline) }.disabled(!card.answerable)
+                    Button(L.text("我已完成")) { send(.accept) }.buttonStyle(.primary).disabled(!card.answerable)
                 }
             }
         } else {
@@ -226,9 +226,9 @@ struct InputAsk: View {
             } controls: {
                 let missing = (run.drafted(card)?.missing ?? []).map(\.title)
                 HStack {
-                    Button(L.text("取消请求"), role: .destructive) { send("cancel") }.disabled(!card.answerable).help(L.text("告诉 Agent 取消这次请求"))
-                    Button(L.text("跳过")) { send("decline") }.disabled(!card.answerable).help(L.text("跳过，让 Agent 接着干"))
-                    Button(L.text("提交")) { send("accept") }.buttonStyle(.primary).disabled(!card.answerable || !missing.isEmpty)
+                    Button(L.text("取消请求"), role: .destructive) { send(.cancel) }.disabled(!card.answerable).help(L.text("告诉 Agent 取消这次请求"))
+                    Button(L.text("跳过")) { send(.decline) }.disabled(!card.answerable).help(L.text("跳过，让 Agent 接着干"))
+                    Button(L.text("提交")) { send(.accept) }.buttonStyle(.primary).disabled(!card.answerable || !missing.isEmpty)
                 }
                 Text(missing.isEmpty ? card.footnote : L.text("还有必填项：\(missing.joined(separator: L.text("、")))"))
                     .font(.caption).foregroundStyle(missing.isEmpty ? Color.secondary : Tone.amber.color)
@@ -236,8 +236,8 @@ struct InputAsk: View {
         }
     }
 
-    func send(_ action: String) {
-        Task { await run.answer(card, action: action == "accept" ? nil : action) }
+    func send(_ action: InputAction) {
+        Task { await run.answer(card, action: action) }
     }
 }
 

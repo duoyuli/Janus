@@ -189,11 +189,11 @@ final class RunModel {
 
     /// Answer a card with what is drafted, once nothing it needs is missing. Declining or
     /// cancelling a form (`action`) sends the reply's body with that action and nothing filled in.
-    func answer(_ card: ServedCard, action: String? = nil) async {
+    func answer(_ card: ServedCard, action: InputAction = .accept) async {
         guard let reply = card.reply, let draft = drafted(card) else { return }
-        if let action {
+        if action != .accept {
             var body = reply.body
-            body["action"] = JSON(action)
+            body["action"] = JSON(action.rawValue)
             await act(.served(body))
         } else if draft.missing.isEmpty {
             await act(.served(draft.body))

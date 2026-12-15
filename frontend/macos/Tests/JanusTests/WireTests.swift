@@ -189,6 +189,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(TraceRow.DetailKind.allCases.map(\.rawValue)) == kinds)
 }
 
+/// How the person answers an agent's form.
+@Test func inputActionsMatchTheBackend() throws {
+    #expect(Set(InputAction.allCases.map(\.rawValue)) == (try backendEnum("InputAction")))
+}
+
 /// What an output of a run is.
 @Test func outputKindsMatchTheBackend() throws {
     #expect(Set(OutputKind.allCases.map(\.rawValue)) == (try backendEnum("OutputKind")))
