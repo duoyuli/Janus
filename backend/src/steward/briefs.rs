@@ -127,7 +127,7 @@ impl App {
         let c = self.clock();
         let now = c.now;
         let none = || tr!(l, "- 没有", "- none");
-        let settled = |id: &str| -> Result<bool> { Ok(self.db.follow_up(id)?.is_none_or(|f| f.state.by_person())) };
+        let settled = |id: &str| -> Result<bool> { Ok(self.db.follow_up(id)?.is_none_or(|f| f.state().by_person())) };
         let mut changed: Vec<String> = vec![];
         for e in self.db.activity_between(since, now + 1)?.iter().filter(|e| e.undone_at.is_none()) {
             let follow_up = match &e.data {
@@ -276,7 +276,7 @@ impl App {
                 ActivityData::FollowUp(f) => self.db.follow_up(&f.follow_up).ok().flatten(),
                 _ => None,
             })
-            .filter(|f| !matches!(f.state, FollowUpState::Dismissed | FollowUpState::Deleted))
+            .filter(|f| !matches!(f.state(), FollowUpState::Dismissed | FollowUpState::Deleted))
             .collect();
         if !noted.is_empty() {
             let done = noted.iter().filter(|f| !f.is_open()).count();

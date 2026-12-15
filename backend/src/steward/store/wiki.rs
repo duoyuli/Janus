@@ -94,6 +94,82 @@ impl FollowUpState {
     }
 }
 
+/// Where a follow-up stands, with what each state holds: when it left open, and why the steward
+/// closed it. Stored as `state`, `closed_at` and `closed_why`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Standing {
+    Open,
+    /// The person did it, at `at`.
+    Done {
+        at: i64,
+    },
+    /// The person took it back, at `at`.
+    Dismissed {
+        at: i64,
+    },
+    /// The steward closed it at `at`, on what it learned (`why`).
+    Closed {
+        at: i64,
+        why: String,
+    },
+    /// The person deleted it, at `at`.
+    Deleted {
+        at: i64,
+    },
+}
+
+impl Standing {
+    /// What the person puts a follow-up in from the page, now: open again, done, taken back or
+    /// deleted. Closing is the steward's, with its grounds.
+    pub fn by_person(state: FollowUpState, at: i64) -> Option<Standing> {
+        Some(match state {
+            FollowUpState::Open => Standing::Open,
+            FollowUpState::Done => Standing::Done { at },
+            FollowUpState::Dismissed => Standing::Dismissed { at },
+            FollowUpState::Deleted => Standing::Deleted { at },
+            FollowUpState::Closed => return None,
+        })
+    }
+
+    pub fn state(&self) -> FollowUpState {
+        match self {
+            Standing::Open => FollowUpState::Open,
+            Standing::Done { .. } => FollowUpState::Done,
+            Standing::Dismissed { .. } => FollowUpState::Dismissed,
+            Standing::Closed { .. } => FollowUpState::Closed,
+            Standing::Deleted { .. } => FollowUpState::Deleted,
+        }
+    }
+
+    /// When it left open; none while open.
+    pub fn closed_at(&self) -> Option<i64> {
+        match self {
+            Standing::Open => None,
+            Standing::Done { at } | Standing::Dismissed { at } | Standing::Deleted { at } => Some(*at),
+            Standing::Closed { at, .. } => Some(*at),
+        }
+    }
+
+    fn why(&self) -> Option<&str> {
+        match self {
+            Standing::Closed { why, .. } => Some(why),
+            _ => None,
+        }
+    }
+
+    /// As stored: `state`, `closed_at` and `closed_why`.
+    fn of(state: FollowUpState, at: Option<i64>, why: Option<String>) -> Standing {
+        let at = at.unwrap_or_default();
+        match state {
+            FollowUpState::Open => Standing::Open,
+            FollowUpState::Done => Standing::Done { at },
+            FollowUpState::Dismissed => Standing::Dismissed { at },
+            FollowUpState::Closed => Standing::Closed { at, why: why.unwrap_or_default() },
+            FollowUpState::Deleted => Standing::Deleted { at },
+        }
+    }
+}
+
 /// Something the person has to follow up, noted by the steward: done by them, or passed to a
 /// team as a goal run (`run`) and followed there.
 #[derive(Clone, Debug, PartialEq)]
@@ -101,9 +177,7 @@ pub struct FollowUp {
     pub id: String,
     pub text: String,
     pub due: Option<i64>,
-    pub state: FollowUpState,
-    /// When it left `Open`; none while open.
-    pub closed_at: Option<i64>,
+    pub standing: Standing,
     pub created_at: i64,
     /// The team (its id) the steward thinks it is for.
     pub team: Option<String>,
@@ -111,14 +185,15 @@ pub struct FollowUp {
     pub page: Option<String>,
     /// The goal run it went to.
     pub run: Option<String>,
-    /// Why the steward closed it (`Closed`): what it learned that settled it. None in every other
-    /// state.
-    pub closed_why: Option<String>,
 }
 
 impl FollowUp {
     pub fn is_open(&self) -> bool {
-        self.state == FollowUpState::Open
+        self.standing == Standing::Open
+    }
+
+    pub fn state(&self) -> FollowUpState {
+        self.standing.state()
     }
 }
 
@@ -159,18 +234,16 @@ fn suggestion_of(r: &rusqlite::Row) -> rusqlite::Result<Suggestion> {
 }
 
 fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
-    let state: String = r.get(3)?;
+    let state = crate::store::db::wire(r, 3, FollowUpState::parse)?;
     Ok(FollowUp {
         id: r.get(0)?,
         text: r.get(1)?,
         due: r.get(2)?,
-        state: FollowUpState::parse(&state).unwrap_or(FollowUpState::Deleted),
-        closed_at: r.get(4)?,
+        standing: Standing::of(state, r.get(4)?, r.get(9)?),
         created_at: r.get(5)?,
         team: r.get(6)?,
         page: r.get(7)?,
         run: r.get(8)?,
-        closed_why: r.get(9)?,
     })
 }
 
@@ -259,13 +332,46 @@ impl Db {
         self.rows(&format!("{SUGGESTION} WHERE state = 'open' ORDER BY created_at, id"), [], suggestion_of)
     }
 
-    pub fn put_follow_up(&self, f: &FollowUp) -> Result<()> {
+    /// Keep follow-up `f`, newly noted.
+    pub fn add_follow_up(&self, f: &FollowUp) -> Result<()> {
+        let s = &f.standing;
         self.0.lock().unwrap().execute(
             "INSERT INTO steward_follow_ups (id, text, due, state, closed_at, created_at, team, page, run_id, closed_why)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-             ON CONFLICT(id) DO UPDATE SET text = ?2, due = ?3, state = ?4, closed_at = ?5, team = ?7, page = ?8, run_id = ?9, closed_why = ?10",
-            params![f.id, f.text, f.due, f.state.as_str(), f.closed_at, f.created_at, f.team, f.page, f.run, f.closed_why],
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![f.id, f.text, f.due, s.state().as_str(), s.closed_at(), f.created_at, f.team, f.page, f.run, s.why()],
         )?;
+        Ok(())
+    }
+
+    /// Put follow-up `id` in `to`, while it is still in state `from`: whether it was (none
+    /// changed it meanwhile).
+    pub fn settle_follow_up(&self, id: &str, from: FollowUpState, to: &Standing) -> Result<bool> {
+        let n = self.0.lock().unwrap().execute(
+            "UPDATE steward_follow_ups SET state = ?3, closed_at = ?4, closed_why = ?5 WHERE id = ?1 AND state = ?2",
+            params![id, from.as_str(), to.state().as_str(), to.closed_at(), to.why()],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Change the words and due time of open follow-up `id`, while they are still `was`: whether
+    /// they were.
+    pub fn reword_follow_up(
+        &self,
+        id: &str,
+        (text, due): (&str, Option<i64>),
+        was: (&str, Option<i64>),
+    ) -> Result<bool> {
+        let n = self.0.lock().unwrap().execute(
+            "UPDATE steward_follow_ups SET text = ?2, due = ?3
+             WHERE id = ?1 AND state = 'open' AND text = ?4 AND due IS ?5",
+            params![id, text, due, was.0, was.1],
+        )?;
+        Ok(n > 0)
+    }
+
+    /// Follow-up `id` is for team `team`.
+    pub fn set_follow_up_team(&self, id: &str, team: &str) -> Result<()> {
+        self.0.lock().unwrap().execute("UPDATE steward_follow_ups SET team = ?2 WHERE id = ?1", params![id, team])?;
         Ok(())
     }
 

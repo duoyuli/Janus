@@ -19,7 +19,7 @@ use crate::steward::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
     PassedTo,
 };
-use crate::steward::store::wiki::{FollowUp, FollowUpState};
+use crate::steward::store::wiki::{FollowUp, FollowUpState, Standing};
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -55,16 +55,9 @@ pub struct FollowUpMark {
     pub state: FollowUpState,
 }
 
-/// Put follow-up `f` in `state`: when it left open, and no grounds but the steward's own.
-fn settle(f: &mut FollowUp, state: FollowUpState) {
-    f.state = state;
-    f.closed_at = (state != FollowUpState::Open).then(now_ms);
-    f.closed_why = None;
-}
-
 /// What a follow-up no longer open was, in words: for the page and the steward's prompt.
 fn settled_words(f: &FollowUp, l: Lang) -> String {
-    match f.state {
+    match f.state() {
         FollowUpState::Open => String::new(),
         FollowUpState::Done => tr!(l, "用户已完成", "done by the person"),
         FollowUpState::Dismissed => tr!(l, "用户撤销了，不算跟进", "taken back by the person: not one to follow up"),
@@ -96,7 +89,7 @@ impl App {
         if let Some(f) =
             self.db.follow_ups_not_to_repeat(now_ms() - SETTLED_MS)?.into_iter().find(|f| same(&f.text) == same(&text))
         {
-            match f.state {
+            match f.state() {
                 FollowUpState::Open => bail!("已经记着这一条了：「{}」，不用再记", f.text),
                 FollowUpState::Dismissed | FollowUpState::Deleted => {
                     bail!("用户撤销或删掉过这一条：「{}」，不是要跟进的事，不要再记", f.text)
@@ -128,15 +121,13 @@ impl App {
             id: new_id("t"),
             text: crate::base::text::clip(&text, TEXT_MAX),
             due,
-            state: FollowUpState::Open,
-            closed_at: None,
+            standing: Standing::Open,
             created_at: now_ms(),
             team,
             page,
             run: None,
-            closed_why: None,
         };
-        self.db.put_follow_up(&f)?;
+        self.db.add_follow_up(&f)?;
         crate::steward::agent::tools::log(
             self,
             wake,
@@ -191,7 +182,9 @@ impl App {
         if was.text == f.text && was.due == f.due {
             bail!("text 和 due 都没变：要改就给出新的");
         }
-        self.db.put_follow_up(&f)?;
+        if !self.db.reword_follow_up(&f.id, (&f.text, f.due), (&was.text, was.due))? {
+            bail!("这条跟进刚被用户处理或改过，重新看一遍再说");
+        }
         crate::steward::agent::tools::log(
             self,
             wake,
@@ -207,12 +200,9 @@ impl App {
     /// The `close_follow_up` tool: an open follow-up closed with `why`, for what the steward learned
     /// settled it. Logged; undoing it opens the follow-up again.
     pub(super) fn close_follow_up(&self, args: &Value, wake: &Wake, l: Lang) -> Result<String> {
-        let mut f = self.open_follow_up(args)?;
+        let f = self.open_follow_up(args)?;
         let why = why(args)?;
-        f.state = FollowUpState::Closed;
-        f.closed_at = Some(now_ms());
-        f.closed_why = Some(why.clone());
-        self.db.put_follow_up(&f)?;
+        self.settle_follow_up(&f, Standing::Closed { at: now_ms(), why: why.clone() })?;
         crate::steward::agent::tools::log(
             self,
             wake,
@@ -225,38 +215,48 @@ impl App {
         ))
     }
 
-    /// Undo what the steward did to follow-up `id`: put back its words and due time (`was`), or
-    /// open it again.
-    pub(super) fn undo_follow_up(&self, id: &str, was: Option<&FollowUpWas>) -> Result<()> {
-        let mut f = self.db.follow_up(id)?.context("这条跟进已经删了")?;
-        match was {
-            Some(was) => {
-                f.text = was.text.clone();
-                f.due = was.due;
-            }
-            None => {
-                f.state = FollowUpState::Open;
-                f.closed_at = None;
-                f.closed_why = None;
-            }
+    /// Put follow-up `f` in `to`, while it still stands as it was read: one the person or the
+    /// steward settled meanwhile is not settled over. Every change of where a follow-up stands
+    /// goes through here.
+    fn settle_follow_up(&self, f: &FollowUp, to: Standing) -> Result<()> {
+        if !self.db.settle_follow_up(&f.id, f.state(), &to)? {
+            bail!("这条跟进刚被处理过，重新看一遍再说");
         }
-        self.db.put_follow_up(&f)
+        Ok(())
+    }
+
+    /// Undo what the steward did to follow-up `id`: put back its words and due time (`was`, while
+    /// they are still as `now` left them), or open it again while it is still closed.
+    pub(super) fn undo_follow_up(&self, id: &str, did: &ActivityData) -> Result<()> {
+        let f = self.db.follow_up(id)?.context("这条跟进已经删了")?;
+        match did {
+            ActivityData::FollowUpChanged(c) => {
+                if !self.db.reword_follow_up(id, (&c.was.text, c.was.due), (&c.text, c.due))? {
+                    bail!("这条跟进之后又改过");
+                }
+                Ok(())
+            }
+            ActivityData::FollowUpClosed(_) if f.state() == FollowUpState::Closed => {
+                self.settle_follow_up(&f, Standing::Open)
+            }
+            ActivityData::FollowUpClosed(_) => bail!("这条跟进已经重新打开或被你处理了"),
+            _ => bail!("这一步没有可以撤销的"),
+        }
     }
 
     /// Undo the steward's noting follow-up `id`: the person takes it back, as from the
     /// follow-ups page, so it is not noted again.
     pub(super) fn take_back_follow_up(&self, id: &str) -> Result<()> {
-        let mut f = self.db.follow_up(id)?.context("这条跟进已经删了")?;
-        settle(&mut f, FollowUpState::Dismissed);
-        self.db.put_follow_up(&f)
+        let f = self.db.follow_up(id)?.context("这条跟进已经删了")?;
+        self.settle_follow_up(&f, Standing::Dismissed { at: now_ms() })
     }
 
     /// Why undoing the steward's noting follow-up `id` cannot be done now; none when it can.
     pub(super) fn take_back_blocked(&self, id: &str) -> Result<Option<String>> {
         Ok(match self.db.follow_up(id)? {
             None => Some("这条跟进已经删了".into()),
-            Some(f) if f.state == FollowUpState::Deleted => Some("这条跟进已经删了".into()),
-            Some(f) if f.state == FollowUpState::Dismissed => Some("这条跟进已经撤销了".into()),
+            Some(f) if f.state() == FollowUpState::Deleted => Some("这条跟进已经删了".into()),
+            Some(f) if f.state() == FollowUpState::Dismissed => Some("这条跟进已经撤销了".into()),
             Some(f) if self.follow_up_out(&f)? => Some("这条跟进已经派给团队了：先停止那个任务".into()),
             Some(_) => None,
         })
@@ -266,7 +266,7 @@ impl App {
     /// A change is undone while the follow-up is as the change left it; a close while it is still
     /// closed by it. Neither once the follow-up is out with a team.
     pub(super) fn follow_up_undo_blocked(&self, id: &str, did: &ActivityData) -> Result<Option<String>> {
-        let Some(f) = self.db.follow_up(id)?.filter(|f| f.state != FollowUpState::Deleted) else {
+        let Some(f) = self.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted) else {
             return Ok(Some("这条跟进已经删了".into()));
         };
         if self.follow_up_out(&f)? {
@@ -275,7 +275,7 @@ impl App {
         Ok(match did {
             ActivityData::FollowUpChanged(_) if !f.is_open() => Some("这条跟进已经关掉了".into()),
             ActivityData::FollowUpChanged(c) if c.text != f.text || c.due != f.due => Some("这条跟进之后又改过".into()),
-            ActivityData::FollowUpClosed(_) if f.state != FollowUpState::Closed => {
+            ActivityData::FollowUpClosed(_) if f.state() != FollowUpState::Closed => {
                 Some("这条跟进已经重新打开或被你处理了".into())
             }
             _ => None,
@@ -412,13 +412,10 @@ impl App {
     /// again; with none, deletes it. A deleted one is kept, out of every list, so the steward does
     /// not note it again.
     pub fn mark_follow_up(&self, id: &str, state: Option<FollowUpState>) -> Result<Value> {
-        let mut f = self.db.follow_up(id)?.filter(|f| f.state != FollowUpState::Deleted).context("没有这条跟进")?;
-        let state = state.unwrap_or(FollowUpState::Deleted);
-        if state == FollowUpState::Closed {
-            bail!("state 只能是 open、done 或 dismissed");
-        }
-        settle(&mut f, state);
-        self.db.put_follow_up(&f)?;
+        let f = self.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted).context("没有这条跟进")?;
+        let to = Standing::by_person(state.unwrap_or(FollowUpState::Deleted), now_ms())
+            .context("state 只能是 open、done 或 dismissed")?;
+        self.settle_follow_up(&f, to)?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -427,7 +424,7 @@ impl App {
     /// maybe edited): a goal run of that team, once.
     pub fn send_follow_up(&self, id: &str, ask: FollowUpSend) -> Result<Value> {
         let _one = self.steward.dispatching.lock().unwrap();
-        let f = self.db.follow_up(id)?.filter(|f| f.state != FollowUpState::Deleted).context("没有这条跟进")?;
+        let f = self.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted).context("没有这条跟进")?;
         if !f.is_open() {
             bail!("这条跟进已经处理过了");
         }
@@ -454,9 +451,7 @@ impl App {
         if !self.db.follow_up_sent(&f.id, &run, f.run.as_deref())? {
             bail!("这条跟进已经派出去了");
         }
-        let mut sent = self.db.follow_up(&f.id)?.context("这条跟进刚被删了")?;
-        sent.team = Some(team.id.clone());
-        self.db.put_follow_up(&sent)?;
+        self.db.set_follow_up_team(&f.id, &team.id)?;
         let dispatched = DispatchedLog {
             from: DispatchedFrom::FollowUp(f.id.clone()),
             run: run.clone(),
@@ -522,21 +517,16 @@ impl App {
                     None => None,
                 };
                 // How it was settled, worded: none while open.
-                let closed = match f.state {
-                    FollowUpState::Open | FollowUpState::Deleted => None,
-                    FollowUpState::Done => {
-                        f.closed_at.map(|at| tr!(l, "完成于 {}", "Done {}", c.date_time(at, l)))
-                    }
-                    FollowUpState::Dismissed => Some(tr!(l, "撤销了：不算跟进", "Taken back: not one to follow up")),
-                    FollowUpState::Closed => f
-                        .closed_why
-                        .as_ref()
-                        .map(|why| tr!(l, "管家关掉：{why}", "Closed by the steward: {why}")),
+                let closed = match &f.standing {
+                    Standing::Open | Standing::Deleted { .. } => None,
+                    Standing::Done { at } => Some(tr!(l, "完成于 {}", "Done {}", c.date_time(*at, l))),
+                    Standing::Dismissed { .. } => Some(tr!(l, "撤销了：不算跟进", "Taken back: not one to follow up")),
+                    Standing::Closed { why, .. } => Some(tr!(l, "管家关掉：{why}", "Closed by the steward: {why}")),
                 };
                 Ok(json!({
                     "id": f.id,
                     "text": f.text,
-                    "state": f.state,
+                    "state": f.state(),
                     "closed": closed,
                     "due": f.due.map(|d| c.date_time(d, l)),
                     "overdue": f.is_open() && f.due.is_some_and(|d| d < now),

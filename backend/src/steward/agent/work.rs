@@ -768,8 +768,8 @@ impl App {
         match &e.data {
             ActivityData::Wiki(w) => self.restore_wiki(&w.page, &w.commit)?,
             ActivityData::FollowUp(f) => self.take_back_follow_up(&f.follow_up)?,
-            ActivityData::FollowUpChanged(c) => self.undo_follow_up(&c.follow_up, Some(&c.was))?,
-            ActivityData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, None)?,
+            ActivityData::FollowUpChanged(c) => self.undo_follow_up(&c.follow_up, &e.data)?,
+            ActivityData::FollowUpClosed(c) => self.undo_follow_up(&c.follow_up, &e.data)?,
             ActivityData::Dispatched(d) => {
                 let row = self.db.record(&d.run)?.context("这个任务已经删了")?;
                 self.stop_dispatched(DispatchTarget::Team, &row).await?;

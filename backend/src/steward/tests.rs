@@ -63,7 +63,7 @@ async fn a_body_of_the_wrong_shape_is_refused() {
     assert!(app.db.follow_up(&f).unwrap().unwrap().is_open(), "still open");
     let (status, text) = send(M::PUT, &tick, json!({ "state": "done" })).await;
     assert!(status.is_success(), "{text}");
-    assert_eq!(app.db.follow_up(&f).unwrap().unwrap().state, FollowUpState::Done);
+    assert_eq!(app.db.follow_up(&f).unwrap().unwrap().state(), FollowUpState::Done);
     let (status, text) = send(M::PUT, "/api/steward/settings", json!({ "name": "小管" })).await;
     assert!(status.is_success(), "{text}");
     assert_eq!(app.steward_settings().unwrap().name, "小管");
@@ -644,6 +644,22 @@ async fn a_follow_up_is_done_then_reported_and_can_be_taken_back() {
     assert!(again.contains("用户撤销或删掉过这一条"), "{again}");
 }
 
+/// The person ticks a follow-up off as the steward closes it, both having read it open: the one
+/// that comes second finds it no longer as it read it, and changes nothing.
+#[tokio::test]
+async fn a_follow_up_settled_twice_at_once_keeps_the_first() {
+    use crate::steward::store::wiki::Standing;
+    let (app, _d) = ready("follow-up-race");
+    say(&app, r#"call add_follow_up {"text":"给王总发报价"}"#).await;
+    let read = app.db.follow_ups(0).unwrap().remove(0);
+    app.mark_follow_up(&read.id, Some(FollowUpState::Done)).unwrap();
+    let closed = Standing::Closed { at: 1, why: "已经发了".into() };
+    assert!(!app.db.settle_follow_up(&read.id, read.state(), &closed).unwrap());
+    assert_eq!(app.db.follow_up(&read.id).unwrap().unwrap().state(), FollowUpState::Done);
+    let again = say(&app, &format!(r#"call close_follow_up {{"id":"{}","why":"已经发了"}}"#, read.id)).await;
+    assert!(again.contains("已经关掉了"), "{again}");
+}
+
 /// What the person settles stays settled: marked done, taken back (not one to follow up) or
 /// deleted, a follow-up is not reminded of, not in the brief's materials, listed to the steward
 /// as settled, and not noted again; a deleted one is in no list. One opened again is open.
@@ -656,9 +672,15 @@ async fn what_the_person_settles_stays_settled() {
     // All three due an hour ago, after they were noted: each would be reminded of.
     let now = crate::base::util::now_ms();
     for f in [&done, &dismissed, &deleted] {
-        let mut f = app.db.follow_up(f).unwrap().unwrap();
-        (f.created_at, f.due) = (now - 7_200_000, Some(now - 3_600_000));
-        app.db.put_follow_up(&f).unwrap();
+        app.db
+            .0
+            .lock()
+            .unwrap()
+            .execute(
+                "UPDATE steward_follow_ups SET created_at = ?2, due = ?3 WHERE id = ?1",
+                rusqlite::params![f, now - 7_200_000, now - 3_600_000],
+            )
+            .unwrap();
     }
     assert!(app.brief_materials(0, Lang::Zh).unwrap().contains("记了：给王总发报价"), "noted, so far");
 

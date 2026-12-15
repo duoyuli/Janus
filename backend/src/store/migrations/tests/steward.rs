@@ -625,7 +625,7 @@ fn follow_ups_have_a_state() {
     let (db, _) = open(&path).unwrap();
     let state = |id: &str| {
         let f = db.follow_up(id).unwrap().unwrap();
-        (f.state, f.closed_at)
+        (f.state(), f.standing.closed_at())
     };
     use crate::steward::store::wiki::FollowUpState;
     assert_eq!(state("open"), (FollowUpState::Open, None));

@@ -250,7 +250,7 @@ fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
 }
 
 /// A stored string as the wire enum it names; a string no value has is an error, not a default.
-fn wire<T>(r: &rusqlite::Row<'_>, i: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
+pub(crate) fn wire<T>(r: &rusqlite::Row<'_>, i: usize, parse: fn(&str) -> Option<T>) -> rusqlite::Result<T> {
     let s = r.get::<_, String>(i)?;
     parse(&s).ok_or_else(|| {
         rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, format!("不认识的值 {s}").into())
