@@ -13,9 +13,9 @@ struct StewardView: View {
 
     var body: some View {
         let a = store.steward ?? .null
-        let ready = store.steward != nil && StewardSetupStep.of(a)?.holdsPages != true
+        let ready = store.steward != nil && StewardSetupStage.of(a)?.holdsPages != true
         LoadableView(state: store.stewardRead, store: store, retry: { await store.loadSteward() }) { a in
-            if StewardSetupStep.of(a)?.holdsPages == true {
+            if StewardSetupStage.of(a)?.holdsPages == true {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         PageHeader(title: store.stewardName, subtitle: L.text("读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki"))
@@ -414,7 +414,7 @@ struct StewardSetup: View {
     @Local private var editModel = false
 
     var body: some View {
-        let step = StewardSetupStep.of(view)
+        let step = StewardSetupStage.of(view)
         let steps = view["setup"]["steps"].array.map { ($0["id"].str, $0["label"].str) }
         let at = steps.firstIndex { $0.0 == step?.rawValue } ?? 0
         HStack(spacing: 14) {

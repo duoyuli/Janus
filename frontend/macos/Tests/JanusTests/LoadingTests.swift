@@ -43,10 +43,10 @@ struct LoadingTests {
 
     /// The setup page holds the steward's pages back until it has a model and consent.
     @Test func theSetupHoldsThePagesUntilConsent() {
-        #expect(StewardSetupStep.of(["setup": ["step": "model"]])?.holdsPages == true)
-        #expect(StewardSetupStep.of(["setup": ["step": "consent"]])?.holdsPages == true)
-        #expect(StewardSetupStep.of(["setup": ["step": "sources"]])?.holdsPages == false)
-        #expect(StewardSetupStep.of(["setup": ["step": nil]]) == nil)
+        #expect(StewardSetupStage.of(["setup": ["step": "model"]])?.holdsPages == true)
+        #expect(StewardSetupStage.of(["setup": ["step": "consent"]])?.holdsPages == true)
+        #expect(StewardSetupStage.of(["setup": ["step": "sources"]])?.holdsPages == false)
+        #expect(StewardSetupStage.of(["setup": ["step": nil]]) == nil)
     }
 
     /// A page's own read is read or failed under its context in one value; a read cut short

@@ -92,11 +92,11 @@ enum StewardMessageKind: String, CaseIterable {
 
 /// Where setting the steward up is (`setup.step` of its view, `steward/view/mod.rs`): its model,
 /// the person's consent, its first source; none once it has one.
-enum StewardSetupStep: String {
+enum StewardSetupStage: String {
     case model, consent, sources
 
     /// Of the steward's view; nil once set up (or a step this app does not know).
-    static func of(_ view: JSON) -> StewardSetupStep? { StewardSetupStep(rawValue: view["setup"]["step"].str) }
+    static func of(_ view: JSON) -> StewardSetupStage? { StewardSetupStage(rawValue: view["setup"]["step"].str) }
 
     /// The setup page shows instead of the steward's pages: it has no model yet, or no consent.
     /// The sources are added on their own page.
