@@ -343,7 +343,7 @@ struct SessionFolders: View {
                 }
                 .padding(.horizontal, 4).padding(.vertical, 1)
                 // A folder just added shows where it went.
-                .background(store.stewardPanels.freshFolders.contains(r["path"].str) ? Color.accentColor.opacity(0.15) : .clear)
+                .background(store.stewardPanels.freshFolders[r["path"].str] != nil ? Color.accentColor.opacity(0.15) : .clear)
             }
             HStack {
                 Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.caption).foregroundStyle(.secondary)

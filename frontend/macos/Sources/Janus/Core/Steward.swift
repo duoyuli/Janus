@@ -6,12 +6,27 @@ import Foundation
 final class StewardPanels {
     /// The source cards on the backstage page opened to their settings, by source id.
     var sourcesOpen: Set<String> = []
-    /// The session folders just added, shown a moment where they went.
-    var freshFolders: Set<String> = []
+    /// The session folders just added, shown a moment where they went: each with the mark that
+    /// clears it, so a later add of the same folder keeps it shown for its own moment.
+    private(set) var freshFolders: [String: UUID] = [:]
+    /// How long a folder just added stays marked.
+    @ObservationIgnored var freshFor: Duration = .seconds(4)
     /// The connector cards showing what they left aside today, by source id.
     var skippedOpen: Set<String> = []
     /// The panel of when the daily brief is written, on the briefs page, is open.
     var scheduleOpen = false
+
+    /// Mark `paths` as just added for `freshFor`. Each add clears only its own marks, so two adds
+    /// in a row both show.
+    func markFresh(_ paths: Set<String>) {
+        let mark = UUID()
+        for p in paths { freshFolders[p] = mark }
+        Task { [weak self, freshFor] in
+            try? await Task.sleep(for: freshFor)
+            guard let self else { return }
+            for p in paths where self.freshFolders[p] == mark { self.freshFolders[p] = nil }
+        }
+    }
 }
 
 /// Where setting the steward up is (`setup.step` of its view, `steward/view/mod.rs`): its model,
@@ -181,10 +196,8 @@ extension AppStore {
         let all: [JSON] = records.map { ["of": $0["of"], "path": $0["path"]] } + [["path": JSON(path)]]
         await updateStewardSource(id, ["records": JSON.array(all)])
         let now = steward?["sources"].array.first { $0["id"].str == id }?["records"].array ?? []
-        stewardPanels.freshFolders = Set(now.map { $0["path"].str }).subtracting(before)
+        stewardPanels.markFresh(Set(now.map { $0["path"].str }).subtracting(before))
         stewardPanels.sourcesOpen.insert(id)
-        try? await Task.sleep(for: .seconds(4))
-        stewardPanels.freshFolders = []
     }
 
     /// Collect an app of a notifications source, or no longer: only that app changes.
