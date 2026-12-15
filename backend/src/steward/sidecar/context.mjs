@@ -139,6 +139,26 @@ export function cutPoint(rest, keep) {
   return i;
 }
 
+/**
+ * What an assistant message says: its text, without reasoning a model let slip into it. A
+ * reasoning model (Qwen, DeepSeek) thinks between `<think>` and `</think>`; a provider or proxy
+ * normally hands that back as thinking, but when its chat template opens `<think>` itself and the
+ * proxy misses it, the text starts with the reasoning and only `</think>` shows. So the text up to
+ * the first `</think>` is dropped when nothing before it but reasoning could be: the text starts
+ * with `<think>`, or has no `<think>` before that `</think>`.
+ */
+export function textOf(message) {
+  const t = (message.content ?? [])
+    .filter((c) => c.type === "text")
+    .map((c) => c.text)
+    .join("");
+  const end = t.indexOf("</think>");
+  if (end < 0) return t;
+  const open = t.indexOf("<think>");
+  if (open >= 0 && open < end && t.slice(0, open).trim()) return t;
+  return t.slice(end + "</think>".length).replace(/^\s+/, "");
+}
+
 function text(content) {
   if (typeof content === "string") return content;
   return (content ?? [])
@@ -162,7 +182,7 @@ export function serialize(messages) {
     }
     if (m.role === "assistant") {
       const parts = [];
-      const said = (m.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("");
+      const said = textOf(m);
       if (said.trim()) parts.push(`[Assistant]: ${said}`);
       const calls = (m.content ?? []).filter((c) => c.type === "toolCall");
       if (calls.length) parts.push(`[Assistant tool calls]: ${calls.map((c) => `${c.name}(${JSON.stringify(c.arguments ?? {})})`).join("; ")}`);

@@ -38,7 +38,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { getAllBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { createInterface } from "node:readline";
-import { KEEP_RECENT, compact, contextTokens, limitOf, summaryMessage, transcriptTokens, windowOf } from "./context.mjs";
+import { KEEP_RECENT, compact, contextTokens, limitOf, summaryMessage, textOf, transcriptTokens, windowOf } from "./context.mjs";
 
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 
@@ -91,12 +91,6 @@ const APIS = {
 
 // Every model pi knows, for the window of the one the person chose.
 const catalog = () => getBuiltinProviders().flatMap((p) => getAllBuiltinModels(p));
-
-const textOf = (message) =>
-  (message.content ?? [])
-    .filter((c) => c.type === "text")
-    .map((c) => c.text)
-    .join("");
 
 async function run(start) {
   const [api, apiOf] = APIS[start.api] ?? APIS.openai;

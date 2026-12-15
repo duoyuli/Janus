@@ -13,6 +13,7 @@ import {
   limitOf,
   serialize,
   summaryMessage,
+  textOf,
   tokensOf,
   windowOf,
 } from "./context.mjs";
@@ -128,4 +129,21 @@ test("only messages without a Janus id folded: none of the conversation's went i
   const messages = [system, user("这一句"), call("search_items", {}), result("很多"), said("好")];
   const r = await compact({ messages, keep: 1, budget: 1000, intro: "", summarize: async () => "s" });
   assert.equal(r.through, null);
+});
+
+test("what a reply says leaves out reasoning that slipped into its text", () => {
+  // The template opened <think>, the proxy missed it: only the closing tag shows.
+  assert.equal(textOf(said("The user wants a brief. Let me plan.</think># 简报\n- 取快递")), "# 简报\n- 取快递");
+  assert.equal(textOf(said("<think>\nplan it\n</think>\n\n回答")), "回答");
+  // Text in more than one part is one text.
+  assert.equal(textOf({ role: "assistant", content: [{ type: "text", text: "plan</th" }, { type: "text", text: "ink>回答" }] }), "回答");
+  // Thinking handed back as thinking is not text.
+  assert.equal(textOf({ role: "assistant", content: [{ type: "thinking", thinking: "plan" }, { type: "text", text: "回答" }] }), "回答");
+  // A reply that talks about the tags after saying something keeps them.
+  assert.equal(textOf(said("Qwen 用 <think> 和 </think> 包住推理。")), "Qwen 用 <think> 和 </think> 包住推理。");
+  assert.equal(textOf(said("没有标签")), "没有标签");
+});
+
+test("the transcript to be summarized leaves out reasoning that slipped into a reply", () => {
+  assert.deepEqual(serialize([said("I should answer.</think>好的")]), ["[Assistant]: 好的"]);
 });
