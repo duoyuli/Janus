@@ -238,16 +238,44 @@ struct TimelineRow: View {
 struct EventIcon: View {
     let mark: EventMark
 
-    static let glyph: [String: String] = [
-        "created": "✦", "stop": "■", "pause": "Ⅱ", "start": "▶", "next": "▸", "assign": "↗", "fail": "✕", "retry": "↻",
-        "reopen": "↺", "submit": "⇪", "done": "✓", "output": "▤", "handoff": "⇄", "question": "?", "escalate": "⇡",
-        "write": "✎", "reply": "↩", "flag": "⚑", "delivered": "★", "blocked": "⊘", "forward": "→", "waiting": "◌",
-        "tool": "⌘", "route": "↪", "quote": "❝", "hand": "✋", "interrupt": "‖", "warning": "⚠", "stall": "⏳", "split": "✂",
-    ]
+    static func glyph(_ icon: EventMark.Icon?) -> String {
+        switch icon {
+        case .created: "✦"
+        case .stop: "■"
+        case .pause: "Ⅱ"
+        case .start: "▶"
+        case .next: "▸"
+        case .assign: "↗"
+        case .fail: "✕"
+        case .retry: "↻"
+        case .reopen: "↺"
+        case .submit: "⇪"
+        case .done: "✓"
+        case .output: "▤"
+        case .handoff: "⇄"
+        case .question: "?"
+        case .escalate: "⇡"
+        case .reply: "↩"
+        case .flag: "⚑"
+        case .delivered: "★"
+        case .blocked: "⊘"
+        case .forward: "→"
+        case .waiting: "◌"
+        case .tool: "⌘"
+        case .route: "↪"
+        case .quote: "❝"
+        case .hand: "✋"
+        case .interrupt: "‖"
+        case .warning: "⚠"
+        case .stall: "⏳"
+        case .split: "✂"
+        case .dot, nil: "·"
+        }
+    }
 
     var body: some View {
         let tone = mark.tone
-        Text(Self.glyph[mark.icon] ?? "·")
+        Text(Self.glyph(mark.icon))
             .font(.system(size: 12, weight: .semibold))
             .frame(width: 22, height: 22)
             .foregroundStyle(tone?.color ?? .secondary)

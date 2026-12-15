@@ -671,11 +671,19 @@ struct TraceRow: Identifiable {
 
 /// An event kind's symbol and colour, as the server names them (`event_mark`).
 struct EventMark {
-    let icon: String
+    /// The symbol's name (`event_mark` in `backend/src/engine/view/page.rs`).
+    enum Icon: String, CaseIterable {
+        case created, stop, pause, start, next, assign, fail, retry, reopen, submit, done, output, handoff
+        case question, escalate, reply, flag, delivered, blocked, forward, waiting, tool, route, quote
+        case hand, interrupt, warning, stall, split, dot
+    }
+
+    /// Nil for a symbol this app does not know.
+    let icon: Icon?
     let tone: Tone?
 
     init(_ j: JSON) {
-        icon = j["icon"].str
+        icon = Icon(rawValue: j["icon"].str)
         tone = j["tone"].string.flatMap(Tone.init(rawValue:))
     }
 }

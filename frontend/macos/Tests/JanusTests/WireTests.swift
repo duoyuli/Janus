@@ -166,6 +166,15 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(Library.Catalog.allCases.map(\.rawValue)) == Set([catalog.output[1].substring, catalog.output[2].substring].compactMap { $0.map(String.init) }))
 }
 
+/// The symbols an event is drawn with: the names `event_mark` gives.
+@Test func eventIconsMatchTheBackend() throws {
+    let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src/engine/view/page.rs").standardizedFileURL, encoding: .utf8)
+    let fn = try #require(page.firstMatch(of: try Regex(#"(?s)pub fn event_mark\(.*?EventMark \{ icon"#)))
+    let icons = Set(page[fn.range].matches(of: try Regex(#"=> "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
+    #expect(Set(EventMark.Icon.allCases.map(\.rawValue)) == icons)
+}
+
 /// What a trace row shows under its text: the kinds `page.rs` writes.
 @Test func traceDetailsMatchTheBackend() throws {
     let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
