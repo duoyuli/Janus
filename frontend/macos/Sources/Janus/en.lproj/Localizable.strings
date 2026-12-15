@@ -2007,3 +2007,4 @@
 "读取会话的资源失败" = "Couldn't Read the Session's Resources";
 "读取事件失败" = "Couldn't Read the Events";
 "读取派出的任务失败" = "Couldn't Read the Dispatched Tasks";
+"打不开这一批数字员工" = "Couldn't Open the Proposed Employees";

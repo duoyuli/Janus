@@ -26,9 +26,14 @@ extension AppStore {
     func openProposal(_ run: RunModel, _ proposal: Int, edit: String? = nil) async {
         proposalAsks += 1
         let ask = proposalAsks
-        let j = try? await api.get("/api/chats/\(API.q(run.id))/proposal")
+        let j: JSON
+        do { j = try await api.get("/api/chats/\(API.q(run.id))/proposal") } catch {
+            // Not read: say why, not that it was taken care of.
+            if ask == proposalAsks { fail(error, context: L.text("打不开这一批数字员工")) { await self.openProposal(run, proposal, edit: edit) } }
+            return
+        }
         guard ask == proposalAsks, self.run?.id == run.id else { return }
-        guard let p = j.flatMap(Proposal.init), p.id.int == proposal else {
+        guard let p = Proposal(j), p.id.int == proposal else {
             show(L.text("这一批数字员工已经处理过，或者被新的一批替换了"))
             return
         }
