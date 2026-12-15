@@ -14,9 +14,7 @@ use std::sync::Arc;
 /// The library, with what the screens say about each item and source in `lang`
 /// (`setup_view::library`).
 pub(super) async fn library(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let mut lib = app.library_view()?;
-    crate::library::view::dress_library(&mut lib, lang);
-    reply(lib)
+    reply(app.library_page(lang)?)
 }
 
 /// Code mode: whether the MCP router gives `run_code`.
@@ -36,9 +34,7 @@ pub(super) async fn resource(
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let mut item = app.item_view(&id)?;
-    crate::library::view::dress_item(&mut item, lang);
-    reply(item)
+    reply(app.item_page(&id, lang)?)
 }
 
 /// A saved server as the MCP editor starts from it, with its values: the draft, written as a

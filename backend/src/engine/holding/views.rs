@@ -231,7 +231,8 @@ impl App {
             }
             _ => HashMap::new(),
         };
-        Ok(Some(resources::resources(delivered, &own, &library, agent_mcp, lang)))
+        let warm = |id: &str, revision: &str| self.warm_at(id, revision);
+        Ok(Some(resources::resources(delivered, &own, &library, &warm, agent_mcp, lang)))
     }
 
     /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it

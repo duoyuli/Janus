@@ -74,6 +74,7 @@ pub fn resources(
     delivered: Option<&Value>,
     events: &[&Event],
     library: &HashMap<String, Value>,
+    warm: &dyn Fn(&str, &str) -> Option<Warm>,
     agent_mcp: bool,
     l: Lang,
 ) -> Resources {
@@ -101,7 +102,7 @@ pub fn resources(
             let note = skipped(d, l)
                 .or_else(|| item.is_none().then(|| l.pick("已从资源库删除", "Deleted from the library").to_string()));
             let status = item.filter(|_| note.is_none()).map(|i| {
-                let warm = serde_json::from_value::<Warm>(i["warm"].clone()).ok();
+                let warm = warm(&text(&i["id"]), &text(&i["revision"]));
                 warm_status(warm.as_ref(), i["server"]["transport"] == "stdio", l)
             });
             McpRow {

@@ -654,15 +654,24 @@ impl App {
     }
 
     /// How preparing `item` went since this service started, for its current revision.
-    pub(crate) fn warm_of(&self, item: &Resource) -> Option<Warm> {
-        self.library
-            .warm
-            .lock()
-            .unwrap()
-            .get(&item.id)
-            .map(|w| &w.state)
-            .filter(|w| w.revision() == item.revision)
-            .cloned()
+    /// How preparing server `id` at `revision` went, if it was prepared at that revision.
+    pub(crate) fn warm_at(&self, id: &str, revision: &str) -> Option<Warm> {
+        self.library.warm.lock().unwrap().get(id).map(|w| &w.state).filter(|w| w.revision() == revision).cloned()
+    }
+
+    /// The library as `GET /api/library` shows it, in words for `lang` (`view::dress_library`).
+    pub fn library_page(&self, lang: crate::base::lang::Lang) -> Result<Value> {
+        let mut lib = self.library_view()?;
+        view::dress_library(&mut lib, &|id, revision| self.warm_at(id, revision), lang);
+        Ok(lib)
+    }
+
+    /// One item as `GET /api/library/resources/{id}` shows it, in words for `lang`.
+    pub fn item_page(&self, id: &str, lang: crate::base::lang::Lang) -> Result<Value> {
+        let item = self.item(id)?;
+        let mut v = self.item_view(id)?;
+        view::dress_item(&mut v, self.warm_at(&item.id, &item.revision).as_ref(), lang);
+        Ok(v)
     }
 
     fn item_json(&self, item: &Resource, sources: &[Source], notes: &SkillNotes) -> Result<Value> {
@@ -676,9 +685,6 @@ impl App {
             let values = self.mcp_values(&item.id);
             let set = |k: &String| values.for_server(server).get(k).is_some_and(|v| !v.is_empty());
             v["vars"] = json!(server.keys().iter().map(|k| json!({ "name": k, "set": set(k) })).collect::<Vec<_>>());
-            if let Some(w) = self.warm_of(item) {
-                v["warm"] = json!(w);
-            }
             v["tools"] = json!(self.mcp_tools_listed(item));
         }
         if let Origin::Git { source, path } = &item.origin {

@@ -17,8 +17,11 @@ fn a_session_lists_what_it_was_given_and_why_not() {
         { "item": "s1", "name": "notes", "kind": "skill", "revision": "r", "via": "skillRouter" },
     ]);
     let library: HashMap<String, Value> = [
-        ("m1", json!({ "id": "m1", "kind": "mcp", "server": { "transport": "stdio" },
-            "warm": { "state": "ready", "revision": "r", "tools": 1 }, "tools": [{ "name": "echo", "description": "原样返回" }] })),
+        (
+            "m1",
+            json!({ "id": "m1", "kind": "mcp", "revision": "r", "server": { "transport": "stdio" },
+            "tools": [{ "name": "echo", "description": "原样返回" }] }),
+        ),
         ("m2", json!({ "id": "m2", "kind": "mcp", "server": { "transport": "http" }, "tools": [] })),
         ("s1", json!({ "id": "s1", "kind": "skill", "description": "整理会议记录", "origin": { "type": "created" } })),
     ]
@@ -34,7 +37,11 @@ fn a_session_lists_what_it_was_given_and_why_not() {
     log.add(ev("skill.used").actor("lead").data(json!({ "skill": "notes", "item": "s1", "revision": "r" })));
     let evs: Vec<&Event> = log.events.iter().collect();
 
-    let r = resources(Some(&delivered), &evs, &library, true, Lang::Zh);
+    // How preparing each server went: `m1` is ready at its revision.
+    let warm = |id: &str, revision: &str| {
+        (id == "m1" && revision == "r").then(|| crate::library::Warm::Ready { revision: "r".into(), tools: 1 })
+    };
+    let r = resources(Some(&delivered), &evs, &library, &warm, true, Lang::Zh);
     let probe = &r.mcp.rows[0];
     assert_eq!((probe.item.as_deref(), probe.calls.as_str()), (Some("m1"), "本会话调用 2 次"));
     assert_eq!(probe.status.as_ref().map(|s| s.text.as_str()), Some("已准备好 · 1 个工具"));
@@ -54,9 +61,9 @@ fn a_session_lists_what_it_was_given_and_why_not() {
     );
     assert_eq!((r.mcp.empty.as_deref(), r.skills.empty.as_deref()), (None, None));
 
-    let before = resources(None, &[], &library, false, Lang::En);
+    let before = resources(None, &[], &library, &warm, false, Lang::En);
     assert_eq!(before.mcp.empty.as_deref(), Some("Known once the session opens"));
     assert_eq!(before.mcp.footer, None);
-    let none = resources(Some(&json!([])), &[], &library, false, Lang::Zh);
+    let none = resources(Some(&json!([])), &[], &library, &warm, false, Lang::Zh);
     assert_eq!(none.skills.empty.as_deref(), Some("这个会话没有资源库的 Skill"));
 }

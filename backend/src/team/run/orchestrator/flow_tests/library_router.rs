@@ -497,10 +497,7 @@ async fn servers_are_prepared_when_added() {
         .save_mcp(None, &json!({ "name": "future", "command": "python3", "args": [script], "vars": [{ "name": "FAKE_MCP_VERSION", "value": "2099-01-01" }] }))
         .await
         .unwrap();
-    let warm = |id: &str| {
-        let view = app.library_view().unwrap();
-        view["resources"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap()["warm"].clone()
-    };
+    let warm = |id: &str| json!(app.warm_at(id, &app.item(id).unwrap().revision));
     let log = dir.join("http-mcp.log");
     let server = HttpServer::start(&log);
     let remote = app

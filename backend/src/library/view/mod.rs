@@ -171,16 +171,16 @@ pub fn tools_title(n: usize, lang: Lang) -> String {
     if n == 0 { String::new() } else { tr!(lang, "{n} 个工具", "Tools: {n}") }
 }
 
-/// Add what the library shows of an item: `originText`, `endpoint`, `warmStatus` and `toolsTitle` (a server), `varsText` and
-/// `varsComplete`, `usageText` (a skill), `hintTexts` and `warning`, the one line of what keeps
-/// it from working (values not filled in, gone from its source, a description to improve).
-pub fn dress_item(item: &mut Value, lang: Lang) {
+/// Add what the library shows of an item: `originText`, `endpoint`, `warmStatus` (from `warm`,
+/// how preparing it went) and `toolsTitle` (a server), `varsText` and `varsComplete`,
+/// `usageText` (a skill), `hintTexts` and `warning`, the one line of what keeps it from working
+/// (values not filled in, gone from its source, a description to improve).
+pub fn dress_item(item: &mut Value, warm: Option<&Warm>, lang: Lang) {
     let mcp = resource_kind(item) == Some(ResourceKind::Mcp);
     item["originText"] = json!(origin(item, lang));
     if mcp {
         item["endpoint"] = json!(endpoint(item));
-        let warm = serde_json::from_value::<Warm>(item["warm"].clone()).ok();
-        item["warmStatus"] = json!(warm_status(warm.as_ref(), item["server"]["transport"] == "stdio", lang));
+        item["warmStatus"] = json!(warm_status(warm, item["server"]["transport"] == "stdio", lang));
         item["toolsTitle"] = json!(tools_title(item["tools"].as_array().map_or(0, Vec::len), lang));
     } else {
         item["usageText"] = json!(usage(item, lang));
@@ -247,10 +247,12 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
     }
 }
 
-/// The library as `GET /api/library` returns it, in words for `lang`.
-pub fn dress_library(lib: &mut Value, lang: Lang) {
+/// The library as `GET /api/library` returns it, in words for `lang`; `warm` says how preparing
+/// a server went, by its id and revision.
+pub fn dress_library(lib: &mut Value, warm: &dyn Fn(&str, &str) -> Option<Warm>, lang: Lang) {
     for i in lib["resources"].as_array_mut().into_iter().flatten() {
-        dress_item(i, lang);
+        let state = warm(s(&i["id"]), s(&i["revision"]));
+        dress_item(i, state.as_ref(), lang);
     }
     for src in lib["sources"].as_array_mut().into_iter().flatten() {
         dress_source(src, lang);
@@ -350,12 +352,13 @@ mod tests {
         );
         let preparing = warm_status(Some(&Warm::Preparing { revision: r() }), false, Zh);
         assert_eq!((preparing.text.as_str(), preparing.rewarm), ("正在连接，列出它的工具…", false));
-        let mut item = json!({ "kind": "mcp", "origin": {}, "server": { "transport": "stdio" }, "warm": { "state": "failed", "revision": "x", "error": "e" } });
-        dress_item(&mut item, En);
+        let mut item = json!({ "kind": "mcp", "origin": {}, "server": { "transport": "stdio" } });
+        let failed = Warm::Failed { revision: r(), error: "e".into() };
+        dress_item(&mut item, Some(&failed), En);
         assert_eq!(item["warmStatus"]["text"], "Failed to start: e");
         assert_eq!(item["toolsTitle"], "");
         item["tools"] = json!([{ "name": "a" }, { "name": "b" }]);
-        dress_item(&mut item, Zh);
+        dress_item(&mut item, None, Zh);
         assert_eq!(item["toolsTitle"], "2 个工具");
     }
 
@@ -365,7 +368,7 @@ mod tests {
             "kind": "skill", "origin": { "type": "git" }, "source": { "url": "https://github.com/o/r", "inSource": false },
             "uses": { "sessions": 3 }, "hints": [{ "kind": "short" }, { "kind": "long", "chars": 900, "kept": 300 }],
         });
-        dress_item(&mut gone, Zh);
+        dress_item(&mut gone, None, Zh);
         assert_eq!(gone["originText"], "来自 o/r · 来源中已删除");
         assert_eq!(gone["usageText"], "被 3 个会话读过");
         assert_eq!(gone["hintTexts"][1], "描述有 900 个字，目录里只保留前 300 个：把关键用途和触发词写在开头");
@@ -376,7 +379,7 @@ mod tests {
             "kind": "mcp", "origin": {}, "server": { "transport": "stdio", "command": "npx", "args": ["-y", "gh-mcp"] },
             "vars": [{ "name": "A", "set": true }, { "name": "B", "set": false }],
         });
-        dress_item(&mut server, En);
+        dress_item(&mut server, None, En);
         assert_eq!(server["originText"], "Added Manually");
         assert_eq!(server["endpoint"], "stdio · npx -y gh-mcp");
         assert_eq!(
@@ -388,7 +391,7 @@ mod tests {
         assert_eq!(server["warmStatus"]["rewarm"], true);
 
         let mut http = json!({ "kind": "mcp", "origin": { "type": "folder", "path": "~/x" }, "server": { "transport": "http", "url": "https://h" }, "vars": [{ "set": true }] });
-        dress_item(&mut http, Zh);
+        dress_item(&mut http, None, Zh);
         assert_eq!(http["endpoint"], "HTTP · https://h");
         assert_eq!(http["varsText"], "Header 1/1 已设置");
         assert_eq!(http["warning"], "");
@@ -405,7 +408,7 @@ mod tests {
             !hint(&json!({ "kind": "short" }), En).is_empty() && !hint(&json!({ "kind": "noWhen" }), Zh).is_empty()
         );
         let mut fresh = json!({ "kind": "skill", "origin": { "type": "created" } });
-        dress_item(&mut fresh, Zh);
+        dress_item(&mut fresh, None, Zh);
         assert_eq!(
             (fresh["originText"].as_str(), fresh["usageText"].as_str()),
             (Some("在 Janus 中新建"), Some("还没有会话读过"))
