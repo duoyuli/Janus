@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.14.8
+
+- 新功能：跟进有了自己的一页（管家工具栏里的「跟进」）。对话卡片头只留一个按钮，写着还有几条要跟进、几条过期，点开就是跟进页。每条跟进可以点「完成」，也可以「撤销」（不是要跟进的事，多半是管家认错了），还能删除或派给团队；处理过的列在下面，30 天内能重新打开。
+- 改进：你处理过的跟进不会再找你。完成、撤销或删除的跟进不再到期提醒，第二天的简报里不再提；管家也不会再把同一件事记成跟进，撤销和删除的永远不会，完成的 30 天内不会。在「操作记录」里撤销管家记下的一条跟进，也算撤销这条跟进。
+- 稳定性：升级依赖：编排器的 5 个 Rust 依赖（ACP 5.8、SQLite 的 rusqlite 0.44、MCP 的 rmcp 3.13、serde、时间库 jiff）；Web 客户端的 Vite 8.4.2；管家用的 pi SDK 1.9。
+
+- New: follow-ups have a page of their own (Follow-ups in the steward's toolbar). The conversation's card keeps only a button saying how many follow-ups are open and how many are overdue, which opens that page. Mark a follow-up done, take it back when it is not one at all (the steward read it wrongly), delete it or send it to a team; settled ones are listed below and can be reopened for 30 days.
+- Improved: follow-ups you settled leave you alone. One you marked done, took back or deleted is no longer reminded of or brought up in the next brief, and the steward does not note the same thing again: never for those taken back or deleted, not within 30 days for those done. Undoing a follow-up the steward noted, in its activity, takes it back too.
+- Stability: updated dependencies: 5 Rust crates of the orchestrator (ACP 5.8, rusqlite 0.44 for SQLite, rmcp 3.13 for MCP, serde, the jiff time library); Vite 8.4.2 for the web client; pi SDK 1.9 for the steward.
+
 ## 2026.12.14.7
 
 - 修复：管家用推理模型（如经本机代理接的 Qwen）时，偶尔把英文的思考过程连同 `</think>` 写进回答和简报的开头，看起来中英混杂。现在回答、简报和对话摘要只留思考之后的正文。
