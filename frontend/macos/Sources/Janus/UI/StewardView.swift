@@ -13,12 +13,9 @@ struct StewardView: View {
 
     var body: some View {
         let a = store.steward ?? .null
-        let step = a["setup"]["step"].string
-        let ready = store.steward != nil && step != "model" && step != "consent"
-        Group {
-            if store.steward == nil {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if !ready {
+        let ready = store.steward != nil && StewardSetupStep.of(a)?.holdsPages != true
+        LoadableView(state: store.stewardRead, store: store, retry: { await store.loadSteward() }) { a in
+            if StewardSetupStep.of(a)?.holdsPages == true {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         PageHeader(title: store.stewardName, subtitle: L.text("读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki"))
@@ -150,9 +147,6 @@ struct StewardIdentity: View {
 struct StewardConversation: View {
     let store: AppStore
     let view: JSON
-    /// The messages sent here still waiting for their answer.
-    @Local private var waiting = 0
-
     var body: some View {
         let messages = view["messages"].array
         Card(padding: 0, spacing: 0) {
@@ -214,7 +208,7 @@ struct StewardConversation: View {
                 Text(L.text("你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 8)
                 Button(L.text("清空对话…")) { clear() }
-                    .disabled(waiting > 0 || view["messages"].array.isEmpty)
+                    .disabled(view["working"].string != nil || view["messages"].array.isEmpty)
                 Button(L.text("发送")) { send() }.buttonStyle(.primary).disabled(!drafting || !talkable)
             }
             .font(.caption)
@@ -236,7 +230,6 @@ struct StewardConversation: View {
         let text = store.stewardDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = store.stewardImages
         guard !text.isEmpty || !images.isEmpty else { return }
-        waiting += 1
         store.stewardDraft = ""
         store.stewardImages = []
         Task {
@@ -245,7 +238,6 @@ struct StewardConversation: View {
                 store.stewardDraft = text
                 store.stewardImages = images
             }
-            waiting -= 1
         }
     }
 }
@@ -448,9 +440,9 @@ struct StewardSetup: View {
     @Local private var editModel = false
 
     var body: some View {
-        let step = view["setup"]["step"].str
+        let step = StewardSetupStep.of(view)
         let steps = view["setup"]["steps"].array.map { ($0["id"].str, $0["label"].str) }
-        let at = steps.firstIndex { $0.0 == step } ?? 0
+        let at = steps.firstIndex { $0.0 == step?.rawValue } ?? 0
         HStack(spacing: 14) {
             ForEach(Array(steps.enumerated()), id: \.offset) { i, s in
                 HStack(spacing: 5) {
@@ -462,7 +454,7 @@ struct StewardSetup: View {
                 }
             }
         }
-        if step == "model" || editModel {
+        if step == .model || editModel {
             Card {
                 Text(L.text("先选一个模型")).font(.headline)
                 Text(view["setup"]["apisNote"].str)

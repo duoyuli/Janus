@@ -246,15 +246,25 @@ struct MemoryHistory: View {
     let store: AppStore
     let memory: JSON
     var restored: () -> Void = {}
-    @Local private var history: JSON?
+    @Local private var history: Loadable<JSON> = .loading
 
     var body: some View {
-        let versions = history?["versions"].array ?? []
         VStack(alignment: .leading, spacing: 10) {
             Text(L.text("历史版本")).font(.headline)
-            if history == nil {
-                ProgressView().controlSize(.small)
-            } else if versions.isEmpty {
+            LoadableView(state: history, style: .note, store: store, retry: { await load() }) { history in
+                versions(history["versions"].array)
+            }
+        }
+        .popoverBody(width: Popover.wide)
+        .task { await load() }
+    }
+
+    private func load() async {
+        if let read = await Loadable.read(L.text("读取历史版本失败"), { try await store.memoryHistory(memory["id"].str) }) { history = read }
+    }
+
+    @ViewBuilder private func versions(_ versions: [JSON]) -> some View {
+            if versions.isEmpty {
                 Text(L.text("这条记忆还没有改过。")).font(.callout).foregroundStyle(.secondary)
             } else {
                 ScrollView {
@@ -281,9 +291,6 @@ struct MemoryHistory: View {
                 }
                 .frame(maxHeight: 380)
             }
-        }
-        .popoverBody(width: Popover.wide)
-        .task { history = await store.memoryHistory(memory["id"].str) ?? [:] }
     }
 }
 

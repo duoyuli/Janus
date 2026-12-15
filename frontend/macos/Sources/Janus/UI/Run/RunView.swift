@@ -69,7 +69,7 @@ struct RunView: View {
             }
         }
         // Links to local Markdown files in agent prose open in Janus.
-        .environment(\.openURL, OpenURLAction { DocLinks.handle($0, source: .run(run.api, base: run.base)) })
+        .environment(\.openURL, OpenURLAction { DocLinks.handle($0, store: run.store, source: .run(run.api, base: run.base)) })
         .onExitCommand {
             // Esc leaves replay first, then a subtask or member page.
             if run.isChat { return }

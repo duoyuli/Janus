@@ -1,5 +1,36 @@
 import Foundation
 
+/// Something a page reads from the service: not asked for yet, on its way, read, or not read and
+/// why. One value, so "not read yet" and "failed" cannot both be nil, and a page that failed can
+/// say so with 「重试」 instead of spinning (`LoadableView`).
+// @project-doc docs/architecture/20261031-frontend.md#errors
+enum Loadable<Value> {
+    case idle
+    case loading
+    case loaded(Value)
+    case failed(Problem)
+
+    var value: Value? { if case .loaded(let v) = self { v } else { nil } }
+    var problem: Problem? { if case .failed(let p) = self { p } else { nil } }
+    /// Asked for at least once: what the global stream reads again.
+    var asked: Bool { if case .idle = self { false } else { true } }
+
+    /// Do `work` for a page's read under `context` (what failed, as the page says it): read, or
+    /// failed with the problem. Nil when the task was cancelled (the page went, or a newer read
+    /// replaced it), so what it answers is dropped.
+    @MainActor
+    static func read(_ context: String, _ work: () async throws -> Value) async -> Loadable? {
+        do {
+            let v = try await work()
+            return Task.isCancelled ? nil : .loaded(v)
+        } catch {
+            return Task.isCancelled ? nil : .failed(Problem.of(error).within(context))
+        }
+    }
+}
+
+extension Loadable: Equatable where Value: Equatable {}
+
 /// Reading what pages show from the service, and changing it there.
 // @project-doc docs/architecture/20261031-frontend.md#errors
 extension AppStore {
@@ -18,6 +49,43 @@ extension AppStore {
             guard !Task.isCancelled else { return false }
             fail(error, context: context, retry: retry ?? { [weak self] in await self?.refresh(key, path, context: context, read) })
             return false
+        }
+    }
+
+    /// Read `path` into the `Loadable` at `key`. Before anything is read the page shows the read on
+    /// its way, then what came or why it did not, with 「重试」 there; a later read that fails keeps
+    /// what was read and shows as a problem card instead.
+    func load<T: Equatable>(_ key: ReferenceWritableKeyPath<AppStore, Loadable<T>>, _ path: String, context: String,
+                            _ read: @escaping (JSON) -> T) async {
+        let had = self[keyPath: key].value
+        if had == nil { self[keyPath: key] = .loading }
+        do {
+            let value = Loadable.loaded(read(try await api.get(path)))
+            if self[keyPath: key] != value { self[keyPath: key] = value }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if had == nil {
+                self[keyPath: key] = .failed(Problem.of(error).within(context))
+            } else {
+                fail(error, context: context) { [weak self] in await self?.load(key, path, context: context, read) }
+            }
+        }
+    }
+
+    /// One request that changes something on the server, then `reread` (what shows it, read again
+    /// at once rather than wait for the stream), whether the server took it or not. A refusal shows
+    /// as a problem under `context`. The server's answer, or nil when it refused.
+    @discardableResult
+    func mutate(_ method: HTTPMethod, _ path: String, _ body: JSON = [:], timeout: TimeInterval? = nil, failed context: String? = nil,
+                then reread: @MainActor () async -> Void = {}) async -> JSON? {
+        do {
+            let r = try await api.send(method, path, body, timeout: timeout)
+            await reread()
+            return r
+        } catch {
+            fail(error, context: context)
+            await reread()
+            return nil
         }
     }
 }

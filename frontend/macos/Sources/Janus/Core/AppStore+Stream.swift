@@ -52,8 +52,8 @@ extension AppStore {
                         case .named("runtimes", _): if self.runtimes != .null { await self.loadRuntimes(quiet: true) }
                         // Another client put an inbox entry off, brought it back or ignored it.
                         case .named("inbox", _): await self.inbox.refresh(self)
-                        case .named("devices", _): if self.phoneAccess != nil { _ = await self.loadDevices() }
-                        case .named("steward", _): if self.steward != nil { await self.loadSteward() }
+                        case .named("devices", _): if self.phoneAccess.asked { await self.loadDevices() }
+                        case .named("steward", _): if self.stewardRead.asked { await self.loadSteward() }
                         case .named("timeZone", _): await self.timeZoneChanged()
                         case .named("event", let n):
                             Updater.shared.runNews()
@@ -136,11 +136,11 @@ extension AppStore {
         await loadLoops()
         await loadRuns()
         await inbox.refresh(self)
-        if steward != nil { await loadSteward() }
+        if stewardRead.asked { await loadSteward() }
         if library != nil { await loadLibrary() }
         for team in memories.keys { await loadMemories(team) }
         for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
-        if phoneAccess != nil { _ = await loadDevices() }
+        if phoneAccess.asked { await loadDevices() }
         // A `runtimes` notice sent while the stream was away is gone: what the settings page
         // shows is read again, or a version installed just after a restart stays unseen.
         if runtimes != .null { await loadRuntimes(quiet: true) }

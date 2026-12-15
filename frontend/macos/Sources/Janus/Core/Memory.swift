@@ -51,8 +51,8 @@ extension AppStore {
 
     /// The versions of a memory, newest first (`GET /api/memories/{id}/history`): as it is now, and
     /// each earlier one with what ended it.
-    func memoryHistory(_ id: String) async -> JSON? {
-        try? await api.get("/api/memories/\(API.q(id))/history")
+    func memoryHistory(_ id: String) async throws -> JSON {
+        try await api.get("/api/memories/\(API.q(id))/history")
     }
 
     /// Put version `seq` of a memory back, or with none bring back a memory a consolidation took out.

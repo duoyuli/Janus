@@ -8,9 +8,7 @@ import SwiftUI
 struct UsageSettingsView: View {
     let store: AppStore
     @AppStorage("janus.usagePeriod", store: .janus) private var period: UsagePeriod = .days30
-    @Local private var summary: UsageSummary?
-    @Local private var failure: Problem?
-    @Local private var syncing = false
+    @Local private var summary: Loadable<UsageSummary> = .loading
 
     var body: some View {
         ScrollView {
@@ -25,24 +23,19 @@ struct UsageSettingsView: View {
                     .labelsHidden()
                     .frame(maxWidth: 360)
                     Spacer()
-                    Button(syncing ? L.text("正在同步价格…") : L.text("同步价格")) { Task { await syncPrices() } }
-                        .disabled(syncing)
+                    AsyncButton(L.text("同步价格"), busy: L.text("正在同步价格…")) { await syncPrices() }
                         .help(L.text("立即从 models.dev 下载最新的模型价格"))
-                    if let summary {
+                    if let summary = summary.value {
                         Button(L.text("复制用量")) {
                             copyText(summary.text)
                             store.show(L.text("已复制用量"))
                         }
                     }
                 }
-                if let failure {
-                    ProblemNote(problem: failure, store: store)
-                } else if let summary {
+                LoadableView(state: summary, style: .note, store: store, retry: { await load() }) { summary in
                     Card(padding: 22) { UsageSummaryCard(summary: summary) }
                         .frame(maxWidth: 520)
                         .frame(maxWidth: .infinity)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity)
                 }
             }
             .padding(20)
@@ -51,8 +44,6 @@ struct UsageSettingsView: View {
     }
 
     private func syncPrices() async {
-        syncing = true
-        defer { syncing = false }
         do {
             try await store.syncPrices()
             await load()
@@ -62,13 +53,6 @@ struct UsageSettingsView: View {
     }
 
     private func load() async {
-        do {
-            summary = try await store.usageSummary(period)
-            failure = nil
-        } catch {
-            var p = Problem.of(error)
-            p.context = L.text("读取用量失败")
-            failure = p
-        }
+        if let read = await Loadable.read(L.text("读取用量失败"), { try await store.usageSummary(period) }) { summary = read }
     }
 }

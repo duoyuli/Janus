@@ -55,15 +55,15 @@ enum DocumentWindow {
     @MainActor private static var windows: [String: NSWindow] = [:]
 
     @MainActor
-    static func open(run: RunModel, path: String, title: String) { open(path: path, title: title, source: .run(run.api, base: run.base)) }
+    static func open(run: RunModel, path: String, title: String) { open(run.store, path: path, title: title, source: .run(run.api, base: run.base)) }
 
     /// A library skill's SKILL.md, read only.
     @MainActor
-    static func openSkill(_ api: API, id: String, name: String) { open(path: "library/\(name)/SKILL.md", title: "\(name) · SKILL.md", source: .skill(api, id: id)) }
+    static func openSkill(_ store: AppStore, id: String, name: String) { open(store, path: "library/\(name)/SKILL.md", title: "\(name) · SKILL.md", source: .skill(store.api, id: id)) }
 
     @MainActor
-    static func open(path: String, title: String? = nil, source: DocSource = .local) {
-        let view = DocumentFileView(from: source, path: path)
+    static func open(_ store: AppStore, path: String, title: String? = nil, source: DocSource = .local) {
+        let view = DocumentFileView(store: store, from: source, path: path)
         if let w = windows[path] {
             w.contentView = NSHostingView(rootView: view)
             w.makeKeyAndOrderFront(nil)
@@ -83,22 +83,22 @@ enum DocumentWindow {
 
     /// File > 打开 Markdown 文件…
     @MainActor
-    static func choose() {
+    static func choose(_ store: AppStore) {
         let p = NSOpenPanel()
         p.allowedContentTypes = [UTType(filenameExtension: "md"), UTType(filenameExtension: "markdown"), .plainText].compactMap { $0 }
         p.allowsMultipleSelection = true
         p.canChooseDirectories = false
         guard p.runModal() == .OK else { return }
-        for u in p.urls { open(path: u.path) }
+        for u in p.urls { open(store, path: u.path) }
     }
 }
 
 struct DocumentFileView: View {
+    let store: AppStore
     /// Where the file is read from.
     let from: DocSource
     let path: String
-    @Local private var text: String?
-    @Local private var error: String?
+    @Local private var text: Loadable<String> = .loading
     @Local private var source = false
     @Local private var generation = 0
 
@@ -120,7 +120,7 @@ struct DocumentFileView: View {
                 Button { generation += 1 } label: { Label(L.text("重新读取"), systemImage: "arrow.clockwise") }
                     .labelStyle(.iconOnly).help(L.text("重新读取文件（Agent 可能还在修改它）"))
                 MoreMenu(label: L.text("复制、在 Finder 中显示或用其他应用打开")) {
-                    Button(L.text("复制内容")) { copyText(text ?? "") }.disabled(text == nil)
+                    Button(L.text("复制内容")) { copyText(text.value ?? "") }.disabled(text.value == nil)
                     Button(L.text("复制路径")) { copyText(path) }
                     Divider()
                     Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
@@ -129,18 +129,14 @@ struct DocumentFileView: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             Divider()
-            if let text {
+            LoadableView(state: text, store: store, retry: { generation += 1 }) { text in
                 if markdown && !source {
-                    MarkdownDocumentView(text: text, file: URL(fileURLWithPath: path), source: from)
+                    MarkdownDocumentView(store: store, text: text, file: URL(fileURLWithPath: path), source: from)
                 } else {
                     ScrollView([.vertical, .horizontal]) {
                         Text(text).font(.system(size: 12, design: .monospaced)).textSelection(.enabled).padding(12).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-            } else if let error {
-                Text(error).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .frame(minWidth: 480, minHeight: 360)
@@ -148,7 +144,7 @@ struct DocumentFileView: View {
     }
 
     private func load() async {
-        do { text = try await from.read(path); error = nil } catch { self.error = Problem.of(error).line }
+        if let read = await Loadable.read(L.text("读取文件失败"), { try await from.read(path) }) { text = read }
     }
 }
 
@@ -163,7 +159,7 @@ enum DocLinks {
     /// A link clicked in a document (`doc`, read from `source`) or in a run's prose (`source` the
     /// run): another Markdown file opens in Janus, read the same way.
     @MainActor
-    static func handle(_ url: URL, from doc: URL? = nil, source: DocSource = .local, scrollTo: ((String) -> Void)? = nil) -> OpenURLAction.Result {
+    static func handle(_ url: URL, store: AppStore, from doc: URL? = nil, source: DocSource = .local, scrollTo: ((String) -> Void)? = nil) -> OpenURLAction.Result {
         let url = url.absoluteURL
         guard url.isFileURL else { return .systemAction }
         let path = url.standardizedFileURL.path
@@ -172,7 +168,7 @@ enum DocLinks {
             return .handled
         }
         if isMarkdown(path) {
-            DocumentWindow.open(path: path, source: doc.map { source.linked(from: $0.path) } ?? source)
+            DocumentWindow.open(store, path: path, source: doc.map { source.linked(from: $0.path) } ?? source)
             return .handled
         }
         if FileManager.default.fileExists(atPath: path) {
@@ -185,11 +181,13 @@ enum DocLinks {
 
 /// A Markdown document laid out for reading.
 struct MarkdownDocumentView: View {
+    let store: AppStore
     let nodes: [MDDoc.Node]
     let file: URL?
     let source: DocSource
 
-    init(text: String, file: URL?, source: DocSource = .local) {
+    init(store: AppStore, text: String, file: URL?, source: DocSource = .local) {
+        self.store = store
         nodes = MDDoc.parse(text)
         self.file = file
         self.source = source
@@ -205,7 +203,7 @@ struct MarkdownDocumentView: View {
                     .textSelection(.enabled)
             }
             .environment(\.openURL, OpenURLAction { url in
-                DocLinks.handle(url, from: file, source: source) { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
+                DocLinks.handle(url, store: store, from: file, source: source) { id in withAnimation { proxy.scrollTo(id, anchor: .top) } }
             })
             .environment(\.docImages, file.flatMap { source.image(doc: $0.path) })
         }

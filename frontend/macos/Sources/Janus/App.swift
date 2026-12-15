@@ -165,7 +165,7 @@ struct JanusCommands: Commands {
             Button(L.text("新对话")) { store?.open(.newChat) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(store == nil)
             Button(L.text("新建团队…")) { store?.editingTeam = AppStore.blankTeam }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(store == nil)
             Divider()
-            Button(L.text("打开 Markdown 文件…")) { DocumentWindow.choose() }.keyboardShortcut("o")
+            Button(L.text("打开 Markdown 文件…")) { if let store { DocumentWindow.choose(store) } }.keyboardShortcut("o").disabled(store == nil)
         }
         CommandGroup(replacing: .importExport) {
             Button(L.text("导出审计日志…")) { run?.exportLog() }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(!onRun)

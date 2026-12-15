@@ -607,7 +607,7 @@ struct RuntimeLine: View {
                 }
                 .disabled(running)
                 Button(L.text("查看日志")) {
-                    DocumentWindow.open(path: "\(id).log", title: L.text("运行组件日志"), source: .runtimeLog(store.api, id: id))
+                    DocumentWindow.open(store, path: "\(id).log", title: L.text("运行组件日志"), source: .runtimeLog(store.api, id: id))
                 }
                 .buttonStyle(.link)
             }

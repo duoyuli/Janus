@@ -4,25 +4,15 @@ import Foundation
 /// QR code, and the browsers and phones already paired. Only this app may turn the switch or make
 /// a code (docs/operations/20261206-security_network.md#paired_devices).
 extension AppStore {
-    /// Read the switch and the paired devices; what went wrong, if anything.
-    func loadDevices() async -> Problem? {
-        do {
-            phoneAccess = try await api.get("/api/phone-access")
-            devices = try await api.get("/api/devices").array
-            return nil
-        } catch {
-            return Problem.of(error)
-        }
+    /// Read the switch and the paired devices.
+    func loadDevices() async {
+        await load(\.phoneAccess, "/api/phone-access", context: L.text("读取手机访问失败")) { $0 }
+        await refresh(\.devices, "/api/devices", context: L.text("读取已配对的设备失败")) { $0.array }
     }
 
     /// Turn phone access on or off; the listener starts or stops at once.
-    func setPhoneAccess(_ on: Bool) async -> Problem? {
-        do {
-            phoneAccess = try await api.put("/api/phone-access", ["enabled": JSON(on)])
-            return nil
-        } catch {
-            return Problem.of(error)
-        }
+    func setPhoneAccess(_ on: Bool) async {
+        if let r = await mutate(.put, "/api/phone-access", ["enabled": JSON(on)], failed: L.text("切换手机访问失败")) { phoneAccess = .loaded(r) }
     }
 
     /// A new one-time pairing code with the links to open it at (`{code, expiresAt, urls}`).
@@ -32,9 +22,6 @@ extension AppStore {
 
     /// Unpair a device: its cookie stops working at once.
     func revokeDevice(_ id: String) async {
-        do {
-            try await api.delete("/api/devices/\(API.q(id))")
-            _ = await loadDevices()
-        } catch { fail(error) }
+        await mutate(.delete, "/api/devices/\(API.q(id))", failed: L.text("取消配对失败"), then: loadDevices)
     }
 }

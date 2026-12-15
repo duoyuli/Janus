@@ -17,14 +17,14 @@ struct StreamTests {
         s.library = ["resources": [["id": "old"]]]
         s.memories["t1"] = ["memories": [["id": "m1"]]]
         s.consolidationChanges["c1"] = ["changes": [["id": "m1"]]]
-        s.phoneAccess = ["enabled": true]
+        s.phoneAccess = .loaded(["enabled": true])
         s.devices = [["id": "d1"]]
         s.employees = [Employee(["id": "e1"])]
         await s.readAll()
         #expect(s.library == [:], "the library shown")
         #expect(s.memories["t1"] == [:], "a team memory shown")
         #expect(s.consolidationChanges["c1"] == [:], "a consolidation's changes shown")
-        #expect(s.devices.isEmpty, "the paired devices shown")
+        #expect(s.devices.isEmpty && s.phoneAccess == .loaded([:]), "the paired devices shown")
         #expect(s.employees.isEmpty, "the setup")
     }
 

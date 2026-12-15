@@ -237,7 +237,7 @@ enum Snapshots {
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
             let p = arg.split(separator: " ").map(String.init)
-            if store.hostEnv == nil { _ = await store.loadHostEnv() }
+            if store.hostEnv.value == nil { await store.loadHostEnv() }
             if let path = p.first { await store.hideFromAgents(HostEnv.with(store.hostHidden, path, hide: p.last == "on")) }
         case "host-defaults": await store.hideFromAgents(nil)
         case "host-try": _ = await store.tryOnHost(arg)
@@ -357,7 +357,7 @@ enum Snapshots {
         // Look at both appearances without changing the system's.
         case "appearance": NSApp.appearance = arg == "light" ? NSAppearance(named: .aqua) : arg == "dark" ? NSAppearance(named: .darkAqua) : nil
         case "state": state(arg, store: store, model: model, dir: dir)
-        case "doc": if let run = store.run { DocumentWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { DocumentWindow.open(path: arg) }
+        case "doc": if let run = store.run { DocumentWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { DocumentWindow.open(store, path: arg) }
         case "window": target = arg.isEmpty ? nil : arg
         // The longest scroll view on screen scrolled to its end, as the person scrolls to what is
         // below the fold (the last cards of Settings › 管家).

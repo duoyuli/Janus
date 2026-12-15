@@ -12,11 +12,10 @@ struct StewardSettingsView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                if let view = store.steward {
+                LoadableView(state: store.stewardRead, style: .note, store: store, retry: { await store.loadSteward() }) { view in
                     content(view)
-                } else {
-                    ProgressView().frame(maxWidth: .infinity).padding(40)
                 }
+                .padding(store.steward == nil ? 40 : 0)
             }
             .scrollsOnce(proxy, to: Binding(get: { store.settingsSection }, set: { store.settingsSection = $0 }))
         }

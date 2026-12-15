@@ -26,14 +26,9 @@ enum HostEnv {
 }
 
 extension AppStore {
-    /// Read the hidden list; the reason when it could not be read.
-    func loadHostEnv() async -> Problem? {
-        do {
-            hostEnv = try await api.get("/api/host-env")
-            return nil
-        } catch {
-            return Problem.of(error)
-        }
+    /// Read the hidden list.
+    func loadHostEnv() async {
+        await load(\.hostEnv, "/api/host-env", context: L.text("读取本机环境失败")) { $0 }
     }
 
     /// Hide exactly `paths` from now on (`nil`: back to the defaults); the server refuses a path it
@@ -41,7 +36,7 @@ extension AppStore {
     @discardableResult
     func hideFromAgents(_ paths: [String]?) async -> Bool {
         do {
-            hostEnv = try await api.put("/api/host-env", ["paths": paths.map { JSON.array($0.map(JSON.init)) } ?? .null])
+            hostEnv = .loaded(try await api.put("/api/host-env", ["paths": paths.map { JSON.array($0.map(JSON.init)) } ?? .null]))
             return true
         } catch {
             fail(error)
@@ -50,7 +45,7 @@ extension AppStore {
     }
 
     /// The paths hidden now, as the list stands.
-    var hostHidden: [String] { hostEnv?["hidden"].array.map(\.["path"].str) ?? [] }
+    var hostHidden: [String] { hostEnv.value?["hidden"].array.map(\.["path"].str) ?? [] }
 
     /// Run `command` as the person and as an agent would; the two results, or nil when it could not run.
     func tryOnHost(_ command: String) async -> JSON? {

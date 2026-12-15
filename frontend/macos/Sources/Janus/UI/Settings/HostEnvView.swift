@@ -12,24 +12,17 @@ struct HostEnvView: View {
     let store: AppStore
     @Local private var command = ""
     @Local private var trying = false
-    /// Why it could not be read, when it could not.
-    @Local private var failure: Problem?
 
     var body: some View {
-        let env = store.hostEnv ?? [:]
         VStack(alignment: .leading, spacing: 18) {
             Text(L.text("Agent 和 MCP 服务器用的是你用户目录的镜像：登录、钥匙串、工具链直接能用。只有下面这些路径被挡住，改动立即生效。"))
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let failure, store.hostEnv == nil {
-                ProblemNote(problem: failure, store: store) { await load() }
-            } else if store.hostEnv == nil {
-                ProgressView().frame(maxWidth: .infinity)
-            } else {
+            LoadableView(state: store.hostEnv, style: .note, store: store, retry: { await store.loadHostEnv() }) { env in
                 hiddenList(env)
                 tryCommand
             }
         }
-        .task { await load() }
+        .task { await store.loadHostEnv() }
     }
 
     private func hiddenList(_ env: JSON) -> some View {
@@ -109,13 +102,6 @@ struct HostEnvView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func load() async {
-        failure = await store.loadHostEnv().map { p in
-            var p = p
-            p.context = L.text("读取本机环境失败")
-            return p
-        }
-    }
 
     /// The system's open panel, in the home folder with hidden items shown: what is picked is
     /// hidden (the server makes full paths relative to the home folder, and refuses others).

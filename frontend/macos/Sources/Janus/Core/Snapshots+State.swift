@@ -37,9 +37,9 @@ extension Snapshots {
             // Which sheet of a team is open: its settings or its shared context.
             "editingTeam": store.editingTeam?["id"] ?? .null, "editingSharedContext": store.editingSharedContext?["id"] ?? .null,
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.
-            "hostEnv": store.hostEnv.map { ["hidden": JSON.array(store.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
+            "hostEnv": store.hostEnv.value.map { ["hidden": JSON.array(store.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
             // 手机访问 as the settings page shows it: the switch and the paired devices.
-            "phoneAccess": store.phoneAccess ?? .null, "devices": JSON.array(store.devices),
+            "phoneAccess": store.phoneAccess.value ?? .null, "devices": JSON.array(store.devices),
             "hostTry": store.hostTry ?? .null, "permissionsReview": JSON(model.permissions.reviewPresented),
             "pending": entries(store.inbox.pending), "later": entries(store.inbox.later),
             "dock": JSON(NSApp.activationPolicy() == .regular),
@@ -54,8 +54,9 @@ extension Snapshots {
             // The newest review window: its list as headed, whether it can be searched, and each
             // listed file with the lines it shows (null while its hunks are not read).
             "review": DiffWindow.reviews.last.map { r -> JSON in
-                guard let list = r.list else { return ["path": JSON(r.output.path), "error": r.error.map { JSON($0.title) } ?? .null] }
-                return ["path": JSON(r.output.path), "error": r.error.map { JSON($0.title) } ?? .null, "query": JSON(r.query),
+                let error = r.list.problem.map { JSON($0.title) } ?? .null
+                guard let list = r.list.value else { return ["path": JSON(r.output.path), "error": error] }
+                return ["path": JSON(r.output.path), "error": error, "query": JSON(r.query),
                         "heading": JSON(list.heading(searching: !r.query.isEmpty)), "searchable": JSON(list.searchable(r.query)),
                         "total": JSON(list.total), "matched": JSON(list.matched),
                         "files": JSON.array(list.files.map { f in

@@ -8,18 +8,21 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#phone_access
 struct PhoneAccessView: View {
     let store: AppStore
-    @Local private var failure: Problem?
-    @Local private var pairing: JSON?
+    /// The code the QR code shows, read anew before it expires; a code that could not be made
+    /// says why and is asked for again.
+    @Local private var pairing: Loadable<JSON> = .idle
+    /// Bumped by 「重试」 on the code: asks for one now.
+    @Local private var codeAsks = 0
     @Local private var busy = false
     /// The address picked for the QR code, by its host; none: the first, the tailnet's when there is one.
     @Local private var picked: String?
 
-    private var access: JSON { store.phoneAccess ?? .null }
+    private var access: JSON { store.phoneAccess.value ?? .null }
     private var on: Bool { access["enabled"].bool ?? false }
     private var listening: Bool { access["listening"].bool ?? false }
     /// The pairing links on the tailnet and the local network, the tailnet's first.
     private var links: [JSON] {
-        listening ? (pairing?["links"].array ?? []).filter { $0["network"].str != "local" } : []
+        listening ? (pairing.value?["links"].array ?? []).filter { $0["network"].str != "local" } : []
     }
     /// The link the QR code opens.
     private var link: JSON? {
@@ -31,23 +34,23 @@ struct PhoneAccessView: View {
             VStack(alignment: .leading, spacing: 18) {
                 SettingRow(title: L.text("允许局域网里的手机访问"),
                            detail: L.text("打开后，同一局域网或同一 Tailscale 里的手机扫码配对后能用 Janus 的 Web 版。局域网里是明文传输，只在家里、公司这类可信的网络上打开；在外面经 Tailscale 连回来，不要把端口转发到外网。")) {
-                    Toggle(L.text("允许局域网里的手机访问"), isOn: Binding(get: { on }, set: { v in Task { await toggle(v) } }))
+                    Toggle(L.text("允许局域网里的手机访问"), isOn: Binding(get: { on }, set: { v in $busy.run { await store.setPhoneAccess(v) } }))
                         .labelsHidden()
                         .toggleStyle(.switch)
-                        .disabled(busy || store.phoneAccess == nil)
+                        .disabled(busy || store.phoneAccess.value == nil)
+                }
+                if let problem = store.phoneAccess.problem {
+                    ProblemNote(problem: problem, store: store) { await store.loadDevices() }
                 }
                 if let problem = Problem(access["problem"]) {
                     ProblemNote(problem: problem, store: store, here: "devices")
-                }
-                if let failure {
-                    ProblemNote(problem: failure, store: store)
                 }
                 if listening {
                     qrSection
                 }
                 Divider()
                 SettingRow(title: L.text("在这台 Mac 的浏览器里用"), detail: L.text("用默认浏览器打开 Web 版，并配对这个浏览器。")) {
-                    Button(L.text("在浏览器中打开")) { Task { await openInBrowser() } }
+                    AsyncButton(L.text("在浏览器中打开")) { await openInBrowser() }
                 }
                 Divider()
                 Text(L.text("已配对的设备")).font(.headline)
@@ -64,25 +67,30 @@ struct PhoneAccessView: View {
             }
             .padding(20)
         }
-        .task { failure = await store.loadDevices() }
-        .task(id: listening) { await keepCodeFresh() }
+        .task { await store.loadDevices() }
+        .task(id: [listening, codeAsks] as [AnyHashable]) { await keepCodeFresh() }
     }
 
     private var qrSection: some View {
         HStack(alignment: .top, spacing: 22) {
-            Group {
-                if let link, let image = QRCode.image(link["url"].str) {
-                    Image(nsImage: image)
-                        .interpolation(.none)
-                        .resizable()
-                        .frame(width: 180, height: 180)
-                        .accessibilityLabel(L.text("配对二维码"))
-                } else {
-                    ProgressView().frame(width: 180, height: 180)
+            if let problem = pairing.problem {
+                ProblemNote(problem: problem, store: store) { codeAsks += 1 }
+                    .frame(width: 200)
+            } else {
+                Group {
+                    if let link, let image = QRCode.image(link["url"].str) {
+                        Image(nsImage: image)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 180, height: 180)
+                            .accessibilityLabel(L.text("配对二维码"))
+                    } else {
+                        ProgressView().frame(width: 180, height: 180)
+                    }
                 }
+                .padding(10)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: Radius.control))
             }
-            .padding(10)
-            .background(Color.white, in: RoundedRectangle(cornerRadius: Radius.control))
             VStack(alignment: .leading, spacing: 8) {
                 Text(L.text("用手机的相机扫码")).font(.headline)
                 Text(L.text("手机要和这台 Mac 在同一个局域网里，或者连着同一个 Tailscale。二维码只能用一次，几分钟后自动换一个。"))
@@ -126,27 +134,23 @@ struct PhoneAccessView: View {
         .padding(.vertical, 8)
     }
 
-    private func toggle(_ value: Bool) async {
-        busy = true
-        defer { busy = false }
-        failure = await store.setPhoneAccess(value)
-    }
-
     /// While the network listener runs, show a fresh code, and a new one shortly before it expires.
+    /// A code that could not be made says why, and is asked for again a while later (or on 「重试」).
     private func keepCodeFresh() async {
-        guard listening else { pairing = nil; return }
+        guard listening else { pairing = .idle; return }
+        var failures = 0
         while !Task.isCancelled {
-            do {
-                let p = try await store.newPairing()
-                pairing = p
-                let left = (p["expiresAt"].double ?? 0) - L.nowMs() - 20_000
-                try await Task.sleep(nanoseconds: UInt64(max(5_000, left)) * 1_000_000)
-            } catch is CancellationError {
-                return
-            } catch {
-                failure = Problem.of(error)
-                return
+            guard let read = await Loadable.read(L.text("没拿到配对码"), { try await store.newPairing() }) else { return }
+            pairing = read
+            let wait: Duration
+            if let p = read.value {
+                failures = 0
+                wait = .milliseconds(max(5_000, (p["expiresAt"].double ?? 0) - L.nowMs() - 20_000))
+            } else {
+                failures += 1
+                wait = Backoff().delay(after: failures)
             }
+            do { try await Task.sleep(for: wait) } catch { return }
         }
     }
 
@@ -157,7 +161,7 @@ struct PhoneAccessView: View {
             if let url = p["urls"].array.last?.string.flatMap(URL.init(string:)) {
                 NSWorkspace.shared.open(url)
             }
-        } catch { failure = Problem.of(error) }
+        } catch { store.fail(error, context: L.text("打不开浏览器里的 Web 版")) }
     }
 
     /// A link's host (its address), which stays while the code in it changes.

@@ -89,7 +89,9 @@ final class AppStore {
     var consolidationChanges: [String: JSON] = [:]
     /// The steward's page as the server writes it (`GET /api/steward`), once it has
     /// shown; read again when the global stream says the steward changed.
-    var steward: JSON?
+    var stewardRead: Loadable<JSON> = .idle
+    /// The steward's view as last read; none before one came.
+    var steward: JSON? { stewardRead.value }
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
@@ -212,10 +214,10 @@ final class AppStore {
     /// (`openArtifact`).
     var artifactsOpened: [URL] = []
     /// What of the person's home agents do not see, as the settings page last read it.
-    var hostEnv: JSON?
-    /// The phone access switch and the paired devices, while the settings page shows them
+    var hostEnv: Loadable<JSON> = .idle
+    /// The phone access switch and the paired devices, once the settings page showed them
     /// (`AppStore+Devices.swift`).
-    var phoneAccess: JSON?
+    var phoneAccess: Loadable<JSON> = .idle
     var devices: [JSON] = []
     /// The last command tried as the person and as an agent (`tryOnHost`).
     var hostTry: JSON?

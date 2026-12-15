@@ -206,9 +206,8 @@ struct AgentEditor: View {
     @Local private var query = ""
     @Local private var secrets: [String: String] = [:]
     @Local private var envDrafts = EnvDrafts()
-    @Local private var preview: JSON?
-    /// Why the local configuration could not be read.
-    @Local private var previewProblem: Problem?
+    /// What importing the local configuration would copy, or why it could not be read.
+    @Local private var preview: Loadable<JSON> = .loading
     @Local private var saving = false
     @Local private var idTouched = false
     @Local private var showSource = false
@@ -257,11 +256,9 @@ struct AgentEditor: View {
         .onDisappear { store.agentEditorEnv = nil }
         .task(id: "\(draft["kind"].str)|\(draft["source"].str)|\(draft["auth"].str)") {
             guard draft["auth"].str == "import" else { return }
-            preview = nil
-            previewProblem = nil
+            preview = .loading
             try? await Task.sleep(nanoseconds: 250_000_000)
-            do { preview = try await store.localConfig(kind: draft["kind"].str, source: draft["source"].str) }
-            catch { previewProblem = Problem.of(error).within(L.text("读不到本机配置")) }
+            if let read = await Loadable.read(L.text("读不到本机配置"), { try await store.localConfig(kind: draft["kind"].str, source: draft["source"].str) }) { preview = read }
         }
         .task(id: "\(draft["kind"].str)|\(draft["name"].str)") {
             // Readable id = folder name, suggested from type and name until the user types their own.
@@ -441,9 +438,9 @@ struct AgentEditor: View {
     }
 
     @ViewBuilder private func importPreview(_ k: JSON) -> some View {
-        if let problem = previewProblem {
+        if let problem = preview.problem {
             ProblemNote(problem: problem, store: store, here: "agents")
-        } else if let p = preview {
+        } else if let p = preview.value {
             if p["files"].array.isEmpty && p["env"].array.isEmpty {
                 Note(text: L.text("在 \(p["source"].str) 没有找到 \(k["name"].str) 的配置。"), tone: .amber) {
                     if !showSource { Button(L.text("更改来源")) { showSource = true } }
@@ -472,7 +469,7 @@ struct AgentEditor: View {
         var d: JSON = ["kind": JSON(v), "auth": auth, "name": keepName ? draft["name"] : (k?["name"] ?? ""), "api": "openai-completions", "prompt": draft["prompt"], "envText": environment(for: v, auth: auth.str)]
         if idTouched { d["newId"] = draft["newId"] }
         draft = d
-        preview = nil
+        preview = .loading
         showSource = false
     }
 

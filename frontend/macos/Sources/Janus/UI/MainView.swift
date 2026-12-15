@@ -456,7 +456,7 @@ struct StewardButton: View {
                     action: { store.open(.steward) }) {
             Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.primary : Color.secondary)
         }
-        .task { if store.steward == nil { await store.loadSteward() } }
+        .task { if !store.stewardRead.asked { await store.loadSteward() } }
     }
 }
 

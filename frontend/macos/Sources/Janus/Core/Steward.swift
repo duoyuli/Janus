@@ -14,6 +14,19 @@ final class StewardPanels {
     var scheduleOpen = false
 }
 
+/// Where setting the steward up is (`setup.step` of its view, `steward/view/mod.rs`): its model,
+/// the person's consent, its first source; none once it has one.
+enum StewardSetupStep: String {
+    case model, consent, sources
+
+    /// Of the steward's view; nil once set up (or a step this app does not know).
+    static func of(_ view: JSON) -> StewardSetupStep? { StewardSetupStep(rawValue: view["setup"]["step"].str) }
+
+    /// The setup page shows instead of the steward's pages: it has no model yet, or no consent.
+    /// The sources are added on their own page.
+    var holdsPages: Bool { self != .sources }
+}
+
 /// The steward's pages, in the order of the toolbar's segments: the conversation (with what
 /// waits for approval at its head and a way to the follow-ups), the briefs to look back at, the
 /// follow-ups, its backstage (`StewardBackstage`), and how it works with the teams. Its name, model, WeChat
@@ -65,7 +78,7 @@ enum StewardBackstage: String, CaseIterable, Identifiable {
 extension AppStore {
     func loadSteward() async {
         let brief = stewardBrief.map { "?brief=\(API.q($0))" } ?? ""
-        if let r = try? await api.get("/api/steward\(brief)"), steward != r { steward = r }
+        await load(\.stewardRead, "/api/steward\(brief)", context: L.text("读取管家失败")) { $0 }
         if stewardWikiName != nil { await loadWikiPage() }
         if stewardConnect?.flowId != nil { await reloadConnect() }
     }

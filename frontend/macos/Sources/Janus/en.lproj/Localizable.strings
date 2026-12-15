@@ -2008,3 +2008,12 @@
 "读取事件失败" = "Couldn't Read the Events";
 "读取派出的任务失败" = "Couldn't Read the Dispatched Tasks";
 "打不开这一批数字员工" = "Couldn't Open the Proposed Employees";
+"读取管家失败" = "Couldn't Read the Steward";
+"读取文件失败" = "Couldn't Read the File";
+"读取历史版本失败" = "Couldn't Read the Earlier Versions";
+"读取手机访问失败" = "Couldn't Read Phone Access";
+"读取已配对的设备失败" = "Couldn't Read the Paired Devices";
+"切换手机访问失败" = "Couldn't Turn Phone Access On or Off";
+"取消配对失败" = "Couldn't Unpair the Device";
+"没拿到配对码" = "Couldn't Get a Pairing Code";
+"打不开浏览器里的 Web 版" = "Couldn't Open the Web Version in the Browser";

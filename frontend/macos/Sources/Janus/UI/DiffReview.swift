@@ -38,9 +38,8 @@ enum DiffWindow {
 final class DiffReview {
     let run: RunModel
     let output: Output
-    var list: DiffList?
+    var list: Loadable<DiffList> = .loading
     var query = ""
-    var error: Problem?
 
     init(run: RunModel, output: Output) {
         self.run = run
@@ -50,23 +49,19 @@ final class DiffReview {
     /// The diff file by file, as the server reads it (`GET /api/runs/{id}/diff`): its first files,
     /// or those whose path holds the search.
     func load() async {
-        do {
-            let read = try await run.diff(output.path, query: query)
-            if read.total == 0 { error = Problem(title: L.text("这个 diff 是空的"), owner: .user) } else { list = read }
-        } catch is CancellationError {
-        } catch {
-            var p = Problem.of(error)
-            p.context = L.text("读不了这个 diff")
-            self.error = p
-        }
+        guard let read = await Loadable.read(L.text("读不了这个 diff"), { try await run.diff(output.path, query: query) }) else { return }
+        list = read.value?.total == 0 ? .failed(Problem(title: L.text("这个 diff 是空的"), owner: .user)) : read
     }
 
     /// One file's hunks, when the list left them out.
     func loadFile(_ id: Int) async {
-        guard let list, list.files.contains(where: { $0.id == id && $0.hunks == nil }) else { return }
+        guard let files = list.value?.files, files.contains(where: { $0.id == id && $0.hunks == nil }) else { return }
         do {
             let f = try await run.diffFile(output.path, id: id)
-            if let i = self.list?.files.firstIndex(where: { $0.id == id }) { self.list?.files[i] = f }
+            if case .loaded(var now) = list, let i = now.files.firstIndex(where: { $0.id == id }) {
+                now.files[i] = f
+                list = .loaded(now)
+            }
         } catch {
             run.store.show(L.text("读不了这个文件的改动"))
         }
@@ -88,9 +83,9 @@ struct DiffReviewView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let error = review.error {
-                ProblemPage(problem: error, store: run.store) { review.error = nil; await review.load() }
-            } else if let list = review.list {
+            if let error = review.list.problem {
+                ProblemPage(problem: error, store: run.store) { review.list = .loading; await review.load() }
+            } else if let list = review.list.value {
                 HSplitView {
                     fileList(list).frame(minWidth: 200, idealWidth: 240, maxWidth: 320)
                     ScrollView { hunks.padding(16) }.frame(minWidth: 420).background(Color.page)
@@ -113,7 +108,7 @@ struct DiffReviewView: View {
         .onChange(of: selected) { _, id in if let id { Task { await review.loadFile(id) } } }
     }
 
-    private var files: [DiffFile] { review.list?.files ?? [] }
+    private var files: [DiffFile] { review.list.value?.files ?? [] }
 
     @ViewBuilder private func fileList(_ list: DiffList) -> some View {
         VStack(spacing: 0) {
