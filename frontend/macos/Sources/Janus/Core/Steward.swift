@@ -29,6 +29,14 @@ final class StewardPanels {
     }
 }
 
+/// Where a follow-up is (`FollowUpState` in `backend/src/steward/store/wiki.rs`).
+enum FollowUpState: String, CaseIterable {
+    case open, done, dismissed, closed, deleted
+
+    /// Of follow-up `f`; nil for one this app does not know.
+    static func of(_ f: JSON) -> FollowUpState? { FollowUpState(rawValue: f["state"].str) }
+}
+
 /// What a wiki page is about (`PageKind` in `backend/src/steward/wiki/page.rs`).
 enum WikiPageKind: String, CaseIterable {
     case me, project, person, org, topic, journal, other
@@ -375,8 +383,8 @@ extension AppStore {
 
     /// Mark a follow-up done, take it back (`dismissed`: not one to follow up), or open it again
     /// (`open`).
-    func markFollowUp(_ id: String, _ state: String) async {
-        await mutate(.put, "/api/steward/follow-ups/\(API.q(id))", ["state": JSON(state)], failed: L.text("没存上"), then: loadSteward)
+    func markFollowUp(_ id: String, _ state: FollowUpState) async {
+        await mutate(.put, "/api/steward/follow-ups/\(API.q(id))", ["state": JSON(state.rawValue)], failed: L.text("没存上"), then: loadSteward)
     }
 
     func dropFollowUp(_ id: String) async {

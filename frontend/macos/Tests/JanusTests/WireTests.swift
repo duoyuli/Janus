@@ -113,6 +113,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(PhoneNetwork.allCases.map(\.rawValue)) == (try backendVariants("devices/mod.rs", "Network")))
 }
 
+/// Where a follow-up is.
+@Test func followUpStatesMatchTheBackend() throws {
+    #expect(Set(FollowUpState.allCases.map(\.rawValue)) == (try backendEnum("FollowUpState")))
+}
+
 /// What a wiki page is about.
 @Test func wikiPageKindsMatchTheBackend() throws {
     #expect(Set(WikiPageKind.allCases.map(\.rawValue)) == (try backendEnum("PageKind", in: "steward/wiki/page.rs")))

@@ -71,21 +71,21 @@ struct StewardFollowUpRow: View {
 
     var body: some View {
         let id = row["id"].str
-        let state = row["state"].str
-        let open = state == "open"
+        let state = FollowUpState.of(row)
+        let open = state == .open
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if manage {
-                if open || state == "done" {
-                    Toggle(L.text("完成"), isOn: Binding(get: { state == "done" }, set: { on in Task { await store.markFollowUp(id, on ? "done" : "open") } }))
+                if open || state == .done {
+                    Toggle(L.text("完成"), isOn: Binding(get: { state == .done }, set: { on in Task { await store.markFollowUp(id, on ? .done : .open) } }))
                         .toggleStyle(.checkbox).labelsHidden()
                         .help(open ? L.text("做完了") : L.text("重新打开"))
                 } else {
-                    Image(systemName: state == "dismissed" ? "arrow.uturn.backward" : "xmark.circle")
+                    Image(systemName: state == .dismissed ? "arrow.uturn.backward" : "xmark.circle")
                         .font(.caption).foregroundStyle(.secondary).frame(width: 14).accessibilityHidden(true)
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(row["text"].str).strikethrough(state == "done").foregroundStyle(open ? .primary : .secondary)
+                Text(row["text"].str).strikethrough(state == .done).foregroundStyle(open ? .primary : .secondary)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 HStack(spacing: 8) {
                     if let due = row["due"].string {
@@ -112,11 +112,11 @@ struct StewardFollowUpRow: View {
             }
             if manage {
                 if open {
-                    Button(L.text(key: "撤销（跟进）", "撤销")) { Task { await store.markFollowUp(id, "dismissed") } }
+                    Button(L.text(key: "撤销（跟进）", "撤销")) { Task { await store.markFollowUp(id, .dismissed) } }
                         .controlSize(.small)
                         .help(L.text("这不是要跟进的事：管家以后不会再记它"))
-                } else if state != "done" {
-                    Button(L.text("重新打开")) { Task { await store.markFollowUp(id, "open") } }
+                } else if state != .done {
+                    Button(L.text("重新打开")) { Task { await store.markFollowUp(id, .open) } }
                         .controlSize(.small)
                 }
                 IconButton(symbol: "xmark", label: L.text("删掉这条跟进"), size: 9, help: L.text("删掉：不再列出，管家以后也不会再记它")) {

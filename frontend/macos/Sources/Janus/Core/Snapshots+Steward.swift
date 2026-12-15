@@ -154,7 +154,7 @@ extension Snapshots {
         case "steward-follow-up":
             let p = arg.split(separator: " ").map(String.init)
             if p.count == 2 {
-                if p[1] == "delete" { await store.dropFollowUp(p[0]) } else { await store.markFollowUp(p[0], p[1]) }
+                if p[1] == "delete" { await store.dropFollowUp(p[0]) } else if let state = FollowUpState(rawValue: p[1]) { await store.markFollowUp(p[0], state) }
             }
         // A follow-up's goal opened before it goes, to the team the steward named or, when it
         // named none, the given one or the first it can go to (`steward-follow-up-send <id>
