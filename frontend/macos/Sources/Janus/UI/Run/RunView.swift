@@ -47,9 +47,9 @@ struct RunView: View {
                 // Back from a subtask's or a member's page is the window's own 返回 arrow (MainView).
                 ToolbarItem(placement: .principal) {
                     // On a subtask or member page no segment is selected, so choosing 工作台 goes back.
-                    Picker(L.text("视图"), selection: Binding(get: { tab }, set: { v in run.show(v == "audit" ? .audit : .workbench) })) {
-                        Text(inboxCount == 0 ? L.text("工作台") : L.text("工作台 · \(inboxCount)")).tag("workbench")
-                        Text(L.text("审计日志")).tag("audit")
+                    Picker(L.text("视图"), selection: Binding(get: { tab }, set: { if let page = $0 { run.show(page) } })) {
+                        Text(inboxCount == 0 ? L.text("工作台") : L.text("工作台 · \(inboxCount)")).tag(RunPage?.some(.workbench))
+                        Text(L.text("审计日志")).tag(RunPage?.some(.audit))
                     }
                     .pickerStyle(.segmented)
                     .frame(width: 240)
@@ -79,11 +79,11 @@ struct RunView: View {
 
     private var inboxCount: Int { run.state.cards.count }
 
-    private var tab: String {
+    /// The segment shown selected: none on a subtask's or a member's page.
+    private var tab: RunPage? {
         switch run.page {
-        case .audit: return "audit"
-        case .workbench: return "workbench"
-        default: return ""
+        case .audit, .workbench: run.page
+        default: nil
         }
     }
 
