@@ -39,6 +39,48 @@ pub struct Item {
     /// Where the person reads it in its own place (a connector's page or thread); empty for the
     /// local sources.
     pub link: String,
+    /// Which of its source's places it came from: what goes once the source stops reading it.
+    pub place: Place,
+}
+
+/// Which of the places a source reads an item came from: for a sessions source, one kind of
+/// Janus's own conversations or one record directory; the whole source for every other.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    Whole,
+    Janus(crate::steward::JanusRecords),
+    /// A record directory, as the source lists it (`Records::path`).
+    Records(String),
+}
+
+wire_enum! {
+    /// How `Place` is stored: its kind (`steward_items.place_kind`), beside what it names
+    /// (`place`).
+    enum PlaceKind {
+        Whole = "whole",
+        Janus = "janus",
+        Records = "records",
+    }
+}
+
+impl Place {
+    /// Its two columns: the kind and what it names.
+    fn columns(&self) -> (&'static str, &str) {
+        match self {
+            Place::Whole => (PlaceKind::Whole.as_str(), ""),
+            Place::Janus(r) => (PlaceKind::Janus.as_str(), r.as_str()),
+            Place::Records(dir) => (PlaceKind::Records.as_str(), dir),
+        }
+    }
+
+    /// Read back from columns `i` (the kind) and `i + 1`.
+    fn of(r: &rusqlite::Row, i: usize) -> rusqlite::Result<Place> {
+        Ok(match crate::store::db::wire(r, i, PlaceKind::parse)? {
+            PlaceKind::Whole => Place::Whole,
+            PlaceKind::Janus => Place::Janus(crate::store::db::wire(r, i + 1, crate::steward::JanusRecords::parse)?),
+            PlaceKind::Records => Place::Records(r.get(i + 1)?),
+        })
+    }
 }
 
 /// What a look reads (`Db::items_to_look`).
@@ -157,10 +199,11 @@ fn item_of(r: &rusqlite::Row) -> rusqlite::Result<Item> {
         summary: r.get(5)?,
         at: r.get(6)?,
         link: r.get(7)?,
+        place: Place::of(r, 8)?,
     })
 }
 
-const ITEM: &str = "SELECT id, source, key, title, body, summary, at, link FROM steward_items";
+const ITEM: &str = "SELECT id, source, key, title, body, summary, at, link, place_kind, place FROM steward_items";
 
 pub(crate) fn message_of(r: &rusqlite::Row) -> rusqlite::Result<Message> {
     let kind: String = r.get(1)?;
@@ -309,6 +352,32 @@ impl Db {
         })
     }
 
+    /// Drop a sessions source's items from the places it no longer reads: Janus conversations
+    /// but `janus`, record directories but `records`.
+    pub fn drop_items_unread(
+        &self,
+        source: &str,
+        janus: &[crate::steward::JanusRecords],
+        records: &[crate::steward::Records],
+    ) -> Result<usize> {
+        let conn = self.0.lock().unwrap();
+        let kept: Vec<Place> = janus
+            .iter()
+            .map(|&r| Place::Janus(r))
+            .chain(records.iter().map(|r| Place::Records(r.path.clone())))
+            .collect();
+        let mut stmt = conn.prepare("SELECT id, place_kind, place FROM steward_items WHERE source = ?1")?;
+        let places: Vec<(String, Place)> =
+            stmt.query_map(params![source], |r| Ok((r.get(0)?, Place::of(r, 1)?)))?.collect::<rusqlite::Result<_>>()?;
+        let mut gone = 0;
+        for (id, place) in places {
+            if place != Place::Whole && !kept.contains(&place) {
+                gone += conn.execute("DELETE FROM steward_items WHERE id = ?1", params![id])?;
+            }
+        }
+        Ok(gone)
+    }
+
     /// Drop a source's items under `keys` (files gone from its folder).
     pub fn drop_items(&self, source: &str, keys: &[String]) -> Result<()> {
         let conn = self.0.lock().unwrap();
@@ -390,7 +459,7 @@ impl Db {
         };
         index_items(&mut conn)?;
         let mut stmt = conn.prepare(&format!(
-            "SELECT i.id, i.source, i.key, i.title, i.body, i.summary, i.at, i.link
+            "SELECT i.id, i.source, i.key, i.title, i.body, i.summary, i.at, i.link, i.place_kind, i.place
              FROM steward_items_terms t JOIN steward_items i ON i.id = t.id
              WHERE steward_items_terms MATCH ?1 AND i.at >= ?2
              ORDER BY bm25(steward_items_terms, 0, 0, {TITLE}, {HOOK}, {BODY}), i.at DESC LIMIT {limit}",
@@ -818,12 +887,25 @@ pub(crate) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool
     }) {
         return Ok(false);
     }
+    let (place_kind, place) = it.place.columns();
     conn.execute(
-        "INSERT INTO steward_items (id, source, key, title, body, summary, at, seen_at, link)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+        "INSERT INTO steward_items (id, source, key, title, body, summary, at, seen_at, link, place_kind, place)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
          ON CONFLICT(source, key) DO UPDATE SET title = ?4, body = ?5, summary = ?6, at = ?7,
-           seen_at = MAX(?8, steward_items.seen_at + 1), link = ?9",
-        params![it.id, it.source, it.key, it.title, it.body, it.summary, it.at, crate::base::util::now_ms(), it.link],
+           seen_at = MAX(?8, steward_items.seen_at + 1), link = ?9, place_kind = ?10, place = ?11",
+        params![
+            it.id,
+            it.source,
+            it.key,
+            it.title,
+            it.body,
+            it.summary,
+            it.at,
+            crate::base::util::now_ms(),
+            it.link,
+            place_kind,
+            place
+        ],
     )?;
     Ok(true)
 }

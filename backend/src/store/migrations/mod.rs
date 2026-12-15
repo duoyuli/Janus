@@ -694,6 +694,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "只有一行的设置都存在 id app 下：代码模式和资源库的设置原来是 settings",
         steps: &[Step::Custom(steps::settings::app_settings_share_one_id)],
     },
+    Migration {
+        version: 112,
+        name: "管家的条目记下来自信息源的哪一处（place_kind、place）：会话信息源的来自 Janus 的哪种会话或哪个会话目录，其余的为整个信息源；不再读的那一处的条目按它删，不按 key 的样子猜",
+        steps: &[Step::Custom(steps::steward::items_say_where_they_came_from)],
+    },
 ];
 
 /// The data version this build reads and writes.

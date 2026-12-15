@@ -52,6 +52,7 @@ fn item(source: &str, n: &Notification, file: i64) -> Item {
         summary: String::new(),
         at: n.delivered,
         link: String::new(),
+        place: crate::steward::store::Place::Whole,
     }
 }
 

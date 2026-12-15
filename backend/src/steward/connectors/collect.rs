@@ -406,6 +406,7 @@ impl App {
                     summary: crate::base::text::clip(summary, 600),
                     at: time_of(&args["time"]).unwrap_or_else(now_ms),
                     link: if link.starts_with("https://") { link.to_string() } else { String::new() },
+                    place: crate::steward::store::Place::Whole,
                 };
                 r.kept.retain(|k| k.key != item.key);
                 r.kept.push(item);

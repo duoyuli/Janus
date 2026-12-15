@@ -941,3 +941,57 @@ fn what_was_handed_off_went_to_teams() {
     let step = Step::Custom(steps::steward::dispatches_go_to_chats);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
+
+/// Version 112: each item says which of its source's places it came from, read once from its
+/// key: a sessions source's Janus conversations and record directories (the longest that holds
+/// it), the rest of its sources' whole.
+#[test]
+fn items_say_where_they_came_from() {
+    let path = temp_path("item-places");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 111);
+    let sessions = json!({ "id": "s1", "kind": "sessions", "name": "", "enabled": true, "path": "",
+        "records": [{ "of": "claude", "path": "/h/.claude/projects" }, { "of": "claude", "path": "/h/.claude/projects/deep" }],
+        "janus": ["chats", "runs"], "apps": [], "connector": null, "tidy": "off", "createdAt": 1 });
+    let folder = json!({ "id": "s2", "kind": "folder", "name": "", "enabled": true, "path": "/notes",
+        "records": [], "janus": [], "apps": [], "connector": null, "tidy": "off", "createdAt": 1 });
+    for (id, v) in [("s1", sessions), ("s2", folder)] {
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', ?1, ?2, 0)",
+            params![id, v.to_string()],
+        )
+        .unwrap();
+    }
+    conn.execute_batch(
+        "INSERT INTO steward_items (id, source, key, title, body, at, seen_at, link, summary) VALUES
+           ('i1', 's1', 'janus:chats:r1', 't', '', 1, 1, '', ''),
+           ('i2', 's1', 'janus:runs:r2', 't', '', 1, 1, '', ''),
+           ('i3', 's1', '/h/.claude/projects/a/x.jsonl', 't', '', 1, 1, '', ''),
+           ('i4', 's1', '/h/.claude/projects/deep/y.jsonl', 't', '', 1, 1, '', ''),
+           ('i5', 's1', '/gone/z.jsonl', 't', '', 1, 1, '', ''),
+           ('i6', 's2', 'janus:chats:looks-like-one.md', 't', '', 1, 1, '', '');",
+    )
+    .unwrap();
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let places: Vec<(String, String, String)> = conn
+        .prepare("SELECT id, place_kind, place FROM steward_items ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let want = [
+        ("i1", "janus", "chats"),
+        ("i2", "janus", "runs"),
+        ("i3", "records", "/h/.claude/projects"),
+        ("i4", "records", "/h/.claude/projects/deep"),
+        ("i5", "records", ""),
+        ("i6", "whole", ""),
+    ];
+    let got: Vec<(&str, &str, &str)> = places.iter().map(|(a, b, c)| (a.as_str(), b.as_str(), c.as_str())).collect();
+    assert_eq!(got, want);
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

@@ -357,6 +357,7 @@ async fn removed_while_a_collection_waits(forget: bool) {
         summary: String::new(),
         at: 0,
         link: String::new(),
+        place: crate::steward::store::Place::Whole,
     };
     let cursor = crate::steward::store::notifications::NotificationCursor { delivered: 0.0, rec_id: 1, file: 1 };
     assert_eq!(app.db.keep_notifications(&id, std::slice::from_ref(&late), Some(&cursor)).unwrap(), 0);
@@ -475,6 +476,7 @@ fn kept_before(app: &App, id: &str, key: &str, from: &str, words: &str, at: i64)
         summary: String::new(),
         at,
         link: String::new(),
+        place: crate::steward::store::Place::Whole,
     };
     app.db.keep_items(id, std::slice::from_ref(&it), &[]).unwrap();
     it

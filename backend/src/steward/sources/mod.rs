@@ -22,7 +22,7 @@ use crate::agents::kinds::{AgentKind, Fit};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::steward::connectors::{Preset, Use};
-use crate::steward::store::Item;
+use crate::steward::store::{Item, Place};
 use crate::steward::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
@@ -145,6 +145,7 @@ fn folder(source: &str, path: &str, known: &std::collections::HashMap<String, i6
                 summary: String::new(),
                 at,
                 link: String::new(),
+                place: Place::Whole,
             });
         }
     }
@@ -479,6 +480,7 @@ fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap
                 summary: String::new(),
                 at,
                 link: String::new(),
+                place: Place::Records(records.path.clone()),
             });
         }
     }
@@ -673,6 +675,7 @@ impl App {
                     summary: String::new(),
                     at,
                     link: String::new(),
+                    place: Place::Janus(records),
                 });
             }
         }
@@ -748,19 +751,10 @@ impl App {
         if uses == Some(Use::Collect) && was != uses {
             self.collect_first(id);
         }
-        // What came from a directory or a Janus conversation no longer read goes with it.
-        if let Reads::Sessions { janus: reads, records } = &source.reads {
-            let mut janus = std::collections::HashSet::new();
-            for &r in reads {
-                janus.extend(self.db.person_words(r.record_kind(), SESSIONS_MAX)?.iter().map(|w| janus_key(r, &w.run)));
-            }
-            let gone: Vec<String> = self
-                .db
-                .item_keys(&source.id)?
-                .into_keys()
-                .filter(|k| !janus.contains(k) && !records.iter().any(|r| Path::new(k).starts_with(&r.path)))
-                .collect();
-            self.db.drop_items(&source.id, &gone)?;
+        // What came from a directory or a kind of Janus conversation no longer read goes with
+        // it, by the place each item came from; the rest stays, however old.
+        if let Reads::Sessions { janus, records } = &source.reads {
+            self.db.drop_items_unread(&source.id, janus, records)?;
         }
         self.steward_changed();
         Ok(Some(serde_json::to_value(&source)?))

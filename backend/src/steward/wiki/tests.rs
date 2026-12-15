@@ -1158,6 +1158,7 @@ async fn about_you_holds_only_what_the_person_said() {
         summary: String::new(),
         at: crate::base::util::now_ms(),
         link: String::new(),
+        place: crate::steward::store::Place::Whole,
     };
     app.db.keep_items(&sessions, &[said], &[]).unwrap();
     let said = item_id(&app, "客套话");

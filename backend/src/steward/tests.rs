@@ -1593,6 +1593,7 @@ async fn items_are_searched_by_terms_best_first_and_follow_changes() {
         summary: String::new(),
         at,
         link: String::new(),
+        place: crate::steward::store::Place::Whole,
     };
     let items = [
         item("a", "周会纪要", "下周三发布新版本，测试端口改成 9000", 3),
@@ -1655,4 +1656,42 @@ async fn a_collection_is_refused_the_other_jobs_tools() {
         .await;
     assert!(error && text.contains("没有这个工具：edit_page"), "{text}");
     assert!(app.wiki().read("我").unwrap().is_none());
+}
+
+/// Changing a sessions source drops only what came from a place it no longer reads, by the place
+/// each item came from: an item of a Janus conversation older than the newest it reads stays.
+#[test]
+fn changing_a_sessions_source_keeps_what_it_still_reads_however_old() {
+    let (app, d) = ready("session-places");
+    let id = app.add_steward_source(typed(json!({ "kind": "sessions", "records": [] }))).unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let dir = d.join("claude-home/projects");
+    std::fs::create_dir_all(&dir).unwrap();
+    let item = |key: &str, place: crate::steward::store::Place| crate::steward::store::Item {
+        id: format!("i-{key}"),
+        source: id.clone(),
+        key: key.into(),
+        title: key.into(),
+        body: "说过的话".into(),
+        summary: String::new(),
+        at: 1,
+        link: String::new(),
+        place,
+    };
+    let old = item("janus:chats:r-long-ago", crate::steward::store::Place::Janus(JanusRecords::Chats));
+    let file = item("/elsewhere/x.jsonl", crate::steward::store::Place::Records("/elsewhere".into()));
+    app.db.keep_items(&id, &[old, file], &[]).unwrap();
+    let keys = |app: &App| {
+        let mut k: Vec<String> = app.db.item_keys(&id).unwrap().into_keys().collect();
+        k.sort();
+        k
+    };
+    // Its directories changed: the file under one it no longer reads goes; the old chat stays.
+    app.update_steward_source(&id, typed(json!({ "records": [{ "of": "claude", "path": dir }] }))).unwrap();
+    assert_eq!(keys(&app), ["janus:chats:r-long-ago"]);
+    // The chats no longer read: their items go.
+    app.update_steward_source(&id, typed(json!({ "janus": ["runs"] }))).unwrap();
+    assert!(keys(&app).is_empty());
 }

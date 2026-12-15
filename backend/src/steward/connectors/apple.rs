@@ -123,6 +123,7 @@ pub(super) async fn gather(app: &App, source: &str, preset: Preset, since: i64) 
         summary: String::new(),
         at,
         link: String::new(),
+        place: crate::steward::store::Place::Whole,
     };
     match preset {
         Preset::Calendar => {

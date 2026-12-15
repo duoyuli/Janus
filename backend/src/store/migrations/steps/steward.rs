@@ -1260,3 +1260,47 @@ pub(crate) fn dispatches_go_to_chats(tx: &Transaction) -> Result<usize> {
 pub fn replies_keep_the_pages_given(tx: &Transaction) -> Result<usize> {
     super::add_columns(tx, "steward_messages", &[("pages", "TEXT NOT NULL DEFAULT '[]'")])
 }
+
+/// Data version 112: each item says which of its source's places it came from
+/// (`place_kind`, `place`): a sessions source's, a kind of Janus's own conversations (`janus`,
+/// `chats` or `runs`, as its key `janus:<kind>:<run>` said) or a record directory (`records`, the
+/// longest of the source's directories its key, a file's path, is under; none when it is under
+/// none); every other item `whole`. What a sessions source stops reading goes by these, however
+/// old the item.
+pub fn items_say_where_they_came_from(tx: &Transaction) -> Result<usize> {
+    let mut changed = super::add_columns(
+        tx,
+        "steward_items",
+        &[("place_kind", "TEXT NOT NULL DEFAULT 'whole'"), ("place", "TEXT NOT NULL DEFAULT ''")],
+    )?;
+    let sources: Vec<(String, String)> = tx
+        .prepare("SELECT id, data FROM configs WHERE kind = 'steward_source'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (source, data) in sources {
+        let v: serde_json::Value = serde_json::from_str(&data)?;
+        if v["kind"] != "sessions" {
+            continue;
+        }
+        let dirs: Vec<&str> =
+            v["records"].as_array().into_iter().flatten().filter_map(|r| r["path"].as_str()).collect();
+        let items: Vec<(String, String)> = tx
+            .prepare("SELECT id, key FROM steward_items WHERE source = ?1")?
+            .query_map([&source], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (id, key) in items {
+            let (kind, place) = match key.strip_prefix("janus:").and_then(|rest| rest.split_once(':')) {
+                Some((records, _)) => ("janus", records.to_string()),
+                None => {
+                    let dir = dirs.iter().filter(|d| Path::new(&key).starts_with(d)).max_by_key(|d| d.len());
+                    ("records", dir.map(|d| d.to_string()).unwrap_or_default())
+                }
+            };
+            changed += tx.execute(
+                "UPDATE steward_items SET place_kind = ?2, place = ?3 WHERE id = ?1",
+                rusqlite::params![id, kind, place],
+            )?;
+        }
+    }
+    Ok(changed)
+}

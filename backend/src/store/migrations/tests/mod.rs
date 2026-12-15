@@ -92,6 +92,15 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
             r.get(0)
         })
         .unwrap();
+    let has_places: bool = conn
+        .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('steward_items') WHERE name = 'place'", [], |r| r.get(0))
+        .unwrap();
+    if version < 112 && has_places {
+        conn.execute_batch(
+            "ALTER TABLE steward_items DROP COLUMN place_kind; ALTER TABLE steward_items DROP COLUMN place;",
+        )
+        .unwrap();
+    }
     if version < 111 {
         conn.execute("UPDATE configs SET id = 'settings' WHERE kind IN ('code_mode', 'library_settings')", []).unwrap();
     }
