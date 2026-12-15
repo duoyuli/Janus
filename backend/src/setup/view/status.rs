@@ -7,8 +7,10 @@
 
 use super::{catalog_label, dress_agent};
 use crate::agents::kinds::AgentKind;
+use crate::agents::{AgentCheck, AgentPhase, AgentView};
 use crate::base::lang::{Lang, tr};
 use crate::base::util::s;
+use crate::employee::{Employee, EmployeeView};
 use crate::setup::readiness;
 use serde_json::{Value, json};
 
@@ -89,7 +91,13 @@ fn kinds(lang: Lang) -> Value {
 /// What is left of the three, first to last: an agent that passed its check, the digital
 /// employees on agents (one of them able to lead), the steward's model; and what only the
 /// person can do in the app.
-fn left(agents: &[Value], employees: &[Value], steward: &Value, teams: usize, lang: Lang) -> Vec<String> {
+fn left(
+    agents: &[AgentView],
+    employees: &[impl AsRef<Employee>],
+    steward: &Value,
+    teams: usize,
+    lang: Lang,
+) -> Vec<String> {
     let mut out = agents_left(agents, lang);
     out.extend(employees_left(employees, agents, lang));
     out.extend(steward_left(steward, lang));
@@ -104,42 +112,45 @@ fn left(agents: &[Value], employees: &[Value], steward: &Value, teams: usize, la
 }
 
 /// What is left of the agents: one that passed its check, and each one's own state.
-fn agents_left(agents: &[Value], lang: Lang) -> Vec<String> {
+fn agents_left(agents: &[AgentView], lang: Lang) -> Vec<String> {
     let mut out = vec![];
-    if !agents.iter().any(|c| c["phase"] == "ok") {
+    if !agents.iter().any(|c| c.phase == AgentPhase::Ok) {
         out.push(tr!(lang, "还没有通过检查的 Agent：先接入一个", "No agent has passed its check yet: add one first"));
     }
     for c in agents {
-        let name = s(&c["name"]);
-        match s(&c["phase"]) {
-            "error" => out.push(tr!(
-                lang,
-                "Agent「{name}」检查没通过：{error}",
-                "Agent \"{name}\" failed its check: {error}",
-                error = s(&c["error"])
-            )),
-            "checking" => out.push(tr!(lang, "Agent「{name}」正在检查", "Agent \"{name}\" is being checked")),
-            "logging_in" => out.push(tr!(
+        let name = &c.agent.name;
+        match c.phase {
+            AgentPhase::Error => {
+                let error = match c.agent.check_state() {
+                    AgentCheck::Error { error, .. } => error,
+                    _ => String::new(),
+                };
+                out.push(tr!(lang, "Agent「{name}」检查没通过：{error}", "Agent \"{name}\" failed its check: {error}"))
+            }
+            AgentPhase::Checking => out.push(tr!(lang, "Agent「{name}」正在检查", "Agent \"{name}\" is being checked")),
+            AgentPhase::LoggingIn => out.push(tr!(
                 lang,
                 "Agent「{name}」在等用户在浏览器里登录",
                 "Agent \"{name}\" is waiting for the person to sign in in the browser"
             )),
-            "logged_out" => out.push(tr!(lang, "Agent「{name}」还没有登录", "Agent \"{name}\" is not signed in yet")),
-            "unchecked" => out.push(tr!(lang, "Agent「{name}」还没有检查", "Agent \"{name}\" has not been checked")),
-            _ => {}
+            AgentPhase::LoggedOut => {
+                out.push(tr!(lang, "Agent「{name}」还没有登录", "Agent \"{name}\" is not signed in yet"))
+            }
+            AgentPhase::Unchecked => {
+                out.push(tr!(lang, "Agent「{name}」还没有检查", "Agent \"{name}\" has not been checked"))
+            }
+            AgentPhase::Ok => {}
         }
     }
     out
 }
 
 /// What is left of the digital employees: an agent for each, each able to work, one able to lead.
-fn employees_left(employees: &[Value], agents: &[Value], lang: Lang) -> Vec<String> {
+fn employees_left(employees: &[impl AsRef<Employee>], agents: &[AgentView], lang: Lang) -> Vec<String> {
+    let employees: Vec<&Employee> = employees.iter().map(AsRef::as_ref).collect();
     let mut out = vec![];
-    let unbound: Vec<&str> = employees
-        .iter()
-        .filter(|employee| s(&employee["agent"]).is_empty())
-        .map(|employee| s(&employee["name"]))
-        .collect();
+    let unbound: Vec<&str> =
+        employees.iter().filter(|employee| employee.agent.is_empty()).map(|employee| employee.name.as_str()).collect();
     if !unbound.is_empty() {
         let names = unbound.join(lang.pick("、", ", "));
         out.push(tr!(
@@ -148,17 +159,17 @@ fn employees_left(employees: &[Value], agents: &[Value], lang: Lang) -> Vec<Stri
             "These digital employees have no agent yet: {names}"
         ));
     }
-    for employee in employees.iter().filter(|employee| !s(&employee["agent"]).is_empty()) {
+    for employee in employees.iter().filter(|employee| !employee.agent.is_empty()) {
         if let Some(why) = readiness::unavailable(employee, agents, lang) {
             out.push(tr!(
                 lang,
                 "数字员工「{name}」：{why}",
                 "Digital employee \"{name}\": {why}",
-                name = s(&employee["name"])
+                name = employee.name
             ));
         }
     }
-    if !employees.iter().any(|employee| employee["lead"] == true && readiness::lead_choice(employee, agents)) {
+    if !employees.iter().any(|employee| readiness::lead_choice(employee, agents)) {
         let kinds = AgentKind::lead_names(lang);
         out.push(tr!(
             lang,
@@ -220,28 +231,40 @@ pub fn by_agent(lang: Lang) -> Value {
 
 /// The answer of `GET /api/setup-status`. `agents` and `employees` are as `App` lists them;
 /// `steward` is the `setup` part of the steward's view.
-pub fn status(mut agents: Vec<Value>, employees: Vec<Value>, steward: &Value, teams: usize, lang: Lang) -> Value {
+pub fn status(
+    agents: Vec<AgentView>,
+    employees: Vec<EmployeeView>,
+    steward: &Value,
+    teams: usize,
+    lang: Lang,
+) -> Value {
     let catalog = crate::agents::catalog::kinds();
-    for c in agents.iter_mut() {
-        dress_agent(c, &catalog, lang);
-    }
     let left = left(&agents, &employees, steward, teams, lang);
-    let employees: Vec<Value> = employees
+    let listed: Vec<Value> = employees
         .iter()
-        .map(|employee| {
+        .map(|view| {
+            let employee = &view.employee;
             json!({
-                "id": employee["id"], "name": employee["name"], "duty": employee["duty"], "group": employee["group"],
-                "agent": employee["agent"], "model": employee["model"], "effort": employee["effort"], "session": employee["session"],
-                "lead": employee["lead"], "canLead": readiness::lead_choice(employee, &agents),
+                "id": employee.id, "name": employee.name, "duty": employee.duty, "group": employee.group,
+                "agent": employee.agent, "model": employee.model, "effort": employee.effort, "session": employee.session,
+                "lead": employee.lead, "canLead": readiness::lead_choice(employee, &agents),
                 "setupLine": readiness::setup_line(employee, &agents, lang),
                 "unavailable": readiness::unavailable(employee, &agents, lang),
             })
         })
         .collect();
+    let dressed: Vec<Value> = agents
+        .iter()
+        .map(|view| {
+            let mut c = json!(view);
+            dress_agent(&mut c, &catalog, lang);
+            agent(&c)
+        })
+        .collect();
     json!({
-        "agents": agents.iter().map(agent).collect::<Vec<_>>(),
+        "agents": dressed,
         "kinds": kinds(lang),
-        "employees": employees,
+        "employees": listed,
         "steward": {
             "step": steward["step"], "api": steward["api"], "apis": steward["apis"],
             "baseUrl": steward["baseUrl"], "model": steward["model"], "keySet": steward["keySet"],
@@ -259,10 +282,20 @@ mod tests {
     /// work and each steward step add their line; all done leaves nothing.
     #[test]
     fn what_is_left_follows_the_agents_employees_steward_and_teams() {
-        let agent =
-            |id: &str, phase: &str| json!({ "id": id, "name": id.to_uppercase(), "phase": phase, "error": "401" });
-        let employee = |name: &str, agent: &str, lead: bool| json!({ "name": name, "agent": agent, "lead": lead });
-        let none = left(&[], &[], &json!({ "step": "model" }), 0, Lang::En);
+        let agent = |id: &str, phase: &str| {
+            let phase = AgentPhase::parse(phase).unwrap();
+            let status = if phase == AgentPhase::Error { "error" } else { "unchecked" };
+            crate::agents::test_view(
+                id,
+                "codex",
+                phase,
+                json!({ "name": id.to_uppercase(), "status": status, "error": "401" }),
+            )
+        };
+        let employee = |name: &str, agent: &str, lead: bool| -> Employee {
+            crate::base::testkit::laid_over(json!({ "name": name, "agent": agent, "lead": lead }))
+        };
+        let none = left(&[], &[] as &[Employee], &json!({ "step": "model" }), 0, Lang::En);
         assert_eq!(
             none,
             [
@@ -273,7 +306,7 @@ mod tests {
             ]
         );
 
-        let agents: Vec<Value> = ["ok", "error", "checking", "logging_in", "logged_out", "unchecked"]
+        let agents: Vec<AgentView> = ["ok", "error", "checking", "logging_in", "logged_out", "unchecked"]
             .iter()
             .enumerate()
             .map(|(i, phase)| agent(&format!("a{i}"), phase))

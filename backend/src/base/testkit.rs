@@ -67,3 +67,12 @@ pub async fn until(what: &str, mut ok: impl FnMut() -> bool) {
 pub(crate) fn input<T: serde::de::DeserializeOwned>(body: Value) -> T {
     serde_json::from_value(body).expect("a valid setting")
 }
+
+/// A record with its defaults and the fields of `extra` laid over, for tests.
+pub(crate) fn laid_over<T: Default + serde::Serialize + serde::de::DeserializeOwned>(extra: Value) -> T {
+    let mut v = json!(T::default());
+    for (k, x) in extra.as_object().expect("fields") {
+        v[k] = x.clone();
+    }
+    serde_json::from_value(v).expect("a valid record")
+}

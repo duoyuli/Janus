@@ -58,6 +58,29 @@ pub struct Employee {
     pub seed: Option<SeedMark>,
 }
 
+impl AsRef<Employee> for Employee {
+    fn as_ref(&self) -> &Employee {
+        self
+    }
+}
+
+/// An employee as the app sees it (`App::employees`): a default employee the person edited also
+/// carries `seedUpdates`, the newer default text of the edited fields.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct EmployeeView {
+    #[serde(flatten)]
+    pub(crate) employee: Employee,
+    #[serde(skip_serializing_if = "serde_json::Map::is_empty")]
+    seed_updates: serde_json::Map<String, Value>,
+}
+
+impl AsRef<Employee> for EmployeeView {
+    fn as_ref(&self) -> &Employee {
+        &self.employee
+    }
+}
+
 impl Setting for Employee {
     const KIND: ConfigKind = ConfigKind::Employee;
     fn id(&self) -> &str {
@@ -194,19 +217,14 @@ impl From<&EmployeeFile> for EmployeeInput {
 }
 
 impl App {
-    /// Employees as the app sees them: a default employee the person edited also carries `seedUpdates`,
-    /// the newer default text of the edited fields.
-    pub fn employees(&self) -> Result<Vec<Value>> {
-        let mut out = vec![];
-        for employee in self.db.list::<Employee>()? {
-            let updates = seed_updates(&employee);
-            let mut v = serde_json::to_value(&employee)?;
-            if !updates.is_empty() {
-                v["seedUpdates"] = Value::Object(updates);
-            }
-            out.push(v);
-        }
-        Ok(out)
+    /// Employees as the app sees them (`EmployeeView`).
+    pub(crate) fn employees(&self) -> Result<Vec<EmployeeView>> {
+        Ok(self
+            .db
+            .list::<Employee>()?
+            .into_iter()
+            .map(|employee| EmployeeView { seed_updates: seed_updates(&employee), employee })
+            .collect())
     }
 
     /// Write an employee's record and tell the app it changed: the `janus` command saves employees too,
@@ -772,7 +790,8 @@ mod seed_tests {
             Value::Object(seed_updates(&crate::base::testkit::input(stored.clone()))),
             json!({ "prompt": qa.file.prompt })
         );
-        let listed = app.employees().unwrap().into_iter().find(|listed| listed["id"] == "lei-jun").unwrap();
+        let listed =
+            json!(app.employees().unwrap().into_iter().find(|listed| listed.employee.id == "lei-jun").unwrap());
         assert_eq!(listed["seedUpdates"]["prompt"], qa.file.prompt, "the app is offered the new text");
 
         // Saving from the editor keeps the origin; the editor cannot set it.

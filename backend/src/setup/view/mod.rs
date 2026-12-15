@@ -5,8 +5,13 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 // @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 
+use crate::agents::AgentView;
 use crate::base::lang::{Lang, tr};
 use crate::base::util::s;
+use crate::employee::{Employee, EmployeeView};
+use crate::setup::readiness;
+use crate::team::Team;
+use serde::Serialize;
 use serde_json::{Value, json};
 
 pub mod status;
@@ -36,9 +41,9 @@ fn catalog_label(lang: Lang, label: &str) -> String {
     lang.pick(label, en).to_string()
 }
 
-/// The session controls the agent declared.
-fn controls(c: &Value) -> Vec<&Value> {
-    c["options"]["controls"].as_array().map(|a| a.iter().collect()).unwrap_or_default()
+/// The session controls the agent declared, from its session `options`.
+fn controls(options: &Value) -> Vec<&Value> {
+    options["controls"].as_array().map(|a| a.iter().collect()).unwrap_or_default()
 }
 
 fn is_permission(x: &Value) -> bool {
@@ -61,7 +66,7 @@ pub fn agent_summary(c: &Value, kind: Option<&Value>, lang: Lang) -> String {
         parts.push(tr!(lang, "{n} 个模型", "Models: {n}"));
     }
     if !options.is_null() {
-        let perms: Vec<&Value> = controls(c).into_iter().filter(|x| is_permission(x)).collect();
+        let perms: Vec<&Value> = controls(options).into_iter().filter(|x| is_permission(x)).collect();
         parts.push(if options["controls"].is_null() {
             lang.pick("未读取权限模式", "Permission modes not loaded").into()
         } else if perms.is_empty() {
@@ -265,38 +270,44 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     }
 }
 
-/// Add what the lists show of digital employee `employee`: its initials, its line (what it does, its
-/// permission choices as `readiness::perm_label` words them, whether it has instructions) and the
-/// line of its model.
-pub fn dress_employee(employee: &mut Value, agents: &[Value], lang: Lang) {
-    let c = agents.iter().find(|c| c["id"] == employee["agent"] && !s(&employee["agent"]).is_empty());
-    employee["displayInitials"] = json!(crate::employee::initials(s(&employee["initials"]), s(&employee["name"])));
-    let duty = s(&employee["duty"]);
-    let permissions = crate::setup::readiness::perm_label(employee, agents, lang);
-    let mut line = vec![if duty.is_empty() {
+/// What the lists show of a digital employee besides its record: its initials, its line (what it
+/// does, its permission choices as `readiness::perm_label` words them, whether it has
+/// instructions) and the line of its model (none when it has no Agent).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EmployeeLines {
+    pub display_initials: String,
+    pub line: String,
+    pub model_line: Option<String>,
+}
+
+pub fn employee_lines(employee: &Employee, agents: &[AgentView], lang: Lang) -> EmployeeLines {
+    let c = agents.iter().find(|c| !employee.agent.is_empty() && c.agent.id == employee.agent);
+    let mut line = vec![if employee.duty.is_empty() {
         lang.pick("还没有填写职责", "No duty specified").to_string()
     } else {
-        duty.to_string()
+        employee.duty.clone()
     }];
-    line.push(permissions);
-    if !s(&employee["prompt"]).is_empty() {
+    line.push(readiness::perm_label(employee, agents, lang));
+    if !employee.prompt.is_empty() {
         line.push(lang.pick("提示词", "Prompt").into());
     }
     line.retain(|t| !t.is_empty());
-    employee["line"] = json!(line.join(" · "));
-    employee["modelLine"] = match c {
-        None => Value::Null,
-        Some(c) => {
-            let current = s(&c["options"]["model"]["current"]);
-            let model = match (s(&employee["model"]), current) {
-                (m, _) if !m.is_empty() => m.to_string(),
-                (_, cur) if !cur.is_empty() => cur.to_string(),
-                _ => lang.pick("默认模型", "Default Model").to_string(),
-            };
-            let effort = s(&employee["effort"]);
-            json!(if effort.is_empty() { model } else { format!("{model}{}", tr!(lang, "，{effort}", ", {effort}")) })
-        }
-    };
+    let model_line = c.map(|c| {
+        let current = s(&c.options["model"]["current"]);
+        let model = match (employee.model.as_str(), current) {
+            (m, _) if !m.is_empty() => m.to_string(),
+            (_, cur) if !cur.is_empty() => cur.to_string(),
+            _ => lang.pick("默认模型", "Default Model").to_string(),
+        };
+        let effort = &employee.effort;
+        if effort.is_empty() { model } else { format!("{model}{}", tr!(lang, "，{effort}", ", {effort}")) }
+    });
+    EmployeeLines {
+        display_initials: crate::employee::initials(&employee.initials, &employee.name),
+        line: line.join(" · "),
+        model_line,
+    }
 }
 
 /// The line under a digital employee's name in its editor: how its subtasks went in the recent
@@ -329,8 +340,8 @@ pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
 /// modes and other options, each with the value the draft gives it (the control's default when the
 /// draft leaves it open). A select left with one option (Codex's Collaboration mode once Plan is
 /// taken out) offers no choice and is not shown, as in a session's controls.
-pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
-    let c = agents.iter().find(|c| c["id"] == draft["agent"] && !s(&draft["agent"]).is_empty());
+pub fn employee_draft(draft: &Value, agents: &[AgentView], lang: Lang) -> Value {
+    let c = agents.iter().find(|c| !s(&draft["agent"]).is_empty() && c.agent.id == s(&draft["agent"]));
     let with_value = |x: &&Value| {
         let mut x = (*x).clone();
         let chosen = &draft["session"][s(&x["id"])];
@@ -338,14 +349,14 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
         x
     };
     let all: Vec<&Value> = c
-        .map(controls)
+        .map(|c| controls(&c.options))
         .unwrap_or_default()
         .into_iter()
         .filter(|x| x["type"] == "boolean" || x["options"].as_array().is_some_and(|o| o.len() > 1))
         .collect();
     let permissions: Vec<Value> = all.iter().filter(|x| is_permission(x)).map(with_value).collect();
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
-    let kind = c.and_then(|c| crate::agents::kinds::AgentKind::of(s(&c["kind"])).ok());
+    let kind = c.map(|c| c.agent.kind);
     json!({
         "displayInitials": crate::employee::initials(s(&draft["initials"]), s(&draft["name"])),
         "canLead": kind.is_some_and(|k| k.profile().can_lead()),
@@ -368,45 +379,78 @@ pub fn employee_draft(draft: &Value, agents: &[Value], lang: Lang) -> Value {
 /// cannot run, each team with what keeps it from running, the lead and members a new team
 /// starts with, the first steps still to take and the employee groups.
 // @project-doc docs/interfaces/20261031-http_api.md#setup
-pub fn setup(mut agents: Vec<Value>, mut employees: Vec<Value>, mut teams: Vec<Value>, lang: Lang) -> Value {
-    use crate::setup::readiness;
-    for employee in employees.iter_mut() {
-        employee["unavailable"] = json!(readiness::unavailable(employee, &agents, lang));
-        employee["permLabel"] = json!(readiness::perm_label(employee, &agents, lang));
-        employee["setupLine"] = json!(readiness::setup_line(employee, &agents, lang));
-        employee["leadChoice"] = json!(readiness::lead_choice(employee, &agents));
-    }
-    for team in teams.iter_mut() {
-        team["problems"] = json!(readiness::problems(team, &employees, &agents, lang));
-        team["teamLine"] = json!(readiness::team_line(team, &employees, lang));
-        team["sharedContextStatus"] = json!(readiness::shared_context_status(team, lang));
-        team["aboutYouStatus"] = json!(readiness::about_you_status(team, lang));
-    }
-    let new_team = readiness::new_team(&employees, &agents);
-    let get_started = readiness::get_started(&agents, &employees, teams.len(), lang);
-    let employee_groups = readiness::employee_groups(&employees, lang);
-    for employee in employees.iter_mut() {
-        dress_employee(employee, &agents, lang);
-    }
-    // An Agent itself, as a chat with it runs: on its default permission mode, if it can run.
-    let itself: Vec<(Option<String>, String)> = agents
+pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Team>, lang: Lang) -> Value {
+    let listed: Vec<SetupEmployee> = employees
         .iter()
-        .map(|c| {
-            let bare = json!({ "agent": c["id"] });
-            (readiness::unavailable(&bare, &agents, lang), readiness::perm_label(&bare, &agents, lang))
+        .map(|view| {
+            let employee = &view.employee;
+            SetupEmployee {
+                unavailable: readiness::unavailable(employee, &agents, lang),
+                perm_label: readiness::perm_label(employee, &agents, lang),
+                setup_line: readiness::setup_line(employee, &agents, lang),
+                lead_choice: readiness::lead_choice(employee, &agents),
+                lines: employee_lines(employee, &agents, lang),
+                employee: view,
+            }
+        })
+        .collect();
+    let team_views: Vec<SetupTeam> = teams
+        .iter()
+        .map(|team| SetupTeam {
+            problems: readiness::problems(team, &employees, &agents, lang),
+            team_line: readiness::team_line(team, &employees, lang),
+            shared_context_status: readiness::shared_context_status(team, lang),
+            about_you_status: readiness::about_you_status(team, lang),
+            team,
         })
         .collect();
     let kinds = crate::agents::catalog::kinds();
-    for (c, (unavailable, perm)) in agents.iter_mut().zip(itself) {
-        dress_agent(c, &kinds, lang);
-        c["unavailable"] = json!(unavailable);
-        c["permLabel"] = json!(perm);
-    }
+    // An Agent itself, as a chat with it runs: on its default permission mode, if it can run.
+    let agent_views: Vec<Value> = agents
+        .iter()
+        .map(|view| {
+            let bare = Employee { agent: view.agent.id.clone(), ..Employee::default() };
+            let mut c = json!(view);
+            dress_agent(&mut c, &kinds, lang);
+            c["unavailable"] = json!(readiness::unavailable(&bare, &agents, lang));
+            c["permLabel"] = json!(readiness::perm_label(&bare, &agents, lang));
+            c
+        })
+        .collect();
     json!({
-        "agents": agents, "employees": employees, "teams": teams, "newTeam": new_team,
-        "getStarted": get_started, "employeeGroups": employee_groups,
+        "agents": agent_views, "employees": listed, "teams": team_views,
+        "newTeam": readiness::new_team(&employees, &agents),
+        "getStarted": readiness::get_started(&agents, &employees, teams.len(), lang),
+        "employeeGroups": readiness::employee_groups(&employees, lang),
         "limits": { "clones": crate::team::MAX_CLONES, "sharedContext": crate::team::SHARED_CONTEXT_LIMIT },
     })
+}
+
+/// A digital employee as `GET /api/setup` lists it: the record, why it cannot run, its permission
+/// and setup lines, whether it can lead, and what the lists show of it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupEmployee<'a> {
+    #[serde(flatten)]
+    employee: &'a EmployeeView,
+    unavailable: Option<String>,
+    perm_label: String,
+    setup_line: String,
+    lead_choice: bool,
+    #[serde(flatten)]
+    lines: EmployeeLines,
+}
+
+/// A team as `GET /api/setup` lists it: the record, what keeps it from running and its lines.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupTeam<'a> {
+    #[serde(flatten)]
+    team: &'a Team,
+    problems: Vec<readiness::Problem>,
+    team_line: String,
+    shared_context_status: String,
+    about_you_status: String,
 }
 
 /// What the team editor shows about a folder (`GET /api/teams/inspect`): whether it exists, its

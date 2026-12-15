@@ -78,8 +78,7 @@ pub(super) async fn seed_choice(
 
 /// Everything the setup screens need in one request (`setup_view::setup`).
 pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let teams = app.teams()?.into_iter().map(|team| json!(team)).collect();
-    let mut view = crate::setup::view::setup(app.agents()?, app.employees()?, teams, lang);
+    let mut view = crate::setup::view::setup(app.agents()?, app.employees()?, app.teams()?, lang);
     view["byAgent"] = crate::setup::view::status::by_agent(lang);
     reply(view)
 }

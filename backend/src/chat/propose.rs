@@ -32,10 +32,14 @@ impl Proposal {
     /// Its employees in groups, listed as the settings list digital employees
     /// (`readiness::employee_groups`): each group with its employees' numbers.
     pub fn groups(&self, lang: Lang) -> Vec<crate::setup::readiness::EmployeeGroup> {
-        let numbered: Vec<Value> = self
+        let numbered: Vec<crate::employee::Employee> = self
             .employees
             .iter()
-            .map(|numbered_employee| json!({ "id": numbered_employee.n, "group": numbered_employee.employee.group }))
+            .map(|numbered_employee| crate::employee::Employee {
+                id: numbered_employee.n.clone(),
+                group: numbered_employee.employee.group.clone(),
+                ..Default::default()
+            })
             .collect();
         crate::setup::readiness::employee_groups(&numbered, lang)
     }

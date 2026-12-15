@@ -1,5 +1,12 @@
 use super::*;
+use crate::agents::AgentPhase;
 use crate::base::lang::Lang::{En, Zh};
+use crate::base::testkit::laid_over;
+
+/// An Agent that passed its check, with session `options`.
+fn view(id: &str, kind: &str, options: Value) -> AgentView {
+    crate::agents::test_view(id, kind, AgentPhase::Ok, json!({ "options": options }))
+}
 
 fn codex(options: Value) -> Value {
     json!({ "id": "cx", "kind": "codex", "auth": "chatgpt", "options": options })
@@ -123,30 +130,32 @@ fn a_dressed_agent_carries_its_lines_and_permission_icons() {
 
 #[test]
 fn a_digital_employees_lines_say_what_it_does_and_runs_on() {
-    let agents = vec![json!({
-        "id": "cx",
-        "options": {
+    let agents = vec![view(
+        "cx",
+        "codex",
+        json!({
             "model": { "current": "gpt-5" },
             "controls": [
                 { "id": "mode", "permission": true, "default": "auto", "options": [{ "value": "auto", "name": "Auto" }, { "value": "ro", "name": "Read" }] },
                 { "id": "plan", "permission": true, "type": "boolean", "default": false, "name": "Plan" },
             ],
-        },
-    })];
-    let mut employee = json!({ "id": "dev", "name": "dev ops", "initials": "", "agent": "cx", "session": { "plan": true }, "prompt": "do" });
-    dress_employee(&mut employee, &agents, Zh);
-    assert_eq!(employee["displayInitials"], "DE");
-    assert_eq!(employee["line"], "还没有填写职责 · Auto · Plan 开启 · 提示词");
-    assert_eq!(employee["modelLine"], "gpt-5");
-    let mut employee = json!({ "id": "x", "name": "评审", "initials": "评", "duty": "看代码", "agent": "cx", "model": "o3", "effort": "high", "session": { "mode": "ro" } });
-    dress_employee(&mut employee, &agents, En);
-    assert_eq!(employee["displayInitials"], "评");
-    assert_eq!(employee["line"], "看代码 · Read · Plan Off");
-    assert_eq!(employee["modelLine"], "o3, high");
-    let mut unbound = json!({ "id": "y", "name": "y", "agent": "" });
-    dress_employee(&mut unbound, &agents, Zh);
-    assert!(unbound["modelLine"].is_null());
-    assert_eq!(unbound["line"], "还没有填写职责");
+        }),
+    )];
+    let lines = |employee: Value, lang| {
+        let l = employee_lines(&laid_over(employee), &agents, lang);
+        (l.display_initials, l.line, l.model_line)
+    };
+    assert_eq!(
+        lines(
+            json!({ "id": "dev", "name": "dev ops", "agent": "cx", "session": { "plan": true }, "prompt": "do" }),
+            Zh
+        ),
+        ("DE".into(), "还没有填写职责 · Auto · Plan 开启 · 提示词".into(), Some("gpt-5".into()))
+    );
+    let reviewer = json!({ "id": "x", "name": "评审", "initials": "评", "duty": "看代码", "agent": "cx", "model": "o3", "effort": "high", "session": { "mode": "ro" } });
+    assert_eq!(lines(reviewer, En), ("评".into(), "看代码 · Read · Plan Off".into(), Some("o3, high".into())));
+    let (_, line, model) = lines(json!({ "id": "y", "name": "y", "agent": "" }), Zh);
+    assert_eq!((line.as_str(), model), ("还没有填写职责", None));
 }
 
 #[test]
@@ -169,14 +178,18 @@ fn a_stat_line_counts_what_went_well_and_what_did_not() {
 /// agent's current mode.
 #[test]
 fn a_draft_shows_its_controls_and_whether_it_may_lead() {
-    let agents = vec![json!({ "id": "cx", "kind": "codex", "options": { "controls": [
+    let agents = vec![view(
+        "cx",
+        "codex",
+        json!({ "controls": [
         { "id": "mode", "type": "select", "permission": true, "current": "agent", "default": "agent-full-access",
           "options": [{ "value": "agent" }, { "value": "agent-full-access" }] },
         { "id": "verbose", "type": "boolean", "permission": false, "default": false },
         // Codex's Collaboration mode, Plan taken out: nothing left to choose.
         { "id": "collaboration_mode", "type": "select", "permission": false, "current": "default",
           "options": [{ "value": "default" }] },
-    ] } })];
+    ] }),
+    )];
     let open = employee_draft(&json!({ "agent": "cx", "session": {} }), &agents, Zh);
     assert_eq!(open["canLead"].as_bool(), Some(true));
     assert_eq!(open["permissions"][0]["value"], "agent-full-access");
@@ -189,7 +202,7 @@ fn a_draft_shows_its_controls_and_whether_it_may_lead() {
         (Some("agent"), Some(true))
     );
     // Pi has no /goal: bound to it, the employee only collaborates and chats.
-    let pi = [json!({ "id": "pi", "kind": "pi", "options": { "controls": [] } })];
+    let pi = [view("pi", "pi", json!({ "controls": [] }))];
     let on_pi = employee_draft(&json!({ "agent": "pi" }), &pi, Zh);
     assert_eq!(
         (on_pi["canLead"].as_bool(), on_pi["leadNote"].as_str()),
@@ -214,8 +227,13 @@ fn an_agent_says_how_a_chat_with_it_runs() {
     let mode = json!({ "id": "mode", "name": "Mode", "permission": true, "default": "full",
                        "options": [{ "value": "full", "name": "Full access" }, { "value": "ro", "name": "Read" }] });
     let agents = vec![
-        json!({ "id": "cx", "name": "Codex", "kind": "codex", "phase": "ok", "options": { "controls": [mode] } }),
-        json!({ "id": "cc", "name": "Claude Code", "kind": "claude", "phase": "unchecked" }),
+        crate::agents::test_view(
+            "cx",
+            "codex",
+            AgentPhase::Ok,
+            json!({ "name": "Codex", "options": { "controls": [mode] } }),
+        ),
+        crate::agents::test_view("cc", "claude", AgentPhase::Unchecked, json!({ "name": "Claude Code" })),
     ];
     let out = setup(agents, vec![], vec![], Zh);
     let (cx, cc) = (&out["agents"][0], &out["agents"][1]);

@@ -412,9 +412,9 @@ impl AgentInput {
 /// secret value.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AgentView {
+pub(crate) struct AgentView {
     #[serde(flatten)]
-    agent: Agent,
+    pub(crate) agent: Agent,
     /// The names of what its secrets file holds.
     secrets_set: Vec<String>,
     /// Its configuration directory.
@@ -425,12 +425,21 @@ struct AgentView {
     /// The tail of its login command's output, once it has logged in.
     #[serde(skip_serializing_if = "Option::is_none")]
     login_log: Option<String>,
-    phase: AgentPhase,
+    pub(crate) phase: AgentPhase,
     /// Its session options with each control's `default` (`mark_defaults`) and the effort each
     /// model offers (`effortFor`, by model, the default model's under ""; once checked). Always
     /// there: before the first passing check its `controls` is null, which the summary reads as
     /// not loaded.
-    options: Value,
+    pub(crate) options: Value,
+}
+
+/// An Agent as the setup screens read it, for a test: stored as `test_agent` gives it (`extra`
+/// laid over), at `phase`, its options as stored.
+#[cfg(test)]
+pub(crate) fn test_view(id: &str, kind: &str, phase: AgentPhase, extra: Value) -> AgentView {
+    let mut agent: Agent = serde_json::from_value(test_agent(id, kind, extra)).unwrap();
+    let options = agent.options.take().unwrap_or_default();
+    AgentView { agent, secrets_set: vec![], home: PathBuf::new(), logged_in: None, login_log: None, phase, options }
 }
 
 impl App {
@@ -500,7 +509,7 @@ impl App {
 
     /// Agents as the UI sees them (`AgentView`): the record plus derived state, never
     /// secret values.
-    pub fn agents(&self) -> Result<Vec<Value>> {
+    pub(crate) fn agents(&self) -> Result<Vec<AgentView>> {
         let mut out = vec![];
         for mut agent in self.db.list::<Agent>()? {
             let id = agent.id.clone();
@@ -515,7 +524,7 @@ impl App {
             if !options["controls"].is_null() {
                 options["effortFor"] = crate::agents::session_options::efforts_for(&options);
             }
-            out.push(json!(AgentView {
+            out.push(AgentView {
                 secrets_set: secrets.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
                 home,
                 phase: agent.phase(logged_in == Some(true)),
@@ -523,7 +532,7 @@ impl App {
                 login_log,
                 options,
                 agent,
-            }));
+            });
         }
         Ok(out)
     }
@@ -741,7 +750,7 @@ mod tests {
         for c in &stored {
             app.db.put_config(ConfigKind::Agent, str_of(c, "id"), c, 1).unwrap();
         }
-        let views = app.agents().unwrap();
+        let views: Vec<Value> = app.agents().unwrap().iter().map(|v| json!(v)).collect();
         for (c, v) in stored.iter().zip(&views) {
             for (k, value) in c.as_object().unwrap().iter().filter(|(k, _)| *k != "options") {
                 assert_eq!(&v[k], value, "{} {k}", c["id"]);

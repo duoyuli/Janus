@@ -526,7 +526,7 @@ mod tests {
         changed.sort();
         assert_eq!(changed, ["checking", "logging-in"], "the app hears of each agent that changed");
 
-        let all = app.agents().unwrap();
+        let all: Vec<Value> = app.agents().unwrap().iter().map(|c| json!(c)).collect();
         let get = |id: &str| all.iter().find(|c| c["id"] == id).unwrap().clone();
         let logging_in = get("logging-in");
         assert_eq!(logging_in["login"]["state"], "failed");

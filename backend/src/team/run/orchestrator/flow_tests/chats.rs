@@ -196,7 +196,8 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let err = h.app.create_proposed(&id, newer.proposal, &[], &none, "fake").unwrap_err().to_string();
     assert!(err.contains("没有勾选"), "creating nobody is declining: {err}");
     assert!(
-        h.app.open_proposal(&id).unwrap().is_some() && !h.app.employees().unwrap().iter().any(|r| r["group"] == "律所")
+        h.app.open_proposal(&id).unwrap().is_some()
+            && !h.app.employees().unwrap().iter().any(|r| r.employee.group == "律所")
     );
 
     // The partner renamed and told otherwise; the lawyer's form sent back as it was.
@@ -223,7 +224,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     h.app.decline_proposed(&id, third.proposal).unwrap();
     assert!(h.app.open_proposal(&id).unwrap().is_none());
     assert!(h.app.decline_proposed(&id, third.proposal).is_err(), "declined once");
-    assert!(!h.app.employees().unwrap().iter().any(|r| r["name"] == "管家"));
+    assert!(!h.app.employees().unwrap().iter().any(|r| r.employee.name == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
     let layout = crate::engine::view::Layout { session: Some("member:lead".into()), ..Default::default() };
