@@ -350,7 +350,7 @@ impl App {
         {
             // A Mac with no page yet takes the repository's wiki as it is, history and all.
             let _wiki = self.steward.wiki.lock().unwrap();
-            if main && store.names().is_empty() && store.pending().is_empty() {
+            if main && store.names().is_empty() && store.pending()?.is_empty() {
                 crate::base::git::write(&store.dir, &["reset", "-q", "--hard", SYNCED])?;
             }
         }
@@ -402,7 +402,7 @@ impl App {
                 }
                 (Ask::Rewritten { theirs }, Choice::Theirs) => {
                     let _wiki = self.steward.wiki.lock().unwrap();
-                    if !store.pending().is_empty() {
+                    if !store.pending()?.is_empty() {
                         bail!("Wiki 里有还没记下的修改：等半分钟再选");
                     }
                     let before = store.names();

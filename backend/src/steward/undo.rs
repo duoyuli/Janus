@@ -19,8 +19,8 @@ use std::sync::Arc;
 pub(in crate::steward) struct UndoLook {
     /// Each page's latest commit.
     latest: std::collections::HashMap<String, String>,
-    /// The pages changed and not committed.
-    pending: Vec<String>,
+    /// The pages changed and not committed; none when git could not tell.
+    pending: Option<Vec<String>>,
 }
 
 /// What undoing a row does, by its kind.
@@ -76,7 +76,9 @@ impl<'a> Undo<'a> {
     /// Why it cannot be done now; none when it can.
     fn blocked(&self, app: &App, look: &UndoLook) -> Result<Option<String>> {
         Ok(match self {
-            Undo::Page { page, commit } => app.wiki_restore_blocked(page, commit, &look.latest, &look.pending),
+            Undo::Page { page, commit } => {
+                app.wiki_restore_blocked(page, commit, &look.latest, look.pending.as_deref())
+            }
             Undo::Noted(id) => app.take_back_blocked(id)?,
             Undo::FollowUp { id, did } => app.follow_up_undo_blocked(id, did)?,
             Undo::Dispatched(d) => match (&d.to, app.db.record(&d.run)?) {
@@ -143,7 +145,10 @@ impl App {
     /// What undoing activity rows needs to know of the wiki, read once for a page of rows.
     pub(in crate::steward) fn undo_look(&self) -> UndoLook {
         let store = self.wiki();
-        UndoLook { latest: store.latest_commits(), pending: store.pending().into_iter().map(|(n, _)| n).collect() }
+        UndoLook {
+            latest: store.latest_commits(),
+            pending: store.pending().ok().map(|p| p.into_iter().map(|(n, _)| n).collect()),
+        }
     }
 
     /// Why activity row `e` cannot be undone now; none when it can.

@@ -275,7 +275,7 @@ impl App {
     /// Commit the person's own changes to `name` (written in their editor) before the steward
     /// changes it; refused while they are still at it.
     fn settle_page(&self, store: &Store, name: &str) -> Result<()> {
-        if let Some((_, at)) = store.pending().into_iter().find(|(n, _)| n == name) {
+        if let Some((_, at)) = store.pending()?.into_iter().find(|(n, _)| n == name) {
             if at.is_some_and(|at| now_ms() - at < WRITING_MS) {
                 bail!("用户刚在改「{name}」这一页，还没改完：这次先不改它，下次再说");
             }

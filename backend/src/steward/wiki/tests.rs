@@ -421,6 +421,33 @@ async fn what_the_person_wrote_is_theirs() {
     assert_eq!(app.wiki().history("人/张三", 1)[0].author, Some(Author::Steward));
 }
 
+/// When git cannot tell what the person changed, the steward does not take it for nothing
+/// changed: it writes no page and commits nothing.
+#[tokio::test]
+async fn a_wiki_git_cannot_read_is_not_taken_for_one_unchanged() {
+    let (app, _d) = ready("wiki-unreadable");
+    let mut w = Wake::new(Job::Reply, None, None);
+    let store = app.wiki();
+    store.ensure(Lang::Zh).unwrap();
+    let file = store.dir.join("我.md");
+    std::fs::write(&file, "# 我\n\n## 偏好\n- 不喝咖啡\n").unwrap();
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(10 * 60);
+    std::fs::File::options().write(true).open(&file).unwrap().set_modified(old).unwrap();
+    std::fs::write(store.dir.join(".git/index"), "not an index").unwrap();
+    assert!(store.pending().is_err());
+    assert!(app.sync_wiki().is_err());
+    let (text, error) = tool(
+        &app,
+        &mut w,
+        Job::Reply,
+        "edit_page",
+        json!({ "page": "我", "add": [{ "section": "偏好", "text": "早睡" }] }),
+    )
+    .await;
+    assert!(error, "{text}");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "# 我\n\n## 偏好\n- 不喝咖啡\n");
+}
+
 /// A page changed in the person's own editor is committed as theirs once they leave it; while
 /// they are at it, the steward leaves it alone.
 #[tokio::test]
@@ -449,7 +476,7 @@ async fn edits_in_another_editor_become_the_person_s() {
     assert_eq!(p.parsed.items[0].id, "i1");
     assert_eq!(store.history("我", 1)[0].author, Some(Author::Person));
     assert!(store.blame("我").iter().all(|a| *a == Some(Author::Person)));
-    assert!(store.pending().is_empty());
+    assert!(store.pending().unwrap().is_empty());
     let (text, error) = tool(
         &app,
         &mut w,
@@ -761,7 +788,7 @@ async fn pages_it_changed_are_new_until_opened() {
     app.wiki().append_log("2026-12-05 06:00", &lines).unwrap();
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
     assert!(log.contains("## 2026-12-05 06:00\n\n- 「张三」：新增 1 条\n- 没建「李四」：只出现过一次\n"), "{log}");
-    assert!(app.wiki().pending().is_empty() && !app.wiki().names().contains(&"log".to_string()));
+    assert!(app.wiki().pending().unwrap().is_empty() && !app.wiki().names().contains(&"log".to_string()));
 
     app.wiki_page_view("人/王五", Lang::Zh).unwrap();
     assert!(unseen(&app).is_empty(), "opened, seen");

@@ -346,7 +346,7 @@ impl App {
         let _wiki = self.steward.wiki.lock().unwrap();
         let now = now_ms();
         let quiet: Vec<String> = store
-            .pending()
+            .pending()?
             .into_iter()
             .filter(|(_, at)| at.is_none_or(|at| now - at >= QUIET_MS))
             .map(|(n, _)| n)
@@ -368,11 +368,19 @@ impl App {
         name: &str,
         commit: &str,
         latest: &std::collections::HashMap<String, String>,
-        pending: &[String],
+        pending: Option<&[String]>,
     ) -> Option<String> {
+        let l = self.language();
+        let Some(pending) = pending else {
+            return Some(tr!(
+                l,
+                "读不出 Wiki 里有没有没记下的修改，先不撤销：稍后再试",
+                "Cannot tell whether the wiki has unsaved changes, so nothing is undone: try again later"
+            ));
+        };
         (latest.get(name).map(String::as_str) != Some(commit) || pending.iter().any(|n| n == name)).then(|| {
             tr!(
-                self.language(),
+                l,
                 "「{}」之后又改过了，没法直接撤销：在这一页的历史里看看，自己改回去",
                 "{} changed since: open its history and change it back yourself",
                 title(name)
@@ -388,12 +396,12 @@ impl App {
         let _wiki = self.steward.wiki.lock().unwrap();
         let store = self.wiki();
         let latest = store.latest_commits();
-        let pending: Vec<String> = store.pending().into_iter().map(|(n, _)| n).collect();
+        let pending: Vec<String> = store.pending()?.into_iter().map(|(n, _)| n).collect();
         let mut pages = store.pages_of(commit);
         if !pages.iter().any(|p| p == name) {
             pages.push(name.to_string());
         }
-        if let Some(why) = pages.iter().find_map(|p| self.wiki_restore_blocked(p, commit, &latest, &pending)) {
+        if let Some(why) = pages.iter().find_map(|p| self.wiki_restore_blocked(p, commit, &latest, Some(&pending))) {
             bail!("{why}");
         }
         for p in &pages {
@@ -524,7 +532,7 @@ impl App {
         };
         let gone = tr!(l, "这一页已经删了，这条建议作废了", "That page was removed; the suggestion is void");
         let Some(path) = store.resolve(&g.page) else { return void(&mut g, &gone) };
-        if store.pending().iter().any(|(n, _)| *n == path) {
+        if store.pending()?.iter().any(|(n, _)| *n == path) {
             self.commit_person_pages(&store, std::slice::from_ref(&path))?;
         }
         let Some(p) = store.read(&path)? else { return void(&mut g, &gone) };

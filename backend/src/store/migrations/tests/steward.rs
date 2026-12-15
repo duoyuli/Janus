@@ -486,7 +486,7 @@ fn wiki_pages_go_into_folders_for_their_kind() {
     let read = |n: &str| store.read(n).unwrap().unwrap().text;
     assert_eq!(read("人/张三"), "---\naliases: [老张]\n---\n# 张三\n\n## 工作\n- 管评审 ^i1\n");
     assert_eq!((read("我"), read("随笔")), ("# 我\n".into(), "# 随笔\n".into()));
-    assert!(store.pending().is_empty());
+    assert!(store.pending().unwrap().is_empty());
     let blame = store.blame("项目/Janus");
     let line = read("项目/Janus").lines().position(|l| l == "本地优先。").unwrap();
     assert_eq!(blame[line], Some(Author::Person), "what the person wrote stays theirs: {blame:?}");

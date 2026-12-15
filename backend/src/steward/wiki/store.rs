@@ -255,13 +255,14 @@ impl Store {
     }
 
     /// The pages changed and not committed (written in an editor), with when each file last
-    /// changed (none for one removed).
-    pub fn pending(&self) -> Vec<(String, Option<i64>)> {
-        let out = crate::base::git::output(
-            &self.dir,
-            &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"],
-        );
-        out.split('\0')
+    /// changed (none for one removed). An error when git cannot tell: taken for none, the
+    /// person's edits would be written over.
+    pub fn pending(&self) -> Result<Vec<(String, Option<i64>)>> {
+        let out =
+            crate::base::git::read(&self.dir, &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"])
+                .context("Wiki 里有没有没记下的修改，git 读不出来")?;
+        Ok(out
+            .split('\0')
             .filter(|e| e.len() > 3)
             .filter_map(|e| e[3..].strip_suffix(".md").map(str::to_string))
             .filter(|name| !page::RESERVED.contains(&name.as_str()))
@@ -269,7 +270,7 @@ impl Store {
                 let at = self.read(&name).ok().flatten().map(|p| p.modified);
                 (name, at)
             })
-            .collect()
+            .collect())
     }
 
     /// Who wrote each line of a page, in order; none for a line not committed.

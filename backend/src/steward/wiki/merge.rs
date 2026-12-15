@@ -266,7 +266,7 @@ impl App {
         if is_ancestor(theirs, &head) {
             return Ok(Merged::Same);
         }
-        if !store.pending().is_empty() {
+        if !store.pending()?.is_empty() {
             return Ok(Merged::Busy);
         }
         let base = crate::base::git::read(dir, &["merge-base", &head, theirs]).map(|s| s.trim().to_string());
