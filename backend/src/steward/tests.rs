@@ -779,7 +779,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     std::fs::write(f.join("meeting.md"), "周三 15:00 和设计评审").unwrap();
     folder(&app, &f);
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     // A brief that failed today is not tried again every minute; one that failed yesterday is.
@@ -788,25 +788,95 @@ async fn the_brief_comes_at_its_time_once_a_day() {
         app.steward.failure.lock().unwrap().insert(crate::steward::agent::work::Job::Brief, f);
     };
     failed(crate::base::util::now_ms());
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "failed today: not again today");
     failed(app.clock().today().0 - 1);
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     crate::base::testkit::until("the brief", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
     let brief = app.db.brief_before(i64::MAX).unwrap().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert_eq!(app.db.messages(0).unwrap().len(), 1, "once a day");
 
     // Deleted, it is gone from the list but not written again today; the activity still says it was.
     assert!(app.drop_steward_brief(&brief.id).unwrap());
     assert!(!app.drop_steward_brief(&brief.id).unwrap(), "no brief to delete twice");
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "a deleted brief is not written again the same day");
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
     let row = &view["activity"][0]["rows"][0];
     assert!(row["line"].as_str().unwrap().ends_with("（已删除）") && row["action"].is_null(), "{row}");
+}
+
+/// How many looks over what came in went well.
+fn looks(app: &App) -> usize {
+    use crate::steward::store::activity::ActivityKind;
+    app.db.activity_between(0, i64::MAX).unwrap().iter().filter(|e| e.kind() == ActivityKind::Organized).count()
+}
+
+/// An app with a folder holding one item, and no brief to write.
+fn with_an_item(name: &str, text: &str) -> (Arc<App>, PathBuf) {
+    let (app, d) = ready(name);
+    let f = d.join("inbox");
+    std::fs::create_dir_all(&f).unwrap();
+    std::fs::write(f.join("note.md"), text).unwrap();
+    folder(&app, &f);
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    (app, d)
+}
+
+/// The minute's check queues the background's work and is back at once, a wake under way or
+/// not: the brief and the follow-ups due are not held up by it.
+#[tokio::test]
+async fn the_minute_s_check_does_not_wait_for_the_background() {
+    let (app, _d) = with_an_item("tick-queues", "值得记下的一条");
+    let under_way = app.steward.busy.lock().await;
+    tokio::time::timeout(std::time::Duration::from_secs(5), app.steward_tick())
+        .await
+        .expect("not held up by the wake under way")
+        .unwrap();
+    assert!(!app.back_idle(), "the look waits its turn");
+    drop(under_way);
+    app.back_done().await;
+    assert_eq!(looks(&app), 1);
+}
+
+/// 「现在归纳」 asked twice, and the minute's check meanwhile: one look reads the items, the others
+/// are not queued beside it.
+#[tokio::test]
+async fn looks_asked_for_at_once_read_the_items_once() {
+    let (app, _d) = with_an_item("organize-twice", "值得记下的一条");
+    let under_way = app.steward.busy.lock().await;
+    app.steward_organize_now().unwrap();
+    app.steward_organize_now().unwrap();
+    app.steward_tick().await.unwrap();
+    drop(under_way);
+    app.back_done().await;
+    assert_eq!(looks(&app), 1, "one look");
+}
+
+/// The consent withdrawn while a look's wake runs: the wake stops, and the look leaves no
+/// `Organized` row, so nothing says it looked.
+#[tokio::test]
+async fn a_look_stopped_by_a_withdrawal_keeps_nothing() {
+    let (app, d) = ready("organize-stopped");
+    let go = d.join("go");
+    let f = d.join("inbox");
+    std::fs::create_dir_all(&f).unwrap();
+    std::fs::write(f.join("a.md"), "call wiki_pages {}").unwrap();
+    std::fs::write(f.join("b.md"), format!("wait {}", go.display())).unwrap();
+    folder(&app, &f);
+    app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
+    app.steward_organize_now().unwrap();
+    crate::base::testkit::until("the look's wake runs", || {
+        app.steward.doing.lock().unwrap().back == Some(crate::steward::agent::work::Job::Organize)
+    })
+    .await;
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
+    std::fs::write(&go, "").unwrap();
+    app.back_done().await;
+    assert_eq!(looks(&app), 0);
 }
 
 #[tokio::test]
@@ -843,7 +913,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         view["setup"]["organizeChoices"].as_array().unwrap().iter().map(|c| c["label"].as_str().unwrap()).collect();
     assert_eq!(labels, ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时"]);
     minutes_ago(29);
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(!start.exists(), "not before half an hour");
     for refused in [0, 5, 10, 1440] {
         assert!(
@@ -852,32 +922,32 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         );
     }
     app.save_steward_settings(typed(json!({ "organizeMinutes": 15 }))).unwrap();
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(!start.exists(), "the first wake is a whole interval after choosing it");
 
     // An interval later with nothing new since: collected, but no model call.
     minutes_ago(16);
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(!start.exists(), "nothing new, no wake");
     // Something new: it looks it over, and writes no brief.
     std::fs::write(f.join("new.md"), "周五前回复王总的报价").unwrap();
     minutes_ago(16);
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
     assert!(prompt.starts_with("归纳新收进的内容") && prompt.contains("不写简报"), "{prompt}");
     assert!(prompt.contains("new.md") && !prompt.contains("old.md"), "what came in is listed: {prompt}");
     assert!(app.db.messages(0).unwrap().is_empty(), "no brief, no message");
     std::fs::remove_file(&start).unwrap();
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(!start.exists(), "not again before the next interval");
 
     // After a restart, it reads on from where the last look began: nothing is skipped.
     std::fs::write(f.join("later.md"), "下周一交方案").unwrap();
     *app.steward.organized.lock().unwrap() = None;
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(!start.exists(), "a whole interval after starting");
     minutes_ago(16);
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
     assert!(prompt.contains("later.md") && !prompt.contains("new.md"), "{prompt}");
     std::fs::remove_file(&start).unwrap();
@@ -892,7 +962,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(90 * 24 * 3600))
         .unwrap();
     minutes_ago(16);
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(started(&app)["prompt"].as_str().unwrap().contains("copied.md"));
     std::fs::remove_file(&start).unwrap();
 
@@ -902,7 +972,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         crate::steward::Failure { at: 0, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) },
     );
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     crate::base::testkit::until("the brief is written after a failed look", || {
         app.db.brief_before(i64::MAX).unwrap().is_some()
     })

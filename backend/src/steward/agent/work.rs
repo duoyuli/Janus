@@ -213,7 +213,8 @@ impl App {
 
     /// Run one background wake (`wake`: its job and what it keeps) with `prompt`, its lock
     /// (`busy`) already held: one at a time, beside the conversation's agent. Its last words
-    /// come back.
+    /// come back. Stopping the background (`stop_back`) ends it, and it comes back an error even
+    /// when it ended by itself just then: what it did is not kept on.
     pub(in crate::steward) async fn wake_held(
         self: &Arc<Self>,
         _one: &tokio::sync::MutexGuard<'_, ()>,
@@ -221,21 +222,27 @@ impl App {
         prompt: String,
     ) -> Result<String> {
         let job = wake.job;
+        let era = self.back_era();
         self.steward.doing.lock().unwrap().back = Some(job);
         let _done = self.awake(false);
-        let result = self.run_wake(wake, prompt).await;
+        let mut result = self.run_wake(wake, prompt, Some(&self.steward.back.stop)).await;
+        if self.back_stopped(era) {
+            result = Err(anyhow::anyhow!("已停止：管家的同意撤回了，或数据删除了"));
+        }
         self.note_failure(job, result.as_ref().err());
         result
     }
 
     /// Run `wake` with `prompt` in a process of its own, in no lane: what a background wake runs,
-    /// and a preview of a collection. Its last words come back.
-    pub(in crate::steward) async fn run_wake(self: &Arc<Self>, wake: &mut Wake, prompt: String) -> Result<String> {
+    /// and a preview of a collection. `stop`, when told, ends it. Its last words come back.
+    pub(in crate::steward) async fn run_wake(
+        self: &Arc<Self>,
+        wake: &mut Wake,
+        prompt: String,
+        stop: Option<&tokio::sync::Notify>,
+    ) -> Result<String> {
         // Read once the wake begins: the person may have withdrawn consent meanwhile.
-        let settings = self.steward_settings()?;
-        if !self.steward_ready(&settings) {
-            bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
-        }
+        let settings = self.steward_set_up()?;
         let key = self.steward_key(&settings)?;
         let app = self.clone();
         let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar()).await??;
@@ -257,7 +264,7 @@ impl App {
             "compaction": prompts::compaction(l),
         });
         let mut talk = WakeTalk { app: self, wake, l };
-        self.run_sidecar(&dir, &start, &mut talk, None, &settings, l).await
+        self.run_sidecar(&dir, &start, &mut talk, stop, &settings, l).await
     }
 
     /// Keep how the last `job` went: what went wrong and when, or nothing once one went well.
@@ -453,10 +460,7 @@ impl App {
     /// model is. Neither lane waits for it, and what went wrong is only said here.
     pub async fn test_steward(self: &Arc<Self>) -> Result<Value> {
         let l = self.language();
-        let settings = self.steward_settings()?;
-        if !self.steward_ready(&settings) {
-            bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
-        }
+        let settings = self.steward_set_up()?;
         let key = self.steward_key(&settings)?;
         let start = std::time::Instant::now();
         let app = self.clone();
@@ -476,51 +480,49 @@ impl App {
         Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
     }
 
-    /// Every minute: settle the conflicts with the person's Git repository when some wait; fold
-    /// back the copies named with their kind once after the service starts; then when the daily
-    /// brief is due, look over what came in and then ask the conversation's agent
-    /// for it; else revisit the wiki once a night (late, when the Mac slept through 03:00); else
-    /// look over what came in once the person's interval has passed. Background work is one at
-    /// a time; the conversation goes on beside it.
+    /// Every minute: commit what the person wrote in the wiki elsewhere, remind of the follow-ups
+    /// due, and queue what the background is to do (`back`), never waiting for it: settle the
+    /// conflicts with the person's Git repository when some wait and nothing else is queued; fold
+    /// back the copies named with their kind once after the service starts; today's brief once it
+    /// is due (a look over what came in, then the ask); else, with nothing queued, revisit the wiki
+    /// once a night (late, when the Mac slept through 03:00), or look over what came in once the
+    /// person's interval has passed.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
+        use super::back::BackJob;
         // What the person wrote in their own editor becomes theirs once they leave it a while.
         crate::base::config::logged(self.sync_wiki(), "wiki not committed");
-        let s = self.steward_settings()?;
-        if !self.steward_ready(&s) {
-            return Ok(());
-        }
+        let Ok(s) = self.steward_set_up() else { return Ok(()) };
         self.remind_due_follow_ups()?;
-        if self.steward.doing.lock().unwrap().back.is_some() {
-            return Ok(());
-        }
+        let idle = self.back_idle();
         // Conflicts with the person's repository hold its sync back: settled before anything else.
-        if self.merge_due() {
-            return self.steward_merge().await;
+        if idle && self.merge_due() {
+            self.queue_back(BackJob::Merge);
+            return Ok(());
         }
         // Copies an earlier version made are folded back once it starts, not left until night.
         if !self.steward.kind_copies_folded.swap(true, std::sync::atomic::Ordering::Relaxed) {
-            let _one = self.steward.busy.lock().await;
-            self.fold_kind_copies(&mut Wake::new(Job::Revisit, None, None), self.language());
+            self.queue_back(BackJob::FoldCopies);
         }
         if self.brief_due(&s)? {
-            // The brief reads what the look made of what came in; a look that fails holds it
-            // back no longer than this once.
-            crate::base::config::logged(self.organize_since_last(None).await, "organize before the brief");
-            self.ask_brief()?;
+            self.queue_back(BackJob::Brief);
+            return Ok(());
+        }
+        if !idle {
             return Ok(());
         }
         if let Some(since) = self.revisit_due()? {
-            return self.steward_revisit(since).await;
+            self.queue_back(BackJob::Revisit { since });
+            return Ok(());
         }
         let every = i64::from(s.organize_minutes) * 60 * 1000;
         let began = *self.steward.organized.lock().unwrap();
         match (self.organized_until()?, began) {
             // Before any look went well, the first comes at once and goes a month back: the
             // person sees who it thinks they are without waiting. Tried again each interval.
-            (None, None) => self.organize_since_last(None).await?,
+            (None, None) => self.queue_back(BackJob::Organize { folder: None }),
             // Since the service started (or the interval changed), a whole interval first.
             (Some(_), None) => *self.steward.organized.lock().unwrap() = Some(now_ms()),
-            (_, Some(last)) if now_ms() - last >= every => self.organize_since_last(None).await?,
+            (_, Some(last)) if now_ms() - last >= every => self.queue_back(BackJob::Organize { folder: None }),
             _ => {}
         }
         Ok(())
@@ -553,23 +555,17 @@ impl App {
     }
 
     /// Organize what came in now, with folder source `folder`'s tidy plan when there is one. It
-    /// goes on its own, and the page follows it through the steward's events: a look can take
-    /// longer than a request waits.
+    /// is queued for the background, after the job under way, and the page follows it through the
+    /// steward's events: a look can take longer than a request waits.
     fn organize_now(self: &Arc<Self>, folder: Option<String>) -> Result<Value> {
-        let s = self.steward_settings()?;
-        if !self.steward_ready(&s) {
-            bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
-        }
-        let app = self.clone();
-        tokio::spawn(async move {
-            crate::base::config::logged(app.organize_since_last(folder).await, "organize now");
-        });
+        self.steward_set_up()?;
+        self.queue_back(super::back::BackJob::Organize { folder });
         Ok(json!({ "ok": true }))
     }
 
     /// Look over what came in since the last look that went well (a month back before the
     /// first), with folder `folder`, or else the first folder due.
-    async fn organize_since_last(self: &Arc<Self>, folder: Option<String>) -> Result<()> {
+    pub(in crate::steward) async fn organize_since_last(self: &Arc<Self>, folder: Option<String>) -> Result<()> {
         let until = self.organized_until()?;
         let since = until.unwrap_or_else(|| now_ms() - FIRST_LOOK_MS);
         self.steward_organize(since, until.is_none(), folder).await
@@ -623,6 +619,7 @@ impl App {
         let c = self.clock();
         let started = now_ms();
         let heading = tr!(l, "{} 回看", "{} revisit", c.format(started, "%Y-%m-%d %H:%M"));
+        let era = self.back_era();
         let one = self.steward.busy.lock().await;
         let mut wake = Wake::new(Job::Revisit, None, None);
         self.fold_kind_copies(&mut wake, l);
@@ -633,6 +630,11 @@ impl App {
             &self.wiki_lint(l),
         );
         let woke = self.wake_held(&one, &mut wake, prompt).await;
+        // Written as a tool writes, under `acting`: nothing once the background was stopped.
+        let _acting = self.steward.acting.lock().unwrap();
+        if self.back_stopped(era) {
+            return woke.map(drop);
+        }
         let lines =
             self.append_wiki_lines(&wake, &heading, &woke, Some(tr!(l, "没有要改的", "Nothing needed changing")))?;
         drop(one);
@@ -677,6 +679,7 @@ impl App {
     /// the next interval, from the same place and with the same folder.
     pub async fn steward_organize(self: &Arc<Self>, since: i64, first: bool, folder: Option<String>) -> Result<()> {
         let started = now_ms();
+        let era = self.back_era();
         *self.steward.organized.lock().unwrap() = Some(started);
         self.collect_steward(SourceKind::ALL).await?;
         let l = self.language();
@@ -701,7 +704,6 @@ impl App {
             None => None,
         };
         if look.items.is_empty() && folder.is_none() {
-            *self.steward.looked.lock().unwrap() = Some(now_ms());
             // Nothing to look at is not a failure to look.
             self.note_failure(Job::Organize, None);
             return Ok(());
@@ -715,8 +717,13 @@ impl App {
         self.fold_kind_copies(&mut Wake::new(Job::Revisit, None, None), l);
         let mut wake = Wake { first_look: first, ..Wake::new(Job::Organize, None, None) };
         let woke = self.wake_held(&one, &mut wake, prompt).await;
+        // Written as a tool writes, under `acting`: nothing once the background was stopped, so
+        // a look whose consent was withdrawn, or whose data was forgotten, leaves no `Organized`.
+        let _acting = self.steward.acting.lock().unwrap();
+        if self.back_stopped(era) {
+            return woke.map(drop);
+        }
         self.append_wiki_lines(&wake, &heading, &woke, None)?;
-        *self.steward.looked.lock().unwrap() = Some(now_ms());
         drop(one);
         woke?;
         if let Some(f) = &folder {

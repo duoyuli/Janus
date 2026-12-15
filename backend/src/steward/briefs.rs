@@ -89,10 +89,7 @@ impl App {
 
     /// The person asks for the brief now: asked at once, and its id comes back once written.
     pub async fn steward_brief(self: &Arc<Self>) -> Result<Value> {
-        let s = self.steward_settings()?;
-        if !self.steward_ready(&s) {
-            bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
-        }
+        self.steward_set_up()?;
         let Some(asked) = self.brief_asked()? else { bail!("正在写简报，等这一份写完") };
         let answer = asked.answer().await?;
         Ok(json!({ "id": answer.map(|a| a.reply.id) }))

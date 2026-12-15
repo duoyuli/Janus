@@ -238,7 +238,7 @@ async fn the_steward_picks_between_two_stewards() {
     let mut w = crate::steward::agent::work::Wake::new(crate::steward::agent::work::Job::Organize, None, None);
     let refused = app.edit_page(&json!({ "page": "张三", "summary": "别的" }), &mut w, crate::base::lang::Lang::Zh);
     assert!(format!("{:#}", refused.unwrap_err()).contains("合并"));
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     let text = page(&app, "人/张三");
     assert!(text.contains("周会在周三，以仓库为准 ^i2") && !text.contains("周四"), "{text}");
     assert!(!app.merge_due());
@@ -270,9 +270,9 @@ async fn without_the_steward_both_sides_stay() {
     write(&app, "人/张三", &ZHANG.replace("周会在周二", "周会在周四"), Author::Steward);
     app.wiki_sync(true).await.unwrap();
     // The stand-in fails on 「合并不了」: two tries, then both kept.
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(app.merge_due(), "one more try");
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(!app.merge_due());
     let text = page(&app, "人/张三");
     assert!(text.contains("周会在周四 ^i2") && text.contains("周会在周三 合并不了 ^i3"), "{text}");
@@ -412,7 +412,7 @@ async fn the_steward_picks_between_the_person_s_two_devices() {
     .unwrap();
     app.sync_wiki_now().await.unwrap();
     assert!(app.merge_due(), "waits for the steward: {}", remote_view(&app));
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     let text = page(&app, "人/张三");
     assert!(text.contains("周会改到周三，以仓库为准") && !text.contains("周四"), "{text}");
 }

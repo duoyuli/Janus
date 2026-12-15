@@ -341,15 +341,11 @@ impl App {
                 a.settle(Err(anyhow!("{why}")));
             }
         };
-        let settings = match self.steward_settings() {
-            Ok(s) if self.steward_ready(&s) => s,
-            Ok(_) => {
-                failed(&mut batch, "管家还没有设置好：先选模型、填密钥，并同意读取信息".into());
-                return Ok(());
-            }
+        let settings = match self.steward_set_up() {
+            Ok(s) => s,
             Err(e) => {
                 failed(&mut batch, format!("{e:#}"));
-                return Err(e);
+                return Ok(());
             }
         };
         {

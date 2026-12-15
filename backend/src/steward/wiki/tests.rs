@@ -567,7 +567,7 @@ async fn the_first_look_goes_a_month_back() {
     old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(10 * 24 * 3600)).unwrap();
     app.add_steward_source(typed(json!({ "kind": "folder", "path": f }))).unwrap();
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     let start = app.cfg.layout.steward_tmp().join("start.json");
     let prompt: Value = serde_json::from_str(&std::fs::read_to_string(&start).unwrap()).unwrap();
     assert!(prompt["prompt"].as_str().unwrap().contains("「我」"), "{prompt}");
@@ -1064,7 +1064,7 @@ async fn the_first_check_folds_the_copies_back() {
             ),
         ],
     );
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     let store = app.wiki();
     assert!(store.read("人/张三（人）").unwrap().is_none(), "folded back at once");
     let p = store.read("人/张三").unwrap().unwrap();
@@ -1079,7 +1079,7 @@ async fn the_first_check_folds_the_copies_back() {
     assert_eq!(store.read("人/张三").unwrap().unwrap().text, p.text, "nothing moved");
 
     commit_pages(&app, Author::Steward, &[("人/张三（人）", "# 张三（人）\n\n## 往来\n- 2026-12-11 又见面 ^i1\n")]);
-    app.steward_tick().await.unwrap();
+    app.steward_tick_done().await.unwrap();
     assert!(store.read("人/张三（人）").unwrap().is_some(), "only once a start: the revisit does the rest");
 }
 

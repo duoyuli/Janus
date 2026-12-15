@@ -652,7 +652,12 @@ impl App {
             tr!(l, "正在回看 Wiki…", "Revisiting the wiki…")
         } else {
             let every = i64::from(s.organize_minutes) * 60 * 1000;
-            let looked = self.steward.looked.lock().unwrap().map(|t| tr!(l, "{} 归纳过", "Organized {}", when(t)));
+            // The last look that went well, as its activity row says: kept over a restart, and a
+            // look that failed is not one.
+            let looked = self
+                .db
+                .latest_activity(crate::steward::store::activity::ActivityKind::Organized)?
+                .map(|e| tr!(l, "{} 归纳过", "Organized {}", when(e.at)));
             let next = self.steward.organized.lock().unwrap().map(|t| tr!(l, "下次 {}", "next {}", when(t + every)));
             match (looked, next) {
                 (None, None) => crate::steward::view::organize_label(s.organize_minutes, l),
@@ -662,7 +667,7 @@ impl App {
         Ok(Some(json!({
             "line": line,
             // A look asked for now waits for the background work under way.
-            "busy": doing.is_some(),
+            "busy": doing.is_some() || !self.back_idle(),
             // The background's newest failure; it goes once that work goes well.
             "failure": self.failed_problem(&[Job::Organize, Job::Revisit, Job::Merge], c, l),
             "action": tr!(l, "现在归纳", "Organize Now"),

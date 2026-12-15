@@ -424,7 +424,7 @@ impl App {
         let mut wake = Wake { collecting: Some(Collecting { reading }), ..Wake::new(Job::Collect, None, None) };
         let woke = match one {
             Some(one) => self.wake_held(one, &mut wake, prompt).await,
-            None => self.run_wake(&mut wake, prompt).await,
+            None => self.run_wake(&mut wake, prompt, None).await,
         };
         let reading = wake.collecting.take().map(|c| c.reading).unwrap_or_default();
         for r in &reading {

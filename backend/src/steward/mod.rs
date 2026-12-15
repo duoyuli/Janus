@@ -409,9 +409,12 @@ pub struct StewardState {
     /// well: a brief that failed one day is asked for the next.
     pub(crate) failure: Mutex<HashMap<agent::work::Job, Failure>>,
     /// When it last began to look over what came in, for the interval: none since the service
-    /// started or the interval changed, when the next look waits a whole interval. Where a look
-    /// starts reading is the last look's activity row (`Organized`), not this.
+    /// started or the interval changed, when the next look waits a whole interval. When the last
+    /// look went well and where the next starts reading are the last look's activity row
+    /// (`Organized`), not this.
     pub(crate) organized: Mutex<Option<i64>>,
+    /// The background's jobs, one at a time (`agent::back`).
+    pub(crate) back: agent::back::Back,
     /// Whether the copies named with their kind were folded back since the service started
     /// (`fold_kind_copies`): once, at the first minute's check.
     pub(crate) kind_copies_folded: std::sync::atomic::AtomicBool,
@@ -444,8 +447,6 @@ pub struct StewardState {
     /// Held while a goal goes to a team or a draft is decided, from the check to the record: a
     /// draft sent and declined at once, or a follow-up sent twice, does one of them.
     pub(crate) dispatching: Mutex<()>,
-    /// When the last look over what came in ended; none since the service started.
-    pub(crate) looked: Mutex<Option<i64>>,
     /// The night (its 03:00) whose revisit was last looked into: done, not needed, or failed, it
     /// is not looked into again before the next night.
     pub(crate) revisit_checked: Mutex<Option<i64>>,
@@ -683,6 +684,7 @@ impl App {
             s
         };
         if s.consented_at.is_none() {
+            self.stop_back();
             self.wechat_stop()?;
             self.end_steward_conversation();
         }
@@ -693,6 +695,16 @@ impl App {
     /// Whether the steward may collect and wake: a model is configured and the person consented.
     pub(crate) fn steward_ready(&self, s: &Settings) -> bool {
         s.consented_at.is_some() && !s.model.is_empty() && self.steward_key_set()
+    }
+
+    /// The settings, once the steward is set up (`steward_ready`); else what the person is to do
+    /// first.
+    pub(crate) fn steward_set_up(&self) -> Result<Settings> {
+        let s = self.steward_settings()?;
+        if !self.steward_ready(&s) {
+            bail!("管家还没有设置好：先选模型、填密钥，并同意读取信息");
+        }
+        Ok(s)
     }
 
     /// Tell the app's global stream the steward changed; the app reads its view again.
@@ -712,6 +724,7 @@ impl App {
             let mut s = self.steward_settings()?;
             s.consented_at = None;
             self.db.put(&s, now_ms())?;
+            self.stop_back();
             self.wechat_stop()?;
             self.db.forget_steward()?;
             self.end_steward_conversation();
@@ -728,7 +741,6 @@ impl App {
         *self.steward.wiki_sync.state.lock().unwrap() = Default::default();
         // Set up again, it starts afresh: the first look a month back, tonight's revisit.
         *self.steward.organized.lock().unwrap() = None;
-        *self.steward.looked.lock().unwrap() = None;
         *self.steward.revisit_checked.lock().unwrap() = None;
         self.steward_changed();
         Ok(json!({ "ok": true }))
