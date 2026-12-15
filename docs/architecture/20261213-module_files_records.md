@@ -26,7 +26,9 @@
 | `backend/src/engine/session/ask.rs` | 会话属于谁（`SessionKey`、`Owner`）和它在等的决定（`Pending`、`Decision`） |
 | `backend/src/engine/session/steer.rs` | 从外面到达会话的消息（`Msg`、`Note`）和操作（`Steer`、`SessionControl`、`Hold`、`Parked`） |
 | `backend/src/engine/session/status.rs` | 会话报告的自己的状态：Agent 在做什么（`MemberStatus`）、Janus 写的状态说明（`StatusNote`） |
-| `backend/src/engine/session/holder.rs` | 会话层往上问持有者的小接口（`Holder`：它的 `Hub`、是否已停止、写入事件之后、文件目录、能否接管、一次工具调用结束之后、一个席位是哪名成员的、经资源库路由的调用结束之后），只有目标 Run 和 Solo 两个实现；持有者停止时的 `Cancelled` |
+| `backend/src/engine/session/holder.rs` | 会话层往上问持有者的小接口（`Holder`：它的 `Hub`、是否已停止、写入事件之后、文件目录、能否接管、一次工具调用结束之后、一个席位是哪名成员的、经资源库路由的调用结束之后、状态变了之后）和它在锁里的状态（`Own`：是否已停止、现在的状态、接受一个已存下的状态），只有目标 Run 和 Solo 两个实现；持有者停止时的 `Cancelled` |
+| `backend/src/engine/session/status_move.rs` | 持有者状态的唯一改法（`App::set_status`、`move_status`、`status_moved`），目标 Run 和 Solo 共用：按 `can_transition_to` 检查，先写库再改内存，写库失败什么都不改；结果是 `Moved` |
+| `backend/src/engine/session/snapshot.rs` | 记录开始时的快照（`runs.snapshot`、`solos.snapshot`）读成的类型 `RecordSnapshot`：团队、成员、Git 和 worktree、目标图片、语言、Token 参考值；只在这里按字段名读一次 |
 | `backend/src/engine/session/registry.rs` | 内存里的持有者（`Registry`，`App.runs` 和 `App.solos` 各一个）：开始、恢复或打开后登记，删除或会话结束后移走；恢复、验收历史交付和删除一个不在内存里的持有者依次进行（`revival`）；消息等正在关闭以让出席位的持有者离开内存（`parked_gone`） |
 | `backend/src/engine/session/member.rs` | 会话的 Agent 是谁（`Member`）：持有者创建时数字员工的快照，由数字员工和它的 Agent 做成（`employee_member`），Skill 复制进它的资源包（`bundle_members`）；目标 Run 的团队和 Solo 的唯一成员都这样做 |
 | `backend/src/engine/session/ctx.rs` | 会话代表谁说话（`Ctx`：成员、子任务和尝试，以及是否跟随 Agent 的 `/goal`）和一轮所在的会话（`PromptSession`） |
@@ -43,7 +45,7 @@
 | `backend/src/engine/session/open.rs` | 为成员打开 ACP 会话：启动 Agent 并登记会话（`open_session`），会话结束时撤销登记、撤回它等待的决定并停止 Agent（`close_session`），以及会话打开时的参数（`opening`：成员的资源、看板和系统层）和数字员工要求的控制项。负责人和每个子任务的会话用 `SessionKey` 区分，子任务 id 可以取任何看板允许的值 |
 | `backend/src/engine/session/goal_settle.rs` | 负责人的 `/goal` 一直不自己结束时：会话安静一段时间后问负责人，确认完成后通过 `_session/goal` 清除目标 |
 | `backend/src/engine/session/router/mod.rs` | 资源库的 MCP 路由（`janus-tools`），属于会话层：每个 Run 一个端点，按成员快照提供资源库的 MCP 服务器，只给 Agent `find_tools`、`call_tool`、`run_code`；第一次调用时启动或连接，同一个 Run 共用一个进程。路由经 `Reach` 问使用者有哪些资源、服务器在哪里运行、调用怎样记录：会话是 `Seat`，管家（`steward/agent/library.rs`）是另一个使用者。`say.rs` 写 `instructions`，`find.rs` 找工具，`code.rs` 是代码模式 |
-| `backend/src/engine/session/delete.rs` | 删除记录时各种类共用的两步：停掉在内存里的持有者还在跑的一切（`stop_for_delete`），再去掉它的会话记录、目录和行（`remove_record`），说一声 `Happened::Gone`，由各监听者告诉其他客户端 |
+| `backend/src/engine/session/delete.rs` | 删除记录时各种类共用的两步：停掉在内存里的持有者还在跑的一切（`stop_for_delete`），再去掉它的会话记录、目录和行（`remove_record`），说一声 `Happened::Gone`，由各监听者告诉其他客户端；删除留给用户的东西（`Deleted`：worktree 里没提交的改动存成的补丁）和告诉用户的话（`Deleted::note`） |
 | `backend/src/engine/acp/updates.rs` | ACP 会话中人能看到的部分：一轮为什么提前停下（`StopReason`），把思考、计划、斜杠命令、模式和选项变化、用量、工具调用的 diff 转成事件；会话打开时的选项；消息里 `@路径` 的文件引用；`@` 菜单的文件列表 |
 
 <a id="files_records"></a>
@@ -52,6 +54,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `backend/src/engine/record/events.rs` | 记录的事件日志里的事件类型（`EventKind`）和审计日志的筛选类别（`AuditCategory`）：Janus 写的每种事件都是一个值，代码按种类找事件；日志按文字保存，早先版本写下、这个版本不再写的类型读成 `Unknown`，见[事件](../interfaces/20261031-events.md#event_types) |
+| `backend/src/engine/record/actor.rs` | 事件里是谁做的、写给谁（`Actor`：用户、Janus、管家、负责人或某名成员），按文字保存；这几个词保留给它们，成员的 id 不会取到（`Actor::RESERVED`） |
 | `backend/src/engine/record/log.rs` | 写进记录日志之前的事件（`Ev`、`ev`）：类型、谁做的、说了什么，以及子任务、尝试和数据；序号、时间和记录 id 由会话层写入时加上 |
 | `backend/src/engine/action/mod.rs` | 用户对一条记录（目标 Run 或 Solo）的操作请求：`RecordAction`（整条记录的操作，加上会话上的 `SessionAction`）、请求的结果 `ActionReply` 和拒绝的原因 `Refused` |
 | `backend/src/engine/action/session.rs` | 用户对一个会话的操作，目标 Run 和 Solo 走同一套：发消息、回答、审批和表单、切换控制项、打断、接管和交还；交给开着的会话（`Steer`），没有开着的会话时留给下一个 |
