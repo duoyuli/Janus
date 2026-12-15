@@ -19,7 +19,7 @@ use crate::engine::action::Refused;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
-use crate::engine::record::status::RecordStatus;
+use crate::engine::record::status::{RecordStatus, RunOrigin};
 use crate::engine::record::{LogOwner, RecordKind};
 use crate::engine::session::Sender;
 use crate::engine::session::SessionKey;
@@ -299,7 +299,7 @@ impl App {
         let title = def.title();
         let config = json!({ "team": { "id": team.id, "name": team.name } });
         // Its session lives in the team's directory; it opens the first time the Loop wakes.
-        self.new_solo(SoloKind::Loop, &run_id, member, workdir.clone(), &title, config)?;
+        self.new_solo((SoloKind::Loop, RunOrigin::User), &run_id, member, workdir.clone(), &title, config)?;
         self.record(
             &run_id,
             ev(EventKind::RunCreated, Actor::User, format!("新建值班：{title}")).data(json!({

@@ -11,6 +11,7 @@ use crate::engine::action::Refused;
 use crate::engine::record::Actor;
 use crate::engine::record::LogOwner;
 use crate::engine::record::log::ev;
+use crate::engine::record::status::RunOrigin;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Sender;
 use crate::engine::session::Steer;
@@ -137,7 +138,8 @@ impl App {
         let id = crate::base::util::new_id("r");
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "team": { "id": team.id, "name": team.name } });
-        let run = self.new_solo(SoloKind::Consolidation, &id, member, workdir, "整理团队记忆", config)?;
+        let run =
+            self.new_solo((SoloKind::Consolidation, RunOrigin::User), &id, member, workdir, "整理团队记忆", config)?;
         let mut data = crate::engine::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
         self.emit(&run, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data));

@@ -9,7 +9,7 @@ use crate::base::util::now_ms;
 use crate::employee::Employee;
 use crate::engine::acp::seats::Asker;
 use crate::engine::record::RecordKind;
-use crate::engine::record::status::RecordStatus;
+use crate::engine::record::status::{RecordStatus, RunOrigin};
 use crate::engine::session::Member;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -36,11 +36,11 @@ impl App {
     }
 
     /// Record a Solo whose member is `member` (a chat, a Loop's session, a consolidation), working
-    /// in `workdir`: its skills bundled, its snapshot (`extra` adds to it) and the Solo, not yet
-    /// live. The lists hear it is there (`Happened::Relisted`).
+    /// in `workdir`, started by `origin`: its skills bundled, its snapshot (`extra` adds to it) and
+    /// the Solo, not yet live. The lists hear it is there (`Happened::Relisted`).
     pub(crate) fn new_solo(
         &self,
-        kind: SoloKind,
+        (kind, origin): (SoloKind, RunOrigin),
         id: &str,
         member: Member,
         workdir: PathBuf,
@@ -53,7 +53,7 @@ impl App {
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }
-        self.db.insert_record(id, RecordKind::Solo(kind), goal, &workdir.to_string_lossy(), &config, now_ms())?;
+        self.db.insert_solo(id, (kind, origin), goal, &workdir.to_string_lossy(), &config, now_ms())?;
         self.tell(Happened::Relisted(id));
         Ok(Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),

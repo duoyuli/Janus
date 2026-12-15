@@ -101,10 +101,7 @@ impl App {
         };
         let place = ChatPlace { with, dir };
         // Titled by its first message, once there is one (`title_by_first_message`).
-        let solo = self.new_solo(SoloKind::Chat, &id, member, workdir, "", json!({ "chat": place }))?;
-        if origin != RunOrigin::User {
-            self.db.set_solo_origin(&id, origin)?;
-        }
+        let solo = self.new_solo((SoloKind::Chat, origin), &id, member, workdir, "", json!({ "chat": place }))?;
         let name = solo.hub.members[0].name.clone();
         let mut data = created_data(&solo, &employee.id);
         data["chat"] = json!(place);
@@ -120,9 +117,11 @@ impl App {
         self.open_solo(solo.clone());
         if !text.trim().is_empty() || !images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-            let first = RecordAction::Message { text, images, to };
+            let first = RecordAction::Message { text: text.clone(), images, to };
+            // The chat is there either way, so its id goes back and the page opens on it; the
+            // person reads there why the first message did not go, with what it said.
             if let Err(err) = self.solo_action(&solo, &first) {
-                bail!("对话已开始，第一条消息没有发出：{err}");
+                self.emit(&*solo, unsent_first_message(solo.hub.lang, &format!("{err:#}"), &text));
             }
         }
         Ok(id)
@@ -186,6 +185,18 @@ impl App {
         let agent = self.agent(agent)?;
         Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
     }
+}
+
+/// What the chat says when its first message could not be sent (`start_chat`): a warning in the
+/// chat, in `lang`, with why and what the message said, so the person can send it again.
+fn unsent_first_message(lang: Lang, err: &str, text: &str) -> crate::engine::record::log::Ev {
+    let title = lang.pick("第一条消息没有发出，请再发一次", "The first message was not sent; please send it again");
+    let description = match text.trim() {
+        "" => err.to_string(),
+        said => tr!(lang, "{err}。没发出的话：{said}", "{err}. What it said: {said}"),
+    };
+    ev(EventKind::SessionNotice, Actor::Janus, title)
+        .data(json!({ "severity": "warning", "title": title, "description": description }))
 }
 
 /// `employee` with the controls picked for one chat over its own choices: the model and the effort

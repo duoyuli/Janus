@@ -876,3 +876,26 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     assert_eq!(borrowed.note.as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A first message that cannot be sent (a picture that is not one) leaves the chat started: its
+/// id comes back, so the page opens on it, and the chat says why the message did not go and what
+/// it said, so the person can send it again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_message_that_cannot_go_leaves_the_chat_and_says_so() {
+    let h = harness("chat-unsent", &[("lead", false), ("m1", true)], json!({}));
+    let req = NewChat {
+        employee: "m1".into(),
+        text: "看看这张图".into(),
+        images: vec![json!({ "data": "not base64!", "name": "a.png" })],
+        ..NewChat::default()
+    };
+    let id = h.app.create_chat(req).await.expect("the chat is there all the same");
+    assert!(h.app.db.record(&id).unwrap().is_some());
+    let evs = events(&h.app, &id);
+    let notice = evs.iter().find(|e| e.kind.as_str() == "session.notice").expect("the chat says it");
+    let d = notice.data.as_ref().unwrap();
+    assert_eq!((d["severity"].as_str(), notice.actor.as_str()), (Some("warning"), "janus"));
+    let said = d["description"].as_str().unwrap();
+    assert!(said.contains("base64") && said.contains("看看这张图"), "{said}");
+    assert!(!has(&evs, "user.message"), "nothing was sent");
+}

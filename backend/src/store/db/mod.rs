@@ -427,8 +427,9 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// A record that starts now: a goal run into `runs`, a Solo into `solos`. `goal` is a run's
-    /// goal or a Solo's title.
+    /// A record that starts now, for a test: a goal run into `runs`, a Solo the person started
+    /// into `solos`. `goal` is a run's goal or a Solo's title.
+    #[cfg(test)]
     pub fn insert_record(
         &self,
         id: &str,
@@ -438,23 +439,43 @@ impl Db {
         snapshot: &Value,
         now: i64,
     ) -> Result<()> {
-        let conn = self.0.lock().unwrap();
         match kind {
-            RecordKind::Goal => conn.execute(
+            RecordKind::Goal => self.0.lock().unwrap().execute(
                 "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![id, goal, workdir, snapshot.to_string(), RecordStatus::Starting.as_str(), now],
             )?,
-            RecordKind::Solo(kind) => conn.execute(
-                "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                params![id, kind.as_str(), goal, workdir, snapshot.to_string(), RecordStatus::Starting.as_str(), now],
-            )?,
+            RecordKind::Solo(kind) => {
+                return self.insert_solo(id, (kind, RunOrigin::User), goal, workdir, snapshot, now);
+            }
         };
         Ok(())
     }
 
-    /// Solo `id` was started by the steward, for the person (a chat it handed work off to).
-    pub fn set_solo_origin(&self, id: &str, origin: RunOrigin) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE solos SET origin = ?2 WHERE id = ?1", params![id, origin.as_str()])?;
+    /// A Solo that starts now, with who it was started by (the person, or the steward for a chat
+    /// it handed work off to) in the same row.
+    pub fn insert_solo(
+        &self,
+        id: &str,
+        (kind, origin): (SoloKind, RunOrigin),
+        title: &str,
+        workdir: &str,
+        snapshot: &Value,
+        now: i64,
+    ) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at, origin)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                id,
+                kind.as_str(),
+                title,
+                workdir,
+                snapshot.to_string(),
+                RecordStatus::Starting.as_str(),
+                now,
+                origin.as_str()
+            ],
+        )?;
         Ok(())
     }
 

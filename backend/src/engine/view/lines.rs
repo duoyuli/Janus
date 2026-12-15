@@ -476,7 +476,8 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             note(format!("{} {said}", if failed { "⚠" } else { "↺" }), failed.then_some(Tone::Amber))
         }
         EventKind::SessionPrompt => prompt_line(c, d),
-        // A notice from the agent, in its own words; its severity sets the colour.
+        // A notice beside the work, from the agent in its own words or from Janus (a chat's first
+        // message that could not be sent); its severity sets the colour.
         EventKind::SessionNotice => {
             let (icon, tone) = match d["severity"].as_str() {
                 Some("warning") => ("⚠", Some(Tone::Amber)),
