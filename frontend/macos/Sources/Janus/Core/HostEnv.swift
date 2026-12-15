@@ -35,13 +35,9 @@ extension AppStore {
     /// cannot take.
     @discardableResult
     func hideFromAgents(_ paths: [String]?) async -> Bool {
-        do {
-            hostEnv = .loaded(try await api.put("/api/host-env", ["paths": paths.map { JSON.array($0.map(JSON.init)) } ?? .null]))
-            return true
-        } catch {
-            fail(error)
-            return false
-        }
+        guard let r = await mutate(.put, "/api/host-env", ["paths": paths.map { JSON.array($0.map(JSON.init)) } ?? .null]) else { return false }
+        hostEnv = .loaded(r)
+        return true
     }
 
     /// The paths hidden now, as the list stands.

@@ -72,8 +72,8 @@ enum StewardBackstage: String, CaseIterable, Identifiable {
 
 /// The steward (`/api/steward`): everything its page shows comes in one view the
 /// server writes in the app's language; the app reads it when the page first shows, and again
-/// when the global stream says the steward changed. Every action is one request, after which
-/// the stream brings the new view.
+/// when the global stream says the steward changed. Every action is one request (`mutate`), after
+/// which the view is read again at once rather than wait for the stream.
 // @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 extension AppStore {
     func loadSteward() async {
@@ -83,32 +83,12 @@ extension AppStore {
         if stewardConnect?.flowId != nil { await reloadConnect() }
     }
 
-    /// One request of the steward's; a refusal shows as a toast. The view is read again at once,
-    /// rather than wait for the stream.
-    @discardableResult
-    func stewardDo(_ method: String, _ path: String, _ body: JSON = [:], timeout: TimeInterval? = nil, failed: String) async -> JSON? {
-        do {
-            let r: JSON
-            switch method {
-            case "PUT": r = try await api.put("/api/steward\(path)", body)
-            case "DELETE": try await api.delete("/api/steward\(path)"); r = [:]
-            default: r = try await api.post("/api/steward\(path)", body, timeout: timeout)
-            }
-            await loadSteward()
-            return r
-        } catch {
-            fail(error, context: failed)
-            await loadSteward()
-            return nil
-        }
-    }
-
     /// A wake lasts up to five minutes on the server; the request waits for it.
     private static let wakeTimeout: TimeInterval = 330
 
     @discardableResult
     func saveStewardSettings(_ body: JSON) async -> Bool {
-        await stewardDo("PUT", "/settings", body, failed: L.text("保存失败")) != nil
+        await mutate(.put, "/api/steward/settings", body, failed: L.text("保存失败"), then: loadSteward) != nil
     }
 
     /// One of the steward's switches (`library`: its conversation may use the library's skills and
@@ -145,7 +125,7 @@ extension AppStore {
     /// Look over what came in now, not at the next interval: the server starts it and the page
     /// follows it through the steward's events.
     func organizeStewardNow() async {
-        await stewardDo("POST", "/organize", failed: L.text("没开始归纳"))
+        await mutate(.post, "/api/steward/organize", failed: L.text("没开始归纳"), then: loadSteward)
     }
 
     /// Try the model; what came back is shown beside the button, not as a toast: the answer and
@@ -165,31 +145,31 @@ extension AppStore {
 
     func stewardConsent(_ agree: Bool) async {
         if !agree, !confirm(L.text("撤回同意？"), L.text("管家会停下，不再收集和唤醒；已经收进来的内容留着，要删就在这里「全部删除」。"), ok: L.text("撤回")) { return }
-        await stewardDo("POST", "/consent", ["agree": JSON(agree)], failed: L.text("没存上"))
+        await mutate(.post, "/api/steward/consent", ["agree": JSON(agree)], failed: L.text("没存上"), then: loadSteward)
     }
 
     func collectSteward() async {
-        if let r = await stewardDo("POST", "/collect", timeout: 120, failed: L.text("收集失败")) {
+        if let r = await mutate(.post, "/api/steward/collect", timeout: 120, failed: L.text("收集失败"), then: loadSteward) {
             show(r["note"].str)
         }
     }
 
     func stewardBrief() async {
-        await stewardDo("POST", "/brief", timeout: Self.wakeTimeout, failed: L.text("简报没写成"))
+        await mutate(.post, "/api/steward/brief", timeout: Self.wakeTimeout, failed: L.text("简报没写成"), then: loadSteward)
     }
 
     /// Say `text` to the steward with `images`; whether it answered.
     func askSteward(_ text: String, images: [PastedImage] = []) async -> Bool {
         let body: JSON = ["text": JSON(text), "images": .array(images.map(\.json))]
-        return await stewardDo("POST", "/messages", body, timeout: Self.wakeTimeout, failed: L.text("管家没回上")) != nil
+        return await mutate(.post, "/api/steward/messages", body, timeout: Self.wakeTimeout, failed: L.text("管家没回上"), then: loadSteward) != nil
     }
 
     func addStewardSource(_ body: JSON) async {
-        await stewardDo("POST", "/sources", body, failed: L.text("没加上"))
+        await mutate(.post, "/api/steward/sources", body, failed: L.text("没加上"), then: loadSteward)
     }
 
     func updateStewardSource(_ id: String, _ body: JSON) async {
-        await stewardDo("PUT", "/sources/\(API.q(id))", body, failed: L.text("没改成"))
+        await mutate(.put, "/api/steward/sources/\(API.q(id))", body, failed: L.text("没改成"), then: loadSteward)
     }
 
     /// Add a folder of agent sessions to `source`, its agent left to the server; the card opens
@@ -223,26 +203,26 @@ extension AppStore {
             ? L.text("从它收进来的内容一起删掉，原来的文件不受影响。")
             : L.text("从它收进来的内容和它的登录一起删掉。") + " " + s["connector"]["revoke"].str
         guard confirm(L.text("移除「\(s["name"].str)」？"), detail, ok: L.text("移除")) else { return }
-        await stewardDo("DELETE", "/sources/\(API.q(s["id"].str))", failed: L.text("没移除"))
+        await mutate(.delete, "/api/steward/sources/\(API.q(s["id"].str))", failed: L.text("没移除"), then: loadSteward)
     }
 
     /// Start connecting WeChat: the server fetches a code to scan, and the stream brings each step.
     func connectWechat() async {
-        await stewardDo("POST", "/wechat/connect", failed: L.text("没开始连接"))
+        await mutate(.post, "/api/steward/wechat/connect", failed: L.text("没开始连接"), then: loadSteward)
     }
 
     /// The number WeChat shows on the phone, when the server asks for it.
     func wechatPin(_ code: String) async {
-        await stewardDo("POST", "/wechat/pin", ["code": JSON(code)], failed: L.text("没提交上"))
+        await mutate(.post, "/api/steward/wechat/pin", ["code": JSON(code)], failed: L.text("没提交上"), then: loadSteward)
     }
 
     func cancelWechat() async {
-        await stewardDo("POST", "/wechat/cancel", failed: L.text("没取消"))
+        await mutate(.post, "/api/steward/wechat/cancel", failed: L.text("没取消"), then: loadSteward)
     }
 
     /// Disconnect WeChat, once the person confirmed (the button asks first).
     func disconnectWechat() async {
-        await stewardDo("DELETE", "/wechat", failed: L.text("没断开"))
+        await mutate(.delete, "/api/steward/wechat", failed: L.text("没断开"), then: loadSteward)
     }
 
     /// Read again which apps Notification Center has notifications of, most first, or why it
@@ -274,51 +254,51 @@ extension AppStore {
             case .none: break
             }
         }
-        if await stewardDo("POST", "/dispatches/\(API.q(id))/send", body, failed: L.text("没派出")) != nil {
+        if await mutate(.post, "/api/steward/dispatches/\(API.q(id))/send", body, failed: L.text("没派出"), then: loadSteward) != nil {
             show(L.text("已派出"))
         }
     }
 
     func declineStewardDraft(_ id: String) async {
-        await stewardDo("POST", "/dispatches/\(API.q(id))/decline", failed: L.text("没存上"))
+        await mutate(.post, "/api/steward/dispatches/\(API.q(id))/decline", failed: L.text("没存上"), then: loadSteward)
     }
 
     /// Undo one thing the steward did; what could not come back (a tidied file the Trash keeps)
     /// says so in the toast.
     func undoSteward(_ id: String) async {
-        guard let r = await stewardDo("POST", "/activity/\(API.q(id))/undo", failed: L.text("没撤销成")) else { return }
+        guard let r = await mutate(.post, "/api/steward/activity/\(API.q(id))/undo", failed: L.text("没撤销成"), then: loadSteward) else { return }
         let left = r["left"].array.map(\.str)
         show(left.isEmpty ? L.text("已撤销") : L.text("已撤销，有几项没能放回：\(left.joined(separator: "；"))"))
     }
 
     /// Look at a folder now for a tidying plan, not at its next turn; it goes on its own.
     func tidyStewardNow(_ source: String) async {
-        await stewardDo("POST", "/sources/\(API.q(source))/tidy", failed: L.text("没开始收拾"))
+        await mutate(.post, "/api/steward/sources/\(API.q(source))/tidy", failed: L.text("没开始收拾"), then: loadSteward)
     }
 
     /// Run a waiting plan but for the changes at `skip`; the toast says what was done and what
     /// was skipped and why.
     func runStewardPlan(_ id: String, skip: [Int]) async {
-        guard let r = await stewardDo("POST", "/tidy-plans/\(API.q(id))/run", ["skip": .array(skip.map { JSON($0) })], timeout: 120,
-                                      failed: L.text("没收拾成")) else { return }
+        guard let r = await mutate(.post, "/api/steward/tidy-plans/\(API.q(id))/run", ["skip": .array(skip.map { JSON($0) })], timeout: 120,
+                                      failed: L.text("没收拾成"), then: loadSteward) else { return }
         let skipped = r["skipped"].array.map(\.str)
         show(skipped.isEmpty ? r["line"].str : "\(r["line"].str)：\(skipped.joined(separator: "；"))")
     }
 
     /// Set a waiting plan aside, nothing done.
     func dismissStewardPlan(_ id: String) async {
-        await stewardDo("POST", "/tidy-plans/\(API.q(id))/dismiss", failed: L.text("没存上"))
+        await mutate(.post, "/api/steward/tidy-plans/\(API.q(id))/dismiss", failed: L.text("没存上"), then: loadSteward)
     }
 
     /// Delete a brief; the page goes on with the latest. The button asks first.
     func dropStewardBrief(_ id: String) async {
         if stewardBrief == id { stewardBrief = nil }
-        await stewardDo("DELETE", "/briefs/\(API.q(id))", failed: L.text("没删掉"))
+        await mutate(.delete, "/api/steward/briefs/\(API.q(id))", failed: L.text("没删掉"), then: loadSteward)
     }
 
     /// Clear the conversation; what the steward kept from it stays. The button asks first.
     func clearStewardMessages() async {
-        await stewardDo("DELETE", "/messages", failed: L.text("没清空"))
+        await mutate(.delete, "/api/steward/messages", failed: L.text("没清空"), then: loadSteward)
     }
 
     /// Show brief `id` (none: the latest) on the briefs page.
@@ -330,11 +310,11 @@ extension AppStore {
     /// Mark a follow-up done, take it back (`dismissed`: not one to follow up), or open it again
     /// (`open`).
     func markFollowUp(_ id: String, _ state: String) async {
-        await stewardDo("PUT", "/follow-ups/\(API.q(id))", ["state": JSON(state)], failed: L.text("没存上"))
+        await mutate(.put, "/api/steward/follow-ups/\(API.q(id))", ["state": JSON(state)], failed: L.text("没存上"), then: loadSteward)
     }
 
     func dropFollowUp(_ id: String) async {
-        await stewardDo("DELETE", "/follow-ups/\(API.q(id))", failed: L.text("没删掉"))
+        await mutate(.delete, "/api/steward/follow-ups/\(API.q(id))", failed: L.text("没删掉"), then: loadSteward)
     }
 
     /// Open the goal of follow-up `row` (a row of `followUps.open` or `brief.send`) to read and
@@ -348,7 +328,7 @@ extension AppStore {
     func confirmFollowUpSend() async {
         guard let s = stewardSend else { return }
         let body: JSON = ["team": JSON(s.team), "goal": JSON(s.goal)]
-        if await stewardDo("POST", "/follow-ups/\(API.q(s.id))/send", body, failed: L.text("没派出")) != nil {
+        if await mutate(.post, "/api/steward/follow-ups/\(API.q(s.id))/send", body, failed: L.text("没派出"), then: loadSteward) != nil {
             if stewardSend?.id == s.id { stewardSend = nil }
             show(L.text("已派出"))
         }
@@ -381,19 +361,19 @@ extension AppStore {
     /// Save the whole Markdown of page `name` as the person edited it from `base`. Whether the
     /// server took it.
     func saveWikiPage(_ name: String, text: String, base: String) async -> Bool {
-        await stewardDo("PUT", "/wiki/page", ["name": JSON(name), "text": JSON(text), "base": JSON(base)], failed: L.text("没存上")) != nil
+        await mutate(.put, "/api/steward/wiki/page", ["name": JSON(name), "text": JSON(text), "base": JSON(base)], failed: L.text("没存上"), then: loadSteward) != nil
     }
 
     /// Start a page of kind `kind` (one of the view's `wiki.kinds`), and open it. Whether the server took it.
     func createWikiPage(_ name: String, kind: String) async -> Bool {
-        guard let r = await stewardDo("PUT", "/wiki/page", ["name": JSON(name), "kind": JSON(kind)], failed: L.text("没建成")) else { return false }
+        guard let r = await mutate(.put, "/api/steward/wiki/page", ["name": JSON(name), "kind": JSON(kind)], failed: L.text("没建成"), then: loadSteward) else { return false }
         await openWikiPage(r["name"].string ?? name)
         return true
     }
 
     /// Delete page `name`, once the person confirmed (the page asks first).
     func deleteWikiPage(_ name: String) async {
-        if await stewardDo("DELETE", "/wiki/page?name=\(API.q(name))", failed: L.text("没删掉")) != nil, stewardWikiName == name {
+        if await mutate(.delete, "/api/steward/wiki/page?name=\(API.q(name))", failed: L.text("没删掉"), then: loadSteward) != nil, stewardWikiName == name {
             stewardWikiName = nil
             stewardWikiPage = nil
         }
@@ -401,7 +381,7 @@ extension AppStore {
 
     /// Undo the change `commit` made to page `name`.
     func restoreWikiPage(_ name: String, commit: String) async {
-        if await stewardDo("POST", "/wiki/page/restore", ["name": JSON(name), "commit": JSON(commit)], failed: L.text("没撤销成")) != nil {
+        if await mutate(.post, "/api/steward/wiki/page/restore", ["name": JSON(name), "commit": JSON(commit)], failed: L.text("没撤销成"), then: loadSteward) != nil {
             show(L.text("已撤销"))
         }
     }
@@ -412,7 +392,7 @@ extension AppStore {
     func testWikiRemote() async {
         guard let url = stewardWikiRemote?.url.trimmingCharacters(in: .whitespaces), !url.isEmpty, stewardWikiRemote?.testing == false else { return }
         stewardWikiRemote?.testing = true
-        let r = await stewardDo("POST", "/wiki/remote", ["url": JSON(url)], timeout: 240, failed: L.text("没测成"))
+        let r = await mutate(.post, "/api/steward/wiki/remote", ["url": JSON(url)], timeout: 240, failed: L.text("没测成"), then: loadSteward)
         stewardWikiRemote?.testing = false
         guard let r else { return }
         stewardWikiRemote?.checks = r["checks"].array
@@ -421,22 +401,22 @@ extension AppStore {
 
     /// Stop syncing the wiki, once the person confirmed (the page asks first).
     func disconnectWikiRemote() async {
-        await stewardDo("DELETE", "/wiki/remote", failed: L.text("没断开"))
+        await mutate(.delete, "/api/steward/wiki/remote", failed: L.text("没断开"), then: loadSteward)
     }
 
     /// Sync the wiki with its repository now, not at the next interval.
     func syncWikiNow() async {
-        await stewardDo("POST", "/wiki/remote/sync", timeout: 150, failed: L.text("没同步成"))
+        await mutate(.post, "/api/steward/wiki/remote/sync", timeout: 150, failed: L.text("没同步成"), then: loadSteward)
     }
 
     /// The person's answer to what the sync asks (one of `wiki.remote.ask.choices`).
     func answerWikiRemote(_ choice: String) async {
-        await stewardDo("POST", "/wiki/remote/answer", ["choice": JSON(choice)], timeout: 150, failed: L.text("没同步成"))
+        await mutate(.post, "/api/steward/wiki/remote/answer", ["choice": JSON(choice)], timeout: 150, failed: L.text("没同步成"), then: loadSteward)
     }
 
     /// Take a suggestion of the steward's on what the person wrote (`adopt`), or let it go.
     func answerSuggestion(_ id: String, adopt: Bool) async {
-        await stewardDo("POST", "/suggestions/\(API.q(id))/\(adopt ? "adopt" : "dismiss")", failed: L.text("没存上"))
+        await mutate(.post, "/api/steward/suggestions/\(API.q(id))/\(adopt ? "adopt" : "dismiss")", failed: L.text("没存上"), then: loadSteward)
     }
 
     /// Show a part of the backstage page.
@@ -447,7 +427,7 @@ extension AppStore {
 
     func forgetSteward() async {
         guard confirm(L.text("删除管家的全部数据？"), L.text("模型设置、密钥、信息源、收进来的内容、个人 Wiki、跟进、对话和操作记录都删掉，删了就找不回来。原来的文件和同步 Wiki 的 Git 仓库不受影响。"), ok: L.text("全部删除")) else { return }
-        await stewardDo("DELETE", "", failed: L.text("没删掉"))
+        await mutate(.delete, "/api/steward", failed: L.text("没删掉"), then: loadSteward)
         stewardPage = .conversation
         stewardBackstage = .wiki
         stewardBrief = nil

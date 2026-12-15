@@ -56,10 +56,7 @@ extension AppStore {
 
     /// Wake, pause or resume a Loop.
     func loopAction(_ loop: JSON, _ action: String) async {
-        do {
-            _ = try await api.post("/api/loops/\(API.q(loop["id"].str))/\(action)", [:])
-            await loadLoops()
-        } catch { fail(error) }
+        await mutate(.post, "/api/loops/\(API.q(loop["id"].str))/\(action)", then: loadLoops)
     }
 
     /// Delete a Loop with its session; the runs it dispatched stay.

@@ -72,4 +72,27 @@ struct LoadingTests {
         await s.setPhoneAccess(true)
         #expect(s.problems.contains { $0.context == L.text("切换手机访问失败") })
     }
+
+    /// A change refused says so under its context, and what shows it is read again either way.
+    @Test func aRefusedChangeSaysSoAndReadsAgain() async {
+        let s = store()
+        var reread = 0
+        let r = await s.mutate(.post, "/api/steward/organize", failed: "没开始归纳") { reread += 1 }
+        #expect(r == nil && reread == 1)
+        #expect(s.problems.last?.context == "没开始归纳")
+    }
+
+    /// Each method goes out as itself; a delete sends no body.
+    @Test func aChangeGoesOutWithItsMethod() async throws {
+        let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
+        let replay = TourReplay(tape)
+        let s = AppStore(api: API(replay: replay))
+        var wrote: [String] = []
+        replay.onWrite { m, p, b in wrote.append("\(m) \(p) \(b == [:] ? "" : "body")") }
+        await s.mutate(.put, "/api/a", ["x": 1])
+        await s.mutate(.delete, "/api/b", ["x": 1])
+        await s.mutate(.post, "/api/c")
+        for _ in 0..<50 where wrote.count < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(wrote == ["PUT /api/a body", "DELETE /api/b ", "POST /api/c "])
+    }
 }

@@ -1,7 +1,7 @@
 import Foundation
 
-/// The resource library's requests (Settings › 资源库): each one, then the library read again, so
-/// the pages only say what to do and show what came back.
+/// The resource library's requests (Settings › 资源库): each one, then the library read again
+/// (`mutate`), so the pages only say what to do and show what came back.
 // @project-doc docs/domains/20261116-resource_library.md#sources
 extension AppStore {
     var libraryResources: [JSON] { library?["resources"].array ?? [] }
@@ -17,24 +17,9 @@ extension AppStore {
         await refresh(\.recommended, "/api/library/recommended", context: context, retry: again) { $0 }
     }
 
-    /// One request of the library's, then the library read again; a refusal shows as a toast. The
-    /// server's answer, or nil when it refused.
-    @discardableResult
-    private func libraryDo(_ request: () async throws -> JSON) async -> JSON? {
-        do {
-            let r = try await request()
-            await loadLibrary()
-            return r
-        } catch {
-            fail(error)
-            return nil
-        }
-    }
-
     /// Prepares a server again: a command started once in its sandbox, a URL reached; its tools counted.
     func warmMcp(_ id: String) async {
-        do { _ = try await api.post("/api/library/mcp/\(API.q(id))/warm") } catch { fail(error) }
-        await loadLibrary()
+        await mutate(.post, "/api/library/mcp/\(API.q(id))/warm", then: loadLibrary)
     }
 
     /// Sources whose remote moved on since the last fetch (the server checks every few hours).
@@ -60,13 +45,13 @@ extension AppStore {
 
     /// Save one of the library's settings and keep what the server answered.
     private func saveLibrarySetting(_ path: String, _ body: JSON, keep: (JSON) -> Void) async {
-        do { keep(try await api.put(path, body)) } catch { fail(error) }
+        if let r = await mutate(.put, path, body) { keep(r) }
     }
 
     /// Ask every remote now, instead of waiting for the server's next round.
     func checkSources() async {
         // With auto-update on, the check fetches what moved on: as long as a few clones.
-        if let r = await libraryDo({ try await api.post("/api/library/sources/check", timeout: 600) }) { show(r["text"].str) }
+        if let r = await mutate(.post, "/api/library/sources/check", timeout: 600, then: loadLibrary) { show(r["text"].str) }
     }
 
     /// Fetch the given sources again (all with updates when nil); items imported from them follow.
@@ -135,11 +120,11 @@ extension AppStore {
 
     /// Copy a folder skill again; the server says whether it changed.
     func refreshResource(_ id: String) async {
-        if let r = await libraryDo({ try await api.post("/api/library/resources/\(API.q(id))/refresh") }) { show(r["text"].str) }
+        if let r = await mutate(.post, "/api/library/resources/\(API.q(id))/refresh", then: loadLibrary) { show(r["text"].str) }
     }
 
     func deleteResource(_ id: String) async {
-        await libraryDo { try await api.delete("/api/library/resources/\(API.q(id))"); return [:] }
+        await mutate(.delete, "/api/library/resources/\(API.q(id))", then: loadLibrary)
     }
 
     /// The skills a folder on this Mac holds, and which of them are imported already.
@@ -169,7 +154,7 @@ extension AppStore {
     }
 
     func deleteLibrarySource(_ id: String) async {
-        await libraryDo { try await api.delete("/api/library/sources/\(API.q(id))"); return [:] }
+        await mutate(.delete, "/api/library/sources/\(API.q(id))", then: loadLibrary)
     }
 
     /// Save a skill from its editor (`id` empty: a new one): the skill saved.

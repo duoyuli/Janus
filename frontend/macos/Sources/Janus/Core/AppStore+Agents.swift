@@ -4,15 +4,13 @@ import Foundation
 /// run on. The server does the work and says on the global stream when it moved on.
 extension AppStore {
     func checkAgent(_ id: String) async {
-        do { _ = try await api.post("/api/agents/\(id)/check") } catch { fail(error, context: L.text("没法开始检查")); return }
-        await loadSetup()
+        await mutate(.post, "/api/agents/\(id)/check", failed: L.text("没法开始检查"), then: loadSetup)
     }
 
     func login(_ id: String) async {
-        do { _ = try await api.post("/api/agents/\(id)/login") } catch { fail(error); return }
+        guard await mutate(.post, "/api/agents/\(id)/login", then: loadSetup) != nil else { return }
         // The server checks the agent itself once the login ends logged in.
         show(L.text("已开始登录：按卡片上的提示操作，完成后自动检查。"))
-        await loadSetup()
     }
 
     /// The server says an agent moved on (its check or login, `agent` on the global

@@ -87,10 +87,7 @@ extension AppStore {
 
     /// Create none of proposal `proposal` (its event's seq) of chat `run`.
     func declineProposal(_ run: RunModel, proposal: Int) async {
-        do {
-            _ = try await api.post("/api/chats/\(API.q(run.id))/proposal/decline", ["proposal": JSON(proposal)])
-            forget(run.id, JSON(proposal))
-        } catch { fail(error) }
+        if await mutate(.post, "/api/chats/\(API.q(run.id))/proposal/decline", ["proposal": JSON(proposal)]) != nil { forget(run.id, JSON(proposal)) }
     }
 
     /// Open digital employee `id` in its editor, reading the settings first when this app has not

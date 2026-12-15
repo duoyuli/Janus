@@ -154,12 +154,7 @@ final class InboxModel {
     private func mark(_ key: String, _ body: JSON, store: AppStore) async {
         var b = body
         b["key"] = JSON(key)
-        do {
-            _ = try await store.api.post("/api/inbox/marks", b)
-        } catch {
-            store.fail(error)
-        }
-        await refresh(store)
+        await store.mutate(.post, "/api/inbox/marks", b) { await self.refresh(store) }
     }
 }
 

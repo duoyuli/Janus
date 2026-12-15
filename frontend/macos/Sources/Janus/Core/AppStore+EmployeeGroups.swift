@@ -19,19 +19,13 @@ extension AppStore {
     static func groupTitle(_ group: String) -> String { group.isEmpty ? L.text("未分组") : group }
 
     func renameEmployeeGroup(_ from: String, to: String) async {
-        do {
-            _ = try await api.post("/api/employee-groups/rename", ["from": JSON(from), "to": JSON(to)])
-            await loadSetup()
-        } catch { fail(error) }
+        await mutate(.post, "/api/employee-groups/rename", ["from": JSON(from), "to": JSON(to)], then: loadSetup)
     }
 
     /// Put a whole group on one agent; each takes the agent's default model unless it was on it already.
     func bindEmployeeGroup(_ group: String, agent: String) async {
-        do {
-            let bound = try await api.post("/api/employee-groups/bind", ["group": JSON(group), "agent": JSON(agent)])
-            await loadSetup()
-            show(L.text("\(Self.groupTitle(group)) 的 \(bound.array.count) 位数字员工改用 \(self.agent(agent)?["name"].str ?? agent)"))
-        } catch { fail(error) }
+        guard let bound = await mutate(.post, "/api/employee-groups/bind", ["group": JSON(group), "agent": JSON(agent)], then: loadSetup) else { return }
+        show(L.text("\(Self.groupTitle(group)) 的 \(bound.array.count) 位数字员工改用 \(self.agent(agent)?["name"].str ?? agent)"))
     }
 
     /// Write a group's digital employees as employee files (`<id>.md`, and `<id>.png` for a picture)

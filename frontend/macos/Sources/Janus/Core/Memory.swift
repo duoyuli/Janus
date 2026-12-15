@@ -27,26 +27,12 @@ extension AppStore {
     }
 
     func saveMemory(_ memory: JSON, _ body: JSON) async -> Bool {
-        do {
-            _ = try await api.put("/api/memories/\(API.q(memory["id"].str))", body)
-            await loadMemories(memory["team"].str)
-            return true
-        } catch {
-            fail(error, context: L.text("保存记忆失败"))
-            return false
-        }
+        await mutate(.put, "/api/memories/\(API.q(memory["id"].str))", body, failed: L.text("保存记忆失败")) { await self.loadMemories(memory["team"].str) } != nil
     }
 
     func deleteMemory(_ memory: JSON) async -> Bool {
         guard confirm(L.text("删除记忆「\(memory["title"].str)」？"), L.text("之后的任务不会再读到它。"), ok: L.text("删除")) else { return false }
-        do {
-            try await api.delete("/api/memories/\(API.q(memory["id"].str))")
-            await loadMemories(memory["team"].str)
-            return true
-        } catch {
-            fail(error)
-            return false
-        }
+        return await mutate(.delete, "/api/memories/\(API.q(memory["id"].str))") { await self.loadMemories(memory["team"].str) } != nil
     }
 
     /// The versions of a memory, newest first (`GET /api/memories/{id}/history`): as it is now, and
@@ -57,14 +43,7 @@ extension AppStore {
 
     /// Put version `seq` of a memory back, or with none bring back a memory a consolidation took out.
     func restoreMemory(_ id: String, team: String, seq: Int? = nil) async -> Bool {
-        do {
-            _ = try await api.post("/api/memories/\(API.q(id))/restore", seq.map { ["seq": JSON($0)] } ?? [:])
-            await loadMemories(team)
-            return true
-        } catch {
-            fail(error, context: L.text("恢复记忆失败"))
-            return false
-        }
+        await mutate(.post, "/api/memories/\(API.q(id))/restore", seq.map { ["seq": JSON($0)] } ?? [:], failed: L.text("恢复记忆失败")) { await self.loadMemories(team) } != nil
     }
 
     /// What consolidation `run` changed, memory by memory, and whether it can be undone
@@ -77,11 +56,7 @@ extension AppStore {
     /// Undo consolidation `run`: the memories it changed that nobody changed since go back.
     func undoConsolidation(_ run: String) async {
         guard confirm(L.text("撤销这次整理？"), L.text("它改写的记忆回到整理之前，删掉的恢复，新写的移到「整理删掉的」。之后又被改过的记忆不动。"), ok: L.text("撤销")) else { return }
-        do {
-            let r = try await api.post("/api/memories/consolidations/\(API.q(run))/undo", [:])
-            await loadConsolidationChanges(run)
-            show(r["text"].str)
-        } catch { fail(error) }
+        if let r = await mutate(.post, "/api/memories/consolidations/\(API.q(run))/undo", then: { await self.loadConsolidationChanges(run) }) { show(r["text"].str) }
     }
 
     /// Consolidate a team's memories now, and open the consolidation.

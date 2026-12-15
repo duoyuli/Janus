@@ -210,19 +210,19 @@ extension AppStore {
     /// Collect the kind of what source `id` skipped as `key` from now on: the server adds a
     /// sentence to what the person wants of it.
     func collectKind(_ id: String, key: String) async {
-        if let r = await stewardDo("POST", "/sources/\(API.q(id))/collect-kind", ["key": JSON(key)], failed: L.text("没改成")) {
+        if let r = await mutate(.post, "/api/steward/sources/\(API.q(id))/collect-kind", ["key": JSON(key)], failed: L.text("没改成"), then: loadSteward) {
             show(r["line"].str)
         }
     }
 
     /// Sign a connector out: its sign-in goes, what it collected stays.
     func signOutConnector(_ s: JSON) async {
-        await stewardDo("POST", "/sources/\(API.q(s["id"].str))/sign-out", failed: L.text("没退出"))
+        await mutate(.post, "/api/steward/sources/\(API.q(s["id"].str))/sign-out", failed: L.text("没退出"), then: loadSteward)
     }
 
     /// Save who the person is (`me`, whole).
     @discardableResult
     func saveStewardPrivacy(_ body: JSON) async -> Bool {
-        await stewardDo("PUT", "/privacy", body, failed: L.text("没存上")) != nil
+        await mutate(.put, "/api/steward/privacy", body, failed: L.text("没存上"), then: loadSteward) != nil
     }
 }

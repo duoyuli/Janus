@@ -113,13 +113,7 @@ extension AppStore {
     /// `timeZone` notice then reads everything again in it.
     @discardableResult
     func setTimeZone(_ zone: String) async -> Bool {
-        do {
-            _ = try await api.put("/api/time-zone", ["zone": .string(zone)])
-            return true
-        } catch {
-            fail(error, context: L.text("改时区失败"))
-            return false
-        }
+        await mutate(.put, "/api/time-zone", ["zone": .string(zone)], failed: L.text("改时区失败")) != nil
     }
 
     /// The zone changed (here or from another client): read again what has times in it.
