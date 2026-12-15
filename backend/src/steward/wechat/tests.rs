@@ -7,7 +7,7 @@ use crate::app::{App, test_app_with};
 use crate::base::lang::Lang;
 use crate::base::testkit::until;
 use crate::engine::record::RecordKind;
-use crate::steward::store::wechat::Lapse;
+use crate::steward::store::wechat::{Lapse, Lapsed};
 use crate::steward::tests::typed;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
@@ -444,10 +444,12 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
 
     // The hour is over: one more try, which lapses again, and it stops.
     let id = app.db.wechat_link().unwrap().unwrap().id;
-    app.db.set_wechat_lapse(&id, Some(Lapse::Paused), crate::base::util::now_ms() - 2 * 3600 * 1000).unwrap();
+    app.db
+        .set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: crate::base::util::now_ms() - 2 * 3600 * 1000 }))
+        .unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "errcode": -14 }));
     app.wechat_resume().unwrap();
-    until("stopped", || app.db.wechat_link().unwrap().unwrap().lapse == Some(Lapse::Stopped)).await;
+    until("stopped", || app.db.wechat_link().unwrap().unwrap().lapse.is_some_and(|x| x.how == Lapse::Stopped)).await;
     let polled = s.lock().unwrap().cursors.len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "stopped for good");
@@ -456,6 +458,25 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
     // Connecting again replaces it.
     connected(&app, &url, &s).await;
     assert_eq!(app.db.wechat_link().unwrap().unwrap().lapse, None);
+}
+
+/// A lapse is kept with its time, both or neither: one stored without its time, or a lapse
+/// Janus does not know, is an error where it is read, not a lapse of no time or none.
+#[tokio::test]
+async fn a_lapse_is_read_with_its_time_or_not_at_all() {
+    let (url, s) = stand_in().await;
+    let app = ready("lapse-pair", &url);
+    connected(&app, &url, &s).await;
+    let id = app.db.wechat_link().unwrap().unwrap().id;
+    app.db.set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: 7 })).unwrap();
+    assert_eq!(app.db.wechat_link().unwrap().unwrap().lapse, Some(Lapsed { how: Lapse::Paused, at: 7 }));
+    app.db.set_wechat_lapse(&id, None).unwrap();
+    let raw = |sql: &str| app.db.0.lock().unwrap().query_row(sql, [], |r| r.get::<_, Option<i64>>(0)).unwrap();
+    assert_eq!(raw("SELECT lapsed_at FROM steward_wechat"), None, "no time left behind");
+    app.db.0.lock().unwrap().execute("UPDATE steward_wechat SET lapse = 'paused'", []).unwrap();
+    assert!(app.db.wechat_link().is_err());
+    app.db.0.lock().unwrap().execute("UPDATE steward_wechat SET lapse = 'gone', lapsed_at = 1", []).unwrap();
+    assert!(app.db.wechat_link().is_err());
 }
 
 #[tokio::test]
@@ -739,16 +760,16 @@ async fn a_late_confirmation_of_an_old_binding_keeps_nothing() {
     let ilink = app.ilink().unwrap();
     app.wechat_connect().unwrap();
     step_is(&app, "scan").await;
-    let first = app.steward.wechat.binding.lock().unwrap().as_ref().unwrap().era;
+    let first = app.steward.wechat.binding_era().unwrap();
     app.wechat_connect().unwrap();
     let e = app.bound(first, &ilink, &confirmed(&url, "me"), &url).unwrap_err();
     assert!(format!("{e:#}").contains("取消"), "{e:#}");
-    let second = app.steward.wechat.binding.lock().unwrap().as_ref().unwrap().era;
+    let second = app.steward.wechat.binding_era().unwrap();
     app.wechat_cancel().unwrap();
     assert!(app.bound(second, &ilink, &confirmed(&url, "me"), &url).is_err());
 
     app.wechat_connect().unwrap();
-    let third = app.steward.wechat.binding.lock().unwrap().as_ref().unwrap().era;
+    let third = app.steward.wechat.binding_era().unwrap();
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
     app.db.put(&settings, crate::base::util::now_ms()).unwrap();
@@ -828,7 +849,7 @@ async fn an_old_connection_writes_nothing_once_it_is_gone() {
     let earlier = crate::steward::store::wechat::WechatLink { id: "wx-earlier".into(), ..now.clone() };
     let old_conn = super::receive::Conn { link: earlier.clone(), ..old_conn };
     assert!(app.keep_wechat(&old_conn, &batch_of(102)).unwrap().is_none());
-    app.db.set_wechat_lapse(&earlier.id, Some(Lapse::Stopped), 1).unwrap();
+    app.db.set_wechat_lapse(&earlier.id, Some(Lapsed { how: Lapse::Stopped, at: 1 })).unwrap();
     let after = app.db.wechat_link().unwrap().unwrap();
     assert_eq!((after.cursor.as_str(), after.lapse), (now.cursor.as_str(), None), "the new connection is untouched");
     assert!(app.db.messages(0).unwrap().is_empty());
@@ -1421,7 +1442,9 @@ async fn a_note_waits_out_a_paused_token() {
 
     // The hour is over and WeChat takes the token again: the note goes.
     let id = app.db.wechat_link().unwrap().unwrap().id;
-    app.db.set_wechat_lapse(&id, Some(Lapse::Paused), crate::base::util::now_ms() - 2 * 3600 * 1000).unwrap();
+    app.db
+        .set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: crate::base::util::now_ms() - 2 * 3600 * 1000 }))
+        .unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [] }));
     app.wechat_resume().unwrap();
     until("sent after", || s.lock().unwrap().sent.len() == 2).await;

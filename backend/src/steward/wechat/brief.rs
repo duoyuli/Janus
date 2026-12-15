@@ -168,9 +168,10 @@ impl App {
         Ok(match (kind, outcome) {
             (OutboxKind::Answer, _) => false,
             (_, WechatDelivery::Expired) => true,
-            (_, WechatDelivery::Lapsed) => {
-                self.db.wechat_link()?.is_some_and(|l| l.lapse == Some(crate::steward::store::wechat::Lapse::Paused))
-            }
+            (_, WechatDelivery::Lapsed) => self
+                .db
+                .wechat_link()?
+                .is_some_and(|l| l.lapse.is_some_and(|x| x.how == crate::steward::store::wechat::Lapse::Paused)),
             _ => false,
         })
     }

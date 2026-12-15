@@ -62,20 +62,75 @@ wire_enum! {
     }
 }
 
+/// Where a binding stands, with what only that stage has.
+#[derive(Clone, Debug, PartialEq)]
+enum Stage {
+    Starting,
+    Scan,
+    Scanned,
+    /// Waiting for the person to type the number the phone shows; `wrong` when the last one
+    /// was not it.
+    Code {
+        wrong: bool,
+    },
+    /// The number typed, sent with the next poll and then forgotten; shown as scanned.
+    Typed(String),
+}
+
+impl Stage {
+    /// As the tab shows it.
+    fn step(&self) -> Step {
+        match self {
+            Stage::Starting => Step::Starting,
+            Stage::Scan => Step::Scan,
+            Stage::Scanned | Stage::Typed(_) => Step::Scanned,
+            Stage::Code { .. } => Step::Code,
+        }
+    }
+}
+
 /// A binding under way: one at a time, only in memory.
 #[derive(Clone, Debug)]
 struct Binding {
     /// Which binding this is (`WechatState::era`): a step of an older one changes nothing.
     era: u64,
-    step: Step,
+    stage: Stage,
     /// What the app draws as the QR code (`qrcode_img_content`).
     qr: String,
-    /// The number the person typed, sent with the next poll and then forgotten.
-    code: Option<String>,
-    /// The last number was not the one on the phone.
-    wrong: bool,
     /// When the person accepted the tab's words and clicked to connect.
     consented_at: i64,
+}
+
+/// The binding, under one lock: one under way with the task polling it, or how the last ended.
+#[derive(Default)]
+enum Bind {
+    #[default]
+    Idle,
+    Under {
+        binding: Binding,
+        task: Option<JoinHandle<()>>,
+    },
+    /// The last one ended without a connection, and why; until another starts or the person
+    /// cancels.
+    Failed(BindError),
+}
+
+impl Bind {
+    /// The binding under way, when it is binding `era`.
+    fn of(&mut self, era: u64) -> Option<&mut Binding> {
+        match self {
+            Bind::Under { binding, .. } if binding.era == era => Some(binding),
+            _ => None,
+        }
+    }
+
+    /// Stop the binding under way, if any, and forget how the last ended.
+    fn stop(&mut self) {
+        if let Bind::Under { task: Some(t), .. } = self {
+            t.abort();
+        }
+        *self = Bind::Idle;
+    }
 }
 
 /// Why a binding ended without a connection.
@@ -107,9 +162,7 @@ pub struct WechatState {
     /// Numbers each binding and each connection: whatever was started for an earlier one stops
     /// changing anything.
     era: AtomicU64,
-    binding: Mutex<Option<Binding>>,
-    bind_task: Mutex<Option<JoinHandle<()>>>,
-    bind_error: Mutex<Option<BindError>>,
+    bind: Mutex<Bind>,
     /// Receiving and answering, while connected (`receive`).
     receiving: Mutex<Option<Receiving>>,
     /// Answers a plain disconnect let finish (`wechat_disconnect`): withdrawing consent or
@@ -119,6 +172,17 @@ pub struct WechatState {
     /// connection says it starts only after, so the two never arrive the other way round.
     stopping: Mutex<Option<watch::Receiver<bool>>>,
     ilink: OnceLock<Ilink>,
+}
+
+#[cfg(test)]
+impl WechatState {
+    /// The era of the binding under way.
+    pub(crate) fn binding_era(&self) -> Option<u64> {
+        match &*self.bind.lock().unwrap() {
+            Bind::Under { binding, .. } => Some(binding.era),
+            Bind::Idle | Bind::Failed(_) => None,
+        }
+    }
 }
 
 /// What a connection needs to talk to iLink: the row and the bot's token.
@@ -158,7 +222,7 @@ impl App {
     pub fn wechat_connect(self: &Arc<Self>) -> Result<Value> {
         // Checked, started and its task kept under the binding's lock: a second click at once
         // replaces this one whole, and a confirmation being kept (`bound`) comes before or after.
-        let mut binding = self.steward.wechat.binding.lock().unwrap();
+        let mut bind = self.steward.wechat.bind.lock().unwrap();
         let s: Settings = self.steward_settings()?;
         if !self.steward_ready(&s) {
             bail!("先设置好管家（模型、密钥和同意读取信息），再连接微信");
@@ -167,24 +231,15 @@ impl App {
             bail!("已经连着微信了，要换一个微信号先断开");
         }
         let era = self.next_era();
-        *binding = Some(Binding {
-            era,
-            step: Step::Starting,
-            qr: String::new(),
-            code: None,
-            wrong: false,
-            consented_at: now_ms(),
-        });
-        *self.steward.wechat.bind_error.lock().unwrap() = None;
+        bind.stop();
         let app = self.clone();
         let task = tokio::spawn(async move {
             let ended = app.bind(era).await;
             app.bind_ended(era, ended.err());
         });
-        if let Some(old) = self.steward.wechat.bind_task.lock().unwrap().replace(task) {
-            old.abort();
-        }
-        drop(binding);
+        let binding = Binding { era, stage: Stage::Starting, qr: String::new(), consented_at: now_ms() };
+        *bind = Bind::Under { binding, task: Some(task) };
+        drop(bind);
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -196,10 +251,12 @@ impl App {
             bail!("输入手机微信上显示的数字");
         }
         {
-            let mut binding = self.steward.wechat.binding.lock().unwrap();
-            let b = binding.as_mut().filter(|b| b.step == Step::Code).context("现在不需要输入数字")?;
-            b.code = Some(code.to_string());
-            b.step = Step::Scanned;
+            let mut bind = self.steward.wechat.bind.lock().unwrap();
+            let Bind::Under { binding: b, .. } = &mut *bind else { bail!("现在不需要输入数字") };
+            if !matches!(b.stage, Stage::Code { .. }) {
+                bail!("现在不需要输入数字");
+            }
+            b.stage = Stage::Typed(code.to_string());
         }
         self.steward_changed();
         Ok(json!({ "ok": true }))
@@ -207,20 +264,18 @@ impl App {
 
     /// Stop the binding under way, if any.
     pub fn wechat_cancel(&self) -> Result<Value> {
-        stop_binding(&self.steward.wechat, &mut self.steward.wechat.binding.lock().unwrap());
-        *self.steward.wechat.bind_error.lock().unwrap() = None;
+        self.steward.wechat.bind.lock().unwrap().stop();
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
 
     /// Binding `era` ended, without a connection when `error`: unless another took its place.
     fn bind_ended(&self, era: u64, error: Option<BindError>) {
-        let mut binding = self.steward.wechat.binding.lock().unwrap();
-        if binding.as_ref().is_some_and(|b| b.era == era) {
-            *binding = None;
-            *self.steward.wechat.bind_error.lock().unwrap() = error;
+        let mut bind = self.steward.wechat.bind.lock().unwrap();
+        if bind.of(era).is_some() {
+            *bind = error.map_or(Bind::Idle, Bind::Failed);
         }
-        drop(binding);
+        drop(bind);
         self.steward_changed();
     }
 
@@ -244,8 +299,8 @@ impl App {
             // The whole of it under the binding's lock, then the receiving lock, taken in the
             // order a confirmation being kept (`bound`) takes them: one comes before the other
             // whole, and a connection started next finds everything here done.
-            let mut binding = w.binding.lock().unwrap();
-            stop_binding(w, &mut binding);
+            let mut bind = w.bind.lock().unwrap();
+            bind.stop();
             let mut receiving = w.receiving.lock().unwrap();
             let creds = self.wechat_creds().unwrap_or_else(|e| {
                 crate::base::config::log(format!("微信：断开时读不到连接：{e:#}"));
@@ -269,7 +324,6 @@ impl App {
                 WechatDelivery::Disconnected,
                 now_ms(),
             )?;
-            *w.bind_error.lock().unwrap() = None;
             if let Some(c) = creds
                 && let (Ok(ilink), Ok(rt)) = (self.ilink(), tokio::runtime::Handle::try_current())
             {
@@ -359,15 +413,15 @@ impl App {
 
     /// Change binding `era`, unless another took its place.
     fn binding_set(&self, era: u64, f: impl FnOnce(&mut Binding)) {
-        if let Some(b) = self.steward.wechat.binding.lock().unwrap().as_mut().filter(|b| b.era == era) {
+        if let Some(b) = self.steward.wechat.bind.lock().unwrap().of(era) {
             f(b);
         }
         self.steward_changed();
     }
 
-    /// Binding `era`'s number typed for the next poll, if it is still the binding under way.
-    fn binding_code(&self, era: u64) -> Option<Option<String>> {
-        self.steward.wechat.binding.lock().unwrap().as_ref().filter(|b| b.era == era).map(|b| b.code.clone())
+    /// Binding `era`'s stage, if it is still the binding under way.
+    fn binding_stage(&self, era: u64) -> Option<Stage> {
+        self.steward.wechat.bind.lock().unwrap().of(era).map(|b| b.stage.clone())
     }
 
     /// One binding, from the first code to the connection kept (or why there is none).
@@ -378,7 +432,7 @@ impl App {
         let deadline = tokio::time::Instant::now() + BIND_LIMIT;
         let (mut qrcode, content) = ilink.qrcode(&start).await.map_err(failed)?;
         self.binding_set(era, |b| {
-            b.step = Step::Scan;
+            b.stage = Stage::Scan;
             b.qr = content;
         });
         let mut base = start.clone();
@@ -387,7 +441,11 @@ impl App {
             if tokio::time::Instant::now() >= deadline {
                 return Err(BindError::TimedOut);
             }
-            let Some(code) = self.binding_code(era) else { return Ok(()) };
+            let Some(stage) = self.binding_stage(era) else { return Ok(()) };
+            let code = match stage {
+                Stage::Typed(code) => Some(code),
+                _ => None,
+            };
             let st = ilink.qrcode_status(&base, &qrcode, code.as_deref()).await;
             // A long poll may come back after the time is up: what it says is too late.
             if tokio::time::Instant::now() >= deadline {
@@ -395,19 +453,11 @@ impl App {
             }
             let status = st["status"].as_str().unwrap_or("wait");
             match status {
-                "scaned" => self.binding_set(era, |b| {
-                    b.step = Step::Scanned;
-                    b.code = None;
-                    b.wrong = false;
-                }),
+                "scaned" => self.binding_set(era, |b| b.stage = Stage::Scanned),
                 s if s.contains("need_verifycode") => {
-                    self.binding_set(era, |b| {
-                        b.wrong = b.code.is_some();
-                        b.code = None;
-                        b.step = Step::Code;
-                    });
+                    self.binding_set(era, |b| b.stage = Stage::Code { wrong: matches!(b.stage, Stage::Typed(_)) });
                     // The next poll carries the number: wait for the person to type it.
-                    while self.binding_code(era).is_some_and(|c| c.is_none()) {
+                    while matches!(self.binding_stage(era), Some(Stage::Code { .. })) {
                         if tokio::time::Instant::now() >= deadline {
                             return Err(BindError::TimedOut);
                         }
@@ -423,10 +473,8 @@ impl App {
                     let (next, content) = ilink.qrcode(&start).await.map_err(failed)?;
                     qrcode = next;
                     self.binding_set(era, |b| {
-                        b.step = Step::Scan;
+                        b.stage = Stage::Scan;
                         b.qr = content;
-                        b.code = None;
-                        b.wrong = false;
                     });
                 }
                 "scaned_but_redirect" => {
@@ -457,8 +505,8 @@ impl App {
         if !ilink.allows(&base_url) {
             bail!("微信给的接口地址不是腾讯的 HTTPS 地址，不连接");
         }
-        let mut binding = self.steward.wechat.binding.lock().unwrap();
-        let consented_at = binding.as_ref().filter(|b| b.era == era).context("连接已经取消")?.consented_at;
+        let mut bind = self.steward.wechat.bind.lock().unwrap();
+        let consented_at = bind.of(era).context("连接已经取消")?.consented_at;
         if !self.steward_ready(&self.steward_settings()?) {
             bail!("管家的同意已经撤回，不连接");
         }
@@ -473,7 +521,6 @@ impl App {
             cursor: String::new(),
             last_in: None,
             lapse: None,
-            lapsed_at: None,
         };
         // The token names its connection: a row of another (a write that failed half way, or
         // an earlier connection of the same ClawBot) reads as no connection, never as this one.
@@ -482,7 +529,7 @@ impl App {
             &json!({ "link": link.id, "botId": link.bot_id, "botToken": token }),
         )?;
         self.db.put_wechat_link(&link)?;
-        *binding = None;
+        *bind = Bind::Idle;
         crate::base::config::log(format!("管家连上了微信（协议 {PROTOCOL}）"));
         // Still under the binding's lock, so nothing comes between keeping it and receiving.
         self.start_receiving(Creds { link, token: token.to_string() })
@@ -491,8 +538,11 @@ impl App {
     /// The WeChat tab: where the connection stands, in the person's language, with what the app
     /// draws (the QR code's content) and the words of each button.
     pub(super) fn wechat_view(&self, c: &Clock, l: Lang) -> Result<Value> {
-        let binding = self.steward.wechat.binding.lock().unwrap().clone();
-        let error = self.steward.wechat.bind_error.lock().unwrap().clone();
+        let (binding, error) = match &*self.steward.wechat.bind.lock().unwrap() {
+            Bind::Idle => (None, None),
+            Bind::Under { binding, .. } => (Some(binding.clone()), None),
+            Bind::Failed(e) => (None, Some(e.clone())),
+        };
         let link = self.wechat_creds()?.map(|c| c.link);
         let intro = vec![
             tr!(
@@ -577,17 +627,19 @@ impl App {
             },
         });
         if let Some(b) = binding {
-            let (title, line) = match b.step {
-                Step::Starting => (tr!(l, "正在取二维码…", "Getting a code…"), String::new()),
-                Step::Scan => {
+            let (title, line) = match b.stage {
+                Stage::Starting => (tr!(l, "正在取二维码…", "Getting a code…"), String::new()),
+                Stage::Scan => {
                     (tr!(l, "打开手机微信，扫这个二维码", "Scan this code with WeChat on your phone"), String::new())
                 }
-                Step::Scanned => (tr!(l, "已扫码，在手机上确认连接", "Scanned: confirm on your phone"), String::new()),
-                Step::Code if b.wrong => (
+                Stage::Scanned | Stage::Typed(_) => {
+                    (tr!(l, "已扫码，在手机上确认连接", "Scanned: confirm on your phone"), String::new())
+                }
+                Stage::Code { wrong: true } => (
                     tr!(l, "输入手机微信上显示的数字", "Type the number WeChat shows on your phone"),
                     tr!(l, "数字不对，重新输入。", "That number did not match; type it again."),
                 ),
-                Step::Code => (
+                Stage::Code { wrong: false } => (
                     tr!(l, "输入手机微信上显示的数字", "Type the number WeChat shows on your phone"),
                     tr!(l, "微信要确认是你本人在连接。", "WeChat checks that it is you connecting."),
                 ),
@@ -596,9 +648,9 @@ impl App {
             view["title"] = json!(title);
             view["line"] = json!(line);
             view["binding"] = json!({
-                "step": b.step,
-                "qr": (!b.qr.is_empty() && b.step != Step::Code).then_some(b.qr),
-                "wrong": b.wrong,
+                "step": b.stage.step(),
+                "qr": (!b.qr.is_empty() && b.stage.step() != Step::Code).then_some(b.qr.clone()),
+                "wrong": b.stage == Stage::Code { wrong: true },
                 "steps": [
                     tr!(l, "在手机上确认连接", "Confirm on your phone"),
                     tr!(l, "如果手机上显示一串数字，这里会让你输入", "If the phone shows a number, you type it here"),
@@ -629,7 +681,7 @@ impl App {
                     "微信说这次连接已经失效（可能在别处连了这个微信号，或者太久没用）。微信里发的消息它收不到了，重新连接就好。",
                     "WeChat says this connection is no longer valid (the account may be connected elsewhere, or unused for too long). It no longer gets your WeChat messages; connect again."
                 ));
-                view["note"] = json!(match link.lapse {
+                view["note"] = json!(match link.lapse.map(|x| x.how) {
                     Some(Lapse::Paused) => tr!(
                         l,
                         "一小时后会自动再试一次；也可以现在重新扫码。",
@@ -690,13 +742,6 @@ pub(super) async fn stopped(stopping: Option<watch::Receiver<bool>>) {
 
 /// No binding under way any more (`binding` is its lock, held): one that was is stopped and
 /// can no longer connect.
-fn stop_binding(w: &WechatState, binding: &mut Option<Binding>) {
-    *binding = None;
-    if let Some(t) = w.bind_task.lock().unwrap().take() {
-        t.abort();
-    }
-}
-
 /// Remove the token's file; that it is gone is fine, that it could not be removed is said.
 fn remove_secret(path: &Path) -> Result<()> {
     crate::steward::remove_kept(path).context("微信的凭据文件没删掉，再断开一次试试")

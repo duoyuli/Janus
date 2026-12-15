@@ -14,7 +14,7 @@ use crate::app::App;
 use crate::base::lang::tr;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::conversation::Asked;
-use crate::steward::store::wechat::{Lapse, WechatDelivery, WechatIn, WechatLink};
+use crate::steward::store::wechat::{Lapse, Lapsed, WechatDelivery, WechatIn, WechatLink};
 use crate::steward::store::{Message, Via};
 use anyhow::Result;
 use std::sync::{Arc, OnceLock};
@@ -69,9 +69,9 @@ impl App {
         loop {
             let Some(link) = self.db.wechat_link()?.filter(|l| l.id == conn.link.id) else { return Ok(()) };
             match link.lapse {
-                Some(Lapse::Stopped) => return Ok(()),
-                Some(Lapse::Paused) => {
-                    let left = link.lapsed_at.unwrap_or(0) + LAPSE_PAUSE - now_ms();
+                Some(Lapsed { how: Lapse::Stopped, .. }) => return Ok(()),
+                Some(Lapsed { how: Lapse::Paused, at }) => {
+                    let left = at + LAPSE_PAUSE - now_ms();
                     if left > 0 {
                         tokio::time::sleep(Duration::from_millis(left as u64)).await;
                         continue;
@@ -95,7 +95,7 @@ impl App {
                 Ok(Some(u)) if u.error == Some(STALE_TOKEN) => {
                     let next = if link.lapse.is_none() { Lapse::Paused } else { Lapse::Stopped };
                     crate::base::config::log(format!("微信：凭据失效（{}）", next.as_str()));
-                    self.db.set_wechat_lapse(&link.id, Some(next), now_ms())?;
+                    self.db.set_wechat_lapse(&link.id, Some(Lapsed { how: next, at: now_ms() }))?;
                     self.steward_changed();
                     continue;
                 }
@@ -118,7 +118,7 @@ impl App {
             failures = 0;
             if link.lapse.is_some() {
                 crate::base::config::log("微信：凭据又能用了");
-                self.db.set_wechat_lapse(&link.id, None, now_ms())?;
+                self.db.set_wechat_lapse(&link.id, None)?;
                 started = false;
                 // What waited while it was paused goes now, if WeChat still takes it.
                 self.queue_wechat_waiting()?;

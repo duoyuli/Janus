@@ -51,6 +51,13 @@ wire_enum! {
     }
 }
 
+/// That the connection lapsed: how far, and since when (`lapse`, `lapsed_at`, kept together).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lapsed {
+    pub how: Lapse,
+    pub at: i64,
+}
+
 /// The ClawBot the steward is bound to: one row, while it is connected.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WechatLink {
@@ -72,8 +79,8 @@ pub struct WechatLink {
     pub cursor: String,
     /// When the person's latest message was sent: replies are possible for 24 hours after it.
     pub last_in: Option<i64>,
-    pub lapse: Option<Lapse>,
-    pub lapsed_at: Option<i64>,
+    /// None while its token is good.
+    pub lapse: Option<Lapsed>,
 }
 
 wire_enum! {
@@ -115,7 +122,16 @@ pub struct WechatIn<'a> {
 const SEEN_FOR: i64 = 7 * 24 * 3600 * 1000;
 
 fn link_of(r: &rusqlite::Row) -> rusqlite::Result<WechatLink> {
-    let lapse: Option<String> = r.get(9)?;
+    let lapse = match super::wire_or_none(r, 9, Lapse::parse)? {
+        Some(how) => {
+            let at: Option<i64> = r.get(10)?;
+            let at = at.ok_or_else(|| {
+                rusqlite::Error::FromSqlConversionFailure(10, rusqlite::types::Type::Null, "失效了却没有时间".into())
+            })?;
+            Some(Lapsed { how, at })
+        }
+        None => None,
+    };
     Ok(WechatLink {
         id: r.get(0)?,
         bot_id: r.get(1)?,
@@ -126,8 +142,7 @@ fn link_of(r: &rusqlite::Row) -> rusqlite::Result<WechatLink> {
         connected_at: r.get(6)?,
         cursor: r.get(7)?,
         last_in: r.get(8)?,
-        lapse: lapse.as_deref().and_then(Lapse::parse),
-        lapsed_at: r.get(10)?,
+        lapse,
     })
 }
 
@@ -164,8 +179,8 @@ impl Db {
                 l.connected_at,
                 l.cursor,
                 l.last_in,
-                l.lapse.map(Lapse::as_str),
-                l.lapsed_at
+                l.lapse.map(|x| x.how.as_str()),
+                l.lapse.map(|x| x.at)
             ],
         )?;
         tx.commit()?;
@@ -219,10 +234,10 @@ impl Db {
 
     /// Connection `link` lapsed (`Some`), or receives again (`None`); nothing when it is no
     /// longer the one.
-    pub fn set_wechat_lapse(&self, link: &str, lapse: Option<Lapse>, at: i64) -> Result<()> {
+    pub fn set_wechat_lapse(&self, link: &str, lapse: Option<Lapsed>) -> Result<()> {
         self.0.lock().unwrap().execute(
-            "UPDATE steward_wechat SET lapse = ?1, lapsed_at = CASE WHEN ?1 IS NULL THEN NULL ELSE ?2 END WHERE id = ?3",
-            params![lapse.map(Lapse::as_str), at, link],
+            "UPDATE steward_wechat SET lapse = ?1, lapsed_at = ?2 WHERE id = ?3",
+            params![lapse.map(|x| x.how.as_str()), lapse.map(|x| x.at), link],
         )?;
         Ok(())
     }
