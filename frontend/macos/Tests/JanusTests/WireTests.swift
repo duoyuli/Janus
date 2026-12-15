@@ -78,6 +78,14 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
 }
 
+/// Who a chat is with and where it works, as its record keeps them.
+@Test func chatPlacesMatchTheBackend() throws {
+    #expect(Set(ChatPlace.With.allCases.map(\.rawValue)) == (try backendEnum("ChatWith")))
+    #expect(Set(ChatPlace.Dir.allCases.map(\.rawValue)) == (try backendEnum("ChatDir")))
+    let c = ChatPlace(["snapshot": ["chat": ["with": "agent", "dir": "project"]]])
+    #expect(c.with == .agent && c.dir == .project)
+}
+
 /// The library's kinds the app tells apart: an item's kind, an MCP server's transport, where an
 /// item came from, and how the router's catalog gives skills.
 @Test func libraryKindsMatchTheBackend() throws {

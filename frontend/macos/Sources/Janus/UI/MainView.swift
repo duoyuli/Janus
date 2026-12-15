@@ -182,6 +182,7 @@ struct Sidebar: View {
             let waiting = store.inbox.waiting(run: c["id"].str)
             let (label, _) = runLabel(c)
             let project = c["project"].string
+            let chat = ChatPlace(c)
             let place = project.map { " · \($0)" } ?? ""
             let steward = RunOrigin(c["origin"].str) == .steward
             let by = steward ? " · " + L.text("\(store.stewardName) 开的") : ""
@@ -190,14 +191,14 @@ struct Sidebar: View {
                         help: "\(member["name"].str)\(place)\(by) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
                         accessibility: L.text("和 \(member["name"].str) 的对话\(place)，\(label)"),
                         action: { store.open(.solo(c["id"].str)) }) {
-                if c["snapshot"]["chat"]["with"].str == "agent" {
+                if chat.with == .agent {
                     AgentMark(selected: shown(c["id"].str))
                 } else {
                     InitialMark(text: member["name"].str, selected: shown(c["id"].str))
                 }
             }
             .contextMenu {
-                if c["snapshot"]["chat"]["dir"].str == "project" {
+                if chat.dir == .project {
                     Button(L.text("在这个项目里开新对话")) { store.chatIn(c["workdir"].str) }
                     Divider()
                 }

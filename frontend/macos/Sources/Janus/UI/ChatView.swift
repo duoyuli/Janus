@@ -12,10 +12,10 @@ struct ChatView: View {
         let st = run.shown
         let me = run.who("lead")
         let info = st.session(.member("lead"))
-        let chat = run.runJSON["snapshot"]["chat"]
+        let chat = ChatPlace(run.runJSON)
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .center, spacing: 12) {
-                if chat["with"].str == "agent" {
+                if chat.with == .agent {
                     AgentMark(size: 34)
                 } else {
                     Avatar(initials: me.initials, color: me.color, size: 34, employee: me.employee)
@@ -32,7 +32,7 @@ struct ChatView: View {
                 }
                 .buttonStyle(.borderless)
                 .disabled(st.run.workdir.isEmpty || !FileManager.default.fileExists(atPath: st.run.workdir))
-                .help(chat["dir"].str == "project"
+                .help(chat.dir == .project
                       ? L.text("在 Finder 中显示项目文件夹（对话直接在里面改，删对话不影响它）")
                       : L.text("在 Finder 中显示工作目录（对话专用，随对话删除）"))
             }

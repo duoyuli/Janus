@@ -22,6 +22,23 @@ enum ChatWith: Equatable {
     }
 }
 
+/// Where a chat works and who it is with, as its record keeps them (`snapshot.chat`;
+/// `ChatPlace` in `backend/src/chat/model.rs`). Either is nil for a value this app does not know.
+struct ChatPlace {
+    enum With: String, CaseIterable { case employee, agent }
+    enum Dir: String, CaseIterable { case own, project }
+
+    let with: With?
+    let dir: Dir?
+
+    /// Of chat row or run `c` (its `snapshot.chat`).
+    init(_ c: JSON) {
+        let chat = c["snapshot"]["chat"]
+        with = With(rawValue: chat["with"].str)
+        dir = Dir(rawValue: chat["dir"].str)
+    }
+}
+
 /// Starting a chat: the new-chat page's choices, the projects it offers, and the request.
 // @project-doc docs/domains/20261120-chats.md#chat_app
 extension AppStore {
