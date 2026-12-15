@@ -29,6 +29,15 @@ final class StewardPanels {
     }
 }
 
+/// What a row of the steward's conversation is (`MessageKind` in `backend/src/steward/store/mod.rs`),
+/// or the row where the older conversation was folded into a summary (`summary`, from the view).
+enum StewardMessageKind: String, CaseIterable {
+    case user, reply, brief, team, due, summary
+
+    /// Of message `m`; nil for one this app does not know, shown as a reply.
+    static func of(_ m: JSON) -> StewardMessageKind? { StewardMessageKind(rawValue: m["kind"].str) }
+}
+
 /// Where setting the steward up is (`setup.step` of its view, `steward/view/mod.rs`): its model,
 /// the person's consent, its first source; none once it has one.
 enum StewardSetupStep: String {

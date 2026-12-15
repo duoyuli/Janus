@@ -78,6 +78,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
 }
 
+/// What a row of the steward's conversation is: a message's kind, or the summary row the view adds.
+@Test func stewardMessagesMatchTheBackend() throws {
+    #expect(Set(StewardMessageKind.allCases.map(\.rawValue)) == (try backendEnum("MessageKind")).union(["summary"]))
+}
+
 /// Who a chat is with and where it works, as its record keeps them.
 @Test func chatPlacesMatchTheBackend() throws {
     #expect(Set(ChatPlace.With.allCases.map(\.rawValue)) == (try backendEnum("ChatWith")))

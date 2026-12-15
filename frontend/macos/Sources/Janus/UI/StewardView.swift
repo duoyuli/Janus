@@ -255,18 +255,19 @@ struct StewardMessage: View {
     let message: JSON
 
     var body: some View {
-        if message["kind"].str == "summary" {
+        switch StewardMessageKind.of(message) {
+        case .summary:
             StewardSummaryRow(message: message)
-        } else if message["kind"].str == "team", !message["parts"].isNull {
+        case .team where !message["parts"].isNull:
             HStack {
                 StewardTeamCard(store: store, message: message).help(message["at"].str)
                 Spacer(minLength: 80)
             }
-        } else if ["brief", "due"].contains(message["kind"].str) {
+        case .brief, .due:
             StewardNoticeLine(store: store, message: message)
-        } else if message["kind"].str == "user" {
+        case .user:
             mine
-        } else {
+        case .reply, .team, nil:
             reply
         }
     }
@@ -562,7 +563,7 @@ struct StewardNoticeLine: View {
     let message: JSON
 
     var body: some View {
-        let due = message["kind"].str == "due"
+        let due = StewardMessageKind.of(message) == .due
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: due ? "alarm" : "doc.text").foregroundStyle(due ? Tone.amber.color : Color.secondary)
             Text(message["text"].str).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
