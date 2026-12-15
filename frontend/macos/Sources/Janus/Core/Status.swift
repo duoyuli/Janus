@@ -175,6 +175,11 @@ enum WechatState: String, CaseIterable {
     var linked: Bool { self == .connected || self == .lapsed }
 }
 
+/// Where binding WeChat is (`binding.step` of the view; `Step` in `backend/src/steward/wechat/mod.rs`).
+enum WechatStep: String, CaseIterable {
+    case starting, scan, scanned, code
+}
+
 /// How far a step of an agent's plan is, as the agent says (ACP's plan entries).
 enum PlanStepStatus: String {
     case pending, inProgress = "in_progress", completed

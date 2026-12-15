@@ -5,10 +5,11 @@ import Testing
 /// The strings of one `wire_enum!` in the backend's source (`Name = "value",` lines inside
 /// `enum Name {`), wherever under `backend/src` it lives. The app's mirrors are checked against
 /// them, so a value added or renamed on one side fails here instead of reading as unknown.
-private func backendEnum(_ name: String) throws -> Set<String> {
+/// `file` (under `backend/src`) picks the enum where several share its name.
+private func backendEnum(_ name: String, in file: String? = nil) throws -> Set<String> {
     let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../../backend/src").standardizedFileURL
-    let files = FileManager.default.enumerator(at: src, includingPropertiesForKeys: nil)?
+    let files = file.map { [src.appendingPathComponent($0)] } ?? FileManager.default.enumerator(at: src, includingPropertiesForKeys: nil)?
         .compactMap { $0 as? URL }.filter { $0.pathExtension == "rs" } ?? []
     let head = try Regex("enum \(name) \\{")
     let value = try Regex(#"^\s*\w+ = "([^"]+)",?\s*$"#)
@@ -60,6 +61,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let states = Set(wechat.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(WechatState.allCases.map(\.rawValue)) == states)
     #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
+    #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "steward/wechat/mod.rs")))
 }
 
 /// The kinds the app tells apart by name: an agent's phase and sign-in method, a field's and a

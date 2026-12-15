@@ -64,7 +64,7 @@ struct StewardWechat: View {
 
     /// Binding: the code to scan and what comes next, or the field for the phone's number.
     @ViewBuilder private func binding(_ b: JSON) -> some View {
-        if b["step"].str == "code" {
+        if WechatStep(rawValue: b["step"].str) == .code {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     TextField(b["codePlaceholder"].str, text: $code)
