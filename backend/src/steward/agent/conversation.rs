@@ -14,7 +14,7 @@ use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::prompts;
-use crate::steward::agent::work::{Awake, Job, MAX_TURNS, Wake};
+use crate::steward::agent::work::{Awake, Job, Wake};
 use crate::steward::sidecar::{Ended, Process, Talk};
 use crate::steward::store::{Message, MessageKind};
 use anyhow::{Result, anyhow};
@@ -119,6 +119,10 @@ struct RunTalk<'a> {
 impl Talk for RunTalk<'_> {
     async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
         self.app.steward_tool(&mut self.wake, name, args, self.l).await
+    }
+
+    fn stuck(&self) -> bool {
+        self.wake.repeats.stuck()
     }
 
     fn compacted(&mut self, summary: &str, through: Option<&str>) {
@@ -458,7 +462,6 @@ impl App {
                         "model": settings.model,
                         "key": key,
                         "summary": summary,
-                        "maxTurns": MAX_TURNS,
                         "compaction": prompts::compaction(l),
                     }))
                     .await?;

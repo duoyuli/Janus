@@ -1159,31 +1159,27 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     assert!(error && text.contains("已经记着"), "the same one is not noted twice: {text}");
 }
 
-/// Looking is limited, keeping is not: once a wake has looked its fill, it is told to keep what it
-/// found, and keeping still works (it used to be blocked with the lookups, so nothing was kept).
+/// A wake may look and keep as much as its work needs: no count holds it back. Only a call that
+/// gives the same answer again and again is refused, and a run that keeps at it ends.
 #[tokio::test]
-async fn a_wake_that_looked_its_fill_can_still_keep_what_it_found() {
+async fn a_wake_looks_as_much_as_it_needs_and_only_going_round_in_circles_ends_it() {
     use crate::steward::agent::work::Job;
     let (app, _d) = ready("lookups");
     let mut w = crate::steward::agent::work::Wake::new(Job::Reply, None, None);
-    for _ in 0..16 {
-        assert!(!app.steward_tool(w.with(Job::Reply), "wiki_pages", &json!({}), Lang::Zh).await.1);
-    }
-    let (text, error) =
-        app.steward_tool(w.with(Job::Reply), "search_items", &json!({ "words": "报价" }), Lang::Zh).await;
-    assert!(error && text.contains("不要再查"), "{text}");
-    for _ in 0..3 {
+    // Far past the 16 lookups and 40 calls a run once had.
+    for i in 0..60 {
         let (text, error) = app
-            .steward_tool(
-                w.with(Job::Reply),
-                "edit_page",
-                &json!({ "page": "我", "kind": "me", "add": [{ "section": "身份与工作", "text": "Janus 的作者" }] }),
-                Lang::Zh,
-            )
+            .steward_tool(w.with(Job::Reply), "search_items", &json!({ "words": format!("报价 {i}") }), Lang::Zh)
             .await;
         assert!(!error, "{text}");
     }
     assert!(!app.steward_tool(w.with(Job::Reply), "add_follow_up", &json!({ "text": "调研 Gmail" }), Lang::Zh).await.1);
+
+    let circles = "call wiki_pages {}\n".repeat(20);
+    let e = app.steward_message(typed(json!({ "text": circles }))).await.unwrap_err();
+    assert!(format!("{e:#}").contains("反复用同样的参数调用同一个工具"), "{e:#}");
+    let failure = app.steward_view(Lang::Zh, None).unwrap()["failure"].to_string();
+    assert!(failure.contains("反复用同样的参数调用同一个工具"), "{failure}");
 }
 
 /// Janus's own chats and team runs are read from Janus's records, first in a sessions source:

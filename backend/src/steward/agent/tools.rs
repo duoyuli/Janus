@@ -50,9 +50,6 @@ const FOUND_MAX: usize = 20;
 const SNIPPET: usize = 200;
 /// How much of one item `read_item` returns.
 const READ_MAX: usize = 8000;
-/// How many reading tools one wake may call. A model that keeps looking is told to stop and keep
-/// what it found; writing is never held back by it.
-const LOOKUPS_MAX: usize = 16;
 
 /// What a tool is for, which decides the wakes that get it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -328,9 +325,9 @@ pub(in crate::steward) fn due_ms(raw: &str, zone: &jiff::tz::TimeZone) -> Result
 }
 
 impl App {
-    /// Call the tool `name` for a wake doing `job`, which has called `lookups` reading tools so far:
-    /// what it says, and whether that is an error. A tool the job may not use is refused whatever
-    /// the model was told.
+    /// Call the tool `name` for `wake`: what it says, and whether that is an error. A call that
+    /// gave the same answer again and again is refused (`loops`); nothing else limits how many
+    /// tools a wake calls.
     pub(crate) async fn steward_tool(
         self: &Arc<Self>,
         wake: &mut Wake,
@@ -338,6 +335,22 @@ impl App {
         args: &Value,
         l: Lang,
     ) -> (String, bool) {
+        if wake.repeats.refuses(name, args) {
+            let text = tr!(
+                l,
+                "你已经用同样的参数调用了很多次 {name}，每次结果都一样，再调也不会变：换个做法，或者用已有的结果回答。",
+                "You called {name} with the same arguments many times and it answered the same each time; it will not change: try another way, or answer with what you have."
+            );
+            return (text, true);
+        }
+        let answer = self.call_steward_tool(wake, name, args, l).await;
+        wake.repeats.note(name, args, &answer.0);
+        answer
+    }
+
+    /// Call the tool `name` for a wake doing `job`. A tool the job may not use is refused
+    /// whatever the model was told.
+    async fn call_steward_tool(self: &Arc<Self>, wake: &mut Wake, name: &str, args: &Value, l: Lang) -> (String, bool) {
         if wake.collecting.is_some() {
             return match self.collect_tool(wake, name, args, l).await {
                 Ok(text) => (text, false),
@@ -347,17 +360,6 @@ impl App {
         let p = purpose(name);
         if p.is_some_and(|p| !wake.job.may_use(p)) {
             return (tr!(l, "这次唤醒不能用 {name}。", "This wake cannot use {name}."), true);
-        }
-        if matches!(p, Some(Purpose::Read | Purpose::Look)) {
-            wake.lookups += 1;
-            if wake.lookups > LOOKUPS_MAX {
-                let text = tr!(
-                    l,
-                    "这一轮已经查了 {LOOKUPS_MAX} 次，不要再查了：要记的现在用工具记下，然后回答。",
-                    "You have looked {LOOKUPS_MAX} times this round; look no more: keep what you need with the tools now, then answer."
-                );
-                return (text, true);
-            }
         }
         let withdrawn = || {
             let text =

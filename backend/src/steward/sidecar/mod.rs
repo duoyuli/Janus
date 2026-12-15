@@ -11,7 +11,8 @@
 //! process that stays
 //! (`conversation`), a run for each message, the messages written meanwhile put into it. A
 //! process gets a built environment (no variables of Janus's own beyond the path and the
-//! proxy), its own empty working directory, and is killed if a run outlives its time.
+//! proxy), its own empty working directory, and is killed if a run goes quiet or round in circles.
+//! Nothing limits how many tools a run calls or how long it works.
 // @project-doc docs/domains/20261202-steward.md#sidecar
 
 use crate::app::App;
@@ -30,8 +31,10 @@ const PACKAGE: &str = include_str!("package.json");
 const LOCK: &str = include_str!("package-lock.json");
 /// The marker of a finished install.
 const MARKER: &str = ".janus-sidecar.json";
-/// How long one wake may take, all tool calls included.
-const WAKE_LIMIT: Duration = Duration::from_secs(300);
+/// How long a run may go with no sign of work: no line from the sidecar (it writes `working` while
+/// the model writes, `sidecar.mjs`), and no tool under way. A run that works goes on as long as it
+/// needs.
+const QUIET_LIMIT: Duration = Duration::from_secs(300);
 
 /// The sidecar's version: the hash of its files, so a changed sidecar installs anew.
 pub fn version() -> String {
@@ -58,6 +61,10 @@ pub(crate) trait Talk {
     }
     /// Message `id` put into the run was taken in (`ok`), or came after it ended.
     fn steered(&mut self, _id: &str, _ok: bool) {}
+    /// Whether the run goes round in circles and is to end (`agent::loops`).
+    fn stuck(&self) -> bool {
+        false
+    }
     /// A line to write into the run while it goes: a message the person wrote meanwhile.
     async fn next(&mut self) -> Value {
         std::future::pending().await
@@ -213,8 +220,8 @@ impl App {
 
     /// Answer `p`'s lines through `talk` until its run ends (`done` or `error`), writing what
     /// `talk` has for it meanwhile (a message put into the run). An error when the process is
-    /// gone, outlives its time (`WAKE_LIMIT`, from the run's start or the last message put in),
-    /// or `stop` is notified.
+    /// gone, goes quiet (`QUIET_LIMIT`), goes round in circles (`Talk::stuck`), or `stop` is
+    /// notified.
     pub(crate) async fn drive_sidecar(
         &self,
         p: &mut Process,
@@ -232,12 +239,14 @@ impl App {
             }
         };
         tokio::pin!(stopped);
-        let mut deadline = tokio::time::Instant::now() + WAKE_LIMIT;
+        let mut deadline = tokio::time::Instant::now() + QUIET_LIMIT;
         loop {
             let next = tokio::select! {
                 line = p.lines.next_line() => Next::Line(line?),
                 out = talk.next() => Next::Out(out),
-                () = tokio::time::sleep_until(deadline) => bail!("管家 {} 秒还没做完，已停止", WAKE_LIMIT.as_secs()),
+                () = tokio::time::sleep_until(deadline) => {
+                    bail!("管家 {} 分钟没有动静（模型没有回应），已停止", QUIET_LIMIT.as_secs() / 60)
+                }
                 () = &mut stopped => bail!("已停止"),
             };
             let line = match next {
@@ -253,6 +262,9 @@ impl App {
                 Some("tool") => {
                     let name = msg["name"].as_str().unwrap_or_default();
                     let (text, error) = talk.tool(name, &msg["args"]).await;
+                    if talk.stuck() {
+                        bail!("管家反复用同样的参数调用同一个工具，结果一直没变，已停止");
+                    }
                     p.send(&json!({ "type": "result", "id": msg["id"], "text": text, "error": error })).await?;
                 }
                 Some("compacted") => {
@@ -265,16 +277,14 @@ impl App {
                     p.send(&json!({ "type": "result", "id": msg["id"], "text": id, "error": false })).await?;
                 }
                 Some("steered") => {
-                    let ok = msg["ok"].as_bool() == Some(true);
-                    if ok {
-                        deadline = tokio::time::Instant::now() + WAKE_LIMIT;
-                    }
-                    talk.steered(msg["id"].as_str().unwrap_or_default(), ok);
+                    talk.steered(msg["id"].as_str().unwrap_or_default(), msg["ok"].as_bool() == Some(true));
                 }
                 Some("done") => return Ok(Ended::Done(msg["text"].as_str().unwrap_or_default().to_string())),
                 Some("error") => return Ok(Ended::Failed(msg["message"].as_str().unwrap_or("模型出错了").to_string())),
                 _ => {}
             }
+            // A sign of work: quiet is counted from here, after a tool however long it took.
+            deadline = tokio::time::Instant::now() + QUIET_LIMIT;
         }
     }
 }

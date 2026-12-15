@@ -101,10 +101,6 @@ impl Doing {
     }
 }
 
-/// How many tool calls a run may make: only against a model that never stops, lookups are
-/// counted by the tools.
-pub(in crate::steward) const MAX_TURNS: usize = 40;
-
 /// The minute of the day the nightly revisit is due: 03:00, Janus's time.
 pub const REVISIT_MINUTE: i64 = 3 * 60;
 
@@ -158,9 +154,8 @@ pub(crate) struct Wake {
     /// The items it read: the only ones it may cite in the wiki. The conversation's agent keeps
     /// them from one run to the next, until the conversation is cleared.
     pub read: std::collections::HashSet<String>,
-    /// How many times it looked (searched, read an item, asked a connector), up to
-    /// `tools::LOOKUPS_MAX`.
-    pub lookups: usize,
+    /// The calls it made and what they answered: one that goes round in circles is refused.
+    pub repeats: crate::steward::agent::loops::Repeats,
     /// The connectors it looked into, and how many times each.
     pub looked: Vec<crate::steward::store::Looked>,
     /// Whether it is the first look over what came in, a month back: the pages it writes are not
@@ -184,7 +179,7 @@ impl Wake {
             by,
             said,
             read: Default::default(),
-            lookups: 0,
+            repeats: Default::default(),
             looked: vec![],
             first_look: false,
             wiki_lines: vec![],
@@ -205,6 +200,10 @@ struct WakeTalk<'a> {
 impl crate::steward::sidecar::Talk for WakeTalk<'_> {
     async fn tool(&mut self, name: &str, args: &Value) -> (String, bool) {
         self.app.steward_tool(self.wake, name, args, self.l).await
+    }
+
+    fn stuck(&self) -> bool {
+        self.wake.repeats.stuck()
     }
 }
 
@@ -253,7 +252,6 @@ impl App {
             "system": system,
             "prompt": prompt,
             "tools": tools,
-            "maxTurns": MAX_TURNS,
             // How a context past the model's window is folded into a summary.
             "compaction": prompts::compaction(l),
         });
@@ -470,7 +468,6 @@ impl App {
             "system": "",
             "prompt": prompts::test(l),
             "tools": [],
-            "maxTurns": 1,
         });
         let text = self.run_sidecar(&dir, &line, &mut NoTools, None, &settings, l).await?;
         let secs = start.elapsed().as_secs_f64();

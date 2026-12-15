@@ -2,7 +2,7 @@
 // JSON object a line. Janus starts a process and sends `start`:
 //
 //   {"type":"start","api":"openai"|"openai_responses"|"anthropic","baseUrl":"…","model":"…","key":"…",
-//    "compaction":{"system":"…","prompt":"…","intro":"…"},"maxTurns":12,"timeoutSecs":240, …}
+//    "compaction":{"system":"…","prompt":"…","intro":"…"}, …}
 //
 // A wake of its own (a look over what came in, a collection, a merge) is one run: `start` also holds "system",
 // "prompt", "images" and "tools", and the process ends with {"type":"done","text":"…"} or
@@ -28,7 +28,9 @@
 // The context stays within the model's window (context.mjs): before each request past the limit,
 // and once more when the provider says the context is too long, the older part is folded into a
 // summary, and Janus is told {"type":"compacted","summary":"…","through":"<message id>"|null};
-// only when `start` says how (`compaction`). Janus may end the process at any line.
+// only when `start` says how (`compaction`). While the model writes, {"type":"working"} goes out
+// at most every half minute: Janus stops a run only once it goes quiet, or round in circles, and
+// may end the process at any line. Nothing here limits how many tools a run calls.
 // @project-doc docs/domains/20261202-steward.md#sidecar
 
 import { Agent } from "@earendil-works/pi-agent-core";
@@ -41,6 +43,8 @@ import { createInterface } from "node:readline";
 import { KEEP_RECENT, compact, contextTokens, limitOf, summaryMessage, textOf, transcriptTokens, windowOf } from "./context.mjs";
 
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
+// How often, at most, a sign of work goes out while the model writes.
+const WORKING_EVERY_MS = 30_000;
 
 const lines = createInterface({ input: process.stdin });
 const waiting = new Map();
@@ -161,9 +165,6 @@ async function run(start) {
     return r;
   };
 
-  // pi has no limit on turns: a model that keeps calling tools is stopped here, each run anew.
-  let turns = 0;
-  const maxTurns = start.maxTurns ?? 12;
   const agent = new Agent({
     initialState: {
       systemPrompt: start.system ?? "",
@@ -174,10 +175,6 @@ async function run(start) {
     },
     streamFn,
     identity: { userAgent: "short", attribution: null },
-    beforeToolCall: async () => {
-      if (++turns > maxTurns) return { block: true, reason: "Too many tool calls in one wake. Answer with what you have." };
-      return undefined;
-    },
     // Before each request: past the limit, fold. A fold that fails leaves the context as it is
     // (the hook must not throw); the provider may still take it, or say it is too long.
     prepareRequest: async ({ context }, signal) => {
@@ -199,7 +196,14 @@ async function run(start) {
   // agent has taken in, and carries the id Janus kept it under from then on.
   let last = "";
   let heard = null;
+  // A sign of work while the model writes, for Janus, which stops a run only once it goes quiet:
+  // at most one a while, however many pieces stream in.
+  let signed = Date.now();
   agent.subscribe(async (event) => {
+    if (Date.now() - signed >= WORKING_EVERY_MS) {
+      signed = Date.now();
+      send({ type: "working" });
+    }
     if (event.type !== "message_end") return;
     const m = event.message;
     if (m.role === "user" && m.janusId) heard = m.janusId;
@@ -213,18 +217,10 @@ async function run(start) {
     }
   });
 
-  // A run, however long: ended once its time is up, which a message put into it gives anew.
-  let timer = null;
-  const due = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => agent.abort(), (start.timeoutSecs ?? 240) * 1000);
-  };
   // Go until nothing is left: the provider said the context is too long (the estimate fell
   // short), so fold harder, keeping less, and go on, once; a message put in as the run was
   // ending is taken in.
   const settle = async (begin) => {
-    turns = 0;
-    due();
     await begin();
     let refolded = false;
     for (;;) {
@@ -247,7 +243,6 @@ async function run(start) {
         break;
       }
     }
-    clearTimeout(timer);
     agent.clearAllQueues();
   };
 
@@ -285,10 +280,7 @@ async function run(start) {
   conversation = (msg) => {
     if (msg.type === "steer") {
       const ok = open;
-      if (ok) {
-        agent.steer(said(msg.message));
-        due();
-      }
+      if (ok) agent.steer(said(msg.message));
       send({ type: "steered", id: msg.message?.id, ok });
       return;
     }
