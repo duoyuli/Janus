@@ -92,6 +92,13 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
             r.get(0)
         })
         .unwrap();
+    if version < 112 {
+        conn.execute(
+            "UPDATE configs SET data = json_set(data, '$.status', 'ok') WHERE kind = 'agent' AND data ->> '$.status' = 'outdated'",
+            [],
+        )
+        .unwrap();
+    }
     if version < 111 {
         conn.execute("UPDATE configs SET data = json_remove(data, '$.updateError') WHERE kind = 'library_source'", [])
             .unwrap();

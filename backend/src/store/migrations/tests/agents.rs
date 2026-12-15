@@ -351,3 +351,41 @@ fn agents_and_runtimes_take_the_screens_words() {
         assert_eq!(apply(&tx, step, Some(&home)).unwrap(), 0, "a second run changes nothing");
     }
 }
+
+/// Version 112: an Agent that passed a check before checks read each model's effort stands
+/// `outdated` with no efforts read; one that has them, and one never checked, are left alone.
+#[test]
+fn agents_checked_before_efforts_by_model_are_outdated() {
+    let path = temp_path("agents-efforts");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let read = json!({ "deep": { "id": "effort", "current": "high" } });
+    for (id, extra) in [
+        ("before", json!({ "status": "ok", "options": { "effort": null } })),
+        ("failed", json!({ "status": "error", "options": { "effort": null } })),
+        ("after", json!({ "status": "ok", "options": { "effort": null, "effortByModel": read } })),
+        ("never", json!({ "status": "unchecked" })),
+    ] {
+        let agent = crate::agents::test_agent(id, "opencode", extra);
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', ?1, ?2, 0)",
+            params![id, agent.to_string()],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 111);
+    drop(conn);
+
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(112, 2)]);
+    let conn = Connection::open(&path).unwrap();
+    let agent = |id: &str| {
+        let v = config(&conn, "agent", id);
+        (v["status"].as_str().unwrap().to_string(), v["options"]["effortByModel"].clone())
+    };
+    assert_eq!(agent("before"), ("outdated".into(), json!({})));
+    assert_eq!(agent("failed"), ("error".into(), json!({})));
+    assert_eq!(agent("after"), ("ok".into(), read));
+    assert_eq!(agent("never"), ("unchecked".into(), Value::Null));
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}

@@ -66,6 +66,9 @@ crate::base::wire::wire_enum! {
         Unchecked = "unchecked",
         Checking = "checking",
         Ok = "ok",
+        /// Passed a check whose findings an older Janus read (data version 112): it works as
+        /// passed and is checked again in the background on start (`check_outdated_agents`).
+        Outdated = "outdated",
         Error = "error",
     }
 }
@@ -247,7 +250,7 @@ impl Agent {
         match self.status {
             CheckStatus::Unchecked => AgentCheck::Unchecked,
             CheckStatus::Checking => AgentCheck::Checking { started: self.check_started_at.unwrap_or_default() },
-            CheckStatus::Ok => AgentCheck::Ok,
+            CheckStatus::Ok | CheckStatus::Outdated => AgentCheck::Ok,
             CheckStatus::Error => AgentCheck::Error {
                 error: self.error.clone().unwrap_or_default(),
                 log: self.error_log.clone().unwrap_or_default(),
@@ -271,6 +274,11 @@ impl Agent {
         if let AgentCheck::Checking { started } = to {
             self.check_started_at = Some(started);
         }
+    }
+
+    /// Whether it passed a check an older Janus made, to be checked again (`CheckStatus::Outdated`).
+    pub(crate) fn outdated(&self) -> bool {
+        self.status == CheckStatus::Outdated
     }
 
     /// When the latest check started, if one ever did.
@@ -305,7 +313,7 @@ impl Agent {
             match self.status {
                 CheckStatus::Unchecked => AgentPhase::Unchecked,
                 CheckStatus::Checking => AgentPhase::Checking,
-                CheckStatus::Ok => AgentPhase::Ok,
+                CheckStatus::Ok | CheckStatus::Outdated => AgentPhase::Ok,
                 CheckStatus::Error => AgentPhase::Error,
             }
         }

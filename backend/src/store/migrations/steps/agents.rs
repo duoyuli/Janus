@@ -440,3 +440,23 @@ fn dirs(dir: &Path) -> Vec<std::path::PathBuf> {
     let Ok(entries) = std::fs::read_dir(dir) else { return vec![] };
     entries.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect()
 }
+
+/// Data version 112: an Agent's session options always hold `effortByModel`, the effort its check
+/// read on each model. An Agent that passed a check before checks read it gets none (`{}`) and
+/// stands `outdated`: it works as passed and is checked again in the background on start
+/// (`check_outdated_agents`), so nothing tells old options apart by a missing key. An Agent that
+/// has it, or has no options yet, is left alone, so it can run again.
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
+pub(crate) fn agents_read_each_models_effort(tx: &rusqlite::Transaction) -> Result<usize> {
+    super::super::edit_configs(tx, "agent", |_, a| {
+        let Some(options) = a.get_mut("options").and_then(Value::as_object_mut) else { return false };
+        if options.contains_key("effortByModel") {
+            return false;
+        }
+        options.insert("effortByModel".into(), json!({}));
+        if a.get("status").and_then(Value::as_str) == Some("ok") {
+            a.insert("status".into(), json!("outdated"));
+        }
+        true
+    })
+}

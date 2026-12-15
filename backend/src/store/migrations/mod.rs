@@ -679,6 +679,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "资源库的 Git 来源把自动更新失败的原因（updateError）和检查失败的原因（checkError）分开记，检查成功不再抹掉更新失败；已有的以「自动更新失败：」开头的检查错误挪到 updateError，其余的 updateError 为空",
         steps: &[Step::Custom(steps::library::sources_keep_update_errors)],
     },
+    Migration {
+        version: 112,
+        name: "Agent 的会话选项都带上各模型的推理强度（effortByModel）；在检查会读它之前通过检查的 Agent 记为空，状态改为 outdated（照常可用，启动时在后台重新检查一次），不再按缺不缺这个键认旧数据",
+        steps: &[Step::Custom(steps::agents::agents_read_each_models_effort)],
+    },
 ];
 
 /// The data version this build reads and writes.
