@@ -85,6 +85,15 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
 }
 
+/// How often the steward tidies a folder, and what each change of its plan does.
+@Test func tidyingMatchesTheBackend() throws {
+    #expect(Set(TidyEvery.allCases.map(\.rawValue)) == (try backendEnum("TidyEvery")))
+    let tidy = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+        .appendingPathComponent("../../../../backend/src/steward/tidy/mod.rs").standardizedFileURL, encoding: .utf8)
+    let kinds = Set(tidy.matches(of: try Regex(#"TidyOp::\w+ \{ \.\. \} => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
+    #expect(Set(TidyChangeKind.allCases.map(\.rawValue)) == kinds)
+}
+
 /// What a row of the steward's conversation is: a message's kind, or the summary row the view adds.
 @Test func stewardMessagesMatchTheBackend() throws {
     #expect(Set(StewardMessageKind.allCases.map(\.rawValue)) == (try backendEnum("MessageKind")).union(["summary"]))

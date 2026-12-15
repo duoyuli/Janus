@@ -29,6 +29,26 @@ final class StewardPanels {
     }
 }
 
+/// How often the steward tidies a folder (`TidyEvery` in `backend/src/steward/mod.rs`).
+enum TidyEvery: String, CaseIterable {
+    case off, daily, weekly
+}
+
+/// What one change of a tidying plan does (`kind` of a plan's change, from `TidyOp` in
+/// `backend/src/steward/tidy/mod.rs`).
+enum TidyChangeKind: String, CaseIterable {
+    case mkdir, move, trash
+
+    /// Its glyph on the plan's line.
+    var symbol: String {
+        switch self {
+        case .mkdir: "folder.badge.plus"
+        case .move: "arrow.right.doc.on.clipboard"
+        case .trash: "trash"
+        }
+    }
+}
+
 /// What a row of the steward's conversation is (`MessageKind` in `backend/src/steward/store/mod.rs`),
 /// or the row where the older conversation was folded into a summary (`summary`, from the view).
 enum StewardMessageKind: String, CaseIterable {

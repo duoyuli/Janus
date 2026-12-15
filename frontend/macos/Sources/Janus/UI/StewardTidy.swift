@@ -14,10 +14,10 @@ struct FolderTidy: View {
         let plan = store.steward?["today"]["tidyPlans"].array.first { $0["sourceId"].str == id }
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(L.text("让管家收拾")).font(.callout)
-            Picker(L.text("让管家收拾"), selection: Binding(get: { t["every"].str }, set: { every in
-                Task { await store.updateStewardSource(id, ["tidy": JSON(every)]) }
+            Picker(L.text("让管家收拾"), selection: Binding(get: { TidyEvery(rawValue: t["every"].str) }, set: { every in
+                Task { await store.updateStewardSource(id, ["tidy": JSON(every?.rawValue)]) }
             })) {
-                ForEach(t["choices"].array, id: \.["every"].str) { c in Text(c["label"].str).tag(c["every"].str) }
+                ForEach(t["choices"].array, id: \.["every"].str) { c in Text(c["label"].str).tag(TidyEvery(rawValue: c["every"].str)) }
             }
             .labelsHidden().pickerStyle(.menu).fixedSize().controlSize(.small)
             Text(t["line"].str).font(.callout).foregroundStyle(.secondary).lineLimit(1)
@@ -25,7 +25,7 @@ struct FolderTidy: View {
             if let plan {
                 Button(L.text("看看收拾方案")) { store.stewardPlan = plan["id"].str }
                     .buttonStyle(.primary).controlSize(.small)
-            } else if t["every"].str != "off" {
+            } else if TidyEvery(rawValue: t["every"].str) != .off {
                 Button(L.text("现在收拾")) { Task { await store.tidyStewardNow(id) } }
                     .controlSize(.small)
                     .disabled(t["busy"].truthy)
@@ -139,7 +139,7 @@ struct StewardPlanSheet: View {
                         let i = c["index"].int ?? 0
                         Toggle(isOn: Binding(get: { !left.contains(i) }, set: { keep in if keep { left.remove(i) } else { left.insert(i) } })) {
                             HStack(spacing: 6) {
-                                Image(systemName: symbol(c["kind"].str)).foregroundStyle(.secondary).accessibilityHidden(true)
+                                Image(systemName: TidyChangeKind(rawValue: c["kind"].str)?.symbol ?? TidyChangeKind.move.symbol).foregroundStyle(.secondary).accessibilityHidden(true)
                                 Text(c["line"].str).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
                             }
                         }
@@ -151,11 +151,4 @@ struct StewardPlanSheet: View {
         }
     }
 
-    private func symbol(_ kind: String) -> String {
-        switch kind {
-        case "mkdir": "folder.badge.plus"
-        case "trash": "trash"
-        default: "arrow.right.doc.on.clipboard"
-        }
-    }
 }
