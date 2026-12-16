@@ -28,7 +28,7 @@
 | 回看与恢复 | 审计页按事件序号回放。报告、diff 和 Markdown 文档分别从产物目录或项目目录读取。服务重启后重建中断任务，已完成任务可查看或继续对话。删除 Run 会清理关联目录。 | FL-01、FL-08、FL-12、FL-17、FL-19、FL-21 |
 | 查看用量和维护数据 | 单次账本按角色、任务、尝试和会话归集用量。区间账单汇总上报的 token 和费用，公开价格用于估算。美元预算依赖已上报费用，token 参考值用于观察。角色统计按角色汇总近期执行记录。数据版本由迁移管理。 | FL-08、FL-16 |
 
-看板的 `accept` 由负责人用于处置子任务，用户在交付页的「验收」才会合回项目。独立验证任务可以完成核查并给出 `rejected` 或 `inconclusive`，最终交付应保留该判定。[协作分工](../domains/20261119-collaboration_roles.md) · [Run 生命周期](../domains/20261031-run_lifecycle.md) · [一对一对话](../domains/20261120-chats.md) · [事件和用量](../interfaces/20261031-events.md) · [适配器安装与更新](../architecture/20261031-adapters.md) · [macOS 应用](../architecture/20261031-frontend.md)
+看板的 `accept` 由负责人用于处置子任务，用户在交付页的「验收」才会合回项目。独立验证任务可以完成核查并给出 `rejected` 或 `inconclusive`，最终交付应保留该判定。[协作分工](../domains/index.md#collaboration) · [Run 生命周期](../domains/20261031-run_lifecycle.md) · [一对一对话](../domains/20261120-chats.md) · [事件和用量](../interfaces/20261031-events.md) · [适配器安装与更新](../architecture/20261031-adapters.md) · [macOS 应用](../architecture/20261031-frontend.md)
 
 沿一个目标走到交付，有三个时点需要分别核对。负责人结束目标且没有可执行的子任务时，Run 可以交付，负责人的会话仍可接收消息。执行者返工时继续使用同一个子任务 ID，结果来自新一次尝试。用户看到「已验收」时，Git 项目中的对应结果应该已经到达源仓库。只看 Run 状态或子任务 ID，无法判断后来补写的文件合到了哪里，也无法判断验证员究竟看过哪一版。[交付条件](../domains/20261031-run_lifecycle.md#delivery_conditions) · [返工与复审](../../backend/src/orchestrator/board.rs#L419-L455) · [验收合回决策](../decisions/20261120-merge_back_on_accept.md#决策)
 

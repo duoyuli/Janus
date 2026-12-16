@@ -1,11 +1,11 @@
 # ADR：多 Agent 协作的分工：负责人派出子任务后只做管理
 
 - 状态：已采纳（accepted），记录于 2026-11-19，同日实施。第 3、4、7、11、12 条维持当时的行为；其余各条的落地见文末「实施」。
-- 相关文档：[协作三方：负责人、协作者和编排器](../domains/20261119-collaboration_roles.md)、[目标模式与共享看板](../domains/20261031-goal_mode.md)、[Run 生命周期](../domains/20261031-run_lifecycle.md)、[2026-11-19 Agent Team 协作问题梳理](../review/20261119-collaboration_issues.md)、[ADR：返工由负责人用 `retry` 发回原任务](20261119-rework_in_original_session.md)。
+- 相关文档：[协作三方：负责人、协作者和编排器](../domains/index.md#collaboration)、[目标模式与共享看板](../domains/20261031-goal_mode.md)、[Run 生命周期](../domains/20261031-run_lifecycle.md)、[2026-11-19 Agent Team 协作问题梳理](../review/20261119-collaboration_issues.md)、[ADR：返工由负责人用 `retry` 发回原任务](20261119-rework_in_original_session.md)。
 
 ## 背景
 
-2026-11-19 落地返工之后，用户和 Agent 逐项梳理了多 Agent 协作的分工，一次一个问题，每个问题给出选项和建议，由用户决定。起点是三方各能做什么（见[协作三方](../domains/20261119-collaboration_roles.md)），依据包括当天的协作问题梳理（CO-01 至 CO-09）和本机 Run 的基线数据：负责人的 token 占 43%，有文件改动的子任务只有约 63% 安排了独立验证。
+2026-11-19 落地返工之后，用户和 Agent 逐项梳理了多 Agent 协作的分工，一次一个问题，每个问题给出选项和建议，由用户决定。起点是三方各能做什么（见[协作三方](../domains/index.md#collaboration)），依据包括当天的协作问题梳理（CO-01 至 CO-09）和本机 Run 的基线数据：负责人的 token 占 43%，有文件改动的子任务只有约 63% 安排了独立验证。
 
 贯穿各条结论的原则沿用返工 ADR 和 `LESSONS.md` 的 L-25：判断归负责人，编排器只做机械的部分和执行负责人声明过的结构，编排器能确定的事实摆到明面上，由人或负责人判断。
 
@@ -37,7 +37,7 @@
 ## 后果
 
 - 第 3、4、7、11、12 条维持现状，不改代码。
-- 现状文档和[协作三方](../domains/20261119-collaboration_roles.md)已按这些规则更新。
+- 现状文档和[协作三方](../domains/index.md#collaboration)已按这些规则更新。
 
 ## 实施
 

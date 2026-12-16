@@ -1,7 +1,7 @@
 # ADR：精简 Agent 的协作工具
 
 - 状态：已采纳（accepted），记录于 2026-11-25。取代 [ADR：协作者认领文件，Janus 读回工作目录里的痕迹](20261113-claims_and_traces.md) 中协作者认领文件（`claim`）的部分，以及 [ADR：工作区值班派发独立的 Run](20261121-workspace_loops.md) 中值班自己起名（`set_name`）、转话（`note_dispatch`）和保存状态（`save_state`）的做法。
-- 相关文档：[看板 MCP 工具](../interfaces/20261031-board_mcp.md)、[协作三方](../domains/20261119-collaboration_roles.md)、[团队结构](../domains/20261031-goal_mode.md#team_structure)、[工作区值班](../domains/20261121-loops.md)、[事件](../interfaces/20261031-events.md)、[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md)、[ADR：协作者用工具交结果和提问](20261125-hand_in_with_tools.md)。
+- 相关文档：[看板 MCP 工具](../interfaces/20261031-board_mcp.md)、[协作三方](../domains/index.md#collaboration)、[团队结构](../domains/20261031-goal_mode.md#team_structure)、[工作区值班](../domains/20261121-loops.md)、[事件](../interfaces/20261031-events.md)、[ADR：Janus 只注入协作规则](20261125-collaboration_only_injection.md)、[ADR：协作者用工具交结果和提问](20261125-hand_in_with_tools.md)。
 
 ## 背景
 

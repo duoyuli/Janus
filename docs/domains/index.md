@@ -4,7 +4,7 @@
 
 ## 范围
 
-本分类记录 Janus 的业务规则和状态机：Run 与子任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、团队和权限模式之间的规则，以及对话、团队值班、团队记忆和管家各自的规则。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
+本分类记录 Janus 的业务规则和状态机：Run 与子任务怎样推进，负责人与协作者怎样协作，Agent、数字员工、团队和权限模式之间的规则，以及对话、团队值班、团队记忆和管家各自的规则。负责人、协作者和编排器的分工写在本索引的[协作三方](#collaboration)一节。接口参数和事件字段归入[接口](../interfaces/index.md)，组件和存储布局归入[架构](../architecture/index.md)。
 
 ## 文档列表
 
@@ -18,7 +18,6 @@
 
 ### 任务与协作
 
-- [协作三方：负责人、协作者和编排器](20261119-collaboration_roles.md)：三方的分工（负责人判断、协作者执行、编排器只做机械的部分），负责人和协作者的全部看板工具，以及编排器在后台自动做的事，每项链接到细节。阅读时机：想知道一个 Run 中谁能做什么、增删看板工具、或想让编排器自动做一件事之前。
 - [Run 生命周期](20261031-run_lifecycle.md)：创建、派发队列、Agent 进程的上限、子任务调度、尝试、结构化结果、验证、重试、交付条件、Run 状态、用户操作和恢复。阅读时机：修改 `create_run`、`execute`、`attempt`、`verify_result`、`deliver`、`action`、`resume_run`，或涉及任何 Run / 子任务状态。
 - [Run 的工作目录](20261206-run_workdir.md)：Git 仓库上的 Run 在自己的 worktree 里工作：worktree 里有什么、合并目标、交付时合并回分支、合并不下去时交给负责人、提交和推送、整个 Run 的 diff、删除，以及非 Git 目录上的 Run。阅读时机：修改 `backend/src/worktrees/mod.rs`、`backend/src/team/run/orchestrator/merge.rs`、`run_changes` 输出，或涉及任务在哪里读写、diff 和 Git。
 - [目标模式与共享看板](20261031-goal_mode.md)：负责人的职责与会话、负责人说明的内容、看板的信息流（含看板推送、同时改同一个文件、负责的文件、拆分提议和独立验证、工作目录里的痕迹）、协作者接入条件、提问转交、审批归属、失败处理和交付。阅读时机：修改 `goal`、`lead_goal`、`goal_collaboration`、`board_*`、`push_board`、`record_edits`、`subtask_detail`、`escalate_open_questions`、`record_changes`、`backend/src/team/run/model/subtasks.rs`、`backend/src/team/run/model/traces.rs`，或调整负责人与协作者之间的信息流。
@@ -40,3 +39,57 @@
 - [管家的 Wiki](20261206-steward_wiki.md)：对用户的了解写在 Markdown 文件加 Git 的 Wiki 里：页的格式、管家改页的规则、用户写的只提建议、用户在别处的编辑、历史和撤销、私有页。阅读时机：修改 `backend/src/steward/wiki/`、`db/wiki.rs`，或应用的 Wiki 页。
 - [管家接入微信](20261206-steward_wechat.md)：用户的微信 ClawBot 连到管家：iLink 协议、扫码连接、只认扫码的人、收发消息和回复期限、简报和团队消息发到微信、连接失效。阅读时机：修改 `backend/src/steward/wechat/`、`db/wechat.rs`，或应用里微信的设置。
 - [管家的跟进与团队](20261206-steward_teams.md)：管家记下并维护的跟进、到期提醒，和把事转交给团队或对话：每个团队的两档、只起草由用户确认、团队消息、管家能对派出的 Run 做什么，对话在哪里开、和谁、写回什么、用户怎样接手。阅读时机：修改 `follow_ups.rs`、`steward/teams/`、`steward/store/teams.rs`，或应用的「转交」页和跟进列表。
+
+<a id="collaboration"></a>
+## 协作三方
+
+一次 Run 中三方各自能做什么：负责人和协作者经看板 MCP 调用的工具，以及编排器（Janus 自己）在后台自动做的事。工具的参数和校验见[看板 MCP 工具](../interfaces/20261031-board_mcp.md)，流程细节见 [Run 生命周期](20261031-run_lifecycle.md)和[目标模式与共享看板](20261031-goal_mode.md)，用户自己的操作（暂停、停止、接管、发消息、审批、验收）见[用户操作](20261031-run_lifecycle.md#user_actions)。
+
+<a id="division"></a>
+### 分工
+
+三方的分工按「判断」和「执行」划分：
+
+- **负责人**做判断：拆成哪些子任务、交给谁、结果算不算数、哪项要返工、用原会话还是新会话、什么要问用户。
+- **协作者**做子任务，按验收标准自己验证，交回结构化结果；遇到超出权限的决定，问负责人。
+- **编排器**只做机械的部分，以及执行负责人已经声明的结构（依赖、独立验证、负责的文件）。它不替负责人做判断：例如独立验证判定没通过时，不自动返工，由负责人决定。这条分工的来由见 `LESSONS.md` 的 L-25 和 [ADR：返工由负责人用 `retry` 发回原任务](../decisions/20261119-rework_in_original_session.md)。
+
+在这条分工上，还有几条规则（见 [ADR：负责人派出子任务后只做管理](../decisions/20261119-lead_manages_after_delegating.md)）：
+
+- 目标小到一个人一轮能做完时，负责人自己做；一旦派出第一个子任务，它只做管理，不再改工作目录里的文件，也不接手做不下去的子任务。
+- 独立验证不强制：负责人可以派协作者验证，也可以自己核对；自己核对不单独记录，交付时由它在摘要里交代。
+- 负责人只看到协作者的名字和职责，按职责选人。
+- 协作者之间不直接沟通，一切经过负责人（星形）；看板工具 `board` 让协作者看到别人做了什么。
+- 团队在 Run 中固定，缺什么能力由负责人告诉用户。
+- 用户可以直接介入协作者的会话，负责人会在看板上读到。
+
+<a id="agent_tools"></a>
+### 负责人和协作者的工具
+
+- **负责人**用 `/goal` 推进目标（见[负责人会话](20261031-goal_mode.md#lead_session)），所以只有提供 `/goal` 的 Agent 能担任，见[能担任负责人的 Agent](20261031-agents_and_employees.md#lead_capable)。它有 8 个看板工具：看（`board`、`wait`）、派活（`orchestrate`）、跟进进行中的子任务（`reply`）、处理结束的子任务（`retry`、`amend`、`cancel`）和找用户（`ask_user`），见[负责人的工具](../interfaces/20261031-board_mcp.md#lead_tools)。看板消息还会推送进它当前这一轮（[看板推送](20261031-goal_mode.md#board_push)），交付摘要写在最后的回复里（[交付](20261031-goal_mode.md#delivery_in_goal_mode)）。
+- **协作者**在自己的 ACP 会话中做一个子任务，协作约定在会话的系统层中（[协作者的约定](20261031-goal_mode.md#collaborator_rules)）。它有 4 个看板工具：报告进展（`board_post`，不停下）、看别人（`board`）、交结果（`submit`）和提问（`ask`，结束这一轮等负责人回答），见[协作者的工具](../interfaces/20261031-board_mcp.md#member_tools)。
+- 两者在看板工具之外还有[团队记忆的工具](../interfaces/20261031-board_mcp.md#memory_tools)、[Artifacts 的工具](../interfaces/20261031-board_mcp.md#artifact_tools)，以及各自 Agent 的原生工具（读写文件、执行命令）。原生工具能做什么由 Agent 自己的权限模式决定，Janus 不另加限制，见[权限模式](20261031-agents_and_employees.md#permission_modes)。
+
+<a id="orchestrator"></a>
+### 编排器
+
+编排器没有给 Agent 调用的工具，下面这些是它在后台自动做的事。
+
+| 方面 | 自动做什么 | 详情 |
+| --- | --- | --- |
+| 调度 | 依赖都完成、执行者空闲、未超过并发上限时启动子任务；依赖失败时下游标为无法开始，处理好后自动恢复；独立验证判定没通过时，挡住判定之前编排的下游 | [子任务调度](20261031-run_lifecycle.md#scheduling) |
+| 会话 | 每次尝试启动一个 ACP 进程，注入模型、权限模式、Skill、MCP 和协作约定；按需用 `session/load` 续接原会话（`continues`、`retry` 的 `continue`、复审、失败后的自动重试），上下文超过 75%、Agent 不支持加载或加载失败时新开（`retry` 的 `continue` 遇到超过 75% 当场拒绝，由负责人改用 `new`）；尝试结束即关闭进程 | [一次尝试](20261031-run_lifecycle.md#attempt) |
+| 提示 | 拼出子任务描述、验收标准、上游结果和交接说明、同时进行的子任务、上次失败的原因；独立验证子任务另附被验证子任务的 diff、改动文件和弱证据；回到原会话时只发新的内容 | [一次尝试](20261031-run_lifecycle.md#attempt) |
+| 核对结果 | `submit` 时当场检查格式：每条标准都有回答和证据、方法合法、验证子任务的判定合法，不合格就退回；有自认不通过的，第一次提醒可以修好再交。这一轮结束时没交结果的提醒一次，仍没交就标为失败交给负责人；交上的结果仍有不通过的标准就标为失败交给负责人。不运行验证命令 | [验证](20261031-run_lifecycle.md#verification) |
+| 失败重试 | 进程退出、服务商报错、连接中断这类失败，还有次数时等 30 秒自动重试，回到原会话从中断处继续（每个子任务最多尝试 2 次） | [重试、返工与失败](20261031-run_lifecycle.md#retry) |
+| 停滞检测 | 很久没有动静，或连续重复同一个调用（含 2 步、3 步交替）时，往看板报「[停滞]」；只报告，不打断 | [停滞检测](20261031-run_lifecycle.md#watchdog) |
+| 文件痕迹 | 记录每个子任务和负责人改过的文件；两个子任务改同一个文件、改了别人负责的文件时立即报告；完成时把结果和实际改动对账；保存每个子任务的 diff；告诉下游哪些文件在上游完成后又被改过 | [工作目录里的痕迹](20261031-goal_mode.md#traces) |
+| 消息流转 | 需要负责人处理的消息：负责人在 `wait` 时唤醒它，没在等时推送进它当前这一轮；协作者的提问交给负责人，负责人不在岗时转给用户 | [看板推送](20261031-goal_mode.md#board_push)、[提问的流转](20261031-goal_mode.md#question_routing) |
+| 负责人的越界 | 派出子任务后负责人改了文件：每个文件第一次被改时推送「[负责人改了文件]」，交付时单独列出负责人自己改的文件；不阻止，权限由 Agent 原生模式决定 | [负责人的职责](20261031-goal_mode.md#lead_role) |
+| 用户介入 | 用户直接在协作者的会话里发消息、接管、交还、打断或让它以当前结果结束时，在负责人的看板上记「[用户介入]」，随下一次 `wait` 送到 | [共享看板](20261031-goal_mode.md#board_flow) |
+| 交给用户 | Agent 的审批请求和表单只交给用户，负责人不能代为批准 | [审批和表单](20261031-goal_mode.md#user_requests_in_goal_mode) |
+| 执行声明过的结构 | `retry` 时恢复因它被取消的下游；返工时让它的独立验证复审，并通知、列出已经用了旧结果的下游 | [重试、返工与失败](20261031-run_lifecycle.md#retry) |
+| 收尾 | 负责人的目标一直不自己结束时问它是否完成；没有子任务在跑、负责人也结束时生成交付，标出改了文件却没有独立验证的子任务（只陈述事实） | [目标不自己结束时](20261031-goal_mode.md#goal_settle)、[交付条件](20261031-run_lifecycle.md#delivery_conditions) |
+| 记录与恢复 | 每件事写成事件；服务重启后从事件重建看板，中断的尝试和负责人都用原会话续接，负责人另外收到重启时的看板状况 | [中断与恢复](20261031-run_lifecycle.md#recovery) |
+
+其中「没达到的标准提醒再交一次」「没交结果提醒一次」和「失败后自动重试」是编排器自己决定再给一次机会，但只看格式、自报的结论和进程状态，不评判结果的好坏，属于机械的部分。
