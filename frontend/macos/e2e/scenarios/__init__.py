@@ -53,19 +53,16 @@ class Ctx(lib.Ctx):
         self.app = None
 
     @contextlib.contextmanager
-    def private(self, name, settings=None, own_host_home=False, **env):
+    def private(self, name, settings=None, **env):
         """A Janus home, server and app of this scenario's own, set up like the shared ones but
         for `env` (and the app's local `settings`): for a scenario that restarts its server or needs
         other settings, so it runs beside the others instead of after them. Its pictures join the
-        others in report/app. With `own_host_home` the server gets a stand-in home folder of its
-        own too, for what it reads there (Notification Center's database) that a scenario on the
-        shared server also writes."""
+        others in report/app."""
         home = self.path(name, "home")
-        host_home = self.path(name, "host-home") if own_host_home else self.host_home
         stand_in_runtimes(home, self.python)
         addr = free_addr()
         server = Server(self.server_bin, home, os.path.join(self.report, f"janus-{name}.log"), addr=addr, env=dict(self.server_env, **env),
-                        host_home=host_home)
+                        host_home=self.host_home)
         app = None
         try:
             server.start()
@@ -74,7 +71,7 @@ class Ctx(lib.Ctx):
                           settings=settings)
                 app.ready()
             c = copy.copy(self)
-            c.home, c.host_home, c.addr, c.server, c.app = home, host_home, addr, server, app
+            c.home, c.addr, c.server, c.app = home, addr, server, app
             yield c
         finally:
             if app:
