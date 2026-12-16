@@ -1,4 +1,4 @@
-"""Team Loops: waking on a schedule, dispatching runs once per key, asking the person, pausing, deleting."""
+"""Team Loops: waking on a schedule, dispatching runs once per key, asking the person, pausing, deleting, and going with their team."""
 
 import json
 
@@ -9,7 +9,7 @@ from scenarios import scenario
 
 @scenario("loops")
 def loops(ctx, c):
-    """团队值班：时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒、删除；应用的团队页（待处理里的值班、不重复的任务记录）、侧栏的数字和值班页（派出的任务和数量、会话里每次开工和收工的时刻）都与服务端一致"""
+    """团队值班：时间表由服务端检查并算出接下来的时刻；新建后醒来一次并按时间表睡到下一个整点，第一次开工自己起名，开工的消息只有值班的提示；会话只有值班的工具，凭据不能冒充别的会话；派发按 key 只派一次，派出的任务带来源；值班只能给自己派出、进行中的任务转话；派出的任务结束时以 dispatch 唤醒值班，结果写进醒来的提示；提问进收件箱和值班页，在应用里回答后唤醒它，回答写进醒来的提示；暂停、手动唤醒、删除；删除团队时它的值班一起删除、派出的任务保留；应用的团队页（待处理里的值班、不重复的任务记录）、侧栏的数字和值班页（派出的任务和数量、会话里每次开工和收工的时刻）都与服务端一致"""
     t = ctx.team("loops", members=("m1",))
     ws = t.ws["id"]
     preview = ctx.api("GET", "/api/loops/schedule?cron=0+9+*+*+1-5")
@@ -196,3 +196,22 @@ def loops(ctx, c):
     code, _ = ctx.api_error("GET", ctx.at(run))
     c(code == 404, "值班的会话一起删除")
     c(ctx.api("GET", ctx.at(dispatched))["run"]["origin"] == "loop", "它派出的任务保留")
+
+    # Deleting the team takes its Loops along; the runs they dispatched stay, with the team they recorded.
+    other = ctx.api("POST", f"/api/teams/{ws}/loops", {"prompt": "每天早上看一眼", "schedule": {"cron": "0 9 * * *"}})
+    if ctx.app:
+        ctx.app.until(lambda s: any(l["id"] == other["id"] for l in s["loops"]) and ws in [w["id"] for w in s["teams"]],
+                      "应用列出团队和它的第二个值班", "open inbox")
+    ctx.api("DELETE", f"/api/setup/teams/{ws}")
+    if ctx.app:
+        # Only read: the global stream's `teams` and `loop` are what the app follows.
+        ctx.app.until(lambda s: ws not in [w["id"] for w in s["teams"]] and not any(l["team"] == ws for l in s["loops"]),
+                      "删除团队后，应用不刷新就不再列出它和它的值班")
+        c(True, "应用：删除团队后，不用刷新，团队和它的值班从应用里消失")
+    wait(lambda: not ctx.api("GET", f"/api/loops?team={ws}")["loops"] and ctx.api_error("GET", f"/api/solos/{other['solo']}")[0] == 404,
+         "删除团队后它的值班和值班的会话被删掉", 30)
+    c(True, "删除团队，它的值班和值班的会话一起删除")
+    kept = ctx.api("GET", ctx.at(dispatched))["run"]
+    c(kept["origin"] == "loop" and kept["snapshot"]["team"]["id"] == ws and kept["snapshot"]["team"]["name"] == t.ws["name"],
+      f"删除团队后，值班派出的任务还在，记着原来的团队（{kept['snapshot']['team']['name']}）")
+    ctx.ui(c, dispatched, lambda r, s: r["status"] == "cancelled", "删除团队后，值班派出的任务在应用里仍能打开")
