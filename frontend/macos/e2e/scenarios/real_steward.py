@@ -32,6 +32,7 @@ class Model:
         self.others = []
         self.folds = []
         self.responses = []
+        self.anthropic = []
         model = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -40,7 +41,28 @@ class Model:
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                if self.path.endswith("/responses"):
+                path = self.path.split("?")[0]
+                if path.endswith("/v1/messages"):
+                    # Anthropic Messages, from a model that thinks first: its thinking comes back
+                    # as a thinking block, then the answer.
+                    model.anthropic.append(body)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.end_headers()
+                    for e in ({"type": "message_start", "message": {"id": "m1", "type": "message", "role": "assistant", "model": "stand-in",
+                                                                    "content": [], "stop_reason": None,
+                                                                    "usage": {"input_tokens": 1, "output_tokens": 0}}},
+                              {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}},
+                              {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "The user asks; let me think."}},
+                              {"type": "content_block_stop", "index": 0},
+                              {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}},
+                              {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "想好了"}},
+                              {"type": "content_block_stop", "index": 1},
+                              {"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"output_tokens": 2}},
+                              {"type": "message_stop"}):
+                        self.wfile.write(f"event: {e['type']}\ndata: {json.dumps(e, ensure_ascii=False)}\n\n".encode())
+                    return
+                if path.endswith("/responses"):
                     # OpenAI Responses: the person's message, answered in words.
                     model.responses.append(body)
                     self.send_response(200)
@@ -108,6 +130,9 @@ def real_steward(ctx, c):
             c(len(asked) == 1, f"真实的 sidecar 装好后回答了第一句话，模型只收到 1 次请求（{len(asked)} 次）")
             c(tools == [FRONT], f"请求带着对话固定的那组工具（没有打开的团队也有转交的工具，能开对话），没有账号工具、文件夹和收集的工具（{tools}）")
             c("sk-e2e-not-a-key" not in json.dumps(asked, ensure_ascii=False), "密钥只在请求头里，不在请求体里")
+            effort = [b.get("reasoning_effort") for b in asked]
+            c(ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinking"] == "high" and effort == ["high"],
+              f"思考级别默认是高，pi 不认识的模型照它问：请求带着 reasoning_effort（{effort}）")
             last = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]
             c(last["text"] == "看到了", f"回答写进了对话（{last['text']}）")
 
@@ -142,5 +167,26 @@ def real_steward(ctx, c):
             c(urls == [f"data:image/png;base64,{png}"], f"图片作为 input_image 发给了 Responses 接口（{[u[:30] for u in urls]}）")
             last = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]
             c(last["text"] == "看到了", f"Responses 的回答写进了对话（{last['text']}）")
+
+            # Anthropic Messages, as a local open model is often reached: asked to think at the
+            # level set, its thinking comes back apart and stays out of the answer; at off, it is
+            # told not to think.
+            root = model.url.removesuffix("/v1")
+            ctx.api("PUT", "/api/steward/settings", {"api": "anthropic", "baseUrl": root})
+            ctx.api("POST", "/api/steward/messages", {"text": "想一想再说"}, timeout=120)
+            asked = model.anthropic[-1] if model.anthropic else {}
+            thinks = asked.get("thinking") or {}
+            c((thinks.get("type"), thinks.get("budget_tokens")) == ("enabled", 16384) and asked.get("max_tokens") == 8192 + 16384,
+              f"Anthropic 接口按「高」请模型先思考，给思考留出 token（{asked.get('thinking')}，max_tokens {asked.get('max_tokens')}）")
+            last = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]
+            c(last["text"] == "想好了", f"模型的思考没有进回答，回答只有正文（{last['text']}）")
+            ctx.api("PUT", "/api/steward/settings", {"thinking": "off"})
+            ctx.api("POST", "/api/steward/messages", {"text": "直接说"}, timeout=120)
+            asked = model.anthropic[-1] if model.anthropic else {}
+            c(len(model.anthropic) == 2 and asked.get("thinking") == {"type": "disabled"},
+              f"思考级别改成关后，下一句的请求告诉模型不要思考（{asked.get('thinking')}）")
+            code, err = ctx.api_error("PUT", "/api/steward/settings", {"thinking": "max"})
+            c(code == 400 and ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinking"] == "off",
+              f"不认识的级别被拒绝（{code}），设置不变")
         finally:
             model.httpd.shutdown()
