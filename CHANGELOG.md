@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.16.7
+
+- 修复：问管家「有什么要我处理」时，它的概况里「等你处理的」和「失败或中断的」两节，团队只写了个名字（desk），和「在做的」那节的「「desk」团队」写法不一样；对话里的事只写了「对话」，看不出是谁开的。现在各节都写「「desk」团队」，对话写明是管家开的、和谁的，还是你自己开的（只能看）。
+
+- Fixed: when asked what needs you, the Steward's overview named a team by its bare name (desk) under "waiting on you" and "failed or stopped", unlike "the desk team" in the runs at work, and a chat's entries only said "Chat". Every part now says "the desk team", and a chat says whether the Steward started it and with whom, or you did (seen only).
+
 ## 2026.12.16.6
 
 - 新功能：管家看得到所有团队了。以前设成「不能派」的团队它完全看不到，也只认得自己派出的任务；现在每个团队在做的任务、值班和等你处理的事它都看得到，问一句「现在怎样」「有什么要我处理」就能答，具体一个任务也能讲出目标、看板上每个子任务的状态和负责人最近说的话。你自己开的对话它只看状态和最后一句。
