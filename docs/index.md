@@ -29,6 +29,10 @@ Janus 领域名字的唯一来源是[词汇表](domains/20261213-glossary.md)：
 
 仓库只放代码，数据库、运行组件、输出、配置和日志都在 Janus home（默认 `~/.janus`），见[部署方案](operations/20261031-deployment.md#layout)。
 
+## 第一次读
+
+给第一次来的人的路线：先读[词汇表](domains/20261213-glossary.md)认识名字，再读架构索引里的[组件](architecture/index.md#components)和[一次 Run 的数据流](architecture/index.md#run_data_flow)。之后按要做的事进入：团队的任务从 [Run 生命周期](domains/20261031-run_lifecycle.md)开始，对话读[对话](domains/20261120-chats.md)，管家读[管家](domains/20261202-steward.md)，Mac 应用读 [macOS 应用](architecture/20261031-frontend.md)。Agent 不必按这条路线读，按下面各分类的阅读时机进入即可。
+
 ## 文档范围
 
 本库记录需要跨多个代码位置才能理解的 Janus 工程知识，只写当前的工程事实。怎样读章节、什么时候跟进锚点、文档怎样命名和维护，见 `project-doc` skill。
