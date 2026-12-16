@@ -3,6 +3,7 @@
 import base64
 import json
 import socket
+import time
 from urllib.parse import quote
 
 from lib import HOMES, Mcp, jsonl, local_token, subtask, wait
@@ -128,7 +129,7 @@ def _sse(ctx, run):
 
 @scenario("goal-claude")
 def goal_claude(ctx, c):
-    """Claude Code 负责人：看板消息推送进会话、交付后新的 /goal（期间提问仍归负责人）、随目标和消息粘贴的图片、在收件箱忽略验收项"""
+    """Claude Code 负责人：看板消息推送进会话、交付后新的 /goal（期间提问仍归负责人）、随目标和消息粘贴的图片、在收件箱忽略和推迟验收项"""
     t = ctx.team("goal-claude", lead="claude", members=("m1",), script={"T1": ["ask", "ok"], "T2": ["ask", "ok"]}, fake_files=("steer",))
     m1 = t.member("m1")
     run = t.run("按截图修好页面", images=[{"data": PNG, "name": "截图.png", "mimeType": "image/png"}])
@@ -182,6 +183,28 @@ def goal_claude(ctx, c):
         server = ctx.api("GET", "/api/inbox")
         mine = lambda es: [(e["key"], e["title"], e["sub"]) for e in es if e["run"] == run.id]
         c(mine(st["pending"]) == mine(server["pending"]), f"应用收件箱里这个 Run 的条目和服务端逐项一致（{mine(st['pending'])}）")
+        keys = lambda es: [e["key"] for e in es]  # noqa: E731
+        # Snoozed in the app (「1 小时后」): it waits under 稍后, as the server's `later` has it.
+        st = ctx.app.do(f"snooze {key}")
+        server = ctx.api("GET", "/api/inbox")
+        c(key in keys(st["later"]) and key not in keys(st["pending"]) and key in keys(server["later"]) and key not in keys(server["pending"])
+          and mine(st["later"]) == mine(server["later"]), f"应用：推迟后这一项在稍后、不在待处理，和服务端一致（{mine(st['later'])}）")
+        st = ctx.app.do(f"wake {key}")
+        server = ctx.api("GET", "/api/inbox")
+        c(key in keys(st["pending"]) and key not in keys(st["later"]) and key in keys(server["pending"]) and key not in keys(server["later"]),
+          "应用：点「现在处理」，它回到待处理，服务端也是")
+        # Snoozed for a few seconds by another client: the app lists it under 稍后, then, when the
+        # time comes, back in pending on its own (the inbox's `nextWake`), nothing read again by hand.
+        back = int(time.time() * 1000) + 5000
+        ctx.api("POST", "/api/inbox/marks", {"key": key, "snoozedUntil": back})
+        ctx.app.until(lambda s: key in keys(s["later"]), "另一个客户端推迟后，应用不刷新就列在稍后", timeout=5)
+        st = ctx.app.until(lambda s: key in keys(s["pending"]), "推迟的时刻到了，应用不刷新就把它放回待处理", timeout=20)
+        c(time.time() * 1000 >= back and key in keys(ctx.api("GET", "/api/inbox")["pending"]),
+          "应用：另一个客户端推迟几秒，应用先列在稍后，时刻到了自己放回待处理，和服务端一致")
+        code, _ = ctx.api_error("POST", "/api/inbox/marks", {"key": key, "snoozedUntil": back, "ignored": True})
+        c(code == 400, f"推迟和忽略同时给被拒绝（{code}）")
+        code, _ = ctx.api_error("POST", "/api/inbox/marks", {"key": f"{run.id}/nothing-here", "snoozedUntil": back})
+        c(code == 404, f"收件箱里没有的条目不能推迟（{code}）")
 
 
 @scenario("usage")

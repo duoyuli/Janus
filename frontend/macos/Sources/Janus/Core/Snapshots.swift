@@ -10,7 +10,7 @@ import SwiftUI
 ///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     goal-draft <text> (what is written in the open team's goal box)
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
-///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
+///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
 ///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
 ///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
@@ -324,9 +324,9 @@ enum Snapshots {
             // settings (the agent editor) closes only once the settings are gone.
             let end = Date().addingTimeInterval(10)
             while sheets > 0, Date() < end { try? await Task.sleep(nanoseconds: 20_000_000) }
-        case "snooze-first":
-            if let e = store.inbox.pending.first(where: \.canWait) { await store.inbox.snooze(e.key, until: Date().addingTimeInterval(3600), store: store) }
-        case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
+        // By key: scenarios side by side share the inbox, so the first entry may be another's.
+        case "snooze": await store.inbox.snooze(arg, until: Date().addingTimeInterval(3600), store: store)
+        case "wake": await store.inbox.wake(arg, store: store)
         case "delete-run":
             // The person who ticked 「不再提醒」 is not asked; the setting is put back after.
             let key = "janus.deleteRunNoConfirm", was = UserDefaults.janus.object(forKey: key)

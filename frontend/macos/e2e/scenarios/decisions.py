@@ -61,6 +61,12 @@ def decisions(ctx, c):
         ctx.app.do("open inbox", "shot inbox")
         blocking = [e for e in mine if not e["canWait"]]
         c(len(blocking) >= 2, "会卡住 Agent 的审批和表单不能推迟")
+        # Another client snoozing one anyway: the mark is taken and has no effect, it stays in pending.
+        ctx.api("POST", "/api/inbox/marks", {"key": blocking[0]["key"], "snoozedUntil": int(time.time() * 1000) + 3_600_000})
+        served = ctx.api("GET", "/api/inbox")
+        st = ctx.app.until(lambda s: blocking[0]["key"] in [e["key"] for e in s["pending"]], "推迟不了的事项仍在待处理")
+        c(blocking[0]["key"] in [e["key"] for e in served["pending"]] and blocking[0]["key"] not in [e["key"] for e in served["later"] + st["later"]],
+          f"不能推迟的事项（{blocking[0]['kind']}）被别的客户端推迟也仍在待处理，服务端和应用都没有把它放进稍后")
         # Approve in the app, through the same code as a click on the inbox's quick answer. The
         # parallel scenarios deliver meanwhile and reorder the inbox, so the entry goes by its key.
         fresh = ctx.app.do("open inbox")
