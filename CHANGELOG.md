@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.15.10
+
+- 改进：管家的思考级别按模型自己支持的来列。以前固定是关、低、中、高；现在从 pi 的模型目录读出当前模型支持哪几档（共七档：关、最少、低、中、高、很高、最高），设置里改用下拉菜单，只列这几档：有的模型不能关思考，有的只有高，有的能到最高；不会思考的模型写明直接回答，没有可选的级别。Janus 不认识的模型（比如本机的开源模型）给多数模型服务支持的关、低、中、高，并写明是通用级别。换了模型、原来选的级别新模型没有时，按最接近的一档问它。
+- 修复：模型名前面带两层服务商（比如 `openrouter/qwen/…`）时也能在模型目录里查到，上下文窗口和思考级别按这个模型算。
+
+- Improved: the steward's thinking levels are the ones its model takes. They used to be a fixed Off, Low, Medium and High; now the levels the current model takes are read from pi's model catalog (seven in all: Off, Minimal, Low, Medium, High, Extra high and Max), and Settings lists only those, in a menu: some models cannot stop thinking, some take only High, some go up to Max; a model that cannot think says it answers straight away, with nothing to pick. A model Janus does not know (such as an open model on your Mac) gets the Off, Low, Medium and High most model servers take, marked as such. After a change of model, a level the new one lacks is asked as the nearest it takes.
+- Fixed: a model named with two providers in front (such as `openrouter/qwen/…`) is found in the model catalog too, so its context window and thinking levels are its own.
+
 ## 2026.12.15.9
 
 - 修复：管家不会再把思考过程写进回答。用本机开源模型（比如经 oMLX 跑的 Qwen）时，Janus 没告诉模型要不要思考，模型就把英文的推理过程直接写在回答开头；以后的回答又照着前面的样子学。现在每次都明确请模型先思考，想的内容和回答分开，回答里只有正文。
