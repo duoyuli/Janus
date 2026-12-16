@@ -28,7 +28,7 @@
 | `backend/src/base/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
 | `backend/src/base/search.rs` 的 `tests` | 切词（中日韩切相邻两字、全角折成半角、数字自成一词）、少见的词和标题命中排前面、FTS5 查询给每个词加引号；评测集 `testdata/search_eval.json` 的每条查询要找的记录都在前 3 |
 | `backend/src/base/text.rs`、`lang.rs`、`prefs.rs`、`front_matter.rs` 的 `tests` | 中日韩文字一字算一个 token，写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；时区偏移写成 GMT；front matter 的字段读回和写出的一样 |
-| `backend/tests/architecture.rs` | 能对着源码核对的约定，一条一个测试，列表见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules) |
+| `backend/tests/architecture.rs`，文档库那几条在它的子模块 `architecture/doc_library.rs` | 能对着源码核对的约定，一条一个测试，列表见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules) |
 
 <a id="tests_storage"></a>
 ### 存储与数据升级
