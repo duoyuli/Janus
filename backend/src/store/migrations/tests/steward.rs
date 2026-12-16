@@ -875,6 +875,28 @@ fn the_steward_may_use_the_library() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
+/// Version 115: the steward's model thinks before it answers, high for a steward set up before.
+#[test]
+fn the_steward_thinks_high_unless_lowered() {
+    let path = temp_path("steward-thinking");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let s = json!({ "name": "", "api": "anthropic", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
+                    "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [], "wikiRemote": null,
+                    "library": true, "shell": true, "aboutYou": true });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', ?1, 0)",
+        params![s.to_string()],
+    )
+    .unwrap();
+    rewind(&conn, 114);
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "steward", "app")["thinking"], json!("high"));
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}
+
 /// Version 100: the steward may run commands, on for a steward set up before.
 #[test]
 fn the_steward_may_run_commands() {
@@ -1076,7 +1098,7 @@ fn steward_settings_share_the_app_id() {
     drop(conn);
 
     let (db, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(114, 1)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(114, 1), (115, 0)]);
     assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["name"], "小管");

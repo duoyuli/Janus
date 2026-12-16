@@ -2,7 +2,7 @@
 // JSON object a line. Janus starts a process and sends `start`:
 //
 //   {"type":"start","api":"openai"|"openai_responses"|"anthropic","baseUrl":"…","model":"…","key":"…",
-//    "compaction":{"system":"…","prompt":"…","intro":"…"}, …}
+//    "thinking":"off"|"low"|"medium"|"high","compaction":{"system":"…","prompt":"…","intro":"…"}, …}
 //
 // A wake of its own (a look over what came in, a collection, a merge) is one run: `start` also holds "system",
 // "prompt", "images" and "tools", and the process ends with {"type":"done","text":"…"} or
@@ -40,7 +40,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { getAllBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { createInterface } from "node:readline";
-import { KEEP_RECENT, compact, contextTokens, limitOf, summaryMessage, textOf, transcriptTokens, windowOf } from "./context.mjs";
+import { KEEP_RECENT, compact, contextTokens, limitOf, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf } from "./context.mjs";
 
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 // How often, at most, a sign of work goes out while the model writes.
@@ -100,18 +100,28 @@ async function run(start) {
   const [api, apiOf] = APIS[start.api] ?? APIS.openai;
   // Janus sends the address the person saved, or the provider's own when they left it empty.
   const baseUrl = start.baseUrl;
+  // How hard it thinks before it answers, as the person set it, asked the way the model takes it.
+  const thinks = thinkingOf(start.thinking, api, start.model, baseUrl, catalog());
+  const thinking = thinks.level;
+  const compat = {
+    ...thinks.compat,
+    // Most servers behind Chat Completions take no developer role; and a model asked not to
+    // think is sent no reasoning effort at all.
+    ...(api === "openai-completions" ? { supportsDeveloperRole: false, ...(thinking === "off" ? { supportsReasoningEffort: false } : {}) } : {}),
+  };
   const model = {
     id: start.model,
     name: start.model,
     api,
     provider: "janus",
     baseUrl,
-    reasoning: false,
+    reasoning: thinks.reasoning,
+    ...(thinks.thinkingLevelMap ? { thinkingLevelMap: thinks.thinkingLevelMap } : {}),
     input: ["text", "image"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: windowOf(start.model, baseUrl, catalog()),
-    maxTokens: 8192,
-    ...(api === "openai-completions" ? { compat: { supportsDeveloperRole: false, supportsReasoningEffort: false } } : {}),
+    maxTokens: thinks.maxTokens,
+    ...(Object.keys(compat).length ? { compat } : {}),
   };
   const models = createModels();
   models.setProvider(
@@ -151,7 +161,8 @@ async function run(start) {
       (previous ? `<previous-summary>\n${previous}\n</previous-summary>\n\n` : "") +
       `<conversation>\n${text}\n</conversation>\n\n${folding.prompt}`;
     const context = { systemPrompt: folding.system, messages: [{ role: "user", content: [{ type: "text", text: ask }], timestamp: Date.now() }] };
-    const r = await (await streamFn(chosen, context, { maxTokens: chosen.maxTokens, signal })).result();
+    const reasoning = thinking === "off" ? undefined : thinking;
+    const r = await (await streamFn(chosen, context, { maxTokens: chosen.maxTokens, reasoning, signal })).result();
     if (r.stopReason === "error" || r.stopReason === "aborted") throw new Error(r.errorMessage || "the summary failed");
     // A summary cut off is not kept: every later request would carry what it lost.
     if (r.stopReason === "length") throw new Error("the summary was cut off");
@@ -169,6 +180,7 @@ async function run(start) {
     initialState: {
       systemPrompt: start.system ?? "",
       model: chosen,
+      thinkingLevel: thinking,
       tools: toolsOf(start.tools),
       // What Janus kept of the conversation from before: its summary goes first.
       messages: start.summary && folding ? [summaryMessage(start.summary, folding.intro)] : [],

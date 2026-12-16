@@ -211,7 +211,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             ConfigKind::Steward,
             back::<crate::steward::Settings>,
             vec![json!({
-                "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
+                "name": "", "api": "openai", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1, "briefAt": 510,
                 "briefWechat": false, "organizeMinutes": 30, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
                 "library": true, "shell": true, "aboutYou": true,
             })],

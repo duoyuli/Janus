@@ -401,7 +401,8 @@ fn artifacts_of_attempts_become_outputs() {
             (111, 0),
             (112, 0),
             (113, 0),
-            (114, 0)
+            (114, 0),
+            (115, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -658,7 +659,8 @@ fn dreams_become_consolidations() {
             (111, 0),
             (112, 0),
             (113, 0),
-            (114, 0)
+            (114, 0),
+            (115, 0)
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1045,7 +1047,8 @@ fn solos_leave_runs() {
             (111, 0),
             (112, 2),
             (113, 0),
-            (114, 0)
+            (114, 0),
+            (115, 0)
         ],
         "a Loop and two rows, then four columns"
     );
@@ -1095,7 +1098,8 @@ fn solos_leave_runs() {
             (111, 0),
             (112, 0),
             (113, 0),
-            (114, 0)
+            (114, 0),
+            (115, 0)
         ]
     );
 }
@@ -1139,7 +1143,8 @@ fn records_name_their_record() {
             (111, 0),
             (112, 2),
             (113, 0),
-            (114, 0)
+            (114, 0),
+            (115, 0)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1176,7 +1181,8 @@ fn records_name_their_record() {
             (111, 0),
             (112, 0),
             (113, 0),
-            (114, 0)
+            (114, 0),
+            (115, 0)
         ]
     );
 }
@@ -1213,7 +1219,8 @@ fn memories_say_what_they_rest_on() {
             (111, 0),
             (112, 2),
             (113, 0),
-            (114, 0)
+            (114, 0),
+            (115, 0)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1239,7 +1246,8 @@ fn memories_say_what_they_rest_on() {
             (111, 0),
             (112, 0),
             (113, 0),
-            (114, 0)
+            (114, 0),
+            (115, 0)
         ]
     );
 }
@@ -1307,7 +1315,7 @@ fn sources_keep_update_errors_apart() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(108, 3), (109, 0), (110, 0), (111, 0), (112, 2), (113, 0), (114, 0)]
+        [(108, 3), (109, 0), (110, 0), (111, 0), (112, 2), (113, 0), (114, 0), (115, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
@@ -1330,7 +1338,7 @@ fn dispatch_keys_are_unique_by_origin() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), [110, 111, 112, 113, 114]);
+    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), [110, 111, 112, 113, 114, 115]);
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
         conn.execute(
@@ -1363,7 +1371,10 @@ fn app_settings_share_one_id() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(111, 2), (112, 2), (113, 0), (114, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(111, 2), (112, 2), (113, 0), (114, 0), (115, 0)]
+    );
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
     assert_eq!(config(&conn, "library_settings", "app")["autoUpdate"], false);

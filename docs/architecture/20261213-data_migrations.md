@@ -167,3 +167,4 @@
 | 112 | 管家的条目记下来自信息源的哪一处：`steward_items` 加 `place_kind`（`whole`、`janus`、`records`）和 `place`（Janus 的哪种会话，或记录目录的路径）。会话信息源已有的条目按 key 认一次：`janus:<种类>:<Run>` 的是那种 Janus 会话，其余的是包含它的最长的那个记录目录（都不包含时为空，下次改信息源时删掉）；别的信息源的都是 `whole`（`items_say_where_they_came_from`），见[信息源](../domains/20261206-steward_sources.md#sources) |
 | 113 | 管家的连接器只存预设推不出的连接方式：自己加的服务器留 `transport`，MCP 服务器（GitHub、Notion、自己加的）留 `login`，用令牌的再留 `header`；预设的传输、Gmail 和本机应用的登录方式、不用令牌时的 `header` 删掉（`connectors_keep_only_their_own_way`），见[连接器](../domains/20261206-steward_sources.md#connectors) |
 | 114 | 管家的设置也是只有一行的设置（`AppSetting`），存在 id `app` 下，原来是 `steward`（`steward_settings_share_the_app_id`），见[数据模型](20261031-data_model.md#sqlite_tables) |
+| 115 | 管家的设置加上思考级别（`thinking`），已有的都是 `high`，见[管家：思考级别](../domains/20261202-steward.md#thinking) |

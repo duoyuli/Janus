@@ -104,6 +104,33 @@ impl ApiKind {
 }
 
 wire_enum! {
+    /// How hard the steward's model thinks before it answers, as the person sets it beside the
+    /// model; high unless they lower it. The sidecar asks a model pi's catalog knows the way the
+    /// catalog says, and only when it can think; any other model at the level asked, `Off` asking
+    /// it not to think at all.
+    #[derive(Default)]
+    pub enum ThinkingLevel {
+        Off = "off",
+        Low = "low",
+        Medium = "medium",
+        #[default]
+        High = "high",
+    }
+}
+
+impl ThinkingLevel {
+    /// Its name in the settings' picker.
+    pub fn label(self, l: crate::base::lang::Lang) -> &'static str {
+        match self {
+            ThinkingLevel::Off => l.pick("关", "Off"),
+            ThinkingLevel::Low => l.pick("低", "Low"),
+            ThinkingLevel::Medium => l.pick("中", "Medium"),
+            ThinkingLevel::High => l.pick("高", "High"),
+        }
+    }
+}
+
+wire_enum! {
     /// What a source collects from.
     pub enum SourceKind {
         /// A folder the person chose: its files.
@@ -214,6 +241,8 @@ pub struct Settings {
     /// The endpoint's base URL; empty for the provider's own.
     pub base_url: String,
     pub model: String,
+    /// How hard the model thinks before it answers.
+    pub thinking: ThinkingLevel,
     /// When the person accepted that what the sources hold is sent to the model; none until then,
     /// and nothing is collected or sent before it.
     pub consented_at: Option<i64>,
@@ -256,6 +285,7 @@ impl Default for Settings {
             api: ApiKind::default(),
             base_url: String::new(),
             model: String::new(),
+            thinking: ThinkingLevel::default(),
             consented_at: None,
             brief_at: Some(DayMinute(8 * 60 + 30)),
             brief_wechat: false,
@@ -610,6 +640,7 @@ pub struct SettingsAsk {
     pub api: Option<ApiKind>,
     pub base_url: Option<String>,
     pub model: Option<String>,
+    pub thinking: Option<ThinkingLevel>,
     pub brief_at: Option<String>,
     pub brief_wechat: Option<bool>,
     pub organize_minutes: Option<u32>,
@@ -712,6 +743,10 @@ impl App {
         }
         if let Some(model) = &ask.model {
             s.model = model.trim().to_string();
+        }
+        if let Some(level) = ask.thinking {
+            // From the next answer on: the conversation starts again with it (`fingerprint`).
+            s.thinking = level;
         }
         if let Some(at) = &ask.brief_at {
             s.brief_at = match at.trim() {

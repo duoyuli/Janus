@@ -466,16 +466,11 @@ impl App {
                 let mut process = self.spawn_sidecar(&dir)?;
                 let summary = self.db.conversation()?.summary.map(|s| s.text);
                 process
-                    .send(&json!({
-                        "type": "start",
-                        "conversation": true,
-                        "api": settings.api,
-                        "baseUrl": settings.endpoint(),
-                        "model": settings.model,
-                        "key": key,
-                        "summary": summary,
-                        "compaction": prompts::compaction(l),
-                    }))
+                    .send(&super::work::sidecar_start(
+                        settings,
+                        &key,
+                        json!({ "conversation": true, "summary": summary, "compaction": prompts::compaction(l) }),
+                    ))
                     .await?;
                 Session { process, era, fingerprint, known: HashSet::new(), read: HashSet::new() }
             }
@@ -576,9 +571,7 @@ fn task_of(batch: &[Asking]) -> Task {
 /// (hashed) and the language its summaries are asked in.
 fn fingerprint(s: &crate::steward::Settings, key: &str, l: Lang) -> String {
     let mut h = Sha256::new();
-    for part in
-        [serde_json::to_string(&s.api).unwrap_or_default().as_str(), s.endpoint(), &s.model, key, l.pick("zh", "en")]
-    {
+    for part in [s.api.as_str(), s.endpoint(), &s.model, key, s.thinking.as_str(), l.pick("zh", "en")] {
         h.update(part.as_bytes());
         h.update([0]);
     }

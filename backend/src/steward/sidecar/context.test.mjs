@@ -14,6 +14,7 @@ import {
   serialize,
   summaryMessage,
   textOf,
+  thinkingOf,
   tokensOf,
   windowOf,
 } from "./context.mjs";
@@ -35,6 +36,38 @@ test("the window comes from the catalog: the same host first, else the smallest,
   assert.equal(windowOf("anthropic/claude-opus-4-5", "https://openrouter.ai/api/v1", models), 200000, "without the provider in front");
   assert.equal(windowOf("my-local-model", "http://127.0.0.1:8080/v1", models), DEFAULT_WINDOW);
   assert.equal(DEFAULT_WINDOW, 200000);
+});
+
+test("how hard the model is asked to think: at the person's level, the way the catalog says", () => {
+  const models = [
+    { id: "claude-opus-4-5", api: "anthropic-messages", baseUrl: "https://api.anthropic.com", contextWindow: 200000, maxTokens: 64000, reasoning: true, compat: { forceAdaptiveThinking: true } },
+    { id: "gpt-4o", api: "openai-completions", baseUrl: "https://api.openai.com/v1", contextWindow: 128000, maxTokens: 16384, reasoning: false },
+    { id: "small-thinker", api: "openai-completions", baseUrl: "https://api.example.com/v1", contextWindow: 32000, maxTokens: 10000, reasoning: true },
+  ];
+  // An open model under a local server: it reasons, at the level set, with room for its thinking.
+  assert.deepEqual(thinkingOf("high", "anthropic-messages", "omlx/Qwen4-35B-A3B", "http://127.0.0.1:3425", models), {
+    reasoning: true,
+    level: "high",
+    maxTokens: 8192 + 16384,
+  });
+  assert.equal(thinkingOf("low", "openai-completions", "qwen", "http://127.0.0.1:8000/v1", models).maxTokens, 8192 + 2048);
+  // Off: the Anthropic API is told not to think; the OpenAI ones are sent nothing, as before.
+  assert.deepEqual(thinkingOf("off", "anthropic-messages", "qwen", "", models), { reasoning: true, level: "off", maxTokens: 8192 });
+  assert.equal(thinkingOf("off", "openai-completions", "qwen", "", models).reasoning, false);
+  assert.equal(thinkingOf("off", "openai-responses", "qwen", "", models).reasoning, false);
+  // The catalog's model, asked its own way on its own API, within the tokens it can write.
+  assert.deepEqual(thinkingOf("medium", "anthropic-messages", "anthropic/Claude-Opus-4-5", "https://openrouter.ai/api", models), {
+    reasoning: true,
+    level: "medium",
+    maxTokens: 8192 + 8192,
+    compat: { forceAdaptiveThinking: true },
+  });
+  assert.equal(thinkingOf("medium", "openai-completions", "claude-opus-4-5", "", models).compat, undefined, "another API: not its way");
+  assert.equal(thinkingOf("high", "openai-completions", "small-thinker", "", models).maxTokens, 10000);
+  // A model that cannot think is not asked to.
+  assert.deepEqual(thinkingOf("high", "openai-completions", "gpt-4o", "https://api.openai.com/v1", models), { reasoning: false, level: "off", maxTokens: 8192 });
+  // A level it does not know is the default, high.
+  assert.equal(thinkingOf(undefined, "anthropic-messages", "qwen", "", models).level, "high");
 });
 
 test("the limit leaves room for the answer and a margin", () => {

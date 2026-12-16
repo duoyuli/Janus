@@ -521,7 +521,7 @@ fn answers_keep_the_pages_given() {
     let (db, report) = super::tests::open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(106, 1), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0), (112, 2), (113, 0), (114, 0)]
+        [(106, 1), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0), (112, 2), (113, 0), (114, 0), (115, 0)]
     );
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
     drop(db);
@@ -531,6 +531,6 @@ fn answers_keep_the_pages_given() {
     let (_, report) = super::tests::open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(106, 0), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0), (112, 0), (113, 0), (114, 0)]
+        [(106, 0), (107, 0), (108, 0), (109, 0), (110, 0), (111, 0), (112, 0), (113, 0), (114, 0), (115, 0)]
     );
 }

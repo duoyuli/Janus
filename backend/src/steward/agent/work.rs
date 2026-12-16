@@ -290,18 +290,17 @@ impl App {
             Task::Collect(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
             _ => self.steward_system(wake.job(), &settings, l).await?,
         };
-        let start = json!({
-            "type": "start",
-            "api": settings.api,
-            "baseUrl": settings.endpoint(),
-            "model": settings.model,
-            "key": key,
-            "system": system,
-            "prompt": prompt,
-            "tools": tools,
-            // How a context past the model's window is folded into a summary.
-            "compaction": prompts::compaction(l),
-        });
+        let start = sidecar_start(
+            &settings,
+            &key,
+            json!({
+                "system": system,
+                "prompt": prompt,
+                "tools": tools,
+                // How a context past the model's window is folded into a summary.
+                "compaction": prompts::compaction(l),
+            }),
+        );
         let mut talk = WakeTalk { app: self, wake, l };
         self.run_sidecar(&dir, &start, &mut talk, stop, &settings, l).await
     }
@@ -504,16 +503,7 @@ impl App {
         let start = std::time::Instant::now();
         let app = self.clone();
         let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(NeededBy::Person)).await??;
-        let line = json!({
-            "type": "start",
-            "api": settings.api,
-            "baseUrl": settings.endpoint(),
-            "model": settings.model,
-            "key": key,
-            "system": "",
-            "prompt": prompts::test(l),
-            "tools": [],
-        });
+        let line = sidecar_start(&settings, &key, json!({ "system": "", "prompt": prompts::test(l), "tools": [] }));
         let text = self.run_sidecar(&dir, &line, &mut NoTools, None, &settings, l).await?;
         let secs = start.elapsed().as_secs_f64();
         Ok(json!({ "reply": text, "took": tr!(l, "用时 {secs:.1} 秒", "took {secs:.1} s") }))
@@ -803,4 +793,22 @@ impl crate::steward::sidecar::Talk for NoTools {
     async fn tool(&mut self, name: &str, _args: &Value) -> (String, bool) {
         (format!("no tool {name}"), true)
     }
+}
+
+/// The line that starts a sidecar: the model as settings `s` name it (its API, where requests
+/// go, the model, its key and how hard it thinks), then the wake's own fields in `rest`. Every
+/// sidecar starts from it, so each asks the model alike.
+pub(super) fn sidecar_start(s: &crate::steward::Settings, key: &str, rest: Value) -> Value {
+    let mut start = json!({
+        "type": "start",
+        "api": s.api,
+        "baseUrl": s.endpoint(),
+        "model": s.model,
+        "key": key,
+        "thinking": s.thinking,
+    });
+    if let (Some(start), Value::Object(rest)) = (start.as_object_mut(), rest) {
+        start.extend(rest);
+    }
+    start
 }

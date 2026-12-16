@@ -709,6 +709,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的设置也存在 id app 下，和其他只有一行的设置一样；原来是 steward",
         steps: &[Step::Custom(steps::settings::steward_settings_share_the_app_id)],
     },
+    Migration {
+        version: 115,
+        name: "管家的模型先思考再回答：设置加上思考的级别（thinking），已有的都是高",
+        steps: &[Step::Add { at: Target::Config("steward"), field: "thinking", default: || serde_json::json!("high") }],
+    },
 ];
 
 /// The data version this build reads and writes.

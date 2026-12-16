@@ -164,6 +164,27 @@ async fn the_agent_stays_from_one_message_to_the_next() {
     assert_eq!(texts(&s["history"]), ["清空之后", "收到"], "going on from what was kept");
 }
 
+/// How hard the model thinks goes to the sidecar, high unless the person lowers it; lowered, the
+/// conversation's agent starts again with it, going on from the conversation. A level the
+/// settings do not know is refused before anything is saved.
+#[tokio::test]
+async fn the_agent_thinks_at_the_level_the_person_sets() {
+    let (app, _d) = ready("context-thinking");
+    say(&app, "第一句").await;
+    let s = started(&app);
+    assert_eq!(s["thinking"], "high");
+    let first = s["pid"].clone();
+    app.save_steward_settings(typed(json!({ "thinking": "low" }))).unwrap();
+    assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["thinking"], "low");
+    say(&app, "想少一点").await;
+    let s = started(&app);
+    assert_ne!(s["pid"], first, "another level, another agent");
+    assert_eq!(s["thinking"], "low");
+    assert_eq!(texts(&s["history"]), ["第一句", "收到"]);
+    assert!(serde_json::from_value::<crate::steward::SettingsAsk>(json!({ "thinking": "max" })).is_err());
+    assert_eq!(app.steward_settings().unwrap().thinking, crate::steward::ThinkingLevel::Low);
+}
+
 /// A message written while the agent answers is put into that run: the run's answer answers
 /// both, once, and each of them gets it back.
 #[tokio::test]
