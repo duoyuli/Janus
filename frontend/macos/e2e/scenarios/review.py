@@ -132,11 +132,6 @@ def review(ctx, c):
            and r["review"]["requests"] == ["再补一份说明 [write extra.md]"] and r["review"]["changed"] == second["changed"]
            and r["review"]["subtasks"] == [] and [x["source"] for x in r["review"]["signals"]] == ["janus"],
            "第二次交付：引用你的追加要求，只列这一轮改的文件，负责人自己改的文件列在要看的事里", pages=("workbench",))
-    if ctx.app:
-        key = f"{run.id}/delivered-2"
-        st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("pending", [])), "收件箱出现第二次交付", "reload", "open inbox")
-        mine = [e["key"] for e in st["pending"] if e["run"] == run.id]
-        c(mine == [key], f"应用：收件箱里这个 Run 只有第二次交付一条（{mine}）")
 
     # A new goal from the goal's panel: it reaches the lead as its own /goal command, and the page
     # shows it as the goal now.

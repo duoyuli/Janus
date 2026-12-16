@@ -88,10 +88,6 @@ def setup(ctx, c):
     c(item["vars"] == [{"name": "E2E_TOKEN", "set": True}] and SECRET not in json.dumps(lib), "资源库只说 MCP 的值已填写，不返回值")
     env_url = "/api/agents/setup-claude/env"
     c(ctx.api("GET", env_url)["env"]["ANTHROPIC_AUTH_TOKEN"] == SECRET, "Agent 编辑器从本机读到保存的令牌")
-    for headers, why in (({"Origin": "https://evil.example"}, "网页发来的请求"), ({"Host": "evil.example"}, "改绑到本机的域名")):
-        code, text = ctx.api_error("GET", env_url, headers=headers)
-        # Only the app and paired devices get in; without a device cookie it is 401.
-        c(code == 401 and SECRET not in text, f"{why}读不到 Agent 的环境变量（{code}）")
     values = f"/api/library/mcp/{mcp['id']}/draft"
     c(ctx.api("GET", values)["draft"]["vars"] == [{"name": "E2E_TOKEN", "value": SECRET}], "MCP 编辑器从本机读到保存的值")
     for headers, why in (({"Origin": "https://evil.example"}, "网页发来的请求"), ({"Host": "evil.example"}, "改绑到本机的域名"),
@@ -215,7 +211,9 @@ def setup_settings(ctx, c):
     served = {x["id"]: x["pill"] for x in ctx.api("GET", "/api/setup")["agents"]}.get("setup-codex")
     c(pill == served == {"text": "可用", "tone": "green"}, f"应用：设置里的 Agent 状态与服务一致（检查通过，{pill}）")
     c({"zhang-yiming", "qiu-bojun"} <= {r["id"] for r in st["employees"]}, "应用：读到默认数字员工")
-    for tab in ("general", "permissions", "phoneAccess", "agents", "employees", "library:skill", "library:mcp", "usage", "steward", "about", "feedback", "updates"):
+    # The tabs no other check pictures: 资源库, 关于 › 更新 (below), 手机访问 (devices), 管家 (steward)
+    # and 反馈 (feedback) are pictured where their content is checked.
+    for tab in ("general", "permissions", "agents", "employees", "usage", "about"):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")

@@ -62,7 +62,7 @@ def controls(ctx, c):
     c(code == 409, "进行中的 Run 不能删除（409）")
     if ctx.app:
         ctx.ui(c, run.id, lambda r, s: r["status"] == "running" and next(x for x in r["subtasks"] if x["id"] == "T2")["status"] == "running",
-               "运行中：T2 执行中", pages=("workbench", "subtask:T2"))
+               "运行中：T2 执行中", pages=("subtask:T2",))
     run.act("cancel")
     run.wait_status("cancelled")
     c(True, "取消 Run，终止所有会话")

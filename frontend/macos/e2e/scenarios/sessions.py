@@ -55,7 +55,7 @@ def sessions(ctx, c):
     t.fake.wait_call("links README.md")
     c("missing.md" not in t.fake.calls().split("links README.md", 1)[1].split("\n", 1)[0], "@ 引用只带工作目录里存在的文件")
     ctx.ui(c, run.id, lambda r, s: next(x for x in r["subtasks"] if x["id"] == "T1")["status"] == "succeeded", "T1 的会话已完成",
-           pages=("subtask:T2", "subtask:T1", "density summary", "subtask:T1", "density detail", "draft subtask:T1 /", "member:lead"))
+           pages=("subtask:T2", "subtask:T1", "density summary", "density detail", "draft subtask:T1 /", "member:lead"))
     if ctx.app:
         conversation_in_turns(ctx, c, run)
 

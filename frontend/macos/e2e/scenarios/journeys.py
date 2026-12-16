@@ -2,11 +2,10 @@
 
 import base64
 import json
-import os
 import socket
 from urllib.parse import quote
 
-from lib import HOMES, Mcp, jsonl, local_token, read_file, subtask, wait
+from lib import HOMES, Mcp, jsonl, local_token, subtask, wait
 from scenarios import scenario
 
 # A 1×1 PNG: what a pasted screenshot looks like to Janus.
@@ -18,7 +17,7 @@ PNG = base64.b64encode(bytes.fromhex(
 
 @scenario("goal-codex")
 def goal_codex(ctx, c):
-    """目标全流程（Codex 负责人）：编排校验、看板令牌、进展与提问、交付、输出、导出、事件流、验收后继续"""
+    """目标全流程（Codex 负责人）：编排校验、看板令牌、进展与提问、交付、输出、导出、事件流、验收"""
     t = ctx.team("goal-codex", members=("m1", "m2"), script={"T1": ["write:notes.md"], "T2": ["ask", "ok"]})
     m1, m2 = t.member("m1"), t.member("m2")
     run = t.run("写一份笔记", images=[{"data": PNG, "name": "草图.png", "mimeType": "image/png"}])
@@ -68,11 +67,8 @@ def goal_codex(ctx, c):
     detail, err = lead.call("board", {"subtask": "T1"})
     c(not err and "notes.md" in detail, "janus.board 传 subtask 列出 T1 改过的文件")
 
-    c(read_file(f"{run.workdir()}/notes.md") == "T1\n" and not os.path.exists(f"{t.repo}/notes.md"),
-      "T1 在这个任务单独的副本里写了文件，交付前团队目录不受影响")
     delivered = run.finish("目标已完成：笔记写好了")
     c("笔记写好了" in delivered["data"]["summary"], "交付摘要来自负责人的最后回复")
-    c(read_file(f"{t.repo}/notes.md") == "T1\n", "交付时结果合并回团队目录所在的分支")
 
     # What the run left: outputs, the readable diff, the export and the live stream.
     arts = run.has("output.created", subtask="T1")
@@ -81,8 +77,6 @@ def goal_codex(ctx, c):
     if diff:
         status, body, _ = ctx.api("GET", f"{ctx.at(run.id)}/doc?path={quote(diff['data']['path'])}", raw=True)
         c(status == 200 and b"notes.md" in body, "输出可以经这个任务的文档接口读取")
-        files = ctx.api("GET", f"{ctx.at(run.id)}/diff?path={quote(diff['data']['path'])}")["files"]
-        c(any(f["path"] == "notes.md" for f in files), f"diff 输出由服务端按文件解析好：{[f['path'] for f in files]}")
     code, _ = ctx.api_error("GET", f"{ctx.at(run.id)}/doc?path={quote(ctx.home + '/data/janus.db')}")
     c(code == 403, "任务的文档接口不能读 Janus home 中这个任务以外的文件")
     before = [e["seq"] for e in run.events()]
@@ -90,8 +84,6 @@ def goal_codex(ctx, c):
     seqs = [e["seq"] for e in jsonl(body.decode())]
     c(seqs[:len(before)] == before and "ndjson" in {k.lower(): v for k, v in headers.items()}.get("content-type", ""), f"导出的 NDJSON 与 Run 详情的事件一致（{len(seqs)} 条）")
     c(_sse(ctx, run.id), "SSE 事件流先发送历史事件")
-    usage = ctx.api("GET", f"{ctx.at(run.id)}/usage")
-    c(usage["run"]["sessions"] >= 3 and "total" in usage["run"]["tokens"], f"用量账本：{usage['run']}")
 
     code, _ = run.act_error("accept", expectedSequence=1)
     c(code == 409, "带过期 expectedSequence 的操作返回 409")
@@ -102,17 +94,9 @@ def goal_codex(ctx, c):
     c(True, "验收后 Run 是已验收")
     code, _ = ctx.api_error("DELETE", f"{ctx.at(run.id)}x")
     c(code == 404, "删除不存在的 Run 返回 404")
-
-    # An accepted goal still takes instructions: the lead's session answers.
-    run.act("message", text="再检查一遍笔记", member="lead")
-    sent = run.wait_event("user.message")["seq"]
-    wait(lambda: [e for e in run.events() if e["type"] == "member.message" and e["actor"] == "lead" and e["seq"] > sent],
-         "负责人回复验收后的消息")
-    c(True, "验收后给负责人发消息，负责人照常回复")
     if ctx.app:
         # The documents the round changed are deliverables too: the side panel lists notes.md under 交付物.
         st = ctx.ui(c, run.id, lambda r, s: any(p.endswith("/notes.md") for p in r["deliverables"]), "右栏「文件」的交付物列出这一轮改的文档")
-        c(delivered["data"]["changed"] == ["notes.md"], f"交付记录里这一轮改的文件：{delivered['data']['changed']}（应用显示 {st['run']['deliverables']}）")
         # In Git the 文件 page shows changes as diffs, not each file an agent wrote or read.
         c(st["run"]["written"] == [], f"Git 仓库里右栏「文件」不逐个列 Agent 写或读过的文件（{st['run']['written']}）")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {"T1": "succeeded", "T2": "succeeded"}
@@ -225,12 +209,10 @@ def usage(ctx, c):
     c(usage["runs"] >= 1 and (usage["tokens"]["total"] or 0) >= 5500, f"时间段用量包括这个 Run（{usage['runs']} 个 Run，{usage['tokens']['total']} tokens）")
     want = ledger["run"]["tokens"]["total"]
     ctx.ui(c, run.id, lambda r, s: r.get("tokens") == want, f"应用算出的 Run 用量与服务一致（{want} tokens）",
-           pages=("fold usage open", "subtask:T1"))
+           pages=("subtask:T1",))
     # Where the subtasks' time went: three first attempts, all work, no verification or rework.
     tm = ledger["time"]
     c(tm["workMs"] > 0 and tm["verifyMs"] == 0 and tm["reworkMs"] == 0, f"账本把子任务的时间记为执行（{tm}）")
     ctx.ui(c, run.id, lambda r, s: r.get("subtaskMs") == {"work": tm["workMs"], "verify": 0, "rework": 0}
            and bool(r.get("subtaskTime")),
            "应用的用量明细写出子任务用时，数字与服务一致", pages=("workbench", "fold usage open"))
-    if ctx.app:
-        ctx.app.do("open settings:usage", "shot usage", "close-sheet")

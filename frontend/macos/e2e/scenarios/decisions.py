@@ -113,7 +113,7 @@ def decisions(ctx, c):
     ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("stage") == "awaiting"
            and r["review"]["decisions"] == delivered["decisions"]
            and (r["review"]["signals"] or [{}])[0] == {"source": "lead", "text": "要不要顺便发版？"},
-           "交付卡片把要你决定的事排在最前，交付照样等你验收", pages=("workbench",))
+           "交付卡片把要你决定的事排在最前，交付照样等你验收")
     # Answered after the delivery: nobody reads the board, so the answer goes to the lead as a message.
     run.act("answer", key=unanswered, subtask="", answer="发")
     told = wait(lambda: [m for m in run.has("user.message", actor="janus", to="lead")

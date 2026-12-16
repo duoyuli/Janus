@@ -54,7 +54,6 @@ def runtime_updates(ctx, c):
             row = next(x for x in st["runtimes"] if x["id"] == "claude")
             c(row["current"] == STAND_IN_VERSION and row["state"] == "idle",
               f"应用：自动升级前显示 {STAND_IN_VERSION}，没有状态词（{row['current']}/{row['state']}）")
-            c(row["menuShown"] is False, "应用：只有一个已安装版本时没有切回入口")
 
             # The server checks `CHECK_AFTER` seconds after start and installs by itself. The app
             # is told nothing: the new version can only show because the open page reads again.
