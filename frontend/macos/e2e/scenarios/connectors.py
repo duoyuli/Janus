@@ -17,7 +17,7 @@ FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
 
 @scenario("connectors", own=True, budget=60)
 def connectors(ctx, c):
-    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会收什么，在浏览器里授权后回到本机，「想收什么」先填着默认的一段话，预览让收集的 Agent 跑一遍、写明收进几条、跳过几条，连上后卡片写今天收进的条数和每条跳过的原因，「以后收这类」在想收什么后面加一句；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件由收集的 Agent 跳过并写明原因；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具，卡片上的「也收」开关切到也收再切回；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
+    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会收什么，授权后关上表单什么都不留，在浏览器里授权后回到本机，「想收什么」先填着默认的一段话，预览让收集的 Agent 跑一遍、写明收进几条、跳过几条，连上后卡片写今天收进的条数和每条跳过的原因，「以后收这类」在想收什么后面加一句；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件由收集的 Agent 跳过并写明原因；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具，卡片上的「也收」开关切到也收再切回；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
     d = ctx.path("connectors")
     log = os.path.join(d, "servers.log")
     proc = subprocess.Popen([ctx.python, FAKE, log], stdout=subprocess.PIPE, text=True)
@@ -63,6 +63,17 @@ def run(ctx, c, base, log):
       "「管家认得的你」：自己加的名字存上了")
     app.do("open settings:privacy", "shot steward-privacy")
     c(drawn(app.picture("steward-privacy")), "应用：设置 › 管家里的「你是谁」画出来了（steward-privacy.png）")
+
+    # Closed half-way, once signed in to GitHub: no source, no token kept, the sign-in gone.
+    sheet("打开连接 GitHub 的表单", lambda s: s["step"] == "about", "open steward", "steward-page sources", "steward-connect github")
+    sheet("到了 GitHub 登录的一步", lambda s: s["step"] == "login" and s["flow"] is not None, "steward-connect-next")
+    flow = sheet("GitHub 授权回来", lambda s: s["flow"]["signed"] == "done", "steward-connect-login")["flow"]["flow"]
+    st = app.do("steward-connect-cancel")
+    secrets = os.path.join(ctx.home, "data", "secrets", "steward")
+    tokens = [f for d, _, fs in os.walk(secrets) for f in (os.path.join(d, n) for n in fs) if "refresh_token" in open(f).read()]
+    code, said = ctx.api_error("GET", f"/api/steward/connect/{flow}")
+    c(st["stewardConnect"] is None and server()["sources"] == [] and tokens == [] and code == 400 and "过期" in said,
+      f"授权后关上表单：应用里没有表单，服务端没有信息源，密钥目录里没有令牌，这次连接没了（{code}：{said[:40]}）")
 
     # GitHub in the browser with Janus's own app: what it reads first, the preview, then connected.
     presets = [p["preset"] for p in server()["setup"]["presets"]]
