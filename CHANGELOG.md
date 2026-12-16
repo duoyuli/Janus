@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.15.8
+
+- 修复：在 Mac 应用里删除任务后，提示里会写出没提交的改动存成的补丁在哪。2026.12.15.7 写了这项改动，但应用丢掉了删除请求的回复，提示仍只说「已删除任务」。
+- 稳定性：整理了一遍端到端测试。去掉重复的检查和白拍的截图，只写了说明却没有核对的检查都补上了断言；新增的覆盖：服务断开又回来后开着的任务页自己跟上、合并和删除任务时没提交的改动不丢、收件箱的「稍后」、删除团队、拒绝招聘顾问的提议、Wiki 历史被改写后的提问经得起重启、手机网页同一批里有两个任务在变、不派管家起草的对话、连接账号中途关掉、配对的手机读不到管家、跟进办完后重新打开；数据升级测试也写入并核对管家设置、代码模式、收件箱标记、跟进、对话和值班。
+
+- Fixed: after you delete a run in the Mac app, the message says where the patch of its uncommitted changes was kept. 2026.12.15.7 listed this change, but the app threw away the reply to a delete, so the message still only said the run was deleted.
+- Stability: a pass over the end-to-end tests. Duplicate checks and wasted screenshots are gone, and checks that only described something now assert it. New coverage: an open run page catching up after the service drops and comes back, uncommitted changes surviving merges and run deletion, snoozing Inbox entries, deleting a team, declining a recruiter's proposal, the question about a rewritten wiki history surviving a restart, two runs changing in one refresh on the phone, declining a chat the steward drafted, closing Connect Account half way, a paired phone being kept from the steward, and reopening a follow-up marked done. The data upgrade test now also writes and checks the steward's settings, code mode, Inbox marks, follow-ups, chats and Loops.
+
 ## 2026.12.15.7
 
 - 修复：管家同步 Wiki 时发现你的仓库历史被改写，会先问你怎么办；以前这个问题只记在内存里，Janus 一重启（升级就会）就不问了，直接把改写过的历史合进来。现在重启后照样先问。
