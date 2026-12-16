@@ -83,7 +83,7 @@ def same_view(ctx, what, pick):
 
 @scenario("steward", budget=90)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；对话卡片头的按钮打开跟进页，用户在那里撤销这条跟进（不算跟进）后管家不能再记它，删掉后哪里都不再列出；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；对话卡片头的按钮打开跟进页，用户在那里标成做完、再重新打开，也能撤销这条跟进（不算跟进）后管家不能再记它，删掉后哪里都不再列出；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
@@ -297,6 +297,18 @@ def steward(ctx, c):
     reopened = next(f for f in view["followUps"]["open"] if f["id"] == follow_up["id"])
     c(reopened["closed"] is None, "在应用里撤销：这条跟进重新打开，不再写着管家关掉的原因")
     same("应用显示这一步已撤销", lambda a: [(r["id"], r["undone"]) for d in a["activity"] for r in d["rows"]])
+
+    # Marked done on the follow-ups page, then opened again: each time the app's open and settled
+    # lists are the server's.
+    lists = lambda a: [(f["id"], f["state"]) for k in ("open", "settled") for f in a["followUps"][k]]
+    app.do("open steward", "steward-page followUps", f"steward-follow-up {follow_up['id']} done")
+    st = app.until(lambda s: s.get("steward") is not None and (follow_up["id"], "done") in lists(s["steward"])
+                   and lists(s["steward"]) == lists(ctx.api("GET", "/api/steward?lang=zh")), "跟进页上标成做完了", "open steward")
+    c(not st["steward"]["followUps"]["open"], f"标成做完后不在要跟进的里，列在「处理过的」，应用和服务端一致（{lists(st['steward'])}）")
+    app.do("open steward", f"steward-follow-up {follow_up['id']} open")
+    st = app.until(lambda s: s.get("steward") is not None and (follow_up["id"], "open") in lists(s["steward"])
+                   and lists(s["steward"]) == lists(ctx.api("GET", "/api/steward?lang=zh")), "跟进页上重新打开", "open steward")
+    c(not st["steward"]["followUps"]["settled"], f"重新打开后回到要跟进的里，「处理过的」空了，应用和服务端一致（{lists(st['steward'])}）")
 
     # On the follow-ups page the person takes it back: not one to follow up. It says so, and the
     # steward cannot note it again; deleted, it is in no list.
