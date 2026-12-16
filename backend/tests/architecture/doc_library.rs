@@ -1,6 +1,7 @@
 //! The rules on how code and docs name each other: every reference from code to the doc library
 //! names a section that exists, every source path a current doc names exists, and a file anchors
-//! a section once. They read the sources through the helpers of `architecture.rs`.
+//! a section once, at a symbol and not in its header. They read the sources through the helpers
+//! of `architecture.rs`.
 
 use super::{rel, root, sources};
 use std::fs;
@@ -213,4 +214,154 @@ fn a_second_anchor_to_a_section_is_caught() {
     ];
     let found: Vec<(usize, String)> = repeated_anchors(&code.join("\n"));
     assert_eq!(found, [(5, concat!("docs/", "domains/20261206-run_workdir.md#workdir_merge").to_string())]);
+}
+
+/// What a line of a source file is, for telling a file's header from its declarations.
+#[derive(Clone, Copy, PartialEq)]
+enum Line {
+    Blank,
+    /// Belongs to the file, not to the declaration after it: an import (`use`, `import`, each line
+    /// of one that spans several), a Rust inner doc or attribute (`//!`, `#![…]`), a shebang.
+    File,
+    /// Goes with the declaration after it, when nothing else comes between: a comment, an attribute.
+    Leading,
+    Code,
+}
+
+/// What each line of `lines`, a source file in the language of `ext`, is.
+fn line_kinds(lines: &[&str], ext: &str) -> Vec<Line> {
+    // An import goes on to the next line until it ends: a Rust `use` at its `;`, a TypeScript or
+    // JavaScript `import` at the quoted module it is from; a Swift `import` is one line.
+    let unfinished = |s: &str| match ext {
+        "rs" => !s.ends_with(';'),
+        "swift" => false,
+        _ => !s.contains(['"', '\'']),
+    };
+    let (mut in_import, mut in_block) = (false, false);
+    lines
+        .iter()
+        .map(|line| {
+            let s = line.trim();
+            if in_block {
+                in_block = !s.contains("*/");
+                return Line::Leading;
+            }
+            if in_import {
+                in_import = unfinished(s);
+                return Line::File;
+            }
+            let import = match ext {
+                "rs" => ["use ", "pub use ", "pub(crate) use ", "pub(super) use ", "extern crate "]
+                    .iter()
+                    .any(|p| s.starts_with(p)),
+                "swift" => s.starts_with("import ") || s.starts_with("@testable import "),
+                _ => s.starts_with("import ") || s.starts_with("import{"),
+            };
+            if s.is_empty() {
+                Line::Blank
+            } else if import {
+                in_import = unfinished(s);
+                Line::File
+            } else if s.starts_with("//!") || s.starts_with("#![") || s.starts_with("#!/") {
+                Line::File
+            } else if s.starts_with("//") || s.starts_with('*') {
+                Line::Leading
+            } else if s.starts_with("/*") {
+                in_block = !s.contains("*/");
+                Line::Leading
+            } else if s.starts_with("#[") || s.starts_with('@') {
+                Line::Leading
+            } else {
+                Line::Code
+            }
+        })
+        .collect()
+}
+
+/// The doc anchors in the header of `text`, a source file in the language of `ext`, with their line
+/// numbers: an anchor before the file's first declaration that is not in the comments right above
+/// it (a blank line, an import or the module's doc comes between, or nothing follows).
+fn header_anchors(text: &str, ext: &str) -> Vec<(usize, String)> {
+    // Spelled in two halves, so this line is not taken for an anchor itself.
+    let mark = concat!("@project", "-doc ");
+    let lines: Vec<&str> = text.lines().collect();
+    let kinds = line_kinds(&lines, ext);
+    let first = kinds.iter().position(|k| *k == Line::Code).unwrap_or(lines.len());
+    let mut found = Vec::new();
+    for i in 0..first {
+        let Some((_, rest)) = lines[i].split_once(mark) else { continue };
+        let attached = first < lines.len() && kinds[i + 1..first].iter().all(|k| *k == Line::Leading);
+        if !attached {
+            found.push((i + 1, rest.split_whitespace().next().unwrap_or_default().to_string()));
+        }
+    }
+    found
+}
+
+/// A doc anchor sits by the symbol or block it explains (the entry of a flow, the type that holds
+/// the rule, the code closest to it), not in a file's header, where it says nothing of which code
+/// it is for. The file's own subject goes in its module doc (the project-doc skill's anchor rules,
+/// kept by the test).
+#[test]
+fn no_doc_anchor_sits_in_a_file_header() {
+    let languages = ["rs", "swift", "ts", "tsx", "js", "mjs"];
+    let mut found = Vec::new();
+    for path in code_files() {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default();
+        if !languages.contains(&ext) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap_or_default();
+        found.extend(header_anchors(&text, ext).into_iter().map(|(n, target)| format!("{}:{n}: {target}", rel(&path))));
+    }
+    assert!(
+        found.is_empty(),
+        "move the anchor to the symbol it explains, after its doc comment:\n{}",
+        found.join("\n")
+    );
+}
+
+/// The check above catches an anchor in a file's header, before or after its imports and module
+/// doc, and leaves alone an anchor in the comments of the first declaration.
+#[test]
+fn an_anchor_in_a_file_header_is_caught() {
+    let anchor = concat!("// @project", "-doc docs/", "domains/20261031-run_lifecycle.md#dispatch_queue");
+    let rust = [
+        "//! The dispatch queue.",
+        anchor,
+        "",
+        "use std::collections::{",
+        "    VecDeque,",
+        "};",
+        "",
+        "/// The queue.",
+        anchor,
+        "#[derive(Debug)]",
+        "pub struct Queue;",
+    ];
+    assert_eq!(header_anchors(&rust.join("\n"), "rs").iter().map(|(n, _)| *n).collect::<Vec<_>>(), [2]);
+    let rust = [anchor, "//! The dispatch queue.", "", "pub struct Queue;"];
+    assert_eq!(header_anchors(&rust.join("\n"), "rs").iter().map(|(n, _)| *n).collect::<Vec<_>>(), [1]);
+    let rust = ["//! The dispatch queue.", anchor, "use std::fmt;", "", "pub struct Queue;"];
+    assert_eq!(header_anchors(&rust.join("\n"), "rs").iter().map(|(n, _)| *n).collect::<Vec<_>>(), [2]);
+
+    let swift = [
+        "import SwiftUI",
+        "",
+        "// The queue's pages.",
+        anchor,
+        "",
+        "/// The queue.",
+        anchor,
+        "@MainActor",
+        "struct QueueView: View {}",
+    ];
+    assert_eq!(header_anchors(&swift.join("\n"), "swift").iter().map(|(n, _)| *n).collect::<Vec<_>>(), [4]);
+    let swift = ["import SwiftUI", "", "/// The queue.", anchor, "struct QueueView: View {}"];
+    assert!(header_anchors(&swift.join("\n"), "swift").is_empty());
+
+    let ts = ["import {", "  a,", "} from \"./a\";", anchor, "", "export function queue() {}"];
+    assert_eq!(header_anchors(&ts.join("\n"), "ts").iter().map(|(n, _)| *n).collect::<Vec<_>>(), [4]);
+    let ts = ["import {", "  a,", "} from \"./a\";", "", "/** The queue. */", anchor, "export function queue() {}"];
+    assert!(header_anchors(&ts.join("\n"), "ts").is_empty());
 }
