@@ -13,7 +13,7 @@ from lib import subtask, wait
 from scenarios import scenario
 
 
-@scenario("own_programs")
+@scenario("own_programs", needs="setup")
 def own_programs(ctx, c):
     """OpenCode、Antigravity 和 Grok：类型和登录方式；Antigravity 写明并且确实不能担任负责人；OpenCode 当负责人，/goal 返回后 Janus 发继续提示，派出的 OpenCode 协作者启动时拿到系统层并用看板交回结果，目标完成后交付，不用问「完成了吗」；OpenCode 的对话照常回复；检查读出每个模型的推理强度，编辑页和新对话页按所选模型给出；Grok 当负责人和协作者，会话带规则、资源包和 yoloMode，目标状态经它自己的通知报告"""
     meta = ctx.api("GET", "/api/meta")
@@ -90,6 +90,7 @@ def own_programs(ctx, c):
     run.orchestrate(subtask("T1", g.member("m1")))
     run.wait_event("subtask.succeeded", subtask="T1")
     calls = g.fake.calls()
+    # The one bundle is the library's skills: setup's e2e-skill, so this scenario needs setup.
     c(calls.count("grok rules ok plugins 1 yolo no-ask") >= 2,
       "Grok 负责人和协作者打开会话时都带着规则（rules）、资源包（pluginDirs）和 yoloMode，问用户的工具关掉了")
     c("submit T1 taken" in calls, "Grok 协作者用看板的 submit 交回结果")
