@@ -24,7 +24,7 @@ cc-hub *args:
 # 开发：启动 cc-fix 会话（Claude Code），用 /loop 定期扫描 GitHub issue：判断、回复，把复现、修复和发版派给后台会话，验收后回复；说明在 .claude/agents/cc-fix.md，参数交给 claude
 [positional-arguments]
 cc-fix *args:
-    claude -n cc-fix --dangerously-skip-permissions --append-system-prompt-file .claude/agents/cc-fix.md "$@" "/loop 扫描一轮 GitHub issue"
+    claude -n cc-fix --dangerously-skip-permissions --append-system-prompt-file .claude/agents/cc-fix.md "$@" "/loop 扫描 GitHub issue 并跟进"
 
 # 运行全部测试
 test:
