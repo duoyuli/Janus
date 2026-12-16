@@ -21,8 +21,9 @@ from scenarios.steward import PNG
 # and the shell, on by default (`agent::shell`).
 FRONT = sorted(["search_items", "read_item", "wiki_pages", "read_page", "wiki_search", "edit_page",
                 "add_follow_up", "update_follow_up", "close_follow_up", "shell",
-                # Handing work off: to a chat when no team is open.
-                "list_teams", "list_projects", "run_status", "dispatch", "tell_run", "answer_run", "stop_run"])
+                # Handing work off: to a chat when no team is open; every team and run seen.
+                "overview", "list_teams", "list_projects", "run_status", "dispatch", "tell_run", "answer_run", "stop_run",
+                "retry_run", "wake_loop"])
 
 
 class Model:
