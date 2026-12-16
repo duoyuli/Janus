@@ -523,3 +523,112 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Four decisions the lead hands the person one after another, each going on without the answer
+/// (issue #31): the inbox, the run's count and the team's count drop with each answer, the last two
+/// answered after delivery.
+#[tokio::test(flavor = "multi_thread")]
+async fn each_answered_decision_leaves_the_inbox() {
+    let h = harness("deliver-four-questions", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    for i in 1..=4 {
+        let q = json!({ "question": format!("Q{i}/5：选哪个？"), "why": "只有你能定", "options": ["A", "B"], "recommend": "A" });
+        let (text, err) = tool(&h.app, &run, "lead", "ask_user", q).await;
+        assert!(!err, "{text}");
+    }
+    let keys: Vec<String> = events(&h.app, &run)
+        .iter()
+        .filter(|e| e.kind.as_str() == "question.escalated")
+        .map(|e| e.data.as_ref().unwrap()["key"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(keys.len(), 4);
+    let counts = |h: &Harness| {
+        let inbox = serde_json::to_value(h.app.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
+        let mine: Vec<&Value> =
+            inbox["pending"].as_array().unwrap().iter().filter(|e| e["run"] == run.as_str()).collect();
+        let asks = mine.iter().filter(|e| e["kind"] == "question").count();
+        let others = (mine.len() - asks) as u64;
+        let less = |n: u64| n - others;
+        (
+            asks,
+            less(inbox["byRun"][&run]["count"].as_u64().unwrap_or(0)),
+            less(inbox["teamCounts"]["ws"].as_u64().unwrap_or(0)),
+        )
+    };
+    assert_eq!(counts(&h), (4, 4, 4));
+    for (i, key) in keys[..2].iter().enumerate() {
+        act(&h, &run, json!({ "type": "answer", "key": key, "subtask": "", "answer": "A" }));
+        let left = 3 - i as u64;
+        assert_eq!(counts(&h), (left as usize, left, left), "after answering {}", i + 1);
+    }
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    assert_eq!(counts(&h).0, 2, "two left at delivery");
+    for (i, key) in keys[2..].iter().enumerate() {
+        act(&h, &run, json!({ "type": "answer", "key": key, "subtask": "", "answer": "A" }));
+        let left = 1 - i as u64;
+        assert_eq!(counts(&h), (left as usize, left, left), "after answering {} after delivery", i + 3);
+    }
+    // Asked again in the conversation after delivery, and answered there.
+    for i in 1..=2 {
+        let q = json!({ "question": format!("再问 {i}：选哪个？"), "why": "只有你能定", "options": ["A", "B"], "recommend": "A" });
+        let (text, err) = tool(&h.app, &run, "lead", "ask_user", q).await;
+        assert!(!err, "{text}");
+    }
+    let later: Vec<String> = events(&h.app, &run)
+        .iter()
+        .filter(|e| e.kind.as_str() == "question.escalated")
+        .map(|e| e.data.as_ref().unwrap()["key"].as_str().unwrap().to_string())
+        .skip(4)
+        .collect();
+    assert_eq!(counts(&h), (2, 2, 2));
+    for key in &later {
+        act(&h, &run, json!({ "type": "answer", "key": key, "subtask": "", "answer": "B" }));
+    }
+    assert_eq!(counts(&h), (0, 0, 0), "asked after delivery, answered");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The lead's decisions wait across a restart: answered the way the app answers them, each leaves
+/// the inbox, before and after delivery.
+#[tokio::test(flavor = "multi_thread")]
+async fn decisions_answered_after_a_restart_leave_the_inbox() {
+    let h = harness("deliver-questions-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    for i in 1..=4 {
+        let q = json!({ "question": format!("Q{i}/5：选哪个？"), "why": "只有你能定", "options": ["A", "B"], "recommend": "A" });
+        let (text, err) = tool(&h.app, &run, "lead", "ask_user", q).await;
+        assert!(!err, "{text}");
+    }
+    let keys: Vec<String> = events(&h.app, &run)
+        .iter()
+        .filter(|e| e.kind.as_str() == "question.escalated")
+        .map(|e| e.data.as_ref().unwrap()["key"].as_str().unwrap().to_string())
+        .collect();
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let asks = |app: &App| {
+        let inbox = serde_json::to_value(app.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
+        inbox["pending"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["run"] == run.as_str() && e["kind"] == "question")
+            .count()
+    };
+    assert_eq!(asks(&h.app), 4);
+    stop(&h.app).await;
+    let app = served_app(&h.dir, |_| {});
+    app.recover().unwrap();
+    assert_eq!(asks(&app), 4, "they wait across the restart");
+    for (i, key) in keys.iter().enumerate() {
+        let body = json!({ "type": "answer", "key": key, "subtask": "", "answer": "A", "commandId": format!("c{i}") });
+        let reply = app.request_action(&run, &req(body)).await;
+        assert!(reply.is_ok(), "answer {}: {:?}", i + 1, reply.err());
+        assert_eq!(asks(&app), 3 - i, "after answering {}", i + 1);
+    }
+    stop(&app).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
