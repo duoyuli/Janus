@@ -2,7 +2,6 @@
 //! line below it, each decision's title, what passed between subtasks, what a delivery asks them to
 //! look at, and the answers one click gives. Written here once for every client
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{Signal, SignalKind};
@@ -19,6 +18,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 /// The language to write in, and the run's members by name.
+// @project-doc docs/architecture/20261031-frontend.md#event_derivation
 pub struct Words {
     pub lang: Lang,
     names: HashMap<String, String>,

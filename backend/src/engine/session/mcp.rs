@@ -1,7 +1,6 @@
 //! How a session reaches Janus's MCP servers (the `janus` tools and the library router): at a URL
 //! that carries a token derived from its holder's secret and the session's seat, so it opens
 //! them only as itself.
-// @project-doc docs/interfaces/20261031-board_mcp.md#transport
 
 use crate::app::App;
 use crate::engine::session::{Holder, SessionKey};
@@ -25,6 +24,7 @@ pub(crate) fn random_token() -> Result<String> {
 impl App {
     /// The entry a session in `seat` is given for one of its holder's servers: `name` as the
     /// agent lists it, at `/mcp/<owner>/<id>/<token>/<seat><path>`.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#transport
     pub(crate) fn session_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey, name: &str, path: &str) -> Value {
         let token = session_token(&h.hub().st.lock().unwrap().mcp_token, seat);
         let hub = h.hub();

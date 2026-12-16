@@ -3,7 +3,6 @@
 //! show text as it streams and a command's output while it runs. They are never stored: the
 //! events stay the record, written as before (a message once the agent pauses or calls a tool,
 //! a tool call once it is done), and replays, the ledger and the board read only those.
-// @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
 
 use crate::app::App;
 use crate::base::text::clip;
@@ -31,6 +30,7 @@ const SAID_CHARS: usize = 8000;
 impl App {
     /// Send one frame of a session's preview. `seq` is the run's newest event when the frame is
     /// made: the app shows a frame only while no newer record of the same output has reached it.
+    // @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
     pub(crate) fn live<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, mut data: Value) {
         if self.live.receiver_count() == 0 {
             return;

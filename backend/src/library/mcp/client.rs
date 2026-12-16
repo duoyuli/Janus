@@ -3,7 +3,6 @@
 //! Every transport ends in the same inbox: a reply reaches whoever waits on its id, the server's own
 //! requests (`roots/list`, `ping`) are answered here, and `notifications/tools/list_changed` drops
 //! the tools it listed. A request the router stops waiting for is cancelled on the server.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_servers
 
 use crate::base::text::clip;
 use crate::library::mcp::rpc::*;
@@ -52,6 +51,7 @@ pub(crate) fn agreed_version(asked: &Value) -> &'static str {
 }
 
 /// One server the router reaches, or a steward's connector (`steward::connectors`).
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_servers
 pub(crate) struct Backend {
     link: Link,
     inbox: Arc<Inbox>,

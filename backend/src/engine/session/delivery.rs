@@ -1,12 +1,12 @@
 //! How what is said reaches a session, as its events record it: which part of the system layer or
 //! which prompt Janus sent (`PromptChannel`), and how a person's message went in (`Delivery`).
-// @project-doc docs/interfaces/20261031-events.md#event_types
 
 use crate::base::wire::wire_enum;
 
 wire_enum! {
     /// What a prompt Janus records for a session is (`session.prompt`, `data.channel`): a part of
     /// the system layer, or a prompt sent into the session and why.
+    // @project-doc docs/interfaces/20261031-events.md#event_types
     pub enum PromptChannel {
         /// System layer: Janus's collaboration text (`*_collaboration`), how to work with Janus and
         /// the other members. A goal's, a Loop's and a consolidation's sessions get it; a chat does not.

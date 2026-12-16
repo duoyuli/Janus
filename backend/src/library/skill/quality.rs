@@ -3,7 +3,6 @@
 //! on, that never say when to use the skill, that the catalog has to cut, or that read so much
 //! like another skill's that the agent may not tell them apart. They are hints: nothing is
 //! refused, and the skill reaches every session as it is.
-// @project-doc docs/domains/20261116-resource_library.md#skill_hints
 
 use crate::library::skill::router::{ABOUT_MAX, Entry};
 use serde::Serialize;
@@ -55,6 +54,7 @@ const STOP: [&str; 14] =
     ["the", "and", "for", "use", "when", "with", "this", "that", "from", "into", "your", "you", "are", "skill"];
 
 /// The hints for each skill, by item id; a skill with nothing to point out has none.
+// @project-doc docs/domains/20261116-resource_library.md#skill_hints
 pub(crate) fn skill_hints(skills: &[(String, Entry)]) -> HashMap<String, Vec<Hint>> {
     let words: Vec<HashSet<String>> = skills.iter().map(|(_, e)| words(&e.about)).collect();
     let mut out: HashMap<String, Vec<Hint>> = HashMap::new();

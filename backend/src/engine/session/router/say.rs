@@ -3,7 +3,6 @@
 //! tools, within a budget. The agent sees only `find_tools`, `call_tool` and `run_code`, so these
 //! words, in `initialize`'s instructions and in `find_tools`' description, are how its model
 //! learns what there is to find.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_tools
 
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{cut_at_word, squash};
@@ -212,6 +211,7 @@ fn how(lang: Lang, code: bool) -> String {
 
 /// `initialize`'s instructions: the line naming every server, a line for each, then how to reach
 /// their tools, within `SAY_MAX`.
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_tools
 pub(super) fn instructions(servers: &[Server], lang: Lang, code: bool) -> String {
     let tail = how(lang, code);
     if servers.is_empty() {

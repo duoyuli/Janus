@@ -1,6 +1,5 @@
 //! What the run card and the members panel say: the run's status in a word or two (the first of the
 //! states that applies), and for each member what it is doing, what it is on and how its work went.
-// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
 use super::review::{Review, ReviewStage};
 use super::words::Words;
@@ -18,6 +17,7 @@ use std::collections::BTreeMap;
 /// The run card's status: stopped, failed or interrupted first, then paused, then where the
 /// delivery's review stands, then the lead starting, then what waits on the person, else the collaborators
 /// at work.
+// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill {
     let l = w.lang;
     let pill = |text: &str, tone| Pill { text: text.into(), tone };

@@ -3,7 +3,6 @@
 //! team when it is queued, and gets its members, base commit and worktree when it is set up
 //! (`start_run`): until then `members` is `None`, which is what "taken off the queue but not set
 //! up yet" is (`RecordSnapshot::set_up`).
-// @project-doc docs/architecture/20261031-data_model.md#snapshots
 
 use super::Member;
 use crate::base::lang::Lang;
@@ -12,6 +11,7 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
 
+// @project-doc docs/architecture/20261031-data_model.md#snapshots
 #[derive(Deserialize, Default, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordSnapshot {

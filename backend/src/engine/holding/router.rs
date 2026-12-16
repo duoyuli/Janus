@@ -1,7 +1,6 @@
 //! The library's MCP router as a session reaches it (`janus-tools`): a request with its holder's
 //! token, served by the router of the run or the Solo it names (`session::router`); and the
 //! servers of a library item that changed, stopped in every router.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
 use super::Holding;
 use crate::app::App;
@@ -13,6 +12,7 @@ use std::sync::Arc;
 
 impl App {
     /// One MCP request to the router from a session of a run or a Solo (`seat` as for the board).
+    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
     pub async fn mcp_tools(
         self: &Arc<Self>,
         owner: LogOwner,

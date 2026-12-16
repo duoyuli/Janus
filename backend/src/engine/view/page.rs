@@ -2,7 +2,6 @@
 //! to one line, the delivery as text to copy, what the round changed and the deliveries before it,
 //! the inspector's lists of changes, files and deliverables, each subtask page's trace and setting,
 //! and the team page's notes on where the run works.
-// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 
 use super::aside::SectionNote;
 use super::docs::{Doc, Source, tilde};
@@ -324,6 +323,7 @@ impl TraceFold {
 }
 
 /// The run page's lines and lists for `view` once it has its documents and title.
+// @project-doc docs/architecture/20261206-macos_screens.md#run_page
 pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, w: &Words, only: Option<&str>) -> Page {
     let (review, delivery, docs, title, sessions) =
         (view.review.as_ref(), view.delivery.as_ref(), &view.docs, view.title.as_str(), &view.sessions);

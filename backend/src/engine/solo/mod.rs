@@ -2,7 +2,6 @@
 //! delivery. A chat, a Loop's session and a consolidation are Solos (`SoloKind`); a goal is a run
 //! (`team::run`). A Solo holds its session through the session layer, which also drives its
 //! conversation (`session::converse`); `create` makes one, and what differs by kind is in `kind`. It is kept in the `solos` table and served under `/api/solos`.
-// @project-doc docs/architecture/20261213-module_files_records.md#files_solo_view
 
 pub(crate) mod actions;
 pub(crate) mod conversation;
@@ -25,6 +24,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 /// One agent working on its own: a chat, a Loop's session or a consolidation.
+// @project-doc docs/architecture/20261213-module_files_records.md#files_solo_view
 pub struct Solo {
     /// Its one session's hub: its id and log, language, working directory and its one member.
     pub(crate) hub: Hub<SoloState>,

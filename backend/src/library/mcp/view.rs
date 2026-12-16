@@ -2,7 +2,6 @@
 //! Claude Code's `.mcp.json` shape, switched freely while the JSON reads as one server. The editor
 //! sends its draft with what was just typed (`POST /api/library/mcp/draft`) and draws what comes
 //! back: the command line taken apart, the JSON read into the form, the form written as JSON.
-// @project-doc docs/domains/20261116-resource_library.md#mcp
 
 use crate::base::lang::Lang;
 use serde::{Deserialize, Serialize};
@@ -242,6 +241,7 @@ fn entry(name: &str, e: &Value) -> Option<Draft> {
 /// command line (`line`) or JSON (`text`) taken in, written both ways, the body to save it with,
 /// the servers a new server's JSON holds when it holds more than one, and why the JSON can't be
 /// taken (`error`), while it can't.
+// @project-doc docs/domains/20261116-resource_library.md#mcp
 pub fn edit(mut d: Draft, line: Option<&str>, text: Option<&str>, lang: Lang) -> Value {
     let mut error = Value::Null;
     let mut several: Vec<String> = vec![];

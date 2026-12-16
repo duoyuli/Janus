@@ -2,7 +2,6 @@
 //! input and output, the input in full and the end of its output (each up to `FULL` characters),
 //! how it ended, its exit code, how long it took, the files it named, the description the agent
 //! gave a command, and the server and tool of an MCP call.
-// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 
 use super::turn::{summarize_input, summarize_output};
 use crate::base::text::{clip, tail};
@@ -36,6 +35,7 @@ pub(crate) fn ended(call: &Value) -> Option<CallEnd> {
 }
 
 /// The record of call `id` that ended as `status`; `ms` is how long it ran, when Janus saw it start.
+// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 pub(crate) fn record(id: &str, call: &Value, status: CallEnd, cwd: &Path, ms: Option<i64>) -> Value {
     let title = call["title"].as_str().unwrap_or("工具调用");
     let input = summarize_input(&call["rawInput"], title);

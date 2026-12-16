@@ -2,12 +2,12 @@
 //! these kinds, and code that looks for an event asks by kind, never by spelling it out. The log
 //! keeps the kind as text: a run recorded by an earlier Janus may hold kinds this one no longer
 //! writes, and those read back as `EventKind::Unknown` from `Event::kind`.
-// @project-doc docs/interfaces/20261031-events.md#event_types
 
 use crate::base::wire::wire_enum;
 
 wire_enum! {
     /// The kind of an event, grouped as the events document lists them.
+    // @project-doc docs/interfaces/20261031-events.md#event_types
     pub enum EventKind {
         /// A kind an earlier Janus wrote and this one no longer does, as `Event::kind` reads it
         /// back. Janus never writes it.

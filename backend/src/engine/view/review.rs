@@ -1,6 +1,5 @@
 //! Reviewing a delivery: where the run stands after its latest one (`ReviewStage`), what in it
 //! the person should look at before accepting (`Signal`), and what they asked for in its round.
-// @project-doc docs/architecture/20261206-macos_run_page.md#review
 
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
 use crate::base::pill::Tone;
@@ -119,6 +118,7 @@ pub struct Review {
 
 /// The review of the run's latest delivery; `None` before the first one, and for a chat, a Loop
 /// or a consolidation. `live`: the run is in the service's memory.
+// @project-doc docs/architecture/20261206-macos_run_page.md#review
 pub fn review(s: &RunState, live: bool) -> Option<Review> {
     let r = s.result().filter(|_| !s.run.kind.solo().is_some())?;
     let (stage, conflict) = stage(s, r, live);

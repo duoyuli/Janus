@@ -3,7 +3,6 @@
 //! out the way its agent reads skills. When a session opens, the bundle is handed over through the
 //! session's own parameters, and the MCP servers stay behind the run's MCP router, `janus-tools`.
 //! Nothing here writes an agent's configuration.
-// @project-doc docs/domains/20261116-resource_library.md#delivery
 
 use super::{Body, Resource, ResourceKind, place_skill};
 use crate::agents::kinds::AgentKind;
@@ -91,6 +90,7 @@ pub struct Launch {
 /// (`AgentKind::takes_http_mcp`). `router` is the run's MCP router entry for this session: every MCP
 /// server of the member goes through it, so the session gets that one entry whatever the library
 /// holds. An agent that takes no HTTP MCP gets no router and so no server.
+// @project-doc docs/domains/20261116-resource_library.md#delivery
 pub fn launch(kind: AgentKind, items: &[Resource], http: bool, bundle: &Path, router: Value) -> Launch {
     let mut out = Launch { mcp_servers: vec![], meta: json!({}), delivered: vec![] };
     if skills(items).next().is_some() {

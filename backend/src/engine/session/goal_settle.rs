@@ -9,7 +9,6 @@
 //! is left to tell the person.
 //! A marker in the reply rather than a tool: this is a patch for an agent's own check not running,
 //! and a reply without it only keeps Janus waiting (docs/decisions/20261126-lead_report_in_prose.md).
-// @project-doc docs/domains/20261031-goal_mode.md#goal_settle
 
 use crate::base::text::clip;
 use std::time::Duration;
@@ -52,6 +51,7 @@ impl<'a> GoalState<'a> {
 }
 
 /// How long a lead's session must be quiet, after its turn returned, before Janus asks.
+// @project-doc docs/domains/20261031-goal_mode.md#goal_settle
 pub const SETTLE: Duration = Duration::from_secs(90);
 /// How many times Janus asks in one stretch of following.
 pub const ASKS: u8 = 3;

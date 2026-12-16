@@ -1,7 +1,6 @@
 //! The resource library in words: where each item came from, where an MCP server is, how many of
 //! its values are set, how often a skill was read, the hints on its description, what keeps it
 //! from working; and each GitHub source's name, its line and the skills not imported from it yet.
-// @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 
 pub mod recommended;
 
@@ -252,6 +251,7 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
 
 /// The library as `GET /api/library` returns it, in words for `lang`; `warm` says how preparing
 /// a server went, by its id and revision.
+// @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 pub fn dress_library(lib: &mut Value, warm: &dyn Fn(&str, &str) -> Option<Warm>, lang: Lang) {
     for i in lib["resources"].as_array_mut().into_iter().flatten() {
         let state = warm(s(&i["id"]), s(&i["revision"]));

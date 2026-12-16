@@ -4,7 +4,6 @@
 //! `mcp.routed`. The member's skills with a `code.js` are functions on `skills`; a script that ran
 //! without an error can be saved as one (`save_as`), a skill of the library's for every digital
 //! employee from the next run. The person turns code mode off in the library (`App::code_mode`).
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
 
 use super::*;
 use crate::library::mcp::code_mode::tool_text;
@@ -114,6 +113,7 @@ impl App {
     /// Answer `run_code`: the script run against `who`'s tools, each call as `call_tool` makes
     /// it, until the script ends or the agent cancels the request (`stop`); then, with `save_as`,
     /// the script kept as a skill when it ran without an error.
+    // @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
     pub(crate) async fn run_code<R: Reach>(
         self: &Arc<Self>,
         who: &Arc<R>,

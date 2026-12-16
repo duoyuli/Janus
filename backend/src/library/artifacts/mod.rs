@@ -7,7 +7,6 @@
 //! The files come with the call, or from the version it is built on, never from a path the agent
 //! names: Janus does not read the disk on an agent's behalf, so a folder the agent's own
 //! environment hides stays hidden.
-// @project-doc docs/domains/20261209-artifacts.md#storage
 
 use crate::base::lang::{Lang, tr};
 use crate::base::util::{hex, now_ms, random_bytes};
@@ -87,6 +86,7 @@ pub struct Publish<'a> {
 /// artifacts folder. A new artifact's files must hold `index.html`; a new version is the one after
 /// `p.base`, which must still be the newest, so two agents changing one page never write over each
 /// other. A publish Janus refuses gives the reason in the words the agent reads.
+// @project-doc docs/domains/20261209-artifacts.md#storage
 pub fn publish(root: &Path, p: Publish, lang: Lang) -> Result<std::result::Result<Version, String>> {
     let refuse = |why: String| Ok(Err(why));
     let description: String = p.description.trim().chars().take(MAX_DESCRIPTION).collect();

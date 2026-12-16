@@ -3,7 +3,6 @@
 //! only previews, so it shows only while no newer record of the same output has gone out, and the
 //! end of a turn drops whatever it previewed. Each stream works this out for what it sends, and
 //! sends each conversation's whole preview when it changes, so a client only puts it in place.
-// @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 
 use super::sessions::{member_key, subtask_key};
 use super::text;
@@ -66,6 +65,7 @@ type Session = (String, Option<String>);
 
 /// Every session's preview of one run, and what the records already cover; running calls are
 /// worded in `lang`, paths relative to the run's directory `workdir`.
+// @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 #[derive(Default)]
 pub struct Previews {
     lang: crate::base::lang::Lang,

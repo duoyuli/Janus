@@ -5,7 +5,6 @@
 //! `secrets/library/<id>.json`. A run pins the whole library for each member
 //! (`Member::resources`) and copies the skills into per-member bundles (`deliver`), which
 //! sessions get at launch; nothing is ever written into an agent's own configuration.
-// @project-doc docs/domains/20261116-resource_library.md#model
 
 pub(crate) mod artifacts;
 mod deliver;
@@ -109,6 +108,7 @@ pub enum Body {
     Mcp { server: McpServer },
 }
 
+// @project-doc docs/domains/20261116-resource_library.md#model
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Resource {

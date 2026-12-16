@@ -1,7 +1,6 @@
 //! Which `janus` tools a session has (`Tools`): what its holder gives it and the server lists,
 //! explains and lets it call. The tools themselves are in their own modules (the board, a Loop's,
 //! a chat's, the team memory's, the artifacts); this names the sets and what they share.
-// @project-doc docs/interfaces/20261031-board_mcp.md#transport
 
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
@@ -61,6 +60,7 @@ impl CalledTool {
 /// memories, and whether it publishes artifacts. Its holder gives each session one
 /// (`Holding::tools`); the tool list, the server's `instructions` and every call read the same one,
 /// so a session is never offered a tool it cannot call.
+// @project-doc docs/interfaces/20261031-board_mcp.md#transport
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Tools {
     /// The tools of its own, if any.

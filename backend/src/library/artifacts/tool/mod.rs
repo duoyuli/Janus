@@ -3,7 +3,6 @@
 //! (`list_artifacts`, `read_artifact`), and what the person leaves on a version's page (comments
 //! and forms) comes back to the session that published it as one message. What is stored, and
 //! how, is `crate::library::artifacts`; the page's frame is `crate::api::artifacts`.
-// @project-doc docs/domains/20261209-artifacts.md#artifact_tools
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -380,6 +379,7 @@ fn comments_message(title: &str, artifact: &str, version: u32, comments: &[PageC
 impl App {
     /// Run one of the artifact tools for the session at `seat`; its error is the text the agent
     /// reads.
+    // @project-doc docs/domains/20261209-artifacts.md#artifact_tools
     pub(crate) fn artifact_tool<H: Holder + ?Sized>(
         &self,
         h: &H,

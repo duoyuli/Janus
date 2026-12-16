@@ -1,7 +1,6 @@
 //! What the person does to a Solo: talk to it, answer it, decide what its agent asks, switch its
 //! controls, stop its turn or stop it. The rule each action asks is the Solo's (`super::ops`),
 //! with what the service knows of it.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
 
 use super::ops::SoloFacts;
 use super::{Solo, SoloKind};
@@ -55,6 +54,7 @@ impl App {
 
     /// A person's action on Solo `row` (`App::request_action` has checked the request): on the
     /// live Solo, or on its record.
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
     pub(crate) async fn act_on_solo(self: &Arc<Self>, row: &RecordRow, action: &RecordAction) -> Result<(), Refused> {
         // Opening a chat looks at its record and its session, live or not.
         if let RecordAction::Open = action {

@@ -5,7 +5,6 @@
 //! stay openable from the conversation that names them. The fold only collects candidates as events go by; the view lists those
 //! that exist. These are also the only files of the working directory a client may read through the run
 //! (`GET /api/runs/{id}/doc`).
-// @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 
 use super::text;
 use crate::engine::record::events::EventKind;
@@ -43,6 +42,7 @@ struct Found {
 }
 
 /// The candidates collected so far, by the path as written.
+// @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 #[derive(Clone, Debug, Default)]
 pub(super) struct DocsFold {
     found: BTreeMap<String, Found>,

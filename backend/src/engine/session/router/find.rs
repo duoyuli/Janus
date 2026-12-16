@@ -3,7 +3,6 @@
 //! matches a query's key words against each tool's routed name, its server's name and its
 //! description, and gives the best few whole; `call_tool` takes the routed name, or a name close
 //! enough to mean one tool.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_find
 
 use super::Routed;
 use super::say::{SAY_MAX, tool_clause};
@@ -275,6 +274,7 @@ fn not_found(tools: &[Routed], query: &str, lang: Lang) -> String {
 
 /// The answer to `find_tools`: the best matches with their parameters, then more by name; with no
 /// query every tool by name; with nothing matching, the servers and their tools.
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_find
 pub(super) fn find(tools: &[Routed], args: &Value, lang: Lang) -> (String, bool) {
     let query = args["query"].as_str().unwrap_or_default();
     let server = args["server"].as_str().unwrap_or_default().trim();

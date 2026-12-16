@@ -1,7 +1,6 @@
 //! What the person's clients read about records, goal runs and Solos, from the record view
 //! (`engine::view`): one record's view at a position of its log, the lists, and what a run asks
 //! of the person now (`run_asks`, which the inbox and the steward read).
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 
 use crate::app::App;
 use crate::base::lang::Lang;
@@ -142,6 +141,7 @@ impl App {
 
     /// Run `id`'s view written in `lang`, up to and including seq `until` (all of it without),
     /// laid out as `layout` asks. `None` when there is no such run.
+    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
     pub fn record_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RecordView>> {
         let Some(row) = self.db.record(id)? else { return Ok(None) };
         let mut words = Words::of(lang, &row.snapshot, self.time_zone());

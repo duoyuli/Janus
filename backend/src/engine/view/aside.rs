@@ -3,7 +3,6 @@
 //! its slash commands, its context and token usage, the Git facts it works with, the messages on
 //! their way to it and the requests that wait on the person. Read from the same events the
 //! conversation shows.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 
 use super::turns::Row;
 use super::{MsgView, RunState, data, list, text, truthy};
@@ -58,6 +57,7 @@ pub struct Control {
 
 /// The session's controls as they stand: the last full list, then each switch since. A control
 /// with one choice is not offered.
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 pub(super) fn controls(evs: &[&Event], l: Lang) -> Vec<Control> {
     let Some(i) = evs.iter().rposition(|e| e.kind() == EventKind::SessionControls) else { return vec![] };
     let mut out = offered(data(evs[i]), l);

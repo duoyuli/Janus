@@ -2,7 +2,6 @@
 //! removing what Janus kept for it. Each kind decides whether it may go and what else goes with it:
 //! a goal run's place in the queue and its worktree (`App::delete_goal`), a Solo
 //! (`App::delete_solo`); `App::delete_record` picks the kind.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
 
 use super::Holder;
 use super::registry::Registry;
@@ -62,6 +61,7 @@ impl App {
     /// (`RecordDirs`: what it recorded, the folder it worked in, its logs), then its rows. The files
     /// go before the rows: the row is what lets a second request find it, so a file that could not
     /// be removed is removed by trying again. Other clients drop it from their lists.
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub(crate) fn remove_record(&self, row: &RecordRow) -> Result<()> {
         let snapshot = super::RecordSnapshot::of(&row.snapshot)?;
         let agents: HashSet<&str> = snapshot.members().iter().map(|m| m.agent.as_str()).collect();

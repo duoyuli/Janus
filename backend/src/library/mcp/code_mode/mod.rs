@@ -10,7 +10,6 @@
 //! script at its memory limit and at an interrupt between its steps; a builtin that runs long
 //! between two steps is past the interrupt, so the parent ends the helper when it is past its
 //! time, whatever it is doing.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
 
 mod script;
 
@@ -247,6 +246,7 @@ fn other_statement(s: &str) -> bool {
 /// tool). At most `limits.at_once` calls run at once, and the helper is ended past its time and
 /// `GRACE`. Never fails: whatever goes wrong comes back as a tool result that is an error. A call
 /// still running when the script ends is dropped.
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
 pub async fn run<F, Fut>(exe: &Path, script: Script, limits: Limits, call: F) -> Value
 where
     F: Fn(String, Value) -> Fut + Send + Sync + 'static,

@@ -2,7 +2,6 @@
 //! first, then by name), and folded by where they came from (each GitHub source in the order the
 //! sources are listed, then each local folder they were copied out of, then the ones written in
 //! Janus). Worked out here for every client.
-// @project-doc docs/domains/20261116-resource_library.md#skill_router
 
 use crate::library::{Origin, Resource};
 use serde::Serialize;
@@ -11,6 +10,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 /// The router's catalog order: the most read first (`uses`, sessions), then by name.
+// @project-doc docs/domains/20261116-resource_library.md#skill_router
 pub(crate) fn by_use(a: (u64, &str), b: (u64, &str)) -> Ordering {
     b.0.cmp(&a.0).then_with(|| a.1.cmp(b.1))
 }

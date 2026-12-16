@@ -9,7 +9,6 @@
 //! tools it listed are kept on disk by revision (a card), so describing and listing start nothing
 //! that ever answered. Stopping, cancelling or failing the run stops them all, each command with
 //! the processes it spawned (its process group). The transports themselves are in `library::mcp::client`.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -77,6 +76,7 @@ pub(crate) struct Routed {
 
 /// The run's servers, by item id. Each slot is locked while its server starts, so two requests at
 /// once start it once, while different servers start side by side.
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router
 #[derive(Default)]
 pub(crate) struct McpRouter {
     backends: StdMutex<HashMap<String, Arc<Slot>>>,

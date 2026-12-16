@@ -4,7 +4,6 @@
 //! what storage, the layout and the views read about a record: its kind, where it stands
 //! (`status`) and what the person may do to it now (`ops`). What a chat's record keeps is the
 //! chat's (`chat::model`).
-// @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 
 pub(crate) mod actor;
 pub(crate) mod events;
@@ -44,6 +43,7 @@ wire_enum! {
 
 /// What a record is: a goal run, or a Solo of one kind. It travels as one string (`goal`, or the
 /// Solo's kind), as `run.created` records it and the lists filter by it.
+// @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
 pub enum RecordKind {
     #[default]

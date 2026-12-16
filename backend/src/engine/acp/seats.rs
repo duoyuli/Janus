@@ -2,7 +2,6 @@
 //! seat before they start, across goal runs, chats and Loops, and give it back when the process
 //! goes (killed or dropped). When every seat is taken, who asks waits, and seats go first to what
 //! the person is waiting for, then to what a schedule starts, then to a team's collaborators.
-// @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
 
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
@@ -19,6 +18,7 @@ pub enum Asker {
     Collaborator,
 }
 
+// @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
 pub struct Seats {
     cap: usize,
     st: Mutex<State>,

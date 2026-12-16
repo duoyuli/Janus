@@ -4,7 +4,6 @@
 //! hooks are in `team::loops`, a consolidation's in `team::memory::consolidation`, and a chat is a
 //! plain Solo with none; `App::solo_kinds` hands each kind its hooks, so a Solo names none of those
 //! modules.
-// @project-doc docs/domains/20261120-chats.md#chat_session
 
 use super::Solo;
 use crate::app::App;
@@ -16,6 +15,7 @@ use crate::engine::tools::MemoryAccess;
 use crate::engine::tools::{Tools, Toolset};
 use anyhow::Result;
 
+// @project-doc docs/domains/20261120-chats.md#chat_session
 impl SoloKind {
     /// The log of its agent process.
     pub(crate) fn conversation_log(self) -> &'static str {

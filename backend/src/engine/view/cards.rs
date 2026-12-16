@@ -1,7 +1,6 @@
 //! The card each request waiting on the person is answered with, in their language: who asks and
 //! where, what about, the options or the form, and what the answer does. A form's JSON Schema is
 //! read here into the fields a client draws (`Field`), so no client interprets a schema itself.
-// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 
 use super::PermissionKind;
 use super::board::{InputMode, PendingKind, QuickAction};
@@ -33,6 +32,7 @@ crate::base::wire::wire_enum! {
 }
 
 /// One request's card.
+// @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RequestCard {

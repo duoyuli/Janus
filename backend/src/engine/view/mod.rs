@@ -8,7 +8,6 @@
 //! to date from where it stood (`Views`), and a replayed position is the same fold over the first
 //! events (`?until=`). It serves facts, not wording: kinds, ids, numbers and the agents' own text;
 //! the app writes them in the person's language.
-// @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 mod aside;
 pub use aside::{commands_in, last_from_person, retractable, session_controls};
@@ -61,6 +60,7 @@ pub use words::{Words, said};
 
 /// Everything one fold keeps: the run's state, what the board needs besides it, the events the
 /// conversations show, the lines each of their changes shows, and the run's Markdown files.
+// @project-doc docs/architecture/20261031-frontend.md#event_derivation
 #[derive(Clone, Default)]
 pub struct Fold {
     pub state: RunState,

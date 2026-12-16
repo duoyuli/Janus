@@ -1,12 +1,12 @@
 //! An event before it is written to a record's log: its kind, who did it and what it says. The
 //! session layer stamps it with the record's id, the time and the next seq (`App::write`).
-// @project-doc docs/interfaces/20261031-events.md#event_shape
 
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use serde_json::{Value, json};
 
 /// Builder for an event before it is stamped with its seq and time.
+// @project-doc docs/interfaces/20261031-events.md#event_shape
 pub struct Ev {
     pub(crate) kind: EventKind,
     pub(crate) actor: Actor,

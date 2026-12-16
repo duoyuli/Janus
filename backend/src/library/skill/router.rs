@@ -6,7 +6,6 @@
 //! `catalog.txt` for the agent to search with grep, so reading the router costs about the same
 //! however large the library grows. The skills most used so far come first, so they are the ones
 //! kept when the description runs out of room.
-// @project-doc docs/domains/20261116-resource_library.md#skill_router
 
 use crate::base::lang::{Lang, tr};
 use crate::library::Resource;
@@ -87,6 +86,7 @@ impl Entry {
 /// Write `janus-skills/SKILL.md`, and `catalog.txt` for a large library, into `router`, whose
 /// `.skills/<name>/` already holds each item's files, in `lang`. `uses` counts the sessions that
 /// read each item before (`Db::skill_uses`), by item id: the most used come first, then by name.
+// @project-doc docs/domains/20261116-resource_library.md#skill_router
 pub(crate) fn write(router: &Path, items: &[&Resource], uses: &HashMap<String, u64>, lang: Lang) -> Result<()> {
     let mut entries = vec![];
     for item in items {

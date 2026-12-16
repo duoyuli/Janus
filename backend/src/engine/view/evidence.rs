@@ -3,7 +3,6 @@
 //! each subtask's one-line row (numbers, how strong the evidence is, what needs attention) and the
 //! round's line of numbers. Whether a subtask passed stays with the scheduler's records; this only
 //! groups what was recorded (`crate::team::run::model::evidence` holds the rules).
-// @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 
 use super::checks::CheckTable;
 use super::words::Words;
@@ -204,6 +203,7 @@ fn verification(v: &SubtaskView, w: &Words, table: &mut CheckTable) -> Verificat
 }
 
 /// Each subtask's evidence, by its id, its lines written into `table`.
+// @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 pub(super) fn subtasks(st: &RunState, w: &Words, table: &mut CheckTable) -> BTreeMap<String, SubtaskEvidence> {
     let l = w.lang;
     st.subtasks

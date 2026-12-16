@@ -4,7 +4,6 @@
 //! an OAuth sign-in, which Janus can't do for a server). The list ships with Janus, so showing it
 //! reaches no network; adding a skill imports it from its GitHub repository as a pasted link
 //! would, and adding a server writes a new MCP server like the editor does.
-// @project-doc docs/domains/20261116-resource_library.md#recommended
 
 use crate::base::lang::{Lang, tr};
 use crate::library::ResourceKind;
@@ -115,6 +114,7 @@ const fn skill(
 
 /// In the order 推荐 shows them (reviewed 2026-11-26): the browser first, then documents,
 /// interfaces, making skills, the ways of writing code, and web practices.
+// @project-doc docs/domains/20261116-resource_library.md#recommended
 pub const SKILLS: &[Skill] = &[
     skill(
         "citrolabs/ego-lite",

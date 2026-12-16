@@ -4,8 +4,6 @@
 //! line read out. Written once here for every client, and once per view (`CheckTable`): the same
 //! criteria come in a result, its check and the subtask's success, and again in the subtask's evidence
 //! and the delivery, so everything that shows a line names it by its place in the table.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view_evidence
-// @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 
 use super::text;
 use crate::base::lang::{Lang, tr};
@@ -36,6 +34,7 @@ pub struct MethodTag {
     pub help: String,
 }
 
+// @project-doc docs/architecture/20261206-macos_run_page.md#evidence_methods
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckLine {
@@ -123,6 +122,7 @@ fn method(check: Option<&Value>, l: Lang) -> MethodTag {
 }
 
 /// The check lines of one view, each written once, and the methods they name, each once.
+// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view_evidence
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckTable {

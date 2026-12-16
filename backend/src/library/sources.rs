@@ -3,7 +3,6 @@
 //! `data/library/sources/<id>/repo` in Janus home and lists what it offers; nothing is imported until the
 //! person picks. An update fetches again and gives each imported item the content the repository
 //! has now.
-// @project-doc docs/domains/20261116-resource_library.md#sources
 
 use super::offers::{self, Offer};
 use crate::app::App;
@@ -22,6 +21,7 @@ const CLONE_TIMEOUT: Duration = Duration::from_secs(180);
 /// How often the server asks each source's remote whether it moved on.
 pub const CHECK_EVERY: Duration = Duration::from_secs(6 * 3600);
 
+// @project-doc docs/domains/20261116-resource_library.md#sources
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Source {
