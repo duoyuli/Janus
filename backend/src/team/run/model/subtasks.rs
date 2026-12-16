@@ -9,7 +9,6 @@
 //! the findings (`retry` with `from`), which has the verification check the new result again, or
 //! cancels obsolete downstream work on the record. None of this adds subtask states or
 //! event types; it is the orchestration's own data, checked when it is submitted.
-// @project-doc docs/domains/20261031-goal_mode.md#team_structure
 
 use crate::base::lang::{Lang, tr};
 use crate::team::run::model::status::SubtaskStatus;
@@ -97,6 +96,7 @@ pub fn covers(owned: &str, path: &str) -> bool {
 /// already on the board, after the basic checks of `validate_orchestration`. A verification subtask
 /// gets the subtask it checks added to its dependencies; a continuation subtask gets the subtask whose
 /// session it reuses added to its dependencies.
+// @project-doc docs/domains/20261031-goal_mode.md#team_structure
 pub fn check(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)], errors: &mut Vec<String>, lang: Lang) {
     let mut add_deps: Vec<(usize, String)> = vec![];
     {

@@ -2,7 +2,6 @@
 //! its test process (`<tmp>/janus-tests-<pid>/`); the first call removes the folders of test
 //! processes that have ended. A run leaves only its own files behind to look at, where each test
 //! used to leave its own folder in the system's temporary folder for good.
-// @project-doc docs/operations/20261031-testing.md#test_conventions
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -10,6 +9,7 @@ use std::sync::{Mutex, OnceLock};
 
 /// A fresh, empty folder for test `name`. A name is taken once per process: two tests sharing a
 /// folder would read each other's files (or lock each other's database) only when run together.
+// @project-doc docs/operations/20261031-testing.md#test_conventions
 pub fn dir(name: &str) -> PathBuf {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
     static TAKEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);

@@ -6,7 +6,6 @@
 //! finished subtask whose files someone changed afterwards is marked as possibly out of date, and
 //! a result is checked against the files the subtask owns and edited (`gaps`). The board carries
 //! intent and decisions; facts the working directory already holds are read from it.
-// @project-doc docs/domains/20261031-goal_mode.md#traces
 
 use crate::base::lang::{Lang, tr};
 use crate::team::run::model::subtasks::{SubtaskDef, covers};
@@ -43,6 +42,7 @@ impl Actor {
     }
 }
 
+// @project-doc docs/domains/20261031-goal_mode.md#traces
 #[derive(Default)]
 pub struct Traces {
     /// Files each subtask edited (relative to the working directory), from its tool calls.

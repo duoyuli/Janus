@@ -1,7 +1,7 @@
 //! The repository's rules that a reader could check by eye, checked by `cargo test` instead so CI
 //! keeps them. Each rule reads the source as text; a rule that needs an exception names it in its
-//! test, with the reason. The doc below lists every rule, one line per test.
-// @project-doc docs/architecture/20261116-modules.md#enforced_rules
+//! test, with the reason. The doc lists every rule, one line per test
+//! (docs/architecture/20261116-modules.md#enforced_rules).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -44,6 +44,7 @@ fn rel(path: &Path) -> String {
 /// `#[cfg(test)]` (a `use`, a `mod tests { … }`, a test helper) blanked, its lines kept so line
 /// numbers still match.
 /// Tests may do what the service may not (run `git` directly to set up a repository).
+// @project-doc docs/architecture/20261116-modules.md#enforced_rules
 fn production(path: &Path, text: &str) -> String {
     let r = rel(path);
     let test_file = ["/tests.rs", "_tests.rs", "/testkit.rs", "/tests/", "/flow_tests/"].iter().any(|t| r.contains(t));

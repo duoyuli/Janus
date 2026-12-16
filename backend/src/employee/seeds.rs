@@ -1,7 +1,6 @@
 //! The default digital employees built into Janus: their files and pictures, read once. Only
 //! data: creating and updating the employees from them is `sync_seeds`'s; data upgrades read them
 //! too (`store::migrations`).
-// @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
 
 use crate::employee::file::EmployeeFile;
 
@@ -23,6 +22,7 @@ pub(crate) struct EmployeeSeed {
 /// engineering, QA) a default team starts with, each named after the Chinese entrepreneur it
 /// stands for; then the 对话 group, 老友 to talk something through with in a chat and 招聘顾问,
 /// who designs digital employees in one.
+// @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
 pub(crate) const EMPLOYEE_FILES: &[(&str, &str, &[u8])] = &[
     (
         "zhang-yiming",

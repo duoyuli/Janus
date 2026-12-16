@@ -4,8 +4,6 @@
 //! - The time zone Janus keeps time in: the one the person chose in the general settings, or the
 //!   system's. Every clock time follows it: when a Loop wakes, when the steward writes its brief,
 //!   and the times the service writes for the app.
-// @project-doc docs/domains/20261202-time_zone.md#rules
-// @project-doc docs/domains/20261031-goal_mode.md#prompt_language
 
 use crate::app::told::Happened;
 use crate::app::{App, Change};
@@ -31,6 +29,7 @@ impl AppSetting for AppLanguage {
 
 impl App {
     /// The language the person last used the app in; Chinese until the app says.
+    // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
     pub fn language(&self) -> Lang {
         self.db.app_setting_or_default::<AppLanguage>().language
     }
@@ -65,6 +64,7 @@ impl AppSetting for AppZone {
 impl App {
     /// The zone Janus keeps time in: the chosen one, or the system's when none is chosen (or the
     /// chosen one is no longer known).
+    // @project-doc docs/domains/20261202-time_zone.md#rules
     pub fn time_zone(&self) -> TimeZone {
         let chosen = self.db.app_setting_or_default::<AppZone>().zone;
         if chosen.is_empty() { None } else { TimeZone::get(&chosen).ok() }.unwrap_or_else(TimeZone::system)

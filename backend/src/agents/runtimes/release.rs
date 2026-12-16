@@ -4,7 +4,6 @@
 //! `curl` in its own environment (its proxies apply), checks the SHA-512 before anything of it
 //! runs, and unpacks the program into the staged version directory. It never runs the maker's
 //! install script, so nothing outside Janus home is touched (docs/decisions/20261211-opencode_and_antigravity.md).
-// @project-doc docs/architecture/20261031-runtimes.md#release_runtimes
 
 use super::{logged, run_text};
 use anyhow::{Context, Result, bail};
@@ -56,6 +55,7 @@ pub fn newest(r: &Release) -> Result<Newest> {
 /// Download version `version` (the newest when `None`; a release server offers only its newest)
 /// into the staged version directory `staging`, checked against the manifest's SHA-512, and
 /// unpack the program there. Returns the version.
+// @project-doc docs/architecture/20261031-runtimes.md#release_runtimes
 pub fn install(r: &Release, version: Option<&str>, staging: &Path, log: &Path) -> Result<String> {
     let newest = newest(r)?;
     if let Some(v) = version.filter(|v| *v != newest.version) {

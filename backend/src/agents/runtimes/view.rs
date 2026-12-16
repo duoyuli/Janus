@@ -2,7 +2,6 @@
 //! lists it: the state word after the version, the version menu (resume automatic updates, switch
 //! back), Janus's own notes about the last install for the failure popover, and the hover text.
 //! Clients only lay these out; whether the person already saw an automatic update is theirs.
-// @project-doc docs/architecture/20261031-runtimes.md#api_shape
 
 use super::RuntimeView;
 use super::jobs::{JobAction, JobState};
@@ -211,6 +210,7 @@ pub(crate) struct Dressed {
 }
 
 /// The runtimes as `GET /api/runtimes` returns them, each with its `line` in `lang`.
+// @project-doc docs/architecture/20261031-runtimes.md#api_shape
 pub(crate) fn dress(runtimes: Vec<RuntimeView>, now: i64, lang: Lang) -> Vec<Dressed> {
     runtimes.into_iter().map(|runtime| Dressed { line: line(&runtime, now, lang), runtime }).collect()
 }

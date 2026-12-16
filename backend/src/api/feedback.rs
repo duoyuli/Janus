@@ -1,6 +1,5 @@
 //! The logs that go with a problem the person reports (`App::feedback_logs`): only for the app on
 //! this Mac, which opens GitHub's new-issue page with them for the person to read and submit.
-// @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
 
 use super::{ApiResult, Body, Wording, blocking, reply};
 use crate::app::App;
@@ -17,6 +16,7 @@ pub(super) struct LogsBody {
     of: Option<Logs>,
 }
 
+// @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
 pub(super) async fn logs(State(app): State<Arc<App>>, Wording(l): Wording, Body(b): Body<LogsBody>) -> ApiResult {
     let text = blocking(move || Ok(app.feedback_logs(b.of.as_ref(), l)?)).await?;
     reply(json!({ "text": text }))

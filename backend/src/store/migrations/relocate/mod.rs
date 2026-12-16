@@ -7,7 +7,6 @@
 //! `Layout`. The paths of the first layout are written out here as they were; the rest of Janus
 //! only knows `Layout`.
 
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 use crate::base::layout::{Layout, RecordDirs};
 use anyhow::{Context, Result};
 use rusqlite::{Transaction, params};
@@ -42,6 +41,7 @@ pub(crate) fn current_db(layout: &Layout) -> PathBuf {
 
 /// One change of layout: what moves where, what goes, and what the moved paths mean to others.
 /// A later migration that moves files builds one of these and calls `apply`.
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 #[derive(Default)]
 pub(crate) struct Relocation {
     moves: Vec<(PathBuf, PathBuf)>,

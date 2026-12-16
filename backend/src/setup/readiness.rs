@@ -1,7 +1,6 @@
 //! What the setup screens read about whether work can start: why a digital employee cannot run,
 //! what keeps a team from running (grouped by cause), and the team a new team
 //! starts with. Worked out once here for every client.
-// @project-doc docs/interfaces/20261031-http_api.md#setup
 
 use crate::agents::{AgentPhase, AgentView};
 use crate::base::lang::{Lang, tr};
@@ -58,6 +57,7 @@ fn passed(c: &AgentView) -> bool {
 }
 
 /// Why `employee` cannot run: no Agent bound, or its Agent has not passed its check.
+// @project-doc docs/interfaces/20261031-http_api.md#setup
 pub fn unavailable(employee: &Employee, agents: &[AgentView], lang: Lang) -> Option<String> {
     let Some(c) = agent(agents, &employee.agent) else {
         return Some(lang.pick("还没有绑定 Agent", "No Agent bound yet").into());

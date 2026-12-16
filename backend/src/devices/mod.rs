@@ -4,7 +4,6 @@
 //! the device a token in a cookie, and every request it makes carries that token. Janus keeps only
 //! the token's SHA-256, in an owner-only file per device, so neither the database nor a backup of
 //! it holds anything a request could be made with.
-// @project-doc docs/operations/20261206-security_network.md#paired_devices
 
 use crate::app::{App, Change};
 use crate::base::lang::{Lang, tr};
@@ -295,6 +294,7 @@ impl App {
     }
 
     /// Pair a device with `code`: a new device and the token its requests carry from now on.
+    // @project-doc docs/operations/20261206-security_network.md#paired_devices
     pub fn claim_device(&self, body: &Value) -> Result<(Device, String), ClaimRefused> {
         let code = body["code"].as_str().map(str::trim).unwrap_or("");
         if code.is_empty() {

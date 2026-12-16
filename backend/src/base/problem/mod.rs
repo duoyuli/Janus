@@ -7,7 +7,6 @@
 //! An error from elsewhere (a model gateway, an agent, git, npm, a mail server) is read by the
 //! module for its source, which knows that source's errors and what fixes them; one none of them
 //! knows is `Problem::unknown`, its words in the details and a way to report it.
-// @project-doc docs/interfaces/20261031-http_api.md#errors
 
 use crate::base::lang::{Lang, tr};
 use serde::{Deserialize, Serialize};
@@ -95,6 +94,7 @@ pub struct Action {
 }
 
 /// What went wrong and what to do: `docs/interfaces/20261031-http_api.md#errors`.
+// @project-doc docs/interfaces/20261031-http_api.md#errors
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem {

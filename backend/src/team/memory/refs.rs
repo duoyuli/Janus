@@ -1,7 +1,6 @@
 //! The files a memory rests on (`refs`): named by the session that writes the memory, each kept with a
 //! hash of what it held then, and compared with the working directory whenever the memory is read,
 //! so a reader knows which of them changed since.
-// @project-doc docs/domains/20261123-team_memory.md#memory_refs
 
 use super::*;
 use crate::team::memory::store::MemoryRef;
@@ -26,6 +25,7 @@ fn inside(rel: &str) -> bool {
 }
 
 /// The files `paths` names, as found under `root` now; or why one cannot be named.
+// @project-doc docs/domains/20261123-team_memory.md#memory_refs
 pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Result<Vec<MemoryRef>, String> {
     if paths.len() > REFS_MAX {
         return Err(tr!(lang, "refs 最多 {REFS_MAX} 个文件", "refs names at most {REFS_MAX} files"));

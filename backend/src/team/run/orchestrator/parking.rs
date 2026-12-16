@@ -1,12 +1,12 @@
 //! When a goal run's lead session may close to give its seat back, and recording that it does.
 //! Which held session closes, a run's or a Solo's, is `holding::parking`.
-// @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
 
 use super::*;
 
 impl App {
     /// Whether run `run`'s lead session may close now: between turns, and nothing in the run
     /// needs it (a goal's lead works until its goal ends, and answers its collaborators while they work).
+    // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
     pub(crate) fn parkable(&self, run: &Run) -> bool {
         let st = run.hub.st.lock().unwrap();
         if st.main.idle_since().is_none() || st.cancelled() {

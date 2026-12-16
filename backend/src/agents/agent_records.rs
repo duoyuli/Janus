@@ -15,7 +15,6 @@
 //! Files are only read, from where the last read stopped; a line still being written waits for the
 //! next read. The readings are cumulative per session and model, recorded as `session.usage` with
 //! `source: "records"`; the usage ledger turns them into increments.
-// @project-doc docs/interfaces/20261213-usage.md#usage_records
 
 use crate::agents::kinds::AgentKind;
 use crate::usage::Tokens;
@@ -115,6 +114,7 @@ impl Tail {
 }
 
 /// A reader of one session's records, kept between its turns so each read takes only what is new.
+// @project-doc docs/interfaces/20261213-usage.md#usage_records
 pub struct Reader {
     kind: AgentKind,
     config: PathBuf,

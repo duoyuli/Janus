@@ -1,12 +1,12 @@
 //! The language Janus speaks to agents in, and `tr!` that picks a text's version in it. Which
 //! language that is, is the person's choice kept in `prefs`; each run takes it when it is created
 //! and keeps it, so a run's sessions never change language halfway.
-// @project-doc docs/domains/20261031-goal_mode.md#prompt_language
 
 use serde_json::Value;
 
 crate::base::wire::wire_enum! {
     /// A language Janus writes what it tells agents in.
+    // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
     #[derive(Default)]
     pub enum Lang {
         #[default]

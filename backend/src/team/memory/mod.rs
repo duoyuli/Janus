@@ -8,7 +8,6 @@
 //!
 //! The tools are in `tools`, the consolidation in `consolidation`, the person's changes and the
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
-// @project-doc docs/domains/20261123-team_memory.md#memory_model
 
 use crate::app::App;
 use crate::app::Change;
@@ -43,6 +42,7 @@ pub(crate) mod store;
 mod tools;
 
 /// The longest title, hook and body a memory may have, in characters.
+// @project-doc docs/domains/20261123-team_memory.md#memory_model
 const TITLE_MAX: usize = 80;
 const HOOK_MAX: usize = 150;
 const BODY_MAX: usize = 4000;

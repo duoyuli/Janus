@@ -1,7 +1,6 @@
 //! A Loop's schedule: a standard five-field cron expression (minute, hour, day of month, month,
 //! day of week) read in Janus's time zone. Times are wall-clock times in that zone, so `0 9 * * 1-5`
 //! is nine in the morning on weekdays there, also across a change of daylight saving time.
-// @project-doc docs/domains/20261121-loops.md#schedule
 
 use anyhow::{Context, Result, bail};
 use jiff::civil::Date;
@@ -11,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 /// When a Loop wakes by itself, as stored with it. It is read in Janus's time zone
 /// (`App::time_zone`), so changing that zone moves every Loop's clock with it.
+// @project-doc docs/domains/20261121-loops.md#schedule
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Schedule {
     pub cron: String,

@@ -5,7 +5,6 @@
 //! see the latest shape, so no code keeps reading old shapes. The events of a run are history:
 //! a migration only renames in them, where a file now is when it moves Janus home's folders
 //! (`layout::Relocation`, version 77) and a kind, field or value Janus renamed (53, 77).
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 
 use crate::base::layout::Layout;
 use anyhow::{Context, Result, bail};
@@ -822,6 +821,7 @@ const KEEP_BACKUPS: usize = 5;
 /// Bring a database to `latest()`. A database with data is copied to `backups/` of its home first;
 /// each migration runs in its own transaction with its version. A database from a newer Janus is
 /// refused: this build does not know what that data means and could damage it.
+// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>) -> Result<Report> {
     let fresh: i64 = conn.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0))?;
     let from: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;

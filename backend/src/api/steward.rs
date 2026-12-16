@@ -1,6 +1,5 @@
 //! The steward, for the app on this Mac only: what it holds is the person's most
 //! private material, so no paired browser or phone reaches any of these routes.
-// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, app_only, ok, reply};
@@ -13,6 +12,7 @@ use axum::routing::{delete, get, post, put};
 use serde::Deserialize;
 use std::sync::Arc;
 
+// @project-doc docs/interfaces/20261206-http_api_steward.md#steward
 pub(super) fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/api/steward", get(view).delete(forget))

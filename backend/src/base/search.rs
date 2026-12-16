@@ -2,7 +2,6 @@
 //! `wiki_search` and `search_items` split text into the same terms and rank by the same rule, so
 //! a phrase that finds something in one finds it in the others.
 
-// @project-doc docs/architecture/20261214-search.md#terms
 use unicode_normalization::UnicodeNormalization;
 
 /// The terms of `text`, in order and with repeats: NFKC and lowercase first (a full-width `Ｐｏｒｔ`
@@ -10,6 +9,7 @@ use unicode_normalization::UnicodeNormalization;
 /// and Korean, written without spaces between words, are split into each pair of characters
 /// beside each other (a lone character is a term by itself), so 「运行测试」 finds 「测试怎么跑」.
 /// Anything else (spaces, punctuation, symbols) only separates terms.
+// @project-doc docs/architecture/20261214-search.md#terms
 pub fn terms(text: &str) -> Vec<String> {
     let text: String = text.nfkc().collect::<String>().to_lowercase();
     let mut out = vec![];

@@ -1,6 +1,5 @@
 //! Digital employees to and from files (`file.rs` is the format): exporting one, making new ones
 //! from files or from a chat's proposal (`new_employees`, `put_employees`), and the groups they are listed under.
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
 
 use crate::app::App;
 use crate::base::util::new_id;
@@ -15,6 +14,7 @@ use std::collections::BTreeMap;
 
 impl EmployeeFile {
     /// The file for a saved digital employee; `parse` reads it back the same.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
     pub fn of(employee: &Employee) -> EmployeeFile {
         EmployeeFile {
             id: employee.id.clone(),

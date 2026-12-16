@@ -1,7 +1,6 @@
 //! The lead's tools on the shared board: putting subtasks on it, waiting for it, answering,
 //! sending work back, correcting or accepting results, cancelling, and handing decisions to the
 //! person. Each tool's usage is in its description (`LeadTool::definition`).
-// @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -105,6 +104,7 @@ impl Takers {
     }
 }
 
+// @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
 impl App {
     pub(crate) fn board_members(&self, run: &Run) -> String {
         let lang = run.hub.lang;

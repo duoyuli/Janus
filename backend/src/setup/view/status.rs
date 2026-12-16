@@ -3,7 +3,6 @@
 //! digital employee runs on, the steward's model), what each can be set to, and what
 //! is still left, worded in `lang`. The lines are the setup screens' (`dress_agent`,
 //! `agents::readiness`); this only picks them out and adds the list of what is left.
-// @project-doc docs/interfaces/20261205-cli.md#status
 
 use super::{catalog_label, dress_agent};
 use crate::agents::kinds::AgentKind;
@@ -231,6 +230,7 @@ pub fn by_agent(lang: Lang) -> Value {
 
 /// The answer of `GET /api/setup-status`. `agents` and `employees` are as `App` lists them;
 /// `steward` is the `setup` part of the steward's view.
+// @project-doc docs/interfaces/20261205-cli.md#status
 pub fn status(
     agents: Vec<AgentView>,
     employees: Vec<EmployeeView>,

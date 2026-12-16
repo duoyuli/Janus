@@ -3,7 +3,6 @@
 //! lines a tool call's edit removed and added, with three lines of context; and a review of a diff
 //! written back to an agent as one message. Worked out here once for every client
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 
 use crate::base::lang::{Lang, tr};
 use serde::Serialize;
@@ -76,6 +75,7 @@ const LINE_CHARS: usize = 1000;
 /// A saved diff, read file by file from `r` without holding all of it: every file is counted, and
 /// `take` decides, once a file is read, whether its hunks stay (`File::hunks`). A diff of hundreds
 /// of thousands of files is read in one pass and kept as their counts.
+// @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -> std::io::Result<Vec<File>> {
     let mut files: Vec<File> = vec![];
     let (mut old_n, mut new_n, mut line_id) = (0usize, 0usize, 0usize);

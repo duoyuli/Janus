@@ -9,7 +9,6 @@
 //! the agent declares `promptCapabilities.image`; the path stays in the text either way, so an
 //! agent without image input can still open the file.
 
-// @project-doc docs/domains/20261031-run_lifecycle.md#attachments
 use crate::base::layout::{Layout, RecordDirs};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
@@ -77,6 +76,7 @@ pub fn decode(images: &[Value]) -> Result<Vec<(Checked, String)>> {
 
 /// Decode and store the images of one goal or message. Returns, for each, `{path, mimeType,
 /// name, size}`; nothing is stored when any of them is refused.
+// @project-doc docs/domains/20261031-run_lifecycle.md#attachments
 pub fn save(run: &RecordDirs, images: &[Value]) -> Result<Vec<Value>> {
     let decoded = decode(images)?;
     if decoded.is_empty() {

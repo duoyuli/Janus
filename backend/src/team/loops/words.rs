@@ -2,7 +2,6 @@
 //! the Loop form edits), its state as a pill, when it wakes next, the time it asked for itself and
 //! how many runs it dispatched. Times are written here too, in Janus's time zone (`text::Clock`):
 //! a client never converts one through its own zone.
-// @project-doc docs/architecture/20261206-macos_screens.md#loops
 
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
@@ -14,6 +13,7 @@ pub const MINUTE_CHOICES: [u32; 5] = [5, 10, 15, 20, 30];
 pub const HOUR_CHOICES: [u32; 7] = [1, 2, 3, 4, 6, 8, 12];
 
 /// A schedule as the Loop form shows it: one of the common shapes, or any other cron expression.
+// @project-doc docs/architecture/20261206-macos_screens.md#loops
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Shape {

@@ -1,7 +1,6 @@
 //! One record's entries in the inbox: what a goal run or a Solo waits on the person for, read from
 //! its record view's facts (`Asks`), and what its own record asks of them (a run that stopped, a
 //! consolidation to look at).
-// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
@@ -155,6 +154,7 @@ pub fn reads_events(r: &RecordRow) -> bool {
 
 /// Run `c`'s entries: its open items and its latest delivery from `asks` (when its events are
 /// read), and what its record asks.
+// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> Vec<InboxEntry> {
     let row = c.row;
     let entry =

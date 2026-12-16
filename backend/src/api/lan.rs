@@ -7,7 +7,6 @@
 //! Listening on every interface follows a new Wi-Fi or a tailnet coming up with nothing to redo.
 //! Turning the switch off stops it accepting, closes its idle connections and ends its open
 //! streams.
-// @project-doc docs/operations/20261206-security_network.md#network_exposure
 
 use super::{Via, router};
 use crate::app::{App, Change};
@@ -17,6 +16,7 @@ use std::sync::Arc;
 
 /// Start or stop the listener to match the switch. A port someone else holds on the network side
 /// is kept as the reason it does not listen (`App::phone_access`).
+// @project-doc docs/operations/20261206-security_network.md#network_exposure
 pub fn apply(app: &Arc<App>) {
     let want = app.lan_enabled();
     {

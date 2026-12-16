@@ -2,7 +2,6 @@
 //! client embedded at build time (`build.rs`), or the client's page itself, whose router shows
 //! what the path names. Files under `assets/` have their content's hash in their name and are kept
 //! by the browser for good; the page is asked for again each time, so a new build shows at once.
-// @project-doc docs/architecture/20261126-web.md#serving
 
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
@@ -32,6 +31,7 @@ fn page(status: StatusCode, name: &str, body: &'static [u8], cache: &'static str
 
 /// The answer for a path no route took: an API path is not there (404); any other is a file of the
 /// web client, or its page.
+// @project-doc docs/architecture/20261126-web.md#serving
 pub(super) async fn serve(uri: Uri) -> Response {
     let path = uri.path();
     if path == "/api" || path.starts_with("/api/") || path.starts_with("/mcp/") {

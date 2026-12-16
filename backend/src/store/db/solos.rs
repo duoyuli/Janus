@@ -1,12 +1,12 @@
 //! The rows of `solos`: what changes on a Solo besides its events. It is inserted, read and
 //! deleted with the runs (`insert_record`, `record`, `delete_record`).
-// @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 
 use super::Db;
 use crate::engine::record::status::RecordStatus;
 use anyhow::Result;
 use rusqlite::params;
 
+// @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
 impl Db {
     pub fn set_solo_status(&self, id: &str, status: RecordStatus) -> Result<()> {
         self.0.lock().unwrap().execute("UPDATE solos SET status = ?2 WHERE id = ?1", params![id, status.as_str()])?;

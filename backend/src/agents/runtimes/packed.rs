@@ -3,7 +3,6 @@
 //! script would unpack it into the person's home; Janus never runs install scripts, so it unpacks
 //! the program into the staged version directory itself, with its own Node's zlib, and keeps it
 //! only once macOS confirms the maker's signature (docs/decisions/20261211-grok.md).
-// @project-doc docs/architecture/20261031-runtimes.md#packed_programs
 
 use super::{logged, npm_platform};
 use anyhow::{Result, bail};
@@ -26,6 +25,7 @@ pub struct Packed {
 
 /// Unpack the program of an installed `staging` version directory and check its signature; the
 /// compressed copy goes once the program is in place.
+// @project-doc docs/architecture/20261031-runtimes.md#packed_programs
 pub fn unpack(p: &Packed, node: &str, staging: &Path, log: &Path) -> Result<()> {
     let from = staging.join("node_modules").join(format!("{}-{}", p.package, npm_platform())).join(p.packed);
     if !from.is_file() {

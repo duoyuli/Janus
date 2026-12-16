@@ -3,7 +3,6 @@
 //! Janus's frame around the page (`shell`), the page's files in a sandbox (`page`), with a small
 //! script put into each HTML file that lets the page talk to the frame (`assets/artifact_frame/bridge.js`),
 //! and the way to send the person's comments on the page to the agent (`comments`).
-// @project-doc docs/operations/20261206-security_network.md#artifacts
 
 use super::records::stored_record;
 use super::{ApiError, ApiResult, Body, ok, same_secret};
@@ -38,6 +37,7 @@ fn page_token(local: &str, run: &str, artifact: &str, version: u32) -> String {
 
 /// The run or Solo of a version's address, when the address is right (its owner too); a wrong
 /// one is a 404 like a missing file, so it tells nothing of what exists.
+// @project-doc docs/operations/20261206-security_network.md#artifacts
 fn opened(
     app: &App,
     owner: LogOwner,

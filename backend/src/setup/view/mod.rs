@@ -3,7 +3,6 @@
 //! permission choices; each digital employee's initials, line and the line of its model (its
 //! permission line and the groups the lists show are `setup::readiness`'s). The Mac app and the web client draw these as they come
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 
 use crate::agents::AgentView;
 use crate::base::lang::{Lang, tr};
@@ -241,6 +240,7 @@ fn check_problem(c: &Value, lang: Lang) -> Option<crate::base::problem::Problem>
 }
 
 /// Add what the setup screens show of an agent (`c`, as `App::agents` gives it).
+// @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
     let phase = crate::agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::AgentPhase::Unchecked);

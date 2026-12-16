@@ -2,7 +2,6 @@
 //! being reminded of it. Kept by the service, so every client shows the same inbox; nothing about
 //! the run itself changes. Each mark names the run its entry belongs to, so the marks of a run
 //! are found, and forgotten, by that field.
-// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 
 use super::Db;
 use crate::base::wire::wire_enum;
@@ -11,6 +10,7 @@ use rusqlite::params;
 use std::collections::HashMap;
 
 /// One entry's mark: put off until a time (ms), or not to be reminded of again.
+// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InboxMark {
     Snoozed { until: i64 },

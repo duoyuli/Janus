@@ -1,13 +1,13 @@
 //! What a part asks of a part above it, answered at the composition root: 「关于你」 comes from the
 //! steward's wiki (`steward::wiki::about_you`), and the holders of sessions, below the steward, ask
 //! for it here without naming it; the team's own switch is the team's.
-// @project-doc docs/architecture/20261116-modules.md#agent_parts
 
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::engine::session::converse::AboutYou;
 use crate::team::Team;
 
+// @project-doc docs/architecture/20261116-modules.md#agent_parts
 impl App {
     /// 「关于你」 for a session starting now, in `l`, for the work of `team` (none for a chat):
     /// none when the person turned it off for every session (设置 › 管家 › 隐私) or for this team,

@@ -9,8 +9,6 @@
 //! it; when they would not, nothing is merged, the result stays in the run's commit and the lead
 //! deals with it (`Stop`). Nothing is pushed by Janus and the
 //! repository's hooks never run on Janus's writes.
-// @project-doc docs/domains/20261206-run_workdir.md#workdir_model
-// @project-doc docs/operations/20261031-security.md#workdir_access
 
 use crate::base::git::{read, write};
 use crate::base::text::short_sha;
@@ -74,6 +72,7 @@ pub fn current_branch(repo: &Path) -> Option<String> {
 /// Make the worktree at `path` from `base` (detached, no branch) and lock it while the run owns
 /// it. Returns the ignored files `.worktreeinclude` brought along. A step that fails takes back
 /// what the ones before it made.
+// @project-doc docs/domains/20261206-run_workdir.md#workdir_model
 pub fn create(repo: &Path, path: &Path, base: &str, run_id: &str) -> Result<Vec<String>> {
     add(repo, path, base, run_id).context("创建任务的独立副本失败")
 }
@@ -534,6 +533,7 @@ pub struct Accepted {
 /// A worktree that is gone is not "nothing new": it fails, and the run stays delivered. With
 /// `remove` (no session works there) the worktree goes afterwards; that failing is logged, the
 /// result is back.
+// @project-doc docs/operations/20261031-security.md#workdir_access
 pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str, remove: bool) -> Result<Accepted> {
     if !path.exists() {
         bail!(

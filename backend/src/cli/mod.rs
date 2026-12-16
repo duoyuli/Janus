@@ -3,7 +3,6 @@
 //! running service: it asks the API as the app does, with the local token read from Janus home,
 //! and prints what the service answers as JSON. It changes nothing on disk itself, and it never
 //! prints a credential: those come in from stdin or from an environment variable it reads.
-// @project-doc docs/interfaces/20261205-cli.md#commands
 
 use crate::agents::AgentInput;
 use crate::agents::AgentPhase;
@@ -82,6 +81,7 @@ fn usage(why: impl Into<String>) -> anyhow::Error {
 
 /// Run `args` (what follows `janus`) and give the exit status: 0 done, 1 refused or failed (the
 /// reason on stderr), 2 a wrong command line.
+// @project-doc docs/interfaces/20261205-cli.md#commands
 pub async fn main(args: Vec<String>) -> i32 {
     let found = Janus::find().await;
     match run(found, &args, &mut std::io::stdin(), &|k| std::env::var(k).ok()).await {

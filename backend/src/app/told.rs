@@ -3,7 +3,6 @@
 //! listens (`Listener`), and `LISTENERS` lists them. A new reaction is a new listener: neither the
 //! part that tells nor the others change. A listener acts at once, in the order listed; long work
 //! goes in the background (`App::me`), out of the teller's way, since the teller may hold locks.
-// @project-doc docs/architecture/20261116-modules.md#agent_parts
 
 use crate::app::App;
 use crate::engine::record::LogOwner;
@@ -36,6 +35,7 @@ pub(crate) enum Happened<'a> {
 }
 
 /// A part that acts on what happened elsewhere.
+// @project-doc docs/architecture/20261116-modules.md#agent_parts
 pub(crate) trait Listener: Send + Sync {
     fn heard(&self, app: &App, what: Happened<'_>);
 }

@@ -2,13 +2,13 @@
 //! Markdown file per employee, `<id>.md`: front matter with its name, duty, group and avatar, then
 //! its instructions. The same checks hold for the employees a chat proposes
 //! (`EmployeeFile::checked`). Reading and writing files needs nothing of the service.
-// @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
 
 use crate::base::front_matter;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 
 /// What an employee file says about one digital employee.
+// @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EmployeeFile {

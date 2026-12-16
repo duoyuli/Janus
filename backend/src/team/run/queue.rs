@@ -2,7 +2,6 @@
 //! dispatches, one the steward passes on) waits here until fewer than `max_running_runs` goal runs are working. A queued run
 //! is only its record and its `run.queued` event; its team, library, base commit and worktree are
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
-// @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
 
 use crate::app::App;
 use crate::app::told::Happened;
@@ -31,6 +30,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// What the dispatch queue keeps in memory besides its queued rows.
+// @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
 #[derive(Default)]
 pub(crate) struct DispatchQueue {
     /// Held while slots are handed out or a queued run leaves the queue, so a run is started,
