@@ -1,6 +1,5 @@
 //! What a goal run's events carry beyond their kind: what an output is, why a subtask runs again
 //! or failed, what follows a failed attempt, and what a collaborator posted on the board.
-// @project-doc docs/interfaces/20261031-events.md#event_types
 
 use crate::base::wire::wire_enum;
 
