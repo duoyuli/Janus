@@ -22,6 +22,11 @@
 
 仓库只放代码。运行 Janus 产生和需要的一切都在 Janus home（`JANUS_HOME`，默认 `~/.janus`，权限 `0700`）。顶层按「丢了还能不能再有」分类，看名字就知道哪些要备份、哪些可以删；属于一个对象（Agent、Run、对话、资源）的东西放在它的 id 下。取舍见 [ADR：Janus home 按「丢了能不能再有」分类](../decisions/20261121-home_layout.md)。
 
+下面依次是[目录树](#layout_tree)、[各分类能不能删](#layout_categories)和[代码里的路径](#layout_paths)。
+
+<a id="layout_tree"></a>
+### 目录树
+
 ```text
 ~/.janus/
 ├── config.toml                      # 用户配置，可选
@@ -91,6 +96,9 @@
     └── consolidations/<run>/        # 同上，整理会话的（consolidation.log）
 ```
 
+<a id="layout_categories"></a>
+### 各分类能不能删
+
 | 分类 | 能不能删 | 说明 |
 | --- | --- | --- |
 | `data/` | 不能 | 删掉就丢失全部设置、记录和登录状态。备份时复制它（服务停止时），或至少复制 `janus.db` 和 `secrets/` |
@@ -100,6 +108,9 @@
 | `logs/` | 可以 | 删除 Run、对话、Agent、资源时它们的日志一起删 |
 | `backups/` | 确认新版本正常后可以 | 退回旧版本或升级出问题时用，见[升级](#upgrade) |
 | `bin/`、`config.toml` | | 程序和配置，配置项见[配置](../interfaces/20261031-configuration.md#settings) |
+
+<a id="layout_paths"></a>
+### 代码里的路径
 
 代码中的路径全部来自后端 `backend/src/base/layout/mod.rs` 的 `Layout`（`App.cfg.layout`），应用中来自 `JanusHome`（`frontend/macos/Sources/Janus/Core/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RunDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261206-http_api_runs.md#run_delete)。
 

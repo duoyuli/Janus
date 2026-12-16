@@ -1,7 +1,7 @@
 //! What the person does to a Solo: talk to it, answer it, decide what its agent asks, switch its
 //! controls, stop its turn or stop it. The rule each action asks is the Solo's (`super::ops`),
 //! with what the service knows of it.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
 
 use super::ops::SoloFacts;
 use super::{Solo, SoloKind};

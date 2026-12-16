@@ -4,7 +4,7 @@ import Foundation
 /// takes (`backend/src/engine/action/mod.rs`, `RecordAction`). The request body is built here
 /// only, so every button that steers a session sends the same fields; answers to a request waiting
 /// on the person go as the bodies the server laid out (`served`).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
 enum RunAction: Equatable {
     case message(SessionTarget, text: String, images: [JSON])
     /// Take back the person's newest message to a session (`SessionInfo.retract`), to edit and send again.

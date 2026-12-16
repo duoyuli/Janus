@@ -1,7 +1,7 @@
 //! Where a person's action on a record goes: the request is checked once (settled already, sent
 //! twice, the log moved on), then the goal run (`App::act_on_run`) or the Solo
 //! (`App::act_on_solo`) does it.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_request
 
 use crate::app::App;
 use crate::base::util::now_ms;
@@ -22,7 +22,7 @@ impl App {
     /// whether it took effect. An action that fails gives the id back so it can be retried.
     /// `expectedSequence`, when given, must still be the record's last event. The rest is the run's
     /// (`act_on_run`) or the Solo's (`act_on_solo`).
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_request
     pub async fn request_action(
         self: &Arc<Self>,
         record_id: &str,

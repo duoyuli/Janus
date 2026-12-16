@@ -99,7 +99,7 @@ import select
 import sys
 import threading
 
-# @project-doc docs/operations/20261031-testing.md#fake_agent
+# @project-doc docs/operations/20261031-testing.md#fake_acp
 DIR = os.environ["FAKE_DIR"]
 # What Janus's launcher would have handed Pi: the session's opening (docs/interfaces/20261031-acp_integration.md#pi_launch).
 PI = json.loads(os.environ["JANUS_PI_LAUNCH"]) if os.environ.get("JANUS_PI_LAUNCH") else None

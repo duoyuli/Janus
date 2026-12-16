@@ -37,7 +37,7 @@ from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
-# @project-doc docs/operations/20261031-testing.md#fake_agent
+# @project-doc docs/operations/20261031-testing.md#fake_servers
 LOG = sys.argv[1]
 LOCK = threading.Lock()
 STATE = {"n": 0, "codes": {}, "access": set(), "refresh": set(), "clients": {}, "password": "abcdefghijklmnop",

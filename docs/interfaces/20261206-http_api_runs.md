@@ -46,7 +46,7 @@ Content-Type: application/json
 | `cursor` | 上一页返回的 `next`，读它后面的一页；格式不对返回 400 |
 | `lang` | `zh` 或 `en`，服务写给每行的文字用的语言；不带时用应用最近告诉服务的语言 |
 
-每行的 `snapshot` 只是快照的精简版：`team` 的 `id`、`name`、`path`，`members` 每个成员的 `id`、`name`、`employee`、`color`、`initials`、`lead`，对话的 `chat`（`{with, dir}`，见[对话的模型](../domains/20261120-chats.md#chat_model)）；完整快照在 `GET /api/runs/{id}` 的 `run.snapshot`（一页 30 个 Run 带完整快照约 600 KB）。每行另有按 `lang` 写好的 `title`（列表里怎样称呼它：目标的第一行、去掉 Markdown 标记；对话是第一条消息，还没有时是「和 … 的新对话」）和 `label`（状态胶囊 `{text, tone}`：对话是「会话中」或「已结束」，排队中的写第几位），`team`：它属于哪个团队（记录里的团队；没有记录团队的按工作目录对上团队的目录；对话、找不到的为 `null`，`orchestrator/views.rs` 的 `team_of`，`byTeam` 用同一条规则），`teamName`：那个团队现在的名字（团队已删除时用快照里的名字；没有团队时为 `null`），`project`：在用户项目文件夹里的对话是那个文件夹的名字，侧栏写在行尾（其他为 `null`），`delete`：现在能不能删除它（`{ok, why}`，和 [Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions.delete` 是同一条规则），`atWork`：它在干活（负责人正在开始或在进行，`RecordStatus::is_active`；排队中的不算），侧栏的进行中标记和收件箱「干活中」一组都按它，客户端不自己按状态判断，`origin`（`user`、`loop` 或 `steward`）；值班派的另有 `loopId`（派出它的值班）、`dispatchKey`（值班派发时给的）和 `sourceUrl`（值班派发时给的，可为 `null`），管家派的目标另有 `dispatchKey`（`steward:<用户消息>` 或 `follow-up:<跟进>`），别的来源没有这几个字段，`owner`：`run` 或 `solo`，客户端按它决定在哪个前缀下打开它。排队中的 Run 另有 `queuePosition`（1 是下一个），和状态在同一条查询里算出，按全局队列计，不受 `team` 过滤和分页影响；`GET /api/runs/{id}` 的 `run` 也带它，其余 Run 为 `null`。
+每行的 `snapshot` 只是快照的精简版：`team` 的 `id`、`name`、`path`，`members` 每个成员的 `id`、`name`、`employee`、`color`、`initials`、`lead`，对话的 `chat`（`{with, dir}`，见[对话的模型](../domains/20261120-chats.md#chat_model)）；完整快照在 `GET /api/runs/{id}` 的 `run.snapshot`（一页 30 个 Run 带完整快照约 600 KB）。每行另有按 `lang` 写好的 `title`（列表里怎样称呼它：目标的第一行、去掉 Markdown 标记；对话是第一条消息，还没有时是「和 … 的新对话」）和 `label`（状态胶囊 `{text, tone}`：对话是「会话中」或「已结束」，排队中的写第几位），`team`：它属于哪个团队（记录里的团队；没有记录团队的按工作目录对上团队的目录；对话、找不到的为 `null`，`orchestrator/views.rs` 的 `team_of`，`byTeam` 用同一条规则），`teamName`：那个团队现在的名字（团队已删除时用快照里的名字；没有团队时为 `null`），`project`：在用户项目文件夹里的对话是那个文件夹的名字，侧栏写在行尾（其他为 `null`），`delete`：现在能不能删除它（`{ok, why}`，和 [Run 的视图](20261206-http_api_run_views.md#run_view_page) 的 `actions.delete` 是同一条规则），`atWork`：它在干活（负责人正在开始或在进行，`RecordStatus::is_active`；排队中的不算），侧栏的进行中标记和收件箱「干活中」一组都按它，客户端不自己按状态判断，`origin`（`user`、`loop` 或 `steward`）；值班派的另有 `loopId`（派出它的值班）、`dispatchKey`（值班派发时给的）和 `sourceUrl`（值班派发时给的，可为 `null`），管家派的目标另有 `dispatchKey`（`steward:<用户消息>` 或 `follow-up:<跟进>`），别的来源没有这几个字段，`owner`：`run` 或 `solo`，客户端按它决定在哪个前缀下打开它。排队中的 Run 另有 `queuePosition`（1 是下一个），和状态在同一条查询里算出，按全局队列计，不受 `team` 过滤和分页影响；`GET /api/runs/{id}` 的 `run` 也带它，其余 Run 为 `null`。
 
 `next` 为 `null` 时已经是最后一页。排序按创建时间再按 `id`，翻页不会漏掉或重复同一毫秒创建的 Run。应用的侧栏对话和团队页的任务记录滚动到底时读下一页，所以无论有多少都能看到；收件箱读 `attention=1`，等用户处理的 Run 不会因为有了更新的 Run 而消失；数字员工统计只看最近的 50 个。
 
@@ -211,6 +211,11 @@ Content-Type: application/json
 <a id="run_actions"></a>
 ## Run 操作
 
+对一个 Run 的操作都发到 `POST /api/runs/{id}/actions`：[请求和重复发送](#run_action_request)、[操作类型](#run_action_types)、[能不能做](#run_action_rules)。
+
+<a id="run_action_request"></a>
+### 请求、重复发送和已了结的请求
+
 ```http
 POST /api/runs/{id}/actions
 Content-Type: application/json
@@ -222,11 +227,18 @@ Content-Type: application/json
 
 | 字段 | 说明 |
 | --- | --- |
-| `type` | 操作类型，见下表 |
+| `type` | 操作类型，见[操作类型](#run_action_types) |
 | `commandId` | 可选。同一个 Run 内每个 `commandId` 只执行一次：执行前先占用（`claim_command`，状态 `running`），操作生效后记为 `done`，失败时释放这个 id，可以带它重试。之后带同一个 id 的请求不再执行：操作已生效时返回 `{"ok": true, "duplicate": true, "commandId": ...}`；还在执行（包括同时到达的请求）时返回 409；服务在执行中途退出的，重启后记为 `interrupted`，返回 409 并说明无法确认是否生效，调用方查看事件后换一个 `commandId` 重试。客户端在执行中途断开不影响操作：它在自己的任务里执行到底并记下结果，客户端带同一个 id 重试会得到结果，不会一直是 409 |
 | `expectedSequence` | 可选。与 Run 当前最大 `seq` 不一致时返回 409，客户端应刷新后重试 |
 
 成功返回 `{"ok": true}`。Run 不存在时返回 404；Run 当前的状态不允许这个操作时返回 409（`expectedSequence` 不一致、Run 已中断而操作要求它正在运行、Run 正在运行却要求从中断处继续）；其他错误返回 400，包括不认识的 `type` 和类型不对的字段（例如 `allow` 不是布尔值、`via` 不是 `mode` 或 `config`、`action` 不是 `accept`、`decline`、`cancel`），这时请求在占用 `commandId` 之前就被拒绝。请求体按 `ActionRequest` 读取，操作是带标签的枚举 `RunAction`，处理逻辑在 `App::request_action`。
+
+`answer`、`approve`、`input` 回答的请求已经了结时不再执行，返回成功和一句按 `lang` 写的说明：已经在别处（另一个客户端、管家、负责人）回答过时是 `{"ok": true, "settled": "answered", "note": "这个请求已经在别处回答了"}`，已经撤回（负责人不再等这个回答、Agent 取消了请求）时 `settled` 是 `withdrawn`。客户端把 `note` 显示给用户，不当作失败（`ActionReply::Settled`）。`key` 从来没有出现过时仍返回 400「没有等待中的决定」。
+
+<a id="run_action_types"></a>
+### 操作类型
+
+每种 `type` 要带的其他字段：
 
 | `type` | 其他字段 | 说明 |
 | --- | --- | --- |
@@ -249,8 +261,9 @@ Content-Type: application/json
 | `resumeRun` | 无 | 从中断处继续，只对 `interrupted`、`failed`、`delivered`、`accepted` 的 Run 有效；Run 正在运行时返回 409 |
 | `open` | 无 | 用户在应用里打开了这个对话：会话关着（被对话池或座位关掉、服务重启、出错结束）时重新打开，不发任何消息；开着时记为刚用过，排到对话池里最后才关。已停止的对话什么都不做，返回成功。只对对话有效，其他 Run 返回 400，见[对话](../domains/20261120-chats.md#chat_session) |
 
+<a id="run_action_rules"></a>
+### 能不能做
+
 排队的 Run 只接受 `start` 和 `cancel`，其余操作返回 409；刚离开队列、还在准备的 Run 也返回 409，稍后再试。
 
-`pause`、`resume`、`cancel`、`start`、`accept`、`resumeRun` 和删除（`DELETE /api/runs/{id}`）能不能做由记录种类自己的规则决定（目标 Run 是 `backend/src/team/run/model/ops.rs` 的 `GoalFacts::allowed`，Solo 是 `backend/src/engine/solo/ops.rs` 的 `SoloFacts::allowed`，共用的操作和原因在 `backend/src/engine/record/ops.rs`）：执行时用它拒绝，[Run 的视图](20261206-http_api_run_views.md#run_view) 的 `actions` 和[列表](#run_list) 每行的 `delete` 也用它回答，所以客户端显示能做的操作和服务端接受的一致。它拒绝时，Run 的状态不允许（排队、没能开始、正在开始、已经中断或不在进行、正在进行却要求继续、目标还在干活却要求删除）返回 409，其余（对话、值班和整理的暂停、继续和验收（只有目标 Run 有），值班的停止、交付过后停止、状态不对的暂停和验收、已暂停时暂停、没暂停时继续、负责人还在这一轮或还有请求时验收）返回 400。
-
-`answer`、`approve`、`input` 回答的请求已经了结时不再执行，返回成功和一句按 `lang` 写的说明：已经在别处（另一个客户端、管家、负责人）回答过时是 `{"ok": true, "settled": "answered", "note": "这个请求已经在别处回答了"}`，已经撤回（负责人不再等这个回答、Agent 取消了请求）时 `settled` 是 `withdrawn`。客户端把 `note` 显示给用户，不当作失败（`ActionReply::Settled`）。`key` 从来没有出现过时仍返回 400「没有等待中的决定」。
+`pause`、`resume`、`cancel`、`start`、`accept`、`resumeRun` 和删除（`DELETE /api/runs/{id}`）能不能做由记录种类自己的规则决定（目标 Run 是 `backend/src/team/run/model/ops.rs` 的 `GoalFacts::allowed`，Solo 是 `backend/src/engine/solo/ops.rs` 的 `SoloFacts::allowed`，共用的操作和原因在 `backend/src/engine/record/ops.rs`）：执行时用它拒绝，[Run 的视图](20261206-http_api_run_views.md#run_view_page) 的 `actions` 和[列表](#run_list) 每行的 `delete` 也用它回答，所以客户端显示能做的操作和服务端接受的一致。它拒绝时，Run 的状态不允许（排队、没能开始、正在开始、已经中断或不在进行、正在进行却要求继续、目标还在干活却要求删除）返回 409，其余（对话、值班和整理的暂停、继续和验收（只有目标 Run 有），值班的停止、交付过后停止、状态不对的暂停和验收、已暂停时暂停、没暂停时继续、负责人还在这一轮或还有请求时验收）返回 400。

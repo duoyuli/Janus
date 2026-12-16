@@ -12,7 +12,7 @@
 //! under that object's id, and `*_paths` lists everything an object owns, so deleting it is
 //! deleting those paths. How to place something new: docs/operations/20261031-deployment.md#new_files.
 
-// @project-doc docs/operations/20261031-deployment.md#layout
+// @project-doc docs/operations/20261031-deployment.md#layout_paths
 use std::path::{Path, PathBuf};
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! What the person may do to a goal run now, and why not (`GoalFacts::allowed`): the run's part of
 //! the action rule (`engine::record::ops`).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_rules
 
 use crate::base::lang::{Lang, tr};
 use crate::engine::record::ops::{Common, Reason, RecordOp, Why};
@@ -132,7 +132,7 @@ fn resumes(previous: RecordStatus) -> Result<(), GoalWhy> {
 
 impl GoalFacts {
     /// Whether `op` can be done to the run now, or why not.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_rules
     pub fn allowed(&self, op: RecordOp) -> Result<(), Why> {
         self.rule(op).map_err(Why::from)
     }

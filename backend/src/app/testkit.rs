@@ -14,7 +14,7 @@ use std::time::Duration;
 /// `<node> <bin of the runtime package>` from `cache/runtimes/<id>/current`; tests run Python in
 /// place of Node, so the bin is the script itself and the launch path is the real one. A runtime
 /// that is the agent's own program (`program_in`) gets a program that runs the script.
-// @project-doc docs/operations/20261031-testing.md#fake_agent
+// @project-doc docs/operations/20261031-testing.md#fake_acp
 fn stand_in_runtimes(layout: &crate::base::layout::Layout) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_acp.py");
     for (kind, a) in crate::agents::runtimes::defs() {

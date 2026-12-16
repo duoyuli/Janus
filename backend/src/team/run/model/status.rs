@@ -110,7 +110,7 @@ impl SubtaskStatus {
 wire_enum! {
     /// How a delivery's result reached the person's branch, for the app (`run.delivered`
     /// `merge.state`).
-    // @project-doc docs/interfaces/20261031-events.md#event_types
+    // @project-doc docs/interfaces/20261031-events.md#run_events
     pub enum MergeState {
         /// On the branch now.
         Merged = "merged",

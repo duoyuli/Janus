@@ -17,7 +17,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-# @project-doc docs/operations/20261031-testing.md#fake_agent
+# @project-doc docs/operations/20261031-testing.md#fake_servers
 LOG = sys.argv[1]
 LOCK = threading.Lock()
 STATE = {"session": None, "count": 0}

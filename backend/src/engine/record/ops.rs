@@ -5,7 +5,7 @@
 //! carries the action out (`App::request_action`, `App::delete_record`) and goes to the clients,
 //! which show each action's answer from the record's view (`RecordView::actions`) instead of
 //! judging its state themselves. Here is only what both kinds share.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_rules
 
 use super::status::RecordStatus;
 use crate::base::lang::{Lang, tr};

@@ -27,7 +27,7 @@ pub struct ActionRequest {
 }
 
 /// What a person can do to a record, by `type`.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_actions
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
 #[derive(Deserialize, Debug, Clone)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum RecordAction {
