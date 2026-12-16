@@ -16,6 +16,11 @@ default:
 dev:
     cd backend && cargo run
 
+# 开发：启动 route 会话（Claude Code），只负责澄清需求、派后台会话去做、跟进和汇报；说明在 .claude/agents/route.md，接在默认系统提示后面，参数交给 claude
+[positional-arguments]
+route *args:
+    claude -n route --append-system-prompt-file .claude/agents/route.md "$@"
+
 # 运行全部测试
 test:
     cd backend && cargo test --locked
