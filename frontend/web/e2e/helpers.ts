@@ -13,6 +13,7 @@ export const data = JSON.parse(process.env.JANUS_WEB_DATA ?? "{}") as {
   newTeam: string;
   artifactChat: string;
   artifact: string;
+  batch: [string, string];
 };
 const shots = join(process.env.JANUS_WEB_REPORT ?? "/tmp", "shots");
 

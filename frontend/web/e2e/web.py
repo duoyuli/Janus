@@ -88,11 +88,14 @@ def prepare(ctx):
     shown = ctx.open_chat(ctx.team("web-artifact", members=("m1",)).member("m1"))
     shown.act("message", member="lead", text="[artifact] 做一份季度报告")
     published = shown.wait_event("artifact.published")["data"]
+    # Two chats that answer at once: one shown while both change within one refresh batch.
+    batch = ctx.team("web-batch", members=("m1",))
+    batched = [ctx.open_chat(batch.member("m1")).id for _ in range(2)]
     # Each one is in the inbox before the browser opens it.
     wait(lambda: {asked.id, later.id, picked.id, delivered.id, goal.id} <= {e["run"] for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"]},
          "五个 Run 都进了收件箱", timeout=60)
     return {"asked": asked.id, "later": later.id, "picked": picked.id, "delivered": delivered.id, "goal": goal.id, "newTeam": "web-new",
-            "artifactChat": shown.id, "artifact": published["artifact"]}
+            "artifactChat": shown.id, "artifact": published["artifact"], "batch": batched}
 
 
 def main():

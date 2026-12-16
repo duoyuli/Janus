@@ -181,3 +181,24 @@ test("a read that fails says so, and the page shown is read again when the strea
   await expect(page.locator(".reply")).toHaveText(view.leadReply.text);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
+
+test("the run page shown is read again when it changes in one batch with another run", async ({ page, request }) => {
+  // Notices that come within 300 ms are read once (`lib/live.ts`): the page shown is read again
+  // whether its run changed before or after the other one in the batch.
+  const [shown, other] = data.batch;
+  const say = (id: string, text: string) => service(request, `/api/solos/${id}/actions`, { type: "message", member: "lead", text });
+  const served = async () => (await service(request, `/api/solos/${shown}/view?lang=zh&session=member:lead`)).leadReply?.text ?? null;
+  await page.goto(`/solos/${shown}`);
+  await expect.poll(async () => (await drawn(page)).pages.run?.title).toBeTruthy();
+  const orders: [string, string, string][] = [
+    [shown, other, "同一批里先改的"],
+    [other, shown, "同一批里后改的"],
+  ];
+  for (const [first, second, text] of orders) {
+    const sent = say(first, text);
+    await page.waitForTimeout(30);
+    await Promise.all([sent, say(second, text)]);
+    await expect.poll(served).toBe(`回复：${text}`);
+    await expect.poll(async () => (await drawn(page)).pages.run?.reply, text).toBe(`回复：${text}`);
+  }
+});
