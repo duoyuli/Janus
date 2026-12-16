@@ -245,7 +245,6 @@ struct WorkbenchHeader: View {
 /// then each subtask's collaborator in the order the lead put them on the board, each with who it
 /// is and a dot for how it stands. A click shows that conversation, and the inspector follows:
 /// the lead's shows the subtasks and files, a subtask's shows its topic beside its session.
-// @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 struct SessionTabs: View {
     let run: RunModel
     let st: RunState

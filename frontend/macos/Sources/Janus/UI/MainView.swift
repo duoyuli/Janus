@@ -449,7 +449,6 @@ struct StewardButton: View {
 /// One team in the sidebar, on one line led by its initial: a click opens its page (its run
 /// records are there), and a right click sets it up. The current one is highlighted on its page and while
 /// one of its runs is open; how many things its runs wait on the person for is counted.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct TeamRow: View {
     let store: AppStore
     let team: Team

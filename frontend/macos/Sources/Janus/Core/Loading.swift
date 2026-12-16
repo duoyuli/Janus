@@ -32,7 +32,6 @@ enum Loadable<Value> {
 extension Loadable: Equatable where Value: Equatable {}
 
 /// Reading what pages show from the service, and changing it there.
-// @project-doc docs/architecture/20261031-frontend.md#errors
 extension AppStore {
     /// Read `path` into `key` as `read` makes it, put in only when it changed: an unchanged answer
     /// leaves the views that show it alone. A failure keeps what was read and shows as a problem

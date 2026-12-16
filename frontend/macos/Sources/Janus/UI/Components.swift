@@ -213,7 +213,6 @@ struct Avatar: View {
 /// (docs/architecture/20261206-macos_ui_conventions.md#design_tokens). Its parts stack `spacing` apart inside
 /// `padding`; a list of rows that bring their own insets and dividers uses `padding: 0, spacing: 0`
 /// (or `padding: 4` for rows that highlight on hover), and what is drawn inside is clipped to it.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#design_tokens
 struct Card<Content: View>: View {
     var padding: CGFloat = 14
     var spacing: CGFloat = 10

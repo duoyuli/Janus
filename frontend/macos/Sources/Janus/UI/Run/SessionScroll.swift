@@ -26,8 +26,6 @@ struct DensityPicker: View {
 /// arrives; once they scroll up it stays where they are, and a button takes them back to the
 /// newest. Only the newest rows are built, and every row built is measured, never estimated
 /// (`SessionWindow`): older ones come a batch at a time from a button at the top.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_window
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_follow
 struct SessionScroll: View {
     let run: RunModel
     let st: RunState

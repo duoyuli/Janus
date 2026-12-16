@@ -79,7 +79,6 @@ enum Sheet {
 /// One field of a sheet's form: its label over it, something that belongs to the label (a link,
 /// a menu) at the trailing end of that line, and a hint under it. The MCP editor's two-column form
 /// is the one form laid out otherwise.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct FormField<Accessory: View, Content: View>: View {
     let label: String
     var hint = ""
@@ -158,7 +157,6 @@ enum Popover {
 }
 
 extension View {
-    // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
     func popoverBody(width: CGFloat = Popover.width) -> some View {
         padding(14).frame(width: width, alignment: .leading)
     }
@@ -201,7 +199,6 @@ struct TextArea: View {
 /// The actions of a thing that don't need a button of their own: one quiet 「…」 in a fixed place,
 /// a native menu (Tab reaches it, Space opens it, Esc closes it). What removes the thing goes last,
 /// under a separator.
-// @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct MoreMenu<Items: View>: View {
     /// What VoiceOver and the hover help call it, such as 「团队操作」.
     var label = L.text("更多操作")

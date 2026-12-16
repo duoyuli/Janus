@@ -2,9 +2,9 @@ import SwiftUI
 
 // The rows of a conversation in turns (`Conversation`): the agent's line for each turn, its calls
 // grouped, its text, the files it changed, and the preview of what it is writing right now.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 
 /// The vertical rhythm of a conversation: a turn's blocks sit close, turns stand apart.
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 enum SessionRhythm {
     /// Before what opens a turn or a section.
     static let round: CGFloat = 20
@@ -99,7 +99,6 @@ private struct ShimmerLabel: NSViewRepresentable {
 }
 
 /// Layers this view owns (a layer-hosting view): the text twice, and the mask on the second.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 final class ShimmerView: NSView {
     private let base = CATextLayer()
     private let lit = CATextLayer()
@@ -251,7 +250,6 @@ struct ActivityRow: View {
 
 /// The agent's thinking once on record: one line, how long it thought (`想了 12 秒`, as the server
 /// words it), all of it a click away. Stays open once the person opens it.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 struct ThoughtLine: View {
     let text: String
     let label: String
@@ -303,7 +301,6 @@ struct TextRow: View {
 }
 
 /// Under a reply or a result the summary shows in brief: 「显示全文」, and once open, 「收起」.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 struct WholeToggle: View {
     let open: Bool
     let action: () -> Void

@@ -266,7 +266,6 @@ final class MacPermissions {
 
 /// The system TCC database opens only for a process with Full Disk Access, which makes the open
 /// itself the check. The file is closed at once and never read.
-// @project-doc docs/operations/20261031-security.md#macos_permissions
 private func fullDiskAccess() -> Bool? {
     let fd = open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
     if fd >= 0 { close(fd); return true }
@@ -276,7 +275,6 @@ private func fullDiskAccess() -> Bool? {
 /// macOS has no public query for App Management. `TCCAccessPreflight` (TCC.framework) answers for
 /// the calling app without prompting: 0 granted, 1 denied, 2 not yet decided. A macOS without the
 /// function, or with another answer, leaves the status unknown.
-// @project-doc docs/operations/20261031-security.md#macos_permissions
 private struct AppManagementCheck {
     private typealias Preflight = @convention(c) (CFString, CFDictionary?) -> Int32
     private let preflight: Preflight?

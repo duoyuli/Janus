@@ -434,7 +434,6 @@ final class RunModel {
     /// Read again a while later what did not come back, while the run is open: each failure in a
     /// row waits longer, up to `Backoff.cap`, until the service answers. A whole read waiting
     /// covers a view's.
-    // @project-doc docs/architecture/20261031-frontend.md#server_sync
     private func retryLater(_ kind: Retry) {
         guard store.run === self else { return }
         let kind: Retry = retrying == .whole ? .whole : kind

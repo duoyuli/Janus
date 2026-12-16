@@ -334,7 +334,6 @@ struct LivePreview: Equatable {
 
 /// One event of a conversation in one line, as the server words it (`backend/src/engine/view/lines.rs`).
 /// A reply has none: it is the agent's own text.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 enum ServedLine {
     /// What a served line is (`Line` in `backend/src/engine/view/lines.rs`, its `kind`).
     enum Kind: String, CaseIterable {

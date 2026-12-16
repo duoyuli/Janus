@@ -175,7 +175,6 @@ struct ProposalSheetView: View {
 /// (`Line::Proposal`): each one a click from being changed in the sheet, a change to a saved one
 /// marked, and the buttons to save or decline them while the person has not acted; afterwards what
 /// became of them, those created or changed a click from their editor.
-// @project-doc docs/domains/20261120-chats.md#proposed_employees
 struct ProposalCard: View {
     let run: RunModel
     let card: ProposalLine
