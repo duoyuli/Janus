@@ -100,6 +100,29 @@ test("how hard the model is asked to think: at the person's level, among the lev
   assert.deepEqual(ask("high", "openai-completions", "gpt-4o", "https://api.openai.com/v1"), { levels: ["off"], known: true, reasoning: false, level: "off", maxTokens: 8192 });
 });
 
+test("the levels Janus found are the ones the model takes, asked by their own names", () => {
+  const models = [
+    { id: "claude-opus-4-5", api: "anthropic-messages", baseUrl: "https://api.anthropic.com", contextWindow: 200000, maxTokens: 64000, reasoning: true, thinkingLevelMap: { minimal: null, xhigh: "xhigh" }, compat: { forceAdaptiveThinking: true } },
+    { id: "gpt-4o", api: "openai-completions", baseUrl: "https://api.openai.com/v1", contextWindow: 128000, maxTokens: 16384, reasoning: false },
+  ];
+  const ask = (level, api, id, listed) => thinkingOf(level, api, id, "http://127.0.0.1:3425", models, pi, listed);
+  // A local Qwen whose server lists none, low, high and xhigh: those, xhigh asked as xhigh.
+  const qwen = ask("xhigh", "anthropic-messages", "omlx/Qwen4-35B-A3B", ["off", "low", "high", "xhigh"]);
+  assert.deepEqual([qwen.levels, qwen.level, qwen.reasoning, qwen.maxTokens], [["off", "low", "high", "xhigh"], "xhigh", true, 8192 + 32768]);
+  assert.deepEqual(qwen.thinkingLevelMap, { off: "off", minimal: null, low: "low", medium: null, high: "high", xhigh: "xhigh", max: null });
+  assert.equal(ask("medium", "openai-completions", "qwen", ["off", "low", "high", "xhigh"]).level, "high", "one it does not take: the nearest above");
+  assert.equal(ask("off", "openai-completions", "qwen", ["off", "low", "high"]).reasoning, false, "off on the OpenAI API: sent nothing");
+  // A catalog model on its own API: the levels found, asked the catalog's way where it has one.
+  const claude = ask("max", "anthropic-messages", "claude-opus-4-5", ["low", "medium", "high", "max"]);
+  assert.deepEqual([claude.levels, claude.level, claude.compat], [["low", "medium", "high", "max"], "max", { forceAdaptiveThinking: true }]);
+  assert.equal(claude.thinkingLevelMap.max, "max");
+  // Found to think, though the catalog says it cannot; found not to, though nothing else says.
+  assert.deepEqual(ask("high", "openai-completions", "gpt-4o", ["low", "high"]).levels, ["low", "high"]);
+  assert.deepEqual(ask("high", "openai-completions", "qwen", ["off"]), { levels: ["off"], known: false, reasoning: false, level: "off", maxTokens: 8192 });
+  // None found: as before.
+  assert.deepEqual(ask("high", "anthropic-messages", "qwen", []).levels, ["off", "low", "medium", "high"]);
+});
+
 test("the limit leaves room for the answer and a margin", () => {
   assert.equal(limitOf(200000, 8192), 160000);
   assert.equal(limitOf(32000, 8192), 32000 - 16384 - 8192);

@@ -194,7 +194,7 @@ async fn the_levels_to_pick_are_the_models_own() {
     let (app, _d) = ready("context-levels");
     // Read once the model is known: one pi does not know takes the levels most servers take.
     let setup = levels_of(&app, "关 低 中 高").await;
-    assert!(setup["thinkingNote"].as_str().unwrap().contains("不认识这个模型"), "{setup}");
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("多数模型服务支持的级别"), "{setup}");
     assert_eq!(setup["thinking"], "high");
     let refused = app.save_steward_settings(typed(json!({ "thinking": "max" }))).unwrap_err();
     assert_eq!(refused.to_string(), "这个模型不支持「最高」这一级思考");
@@ -209,6 +209,75 @@ async fn the_levels_to_pick_are_the_models_own() {
     app.save_steward_settings(typed(json!({ "model": "不会思考" }))).unwrap();
     let setup = until_setup(&app, |s| s["thinkingNote"].as_str().unwrap().contains("不会思考")).await;
     assert_eq!((setup["thinking"].clone(), setup["thinkings"].clone()), (json!("off"), json!([])));
+}
+
+/// The model server's list of models comes first: the levels its entry for the model names are
+/// the ones to pick, asked with the key the way the API takes it, and the sidecar starts with
+/// them. An entry naming none leaves it to models.dev, then to pi's catalog.
+#[tokio::test]
+async fn the_levels_the_model_server_lists_come_first() {
+    let (app, _d) = ready("context-server-levels");
+    let model = "omlx/Qwen4-35B-A3B-oQ4";
+    let (url, asked) = model_server(json!({ "data": [
+        { "id": "other", "supported_reasoning_levels": [{ "effort": "max" }] },
+        { "id": model, "reasoning": true, "supported_reasoning_levels": [{ "effort": "none" }, { "effort": "low" }, { "effort": "high" }, { "effort": "xhigh" }] },
+        { "id": "silent-1", "reasoning": true }
+    ] }))
+    .await;
+    let set =
+        |m: &str| app.save_steward_settings(typed(json!({ "api": "anthropic", "baseUrl": url, "model": m }))).unwrap();
+    set(model);
+    let setup = levels_of(&app, "关 低 高 很高").await;
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("模型服务在模型列表里"), "{setup}");
+    let request = asked.lock().unwrap()[0].to_lowercase();
+    assert!(request.starts_with("get /v1/models "), "{request}");
+    assert!(request.contains("x-api-key: sk-secret-key-123") && request.contains("anthropic-version:"), "{request}");
+    // A level it lists that most servers do not take can be had; one it does not list cannot.
+    app.save_steward_settings(typed(json!({ "thinking": "xhigh" }))).unwrap();
+    assert!(app.save_steward_settings(typed(json!({ "thinking": "medium" }))).is_err());
+    say(&app, "你好").await;
+    assert_eq!(started(&app)["levels"], json!(["off", "low", "high", "xhigh"]), "the sidecar asks among them");
+    assert_eq!(started(&app)["thinking"], "xhigh");
+
+    // Named on models.dev: its levels, its word that a model cannot think taken.
+    let mut table = crate::usage::prices::Table::default();
+    table.reasoning.insert(
+        "silent-1".into(),
+        json!({ "reasoning": true, "reasoning_options": [{ "type": "toggle" }, { "type": "effort", "values": ["low", "high", "max"] }] }),
+    );
+    table.reasoning.insert("plain-1".into(), json!({ "reasoning": false }));
+    *app.prices.0.write().unwrap() = Some(std::sync::Arc::new(table));
+    set("silent-1");
+    let setup = levels_of(&app, "关 低 高 最高").await;
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("models.dev"), "{setup}");
+    set("plain-1");
+    until_setup(&app, |s| s["thinkingNote"].as_str().unwrap().contains("不会思考")).await;
+    // Named nowhere: pi's catalog, or the levels most servers take.
+    set("想得深");
+    levels_of(&app, "低 中 高 很高 最高").await;
+}
+
+/// A model server on this machine answering every request with `list`, and what it was asked.
+async fn model_server(list: Value) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let seen = asked.clone();
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = vec![0; 16384];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            seen.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).to_string());
+            let body = list.to_string();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = sock.write_all((head + &body).as_bytes()).await;
+        }
+    });
+    (url, asked)
 }
 
 /// The setup the steward's page shows once `done` holds for it.

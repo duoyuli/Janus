@@ -1,7 +1,8 @@
 //! Model prices from models.dev, so the usage page can show what the tokens would cost at API list
-//! prices. Janus downloads `https://models.dev/api.json` (data only: nothing in it is executed),
-//! keeps one price per model in `cache/prices.json` in Janus home, checks every hour and downloads again
-//! once a day. Decision and trust boundary: `docs/decisions/20261115-model_prices.md`,
+//! prices, and what each model says of its thinking, for the steward's levels
+//! (`steward::sidecar::levels`). Janus downloads `https://models.dev/api.json` (data only: nothing
+//! in it is executed), keeps one price and one thinking listing per model in `cache/prices.json` in
+//! Janus home, checks every hour and downloads again once a day. Decision and trust boundary: `docs/decisions/20261115-model_prices.md`,
 //! `docs/operations/20261213-security_sources.md#model_prices`.
 //!
 //! models.dev lists a model under its lab and under many hosts and resellers, at different prices.
@@ -102,33 +103,49 @@ pub struct Entry {
     pub official: bool,
 }
 
-/// The prices Janus keeps: one per model, by [`key`].
+/// The prices Janus keeps: one per model, by [`key`]; and what models.dev says of each model's
+/// thinking (`reasoning`, its `reasoning` and `reasoning_options` as listed).
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Table {
     pub source: String,
     pub fetched_at: i64,
     pub models: BTreeMap<String, Entry>,
+    /// Empty in a table kept before it was read: such a table is downloaded again.
+    #[serde(default)]
+    pub reasoning: BTreeMap<String, Value>,
 }
 
 impl Table {
     /// One price per model from models.dev's `api.json` (provider → models → cost).
     pub fn from_models_dev(api: &Value, fetched_at: i64) -> Table {
         let mut listed: BTreeMap<String, Vec<(&str, Price)>> = BTreeMap::new();
+        let mut thinks: BTreeMap<String, Vec<(&str, Value)>> = BTreeMap::new();
         for (provider, p) in api.as_object().into_iter().flatten() {
             for (id, m) in p["models"].as_object().into_iter().flatten() {
                 if let Some(price) = Price::read(&m["cost"]) {
                     listed.entry(key(id)).or_default().push((provider.as_str(), price));
                 }
+                if let Some(t) = reasoning_of(m) {
+                    thinks.entry(key(id)).or_default().push((provider.as_str(), t));
+                }
             }
         }
+        // As for the price: the lab's own listing, else the one most providers give.
+        let reasoning = thinks
+            .into_iter()
+            .filter_map(|(model, list)| {
+                let t = match lab_of(&model).and_then(|lab| list.iter().find(|(p, _)| *p == lab)) {
+                    Some((_, t)) => t.clone(),
+                    None => most_said(&list)?,
+                };
+                Some((model, t))
+            })
+            .collect();
         let models = listed
             .into_iter()
             .filter_map(|(model, list)| {
-                let lab = LABS
-                    .iter()
-                    .find(|(family, _)| model.starts_with(family))
-                    .and_then(|(_, lab)| list.iter().find(|(p, _)| p == lab));
+                let lab = lab_of(&model).and_then(|lab| list.iter().find(|(p, _)| *p == lab));
                 let entry = match lab {
                     Some((provider, price)) => Entry { price: *price, provider: provider.to_string(), official: true },
                     None => {
@@ -139,7 +156,12 @@ impl Table {
                 Some((model, entry))
             })
             .collect();
-        Table { source: SOURCE.into(), fetched_at, models }
+        Table { source: SOURCE.into(), fetched_at, models, reasoning }
+    }
+
+    /// What models.dev says of `model`'s thinking: `{reasoning, reasoning_options}` as listed.
+    pub fn reasoning_of(&self, model: &str) -> Option<&Value> {
+        self.reasoning.get(&key(model))
     }
 
     pub fn get(&self, model: &str) -> Option<&Entry> {
@@ -183,6 +205,39 @@ pub struct Estimate {
     pub fetched_at: i64,
 }
 
+/// The models.dev provider of the lab that makes `model`'s family.
+fn lab_of(model: &str) -> Option<&'static str> {
+    LABS.iter().find(|(family, _)| model.starts_with(family)).map(|(_, lab)| *lab)
+}
+
+/// What a models.dev listing says of the model's thinking, when it says anything a level can be
+/// read from: it cannot think, or it can, with its `reasoning_options`.
+fn reasoning_of(m: &Value) -> Option<Value> {
+    match (m["reasoning"].as_bool(), m["reasoning_options"].as_array()) {
+        (Some(false), _) => Some(serde_json::json!({ "reasoning": false })),
+        (Some(true), Some(options)) if !options.is_empty() => {
+            Some(serde_json::json!({ "reasoning": true, "reasoning_options": options }))
+        }
+        _ => None,
+    }
+}
+
+/// The listing most providers give; on a tie, the first provider's (by name).
+fn most_said(list: &[(&str, Value)]) -> Option<Value> {
+    let mut count: HashMap<String, usize> = HashMap::new();
+    for (_, t) in list {
+        *count.entry(t.to_string()).or_default() += 1;
+    }
+    let mut best: Option<(&str, &Value, usize)> = None;
+    for (p, t) in list {
+        let n = count[&t.to_string()];
+        if best.is_none_or(|(bp, _, bn)| n > bn || (n == bn && *p < bp)) {
+            best = Some((p, t, n));
+        }
+    }
+    best.map(|(_, t, _)| t.clone())
+}
+
 /// The price most providers list a model at, leaving out free listings unless every one is free;
 /// on a tie, the cheaper input.
 fn most_listed<'a>(list: &[(&'a str, Price)]) -> Option<(&'a str, Price)> {
@@ -213,7 +268,7 @@ pub fn key(model: &str) -> String {
 /// The price table in use, kept in memory once read from its file or synced. `App` holds it,
 /// next to the home its file lives in.
 #[derive(Default)]
-pub struct PriceBook(RwLock<Option<Arc<Table>>>);
+pub struct PriceBook(pub(crate) RwLock<Option<Arc<Table>>>);
 
 impl crate::app::App {
     /// The table in use: in memory, else the one saved in Janus home, else none yet.
@@ -231,7 +286,9 @@ impl crate::app::App {
     /// The table in use stays when anything fails.
     pub async fn sync_prices(&self, force: bool) -> Result<Arc<Table>> {
         let now = crate::base::util::now_ms();
-        if !force && let Some(t) = self.prices().filter(|t| now - t.fetched_at < SYNC_AFTER_MS) {
+        if !force
+            && let Some(t) = self.prices().filter(|t| now - t.fetched_at < SYNC_AFTER_MS && !t.reasoning.is_empty())
+        {
             return Ok(t);
         }
         let file = self.cfg.layout.prices();
@@ -321,6 +378,36 @@ mod tests {
             "fwd": { "id": "fwd", "models": { "deepseek-v4.1-flash": { "cost": { "input": 0, "output": 0 } } } },
             "deepseek": { "id": "deepseek", "models": { "deepseek-v4-flash": { "cost": { "input": 0.14, "output": 0.28 } } } }
         })
+    }
+
+    /// What models.dev says of a model's thinking: the lab's listing, else the one most give; a
+    /// listing that says nothing a level can be read from is left out.
+    #[test]
+    fn the_thinking_kept_is_the_lab_s_else_the_one_most_give() {
+        let effort = |v: Value| json!({ "reasoning": true, "reasoning_options": [{ "type": "effort", "values": v }] });
+        let api = json!({
+            "alibaba": { "models": { "qwen4-35b-a3b": effort(json!(["none", "low", "high", "xhigh"])) } },
+            "deepinfra": { "models": {
+                "Qwen/Qwen4-35B-A3B": effort(json!(["low", "high"])),
+                "glm-9": { "reasoning": true, "reasoning_options": [] },
+                "tiny-1": effort(json!(["low"]))
+            } },
+            "a": { "models": { "tiny-1": effort(json!(["low", "high"])), "plain-1": { "reasoning": false } } },
+            "b": { "models": { "tiny-1": effort(json!(["low", "high"])), "plain-1": { "reasoning": true } } }
+        });
+        let t = Table::from_models_dev(&api, 7);
+        assert_eq!(
+            t.reasoning_of("omlx/Qwen4-35B-A3B").unwrap(),
+            &effort(json!(["none", "low", "high", "xhigh"])),
+            "the lab's"
+        );
+        assert_eq!(t.reasoning_of("tiny-1").unwrap(), &effort(json!(["low", "high"])), "two of three");
+        assert_eq!(
+            t.reasoning_of("plain-1").unwrap(),
+            &json!({ "reasoning": false }),
+            "one says it cannot, none says how it can"
+        );
+        assert!(t.reasoning_of("glm-9").is_none(), "nothing to read a level from");
     }
 
     #[test]

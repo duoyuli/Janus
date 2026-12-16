@@ -37,46 +37,62 @@ export const ANSWER_TOKENS = 8192;
 const THINKING_BUDGETS = { off: 0, minimal: 1024, low: 2048, medium: 8192, high: 16384, xhigh: 32768, max: 65536 };
 
 /**
- * A model pi's catalog does not know (an open model behind a local server or a proxy), as pi is
- * to treat it: one that reasons, at the levels most servers take (no `minimal`). Asked nothing,
- * some follow their chat template and write their reasoning straight into the answer with no
- * `<think>` around it, where nothing can tell it apart; asked for thinking, the server hands it
- * back as thinking, which is not the answer (`textOf`). A gateway's own word on such a model
- * (`reasoning` in its list of models) is no better: one says a local Qwen does not reason.
+ * A model nothing says the levels of (an open model behind a local server or a proxy that lists
+ * none), as pi is to treat it: one that reasons, at the levels most servers take (no `minimal`).
+ * Asked nothing, some follow their chat template and write their reasoning straight into the
+ * answer with no `<think>` around it, where nothing can tell it apart; asked for thinking, the
+ * server hands it back as thinking, which is not the answer (`textOf`). A bare `reasoning: false`
+ * in a gateway's list of models is not taken as its word: one said so of a local Qwen that
+ * reasons.
  */
 const UNKNOWN = { reasoning: true, thinkingLevelMap: { minimal: null } };
+
+/** pi's levels, lowest first. */
+const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/**
+ * `model` taking exactly the levels `listed` (pi's names, as Janus read them from the model
+ * server's list of models or from models.dev), as pi reads a model's levels: a level it does not
+ * take maps to `null`; one it takes keeps how the catalog asks for it, and is asked by its own
+ * name where the catalog has none to give (`xhigh` and `max` count only when named).
+ */
+function taking(model, listed) {
+  if (listed.every((l) => l === "off")) return { ...model, reasoning: false };
+  const own = model.thinkingLevelMap ?? {};
+  const map = Object.fromEntries(LEVELS.map((l) => [l, listed.includes(l) ? (own[l] ?? l) : null]));
+  return { ...model, reasoning: true, thinkingLevelMap: map };
+}
 
 /**
  * How the steward asks model `id` at `baseUrl`, spoken to over pi's `api`, to think at `level`
  * (one of pi's levels, as the person set it; `high` when none): the levels the model takes
- * (`levels`, pi's `getSupportedThinkingLevels`), and whether they are its own (`known`: pi's
- * catalog has it) or `UNKNOWN`'s; the level asked for, the person's or the nearest the model
- * takes (`level`, pi's `clampThinkingLevel`; `off` asks for none); whether pi treats it as a
- * model that reasons; what a reply may take (`maxTokens`: the answer and the thinking); and,
- * for a model the catalog knows on this API, how the catalog says to ask it (`thinkingLevelMap`,
- * `compat`). `pi` holds the two functions of pi's: `supported` and `clamp`.
+ * (`levels`): `listed`, when Janus found them (the model server's list, then models.dev), else
+ * pi's `getSupportedThinkingLevels`; whether pi's catalog knows the model (`known`; neither
+ * found nor known, they are `UNKNOWN`'s); the level asked for, the person's or the nearest the
+ * model takes (`level`, pi's `clampThinkingLevel`; `off` asks for none); whether pi treats it as
+ * a model that reasons; what a reply may take (`maxTokens`: the answer and the thinking); and how
+ * to ask it (`thinkingLevelMap`, `compat`: the catalog's on its own API, the levels found
+ * written in). `pi` holds the two functions of pi's: `supported` and `clamp`.
  */
-export function thinkingOf(level, api, id, baseUrl, models, pi) {
+export function thinkingOf(level, api, id, baseUrl, models, pi, listed) {
   const known = catalogued(id, models);
   const entry = known.find((m) => hostOf(m.baseUrl) !== "" && hostOf(m.baseUrl) === hostOf(baseUrl)) ?? known[0];
-  const model = entry ?? UNKNOWN;
+  // How to ask is the catalog's for its own API only.
+  const own = entry?.api === api ? entry : undefined;
+  const found = listed?.length ? listed : undefined;
+  const model = found ? taking(own ?? { reasoning: true }, found) : (entry ?? UNKNOWN);
   const levels = pi.supported(model);
   const at = pi.clamp(model, THINKING_BUDGETS[level] === undefined ? "high" : level);
   const room = Math.min(ANSWER_TOKENS + THINKING_BUDGETS[at], entry?.maxTokens || Infinity);
   const asked = { levels, known: Boolean(entry), level: at, maxTokens: room };
-  if (entry && !entry.reasoning) return { ...asked, reasoning: false };
-  // Off, a model the catalog does not know is told not to think on the Anthropic API only
+  if (!model.reasoning) return { ...asked, reasoning: false };
+  const map = found ? { thinkingLevelMap: model.thinkingLevelMap } : own?.thinkingLevelMap ? { thinkingLevelMap: own.thinkingLevelMap } : {};
+  const compat = own?.compat ? { compat: own.compat } : {};
+  // Off, a model no catalog speaks for is told not to think on the Anthropic API only
   // (`thinking: disabled`); the others are sent nothing, as an endpoint that knows no reasoning
   // may refuse a field it does not take.
-  if (!entry) return { ...asked, reasoning: at !== "off" || api === "anthropic-messages" };
-  // How to ask is the catalog's for its own API only.
-  if (entry.api !== api) return { ...asked, reasoning: true };
-  return {
-    ...asked,
-    reasoning: true,
-    ...(entry.thinkingLevelMap ? { thinkingLevelMap: entry.thinkingLevelMap } : {}),
-    ...(entry.compat ? { compat: entry.compat } : {}),
-  };
+  if (!entry) return { ...asked, reasoning: at !== "off" || api === "anthropic-messages", ...map };
+  return { ...asked, reasoning: true, ...map, ...compat };
 }
 
 /**

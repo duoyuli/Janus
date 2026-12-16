@@ -94,6 +94,14 @@ impl ApiKind {
         }
     }
 
+    /// The path of the model server's list of models, after the base URL.
+    pub fn models_path(self) -> &'static str {
+        match self {
+            ApiKind::OpenAi | ApiKind::OpenAiResponses => "/models",
+            ApiKind::Anthropic => "/v1/models",
+        }
+    }
+
     /// The provider's own base URL, when the person leaves it empty (as the sidecar picks it).
     pub fn default_url(self) -> &'static str {
         match self {
@@ -106,8 +114,9 @@ impl ApiKind {
 wire_enum! {
     /// How hard the steward's model thinks before it answers, as the person sets it beside the
     /// model, among the levels the model takes (`sidecar::levels`); high unless they change it.
-    /// pi's levels: a model it does not know takes off, low, medium and high; one the model does
-    /// not take is asked as the nearest it does (`thinkingOf` in `context.mjs`).
+    /// pi's levels: a model nothing lists the levels of takes off, low, medium and high; one the
+    /// model does not take is asked as the nearest it does (`ThinkingLevel::nearest`, and
+    /// `thinkingOf` in `context.mjs`).
     #[derive(Default)]
     pub enum ThinkingLevel {
         Off = "off",

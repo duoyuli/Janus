@@ -13,6 +13,7 @@
 use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::util::{new_id, now_ms};
+use crate::steward::ThinkingLevel;
 use crate::steward::agent::prompts;
 use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::held::{Flag, Raised};
@@ -451,11 +452,11 @@ impl App {
         talk: &mut RunTalk<'_>,
     ) -> Result<Ended> {
         let key = self.steward_key(settings)?;
-        let fingerprint = fingerprint(settings, &key, l);
+        // Before anything is awaited: a conversation ended meanwhile is seen below, not missed.
         let era = self.steward.talking.era.load(Ordering::SeqCst);
+        let wanted = fingerprint(settings, &key, self.levels_for(settings).await.as_deref(), l);
         let kept = self.steward.talking.session.lock().unwrap().take();
-        let kept =
-            kept.and_then(|mut s| (s.era == era && s.fingerprint == fingerprint && s.process.alive()).then_some(s));
+        let kept = kept.and_then(|mut s| (s.era == era && s.fingerprint == wanted && s.process.alive()).then_some(s));
         let mut session = match kept {
             Some(s) => s,
             None => {
@@ -465,14 +466,18 @@ impl App {
                         .await??;
                 let mut process = self.spawn_sidecar(&dir)?;
                 let summary = self.db.conversation()?.summary.map(|s| s.text);
-                process
-                    .send(&super::work::sidecar_start(
+                let start = self
+                    .sidecar_start(
                         settings,
                         &key,
                         json!({ "conversation": true, "summary": summary, "compaction": prompts::compaction(l) }),
-                    ))
-                    .await?;
-                Session { process, era, fingerprint, known: HashSet::new(), read: HashSet::new() }
+                    )
+                    .await;
+                process.send(&start).await?;
+                // As it was started: the levels are found once its runtime is installed, the
+                // first time.
+                let started = fingerprint(settings, &key, self.levels_for(settings).await.as_deref(), l);
+                Session { process, era, fingerprint: started, known: HashSet::new(), read: HashSet::new() }
             }
         };
         // The items it read in runs before stay citable.
@@ -568,10 +573,12 @@ fn task_of(batch: &[Asking]) -> Task {
 }
 
 /// What the agent was started with that, changed, needs another: the model settings, the key
-/// (hashed) and the language its summaries are asked in.
-fn fingerprint(s: &crate::steward::Settings, key: &str, l: Lang) -> String {
+/// (hashed), the levels the model takes once found (`start`'s `levels`) and the language its
+/// summaries are asked in.
+fn fingerprint(s: &crate::steward::Settings, key: &str, levels: Option<&[ThinkingLevel]>, l: Lang) -> String {
     let mut h = Sha256::new();
-    for part in [s.api.as_str(), s.endpoint(), &s.model, key, s.thinking.as_str(), l.pick("zh", "en")] {
+    let levels = levels.map(|ls| ls.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(",")).unwrap_or_default();
+    for part in [s.api.as_str(), s.endpoint(), &s.model, key, s.thinking.as_str(), &levels, l.pick("zh", "en")] {
         h.update(part.as_bytes());
         h.update([0]);
     }

@@ -40,6 +40,17 @@ class Model:
             def log_message(self, *args):
                 pass
 
+            def do_GET(self):
+                # The list of models: levels named for `listed-1` only, as a gateway lists them.
+                listed = {"id": "listed-1", "reasoning": True,
+                          "supported_reasoning_levels": [{"effort": e} for e in ("none", "low", "high", "xhigh", "ultra")]}
+                out = json.dumps({"data": [{"id": "stand-in"}, listed]}).encode()
+                self.send_response(200 if self.path.split("?")[0].endswith("/models") else 404)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 path = self.path.split("?")[0]
@@ -190,20 +201,29 @@ def real_steward(ctx, c):
             c(code == 400 and ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinking"] == "off",
               f"不认识的级别被拒绝（{code}），设置不变")
 
-            # The levels to pick are the model's own, as the sidecar reads them from pi's catalog:
-            # the stand-in is a model pi does not know; gpt-4o one it knows cannot think.
+            # The levels to pick are the model's own: as the model server's list of models names
+            # them, else models.dev, else pi's catalog. The stand-in is named nowhere; gpt-4o is
+            # one that cannot think; listed-1 the server lists the levels of.
             def setup_once(done):
                 seen = lambda s: s if done(s) else None
                 return wait(lambda: seen(ctx.api("GET", "/api/steward?lang=zh")["setup"]), "设置页读到模型的思考级别", timeout=60)
             labels = lambda s: [t["label"] for t in s["thinkings"]]
             setup = setup_once(lambda s: s["thinkings"])
-            c(labels(setup) == ["关", "低", "中", "高"] and "不认识这个模型" in setup["thinkingNote"],
-              f"sidecar 从 pi 的目录读不到这个模型，可选多数模型服务支持的级别（{labels(setup)}）")
+            c(labels(setup) == ["关", "低", "中", "高"] and "多数模型服务支持的级别" in setup["thinkingNote"],
+              f"模型列表、models.dev 和 pi 的目录都没写这个模型，可选多数模型服务支持的级别（{labels(setup)}）")
             code, err = ctx.api_error("PUT", "/api/steward/settings", {"thinking": "max"})
             c(code == 400, f"模型不支持的级别存不进去（{code}：{err}）")
             ctx.api("PUT", "/api/steward/settings", {"model": "gpt-4o"})
             setup = setup_once(lambda s: "不会思考" in s["thinkingNote"])
             c(setup["thinkings"] == [] and setup["thinking"] == "off",
-              f"pi 的目录说 gpt-4o 不会思考：没有级别可选（{setup['thinkingNote']}）")
+              f"gpt-4o 不会思考：没有级别可选（{setup['thinkingNote']}）")
+            ctx.api("PUT", "/api/steward/settings", {"model": "listed-1"})
+            setup = setup_once(lambda s: "模型列表" in s["thinkingNote"])
+            c(labels(setup) == ["关", "低", "高", "很高"], f"模型服务的模型列表写了级别，可选的就是这些，不认识的级别不列（{labels(setup)}）")
+            ctx.api("PUT", "/api/steward/settings", {"thinking": "xhigh"})
+            ctx.api("POST", "/api/steward/messages", {"text": "再想深一点"}, timeout=120)
+            asked = model.anthropic[-1] if model.anthropic else {}
+            c(len(model.anthropic) == 3 and (asked.get("thinking") or {}).get("type") == "enabled" and asked.get("max_tokens") == 8192 + 32768,
+              f"按模型列表里的「很高」请模型思考（{asked.get('thinking')}，max_tokens {asked.get('max_tokens')}）")
         finally:
             model.httpd.shutdown()
