@@ -86,7 +86,7 @@ fn listed(
                 .ok_or_else(|| ApiError::bad_request(format!("cursor 不对：{c}")))?,
         ),
     };
-    let statuses = (q.attention == Some(1)).then(|| crate::inbox::ASKING.to_vec());
+    let statuses = (q.attention == Some(1)).then(|| crate::engine::record::status::RecordStatus::ASKING.to_vec());
     let page = db::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
     let (runs, more) = app.db.records_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));

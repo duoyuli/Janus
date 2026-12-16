@@ -193,15 +193,24 @@ impl TidyEvery {
 }
 
 wire_enum! {
-    /// What the steward may do with one of the person's teams. A team made from now on starts
-    /// at `Ask` (`App::open_new_team`); one the person turned off, or that was there before, is
-    /// `Off` until they turn it on.
+    /// What the steward may do with one of the person's teams. It sees every team whatever it
+    /// is set to; this says whether it may also draft for the team and move its runs on. A team
+    /// made from now on starts at `Ask` (`App::open_new_team`); one the person turned off, or that
+    /// was there before, is `Off` until they turn it on.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub enum TeamAccess {
-        /// Not seen: the steward does not know the team is there.
+        /// Seen only: the steward drafts nothing for it and moves none of its runs on.
         Off = "off",
-        /// It drafts goals for the team; each goes once the person says so.
+        /// It drafts goals for the team, each going once the person says so, and moves its runs on
+        /// as the person says (`teams::runs`).
         Ask = "ask",
+    }
+}
+
+impl TeamAccess {
+    /// Whether the steward may draft for the team and move its runs on.
+    pub fn open(self) -> bool {
+        self == TeamAccess::Ask
     }
 }
 
@@ -288,6 +297,10 @@ pub struct Settings {
     /// Whether chats and teams' sessions get 「关于你」 from the person's wiki page
     /// (`App::about_you_now`); on unless the person turns it off. Each team can turn it off too.
     pub about_you: bool,
+    /// Whether the runs it did not dispatch are written into its conversation too, as team
+    /// messages: what they ask of the person and their failures (`teams::messages`); on unless the
+    /// person turns it off.
+    pub other_runs: bool,
 }
 
 /// Before anything is saved: a brief every morning at 08:30, changed or turned off on the briefs
@@ -311,6 +324,7 @@ impl Default for Settings {
             library: true,
             shell: true,
             about_you: true,
+            other_runs: true,
         }
     }
 }
@@ -663,6 +677,7 @@ pub struct SettingsAsk {
     pub library: Option<bool>,
     pub shell: Option<bool>,
     pub about_you: Option<bool>,
+    pub other_runs: Option<bool>,
     #[serde(default)]
     pub teams: std::collections::BTreeMap<String, TeamAccess>,
     pub key: Option<String>,
@@ -788,6 +803,10 @@ impl App {
         if let Some(on) = ask.about_you {
             // From the next session on: the ones open keep what they started with.
             s.about_you = on;
+        }
+        if let Some(on) = ask.other_runs {
+            // From the next event on; what was written stays.
+            s.other_runs = on;
         }
         if let Some(every) = ask.organize_minutes {
             if !Settings::ORGANIZE_CHOICES.contains(&every) {

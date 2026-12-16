@@ -396,6 +396,20 @@ impl Db {
             .optional()?)
     }
 
+    /// The number of the newest team message still in the conversation about request `key` (its
+    /// decision) of run `run`.
+    pub fn team_message_about(&self, run: &str, key: &str) -> Result<Option<i64>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT t.n FROM steward_team_messages t JOIN steward_messages m ON m.id = t.message
+                 WHERE t.run_id = ?1 AND t.key = ?2 ORDER BY t.n DESC LIMIT 1",
+                params![run, key],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     /// The team message numbered `n` still in the conversation, with when its message was written and
     /// when what became of it in WeChat was last noted.
     pub fn team_message_numbered(&self, n: i64) -> Result<Option<(TeamMessage, i64, Option<i64>)>> {

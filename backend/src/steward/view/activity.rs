@@ -54,6 +54,15 @@ pub(super) fn activity_line(e: &Activity, l: Lang) -> String {
             PassedTo::Team { .. } => tr!(l, "停止了{}的任务", "Stopped the run of {}", s.to.words(l)),
             PassedTo::Chat { .. } => tr!(l, "停下了{}的这一轮", "Stopped the turn of {}", s.to.words(l)),
         },
+        ActivityData::Retried(r) => match &r.to {
+            PassedTo::Team { .. } => {
+                tr!(l, "让{}的任务从中断处继续", "Had the run of {} go on from where it stopped", r.to.words(l))
+            }
+            PassedTo::Chat { .. } => tr!(l, "让{}从中断处继续", "Had {} go on from where it stopped", r.to.words(l)),
+        },
+        ActivityData::LoopWoken(w) => {
+            tr!(l, "让「{}」团队的值班「{}」现在醒来", "Woke the {} team's Loop \"{}\" now", w.team, w.name)
+        }
         ActivityData::TidyLooked(t) => match t.plan {
             Some(_) => tr!(
                 l,
@@ -166,7 +175,9 @@ pub(super) fn kind_label(kind: ActivityKind, l: Lang) -> Option<String> {
         | ActivityKind::Drafted
         | ActivityKind::Relayed
         | ActivityKind::Answered
-        | ActivityKind::Stopped => {
+        | ActivityKind::Stopped
+        | ActivityKind::Retried
+        | ActivityKind::LoopWoken => {
             tr!(l, "转交", "Handoffs")
         }
         ActivityKind::TidyLooked | ActivityKind::Tidied => tr!(l, "收拾文件夹", "Tidy Folders"),

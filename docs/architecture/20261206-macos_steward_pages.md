@@ -46,7 +46,7 @@
 <a id="steward_handoffs"></a>
 ### 转交
 
-转交页（`StewardTeamsPage`，`UI/StewardTeams.swift`）：画视图的 `teams`，分三节。「怎么转交」是一张卡片，按编号列出服务端写的几步（`flow`）；「哪些团队可以协作」下面是服务端写的说明（`note`：打开后什么发给谁），每个团队一行，名字、所选那档的说明和两段的选择（不能派、先问我，`choices`），选了即保存（`PUT /api/steward/settings` 的 `teams`，只改这一个团队）；「最近转交的」列出最近 7 天派出的任务和开的对话（`dispatched`），每行标题、交给谁、从哪里说的和时间，右边是服务端给的状态胶囊，点它打开任务（`run`）或对话（`solo`），没有时写「还没有转交过」。派出的任务状态变了，全局事件流的 `steward` 通知让它重读。见[管家：团队](../domains/20261206-steward_teams.md#teams)。
+转交页（`StewardTeamsPage`，`UI/StewardTeams.swift`）：画视图的 `teams`，分三节。「怎么转交」是一张卡片，按编号列出服务端写的几步（`flow`）；「哪些团队可以协作」下面是服务端写的说明（`note`：管家看到什么、档位管什么），每个团队一行，名字、所选那档的说明和两段的选择（不能派、先问我，`choices`），选了即保存（`PUT /api/steward/settings` 的 `teams`，只改这一个团队）；团队下面一张卡片是「其他任务的动静也告诉我」的开关（`StewardSwitch`，视图的 `otherRuns`，切换即保存 `otherRuns`）；「最近转交的」列出最近 7 天派出的任务和开的对话（`dispatched`），每行标题、交给谁、从哪里说的和时间，右边是服务端给的状态胶囊，点它打开任务（`run`）或对话（`solo`），没有时写「还没有转交过」。派出的任务状态变了，全局事件流的 `steward` 通知让它重读。见[管家：团队](../domains/20261206-steward_teams.md#teams)。
 
 <a id="steward_sources"></a>
 ### 上下文与信息源

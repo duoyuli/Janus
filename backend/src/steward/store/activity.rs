@@ -25,6 +25,8 @@ wire_enum! {
         Relayed = "relayed",
         Answered = "answered",
         Stopped = "stopped",
+        Retried = "retried",
+        LoopWoken = "loop_woken",
         TidyLooked = "tidy_looked",
         Tidied = "tidied",
         Used = "used",
@@ -219,6 +221,26 @@ pub struct StoppedLog {
     pub to: PassedTo,
 }
 
+/// The steward had a team's run that failed or stopped half way go on from where it was, as the
+/// person asked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RetriedLog {
+    pub run: String,
+    #[serde(flatten)]
+    pub to: PassedTo,
+}
+
+/// The steward woke a team's Loop now, as the person asked.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LoopWokenLog {
+    #[serde(rename = "loop")]
+    pub loop_id: String,
+    /// The Loop's name then.
+    pub name: String,
+    /// Its team's name then.
+    pub team: String,
+}
+
 /// The steward looked at a folder to tidy it: the plan it proposed, or none when nothing needed
 /// tidying. The newest says when the folder is due again.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -350,6 +372,8 @@ activity_data! {
     Relayed(RelayedLog),
     Answered(AnsweredLog),
     Stopped(StoppedLog),
+    Retried(RetriedLog),
+    LoopWoken(LoopWokenLog),
     TidyLooked(TidyLookedLog),
     Tidied(TidiedLog),
     Used(UsedLog),

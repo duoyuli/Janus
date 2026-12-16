@@ -1,0 +1,126 @@
+//! The steward as the person's way into every team: what other runs (not the steward's) wait for
+//! is written into its conversation and answered there, while the team is open; a team set to
+//! Off says where to go instead; the switch stops new ones. It has a failed run go on and a Loop
+//! wake now, as the person says. The steward is the stand-in sidecar (testdata/fake_pi.py).
+
+use super::steward::{lead_ready, say, steward, wait_note};
+use super::*;
+use crate::steward::store::MessageKind;
+use crate::steward::store::activity::ActivityKind;
+use crate::steward::store::teams::TeamMessageKind;
+use crate::steward::tests::typed;
+
+fn notes(app: &App) -> usize {
+    app.db.messages(0).unwrap().iter().filter(|m| m.kind == MessageKind::Team).count()
+}
+
+/// The person's own run asks: written into the steward's conversation and answered there; once
+/// the team is Off, the next ask says to go to the app and is not answered for them; with the
+/// switch off, nothing new is written. What the run delivers is not written (it is not the
+/// steward's).
+#[tokio::test(flavor = "multi_thread")]
+async fn what_other_runs_wait_for_comes_to_the_steward() {
+    let h = harness("steward-hub", &[("lead", false)], json!({}));
+    steward(&h, "ask");
+    let run = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
+    let run = run.unwrap();
+    lead_ready(&h.app, &run).await;
+    let ask = |q: &'static str| tool(&h.app, &run, "lead", "ask_user", json!({ "question": q, "why": "只有你能定" }));
+
+    let (text, err) = ask("用 A 还是 B？").await;
+    assert!(!err, "{text}");
+    let asked = wait_note(&h.app, TeamMessageKind::Question).await;
+    assert!(asked.text.starts_with("「ws」团队 · 提问 #1"), "{}", asked.text);
+    assert!(asked.text.contains("用 A 还是 B？") && asked.text.contains("直接回复就行"), "{}", asked.text);
+    let answer = say(&h.app, &format!("用 A\ncall answer_run {}", json!({ "n": 1, "answer": "用 A" }))).await;
+    assert!(answer.contains("已把 #1 的回复转给「ws」团队：用 A"), "{answer}");
+    assert!(has(&events(&h.app, &run), "question.answered"));
+
+    // Off: still told, but where to answer it; not answered for them.
+    h.app.save_steward_settings(typed(json!({ "teams": { "ws": "off" } }))).unwrap();
+    let (text, err) = ask("要不要发版？").await;
+    assert!(!err, "{text}");
+    let off = wait_for(&h.app, |n| n == 2).await;
+    let off = h.app.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).nth(off).unwrap();
+    assert!(off.text.contains("要不要发版？"), "{}", off.text);
+    assert!(off.text.trim_end().ends_with("在 Mac 上的 Janus 或手机网页里处理。"), "{}", off.text);
+    assert!(!off.text.contains("直接回复就行"), "{}", off.text);
+    let n = h.app.db.team_message(&off.id).unwrap().unwrap().n;
+    let refused = say(&h.app, &format!("call answer_run {}", json!({ "n": n, "answer": "发" }))).await;
+    assert!(refused.contains("设成了「不能派」"), "{refused}");
+    assert_eq!(events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "question.answered").count(), 1);
+
+    // The switch off: nothing new is written.
+    h.app.save_steward_settings(typed(json!({ "otherRuns": false, "teams": { "ws": "ask" } }))).unwrap();
+    let (text, err) = ask("还有一个问题").await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "the third question", |e| {
+        e.iter().filter(|e| e.kind.as_str() == "question.escalated").count() == 3
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(notes(&h.app), 2, "{:?}", h.app.db.messages(0).unwrap());
+
+    // Back on: a delivery of the person's run is theirs to read, not written.
+    h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert_eq!(notes(&h.app), 2, "{:?}", h.app.db.messages(0).unwrap());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The index among the team messages once there are `n` of them.
+async fn wait_for(app: &App, done: impl Fn(usize) -> bool) -> usize {
+    for _ in 0..300 {
+        let n = notes(app);
+        if done(n) {
+            return n - 1;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("team messages: {:?}", app.db.messages(0).unwrap());
+}
+
+/// A run of the person's that failed is written into the conversation and goes on when the
+/// person says so; a Loop of an open team wakes now, one of a team set to Off does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
+    let h =
+        harness_with("steward-retry", &[("lead", false)], json!({}), |c| c.retry_after = Duration::from_millis(300));
+    steward(&h, "ask");
+    std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await;
+    let run = run.unwrap();
+    wait_until(&h.app, &run, "the run failed", |e| has(e, "run.failed")).await;
+    let failed = wait_note(&h.app, TeamMessageKind::Failed).await;
+    assert!(failed.text.starts_with("「ws」团队"), "{}", failed.text);
+
+    std::fs::remove_file(h.dir.join("fake/lead-dies")).unwrap();
+    let went = say(&h.app, &format!("重试\ncall retry_run {}", json!({ "run": run }))).await;
+    assert!(went.contains("从中断处继续"), "{went}");
+    wait_until(&h.app, &run, "it goes on", |e| has(e, "run.recovered")).await;
+    let kinds: Vec<ActivityKind> = h.app.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
+    assert!(kinds.contains(&ActivityKind::Retried), "{kinds:?}");
+
+    let view = h
+        .app
+        .create_loop(
+            "ws",
+            &json!({ "prompt": "看看有什么新 issue", "schedule": { "cron": "0 3 * * *" }, "wakeNow": false }),
+        )
+        .await
+        .unwrap();
+    let (id, solo) = (view["id"].as_str().unwrap().to_string(), view["solo"].as_str().unwrap().to_string());
+    h.app.save_steward_settings(typed(json!({ "teams": { "ws": "off" } }))).unwrap();
+    let refused = say(&h.app, &format!("call wake_loop {}", json!({ "loop": id }))).await;
+    assert!(refused.contains("设成了「不能派」"), "{refused}");
+    assert!(!has(&events(&h.app, &solo), "loop.woke"));
+    h.app.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
+    let woke = say(&h.app, &format!("叫醒值班\ncall wake_loop {}", json!({ "loop": id }))).await;
+    assert!(woke.contains("现在醒来"), "{woke}");
+    wait_until(&h.app, &solo, "the Loop wakes", |e| has(e, "loop.woke")).await;
+    let kinds: Vec<ActivityKind> = h.app.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
+    assert!(kinds.contains(&ActivityKind::LoopWoken), "{kinds:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

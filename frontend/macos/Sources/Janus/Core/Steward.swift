@@ -168,7 +168,8 @@ extension AppStore {
     }
 
     /// One of the steward's switches (`library`: its conversation may use the library's skills and
-    /// MCP servers; `shell`: it may run commands). Whether the server took it.
+    /// MCP servers; `shell`: it may run commands; `otherRuns`: the runs it did not dispatch are told
+    /// too). Whether the server took it.
     @discardableResult
     func setStewardSwitch(_ key: String, _ on: Bool) async -> Bool {
         await saveStewardSettings([key: JSON(on)])

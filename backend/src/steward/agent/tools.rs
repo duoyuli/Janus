@@ -11,9 +11,9 @@
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
-//! | handoffs | `list_teams`, `list_projects`, `run_status` | read | the teams the person lets it see, the folders a chat may work in, a run it dispatched or a chat it started |
+//! | handoffs | `overview`, `list_teams`, `list_projects`, `run_status` | read | what is at work and waits on the person across every team and chat, every team with its Loops, the folders a chat may work in, where one run or chat stands |
 //! | handoffs | `dispatch` | approved first | draft the person's ask for a team or a chat; it goes once they say so (`teams`) |
-//! | handoffs | `tell_run`, `answer_run`, `stop_run` | done then reported | the person's words to a run it dispatched or a chat it started, their reply to a run's question, approval or form, or stop a run or a chat's turn |
+//! | handoffs | `tell_run`, `answer_run`, `stop_run`, `retry_run`, `wake_loop` | done then reported | on a run of a team the person lets it draft for, or a chat it started, as the person said this turn: pass their words on, their reply to a question, approval or form, stop it, have a failed run go on, wake a Loop now |
 //! | folders | `list_folder` | read | a folder the person lets it tidy (`tidy`) |
 //! | folders | `propose_tidy` | approved first | a plan to tidy that folder; nothing changes until the person runs it from the app |
 //! | collecting | `keep_item`, `skip_item` | logged | a collection keeps what it read in a connected account as an item, or leaves it and says why (`collect`) |
@@ -62,7 +62,8 @@ pub enum Purpose {
     FollowUp,
     /// Keeping the follow-ups already noted true: changing or closing them as what came in says.
     Keep,
-    /// Handing work off to the person's teams and chats: only the conversation does.
+    /// Seeing the person's teams, runs and chats, handing work off to them and moving their runs
+    /// on: only the conversation does.
     Team,
     /// Looking things up in the person's connected accounts.
     Look,
@@ -98,6 +99,9 @@ wire_enum! {
         TellRun = "tell_run",
         AnswerRun = "answer_run",
         StopRun = "stop_run",
+        Overview = "overview",
+        RetryRun = "retry_run",
+        WakeLoop = "wake_loop",
         SourceTools = "source_tools",
         UseSource = "use_source_tool",
         ListFolder = "list_folder",
@@ -123,7 +127,8 @@ impl Tool {
             SkipPage => Purpose::Skip,
             AddFollowUp => Purpose::FollowUp,
             UpdateFollowUp | CloseFollowUp => Purpose::Keep,
-            ListTeams | ListProjects | RunStatus | Dispatch | TellRun | AnswerRun | StopRun => Purpose::Team,
+            Overview | ListTeams | ListProjects | RunStatus | Dispatch | TellRun | AnswerRun | StopRun | RetryRun
+            | WakeLoop => Purpose::Team,
             SourceTools | UseSource => Purpose::Look,
             ListFolder | ProposeTidy => Purpose::Folder,
             ResolveConflicts => Purpose::Merge,

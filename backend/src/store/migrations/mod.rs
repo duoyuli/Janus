@@ -713,6 +713,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家的模型先思考再回答：设置加上思考的级别（thinking），已有的都是高",
         steps: &[Step::Add { at: Target::Config("steward"), field: "thinking", default: || serde_json::json!("high") }],
     },
+    Migration {
+        version: 116,
+        name: "管家看得到所有团队，不是它派出的任务提问、等你审批、等你输入和失败也写进它的对话：设置加上开关（otherRuns），已有的都是打开",
+        steps: &[Step::Add { at: Target::Config("steward"), field: "otherRuns", default: || serde_json::json!(true) }],
+    },
 ];
 
 /// The data version this build reads and writes.

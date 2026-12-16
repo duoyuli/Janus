@@ -1,0 +1,84 @@
+"""The steward as the person's way into every team (docs/domains/20261206-steward_teams.md#teams):
+what a run it did not dispatch waits for comes into the conversation, is answered there while its
+team is open, says where to go once the team is Off, and stops coming with the switch off."""
+
+import time
+
+from app import drawn
+from lib import wait
+from scenarios import scenario
+from scenarios.steward import ask, call, stand_in_sidecar
+
+
+@scenario("steward_hub", own=True, budget=40)
+def steward_hub(ctx, c):
+    """管家看得到所有团队：「转交」页有「其他任务的动静也告诉我」的开关，默认打开；用户自己在团队里提的任务，负责人提问时 Janus 也写成团队消息进对话，结尾写「直接回复就行」，管家的概况列出这个任务，用户回复后管家把回答转给负责人；团队设成不能派后，新的提问写明去 Mac 上的 Janus 或手机网页里处理，管家替用户回答被拒绝；在转交页关掉开关后，新的提问不再写进对话，已写的留着；应用显示的每一块都和服务端的视图一致"""
+    with ctx.private("steward-hub") as ctx:
+        run(ctx, c)
+
+
+def run(ctx, c):
+    stand_in_sidecar(ctx.home, ctx.python)
+    app = ctx.app
+    server = lambda: ctx.api("GET", "/api/steward?lang=zh")
+    ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
+                                               "key": "sk-e2e-hub-0123456789"})
+    ctx.api("POST", "/api/steward/consent", {"agree": True})
+    t = ctx.team("desk")
+    ws = t.ws["id"]
+    said = lambda answer: next(m["text"] for m in server()["messages"] if m["id"] == answer["id"])
+
+    # The switch on the handoffs page, on from the start.
+    switch = lambda a: a["teams"]["otherRuns"]
+    st = app.until(lambda s: s.get("steward") is not None and switch(s["steward"]) == switch(server()), "应用的开关和服务端一致",
+                   "open steward", "steward-page teams")
+    c(switch(st["steward"])["on"] is True and switch(st["steward"])["label"] == "其他任务的动静也告诉我",
+      "「转交」页有「其他任务的动静也告诉我」，默认打开")
+    app.do("open steward", "steward-page teams", "shot steward-hub-switch")
+    c(drawn(app.picture("steward-hub-switch")), "应用：转交页的开关画出来了（steward-hub-switch.png）")
+
+    # The person's own run asks: written into the conversation, answered there.
+    r = t.run("把登录页的报错改清楚")
+    lead = r.lead()
+    text, err = lead.call("ask_user", {"question": "报错写中文还是英文？", "why": "看用户的习惯", "options": ["中文", "英文"]})
+    c(not err, "用户自己提的任务，负责人用 ask_user 提问")
+    notes = lambda a: [(m["text"], m["parts"]) for m in a["messages"] if m["kind"] == "team"]
+    st = app.until(lambda s: s.get("steward") is not None and notes(s["steward"]) and notes(s["steward"]) == notes(server()),
+                   "应用的对话里有这个任务的提问", "open steward", "steward-page conversation")
+    text, parts = notes(st["steward"])[0]
+    c(parts["src"] == "提问 #1" and parts["run"] == r.id and "报错写中文还是英文？" in text and "直接回复就行" in text,
+      f"不是管家派出的任务，提问也写成「提问 #1」的团队消息，直接回复就行（{text[-40:]}）")
+    seen = said(ask(ctx, "现在有什么要我处理", call("overview", {})))
+    c(r.id in seen and "把登录页的报错改清楚" in seen and "#1" in seen, f"管家的概况列出这个任务和它等着的提问（{seen[:60]}）")
+    ask(ctx, "中文", call("answer_run", {"n": 1, "answer": "中文"}))
+    answered = r.wait_event("question.answered")
+    c("中文" in str(answered.get("data")), "用户的回答经管家转给负责人")
+
+    # Off: told where to go; not answered for the person.
+    app.do("steward-team " + ws + " off")
+    text, err = lead.call("ask_user", {"question": "要不要顺便改注册页？", "why": "范围要你定"})
+    c(not err, "团队设成不能派后，负责人又提一个问题")
+    st = app.until(lambda s: s.get("steward") is not None and len(notes(s["steward"])) == 2 and notes(s["steward"]) == notes(server()),
+                   "应用的对话里有第二个提问", "open steward", "steward-page conversation")
+    text, parts = notes(st["steward"])[1]
+    n = int(parts["src"].split("#")[1])
+    c(text.rstrip().endswith("在 Mac 上的 Janus 或手机网页里处理。") and "直接回复就行" not in text,
+      f"不能派的团队，提问的结尾写明去 Mac 或手机网页处理（{text[-40:]}）")
+    app.do("open steward", "steward-page conversation", "shot steward-hub-off")
+    c(drawn(app.picture("steward-hub-off")), "应用：不能派的团队的提问卡片画出来了（steward-hub-off.png）")
+    refused = said(ask(ctx, "改吧", call("answer_run", {"n": n, "answer": "改"})))
+    c("设成了「不能派」" in refused and len(r.has("question.answered")) == 1, f"管家不能替用户回答（{refused[:50]}）")
+
+    # The switch off: nothing new comes; what came stays.
+    app.do("steward-team " + ws + " ask", "steward-other-runs off")
+    c(switch(server())["on"] is False, "在转交页关掉开关，服务端存下了")
+    text, err = lead.call("ask_user", {"question": "按钮用哪个颜色？", "why": "要看品牌"})
+    c(not err, "关掉开关后，负责人又提一个问题")
+    wait(lambda: len(r.has("question.escalated")) == 3, "第三个提问交给用户", 30)
+    time.sleep(2)
+    c(len(notes(server())) == 2, "关掉开关后新的提问不写进对话，已写的两条留着")
+    app.do("steward-other-runs on")
+
+    def stopped(h):
+        return h.status() not in ("queued", "starting", "running") or h.act_error("cancel")[0] == 200
+    wait(lambda: stopped(r), f"停下 {r.id}", 60)

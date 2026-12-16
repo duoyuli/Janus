@@ -82,16 +82,6 @@ fn waiting_by_run(entries: &[InboxEntry], lang: Lang) -> BTreeMap<String, RunWai
     counts.into_iter().map(|(run, count)| (run, RunWaiting { count, label: pending(count, lang) })).collect()
 }
 
-/// The statuses of the runs that may ask the person something: the ones the inbox reads, and
-/// the run list's 「需要关注」 (`GET /api/records?attention=1`).
-pub(crate) const ASKING: [RecordStatus; 5] = [
-    RecordStatus::Starting,
-    RecordStatus::Running,
-    RecordStatus::Delivered,
-    RecordStatus::Interrupted,
-    RecordStatus::Failed,
-];
-
 /// The kinds of record the inbox reads.
 const KINDS: [RecordKind; 4] = [
     RecordKind::Goal,
@@ -112,7 +102,7 @@ impl App {
             let page = RecordsPage {
                 kind,
                 team: None,
-                statuses: Some(ASKING.to_vec()),
+                statuses: Some(RecordStatus::ASKING.to_vec()),
                 loop_id: None,
                 before: None,
                 limit: 500,
@@ -170,7 +160,10 @@ impl App {
         lang: Lang,
     ) -> Result<(Vec<InboxEntry>, Option<Alert>)> {
         let chat = row.kind == RecordKind::Solo(SoloKind::Chat);
-        if !KINDS.contains(&row.kind) || !ASKING.contains(&row.status) || (chat && !row.status.is_active()) {
+        if !KINDS.contains(&row.kind)
+            || !RecordStatus::ASKING.contains(&row.status)
+            || (chat && !row.status.is_active())
+        {
             return Ok((vec![], None));
         }
         let team_id = crate::engine::view::text(&row.snapshot["team"]["id"]);

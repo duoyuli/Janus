@@ -12,7 +12,6 @@ use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
 use crate::engine::record::status::RecordStatus;
 use crate::engine::view::{goal_title, row_label};
-use crate::steward::TeamAccess;
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
@@ -104,12 +103,11 @@ impl App {
         let team = match s("team").as_str() {
             "" => None,
             name => {
-                let settings = self.steward_settings()?;
-                let (team, _) = self
-                    .steward_teams(&settings)?
+                let team = self
+                    .teams()?
                     .into_iter()
-                    .find(|(team, _)| team.id == name || team.name == name)
-                    .context("没有这个团队：只能写用户允许你看的团队，认不出就不写")?;
+                    .find(|team| team.id == name || team.name == name)
+                    .context("没有这个团队：只能写用户已有的团队，认不出就不写")?;
                 Some(team.id)
             }
         };
@@ -384,14 +382,13 @@ impl App {
 
     /// The teams the steward may name in a follow-up, for its prompt: a line each.
     pub(super) fn follow_up_teams(&self, l: Lang) -> Result<String> {
-        let settings = self.steward_settings()?;
-        let teams = self.steward_teams(&settings)?;
+        let teams = self.teams()?;
         if teams.is_empty() {
             return Ok(String::new());
         }
         let lines: Vec<String> = teams
             .iter()
-            .map(|(team, _)| {
+            .map(|team| {
                 let shared_context = crate::base::text::one_line(team.shared_context.trim(), 80);
                 if shared_context.is_empty() {
                     format!("- {}", team.name)
@@ -513,7 +510,6 @@ impl App {
     pub(super) fn follow_up_rows(&self, c: &Clock, l: Lang) -> Result<Vec<Value>> {
         let now = c.now;
         let teams = self.teams()?;
-        let settings = self.steward_settings()?;
         self.db
             .follow_ups(now - SETTLED_MS)?
             .iter()
@@ -538,8 +534,8 @@ impl App {
                     "due": f.due.map(|d| c.date_time(d, l)),
                     "overdue": f.is_open() && f.due.is_some_and(|d| d < now),
                     "page": f.page,
-                    // The team it is for, while the person lets the steward see it.
-                    "team": team.filter(|team| settings.team(&team.id) != TeamAccess::Off).map(|team| json!({ "id": team.id, "name": team.name })),
+                    // The team it is for, while it is there.
+                    "team": team.map(|team| json!({ "id": team.id, "name": team.name })),
                     "run": run,
                     // Open and not out with a team: never sent, or its run stopped or failed.
                     "sendable": f.is_open() && !self.follow_up_out(f)?,

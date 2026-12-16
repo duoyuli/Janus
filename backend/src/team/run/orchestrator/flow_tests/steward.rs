@@ -55,7 +55,7 @@ fn dispatched_run(app: &App) -> String {
     app.db.records_page(&page).unwrap().0.first().map(|r| r.id.clone()).expect("a run dispatched")
 }
 
-async fn wait_note(app: &App, kind: TeamMessageKind) -> crate::steward::store::Message {
+pub(super) async fn wait_note(app: &App, kind: TeamMessageKind) -> crate::steward::store::Message {
     for _ in 0..300 {
         let found = app
             .db
@@ -72,7 +72,7 @@ async fn wait_note(app: &App, kind: TeamMessageKind) -> crate::steward::store::M
     panic!("no {kind:?} note: {:?}", app.db.messages(0).unwrap());
 }
 
-async fn lead_ready(app: &App, run: &str) {
+pub(super) async fn lead_ready(app: &App, run: &str) {
     for _ in 0..300 {
         if app.run(run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             return;
@@ -323,11 +323,12 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// What it may not do: a team that is off is not there, a run it did not pass on is not its, and
-/// a question that is not in the conversation is not answered. (Only an answer to the person gets
-/// the team tools: `steward::tests`.)
+/// What it sees and what it may do: a team set to Off is seen, its runs too, but nothing is
+/// drafted for it nor moved on; a run of an open team is moved on whoever started it, as the
+/// person says; a question that is not in the conversation is not answered. (Only an answer to
+/// the person moves a run on: `steward::tests`.)
 #[tokio::test(flavor = "multi_thread")]
-async fn it_reaches_only_the_teams_and_runs_it_may() {
+async fn it_sees_every_team_and_moves_on_only_the_open_ones() {
     let h = harness("steward-refused", &[("lead", false)], json!({}));
     steward(&h, "off");
     let start = || -> Value {
@@ -335,23 +336,49 @@ async fn it_reaches_only_the_teams_and_runs_it_may() {
             .unwrap()
     };
     let answer = say(&h.app, &dispatch("做点什么")).await;
-    assert!(answer.contains("没有这个团队"), "{answer}");
+    assert!(answer.contains("设成了「不能派」"), "{answer}");
     assert!(h.app.db.dispatches(0).unwrap().is_empty());
-    // It may still start a chat, and is told no team is its to hand work to.
+    // It may still start a chat, and sees the team, said to be one it only looks at.
     let tools = start()["tools"].to_string();
-    assert!(tools.contains("\"dispatch\""), "{tools}");
-    assert!(
-        start()["system"].to_string().contains("用户还没有让你把事交给任何团队"),
-        "a steward that may see no team is told of none"
-    );
+    assert!(tools.contains("\"dispatch\"") && tools.contains("\"overview\""), "{tools}");
+    assert!(start()["system"].to_string().contains("：不能派，只能看"), "{}", start()["system"]);
 
-    h.app.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
+    // A run the person started in it: seen in the overview and on its own, moved on not at all.
     let theirs = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
     let theirs = theirs.unwrap();
-    let told = say(&h.app, &format!("call tell_run {}", json!({ "run": theirs, "text": "停下" }))).await;
-    assert!(told.contains("这不是你派出的任务"), "{told}");
-    let stopped = say(&h.app, &format!("call stop_run {}", json!({ "run": theirs }))).await;
-    assert!(stopped.contains("这不是你派出的任务"), "{stopped}");
+    lead_ready(&h.app, &theirs).await;
+    let seen = say(&h.app, "call overview {}").await;
+    assert!(seen.contains(&theirs) && seen.contains("人自己提的") && seen.contains("（不能派：只能看）"), "{seen}");
+    let one = say(&h.app, &format!("call run_status {}", json!({ "run": theirs }))).await;
+    assert!(one.contains("「ws」团队 · 人自己提的") && one.contains("（只能看，不能替用户处理）"), "{one}");
+    assert!(one.contains("目标：人自己提的") && one.contains("看板："), "{one}");
+    for call in [
+        format!("call tell_run {}", json!({ "run": theirs, "text": "停下" })),
+        format!("call stop_run {}", json!({ "run": theirs })),
+        format!("call retry_run {}", json!({ "run": theirs })),
+    ] {
+        let refused = say(&h.app, &call).await;
+        assert!(refused.contains("设成了「不能派」") && refused.contains("手机网页"), "{call}: {refused}");
+    }
+    assert!(!events(&h.app, &theirs).iter().any(|e| e.text.contains("来自用户的管家")));
+    assert!(h.app.db.activity(50).unwrap().is_empty(), "nothing was done");
+
+    // Opened, its runs are moved on as the person says, whoever started them.
+    h.app.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
+    let told = say(&h.app, &format!("加上暗色\ncall tell_run {}", json!({ "run": theirs, "text": "加上暗色" }))).await;
+    assert!(told.contains("已转给「ws」团队的负责人"), "{told}");
+    let passed = events(&h.app, &theirs).into_iter().find(|e| e.text.contains("来自用户的管家")).unwrap();
+    assert!(passed.text.contains("用户的原话") && passed.text.contains("「加上暗色"), "{}", passed.text);
+    let not_failed = say(&h.app, &format!("call retry_run {}", json!({ "run": theirs }))).await;
+    assert!(not_failed.contains("不用重试"), "{not_failed}");
+    let stopped = say(&h.app, &format!("停掉\ncall stop_run {}", json!({ "run": theirs }))).await;
+    assert!(stopped.contains("已停止"), "{stopped}");
+    wait_until(&h.app, &theirs, "stopped", |e| e.iter().any(|e| e.kind.as_str() == "run.cancelled")).await;
+    use crate::steward::store::activity::ActivityKind;
+    let kinds: Vec<ActivityKind> = h.app.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
+    assert!(kinds.contains(&ActivityKind::Relayed) && kinds.contains(&ActivityKind::Stopped), "{kinds:?}");
+
+    // The person's own chats are seen, never spoken in.
     assert!(say(&h.app, "call answer_run {\"n\": 9, \"answer\": \"A\"}").await.contains("对话里没有 #9"));
     assert!(
         h.app.save_steward_settings(typed(json!({ "teams": { "nope": "ask" } }))).is_err(),

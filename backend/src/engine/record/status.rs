@@ -36,6 +36,17 @@ wire_enum! {
 }
 
 impl RecordStatus {
+    /// The statuses of the runs that may ask the person something: the ones the inbox reads, the
+    /// run list's 「需要关注」 (`GET /api/records?attention=1`), and the other runs whose asks the
+    /// steward's conversation is told of.
+    pub const ASKING: [RecordStatus; 5] = [
+        RecordStatus::Starting,
+        RecordStatus::Running,
+        RecordStatus::Delivered,
+        RecordStatus::Interrupted,
+        RecordStatus::Failed,
+    ];
+
     /// Work can still start or is in progress: the states in which a run's sessions may still
     /// write, so its data cannot be deleted out from under them.
     pub fn is_active(self) -> bool {

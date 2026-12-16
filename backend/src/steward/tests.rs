@@ -609,6 +609,7 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "add_follow_up",
             "update_follow_up",
             "close_follow_up",
+            "overview",
             "list_teams",
             "list_projects",
             "run_status",
@@ -616,6 +617,8 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
             "tell_run",
             "answer_run",
             "stop_run",
+            "retry_run",
+            "wake_loop",
             "shell"
         ]
     );
@@ -1283,7 +1286,8 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let front: Vec<String> = read
         .iter()
         .chain(&["edit_page", "add_follow_up", "update_follow_up", "close_follow_up"])
-        .chain(&["list_teams", "list_projects", "run_status", "dispatch", "tell_run", "answer_run", "stop_run"])
+        .chain(&["overview", "list_teams", "list_projects", "run_status", "dispatch", "tell_run", "answer_run"])
+        .chain(&["stop_run", "retry_run", "wake_loop"])
         .map(|s| s.to_string())
         .collect();
     assert_eq!(names(Job::Reply, false, false), front);
@@ -1328,6 +1332,20 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let (text, error) =
         app.steward_tool(w.with(Job::Brief), "add_follow_up", &json!({ "text": "回复王总。" }), Lang::Zh).await;
     assert!(error && text.contains("已经记着"), "the same one is not noted twice: {text}");
+    // Moving a run on needs the person's message this turn: the brief's ask is not one, whatever
+    // the run, and nothing is done or logged.
+    let before = app.db.activity(100).unwrap().len();
+    for (tool, args) in [
+        ("tell_run", json!({ "run": "r-x", "text": "停下" })),
+        ("answer_run", json!({ "n": 1, "choice": "A" })),
+        ("stop_run", json!({ "run": "r-x" })),
+        ("retry_run", json!({ "run": "r-x" })),
+        ("wake_loop", json!({ "loop": "l-x" })),
+    ] {
+        let (text, error) = app.steward_tool(w.with(Job::Brief), tool, &args, Lang::Zh).await;
+        assert!(error && text.contains("只有回答用户的消息时"), "{tool}: {text}");
+    }
+    assert_eq!(app.db.activity(100).unwrap().len(), before);
 }
 
 /// A wake may look and keep as much as its work needs: no count holds it back. Only a call that

@@ -6,7 +6,7 @@ use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
 use crate::base::wire::wire_enum;
 use crate::team::loops::model::schedule::Schedule;
-use crate::team::loops::{WakeReason, words};
+use crate::team::loops::words;
 use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -95,8 +95,7 @@ pub(super) async fn act(State(app): State<Arc<App>>, UrlPath((id, action)): UrlP
     let action = LoopAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
     match action {
         LoopAction::Wake => {
-            app.loop_def(&id)?;
-            app.wake_loop_later(&id, WakeReason::Manual);
+            app.wake_loop_now(&id)?;
             ok()
         }
         LoopAction::Pause => reply(app.pause_loop(&id, true)?),

@@ -1019,7 +1019,8 @@ const LEVELS: &[&[&str]] = &[
     &["engine::solo", "library::artifacts::tool", "team::run"],
     &["chat", "team::loops", "team::memory::consolidation"],
     &["engine::holding"],
-    &["inbox", "steward"],
+    &["inbox"],
+    &["steward"],
 ];
 
 /// The top-level modules that put the parts together and serve them: above every part, in no level.

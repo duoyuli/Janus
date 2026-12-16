@@ -26,7 +26,7 @@ pub mod preview;
 pub mod resources;
 mod review;
 mod sessions;
-pub use sessions::Whose;
+pub use sessions::{Whose, member_key};
 mod state;
 pub mod suggest;
 #[cfg(test)]

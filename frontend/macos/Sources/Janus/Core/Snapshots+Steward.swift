@@ -35,6 +35,8 @@ extension Snapshots {
         // `steward-shell on|off`).
         case "steward-library": await store.setStewardSwitch("library", arg == "on")
         case "steward-shell": await store.setStewardSwitch("shell", arg == "on")
+        // 「其他任务的动静也告诉我」 switched on the handoffs page (`steward-other-runs on|off`).
+        case "steward-other-runs": await store.setStewardSwitch("otherRuns", arg == "on")
         // How hard its model thinks, picked in Settings › 管家 (`steward-thinking medium`).
         case "steward-thinking": await store.setStewardThinking(arg)
         // The briefs page's schedule panel opened or closed as its button and 「取消」 do

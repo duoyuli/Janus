@@ -34,16 +34,16 @@ impl App {
     /// person chatted in, newest first, then the folders of the teams open to the steward; only
     /// those still there. Any other folder is the person's to pick, on the draft.
     pub(super) fn steward_projects(&self, s: &Settings) -> Result<Vec<(String, String)>> {
-        let teams = self.steward_teams(s)?;
+        let teams = self.open_teams(s)?;
         let mut seen = HashSet::new();
         Ok(self
             .db
             .chat_projects(CHATTED_PROJECTS)?
             .into_iter()
-            .chain(teams.iter().map(|(team, _)| team.path.clone()))
+            .chain(teams.iter().map(|team| team.path.clone()))
             .filter(|p| seen.insert(p.clone()) && Path::new(p).is_dir())
             .map(|path| {
-                let team = teams.iter().find(|(team, _)| team.path == path).map(|(team, _)| team.name.clone());
+                let team = teams.iter().find(|team| team.path == path).map(|team| team.name.clone());
                 let name = team.unwrap_or_else(|| crate::chat::project_name(Path::new(&path)));
                 (path, name)
             })

@@ -1,10 +1,12 @@
 //! What a team's run the steward dispatched does that the person hears of: a question passed to
-//! them, an approval or a form waiting, a delivery, a failure, a stop; and what a chat it started
-//! said when a turn ended, until the person takes the chat over. Janus writes each into the
-//! steward's conversation from the events, in words of its own, without the model; a run asked
-//! for from WeChat has them sent there too (`wechat::brief`). Each event is noted once, and
-//! numbered, so the person can answer a question, an approval or a form by its number, in their
-//! own words (`answer_run`).
+//! them, an approval or a form waiting, a delivery, a failure, a stop; what a chat it started
+//! said when a turn ended, until the person takes the chat over; and, while the person wants to
+//! hear of them (`Settings::other_runs`), what the other goal runs of every team ask of them and
+//! their failures. Janus writes each into the steward's conversation from the events, in words of
+//! its own, without the model; a run asked for from WeChat, and the other runs while WeChat is
+//! connected, have them sent there too (`wechat::brief`). Each event is noted once, and numbered,
+//! so the person can answer a question, an approval or a form by its number, in their own words
+//! (`answer_run`).
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -13,6 +15,7 @@ use crate::base::util::{new_id, now_ms};
 use crate::engine::record::events::EventKind;
 use crate::engine::session::status::StatusNote;
 use crate::engine::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
+use crate::steward::store::activity::PassedTo;
 use crate::steward::store::teams::{Dispatch, DispatchTo, TeamMessage, TeamMessageKind};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
@@ -36,6 +39,27 @@ const KINDS: &[EventKind] = &[
 
 /// How far back the runs are looked over again when events went by unseen.
 const CATCH_UP_DAYS: i64 = 7;
+
+/// Whose run an event noted in the conversation is of.
+enum Noted {
+    /// A run the steward dispatched to a team it may still draft for, or a chat it started: all
+    /// it does that the person hears of.
+    Dispatched(Box<Dispatch>),
+    /// Any other goal run, while the person wants to hear of them: only what it asks and its
+    /// failure. Its team's name, and whether the steward may answer for it there.
+    Other { team: String, open: bool },
+}
+
+impl Noted {
+    /// The kinds of message written for it.
+    fn writes(&self, kind: TeamMessageKind) -> bool {
+        use TeamMessageKind::*;
+        match self {
+            Noted::Dispatched(_) => true,
+            Noted::Other { .. } => matches!(kind, Question | Approval | Input | Failed),
+        }
+    }
+}
 
 fn message_kind(e: &Event) -> Option<TeamMessageKind> {
     Some(match e.kind() {
@@ -128,13 +152,15 @@ fn kind_words(kind: TeamMessageKind, n: i64, l: Lang) -> String {
 }
 
 impl App {
-    /// Note what the runs the steward dispatched do, from the events as they are written, for as
-    /// long as Janus runs. Events that went by unseen (the listener fell behind) are found again
-    /// in the runs' logs.
+    /// Note what the runs the steward dispatched, and the others the person wants to hear of, do,
+    /// from the events as they are written, for as long as Janus runs. Events that went by unseen
+    /// (the listener fell behind) are found again in the runs' logs: of the other runs, only
+    /// those since it began listening.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub fn watch_team_messages(self: &Arc<Self>) {
         let mut rx = self.tx.subscribe();
         let app = Arc::downgrade(self);
+        let since = now_ms();
         tokio::spawn(async move {
             loop {
                 let got = rx.recv().await;
@@ -146,7 +172,7 @@ impl App {
                         }
                     }
                     Err(RecvError::Lagged(_)) => {
-                        crate::base::config::logged(app.catch_up_team_messages(), "team messages not caught up");
+                        crate::base::config::logged(app.catch_up_team_messages(since), "team messages not caught up");
                     }
                     Err(RecvError::Closed) => return,
                 }
@@ -154,8 +180,9 @@ impl App {
         });
     }
 
-    /// Look over the logs of the runs and chats dispatched this week for events not yet noted.
-    fn catch_up_team_messages(&self) -> Result<()> {
+    /// Look over the logs of the runs and chats dispatched this week for events not yet noted,
+    /// and those of the goal runs that may ask the person something for events since `listening`.
+    fn catch_up_team_messages(&self, listening: i64) -> Result<()> {
         let since = now_ms() - CATCH_UP_DAYS * 24 * 3600 * 1000;
         for d in self.db.dispatches(since)? {
             let Some(run) = d.run.as_deref() else { continue };
@@ -163,32 +190,81 @@ impl App {
                 self.note_team_event(&e)?;
             }
         }
+        if !self.steward_settings()?.other_runs {
+            return Ok(());
+        }
+        let page = crate::store::db::RecordsPage {
+            kind: crate::engine::record::RecordKind::Goal,
+            team: None,
+            statuses: Some(crate::engine::record::status::RecordStatus::ASKING.to_vec()),
+            loop_id: None,
+            before: None,
+            limit: 500,
+        };
+        for row in self.db.records_page(&page)?.0 {
+            for e in self.db.events_of_kinds(&row.id, KINDS)?.iter().filter(|e| e.ts >= listening) {
+                self.note_team_event(e)?;
+            }
+        }
         Ok(())
     }
 
-    /// Write event `e` of a run into the steward's conversation, if the steward passed the run
-    /// on, is still set up and may still see its team; an ask only while it waits on the person.
-    /// Of a chat it started, only a turn ending, until the person takes the chat over.
+    /// Whose run event `e` is of, when the person hears of it in the conversation: a run the
+    /// steward dispatched to a team it may still draft for, or a chat it started; any other goal
+    /// run, while they want to hear of those; none for the rest.
+    fn noted(
+        &self,
+        s: &crate::steward::Settings,
+        e: &Event,
+        row: &crate::store::db::RecordRow,
+    ) -> Result<Option<Noted>> {
+        let d = self.db.dispatch_of_run(&e.record_id)?;
+        if let Some(d) = d {
+            let open = match &d.to {
+                // A run's team, while the steward may draft for it, even once it is deleted.
+                DispatchTo::Team(team) => s.team(team).open(),
+                DispatchTo::Chat { .. } => true,
+            };
+            if open {
+                return Ok(Some(Noted::Dispatched(Box::new(d))));
+            }
+        }
+        if !s.other_runs || row.kind != crate::engine::record::RecordKind::Goal {
+            return Ok(None);
+        }
+        let (team, access) = self.team_of_run(s, row)?;
+        Ok(Some(Noted::Other { team, open: access.open() }))
+    }
+
+    /// Write event `e` of a run into the steward's conversation, while the steward is set up: of
+    /// a run it dispatched to a team it may still draft for, what the person hears of; of any
+    /// other goal run, while they want to hear of those, what it asks and its failure; an ask
+    /// only while it waits on the person. Of a chat it started, only a turn ending, until the
+    /// person takes the chat over.
     // @project-doc docs/domains/20261206-steward_teams.md#chats
     pub(crate) fn note_team_event(&self, e: &Event) -> Result<()> {
         let Some(kind) = message_kind(e) else { return Ok(()) };
-        let Some(d) = self.db.dispatch_of_run(&e.record_id)? else { return Ok(()) };
         let s = self.steward_settings()?;
-        // A run's team, while the steward may see it, even once it is deleted.
-        let open = match &d.to {
-            DispatchTo::Team(team) => s.team(team) != crate::steward::TeamAccess::Off,
-            DispatchTo::Chat { .. } => true,
-        };
-        if !self.steward_ready(&s) || !open {
-            return Ok(());
-        }
-        let chat = matches!(d.to, DispatchTo::Chat { .. });
-        // A run's lead ends turns too: of a run, only what it asks of the person and how it ends;
-        // of a chat, only what it said, while the steward still holds it.
-        if chat != (kind == TeamMessageKind::Replied) || (chat && self.chat_taken_over(&d, &e.record_id)?) {
+        if !self.steward_ready(&s) {
             return Ok(());
         }
         let Some(row) = self.db.record(&e.record_id)? else { return Ok(()) };
+        let Some(noted) = self.noted(&s, e, &row)? else { return Ok(()) };
+        if !noted.writes(kind) {
+            return Ok(());
+        }
+        let chat = matches!(&noted, Noted::Dispatched(d) if d.to.team().is_none());
+        // A run's lead ends turns too: of a run, only what it asks of the person and how it ends;
+        // of a chat, only what it said, while the steward still holds it.
+        if chat != (kind == TeamMessageKind::Replied) {
+            return Ok(());
+        }
+        if let Noted::Dispatched(d) = &noted
+            && chat
+            && self.chat_taken_over(d, &e.record_id)?
+        {
+            return Ok(());
+        }
         let l = self.language();
         let data = e.data.clone().unwrap_or(Value::Null);
         let key = data["key"].as_str().map(str::to_string);
@@ -216,6 +292,12 @@ impl App {
                     lines.push(tr!(l, "建议：{}", "Suggested: {}", o.recommend));
                 }
                 lines.push(match o.mode {
+                    // The steward may not answer for a team the person set to Off.
+                    _ if matches!(noted, Noted::Other { open: false, .. }) => tr!(
+                        l,
+                        "在 Mac 上的 Janus 或手机网页里处理。",
+                        "This is done in Janus on the Mac or on the phone's web page."
+                    ),
                     // A form that opens a link is filled in there, not in words.
                     Some(crate::engine::view::InputMode::Url) => tr!(
                         l,
@@ -265,14 +347,23 @@ impl App {
                 )
             }
         };
-        let head = format!("{} · {} · {}", self.passed(&d).words(l), kind_words(kind, n, l), row_title(&row, l));
-        let wechat = (d.via == Via::Wechat && self.db.wechat_link()?.is_some()).then_some(WechatDelivery::Pending);
+        let connected = self.db.wechat_link()?.is_some();
+        // Where it is told: where the person asked for the run; another run goes to WeChat
+        // whenever WeChat is connected.
+        let (to, via) = match &noted {
+            Noted::Dispatched(d) => (self.passed(d), d.via),
+            Noted::Other { team, .. } => {
+                (PassedTo::Team { team: team.clone() }, if connected { Via::Wechat } else { Via::App })
+            }
+        };
+        let head = format!("{} · {} · {}", to.words(l), kind_words(kind, n, l), row_title(&row, l));
+        let wechat = (via == Via::Wechat && connected).then_some(WechatDelivery::Pending);
         let m = Message {
             id: new_id("n"),
             kind: MessageKind::Team,
             text: format!("{head}\n{body}"),
             at: now_ms(),
-            via: d.via,
+            via,
             images: vec![],
             looked: vec![],
             pages: vec![],
@@ -293,8 +384,14 @@ impl App {
         let Some(t) = self.db.team_message(&m.id)? else { return Ok(Value::Null) };
         let d: Option<Dispatch> = self.db.dispatch_of_run(&t.run)?;
         let chat = d.as_ref().is_some_and(|d| d.to.team().is_none());
-        let to = d.map(|d| self.passed(&d).words(l)).unwrap_or_default();
-        let title = self.db.record(&t.run)?.map(|r| row_title(&r, l)).unwrap_or_default();
+        let row = self.db.record(&t.run)?;
+        let to = match (d, &row) {
+            (Some(d), _) => self.passed(&d).words(l),
+            // Another run: its team.
+            (None, Some(row)) => PassedTo::Team { team: self.team_of_run(&self.steward_settings()?, row)?.0 }.words(l),
+            (None, None) => String::new(),
+        };
+        let title = row.map(|r| row_title(&r, l)).unwrap_or_default();
         Ok(json!({
             "head": format!("◆ {to}"),
             "src": kind_words(t.kind, t.n, l),

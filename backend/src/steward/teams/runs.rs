@@ -1,6 +1,8 @@
-//! The runs the steward dispatched and the chats it started: where each stands, the person's words
-//! passed to a run's lead or into a chat, a request the person answered answered on, and stopping
-//! a run or a chat's turn.
+//! The runs and chats the steward sees: every team's runs, the chats it started and the person's
+//! own. Where each stands; and, on a goal run of a team the person lets it draft for or a chat it
+//! started, as the person said this turn: their words passed to a run's lead or into a chat, a
+//! request they answered answered on, a run or a chat's turn stopped, a run that failed had go on,
+//! a Loop woken.
 
 use super::*;
 
@@ -60,27 +62,118 @@ pub(super) fn state_line(row: &RecordRow, l: Lang) -> String {
     row_label(row, l).text
 }
 
+/// A run or a chat the steward looks at, with whose it is.
+pub(super) struct Held {
+    pub(super) row: RecordRow,
+    pub(super) whose: Whose,
+}
+
+/// Whose a run or a chat is, which says what the steward may do with it.
+pub(super) enum Whose {
+    /// A team's goal run, one of its Loops' sessions or a consolidation of its memory: the team's
+    /// name (as the run has it once the team is gone), and whether the person lets the steward
+    /// draft for it and move its runs on.
+    Team { name: String, access: TeamAccess },
+    /// A chat the steward started, with what it wrote for it.
+    StewardChat(Box<Dispatch>),
+    /// A chat the person started: seen, never spoken in.
+    PersonChat,
+}
+
 impl App {
-    /// A run the steward dispatched, while its team is still one it may see, or a chat it started:
-    /// what it wrote for it, and the record.
-    pub(super) fn dispatched_run(&self, s: &Settings, run: &str) -> Result<(Dispatch, RecordRow)> {
-        let d = self.db.dispatch_of_run(run.trim())?.context("这不是你派出的任务或开的对话")?;
-        if !self.target_open(&d, s) {
-            bail!("用户不再让你管这个团队的事");
-        }
-        let row = self.db.record(run.trim())?.context("已经删了")?;
-        Ok((d, row))
+    /// Run or chat `run`, whoever started it, with whose it is: every team's runs are seen.
+    // @project-doc docs/domains/20261206-steward_teams.md#teams
+    pub(super) fn held(&self, s: &Settings, run: &str) -> Result<Held> {
+        let id = run.trim();
+        let row = self.db.record(id)?.context("没有这个任务或对话：用 overview 看在做的和等用户处理的")?;
+        let whose = match row.kind {
+            RecordKind::Solo(crate::engine::record::SoloKind::Chat) => match self.db.dispatch_of_run(id)? {
+                Some(d) => Whose::StewardChat(Box::new(d)),
+                None => Whose::PersonChat,
+            },
+            _ => {
+                let (name, access) = self.team_of_run(s, &row)?;
+                Whose::Team { name, access }
+            }
+        };
+        Ok(Held { row, whose })
     }
 
-    /// Where a run it dispatched or a chat it started stands, from what its page shows: its state,
-    /// what waits on the person, the latest delivery, or what the chat said last.
-    pub(super) fn run_status(&self, d: &Dispatch, row: &RecordRow, l: Lang) -> Result<String> {
-        let asks = self.run_asks(row, l)?;
-        let to = self.passed(d).words(l);
-        let mut out = vec![format!("{to} · {} · {}", row_title(row, l), state_line(row, l))];
-        if d.to.team().is_none() && self.chat_taken_over(d, &row.id)? {
+    /// The team run `row` is one of, by name, and what the steward may do there: a team deleted
+    /// since goes by the name the run has, and is only seen.
+    pub(super) fn team_of_run(&self, s: &Settings, row: &RecordRow) -> Result<(String, TeamAccess)> {
+        let teams = self.teams()?;
+        let team = crate::engine::holding::views::team_of(row, &teams)
+            .and_then(|id| teams.into_iter().find(|team| team.id == id));
+        Ok(match team {
+            Some(team) => (team.name, s.team(&team.id)),
+            None => (crate::engine::view::text(&row.snapshot["team"]["name"]), TeamAccess::Off),
+        })
+    }
+
+    /// Run or chat `run`, when the steward may move it on: a goal run of a team the person lets
+    /// it draft for, or a chat it started. Anything else is seen only, and the error says why.
+    pub(super) fn acting_on(&self, s: &Settings, run: &str) -> Result<Held> {
+        let held = self.held(s, run)?;
+        match &held.whose {
+            Whose::Team { name, .. } if held.row.kind != RecordKind::Goal => {
+                bail!("这是「{name}」团队的值班或整理的会话：你只能看，请用户在 Mac 上的 Janus 或手机网页里处理")
+            }
+            Whose::Team { name, access } if !access.open() => bail!(
+                "用户把「{name}」团队设成了「不能派」：你只能看它的任务，不能替用户处理；请用户在 Mac 上的 Janus 或手机网页里处理"
+            ),
+            Whose::PersonChat => {
+                bail!("这是用户自己开的对话：你只能看它的状态和最后一句话，不能在里面说话或替用户处理")
+            }
+            _ => Ok(held),
+        }
+    }
+
+    /// Who run or chat `h` is, by name, as the activity rows keep it.
+    pub(super) fn held_to(&self, h: &Held) -> PassedTo {
+        match &h.whose {
+            Whose::Team { name, .. } => PassedTo::Team { team: name.clone() },
+            Whose::StewardChat(d) => self.passed(d),
+            Whose::PersonChat => PassedTo::Chat { with: tr!(self.language(), "你", "you") },
+        }
+    }
+
+    /// Where run or chat `h` stands, from what its page shows: its state; of a goal run, its goal,
+    /// its board, what its lead said last, what waits on the person and the latest delivery; of a
+    /// chat the steward started, what waits on the person and what it said last; of the person's
+    /// own chat, what it said last only.
+    pub(super) fn run_status(&self, h: &Held, l: Lang) -> Result<String> {
+        let row = &h.row;
+        let (to, only_seen) = match &h.whose {
+            Whose::Team { name, access } => {
+                let off = match access.open() && row.kind == RecordKind::Goal {
+                    true => String::new(),
+                    false => tr!(l, "（只能看，不能替用户处理）", " (seen only; not yours to act on)"),
+                };
+                (tr!(l, "「{name}」团队", "the {name} team"), off)
+            }
+            Whose::StewardChat(d) => (self.passed(d).words(l), String::new()),
+            Whose::PersonChat => (
+                tr!(l, "用户自己开的对话", "a chat the person started"),
+                tr!(l, "（只能看，不能在里面说话）", " (seen only; not yours to speak in)"),
+            ),
+        };
+        let mut out = vec![format!("{to} · {} · {}{only_seen}", row_title(row, l), state_line(row, l))];
+        if let Whose::PersonChat = h.whose {
+            if let Some(said) = self.chat_last_words(&row.id, i64::MAX)? {
+                out.push(tr!(l, "最后说的：{}", "Said last: {}", clip(&said, 1500)));
+            }
+            return Ok(out.join("\n"));
+        }
+        if let Whose::StewardChat(d) = &h.whose
+            && self.chat_taken_over(d, &row.id)?
+        {
             out.push(tr!(l, "用户已经在对话里接手。", "The person took the chat over."));
         }
+        if row.kind == RecordKind::Goal {
+            out.extend(self.goal_lines(row, l)?);
+        }
+        let asks = self.run_asks(row, l)?;
         for o in &asks.pending {
             out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
             out.extend(
@@ -97,12 +190,42 @@ impl App {
                 clip(&crate::team::run::lead::report::delivery_text(&r.d), 1500)
             ));
         }
-        if d.to.team().is_none()
+        if let Whose::StewardChat(_) = h.whose
             && let Some(said) = self.chat_last_words(&row.id, i64::MAX)?
         {
             out.push(tr!(l, "最后说的：{}", "Said last: {}", clip(&said, 1500)));
         }
         Ok(out.join("\n"))
+    }
+
+    /// What goal run `row`'s page shows of where it is: the goal it works toward now, each
+    /// subtask of its board with its state, and what its lead said last.
+    fn goal_lines(&self, row: &RecordRow, l: Lang) -> Result<Vec<String>> {
+        let layout = crate::engine::view::Layout {
+            session: Some(crate::engine::view::member_key("lead")),
+            ..Default::default()
+        };
+        let Some(view) = self.record_view(&row.id, None, l, layout)? else { return Ok(vec![]) };
+        let run = &view.state.run;
+        let goal = run.goal_now.as_deref().unwrap_or(&run.goal);
+        let mut out = vec![tr!(l, "目标：{}", "Goal: {}", clip(goal.trim(), GOAL_SHOWN))];
+        let tasks = &view.state.subtasks;
+        if tasks.is_empty() {
+            out.push(tr!(l, "看板：还没有子任务", "Board: no subtasks yet"));
+        } else {
+            out.push(tr!(l, "看板（{} 个子任务）：", "Board ({} subtasks):", tasks.len()));
+            out.extend(tasks.iter().take(BOARD_SHOWN).map(|t| {
+                let state = t.pill.as_ref().map(|p| p.text.clone()).unwrap_or_default();
+                format!("  - {} · {state}", t.title)
+            }));
+            if tasks.len() > BOARD_SHOWN {
+                out.push(tr!(l, "  ……还有 {} 个", "  … and {} more", tasks.len() - BOARD_SHOWN));
+            }
+        }
+        if let Some(said) = &view.state.lead_reply {
+            out.push(tr!(l, "负责人最近说的：{}", "What the lead said last: {}", clip(said.text.trim(), 800)));
+        }
+        Ok(out)
     }
 
     pub(super) async fn tell_run(
@@ -114,7 +237,7 @@ impl App {
         l: Lang,
     ) -> Result<String> {
         let said = answering(wake)?;
-        let (d, row) = self.dispatched_run(s, run)?;
+        let held = self.acting_on(s, run)?;
         if text.is_empty() {
             bail!("text 要写");
         }
@@ -126,31 +249,35 @@ impl App {
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
         let action = RecordAction::Message { text: message, images: vec![], to };
-        let chat = d.to.team().is_none();
+        let chat = match &held.whose {
+            Whose::StewardChat(d) => Some(d.id.clone()),
+            _ => None,
+        };
         // Counted before it is sent: the chat's turn may end before this returns, and the message
         // is the steward's, not the person's taking the chat over.
-        if chat {
-            self.db.add_chat_send(&d.id, 1)?;
+        if let Some(d) = &chat {
+            self.db.add_chat_send(d, 1)?;
         }
-        let sent =
-            self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action }).await;
+        let sent = self
+            .request_action(&held.row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
+            .await;
         if let Err(e) = sent {
-            if chat {
-                self.db.add_chat_send(&d.id, -1)?;
+            if let Some(d) = &chat {
+                self.db.add_chat_send(d, -1)?;
             }
             return Err(refused(e));
         }
-        let passed = self.passed(&d);
+        let passed = self.held_to(&held);
         let words = passed.words(l);
-        log(self, wake, ActivityData::Relayed(RelayedLog { run: row.id, to: passed, text: clip(text, 300) }))?;
+        log(self, wake, ActivityData::Relayed(RelayedLog { run: held.row.id, to: passed, text: clip(text, 300) }))?;
         Ok(match chat {
-            false => tr!(l, "已转给{words}的负责人。", "Passed on to the lead of {words}."),
-            true => tr!(l, "已转给{words}。", "Passed on to {words}."),
+            None => tr!(l, "已转给{words}的负责人。", "Passed on to the lead of {words}."),
+            Some(_) => tr!(l, "已转给{words}。", "Passed on to {words}."),
         })
     }
 
     /// Act on #N of the conversation as the person replied: answer a question, decide an
-    /// approval, fill in a form or not; only one still open, of a run it dispatched, that the
+    /// approval, fill in a form or not; only one still open, of a run it may move on, that the
     /// person saw before writing.
     pub(super) async fn answer_run(self: &Arc<Self>, wake: &Wake, s: &Settings, r: &Reply, l: Lang) -> Result<String> {
         use crate::steward::store::teams::TeamMessageKind;
@@ -174,9 +301,10 @@ impl App {
         if !seen {
             bail!("用户写这条消息时还没看到 #{n}");
         }
-        let (d, row) = self.dispatched_run(s, &note.run)?;
+        let held = self.acting_on(s, &note.run)?;
+        let row = &held.row;
         let key = note.key.clone().unwrap_or_default();
-        let asks = self.run_asks(&row, l)?;
+        let asks = self.run_asks(row, l)?;
         let o = asks
             .pending
             .iter()
@@ -278,15 +406,15 @@ impl App {
                 .await
                 .map_err(refused)?;
         }
-        let passed = self.passed(&d);
+        let passed = self.held_to(&held);
         let to = passed.words(l);
-        let answered = AnsweredLog { run: row.id, to: passed, n, answer: clip(&done, 300) };
+        let answered = AnsweredLog { run: row.id.clone(), to: passed, n, answer: clip(&done, 300) };
         log(self, wake, ActivityData::Answered(answered))?;
         Ok(tr!(l, "已把 #{n} 的回复转给{to}：{done}", "Passed #{n}'s reply on to {to}: {done}"))
     }
 
-    /// Why run `row` the steward dispatched cannot be stopped: it delivered or ended; or why chat
-    /// `row` it started has no turn to stop. None while it can.
+    /// Why run `row` cannot be stopped: it delivered or ended; or why chat `row` has no turn to
+    /// stop. None while it can.
     pub(in crate::steward) fn stop_blocked(&self, to: DispatchTarget, row: &RecordRow) -> Option<String> {
         use RecordStatus::*;
         let l = self.language();
@@ -299,9 +427,8 @@ impl App {
         }
     }
 
-    /// Stop run `row` the steward dispatched, while it has not delivered; or the turn chat `row`
-    /// it started is at.
-    pub(in crate::steward) async fn stop_dispatched(
+    /// Stop run `row`, while it has not delivered; or the turn chat `row` is at.
+    pub(in crate::steward) async fn stop_run_or_turn(
         self: &Arc<Self>,
         to: DispatchTarget,
         row: &RecordRow,
@@ -320,6 +447,70 @@ impl App {
         self.request_action(&row.id, &req).await.map(drop).map_err(refused)
     }
 
+    /// Stop run `run`, or the turn of a chat it started, as the person asked this turn.
+    pub(super) async fn stop_run(self: &Arc<Self>, wake: &Wake, s: &Settings, run: &str, l: Lang) -> Result<String> {
+        answering(wake)?;
+        let held = self.acting_on(s, run)?;
+        let target = held_target(&held);
+        self.stop_run_or_turn(target, &held.row).await?;
+        log(self, wake, ActivityData::Stopped(StoppedLog { run: held.row.id.clone(), to: self.held_to(&held) }))?;
+        Ok(match target {
+            DispatchTarget::Team => tr!(l, "已停止。", "Stopped."),
+            DispatchTarget::Chat => tr!(l, "已停下这一轮。", "Stopped its turn."),
+        })
+    }
+
+    /// Have run `run`, or a chat it started, that failed or stopped half way go on from where it
+    /// was, as the person asked this turn: the same `resumeRun` as the button on its page.
+    pub(super) async fn retry_run(self: &Arc<Self>, wake: &Wake, s: &Settings, run: &str, l: Lang) -> Result<String> {
+        use RecordStatus::*;
+        answering(wake)?;
+        let held = self.acting_on(s, run)?;
+        let row = &held.row;
+        if !matches!(row.status, Failed | Interrupted) {
+            bail!("这个任务{}，不用重试：只有失败或中断的能从中断处继续", state_line(row, l));
+        }
+        let req = ActionRequest { command_id: None, expected_sequence: None, action: RecordAction::ResumeRun };
+        self.request_action(&row.id, &req).await.map_err(refused)?;
+        let to = self.held_to(&held);
+        let words = to.words(l);
+        log(self, wake, ActivityData::Retried(RetriedLog { run: row.id.clone(), to }))?;
+        Ok(tr!(l, "已让{words}从中断处继续。", "Had {words} go on from where it stopped."))
+    }
+
+    /// Wake Loop `name` (its id or name) of a team the person lets the steward draft for now, as
+    /// the person asked this turn: the same wake as the button on its page.
+    pub(super) fn wake_steward_loop(&self, wake: &Wake, s: &Settings, name: &str, l: Lang) -> Result<String> {
+        answering(wake)?;
+        let name = name.trim();
+        let def = self
+            .db
+            .list::<crate::team::loops::LoopDef>()?
+            .into_iter()
+            .find(|d| d.id == name || d.title() == name)
+            .context("没有这个值班：用 list_teams 看每个团队的值班")?;
+        let team = self.team(&def.team)?;
+        if !s.team(&team.id).open() {
+            bail!(
+                "用户把「{}」团队设成了「不能派」：你只能看它的值班，不能叫醒；请用户在 Mac 上的 Janus 或手机网页里处理",
+                team.name
+            );
+        }
+        self.wake_loop_now(&def.id)?;
+        let title = def.title();
+        log(
+            self,
+            wake,
+            ActivityData::LoopWoken(LoopWokenLog { loop_id: def.id, name: title.clone(), team: team.name.clone() }),
+        )?;
+        Ok(tr!(
+            l,
+            "已让「{}」团队的值班「{title}」现在醒来；它做了什么写在值班页上。",
+            "Woke the {} team's Loop \"{title}\" now; what it does shows on its page.",
+            team.name
+        ))
+    }
+
     /// The runs it dispatched and the chats it started in the last `DISPATCHED_DAYS` days, newest
     /// first.
     pub(super) fn dispatched_lately(&self) -> Result<Vec<(Dispatch, RecordRow)>> {
@@ -334,3 +525,15 @@ impl App {
         Ok(out)
     }
 }
+
+/// How stopping run or chat `h` goes: a run is cancelled, a chat's turn interrupted.
+fn held_target(h: &Held) -> DispatchTarget {
+    match h.whose {
+        Whose::StewardChat(_) | Whose::PersonChat => DispatchTarget::Chat,
+        Whose::Team { .. } => DispatchTarget::Team,
+    }
+}
+
+/// How much of a goal and how many of a board's subtasks `run_status` shows.
+const GOAL_SHOWN: usize = 600;
+const BOARD_SHOWN: usize = 20;

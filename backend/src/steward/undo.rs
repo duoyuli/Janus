@@ -66,6 +66,8 @@ impl<'a> Undo<'a> {
             | ActivityData::Relayed(_)
             | ActivityData::Answered(_)
             | ActivityData::Stopped(_)
+            | ActivityData::Retried(_)
+            | ActivityData::LoopWoken(_)
             | ActivityData::TidyLooked(_)
             | ActivityData::Used(_)
             | ActivityData::Ran(_) => return None,
@@ -96,7 +98,7 @@ impl<'a> Undo<'a> {
             Undo::FollowUp { id, did } => app.undo_follow_up(id, did)?,
             Undo::Dispatched(d) => {
                 let row = app.db.record(&d.run)?.context("这个任务已经删了")?;
-                app.stop_dispatched(DispatchTarget::Team, &row).await?;
+                app.stop_run_or_turn(DispatchTarget::Team, &row).await?;
             }
             Undo::Tidied(t) => {
                 let rest = app.undo_tidied(t)?;

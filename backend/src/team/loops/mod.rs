@@ -424,6 +424,14 @@ impl App {
         }
     }
 
+    /// Wake Loop `id` now, paused or not, as the person asks: from its page, or through their
+    /// steward. Its definition; an error when there is no such Loop.
+    pub(crate) fn wake_loop_now(&self, id: &str) -> Result<LoopDef> {
+        let def = self.loop_def(id)?;
+        self.wake_loop_later(id, WakeReason::Manual);
+        Ok(def)
+    }
+
     /// Wake Loop `id` in the background.
     pub(crate) fn wake_loop_later(&self, id: &str, reason: WakeReason) {
         let Some(app) = self.me.upgrade() else { return };

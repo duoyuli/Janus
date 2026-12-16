@@ -30,7 +30,7 @@
 | `steward_wechat_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
 | `steward_wechat_outbox` | 发到微信的一条：回答、简报、团队消息或到期提醒，和它的结果 | `message`（消息的 id：回答记在它回答的那条用户消息上，其余记在自己身上）、`kind`（`answer`、`brief`、`team`、`due`，`OutboxKind`）、`reply`（回答的 id，只有 `answer` 有，没有回答时为空）、`outcome`（`WechatDelivery`，三种同一套，只有 `answer` 用 `sending`：回答已写进 `reply`、还没发出）、`at`（结果记下的时刻）；回答随对话一起删，简报随简报一起删，团队消息在清空对话时不再发（`expired`） |
 | `steward_dispatches` | 派活：管家为用户的一句话给一个团队写的目标 | `said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在）、`team`、`goal`、`context`（管家补充的背景）、`state`（`draft`、`sending`、`dispatched`、`declined`；`sending` 是认领了、Run 或对话正在建）、`code`（草稿的编号，「派N」的 N，派出或不派后保留，用来告诉再说「派N」的人它怎样了；之前处理过的为空）、`run_id`（派出的 Run 或对话，认领时就写下）；作废和过期不存，由时间和设置推出 |
-| `steward_team_messages` | 一条团队消息的组成 | `message`（`team` 消息的 id）、`run_id`、`seq`（事件的序号，`run_id` 加 `seq` 唯一，一个事件只写一次）、`kind`（`question`、`approval`、`input`、`delivered`、`failed`、`stopped`）、`n`（对话里的编号）、`key`（提问和请求的 key）；发到微信的结果在 `steward_wechat_outbox`（`team`），不发到微信时没有那一行；随对话一起删 |
+| `steward_team_messages` | 一条团队消息的组成 | `message`（`team` 消息的 id）、`run_id`、`seq`（事件的序号，`run_id` 加 `seq` 唯一，一个事件只写一次）、`kind`（`question`、`approval`、`input`、`delivered`、`failed`、`stopped`）；派出的 Run 和「其他任务的动静也告诉我」开着时的其他目标 Run 都写在这里、`n`（对话里的编号）、`key`（提问和请求的 key）；发到微信的结果在 `steward_wechat_outbox`（`team`），不发到微信时没有那一行；随对话一起删 |
 
 数据版本 75 删掉了主动判断用的表（`steward_grant`、`steward_events`、`steward_batches`、`steward_batch_members`、`steward_attempts`、`steward_decisions`、`steward_tells`、`steward_digests`、`steward_digest_members`）、通知的证据和缺口（`steward_evidence`、`steward_gaps`）、对话里的 `tell` 和 `digest` 消息，以及操作记录里的 `judged` 和 `digest`，见 [ADR：管家去掉主动判断](../decisions/20261208-steward_no_judging.md)。
 
@@ -52,6 +52,8 @@
 | `relayed` | `run`、`team`、`text` | 不能 |
 | `answered` | `run`、`team`、`n`、`answer` | 不能 |
 | `stopped` | `run`、`team` | 不能 |
+| `retried` | `run`、`team`（或对话的 `with`）；让失败或中断的 Run 从中断处继续后写 | 不能 |
+| `loop_woken` | `loop`（值班的 id）、`name`（当时的名字）、`team`（团队的名字）；让值班现在醒来后写 | 不能 |
 | `used` | `tools`（每个工具一项：`server`、`tool`、`count`、`failed`）、`code`（是不是 `run_code` 的脚本调用的）；前台调用资源库的工具后写，见[管家：资源库](20261202-steward.md#library) | 不能（工具已经执行） |
 | `ran` | `command`（命令的前 500 字）、`end`（`exited` 带 `code`，或 `signaled`、`timed_out`、`stopped`）、`ms`（用时）；前台运行命令后写，不带输出，见[管家：Shell](20261202-steward.md#shell) | 不能（命令已经执行） |
 | `tidy_looked` | `source`、`name`（文件夹的名字）、`plan`（提了方案时它的 id，没提为空）、`count`（几项）；归纳带上这个文件夹并成功后写，文件夹的间隔靠它判断 | 不能（方案在对话上方的条里执行或不用） |

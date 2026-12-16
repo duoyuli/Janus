@@ -1,5 +1,5 @@
 {
-  "dataVersion": 115,
+  "dataVersion": 116,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -165,6 +165,7 @@
       "model",
       "name",
       "organizeMinutes",
+      "otherRuns",
       "shell",
       "teams",
       "thinking",

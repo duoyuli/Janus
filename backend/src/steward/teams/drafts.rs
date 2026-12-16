@@ -137,7 +137,7 @@ impl App {
                 if !ask.project.is_empty() || !ask.employee.is_empty() {
                     bail!("交给团队时不写 project 和 employee；要交给对话就不写 team");
                 }
-                DispatchTo::Team(self.steward_team(s, team)?.0.id)
+                DispatchTo::Team(self.steward_team(s, team)?.id)
             }
         };
         let (goal, context) = (ask.goal.as_str(), ask.context.as_str());

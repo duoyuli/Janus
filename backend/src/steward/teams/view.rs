@@ -1,5 +1,6 @@
-//! The steward's handoffs page: each team with what the steward may do there, the runs it
-//! dispatched and the chats it started this week, and the drafts waiting for the person's go.
+//! The steward's handoffs page: each team with what the steward may do there, whether it tells
+//! of the other runs too, the runs it dispatched and the chats it started this week, and the
+//! drafts waiting for the person's go.
 
 use super::*;
 
@@ -99,18 +100,33 @@ impl App {
                     "团队提问、等你审批或输入、交付、失败和停止时，Janus 把消息写进对话，从微信说的也发回微信，回复「#N」就能回答，管家照你的话转给团队，不替你拿主意。对话每答完一轮，Janus 把回复的开头写回来；你在对话里自己说了话，就算你接手了，不再写回。",
                     "When a team asks, waits for your approval or input, delivers, fails or stops, Janus writes it into the conversation, and to WeChat when you asked there; reply to #N to answer, and the steward passes it on as you said it, deciding nothing for you. Each time a chat finishes a turn, Janus writes back the start of its reply, until you speak in the chat yourself and take it over."
                 )),
+                step(tr!(l, "其他任务，也能问、也能推", "Other runs: ask, and move them on"), tr!(
+                    l,
+                    "管家看得到所有团队的任务和值班，问它「现在怎样」「有什么要我处理」就行。打开了的团队，不是管家派出的任务你也能让它转话、回复 #N、停止、重试，或让值班现在跑一次；它只照你这一轮说的话做。",
+                    "The steward sees every team's runs and Loops: ask it how things stand or what waits on you. On the teams opened below, it can also pass your words on, answer #N, stop, retry or wake a Loop now for runs it did not dispatch, only as you say it this time."
+                )),
             ],
             "rows": rows,
             "choices": [
-                choice(TeamAccess::Off, tr!(l, "不能派", "Off"), tr!(l, "管家看不到这个团队", "The steward does not see this team")),
-                choice(TeamAccess::Ask, tr!(l, "先问我", "Ask me"), tr!(l, "管家写好目标，你确认了才派出", "It writes the goal; dispatched once you say so")),
+                choice(TeamAccess::Off, tr!(l, "不能派", "Off"), tr!(l, "管家只能看，不能派活和替你处理", "The steward only looks; it neither dispatches nor acts for you")),
+                choice(TeamAccess::Ask, tr!(l, "先问我", "Ask me"), tr!(l, "管家写好目标，你确认了才派出；照你的话推进它的任务", "It writes the goal, dispatched once you say so, and moves its runs on as you say")),
             ],
             "note": tr!(
                 l,
-                "打开的团队，管家会看到它的名字、成员、共享资料的开头和最近的目标，这些会发给管家的模型（{}）；转交的目标（你的原话和它补充的背景）会发给团队或对话的 Agent 的模型。没打开的团队，管家看不到，名字也不会出现。新建的团队默认先问我。管家还能看到你最近对话过的项目文件夹的路径和名字，用来给对话选文件夹。",
-                "For a team turned on, the steward sees its name, members, the start of its shared context and latest goals, which go to the steward's model ({}); a goal it hands off (your words and the background it adds) goes to the models of the team's or the chat's agents. A team left off is not shown to it, not even by name. A new team starts at Ask me. The steward also sees the paths and names of the project folders you chatted in lately, to pick one for a chat.",
+                "管家看得到每个团队的名字、成员、共享资料的开头、值班和任务（目标、看板、等你处理的事和交付），以及你开的对话的状态和最后一句话，它查看时这些会发给管家的模型（{}）；转交的目标（你的原话和它补充的背景）会发给团队或对话的 Agent 的模型。档位只管能不能派：不能派的团队，管家只能看。新建的团队默认先问我。管家还能看到你最近对话过的项目文件夹的路径和名字，用来给对话选文件夹。",
+                "The steward sees each team's name, members, the start of its shared context, its Loops and runs (goal, board, what waits on you and deliveries), and the state and last words of your chats, which go to the steward's model ({}) when it looks; a goal it hands off (your words and the background it adds) goes to the models of the team's or the chat's agents. The choice is about dispatching only: a team left Off is only looked at. A new team starts at Ask me. The steward also sees the paths and names of the project folders you chatted in lately, to pick one for a chat.",
                 format!("{} · {}", s.endpoint(), s.model)
             ),
+            // Whether the runs it did not dispatch are told in the conversation too.
+            "otherRuns": {
+                "on": s.other_runs,
+                "label": tr!(l, "其他任务的动静也告诉我", "Tell me about other runs too"),
+                "note": tr!(
+                    l,
+                    "不是管家派出的任务提问、等你审批、等你输入、失败时，Janus 也写进对话；连着微信时也发到微信，内容经过微信的服务器。交付和停止只写管家派出的。关掉后不再写新的，已写的留着。",
+                    "When a run the steward did not dispatch asks, waits for your approval or input, or fails, Janus writes it into the conversation too, and to WeChat while it is connected, through WeChat's servers. Deliveries and stops are written only for the runs it dispatched. Turned off, nothing new is written; what was written stays."
+                ),
+            },
             "drafts": drafts,
             // The folders a chat's draft offers, besides a new empty one and any the person picks.
             "projects": projects.iter().map(|(path, name)| json!({ "path": path, "name": name })).collect::<Vec<_>>(),

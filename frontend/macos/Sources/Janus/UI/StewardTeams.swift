@@ -6,7 +6,8 @@ import SwiftUI
 // word and state is the server's (`teams`, `messages[].parts`); these only lay it out.
 
 /// The handoffs page of the toolbar: how it goes, step by step; each team with its choices (each
-/// change saves at once); and the runs dispatched and the chats started this week.
+/// change saves at once); whether the other runs are told too; and the runs dispatched and the
+/// chats started this week.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_handoffs
 struct StewardTeamsPage: View {
     let store: AppStore
@@ -33,6 +34,7 @@ struct StewardTeamsPage: View {
         }
         SectionTitle(title: L.text("哪些团队可以协作"), subtitle: teams["note"].str)
         choices
+        Card { StewardSwitch(store: store, key: "otherRuns", setting: teams["otherRuns"]) }
         let dispatched = teams["dispatched"].array
         SectionTitle(title: L.text("最近转交的"), count: dispatched.isEmpty ? nil : dispatched.count, subtitle: teams["dispatchedNote"].str)
         Card {
