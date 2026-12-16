@@ -37,6 +37,8 @@ def worktrees(ctx, c):
     # Deleted, its copy's uncommitted draft.md is kept as a patch, and the answer says where.
     patch = os.path.join(ctx.home, "data", "deleted-runs", f"{carried.id}.patch")
     if ctx.app:
+        # The app lets a run go by the view it holds; it has to have heard of the cancel first.
+        ctx.ui(c, carried.id, lambda r, s: r["allowed"].get("delete"), "取消以后，应用里这个任务可以删除")
         note = ctx.app.do(f"delete-run {carried.id}")["toast"]
     else:
         note = ctx.api("DELETE", ctx.at(carried.id)).get("note")
