@@ -4,13 +4,16 @@
 For each release tag (default: the three newest `v*` tags) this builds that release's server from
 the tag's source, starts it on a scratch Janus home, writes data through its API the way the app
 does (agents, default and custom digital employees, an edited default, a team) plus a
-finished run with that release's member snapshot, stops it, and starts the current build on the
-same home. Then it checks what the upgrade promises:
+finished run with that release's member snapshot, and starts it again to write what its API
+supports of the settings and records later migrations rewrote (the steward's settings, code mode,
+the library's automatic update, inbox marks, follow-ups, a chat, a Loop). It stops it and starts
+the current build on the same home. Then it checks what the upgrade promises:
 
 - the data version is the latest, a backup was taken, and `janus migrate --dry-run` finds every
   stored object in the latest shape;
 - untouched default digital employees carry the current default text; an edited one keeps the
   person's text and offers the new one; custom data is unchanged apart from the migrated fields;
+- the settings and records written in the second start keep their values;
 - a second start upgrades nothing and takes no new backup;
 - a database from a newer Janus is refused.
 
@@ -31,14 +34,26 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 
 # Imports from e2e/ must not leave __pycache__ in the checkout (AGENTS.md rule 9).
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lib import ADDR, ROOT, ApiError, Checks, Server, build_server, foreign, home_db, http, run, say  # noqa: E402
+from lib import (ADDR, ROOT, ApiError, Checks, Fake, Server, build_server, foreign, home_db, http, run, say,  # noqa: E402
+                 stand_in_runtimes)
 
 check = Checks("升级")
+
+# Both servers run offline: the steward's minute and the runtimes' update check wait a day (so the
+# steward, set up below, never starts its sidecar), and npm, should anything ask it, reaches a
+# closed port.
+QUIET = {"JANUS_STEWARD_TICK_MS": "86400000", "JANUS_RUNTIME_CHECK_AFTER_MS": "86400000",
+         "npm_config_registry": "http://127.0.0.1:9/"}
+# The steward's model key: a stand-in, never a real credential.
+STEWARD_KEY = "sk-e2e-not-a-key"
+# A snooze still on whenever the test runs (2100-01-01).
+SNOOZED_UNTIL = 4102444800000
 
 
 # Default digital employees whose id changed in data version 17 (`RENAMED`, in
@@ -179,12 +194,13 @@ def setup_names(setup):
     return {k: k for k in OLD_NAMES} if "agents" in setup else OLD_NAMES
 
 
-def write_old_data(ws):
-    """Data written through the old release's API, the way the app writes it."""
+def write_old_data(ws, fake):
+    """Data written through the old release's API, the way the app writes it. The Claude Code
+    agent runs the scripted agent in `fake` (its runtime is a stand-in, put in place later)."""
     n = setup_names(api("GET", "/api/setup"))
     # Before 2026.11.21 the key had a field of its own; from then on it is a line of the environment.
     conn = api("POST", f"/api/setup/{n['agents']}", {"kind": "claude", "name": "Claude", "auth": "apikey", "apiKey": "sk-ant-e2e",
-                                                  "envText": "ANTHROPIC_API_KEY=sk-ant-e2e"})
+                                                  "envText": f"ANTHROPIC_API_KEY=sk-ant-e2e\nFAKE_DIR={fake.dir}"})
     try:
         custom = api("POST", f"/api/setup/{n['agents']}", {"kind": "custom", "name": "Fake", "command": "python3 fake_acp.py"})
     except ApiError:
@@ -238,6 +254,113 @@ def insert_old_run(home, version, ws, ids):
     db.close()
 
 
+def insert_asking_rows(home, version):
+    """What the inbox and the steward's follow-ups list, which no route writes: an interrupted and
+    a failed goal run (each an inbox entry, `<id>/interrupted` and `<id>/failed`, in the shape of
+    data version `version` as `insert_old_run` writes them), and, in a release with a steward, two
+    open follow-ups the steward would have noted (`fu-open`, `fu-done`). The follow-ups' columns are
+    the ones every version has; `state`, from data version 104, takes its default. The names of
+    what was written."""
+    workdir, snapshot = ("workdir", "snapshot") if version >= 95 else ("cwd", "config")
+    db = sqlite3.connect(home_db(home))
+    snap = db.execute(f"SELECT {snapshot} FROM runs WHERE id = 'run-old'").fetchone()[0]
+    for id_, status in (("run-int", "interrupted"), ("run-fail", "failed")):
+        db.execute(f"INSERT INTO runs (id, goal, {workdir}, {snapshot}, status, created_at) VALUES (?, '旧目标', '/tmp', ?, ?, 3)",
+                   (id_, snap, status))
+    written = {"runs"}
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'steward_follow_ups'").fetchone():
+        for id_, text in (("fu-open", "周五前回复王总的报价"), ("fu-done", "下周一交季度总结")):
+            db.execute("INSERT INTO steward_follow_ups (id, text, created_at) VALUES (?, ?, ?)", (id_, text, int(time.time() * 1000)))
+        written.add("follow-ups")
+    db.commit()
+    db.close()
+    return written
+
+
+def tried(what, method, path, body=None):
+    """The old release's answer, or None when it has no such route or turns the request down
+    (a release from before the feature): then `what` is not seeded from it, and not checked."""
+    try:
+        return api(method, path, body)
+    except ApiError as e:
+        say(f"  这个版本不写{what}（{method} {path} → {e.code}：{e.text.strip()[:120]}）")
+        return None
+
+
+def write_old_settings(team, lead, rows):
+    """Through the old release's API, what it supports of: the steward's settings and consent, code
+    mode off, the library's automatic update off, an ignored and a snoozed inbox entry, the
+    follow-up `fu-done` marked done (when `rows` has follow-ups), a chat with `lead` and a Loop of
+    `team` that waits for its schedule. What was written, by name."""
+    seeded = {}
+    steward = {"name": "小管", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in", "briefAt": "", "key": STEWARD_KEY}
+    if tried("管家的设置", "PUT", "/api/steward/settings", steward) is not None and tried("管家的同意", "POST", "/api/steward/consent", {"agree": True}):
+        seeded["steward"] = steward
+    if tried("代码模式", "PUT", "/api/library/code-mode", {"enabled": False}) is not None:
+        seeded["codeMode"] = False
+    if tried("资源库的自动更新", "PUT", "/api/library/settings", {"autoUpdate": False}) is not None:
+        seeded["autoUpdate"] = False
+    marks = {"run-int/interrupted": {"ignored": True}, "run-fail/failed": {"snoozedUntil": SNOOZED_UNTIL}}
+    if all(tried("收件箱的标记", "POST", "/api/inbox/marks", dict(m, key=k)) is not None for k, m in marks.items()):
+        seeded["marks"] = marks
+    # Ticked off as done: `state` from data version 104, `done` before it (each ignores the other).
+    done = {"state": "done", "done": True}
+    if "follow-ups" in rows and tried("跟进的状态", "PUT", "/api/steward/follow-ups/fu-done", done) is not None:
+        seeded["followUps"] = {"fu-open": "open", "fu-done": "done"}
+    chat = tried("对话", "POST", "/api/chats", {"employee": lead})
+    if chat:
+        seeded["chat"] = chat["id"]
+    loop = tried("值班", "POST", f"/api/teams/{team}/loops",
+                 {"name": "早报", "prompt": "写早报", "schedule": {"cron": "0 9 * * *"}, "wakeNow": False})
+    if loop:
+        seeded["loop"] = {k: loop[k] for k in ("id", "team", "name", "prompt", "schedule", "state")}
+    return seeded
+
+
+def check_old_settings(home, seeded, lead):
+    """What `write_old_settings` wrote is there after the upgrade, with the same values."""
+    say(f"  旧版本写了：{', '.join(seeded) or '（这些都没有）'}")
+    if "steward" in seeded:
+        want = seeded["steward"]
+        view = api("GET", "/api/steward")
+        s = view["setup"]
+        check((s["name"], s["api"], s["baseUrl"], s["model"]) == (want["name"], want["api"], want["baseUrl"], want["model"])
+              and s["consented"] and s["briefAt"] == "",
+              f"管家的名字、模型、接口和同意升级后不变（{s['name']}，{s['model']}，同意于 {s['consented']}）")
+        with open(os.path.join(home, "data", "secrets", "steward", "key.json")) as f:
+            kept = json.load(f)["key"]
+        check(s["keySet"] is True and kept == STEWARD_KEY and STEWARD_KEY not in json.dumps(view),
+              "管家的密钥还在 data/secrets/steward/，接口只说填过、不返回它")
+    if "codeMode" in seeded or "autoUpdate" in seeded:
+        lib = api("GET", "/api/library")
+        got = {k: lib[k] for k in ("codeMode", "autoUpdate") if k in seeded}
+        check(got == {k: seeded[k] for k in got}, f"关掉的代码模式和资源库自动更新升级后还是关的：{got}")
+    if "marks" in seeded:
+        db = sqlite3.connect(home_db(home))
+        rows = sorted(db.execute("SELECT key, run, state, snoozed_until FROM inbox_marks").fetchall())
+        db.close()
+        check(rows == [("run-fail/failed", "run-fail", "snoozed", SNOOZED_UNTIL), ("run-int/interrupted", "run-int", "ignored", None)],
+              f"收件箱的标记二选一、写明所属的 Run：{rows}")
+        inbox = api("GET", "/api/inbox")
+        pending = {e["key"] for e in inbox["pending"]}
+        later = {e["key"]: e.get("snoozedUntil") for e in inbox["later"]}
+        check(later == {"run-fail/failed": SNOOZED_UNTIL} and not pending & set(seeded["marks"]),
+              f"推迟的条目在「稍后」到原来的时间，忽略的不再列出（待处理 {sorted(pending)}，稍后 {later}）")
+    if "followUps" in seeded:
+        f = api("GET", "/api/steward")["followUps"]
+        got = {x["id"]: x["state"] for x in f["open"] + f["settled"] if x["id"] in seeded["followUps"]}
+        check(got == seeded["followUps"], f"管家的跟进升级后状态不变：{got}")
+    if "chat" in seeded:
+        chats = {r["id"]: r for r in api("GET", "/api/solos?kind=chat")["runs"]}
+        chat = chats.get(seeded["chat"]) or {}
+        check(chat.get("kind") == "chat" and chat["snapshot"]["members"][0].get("employee") == lead,
+              f"旧版本开的对话升级后还在对话列表里，和 {lead} 对话")
+    if "loop" in seeded:
+        loops = {x["id"]: x for x in api("GET", "/api/loops")["loops"]}
+        loop = loops.get(seeded["loop"]["id"]) or {}
+        check({k: loop.get(k) for k in seeded["loop"]} == seeded["loop"], f"值班升级后名字、提示、时间表和状态不变：{loop.get('scheduleText')}")
+
+
 def dump_fixture(home, ws, path):
     db = sqlite3.connect(home_db(home))
     lines = ["-- Data written by an old release (data version 0), for the upgrade tests. Made by",
@@ -280,10 +403,11 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     run(["git", "init", "-q", ws])
     run(["git", "-C", ws, "-c", "user.name=e2e", "-c", "user.email=e2e@e2e", "commit", "-q", "--allow-empty", "-m", "init"])
     log = os.path.join(tmp, f"janus-{tag}.log")
-    old = Server(old_bin, home, log)
+    fake = Fake(os.path.join(tmp, "fake-" + tag))
+    old = Server(old_bin, home, log, env=QUIET)
     old.start()
     try:
-        conn, custom, tester, ids = write_old_data(ws)
+        conn, custom, tester, ids = write_old_data(ws, fake)
         before = api("GET", "/api/setup")
     finally:
         old.stop()
@@ -293,6 +417,17 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     say(f"  {tag} 的数据版本是 {old_version}" + ("" if upgrades else "，已是最新，没有要升级的"))
     if dump:
         dump_fixture(home, ws, dump)
+    # The rest needs what the routes cannot write in place first (the runs the inbox lists, the
+    # steward's follow-ups) and, for a chat, a runtime: the stand-in, where this release's layout
+    # keeps runtimes (an older layout has none there, and its chat is not seeded).
+    rows = insert_asking_rows(home, old_version)
+    stand_in_runtimes(home, sys.executable)
+    old.start()
+    try:
+        team = before[setup_names(before)["teams"]][0]["id"]
+        seeded = write_old_settings(team, ids["coordinator"], rows)
+    finally:
+        old.stop()
 
     env = dict(os.environ, JANUS_HOME=home)
     preview = subprocess.run([new_bin, "migrate", "--dry-run"], env=env, capture_output=True, text=True)
@@ -301,7 +436,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
           f"migrate --dry-run 预览（{expect}）且没有遗留问题：{preview.stdout.strip() or preview.stderr.strip()}")
     check(db_version(home) == old_version and not backups(home), "预览没有改动数据")
 
-    new = Server(new_bin, home, log)
+    new = Server(new_bin, home, log, env=QUIET)
     meta = new.start()
     try:
         check(meta.get("dataVersion") == latest, f"数据版本升到 {latest}（实际 {meta.get('dataVersion')}）")
@@ -405,6 +540,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         check(worktree == {"repo": ws, "branch": branch}, f"worktree 中的旧 Run 记下验收时合并回的分支 {branch}：{worktree}")
         check(all("role" not in m and "model_label" not in m for m in members) and members[0]["employee"] == "zhang-yiming",
               "Run 快照的成员去掉了定位和模型标签，其余不变")
+        check_old_settings(home, seeded, current_id(ids["coordinator"]))
         kept = api("POST", "/api/employees/lei-jun/seed", {"field": "prompt", "adopt": False})
         check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["employees"]}["lei-jun"],
               "选择「保留我的」后不再提示")
