@@ -1352,7 +1352,7 @@ fn dev_commands_are_shown_only_from_source() {
     assert!(found.is_empty(), "show development commands only when fromSource:\n{}", found.join("\n"));
 }
 
-/// What went wrong reaches the person as a problem (`docs/architecture/20261031-ui_conventions.md#errors`):
+/// What went wrong reaches the person as a problem (`docs/architecture/20261206-macos_ui_conventions.md#errors`):
 /// what happened, what to do and the details, from the server's words (`AppStore.fail`,
 /// `Problem.of`). An error's bare description on screen says neither what to do nor where.
 #[test]

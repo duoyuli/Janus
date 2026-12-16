@@ -54,7 +54,10 @@ Rust 编排器（backend/，axum + tokio）
 运行组件（~/.janus/cache/runtimes/，按需安装）
   ├── @agentclientprotocol/codex-acp         → Codex CLI
   ├── @agentclientprotocol/claude-agent-acp  → Claude Code
-  └── pi-acp（版本随 Janus 锁定）            → Pi
+  ├── pi-acp（版本随 Janus 锁定）            → Pi
+  ├── @opencode/cli（opencode acp）          → OpenCode
+  ├── agy（Google 发布服务器，agy acp）      → Antigravity
+  └── @xai-official/grok（grok agent stdio） → Grok
   │
   ▼
 用户选择的工作目录（任务直接在这里读写）
