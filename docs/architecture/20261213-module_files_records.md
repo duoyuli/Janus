@@ -4,7 +4,7 @@
 
 ## 导航
 
-- [ACP 与会话层](#files_session)：找 `engine/acp/` 和 `engine/session/` 下某项职责在哪个文件时阅读。
+- [ACP 与会话层](#files_session)：找 `engine/acp/` 和 `engine/session/` 下某项职责在哪个文件时阅读。子章节是 [ACP](#files_acp) 和[会话层](#files_session_layer)。
 - [记录、操作与持有者](#files_records)：找 `engine/record/`、`engine/action/`、`engine/holding/` 和 `engine/tools.rs` 下某项职责在哪个文件时阅读。
 - [Solo 与视图](#files_solo_view)：找 `engine/solo/` 和 `engine/view/` 下某项职责在哪个文件时阅读。
 - [目标 Run](#files_goal_run)：找 `team/run/` 下某项职责在哪个文件时阅读。
@@ -13,11 +13,23 @@
 <a id="files_session"></a>
 ## ACP 与会话层
 
+ACP 客户端和会话层的文件分成两张表。
+
+<a id="files_acp"></a>
+### ACP
+
+| 文件 | 职责 |
+| --- | --- |
+| `backend/src/engine/acp/seats.rs` | 同时开着的 Agent 进程数（座位）：每个 ACP 会话启动前拿一个座位，进程退出时还回；座位满时按用户在等的、时间表启动的、团队协作者的顺序分配 |
+| `backend/src/engine/acp/client.rs` | 基于官方 `agent-client-protocol` SDK 的 ACP 客户端：启动子进程、`initialize`、请求与通知收发、超时 |
+| `backend/src/engine/acp/updates.rs` | ACP 会话中人能看到的部分：一轮为什么提前停下（`StopReason`），把思考、计划、斜杠命令、模式和选项变化、用量、工具调用的 diff 转成事件；会话打开时的选项；消息里 `@路径` 的文件引用；`@` 菜单的文件列表 |
+
+<a id="files_session_layer"></a>
+### 会话层
+
 | 文件 | 职责 |
 | --- | --- |
 | `backend/src/engine/session/delivery.rs` | 说的话怎样进到会话：Janus 记下的提示是系统层的哪一部分或为什么发（`PromptChannel`），用户的消息怎样进的会话（`Delivery`） |
-| `backend/src/engine/acp/seats.rs` | 同时开着的 Agent 进程数（座位）：每个 ACP 会话启动前拿一个座位，进程退出时还回；座位满时按用户在等的、时间表启动的、团队协作者的顺序分配 |
-| `backend/src/engine/acp/client.rs` | 基于官方 `agent-client-protocol` SDK 的 ACP 客户端：启动子进程、`initialize`、请求与通知收发、超时 |
 | `backend/src/engine/session/mod.rs` | 会话层：一名 Agent 的一个 ACP 会话，不认识 Run 和 Solo，见 [ADR](../decisions/20261210-solos_and_session_layer.md)；子模块如下 |
 | `backend/src/engine/session/log.rs` | 持有者的事件记录（`Log`：序号，删除后不再写）和写入（`App::write`、`App::store`：给 `Ev` 加上记录 id、时间和序号），成员状态的事件（`status_ev`） |
 | `backend/src/engine/session/history.rs` | 持有者的日志里会话的过去，给重新打开的会话用：最近说过的话（`recent_exchanges`）、没送到 Agent 的消息（`restore_notes`）、交给用户还没回答的提问（`open_lead_questions`）、Janus 停下时用户是否接管着会话（`held_when_stopped`）；目标 Run 和 Solo 共用 |
@@ -46,7 +58,6 @@
 | `backend/src/engine/session/goal_settle.rs` | 负责人的 `/goal` 一直不自己结束时：会话安静一段时间后问负责人，确认完成后通过 `_session/goal` 清除目标 |
 | `backend/src/engine/session/router/mod.rs` | 资源库的 MCP 路由（`janus-tools`），属于会话层：每个 Run 一个端点，按成员快照提供资源库的 MCP 服务器，只给 Agent `find_tools`、`call_tool`、`run_code`；第一次调用时启动或连接，同一个 Run 共用一个进程。路由经 `Reach` 问使用者有哪些资源、服务器在哪里运行、调用怎样记录：会话是 `Seat`，管家（`steward/agent/library.rs`）是另一个使用者。`say.rs` 写 `instructions`，`find.rs` 找工具，`code.rs` 是代码模式 |
 | `backend/src/engine/session/delete.rs` | 删除记录时各种类共用的两步：停掉在内存里的持有者还在跑的一切（`stop_for_delete`），再去掉它的会话记录、目录和行（`remove_record`），说一声 `Happened::Gone`，由各监听者告诉其他客户端；删除留给用户的东西（`Deleted`：worktree 里没提交的改动存成的补丁）和告诉用户的话（`Deleted::note`） |
-| `backend/src/engine/acp/updates.rs` | ACP 会话中人能看到的部分：一轮为什么提前停下（`StopReason`），把思考、计划、斜杠命令、模式和选项变化、用量、工具调用的 diff 转成事件；会话打开时的选项；消息里 `@路径` 的文件引用；`@` 菜单的文件列表 |
 
 <a id="files_records"></a>
 ## 记录、操作与持有者

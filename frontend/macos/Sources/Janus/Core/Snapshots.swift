@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Development aid: with `JANUS_SNAPSHOT_DIR` set, the app reads one command per line from
 /// `<dir>/cmd` and saves pictures of its own window, so screens can be checked without screen
-/// recording rights (docs/operations/20261206-test_layout.md#macos_app).
+/// recording rights (docs/operations/20261206-test_layout.md#snapshot_commands).
 ///
 ///     open inbox | open new-chat | open steward | open run:<id> | open home:<team> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|wechat for a section of a pane) | page workbench|audit|subtask:<id>|member:<id>
 ///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
