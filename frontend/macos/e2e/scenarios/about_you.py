@@ -54,7 +54,9 @@ def run(ctx, c):
     c(len(told) == 1 and told[0]["data"]["items"] == 2 and told[0]["data"]["leftOut"] == 0 and told[0]["data"]["commit"] == commit,
       f"对话里记着带了「关于你」：2 条，「我」页的提交 {commit[:7]}")
     if app:
-        ctx.ui(c, chat, lambda r, s: True, "对话打开", pages=("open solo:" + chat,))
+        rows = lambda r: ((r.get("conversations") or {}).get("member:lead") or {}).get("rows") or []
+        ctx.ui(c, chat, lambda r, s: any(x["kind"] == "section" and "about_you" in x["injected"] for x in rows(r)),
+               "对话开头列出的系统层里有「关于你」", pages=("open solo:" + chat,))
 
     # A team's run: the lead gets it after its collaboration text; the team page says so.
     before = len(layers(t.fake))

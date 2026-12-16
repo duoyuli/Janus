@@ -76,8 +76,9 @@ def run(ctx, c):
     c(drawn(app.picture("steward-teams-page")), "应用：转交页画出来了（steward-teams-page.png）")
     hist = lambda s: {x["id"]: x for x in (s.get("histories") or {}).get(ws, [])}
     app.until(lambda s: hist(s).get(r.id, {}).get("origin") == "steward", "团队的任务记录标着来自管家", "reload", f"open home:{ws}")
-    app.do(f"open home:{ws}", "shot steward-teams-home")
-    c(True, "应用：团队的任务记录里这个任务标着来自管家（steward-teams-home.png）")
+    st = app.do(f"open home:{ws}", "shot steward-teams-home")
+    c(hist(st)[r.id]["origin"] == "steward" and drawn(app.picture("steward-teams-home")),
+      "应用：团队的任务记录里这个任务标着来自管家（steward-teams-home.png）")
 
     # The lead asks; Janus writes it into the conversation, numbered; the person's answer goes back.
     lead = r.lead()
