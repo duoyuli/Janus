@@ -72,23 +72,27 @@ struct StewardSwitch: View {
     }
 }
 
-/// How hard the steward's model thinks before it answers, saved as it is picked; the levels and
-/// what they mean are the server's.
+/// How hard the steward's model thinks before it answers, saved as it is picked: the levels the
+/// model takes and what they mean are the server's. While they are not known, or the model
+/// cannot think, the note says so and there is nothing to pick.
 // @project-doc docs/domains/20261202-steward.md#thinking
 struct StewardThinking: View {
     let store: AppStore
     let setup: JSON
 
     var body: some View {
+        let levels = setup["thinkings"].array
         SettingRow(title: L.text("思考级别"), detail: setup["thinkingNote"].str, font: .body) {
-            Picker(L.text("思考级别"), selection: Binding(get: { setup["thinking"].str }, set: { level in
-                Task { await store.setStewardThinking(level) }
-            })) {
-                ForEach(setup["thinkings"].array, id: \.self) { t in
-                    Text(t["label"].str).tag(t["id"].str)
+            if !levels.isEmpty {
+                Picker(L.text("思考级别"), selection: Binding(get: { setup["thinking"].str }, set: { level in
+                    Task { await store.setStewardThinking(level) }
+                })) {
+                    ForEach(levels, id: \.self) { t in
+                        Text(t["label"].str).tag(t["id"].str)
+                    }
                 }
+                .pickerStyle(.menu).labelsHidden().fixedSize()
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
         }
     }
 }

@@ -27,7 +27,7 @@
   - 操作记录（`StewardActivity`）：它做过的事按天列出，时刻、种类、内容；能撤销的带「撤销」，撤销过的划掉，还在的简报可以点过去看，删掉的简报写「（已删除）」。
 - **设置 › 管家**（`StewardSettingsView`，`UI/Settings/StewardSettingsView.swift`）：设置里「管家」一组的唯一一栏，放管家整体的设置，不属于哪一页的功能，每一项各自保存。读的是同一个管家视图（打开时读一次，之后随 `steward` 通知重读），从上到下：
   - 名字（`StewardNameRow`，留空用默认的，输入框灰字写现在的名字）。
-  - 「模型」：模型表单，同意后多一个「试连」：试连时按钮左边按 0.1 秒计时，结束后在同一处写模型回了什么和用时，或没连上的原因（`AppStore.stewardTesting`、`stewardTest`）。下面一张卡片是思考级别（`StewardThinking`）：分段选择关、低、中、高，选项和说明来自视图的 `setup.thinkings`、`setup.thinkingNote`，选了即经 `PUT /api/steward/settings` 存 `thinking`，见[管家：思考级别](../domains/20261202-steward.md#thinking)。
+  - 「模型」：模型表单，同意后多一个「试连」：试连时按钮左边按 0.1 秒计时，结束后在同一处写模型回了什么和用时，或没连上的原因（`AppStore.stewardTesting`、`stewardTest`）。下面一张卡片是思考级别（`StewardThinking`）：下拉菜单里是当前模型支持的级别，选项和说明来自视图的 `setup.thinkings`、`setup.thinkingNote`，没有可选的级别时只有说明；选了即经 `PUT /api/steward/settings` 存 `thinking`，见[管家：思考级别](../domains/20261202-steward.md#thinking)。
   - 「微信」，见下一条。
   - 「资源库」和「Shell」（都是 `StewardSwitch`）：各一个开关，标题和说明来自视图的 `setup.library`、`setup.shell`（`label`、`note`、`on`），拨动即经 `PUT /api/steward/settings` 存 `library` 或 `shell`，见[管家：资源库](../domains/20261202-steward.md#library)和[管家：Shell](../domains/20261202-steward.md#shell)。
   - 「隐私」：先是「关于你」的开关（`StewardSwitch`，视图的 `setup.aboutYou`，下面一行是服务端写的现在会带几条），拨动即存 `aboutYou`，见[关于你](../domains/20261206-steward_wiki.md#about_you)；再是「管家认得的你」（`StewardMe`，视图的 `setup.privacy.me`：连接的账号自动加上的写出处，自己加的能删，经 `PUT /api/steward/privacy` 整份存），再是 `StewardPrivacy`：同意或撤回（撤回的说明后面接 `setup.withdrawNote`）、「全部删除…」（删完回到管家页的对话）。
