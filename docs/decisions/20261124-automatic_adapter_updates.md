@@ -1,6 +1,7 @@
 # ADR：自动接受并安装适配器的新版本
 
 - 状态：已采纳（accepted），记录于 2026-11-24。
+- 取代：[ADR：ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md) 第 4 条「应用提供检查更新、升级和切回已安装版本」中的检查更新和手动升级。
 - 相关文档：[ACP 适配器管理](../architecture/20261031-runtimes.md#update_check)、[适配器安装的安全边界](../operations/20261213-security_sources.md#adapter_install)、[HTTP API](../interfaces/20261031-http_api.md#adapters)、[ADR：ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)。
 
 ## 背景

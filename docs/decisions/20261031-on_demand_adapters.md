@@ -1,6 +1,6 @@
 # ADR：ACP 适配器按需安装，按版本存放
 
-- 状态：已采纳（accepted），记录于 2026-10-30。
+- 状态：部分被取代（superseded），记录于 2026-10-30。第 4 条「应用提供检查更新、升级和切回已安装版本」中的检查更新和手动升级已被 [ADR：自动接受并安装适配器的新版本](20261124-automatic_adapter_updates.md) 取代（superseded，2026-11-24）：Janus 自动检查并安装新版本；其余各条仍然有效。
 - 相关文档：[ACP 适配器管理](../architecture/20261031-runtimes.md)、[部署方案](../operations/20261031-deployment.md#upgrade)、[ADR：用户数据、依赖和日志都放在 Janus home](20261031-user_home_layout.md)。
 
 ## 背景

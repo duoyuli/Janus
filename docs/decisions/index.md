@@ -22,7 +22,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [协作者用工具交结果和提问](20261125-hand_in_with_tools.md)：修改 `janus.submit`、`janus.ask` 或看板认出调用方之前。
 - [负责人的交付报告和目标确认仍写在回复里](20261126-lead_report_in_prose.md)：想解析报告或给负责人加交付工具之前。
 - [精简 Agent 的协作工具](20261125-fewer_agent_tools.md)：想加工具、拆开合并的工具或恢复认领之前。
-- [Janus 只注入协作规则，做事方法写在数字员工的指令里](20261125-collaboration_only_injection.md)：想往注入的说明里加做事方法之前。
+- [Janus 只注入协作规则，做事方法写在数字员工的指令里](20261125-collaboration_only_injection.md)（部分被取代：第 5 条中 MCP 的 `instructions` 见[三个工具](20261126-mcp_router_three_tools.md)）：想往注入的说明里加做事方法之前。
 - [Janus 写给 Agent 的文字跟随应用语言](20261125-prompt_language.md)：新增写给 Agent 的文字或改语言来源之前。
 - [基于 `session/load` 复用前置任务会话](20261118-session_continuation.md)（部分被取代：第 2 条见[返工](20261119-rework_in_original_session.md)）：修改 `continues` 或任务会话的打开之前。
 - [返工由负责人用 `retry` 发回原任务，会话由负责人每次选择](20261119-rework_in_original_session.md)：修改 `retry`、复审或想自动返工之前。
@@ -68,7 +68,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [Claude Code 的自定义 API 用环境变量设置](20261120-claude_env_auth.md)（部分被取代：私有变量见[全部显示](20261121-agent_env_visible.md)）：修改 Claude 的认证表单之前。
 - [Agent 的环境变量在编辑器里全部显示，令牌也在](20261121-agent_env_visible.md)（部分被取代：第 2 条见[配对设备](20261126-credentials_to_paired_devices.md)）：修改环境变量的显示之前。
 - [使用官方 ACP 适配器](20261115-official_acp_adapters.md)（部分被取代：Grok 和 Pi 见[两种运行时](20261116-codex_and_claude_only.md)）：修改适配器来源、插话或目标状态之前。
-- [ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)：修改适配器的安装方式之前。
+- [ACP 适配器按需安装，按版本存放](20261031-on_demand_adapters.md)（部分被取代：第 4 条的检查更新和手动升级见[自动升级](20261124-automatic_adapter_updates.md)）：修改适配器的安装方式之前。
 - [自动接受并安装适配器的新版本](20261124-automatic_adapter_updates.md)：修改升级、固定或回滚之前。
 - [内置运行时只保留 Codex 和 Claude Code](20261116-codex_and_claude_only.md)（部分被取代：第 1 条见[Pi](20261202-pi_runtime.md)、[Grok](20261211-grok.md)，第 3 条见[去掉自定义命令](20261120-codex_and_claude_code_only.md)）：想新增内置 Agent 之前。
 - [去掉「自定义命令」，Agent 只有 Codex 和 Claude Code](20261120-codex_and_claude_code_only.md)（部分被取代：第 1、2 条见[Pi](20261202-pi_runtime.md)）：想恢复命令接入之前。
@@ -134,7 +134,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [每日简报同时发到微信](20261203-steward_brief_weixin.md)：修改简报去向或回复令牌之前。
 - [管家把用户的事交给团队](20261204-steward_teams.md)（部分被取代：第 2、4 条见[只起草](20261208-steward_drafts_only.md)）：修改管家和团队的边界之前。
 - [管家对用户的了解写成用户能改的 Wiki，跟进一键派给团队](20261205-steward_wiki.md)（部分被取代：第 6 条见[去掉判断](20261208-steward_no_judging.md)）：修改 Wiki 的格式、谁能改或跟进怎样派出之前。
-- [管家按用户的允许整理文件夹，用户确认后执行](20261207-steward_tidies_folders.md)（部分被取代：第 2 条见[前台后台](20261208-steward_lanes_and_collector.md)）：修改管家能对文件做什么、方案的确认和撤销之前。
+- [管家按用户的允许整理文件夹，用户确认后执行](20261207-steward_tidies_folders.md)（部分被取代：第 2 条见[前台后台](20261208-steward_lanes_and_collector.md)，取舍里的只能起草见[只起草](20261208-steward_drafts_only.md)）：修改管家能对文件做什么、方案的确认和撤销之前。
 - [管家不读通讯录、短信和照片](20261206-steward_red_lines.md)：修改读哪些应用的通知或加本机应用的信息源之前。
 - [管家的连接器走远程 MCP](20261206-steward_connectors.md)（部分被取代：第 1 条见[登录](20261206-connector_sign_in.md)，第 4 条见[前台后台](20261208-steward_lanes_and_collector.md)，第 5 条见[永远不读](20261207-steward_no_never_read.md)）：修改连接器连到哪里、能做什么或收什么之前。
 - [GitHub 用 Janus 自己的 OAuth 应用，Gmail 用应用专用密码走 IMAP](20261206-connector_sign_in.md)：修改 GitHub、Gmail 的登录或 Gmail 怎样读之前。
