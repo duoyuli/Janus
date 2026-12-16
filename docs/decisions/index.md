@@ -42,6 +42,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md)（部分被取代：第 4 条见[按需检索](20261123-memory_on_demand.md)，第 5 条见[Solo](20261210-solos_and_session_layer.md)）：想让 Agent 改共享资料、记忆跨工作区或改整理时机之前。
 - [团队记忆按需检索，不放进会话的说明](20261123-memory_on_demand.md)（部分被取代：第 2 条见[关于你](20261214-about_you.md)）：修改 `janus.recall` 或记忆进会话的方式之前。
 - [团队记忆记下依据和每个版本，整理可以撤销](20261130-memory_sources_and_versions.md)：修改记忆的来源、历史、撤销或外部内容的标记之前。
+- [团队记忆的整理读仓库的提交记录](20261216-memory_from_commits.md)：修改整理读 Git 的范围、冷启动的时机、怎样认出 Janus 任务的提交之前。
 - [token 用量以 Agent 自己的会话记录为准](20261126-tokens_from_agent_records.md)：修改 token 的来源或读记录的时机之前。
 - [按 models.dev 的价格估算用量](20261115-model_prices.md)（部分被取代：第 2 条见[reqwest](20261202-prices_over_reqwest.md)）：修改价格来源或选取规则之前。
 - [模型价格改用后端已有的 HTTP 客户端下载](20261202-prices_over_reqwest.md)：修改价格表的下载限制或代理之前。
