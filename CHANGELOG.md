@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.16
+
+- 改进：管家的思考级别先看模型服务自己怎么说。Janus 先读模型服务的模型列表（`/v1/models`）里给这个模型写的级别，没写时再看 models.dev，再看 pi 的模型目录，都没有才给通用的关、低、中、高。比如经网关跑的本机 Qwen，现在列的是它真支持的关、低、高、很高，「很高」也能选了。设置里写明级别是从哪来的。服务重启后的第一句回答也按读到的级别问。
+- 改进：管家回答时，对话里的「正在想…」后面带上已经想了多久，比如「正在想… · 3 分 30 秒」，每秒更新。
+
+- Improved: the steward's thinking levels follow what the model server says first. Janus reads the levels the server's list of models (`/v1/models`) gives the model, then models.dev, then pi's model catalog, and only when none names them offers the usual Off, Low, Medium and High. A local Qwen behind a gateway, for example, now lists the Off, Low, High and Extra high it really takes, so Extra high can be picked. Settings say where the levels came from. The first reply after the service restarts is asked at the levels read, too.
+- Improved: while the steward answers, "Thinking…" in the conversation shows how long it has been thinking, such as "Thinking… · 3 min 30 sec", updated every second.
+
 ## 2026.12.15.10
 
 - 改进：管家的思考级别按模型自己支持的来列。以前固定是关、低、中、高；现在从 pi 的模型目录读出当前模型支持哪几档（共七档：关、最少、低、中、高、很高、最高），设置里改用下拉菜单，只列这几档：有的模型不能关思考，有的只有高，有的能到最高；不会思考的模型写明直接回答，没有可选的级别。Janus 不认识的模型（比如本机的开源模型）给多数模型服务支持的关、低、中、高，并写明是通用级别。换了模型、原来选的级别新模型没有时，按最接近的一档问它。
