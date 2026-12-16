@@ -11,6 +11,7 @@ import SwiftUI
 ///     goal-draft <text> (what is written in the open team's goal box)
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
 ///     snooze-first | wake-all | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
+///     delete-run <id> (删除任务… past its warning, as if 「不再提醒」 had been ticked for this one)
 ///     back | forward (the toolbar's arrows, ⌘[ and ⌘]) | shot-frame <name> (the main window with its title bar and toolbar)
 ///     reload (settings, library and runs read again) | swipe <dy> | wheel <notches> (a trackpad swipe or a mouse wheel on the conversation, up when positive)
 ///     appearance light|dark|system | review <subtask> | window <title prefix> (which window `shot` takes)
@@ -326,6 +327,12 @@ enum Snapshots {
         case "snooze-first":
             if let e = store.inbox.pending.first(where: \.canWait) { await store.inbox.snooze(e.key, until: Date().addingTimeInterval(3600), store: store) }
         case "wake-all": for e in store.inbox.later { await store.inbox.wake(e.key, store: store) }
+        case "delete-run":
+            // The person who ticked 「不再提醒」 is not asked; the setting is put back after.
+            let key = "janus.deleteRunNoConfirm", was = UserDefaults.janus.object(forKey: key)
+            UserDefaults.janus.set(true, forKey: key)
+            await store.deleteRun(arg)
+            UserDefaults.janus.set(was, forKey: key)
         case "ignore": await store.inbox.ignore(arg, store: store)
         case "close-window": NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.close()
         // Every Artifact window closed, so the next shot is of the main window.
