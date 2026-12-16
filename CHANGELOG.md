@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.16.5
+
+- 修复：负责人交给你拍板的问题，你在负责人的对话里回一句（比如「都按 A」）就算答过了。以前负责人会照着做，但这几个问题仍留在收件箱、团队页和菜单栏的计数里，要等你验收这次交付才撤回。现在你在负责人的对话里发出消息时，它还开着的问题就从收件箱撤回，团队动态里的卡片写着「已撤回：你在对话里回复了负责人」；负责人读到你的消息时也知道哪几个问题撤回了，消息里没答到、仍要你定的，它会再问。斜杠命令和发给协作者的消息不算回复，协作者的提问和审批也不受影响。
+
+- Fixed: a word to the lead in its conversation (such as "A for all of them") answers the questions it handed you. The lead went by it, but the questions stayed in the inbox and in the counts on the team page and the menu bar until you accepted the delivery. Now the questions it still has open leave the inbox when you send the message, and their cards in the team's updates read "Withdrawn: you replied to the lead in the conversation"; the lead reads with your message which questions left, and asks again what the message did not answer. Slash commands and messages to a collaborator are not replies, and collaborators' questions and approvals stay as they are.
+
 ## 2026.12.16.4
 
 - 改进：管家消息里的图片和输入框上方的附图，点开的大图能缩放了。打开时和以前一样是整张图；触控板双指张开放大、捏合缩小，以手指处为中心，缩过头会弹回整张；双击或双指轻点在整张和放大到图片原大小之间切换；⌘+ / ⌘- 放大缩小，⌘0 回到整张，「显示」菜单里也有这三项。放大后双指滑动或滚轮移动查看局部，最多放大到图片的一个像素占四个点。
