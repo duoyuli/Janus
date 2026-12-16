@@ -32,6 +32,14 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     let asked = wait_note(&h.app, TeamMessageKind::Question).await;
     assert!(asked.text.starts_with("「ws」团队 · 提问 #1"), "{}", asked.text);
     assert!(asked.text.contains("用 A 还是 B？") && asked.text.contains("直接回复就行"), "{}", asked.text);
+    // The overview names its team as every other line does, in either language.
+    let waiting = |seen: String, part: &str| seen.split_once(part).map(|(_, w)| w.to_string()).unwrap_or_default();
+    let zh = waiting(say(&h.app, "call overview {}").await, "等用户处理的");
+    assert!(zh.contains(&format!("- {run} · 「ws」团队 · 人自己提的 · ")) && zh.contains("#1"), "{zh}");
+    h.app.save_language(&json!({ "language": "en" })).unwrap();
+    let en = waiting(say(&h.app, "call overview {}").await, "Waiting on the person");
+    assert!(en.contains(&format!("- {run} · the ws team · ")), "{en}");
+    h.app.save_language(&json!({ "language": "zh" })).unwrap();
     let answer = say(&h.app, &format!("用 A\ncall answer_run {}", json!({ "n": 1, "answer": "用 A" }))).await;
     assert!(answer.contains("已把 #1 的回复转给「ws」团队：用 A"), "{answer}");
     assert!(has(&events(&h.app, &run), "question.answered"));
