@@ -1,6 +1,6 @@
 # ADR：验收时把结果合并回任务开始时的分支
 
-- 状态：已采纳（accepted），记录于 2026-11-20。
+- 状态：部分被取代（superseded），记录于 2026-11-20。第 4 条中的变基冲突和取舍「冲突时失败」已被 [ADR：验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md) 取代（superseded，2026-11-23）；合并的时机已被 [ADR：交付时把结果合并回分支](20261123-merge_back_on_delivery.md) 取代（superseded，2026-11-23）；第 5 条 detached HEAD 的处理和第 1 条「不建 `janus/` 分支」已被 [ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md) 取代（superseded，2026-11-28）；第 4 条中未提交的改动和取舍「不自动暂存用户的改动」已被 [ADR：合并时保留用户未提交的改动](20261128-merge_over_uncommitted_changes.md) 取代（superseded，2026-11-28）。提交、变基到最新的分支、只快进和不运行钩子仍然有效。
 - 取代：[ADR：Git 仓库上的每个任务在自己的 worktree 中运行](20261119-run_worktrees.md) 的第 6 条（验收时提交到 `janus/<run-id>` 分支）和第 7 条中「从 `janus/<run-id>` 重建 worktree」；[ADR：worktree 写入用户仓库的边界](20261119-worktree_trust_boundary.md) 中验收和重建两行，以及「不改用户当前检出的分支和工作目录里的文件」。
 - 部分取代：第 4 条的「变基冲突」和取舍中的「冲突时失败，而不是交给负责人解决」被 [ADR：验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md) 取代：冲突交给负责人在 worktree 里解决，再次交付。
 - 修订：第 2 条「每次验收在源分支上是一个提交」被 [ADR：用户要求时 Agent 提交、推送和部署](20261123-commit_push_on_request.md) 修订：用户要求时 Run 自己的提交也一起带回。
