@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings › Agent: the Agents that chats and digital employees run on, each card with its login,
 /// check and runtime version.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_settings_agents
 struct AgentsSettingsView: View {
     let store: AppStore
 

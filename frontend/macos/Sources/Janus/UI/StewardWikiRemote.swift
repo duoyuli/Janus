@@ -4,7 +4,7 @@ import SwiftUI
 // (docs/domains/20261206-steward_wiki.md#remote). Every word, tone and choice is the server's
 // (`wiki.remote`, the lines of `POST /api/steward/wiki/remote`); this lays them out and sends what
 // the person does.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_wiki
 
 /// Under the wiki's header: not connected, one line and a way to connect (an address, tested line
 /// by line before it is kept; the form is the store's, `stewardWikiRemote`); connected, how the sync goes with 「立即同步」 and 「断开」 (asked

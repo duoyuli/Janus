@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Settings › 数字员工: the digital employees, apart from the Agents they run on.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_settings_employees
 struct EmployeesSettingsView: View {
     let store: AppStore
 

@@ -98,7 +98,7 @@ struct MainView: View {
 /// teams (one row each: its members, Loops and run records are on its page) and the chats with
 /// one digital employee, which follow one another in one scrolling list. Chats lead with the
 /// employee they are with.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct Sidebar: View {
     let store: AppStore
 
@@ -449,7 +449,7 @@ struct StewardButton: View {
 /// One team in the sidebar, on one line led by its initial: a click opens its page (its run
 /// records are there), and a right click sets it up. The current one is highlighted on its page and while
 /// one of its runs is open; how many things its runs wait on the person for is counted.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct TeamRow: View {
     let store: AppStore
     let team: Team

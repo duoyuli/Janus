@@ -236,7 +236,7 @@ impl App {
     /// record names the team, or works in its folder) or per Loop of it, newest first, so the
     /// team's page, its count in the sidebar and the inbox agree. Chats and consolidations
     /// are not a team's rows.
-    // @project-doc docs/architecture/20261206-macos_screens.md#screens
+    // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
     fn waiting_by_team(
         &self,
         pending: &[InboxEntry],

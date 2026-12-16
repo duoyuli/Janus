@@ -5,7 +5,7 @@ import SwiftUI
 // folder for each kind that the person can also edit in Obsidian (docs/domains/20261202-steward.md).
 // Every word, state and line is the server's (`wiki`, `GET /api/steward/wiki/page`); these only
 // lay it out and send what the person does.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_wiki
 
 /// The wiki part of the backstage page: when the steward last looked over what came in and next
 /// will (with a way to look now), how often it looks and what it does at night, the Git

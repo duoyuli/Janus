@@ -9,7 +9,7 @@ import SwiftUI
 /// 「每天 08:30」 or 「每日简报已关闭」): a panel with the brief's switch and time. Saved only by
 /// 「保存」; 「取消」 leaves it as it was. The time is in Janus's time zone. How often it organizes
 /// in between is chosen on the wiki.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_briefs
 struct StewardSchedule: View {
     let store: AppStore
     /// The view's `setup`: `briefAt` (`HH:MM`, or empty for none), `briefDefault` (the time it

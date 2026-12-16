@@ -5,7 +5,7 @@ import SwiftUI
 // from it, each source with its own settings (the notifications source with what it judged today
 // and when it judges). Its name, model, privacy, how often it organizes and WeChat are in its
 // settings sheet (`StewardSettingsSheet`).
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_sources
 
 /// 后台: three cards in the order things flow (the sources, the activity, the wiki that
 /// settles out of them), each with the server's line (`backstage`), and the chosen one's part under
@@ -375,7 +375,7 @@ struct SessionFolders: View {
 /// switch to collect it, saved at once; above them what collecting means, in the server's words.
 /// Read when its card shows (`StewardSourceCard`); when they can't be read, why, and the way to
 /// the permission.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_sources
 struct NotificationApps: View {
     let store: AppStore
     let source: JSON

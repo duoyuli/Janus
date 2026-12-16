@@ -73,7 +73,7 @@ fn listed_snapshot(snapshot: &Value) -> Value {
 
 /// The team run `row` is one of: the one its record names, or (an older record that names
 /// none) the one working in its folder. Every client groups runs by it.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
 pub fn team_of(row: &RecordRow, teams: &[crate::team::Team]) -> Option<String> {
     if row.kind == RecordKind::Solo(SoloKind::Chat) {
         return None;
@@ -118,7 +118,7 @@ impl App {
 
     /// The teams with something at work now: a goal of theirs (`team_of`) that is queued,
     /// starting or running, or one of their Loops awake. The sidebar marks them.
-    // @project-doc docs/architecture/20261206-macos_screens.md#screens
+    // @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
     pub fn working_teams(&self) -> Result<Vec<String>> {
         use RecordStatus::*;
         let page = RecordsPage {

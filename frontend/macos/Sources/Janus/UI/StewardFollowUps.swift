@@ -5,7 +5,7 @@ import SwiftUI
 // team once its goal was read, and its suggestions on what the person wrote in the wiki. Every
 // word and state is the server's (`followUps`, `brief.send`, `wiki.suggestions`); these only lay
 // it out and send what the person does.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_follow_ups
 
 /// The follow-ups page: what the server says it is for, the open follow-ups, and those settled
 /// in the last 30 days (`followUps.open`, `followUps.settled`), each to mark, take back, delete,

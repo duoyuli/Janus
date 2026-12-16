@@ -142,12 +142,23 @@
 <a id="versions_from_92"></a>
 ### 版本 92 起
 
+版本 92 起的迁移分三段：[版本 92–95](#versions_92_95)、[版本 96–106](#versions_96_106)、[版本 107 起](#versions_from_107)；新的迁移加在最后一段。
+
+<a id="versions_92_95"></a>
+#### 版本 92–95
+
 | 版本 | 内容 |
 | --- | --- |
 | 92 | Agent 的类型和运行组件在代码和存储里按界面改名：Agent 的 `base` 改名 `kind`，`bin`（Agent 自己 CLI 的路径，界面上的「命令路径」）改名 `commandPath`；配置检查的状态 `untested`、`testing` 改为 `unchecked`、`checking`，`testStartedAt` 改名 `checkStartedAt`，检查记下的步骤「运行时」改为「启动命令」；Run 快照成员的键改为驼峰写法：`agent_name`、`employee_prompt` 改名 `agentName`、`employeePrompt`，`employee_id` 改名 `employee`，`runtime`（Agent 的类型）改名 `kind`；`attempts` 表的 `runtime` 列（存的是 Agent 的 id）改名 `agent`；`attempt.started` 的 `data.runtime`（Agent 的名字）改名 `agentName`，`data.path` 改名 `workdir`；Janus home 的 `cache/adapters/`、`logs/adapters/` 移到 `cache/runtimes/`、`logs/runtimes/`，版本目录里的 `.janus-adapter.json` 改名 `.janus-runtime.json`，Agent 的检查日志 `logs/agents/<id>/test.log` 改名 `check.log`（`agents_use_the_screens_words`、`members_and_attempts_name_their_agent`、`runtimes_and_checks_take_their_names`）。旧名字的值改记在新名字下，目录和文件已经搬过的不动 |
 | 93 | 管家的表、值和设置在代码和存储里改用界面上的名字：微信从 `weixin` 改叫 `wechat`（`steward_weixin`、`steward_weixin_seen`、`steward_weixin_outbox` 表和发件箱的索引改名，对话和派活记下的 `via` 的 `weixin` 改为 `wechat`，管家设置的 `briefWeixin` 改名 `briefWechat`，Janus home 里的 `data/secrets/steward/weixin.json` 改名 `wechat.json`）；派活的 `steward_delegations` 表改名 `steward_dispatches`，操作记录里的 `delegated` 改为 `dispatched`，它和 `drafted` 带的 `delegation` 改名 `dispatch`；日志 `steward_log` 改名操作记录 `steward_activity`（索引 `steward_log_at` 改名 `steward_activity_at`）；团队消息的 `steward_team_notes` 改名 `steward_team_messages`；对话的 `steward_context` 改名 `steward_conversation`；夜里回看的 `reviewed` 改为 `revisited`；采纳的建议 `accepted` 改为 `adopted`；Agent 会话信息源读的 `janus` 里 `teams` 改为 `runs`（Janus 任务），它收进的条目的键 `janus:teams:` 改为 `janus:runs:`，标题和正文开头的「Janus 团队」「Janus teams」改为「Janus 任务」「Janus runs」；派活、跟进和团队消息里指向 Run 的 `run` 列改名 `run_id`（`steward_delegations_run` 索引改名 `steward_dispatches_run_id`）。新名字已经存在的不动（`names_follow_the_screens`、`wechat_token_file`） |
 | 94 | Run 的事件、状态和其中的取值改用界面上的名字：用户验收的 `risk.accepted` 改为 `run.accepted`；成员说的话、思考和计划 `agent.message`、`agent.thought`、`agent.plan` 改为 `member.message`、`member.thought`、`member.plan`；接管和交还的 `control.taken`、`control.released` 改为 `session.taken_over`、`session.handed_back`，`commands` 表记下的操作 `takeover`、`release` 改为 `takeOver`、`handBack`；Run 的状态 `planning` 改为 `starting`（`runs.status` 和 `run.recovered` 的 `data.phase`）；`member.status` 的 `waiting_approval` 改为 `waiting_for_approval`；改完值后，`member.status` 和 `run.recovered` 里存成员状态、Run 状态的 `data.phase` 改名 `data.status`；`run.delivered` 的 `merge.state` 的 `inPlace` 改为 `in_place`；`session.prompt` 里协作说明的 `channel` 从 `system` 改为 `collaboration`；负责人给每个子任务写的内容改叫 `description`：`orchestration.accepted` 各子任务的 `desc`，`subtask.reopened`、`orchestration.rejected` 的 `submitted`，以及 `orchestrate`、`retry` 调用记下的参数（`tool.started`、`tool.completed` 的 `data.args`）里的 `instructions`。新名字已经存在的不动（`events_follow_the_screens`） |
 | 95 | Run 的记录、输出和目录按界面和词汇表命名：`runs` 表的 `cwd` 列改名 `workdir`（工作目录），`config` 列改名 `snapshot`（快照），按团队去重派发 key 的唯一索引 `runs_dispatch_key` 改读 `snapshot`，`run.created` 记下的 `cwd` 也改名 `workdir`；快照里的 `lang` 改名 `language`，`tokenLimit` 改名 `tokenReference`（Token 用量参考值）；子任务的改动和整个任务的改动这两种输出从 `git_diff`、`run_diff` 改为 `subtask_changes`、`run_changes`，`outputs` 表、`output.created` 和 `run.delivered` 的交付物一起改；Janus home 里 `data/`、`work/`、`logs/` 下目标 Run 的 `runs/` 改名 `goals/`，和 `chats/`、`loops/`、`consolidations/` 一样按种类命名，负责人继续对话的会话日志 `lead-chat.log` 改名 `lead-conversation.log`，记下的路径、worktree 在原仓库里的登记和 Claude Code 的项目跟着改；`config.toml` 的 `run_token_budget` 改名 `run_token_reference`。已经是新名字的不动（`run_records_named_as_shown`） |
+
+<a id="versions_96_106"></a>
+#### 版本 96–106
+
+| 版本 | 内容 |
+| --- | --- |
 | 96 | 设置里的功能在存储里和界面上的名字一致：设置种类 `lan_access` 改为 `phone_access`（手机访问），`library_item` 改为 `resource`（资源库的资源），`mcp_router` 改为 `code_mode`（代码模式）并把它的 `code` 改名 `enabled`；数字员工的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`（`seed.desc` 改名 `seed.duty`），Run 快照成员的 `desc`、`init`、`hires` 改名 `duty`、`initials`、`proposeEmployees`，`employees.proposed` 和 `propose_employees` 调用参数里每位的 `desc`、`init` 改名 `duty`、`initials`；团队记忆的写入事件 `memory.saved` 改为 `memory.remembered`。新名字已经存在的不动 |
 | 97 | 对话、值班的会话和整理团队记忆不再是 Run，而是 Solo（一名 Agent 单独做的事，见 [ADR](../decisions/20261210-solos_and_session_layer.md)）：它们从 `runs` 移到新表 `solos`（`goal` 在那里叫 `title`，索引 `solos_listed`），`runs` 只留目标、去掉 `kind` 列，`runs_listed` 改为 `(created_at, id)`；`events` 加 `owner` 列（`run` 或 `solo`），和 `commands` 一起不再引用 `runs`；值班设置里的 `run` 改名 `solo` |
 | 98 | Run 和 Solo 共用的记录按记录命名：`events`、`commands` 指向所属 Run 或 Solo 的 `run_id` 列改名 `record_id`（主键跟着改），`memories`、`memory_revisions` 记下写它的 Run 或整理的 `run_id` 列也改名 `record_id`；只指向目标 Run 的 `attempts`、`outputs`、`verifications` 和管家表里的 `run_id` 不变 |
@@ -159,6 +170,12 @@
 | 104 | 跟进有了状态：`steward_follow_ups` 加 `state`（`open`、`done`、`dismissed`、`closed`、`deleted`），`done_at` 改名 `closed_at`；已有的没关的为 `open`，有 `closed_why` 的为 `closed`，其余关掉的为 `done`（`follow_ups_have_a_state`）。删除跟进从此只改状态，见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups) |
 | 105 | 管家也能把事转交给对话：`steward_dispatches` 加 `target`（`team` 或 `chat`）、`project`、`employee`、`agent`、`chat_sends`，已有的是 `team`、空和 0；操作记录里起草、派出、转话、回复和停止的行加上 `to: team`；`solos` 加 `origin`（`user` 或 `steward`），已有的为 `user`（`dispatches_go_to_chats`），见[管家：对话](../domains/20261206-steward_teams.md#chats) |
 | 106 | 管家的回答记下按用户说到的名字附了哪几页 Wiki：`steward_messages` 加 `pages`（页的路径列表），已有的回答都为空（`replies_keep_the_pages_given`），见[按名字附页](../domains/20261202-steward.md#named_pages) |
+
+<a id="versions_from_107"></a>
+#### 版本 107 起
+
+| 版本 | 内容 |
+| --- | --- |
 | 107 | 收件箱的标记二选一：`inbox_marks` 的 `ignored` 换成 `state`（`snoozed` 或 `ignored`），并加 `run`（条目所属的 Run，按 `key` 里 `/` 前面的部分填）；既推迟又忽略的算忽略，两样都没有的删掉（`inbox_marks_name_their_run`），见[收件箱](20261206-macos_screens.md#inbox) |
 | 108 | 资源库的 Git 来源加 `updateError`（自动更新失败的原因），和检查失败的 `checkError` 分开；已有的以「自动更新失败：」开头的 `checkError` 挪过去，其余为空（`sources_keep_update_errors`），见 [Git 来源](../domains/20261116-resource_library.md#sources) |
 | 109 | Agent 的会话选项都带 `effortByModel`；在检查会读它之前通过检查的 Agent 记为空（`{}`），`status` 从 `ok` 改为 `outdated`，照常算通过，启动时在后台重新检查一次（`agents_read_each_models_effort`），见 [各模型的推理强度](../domains/20261031-agents_and_employees.md#effort_by_model) |
