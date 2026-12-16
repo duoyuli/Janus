@@ -1,10 +1,10 @@
 # HTTP API：Run
 
-本文是 Run 的接口参考：创建、列表、全局事件流、创建前的提醒、图片、详情、删除、对话、值班、团队记忆、事件流和导出，以及发消息、停止、验收等 Run 操作。对话、值班的会话和整理是 [Solo](../decisions/20261210-solos_and_session_layer.md)：它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，路径在 `/api/solos/{id}/…` 下（目标 Run 在 `/api/runs/{id}/…`），id 不属于这个前缀时返回 404；下文写 `/api/runs/{id}` 的地方，Solo 都换成 `/api/solos/{id}`。服务端为客户端算好的 Run 的视图、输入框的建议和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量账本见[用量](20261213-usage.md)，通用约定和鉴权见 [HTTP API](20261031-http_api.md)，全部路由见 [HTTP API：路由表](20261213-http_api_routes.md)。
+本文是 Run 的接口参考：创建、列表、全局事件流、创建前的提醒、图片、详情、删除、事件流和导出，以及发消息、停止、验收等 Run 操作。对话、值班和团队记忆各自的接口见 [HTTP API：Solo](20261216-http_api_solos.md)。对话、值班的会话和整理是 [Solo](../decisions/20261210-solos_and_session_layer.md)：它们的详情、事件流、操作、删除和导出与目标 Run 是同一份接口，路径在 `/api/solos/{id}/…` 下（目标 Run 在 `/api/runs/{id}/…`），id 不属于这个前缀时返回 404；下文写 `/api/runs/{id}` 的地方，Solo 都换成 `/api/solos/{id}`。服务端为客户端算好的 Run 的视图、输入框的建议和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量账本见[用量](20261213-usage.md)，通用约定和鉴权见 [HTTP API](20261031-http_api.md)，全部路由见 [HTTP API：路由表](20261213-http_api_routes.md)。
 
 ## 导航
 
-- [Run](#runs)：修改 Run 的创建、列表、事件流和全局事件流，对话、值班或团队记忆的接口时阅读。
+- [Run](#runs)：修改 Run 的创建、列表、详情、删除、事件流和全局事件流时阅读。
 - [Run 操作](#run_actions)：修改发消息、停止、验收等操作时阅读。
 
 <a id="runs"></a>
@@ -38,7 +38,7 @@ Content-Type: application/json
 
 | 参数 | 说明 |
 | --- | --- |
-| `kind` | 只有 `/api/solos`，必填：`chat`（[对话](#chats)）、`loop`（[值班](#loops) 的会话）或 `consolidation`（[团队记忆的整理](#memories)）；没有或其他值返回 400 |
+| `kind` | 只有 `/api/solos`，必填：`chat`（[对话](20261216-http_api_solos.md#chats)）、`loop`（[值班](20261216-http_api_solos.md#loops) 的会话）或 `consolidation`（[团队记忆的整理](20261216-http_api_solos.md#memories)）；没有或其他值返回 400 |
 | `loop` | 只有 `/api/runs`：只列这个值班派出的目标 Run |
 | `team` | 只有 `/api/runs`：只列这个团队的 Run（快照中的 `snapshot.team.id`） |
 | `attention` | `1` 时只列可能需要用户的 Run（`starting`、`running`、`delivered`、`interrupted`、`failed`），不论有多旧；收件箱和退出确认读它 |
@@ -61,7 +61,7 @@ Content-Type: application/json
 | `event` | `{"run", "owner", "seq", "type"}`，`artifact.published` 另带 `artifact` 和 `version` | 某个 Run 或 Solo 有了一条新事件（`run` 是它的 id，`owner` 是 `run` 或 `solo`）；应用重读一次收件箱（`GET /api/inbox`），服务端只把这个 Run 推进到新事件。Agent 发布了 Artifact 时，Mac 应用拿这一版的地址在浏览器里打开（见 [Artifacts](../domains/20261209-artifacts.md#viewer)） |
 | `run` | `{"run", "owner", "status", "loop"}` | 列表上的某个 Run 或 Solo 变了（`owner` 同上）：新建、删除、状态变了（`set_status`、历史交付的验收），或标题变了（对话的第一条消息给了它标题或被撤回，值班改了名字），`status` 是它现在的状态；应用读一次列表，列表要不要变只看这条，不从 `event` 去猜。值班派出的 Run 带 `loop`（值班的 id），应用也重读值班列表（`GET /api/loops`） |
 | `loop` | `{"loop"}` | 某个值班变了（设置、下次醒来的时刻、醒着与否、派出的 Run）；应用重读值班列表（`GET /api/loops`）：列表的顺序由服务端按要不要先看排好，一个值班的状态变了顺序也会变 |
-| `memory` | `{"team"}` | 某个[团队记忆](#memories)变了（写、改、删记忆，整理开始或结束）；应用只在读过这个团队记忆时重读它 |
+| `memory` | `{"team"}` | 某个[团队记忆](20261216-http_api_solos.md#memories)变了（写、改、删记忆，整理开始或结束）；应用只在读过这个团队记忆时重读它 |
 | `library` | `{}` | 资源库在应用之外变了：Agent 用 MCP 路由 `run_code` 的 `save_as` 存下了一个 Skill，一个 MCP 服务器准备完（成功或失败），或 Git 来源的检查有了结果；应用只在读过资源库时重读它（`GET /api/library`） |
 | `agents` | `{"agent"}` | 某个 Agent 的记录变了：配置检查走到下一步或结束、登录开始或结束；应用重读设置（`GET /api/setup`），检查结束时提示结果 |
 | `employees` | `{}` | 有数字员工保存、换组、绑定 Agent 或删除了，不论来自哪个客户端还是 [`janus` 命令](20261205-cli.md)；应用重读设置（`GET /api/setup`） |
@@ -117,7 +117,7 @@ Content-Type: application/json
 
 `seq` 是最新一条事件的序号。带 `?after=<seq>` 时 `events` 只包含 `seq` 大于该值的事件，这个接口只读事件，不做别的计算。不带时返回全部事件；带 `events=0` 时不带事件，Mac 应用打开 Run 时这样读，会话要画的事件随视图来（`events=1`），整份日志只在审计页和回放时读（一个 1.4 万事件的 Run 有 7.5 MB）。由事件推出的状态在 [Run 的视图](20261206-http_api_run_views.md#run_view) 里。
 
-`run.kind` 是 `goal`（目标，`/api/runs/{id}`）、`chat`（[对话](#chats)）、`loop`（[值班](#loops) 的会话）或 `consolidation`（[团队记忆的整理](#memories)，只有一轮，`resumeRun` 和 `message` 返回 400），后三种是 Solo，在 `/api/solos/{id}`。`live` 表示 Run 当前在内存中运行。`live` 为 `false` 的 Run 能执行的操作按状态：排队中（`queued`）只有 `start` 和 `cancel`；刚离开队列、还在准备（`starting`）的目标 Run 什么都不接受，返回 409；没能开始的（`failed` 且没有快照）只有 `resumeRun`，它重新排队；其余只有 `accept`、`resumeRun` 和 `message`，值班的会话另有 `answer`（先打开会话，回答它的问题）。
+`run.kind` 是 `goal`（目标，`/api/runs/{id}`）、`chat`（[对话](20261216-http_api_solos.md#chats)）、`loop`（[值班](20261216-http_api_solos.md#loops) 的会话）或 `consolidation`（[团队记忆的整理](20261216-http_api_solos.md#memories)，只有一轮，`resumeRun` 和 `message` 返回 400），后三种是 Solo，在 `/api/solos/{id}`。`live` 表示 Run 当前在内存中运行。`live` 为 `false` 的 Run 能执行的操作按状态：排队中（`queued`）只有 `start` 和 `cancel`；刚离开队列、还在准备（`starting`）的目标 Run 什么都不接受，返回 409；没能开始的（`failed` 且没有快照）只有 `resumeRun`，它重新排队；其余只有 `accept`、`resumeRun` 和 `message`，值班的会话另有 `answer`（先打开会话，回答它的问题）。
 
 <a id="run_delete"></a>
 ### 删除
@@ -132,67 +132,6 @@ Content-Type: application/json
 删除和恢复同一个 Run 依次进行，不会删到一半时被一条消息恢复。已交付的 Run 还开着负责人会话时，先停止写入它的事件，再关闭会话，会话关闭时说的话不再写进已删除的 Run。先移除 worktree，再删除目录，最后在一个事务里删除 SQLite 行：worktree 里的改动存不成补丁（暂存或读出改动失败、补丁写不进去）或某个目录删不掉时返回 400，worktree 和 Run 的行都还在，排除原因后用同一个请求再删一次即可。
 
 团队目录里的文件不在删除范围内：非 Git 目录中任务改过的文件保持原样；Git 仓库中任务的改动在 worktree 里，按上面存成补丁。`starting`、`running` 的目标 Run 返回 409：先停止它，因为进行中的会话和尝试还会写事件。对话只有自己的一个会话，会话打开时也可以删除：先停止写入事件，再关闭会话。Run 不存在返回 404，成功返回 `{"ok": true, "note": …}`：worktree 里有没提交的改动、存成了补丁时，`note` 是按请求语言写好的一句话，写明补丁的完整路径，供客户端删除后显示；没有补丁时是 `null`。应用在删除前确认，见 [macOS 应用](../architecture/20261206-macos_ui_conventions.md#interaction)。
-
-<a id="chats"></a>
-### 对话
-
-```http
-POST /api/chats
-Content-Type: application/json
-
-{ "agent": "codex", "project": "~/code/notes", "controls": { "model": "gpt-5.5", "mode": "full-access" }, "text": "把 README 改短", "images": [] }
-```
-
-和谁聊二选一：`agent` 是 Agent 的 id（Agent 本身，不带数字员工的指令），`employee` 是数字员工 id（必须绑定了 Agent）；两个都给或都不给返回 400。`project` 是用户的项目文件夹（`~` 开头按用户主目录展开），对话直接在里面干活，不另建副本；不给时对话在自己的目录里。`controls` 是新对话页上选的会话选项，按选项 id（模型和推理强度也按 Agent 给它们的 id）：会话一打开就用它们，盖过数字员工自己的选择，只对这个对话有效，不改数字员工；Agent 不提供的值不用。`text` 和 `images`（同 `message` 操作）是可选的第一条消息，给了就在会话打开后发出，成为对话的标题（`run.goal`，之前为空）；不给时用户之后用 `message` 操作发送。返回 `{"id": "<对话的 Solo id>"}`，这时会话已经开始打开。对话是 `kind` 为 `chat` 的 Solo：`GET /api/solos/{id}`、事件流、`message` 等操作、用量账本、[读文件](20261031-http_api.md#run_files_read)和删除都和目标 Run 用同一组接口，只是前缀是 `/api/solos/`；`GET /api/solos?kind=chat` 列出对话。规则见[对话](../domains/20261120-chats.md)。数字员工或 Agent 不存在、没有绑定 Agent、Agent 的运行环境不完整、`project` 不是已有的目录时返回 400，不创建任何东西；对话建好了而第一条消息没有发出时也返回 400，说明对话已经开始。
-
-`POST /api/chats/draft` 收和 `POST /api/chats` 一样的 `employee`、`agent` 和 `controls`，返回 `{"controls": [{id, name, via, current, options, value, label}]}`：这个对话开始时的模型、推理强度、模式等会话选项，和对话里输入框下的控件同一个形状，`current` 是开始时会用的值（选了的、否则数字员工自己的、否则 Agent 的默认值），`value` 是当前选项的名字，`label` 按应用的语言写好（「模型：GPT-5」）。只有一个可选值的选项不列；Agent 还没通过检查时是空列表。
-
-`GET /api/chats/projects` 返回 `{"projects": [{path, name}]}`：新对话页「选项目」菜单里的项目文件夹，先是最近开过对话的项目文件夹（新的在前），再是团队的目录，去掉重复和已经不存在的，最多 6 个；`name` 是同目录团队的名字，没有时是文件夹名。
-
-`GET /api/chats/project?path=<目录>` 返回 `{path, name, line, warnings}`，是选了这个项目文件夹后输入框下面显示的东西，按应用的语言写好：`line` 一行说明对话直接在里面改、Git 分支和有几个文件没提交（不是 Git 仓库时写明），`warnings` 是正在这个文件夹里干活的对话和目标 Run，每个一条，说明会改同一批文件，只是提醒。目录不存在时返回 400。
-
-<a id="loops"></a>
-### 值班（Loop）
-
-团队的值班见 [团队值班](../domains/20261121-loops.md)。
-
-`GET /api/loops`（`?team=` 只列一个团队的）按要不要用户看排好：出错了的在最前，然后是干活中，再按下次开工的时刻（没有时刻的排在有时刻的后面），已暂停的在最后，同类按创建的顺序。客户端照这个顺序显示，不自己排。
-
-```http
-POST /api/teams/w123/loops
-Content-Type: application/json
-
-{ "name": "看 issue", "prompt": "用 gh 看 owner/repo 新开和更新的 issue……", "schedule": { "cron": "0 9 * * 1-5" }, "wakeNow": true }
-```
-
-| 字段 | 说明 |
-| --- | --- |
-| `name` | 可选，值班的名字：取第一行，最多 40 个字符。不填或为空时用提示的第一行（最多 30 个字符）称呼，见[值班是什么](../domains/20261121-loops.md#loop_model)。`PUT` 时同样按请求里的值改，省略就是清空 |
-| `prompt` | 不能为空，每次醒来原样交给值班 |
-| `schedule` | `{"cron": "<5 段 cron>"}`，按 Janus 的时区读（见 [时区](20261031-http_api.md#time_zone)）；`null` 表示只在叫它时醒。表达式不对或永远不会到点时返回 400，见[时间表](../domains/20261121-loops.md#schedule) |
-| `wakeNow` | 只用于新建：为真时立即醒来一次，否则等时间表到点 |
-
-团队没有负责人、负责人的 Agent 不能运行或工作目录不存在时返回 400。返回值班：存储的字段（`id`、`team`、`name`（没起名时为空）、`prompt`、`schedule`、`state`、`solo`），加上 `title`（`name`，没有时是提示的第一行）和 `status`：`phase`（`sleeping`、`awake`、`paused`、`failed`）、`nextWakeAt`（毫秒，没有时为 `null`）、`nextWakeReason`（`timer` 是时间表，`self` 是它自己约的）、`nextWakeWhy`（它约的时候说的原因）、`lastWokeAt`、`wakes`（醒来次数）、`lastSummary`（上次醒来最后一条消息的第一行）和 `dispatched`（派出的 Run 按状态计数）。`GET /api/loops` 返回 `{"loops": [...]}`。`GET /api/loops` 带 `?lang=`，每个值班另有按这种语言写好、客户端照着显示的（`backend/src/team/loops/words.rs`）：`scheduleText`（时间表的说法，如「工作日 09:00」，没有时间表时是「只在你叫它时」）、`scheduleShape`（表单里的样子：`{kind: minutes|hours|daily|weekdays|weekly|monthly|cron, minutes?, hours?, hour?, minute?, day?, cron?}`，没有时间表时为 `null`）、`pill`（状态胶囊 `{text, tone}`：干活中、已暂停、出错了、摸鱼中）、`wakesAt`（摸鱼中时下次开工的时刻，否则 `null`）和 `wakes`（同一时刻按 Janus 的时区写好的「明天 09:00 开工」，否则 `null`）、`phaseLine`（状态加下次开工，如「摸鱼中 · 明天 09:00 开工」，不在摸鱼时同 `pill.text`）、`asked`（下次开工是它自己约的时为 `{at, why, text}`，`text` 是「它约了 明天 09:00 再看一次：…」，否则 `null`）、`dispatchedCount`（派出的 Run 总数）和 `canWake`（能不能「现在开工」：干活中时为 `false`）。
-
-`GET /api/loops/schedule?cron=<表达式>` 按新建时的规则检查一个时间表，返回 `{"cron", "tz", "next", "upcoming", "shape", "words"}`：整理过空白的表达式、用的时区、接下来三次到点的时刻（毫秒）、这三次按 Janus 的时区和 `?lang=` 写好的一行（「接下来：今天 09:00 · …」）、表单里的样子（同 `scheduleShape`）和按 `?lang=` 写的说法；不对时返回 400 和原因。客户端的表单显示 `upcoming`，不自己解析 cron，也不自己写时刻。
-
-`PUT` 带同样的 `prompt`、`schedule`，时间表变了从现在重新排（它约的还没到的时间保留）。`wake` 立即醒来（暂停时也可以），正醒着时等这一轮结束再醒；`pause`、`resume` 返回值班。`DELETE` 删除值班和它的会话，派出的 Run 保留，删到一半失败时可以重试；删除团队时它的值班一并删除。`status` 另有 `watchesFiles`：团队目录在 Git 仓库里、能看出值班改了哪些文件时为真，还没醒过时为 `null`。
-
-值班的会话是 `kind` 为 `loop` 的 Solo（`solo` 字段是它的 id），`GET /api/solos/{id}`、事件流、`message`、`interrupt`、`answer` 等操作都和对话一样，`pause`、`resume`、`cancel` 返回 400（值班在值班的接口暂停或删除）；`GET /api/solos?kind=loop` 列出值班的会话。值班派出的目标 Run 用 `GET /api/runs?loop=<Loop id>` 列出。
-
-<a id="memories"></a>
-### 团队记忆
-
-团队记忆见[团队记忆](../domains/20261123-team_memory.md)。Agent 只经 `janus` MCP 工具读写记忆，这里是给应用的接口；历史版本、恢复和撤销整理只在这里，Agent 读不到。
-
-- `GET /api/teams/{id}/memories?lang=` 返回 `{"memories": [...], "takenOut": [...], "status", "kinds", "consolidation": {...}}`。`memories` 按最近修改排序，每条：`id`、`team`、`kind`、`title`、`hook`、`body`、`refs`（依据的文件 `[{path, hash}]`）、`external`（写的时候读过外部内容）、`basis`（`said`、`checked`、`inferred`）、`recordId`（最后写它的 Run，或整理时写它的 Solo，用户改的为 `null`）、`who`（成员 id 或 `user`）、`author`、`createdAt`、`updatedAt`，以及 `recordTitle`（那条记录在列表里的称呼，见[列表](#run_list)的 `title`）和 `recordStatus`（它的状态），记录已删除时都为 `null`，以及按 `lang` 写好的 `kindLabel`（类型的名字）和它的颜色 `kindTone`（坑是 `amber`，偏好是 `violet`，其余 `gray`）、`basisLabel`（从哪来：「用户说的」「核对过」「推断的，没核对过」）、`source`（谁在哪个任务里最后写的：「你」「成员 · 任务」「成员 · 来自已取消的任务」，客户端在后面加上 `updatedAt` 的时间）、`sharedContextLine`（加进共享资料的一行：标题、冒号、正文合成一行）、`origin`（最初由谁在哪个任务里写下、整理时并入了几条，都没有时为空）、`usage`（「被检索 N 次，最近 <日期>」或「还没被检索过」）、`refsLine`（依据的文件和团队目录里的比，变没变，没有依据时为空）和 `externalLabel`（「写的时候读过外部内容」，没有时为空）。`takenOut` 是整理删掉、30 天内还能恢复的记忆，最近删掉的在前，字段和记忆相同，另有 `takenOut`（哪天哪次整理怎样删掉、原因）和 `keptUntil`（「<日期> 前可以恢复」）。`status` 是团队页团队记忆一格的状态（「整理中」「还没有记忆」「N 条记忆」），`kinds` 是记忆编辑里可选的类型 `[{id, label}]`。`consolidation`：`running`（正在进行的整理的 Solo id，没有时为 `null`）、`last`（上一次整理的 `run`、`at`、`status`，没有时为 `null`）、`deliveredSince`（上次整理以来交付或验收的目标 Run 数）、`canStart`（现在能不能开始整理：没有正在进行的，而且有记忆或 `deliveredSince` 大于 0）。团队不存在时返回 400。
-- `PUT /api/memories/{id}` 带 `kind`、`title`、`hook`、`body` 中要改的几项，返回改后的记忆，来源变为用户（`who` 为 `user`，`recordId` 为 `null`，`external` 为 `false`，`basis` 为 `said`），改之前的版本存进历史。空字段、未知类型、超过长度返回 400，记忆不存在返回 404。
-- `DELETE /api/memories/{id}` 彻底删除一条记忆和它的历史，只留标题告诉下一次整理；不存在返回 404。
-- `GET /api/memories/{id}/history?lang=` 返回 `{"current", "versions"}`：`current` 是记忆现在的样子（整理删掉的为 `null`），`versions` 是更早的版本，最近的在前，字段和记忆相同，另有 `seq`（恢复时用）和 `ended`（哪天谁怎样结束了这一版：「你改写」「整理把它并进「…」：原因」等）。没有这条记忆（或用户已删除）时返回 404。
-- `POST /api/memories/{id}/restore` 带 `{"seq"}` 时把那个版本恢复成记忆（保留它原来的作者和 Run），不带时恢复整理删掉的记忆的最后一版；被替换的版本存进历史。返回恢复后的记忆；没有这个版本返回 404，记忆还在却不带 `seq` 返回 400。
-- `GET /api/memories/consolidations/{solo}?lang=` 返回 `{"changes", "canUndo", "undone"}`：`changes` 按整理首次改它的顺序列出记忆，每条 `id`、`title`、`did`（「新写」「改写」「并进「…」」「删掉」）和它的颜色 `tone`（新写、改写为 `blue`，并进、删掉为 `red`）、`reason`、`before`（这次整理第一次改它之前的版本，新写的为 `null`）、`after`（整理留下的记忆，删掉的为 `null`）、`still`（还和整理留下的一样）和 `state`（不一样时写「之后又改过，撤销时不动它」）；`canUndo`（整理已结束、没撤销过、还有能撤销的）；`undone`（撤销后 `memory.undone` 的文字，没撤销时为 `null`）。不是整理的 Solo 返回 404。
-- `POST /api/memories/consolidations/{solo}/undo` 撤销这次整理，返回 `{"restored", "left", "text"}`；整理还在进行或已经撤销过返回 409，不是整理的 Solo 返回 404。见[历史版本与恢复](../domains/20261123-team_memory.md#memory_history)。
-- `POST /api/teams/{id}/memories/consolidate` 现在开始整理，返回 `{"solo": "<整理的 Solo id>"}`。已经在整理时返回 409，既没有记忆、上次整理以来也没有交付的目标 Run，或负责人不能运行时返回 400。整理是 `kind` 为 `consolidation` 的 Solo，用 `GET /api/solos/{id}` 和事件流读，`GET /api/solos?kind=consolidation` 列出。
 
 <a id="sse"></a>
 ### 事件流

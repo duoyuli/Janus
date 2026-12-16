@@ -1,6 +1,6 @@
 //! Team Loops: listing, making, changing, waking, pausing and deleting them. A Loop's session
 //! is a Solo of kind `loop`, read and acted on like any Solo (`/api/solos/{id}`).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#loops
+// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};

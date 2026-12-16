@@ -132,7 +132,7 @@ pub fn upcoming(next: &[i64], clock: &Clock, lang: Lang) -> Option<String> {
 /// (that time in words, 「明天 09:00 开工」), `phaseLine` (the pill's words with when it wakes),
 /// `asked` (the time it asked for itself and why, when that is what wakes it next, with `text`)
 /// and `dispatchedCount`. Times are written by `clock`, in Janus's time zone.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#loops
+// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
     let l = lang;
     let s = view["status"].clone();

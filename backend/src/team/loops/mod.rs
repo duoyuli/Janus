@@ -219,7 +219,7 @@ impl App {
     }
 
     /// Every Loop (of one team), with what it is doing now.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#loops
+    // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
     pub fn loops(&self, team: Option<&str>) -> Result<Vec<Value>> {
         let mut out = vec![];
         for def in self.db.list::<LoopDef>()? {
@@ -1257,7 +1257,7 @@ fn same_dir(a: &Path, b: &Path) -> bool {
 /// Loops by what needs the person first: one that failed, then those at work, then the sleeping
 /// ones by when they wake next (those without a time after them), the paused last; otherwise in
 /// the order they were made.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#loops
+// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 fn by_attention(loops: &mut [Value]) {
     loops.sort_by_key(|l| {
         let rank = match l["status"]["phase"].as_str() {

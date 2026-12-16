@@ -108,21 +108,21 @@ pub(super) async fn teams(State(app): State<Arc<App>>) -> ApiResult {
 
 /// Start a conversation with a digital employee or an Agent itself, in a directory of its own or
 /// a project of the person's, with its first message if there is one.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
+// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
 pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     reply(json!({ "id": app.create_chat(req).await? }))
 }
 
 /// The session controls a chat would start with, at the values it would take (the picks in
 /// `controls`, else the employee's or the Agent's own), labelled as a session's.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
+// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
 pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     let options = app.chat_options(&req)?;
     reply(json!({ "controls": crate::engine::view::session_controls(&options, app.language()) }))
 }
 
 /// The projects the new-chat page offers.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
+// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
 pub(super) async fn chat_projects(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({ "projects": app.chat_projects()? }))
 }
@@ -133,7 +133,7 @@ pub(super) struct ProjectQuery {
 }
 
 /// What a chat in a project will do there, and what else is at work in it.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
+// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
 pub(super) async fn chat_project(State(app): State<Arc<App>>, Params(q): Params<ProjectQuery>) -> ApiResult {
     reply(json!(app.project_note(&q.path).await?))
 }

@@ -1,6 +1,6 @@
 //! A team memory: its memories and their consolidation, for the app. Agents reach the
 //! memories through the `janus` MCP tools, never here.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#memories
+// @project-doc docs/interfaces/20261216-http_api_solos.md#memories
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, ok, reply};

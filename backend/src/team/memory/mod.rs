@@ -272,7 +272,7 @@ impl App {
     /// each came from, where it first came from, how often it was found, the files it rests on),
     /// the memories a consolidation took out that can still be brought back, the consolidation
     /// running now, the last one, how many delivered runs came since, and whether one can start now.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#memories
+    // @project-doc docs/interfaces/20261216-http_api_solos.md#memories
     pub fn memories(&self, team: &str, lang: Lang) -> Result<Value> {
         let path = self.team(team)?.path;
         let consolidations = self.consolidations(team)?;
@@ -391,7 +391,7 @@ impl App {
 /// What the clients say about memory `m` (as `memories` lists it), written in `lang`: its kind in a
 /// word (`kindLabel`), who wrote it last and in which run (`source`; the client adds when), and the
 /// line it adds to the shared context (`sharedContextLine`).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#memories
+// @project-doc docs/interfaces/20261216-http_api_solos.md#memories
 /// What a memory rests on, in a few words: for the app and for an agent reading it.
 fn basis_label(basis: MemoryBasis, l: Lang) -> &'static str {
     match basis {

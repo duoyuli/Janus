@@ -3,7 +3,7 @@ import Foundation
 /// A team memory: the memories its runs' agents keep for the runs after them, and their
 /// consolidation (`/api/teams/{id}/memories`). Read when the team's page shows, and
 /// again when the global stream says that team's memory changed.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#memories
+// @project-doc docs/interfaces/20261216-http_api_solos.md#memories
 extension AppStore {
     func loadMemories(_ team: String) async {
         guard !team.isEmpty else { return }

@@ -2,7 +2,7 @@ import Foundation
 
 /// Team Loops: reading them, making and changing them, waking, pausing and deleting them
 /// (`/api/loops`). The Loop's session is a run of kind `loop`, opened like any run.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#loops
+// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 extension AppStore {
     static func blankLoop(_ team: String) -> JSON {
         ["id": "", "team": JSON(team), "name": "", "prompt": "",

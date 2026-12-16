@@ -55,7 +55,7 @@ pub(crate) struct ChatStart {
 /// or an Agent itself (`agent`, an agent's id), exactly one of the two; the project it works
 /// in (`project`, none for a directory of its own); and its first message, if the person
 /// wrote one before it started (`text`, `images`), which goes to it as soon as its session is open.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#chats
+// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 pub struct NewChat {

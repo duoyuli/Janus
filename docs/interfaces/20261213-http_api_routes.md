@@ -1,6 +1,6 @@
 # HTTP API：路由表
 
-本文列出编排器注册的全部 HTTP 路由，按服务的对象分组，每条一行说明，并链接到详细的说明。鉴权、通用约定，以及设置对象、资源库、运行组件、读文件、时区和设备的接口见 [HTTP API](20261031-http_api.md)，Run 的接口见 [HTTP API：Run](20261206-http_api_runs.md)，Run 的视图和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量见[用量](20261213-usage.md)，管家的接口见 [HTTP API：管家](20261206-http_api_steward.md)。架构测试 `the_route_table_lists_every_route`（`backend/tests/architecture.rs`）核对这些表和服务注册的路由一致。
+本文列出编排器注册的全部 HTTP 路由，按服务的对象分组，每条一行说明，并链接到详细的说明。鉴权、通用约定，以及设置对象、资源库、运行组件、读文件、时区和设备的接口见 [HTTP API](20261031-http_api.md)，Run 的接口见 [HTTP API：Run](20261206-http_api_runs.md)，对话、值班和团队记忆的接口见 [HTTP API：Solo](20261216-http_api_solos.md)，Run 的视图和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量见[用量](20261213-usage.md)，管家的接口见 [HTTP API：管家](20261206-http_api_steward.md)。架构测试 `the_route_table_lists_every_route`（`backend/tests/architecture.rs`）核对这些表和服务注册的路由一致。
 
 ## 导航
 
@@ -146,10 +146,10 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/chats` | 和一个 Agent 或一名数字员工开始对话，见[对话](20261206-http_api_runs.md#chats) |
-| POST | `/api/chats/draft` | 一个对话开始时的会话选项，见[对话](20261206-http_api_runs.md#chats) |
-| GET | `/api/chats/projects` | 新对话页「选项目」菜单里的项目文件夹，见[对话](20261206-http_api_runs.md#chats) |
-| GET | `/api/chats/project?path=` | 在一个项目文件夹里开对话会怎样，见[对话](20261206-http_api_runs.md#chats) |
+| POST | `/api/chats` | 和一个 Agent 或一名数字员工开始对话，见[对话](20261216-http_api_solos.md#chats) |
+| POST | `/api/chats/draft` | 一个对话开始时的会话选项，见[对话](20261216-http_api_solos.md#chats) |
+| GET | `/api/chats/projects` | 新对话页「选项目」菜单里的项目文件夹，见[对话](20261216-http_api_solos.md#chats) |
+| GET | `/api/chats/project?path=` | 在一个项目文件夹里开对话会怎样，见[对话](20261216-http_api_solos.md#chats) |
 | GET | `/api/chats/{id}/proposal?lang=` | <a id="proposed_employees"></a>对话里还没处理的数字员工提议，见[对话里提议的数字员工](../domains/20261120-chats.md#proposed_employees)：`{proposal, employees}`，`proposal` 是 `employees.proposed` 事件的 `seq`，`employees` 是 `[{n, id, name, desc, group, color, init, displayInitials, lead, prompt, existing, change}]`，`n` 是从 1 开始的编号，`displayInitials` 是头像上的文字（`initials`，没有时取名字的前两个字），`existing` 是新的人同名的已有数字员工的 id；`change` 只有修改已有的人时才有：`{id, was, fields, summary}`，`id` 是要修改的数字员工，`was` 是它现在的样子（已经删除时为 `null`），`fields` 是这次改了的项（`name`、`duty`、`group`、`avatar`、`lead`、`instructions`），`summary` 是按 `?lang=` 写好的说明；`groups` 是 `[{group, title, employees}]`：这一批按设置里列数字员工的分组排好（有名字的分组按名字、未分组的在最后，`readiness::employee_groups`），`title` 按 `?lang=` 写好，`employees` 是这一组的编号 `n`；没有时返回 `null` |
 | POST | `/api/chats/{id}/proposal` | 保存提议里勾选的人：body 是 `{proposal, picks, edits, agent}`，`picks` 是勾选的编号，`edits` 可选，是用户改过的人（`{"<编号>": {name, desc, group, color, init, lead, prompt}}`，每位整份给出），服务端按提议的规则核对，`agent` 是新的人用的 Agent，可以为空；新的人创建，修改写到所指的数字员工身上（不动它的 Agent、模型和会话控制项）；返回新建和修改了的数字员工，并在对话里记 `employees.created`。`picks` 为空、提议已经处理过、被新的替换，编号不在这一批里，改过的人（包括没有勾选的）不合格，或勾选的修改所指的人已经删除（写明第几位）时返回 400，一个也不保存 |
 | POST | `/api/chats/{id}/proposal/decline` | 不要这一批：body 是 `{proposal}`，在对话里记 `employees.declined`；已经处理过或被替换时返回 400 |
@@ -159,12 +159,12 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/loops?team=&lang=` | 所有团队（或一个团队）的值班和它们现在在做什么，见 [值班](20261206-http_api_runs.md#loops) |
+| GET | `/api/loops?team=&lang=` | 所有团队（或一个团队）的值班和它们现在在做什么，见 [值班](20261216-http_api_solos.md#loops) |
 | POST | `/api/teams/{id}/loops` | 在团队新建值班 |
-| GET | `/api/loops/schedule?cron=&lang=` | 检查一个时间表，返回接下来三次到点的时刻，见[值班](20261206-http_api_runs.md#loops) |
+| GET | `/api/loops/schedule?cron=&lang=` | 检查一个时间表，返回接下来三次到点的时刻，见[值班](20261216-http_api_solos.md#loops) |
 | PUT / DELETE | `/api/loops/{id}` | 修改（名字、提示、时间表）、删除一个值班 |
 | POST | `/api/loops/{id}/{action}` | `action` 是 `wake`（现在唤醒）、`pause`（暂停）或 `resume`（继续），其他的 404 |
-| GET | `/api/teams/{id}/memories?lang=` | 团队记忆和它的整理，见[团队记忆](20261206-http_api_runs.md#memories) |
+| GET | `/api/teams/{id}/memories?lang=` | 团队记忆和它的整理，见[团队记忆](20261216-http_api_solos.md#memories) |
 | POST | `/api/teams/{id}/memories/consolidate` | 现在整理团队记忆 |
 | PUT / DELETE | `/api/memories/{id}` | 修改、删除一条记忆 |
 | GET | `/api/memories/{id}/history?lang=` | 一条记忆的历史版本 |
