@@ -77,8 +77,8 @@ final class API: Sendable {
         _ = try await send(.delete, path)
     }
 
-    /// A request of any method: a read (`body` unused), or a write with `body` (none for a delete,
-    /// which answers `{}`).
+    /// A request of any method: a read (`body` unused), or a write with `body` (none for a delete);
+    /// the server's reply either way (a deleted run's says where its uncommitted changes were kept).
     func send(_ method: HTTPMethod, _ path: String, _ body: JSON = [:], timeout: TimeInterval? = nil) async throws -> JSON {
         if method == .get { return try await get(path, timeout: timeout) }
         if let replay {
@@ -88,10 +88,7 @@ final class API: Sendable {
         var req = URLRequest(url: url(path))
         req.httpMethod = method.rawValue
         if let timeout { req.timeoutInterval = timeout }
-        if method == .delete {
-            _ = try await send(req)
-            return [:]
-        }
+        if method == .delete { return try await send(req) }
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.httpBody = body.data()
         return try await send(req)
