@@ -17,12 +17,15 @@ STEPS = [
 
 @scenario("tour", own=True, budget=60)
 def tour(ctx, c):
-    """观看演示：在应用自己的页面上回放录好的一次任务，三章、每章亲手点一下（派给团队、回答提问、验收），每一步指着的东西都在屏幕上；回放不连服务、不改用户自己的数据，结尾「开始配置」回到引导"""
+    """观看演示：在应用自己的页面上回放录好的一次任务，三章、每章亲手点一下（派给团队、回答提问、验收），每一步指着的东西都在屏幕上；回放不连服务、不改用户自己的数据（任务、团队、跟进、收件箱），结尾「开始配置」回到引导"""
     if ctx.no_app:
         c(True, "没有应用，跳过")
         return
     with ctx.private("tour") as ctx:
-        before = (ctx.api("GET", "/api/runs")["runs"], ctx.api("GET", "/api/setup")["teams"])
+        # What is the person's own: their runs, teams, the steward's follow-ups and the inbox.
+        mine = lambda: (ctx.api("GET", "/api/runs")["runs"], ctx.api("GET", "/api/setup")["teams"],
+                        ctx.api("GET", "/api/steward?lang=zh")["followUps"], ctx.api("GET", "/api/inbox?lang=zh"))
+        before = mine()
         st = ctx.app.do("open inbox")
         c(not st["tour"]["on"], "演示没有自己开始")
 
@@ -56,8 +59,7 @@ def tour(ctx, c):
         st = ctx.app.do("tour-end setup")
         c(not st["tour"]["on"] and st["guide"]["shown"], "结尾点「开始配置」：演示关上，打开配置的引导")
         ctx.app.do("guide-close")
-        after = (ctx.api("GET", "/api/runs")["runs"], ctx.api("GET", "/api/setup")["teams"])
-        c(after == before, "演示里派出、回答、验收都没有发到服务：用户自己的任务和团队没变")
+        c(mine() == before, "演示里派出、回答、验收都没有发到服务：用户自己的任务、团队、管家的跟进和收件箱都没变")
 
         st = ctx.app.until(lambda s: s["tour"]["on"], "再打开一次演示", "tour")
         st = ctx.app.do("tour-end")
