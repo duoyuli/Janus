@@ -3,6 +3,7 @@ drafted with who it is with and where it works, sent from the app as the chat's 
 what each turn said written back into the conversation until the person speaks in the chat, with the
 stand-in sidecar and agent."""
 
+import os
 import time
 
 from app import drawn
@@ -13,7 +14,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_chats", own=True, budget=60)
 def steward_chats(ctx, c):
-    """管家把事转交给对话：没写团队的 dispatch 起草成一个对话，草稿写着和谁、在哪里做；在应用里从草稿的表单派出后，管家开的对话以目标和用户原话开头，侧栏标着管家的名字；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；转交页的「最近转交的」列出它；用户在对话里自己说了话就算接手，之后不再写回；应用显示的每一块都和服务端的视图一致"""
+    """管家把事转交给对话：没写团队的 dispatch 起草成一个对话，草稿写着和谁、在哪里做；在应用里从草稿的表单派出后，管家开的对话以目标和用户原话开头，侧栏标着管家的名字；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；转交页的「最近转交的」列出它；用户在对话里自己说了话就算接手，之后不再写回；草稿只能在用户开过对话的文件夹里做，别的文件夹被拒；在应用里不派的草稿不开对话；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -76,3 +77,19 @@ def run(ctx, c):
     wait(lambda: ctx.replied(chat, "我自己接着问"), "用户自己说的这一轮有回复", 60)
     time.sleep(2)
     c(len(notes(server())) == 1, "用户在对话里自己说了话，就算接手，这一轮不再写回管家的对话")
+
+    # A folder the person chatted in may be named, another is refused; a draft declined in the app
+    # opens no chat. (The stand-in agent answers as a chat in a folder under `chats/`.)
+    folder = ctx.path("steward-chats", "chats", "notes")
+    ctx.api("POST", "/api/chats", {"employee": m1, "project": folder})
+    ask(ctx, "整理笔记里的待办", call("dispatch", {"goal": "整理待办", "employee": m1, "project": ctx.path("steward-chats", "elsewhere")}),
+        call("dispatch", {"goal": "整理笔记里的待办", "employee": m1, "project": "notes"}))
+    said = server()["messages"][-1]["text"]
+    st = app.until(lambda s: s.get("steward") is not None and drafts(s["steward"]) and drafts(s["steward"]) == drafts(server()),
+                   "应用的对话上方列出在项目里做的草稿", "open steward", "steward-page conversation")
+    d = drafts(st["steward"])
+    c("不能让对话在这个文件夹里做" in said and len(d) == 1 and os.path.realpath(d[0]["chat"]["project"]) == os.path.realpath(folder),
+      f"管家只能让对话在用户开过对话的文件夹里做（写名字也行），别的文件夹被拒：草稿在 {d[0]['chat']['project']}")
+    app.do(f"steward-decline-draft {d[0]['id']}")
+    st = app.until(lambda s: s.get("steward") is not None and drafts(s["steward"]) == [] == drafts(server()), "应用里不派这份草稿", "open steward")
+    c([r["id"] for r in chats()] == [chat], "在应用里不派：草稿在应用和服务端都没了，没有开新的对话")
