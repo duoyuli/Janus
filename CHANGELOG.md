@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.16.3
+
+- 修复：在微信上和你私聊过的人，管家整理时会给他们建 Wiki 页。以前只聊过一天的人常被跳过，理由是「只出现一天、之前没有往来记录」；几个人同一时段的私聊交错在一起，还会被当成一个群在聊。现在私聊、邮件、短信里对方直接发给你的消息，只有一天也算往来，经系统通知收进来、只看得到对方那一边的也算；群里别人之间说的、群发和自动通知不算。整理时同一个聊天的通知合成一组来看，不建页时写明两条建页条件各差在哪。
+
+- Fixed: people who chatted with you privately in WeChat get a page in the Steward's wiki. Someone you talked to on one day only was often skipped as "seen on one day, no earlier contact", and several private chats at the same hour were taken for one group chat. Now a message sent to you yourself in a private chat, mail or text counts as dealing with them, even on one day and even when the notification shows only their side; what others say to each other in a group, mass mailings and automated notices do not. Each chat's notifications are read together, and a page not made says how it falls short of each condition.
+
 ## 2026.12.16.2
 
 - 改进：整理团队记忆时不再带负责人这个数字员工的指令。整理仍用负责人的 Agent、模型和资源库里的 Skill、MCP，也带 Agent 的自定义提示词；指令讲的是员工做自己的活的方法，放在整理里用不上，还可能让整理卡住或总结写错，比如指令要求先列计划等你确认。值班照旧带指令。
