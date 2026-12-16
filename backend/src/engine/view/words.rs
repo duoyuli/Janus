@@ -12,6 +12,7 @@ use crate::base::problem::Problem;
 use crate::base::text::{clip, show_hidden};
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordFailure;
+use crate::engine::session::Withdrawal;
 use crate::engine::session::status::MemberStatus;
 use crate::store::db::Event;
 use serde_json::{Value, json};
@@ -550,6 +551,10 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
+        EventKind::DecisionWithdrawn => match d["reason"].as_str().and_then(Withdrawal::parse) {
+            Some(why) => why.text(l).to_string(),
+            None => e.text.clone(),
+        },
         _ => e.text.clone(),
     }
 }

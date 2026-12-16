@@ -6,6 +6,7 @@
 
 pub(crate) mod retract;
 pub(crate) mod session;
+pub(crate) use session::Incoming;
 
 use crate::base::lang::Lang;
 use crate::engine::record::ops::{self, RecordOp};

@@ -7,7 +7,7 @@ from lib import Failure, subtask, wait
 from scenarios import scenario
 
 
-@scenario("decisions")
+@scenario("decisions", budget=45)
 def decisions(ctx, c):
     """审批、表单、负责人 ask_user 和负责人留下的提问都到用户，在应用收件箱里就地处理"""
     t = ctx.team("decisions", members=("m1", "m2", "m3"), script={"T1": ["permission"], "T2": ["elicit"], "T3": ["ask", "ok"]})
@@ -133,7 +133,49 @@ def decisions(ctx, c):
         c(True, "应用：回答之后，收件箱里没有这个 Run 的提问")
     ctx.ui(c, run.id, lambda r, s: all(i["kind"] == "session" for i in r["inbox"]) and all(x["status"] == "succeeded" for x in r["subtasks"]),
            "没有待处理的事项，T1–T3 都已完成", pages=("workbench", "subtask:T1", "audit"))
+    replied_in_conversation(ctx, c, t, run, lead)
 
+
+def replied_in_conversation(ctx, c, t, run, lead):
+    """Issue #31: the lead hands the person two more questions after the delivery, and the person
+    answers in the lead's conversation instead of on the cards. The questions leave the inbox and
+    the counts at once, the conversation says why, and the lead reads which questions left with the
+    message (it hands again what the message did not answer)."""
+    asked = ["先上哪个渠道？", "要不要发公告？"]
+    for q in asked:
+        text, err = lead.call("ask_user", {"question": q, "why": "只有你能定", "options": ["A", "B"], "recommend": "A"})
+        c(not err, f"交付后负责人又交出一个问题：{q}（{text}）")
+    keys = {run.wait_event("question.escalated", actor="lead", data__question=q)["data"]["key"] for q in asked}
+    reply, why = "两个都按 A", "你在对话里回复了负责人，这个问题不再等你回答"
+
+    def questions(s):
+        return [e for e in s["pending"] + s["later"] if e["run"] == run.id and e["kind"] == "question"]
+    if ctx.app:
+        ctx.app.until(lambda s: len(questions(s)) == 2, "应用：两个问题进了收件箱", "open inbox", timeout=30)
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", f"draft member:lead {reply}", "press command-return")
+    else:
+        run.act("message", member="lead", text=reply)
+
+    def withdrawn():
+        gone = [e for e in run.has("decision.withdrawn", data__reason="replied") if e["data"]["key"] in keys]
+        return gone if len(gone) == 2 else None
+    gone = wait(withdrawn, "在负责人的对话里回复后，两个问题撤回", 30)
+    c(all(e["text"] == why for e in gone), f"撤回写明原因：{gone[0]['text']}")
+    served = ctx.api("GET", "/api/inbox?lang=zh")
+    c(not questions(served), "服务端：收件箱里没有这个 Run 的提问了")
+    sent = wait(lambda: [e["data"]["prompt"] for e in run.has("session.prompt", data__channel="followup")
+                         if reply in e["data"]["prompt"]], "负责人收到这条消息", 30)[0]
+    c(all(q in sent for q in asked) and "ask_user" in sent, f"负责人读到的消息后面列出撤回的问题：{sent[-120:]}")
+    if ctx.app:
+        ws = t.ws["id"]
+
+        def agrees(s):
+            return not questions(s) and s["sidebar"].get(ws) == ctx.api("GET", "/api/inbox?lang=zh")["teamCounts"].get(ws)
+        ctx.app.until(agrees, "应用：收件箱、侧栏的团队数字里不再有这两个问题", "open inbox", timeout=30)
+        c(True, "应用：在对话里回复后，收件箱和团队数字里不再有负责人的提问")
+        settled = "已撤回：你在对话里回复了负责人"
+        ctx.ui(c, run.id, lambda r, s: [p["settled"] for p in r["posts"] if p["kind"] == "ask" and p["text"] in asked] == [settled] * 2,
+               f"团队动态里这两个问题写着「{settled}」", pages=("workbench",))
 
 def approve_docked(ctx, c, run, key):
     """T1's approval above its composer, as the run page shows it: worded with the agent's title

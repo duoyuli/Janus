@@ -126,6 +126,25 @@ fn the_leads_own_decision_waits_in_the_group() {
     let ask = posts(&v).into_iter().find(|p| p.kind == PostKind::Ask).unwrap();
     assert_eq!((ask.text.as_str(), ask.subtask.as_deref(), ask.you), ("要不要发布？", None, true));
     assert_eq!(v.feed.mentions, [post_id(ask.seq)]);
+
+    // The person replied to the lead in its conversation instead (issue #31): the post says so, in
+    // the reader's language; a withdrawal without a reason reads as before.
+    withdraw(&mut log, "d1", "replied");
+    let settled = |v: &RecordView| posts(v).into_iter().find(|p| p.kind == PostKind::Ask).unwrap().settled.clone();
+    let v = view(&log);
+    assert!(v.feed.mentions.is_empty());
+    assert_eq!(settled(&v), "已撤回：你在对话里回复了负责人");
+    let en = log.view_in(Lang::En, true, &json!({}));
+    assert_eq!(settled(&en), "Withdrawn: you replied to the lead in the conversation");
+    let mut plain = goal_run();
+    plain.add(ev("question.escalated").actor("lead").data(json!({ "key": "d2", "question": "要不要发布？" })));
+    plain.add(ev("decision.withdrawn").data(json!({ "key": "d2" })));
+    assert_eq!(settled(&view(&plain)), "已撤回");
+}
+
+/// `decision.withdrawn` for the lead's question `key`, `reason` as Janus writes it.
+fn withdraw(log: &mut Log, key: &str, reason: &str) {
+    log.add(ev("decision.withdrawn").data(json!({ "key": key, "reason": reason })));
 }
 
 #[test]

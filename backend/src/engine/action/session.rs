@@ -8,7 +8,8 @@ use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::{Ev, ev};
 use crate::engine::session::delivery::Delivery;
-use crate::engine::session::{ControlVia, Decision, Holder, InputAction, Note, SendTo, Sender, SessionControl, Steer};
+use crate::engine::session::messages::ReadWith;
+use crate::engine::session::{ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer};
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
 
@@ -103,8 +104,9 @@ impl App {
     }
 
     /// A message from the person for `recipient`'s session (`to`), shown the moment it is sent;
-    /// its session routes it once it can. `goal` says whether its text is a new goal for the
-    /// session (a goal's lead), and may refuse it.
+    /// its session routes it once it can. `incoming` reads its text for the holder just before it
+    /// is posted (whether it is a new goal for the session, the questions it settled), and may
+    /// refuse it.
     pub(crate) fn message<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -112,26 +114,25 @@ impl App {
         images: &[Value],
         to: &SessionTarget,
         recipient: &str,
-        goal: impl FnOnce(&str) -> Result<bool>,
+        incoming: impl FnOnce(&str) -> Result<Incoming>,
     ) -> Result<()> {
-        let text = crate::base::text::message(text);
-        let text = text.as_str();
-        if text.is_empty() && images.is_empty() {
+        let said = crate::base::text::message(text);
+        let said = said.as_str();
+        if said.is_empty() && images.is_empty() {
             bail!("消息不能为空");
         }
         // Pasted images are stored with the holder; the text names each one. A message refused
         // here (an image that is not one) does not title a chat.
         let images = crate::attachments::save(&self.dirs(h), images)?;
-        let goal = goal(text)?;
-        let text = crate::attachments::with_lines(text, &images);
+        let text = crate::attachments::with_lines(said, &images);
         // After taking back a message the agent read, this one says to go by it instead; a
         // slash command runs on its own, as typed.
         let taken =
             if crate::base::text::is_command(&text) { None } else { self.read_and_taken_back(&h.hub().id, to)? };
-        let m = match &taken {
-            Some((id, said)) => self.post_retold(h, recipient, &to.subtask, &text, &images, (id, said)),
-            None => self.post_message(h, Sender::User, recipient, &to.subtask, &text, &images),
-        };
+        let Incoming { goal, withdrew } = incoming(said)?;
+        let taken = taken.as_ref().map(|(id, said)| (id.as_str(), said.as_str()));
+        let with = ReadWith { taken, withdrew: &withdrew };
+        let m = self.post_from_person(h, recipient, &to.subtask, &text, &images, with);
         self.send_steer(h, to.send_to(), if goal { Steer::Goal(m) } else { Steer::Message(m) })
     }
 
@@ -173,6 +174,17 @@ impl App {
         self.resolve(h, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
         Ok(data)
     }
+}
+
+/// What the person's message is to its session beyond its words, as its holder reads it
+/// (`App::message`).
+#[derive(Default)]
+pub(crate) struct Incoming {
+    /// Its text is a new goal for the session (a goal's lead).
+    pub(crate) goal: bool,
+    /// What the questions it settled asked: the ones the lead handed the person, withdrawn because
+    /// the person replied to it here (`Withdrawal::Replied`). The lead reads them with the message.
+    pub(crate) withdrew: Vec<String>,
 }
 
 /// Whose session an approval or a form is decided for: the agent the subtask's session is of,

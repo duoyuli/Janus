@@ -48,26 +48,32 @@ impl App {
         Msg { id, text: text.to_string(), from }
     }
 
-    /// `post_message` for the person's message after they took back one the agent had read
-    /// (`taken`: that one's id and text). The agent reads first that it is to go by this one
-    /// (`after_retract`); the conversation shows the message as written, and `data.replaces`
-    /// keeps which one it follows, so a restart that brings it back as a note says the same.
+    /// `post_message` for the person's message (`App::message`), with what its agent reads beside
+    /// its words (`with`, see `ReadWith`). The conversation shows the message as written;
+    /// `data.replaces` and `data.withdrew` keep the rest, so a restart that brings it back as a
+    /// note says the same.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retract
-    pub(crate) fn post_retold<H: Holder + ?Sized>(
+    pub(crate) fn post_from_person<H: Holder + ?Sized>(
         &self,
         h: &H,
         to: &str,
         subtask: &str,
         text: &str,
         images: &[Value],
-        taken: (&str, &str),
+        with: ReadWith<'_>,
     ) -> Msg {
         let (id, mut e) = message_event(Actor::User, to, subtask, text, images);
         if let Some(d) = e.data.as_mut() {
-            d["replaces"] = json!(taken.0);
+            if let Some((taken, _)) = with.taken {
+                d["replaces"] = json!(taken);
+            }
+            if !with.withdrew.is_empty() {
+                d["withdrew"] = json!(with.withdrew);
+            }
         }
         self.emit(h, e);
-        Msg { id, text: format!("{}{text}", after_retract(taken.1, h.hub().lang)), from: Sender::User }
+        let text = as_read(text, with.taken.map(|(_, said)| said), with.withdrew, h.hub().lang);
+        Msg { id, text, from: Sender::User }
     }
 
     /// How a sent message went in.
@@ -370,14 +376,46 @@ pub(crate) fn retracted_event(member: &str, name: &str, subtask: &str, n: i64, t
     e
 }
 
+/// What the agent reads beside the person's message (`as_read`).
+pub(crate) struct ReadWith<'a> {
+    /// The message the person took back that the agent had read: its id and text.
+    pub(crate) taken: Option<(&'a str, &'a str)>,
+    /// What the questions the message settled asked (`Incoming::withdrew`).
+    pub(crate) withdrew: &'a [String],
+}
+
+/// The person's message `text` as its agent reads it: after the one they took back that the agent
+/// had read (`taken`), it goes by this one instead (`after_retract`); when it settled the
+/// questions the agent had handed them (`withdrew`), those left their inbox (`after_withdrawn`).
+pub(crate) fn as_read(text: &str, taken: Option<&str>, withdrew: &[String], lang: crate::base::lang::Lang) -> String {
+    let before = taken.map(|t| after_retract(t, lang)).unwrap_or_default();
+    format!("{before}{text}{}", after_withdrawn(withdrew, lang))
+}
+
 /// What goes before the person's next message to an agent that read the one they took back
 /// (`taken`): to go by the new one instead.
-pub(crate) fn after_retract(taken: &str, lang: crate::base::lang::Lang) -> String {
+fn after_retract(taken: &str, lang: crate::base::lang::Lang) -> String {
     let taken = clip(&visible_text(taken), 300);
     crate::base::lang::tr!(
         lang,
         "（我撤回了上一条消息，不要再按它做：「{taken}」。以下面这条为准。）\n\n",
         "(I took back my previous message; do not act on it any more: \"{taken}\". Go by this one instead.)\n\n"
+    )
+}
+
+/// What goes after the person's message to the lead that withdrew the questions it had handed
+/// them (`withdrew`, what each asked): they left the person's inbox, so the lead hands again what
+/// the message does not answer. Nothing when it withdrew none.
+// @project-doc docs/domains/20261031-goal_mode.md#question_routing
+fn after_withdrawn(withdrew: &[String], lang: crate::base::lang::Lang) -> String {
+    if withdrew.is_empty() {
+        return String::new();
+    }
+    let list: String = withdrew.iter().map(|q| format!("\n- {}", clip(q, 200))).collect();
+    crate::base::lang::tr!(
+        lang,
+        "\n\n（用户在对话里直接回复了你，你用 ask_user 交给用户的这些问题已经从收件箱撤回：{list}\n这条消息没有答到、仍要用户决定的，再用 ask_user 交出。）",
+        "\n\n(The user replied to you here, so the questions you handed them with ask_user left their inbox:{list}\nHand any this message does not answer, and that you still need them to decide, to them again with ask_user.)"
     )
 }
 

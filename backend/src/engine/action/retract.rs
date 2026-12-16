@@ -96,7 +96,7 @@ impl App {
 
     /// The message the person took back from session `to` after its agent read it, while it is
     /// still the newest they wrote there: its id and text, for their next message
-    /// (`post_retold`).
+    /// (`post_from_person`).
     pub(crate) fn read_and_taken_back(&self, record_id: &str, to: &SessionTarget) -> Result<Option<(String, String)>> {
         let (subtask, member) = to.conversation();
         let taken = self.with_fold(record_id, None, |f| {

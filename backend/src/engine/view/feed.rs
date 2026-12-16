@@ -600,7 +600,10 @@ fn settled(st: &RunState, key: &str, kind: EventKind, w: &Words) -> String {
             };
             tr!(l, "回答：{}", "Answered: {}", clip(&a, 200))
         }
-        None => l.pick("已撤回", "Withdrawn").into(),
+        None => match st.withdrawn.get(key) {
+            Some(why) => why.settled(l).into(),
+            None => l.pick("已撤回", "Withdrawn").into(),
+        },
     }
 }
 

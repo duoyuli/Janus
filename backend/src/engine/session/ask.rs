@@ -4,10 +4,11 @@
 use super::holder::Cancelled;
 use super::{Holder, Own};
 use crate::app::App;
+use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
+use crate::engine::record::log::{Ev, ev};
 use anyhow::{Result, anyhow, bail};
 use serde_json::Value;
 use serde_json::json;
@@ -89,6 +90,50 @@ wire_enum! {
         Accept = "accept",
         Decline = "decline",
         Cancel = "cancel",
+    }
+}
+
+wire_enum! {
+    /// Why a question the lead handed the person (`Pending::outlives_session`) was withdrawn
+    /// while the run goes on: `decision.withdrawn`'s `data.reason`. Other withdrawals say why in
+    /// their text only.
+    pub enum Withdrawal {
+        /// The person accepted the delivery the question was left with.
+        Accepted = "accepted",
+        /// The person wrote to the lead in its conversation instead of answering the card.
+        Replied = "replied",
+    }
+}
+
+impl Withdrawal {
+    /// What it says to the person in `l`; in Chinese it is also the event's text.
+    pub fn text(self, l: Lang) -> &'static str {
+        match self {
+            Withdrawal::Accepted => l.pick(
+                "你验收了这次交付，负责人的这个问题不再等回答",
+                "You accepted the delivery, so this question of the lead's no longer waits for an answer",
+            ),
+            Withdrawal::Replied => l.pick(
+                "你在对话里回复了负责人，这个问题不再等你回答",
+                "You replied to the lead in the conversation, so this question no longer waits for you",
+            ),
+        }
+    }
+
+    /// What the question's post says in `l` once it was withdrawn so.
+    pub fn settled(self, l: Lang) -> &'static str {
+        match self {
+            Withdrawal::Accepted => l.pick("已撤回：你验收了交付", "Withdrawn: you accepted the delivery"),
+            Withdrawal::Replied => {
+                l.pick("已撤回：你在对话里回复了负责人", "Withdrawn: you replied to the lead in the conversation")
+            }
+        }
+    }
+
+    /// `decision.withdrawn` for the lead's question `key`.
+    pub(crate) fn event(self, key: &str) -> Ev {
+        ev(EventKind::DecisionWithdrawn, Actor::Janus, self.text(Lang::Zh))
+            .data(json!({ "key": key, "reason": self.as_str() }))
     }
 }
 

@@ -7,6 +7,7 @@ use crate::base::pill::Pill;
 use crate::base::problem::Problem;
 use crate::engine::record::Actor;
 use crate::engine::record::{RecordKind, SoloKind};
+use crate::engine::session::Withdrawal;
 use crate::engine::tools::{CalledTool, JanusTool};
 use crate::team::run::model::status::SubtaskStatus;
 
@@ -504,6 +505,10 @@ pub struct RunState {
     pub outputs: Vec<OutputView>,
     /// The answer each settled request got, by its key.
     pub answers: BTreeMap<String, Value>,
+    /// Why each of the lead's questions withdrawn while the run went on left, by its key
+    /// (`decision.withdrawn`'s `data.reason`).
+    #[serde(skip)]
+    pub withdrawn: BTreeMap<String, Withdrawal>,
     pub msgs: Vec<MsgView>,
     /// Every delivery, oldest first; the last is the one under review.
     pub deliveries: Vec<DeliveryView>,
@@ -694,7 +699,11 @@ impl RunState {
             }
             EventKind::GoalStatus => self.member("lead").say(e.text.clone()),
             EventKind::DecisionWithdrawn => {
-                self.drop_key(&text(&d["key"]));
+                let key = text(&d["key"]);
+                if let Some(why) = d["reason"].as_str().and_then(Withdrawal::parse) {
+                    self.withdrawn.insert(key.clone(), why);
+                }
+                self.drop_key(&key);
                 if let Some(t) = t.as_deref().and_then(|id| self.subtask_mut(id))
                     && t.status.waits_on_person()
                 {

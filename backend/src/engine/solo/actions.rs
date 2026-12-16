@@ -7,7 +7,7 @@ use super::{Solo, SoloKind};
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
-use crate::engine::action::{RecordAction, Refused, SessionAction};
+use crate::engine::action::{Incoming, RecordAction, Refused, SessionAction};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
@@ -33,7 +33,7 @@ impl App {
             }
             RecordAction::Message { text, images, to } => self.message(&**solo, text, images, to, &to.member, |text| {
                 self.title_by_first_message(solo, text)?;
-                Ok(false)
+                Ok(Incoming::default())
             }),
             RecordAction::Cancel => self.cancel_solo(solo),
             RecordAction::Goal { .. } => bail!("只有目标任务有目标可改"),

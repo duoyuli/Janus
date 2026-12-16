@@ -33,7 +33,7 @@ pub(crate) mod turn;
 pub(crate) mod watch;
 
 pub(crate) use ask::{Ask, Decision, Owner, Pending};
-pub use ask::{InputAction, SessionKey};
+pub use ask::{InputAction, SessionKey, Withdrawal};
 pub(crate) use ctx::{Ctx, PromptSession};
 pub use delete::Deleted;
 pub use holder::Cancelled;

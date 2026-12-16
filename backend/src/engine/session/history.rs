@@ -104,12 +104,12 @@ pub(crate) fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lan
         }
         let Some(id) = d["id"].as_str() else { continue };
         if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
-            let text = match d["replaces"].as_str().and_then(said) {
-                Some(before) => {
-                    format!("{}{}", crate::engine::session::messages::after_retract(&before, lang), text_of(&d))
-                }
-                None => text_of(&d),
-            };
+            let taken = d["replaces"].as_str().and_then(said);
+            let withdrew: Vec<String> = d["withdrew"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|q| q.as_str().map(str::to_owned)).collect())
+                .unwrap_or_default();
+            let text = crate::engine::session::messages::as_read(&text_of(&d), taken.as_deref(), &withdrew, lang);
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus => Sender::Janus,
@@ -168,4 +168,30 @@ pub(crate) fn held_when_stopped(events: &[Event], whose: impl Fn(&Event) -> bool
             EventKind::SessionInterrupted => e.data.as_ref().is_none_or(|d| d["finish"] != true),
             _ => false,
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::view::testkit::{Log, ev};
+    use serde_json::json;
+
+    /// A message that never reached its agent comes back as a note after a restart reading as it
+    /// would have: after the one it replaced, and with the questions it settled.
+    #[test]
+    fn a_restored_note_reads_as_the_message_did() {
+        let mut log = Log::default();
+        log.add(ev("user.message").actor("user").to("lead").data(json!({ "id": "m1", "text": "旧的" })));
+        log.add(ev("message.delivered").to("lead").data(json!({ "ids": ["m1"] })));
+        log.add(ev("message.retracted").actor("user").to("lead").data(json!({ "id": "m1", "read": true })));
+        let replied = json!({ "id": "m2", "text": "都按 A", "replaces": "m1", "withdrew": ["Q1：选哪个？"] });
+        log.add(ev("user.message").actor("user").to("lead").data(replied));
+        let mut st = HubState::new(());
+        restore_notes(&mut st, &log.events, Lang::Zh);
+        let notes = &st.notes["lead"];
+        assert_eq!(notes.len(), 1);
+        let text = &notes[0].msg.text;
+        let (taken, said, asked) = (text.find("旧的").unwrap(), text.find("都按 A").unwrap(), text.find("Q1").unwrap());
+        assert!(taken < said && said < asked && text.contains("ask_user"), "{text}");
+    }
 }
