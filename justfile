@@ -21,6 +21,11 @@ dev:
 hub *args:
     claude -n hub --dangerously-skip-permissions --append-system-prompt-file .claude/agents/hub.md "$@"
 
+# 开发：启动 gh-issue 会话（Claude Code），每 30 分钟扫描一次 GitHub issue，判断、修复、发版、回复；说明在 .claude/agents/gh-issue.md，参数交给 claude
+[positional-arguments]
+gh-issue *args:
+    claude -n gh-issue --dangerously-skip-permissions --append-system-prompt-file .claude/agents/gh-issue.md "$@" "/loop 30m 扫描一轮 GitHub issue，做法见系统提示里的「gh-issue 会话」"
+
 # 运行全部测试
 test:
     cd backend && cargo test --locked
