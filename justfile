@@ -21,10 +21,10 @@ dev:
 cc-hub *args:
     claude -n cc-hub --dangerously-skip-permissions --append-system-prompt-file .claude/agents/cc-hub.md "$@"
 
-# 开发：启动 cc-fix 会话（Claude Code），每 30 分钟扫描一次 GitHub issue：判断、回复，把复现、修复和发版派给后台会话，验收后回复；说明在 .claude/agents/cc-fix.md，参数交给 claude
+# 开发：启动 cc-fix 会话（Claude Code），用 /loop 定期扫描 GitHub issue：判断、回复，把复现、修复和发版派给后台会话，验收后回复；说明在 .claude/agents/cc-fix.md，参数交给 claude
 [positional-arguments]
 cc-fix *args:
-    claude -n cc-fix --dangerously-skip-permissions --append-system-prompt-file .claude/agents/cc-fix.md "$@" "/loop 30m 扫描一轮 GitHub issue，做法见系统提示里的「cc-fix 会话」"
+    claude -n cc-fix --dangerously-skip-permissions --append-system-prompt-file .claude/agents/cc-fix.md "$@" "/loop 扫描一轮 GitHub issue"
 
 # 运行全部测试
 test:
