@@ -17,7 +17,7 @@ def employee(ctx, **fields):
 
 @scenario("employees")
 def employees(ctx, c):
-    """数字员工按分组列出：默认数字员工各在自己的组；整组改名和换 Agent、导出成文件；招聘顾问在对话里用工具交出团队，用户在对话里勾选后创建"""
+    """数字员工按分组列出：默认数字员工各在自己的组；整组改名和换 Agent、导出成文件；招聘顾问在对话里用工具交出团队，用户在对话里勾选后创建，或者不要这一批"""
     t = ctx.team("employees", members=("m1",))
     setup = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     groups = {rid: setup[rid]["group"] for rid in ("zhang-yiming", "lei-jun", "friend", "recruiter", t.member("m1"))}
@@ -190,6 +190,27 @@ def employees(ctx, c):
       and mine["agent"] == copy["agent"], "文案原地改了职责，名字、指令和 Agent 照旧")
     c(sum(r["name"] == "文案" for r in after.values()) == 1 and any(r["name"] == "主播" for r in after.values()),
       "修改没有多出一位文案，主播创建了")
+    # A batch the person declines (「不用了」): the card says so, nobody is made, and it can't be created afterwards.
+    with open(os.path.join(t.fake.dir, "team.json"), "w") as f:
+        json.dump([{"name": "美工", "duty": "做商品主图", "group": "电商运营", "color": "#db2777", "initials": "美", "instructions": "你做图。"}],
+                  f, ensure_ascii=False)
+    ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "message", "member": "lead", "text": "再招个美工 [team]"})
+    proposal = wait(lambda: ctx.api("GET", f"/api/chats/{chat}/proposal"), "招聘顾问再交一位美工", 60)
+    if ctx.app:
+        ctx.ui(c, chat, lambda r, s: (drawn_card(r) or {}).get("state") == "open", "美工这一批画在对话里，还没处理")
+        ctx.app.do("proposal-decline")
+        st = ctx.ui(c, chat, lambda r, s: (drawn_card(r) or {}).get("state") == "declined", "点「不用了」后卡片写明没有要这一批")
+        c(drawn_card(st["run"])["status"] == card()["status"], f"应用：不要的卡片和服务端写的一样（{card()['status']}）")
+    else:
+        ctx.api("POST", f"/api/chats/{chat}/proposal/decline", {"proposal": proposal["proposal"]})
+    declined = [e for e in ctx.api("GET", ctx.at(chat))["events"] if e["type"] == "employees.declined"]
+    c(card()["state"] == "declined" and len(declined) == 1 and ctx.api("GET", f"/api/chats/{chat}/proposal") is None,
+      "服务端记下不要这一批（employees.declined），卡片写明没有要，没有待处理的提议")
+    c(not any(r["name"] == "美工" for r in ctx.api("GET", "/api/setup")["employees"]), "不要的这一批一个也没有创建")
+    code, text = ctx.api_error("POST", f"/api/chats/{chat}/proposal", {"proposal": proposal["proposal"], "picks": ["1"], "agent": t.member_agent["id"]})
+    c(code == 400 and not any(r["name"] == "美工" for r in ctx.api("GET", "/api/setup")["employees"]),
+      f"不要之后再创建这一批被拒绝（{code} {text.strip()[:40]}）")
+
     # A chat with someone who may not propose has no such tool.
     other = ctx.open_chat(t.member("m1"), what="别的数字员工的对话打开").id
     ctx.api("POST", f"{ctx.at(other)}/actions", {"type": "message", "member": "lead", "text": "也开一家网店 [team]"})
