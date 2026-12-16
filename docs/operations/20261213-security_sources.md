@@ -100,4 +100,5 @@ Web 客户端（`frontend/web/`，见 [ADR：Web 客户端](../decisions/2026112
 - 价格只来自 `https://models.dev/api.json`，来源写在代码中（`backend/src/usage/prices.rs`），接口不能指定其他地址。
 - 下载用后端的 HTTP 客户端（`reqwest`），只允许 HTTPS（重定向也只能去 HTTPS 地址）、TLS 1.2 以上，限时 120 秒、限 64 MB；代理取进程的环境变量和 macOS 的系统设置，证书用系统的信任库。内容只当 JSON 数据解析，不执行任何部分；每个价格必须是非负的有限数。
 - 解析后的表写到 `~/.janus/cache/prices.json`，整体替换；下载或解析失败时保留原来的表。
-- 价格只用于时间段用量里的估算，标明仅供参考；不写进事件，不影响调度、交付或 Agent 的会话。被篡改的价格最多让估算不对。决策见 [ADR：按 models.dev 的价格估算用量](../decisions/20261115-model_prices.md) 和 [ADR：模型价格改用后端已有的 HTTP 客户端下载](../decisions/20261202-prices_over_reqwest.md)。
+- 价格只用于时间段用量里的估算，标明仅供参考；不写进事件，不影响调度、交付或 Agent 的会话。被篡改的价格最多让估算不对。
+- 同一份数据里每个模型的思考信息（`reasoning`、`reasoning_options`）也存进这张表，用来列出管家的模型支持哪些思考级别，前提是模型服务自己的模型列表没写；按它请模型思考。被篡改的条目最多让管家按错的级别请模型思考，设置里写明级别来自 models.dev，用户可以改选，见 [ADR：管家的思考级别先按模型服务的模型列表，再按 models.dev](../decisions/20261215-steward_thinking_levels_sources.md)。决策见 [ADR：按 models.dev 的价格估算用量](../decisions/20261115-model_prices.md) 和 [ADR：模型价格改用后端已有的 HTTP 客户端下载](../decisions/20261202-prices_over_reqwest.md)。
