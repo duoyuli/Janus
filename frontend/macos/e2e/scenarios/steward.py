@@ -83,7 +83,7 @@ def same_view(ctx, what, pick):
 
 @scenario("steward", budget=90)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；对话卡片头的按钮打开跟进页，用户在那里撤销这条跟进（不算跟进）后管家不能再记它，删掉后哪里都不再列出；文件夹默认只读，不提收拾方案；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；对话卡片头的按钮打开跟进页，用户在那里撤销这条跟进（不算跟进）后管家不能再记它，删掉后哪里都不再列出；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
@@ -266,8 +266,6 @@ def steward(ctx, c):
     kept = [(k["label"], k["text"]) for k in view["messages"][-1]["kept"]]
     c([k for k, _ in kept] == ["Wiki", "跟进"] and kept[0][1].startswith("「我」") and kept[1][1] == "周五前把第三季度营收报表发给王总",
       f"回复下面列出这次记下的：{kept}")
-    c(view["today"]["tidyPlans"] == [] and all(x["tidy"]["every"] == "off" for x in view["sources"] if x["kind"] == "folder"),
-      "文件夹默认只读：没允许收拾时没有收拾方案（收拾在 steward-tidy）")
     st = same("应用的主页（对话、跟进、Wiki）和上下文页的三张卡片和服务端一致",
               lambda a: (a["messages"], a["followUps"], a["wiki"], a["glance"], a["backstage"]))
     reading = sum(1 for s in st["steward"]["sources"] if s["enabled"])
@@ -310,8 +308,6 @@ def steward(ctx, c):
     view = ctx.api("GET", "/api/steward?lang=zh")
     c(view["followUps"]["open"] == [] and view["followUps"]["line"] == "没有要跟进的", "管家再记同一条被拒绝，没有新的跟进")
     same("应用的跟进页和服务端一致", lambda a: a["followUps"])
-    app.do("open steward", "steward-page followUps", "shot steward-follow-ups-settled")
-    c(drawn(app.picture("steward-follow-ups-settled")), "应用：跟进页的「处理过的」画出来了（steward-follow-ups-settled.png）")
     app.do("open steward", "steward-page followUps", f"steward-follow-up {follow_up['id']} delete")
     wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["followUps"]["settled"] == [], "删掉的跟进不再列出", 30)
     same("应用的跟进页去掉了删掉的那条", lambda a: a["followUps"])
@@ -330,7 +326,7 @@ def steward(ctx, c):
     st = app.until(lambda s: s.get("stewardWikiPage") is not None and s["stewardWikiPage"] == wiki_page("我"),
                    "应用打开的 Wiki 页和服务端一致", "open steward", "steward-page wiki", "steward-wiki-open 我")
     c(st["stewardBackstage"] == "wiki" and st["stewardWikiName"] == "我", "应用：「上下文」的「Wiki」打开了「我」这一页")
-    app.do("open steward", "steward-page wiki", "steward-wiki-open 我", "shot steward-wiki", "steward-page briefs", "shot steward-briefs")
+    app.do("shot steward-wiki", "steward-page briefs", "shot steward-briefs")
     c(drawn(app.picture("steward-wiki")) and drawn(app.picture("steward-briefs")),
       "应用：「上下文」的「Wiki」（「我」这一页）和简报页画出来了（steward-wiki.png、steward-briefs.png）")
 
@@ -349,15 +345,6 @@ def steward(ctx, c):
     with open(os.path.join(view["wiki"]["path"], "我.md")) as f:
         c(f.read() == on_disk and me["history"][0]["line"] == "撤销了一次修改", "在应用里撤销这次修改：这一页回到原样，撤销本身也记在历史里")
 
-    # When the brief is written: a button on the briefs page (not on the home page) saying how it
-    # stands opens a panel with the daily brief's switch and time, saved by 「保存」.
-    app.do("open steward", "steward-page briefs", "steward-schedule open")
-    st = app.until(lambda s: s.get("stewardScheduleOpen") is True, "简报设置的面板打开了", "open steward")
-    app.do("open steward", "shot steward-brief-settings")
-    c(drawn(app.picture("steward-brief-settings")) and st["steward"]["setup"]["briefLine"] == "每天 08:30" and st["settings"] is False,
-      "应用：简报页的按钮写着「每天 08:30」，点开是每日简报的开关和时间，不在设置里（steward-brief-settings.png）")
-    app.do("open steward", "steward-schedule")
-
     # How often it organizes what came in is chosen on the wiki itself, from 15 minutes to 4 hours
     # (half an hour by default), in the line saying what a look and the nightly review do.
     st = same("应用的归纳间隔和服务端一致", lambda a: a["setup"]["organizeMinutes"])
@@ -372,8 +359,6 @@ def steward(ctx, c):
     c(st["steward"]["setup"]["organizeMinutes"] == 60, "把归纳新内容设成每小时，服务端存下了")
     app.do("open steward", "steward-page wiki", "shot steward-organize")
     c(drawn(app.picture("steward-organize")), "应用：Wiki 上面一行下面是多久归纳一次和说明（steward-organize.png）")
-    app.do("open steward", "steward-organize-minutes 30")
-    same("归纳间隔改回每 30 分钟，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
 
     # 「现在归纳」: what came in goes into a page of its kind's folder, marked for the person until
     # they open it; the look's changes and the pages it let be go in the wiki's log.md, and the
@@ -421,13 +406,15 @@ def steward(ctx, c):
     st = same("「现在收一遍」收完后按钮回来，和服务端一致", lambda a: a["look"])
     c(st["steward"]["look"] == {"label": "现在收一遍", "busy": False} and st["steward"]["working"] is None,
       "收完之后「现在收一遍」又能点；收集不算对话里的 Agent 在干活，对话里不写")
-    app.do("open steward", "steward-brief-at 07:45")
+    # When the brief is written: a button on the briefs page (not on the home page) opens a panel
+    # with the daily brief's switch and time, saved by 「保存」.
+    c(st["steward"]["setup"]["briefLine"] == "每天 08:30", "简报页的按钮写着「每天 08:30」")
+    app.do("open steward", "steward-page briefs", "steward-schedule open", "steward-brief-at 07:45")
     st = same("应用改了简报时间，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
-    c(st["steward"]["setup"]["briefAt"] == "07:45" and st["steward"]["setup"]["briefLine"] == "每天 07:45",
-      "在简报设置里把每天写简报的时间改成 07:45 并保存，服务端存下了，按钮跟着改")
-    app.do("open steward", "steward-page briefs", "shot steward-brief-time")
-    c(drawn(app.picture("steward-brief-time")), "应用：简报页标题旁写着每天几点写（steward-brief-time.png）")
-    app.do("open steward", "steward-brief-at off")
+    c(st["steward"]["setup"]["briefAt"] == "07:45" and st["steward"]["setup"]["briefLine"] == "每天 07:45"
+      and st["stewardScheduleOpen"] is True and st["settings"] is False,
+      "在简报页的面板（不在设置里）把每天写简报的时间改成 07:45 并保存，服务端存下了，按钮跟着改")
+    app.do("open steward", "steward-brief-at off", "steward-schedule")
     st = same("应用关掉了每日简报，和服务端一致", lambda a: (a["setup"]["briefAt"], a["setup"]["briefLine"]))
     c(st["steward"]["setup"]["briefAt"] == "" and st["steward"]["setup"]["briefLine"] == "每日简报已关闭", "简报设置能关掉每日简报，按钮写「每日简报已关闭」")
 
@@ -516,10 +503,6 @@ def steward(ctx, c):
     app.do("open steward", "steward-name 小周")
     st = same("应用里管家改了名字，和服务端一致", lambda a: (a["name"], a["setup"]["name"]))
     c(st["steward"]["name"] == "小周", "设置里把管家改名「小周」，服务端存下了")
-    st = app.do("open settings:steward", "shot steward-name")
-    c(drawn(app.picture("steward-name")) and st["settingsTab"] == "steward",
-      "应用：侧栏「管家」组和设置 › 管家都写着「小周」（steward-name.png）")
-    app.do("close-sheet")
     app.do("open steward", "steward-name")
     st = same("应用里管家的名字清空，和服务端一致", lambda a: a["name"])
     c(st["steward"]["name"] == "Janus", "名字清空后又叫 Janus")

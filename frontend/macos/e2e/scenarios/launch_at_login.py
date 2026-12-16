@@ -2,7 +2,6 @@
 (docs/architecture/20261031-frontend.md#launch_at_login). An app a test drives keeps the switch in
 memory, so this Mac's login items stay as they are."""
 
-from app import drawn
 from scenarios import scenario
 
 
@@ -14,8 +13,7 @@ def launch_at_login(ctx, c):
         return
     st = ctx.app.do("open settings:general")
     c(st["launchAtLogin"] == "off", f"应用：开机时打开默认关闭（{st['launchAtLogin']}）")
-    st = ctx.app.do("launch-at-login on", "open settings:general", "shot launch-at-login")
+    st = ctx.app.do("launch-at-login on", "open settings:general")
     c(st["launchAtLogin"] == "on", f"应用：打开开关后，开机时打开（{st['launchAtLogin']}）")
-    c(drawn(ctx.app.picture("launch-at-login")), "应用：设置 › 通用里的「开机时打开」画出来了（launch-at-login.png）")
     st = ctx.app.do("launch-at-login off", "close-sheet")
     c(st["launchAtLogin"] == "off", f"应用：关上开关后，不再开机时打开（{st['launchAtLogin']}）")

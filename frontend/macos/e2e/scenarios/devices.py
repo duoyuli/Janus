@@ -114,7 +114,6 @@ def devices(ctx, c):
     off = ctx.api("PUT", "/api/phone-access", {"enabled": False})
     c(not off["enabled"] and not off["listening"], "关掉手机访问")
     c(wait(lambda: not answers(net), "网络一侧不再监听", 5), "关掉后网络一侧不再接受连接")
-    c(True, "局域网上不再监听")
     if ctx.app:
         ctx.app.until(lambda s: not any(d["name"] == "e2e 手机" for d in s.get("devices") or []) and not (s.get("phoneAccess") or {}).get("enabled"),
                       "应用的手机访问页跟着变：设备没了，开关关了", "open settings:phoneAccess")

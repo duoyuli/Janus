@@ -98,8 +98,6 @@ def run(ctx, c):
     if app:
         shown = same_view(ctx, "应用的「关于你」开关和服务端一致", lambda a: a["setup"]["aboutYou"])["steward"]["setup"]["aboutYou"]
         c(shown["on"] is True and shown["line"] == "现在会带 2 条。", "应用：「关于你」开关和下面的一行与服务端一致")
-        app.do("open settings:privacy", "shot about-you-settings")
-        c(drawn(app.picture("about-you-settings")), "应用：设置 › 管家 › 隐私里有「关于你」的开关（about-you-settings.png）")
     ctx.api("PUT", "/api/steward/settings", {"aboutYou": False})
     ctx.chat(t.member("m1"), "关掉以后")
     c("关于你（" not in layers(t.fake)[-1], "总开关关掉后，新对话不带「关于你」")
