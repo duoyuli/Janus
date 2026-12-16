@@ -40,9 +40,11 @@ use crate::base::wire::wire_enum;
 use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::Item;
 use crate::steward::store::activity::{Activity, ActivityData};
-use crate::steward::{Source, teams};
+use crate::steward::{Source, SourceKind, teams};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 /// The most items a search returns, and how much of an item's text a search shows.
@@ -332,8 +334,36 @@ fn item_line(it: &Item, sources: &[Source], c: &Clock, l: Lang) -> String {
     format!("[{}] {} · {} · {}\n  {}", it.id, when(it.at, c), source, it.title, snippet)
 }
 
+/// The notifications of one thread (`thread`), together: when the first and the last came, then
+/// each with its id and time, in its own words without the app and title its body begins with.
+fn thread_lines(thread: &[&Item], sources: &[Source], c: &Clock, l: Lang) -> String {
+    let (first, last) = (thread[0], thread[thread.len() - 1]);
+    let source = sources.iter().find(|s| s.id == first.source).map_or_else(|| "?".to_string(), |s| s.label(l));
+    let end = match c.format(first.at, "%Y-%m-%d") == c.format(last.at, "%Y-%m-%d") {
+        true => c.format(last.at, "%H:%M"),
+        false => when(last.at, c),
+    };
+    let n = thread.len();
+    let mut lines = vec![tr!(
+        l,
+        "{}–{end} · {source} · {} · {n} 条",
+        "{}–{end} · {source} · {} · {n} items",
+        when(first.at, c),
+        first.title
+    )];
+    for it in thread {
+        let words = it.body.splitn(3, '\n').nth(2).unwrap_or(&it.body);
+        let words = crate::base::text::one_line(words, SNIPPET);
+        lines.push(format!("  [{}] {} {words}", it.id, c.format(it.at, "%H:%M")));
+    }
+    lines.join("\n")
+}
+
 /// The items a look reads, for its prompt: what came in or changed since the last look,
 /// whenever it happened, oldest first; `more` came in after them and waits for the next look.
+/// A notifications source's items of one title (one chat, one sender) come together, where the
+/// first of them is: one line each, several people's private chats at the same hour read as one
+/// group chat, and a chat spread over thirty lines among the rest was passed over.
 /// Empty when there are none.
 pub(in crate::steward) fn items_text(app: &App, items: &[Item], more: usize, l: Lang) -> Result<String> {
     if items.is_empty() {
@@ -341,7 +371,33 @@ pub(in crate::steward) fn items_text(app: &App, items: &[Item], more: usize, l: 
     }
     let sources = app.db.list::<Source>()?;
     let c = app.clock();
-    let lines: Vec<String> = items.iter().map(|it| item_line(it, &sources, &c, l)).collect();
+    let notified = |it: &Item| sources.iter().any(|s| s.id == it.source && s.kind() == SourceKind::Notifications);
+    let mut threads: Vec<Vec<&Item>> = vec![];
+    let mut thread_of: HashMap<(&str, &str), usize> = HashMap::new();
+    for it in items {
+        if notified(it) {
+            match thread_of.entry((it.source.as_str(), it.title.as_str())) {
+                Entry::Occupied(at) => {
+                    threads[*at.get()].push(it);
+                    continue;
+                }
+                Entry::Vacant(at) => {
+                    at.insert(threads.len());
+                }
+            }
+        }
+        threads.push(vec![it]);
+    }
+    let lines: Vec<String> = threads
+        .iter_mut()
+        .map(|thread| match thread.as_mut_slice() {
+            [one] => item_line(one, &sources, &c, l),
+            many => {
+                many.sort_by_key(|it| it.at);
+                thread_lines(many, &sources, &c, l)
+            }
+        })
+        .collect();
     let n = items.len();
     let more = match more {
         0 => String::new(),

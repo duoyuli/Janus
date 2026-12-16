@@ -511,3 +511,45 @@ async fn a_row_delivered_at_an_endless_time_does_not_become_the_mark() {
     assert_eq!(collect(&app).await, 1, "a row after a real mark is still read, though older than the half hour");
     assert!(app.db.notification_cursor(&id).unwrap().is_some_and(|c| c.delivered.is_finite()));
 }
+
+/// A look lists one chat's notifications together, where its first one is, each with its id and
+/// time: two people writing at the same hour are two chats, not one, and a lone notification
+/// keeps its own line.
+#[tokio::test]
+async fn a_look_lists_one_chat_s_notifications_together() {
+    let (app, _id, db) = source("notification-look-threads", &[SLACK, WECHAT]);
+    let at = now() - 600.0;
+    add(
+        &db,
+        &[
+            Fake::new(WECHAT, "柯瞻", "现在这个市场我都不知道怎么形容", at),
+            Fake::new(WECHAT, "杨学元", "财富自由了", at + 60.0),
+            Fake::new(WECHAT, "柯瞻", "你现在怎么样？", at + 120.0),
+            Fake::new(SLACK, "王总", "明天上午十点开会", at + 180.0),
+            Fake::new(WECHAT, "杨学元", "在家待着也烦呀", at + 240.0),
+            Fake::new(WECHAT, "柯瞻", "我这边也是刚领完大礼包", at + 300.0),
+        ],
+    );
+    assert_eq!(collect(&app).await, 6);
+    let items = app.db.items_to_look(0, 60).unwrap().items;
+    let id_of = |words: &str| items.iter().find(|it| it.body.ends_with(words)).unwrap().id.clone();
+    let text = crate::steward::agent::tools::items_text(&app, &items, 0, Lang::Zh).unwrap();
+    assert!(text.contains("收进或改过的条目 6 条"), "{text}");
+    let lines: Vec<&str> = text.lines().skip_while(|l| !l.contains("收进或改过的条目")).skip(1).collect();
+    assert_eq!(lines.len(), 9, "{text}");
+    assert!(lines[0].ends_with(&format!("· 系统通知 · {WECHAT} · 柯瞻 · 3 条")), "{}", lines[0]);
+    let said: Vec<String> = lines[1..4].iter().map(|l| l.split_once("] ").unwrap().1[6..].to_string()).collect();
+    assert_eq!(
+        said,
+        ["现在这个市场我都不知道怎么形容", "你现在怎么样？", "我这边也是刚领完大礼包"],
+        "in order, without the app and title"
+    );
+    assert!(lines[1].starts_with(&format!("  [{}] ", id_of("现在这个市场我都不知道怎么形容"))), "{}", lines[1]);
+    assert!(lines[4].ends_with("· 杨学元 · 2 条") && lines[6].contains(&id_of("在家待着也烦呀")), "{text}");
+    assert!(
+        lines[7].starts_with(&format!("[{}] ", id_of("明天上午十点开会"))) && lines[7].ends_with("· 王总"),
+        "{}",
+        lines[7]
+    );
+    assert!(lines[8].trim().ends_with("明天上午十点开会"), "a lone one keeps its own line: {}", lines[8]);
+}
