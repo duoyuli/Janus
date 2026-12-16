@@ -16,15 +16,15 @@ default:
 dev:
     cd backend && cargo run
 
-# 开发：启动 hub 会话（Claude Code），只负责澄清需求、派后台会话去做、跟进和汇报；说明在 .claude/agents/hub.md，接在默认系统提示后面，参数交给 claude
+# 开发：启动 cc-hub 会话（Claude Code），只负责澄清需求、派后台会话去做、跟进和汇报；说明在 .claude/agents/cc-hub.md，接在默认系统提示后面，参数交给 claude
 [positional-arguments]
-hub *args:
-    claude -n hub --dangerously-skip-permissions --append-system-prompt-file .claude/agents/hub.md "$@"
+cc-hub *args:
+    claude -n cc-hub --dangerously-skip-permissions --append-system-prompt-file .claude/agents/cc-hub.md "$@"
 
-# 开发：启动 gh-issue 会话（Claude Code），每 30 分钟扫描一次 GitHub issue，判断、修复、发版、回复；说明在 .claude/agents/gh-issue.md，参数交给 claude
+# 开发：启动 cc-fix 会话（Claude Code），每 30 分钟扫描一次 GitHub issue，判断、修复、发版、回复；说明在 .claude/agents/cc-fix.md，参数交给 claude
 [positional-arguments]
-gh-issue *args:
-    claude -n gh-issue --dangerously-skip-permissions --append-system-prompt-file .claude/agents/gh-issue.md "$@" "/loop 30m 扫描一轮 GitHub issue，做法见系统提示里的「gh-issue 会话」"
+cc-fix *args:
+    claude -n cc-fix --dangerously-skip-permissions --append-system-prompt-file .claude/agents/cc-fix.md "$@" "/loop 30m 扫描一轮 GitHub issue，做法见系统提示里的「cc-fix 会话」"
 
 # 运行全部测试
 test:
