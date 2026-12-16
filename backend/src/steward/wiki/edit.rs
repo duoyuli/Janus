@@ -24,7 +24,7 @@
 //!   sessions; nothing is moved in there.
 //!
 //! Each call is one commit, logged, and undone by putting the page back.
-// @project-doc docs/domains/20261206-steward_wiki.md#wiki
+// @project-doc docs/domains/20261206-steward_wiki.md#wiki_edit
 
 use super::about_you;
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};

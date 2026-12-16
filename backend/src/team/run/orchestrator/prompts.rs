@@ -421,7 +421,7 @@ pub(crate) struct HandBack {
 /// (`crate::worktrees::Stop`): what happened, what to run in the worktree, and that a choice that
 /// is the person's goes to them with `ask_user`. `None` for any other failure (the worktree or the
 /// repository gone, git failing), which nobody in the run can deal with.
-// @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+// @project-doc docs/domains/20261206-run_workdir.md#workdir_handback
 pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Option<HandBack> {
     use crate::worktrees::Stop;
     let stop = err.downcast_ref::<Stop>()?;

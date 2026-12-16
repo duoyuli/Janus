@@ -198,7 +198,7 @@ pub(super) async fn import_skill(State(app): State<Arc<App>>, Body(f): Body<Skil
 }
 
 /// A server the person just added or changed is prepared right away, in the background.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
 fn warmed(app: &Arc<App>, saved: anyhow::Result<Resource>) -> ApiResult {
     let item = saved?;
     app.warm_mcp(&item.id);

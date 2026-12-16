@@ -29,7 +29,7 @@ extension AppStore {
     var codeMode: Bool { library?["codeMode"].bool ?? true }
 
     /// Turn code mode on or off for the sessions that start from now on.
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
+    // @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
     func setCodeMode(_ on: Bool) async {
         await saveLibrarySetting("/api/library/code-mode", ["enabled": JSON(on)]) { r in self.library?["codeMode"] = r["enabled"] }
     }

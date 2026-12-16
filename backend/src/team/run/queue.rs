@@ -373,7 +373,7 @@ impl App {
 
     /// Take the snapshot a queued run works with, from its team as it is now (members, library,
     /// base commit), make its worktree and start its lead.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_worktree
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.db.record(id)?.context("任务不存在")?;
         let queued = RecordSnapshot::of(&row.snapshot)?;

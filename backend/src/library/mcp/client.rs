@@ -3,7 +3,7 @@
 //! Every transport ends in the same inbox: a reply reaches whoever waits on its id, the server's own
 //! requests (`roots/list`, `ping`) are answered here, and `notifications/tools/list_changed` drops
 //! the tools it listed. A request the router stops waiting for is cancelled on the server.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_servers
 
 use crate::base::text::clip;
 use crate::library::mcp::rpc::*;
@@ -65,7 +65,7 @@ pub(crate) struct Backend {
 /// one line of what it is for, its `serverInfo.description` or else its `instructions`' first
 /// line. The rest of its instructions is not kept: the router's own instructions name every server
 /// in a budget, and how each tool is used is in its own description.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_tools
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Said {
     #[serde(default, skip_serializing_if = "String::is_empty")]

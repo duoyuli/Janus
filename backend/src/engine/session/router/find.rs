@@ -3,7 +3,7 @@
 //! matches a query's key words against each tool's routed name, its server's name and its
 //! description, and gives the best few whole; `call_tool` takes the routed name, or a name close
 //! enough to mean one tool.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_find
 
 use super::Routed;
 use super::say::{SAY_MAX, tool_clause};

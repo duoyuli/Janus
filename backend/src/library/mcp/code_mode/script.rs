@@ -2,7 +2,7 @@
 //! whatever the script does to memory or time stays in that process. QuickJS has its own memory
 //! limit and stops at an interrupt between its steps; the parent still ends the helper past its
 //! time, for a builtin that runs long between two steps.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
 
 use super::{Limits, Script, out, returned, skill_source, tool_text, wait_text};
 use rquickjs::{Context, Function, Object, Persistent, Runtime};

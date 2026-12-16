@@ -70,7 +70,7 @@ impl App {
         }
         // A stopped holder's library servers stop with it, mid-call too: nothing it started keeps
         // acting after the person stopped it. A delivered run keeps them for the conversation.
-        // @project-doc docs/domains/20261116-resource_library.md#mcp_router
+        // @project-doc docs/domains/20261116-resource_library.md#mcp_router_servers
         if matches!(status, RecordStatus::Cancelled | RecordStatus::Failed | RecordStatus::Interrupted) {
             hub.router.close();
         }

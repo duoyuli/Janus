@@ -6,7 +6,7 @@
 //! hours) goes first. Briefs go in the queue the answers go in, so each goes once. What a team's
 //! run asked or delivered (`steward::teams`) goes the same way, when the person asked from
 //! WeChat.
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat
+// @project-doc docs/domains/20261206-steward_wechat.md#wechat_outbox
 
 use super::REPLY_WINDOW;
 use super::receive::{Conn, Reply};

@@ -625,7 +625,7 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str) -> Result<Opt
         return Ok(None);
     }
     // Nothing goes before the changes are safe: a step that fails leaves the worktree in place.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_delete
     write(path, &["add", "-A"]).context("暂存副本里的改动失败，任务的副本保留，没有删除")?;
     let patch = write(path, &["diff", "--cached", "--binary", "HEAD"])
         .context("读取副本里没提交的改动失败，任务的副本保留，没有删除")?;

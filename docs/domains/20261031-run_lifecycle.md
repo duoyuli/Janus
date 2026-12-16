@@ -26,7 +26,7 @@
 开始（`start_run`）时按团队当时的设置准备：
 
 1. 重新读取团队和成员，检查目录和每个成员的运行环境；团队已被删除或 Agent 不能用时，Run 记为 `failed`（`run.failed`，「任务没能开始」）。
-2. 判断工作目录是不是 Git 仓库；是则记录当前 `HEAD` 作为基线和当前检出的分支（交付时合并回这里），并为这个 Run 创建 worktree（`worktrees::create`），见[工作目录](20261206-run_workdir.md#workdir_model)。
+2. 判断工作目录是不是 Git 仓库；是则记录当前 `HEAD` 作为基线和当前检出的分支（交付时合并回这里），并为这个 Run 创建 worktree（`worktrees::create`），见[工作目录](20261206-run_workdir.md#workdir_worktree)。
 3. 复制 Skill，写入完整的 Run 快照（团队、是否 Git、基线、团队、worktree），见[数据模型与存储](../architecture/20261031-data_model.md#snapshots)和[图片附件](#attachments)。
 4. 启动驱动它的后台任务，记 `run.created`，进入负责人的目标会话（`goal`）。
 
@@ -213,7 +213,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 | 条件 | 结果 |
 | --- | --- |
 | 没有可执行子任务，且负责人会话异常结束 | Run 失败（`run.failed`），可以从中断处继续 |
-| 没有可执行子任务，且负责人结束了一轮、留下了要交付的报告（`LeadPhase::Ready`） | 交付（`run.delivered`），摘要取这一轮负责人最后一条回复；worktree 中的 Run 同时合并回源分支，见[工作目录](20261206-run_workdir.md#workdir_model)。交付后进入 `LeadPhase::Delivered` |
+| 没有可执行子任务，且负责人结束了一轮、留下了要交付的报告（`LeadPhase::Ready`） | 交付（`run.delivered`），摘要取这一轮负责人最后一条回复；worktree 中的 Run 同时合并回源分支，见[工作目录](20261206-run_workdir.md#workdir_merge)。交付后进入 `LeadPhase::Delivered` |
 | 交付后的对话里，负责人通过看板提交了新子任务或返工 | 回到运行；子任务完成时负责人这一轮还没结束的，调度循环不交付，等这一轮结束后用这一轮的回复再次交付（只交付一次）。应用在新子任务开始时就不再提供上一次交付的验收 |
 | 交付后的一轮里负责人的会话异常结束，没有可执行子任务 | 交付这一轮的子任务，不带负责人的报告（上一次的报告不是这一轮的） |
 | 已交付或已验收的 Run，对话中的一轮改了文件：worktree 中的 Run 有未提交的改动或做了提交（`worktrees::moved_on`：`HEAD` 不再是上次合并带到的提交或任务开始的提交），不是 Git 目录的 Run 负责人在上一次交付之后有编辑工具调用（`Traces::lead_edited_since`） | 再次交付，审的是这一轮；worktree 中的 Run 交付时把新改动合并回源分支，等用户再验收。只是问问结果、没有改文件的一轮不再次交付，这一轮结束时记一条 `member.status`（`turn` 为 `idle`，「这一轮已结束，等待你的消息」），应用据此知道交付仍然有效。上一次交付没能合并（用户那边挡住、仍然冲突）时，之后每一轮结束都会再次交付、再试一次 |

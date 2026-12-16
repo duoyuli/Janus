@@ -3,7 +3,7 @@
 //! tools, within a budget. The agent sees only `find_tools`, `call_tool` and `run_code`, so these
 //! words, in `initialize`'s instructions and in `find_tools`' description, are how its model
 //! learns what there is to find.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_tools
 
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{cut_at_word, squash};

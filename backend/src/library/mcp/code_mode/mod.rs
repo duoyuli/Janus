@@ -10,7 +10,7 @@
 //! script at its memory limit and at an interrupt between its steps; a builtin that runs long
 //! between two steps is past the interrupt, so the parent ends the helper when it is past its
 //! time, whatever it is doing.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
 
 mod script;
 

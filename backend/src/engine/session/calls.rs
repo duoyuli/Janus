@@ -183,7 +183,7 @@ fn located(call: &Value, cwd: &Path) -> Vec<Value> {
 /// Antigravity in its input too (`{ServerName, ToolName, Arguments}`). A call
 /// through Janus's MCP router (`janus-tools`) is named by the tool it routed to (`via: router`): its
 /// `call_tool` argument `name` is `<server>__<tool>`.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_calls
 fn mcp(call: &Value) -> Option<Value> {
     let input = &call["rawInput"];
     let air = &call["_meta"]["jetbrains"]["air"]["mcp"];

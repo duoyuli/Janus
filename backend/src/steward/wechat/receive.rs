@@ -6,7 +6,7 @@
 //! steward answers goes into that run. Each answer goes back to WeChat with the context of the
 //! message it answers (the newest of those answered together), while the connection is still the
 //! one receiving.
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat
+// @project-doc docs/domains/20261206-steward_wechat.md#wechat_receive
 
 use super::REPLY_WINDOW;
 use super::ilink::{Ilink, LONG_POLL, Media, STALE_TOKEN, TEXT_MAX, Updates};

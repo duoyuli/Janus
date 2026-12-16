@@ -4,7 +4,7 @@
 //! `mcp.routed`. The member's skills with a `code.js` are functions on `skills`; a script that ran
 //! without an error can be saved as one (`save_as`), a skill of the library's for every digital
 //! employee from the next run. The person turns code mode off in the library (`App::code_mode`).
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
+// @project-doc docs/domains/20261116-resource_library.md#mcp_router_code
 
 use super::*;
 use crate::library::mcp::code_mode::tool_text;

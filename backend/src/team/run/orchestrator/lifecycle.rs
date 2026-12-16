@@ -294,7 +294,7 @@ impl App {
     /// subtasks (their evidence, acceptance record, independent verification, trace gaps and risks),
     /// the files the round changed and the lead's own edits, and unfinished subtasks listed as risks.
     /// A round is what happened since the last delivery: the person reviews only that.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_model
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
     pub(crate) fn deliver(&self, run: &Run) {
         let since = self.last_delivery_seq(&run.hub.id);

@@ -7,7 +7,7 @@
 //! Beside the pages, Janus writes two files at the top: `index.md`, every page by kind with its
 //! summary, written again with every commit; and `log.md`, a section appended each time the
 //! steward looks over what came in.
-// @project-doc docs/domains/20261206-steward_wiki.md#wiki
+// @project-doc docs/domains/20261206-steward_wiki.md#wiki_history
 
 use super::page::{self, PageKind, Parsed};
 use crate::base::lang::{Lang, tr};
