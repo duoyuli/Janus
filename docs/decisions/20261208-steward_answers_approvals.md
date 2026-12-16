@@ -1,6 +1,6 @@
 # ADR：管家按用户的回复处理团队的批准和表单
 
-- 状态：部分被取代（superseded），记录于 2026-12-08。第 5 条「读过外部文字的唤醒不处理批准和表单」已被 [ADR：管家派活只起草](20261208-steward_drafts_only.md) 取代（superseded），其余不变。修改 [ADR：管家把用户的事交给团队](20261204-steward_teams.md) 第 9 条：批准和填写表单从「没有工具，只能在 Mac 或手机网页上做」改为管家可以按用户的回复处理，验收仍然没有工具。
+- 状态：部分被取代（superseded），记录于 2026-12-08。第 5 条「读过外部文字的唤醒不处理批准和表单」已被 [ADR：管家派活只起草](20261208-steward_drafts_only.md) 取代（superseded）；第 6 条的「只对管家派出的 Run」已被 [ADR：管家看所有团队，推进打开的团队的任务](20261216-steward_hub.md) 取代（superseded，2026-12-16）：对档位不是不能派的团队的任何任务有效。其余不变。修改 [ADR：管家把用户的事交给团队](20261204-steward_teams.md) 第 9 条：批准和填写表单从「没有工具，只能在 Mac 或手机网页上做」改为管家可以按用户的回复处理，验收仍然没有工具。
 - 相关文档：[管家：团队](../domains/20261206-steward_teams.md#teams)、[安全边界：管家把事交给团队](../operations/20261206-security_steward.md#steward_teams)、[管家接入微信](../domains/20261206-steward_wechat.md#wechat)。
 
 ## 背景
