@@ -2,6 +2,7 @@
 (docs/operations/20261206-security_network.md#paired_devices)."""
 
 import socket
+from urllib.parse import quote
 
 from app import drawn
 from lib import ApiError, http, wait
@@ -38,7 +39,7 @@ def answers(addr):
 
 @scenario("devices")
 def devices(ctx, c):
-    """手机访问：本机应用取配对码，浏览器带配对码配对后拿到设备 cookie，之后带 cookie 读收件箱、和本机应用读到的一样；没有 cookie、伪造的 cookie 都被拒；配对码只能用一次；应用的「设置 › 手机访问」列出配对的设备；打开手机访问后服务在局域网地址上也监听，那里同样要 cookie，自称本机的请求也不放行；取消配对后 cookie 立即失效；关掉后局域网上不再监听"""
+    """手机访问：本机应用取配对码，浏览器带配对码配对后拿到设备 cookie，之后带 cookie 读收件箱、和本机应用读到的一样，读不到管家；没有 cookie、伪造的 cookie 都被拒；配对码只能用一次；应用的「设置 › 手机访问」列出配对的设备；打开手机访问后服务在局域网地址上也监听，那里同样要 cookie，自称本机的请求也不放行；取消配对后 cookie 立即失效；关掉后局域网上不再监听"""
     port = int(ctx.addr.rsplit(":", 1)[1])
     pairing = ctx.api("POST", "/api/devices/pairing")
     code = pairing["code"]
@@ -72,6 +73,10 @@ def devices(ctx, c):
       "配对的浏览器在 Agent 编辑器里读到的环境变量和本机应用的一样，令牌也在")
     c(refused(lambda: browser(ctx, "GET", env)) == 401, "没有配对的浏览器读不到 Agent 的环境变量")
     c(refused(lambda: browser(ctx, "GET", "/api/host-env", cookie=token)) == 403, "本机环境只给本机应用，配对的浏览器也读不到")
+    paths = ("/api/steward", f"/api/steward/wiki/page?name={quote('我')}")
+    steward = [refused(lambda p=p: browser(ctx, "GET", p, cookie=token)) for p in paths]
+    mine = [refused(lambda p=p: ctx.api("GET", p)) for p in paths[:1]]
+    c(steward == [403, 403] and mine == [200], f"管家只给本机应用：本机应用读得到，配对的浏览器读不到管家和它的 Wiki（{steward}）")
     # A program on this Mac without the local token (an agent's curl) is not the app.
     bare = [refused(lambda p=p: http(ctx.addr, "GET", p, local=False)) for p in ("/api/setup", "/api/steward", "/api/host-env")]
     wrong = refused(lambda: http(ctx.addr, "GET", "/api/setup", local=False, headers={"Authorization": "Bearer " + "0" * 64}))
