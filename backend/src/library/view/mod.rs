@@ -180,6 +180,9 @@ pub fn dress_item(item: &mut Value, warm: Option<&Warm>, lang: Lang) {
     item["originText"] = json!(origin(item, lang));
     if mcp {
         item["endpoint"] = json!(endpoint(item));
+        if let Some(w) = warm {
+            item["warm"] = json!(w);
+        }
         item["warmStatus"] = json!(warm_status(warm, item["server"]["transport"] == "stdio", lang));
         item["toolsTitle"] = json!(tools_title(item["tools"].as_array().map_or(0, Vec::len), lang));
     } else {
