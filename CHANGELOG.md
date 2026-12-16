@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.15.9
+
+- 修复：管家不会再把思考过程写进回答。用本机开源模型（比如经 oMLX 跑的 Qwen）时，Janus 没告诉模型要不要思考，模型就把英文的推理过程直接写在回答开头；以后的回答又照着前面的样子学。现在每次都明确请模型先思考，想的内容和回答分开，回答里只有正文。
+- 新功能：管家先想清楚再回答，默认思考级别是「高」。在「设置 › 管家」的模型下面可以改成关、低、中、高：级别越高答得越周到，也越慢、用的 token 越多；不会思考的模型不受影响，改了从下一句回答起生效。数据随版本升级到 115，已有的设置都是「高」。
+
+- Fixed: the steward no longer writes its reasoning into its replies. With a local open model (such as Qwen run through oMLX), Janus did not tell the model whether to think, so it wrote its reasoning in English at the start of the reply, and later replies copied the pattern. Now the model is always asked to think first, its thinking is kept apart from the reply, and the reply holds only the answer.
+- New: the steward thinks before it answers, at the High thinking level by default. Under the model in Settings › Steward you can set it to Off, Low, Medium or High: higher levels answer more carefully, more slowly and with more tokens; models that cannot think are not affected, and a change applies from the next reply. Data is upgraded to version 115, with existing settings at High.
+
 ## 2026.12.15.8
 
 - 修复：在 Mac 应用里删除任务后，提示里会写出没提交的改动存成的补丁在哪。2026.12.15.7 写了这项改动，但应用丢掉了删除请求的回复，提示仍只说「已删除任务」。
