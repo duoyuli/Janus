@@ -8,7 +8,7 @@ from lib import subtask, wait
 from scenarios import same_actions, scenario
 
 
-@scenario("restart", own=True)
+@scenario("restart", own=True, budget=35)
 def restart(ctx, c):
     """服务重启：进行中的 Run 记为中断后自动从中断处继续，暂停的 Run 等你继续，看板和痕迹恢复，负责人恢复原来的会话并收到重启时的看板；已交付的 Run 回放时会话只读，重启后还能继续对话，交付时留下的决定不在内存里也能回答、回答重新打开负责人会话，同时发来的两条消息只恢复一次会话；恢复的会话拿到和原来一样的系统层，不再注入历史和第二份指令；应用重新连上"""
     # A server of its own: this scenario stops and starts it.
@@ -38,6 +38,10 @@ def restart(ctx, c):
         paused.wait_event("run.paused")
         h = ctx.team("restart-chat", members=("m1",))
         chat = ctx.chat(h.member("m1"), "重启前说的话")
+        # The person is looking at the working run when the server goes away.
+        if ctx.app:
+            watching = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == run.id and s["run"]["live"] and s["run"]["status"] == "running",
+                                     "应用开着这个进行中的任务页", f"open {ctx.owner(run.id)}:{run.id}", "page workbench")
 
         ctx.server.stop()
         meta = ctx.server.start()
@@ -45,6 +49,20 @@ def restart(ctx, c):
         interrupted = run.wait_event("run.interrupted")
         c(interrupted["data"].get("after") == "goes_on", "重启时没结束的 Run 记为中断，写明服务启动后自动继续")
         c(done.status() == "delivered", "已交付的 Run 不受影响")
+        if ctx.app:
+            # The page left open keeps up on its own: the app is only read, nothing opened or reloaded.
+            back = run.wait_event("run.recovered")["seq"]
+
+            def caught_up(s):
+                r = s.get("run") or {}
+                if r.get("id") != run.id or r["events"] < back:
+                    return False
+                view = ctx.api("GET", f"{ctx.at(run.id)}/view")
+                return r["live"] and r["status"] == view["run"]["status"] and r["allowed"] == {k: v["ok"] for k, v in view["actions"].items()}
+            st = ctx.app.until(caught_up, "开着的任务页在服务回来后自己跟上", timeout=60)
+            c(st["screen"] == watching["screen"] and st["run"]["page"] == watching["run"]["page"],
+              f"应用：开着的任务页在服务断开又回来后自己读到恢复（第 {st['run']['events']} 条事件，{st['run']['status']}），"
+              f"状态和能做的操作与服务端视图一致，页面没换（{st['run']['page']}）")
 
         # The person paused this one: it waits for them, and nothing that needs a running run works.
         paused.wait_status("interrupted")
