@@ -179,7 +179,9 @@ extension Snapshots {
                      "facts": JSON.array(MemoryText.facts($0).map(JSON.init))]
                  }),
                  "takenOut": JSON.array(m["takenOut"].array.map { $0["id"] }),
-                 "running": m["consolidation"]["running"], "last": m["consolidation"]["last"]["solo"]]
+                 "running": m["consolidation"]["running"], "last": m["consolidation"]["last"]["solo"],
+                 // Whether 现在整理 shows, and the switch beside it: shown only for a Git repository.
+                 "canStart": m["consolidation"]["canStart"], "repository": m["consolidation"]["repository"]]
             }),
             // What each consolidation page shown lists: the memories it changed (what it did,
             // whether still so), whether it can be undone and what undoing it did.
@@ -188,6 +190,8 @@ extension Snapshots {
                  "canUndo": d["canUndo"], "undone": d["undone"]]
             }),
             "editingMemory": store.editingMemory?["id"] ?? .null,
+            // Whether each team's consolidations read its repository's commits, as its switch shows.
+            "readCommits": .object(Dictionary(uniqueKeysWithValues: store.teams.map { ($0.id, JSON($0.json["readCommits"].truthy)) })),
             // The run records each team page read, by team.
             "histories": .object(store.histories.mapValues { runRows($0.runs) }),
             // Each team's count in the sidebar (its goals' and its Loops' open items).

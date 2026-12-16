@@ -254,6 +254,8 @@ async fn main() -> Result<()> {
     app.pump();
     // Each Loop wakes when it last said; one that missed its time while Janus was down wakes once now.
     app.start_loops()?;
+    // A git team with no memories yet gets its first consolidation from its commits.
+    app.first_consolidations();
     crate::base::config::log(format!("{VERSION} · http://{addr}  ·  home {}", app.cfg.layout.home().display()));
     // Phones on the local network, if the person let them in (`devices`).
     crate::api::lan::apply(&app);

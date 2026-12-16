@@ -22,6 +22,8 @@ pub(crate) enum Happened<'a> {
     Relisted(&'a str),
     /// Team `id` was made (saved for the first time).
     TeamMade(&'a str),
+    /// Team `id` was saved, new or changed.
+    TeamSaved(&'a str),
     /// Team `id` was deleted.
     TeamGone(&'a str),
     /// Agent `id` was deleted.

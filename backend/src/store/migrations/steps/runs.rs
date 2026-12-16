@@ -989,3 +989,36 @@ pub(crate) fn inbox_marks_name_their_run(tx: &Transaction) -> Result<usize> {
     )?;
     Ok(kept as usize)
 }
+
+/// Data version 118: each merge-back that recorded a result (`run.merged`, `run.accepted`) records
+/// where the run's commits on the branch start (`onto`), so a consolidation leaves Janus's runs'
+/// commits out of the repository's commits it is told. Merge-backs from before did not record the
+/// branch's tip they were brought onto; they take where that merge-back started from instead:
+/// the run's last result on the same branch, or the run's start (`snapshot.baseRef`). A result
+/// replayed onto commits the person made meanwhile counts those commits as the run's.
+pub(crate) fn merges_say_where_the_runs_commits_start(tx: &Transaction) -> Result<usize> {
+    use std::collections::HashMap;
+    let rows: Vec<(i64, String, String, Option<String>)> = tx
+        .prepare(
+            "SELECT e.rowid, e.record_id, e.data, json_extract(r.snapshot, '$.baseRef')
+             FROM events e JOIN runs r ON r.id = e.record_id
+             WHERE e.owner = 'run' AND e.type IN ('run.merged', 'run.accepted') AND json_valid(e.data)
+             ORDER BY e.record_id, e.seq",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut last: HashMap<(String, String), String> = HashMap::new();
+    let mut changed = 0;
+    for (rowid, run, data, base) in rows {
+        let Ok(mut d) = serde_json::from_str::<serde_json::Value>(&data) else { continue };
+        let (Some(result), Some(branch)) = (d["result"].as_str(), d["branch"].as_str()) else { continue };
+        let (result, key) = (result.to_string(), (run, branch.to_string()));
+        if d.get("onto").is_none() {
+            let onto = last.get(&key).cloned().or(base.clone()).unwrap_or_default();
+            d["onto"] = serde_json::json!(onto);
+            changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
+        }
+        last.insert(key, result);
+    }
+    Ok(changed)
+}

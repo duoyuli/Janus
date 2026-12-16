@@ -134,7 +134,9 @@ pub(super) fn harness_with(
             ConfigKind::Team,
             "ws",
             &json!({
-                "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "sharedContext": "", "aboutYou": true
+                "id": "ws", "name": "ws", "path": repo.canonicalize().unwrap(), "lead": members[0].0, "members": ms, "sharedContext": "", "aboutYou": true,
+                // Off here, so a consolidation is told the runs only; `memory_commits` turns it on.
+                "readCommits": false
             }),
             now_ms(),
         )

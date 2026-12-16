@@ -548,10 +548,13 @@ class Ctx:
         """Until run `run_id`'s session is open and waits for the person to speak first."""
         wait(lambda: self.run(run_id).has("member.status", data__status="waiting_for_input"), what, 60)
 
-    def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude"):
+    def team(self, name, lead="codex", members=("m1",), script=None, files=None, shared_context="", fake_files=(), member_kind="claude",
+             read_commits=False):
         """A team with a lead on a stand-in `lead` runtime (codex, claude, opencode or grok) and collaborators
         on the stand-in `member_kind` runtime (Claude Code unless told), all the scripted agent
-        sharing one FAKE_DIR. Employee ids are `<name>-<member>`."""
+        sharing one FAKE_DIR. Employee ids are `<name>-<member>`. Its consolidations read its
+        repository's commits only with `read_commits` (on, saving it starts the first consolidation):
+        off, a scenario's team does only what the scenario does."""
         fake = Fake(self.path(name, "fake"), script)
         for f in fake_files:
             fake.touch(f)
@@ -575,7 +578,7 @@ class Ctx:
                 "id": f"{name}-{m}", "name": f"{name} {m}", "duty": f"{m} 的职责", "agent": member_agent["id"]})["id"]
         ws = self.api("POST", "/api/setup/teams", {
             "id": name, "name": name, "path": repo, "lead": lead_employee["id"], "sharedContext": shared_context,
-            "members": [{"employee": lead_employee["id"]}] + [{"employee": r} for r in employees.values()]})
+            "readCommits": read_commits, "members": [{"employee": lead_employee["id"]}] + [{"employee": r} for r in employees.values()]})
         return Team(self, name, fake, repo, ws, employees, lead_agent, member_agent)
 
 

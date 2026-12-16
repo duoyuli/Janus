@@ -513,6 +513,11 @@ pub struct Accepted {
     /// The commit holding the run's result, which the branch has now: where its worktree comes
     /// back from, and where the branch must still be (or have moved on from) next time.
     pub result: String,
+    /// Where the run's commits on the branch start: the branch's tip it was brought onto, or
+    /// `since` for a branch made at the result. `onto..result` are the commits the run put there
+    /// (its own, the one Janus made of what it left uncommitted, merges of the branch it took in);
+    /// the commits a consolidation is told leave them out.
+    pub onto: String,
     /// Whether accepting moved the branch to it (or made the branch); `false` when the branch had
     /// it already.
     pub brought: bool,
@@ -553,24 +558,24 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
         write(path, &["commit", "-q", "-m", message]).context("提交失败：请确认 git 配置了 user.name 和 user.email")?;
     }
     let mut head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
-    let done = |result: String, brought: bool, set_aside: Option<SetAside>| {
+    let done = |result: String, onto: &str, brought: bool, set_aside: Option<SetAside>| {
         if remove && let Err(err) = drop_worktree(repo, path) {
             crate::base::config::log(format!("could not remove the accepted worktree {}: {err:#}", path.display()));
         }
-        Accepted { result, brought, set_aside }
+        Accepted { result, onto: onto.to_string(), brought, set_aside }
     };
     let Some(source) = Source::of(repo, branch) else {
         if head == since {
             // Nothing to put on a branch of its own.
-            return Ok(done(head, false, None));
+            return Ok(done(head, since, false, None));
         }
         write(repo, &["update-ref", &format!("refs/heads/{branch}"), &head, ""])?;
-        return Ok(done(head, true, None));
+        return Ok(done(head, since, true, None));
     };
     let tip = source.tip.clone();
     if is_ancestor(path, &head, &tip) {
         // Nothing the branch does not have already.
-        return Ok(done(head, false, None));
+        return Ok(done(head, &tip, false, None));
     }
     let since_in_head = is_ancestor(path, since, &head);
     let tip_in_head = is_ancestor(path, &tip, &head);
@@ -598,11 +603,11 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
         head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
         // A replay finds nothing new when the person already brought the same change over.
         if head == tip {
-            return Ok(done(head, false, None));
+            return Ok(done(head, &tip, false, None));
         }
     }
     let set_aside = source.advance(repo, &head)?;
-    Ok(done(head, true, set_aside))
+    Ok(done(head, &tip, true, set_aside))
 }
 
 /// Remove a run's worktree because the run is deleted. Changes not committed yet are kept as a
@@ -869,7 +874,7 @@ mod tests {
 
         // Nothing new: nothing to bring back. More work later is one more commit on the branch.
         let again = accept(&r, &w, &branch, &commit, "Janus 任务 r2", false).unwrap();
-        assert_eq!(again, Accepted { result: commit.clone(), brought: false, set_aside: None });
+        assert_eq!(again, Accepted { result: commit.clone(), onto: commit.clone(), brought: false, set_aside: None });
         std::fs::write(w.join("second.txt"), "more work\n").unwrap();
         let second = accept(&r, &w, &branch, &commit, "Janus 任务 r2", true).unwrap().result;
         assert_eq!(read(&r, &["rev-parse", "HEAD^"]).unwrap().trim(), commit);
@@ -899,9 +904,12 @@ mod tests {
         git(&r, &["commit", "-q", "-m", "mine"]);
         let mine = head(&r);
 
-        let a = accept(&r, &w1, &branch, &base, "a", false).unwrap().result;
+        let accepted = accept(&r, &w1, &branch, &base, "a", false).unwrap();
+        let a = accepted.result.clone();
         assert_eq!(head(&r), a);
         assert_eq!(read(&r, &["rev-parse", "HEAD^"]).unwrap().trim(), mine, "replayed on the person's commit");
+        // The run's commits on the branch start at the person's commit, which is not among them.
+        assert_eq!(accepted.onto, mine);
         assert_eq!(read(&r, &["rev-list", "--merges", "--count", "HEAD"]).unwrap().trim(), "0");
         assert_eq!(head(&w1), a, "the worktree holds what the branch has");
 
@@ -1326,7 +1334,7 @@ mod tests {
         git(&r, &["merge", "-q", "--ff-only", &result]);
         assert_eq!(
             accept(&r, &w, &branch, &base, "g", true).unwrap(),
-            Accepted { result: result.clone(), brought: false, set_aside: None }
+            Accepted { result: result.clone(), onto: result.clone(), brought: false, set_aside: None }
         );
         assert!(ensure(&r, &w, &result, "g").unwrap());
         assert_eq!(file(&w, "g.txt").as_deref(), Some("g\n"));

@@ -530,8 +530,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
             if was["sharedContext"] in w:
                 w["sharedContext"] = w.pop(was["sharedContext"])
             w.setdefault("aboutYou", True)  # Data version 102: every team takes About you.
+            w.setdefault("readCommits", True)  # Data version 117: consolidations read the commits.
         stored = [{k: v for k, v in w.items() if k not in served} for w in setup["teams"]]  # Data version 88: `teams`.
-        check(stored == renamed, "团队除了默认数字员工的新 id、分身数、共享资料的名字和带上「关于你」外不变")
+        check(stored == renamed, "团队除了默认数字员工的新 id、分身数、共享资料的名字、带上「关于你」和读提交记录外不变")
         db = sqlite3.connect(home_db(home))
         members = json.loads(db.execute("SELECT snapshot FROM runs WHERE id = 'run-old'").fetchone()[0])["members"]
         worktree = json.loads(db.execute("SELECT snapshot FROM runs WHERE id = 'run-wt'").fetchone()[0])["worktree"]

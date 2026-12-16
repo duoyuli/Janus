@@ -366,8 +366,9 @@ fn commit_message(goal: &str, run_id: &str) -> String {
 }
 
 /// What a merge-back records: where it went, what it brought (`commit`, `null` when the source had
-/// it already) and the commit holding the result (`result`).
+/// it already), the commit holding the result (`result`) and where the run's commits on the branch
+/// start (`onto`, see `crate::worktrees::Accepted`).
 fn merged_data(w: &WorktreeOf, m: &MergedBack) -> Value {
     let a = &m.accepted;
-    json!({ "repo": w.repo, "branch": m.branch, "commit": a.brought.then_some(&a.result), "result": a.result })
+    json!({ "repo": w.repo, "branch": m.branch, "commit": a.brought.then_some(&a.result), "result": a.result, "onto": a.onto })
 }

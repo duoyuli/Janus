@@ -251,6 +251,10 @@ enum Snapshots {
         case "memory": store.editingMemory = store.memories.values.flatMap { $0["memories"].array }.first { $0["id"].str == arg }
         // Consolidate a team memory now, as the button on its page does.
         case "consolidate": await store.consolidate(arg)
+        // A team's own switch, as the person flips it beside what it changes: `team-switch <team> <key> on|off`.
+        case "team-switch":
+            let p = arg.split(separator: " ").map(String.init)
+            if p.count == 3 { await store.setTeamSwitch(p[0], p[1], p[2] == "on") }
         // The library's MCP editor: `mcp-edit new|<name>|recommended:<id> [json]`.
         case "mcp-edit":
             let p = arg.split(separator: " ").map(String.init)

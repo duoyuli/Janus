@@ -43,7 +43,7 @@ pub const SHAPES: &[Shape] = &[
     },
     Shape {
         kind: ConfigKind::Team,
-        required: &["id", "name", "path", "lead", "members", "sharedContext", "aboutYou"],
+        required: &["id", "name", "path", "lead", "members", "sharedContext", "aboutYou", "readCommits"],
         optional: &[],
     },
     // The paths of the person's home hidden from agents (`host_env`), one row; none means the defaults.

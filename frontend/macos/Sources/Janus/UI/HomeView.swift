@@ -148,14 +148,7 @@ struct HomeView: View {
                 ])
                 Spacer()
             }
-            Toggle(L.text("这个团队的任务带上「关于你」"), isOn: Binding(get: { team.json["aboutYou"].truthy }, set: { on in
-                var body = SharedContextEditor.body(team.json, sharedContext: team.sharedContext)
-                body["aboutYou"] = JSON(on)
-                Task {
-                    do { _ = try await store.save(.teams, body) } catch { store.fail(error) }
-                }
-            }))
-            .toggleStyle(.switch).controlSize(.small)
+            TeamSwitch(store: store, team: team, key: "aboutYou", label: L.text("这个团队的任务带上「关于你」"))
         }
     }
 
@@ -673,5 +666,21 @@ struct SharedContextEditor: View {
                 dismiss()
             } catch { store.fail(error) }
         }
+    }
+}
+
+/// A switch of the team's own, beside what it changes (`aboutYou` on the 「关于你」 tile,
+/// `readCommits` on the team memory): flipping it saves the team (`AppStore.setTeamSwitch`).
+struct TeamSwitch: View {
+    let store: AppStore
+    let team: Team
+    let key: String
+    let label: String
+
+    var body: some View {
+        Toggle(label, isOn: Binding(get: { team.json[key].truthy }, set: { on in
+            Task { await store.setTeamSwitch(team.id, key, on) }
+        }))
+        .toggleStyle(.switch).controlSize(.small)
     }
 }

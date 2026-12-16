@@ -718,6 +718,16 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家看得到所有团队，不是它派出的任务提问、等你审批、等你输入和失败也写进它的对话：设置加上开关（otherRuns），已有的都是打开",
         steps: &[Step::Add { at: Target::Config("steward"), field: "otherRuns", default: || serde_json::json!(true) }],
     },
+    Migration {
+        version: 117,
+        name: "团队记忆的整理读仓库的提交记录，团队目录是 git 仓库、还没有记忆时由它开始第一次整理：团队加上开关（readCommits），已有的都是打开",
+        steps: &[Step::Add { at: Target::Config("team"), field: "readCommits", default: || serde_json::json!(true) }],
+    },
+    Migration {
+        version: 118,
+        name: "任务的结果合并回分支时记下它的提交从哪里开始（onto），整理读提交记录时去掉 Janus 任务产生的；之前的合并记为那次合并的起点（同一分支上一次的结果，或任务开始时的提交）",
+        steps: &[Step::Custom(steps::runs::merges_say_where_the_runs_commits_start)],
+    },
 ];
 
 /// The data version this build reads and writes.

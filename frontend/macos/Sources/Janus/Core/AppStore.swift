@@ -501,6 +501,15 @@ final class AppStore {
         return saved
     }
 
+    /// Turn team `id`'s own switch `key` (`aboutYou`, `readCommits`) on or off: the team is saved as
+    /// it is, with that switch changed.
+    func setTeamSwitch(_ id: String, _ key: String, _ on: Bool) async {
+        guard let team = team(id) else { return }
+        var body = SharedContextEditor.body(team.json, sharedContext: team.sharedContext)
+        body[key] = JSON(on)
+        do { _ = try await save(.teams, body) } catch { fail(error) }
+    }
+
     /// Give a digital employee its own picture (the image file as chosen; the service crops it
     /// square), or take it back to its initials.
     func setAvatar(_ employee: String, image: Data?) async throws {

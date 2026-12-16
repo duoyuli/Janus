@@ -73,10 +73,14 @@ impl App {
     }
 
     /// Whether session `seat` read outside content before now: fetched a web page or searched the
-    /// web, or called a library MCP tool. Commands it ran and files it read are not told apart.
-    /// Not knowing counts as having read it: the mark only has the memory checked before it is kept.
+    /// web, or called a library MCP tool, or is a consolidation told the repository's commits.
+    /// Commands it ran and files it read are not told apart. Not knowing counts as having read it:
+    /// the mark only has the memory checked before it is kept.
     // @project-doc docs/domains/20261123-team_memory.md#memory_external
     fn read_outside<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey) -> bool {
+        if self.told_commits(&h.hub().id) > 0 {
+            return true;
+        }
         let mine = |e: &crate::store::db::Event| match seat {
             SessionKey::Lead => e.subtask.is_none(),
             SessionKey::Subtask(id) => e.subtask.as_deref() == Some(id.as_str()),

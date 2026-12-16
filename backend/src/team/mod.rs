@@ -39,6 +39,9 @@ pub struct Team {
     /// Whether its sessions get 「关于你」 (`App::about_you`), unless the person turned it off for
     /// every session.
     pub about_you: bool,
+    /// Whether its consolidations read the commits of its folder's git repository
+    /// (`memory::commits`); a git team with no memories yet starts its first one from them.
+    pub read_commits: bool,
 }
 
 impl Setting for Team {
@@ -74,6 +77,9 @@ pub struct TeamInput {
     pub shared_context: String,
     /// Whether its sessions get 「关于你」; none keeps what the team had (on for a new one).
     pub about_you: Option<bool>,
+    /// Whether its consolidations read the repository's commits; none keeps what the team had (on
+    /// for a new one).
+    pub read_commits: Option<bool>,
 }
 
 impl App {
@@ -167,15 +173,18 @@ impl App {
             members,
             shared_context: shared_context.to_string(),
             about_you: true,
+            read_commits: true,
         };
         let before = self.db.get::<Team>(&team.id)?;
         let made = before.is_none();
-        team.about_you = input.about_you.unwrap_or(before.is_none_or(|t| t.about_you));
+        team.about_you = input.about_you.unwrap_or(before.as_ref().is_none_or(|t| t.about_you));
+        team.read_commits = input.read_commits.unwrap_or(before.as_ref().is_none_or(|t| t.read_commits));
         self.db.put(&team, now_ms())?;
         let _ = self.changes.send(crate::app::Change::Teams);
         if made {
             self.tell(Happened::TeamMade(&team.id));
         }
+        self.tell(Happened::TeamSaved(&team.id));
         Ok(team)
     }
 

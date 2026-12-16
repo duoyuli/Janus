@@ -495,8 +495,10 @@ class Stage:
         for name, files, shared_context in (("ledger", LEDGER_FILES, t["shared_context"]),
                                             ("storefront", {"README.md": "# storefront\n", "config/flags.yaml": "{}\n"}, ""),
                                             ("handbook", {"README.md": "# handbook\n", "docs/onboarding.md": "# Onboarding\n"}, "")):
+            # The pictures show the memories the demo keeps, not a first consolidation from the commits.
             self.api("POST", "/api/setup/teams", {"id": name, "name": name, "path": git_repo(os.path.join(BASE, name), files),
-                                                  "lead": "zhang-yiming", "sharedContext": shared_context, "members": members})
+                                                  "lead": "zhang-yiming", "sharedContext": shared_context, "members": members,
+                                                  "readCommits": False})
 
     def api(self, method, path, body=None, timeout=30):
         return http(self.addr, method, path, body, timeout)

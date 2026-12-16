@@ -131,7 +131,8 @@ def setup(ctx, c):
     ctx.api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent="setup-claude"))
     employees = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     c(not any("resources" in r for r in employees.values()), "数字员工不再选资源")
-    ws = ctx.api("POST", "/api/setup/teams", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。",
+    # Its consolidations do not read the commits: the first one would start at once (memory-commits covers that).
+    ws = ctx.api("POST", "/api/setup/teams", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。", "readCommits": False,
                                                    "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
     c(ws["path"] == repo, "团队保存规范化的绝对路径")
     insp = ctx.api("GET", f"/api/teams/inspect?path={repo}&lang=zh")

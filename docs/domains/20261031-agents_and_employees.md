@@ -250,6 +250,7 @@ lead: false
 | `name` | 默认取目录名 |
 | `sharedContext` | 共享资料，见[团队共享资料](#team_shared_context)；最多 8000 个字符（`SHARED_CONTEXT_LIMIT`），保存时去掉首尾空白 |
 | `aboutYou` | 这个团队的任务、值班和整理带不带「关于你」，默认打开；保存时不带这个字段就保持原值，见[关于你](20261206-steward_wiki.md#about_you) |
+| `readCommits` | 团队记忆的整理读不读团队目录的 Git 提交记录，默认打开；保存时不带这个字段就保持原值；保存后团队还没有记忆时可能开始第一次整理，见[读仓库的提交记录](20261123-team_memory.md#consolidation_commits) |
 
 规则：
 

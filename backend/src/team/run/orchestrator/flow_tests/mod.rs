@@ -22,6 +22,7 @@ mod library_router;
 mod live;
 mod loops;
 mod memory;
+mod memory_commits;
 mod memory_history;
 mod messages;
 mod own_programs;

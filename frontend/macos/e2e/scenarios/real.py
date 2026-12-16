@@ -78,7 +78,8 @@ def real(ctx, c):
         api("POST", "/api/setup/employees", dict(employees["zhang-yiming"], agent=ids[lead], lead=True))
         api("POST", "/api/setup/employees", dict(employees["qiu-bojun"], agent=ids["claude"]))
         api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent=ids["claude"]))
-        api("POST", "/api/setup/teams", {"id": "calc", "name": "calc", "path": repo, "lead": "zhang-yiming",
+        # No first consolidation from the commits beside the run: it would take a real agent too.
+        api("POST", "/api/setup/teams", {"id": "calc", "name": "calc", "path": repo, "lead": "zhang-yiming", "readCommits": False,
                                               "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
         # Outside the working directory and the agent's own temp dir: a sandboxed lead would have to ask.
         mark = os.path.join(ctx.path("real", "outside"), "lead-ran")
