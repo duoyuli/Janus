@@ -245,10 +245,13 @@ def steward(ctx, c):
     st = app.do("open settings:steward", "shot steward-model-test")
     c(drawn(app.picture("steward-model-test")) and st["settings"] is True and st["settingsTab"] == "steward" and st["sheets"] == 0,
       "应用：管家的设置是设置里「通用」之后的「管家」一栏，不是管家页上的弹窗（steward-model-test.png）")
-    # How hard its model thinks: high unless lowered, picked beside the model.
-    setup = ctx.api("GET", "/api/steward?lang=zh")["setup"]
-    c(setup["thinking"] == "high" and [t["label"] for t in setup["thinkings"]] == ["关", "低", "中", "高"],
-      f"模型的思考级别默认是高，可选关、低、中、高（{setup['thinking']}）")
+    # How hard its model thinks: high unless lowered, picked beside the model among the levels the
+    # sidecar reads for it; a model pi does not know takes the levels most servers take.
+    setup = wait(lambda: (s := ctx.api("GET", "/api/steward?lang=zh")["setup"])["thinkings"] and s, "读到模型支持的思考级别", timeout=30)
+    c(setup["thinking"] == "high" and [t["label"] for t in setup["thinkings"]] == ["关", "低", "中", "高"] and "不认识这个模型" in setup["thinkingNote"],
+      f"模型的思考级别默认是高，pi 不认识的模型可选关、低、中、高（{setup['thinking']}）")
+    code, _ = ctx.api_error("PUT", "/api/steward/settings", {"thinking": "max"})
+    c(code == 400, f"模型不支持的级别存不进去（{code}）")
     st = app.until(lambda s: (s.get("steward") or {}).get("setup", {}).get("thinking") == "medium", "应用：思考级别改成中",
                    "open settings:steward", "steward-thinking medium")
     c(ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinking"] == "medium" and st["steward"]["setup"]["thinkings"] == setup["thinkings"],

@@ -13,6 +13,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from lib import wait
 from scenarios import scenario
 from scenarios.steward import PNG
 
@@ -185,8 +186,24 @@ def real_steward(ctx, c):
             asked = model.anthropic[-1] if model.anthropic else {}
             c(len(model.anthropic) == 2 and asked.get("thinking") == {"type": "disabled"},
               f"思考级别改成关后，下一句的请求告诉模型不要思考（{asked.get('thinking')}）")
-            code, err = ctx.api_error("PUT", "/api/steward/settings", {"thinking": "max"})
+            code, err = ctx.api_error("PUT", "/api/steward/settings", {"thinking": "ultra"})
             c(code == 400 and ctx.api("GET", "/api/steward?lang=zh")["setup"]["thinking"] == "off",
               f"不认识的级别被拒绝（{code}），设置不变")
+
+            # The levels to pick are the model's own, as the sidecar reads them from pi's catalog:
+            # the stand-in is a model pi does not know; gpt-4o one it knows cannot think.
+            def setup_once(done):
+                seen = lambda s: s if done(s) else None
+                return wait(lambda: seen(ctx.api("GET", "/api/steward?lang=zh")["setup"]), "设置页读到模型的思考级别", timeout=60)
+            labels = lambda s: [t["label"] for t in s["thinkings"]]
+            setup = setup_once(lambda s: s["thinkings"])
+            c(labels(setup) == ["关", "低", "中", "高"] and "不认识这个模型" in setup["thinkingNote"],
+              f"sidecar 从 pi 的目录读不到这个模型，可选多数模型服务支持的级别（{labels(setup)}）")
+            code, err = ctx.api_error("PUT", "/api/steward/settings", {"thinking": "max"})
+            c(code == 400, f"模型不支持的级别存不进去（{code}：{err}）")
+            ctx.api("PUT", "/api/steward/settings", {"model": "gpt-4o"})
+            setup = setup_once(lambda s: "不会思考" in s["thinkingNote"])
+            c(setup["thinkings"] == [] and setup["thinking"] == "off",
+              f"pi 的目录说 gpt-4o 不会思考：没有级别可选（{setup['thinkingNote']}）")
         finally:
             model.httpd.shutdown()
