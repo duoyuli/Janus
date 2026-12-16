@@ -148,7 +148,9 @@ impl App {
             return Err(anyhow!("还没有团队记忆，上次整理以来也没有交付的任务，没有可整理的").into());
         }
         let employee = self.db.get::<Employee>(&team.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
-        let member = self.single_member(&employee)?;
+        // The lead's agent, model, Skills and MCP do the consolidation, but not the employee's own
+        // instructions: they say how it does its work, and consolidating is not that work.
+        let member = crate::team::Member { employee_prompt: String::new(), ..self.single_member(&employee)? };
         let deleted = self.db.user_deleted_memories(team_id)?;
         let id = crate::base::util::new_id("r");
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
