@@ -1,6 +1,7 @@
 """How many chats stay open, and a chat's controls whether or not its session is open
 (docs/domains/20261120-chats.md#chat_session, issue #12)."""
 
+from app import drawn
 from lib import wait
 from scenarios import scenario
 
@@ -46,7 +47,7 @@ def chat_pool(ctx, c):
         c(len([e for e in run(first)["events"] if e["type"] == "user.message"]) == said, "点开对话没有替你发任何消息")
         wait(lambda: parked(second) == ["chats"], "点开的对话占了位置，另一个对话关掉", 30)
         ctx.app.do(f"open {ctx.owner(first)}:{first}", "shot chat-pool-open")
-        c(True, "应用：重新打开的对话带着控件，侧栏对话行尾没有绿点（chat-pool-open.png）")
+        c(drawn(ctx.app.picture("chat-pool-open")), "应用：重新打开的对话画出来了（chat-pool-open.png）")
 
         # The other one, closed now, shows its controls greyed until it opens again.
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == second and conv(s).get("controls") and conv(s).get("controlsState") in ("opening", "ready"),

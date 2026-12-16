@@ -83,8 +83,7 @@ def chats(ctx, c):
         want = ["para", "table:仓库,分支", "code:bash"]
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("lastReply") == want, "应用把 Markdown 回复画成表格和代码块",
                            f"open {ctx.owner(chat)}:{chat}", f"shot {chat}-markdown")
-        c(st["run"]["lastReply"] == want, f"应用：回复里的表格和代码块按块显示（{st['run']['lastReply']}）")
-        c(drawn(ctx.app.picture(f"{chat}-markdown")), f"应用：带表格的回复画出来了（{chat}-markdown.png）")
+        c(drawn(ctx.app.picture(f"{chat}-markdown")), f"应用：回复里的表格和代码块按块显示（{st['run']['lastReply']}），画出来了（{chat}-markdown.png）")
 
     # A notice from the agent and a turn it stopped short are lines Janus words, the same in the app.
     short = "[notice] [stop:max_tokens] 写长一点"

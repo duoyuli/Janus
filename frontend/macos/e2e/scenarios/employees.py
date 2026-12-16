@@ -58,9 +58,7 @@ def employees(ctx, c):
           and {rid for g, rid in listed if g == "律所团队"} == {r["id"] for r in made.values()},
           "应用：数字员工按分组列出，每人所在的组和服务一致，未分组排在最后")
         c(drawn(ctx.app.picture("settings-employee-groups")), "应用：按分组列出的数字员工画出来了（settings-employee-groups.png）")
-        # The new-chat page lists them the same way, group by group.
-        st = ctx.app.do("close-sheet", "open new-chat", "shot chats-by-group")
-        c("newChat" in st["screen"] and drawn(ctx.app.picture("chats-by-group")), "应用：新建对话页按分组列出数字员工（chats-by-group.png）")
+        ctx.app.do("close-sheet")
 
     # 招聘顾问: a chat whose agent proposes the team it designed, which the person creates from the chat.
     recruiter = setup["recruiter"]

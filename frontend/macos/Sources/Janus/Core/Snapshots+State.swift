@@ -137,7 +137,9 @@ extension Snapshots {
             // what it shows of leading: whether it may and the line under the switch.
             "editingEmployee": store.editingEmployee.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0)),
                                                     "canLead": store.employeeEditorJudged?["canLead"] ?? .null,
-                                                    "leadNote": store.employeeEditorJudged?["leadNote"] ?? .null] } ?? .null,
+                                                    "leadNote": store.employeeEditorJudged?["leadNote"] ?? .null,
+                                                    // The effort levels the editor offers for its model, as the server lists them.
+                                                    "efforts": JSON.array((store.agent($0["agent"].str)?["options"]["effortFor"][$0["model"].str]["options"].array ?? []).map { $0["value"] })] } ?? .null,
             // The new-chat page and the team editor list them the same way.
             "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in

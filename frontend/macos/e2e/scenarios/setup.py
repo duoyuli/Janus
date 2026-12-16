@@ -181,7 +181,7 @@ def setup(ctx, c):
     c(seen.get("authorization") == "Bearer good", f"Janus 带着保存的 header 调用 HTTP 服务器：{seen}")
     lead_path = path.rsplit("/", 2)[0] + "/lead/tools"
     code = ctx.api_error("POST", lead_path, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})[0]
-    c(code in (401, 403, 404), f"协作者的令牌不能冒充负责人使用路由（{code}）")
+    c(code == 403, f"协作者的令牌不能冒充负责人使用路由（{code}）")
     calls_ = run.has("mcp.routed")
     c(calls_ and calls_[0]["data"]["tool"] == "e2e-route__cwd" and "arguments" not in calls_[0]["data"], "每次路由调用记一条 mcp.routed，不记参数")
     unknown = ctx.api("POST", path, {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "e2e-route__nope", "arguments": {}}})
@@ -217,12 +217,15 @@ def setup_settings(ctx, c):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")
-    # The servers added: one card, a server a line, with no group around them.
-    ctx.app.do("size 1280x1600", "open settings:library:mcp", "shot settings-library-mcp-servers")
-    c(_drawn(ctx, "settings-library-mcp-servers"), "应用：资源库 MCP 标签的服务器列表画出来了，一个服务器一行，不再套一层组")
+    # The servers setup added, a server a line, in the server's order (other scenarios add theirs meanwhile).
+    st = ctx.app.do("size 1280x1600", "open settings:library:mcp", "shot settings-library-mcp-servers")
+    ours = ("e2e-mcp", "e2e-route", "e2e-http")
+    listed = [i["name"] for i in ctx.api("GET", "/api/library")["resources"] if i["kind"] == "mcp" and i["name"] in ours]
+    shown = [x["name"] for x in st["mcp"]["servers"] if x["name"] in ours]
+    c(sorted(listed) == sorted(ours) and shown == listed and _drawn(ctx, "settings-library-mcp-servers"),
+      f"应用：资源库 MCP 标签按服务端的顺序一行一个列出服务器，画出来了（{shown}）")
     # The code-mode switch, under the router guide: on by default, and the server keeps what it says.
     server = lambda: ctx.api("GET", "/api/library")["codeMode"]  # noqa: E731
-    st = ctx.app.do("open settings:library:mcp")
     c(st["mcp"]["codeMode"] is True and server() is True, f"应用：代码模式默认开着，和服务端一致（{st['mcp']['codeMode']}）")
     shown = next((x for x in st["mcp"]["servers"] if x["name"] == "e2e-http"), None)
     c(shown and shown["warm"] == "已准备好 · 2 个工具" and shown["toolsTitle"] == "2 个工具" and len(shown["tools"]) == 2,
@@ -327,11 +330,10 @@ def setup_run(ctx, c):
     # The team's page lists its run records, newest first; the sidebar lists the teams.
     want = [r["id"] for r in listed]
     # The app started before setup made the team: it reads the settings again first.
-    st = ctx.app.until(lambda s: [r["id"] for r in s.get("histories", {}).get("setup", [])] == want,
-                       "团队页读到它的任务记录", "reload", "open home:setup")
-    c([r["id"] for r in st["histories"]["setup"]] == want, f"应用：团队页列出它的全部任务记录，从新到旧（{want}）")
+    ctx.app.until(lambda s: [r["id"] for r in s.get("histories", {}).get("setup", [])] == want,
+                  "团队页列出它的全部任务记录，从新到旧", "reload", "open home:setup")
     ctx.app.do("shot team-home")
-    c(_drawn(ctx, "team-home"), "应用：团队页画出来了（team-home.png）")
+    c(_drawn(ctx, "team-home"), f"应用：团队页列出它的全部任务记录，从新到旧（{want}），画出来了（team-home.png）")
     # Opened afresh, the page puts the keyboard in the goal box; the tiles beside the name say
     # what the shared context and the team memory hold.
     chars = len("共享资料：用 Python 3。")

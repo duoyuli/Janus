@@ -70,7 +70,7 @@ def controls(ctx, c):
     t2 = [a for a in ledger["attempts"] if a.get("subtask") == "T2"]
     c(t2 and t2[-1]["state"] == "cancelled", f"用量账本把进行中的 T2 尝试记为已取消：{[a['state'] for a in t2]}")
     code, _ = run.act_error("cancel")
-    c(code in (400, 409), "已取消的 Run 不能再取消")
+    c(code == 400, f"已取消的 Run 不能再取消（{code}）")
     ctx.ui(c, run.id, lambda r, s: r["status"] == "cancelled", "Run 显示已停止", pages=("workbench",))
     gone = ctx.api("DELETE", ctx.at(run.id))
     patch = os.path.join(ctx.home, "data", "deleted-runs", f"{run.id}.patch")

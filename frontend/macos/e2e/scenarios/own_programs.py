@@ -8,6 +8,7 @@ so it is only checked as far as the catalog and the lead rule."""
 
 import re
 
+from app import drawn
 from lib import subtask, wait
 from scenarios import scenario
 
@@ -102,5 +103,8 @@ def own_programs(ctx, c):
     c(st.get("agentEditorEnv", "") == "", "应用：新建 Antigravity 的 API Key 登录不带环境变量模板")
     ctx.app.do("close-sheet")
     # The editor of an employee on `deep` offers that model's levels.
-    ctx.app.do("employee own-deep", "shot employee-effort-by-model")
+    st = ctx.app.do("employee own-deep", "shot employee-effort-by-model")
+    shown = (st.get("editingEmployee") or {}).get("efforts")
+    c(shown == [o["value"] for o in deep["options"]] and drawn(ctx.app.picture("employee-effort-by-model")),
+      f"应用：数字员工编辑器选 deep 时，推理强度是服务端给它的那一组（{shown}，employee-effort-by-model.png）")
     ctx.app.do("close-sheet")

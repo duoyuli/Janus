@@ -70,7 +70,9 @@ def failures(ctx, c):
                   if e["data"].get("tool") == "janus.submit" and e["data"].get("status") == "failed"]
     c(t7_refused and "vibes" in t7_refused[0]["output"], "不合法的证据方法（vibes）在 janus.submit 时当场退回，写明哪里不对")
     delivered = run.finish("能做的都做了，T4 这部分没有做，见风险")
-    c(delivered["data"].get("risks") or delivered["data"].get("evidence"), "交付带着风险和证据")
+    risks, evidence = delivered["data"]["risks"], delivered["data"]["evidence"]
+    c([r["subtask"] for r in risks] == ["T4", "T5", "T7"] and [e["subtask"] for e in evidence] == ["V6"],
+      f"交付的风险列出没有交付结果的 T4、T5、T7，证据来自验证 V6（{[r['text'] for r in risks]}，{[e['text'] for e in evidence]}）")
     acceptance = {a["subtask"]: a for a in delivered["data"]["acceptance"]}
     c(acceptance["T6"]["unverified"] is False and acceptance["V6"]["unverified"] is False,
       "改了文件的 T6 有独立验证，交付不标「没有独立验证」")

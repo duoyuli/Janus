@@ -103,7 +103,7 @@ def loops(ctx, c):
                                          for l in s.get("loops", [])), "团队页列出值班和它的时间表", f"open home:{ws}")
         c(loop_id in ((st.get("home") or {}).get("loops") or []), "应用：值班列在团队页右边的值班一栏")
         ctx.app.do("shot loops-home")
-        c(True, "应用：团队页的值班一节和来自值班的任务记录（loops-home.png）")
+        c(drawn(ctx.app.picture("loops-home")), "应用：团队页的值班一节和来自值班的任务记录画出来了（loops-home.png）")
         ctx.app.do(f"loop-new {ws}", "shot loop-editor", "close-sheet")
         c(drawn(ctx.app.picture("loop-editor")), "应用：新建值班的表单画出来了（loop-editor.png）")
         # Its page lists what it dispatched as the server has it, with the count in its header.
@@ -130,6 +130,7 @@ def loops(ctx, c):
         drawn_rows = {r["id"] for r in page["run"]["conversation"]["rows"]}
         c(any(m["seq"] in drawn_rows for m in got), "应用：开工和收工的行画在会话里")
         ctx.app.do("shot loop-session")
+        c(drawn(ctx.app.picture("loop-session")), "应用：值班页的会话画出来了（loop-session.png）")
 
     # A question goes to the inbox; the answer wakes the Loop.
     text, err = janus.call("ask_user", {"question": "先修哪个？", "why": "只有你知道优先级", "options": ["导出", "设置"]})
@@ -151,6 +152,7 @@ def loops(ctx, c):
           f"应用：侧栏的团队数字算上值班的事，和团队页一致（{here}）")
         c(not {x["run"] for x in home["home"]["waiting"]} & set(home["home"]["records"]), "应用：待处理的任务不在任务记录里重复列出")
         ctx.app.do("shot loops-waiting")
+        c(drawn(ctx.app.picture("loops-waiting")), "应用：团队页待处理里的值班画出来了（loops-waiting.png）")
         ctx.app.until(lambda s: any(i["key"] == asked["data"]["key"] for i in (s.get("run") or {}).get("inbox", [])),
                       "值班页也能回答这个问题", f"open {ctx.owner(run)}:{run}")
         c(True, "应用：值班页列出待回答的问题")

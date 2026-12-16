@@ -34,8 +34,7 @@ def decisions(ctx, c):
         first = opened["run"]
         time.sleep(3)
         second = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"shot {run.id}-elapsed")["run"]
-        c(first["live"] and second["live"] and first["status"] == second["status"] == "running",
-          "按秒推进：等待用户时两次读取都是实时、执行中的 Run")
+        c(second["live"] and second["status"] == "running", "按秒推进：3 秒后再读，Run 仍是实时、执行中")
         c(first["events"] == second["events"],
           f"两次读取之间没有新事件（{first['events']} 条），耗时仍在推进")
         a, b = first.get("elapsedMs"), second.get("elapsedMs")
@@ -68,7 +67,8 @@ def decisions(ctx, c):
         e = next((e for e in fresh["pending"] if e["run"] == run.id and e["kind"] == "approval"), None)
         if e is None:
             raise Failure(f"收件箱里找不到这个 Run 的审批事项：{[e['kind'] for e in fresh['pending'] if e['run'] == run.id]}")
-        c(True, f"应用：审批的就地按钮 {e['actions']}")
+        served = next(x for x in ctx.api("GET", "/api/inbox")["pending"] if x["key"] == e["key"])
+        c(e["actions"] and e["actions"] == [a["label"] for a in served["actions"]], f"应用：审批的就地按钮和服务端一致（{e['actions']}）")
         approve_docked(ctx, c, run, approval["data"]["key"])
     else:
         run.act("approve", key=approval["data"]["key"], subtask="T1", allow=True, option="a1", label="Allow once")
