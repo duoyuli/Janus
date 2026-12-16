@@ -1,4 +1,4 @@
-//! Tencent's iLink Bot API, the way `@tencent-wechat/openclaw-wechat` 2.4.10 speaks it (its
+//! Tencent's iLink Bot API, the way `@tencent-weixin/openclaw-weixin` 2.4.10 speaks it (its
 //! `docs/protocol_zh_CN.md` and `src/api/api.ts`): HTTPS and JSON, long polls started from here.
 //! Only what the steward needs: binding by QR code, receiving, fetching a picture sent to it,
 //! sending text, typing, and the start and stop notices. No token, context token, confirmation
@@ -11,13 +11,13 @@ use base64::Engine;
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// The openclaw-wechat release whose protocol Janus speaks; its first three parts lead
+/// The openclaw-weixin release whose protocol Janus speaks; its first three parts lead
 /// `channel_version`, and it is what `iLink-App-ClientVersion` encodes.
 pub const PROTOCOL: &str = "2.4.10";
 /// `PROTOCOL` as `0x00MMNNPP`.
 const CLIENT_VERSION: u32 = (2 << 16) | (4 << 8) | 10;
 const APP_ID: &str = "bot";
-/// The kind of bot a code is asked for (openclaw-wechat's `DEFAULT_ILINK_BOT_TYPE`).
+/// The kind of bot a code is asked for (openclaw-weixin's `DEFAULT_ILINK_BOT_TYPE`).
 const BOT_TYPE: &str = "3";
 /// How long a long poll (the binding's status, new messages) is waited for at most.
 pub const LONG_POLL: Duration = Duration::from_secs(35);
@@ -27,9 +27,9 @@ const API_TIMEOUT: Duration = Duration::from_secs(15);
 const LIGHT_TIMEOUT: Duration = Duration::from_secs(10);
 /// What iLink answers when the bot's token is no longer good.
 pub const STALE_TOKEN: i64 = -14;
-/// The longest text sent as one message: openclaw-wechat's `textChunkLimit`.
+/// The longest text sent as one message: openclaw-weixin's `textChunkLimit`.
 pub const TEXT_MAX: usize = 4000;
-/// Where pictures are fetched from when a message names no full address (openclaw-wechat's
+/// Where pictures are fetched from when a message names no full address (openclaw-weixin's
 /// `CDN_BASE_URL`).
 const CDN: &str = "https://novac2c.cdn.weixin.qq.com/c2c";
 /// How long fetching one picture may take.
@@ -109,7 +109,7 @@ impl std::fmt::Debug for Media {
 }
 
 impl Media {
-    /// The picture of an `image_item`, as openclaw-wechat finds it: the full address, else the
+    /// The picture of an `image_item`, as openclaw-weixin finds it: the full address, else the
     /// CDN's with the encrypted query; the key from `aeskey` (hex), else `media.aes_key` (base64
     /// of the 16 bytes, or of their hex). None without an address; no key means not encrypted.
     fn of(item: &Value) -> Option<Media> {
@@ -342,7 +342,7 @@ impl Ilink {
     }
 
     /// Where the binding of `qrcode` stands, long-polled; with `code`, the number the person typed
-    /// goes along. A timeout or any failure reads as `wait`, as openclaw-wechat does.
+    /// goes along. A timeout or any failure reads as `wait`, as openclaw-weixin does.
     pub async fn qrcode_status(&self, base: &str, qrcode: &str, code: Option<&str>) -> Value {
         let mut path = format!("ilink/bot/get_qrcode_status?qrcode={}", encoded(qrcode));
         if let Some(c) = code {

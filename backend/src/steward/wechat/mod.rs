@@ -42,7 +42,7 @@ pub use ilink::PROTOCOL;
 const BIND_LIMIT: Duration = Duration::from_secs(8 * 60);
 /// The pause between two polls of a binding's status, and while waiting for the person's number.
 const BIND_STEP: Duration = if cfg!(test) { Duration::from_millis(20) } else { Duration::from_secs(1) };
-/// How many codes one binding shows at most (the first and two new ones), as openclaw-wechat.
+/// How many codes one binding shows at most (the first and two new ones), as openclaw-weixin.
 const CODES_MAX: u32 = 3;
 /// WeChat takes replies to a message for this long after it was sent.
 pub(crate) const REPLY_WINDOW: i64 = 24 * 3600 * 1000;

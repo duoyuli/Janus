@@ -3,8 +3,8 @@ import SwiftUI
 
 // The steward's backstage (后台): what it reads, what it did with that, and the wiki it keeps
 // from it, each source with its own settings (the notifications source with what it judged today
-// and when it judges). Its name, model, privacy, how often it organizes and WeChat are in its
-// settings sheet (`StewardSettingsSheet`).
+// and when it judges). Its name, model, privacy and WeChat are in Settings › Steward
+// (`StewardSettingsView`); how often it organizes is on the wiki.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_sources
 
 /// 后台: three cards in the order things flow (the sources, the activity, the wiki that
