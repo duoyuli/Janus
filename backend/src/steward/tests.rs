@@ -1190,13 +1190,20 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
 async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere() {
     use crate::steward::agent::work::Job;
     let (app, _d) = ready("lanes");
-    let doing = |front, back| *app.steward.doing.lock().unwrap() = crate::steward::agent::work::Doing { front, back };
+    let doing = |front: Option<Job>, back| {
+        let front = front.map(|job| crate::steward::agent::work::Begun { job, at: 1_000 });
+        *app.steward.doing.lock().unwrap() = crate::steward::agent::work::Doing { front, back };
+    };
     let view = || app.steward_view(Lang::Zh, None).unwrap();
     let look = |v: &Value| (v["look"]["label"].as_str().unwrap().to_string(), v["look"]["busy"].as_bool().unwrap());
 
     doing(None, Some(Job::Collect));
     let v = view();
-    assert!(v["working"].is_null(), "an account collected is not the conversation's: {}", v["working"]);
+    assert!(
+        v["working"].is_null() && v["workingSince"].is_null(),
+        "an account collected is not the conversation's: {}",
+        v["working"]
+    );
     assert_eq!(look(&v), ("正在收…".into(), true));
     doing(None, Some(Job::Organize));
     let v = view();
@@ -1206,6 +1213,7 @@ async fn the_conversation_shows_its_own_work_and_the_background_shows_elsewhere(
     doing(Some(Job::Reply), None);
     let v = view();
     assert_eq!(v["working"], "正在想…");
+    assert_eq!(v["workingSince"], 1_000, "since when it has been at it, for the page to count");
     assert_eq!(look(&v), ("现在收一遍".into(), false));
     doing(None, None);
 

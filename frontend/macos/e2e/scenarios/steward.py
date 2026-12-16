@@ -491,6 +491,12 @@ def steward(ctx, c):
     slow = threading.Thread(target=ask, args=(ctx, f"wait {go}"))
     slow.start()
     wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["working"] is not None, "管家在回答", 30)
+    # While it answers, the conversation counts how long it has been thinking.
+    st = app.until(lambda s: re.fullmatch(r"正在想… · [1-9]\d* 秒", s.get("stewardWorking") or "") is not None,
+                   "应用：正在想后面带着已用的时间", "open steward", "steward-page conversation", timeout=30)
+    app.do("shot steward-thinking")
+    c(isinstance(ctx.api("GET", "/api/steward?lang=zh")["workingSince"], int) and drawn(app.picture("steward-thinking")),
+      f"应用：管家回答时对话里写着想了多久（{st['stewardWorking']}），从服务端给的开始时间算起（steward-thinking.png）")
     before = len(ctx.api("GET", "/api/steward?lang=zh")["messages"])
     app.do("open steward", "steward-page conversation", "steward-draft 回答的时候再补一句", "press command-return")
     wait(lambda: len(ctx.api("GET", "/api/steward?lang=zh")["messages"]) == before + 1, "补的那句进了对话", 30)

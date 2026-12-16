@@ -119,7 +119,7 @@ impl App {
         let install = self.sidecar_install();
         // What the conversation's agent is at: what the person waits on. The background's work
         // shows where it lands (the wiki's line, an account's card, a folder's tidying).
-        let working = match (&install, doing.front) {
+        let working = match (&install, doing.front_job()) {
             (Install::Installing, _) => Some(tr!(
                 l,
                 "第一次用，正在准备管家的运行组件（约 100 MB）…",
@@ -128,6 +128,12 @@ impl App {
             (_, Some(Job::Brief)) => Some(tr!(l, "正在写今天的简报…", "Writing today's brief…")),
             (_, Some(_)) => Some(tr!(l, "正在想…", "Thinking…")),
             _ => None,
+        };
+        // Since when the agent has been at it, for the page to count the wait; none while the
+        // runtime installs.
+        let working_since = match install {
+            Install::Installing => None,
+            _ => doing.front.map(|b| b.at),
         };
         let failure = match &install {
             Install::Failed { error: e, .. } => {
@@ -417,6 +423,7 @@ impl App {
             // waiting for the person's go.
             "teams": self.teams_view(&s, &c, l)?,
             "working": working,
+            "workingSince": working_since,
             "failure": failure,
             "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),
             "today": {

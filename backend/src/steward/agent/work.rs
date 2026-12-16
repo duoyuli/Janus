@@ -83,17 +83,30 @@ impl Job {
     }
 }
 
-/// What each lane is at: the conversation's agent, and the background.
+/// What each lane is at: the conversation's agent (and since when: the page counts how long the
+/// person has waited), and the background.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Doing {
-    pub front: Option<Job>,
+    pub front: Option<Begun>,
     pub back: Option<Job>,
+}
+
+/// A run of the conversation's agent: what it is at, and when it began (ms).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Begun {
+    pub job: Job,
+    pub at: i64,
 }
 
 impl Doing {
     /// Whether `job` is under way.
     pub fn at(&self, job: Job) -> bool {
-        self.front == Some(job) || self.back == Some(job)
+        self.front_job() == Some(job) || self.back == Some(job)
+    }
+
+    /// What the conversation's agent is at.
+    pub fn front_job(&self) -> Option<Job> {
+        self.front.map(|b| b.job)
     }
 }
 

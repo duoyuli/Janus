@@ -371,7 +371,7 @@ impl App {
             if batch.is_empty() {
                 return Ok(());
             }
-            doing.front = Some(job_of(&batch));
+            doing.front = Some(crate::steward::agent::work::Begun { job: job_of(&batch), at: now_ms() });
         }
         let _done = self.awake(true);
         let l = self.language();

@@ -634,8 +634,10 @@ async fn an_answer_half_written_when_disconnected_stays_on_the_mac() {
     let go = app.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(81, "me", &slow, "c1")] }));
-    until("answering", || app.steward.doing.lock().unwrap().front == Some(crate::steward::agent::work::Job::Reply))
-        .await;
+    until("answering", || {
+        app.steward.doing.lock().unwrap().front_job() == Some(crate::steward::agent::work::Job::Reply)
+    })
+    .await;
     app.wechat_disconnect().unwrap();
     std::fs::write(&go, "").unwrap();
     until("kept", || wechat_messages(&app).len() == 2 && wechat_messages(&app)[1]["delivery"].is_object()).await;
@@ -656,8 +658,10 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     let go = app.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(91, "me", &slow, "c1")] }));
-    until("answering", || app.steward.doing.lock().unwrap().front == Some(crate::steward::agent::work::Job::Reply))
-        .await;
+    until("answering", || {
+        app.steward.doing.lock().unwrap().front_job() == Some(crate::steward::agent::work::Job::Reply)
+    })
+    .await;
     // Janus stops: the next start reads what was left.
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
@@ -675,8 +679,10 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     // before the message comes: a wake that began first would answer it.
     std::fs::remove_file(&go).unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(92, "me", &slow, "c2")] }));
-    until("answering", || again.steward.doing.lock().unwrap().front == Some(crate::steward::agent::work::Job::Reply))
-        .await;
+    until("answering", || {
+        again.steward.doing.lock().unwrap().front_job() == Some(crate::steward::agent::work::Job::Reply)
+    })
+    .await;
     let old = again.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -941,8 +947,10 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
         let go = app.cfg.layout.home().join("go");
         let slow = format!("wait {}", go.display());
         s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(121, "me", &slow, "c1")] }));
-        until("answering", || app.steward.doing.lock().unwrap().front == Some(crate::steward::agent::work::Job::Reply))
-            .await;
+        until("answering", || {
+            app.steward.doing.lock().unwrap().front_job() == Some(crate::steward::agent::work::Job::Reply)
+        })
+        .await;
         app.wechat_disconnect().unwrap();
         if forget {
             app.forget_steward().unwrap();

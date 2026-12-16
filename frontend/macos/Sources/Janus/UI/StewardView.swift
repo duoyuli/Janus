@@ -117,6 +117,14 @@ struct StewardIdentity: View {
 struct StewardConversation: View {
     let store: AppStore
     let view: JSON
+    /// What the conversation says while its agent is at work, and for how long so far, counted
+    /// from when the server says it began; none while it is at nothing.
+    static func workingLine(_ view: JSON, now: Date) -> String? {
+        guard let w = view["working"].string else { return nil }
+        guard let since = view["workingSince"].double else { return w }
+        return "\(w) · \(L.dur(now.timeIntervalSince1970 * 1000 - since))"
+    }
+
     var body: some View {
         let messages = view["messages"].array
         Card(padding: 0, spacing: 0) {
@@ -148,7 +156,13 @@ struct StewardConversation: View {
                             StewardMessage(store: store, message: m)
                         }
                         if let w = view["working"].string {
-                            HStack(spacing: 8) { ProgressView().controlSize(.small); Text(w).font(.callout).foregroundStyle(.secondary) }
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                                    Text(verbatim: Self.workingLine(view, now: ctx.date) ?? w)
+                                        .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                                }
+                            }
                         } else if let f = Problem(view["failure"]) {
                             ProblemNote(problem: f, store: store)
                         }
