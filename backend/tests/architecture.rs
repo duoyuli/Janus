@@ -1258,18 +1258,23 @@ fn missing_sources(text: &str) -> Vec<(usize, String)> {
     missing
 }
 
+/// The code, scripts and workflows that may name the doc library.
+fn code_files() -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = vec![root().join("justfile")];
+    for dir in ["backend", "frontend", ".github"] {
+        files.extend(sources(dir, &["rs", "swift", "ts", "tsx", "py", "sh", "js", "mjs", "yml", "yaml", "toml"]));
+    }
+    files
+}
+
 /// Every place code, scripts and workflows name the doc library, as a doc anchor or in plain text
 /// (`see docs/…md#id`), names a document that exists and, with an id, a section it marks with an
 /// `<a id>` tag: a document or section renamed, moved or deleted takes its references along (the
 /// project-doc skill's anchor rules, kept by the test instead).
 #[test]
 fn every_doc_reference_names_a_section() {
-    let mut files: Vec<PathBuf> = vec![root().join("justfile")];
-    for dir in ["backend", "frontend", ".github"] {
-        files.extend(sources(dir, &["rs", "swift", "ts", "tsx", "py", "sh", "js", "mjs", "yml", "yaml", "toml"]));
-    }
     let mut broken = Vec::new();
-    for path in files {
+    for path in code_files() {
         let text = fs::read_to_string(&path).unwrap_or_default();
         broken.extend(broken_doc_refs(&text).into_iter().map(|(n, target)| format!("{}:{n}: {target}", rel(&path))));
     }
@@ -1316,6 +1321,57 @@ fn a_reference_to_nothing_is_caught() {
     let doc = "Built from `backend/src/main.rs:12`, kept in `backend/src/no_such_file.rs`, served from \
                `frontend/web/dist/index.html`, one file per `backend/src/assets/employees/<id>.md`.";
     assert_eq!(missing_sources(doc), [(1, "backend/src/no_such_file.rs".to_string())]);
+}
+
+/// The doc anchors in `text` that point at a section an anchor above them in the same text already
+/// points at, with their line numbers.
+fn repeated_anchors(text: &str) -> Vec<(usize, String)> {
+    // Spelled in two halves, so this line is not taken for an anchor itself.
+    let mark = concat!("@project", "-doc ");
+    let mut seen = std::collections::HashSet::new();
+    let mut repeated = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let Some((_, rest)) = line.split_once(mark) else { continue };
+        let target = rest.split_whitespace().next().unwrap_or_default();
+        if !seen.insert(target) {
+            repeated.push((i + 1, target.to_string()));
+        }
+    }
+    repeated
+}
+
+/// A file points at a section once, at the entry of the rule, however many of its symbols carry
+/// the rule out: an anchor on every helper weighs less each, and goes stale with each one moved.
+/// Symbols that carry out different rules of one section point at its subsections instead (the
+/// project-doc skill's anchor rules, kept by the test).
+#[test]
+fn a_file_anchors_a_section_once() {
+    let mut repeated = Vec::new();
+    for path in code_files() {
+        let text = fs::read_to_string(&path).unwrap_or_default();
+        repeated.extend(repeated_anchors(&text).into_iter().map(|(n, target)| format!("{}:{n}: {target}", rel(&path))));
+    }
+    assert!(
+        repeated.is_empty(),
+        "keep the anchor at the rule's entry and drop the rest, or point each symbol at the subsection it carries out:\n{}",
+        repeated.join("\n")
+    );
+}
+
+/// The check above catches a second anchor to one section in a file, and leaves alone anchors to
+/// other sections of the same document.
+#[test]
+fn a_second_anchor_to_a_section_is_caught() {
+    let code = [
+        concat!("// @project", "-doc docs/", "domains/20261206-run_workdir.md#workdir_merge"),
+        "fn merge_at_delivery() {}",
+        concat!("// @project", "-doc docs/", "domains/20261206-run_workdir.md#workdir_handback"),
+        "fn hand_back() {}",
+        concat!("// @project", "-doc docs/", "domains/20261206-run_workdir.md#workdir_merge"),
+        "fn merge_target() {}",
+    ];
+    let found: Vec<(usize, String)> = repeated_anchors(&code.join("\n"));
+    assert_eq!(found, [(5, concat!("docs/", "domains/20261206-run_workdir.md#workdir_merge").to_string())]);
 }
 
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
