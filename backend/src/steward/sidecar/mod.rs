@@ -15,6 +15,8 @@
 //! Nothing limits how many tools a run calls or how long it works.
 // @project-doc docs/domains/20261202-steward.md#sidecar
 
+pub(crate) mod levels;
+
 use crate::app::App;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};

@@ -3,6 +3,7 @@
 //! writes, kept by Janus and shown to the person; a message written while it answers goes into
 //! that run.
 
+use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::util::now_ms;
 use crate::steward::agent::work::Job;
@@ -181,8 +182,53 @@ async fn the_agent_thinks_at_the_level_the_person_sets() {
     assert_ne!(s["pid"], first, "another level, another agent");
     assert_eq!(s["thinking"], "low");
     assert_eq!(texts(&s["history"]), ["第一句", "收到"]);
-    assert!(serde_json::from_value::<crate::steward::SettingsAsk>(json!({ "thinking": "max" })).is_err());
+    assert!(serde_json::from_value::<crate::steward::SettingsAsk>(json!({ "thinking": "ultra" })).is_err());
     assert_eq!(app.steward_settings().unwrap().thinking, crate::steward::ThinkingLevel::Low);
+}
+
+/// The levels to pick from are the model's own, as the sidecar reads them from pi's catalog
+/// once the model changes; a level the model does not take is neither offered nor saved, and
+/// one saved for another model shows as the nearest it takes.
+#[tokio::test]
+async fn the_levels_to_pick_are_the_models_own() {
+    let (app, _d) = ready("context-levels");
+    // Read once the model is known: one pi does not know takes the levels most servers take.
+    let setup = levels_of(&app, "关 低 中 高").await;
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("不认识这个模型"), "{setup}");
+    assert_eq!(setup["thinking"], "high");
+    let refused = app.save_steward_settings(typed(json!({ "thinking": "max" }))).unwrap_err();
+    assert_eq!(refused.to_string(), "这个模型不支持「最高」这一级思考");
+    app.save_steward_settings(typed(json!({ "thinking": "off" }))).unwrap();
+    // A model that cannot stop thinking: off shows as the lowest it takes, and max can be had.
+    app.save_steward_settings(typed(json!({ "model": "想得深" }))).unwrap();
+    let setup = levels_of(&app, "低 中 高 很高 最高").await;
+    assert_eq!(setup["thinking"], "low");
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("这个模型支持的级别"), "{setup}");
+    app.save_steward_settings(typed(json!({ "thinking": "max" }))).unwrap();
+    // One that cannot think: nothing to pick.
+    app.save_steward_settings(typed(json!({ "model": "不会思考" }))).unwrap();
+    let setup = until_setup(&app, |s| s["thinkingNote"].as_str().unwrap().contains("不会思考")).await;
+    assert_eq!((setup["thinking"].clone(), setup["thinkings"].clone()), (json!("off"), json!([])));
+}
+
+/// The setup the steward's page shows once `done` holds for it.
+async fn until_setup(app: &App, done: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..500 {
+        let setup = app.steward_view(Lang::Zh, None).unwrap()["setup"].clone();
+        if done(&setup) {
+            return setup;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("{}", app.steward_view(Lang::Zh, None).unwrap()["setup"]);
+}
+
+/// The setup once the levels to pick are `labels`, space-separated.
+async fn levels_of(app: &App, labels: &str) -> Value {
+    let named = |s: &Value| {
+        s["thinkings"].as_array().unwrap().iter().map(|t| t["label"].as_str().unwrap()).collect::<Vec<_>>().join(" ")
+    };
+    until_setup(app, |s| named(s) == labels).await
 }
 
 /// A message written while the agent answers is put into that run: the run's answer answers

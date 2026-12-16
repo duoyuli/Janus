@@ -17,9 +17,9 @@ const IMAGE_TOKENS = 1200;
 /**
  * The context window of model `id` at `baseUrl`, from pi's catalog (`models`: each with `id`,
  * `baseUrl`, `contextWindow`): the catalog's entry at the same host when there is one, else the
- * smallest window of those with that id (a gateway may serve a model with less); a name with a
- * provider in front (`anthropic/claude-…`) is also looked up without it. `DEFAULT_WINDOW` when
- * none has it.
+ * smallest window of those with that id (a gateway may serve a model with less); a name with
+ * providers in front (`anthropic/claude-…`) is also looked up without them (`catalogued`).
+ * `DEFAULT_WINDOW` when none has it.
  */
 export function windowOf(id, baseUrl, models) {
   const found = catalogued(id, models);
@@ -30,43 +30,67 @@ export function windowOf(id, baseUrl, models) {
 
 /** What the answer itself may take, as before the model thought. */
 export const ANSWER_TOKENS = 8192;
-/** The tokens each level may think with, pi's own (`DEFAULT_THINKING_BUDGETS`). */
-const THINKING_BUDGETS = { off: 0, low: 2048, medium: 8192, high: 16384 };
+/**
+ * The tokens each level may think with: pi's own up to `high` (`DEFAULT_THINKING_BUDGETS`), and
+ * room for more above it, where the API takes an effort rather than a budget.
+ */
+const THINKING_BUDGETS = { off: 0, minimal: 1024, low: 2048, medium: 8192, high: 16384, xhigh: 32768, max: 65536 };
+
+/**
+ * A model pi's catalog does not know (an open model behind a local server or a proxy), as pi is
+ * to treat it: one that reasons, at the levels most servers take (no `minimal`). Asked nothing,
+ * some follow their chat template and write their reasoning straight into the answer with no
+ * `<think>` around it, where nothing can tell it apart; asked for thinking, the server hands it
+ * back as thinking, which is not the answer (`textOf`). A gateway's own word on such a model
+ * (`reasoning` in its list of models) is no better: one says a local Qwen does not reason.
+ */
+const UNKNOWN = { reasoning: true, thinkingLevelMap: { minimal: null } };
 
 /**
  * How the steward asks model `id` at `baseUrl`, spoken to over pi's `api`, to think at `level`
- * (`off`, `low`, `medium`, `high`, as the person set it): whether pi treats it as a model that
- * reasons, the level pi asks for (`off` asks for none), what a reply may take (`maxTokens`: the
- * answer and the thinking), and, for a model pi's catalog knows on this API, how the catalog says
- * to ask it (`thinkingLevelMap`, `compat`).
- *
- * A model the catalog knows thinks only when the catalog says it can. One it does not know (an
- * open model behind a local server or a proxy) is taken to reason: asked nothing, some follow
- * their chat template and write their reasoning straight into the answer with no `<think>`
- * around it, where nothing can tell it apart; asked for thinking, the server hands it back as
- * thinking, which is not the answer (`textOf`).
+ * (one of pi's levels, as the person set it; `high` when none): the levels the model takes
+ * (`levels`, pi's `getSupportedThinkingLevels`), and whether they are its own (`known`: pi's
+ * catalog has it) or `UNKNOWN`'s; the level asked for, the person's or the nearest the model
+ * takes (`level`, pi's `clampThinkingLevel`; `off` asks for none); whether pi treats it as a
+ * model that reasons; what a reply may take (`maxTokens`: the answer and the thinking); and,
+ * for a model the catalog knows on this API, how the catalog says to ask it (`thinkingLevelMap`,
+ * `compat`). `pi` holds the two functions of pi's: `supported` and `clamp`.
  */
-export function thinkingOf(level, api, id, baseUrl, models) {
-  const want = THINKING_BUDGETS[level] === undefined ? "high" : level;
+export function thinkingOf(level, api, id, baseUrl, models, pi) {
   const known = catalogued(id, models);
   const entry = known.find((m) => hostOf(m.baseUrl) !== "" && hostOf(m.baseUrl) === hostOf(baseUrl)) ?? known[0];
-  if (entry && !entry.reasoning) return { reasoning: false, level: "off", maxTokens: Math.min(ANSWER_TOKENS, entry.maxTokens || ANSWER_TOKENS) };
-  const room = ANSWER_TOKENS + THINKING_BUDGETS[want];
-  // Off, only the Anthropic API is told not to think (`thinking: disabled`); the others are sent
-  // nothing, as an endpoint that knows no reasoning may refuse a field it does not take.
-  if (!entry) return { reasoning: want !== "off" || api === "anthropic-messages", level: want, maxTokens: room };
-  const asked = { reasoning: true, level: want, maxTokens: Math.min(room, entry.maxTokens || room) };
+  const model = entry ?? UNKNOWN;
+  const levels = pi.supported(model);
+  const at = pi.clamp(model, THINKING_BUDGETS[level] === undefined ? "high" : level);
+  const room = Math.min(ANSWER_TOKENS + THINKING_BUDGETS[at], entry?.maxTokens || Infinity);
+  const asked = { levels, known: Boolean(entry), level: at, maxTokens: room };
+  if (entry && !entry.reasoning) return { ...asked, reasoning: false };
+  // Off, a model the catalog does not know is told not to think on the Anthropic API only
+  // (`thinking: disabled`); the others are sent nothing, as an endpoint that knows no reasoning
+  // may refuse a field it does not take.
+  if (!entry) return { ...asked, reasoning: at !== "off" || api === "anthropic-messages" };
   // How to ask is the catalog's for its own API only.
-  if (entry.api !== api) return asked;
-  return { ...asked, ...(entry.thinkingLevelMap ? { thinkingLevelMap: entry.thinkingLevelMap } : {}), ...(entry.compat ? { compat: entry.compat } : {}) };
+  if (entry.api !== api) return { ...asked, reasoning: true };
+  return {
+    ...asked,
+    reasoning: true,
+    ...(entry.thinkingLevelMap ? { thinkingLevelMap: entry.thinkingLevelMap } : {}),
+    ...(entry.compat ? { compat: entry.compat } : {}),
+  };
 }
 
-/** The catalog's entries for model `id`, also without a provider in front (`anthropic/claude-…`). */
+/**
+ * The catalog's entries for model `id`, also with the providers in front taken off one by one
+ * (`openrouter/qwen/qwen4-…`, then `qwen/qwen4-…`, then `qwen4-…`).
+ */
 function catalogued(id, models) {
   const named = (name) => models.filter((m) => String(m.id).toLowerCase() === name && m.contextWindow > 0);
-  const name = String(id ?? "").trim().toLowerCase();
-  const found = named(name);
-  return !found.length && name.includes("/") ? named(name.split("/").pop()) : found;
+  const parts = String(id ?? "").trim().toLowerCase().split("/");
+  for (let i = 0; i < parts.length; i++) {
+    const found = named(parts.slice(i).join("/"));
+    if (found.length) return found;
+  }
+  return [];
 }
 
 function hostOf(url) {

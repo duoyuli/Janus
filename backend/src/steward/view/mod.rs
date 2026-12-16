@@ -103,6 +103,7 @@ impl App {
         let now = c.now;
         let s = self.steward_settings()?;
         let key_set = self.steward_key_set();
+        let thinking = self.thinking_row(&s, l);
         let sources = self.db.list::<Source>()?;
         let presets = self.connector_presets(&s, l)?;
         let step = if s.model.is_empty() || !key_set {
@@ -341,17 +342,10 @@ impl App {
                 ),
                 "baseUrl": s.base_url,
                 "model": s.model,
-                // How hard the model thinks before it answers, and the levels to pick from.
-                "thinking": s.thinking,
-                "thinkings": crate::steward::ThinkingLevel::ALL
-                    .iter()
-                    .map(|&t| json!({ "id": t, "label": t.label(l) }))
-                    .collect::<Vec<_>>(),
-                "thinkingNote": tr!(
-                    l,
-                    "模型先想清楚再回答：级别越高，答得越周到，也越慢、用的 token 越多；想的内容不出现在回答里。不会思考的模型不受影响。改了从下一句回答起生效。",
-                    "The model thinks things through before it answers: the higher the level, the more careful the answer, and the slower and the more tokens it takes; what it thinks stays out of the answer. A model that cannot think is not affected. A change applies from the next answer."
-                ),
+                // How hard the model thinks before it answers, among the levels it takes.
+                "thinking": thinking.at,
+                "thinkings": thinking.levels.iter().map(|&t| json!({ "id": t, "label": t.label(l) })).collect::<Vec<_>>(),
+                "thinkingNote": thinking.note,
                 "keySet": key_set,
                 "consented": s.consented_at.map(|t| c.date_time(t, l)),
                 // `HH:MM`, empty for no brief.

@@ -41,6 +41,9 @@ before the message into the summary <words>, as the sidecar would. Janus's ask f
 (「写今天的简报」) searches the newest items and briefs the first; when an item holds a promise
 (「答应」), it notes a follow-up. The run ends with `done`.
 
+Asked which thinking levels a model takes (`levels` in place of `start`), it answers as
+`thinkingOf` would for a few names (see `LEVELS`) and exits.
+
 The start line is written to `start.json` in the working directory, for tests to read; in the
 conversation, for each message: the start line with the run's system prompt, tools, the message
 (`prompt`, `images`), the context before it (`history`), the summary and its process id.
@@ -304,7 +307,19 @@ def first_line():
     return json.loads(buf)
 
 
+LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
 start = first_line()
+if start.get("type") == "levels":
+    # As the sidecar's `thinkingOf`: a model named 「不会思考」 takes off only, 「想得深」 cannot
+    # stop and goes up to max; any other is one pi does not know, at the levels most servers take.
+    model = start.get("model", "")
+    known = "不会思考" in model or "想得深" in model
+    levels = ["off"] if "不会思考" in model else ["low", "medium", "high", "xhigh", "max"] if "想得深" in model else ["off", "low", "medium", "high"]
+    want = start.get("thinking") if start.get("thinking") in LEVELS else "high"
+    i = LEVELS.index(want)
+    level = next((x for x in LEVELS[i:] if x in levels), None) or next(x for x in reversed(LEVELS[:i]) if x in levels)
+    send({"type": "levels", "levels": levels, "known": known, "level": level})
+    sys.exit(0)
 if start.get("conversation"):
     lines_file = []
     if len(sys.argv) > 1:

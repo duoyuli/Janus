@@ -105,16 +105,19 @@ impl ApiKind {
 
 wire_enum! {
     /// How hard the steward's model thinks before it answers, as the person sets it beside the
-    /// model; high unless they lower it. The sidecar asks a model pi's catalog knows the way the
-    /// catalog says, and only when it can think; any other model at the level asked, `Off` asking
-    /// it not to think at all.
+    /// model, among the levels the model takes (`sidecar::levels`); high unless they change it.
+    /// pi's levels: a model it does not know takes off, low, medium and high; one the model does
+    /// not take is asked as the nearest it does (`thinkingOf` in `context.mjs`).
     #[derive(Default)]
     pub enum ThinkingLevel {
         Off = "off",
+        Minimal = "minimal",
         Low = "low",
         Medium = "medium",
         #[default]
         High = "high",
+        Xhigh = "xhigh",
+        Max = "max",
     }
 }
 
@@ -123,9 +126,12 @@ impl ThinkingLevel {
     pub fn label(self, l: crate::base::lang::Lang) -> &'static str {
         match self {
             ThinkingLevel::Off => l.pick("关", "Off"),
+            ThinkingLevel::Minimal => l.pick("最少", "Minimal"),
             ThinkingLevel::Low => l.pick("低", "Low"),
             ThinkingLevel::Medium => l.pick("中", "Medium"),
             ThinkingLevel::High => l.pick("高", "High"),
+            ThinkingLevel::Xhigh => l.pick("很高", "Extra high"),
+            ThinkingLevel::Max => l.pick("最高", "Max"),
         }
     }
 }
@@ -538,6 +544,8 @@ pub struct StewardState {
     pub(crate) install: Mutex<sidecar::Install>,
     /// Held through an install of the sidecar: one at a time, the others waiting for it.
     pub(crate) installer: Mutex<()>,
+    /// The thinking levels the model takes, as the sidecar says (`sidecar::levels`).
+    pub(crate) levels: Mutex<sidecar::levels::ModelLevels>,
     /// What last went wrong in each kind of wake, and when, until the next of its kind goes
     /// well: a brief that failed one day is asked for the next.
     pub(crate) failure: Mutex<HashMap<agent::work::Job, Failure>>,
@@ -745,6 +753,9 @@ impl App {
             s.model = model.trim().to_string();
         }
         if let Some(level) = ask.thinking {
+            if !self.model_takes(&s, level) {
+                bail!("这个模型不支持「{}」这一级思考", level.label(crate::base::lang::Lang::Zh));
+            }
             // From the next answer on: the conversation starts again with it (`fingerprint`).
             s.thinking = level;
         }

@@ -2,7 +2,11 @@
 // JSON object a line. Janus starts a process and sends `start`:
 //
 //   {"type":"start","api":"openai"|"openai_responses"|"anthropic","baseUrl":"…","model":"…","key":"…",
-//    "thinking":"off"|"low"|"medium"|"high","compaction":{"system":"…","prompt":"…","intro":"…"}, …}
+//    "thinking":"off"|"minimal"|"low"|"medium"|"high"|"xhigh"|"max","compaction":{"system":"…","prompt":"…","intro":"…"}, …}
+//
+// Asked which thinking levels a model takes, with {"type":"levels","api":…,"baseUrl":…,"model":…,
+// "thinking":…} in place of `start`, it answers {"type":"levels","levels":[…],"known":true|false,
+// "level":"…"} (`thinkingOf`) and exits, with no key and no request to the model.
 //
 // A wake of its own (a look over what came in, a collection, a merge) is one run: `start` also holds "system",
 // "prompt", "images" and "tools", and the process ends with {"type":"done","text":"…"} or
@@ -34,7 +38,15 @@
 // @project-doc docs/domains/20261202-steward.md#sidecar
 
 import { Agent } from "@earendil-works/pi-agent-core";
-import { createInitialSystemMessage, createModels, createProvider, isContextOverflow, toToolDeclaration } from "@earendil-works/pi-ai";
+import {
+  clampThinkingLevel,
+  createInitialSystemMessage,
+  createModels,
+  createProvider,
+  getSupportedThinkingLevels,
+  isContextOverflow,
+  toToolDeclaration,
+} from "@earendil-works/pi-ai";
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
@@ -59,7 +71,12 @@ lines.on("line", (line) => {
   } catch {
     return;
   }
-  if (msg.type === "start" && !started) {
+  if (msg.type === "levels" && !started) {
+    started = Promise.resolve();
+    const t = thinkingOf(msg.thinking, (APIS[msg.api] ?? APIS.openai)[0], msg.model, msg.baseUrl, catalog(), PI);
+    send({ type: "levels", levels: t.levels, known: t.known, level: t.level });
+    process.stdout.write("", () => process.exit(0));
+  } else if (msg.type === "start" && !started) {
     started = run(msg).catch((err) => send({ type: "error", message: String(err?.message ?? err) }));
     // A wake of its own exits once its last line is out (writes to a pipe are asynchronous on macOS).
     if (!msg.conversation) started.then(() => process.stdout.write("", () => process.exit(0)));
@@ -93,15 +110,16 @@ const APIS = {
   anthropic: ["anthropic-messages", anthropicMessagesApi],
 };
 
-// Every model pi knows, for the window of the one the person chose.
+// Every model pi knows, for the window of the one the person chose and the levels it thinks at.
 const catalog = () => getBuiltinProviders().flatMap((p) => getAllBuiltinModels(p));
+const PI = { supported: getSupportedThinkingLevels, clamp: clampThinkingLevel };
 
 async function run(start) {
   const [api, apiOf] = APIS[start.api] ?? APIS.openai;
   // Janus sends the address the person saved, or the provider's own when they left it empty.
   const baseUrl = start.baseUrl;
   // How hard it thinks before it answers, as the person set it, asked the way the model takes it.
-  const thinks = thinkingOf(start.thinking, api, start.model, baseUrl, catalog());
+  const thinks = thinkingOf(start.thinking, api, start.model, baseUrl, catalog(), PI);
   const thinking = thinks.level;
   const compat = {
     ...thinks.compat,
