@@ -16,7 +16,6 @@ import ScriptingBridge
 //
 // It answers one JSON object on stdout. Exit 0: done; 3: macOS has not allowed it
 // (`{"denied": true}`); 1: anything else (`{"error": "…"}`).
-// @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 
 /// How much of a text it hands over: the server keeps less.
 let textMost = 4000
@@ -137,6 +136,7 @@ func notes(since: Date, most: Int) -> [[String: Any]] {
 
 // MARK: Main
 
+// @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 let args = Array(CommandLine.arguments.dropFirst())
 guard args.count >= 2 else { fail("用法：janus-apple <calendar|reminders|notes> <allow|read> …") }
 let store = EKEventStore()

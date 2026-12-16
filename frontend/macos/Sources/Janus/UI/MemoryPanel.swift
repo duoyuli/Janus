@@ -3,12 +3,12 @@ import SwiftUI
 
 /// A team memory (its tile on the team page, the popover the tile opens), the
 /// sheet to read and change one memory, and the page of a consolidation.
-// @project-doc docs/architecture/20261206-macos_screens.md#team_memory
 
 /// The memories of one team, in the popover of its tile on the team page: what its runs
 /// kept for the runs after them. A memory is one line (kind and title); hovering shows the line the
 /// index gives and who wrote it, clicking opens it. `leave` closes the popover before a sheet or
 /// a page opens.
+// @project-doc docs/architecture/20261206-macos_screens.md#team_memory
 struct MemoryPanel: View {
     let store: AppStore
     let team: Team

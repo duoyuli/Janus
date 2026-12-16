@@ -4,10 +4,10 @@ import SwiftUI
 // off goes, which teams it may hand work to, the runs it dispatched and the chats it started, the
 // goals it drafted waiting for the person's go, and what those runs and chats said back. Every
 // word and state is the server's (`teams`, `messages[].parts`); these only lay it out.
-// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_handoffs
 
 /// The handoffs page of the toolbar: how it goes, step by step; each team with its choices (each
 /// change saves at once); and the runs dispatched and the chats started this week.
+// @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_handoffs
 struct StewardTeamsPage: View {
     let store: AppStore
     let teams: JSON
