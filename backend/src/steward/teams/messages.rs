@@ -5,8 +5,6 @@
 //! for from WeChat has them sent there too (`wechat::brief`). Each event is noted once, and
 //! numbered, so the person can answer a question, an approval or a form by its number, in their
 //! own words (`answer_run`).
-// @project-doc docs/domains/20261206-steward_teams.md#teams
-// @project-doc docs/domains/20261206-steward_teams.md#chats
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -133,6 +131,7 @@ impl App {
     /// Note what the runs the steward dispatched do, from the events as they are written, for as
     /// long as Janus runs. Events that went by unseen (the listener fell behind) are found again
     /// in the runs' logs.
+    // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub fn watch_team_messages(self: &Arc<Self>) {
         let mut rx = self.tx.subscribe();
         let app = Arc::downgrade(self);
@@ -170,6 +169,7 @@ impl App {
     /// Write event `e` of a run into the steward's conversation, if the steward passed the run
     /// on, is still set up and may still see its team; an ask only while it waits on the person.
     /// Of a chat it started, only a turn ending, until the person takes the chat over.
+    // @project-doc docs/domains/20261206-steward_teams.md#chats
     pub(crate) fn note_team_event(&self, e: &Event) -> Result<()> {
         let Some(kind) = message_kind(e) else { return Ok(()) };
         let Some(d) = self.db.dispatch_of_run(&e.record_id)? else { return Ok(()) };

@@ -5,7 +5,6 @@
 //! - `search_mail`: Gmail's own search (`X-GM-RAW`), only the headers fetched; messages of one
 //!   conversation (by `References`) become one, with its newest message's sender and time.
 //! - `read_mail`: the text of a conversation's newest message, one the search found.
-// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::{WAIT, is_loopback};
 use crate::base::lang::{Lang, tr};
@@ -198,6 +197,7 @@ pub(super) fn tools(l: Lang) -> Vec<super::ToolInfo> {
 
 /// Call `name` on `a`'s mailbox; `threads` keeps the conversations this collection's searches
 /// found, to the newest message of each.
+// @project-doc docs/domains/20261206-steward_sources.md#connectors
 pub(super) async fn call(
     a: &Account<'_>,
     threads: &mut HashMap<String, u32>,

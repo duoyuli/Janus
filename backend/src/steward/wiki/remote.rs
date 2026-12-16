@@ -5,7 +5,6 @@
 //! and pushes what changed, with this Mac's own Git sign-ins; it keeps no password. What came in
 //! is brought in by `merge`; the conflicts the code cannot settle go to the steward; what the
 //! person must say (many pages taken out, a history rewritten) waits for them.
-// @project-doc docs/domains/20261206-steward_wiki.md#remote
 
 use super::merge::{Answers, MERGE_TRIES, Merged, Merging, PageConflict};
 use super::store::{Store, title};
@@ -431,6 +430,7 @@ impl App {
     /// Every minute, and when asked (`now`: fetch whatever the interval): commit what the person
     /// wrote elsewhere, fetch when due, bring in what came, push what this Mac has. What goes
     /// wrong is kept for the page to say, and tried again next time.
+    // @project-doc docs/domains/20261206-steward_wiki.md#remote
     pub async fn wiki_sync(self: &Arc<Self>, now: bool) -> Result<()> {
         let _one = self.steward.wiki_sync.one.lock().await;
         let settings = self.steward_settings()?;

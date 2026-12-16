@@ -2,7 +2,6 @@
 //! stands, what the person wants of it, what came in and what was skipped, what goes to the
 //! model, its tools and account), the presets to connect, and who the steward knows the person
 //! to be. The app only lays it out.
-// @project-doc docs/interfaces/20261206-http_api_steward.md#steward_view
 
 use super::{Connector, Fault, Preset, Use};
 use crate::app::App;
@@ -186,6 +185,7 @@ pub struct PrivacyAsk {
 
 impl App {
     /// A connector source's card; `count` items it has, `today` of them in today.
+    // @project-doc docs/interfaces/20261206-http_api_steward.md#steward_view
     pub(crate) fn connector_card(
         &self,
         s: &Source,

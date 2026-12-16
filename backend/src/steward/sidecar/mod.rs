@@ -13,7 +13,6 @@
 //! process gets a built environment (no variables of Janus's own beyond the path and the
 //! proxy), its own empty working directory, and is killed if a run goes quiet or round in circles.
 //! Nothing limits how many tools a run calls or how long it works.
-// @project-doc docs/domains/20261202-steward.md#sidecar
 
 pub(crate) mod levels;
 
@@ -247,6 +246,7 @@ impl App {
     /// answered by `talk`, and the agent's last words come back, or what went wrong (a failed
     /// model call said against `settings`, `Settings::model_error`). `stop`, when notified, ends
     /// the process at once.
+    // @project-doc docs/domains/20261202-steward.md#sidecar
     pub(crate) async fn run_sidecar(
         &self,
         dir: &Path,

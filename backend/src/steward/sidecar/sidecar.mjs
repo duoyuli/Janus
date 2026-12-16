@@ -38,7 +38,6 @@
 // only when `start` says how (`compaction`). While the model writes, {"type":"working"} goes out
 // at most every half minute: Janus stops a run only once it goes quiet, or round in circles, and
 // may end the process at any line. Nothing here limits how many tools a run calls.
-// @project-doc docs/domains/20261202-steward.md#sidecar
 
 import { Agent } from "@earendil-works/pi-agent-core";
 import {
@@ -67,6 +66,7 @@ let started = null;
 // The conversation, once started: what takes Janus's `prompt` and `steer` lines.
 let conversation = null;
 const early = [];
+// @project-doc docs/domains/20261202-steward.md#sidecar
 lines.on("line", (line) => {
   let msg;
   try {

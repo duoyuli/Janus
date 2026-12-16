@@ -5,7 +5,6 @@
 //! team (`Origin::Steward`; again only once that run stopped or failed), whose state the
 //! follow-up then shows. What the person settled stays settled: it is not noted again, reminded
 //! of or brought up in a brief.
-// @project-doc docs/domains/20261206-steward_teams.md#follow_ups
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -77,6 +76,7 @@ pub struct FollowUpSend {
 impl App {
     /// The `add_follow_up` tool: `text`, `due` (Janus's time zone), the `team` it is for (a team
     /// the person lets the steward see) and the wiki `page` it is about, both optional.
+    // @project-doc docs/domains/20261206-steward_teams.md#follow_ups
     pub(super) fn add_follow_up(&self, args: &Value, wake: &Wake, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let text = s("text");

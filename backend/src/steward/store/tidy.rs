@@ -1,7 +1,6 @@
 //! The steward's plans to tidy a folder (`steward_tidy_plans`): what it proposed for one folder
 //! source, waiting for the person to run it or set it aside. What running one did is in the log
 //! (`Tidied`), so it can be undone.
-// @project-doc docs/domains/20261206-steward_sources.md#tidy
 
 use crate::base::wire::wire_enum;
 use crate::store::db::{Db, wire};
@@ -59,6 +58,7 @@ wire_enum! {
 }
 
 /// A plan to tidy one folder source.
+// @project-doc docs/domains/20261206-steward_sources.md#tidy
 #[derive(Clone, Debug)]
 pub struct TidyPlan {
     pub id: String,

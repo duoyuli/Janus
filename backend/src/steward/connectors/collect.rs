@@ -13,7 +13,6 @@
 //!
 //! It touches nothing else: not the wiki, the follow-ups nor the teams. A preview before
 //! connecting runs it once and keeps nothing.
-// @project-doc docs/domains/20261206-steward_sources.md#collect
 
 use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, mail};
 use crate::app::App;
@@ -468,6 +467,7 @@ impl App {
     /// left. Each account's outcome comes back: how many items are new or changed, or what went
     /// wrong reaching it or running the agent. None are collected while the steward is not set
     /// up, and one being collected already is not collected twice.
+    // @project-doc docs/domains/20261206-steward_sources.md#collect
     pub(crate) async fn collect_accounts(
         self: &Arc<Self>,
         only: Option<&str>,

@@ -8,7 +8,6 @@
 //! notifications) and reading goes on from it. A database file replaced (a new inode) starts over
 //! from its last half hour. Words older than 30 days are never kept, and the items that grow older
 //! are removed every minute, whatever the source's state.
-// @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
 
 use crate::app::App;
 use crate::base::util::{new_id, now_ms};
@@ -60,6 +59,7 @@ impl App {
     /// Collect a notifications source, from Notification Center's database `db`: what was
     /// delivered since its cursor and in the last half hour, for the apps it collects. How many
     /// items are new or changed comes back.
+    // @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
     pub(in crate::steward) fn collect_notifications(&self, source: &Source, db: &Path) -> Result<usize> {
         let now = now_ms();
         let keep_from = now - KEEP_MS;

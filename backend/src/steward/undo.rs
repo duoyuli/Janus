@@ -5,7 +5,6 @@
 //! route checks the same. A row is claimed before it is undone, so undoing it twice at once does
 //! it once; one whose undo failed is undone no more and can be tried again, and a plan put back
 //! in part keeps what is left to put back.
-// @project-doc docs/domains/20261202-steward.md#wakes
 
 use crate::app::App;
 use crate::base::util::now_ms;
@@ -117,6 +116,7 @@ impl App {
     /// (`left`), and stays on the row to be tried again; empty for the rest. A chat the steward
     /// started is not undone: what its agent did is in the person's folder, and the chat is theirs
     /// to close.
+    // @project-doc docs/domains/20261202-steward.md#wakes
     pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
         let e = self.db.activity_entry(id)?.context("没有这条记录")?;
         if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {

@@ -10,7 +10,6 @@
 //! - Reminders: those open, and those done in the last week.
 //! - Notes: those changed since the last collection (a week back the first time), the newest
 //!   `NOTES_MAX`; empty ones, locked ones and those in Recently Deleted never.
-// @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 
 use super::Preset;
 use crate::app::App;
@@ -111,6 +110,7 @@ pub(super) fn settings_url(preset: Preset) -> &'static str {
 
 /// Read `preset`'s app for source `source`: Calendar's, Reminders' or Notes'; `since` is where a
 /// collection of Notes goes back to.
+// @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 pub(super) async fn gather(app: &App, source: &str, preset: Preset, since: i64) -> Result<Vec<Item>> {
     let clock = app.clock();
     let l = app.language();

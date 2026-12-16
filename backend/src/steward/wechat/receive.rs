@@ -6,7 +6,6 @@
 //! steward answers goes into that run. Each answer goes back to WeChat with the context of the
 //! message it answers (the newest of those answered together), while the connection is still the
 //! one receiving.
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat_receive
 
 use super::REPLY_WINDOW;
 use super::ilink::{Ilink, LONG_POLL, Media, STALE_TOKEN, TEXT_MAX, Updates};
@@ -54,6 +53,7 @@ pub(super) enum Reply {
 impl App {
     /// Receive until disconnected, or until the connection lapses for good; after a failure
     /// here (the database), again a little later.
+    // @project-doc docs/domains/20261206-steward_wechat.md#wechat_receive
     pub(super) async fn receive(self: Arc<Self>, conn: Arc<Conn>, tx: mpsc::UnboundedSender<Reply>) {
         while let Err(e) = self.receive_until_stopped(&conn, &tx).await {
             crate::base::config::log(format!("微信：收消息出错，稍后再收：{e:#}"));

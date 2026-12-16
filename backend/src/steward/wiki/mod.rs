@@ -4,7 +4,6 @@
 //! them in the app or in any editor (Obsidian), and every change is a commit that says who made
 //! it. The steward reads the pages through its tools, changes them only through `edit_page`
 //! (`edit`), and judges what comes in with the pages it concerns in view.
-// @project-doc docs/domains/20261206-steward_wiki.md#wiki
 
 pub(crate) mod about_you;
 mod edit;
@@ -338,6 +337,7 @@ impl App {
 
     /// Commit, as the person's, the pages changed outside Janus that have been left alone a while
     /// (they finished writing). Called every minute.
+    // @project-doc docs/domains/20261206-steward_wiki.md#wiki
     pub fn sync_wiki(&self) -> Result<usize> {
         let store = self.wiki();
         if !store.exists() {

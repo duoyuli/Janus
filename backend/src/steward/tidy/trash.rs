@@ -1,13 +1,13 @@
 //! Moving a file to the Trash: the system's own on macOS (`NSFileManager.trashItem`), so the
 //! Finder can put it back; a folder of its own when `JANUS_TRASH_DIR` names one (the tests, so
 //! nothing reaches the person's Trash).
-// @project-doc docs/domains/20261206-steward_sources.md#tidy
 
 use super::ops::Bin;
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
 /// Where a plan's files go to the Trash.
+// @project-doc docs/domains/20261206-steward_sources.md#tidy
 pub enum Trash {
     /// The person's own Trash.
     System,

@@ -2,7 +2,6 @@
 //! chatted in, the folder of a team open to the steward), who it is with (a digital employee the
 //! steward names, else the Agent the person chatted with last, as they last set it up), and what
 //! each turn of one it started said, while the person has not taken it over.
-// @project-doc docs/domains/20261206-steward_teams.md#chats
 
 use super::*;
 use crate::agents::Agent;
@@ -114,6 +113,7 @@ impl App {
 
     /// Start the chat draft `d` became, as the steward's, under id `run`: its first message the
     /// goal as the team's lead would read it, with the pictures of the person's message `said`.
+    // @project-doc docs/domains/20261206-steward_teams.md#chats
     pub(super) fn start_dispatch_chat(self: &Arc<Self>, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
         let DispatchTo::Chat { project, with } = &d.to else { bail!("这份草稿是给团队的") };
         let (with, employee) = match with {

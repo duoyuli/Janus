@@ -24,7 +24,6 @@
 //!   sessions; nothing is moved in there.
 //!
 //! Each call is one commit, logged, and undone by putting the page back.
-// @project-doc docs/domains/20261206-steward_wiki.md#wiki_edit
 
 use super::about_you;
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
@@ -356,6 +355,7 @@ impl App {
 
     /// The `edit_page` tool for `wake`: the change checked whole, then written as one commit;
     /// what it did, for the model.
+    // @project-doc docs/domains/20261206-steward_wiki.md#wiki_edit
     pub(crate) fn edit_page(&self, args: &Value, wake: &mut Wake, l: Lang) -> Result<String> {
         let s = |k: &str| args[k].as_str().map(str::trim).unwrap_or_default().to_string();
         let job = wake.job();

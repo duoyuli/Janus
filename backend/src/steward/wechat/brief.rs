@@ -6,7 +6,6 @@
 //! hours) goes first. Briefs go in the queue the answers go in, so each goes once. What a team's
 //! run asked or delivered (`steward::teams`) goes the same way, when the person asked from
 //! WeChat.
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat_outbox
 
 use super::REPLY_WINDOW;
 use super::receive::{Conn, Reply};
@@ -76,6 +75,7 @@ impl App {
 
     /// Send what waits to go (the brief, the teams' notes), if the person's latest WeChat message
     /// is within 24 hours.
+    // @project-doc docs/domains/20261206-steward_wechat.md#wechat_outbox
     pub(crate) fn queue_wechat_waiting(&self) -> Result<()> {
         let receiving = self.steward.wechat.receiving.lock().unwrap();
         let Some(r) = receiving.as_ref() else { return Ok(()) };

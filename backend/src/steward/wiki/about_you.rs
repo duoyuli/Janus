@@ -1,7 +1,6 @@
 //! 「关于你」: the two sections of the person's own wiki page that every chat and team session is
 //! given, made into one section of its system layer without a model, as the page stands when the
 //! session starts.
-// @project-doc docs/domains/20261206-steward_wiki.md#about_you
 
 use super::page::{ME_NAMES, PageKind};
 use super::store::{Author, Page};
@@ -96,6 +95,7 @@ impl App {
     /// (`Settings::about_you`), when their page is private or missing, or when its two sections
     /// are empty, or when the steward's settings cannot be read (logged: the session starts
     /// without it rather than not at all).
+    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     pub(crate) fn about_you_now(&self, l: Lang) -> Option<AboutYou> {
         if !crate::base::config::logged(self.steward_settings(), "steward settings not read for 关于你")?.about_you {
             return None;

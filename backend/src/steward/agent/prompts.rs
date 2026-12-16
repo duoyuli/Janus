@@ -1,12 +1,12 @@
 //! What the steward's agent is told: who it works for, what it can see, and how it acts. Kept
 //! short; what it may do is enforced by the tools, not by these words.
-// @project-doc docs/domains/20261202-steward.md#wakes
 
 use crate::base::lang::{Lang, tr};
 use crate::steward::Reads;
 use crate::steward::Source;
 
 /// The system prompt of every wake.
+// @project-doc docs/domains/20261202-steward.md#wakes
 pub fn system(l: Lang, name: &str, sources: &[Source], now: &str) -> String {
     let list: Vec<String> = sources
         .iter()

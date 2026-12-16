@@ -2,7 +2,6 @@
 //! the items its sources collected, the folder changes it proposed, its conversation and briefs,
 //! and its activity, everything it did. Its wiki is files (`steward::wiki`); what goes with it is
 //! in `wiki`.
-// @project-doc docs/domains/20261206-steward_storage.md#storage
 
 pub(crate) mod activity;
 pub(crate) mod notifications;
@@ -247,6 +246,7 @@ pub struct PersonWords {
     pub said: Vec<(String, i64)>,
 }
 
+// @project-doc docs/domains/20261206-steward_storage.md#storage
 impl Db {
     /// What the person said in the newest `limit` runs of `kind`, newest run first.
     pub fn person_words(&self, kind: RecordKind, limit: usize) -> Result<Vec<PersonWords>> {

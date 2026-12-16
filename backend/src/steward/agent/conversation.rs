@@ -8,7 +8,6 @@
 //! conversation meanwhile (a team's note, a follow-up due) goes in before the next run. The process ends with the conversation (cleared, forgotten), when the consent is
 //! withdrawn, or when the model settings change; the next message starts it anew from what Janus
 //! kept: the summary and the messages after it.
-// @project-doc docs/domains/20261202-steward.md#context
 
 use crate::app::App;
 use crate::base::lang::Lang;
@@ -266,6 +265,7 @@ impl App {
     /// Put `said` in line for the conversation's agent, at once, so messages keep the order they
     /// came in, however long the wait for each answer. What it `held` is let go once it is
     /// answered or leaves the line.
+    // @project-doc docs/domains/20261202-steward.md#context
     pub(crate) fn steward_ask(
         self: &Arc<Self>,
         said: &Message,

@@ -9,7 +9,6 @@
 //! sources at their own pace, the connected accounts as each is due, and all of them before a
 //! look.
 //!
-// @project-doc docs/domains/20261202-steward.md#wakes
 
 use crate::app::App;
 use crate::attachments::Checked;
@@ -44,6 +43,7 @@ const DAY_MS: i64 = 24 * 3600 * 1000;
 pub(in crate::steward) const LOOK_MAX: usize = 60;
 
 /// What the agent is at.
+// @project-doc docs/domains/20261202-steward.md#wakes
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Job {
     /// The conversation's agent answering the person.

@@ -2,7 +2,6 @@
 //! cited (the words stay after the item they came from is gone), the changes it suggests to what
 //! the person wrote, the follow-ups it noted for the person, and when it last changed each page
 //! and the person last opened it (the pages it changed that they have not seen).
-// @project-doc docs/domains/20261206-steward_storage.md#storage_tables
 
 use crate::base::wire::wire_enum;
 use crate::store::db::{Db, wire};
@@ -246,6 +245,7 @@ fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
     })
 }
 
+// @project-doc docs/domains/20261206-steward_storage.md#storage_tables
 impl Db {
     pub fn put_citation(&self, c: &Citation) -> Result<()> {
         self.0.lock().unwrap().execute(

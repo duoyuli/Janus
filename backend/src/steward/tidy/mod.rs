@@ -5,7 +5,6 @@
 //! has the same two tools while any folder may be tidied. Nothing changes until the person runs
 //! the plan from the app; Janus then makes each change that still
 //! holds against the folder as it is (`ops`), logs what it did, and can undo it all.
-// @project-doc docs/domains/20261206-steward_sources.md#tidy
 
 pub(super) mod ops;
 mod trash;
@@ -282,6 +281,7 @@ impl App {
     /// Run plan `id`, but the changes `ask` leaves out: each made in order that still holds
     /// against the folder as it is now, the others left alone and said why. What was done is
     /// logged, so it can be undone. Only the app's request runs a plan.
+    // @project-doc docs/domains/20261206-steward_sources.md#tidy
     pub fn run_tidy_plan(&self, id: &str, ask: RunTidyPlan) -> Result<Value> {
         let _one = self.steward.tidying.lock().unwrap();
         let l = self.language();

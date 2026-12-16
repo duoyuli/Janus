@@ -1,7 +1,6 @@
 //! Telling a run that goes round in circles: the same tool called with the same arguments,
 //! giving the same answer each time. Nothing else limits how much a run may do: it may call as
 //! many tools, and go on as long, as its work needs (`sidecar` stops only a run gone quiet).
-// @project-doc docs/domains/20261202-steward.md#sidecar
 
 use serde_json::Value;
 use std::collections::HashMap;
@@ -14,6 +13,7 @@ const SAME_MAX: usize = 10;
 const REFUSED_MAX: usize = 3;
 
 /// The calls a run made and what they answered.
+// @project-doc docs/domains/20261202-steward.md#sidecar
 #[derive(Default)]
 pub(crate) struct Repeats {
     /// For each call (its tool and arguments): its last answer, and how many times in a row it

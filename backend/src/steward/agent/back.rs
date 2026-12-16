@@ -6,7 +6,6 @@
 //!
 //! Withdrawing the consent or forgetting the steward stops it (`stop_back`): what is queued goes,
 //! the wake under way is stopped, and a job that ends after it writes nothing more.
-// @project-doc docs/domains/20261202-steward.md#wakes
 
 use crate::app::App;
 use crate::steward::agent::work::{Task, Wake};
@@ -49,6 +48,7 @@ pub(crate) struct Back {
 
 impl App {
     /// Queue `job` for the background, unless it is queued or under way already.
+    // @project-doc docs/domains/20261202-steward.md#wakes
     pub(crate) fn queue_back(self: &Arc<Self>, job: BackJob) {
         {
             let back = &self.steward.back;

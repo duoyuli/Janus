@@ -4,7 +4,6 @@
 //! sending text, typing, and the start and stop notices. No token, context token, confirmation
 //! code, picture address or key ever goes into an error: errors drop the URL (`without_url`),
 //! and nothing here logs a request.
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat_protocol
 
 use anyhow::{Context, Result, bail};
 use base64::Engine;
@@ -215,6 +214,7 @@ pub struct Updates {
 }
 
 /// The HTTP client every call goes through, and where binding starts (`address_ok`).
+// @project-doc docs/domains/20261206-steward_wechat.md#wechat_protocol
 #[derive(Clone)]
 pub struct Ilink {
     http: reqwest::Client,

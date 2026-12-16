@@ -1,7 +1,6 @@
 //! What the steward handed off for the person: each goal it drafted or dispatched for a message of
 //! the person's (`steward_dispatches`), to a team or to a chat it starts, and what those runs and
 //! chats then asked, answered or delivered, as messages of its conversation (`steward_team_messages`).
-// @project-doc docs/domains/20261206-steward_teams.md#teams
 
 use super::wechat::WechatDelivery;
 use crate::base::wire::wire_enum;
@@ -87,6 +86,7 @@ wire_enum! {
 }
 
 /// A goal the steward wrote for a team or a chat, for message `said` of the person's.
+// @project-doc docs/domains/20261206-steward_teams.md#teams
 #[derive(Clone, Debug)]
 pub struct Dispatch {
     pub id: String,

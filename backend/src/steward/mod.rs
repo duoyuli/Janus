@@ -19,7 +19,6 @@
 //!
 //! Nothing here runs before the person has configured a model and accepted, in words, that what
 //! the sources hold is sent to that model (`consented_at`).
-// @project-doc docs/domains/20261202-steward.md#model
 
 use crate::app::told::{Happened, Listener};
 use crate::app::{App, Change};
@@ -872,6 +871,7 @@ impl App {
     }
 
     /// Whether the steward may collect and wake: a model is configured and the person consented.
+    // @project-doc docs/domains/20261202-steward.md#model
     pub(crate) fn steward_ready(&self, s: &Settings) -> bool {
         s.consented_at.is_some() && !s.model.is_empty() && self.steward_key_set()
     }

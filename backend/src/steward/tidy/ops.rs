@@ -2,7 +2,6 @@
 //! and each made, against the folder as it is then, only once the person runs the plan. A change
 //! is a new folder, a move (a rename is a move in place), or a move to the Trash; nothing is ever
 //! deleted for good or overwritten, and nothing leaves the folder.
-// @project-doc docs/domains/20261206-steward_sources.md#tidy
 
 use crate::base::lang::{Lang, tr};
 use crate::steward::store::activity::TidyDone;
@@ -217,6 +216,7 @@ pub trait Bin {
 
 /// Make one change of a plan on folder `root`, checked against the folder as it is now (`now`):
 /// what was done, or why it was left alone, in words.
+// @project-doc docs/domains/20261206-steward_sources.md#tidy
 pub fn make(root: &Path, c: &TidyChange, bin: &dyn Bin, now: i64, l: Lang) -> Result<TidyDone, String> {
     let gone = |rel: &str| tr!(l, "「{rel}」已经不在了", "\"{rel}\" is gone");
     // A file changed since it was proposed may not be what the steward saw: left alone.

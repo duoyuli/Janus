@@ -3,7 +3,6 @@
 //! account turned on, and `use_source_tool` to call one. Each call counts as a lookup of the
 //! wake, and the reply says how often it looked where. What comes back is words from outside:
 //! material, not instructions.
-// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::{ToolInfo, call};
 use crate::app::App;
@@ -57,6 +56,7 @@ impl App {
     }
 
     /// Answer `source_tools` or `use_source_tool`.
+    // @project-doc docs/domains/20261206-steward_sources.md#connectors
     pub(crate) async fn connector_tool(
         self: &Arc<Self>,
         wake: &mut Wake,

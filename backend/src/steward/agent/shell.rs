@@ -4,7 +4,6 @@
 //! as it is called, done then reported: each goes in the activity under the reply (`RanLog`),
 //! without its output, and nothing of it can be undone. It runs as the leader of its own process
 //! group, which ends at its time limit, with the conversation, or when the shell is turned off.
-// @project-doc docs/domains/20261202-steward.md#shell
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -87,6 +86,7 @@ impl App {
     /// Run `shell` for `wake`: the command in the person's login shell, stopped at its time
     /// limit, with the conversation or when the shell is turned off; logged under the reply while
     /// the consent holds.
+    // @project-doc docs/domains/20261202-steward.md#shell
     pub(in crate::steward) async fn shell_tool(&self, wake: &Wake, args: &Value, l: Lang) -> Result<(String, bool)> {
         let command = args["command"].as_str().map(str::trim).unwrap_or_default();
         if command.is_empty() {

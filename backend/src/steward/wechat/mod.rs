@@ -9,7 +9,6 @@
 //! (`answer_run`); and nothing is sent but replies to the person's messages, within WeChat's 24 hours. The bot token
 //! is a secret file (`Layout::steward_wechat`); it, the context tokens and the confirmation
 //! number never go into the database's rows the view reads, a log or a route's answer.
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -219,6 +218,7 @@ impl App {
 
     /// The person read the tab's words and clicked to connect: a new binding starts (in place of
     /// one under way), and when they consented is kept with the connection.
+    // @project-doc docs/domains/20261206-steward_wechat.md#wechat
     pub fn wechat_connect(self: &Arc<Self>) -> Result<Value> {
         // Checked, started and its task kept under the binding's lock: a second click at once
         // replaces this one whole, and a confirmation being kept (`bound`) comes before or after.

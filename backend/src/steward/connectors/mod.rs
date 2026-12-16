@@ -14,7 +14,6 @@
 //! - The sign-in (a header's value, an app password, an OAuth client and its tokens) is in its own file
 //!   under Janus home (`Layout::steward_source_secrets`); access tokens only in memory. OAuth is
 //!   rmcp's (`oauth`), its callback on the loopback listener only.
-// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 #[cfg(test)]
 mod connect_tests;
@@ -143,6 +142,7 @@ wire_enum! {
 
 /// A connector source's server, how it signs in and what it reads (`Source::connector`). Stored
 /// as `ConnectorRow`: of its way, only what its preset does not say.
+// @project-doc docs/domains/20261206-steward_sources.md#connectors
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(into = "ConnectorRow", try_from = "ConnectorRow")]
 pub struct Connector {

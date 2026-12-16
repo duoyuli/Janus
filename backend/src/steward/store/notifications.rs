@@ -1,6 +1,5 @@
 //! Where the reading of each notifications source's database got to, and the items it read: kept
 //! together, page by page.
-// @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
 
 use crate::steward::store::{Item, put_item_in, source_kept};
 use crate::store::db::{ConfigKind, Db};
@@ -32,6 +31,7 @@ impl Db {
     /// (`put_item`), then where reading got to. Reading the same rows again changes nothing; a
     /// source removed meanwhile (or all the steward's data) gets nothing. How many items are new
     /// or changed comes back.
+    // @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
     pub fn keep_notifications(
         &self,
         source: &str,

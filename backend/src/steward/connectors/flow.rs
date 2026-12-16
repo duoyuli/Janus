@@ -2,7 +2,6 @@
 //! (`Pending`) kept in memory, never in the database, until the person finishes it. It is
 //! reached, signed in and its tools listed before anything is saved; cancelled or left half an
 //! hour, it is gone with whatever it held.
-// @project-doc docs/domains/20261206-steward_sources.md#connectors
 
 use super::oauth::{self, Store};
 use super::{
@@ -229,6 +228,7 @@ impl App {
 
     /// Begin a sign-in: a preset's, a custom server's, or a source's again; it is reached as far
     /// as it can be before signing in. Its view comes back.
+    // @project-doc docs/domains/20261206-steward_sources.md#connectors
     pub async fn connect_begin(self: &Arc<Self>, ask: ConnectAsk) -> Result<Value> {
         self.sweep_pending();
         let (source, connector, secrets) = match &ask.source {

@@ -6,7 +6,6 @@
 //! (`Job::may_use`), only while the person lets it (`Settings::library`). A tool behind the router
 //! runs as soon as it is called, done then reported: each call goes in the activity under the
 //! reply (`UsedLog`), and nothing of it can be undone.
-// @project-doc docs/domains/20261202-steward.md#library
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -185,6 +184,7 @@ impl App {
     /// Answer one of the library's tools for `wake`. A call through the router can be stopped
     /// with the conversation (cleared, consent withdrawn); what it called is logged under the
     /// reply.
+    // @project-doc docs/domains/20261202-steward.md#library
     pub(in crate::steward) async fn library_tool(
         self: &Arc<Self>,
         wake: &Wake,

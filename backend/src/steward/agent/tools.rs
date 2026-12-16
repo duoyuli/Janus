@@ -30,7 +30,6 @@
 //! folder, the nightly revisit keeps the wiki and the open follow-ups true, a collection only has
 //! the accounts' read-only tools and its own, and only the conversation reaches the teams and
 //! chats, the library and the shell.
-// @project-doc docs/domains/20261202-steward.md#tools
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -434,6 +433,7 @@ impl App {
     /// Call the tool `name` for `wake`: what it says, and whether that is an error. A call that
     /// gave the same answer again and again is refused (`loops`); nothing else limits how many
     /// tools a wake calls.
+    // @project-doc docs/domains/20261202-steward.md#tools
     pub(crate) async fn steward_tool(
         self: &Arc<Self>,
         wake: &mut Wake,

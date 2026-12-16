@@ -20,7 +20,6 @@
 //! top), and each kind has its fixed sections. An item is a top-level bullet ending in an
 //! Obsidian block id (`^i1`), which links to it as `[[张三#^i1]]`; its sources are footnotes whose
 //! ids name the citations Janus keeps; `[[页名]]` links another page.
-// @project-doc docs/domains/20261206-steward_wiki.md#wiki_pages
 
 use crate::base::lang::Lang;
 use crate::base::wire::wire_enum;
@@ -123,6 +122,7 @@ impl PageKind {
 }
 
 /// A page's kind, from its name: the folder it is in, or the person's own page at the top.
+// @project-doc docs/domains/20261206-steward_wiki.md#wiki_pages
 pub fn kind_of(name: &str) -> PageKind {
     match name.split_once('/') {
         Some((top, _)) => {

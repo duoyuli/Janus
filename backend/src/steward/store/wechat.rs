@@ -3,7 +3,6 @@
 //! (the answer to each message the person wrote there, the briefs, the teams' notes) and what
 //! became of it. The bot token is not here: it is in `data/secrets/steward/wechat.json`
 //! (`Layout::steward_wechat`).
-// @project-doc docs/domains/20261206-steward_wechat.md#wechat
 
 use crate::base::wire::wire_enum;
 use crate::store::db::{Db, wire};
@@ -59,6 +58,7 @@ pub struct Lapsed {
 }
 
 /// The ClawBot the steward is bound to: one row, while it is connected.
+// @project-doc docs/domains/20261206-steward_wechat.md#wechat
 #[derive(Clone, Debug, PartialEq)]
 pub struct WechatLink {
     /// This connection, new each time the person connects (the same ClawBot again too): what

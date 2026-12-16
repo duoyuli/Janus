@@ -2,7 +2,6 @@
 //! models), else as models.dev lists them, else as pi's catalog says (`levels` in `sidecar.mjs`),
 //! else the levels most servers take. Found in the background whenever the model changes, and
 //! kept in memory for the settings' picker and the sidecar's `start`.
-// @project-doc docs/domains/20261202-steward.md#thinking
 
 use super::Install;
 use crate::app::App;
@@ -196,6 +195,7 @@ impl App {
     }
 
     /// The levels of the model of settings `s`, from the first source that names them.
+    // @project-doc docs/domains/20261202-steward.md#thinking
     async fn find_levels(&self, s: &Settings) -> Result<(Vec<ThinkingLevel>, LevelsFrom)> {
         match self.server_levels(s).await {
             Ok(Some(levels)) => return Ok((levels, LevelsFrom::Server)),

@@ -1,7 +1,6 @@
 //! What the app shows of the steward, written here in the person's language: where setting it up
 //! stands, today (the brief, follow-ups with the team each can go to, what it did), the conversation, the sources, the wiki
 //! and the activity. The app only lays it out.
-// @project-doc docs/interfaces/20261206-http_api_steward.md#steward_view
 
 mod activity;
 mod wechat;
@@ -98,6 +97,7 @@ fn backstage_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> V
 impl App {
     /// Everything the app's steward page shows; `brief` picks the brief it shows (the latest
     /// when none or unknown).
+    // @project-doc docs/interfaces/20261206-http_api_steward.md#steward_view
     pub fn steward_view(&self, l: Lang, brief: Option<&str>) -> Result<Value> {
         let c = self.clock();
         let now = c.now;

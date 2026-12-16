@@ -7,7 +7,6 @@
 //!
 //! The browser comes back to `GET /oauth/steward/callback` on the loopback listener; the `state`
 //! it carries is Janus's own, taken once (`flow`).
-// @project-doc docs/operations/20261206-security_steward.md#steward_connectors
 
 use super::{Connector, Preset, Secrets, is_loopback};
 use crate::app::App;
@@ -24,6 +23,7 @@ use std::sync::{Arc, Mutex};
 
 /// Where rmcp keeps a connector's tokens: in the sign-in being set up, and in its file once the
 /// source has one.
+// @project-doc docs/operations/20261206-security_steward.md#steward_connectors
 #[derive(Clone)]
 pub(super) struct Store {
     pub secrets: Arc<Mutex<Secrets>>,

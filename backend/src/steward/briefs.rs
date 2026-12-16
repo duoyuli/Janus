@@ -10,7 +10,6 @@
 //! and how many are done, what the person told it. Under the latest one Janus lists, without the
 //! model, what the person may act on: the follow-ups that can go to a team, the suggestions on
 //! what they wrote in the wiki, and what changed in the wiki.
-// @project-doc docs/domains/20261202-steward.md#briefs
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
@@ -78,6 +77,7 @@ impl App {
     }
 
     /// The minute's check found the brief due: ask for it, and let the answer come on its own.
+    // @project-doc docs/domains/20261202-steward.md#briefs
     pub(super) fn ask_brief(self: &Arc<Self>) -> Result<()> {
         if let Some(asked) = self.brief_asked()? {
             tokio::spawn(async move {

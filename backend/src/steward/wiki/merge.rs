@@ -5,7 +5,6 @@
 //! steward's, or both the person's, the steward picks, in a wake of its own (`Job::Merge`), only
 //! among the words already there: this side, that side, or both. A private page, or a steward
 //! that cannot be asked, keeps both. So every line stays with whoever wrote it.
-// @project-doc docs/domains/20261206-steward_wiki.md#remote
 
 use super::page::{self, Lines};
 use super::store::{Author, INDEX, Store, title};
@@ -257,6 +256,7 @@ pub struct Answers<'a> {
 impl App {
     /// Bring commit `theirs` (the repository's) into the wiki, under the wiki's lock. See the
     /// module's comment for who decides what.
+    // @project-doc docs/domains/20261206-steward_wiki.md#remote
     pub(crate) fn merge_in(&self, store: &Store, theirs: &str, a: &Answers) -> Result<Merged> {
         let l = self.language();
         let dir = &store.dir;

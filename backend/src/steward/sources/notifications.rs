@@ -9,7 +9,6 @@
 //! Apple's and undocumented: a macOS that changes it shows up as an error on the source, never as
 //! wrong items. macOS keeps few notifications and drops them as it likes, so a row read once may be
 //! gone the next minute; what is read is kept in Janus's database as items (`notification_items`).
-// @project-doc docs/domains/20261206-steward_sources.md#notifications
 
 use crate::base::lang::{Lang, tr};
 use crate::base::problem::{Place, Problem, open_label};
@@ -77,6 +76,7 @@ fn no_access(raw: &str, l: Lang) -> anyhow::Error {
     anyhow::Error::new(p)
 }
 
+// @project-doc docs/domains/20261206-steward_sources.md#notifications
 pub fn open(path: &Path, l: Lang) -> Result<Connection> {
     if !path.exists() {
         // Without Full Disk Access the folder cannot even be listed, so the file looks missing.
