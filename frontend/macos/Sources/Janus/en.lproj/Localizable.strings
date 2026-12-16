@@ -1416,6 +1416,7 @@
 "搜索" = "Searched";
 "获取" = "Fetched";
 "思考" = "Thought";
+"思考级别" = "Thinking level";
 "收起这一轮的工作过程" = "Collapse this turn's work";
 "展开这一轮的工作过程" = "Expand this turn's work";
 "正在工作 · %@" = "Working · %@";

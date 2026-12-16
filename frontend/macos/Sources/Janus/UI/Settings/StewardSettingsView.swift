@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings › 管家: what is set about the steward as a whole, apart from any one of its pages: its
-/// name and model, WeChat, the library, and privacy. What belongs to a page is set on it: the daily brief's time
+/// name, model and how hard it thinks, WeChat, the library, and privacy. What belongs to a page is set on it: the daily brief's time
 /// on the briefs page, how often it organizes on the wiki, proactive reminders on the notifications
 /// source, which teams it may pass work to on the teams page. Every line and choice is the server's
 /// view (`GET /api/steward`); each part saves on its own.
@@ -28,6 +28,7 @@ struct StewardSettingsView: View {
             Card { StewardNameRow(store: store, name: setup["name"].str, shown: view["name"].str) }
             SectionTitle(title: L.text("模型"))
             Card { StewardModelForm(store: store, setup: setup) }
+            Card { StewardThinking(store: store, setup: setup) }
             SectionTitle(title: L.text("微信")).id(SettingsSection.wechat)
             StewardWechat(store: store, w: view["wechat"])
             SectionTitle(title: L.text("资源库")).id(SettingsSection.stewardLibrary)
@@ -67,6 +68,27 @@ struct StewardSwitch: View {
                 Task { await store.setStewardSwitch(key, on) }
             }))
             .toggleStyle(.switch).labelsHidden().controlSize(.small)
+        }
+    }
+}
+
+/// How hard the steward's model thinks before it answers, saved as it is picked; the levels and
+/// what they mean are the server's.
+// @project-doc docs/domains/20261202-steward.md#thinking
+struct StewardThinking: View {
+    let store: AppStore
+    let setup: JSON
+
+    var body: some View {
+        SettingRow(title: L.text("思考级别"), detail: setup["thinkingNote"].str, font: .body) {
+            Picker(L.text("思考级别"), selection: Binding(get: { setup["thinking"].str }, set: { level in
+                Task { await store.setStewardThinking(level) }
+            })) {
+                ForEach(setup["thinkings"].array, id: \.self) { t in
+                    Text(t["label"].str).tag(t["id"].str)
+                }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
         }
     }
 }

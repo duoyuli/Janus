@@ -174,6 +174,13 @@ extension AppStore {
         await saveStewardSettings([key: JSON(on)])
     }
 
+    /// How hard the steward's model thinks before it answers (one of the view's `thinkings`).
+    /// Whether the server took it.
+    @discardableResult
+    func setStewardThinking(_ level: String) async -> Bool {
+        await saveStewardSettings(["thinking": JSON(level)])
+    }
+
     /// The steward's name, as the server says it (the person's, or Janus); 管家 until it is read.
     var stewardName: String { steward?["name"].string ?? L.text("管家") }
 
