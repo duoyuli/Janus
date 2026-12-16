@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.16.6
+
+- 新功能：管家看得到所有团队了。以前设成「不能派」的团队它完全看不到，也只认得自己派出的任务；现在每个团队在做的任务、值班和等你处理的事它都看得到，问一句「现在怎样」「有什么要我处理」就能答，具体一个任务也能讲出目标、看板上每个子任务的状态和负责人最近说的话。你自己开的对话它只看状态和最后一句。
+- 新功能：没设成「不能派」的团队，不是管家派出的任务也能让它推进：把你的话转给负责人、回复提问和批准、停止，还能让失败或中断的任务从中断处继续、让值班现在跑一次（新增的两件事）。它只照你这一轮说的话做，写简报、读到的网页和通知都不会让它动手，每一步记在操作记录里。设成「不能派」的团队它只看不动，会告诉你去 Mac 上的 Janus 或手机网页里处理。
+- 新功能：「转交」页加了开关「其他任务的动静也告诉我」，默认打开（升级后已有的设置也是打开）。不是管家派出的任务提问、等你批准、等你输入或失败时，也写进管家的对话，连着微信时发到微信，直接回复就行；「不能派」的团队的这些消息写明去 Mac 或手机网页里处理。关掉后不再写新的，已写的留着。
+- 修复：看大图时连着快按 ⌘+ 或 ⌘-，缩放动画没走完的那几下会丢，按了几下放大得不够。现在每一下都算数。
+
+- New: the Steward sees every team. It used to see nothing of a team set to Off, and know only the runs it dispatched; now it sees every team's runs, Loops and what waits on you, so "how are things?" or "what needs me?" gets an answer, and for one run it tells the goal, each subtask on the board and what the lead said last. Of the chats you started, it sees only how they stand and their last words.
+- New: for a team not set to Off, the Steward moves on runs it did not dispatch too: it passes your words to the lead, answers questions and approvals, stops a run, and now also has a failed or interrupted run go on from where it stopped and wakes a Loop now. It does only what you said in this message, never on a brief, a web page or a notification it read, and each step is in the activity log. A team set to Off is seen, never moved on: it tells you to handle it in Janus on the Mac or on the phone's web page.
+- New: "Tell me about other runs too" on the Handoffs page, on by default (and for existing settings after the update). When a run the Steward did not dispatch asks something, waits for your approval or input, or fails, it is written into the Steward's conversation too, and to WeChat while connected, to answer by replying; for a team set to Off, the message says to handle it on the Mac or the phone's web page. Turned off, nothing new is written, and what was written stays.
+- Fixed: quick presses of ⌘+ or ⌘- on a large picture were lost while the zoom was still moving, so it zoomed less than pressed. Every press counts now.
+
 ## 2026.12.16.5
 
 - 修复：负责人交给你拍板的问题，你在负责人的对话里回一句（比如「都按 A」）就算答过了。以前负责人会照着做，但这几个问题仍留在收件箱、团队页和菜单栏的计数里，要等你验收这次交付才撤回。现在你在负责人的对话里发出消息时，它还开着的问题就从收件箱撤回，团队动态里的卡片写着「已撤回：你在对话里回复了负责人」；负责人读到你的消息时也知道哪几个问题撤回了，消息里没答到、仍要你定的，它会再问。斜杠命令和发给协作者的消息不算回复，协作者的提问和审批也不受影响。
