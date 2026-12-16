@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.16.4
+
+- 改进：管家消息里的图片和输入框上方的附图，点开的大图能缩放了。打开时和以前一样是整张图；触控板双指张开放大、捏合缩小，以手指处为中心，缩过头会弹回整张；双击或双指轻点在整张和放大到图片原大小之间切换；⌘+ / ⌘- 放大缩小，⌘0 回到整张，「显示」菜单里也有这三项。放大后双指滑动或滚轮移动查看局部，最多放大到图片的一个像素占四个点。
+
+- Improved: the large view of a picture in a steward message or attached above the message box now zooms. It opens on the whole picture as before; pinch open on the trackpad to zoom in and pinch closed to zoom out, around your fingers, bouncing back to the whole picture past it; double-click or double-tap with two fingers to go between the whole picture and its own size; ⌘+ and ⌘- zoom in and out and ⌘0 goes back to the whole picture, also in the View menu. Once zoomed in, scroll with two fingers or the wheel to look around, up to four points for each pixel of the picture.
+
 ## 2026.12.16.3
 
 - 修复：在微信上和你私聊过的人，管家整理时会给他们建 Wiki 页。以前只聊过一天的人常被跳过，理由是「只出现一天、之前没有往来记录」；几个人同一时段的私聊交错在一起，还会被当成一个群在聊。现在私聊、邮件、短信里对方直接发给你的消息，只有一天也算往来，经系统通知收进来、只看得到对方那一边的也算；群里别人之间说的、群发和自动通知不算。整理时同一个聊天的通知合成一组来看，不建页时写明两条建页条件各差在哪。
