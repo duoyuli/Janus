@@ -10,7 +10,6 @@ its own; the ones that restart a server or need other settings bring a server of
 import contextlib
 import copy
 import os
-import threading
 
 import lib
 from app import App, drawn
@@ -52,7 +51,6 @@ class Ctx(lib.Ctx):
     def __init__(self, **kw):
         super().__init__(**kw)
         self.app = None
-        self.lock = threading.Lock()
 
     @contextlib.contextmanager
     def private(self, name, settings=None, own_host_home=False, **env):
