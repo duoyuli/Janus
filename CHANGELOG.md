@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.16.8
+
+- 新功能：团队记忆会读团队目录的 Git 提交记录了。团队目录是 Git 仓库、还没有团队记忆也没整理过时，保存团队后（已有的团队在升级后启动 Janus 时）会读一次最近的提交记录，马上开始第一次整理，新团队不用先跑完任务也有记忆可用。之后每次整理还会带上上次整理以来有人在 Janus 之外做的提交；只有这样的新提交时，「现在整理」也能点。只读最近 200 次、90 天内的提交：说明、日期和改了哪些文件，不读代码改动和作者。整理时写下的记忆标为推断、读过外部内容，请你复核。团队记忆页「现在整理」旁边加了开关「整理时读仓库的提交记录」，默认打开（已有团队升级后也是打开），关掉后既不读提交记录，也不会因此开始整理。
+
+- New: team memory reads the git commits in the team's folder. When the folder is a git repository and the team has no memories and no consolidation yet, saving the team (or, for existing teams, starting Janus after the update) reads its recent commits once and starts the first consolidation right away, so a new team has memories before its first run is done. Each later consolidation is also told the commits made outside Janus since the last one, and "Consolidate Now" works with only such new commits. It reads at most the last 200 commits within 90 days: their messages, dates and changed files, never the code changes or the authors. Memories written from them are marked as inferred and as having read outside content, for you to review. The team memory page has a switch next to "Consolidate Now", "Read the repository's commits when consolidating", on by default (and for existing teams after the update); turned off, commits are neither read nor start a consolidation.
+
 ## 2026.12.16.7
 
 - 修复：问管家「有什么要我处理」时，它的概况里「等你处理的」和「失败或中断的」两节，团队只写了个名字（desk），和「在做的」那节的「「desk」团队」写法不一样；对话里的事只写了「对话」，看不出是谁开的。现在各节都写「「desk」团队」，对话写明是管家开的、和谁的，还是你自己开的（只能看）。
