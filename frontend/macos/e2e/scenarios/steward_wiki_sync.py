@@ -30,7 +30,7 @@ def push_from(clone, email, what):
 
 @scenario("steward-wiki-sync", own=True, budget=45)
 def steward_wiki_sync(ctx, c):
-    """管家的 Wiki 同步到自己的 Git 仓库：Wiki 页上写着只在这台 Mac 上、能点「同步到 Git 仓库…」；连不上的地址逐项写明哪一步没过，什么都不存；空仓库测试通过就连上，Wiki 和历史推上去；别的设备推来的改动点「立即同步」后进来，算你写的；同一行两边都改了由管家合并，日志写明选了哪边；断开后仓库里的不动；应用显示的每一块都和服务端的视图一致"""
+    """管家的 Wiki 同步到自己的 Git 仓库：Wiki 页上写着只在这台 Mac 上、能点「同步到 Git 仓库…」；连不上的地址逐项写明哪一步没过，什么都不存；空仓库测试通过就连上，Wiki 和历史推上去；别的设备推来的改动点「立即同步」后进来，算你写的；同一行两边都改了由管家合并，日志写明选了哪边；仓库的历史被改写时问以哪边为准，重启后还问，选这台 Mac 后覆盖仓库；断开后仓库里的不动；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-wiki-sync", JANUS_WIKI_LOCAL_REMOTES="1", **ctx.short_waits) as ctx:
         run(ctx, c)
 
@@ -119,6 +119,42 @@ def run(ctx, c):
     app.do("shot steward-wiki-synced")
     c(remote(st["steward"])["tone"] == "green" and drawn(app.picture("steward-wiki-synced")),
       "应用：Wiki 页上写着已同步，能立即同步、断开（steward-wiki-synced.png）")
+
+    # The repository's history rewritten (the other device amends what it had and force-pushes):
+    # the sync asks which side stands and brings nothing in, again after a real restart of the
+    # server; answered "this Mac's" in the app, the repository becomes this Mac's wiki.
+    git(phone, "pull", "-q", "--ff-only")
+    with open(os.path.join(phone, "人", "张三.md"), "a") as f:
+        f.write("- 仓库改写历史时加的一行\n")
+    git(phone, "add", "-A")
+    git(phone, "-c", "user.name=手机", "-c", "user.email=me@phone.example", "-c", "commit.gpgsign=false", "commit", "-q", "--amend", "-m", "改写过的")
+    git(phone, "push", "-q", "--force", "origin", "main")
+    local = head()
+    asked = lambda v: remote(v)["ask"]
+
+    def asking(what):
+        """Until the server asks, the app showing what it asks as the server does."""
+        wait(lambda: asked(server()), what, 30)
+        st = app.until(lambda s: s.get("steward") is not None and asked(s["steward"]) and remote(s["steward"]) == remote(server()),
+                       f"应用：{what}", "open steward", "steward-page wiki")
+        return asked(st["steward"])
+
+    app.do("steward-wiki-sync")
+    a = asking("仓库的历史被改写，同步问以哪边为准")
+    c("历史被改写" in a["line"] and [x["choice"] for x in a["choices"]] == ["theirs", "ours"]
+      and head() == local and "仓库改写历史" not in page()["text"],
+      f"仓库的历史被改写：应用和服务端一样问以哪边为准（{a['line']}），没问之前这台 Mac 的 Wiki 不动、仓库的内容没进来")
+    ctx.server.stop()
+    ctx.server.start()
+    a = asking("重启后仍然问以哪边为准")
+    c("历史被改写" in a["line"] and head() == local and "仓库改写历史" not in page()["text"],
+      "服务重启后还在问，没有不问就合并：这台 Mac 的 HEAD 没变，页上没有仓库那边的内容")
+    app.do("steward-wiki-answer ours")
+    wait(lambda: pushed() == head() and not asked(server()), "以这台 Mac 为准覆盖仓库", 30)
+    st = app.until(lambda s: s.get("steward") is not None and not asked(s["steward"]) and remote(s["steward"]) == remote(server()),
+                   "应用里问题没了", "open steward", "steward-page wiki")
+    c(head() == local and pushed() == local and "仓库改写历史" not in page()["text"],
+      "在应用里选「以这台 Mac 为准」：仓库和这台 Mac 一样了，应用和服务端都不再问")
 
     # Disconnected: syncing stops, and the repository stays as it was.
     at = pushed()
