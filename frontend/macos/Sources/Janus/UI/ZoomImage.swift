@@ -94,6 +94,9 @@ private struct ZoomingImage: NSViewRepresentable {
 /// double-tap and the keys, and keeps a picture smaller than the view in its middle.
 final class ZoomScrollView: NSScrollView {
     let zoom: ImageZoom
+    /// Where the zoom under way is going: a key pressed again before it gets there steps on from
+    /// it, not from where the animation is, so quick presses are not lost.
+    private var going: CGFloat?
 
     init(image: NSImage, zoom: ImageZoom) {
         self.zoom = zoom
@@ -134,9 +137,10 @@ final class ZoomScrollView: NSScrollView {
     enum Step { case zoomIn, zoomOut, whole }
 
     func step(_ s: Step) {
+        let from = going ?? magnification
         switch s {
-        case .zoomIn: zoom(to: zoom.zoomIn(magnification))
-        case .zoomOut: zoom(to: zoom.zoomOut(magnification))
+        case .zoomIn: zoom(to: zoom.zoomIn(from))
+        case .zoomOut: zoom(to: zoom.zoomOut(from))
         case .whole: zoom(to: zoom.fit)
         }
     }
@@ -164,9 +168,12 @@ final class ZoomScrollView: NSScrollView {
     /// given) where it is on screen.
     private func zoom(to m: CGFloat, at point: NSPoint? = nil) {
         let at = point ?? NSPoint(x: contentView.bounds.midX, y: contentView.bounds.midY)
+        going = m
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.2
             animator().setMagnification(m, centeredAt: at)
+        } completionHandler: { [weak self] in
+            if self?.going == m { self?.going = nil }
         }
     }
 }
