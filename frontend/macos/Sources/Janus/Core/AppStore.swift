@@ -137,7 +137,8 @@ final class AppStore {
     var updatingSources: Set<String> = []
     /// 推荐 on the library's tabs, as the service lists it.
     var recommended: JSON = .null
-    var screen: Screen?
+    /// The page the window shows. A picture shown large stays with the page it was opened on.
+    var screen: Screen? { didSet { if screen != oldValue { largeImage = nil } } }
     /// The run the window shows, if it shows one.
     var shownRun: String? { screen?.record?.id }
     var toast: String?
@@ -347,6 +348,9 @@ final class AppStore {
     var byAgent: JSON = .null
     /// Where the popover with that line is open, if anywhere.
     var agentSetupOpen: AgentSetupPlace?
+    /// The thumbnail whose picture shows large in a popover, if any: one at a time.
+    var largeImage: LargeImageKey?
+    var shownLarge: Binding<LargeImageKey?> { Binding(get: { self.largeImage }, set: { self.largeImage = $0 }) }
     var maxClones: Int { setupLimits["clones"].int ?? 1 }
     var sharedContextLimit: Int { setupLimits["sharedContext"].int ?? .max }
 

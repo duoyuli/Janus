@@ -90,7 +90,7 @@ struct HomeView: View {
     private func composer(_ problems: [(text: String, action: String, tab: AppStore.SettingsTab)], runs: [JSON]) -> some View {
         let empty = store.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.goalImages.isEmpty
         return VStack(alignment: .leading, spacing: 10) {
-            Composer(text: Binding(get: { store.goalDraft }, set: { store.goalDraft = $0 }), images: Binding(get: { store.goalImages }, set: { store.goalImages = $0 }),
+            Composer(text: Binding(get: { store.goalDraft }, set: { store.goalDraft = $0 }), images: Binding(get: { store.goalImages }, set: { store.goalImages = $0 }), shownLarge: store.shownLarge,
                      placeholder: L.text("想要什么结果？"), disabled: store.startingRun, minHeight: 110, focusOnAppear: true) { start(problems) } footer: {
                 Text(L.text("可以 ⌘V 贴截图")).font(.caption).foregroundStyle(.secondary)
                 Spacer()

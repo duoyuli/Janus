@@ -17,6 +17,7 @@ import SwiftUI
 ///     appearance light|dark|system | review <subtask> | window <title prefix> (which window `shot` takes)
 ///     inbox-act <entry key>:<action> (clicks a quick answer of that inbox entry, actions from 0) | density detail|summary | draft subtask:<id>|member:<id> <text>
 ///     card-pick <key> <option> | card-note <key> <text> | card-field <key> <field> <JSON> | card-send <key> [decline|cancel] (a waiting card of the open run)
+///     unattach <id> (an image about to be sent, as its ×) | large-image open served:<url>|attachment:<id> | large-image close | large-image in|out|fit|toggle (a picture shown large: a click on its thumbnail, Esc, ⌘+ ⌘- ⌘0, a double-click)
 ///     send-key commandReturn|return | press return|shift-return|command-return|escape (into the first composer) | update-channel stable|rc
 ///     launch-at-login on|off (Settings › 通用 › 开机时打开, kept in memory while a test drives the app)
 ///     feedback (Settings › 关于 › 反馈) | feedback-send <text> (as its button sends it, with version and system info)
@@ -404,6 +405,35 @@ enum Snapshots {
                                                              context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: code) {
                 v.window?.makeFirstResponder(v)
                 v.keyDown(with: e)
+            }
+        // An image about to be sent taken out, as the × on its thumbnail does (the goal's, a new
+        // chat's or the steward's composer): `unattach <id>`.
+        case "unattach":
+            store.goalImages.removeAll { $0.id.uuidString == arg }
+            store.chatImages.removeAll { $0.id.uuidString == arg }
+            store.stewardImages.removeAll { $0.id.uuidString == arg }
+        // A thumbnail's picture shown large, as a click on it shows it: `large-image open
+        // served:<url>` (a message's picture) or `attachment:<id>` (one about to be sent), and
+        // `large-image close` as Esc closes it; then its keys and a double-click in its middle zoom
+        // it: `large-image in|out|fit|toggle`.
+        case "large-image":
+            if arg.hasPrefix("open ") {
+                let key = String(arg.dropFirst(5)).split(separator: ":", maxSplits: 1).map(String.init)
+                switch key.first {
+                case "served": store.largeImage = .served(key.last ?? "")
+                case "attachment": store.largeImage = UUID(uuidString: key.last ?? "").map(LargeImageKey.attachment)
+                default: break
+                }
+                break
+            }
+            if arg == "close" { store.largeImage = nil; break }
+            guard let view = ZoomScrollView.shown else { break }
+            if arg == "toggle" {
+                view.toggle(at: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
+            } else if let key = ["in": "=", "out": "-", "fit": "0"][arg],
+                      let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: view.window?.windowNumber ?? 0,
+                                               context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0) {
+                _ = view.performKeyEquivalent(with: e)
             }
         // Type into a session's composer: `draft subtask:<id>|member:<id> <text>`.
         case "draft":

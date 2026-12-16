@@ -10,6 +10,8 @@ import plistlib
 import sqlite3
 import threading
 import time
+import struct
+import zlib
 from urllib.parse import quote
 
 from app import drawn
@@ -21,6 +23,16 @@ PNG = bytes.fromhex(
     "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
     "1f15c4890000000d49444154789c6360f8cf00000301010018dd8db4000000"
     "0049454e44ae426082")
+
+
+
+def checker_png(w, h, cell=40):
+    """A w×h PNG of grey squares, with no resolution set (one point for each pixel)."""
+    row = lambda y: b"\0" + b"".join(bytes([90 if (x // cell + y // cell) % 2 else 210] * 3) for x in range(w))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(row(y) for y in range(h)))) + chunk(b"IEND", b""))
+
 
 FAKE_PI = os.path.join(ROOT, "backend", "testdata", "fake_pi.py")
 SIDECAR = os.path.join(ROOT, "backend", "src", "steward", "sidecar")
@@ -468,6 +480,47 @@ def steward(ctx, c):
     app.do("open steward", "shot steward-picture")
     c(drawn(app.picture("steward-picture")) and st["steward"]["messages"][-2]["images"] == sent["images"],
       "应用：对话里那条消息画着图片的缩略图（steward-picture.png）")
+
+    # A click on a picture shows it large, and it zooms: the steward's message's picture, then one
+    # about to be sent (both the same `LargeImage`), driven by its keys and a double-click.
+    near = lambda a, b: a is not None and abs(a - b) < 0.001
+    shown = sent["images"][0]["url"] if sent["images"] else ""
+    st = app.do("open steward", f"large-image open served:{shown}")
+    z = st["largeImage"] or {}
+    c(st["largeImageOf"] == {"served": shown} and near(z.get("magnification"), 1) and near(z.get("fit"), 1),
+      f"点对话里那张图片的缩略图，弹出层里是整张大图（{z}）")
+    st = app.do("large-image close")
+    c(st["largeImage"] is None and st["largeImageOf"] is None, "Esc 关上大图")
+    big = os.path.join(ctx.path("steward-picture"), "大图.png")
+    with open(big, "wb") as f:
+        f.write(checker_png(1600, 1000))
+    st = app.do("open steward", "steward-page conversation", f"paste {big}")
+    pasted = next((i["id"] for i in st["stewardImages"] if i["name"] == "大图.png"), "")
+    st = app.do(f"large-image open attachment:{pasted}")
+    z = st["largeImage"] or {}
+    c(near(z.get("fit"), 0.45) and near(z.get("magnification"), 0.45) and z.get("most") == 4,
+      f"输入框上方那张 1600×1000 的附图点开是整张图，按 720 宽缩小（{z}）")
+    zoom = lambda what, want, *lines: app.until(lambda s: near((s["largeImage"] or {}).get("magnification"), want), what, *lines)
+    zoom("⌘+ 放大一级", 0.45 * 1.5, "large-image in")
+    zoom("双击回到整张图", 0.45, "large-image toggle")
+    zoom("再双击放大到图片本身的大小", 1, "large-image toggle")
+    app.do("shot large-image-zoomed")
+    c(drawn(app.picture("large-image-zoomed")), "放大到图片本身的大小，弹出层里是图的中间一块（large-image-zoomed.png）")
+    for _ in range(6):
+        app.do("large-image in")
+    zoom("⌘+ 一直按，停在最大 4 倍", 4)
+    zoom("⌘0 回到整张图", 0.45, "large-image fit")
+    st = app.do("large-image out")
+    c(near((st["largeImage"] or {}).get("magnification"), 0.45), "整张图时 ⌘- 不再缩小")
+    app.do("shot large-image-fit")
+    c(drawn(app.picture("large-image-fit")), "回到整张图（large-image-fit.png）")
+    st = app.do("large-image close")
+    c(st["largeImage"] is None and [i["name"] for i in st["stewardImages"]] == ["大图.png"], "关上大图，附图还在输入框上")
+    app.do("open inbox", "open steward")
+    st = app.do(f"large-image open attachment:{pasted}", "open inbox")
+    c(st["largeImage"] is None and st["largeImageOf"] is None, "离开管家页，大图跟着关上，回来不会再弹出")
+    st = app.do("open steward", f"unattach {pasted}")
+    c(st["stewardImages"] == [], "点附图右上角的 × 从输入框移除这张图")
 
     # A long conversation folded into a summary (the sidecar's `compacted`): the next answer goes
     # on from it and what came after, and the conversation shows where it was folded, worded by

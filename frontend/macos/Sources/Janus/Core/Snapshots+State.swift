@@ -120,9 +120,17 @@ extension Snapshots {
             "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .about), "text": JSON(store.feedbackText),
                          "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null,
                          "clipboard": JSON(store.feedbackClipboard)],
-            "stewardDraft": JSON(store.stewardDraft),
+            "stewardDraft": JSON(store.stewardDraft), "stewardImages": JSON.array(store.stewardImages.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
             // What the conversation shows while the steward is at work: the line and how long so far.
             "stewardWorking": store.steward.flatMap { StewardConversation.workingLine($0, now: Date()) }.map { JSON($0) } ?? .null,
+            // The picture shown large: how far it is zoomed, between the whole picture and the closest.
+            "largeImage": ZoomScrollView.shown.map { v in ["magnification": .number(Double(v.magnification)), "fit": .number(Double(v.zoom.fit)), "most": .number(Double(v.zoom.most))] } ?? .null,
+            "largeImageOf": store.largeImage.map { key -> JSON in
+                switch key {
+                case .served(let url): ["served": JSON(url)]
+                case .attachment(let id): ["attachment": JSON(id.uuidString)]
+                }
+            } ?? .null,
             "stewardScheduleOpen": JSON(store.stewardPanels.scheduleOpen), "stewardTest": store.stewardTest ?? .null,
             "notificationApps": .object(store.notificationApps),
             // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.

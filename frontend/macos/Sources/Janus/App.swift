@@ -181,6 +181,13 @@ struct JanusCommands: Commands {
             Divider()
             Button(L.text("刷新")) { Task { await model.refresh() } }.keyboardShortcut("r").disabled(store == nil)
             Divider()
+            // A picture shown large (`LargeImage`) zooms with these too; its popover takes the same
+            // keys itself while it has them.
+            let noPicture = store?.largeImage == nil
+            Button(L.text("放大图片")) { ZoomScrollView.shown?.step(.zoomIn) }.keyboardShortcut("+").disabled(noPicture)
+            Button(L.text("缩小图片")) { ZoomScrollView.shown?.step(.zoomOut) }.keyboardShortcut("-").disabled(noPicture)
+            Button(L.text("显示整张图片")) { ZoomScrollView.shown?.step(.whole) }.keyboardShortcut("0").disabled(noPicture)
+            Divider()
         }
         CommandMenu(L.text("任务")) {
             let r = run?.state.run

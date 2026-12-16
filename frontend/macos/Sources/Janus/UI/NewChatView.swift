@@ -30,7 +30,7 @@ struct NewChatView: View {
                         guide(wide: page.size.width >= 640).padding(.top, 6).padding(.bottom, 8)
                     }
                     Composer(text: Binding(get: { store.chatDraft }, set: { store.chatDraft = $0 }),
-                             images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }),
+                             images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }), shownLarge: store.shownLarge,
                              placeholder: name.isEmpty ? L.text("想做什么？") : L.text("想让 \(name) 做什么？"),
                              disabled: starting, minHeight: 66, focusOnAppear: true, large: true) { start(empty) } footer: {
                         // Always one row, 发送 at its end: when the settings do not fit (a narrow

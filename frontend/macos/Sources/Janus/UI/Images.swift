@@ -44,8 +44,8 @@ struct ServedImage: View {
     enum Click {
         /// The file at this path, in Preview.
         case preview(String)
-        /// The picture read, large in a popover.
-        case enlarge
+        /// The picture read, large in a popover while this names it (`AppStore.shownLarge`).
+        case enlarge(Binding<LargeImageKey?>)
     }
 
     let api: API
@@ -56,21 +56,18 @@ struct ServedImage: View {
     @Local private var thumb: NSImage?
     /// The picture read, kept for `enlarge`.
     @Local private var large: NSImage?
-    @Local private var open = false
 
     var body: some View {
         Button {
             switch click {
             case .preview(let path): NSWorkspace.shared.open(URL(fileURLWithPath: path))
-            case .enlarge: open = true
+            case .enlarge(let shown): shown.wrappedValue = .served(url)
             }
         } label: { Thumb(image: thumb, size: size) }
             .buttonStyle(.plain).accessibilityLabel(label)
-            .help(enlarges ? L.text("看大图") : L.text("在预览中打开"))
+            .help(enlarges ? L.text("看大图，可以双指缩放或按 ⌘+ ⌘-") : L.text("在预览中打开"))
             .disabled(enlarges && large == nil)
-            .popover(isPresented: $open) {
-                if let large { LargeImage(image: large) }
-            }
+            .largeImage(large, key: .served(url), shown: shown)
             .task(id: url) {
                 guard let data = try? await api.data(url) else { return }
                 if enlarges { large = NSImage(data: data) }
@@ -79,15 +76,8 @@ struct ServedImage: View {
             }
     }
 
+    private var shown: Binding<LargeImageKey?> { if case .enlarge(let s) = click { s } else { .constant(nil) } }
     private var enlarges: Bool { if case .enlarge = click { true } else { false } }
-}
-
-/// A picture shown large in a popover, after a click on its thumbnail.
-struct LargeImage: View {
-    let image: NSImage
-    var body: some View {
-        Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 720, maxHeight: 560).padding(8)
-    }
 }
 
 enum Thumbnails {

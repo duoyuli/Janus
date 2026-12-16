@@ -1565,7 +1565,11 @@
 "收集失败" = "Couldn't collect";
 "简报没写成" = "Couldn't write the brief";
 "管家没回上" = "The steward couldn't answer";
-"看大图" = "View larger";
+"看大图，可以双指缩放或按 ⌘+ ⌘-" = "View larger; pinch or press ⌘+ ⌘- to zoom";
+"大图" = "Large image";
+"放大图片" = "Zoom In on Image";
+"缩小图片" = "Zoom Out of Image";
+"显示整张图片" = "Show Whole Image";
 "第 %lld 张图片" = "Picture %lld";
 "没加上" = "Couldn't add it";
 "没改成" = "Couldn't change it";
