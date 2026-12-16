@@ -57,9 +57,9 @@ fn on_branch(w: &WorktreeOf, branch: &str) -> String {
 impl App {
     /// Where the run's result goes: the branch the person chose for it (`run.merge_target`), else
     /// the one they were on when it started, else the run's own new branch.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     /// A choice that cannot be read is an error: going on without it would put the result on a
     /// branch the person moved it away from.
+    // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     pub(super) fn merge_target(&self, run_id: &str, w: &WorktreeOf) -> Result<String> {
         let chosen = self.db.latest_event(run_id, EventKind::RunMergeTarget)?.and_then(|e| {
             let d = e.data?;

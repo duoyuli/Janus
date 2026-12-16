@@ -2,7 +2,6 @@
 //! it listed (its card), kept on disk for its revision, and preparing it ahead of its runs
 //! (`App::warm_mcp`), which writes the first card. The router of each run reads and renews the
 //! same cards (`engine::session::router`).
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
 
 use super::client::{Backend, Said};
 use crate::app::{App, Change};
@@ -119,7 +118,6 @@ impl App {
 
     /// The tools `item` listed the last time it ran (its card), those the router can call: what
     /// the library and a session's resources show without starting it. None before it first ran.
-    // @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
     pub(crate) fn mcp_tools_listed(&self, item: &Resource) -> Vec<crate::library::McpTool> {
         let tools = self.card(item).map(|c| c.tools).unwrap_or_default();
         tools
