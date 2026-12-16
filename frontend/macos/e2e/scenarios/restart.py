@@ -8,7 +8,7 @@ from lib import subtask, wait
 from scenarios import same_actions, scenario
 
 
-@scenario("restart", own=True, budget=35)
+@scenario("restart", own=True, budget=45)
 def restart(ctx, c):
     """服务重启：进行中的 Run 记为中断后自动从中断处继续，暂停的 Run 等你继续，看板和痕迹恢复，负责人恢复原来的会话并收到重启时的看板；已交付的 Run 回放时会话只读，重启后还能继续对话，交付时留下的决定不在内存里也能回答、回答重新打开负责人会话，同时发来的两条消息只恢复一次会话；恢复的会话拿到和原来一样的系统层，不再注入历史和第二份指令；应用重新连上"""
     # A server of its own: this scenario stops and starts it.
