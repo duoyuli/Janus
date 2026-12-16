@@ -244,11 +244,11 @@ def insert_old_run(home, version, ws, ids):
     db = sqlite3.connect(home_db(home))
     db.execute(
         f"INSERT INTO runs (id, goal, {workdir}, {snapshot}, status, created_at) VALUES ('run-old', '旧目标', '/tmp', ?, 'delivered', 1)",
-        (json.dumps({key: team, "git": False, "baseRef": None, team_key: "e2e", "goalImages": []}),),
+        (json.dumps({key: team, "git": False, "baseRef": None, team_key: {"id": "e2e", "name": "e2e"}, "goalImages": []}),),
     )
     db.execute(
         f"INSERT INTO runs (id, goal, {workdir}, {snapshot}, status, created_at) VALUES ('run-wt', '旧目标', '/tmp/wt', ?, 'delivered', 2)",
-        (json.dumps({key: team, "git": True, "baseRef": head, team_key: "e2e", "goalImages": [], "worktree": worktree}),),
+        (json.dumps({key: team, "git": True, "baseRef": head, team_key: {"id": "e2e", "name": "e2e"}, "goalImages": [], "worktree": worktree}),),
     )
     db.commit()
     db.close()
