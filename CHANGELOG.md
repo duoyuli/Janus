@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.16.2
+
+- 改进：整理团队记忆时不再带负责人这个数字员工的指令。整理仍用负责人的 Agent、模型和资源库里的 Skill、MCP，也带 Agent 的自定义提示词；指令讲的是员工做自己的活的方法，放在整理里用不上，还可能让整理卡住或总结写错，比如指令要求先列计划等你确认。值班照旧带指令。
+
+- Improved: consolidating team memory no longer carries the lead digital employee's instructions. It still runs on the lead's agent, model and the Skills and MCP from the library, with the agent's custom prompt; the instructions are how the employee does its own work, which consolidating is not, and could stall a consolidation or garble its summary, such as instructions to list a plan and wait for you. Team on-duty sessions keep them.
+
 ## 2026.12.16
 
 - 改进：管家的思考级别先看模型服务自己怎么说。Janus 先读模型服务的模型列表（`/v1/models`）里给这个模型写的级别，没写时再看 models.dev，再看 pi 的模型目录，都没有才给通用的关、低、中、高。比如经网关跑的本机 Qwen，现在列的是它真支持的关、低、高、很高，「很高」也能选了。设置里写明级别是从哪来的。服务重启后的第一句回答也按读到的级别问。
