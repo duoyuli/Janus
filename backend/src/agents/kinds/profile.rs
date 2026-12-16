@@ -62,11 +62,9 @@ pub struct Profile {
     pub default_mode: &'static str,
     /// The settings a session starts with for a permission mode, on top of the mode the runtime
     /// is told (`session/set_config_option`): each mode and its settings.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#permission_modes
     pub mode_settings: &'static [(&'static str, &'static [(&'static str, &'static str)])],
     /// Its `/goal`, which a lead drives a goal with; a kind without one only collaborates and
     /// chats.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#lead_capable
     pub goal: Option<Goal>,
     /// How Janus's instructions reach its system layer.
     pub instructions: InstructionChannel,
@@ -193,7 +191,6 @@ pub enum HttpMcp {
 pub struct Records {
     pub layout: RecordLayout,
     /// What one line of a record says: where the session ran, or what the person said.
-    // @project-doc docs/domains/20261206-steward_sources.md#sources
     pub line: for<'a> fn(&'a Value) -> RecordLine<'a>,
     /// How its records add up to the tokens a session used; `None` when Janus takes the usage its
     /// runtime reports instead.
@@ -293,7 +290,6 @@ impl Profile {
     }
 
     /// Whether a session's opening goes to the agent when its process starts.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
     pub fn opens_at_launch(&self) -> bool {
         self.launch_opening.is_some()
     }
@@ -315,7 +311,6 @@ impl Profile {
 
     /// The session update a notification from the agent carries: ACP's `session/update`, or the
     /// extension its goal is reported in.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#goal_status
     pub fn session_update<'a>(&self, method: &str, params: &'a Value) -> Option<&'a Value> {
         let own = self
             .goal
@@ -344,7 +339,7 @@ impl Profile {
     /// Where this agent's session records could be, from a folder the person picked: the records
     /// folder itself, inside the agent's config folder or a profile's, and inside its home folder
     /// when the config folder is below it (Pi's `~/.pi/agent`). Only those that exist.
-    // @project-doc docs/domains/20261206-steward_sources.md#sources
+    // @project-doc docs/domains/20261206-steward_sources.md#source_folders
     pub fn records_from(&self, picked: &Path) -> Vec<PathBuf> {
         let Some(records) = &self.records else { return vec![] };
         let name = records.layout.dir;

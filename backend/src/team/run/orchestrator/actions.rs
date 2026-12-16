@@ -321,7 +321,6 @@ impl App {
 
     /// Accepting a delivery settles the questions the lead left with it (`Pending::outlives_session`):
     /// the person took the result as it is, so they are withdrawn.
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     const ACCEPTED_LEFT_QUESTION: &str = "你验收了这次交付，负责人的这个问题不再等回答";
 
     /// What the run-action rule reads about a run the service holds: its memory of it.

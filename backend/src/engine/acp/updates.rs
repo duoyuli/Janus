@@ -3,7 +3,6 @@
 //! they changed, the commands and modes it offers, and how much of its context it has used.
 //! Each session update becomes an event (or nothing, when it repeats what was already said);
 //! `orchestrator::on_update` only calls in here.
-// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 
 use crate::base::wire::wire_enum;
 use crate::engine::record::events::EventKind;
@@ -164,7 +163,6 @@ pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
 /// come whenever the agent likes (after the session opens or loads, between turns as its skills
 /// change), so the caller keeps the last one it recorded for the session and records only a
 /// change (`App::record_commands`).
-// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 pub fn commands(u: &Value) -> Option<Shown> {
     if u["sessionUpdate"] != "available_commands_update" {
         return None;
@@ -243,7 +241,6 @@ wire_enum! {
 
 /// A turn the agent ended short of done (`StopReason`), from the `session/prompt` response: the
 /// conversation says so and what the person can do next.
-// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 pub fn stopped_short(res: &Value) -> Option<Shown> {
     let why = StopReason::parse(res["stopReason"].as_str()?)?;
     let text = match why {

@@ -1,7 +1,6 @@
 //! A holder's main session as a conversation: opened (loading the old session when it can, else
 //! a new one with what it needs to know), then turn after turn until it closes. The holder says
 //! what each turn's end means for it (`Conversant`); the session layer runs the rest.
-// @project-doc docs/domains/20261120-chats.md#chat_session
 
 use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
@@ -546,7 +545,6 @@ impl App {
 
     /// 「关于你」 went into the system layer: recorded as the other parts are, with the commit of
     /// the person's page it was read at and how many items it holds.
-    // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     pub(crate) fn record_about_you<H: Holder + ?Sized>(
         &self,
         h: &H,

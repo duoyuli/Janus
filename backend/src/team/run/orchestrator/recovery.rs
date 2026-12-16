@@ -159,7 +159,6 @@ impl App {
     /// interrupted would wait forever. A run the person paused waits for them. So does one that
     /// went on by itself after the last restart and was cut off again before any agent did
     /// anything: continuing it once more might only repeat whatever stopped the service.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     fn goes_on_after_restart(&self, run_id: &str) -> Result<AfterRestart> {
         // Paused as the run's view replays it: the same rule as the service's memory
         // (`RecordStatus::holds_pause`), so a pause the run moved on from (delivered, then a message)
@@ -180,7 +179,6 @@ impl App {
 
     /// Continue the goal runs `recover` set aside (`continuing`), one after another, each as if a
     /// schedule started it: they take their slots back before the queue hands out new ones.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub fn continue_after_restart(self: &Arc<Self>) {
         let ids = self.queue.continuing();
         let app = self.clone();
@@ -213,7 +211,6 @@ impl App {
     /// in a run's log can no longer be acted on (a delivered run's included, which has no
     /// `run.interrupted` to clear it): it is withdrawn. The lead's questions to the person wait
     /// for their answer across restarts (`open_lead_questions`).
-    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     fn withdraw_stale_requests(&self) -> Result<()> {
         for asked in self.db.open_requests()? {
             if is_lead_question(&asked) {
@@ -237,7 +234,6 @@ impl App {
     /// time. One that fails is logged and left as it was (the next start tries it again); the
     /// others are recovered all the same, and the service starts. Only the database failing to
     /// list them stops it.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub fn recover(&self) -> Result<()> {
         self.db.interrupt_commands()?;
         for (run_id, subtask, n) in self.db.orphaned_attempts()? {

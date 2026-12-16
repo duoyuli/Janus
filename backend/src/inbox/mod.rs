@@ -2,7 +2,6 @@
 //! facts the run page shows (`engine::view`), so the two never disagree. Each record's entries are
 //! `entries`; here they are gathered, folded by team and by run for the lists and the sidebar, and
 //! put off or let go as the person marked them (`inbox_marks`).
-// @project-doc docs/architecture/20261206-macos_screens.md#inbox
 
 pub(crate) mod entries;
 #[cfg(test)]
@@ -191,7 +190,6 @@ impl App {
     /// entry that comes again under the same key (a run interrupted a second time) is shown
     /// again: `run`'s marks, or every run's. Only the runs that have marks are read, each in full,
     /// however many runs there are.
-    // @project-doc docs/architecture/20261206-macos_screens.md#inbox
     pub fn forget_gone_inbox_marks(&self, run: Option<&str>) -> Result<()> {
         let names: HashMap<String, String> = self.teams()?.into_iter().map(|t| (t.id, t.name)).collect();
         for (run, keys) in self.db.inbox_marks_by_run(run)? {

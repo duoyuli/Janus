@@ -24,7 +24,6 @@ const RUNTIME: RuntimeDef = RuntimeDef {
 
 /// The variable OpenCode reads a config from, above every config file: where a session's opening
 /// goes (`launch_opening`).
-// @project-doc docs/interfaces/20261031-acp_integration.md#opencode_launch
 const CONFIG_CONTENT: &str = "OPENCODE_CONFIG_CONTENT";
 
 /// The config files OpenCode reads from its config folder.

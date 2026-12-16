@@ -3,7 +3,6 @@
 //! request, a tool call's verb and what it worked on. The rows (`turns`) say where an event goes;
 //! this says what it reads, so no client words an event itself
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
@@ -417,6 +416,7 @@ pub(super) struct Ctx<'a> {
 }
 
 /// Every event of the run's conversations in one line, by seq.
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 pub(super) fn lines(c: &Ctx<'_>) -> BTreeMap<i64, Line> {
     let mut seqs: Vec<&i64> = c.events.keys().collect();
     seqs.sort();
@@ -1014,7 +1014,6 @@ fn control_names(c: &Ctx<'_>, e: &Event, d: &Value) -> (String, String) {
 }
 
 /// A thought's folded line: how long the agent thought, when Janus timed it.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 fn thought_label(ms: Option<i64>, l: Lang) -> String {
     match ms {
         Some(ms) if ms >= 1000 => tr!(l, "想了 {}", "Thought for {}", duration(ms, l)),

@@ -48,7 +48,6 @@ impl App {
 
     /// What a chat in project `typed` will do there (`ProjectNote`), for the person to see before
     /// they start it.
-    // @project-doc docs/domains/20261120-chats.md#chat_app
     pub async fn project_note(&self, typed: &str) -> Result<ProjectNote> {
         let path = self.existing_folder(typed)?;
         let l = self.language();

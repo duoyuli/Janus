@@ -6,7 +6,6 @@
 //! The rows are worked out at one display level (`detail`) with nothing opened or folded by hand;
 //! each row says what the person's own click changes (`fold`, `open`, `whole`), so a client only
 //! applies its clicks and never regroups the events.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_turns
 
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};

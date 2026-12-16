@@ -325,7 +325,6 @@ fn comments_refused(comments: &[PageComment]) -> Option<String> {
 
 /// The message the comments on `title` (`artifact` v`version`) is to the agent: what came,
 /// then each comment with where it is, and each form with what was filled in.
-// @project-doc docs/domains/20261209-artifacts.md#comments
 fn comments_message(title: &str, artifact: &str, version: u32, comments: &[PageComment], lang: Lang) -> String {
     let written = comments.iter().filter(|n| matches!(n, PageComment::Text { .. })).count();
     let forms = comments.len() - written;

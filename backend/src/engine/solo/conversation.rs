@@ -1,7 +1,6 @@
 //! A Solo's one session as a conversation, driven by the session layer (`hold_conversation`):
 //! opened when the Solo is created or brought back, closed when it is idle, the person stops it
 //! or it breaks off. Its status follows the session.
-// @project-doc docs/domains/20261120-chats.md#chat_session
 
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
@@ -227,7 +226,6 @@ impl Conversant for Solo {
 
 /// What was said so far, for a Solo that goes on in a new session (its old one could not be
 /// loaded), so it knows where it left off; nothing for one that starts.
-// @project-doc docs/domains/20261120-chats.md#chat_session
 pub(crate) fn said_so_far(events: &[Event], lang: Lang) -> String {
     let recent = recent_exchanges(events, Speakers::You, lang);
     if recent.is_empty() {

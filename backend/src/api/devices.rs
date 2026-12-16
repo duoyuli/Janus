@@ -3,7 +3,6 @@
 //! cookie, refuses a browser's request that another site made, and keeps the network listener to
 //! the person's API (the agents' MCP endpoints, sign-ins coming back and published pages stay on
 //! this Mac). Also the pairing routes and the network switch.
-// @project-doc docs/operations/20261206-security_network.md#paired_devices
 
 use super::{ApiError, ApiResult, Body, Client, Via, from_local_app, ok, reply};
 use crate::app::App;

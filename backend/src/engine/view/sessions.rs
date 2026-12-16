@@ -2,7 +2,6 @@
 //! is, and what its composer offers. A subtask's conversation is its attempts; an agent's is
 //! everything it did in the run; a chat's, a Loop's or a consolidation's one session is a
 //! conversation that any message reopens.
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::turns::{self, Row};

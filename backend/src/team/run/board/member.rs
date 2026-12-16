@@ -2,7 +2,6 @@
 //! lead (`janus.ask`), each a tool call instead of text in its reply. A result is checked as it
 //! comes in, so a malformed one goes straight back to the agent in the same turn; what the agent
 //! handed in is taken by the attempt when the turn ends.
-// @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};

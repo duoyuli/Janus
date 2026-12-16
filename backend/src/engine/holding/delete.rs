@@ -1,7 +1,6 @@
 //! Deleting a record, a goal run or a Solo, by its kind (`App::delete_goal`, `App::delete_solo`;
 //! what both share is `engine::session::delete`), or a Loop's session with its Loop; and deleting
 //! an agent no run or Solo holds.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
 
 use crate::app::App;
 use crate::engine::action::Refused;
@@ -27,7 +26,6 @@ impl App {
 
     /// Delete a run the person asked to delete. A Loop's session goes only with its Loop, so
     /// deleting it deletes the Loop.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
     pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<Deleted, Refused> {
         match self.loop_of(run_id) {
             Some(def) => Ok(self.delete_loop(&def.id).await.map(|()| Deleted::default())?),

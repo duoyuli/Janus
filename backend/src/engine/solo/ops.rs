@@ -1,7 +1,6 @@
 //! What the person may do to a Solo now, and why not (`SoloFacts::allowed`): the Solo's part of the
 //! action rule (`engine::record::ops`). A Solo is stopped and continued; it has no queue, no pause
 //! and no result to accept, and a Loop's session is paused and deleted with its Loop.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_rules
 
 use crate::base::lang::Lang;
 use crate::engine::record::SoloKind;

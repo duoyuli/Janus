@@ -210,7 +210,6 @@ fn from_the_frame(headers: &HeaderMap) -> bool {
 
 /// What the person left on a version's page, sent from its frame: to the session that published
 /// it, as one message.
-// @project-doc docs/interfaces/20261031-http_api.md#artifacts
 pub(super) async fn comments(
     State(app): State<Arc<App>>,
     UrlPath((owner, id, artifact, version, token)): UrlPath<(LogOwner, String, String, u32, String)>,

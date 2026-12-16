@@ -189,7 +189,6 @@ fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
 /// A query over `runs` that reads whole rows (`run_row`): `rest` follows `FROM runs`. A queued
 /// run's place in the dispatch queue is counted in the same statement, so it is of the same moment
 /// as its status.
-// @project-doc docs/domains/20261031-run_lifecycle.md#dispatch_queue
 fn select_runs(rest: &str) -> String {
     let queued = sql_status(RecordStatus::Queued.as_str());
     format!(
@@ -868,7 +867,6 @@ impl Db {
 
     /// Every team goal runs were made in, from their snapshots, with how many runs each has and
     /// when the last began: so a team deleted since still leads to its runs.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn run_teams(&self) -> Result<Vec<Value>> {
         self.rows("SELECT json_extract(snapshot, '$.team.id') AS team_id, json_extract(snapshot, '$.team.name'),
                     json_extract(snapshot, '$.team.path'), COUNT(*), MAX(created_at)

@@ -78,7 +78,6 @@ impl App {
     /// Agents whose passing check an older Janus made (`Agent::outdated`), such as one before
     /// checks read each model's effort: the new-chat page would offer no effort on a model that
     /// has one. Each is checked again, once, in the background.
-    // @project-doc docs/domains/20261031-agents_and_employees.md#effort_by_model
     pub fn check_outdated_agents(self: &Arc<Self>) -> Result<()> {
         for c in self.db.list::<Agent>()?.into_iter().filter(Agent::outdated) {
             self.start_check(&c.id)?;

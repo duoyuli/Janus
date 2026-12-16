@@ -1,7 +1,6 @@
 //! The shared board's facts: what holds work up until someone acts (`open`). The results, handoffs
 //! and decisions reach the app as the group's posts (`feed`). Facts only; `words` writes each
 //! kind's title in the person's language.
-// @project-doc docs/architecture/20261031-frontend.md#event_derivation
 
 use super::{Request, RequestKind, RunState, SubtaskShown, data, text, texts, truthy};
 use crate::engine::record::Actor;

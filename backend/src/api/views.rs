@@ -55,7 +55,6 @@ pub(super) async fn view(
 
 /// What rows the person just opened in the shown session bring, besides what was open before
 /// (`had`): their events and lines, so the client adds them without reading the whole view again.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 pub(super) async fn drawn(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -139,7 +138,6 @@ pub(super) struct MarkBody {
 }
 
 /// Put an inbox entry off, bring it back (neither), or stop being reminded of it; not both.
-// @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 pub(super) async fn mark(State(app): State<Arc<App>>, Body(b): Body<MarkBody>) -> ApiResult {
     if b.key.is_empty() {
         return Err(ApiError::bad_request("缺少 key"));

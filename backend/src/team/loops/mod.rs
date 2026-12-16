@@ -4,7 +4,6 @@
 //! things as goal runs of their own, which go through the dispatch queue and end in the inbox. A
 //! Loop's session is a run of kind `loop` (one member, like a chat); when it next wakes is recorded
 //! as `loop.scheduled` events, and held in memory only as a clock.
-// @project-doc docs/domains/20261121-loops.md#loop_model
 
 use crate::app::App;
 use crate::app::Change;
@@ -724,7 +723,6 @@ impl App {
     /// the wake's (the wake's message reached the agent by now): note what the team now has that
     /// the Loop changed, record when it wakes next and wake again if another wake came meanwhile.
     /// A turn the person started by talking to it changes nothing about its clock.
-    // @project-doc docs/domains/20261121-loops.md#waking
     pub(crate) fn loop_turn_ended(&self, run: &Solo) {
         let Some(def) = self.loop_of(&run.hub.id) else { return };
         // The wake stays taken while it settles, so a wake that comes now waits behind it.
@@ -807,7 +805,6 @@ impl App {
     /// Start the clock of every Loop: each wakes when its last `loop.scheduled` said. One that
     /// should have woken while the service was down wakes once now, however many times it missed.
     /// A Loop whose team is gone (its deletion stopped halfway) is deleted now, in the background.
-    // @project-doc docs/domains/20261121-loops.md#waking
     pub fn start_loops(self: &Arc<Self>) -> Result<()> {
         for def in self.db.list::<LoopDef>()? {
             if self.team(&def.team).is_err() {
@@ -1123,7 +1120,6 @@ struct Dispatched {
 /// What a wake sends: the person's prompt, as they wrote it, the runs it dispatched that are
 /// still at work, those that ended and the answers the person gave its questions since it last
 /// woke. Everything else it needs is in its system layer (`loop_collaboration`) or its session.
-// @project-doc docs/domains/20261121-loops.md#waking
 fn wake_prompt(
     def: &LoopDef,
     answers: &[(String, String, String)],
@@ -1202,7 +1198,6 @@ impl LoopTool {
 
     /// What `tools/list` says about the tool, in `lang`: what it does and how and when to use it;
     /// its name is the enum's.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
     pub(crate) fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
@@ -1257,7 +1252,6 @@ fn same_dir(a: &Path, b: &Path) -> bool {
 /// Loops by what needs the person first: one that failed, then those at work, then the sleeping
 /// ones by when they wake next (those without a time after them), the paused last; otherwise in
 /// the order they were made.
-// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
 fn by_attention(loops: &mut [Value]) {
     loops.sort_by_key(|l| {
         let rank = match l["status"]["phase"].as_str() {

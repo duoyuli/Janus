@@ -56,7 +56,6 @@ pub struct RuntimeDef {
 }
 
 /// Where a runtime comes from, and what a session runs from an installed version.
-// @project-doc docs/architecture/20261031-runtimes.md#catalog
 pub enum Source {
     /// An ACP server on npm: the package's `bin` script, run with Janus's Node. Follows npm's
     /// newest version.

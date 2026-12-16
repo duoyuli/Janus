@@ -154,7 +154,6 @@ pub(crate) fn answer_for_lead(lang: Lang, question: &str, d: &Value) -> String {
 /// facts, plus the next step only where it needs this entry's ids (the subtask to rework from, where
 /// the full result is, who lost its context); how the lead works in general is in its collaboration text and
 /// the tools' descriptions, not repeated here (TA-26).
-// @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub(crate) fn board_entry(run: &Run, e: &Event) -> Option<String> {
     let lang = run.hub.lang;
     let d = e.data.clone().unwrap_or_default();

@@ -391,7 +391,6 @@ impl App {
 /// What the clients say about memory `m` (as `memories` lists it), written in `lang`: its kind in a
 /// word (`kindLabel`), who wrote it last and in which run (`source`; the client adds when), and the
 /// line it adds to the shared context (`sharedContextLine`).
-// @project-doc docs/interfaces/20261216-http_api_solos.md#memories
 /// What a memory rests on, in a few words: for the app and for an agent reading it.
 fn basis_label(basis: MemoryBasis, l: Lang) -> &'static str {
     match basis {

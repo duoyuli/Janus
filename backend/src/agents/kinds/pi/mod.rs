@@ -56,7 +56,6 @@ pub(super) static PROFILE: Profile = Profile {
             Auth::import("复制 Pi 的登录凭据、自定义模型和默认模型，不带扩展和 Skill。"),
             // Like Codex's: an endpoint and a key. Janus's extension asks the endpoint for its
             // models when Pi starts (`janus-pi-gateway.mjs`).
-            // @project-doc docs/interfaces/20261031-acp_integration.md#pi_gateway
             Auth::new(
                 AuthMethod::Apikey,
                 "自定义 API",
@@ -99,7 +98,6 @@ pub(super) static PROFILE: Profile = Profile {
     mode_settings: &[],
     goal: None,
     instructions: InstructionChannel::System,
-    // @project-doc docs/interfaces/20261031-acp_integration.md#pi_launch
     launch_opening: Some(launch_opening),
     trusts_workspaces: false,
     // Its MCP servers reach it at launch, through Janus's launcher.

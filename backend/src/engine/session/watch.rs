@@ -72,7 +72,6 @@ pub(crate) fn with_watch<T>(
 /// again with different text, or a test run whose output changed, is progress, not a repeat.
 /// Durations and times of day in what came back do not count (`steady`): the same failing test
 /// run again reports a new duration every time and is still the same call. Only the hash is kept.
-// @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
 pub(crate) fn call_fingerprint(entry: &Value) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::hash::DefaultHasher::new();
@@ -269,7 +268,6 @@ impl App {
     /// Record a finished tool call (its ACP record, see `call_fingerprint`) and detect period-1
     /// (`AAAAA`), period-2 (`ABABABAB`) and period-3 (`ABCABCABC`) loops, alerting the lead (or
     /// the person, for the lead itself).
-    // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
     pub(crate) fn watch_call<H: Holder + ?Sized>(&self, h: &H, session: &SessionKey, entry: &Value) {
         let call = call_fingerprint(entry);
         let title = entry["title"].as_str().unwrap_or("工具调用");

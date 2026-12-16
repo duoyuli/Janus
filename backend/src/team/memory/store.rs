@@ -1,7 +1,6 @@
 //! A team memory (`memories`): memories its runs' agents keep for the runs after them,
 //! each with where it came from, and the versions each memory had before (`memory_revisions`). The
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
-// @project-doc docs/domains/20261123-team_memory.md#memory_model
 
 use crate::base::wire::wire_enum;
 use crate::engine::record::Actor;
@@ -31,7 +30,6 @@ wire_enum! {
     /// What a memory rests on: the person said it, its writer checked it (ran it, read the files,
     /// a test passed), or its writer inferred it and has not checked. Memories written before
     /// there was a basis are taken as inferred.
-    // @project-doc docs/domains/20261123-team_memory.md#memory_model
     #[derive(Default)]
     pub enum MemoryBasis {
         Said = "said",
@@ -72,6 +70,7 @@ pub struct MemoryRef {
 /// content first. `record_title` (a run's goal, a Solo's title) and `record_status` are read from
 /// the record beside it: a memory from a cancelled run is not handed to later runs, and the next
 /// consolidation removes it.
+// @project-doc docs/domains/20261123-team_memory.md#memory_model
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Memory {

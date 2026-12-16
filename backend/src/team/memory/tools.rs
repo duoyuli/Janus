@@ -1,7 +1,6 @@
 //! The memory tools on the `janus` server: `recall` and `remember` for every session of a
 //! team, `forget` for the consolidation; what each one does and how its description tells an
 //! agent to use it.
-// @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
 
 use super::*;
 use crate::engine::record::Actor;

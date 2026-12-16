@@ -1,5 +1,4 @@
 //! The resource library: skills, MCP servers and the Git sources they come from.
-// @project-doc docs/interfaces/20261031-http_api.md#library
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, ok, reply};
@@ -13,12 +12,12 @@ use std::sync::Arc;
 
 /// The library, with what the screens say about each item and source in `lang`
 /// (`setup_view::library`).
+// @project-doc docs/interfaces/20261031-http_api.md#library
 pub(super) async fn library(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     reply(app.library_page(lang)?)
 }
 
 /// Code mode: whether the MCP router gives `run_code`.
-// @project-doc docs/interfaces/20261031-http_api.md#library
 pub(super) async fn save_code_mode(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
     reply(app.save_code_mode(&body)?)
 }
@@ -95,7 +94,6 @@ pub(super) struct AddRecommended {
 /// source first. A server that needs nothing is added at once; one that needs a key comes back as
 /// `editor`, the draft and what to fill in, for the MCP editor to open on. `message` says what was
 /// done.
-// @project-doc docs/domains/20261116-resource_library.md#recommended
 pub(super) async fn add_recommended(
     State(app): State<Arc<App>>,
     Wording(lang): Wording,

@@ -5,6 +5,8 @@
 ## 导航
 
 - [信息源](#sources)：新增或修改一种信息源时阅读。
+  - [会话的目录](#source_folders)：修改会话信息源默认读哪些目录、怎样认出用户选的目录是哪个 Agent 的时阅读。
+  - [分组](#source_parts)：修改信息源页和「添加」菜单的分组、置灰和「只能有一个」的规则时阅读。
 - [系统通知](#notifications)：修改读通知数据库的方式、收集哪些应用时阅读。
 - [读通知](#reading_notifications)：修改通知怎样往后读、存成条目、保留多久时阅读。
 - [连接器](#connectors)：修改连接 GitHub、Gmail、Notion 或用户自己的远程 MCP、登录、回答时查什么时阅读。
@@ -25,7 +27,13 @@
 | `notifications` | 见[系统通知](#notifications) | 从上次读到的地方往后读，另外重扫最近 30 分钟，见[读通知](#reading_notifications) |
 | `connector` | 本机的 Apple 应用按写死的规则读，见[日历、提醒事项和备忘录](#apple_apps)；外部账号由收集的 Agent 读，见[收集的 Agent](#collect) | Apple 应用有变化才写；外部账号由 Agent 对照上次收集的时间和最近收过的条目判断 |
 
+<a id="source_folders"></a>
+### 会话的目录
+
 新建会话信息源时默认读 Janus 的对话和团队，以及用户家目录下的 `~/.claude/projects`、`~/.codex/sessions` 和 `~/.pi/agent/sessions` 里存在的那几个；用户再加目录时（另一个账号或 profile，`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`PI_CODING_AGENT_DIR` 指向的目录）只选目录，不用说是哪个 Agent 的，服务端认（`records_dir`）：目录要存在；按每种 Agent 看它可能存记录的位置（`Profile::records_from`：目录里的 `projects` 或 `sessions`，Pi 还有 `agent/sessions`，或者选的就是这个目录），再看里面的样子（`Profile::fits`）：Codex 按年份分目录，Claude Code 和 Pi 一个项目一个目录；只有文件的（Claude Code 自己的 `sessions`）不算，空目录哪个 Agent 都可能。有记录的优先于空目录；还认不出唯一一个时看路径里有没有 `.claude`、`.codex`、`.pi`，再认不出就拒绝，说要选哪几种 Agent 的目录。所以 `~/.claude`、`~/.codex`、`~/.pi`、profile 自己的目录和存记录的目录都能直接选。已经存下的目录带着 `of`，只在这一种 Agent 里找。重复的只留一个；不再读的目录或 Janus 会话，从它收进来的条目一起删：每个条目记着来自信息源的哪一处（`steward_items.place_kind` 和 `place`，`Place`：Janus 的哪种会话、哪个记录目录，别的信息源是整个信息源），按它删，不看 `key` 的样子，所以还在读的那几处的条目再旧也留着（不只最新的 300 个）。新建通知信息源时 `path` 是通知中心的数据库，`apps` 为空。删除信息源时它的条目一起删，连接器的跳过记录和登录也一起删。
+
+<a id="source_parts"></a>
+### 分组
 
 信息源页和「添加」菜单按同样的四组排（`sources::parts`，`Part`）：「这台 Mac」是文件夹和会话，「Apple 应用」是系统通知、日历、提醒事项和备忘录，「账号」是 GitHub、Gmail、Notion 这几个预设，「服务」是用户自己加的 MCP 服务器。分组、哪一项置灰、提示什么都由服务端算好，应用照着画。会话、系统通知和每个 Apple 应用只能有一个：两个会把同一样东西读两遍，服务端拒绝再建（`SourceKind::only_one`，日历这几个在 `connect_begin` 和 `connect_finish` 里拦）。菜单里加过的系统通知和 Apple 应用置灰；会话不置灰，改成往已有的那个上加另一个账号的目录。
 

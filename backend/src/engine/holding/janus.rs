@@ -2,7 +2,6 @@
 //! has (`Tools`), what the server tells it, and how a call is recorded and handed to the tool's
 //! own module (`team::run::board`, `team::loops`, `team::memory`, `chat`,
 //! `library::artifacts`).
-// @project-doc docs/interfaces/20261031-board_mcp.md#transport
 
 use super::{Holding, on_holding};
 use crate::app::App;
@@ -68,7 +67,6 @@ impl Tools {
     /// what each is for. Agents load MCP tools on demand (Claude Code starts with their names and
     /// each server's instructions, Codex with each server's namespace and these words), so this is
     /// how a session learns which tools it has; their usage and limits are in their descriptions.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#transport
     pub(crate) fn instructions(self, lang: Lang) -> String {
         let head = tr!(
             lang,

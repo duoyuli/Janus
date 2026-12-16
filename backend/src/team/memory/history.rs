@@ -2,7 +2,6 @@
 //! theirs, deleting it is for good (its versions go with it, only its title stays until the next
 //! consolidation is told); any earlier version, and any memory a consolidation took out in the last
 //! 30 days, can be put back.
-// @project-doc docs/domains/20261123-team_memory.md#memory_history
 
 use super::*;
 use crate::engine::record::{RecordKind, SoloKind};
@@ -108,7 +107,6 @@ impl App {
 
     /// The person deletes a memory, with every version it had: they often delete one for what it
     /// holds.
-    // @project-doc docs/domains/20261123-team_memory.md#memory_review
     pub fn delete_memory(&self, id: &str) -> Result<bool> {
         let Some(memory) = self.db.memory(id)? else { return Ok(false) };
         self.db.delete_memory(id, now_ms())?;

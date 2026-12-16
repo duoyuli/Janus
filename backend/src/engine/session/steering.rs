@@ -17,7 +17,6 @@ impl App {
     /// Put a message into the turn that is already running, through the agreed
     /// `_session/steering` extension. `promptRequired` keeps an idle session's input here, so the
     /// normal prompt flow still owns the next turn.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#steering
     async fn steer_into_turn<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, sid: &str, text: &str) -> Steered {
         let asked = conn.exchange(
             "_session/steering",

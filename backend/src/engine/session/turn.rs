@@ -348,7 +348,6 @@ impl App {
     /// Text streams in pieces; each piece keeps its own whitespace, so pieces joined back
     /// together (the app's bubble, the lead's summary) are the text the agent wrote, code blocks
     /// and line breaks included. Kept whole: only the event's one-line text is cut.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub(crate) fn flush_message<H: Holder + ?Sized>(&self, h: &H, out: &str, flushed: &mut usize, ctx: &Ctx<'_>) {
         let raw = &out[*flushed..];
         *flushed = out.len();
@@ -361,6 +360,7 @@ impl App {
         self.emit(h, e);
     }
 
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub(crate) fn on_update<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -514,7 +514,6 @@ impl App {
 
     /// The turn is over, however it ended: a call still not back never will be, and is recorded
     /// cancelled, as ACP asks a client to when it cancels a turn.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub(crate) fn end_calls<H: Holder + ?Sized>(
         &self,
         h: &H,
@@ -532,7 +531,6 @@ impl App {
     /// Record the commands a session offers (`acp_view::commands`) when they changed since it last
     /// said. They come when the agent likes: in a turn, between turns (a skill it found), and right
     /// after a `session/load`, so the session's other readers call this too.
-    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
     pub(crate) fn record_commands<H: Holder + ?Sized>(&self, h: &H, u: &Value, ctx: &Ctx<'_>) {
         let Some(shown) = crate::engine::acp::updates::commands(u) else { return };
         let said = shown.2.to_string();

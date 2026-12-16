@@ -8,7 +8,6 @@
 //! model wakes; the model has no tool for it. The goal carries the person's words as they were,
 //! copied by Janus, apart from what the steward wrote. On a run or chat it dispatched, it may pass
 //! the person's words on, answer a request the person answered, or stop it.
-// @project-doc docs/domains/20261206-steward_teams.md#teams
 
 pub(in crate::steward) mod messages;
 

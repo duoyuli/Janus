@@ -3,7 +3,6 @@
 //! and the delivery's text as later sessions are told it.
 //! The split is for showing the report in parts: a section not found stays empty and the whole
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
-// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 
 use crate::app::App;
 use crate::base::lang::Lang;
@@ -43,7 +42,6 @@ pub(crate) const HEADLINE_HEADING: Heading = Heading { zh: "结论", en: "Conclu
 
 /// The lead's last message taken apart: the conclusion the lead's collaboration text (`goal_collaboration`) asks it to
 /// open with, under its heading, and the rest.
-// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct LeadReport {
     /// The message without the conclusion.

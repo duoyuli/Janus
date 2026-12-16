@@ -3,7 +3,6 @@
 //! the images pasted into it, a subtask's diff file by file, and a runtime's install log. Each route
 //! serves only what the run names (`view::docs`) or Janus stored for it; the rest of the disk,
 //! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
-// @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 
 use super::records::stored_record;
 use super::setup::PathQuery;
@@ -177,7 +176,6 @@ fn resolve(doc: &Path, target: &str, home: &Path) -> PathBuf {
 /// What a document links to or shows (`path`, resolved): an image, or another Markdown file.
 /// Only what one of the document's links leads to; a Markdown file as text, an image as itself.
 /// Nothing in Janus home but the run's own working copy and stored files.
-// @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn doc_asset(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -205,7 +203,6 @@ pub(super) async fn doc_asset(
 }
 
 /// An image pasted into the run's goal or one of its messages.
-// @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn image(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -240,7 +237,6 @@ const LISTED_LINES: usize = 4000;
 /// `LISTED` files (of those matching `q`), with the hunks of the first ones up to `LISTED_LINES`
 /// lines, or one file whole (`file`). Read on a blocking thread: a diff of a generated tree runs
 /// to gigabytes.
-// @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn diff(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -301,7 +297,6 @@ pub(super) struct ReviewBody {
 /// The comments of a review of one of the run's diffs, written as one message to an agent in the
 /// run's language (`diff::message`); the client sends it as it sends any message. Only the files
 /// the comments are on are kept while the diff is read.
-// @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn review_message(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
@@ -328,7 +323,6 @@ pub(super) async fn review_message(
 }
 
 /// What installing and updating one runtime printed (`logs/runtimes/<id>.log`).
-// @project-doc docs/interfaces/20261031-http_api.md#run_files_read
 pub(super) async fn runtime_log(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
     if crate::agents::kinds::AgentKind::parse(&id).is_none() {
         return Err(ApiError::not_found(format!("没有这个运行组件：{id}")));

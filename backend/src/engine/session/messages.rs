@@ -383,7 +383,6 @@ pub(crate) fn after_retract(taken: &str, lang: crate::base::lang::Lang) -> Strin
 
 /// The notes an agent finds when its session starts, under a heading for each sender: only the
 /// person's are given priority (TA-22).
-// @project-doc docs/interfaces/20261031-events.md#message_flow
 fn notes_text(notes: &[Msg], lang: crate::base::lang::Lang) -> String {
     let mut p = String::new();
     for &from in Sender::ALL {

@@ -1,7 +1,6 @@
 //! The lead going back into its goal after a restart or after its session broke off: where its
 //! subtasks stand and what broke it off, in its collaboration text (a new session) or its next prompt (its own
 //! session loaded again).
-// @project-doc docs/domains/20261031-run_lifecycle.md#recovery
 
 use crate::app::App;
 use crate::base::lang::{Lang, tr};

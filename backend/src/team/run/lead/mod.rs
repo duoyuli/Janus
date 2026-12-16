@@ -165,7 +165,6 @@ impl App {
     /// the lead's conversation changed files or made commits (the person asked for more) that are
     /// not on the branch, so it is delivered again, which merges them. Questions about the result
     /// leave the delivery as it was.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn changed_since_delivery(&self, run: &Run) -> bool {
         if !matches!(run.hub.st.lock().unwrap().status, RecordStatus::Delivered | RecordStatus::Accepted) {
             return false;
@@ -190,7 +189,6 @@ impl App {
     /// A turn that is not a new goal delivers the run again when it worked on files after a
     /// delivery, handed out or sent back subtasks since, or resolved what stopped bringing its
     /// result back.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     fn delivers_again(&self, run: &Run) -> bool {
         self.merge_stop(&run.hub.id).is_some()
             || self.changed_since_delivery(run)
@@ -219,7 +217,6 @@ impl App {
     /// nobody reads the board (`RunSt::lead_on_duty`), a collaborator still waiting on the lead
     /// waits on the person instead. The questions the lead handed the person stay open
     /// (`Pending::outlives_session`): their answers reach it as messages (`answer`).
-    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(crate) fn lead_off_turn(&self, run: &Run) {
         let off_duty = {
             let mut st = run.hub.st.lock().unwrap();
@@ -383,7 +380,6 @@ impl App {
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.
-        // @project-doc docs/domains/20261031-goal_mode.md#lead_brief
         let (notes, note_ids) = self.peek_notes(run, "lead");
         let told = resume
             .as_ref()

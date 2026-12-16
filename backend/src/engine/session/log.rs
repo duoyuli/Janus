@@ -1,6 +1,5 @@
 //! A holder's event log as its sessions write to it: an event takes the next seq, is stored, and
 //! only then broadcast, so the app never shows what a reload would not find.
-// @project-doc docs/interfaces/20261031-events.md#event_shape
 
 use crate::app::App;
 use crate::base::util::now_ms;

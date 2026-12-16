@@ -5,7 +5,6 @@
 //! refreshes is written back to theirs. Only what is hidden stays out: agents' own settings
 //! (instructions, skills and MCP come from Janus alone) and what the person thinks too risky, in
 //! one list they edit in the settings; Janus home is always hidden.
-// @project-doc docs/operations/20261031-security.md#host_env
 
 use crate::app::App;
 use crate::base::layout::Sandbox;
@@ -318,6 +317,7 @@ impl App {
 
     /// Mirror the person's home into a sandbox about to be used. Entries that cannot be linked are
     /// written to the log; the process starts without them.
+    // @project-doc docs/operations/20261031-security.md#host_env
     pub fn link_host(&self, sandbox: &Sandbox) -> Result<()> {
         let hidden = self.host_hidden()?;
         let _one = self.host_mirror.0.take();
@@ -352,7 +352,6 @@ impl App {
     /// Hide exactly `paths` from now on (`null` goes back to the defaults): each a path in the home
     /// folder, none inside another. Every sandbox there is changes at once, so sessions already
     /// running see it too.
-    // @project-doc docs/operations/20261031-security.md#host_env
     pub fn save_host_env(&self, body: &Value) -> Result<Value> {
         if body["paths"].is_null() {
             self.db.delete_config(ConfigKind::HostEnv, ID)?;

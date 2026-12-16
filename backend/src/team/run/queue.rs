@@ -141,7 +141,6 @@ impl App {
     /// Put a goal on the queue of `team`. What can be checked now is checked now (the
     /// team, its members, their agents), so whoever asked hears at once; the run starts when a
     /// slot is free, which with a free slot is right away.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
     pub(crate) async fn enqueue(
         self: &Arc<Self>,
         team: &str,

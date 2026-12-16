@@ -65,7 +65,6 @@ impl App {
     /// brings back. A subtask's diff only covers that subtask, so a lead that did the work itself left none.
     /// Saved as a `run_changes` output after each of the lead's turns when it differs from the last
     /// one; once everything is back, the delivery lists none.
-    // @project-doc docs/domains/20261031-goal_mode.md#traces
     pub(crate) fn record_run_changes(&self, run: &Run) -> Result<()> {
         if !run.git || run.base_ref.is_empty() {
             return Ok(());

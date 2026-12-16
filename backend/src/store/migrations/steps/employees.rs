@@ -140,7 +140,6 @@ pub(crate) fn add_old_friend(tx: &rusqlite::Transaction) -> Result<usize> {
 /// role (its `seed` says so) takes its new id everywhere it is named: its record, workspaces
 /// (members and lead), the members of runs and chats, and its picture's folder. A role of the
 /// person's own under an old id, or one whose new id is taken, is left as it is.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     rename_roles(tx, home, RENAMED, |_, _, _| {})
 }
@@ -149,7 +148,6 @@ pub(crate) fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Pat
 /// for (`NAMED_AFTER_PEOPLE`). Their ids and file names become the pinyin of those names; a
 /// default role still carrying the name and initials it shipped with takes the new ones, while a
 /// name the person chose stays. Like version 17, the new id reaches every place the role is named.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     let map: Vec<(&str, &str)> = NAMED_AFTER_PEOPLE.iter().map(|(then, now, ..)| (*then, *now)).collect();
     rename_roles(tx, home, &map, |then, now, role| {
@@ -165,7 +163,6 @@ pub(crate) fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: 
 /// Data version 33: 张瑞敏 becomes 雷军 (`RENAMED_PEOPLE`), the same way as version 32: a default
 /// role still carrying the old name and initials takes the new ones, a name the person chose
 /// stays, and the new id reaches every place the role is named.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn rename_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     let map: Vec<(&str, &str)> = RENAMED_PEOPLE.iter().map(|(then, .., now)| (*then, *now)).collect();
     rename_roles(tx, home, &map, |then, now, role| {
@@ -314,7 +311,6 @@ pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
 /// moves along, so the group stays whole). The general digital employee is no longer a default: one
 /// no workspace uses and the person never edited goes, with its picture; one in use or edited
 /// stays as the person's own, out of the 「通用」 group.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     const ID: &str = "generalist";
     let mut used = false;
@@ -388,7 +384,6 @@ fn members_name_their_employee(ws: &mut serde_json::Map<String, Value>) -> bool 
 /// employee a single-member run was created with (`run.created`'s `role`) and the folder of their
 /// pictures (`data/roles/`) all change. A record already under the new kind is left alone, so it
 /// can run again.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn roles_become_employees(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     let mut changed = tx.execute(
         "UPDATE configs SET kind = 'employee' WHERE kind = 'role'
@@ -466,7 +461,6 @@ fn rename_in_each(list: Option<&mut Value>, pairs: &[(&str, &str)]) -> bool {
 /// employees a chat proposed carry the first two, in `employees.proposed` and in the arguments of
 /// the `propose_employees` calls that proposed them (`tool.started`, `tool.completed`). A key
 /// already under its new name stays, so it can run again.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn employee_fields_follow_the_screens(tx: &rusqlite::Transaction) -> Result<usize> {
     const PROPOSED: &[(&str, &str)] = &[("desc", "duty"), ("init", "initials")];
     const MEMBERS: &[(&str, &str)] = &[("desc", "duty"), ("init", "initials"), ("hires", "proposeEmployees")];

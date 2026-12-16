@@ -24,7 +24,6 @@ use tokio_stream::wrappers::{BroadcastStream, ReceiverStream};
 crate::base::wire::wire_enum! {
     /// What a message of a stream is (its SSE `event:` line): the global stream's notices, and
     /// `live` and `lagged` of a run's stream too. A run's own events come with none.
-    // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     pub(crate) enum StreamEvent {
         /// The stream is open: read the lists once now.
         Ready = "ready",

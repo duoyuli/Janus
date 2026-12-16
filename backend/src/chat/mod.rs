@@ -4,7 +4,6 @@
 //! (messages, steering, approvals and forms, images, `@` files, controls, usage, reopening after a
 //! restart) is the same as in the lead's conversation; only takeover is not: stopping a chat's turn
 //! leaves it waiting for the next message.
-// @project-doc docs/domains/20261120-chats.md#chat_model
 
 pub(crate) mod model;
 mod projects;

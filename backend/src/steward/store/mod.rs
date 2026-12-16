@@ -872,7 +872,6 @@ pub(crate) fn source_kept(conn: &rusqlite::Connection, source: &str) -> Result<b
 /// has changed since is dropped, and each item without a row is indexed by its terms. Keeping the
 /// index here, not where items are written, leaves the many ways items come and go (sources
 /// collecting, removed, cleared) alone.
-// @project-doc docs/architecture/20261214-search.md#item_index
 fn index_items(conn: &mut rusqlite::Connection) -> Result<()> {
     use crate::base::search::indexed;
     let tx = conn.transaction()?;

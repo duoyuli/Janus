@@ -51,7 +51,6 @@ pub(super) static PROFILE: Profile = Profile {
         auths: &[
             // Its Google sign-in is in the login keychain, which every agent's home reaches:
             // all Antigravity agents use the account signed in on this Mac.
-            // @project-doc docs/operations/20261031-security.md#host_env
             Auth {
                 label: "共用本机 Google 登录",
                 ..Auth::import(

@@ -105,7 +105,6 @@ pub(crate) fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, sec
 /// person had not set or unset them), its endpoint choice dropped, and left to be checked again.
 /// Its key stays where the preset kept it, outside the database, so the person enters it once more
 /// as the API key.
-// @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
     let rows: Vec<(String, String)> = {
         let mut stmt = tx.prepare("SELECT id, data FROM configs WHERE kind = ?1")?;
@@ -149,7 +148,6 @@ pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
 /// deleted, and the roles bound to one come out unbound, as deleting an agent leaves them. Members
 /// of past runs that ran on one are recorded as Claude Code: their agent is gone, so such a run can
 /// be read but not continued.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
     let custom: Vec<String> = {
         let mut stmt = tx.prepare("SELECT id, data FROM configs WHERE kind = ?1")?;
@@ -188,7 +186,6 @@ pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
 /// Version 13. The API key saved apart from the environment becomes its `ANTHROPIC_API_KEY`, and
 /// private values typed into the environment move out of SQLite. The private file is written
 /// first; if the transaction rolls back, running it again finds the values already there.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn migrate_claude_env(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     super::super::try_edit_configs(tx, "connection", |id, c| {
         if c.get("kind").and_then(Value::as_str) != Some("claude") {
@@ -279,7 +276,6 @@ const PI_VENDORS: &[(&str, &str, &str)] = &[
 /// OpenAI, gets that provider's endpoint and format, the key moved to the custom API's. Any other
 /// agent gets the most common format and keeps its variables, which Pi still reads; its check asks
 /// for the Base URL. Each is checked again.
-// @project-doc docs/domains/20261031-agents_and_employees.md#providers
 pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     super::super::try_edit_configs(tx, "connection", |id, c| {
         if c.get("kind").and_then(Value::as_str) != Some("pi")
@@ -339,7 +335,6 @@ fn renamed(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
 /// bound to (`employee`'s `connection`) and the Agent and its name each member of a run's snapshot
 /// ran on (`runs.config.members[]`'s `connection` and `connection_name`) take the new name. What
 /// has the new name already is left alone, so it can run again.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn connections_become_agents(tx: &rusqlite::Transaction) -> Result<usize> {
     let mut changed = tx.execute(
         "UPDATE configs SET kind = 'agent' WHERE kind = 'connection'
@@ -379,7 +374,6 @@ fn moved(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
 /// (检查) starts at `checkStartedAt` and stands `unchecked` or `checking`, it was `testStartedAt`,
 /// `untested` and `testing`; the check's step that works out how the Agent starts is 「启动命令」,
 /// it was 「运行时」. An Agent without the old names is left alone, so it can run again.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn agents_use_the_screens_words(tx: &rusqlite::Transaction) -> Result<usize> {
     super::super::edit_configs(tx, "agent", |_, a| {
         let mut any = moved(a, "base", "kind");
@@ -446,7 +440,6 @@ fn dirs(dir: &Path) -> Vec<std::path::PathBuf> {
 /// stands `outdated`: it works as passed and is checked again in the background on start
 /// (`check_outdated_agents`), so nothing tells old options apart by a missing key. An Agent that
 /// has it, or has no options yet, is left alone, so it can run again.
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
 pub(crate) fn agents_read_each_models_effort(tx: &rusqlite::Transaction) -> Result<usize> {
     super::super::edit_configs(tx, "agent", |_, a| {
         let Some(options) = a.get_mut("options").and_then(Value::as_object_mut) else { return false };

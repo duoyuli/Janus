@@ -51,7 +51,6 @@ pub struct ListedRun {
 /// What a list shows of a run's snapshot (`snapshot`): its team, and its members by name
 /// and face. The whole snapshot, every member's instructions and resources, is the run page's
 /// (`GET /api/runs/{id}`); a page of thirty runs with it came to hundreds of kilobytes.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
 fn listed_snapshot(snapshot: &Value) -> Value {
     let pick = |v: &Value, keys: &[&str]| -> Value {
         Value::Object(keys.iter().filter_map(|k| v.get(*k).map(|x| (k.to_string(), x.clone()))).collect())

@@ -238,7 +238,6 @@ impl App {
 
     /// `list_employees`: the saved digital employees, for a chat that changes some of them; with
     /// `ids`, only those, with their instructions.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
     pub(crate) fn list_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let saved = self.db.list::<Employee>().map_err(|e| e.to_string())?;
@@ -268,7 +267,6 @@ impl App {
     }
 
     /// The chat's open proposal, if any (`Proposal`).
-    // @project-doc docs/domains/20261120-chats.md#proposed_employees
     pub fn open_proposal(&self, run_id: &str) -> Result<Option<Proposal>> {
         let Some(asked) = self.db.latest_event(run_id, EventKind::EmployeesProposed)? else { return Ok(None) };
         let settled =
@@ -313,7 +311,6 @@ impl App {
     /// options. `edits` are the person's changes to some of them, by number, checked as the
     /// proposal itself was: one that does not pass, or a change to an employee deleted since,
     /// saves nobody.
-    // @project-doc docs/domains/20261120-chats.md#proposed_employees
     pub fn create_proposed(
         &self,
         run_id: &str,

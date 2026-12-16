@@ -1,7 +1,6 @@
 //! Consolidating a team's memories: when one starts, what it is told (each delivered
 //! run's goal, delivery and what the person said in it; what the person deleted), how its one turn
 //! ends, what it changed memory by memory, and undoing it.
-// @project-doc docs/domains/20261123-team_memory.md#consolidation
 
 use super::*;
 use crate::app::told::{Happened, Listener};
@@ -89,7 +88,6 @@ impl App {
     /// A goal run was delivered: memories taken out long enough ago go for good, and the team's
     /// memories are consolidated once enough runs have come since the last time, and that was long
     /// enough ago.
-    // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub(crate) fn run_delivered(&self, run_id: &str, status: RecordStatus) {
         if status != RecordStatus::Delivered {
             return;
@@ -240,7 +238,6 @@ impl App {
 
     /// What Janus adds to a consolidation's system layer: its subtask, and the memories. How each memory
     /// tool is used is in its description.
-    // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub(crate) fn consolidation_collaboration(&self, run: &Solo) -> String {
         let mut out = tr!(
             run.hub.lang,
@@ -277,7 +274,6 @@ When you finish: send a message whose first line says what you changed (how many
 
     /// A consolidation's one turn ended: on record with what changed, and delivered for the
     /// person to look at. Its session closes after it.
-    // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub(crate) fn consolidation_turn_ended(&self, run: &Solo, text: &str) -> Result<()> {
         let events = self.db.events(&run.hub.id, 0)?;
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();

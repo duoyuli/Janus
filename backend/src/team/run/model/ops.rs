@@ -1,6 +1,5 @@
 //! What the person may do to a goal run now, and why not (`GoalFacts::allowed`): the run's part of
 //! the action rule (`engine::record::ops`).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_rules
 
 use crate::base::lang::{Lang, tr};
 use crate::engine::record::ops::{Common, Reason, RecordOp, Why};

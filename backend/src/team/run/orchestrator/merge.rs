@@ -59,7 +59,6 @@ impl App {
     /// the one they were on when it started, else the run's own new branch.
     /// A choice that cannot be read is an error: going on without it would put the result on a
     /// branch the person moved it away from.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     pub(super) fn merge_target(&self, run_id: &str, w: &WorktreeOf) -> Result<String> {
         let chosen = self.db.latest_event(run_id, EventKind::RunMergeTarget)?.and_then(|e| {
             let d = e.data?;
@@ -70,7 +69,6 @@ impl App {
 
     /// The person chooses where the run's result goes from its next merge-back on: the branch it
     /// started on, or its own new branch (`run.merge_target`). Any time, live or not.
-    // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     pub(super) fn set_merge_target(&self, run_id: &str, branch: &str) -> Result<()> {
         let row = self.db.record(run_id)?.context("run not found")?;
         let Some(w) = WorktreeOf::of_snapshot(&RecordSnapshot::of(&row.snapshot)?) else {

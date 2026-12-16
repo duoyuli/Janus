@@ -341,7 +341,6 @@ async fn app_only(
 
 /// A record's routes answer only under its owner's prefix: a Solo's id under `/api/runs/` (and
 /// a goal run's under `/api/solos/`) is not found there, as an id that does not exist.
-// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 async fn owned_by(
     State((app, owner)): State<(Arc<App>, LogOwner)>,
     params: RawPathParams,
