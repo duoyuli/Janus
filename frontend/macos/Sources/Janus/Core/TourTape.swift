@@ -101,8 +101,9 @@ final class TourReplay: @unchecked Sendable {
     /// What the server would have answered: `{}` for a path the recording never read, so a page
     /// off the tour's path shows itself empty rather than an error.
     func answer(_ path: String) -> JSON {
-        let (at, shift) = lock.withLock { (at, shift) }
-        return tape.answer(path, at: at).map { TourTape.shifted($0, by: shift) } ?? [:]
+        // Typed and named apart from the properties: Swift 6.1 cannot infer the tuple otherwise.
+        let (index, moved): (Int, Double) = lock.withLock { (self.at, self.shift) }
+        return tape.answer(path, at: index).map { TourTape.shifted($0, by: moved) } ?? [:]
     }
 
     /// Who hears what the person did that would have changed something on the server.
@@ -142,7 +143,7 @@ final class TourReplay: @unchecked Sendable {
 
     /// The tour is over: every stream ends.
     func close() {
-        let streams = lock.withLock {
+        let streams: [AsyncThrowingStream<API.StreamItem, Error>.Continuation] = lock.withLock {
             defer { listeners = [:] }
             return Array(listeners.values)
         }
