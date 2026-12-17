@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.19
+
+- 改进（内部）：后端的普通业务测试不再各自从空库跑一遍全部数据迁移。每个测试进程先按真实流程建一个模板库，之后每个测试复制一份到自己的目录里用，各自一个文件、一个连接；新库、迁移、备份和恢复的测试仍然从空库开始。整套单元和流程测试写入的数据少了，跑得更快。（#39）
+- 稳定性（内部）：团队记忆整理的流程测试等到会话的指令记下了再去读，机器慢时不再偶尔读到空的指令而失败。
+
+- Improved (internal): ordinary backend tests no longer each run every data migration on an empty database. Each test process builds a template the real way once, and every test copies it into its own folder, with a file and a connection of its own; the tests of new databases, migrations, backups and restores still start from an empty one. The unit and flow tests write less and finish sooner. (#39)
+- Stability (internal): the flow test of a team memory consolidation waits for the session's instructions to be recorded before reading them, so a slow machine no longer fails it now and then on empty instructions.
+
 ## 2026.12.17.18
 
 - 改进：Agent 发布 Artifact 时，可以直接用工作目录里的文件，不用再把内容逐字写进工具调用。以前脚本生成的一页几百 KB 的交互报告、一张图表，要整份经过模型的输出才能发出去，常常超出模型一次能输出的长度，负责人只好手写一页简化的降级页面，交互图表丢了，抄数据时还可能抄错。现在 `publish_artifact` 的 `files` 每项可以写 `from`，给出工作目录里的文件路径（整页写成 `{ "path": "index.html", "from": "report/index.html" }`），由 Janus 读出原样发布，图片也一样。只读工作目录里不隐藏的普通文件：路径不能有 `..`，`.env`、`.git/` 这类以 `.` 开头的读不到，指到工作目录外的符号链接会被退回；单个文件 16 MiB、一个版本 64 MiB 和 255 个文件的上限不变。（#34）
