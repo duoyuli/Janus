@@ -1570,6 +1570,7 @@
 "管家没回上" = "The steward couldn't answer";
 "看大图，可以双指缩放或按 ⌘+ ⌘-" = "View larger; pinch or press ⌘+ ⌘- to zoom";
 "大图" = "Large image";
+"读不出这张图片" = "Couldn't read this picture";
 "放大图片" = "Zoom In on Image";
 "缩小图片" = "Zoom Out of Image";
 "显示整张图片" = "Show Whole Image";

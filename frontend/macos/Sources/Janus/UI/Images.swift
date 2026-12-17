@@ -54,8 +54,6 @@ struct ServedImage: View {
     let label: String
     let click: Click
     @Local private var thumb: NSImage?
-    /// The picture read, kept for `enlarge`.
-    @Local private var large: NSImage?
 
     var body: some View {
         Button {
@@ -66,13 +64,10 @@ struct ServedImage: View {
         } label: { Thumb(image: thumb, size: size) }
             .buttonStyle(.plain).accessibilityLabel(label)
             .help(enlarges ? L.text("看大图，可以双指缩放或按 ⌘+ ⌘-") : L.text("在预览中打开"))
-            .disabled(enlarges && large == nil)
-            .largeImage(large, key: .served(url), shown: shown)
+            .largeImage(key: .served(url), shown: shown) { [api, url] in try? await api.data(url) }
             .task(id: url) {
                 guard let data = try? await api.data(url) else { return }
-                if enlarges { large = NSImage(data: data) }
-                let side = size
-                thumb = await Task.detached(priority: .userInitiated) { Thumbnails.make(data, side: side) }.value
+                thumb = await Thumbnails.make(data, side: size)
             }
     }
 
@@ -81,10 +76,14 @@ struct ServedImage: View {
 }
 
 enum Thumbnails {
-    /// `data` cut down to `side` points at a Retina screen's scale, for a thread other than the
-    /// main one. A goal's screenshot is thousands of pixels wide, and drawn into a 48-point
-    /// thumbnail it was decoded whole on the main thread while the run page drew its first frame.
-    static func make(_ data: Data, side: CGFloat) -> NSImage? {
+    /// `data` cut down to `side` points at a Retina screen's scale, off the main thread. A goal's
+    /// screenshot is thousands of pixels wide, and drawn into a 48-point thumbnail it was decoded
+    /// whole on the main thread while the run page drew its first frame, and kept whole after.
+    static func make(_ data: Data, side: CGFloat) async -> NSImage? {
+        await Task.detached(priority: .userInitiated) { cut(data, side: side) }.value
+    }
+
+    private static func cut(_ data: Data, side: CGFloat) -> NSImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,

@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 /// How far a picture shown large zooms, as `NSScrollView` magnifications of the picture at its
@@ -26,9 +27,8 @@ struct ImageZoom: Equatable {
         most = max(4 * perPoint, 2 * fit)
     }
 
-    init(_ image: NSImage) {
-        let rep = image.representations.first
-        self.init(points: image.size, pixels: CGSize(width: rep?.pixelsWide ?? 0, height: rep?.pixelsHigh ?? 0))
+    init(_ picture: LargePicture) {
+        self.init(points: picture.points, pixels: CGSize(width: picture.image.width, height: picture.image.height))
     }
 
     /// The view's size: the picture at `fit`, which is what the popover shows.
@@ -60,13 +60,47 @@ enum LargeImageKey: Hashable {
     case attachment(UUID)
 }
 
+/// A picture decoded whole to be shown large, held only by the popover showing it (`LargeImage`):
+/// a 4000×3000 picture is 48 MB decoded, and kept by its thumbnail it stayed for as long as the
+/// message did. Thumbnails hold a copy cut down to their size (`Thumbnails`).
+struct LargePicture: @unchecked Sendable {
+    /// The longest side decoded: zoomed in to four points a pixel, a larger picture is far beyond
+    /// the screen anyway, and 8192 pixels square is already 256 MB.
+    static let longest = 8192
+
+    let image: CGImage
+    /// Its size in points, from its resolution as Preview reads it: a Retina screenshot is half
+    /// its pixels.
+    let points: CGSize
+
+    /// `data` decoded at once, turned as its orientation says; for a thread other than the main one.
+    static func decode(_ data: Data) -> LargePicture? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), longest),
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        // Turned a quarter, the width is what was the height; cut down, the points stay the picture's.
+        let turned = (image.width > image.height) != (w > h)
+        let (pw, ph) = turned ? (h, w) : (w, h)
+        let dpi = (props[kCGImagePropertyDPIWidth] as? Double).flatMap { $0 > 0 ? $0 : nil } ?? 72
+        return LargePicture(image: image, points: CGSize(width: Double(pw) * 72 / dpi, height: Double(ph) * 72 / dpi))
+    }
+}
+
 extension View {
-    /// `image` large in a popover below this thumbnail while `shown` names `key`; a click sets it
-    /// (`shown.wrappedValue = key`), and a click outside or Esc clears it.
-    func largeImage(_ image: NSImage?, key: LargeImageKey, shown: Binding<LargeImageKey?>) -> some View {
-        popover(isPresented: Binding(get: { shown.wrappedValue == key && image != nil },
+    /// The picture `load` reads, large in a popover below this thumbnail while `shown` names
+    /// `key`; a click sets it (`shown.wrappedValue = key`), and a click outside or Esc clears it.
+    /// It is read and decoded when it opens, and let go when it closes.
+    func largeImage(key: LargeImageKey, shown: Binding<LargeImageKey?>, load: @escaping @Sendable () async -> Data?) -> some View {
+        popover(isPresented: Binding(get: { shown.wrappedValue == key },
                                      set: { if !$0, shown.wrappedValue == key { shown.wrappedValue = nil } })) {
-            if let image { LargeImage(image: image) }
+            LargeImage(load: load)
         }
     }
 }
@@ -75,17 +109,35 @@ extension View {
 /// then a pinch, a two-finger double-tap, a double-click or ⌘+ ⌘- ⌘0 zoom it, and two-finger
 /// scrolling or the wheel move about it.
 struct LargeImage: View {
-    let image: NSImage
+    /// Reads the picture's bytes, when the popover opens.
+    let load: @Sendable () async -> Data?
+    @Local private var state: Read = .reading
+
+    enum Read { case reading, unreadable, read(LargePicture) }
+
     var body: some View {
-        let zoom = ImageZoom(image)
-        ZoomingImage(image: image, zoom: zoom).frame(width: zoom.frame.width, height: zoom.frame.height).padding(8)
+        Group {
+            switch state {
+            case .reading: ProgressView().controlSize(.small).frame(width: 160, height: 120)
+            case .unreadable: Text(L.text("读不出这张图片")).foregroundStyle(.secondary).frame(width: 200, height: 120)
+            case .read(let picture):
+                let zoom = ImageZoom(picture)
+                ZoomingImage(picture: picture, zoom: zoom).frame(width: zoom.frame.width, height: zoom.frame.height)
+            }
+        }
+        .padding(8)
+        .task {
+            guard let data = await load() else { state = .unreadable; return }
+            let picture = await Task.detached(priority: .userInitiated) { LargePicture.decode(data) }.value
+            state = picture.map(Read.read) ?? .unreadable
+        }
     }
 }
 
 private struct ZoomingImage: NSViewRepresentable {
-    let image: NSImage
+    let picture: LargePicture
     let zoom: ImageZoom
-    func makeNSView(context: Context) -> ZoomScrollView { ZoomScrollView(image: image, zoom: zoom) }
+    func makeNSView(context: Context) -> ZoomScrollView { ZoomScrollView(image: picture.image, zoom: zoom) }
     func updateNSView(_ view: ZoomScrollView, context: Context) {}
 }
 
@@ -98,7 +150,7 @@ final class ZoomScrollView: NSScrollView {
     /// it, not from where the animation is, so quick presses are not lost.
     private var going: CGFloat?
 
-    init(image: NSImage, zoom: ImageZoom) {
+    init(image: CGImage, zoom: ImageZoom) {
         self.zoom = zoom
         super.init(frame: NSRect(origin: .zero, size: zoom.frame))
         contentView = CenteringClipView()
@@ -189,21 +241,29 @@ private final class CenteringClipView: NSClipView {
     }
 }
 
-/// The picture at its size in points, drawn again at each magnification; a double-click on it
-/// zooms in there or back out.
+/// The picture at its size in points, as its layer's contents: zooming scales the layer on the
+/// graphics card, and nothing is drawn again or decoded again at each magnification. A
+/// double-click on it zooms in there or back out.
 private final class PictureView: NSView {
-    let image: NSImage
+    let image: CGImage
 
-    init(image: NSImage, size: CGSize) {
+    init(image: CGImage, size: CGSize) {
         self.image = image
         super.init(frame: NSRect(origin: .zero, size: size))
+        wantsLayer = true
+        layerContentsRedrawPolicy = .onSetNeedsDisplay
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
 
-    override func draw(_ dirtyRect: NSRect) { image.draw(in: bounds) }
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.contents = image
+        layer?.contentsGravity = .resize
+    }
 
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2, let scroll = enclosingScrollView as? ZoomScrollView { scroll.toggle(at: event.locationInWindow) }

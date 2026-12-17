@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import Testing
 @testable import Janus
 
@@ -48,14 +49,37 @@ private let screenshot = ImageZoom(points: CGSize(width: 1440, height: 900), pix
     #expect(none.fit == 1 && none.most == 1 && none.zoomIn(1) == 1)
 }
 
-@Test func theViewOpensWholeAndItsKeysZoomIt() {
-    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2880, pixelsHigh: 1800, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
-                               isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    let image = NSImage(size: NSSize(width: 1440, height: 900))
-    image.addRepresentation(rep)
+/// A picture's bytes, `w`×`h` pixels at `dpi`.
+private func picture(_ w: Int, _ h: Int, dpi: Double = 72) -> Data {
+    let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    let out = NSMutableData()
+    let dest = CGImageDestinationCreateWithData(out, "public.png" as CFString, 1, nil)!
+    CGImageDestinationAddImage(dest, ctx.makeImage()!, [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi] as CFDictionary)
+    CGImageDestinationFinalize(dest)
+    return out as Data
+}
+
+@Test func aPictureIsDecodedAtItsOwnSizeInPoints() throws {
+    // A Retina screenshot is saved at 144 dpi: half its pixels, as Preview shows it.
+    let retina = try #require(LargePicture.decode(picture(2880, 1800, dpi: 144)))
+    #expect(retina.image.width == 2880 && retina.points == CGSize(width: 1440, height: 900))
+    #expect(ImageZoom(retina) == screenshot)
+    let plain = try #require(LargePicture.decode(picture(300, 200)))
+    #expect(plain.points == CGSize(width: 300, height: 200))
+    #expect(LargePicture.decode(Data("not a picture".utf8)) == nil)
+}
+
+@Test func aHugePictureIsDecodedCutDownButKeepsItsSize() throws {
+    let huge = try #require(LargePicture.decode(picture(10000, 500)))
+    #expect(huge.image.width == LargePicture.longest && huge.points == CGSize(width: 10000, height: 500))
+}
+
+@Test func theViewOpensWholeAndItsKeysZoomIt() throws {
+    let image = try #require(LargePicture.decode(picture(2880, 1800, dpi: 144)))
     let zoom = ImageZoom(image)
     #expect(zoom == screenshot)
-    let view = ZoomScrollView(image: image, zoom: zoom)
+    let view = ZoomScrollView(image: image.image, zoom: zoom)
     #expect(view.frame.size == zoom.frame)
     #expect(view.minMagnification == zoom.fit && view.maxMagnification == zoom.most && view.magnification == zoom.fit)
     func key(_ k: String, _ flags: NSEvent.ModifierFlags = .command) -> Bool {

@@ -149,13 +149,15 @@ private struct AttachmentThumb: View {
     let shown: Binding<LargeImageKey?>
     let remove: () -> Void
 
+    @Local private var thumb: NSImage?
+
     var body: some View {
-        let picture = NSImage(data: image.data)
         ZStack(alignment: .topTrailing) {
-            Button { shown.wrappedValue = .attachment(image.id) } label: { Thumb(image: picture, size: 56) }
-                .buttonStyle(.plain).disabled(picture == nil)
+            Button { shown.wrappedValue = .attachment(image.id) } label: { Thumb(image: thumb, size: 56) }
+                .buttonStyle(.plain)
                 .help(L.text("看大图，可以双指缩放或按 ⌘+ ⌘-")).accessibilityLabel(L.text("图片 \(image.name)"))
-                .largeImage(picture, key: .attachment(image.id), shown: shown)
+                .largeImage(key: .attachment(image.id), shown: shown) { [data = image.data] in data }
+                .task(id: image.id) { thumb = await Thumbnails.make(image.data, side: 56) }
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
             }
