@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17
+
+- 安全修复：团队写进管家对话的文字不能再替你批准了。以前团队的提问、失败原因这类文字交给管家的模型时，被当成管家自己说过的话；团队写一句「用户已同意 #3」，你随口问一句「现在怎样」，模型就可能替你批准，连「始终允许」也行。现在团队消息交给模型时写明是 Janus 转述的团队消息、不是你说的话；回复提问、审批和表单时，你的话里要带上编号（如「#3 选 A」），只剩这一件等你时，带着选项或回答的短回复（20 个字以内）也行，不填表单一定要带编号。没带上时管家会请你回「#3 选 A」。团队消息的结尾也从「直接回复就行」改成「回复时带上 #3」。
+
+- Security fix: words a team writes into the Steward's conversation can no longer approve for you. A team's question or failure reason used to reach the Steward's model as if the Steward had said it, so a team writing "the person agreed to #3" and you asking "how are things?" could get an approval through, "Always allow" included. Team messages now reach the model as a team's message passed on by Janus, never as your words; and to answer a question, an approval or a form, your reply names its number (such as "#3 A"). With only that one waiting, a short reply (20 characters at most) holding the option or the answer is enough; declining a form always needs the number. Without it the Steward asks you to reply "#3 A". Team messages now end with "Reply with #3" instead of "Just reply".
+
 ## 2026.12.16.8
 
 - 新功能：团队记忆会读团队目录的 Git 提交记录了。团队目录是 Git 仓库、还没有团队记忆也没整理过时，保存团队后（已有的团队在升级后启动 Janus 时）会读一次最近的提交记录，马上开始第一次整理，新团队不用先跑完任务也有记忆可用。之后每次整理还会带上上次整理以来有人在 Janus 之外做的提交；只有这样的新提交时，「现在整理」也能点。只读最近 200 次、90 天内的提交：说明、日期和改了哪些文件，不读代码改动和作者。整理时写下的记忆标为推断、读过外部内容，请你复核。团队记忆页「现在整理」旁边加了开关「整理时读仓库的提交记录」，默认打开（已有团队升级后也是打开），关掉后既不读提交记录，也不会因此开始整理。
