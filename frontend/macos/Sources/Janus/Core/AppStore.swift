@@ -419,6 +419,8 @@ final class AppStore {
     /// What the server said of the draft in the digital employee editor while it is open
     /// (`POST /api/employees/draft`), for the end-to-end state.
     var employeeEditorJudged: JSON?
+    /// The history of the digital employee being edited, while its popover shows.
+    var employeeHistory = EmployeeHistory()
 
     /// The settings page covers the main window; closing it shows the screen underneath again.
     var showingSettings = false

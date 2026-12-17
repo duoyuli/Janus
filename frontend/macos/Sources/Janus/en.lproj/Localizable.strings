@@ -840,6 +840,14 @@
 "保留我的" = "Keep Mine";
 "已采用新版" = "Switched to the new version";
 "已保留你的版本" = "Kept your version";
+"全部版本" = "All Versions";
+"返回编辑" = "Back to Editing";
+"看这一版和上一版的不同" = "See what this version changed from the one before";
+"当前版本" = "Current";
+"恢复到这一版" = "Restore This Version";
+"把这一版存成新的一版，现在的内容也留在历史里" = "Saves this version as a new one; what is there now stays in the history";
+"恢复历史版本失败" = "Couldn't Restore the Version";
+"已恢复到第 %lld 版" = "Restored version %lld";
 "Janus 服务不是这个版本" = "The Janus Service Is a Different Version";
 "停止旧服务并重试" = "Stop It and Retry";
 "Janus 服务没有应答" = "The Janus Service Isn't Answering";

@@ -150,8 +150,10 @@ struct EmployeeEditor: View {
         let opt = agent?["options"] ?? .null
         // The levels the picked model offers, as the server reads them per model.
         let effort = opt["effortFor"][draft["model"].str]
-        SheetLayout(title: draft["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
-                    subtitle: store.employeeStats["employees"][draft["id"].str]["line"].str) {
+        // 「历史版本…」 shows the versions in place of the form, which keeps what was typed.
+        let history = store.employeeHistory
+        SheetLayout(title: history.shown ? L.text("历史版本") : draft["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
+                    subtitle: history.shown ? draft["name"].str : store.employeeStats["employees"][draft["id"].str]["line"].str) {
             // The picture and the color in one place: a click opens both, an image dropped on it is taken.
             Button { colors.toggle() } label: {
                 Avatar(initials: judged["displayInitials"].str, color: draft["color"].str, size: 40,
@@ -185,6 +187,9 @@ struct EmployeeEditor: View {
                 .popoverBody()
             }
         } content: {
+            if history.shown {
+                EmployeeHistoryView(store: store, employee: draft["id"].str)
+            } else {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.offersRecruiter(draft), let recruiter = store.employee(AppStore.recruiter) {
                         // The shortcut from adding someone by hand to having them designed in a chat.
@@ -277,11 +282,26 @@ struct EmployeeEditor: View {
                     }
                     otherControls(agent)
                 }
+            }
         } footer: {
-            if draft["id"].truthy { SheetDelete(title: L.text("删除…")) { remove() } }
-            let unnamed = draft["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
-            SheetActions(primary: draft["id"].truthy ? L.text("保存") : L.text("创建"), dirty: draft != original || picture != .unchanged, busy: saving,
-                         disabled: unnamed, help: unnamed ? L.text("先填写名称") : "") { save() }
+            if history.shown {
+                Button(L.text("返回编辑")) { store.employeeHistory = EmployeeHistory() }
+                Spacer(minLength: 0)
+                if let version = history.restorable {
+                    Button(L.text("恢复到这一版")) { restore(version) }
+                        .buttonStyle(.primary)
+                        .help(L.text("把这一版存成新的一版，现在的内容也留在历史里"))
+                }
+            } else {
+                if draft["id"].truthy {
+                    SheetDelete(title: L.text("删除…")) { remove() }
+                    // Every save kept a version: what each changed, and putting one back.
+                    Button(L.text("历史版本…")) { Task { await store.showEmployeeHistory(draft["id"].str) } }
+                }
+                let unnamed = draft["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
+                SheetActions(primary: draft["id"].truthy ? L.text("保存") : L.text("创建"), dirty: draft != original || picture != .unchanged, busy: saving,
+                             disabled: unnamed, help: unnamed ? L.text("先填写名称") : "") { save() }
+            }
         }
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { draft = original }
@@ -289,7 +309,7 @@ struct EmployeeEditor: View {
             if let j = await store.judgeEmployeeDraft(draft) { judged = j }
         }
         .task { await store.loadLibrary() }
-        .onDisappear { store.employeeEditorJudged = nil }
+        .onDisappear { store.employeeEditorJudged = nil; store.employeeHistory = EmployeeHistory() }
     }
 
     private func bind(_ k: String) -> Binding<String> {
@@ -463,6 +483,12 @@ struct EmployeeEditor: View {
     private func recruit() {
         guard draft == original || confirmDiscard() else { return }
         Task { await store.chatWithRecruiter() }
+    }
+
+    /// Put `version` back, letting go of what was typed here first.
+    private func restore(_ version: Int) {
+        guard (draft == original && picture == .unchanged) || confirmDiscard() else { return }
+        Task { await store.restoreEmployee(draft["id"].str, version: version) }
     }
 
     private func remove() {

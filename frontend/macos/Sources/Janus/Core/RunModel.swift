@@ -655,6 +655,8 @@ final class RunModel {
         /// How it runs: the agent, the model, the effort and the permission mode, as the view
         /// words it (`MemberLine.setup`); empty for the person and Janus.
         var setup = ""
+        /// Which version of its employee it was made from (`MemberLine.version`); empty when unknown.
+        var version = ""
 
         /// What it is responsible for (the members snapshot's `duty`).
         var duty: String { m["duty"].str }
@@ -677,7 +679,7 @@ final class RunModel {
         let own = m["color"].str
         let color = Avatar.neutral.contains(own.lowercased()) ? (lead ? Avatar.lead : Avatar.slate) : own
         return Who(id: id, name: name, initials: line?.initials ?? "", color: color, agentName: m["agentName"].str, model: m["model"].str, lead: lead, m: m,
-                   employee: m["employee"].str, setup: line?.setup ?? "")
+                   employee: m["employee"].str, setup: line?.setup ?? "", version: line?.version ?? "")
     }
 }
 

@@ -80,7 +80,7 @@ def review(ctx, c):
         c(mention["sessionTab"] is None and mention["inspector"] == "subtasks" and mention["jump"] in view["feed"]["mentions"]
           and drawn(ctx.app.picture(f"{run.id}-mention")),
           f"应用：在 T1 的会话里点「@你」，回到和负责人的对话、跳到等你处理的那条（{mention['sessionTab']}，{mention['jump']}，{run.id}-mention.png）")
-        members = [{"id": m["id"], "phase": m["phase"], "line": m["line"], "stats": m.get("stats")} for m in view["members"]]
+        members = [{"id": m["id"], "phase": m["phase"], "line": m["line"], "stats": m.get("stats"), "version": m.get("version")} for m in view["members"]]
         c(st["run"]["capsule"] == view["capsule"]["text"] and st["run"]["members"] == members and len(members) == 2,
           f"应用：任务标题的状态和成员栏每个成员的一行与服务端一致（{st['run']['capsule']}，{st['run']['members']}）")
         c(st["run"]["audit"] == view["audit"] and len(view["audit"]) == 5 and all(r["ok"] for r in view["audit"]),

@@ -3,7 +3,8 @@ import SwiftUI
 // Who a member of the run is, shown when the pointer rests on its picture or name: its
 // responsibility and how it runs (docs/architecture/20261206-macos_run_page.md#run_group).
 
-/// The card: picture, name, what it is doing now when known, its responsibility and how it runs.
+/// The card: picture, name, what it is doing now when known, its responsibility, how it runs and
+/// which version of its employee it was made from.
 struct MemberCard: View {
     let who: RunModel.Who
     /// What it is doing now (the run header's faces know it).
@@ -21,6 +22,7 @@ struct MemberCard: View {
                 Text(verbatim: who.duty).font(.callout).fixedSize(horizontal: false, vertical: true)
             }
             if !who.setup.isEmpty { Text(verbatim: who.setup).font(.caption).foregroundStyle(.secondary) }
+            if !who.version.isEmpty { Text(verbatim: who.version).font(.caption).foregroundStyle(.secondary) }
         }
         .popoverBody()
     }
@@ -53,7 +55,7 @@ struct MemberHover: ViewModifier {
             .popover(isPresented: Binding(get: { shown }, set: { shown = $0 }), arrowEdge: .bottom) {
                 MemberCard(who: who, now: now)
             }
-            .accessibilityHint(Text(verbatim: [who.duty, who.setup].filter { !$0.isEmpty }.joined(separator: "\n")))
+            .accessibilityHint(Text(verbatim: [who.duty, who.setup, who.version].filter { !$0.isEmpty }.joined(separator: "\n")))
     }
 }
 

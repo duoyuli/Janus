@@ -454,6 +454,8 @@ struct MemberLine {
     let initials: String
     /// How it runs: its Agent, model, effort and permission mode, in the server's words.
     let setup: String
+    /// 「数字员工第 3 版」: the version of its employee it was made from; none for older runs.
+    let version: String?
     let lead: Bool
     /// What it is doing as a phase: the panel draws `pill`; the end-to-end state reports this one.
     let phase: MemberStatus
@@ -470,6 +472,7 @@ struct MemberLine {
         id = j["id"].str
         initials = j["displayInitials"].str
         setup = j["setup"].str
+        version = j["version"].string
         lead = j["lead"].bool ?? false
         phase = MemberStatus(j["phase"].str)
         pill = servedPill(j["pill"])

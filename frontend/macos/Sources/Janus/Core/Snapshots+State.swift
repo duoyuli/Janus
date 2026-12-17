@@ -167,6 +167,12 @@ extension Snapshots {
                                                     "leadNote": store.employeeEditorJudged?["leadNote"] ?? .null,
                                                     // The effort levels the editor offers for its model, as the server lists them.
                                                     "efforts": JSON.array((store.agent($0["agent"].str)?["options"]["effortFor"][$0["model"].str]["options"].array ?? []).map { $0["value"] })] } ?? .null,
+            // The editor's history popover as drawn: the versions listed, and the one opened with
+            // what it changed (fields before and after, the instructions line by line).
+            "employeeHistory": store.employeeHistory.shown
+                ? ["versions": store.employeeHistory.list.value?["versions"] ?? .null,
+                   "opened": store.employeeHistory.opened.map { _ in store.employeeHistory.revision.value ?? .null } ?? .null]
+                : .null,
             // The new-chat page and the team editor list them the same way.
             "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
@@ -320,7 +326,7 @@ extension Snapshots {
                 "audit": JSON.array(r.state.audit.map { ["text": JSON($0.0), "ok": .bool($0.1), "note": JSON($0.2)] }),
                 // The workbench header's status and the members' rows, as drawn.
                 "capsule": JSON(r.shown.capsule.text),
-                "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats)] }),
+                "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats), "version": JSON($0.version)] }),
                 // The team's posts as drawn in the lead's conversation (kind, by, subtask, text,
                 // whether it waits on the person), each subtask's topic, who is at work, and the
                 // composer's addressee (docs/architecture/20261206-macos_run_page.md#run_group).

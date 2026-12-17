@@ -7,7 +7,7 @@ import SwiftUI
 ///
 ///     open inbox | open new-chat | open steward | open run:<id> | open home:<team> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|wechat for a section of a pane) | page workbench|audit|subtask:<id>|member:<id>
 ///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
-///     employee <id> | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
+///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the open employee editor's 「历史版本…」) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     goal-draft <text> (what is written in the open team's goal box)
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
 ///     snooze <entry key> (its 「1 小时后」) | wake <entry key> (its 「现在处理」) | ignore <entry key> | close-window | state <name> (writes <name>.json: inbox and Dock state)
@@ -235,6 +235,14 @@ enum Snapshots {
             if arg == "new" { store.newEmployee() } else if let employee = store.employee(arg) { store.editEmployee(employee.json) }
             let end = Date().addingTimeInterval(5)
             while store.editingEmployee != nil, sheets == 0, Date() < end { try? await Task.sleep(nanoseconds: 20_000_000) }
+        // The open employee editor's 「历史版本…」: `employee-history` shows the list,
+        // `employee-version <n>` opens a version (`list` goes back), `employee-restore <n>` puts it back.
+        case "employee-history":
+            if let id = store.editingEmployee?["id"].str { await store.showEmployeeHistory(id) }
+        case "employee-version":
+            if let id = store.editingEmployee?["id"].str { await store.openEmployeeVersion(id, Int(arg)) }
+        case "employee-restore":
+            if let id = store.editingEmployee?["id"].str, let version = Int(arg) { await store.restoreEmployee(id, version: version) }
         case "team": store.editingTeam = store.team(arg)?.json
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":

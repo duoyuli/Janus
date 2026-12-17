@@ -15,6 +15,64 @@ def employee(ctx, **fields):
     return ctx.api("POST", "/api/setup/employees", body)
 
 
+def history(ctx, c, t):
+    """Every save keeps a version: changed twice and put back to the first, the history and each
+    version's changes drawn as the server words them, and a chat records the version it used
+    (docs/domains/20261031-agents_and_employees.md#employee_history)."""
+    fields = {"name": "审校", "duty": "审稿", "prompt": "逐段读。\n标出错字。", "agent": t.member_agent["id"]}
+    eid = employee(ctx, **fields)["id"]
+    employee(ctx, **dict(fields, id=eid, prompt="逐段读。\n标出错字和病句。"))
+    employee(ctx, **dict(fields, id=eid, duty="审稿和校对", prompt="逐段读。\n标出错字和病句。"))
+    employee(ctx, **dict(fields, id=eid, duty="审稿和校对", prompt="逐段读。\n标出错字和病句。"))
+
+    def served():
+        return ctx.api("GET", f"/api/employees/{eid}/history")["versions"]
+    listed = served()
+    c([(v["version"], v["by"], v["current"]) for v in listed] == [(3, "你", True), (2, "你", False), (1, "你", False)],
+      f"改了两次留下三版，内容没变的保存不另记一版（{[(v['version'], v['by']) for v in listed]}）")
+    c(listed[0]["changed"] == "改了：职责" and listed[1]["changed"] == "改了：指令",
+      f"每一版写明改了哪些项（{listed[0]['changed']}；{listed[1]['changed']}）")
+    two = ctx.api("GET", f"/api/employees/{eid}/history/2")
+    c([(l["change"], l["text"]) for l in two["prompt"]] == [("same", "逐段读。"), ("removed", "标出错字。"), ("added", "标出错字和病句。")]
+      and two["fields"] == [], "第 2 版和上一版比：指令按行对比，别的项没变")
+    three = ctx.api("GET", f"/api/employees/{eid}/history/3")
+    c([(f["label"], f["before"], f["after"]) for f in three["fields"]] == [("职责", "审稿", "审稿和校对")] and three["prompt"] == [],
+      f"第 3 版和上一版比：职责改前改后（{three['fields']}）")
+
+    if ctx.app:
+        st = ctx.app.until(lambda s: s.get("employeeHistory") and s["employeeHistory"]["versions"] == listed,
+                           "应用：历史版本的列表和服务端写的一样", "reload", "open settings:employees", f"employee {eid}", "employee-history")
+        ctx.app.do("shot employee-history")
+        c(drawn(ctx.app.picture("employee-history")), "应用：历史版本画出来了（employee-history.png）")
+        st = ctx.app.do("employee-version 2", "shot employee-history-version")
+        c(st["employeeHistory"]["opened"] == two and drawn(ctx.app.picture("employee-history-version")),
+          "应用：打开第 2 版，指令的逐行对比和服务端写的一样（employee-history-version.png）")
+        st = ctx.app.do("employee-version list")
+        c(st["employeeHistory"]["opened"] is None and st["employeeHistory"]["versions"] == listed, "应用：从一版回到全部版本")
+        st = ctx.app.do("employee-version 1", "employee-restore 1")
+        c(st["editingEmployee"] is None and st.get("employeeHistory") is None and st.get("toast") == "已恢复到第 1 版",
+          f"应用：恢复到第 1 版后编辑器关上，提示已恢复（{st.get('toast')}）")
+    else:
+        ctx.api("POST", f"/api/employees/{eid}/history/1/restore")
+    now = next(r for r in ctx.api("GET", "/api/setup")["employees"] if r["id"] == eid)
+    c(now["duty"] == "审稿" and now["prompt"] == fields["prompt"], "恢复后职责和指令回到第 1 版")
+    listed = served()
+    c([(v["version"], v["by"]) for v in listed][:2] == [(4, "你恢复了第 1 版"), (3, "你")], "恢复记成新的第 4 版，算在你名下")
+    if ctx.app:
+        ctx.app.until(lambda s: s.get("employeeHistory") and s["employeeHistory"]["versions"] == listed,
+                      "应用：再打开历史，最新一版是恢复的第 4 版", f"employee {eid}", "employee-history")
+        ctx.app.do("close-sheet")
+
+    # A chat with it records the version it was started on, and shows it on the member's card.
+    chat = ctx.open_chat(eid, opened=False).id
+    members = wait(lambda: ctx.api("GET", ctx.at(chat))["run"]["snapshot"].get("members"), "对话的成员准备好", 30)
+    c([m["employeeVersion"] for m in members] == [4], "对话的成员记下用的是第 4 版")
+    view = ctx.api("GET", f"{ctx.at(chat)}/view")
+    c([m.get("version") for m in view["members"]] == ["数字员工第 4 版"], f"成员信息写明数字员工第 4 版（{[m.get('version') for m in view['members']]}）")
+    ctx.ui(c, chat, lambda r, s: [m["version"] for m in r["members"]] == ["数字员工第 4 版"], "对话的成员卡片写明数字员工第 4 版")
+    ctx.api("DELETE", ctx.at(chat))
+
+
 @scenario("employees")
 def employees(ctx, c):
     """数字员工按分组列出：默认数字员工各在自己的组；整组改名和换 Agent、导出成文件；招聘顾问在对话里用工具交出团队，用户在对话里勾选后创建，或者不要这一批"""
@@ -59,6 +117,8 @@ def employees(ctx, c):
           "应用：数字员工按分组列出，每人所在的组和服务一致，未分组排在最后")
         c(drawn(ctx.app.picture("settings-employee-groups")), "应用：按分组列出的数字员工画出来了（settings-employee-groups.png）")
         ctx.app.do("close-sheet")
+
+    history(ctx, c, t)
 
     # 招聘顾问: a chat whose agent proposes the team it designed, which the person creates from the chat.
     recruiter = setup["recruiter"]

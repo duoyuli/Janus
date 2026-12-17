@@ -114,6 +114,8 @@
 
 「数字员工」页（`EmployeesSettingsView`，`UI/Settings/EmployeesSettingsView.swift`）是按分组列出的数字员工（编辑器从上到下是名称、职责、分组、「可以担任负责人」和「可以在对话里提议数字员工」两个开关、指令、由谁来做（Agent、模型、推理强度）、权限和会话选项；职责下方说明负责人按这段描述派子任务，指令下方用统一文案说明指令作为系统提示词交给 Agent、整个会话有效；默认数字员工改过的职责或指令有新版默认文本（`seedUpdates`）时，在对应输入框下方提示，可以展开查看新版，选「采用新版」或「保留我的」；[执行统计](../domains/20261031-agents_and_employees.md#employee_stats)显示在编辑器标题下）。
 
+已有的数字员工在编辑器底部有「历史版本…」（`EmployeeHistoryView`，`UI/Settings/EmployeeHistoryView.swift`，状态在 `AppStore.employeeHistory`）：表单的位置换成每一版的列表，新的在前，每版一行写第几版、谁改的、时间、原因和改了哪些项，最新一版标「当前版本」；点一版打开它和上一版的对比，指令以外改了的项写改前改后，指令按行标出删除和新增，没变的行由服务端收成一句。打开的不是当前版本时，底部的主按钮是「恢复到这一版」：表单里有没保存的修改时先确认放弃，恢复后编辑器关上，提示「已恢复到第 N 版」。「返回编辑」回到表单，表单里写了一半的内容还在。文字都是服务端写好的，见[历史版本](../domains/20261031-agents_and_employees.md#employee_history)。
+
 数字员工在接口和数据里叫 `employee`，负责人叫 `lead`。数字员工编辑器不选资源：资源库里的 Skill 和 MCP 每个员工都有。新建团队时，预设启用负责人所在分组里绑定了 Agent 的数字员工；负责人不在任何分组时，启用所有绑定了 Agent 的数字员工。
 
 <a id="screens_library"></a>
