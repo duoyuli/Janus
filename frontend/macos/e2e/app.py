@@ -82,8 +82,10 @@ class App:
             with open(out) as f:
                 return json.load(f)
 
-    def until(self, pred, what, *lines, timeout=60):
-        """Repeat the commands until the state satisfies `pred`; the last state is returned."""
+    def until(self, pred, what, *lines, timeout=60, show=None):
+        """Repeat the commands until the state satisfies `pred`; the last state is returned. On
+        timing out, `show` (of the last state) is written ahead of the state: what `pred` compared,
+        which the cut may leave out."""
         end, st = time.time() + timeout, None
         while time.time() < end:
             st = self.do(*lines, timeout=max(5, end - time.time()))
@@ -101,7 +103,13 @@ class App:
         st = st or {}
         shown = ({"screen": st.get("screen"), "home": st.get("home"), "teams": sorted(st.get("sidebar") or {}), "run": st.get("run")}
                  if st.get("run") else st)
-        raise Failure(f"应用状态等待超时：{what}；最后的状态：{json.dumps(shown, ensure_ascii=False)[:2500]}")
+        compared = ""
+        if show:
+            try:
+                compared = f"；比较的是：{show(st)}"
+            except (KeyError, IndexError, TypeError) as e:
+                compared = f"；比较的值读不出来：{e!r}"
+        raise Failure(f"应用状态等待超时：{what}{compared}；最后的状态：{json.dumps(shown, ensure_ascii=False)[:2500]}")
 
     def ready(self, what="应用连上服务", timeout=90):
         """Until the app is connected to its server (it writes no agents before); its state then."""

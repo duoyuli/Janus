@@ -40,6 +40,8 @@ def run(ctx, c):
     app = ctx.app
     server = lambda: ctx.api("GET", "/api/steward?lang=zh")
     remote = lambda v: v["wiki"]["remote"]
+    # What a timed-out wait compared: the app's sync line and the server's, ahead of the cut state.
+    sides = lambda s: {"app": remote(s["steward"]) if s.get("steward") else None, "server": remote(server())}
     ctx.api("PUT", "/api/steward/settings", {"briefAt": "", "api": "openai", "baseUrl": "http://127.0.0.1:9/v1", "model": "stand-in",
                                                "key": "sk-e2e-wiki-sync-0123456789"})
     ctx.api("POST", "/api/steward/consent", {"agree": True})
@@ -51,7 +53,7 @@ def run(ctx, c):
 
     # Not connected: the line says so, and offers to connect.
     st = app.until(lambda s: s.get("steward") is not None and remote(s["steward"]) == remote(server()), "应用的 Wiki 同步一行和服务端一致",
-                   "open steward", "steward-page wiki")
+                   "open steward", "steward-page wiki", show=sides)
     r = remote(st["steward"])
     c(r["connected"] is False and "只在这台 Mac 上" in r["line"] and r["action"] == "同步到 Git 仓库…",
       f"没连接时 Wiki 页写着只在这台 Mac 上，能点「同步到 Git 仓库…」（{r['line']}）")
@@ -115,7 +117,7 @@ def run(ctx, c):
     rows = [x for d in server()["activity"] for x in d["rows"] if "合并了和仓库里的冲突" in x["line"]]
     c(rows and "用仓库里的" in rows[0]["line"], f"操作记录写明管家怎么合并的（{rows[0]['line'] if rows else None}）")
     st = app.until(lambda s: s.get("steward") is not None and remote(s["steward"]) == remote(server()), "应用的同步状态和服务端一致",
-                   "open steward", "steward-page wiki", f"steward-wiki-open {PAGE}")
+                   "open steward", "steward-page wiki", f"steward-wiki-open {PAGE}", show=sides)
     app.do("shot steward-wiki-synced")
     c(remote(st["steward"])["tone"] == "green" and drawn(app.picture("steward-wiki-synced")),
       "应用：Wiki 页上写着已同步，能立即同步、断开（steward-wiki-synced.png）")
@@ -136,7 +138,7 @@ def run(ctx, c):
         """Until the server asks, the app showing what it asks as the server does."""
         wait(lambda: asked(server()), what, 30)
         st = app.until(lambda s: s.get("steward") is not None and asked(s["steward"]) and remote(s["steward"]) == remote(server()),
-                       f"应用：{what}", "open steward", "steward-page wiki")
+                       f"应用：{what}", "open steward", "steward-page wiki", show=sides)
         return asked(st["steward"])
 
     app.do("steward-wiki-sync")
@@ -152,7 +154,7 @@ def run(ctx, c):
     app.do("steward-wiki-answer ours")
     wait(lambda: pushed() == head() and not asked(server()), "以这台 Mac 为准覆盖仓库", 30)
     st = app.until(lambda s: s.get("steward") is not None and not asked(s["steward"]) and remote(s["steward"]) == remote(server()),
-                   "应用里问题没了", "open steward", "steward-page wiki")
+                   "应用里问题没了", "open steward", "steward-page wiki", show=sides)
     c(head() == local and pushed() == local and "仓库改写历史" not in page()["text"],
       "在应用里选「以这台 Mac 为准」：仓库和这台 Mac 一样了，应用和服务端都不再问")
 
