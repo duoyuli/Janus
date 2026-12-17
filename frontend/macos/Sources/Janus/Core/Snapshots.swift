@@ -7,6 +7,7 @@ import SwiftUI
 ///
 ///     open inbox | open new-chat | open steward | open run:<id> | open home:<team> | open settings:<tab> (library:skill|library:mcp for the library's tabs; updates|host-env|wechat for a section of a pane) | page workbench|audit|subtask:<id>|member:<id>
 ///     team <id> | shared-context <id> (its settings, or its shared context) | loop-new <id> | host-hide <path> on|off | host-defaults | host-try <command>
+///     memory <id> (its sheet) | memory-panel <team> [attention] (the memory popover of its page, filtered as 「需要关注的（N）」 does; no team closes it)
 ///     employee <id> | employee-history | employee-version <n>|list | employee-restore <n> (the open employee editor's 「历史版本…」) | agent-edit <id>|new | mcp-edit new|<name>|recommended:<id> [json] | close-sheet (done once no sheet is left) | doc <path> | size <w>x<h> | shot <name>
 ///     goal-draft <text> (what is written in the open team's goal box)
 ///     fold usage|review|subtasks|all|<subtask>|row:<id> [open|closed]
@@ -257,6 +258,11 @@ enum Snapshots {
         case "loop-new": store.editingLoop = AppStore.blankLoop(arg)
         // One memory of a team memory, in its sheet: `memory <id>` (its page must have shown).
         case "memory": store.editingMemory = store.memories.values.flatMap { $0["memories"].array }.first { $0["id"].str == arg }
+        // The memory popover of team `team`'s page, as its tile opens it (`memory-panel <team>`), listing only the
+        // memories that need a look as 「需要关注的（N）」 does (`memory-panel <team> attention`); `memory-panel` closes it.
+        case "memory-panel":
+            let p = arg.split(separator: " ").map(String.init)
+            store.memoryPanel = p.first.map { MemoryPanelPlace(team: $0, onlyAttention: p.dropFirst().first == "attention") }
         // Consolidate a team memory now, as the button on its page does.
         case "consolidate": await store.consolidate(arg)
         // A team's own switch, as the person flips it beside what it changes: `team-switch <team> <key> on|off`.

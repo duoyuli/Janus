@@ -8,7 +8,8 @@ import SwiftUI
 /// kept for the runs after them. A memory is a row: its kind and title, how often it was found under
 /// them, and why it needs a look when it does (as the server words and colours it); hovering shows
 /// the line the index gives and who wrote it, clicking opens it. The memories that need a look can be
-/// listed alone. `leave` closes the popover before a sheet or a page opens.
+/// listed alone (`AppStore.memoryPanel`, so a test can open it and read what it lists). `leave`
+/// closes the popover before a sheet or a page opens.
 // @project-doc docs/architecture/20261206-macos_screens.md#team_memory
 struct MemoryPanel: View {
     let store: AppStore
@@ -16,8 +17,26 @@ struct MemoryPanel: View {
     var leave: () -> Void = {}
     @Local private var all = false
     @Local private var showTaken = false
-    @Local private var onlyAttention = false
+    /// The widest kind drawn, so every title starts at the same place: a coloured kind is a dot and
+    /// words, a grey one a capsule, and the two are not as wide.
+    @Local private var kindWidth: CGFloat = 0
+    /// The rows' own height: the list is as tall as its rows up to `maxList`, and shrinks with them
+    /// when only the memories that need a look are listed, instead of keeping the room it had.
+    @Local private var listHeight: CGFloat = 0
     private static let shown = 5
+    private static let maxList: CGFloat = 360
+
+    /// The memories the popover lists: those that need a look when only they are asked for and
+    /// there are any, else all of them.
+    static func listed(_ memories: [JSON], onlyAttention: Bool) -> [JSON] {
+        let attention = memories.filter(MemoryText.needsAttention)
+        return onlyAttention && !attention.isEmpty ? attention : memories
+    }
+
+    /// The link under the list that switches between all memories and those that need a look.
+    static func filterLabel(attention: Int, onlyAttention: Bool) -> String {
+        onlyAttention ? L.text("看全部记忆") : L.text("需要关注的（\(attention)）")
+    }
 
     var body: some View {
         let id = team.id
@@ -53,7 +72,8 @@ struct MemoryPanel: View {
                 EmptyNote(L.text("还没有记忆。Agent 在任务里记下的、整理时从交付的任务和仓库的提交记录里补上的会出现在这里。"))
             } else {
                 let attention = memories.filter(MemoryText.needsAttention)
-                let listed = onlyAttention && !attention.isEmpty ? attention : memories
+                let onlyAttention = store.memoryPanel?.team == id && store.memoryPanel?.onlyAttention == true
+                let listed = Self.listed(memories, onlyAttention: onlyAttention)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         let rows = all ? listed : Array(listed.prefix(Self.shown))
@@ -61,6 +81,8 @@ struct MemoryPanel: View {
                             Button { leave(); store.editingMemory = m } label: {
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                                     Pill(m["kindLabel"].str, MemoryText.tone(m))
+                                        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { kindWidth = max(kindWidth, $0) }
+                                        .frame(minWidth: kindWidth, alignment: .leading)
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(m["title"].str).font(.callout).lineLimit(1).truncationMode(.tail)
                                         Text(m["usage"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -82,15 +104,20 @@ struct MemoryPanel: View {
                             if m != rows.last { Divider() }
                         }
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                 }
-                .frame(maxHeight: 360)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(listHeight, Self.maxList))
                 if showTaken { TakenOutMemories(store: store, team: id) }
                 HStack {
                     if listed.count > Self.shown {
                         Button(all ? L.text("收起") : L.text("展开全部（\(listed.count)）")) { all.toggle() }.buttonStyle(.link)
                     }
                     if !attention.isEmpty {
-                        Button(onlyAttention ? L.text("看全部记忆") : L.text("需要关注的（\(attention.count)）")) { onlyAttention.toggle() }.buttonStyle(.link)
+                        Button(Self.filterLabel(attention: attention.count, onlyAttention: onlyAttention)) {
+                            store.memoryPanel = MemoryPanelPlace(team: id, onlyAttention: !onlyAttention)
+                        }
+                        .buttonStyle(.link)
                             .help(L.text("依据的文件没了或变了、从没被用过或很久没被用的记忆，整理时负责人先核对它们"))
                     }
                     let taken = store.memories[id]?["takenOut"].array.count ?? 0
@@ -107,6 +134,12 @@ struct MemoryPanel: View {
             }
         }
     }
+}
+
+/// The team page whose memory popover is open, and whether it lists only the memories that need a look.
+struct MemoryPanelPlace: Equatable {
+    let team: String
+    var onlyAttention = false
 }
 
 /// One memory, to read and change: what it is, its title, the line the index shows and the memory

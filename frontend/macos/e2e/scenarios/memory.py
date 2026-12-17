@@ -13,7 +13,7 @@ def by_id(rows, id_):
 
 @scenario("memory")
 def memory(ctx, c):
-    """团队记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、从哪来（用户说的、核对过、推断的）、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在团队目录里的对话只能检索这个团队的记忆，别处的对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的团队的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；记忆写着被检索几次，依据的文件没了的标成需要关注；应用的团队页（记忆、来源、检索次数、需要关注的原因、整理删掉的、整理）、记忆的表单和整理页都与服务端一致"""
+    """团队记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、从哪来（用户说的、核对过、推断的）、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在团队目录里的对话只能检索这个团队的记忆，别处的对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的团队的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；记忆写着被检索几次，依据的文件没了的标成需要关注；应用的团队页（记忆、来源、检索次数、需要关注的原因、整理删掉的、整理）、团队记忆的弹出框和它的「需要关注的（N）」筛选、记忆的表单和整理页都与服务端一致"""
     t = ctx.team("memory", members=("m1",), script={"T1": ["hold:t1-go"]})
     other = ctx.team("memory-b", members=("m1",))
     ws = t.ws["id"]
@@ -196,6 +196,25 @@ def memory(ctx, c):
           and (st.get("home") or {}).get("memory") in (f"{len(server)} 条记忆", f"{len(server)} memories")
           and drawn(ctx.app.picture("memory-home")),
           f"应用：团队首页名称旁的团队记忆写着 {len(server)} 条记忆，记忆与服务端一致（memory-home.png）")
+        # The popover of the memory tile: each row's count and reason as the server words and colours
+        # them, and 「需要关注的（N）」 leaving only those memories.
+        def panel(s):
+            return s.get("memoryPanel") or {}
+        attention = [m for m in server if m["attentionLabel"]]
+        rows_of = lambda listed: [(n["id"], n["usage"], n["attention"], n["attentionTone"]) for n in listed]
+        expect = lambda ms: [(m["id"], m["usage"], m["attentionLabel"], m["attentionTone"]) for m in ms]
+        st = ctx.app.do(f"open home:{ws}", f"memory-panel {ws}", "shot memory-panel")
+        c(panel(st).get("shown") is True and rows_of(panel(st)["listed"]) == expect(server)
+          and panel(st)["filter"] in (f"需要关注的（{len(attention)}）", f"Needs Attention ({len(attention)})")
+          and drawn(ctx.app.picture("memory-panel")),
+          f"应用：团队记忆的弹出框逐条写着被检索几次、需要关注的原因和颜色，与服务端一致，底下是「需要关注的（{len(attention)}）」（memory-panel.png）")
+        st = ctx.app.do(f"open home:{ws}", f"memory-panel {ws} attention", "shot memory-panel-attention")
+        c(panel(st).get("shown") is True and panel(st)["onlyAttention"] is True and rows_of(panel(st)["listed"]) == expect(attention)
+          and [n["id"] for n in panel(st)["listed"]] == [deploy["id"]] and panel(st)["listed"][0]["attentionTone"] == "red"
+          and panel(st)["filter"] in ("看全部记忆", "Show All Memories") and drawn(ctx.app.picture("memory-panel-attention")),
+          f"应用：点「需要关注的」后弹出框只剩需要关注的记忆，链接换成「看全部记忆」（{panel(st).get('filter')}，memory-panel-attention.png）")
+        st = ctx.app.do("memory-panel")
+        c(st.get("memoryPanel") is None, "应用：弹出框关上了")
         # One batch: scenarios running beside this one move the app between batches.
         st = ctx.app.do(f"open home:{ws}", f"memory {howto['id']}", "shot memory-editor")
         c(st["editingMemory"] == howto["id"] and drawn(ctx.app.picture("memory-editor")), "应用：记忆的表单打开了这条记忆（memory-editor.png）")

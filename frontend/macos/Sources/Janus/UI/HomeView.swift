@@ -122,7 +122,10 @@ struct HomeView: View {
             KnowledgeTile(symbol: "doc.text", tint: .accent, title: L.text("共享资料"), status: status.sharedContext, way: L.text("每个任务都带上")) { leave in
                 sharedContext(team.sharedContext.trimmingCharacters(in: .whitespacesAndNewlines), leave: leave)
             }
-            KnowledgeTile(symbol: "brain", tint: .memory, title: L.text("团队记忆"), status: status.memory, way: L.text("需要时检索")) { leave in
+            // Open and filtered as the store has it (`memoryPanel`): closing it drops the filter.
+            let memoryOpen = Binding(get: { store.memoryPanel?.team == id },
+                                     set: { on in if on { store.memoryPanel = MemoryPanelPlace(team: id) } else if store.memoryPanel?.team == id { store.memoryPanel = nil } })
+            KnowledgeTile(symbol: "brain", tint: .memory, title: L.text("团队记忆"), status: status.memory, way: L.text("需要时检索"), open: memoryOpen) { leave in
                 MemoryPanel(store: store, team: team, leave: leave)
             }
             KnowledgeTile(symbol: "person.crop.circle", tint: .secondary, title: L.text("关于你"), status: status.aboutYou, way: L.text("每个任务都带上")) { _ in
@@ -238,12 +241,16 @@ struct KnowledgeTile<Content: View>: View {
     let title: String
     let status: String
     let way: String
+    /// Whether the popover is open, when the store keeps it; else the tile keeps it.
+    var open: Binding<Bool>?
     @ViewBuilder let content: (_ leave: @escaping () -> Void) -> Content
     @Local private var shown = false
     @Local private var hovered = false
 
+    private var isShown: Binding<Bool> { open ?? $shown }
+
     var body: some View {
-        Button { shown.toggle() } label: {
+        Button { isShown.wrappedValue.toggle() } label: {
             HStack(spacing: 10) {
                 IconTile(symbol: symbol, tint: tint, size: 30)
                 VStack(alignment: .leading, spacing: 1) {
@@ -252,7 +259,7 @@ struct KnowledgeTile<Content: View>: View {
                 }
             }
             .padding(.leading, 9).padding(.trailing, 14).padding(.vertical, 8)
-            .background(tint.opacity(hovered || shown ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: Radius.card))
+            .background(tint.opacity(hovered || isShown.wrappedValue ? 0.14 : 0.08), in: RoundedRectangle(cornerRadius: Radius.card))
             .contentShape(RoundedRectangle(cornerRadius: Radius.card))
         }
         .buttonStyle(.plain)
@@ -260,8 +267,8 @@ struct KnowledgeTile<Content: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title)，\(status)，\(way)")
         .accessibilityAddTraits(.isButton)
-        .popover(isPresented: $shown, width: Popover.wide) {
-            content { shown = false }
+        .popover(isPresented: isShown, width: Popover.wide) {
+            content { isShown.wrappedValue = false }
         }
     }
 }

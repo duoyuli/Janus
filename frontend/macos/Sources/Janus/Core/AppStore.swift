@@ -348,6 +348,9 @@ final class AppStore {
     var byAgent: JSON = .null
     /// Where the popover with that line is open, if anywhere.
     var agentSetupOpen: AgentSetupPlace?
+    /// The team page whose memory popover is open, if any, and whether it lists only the memories
+    /// that need a look.
+    var memoryPanel: MemoryPanelPlace?
     /// The thumbnail whose picture shows large in a popover, if any: one at a time, and only while
     /// that thumbnail is on screen (it clears this as it goes, with the page it was on).
     var largeImage: LargeImageKey?

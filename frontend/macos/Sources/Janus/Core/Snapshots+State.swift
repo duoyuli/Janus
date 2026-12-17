@@ -199,6 +199,19 @@ extension Snapshots {
             "avatars": .object(AvatarImages.shared.images.mapValues { img in
                 JSON(img.representations.first.map { $0.pixelsWide } ?? 0)
             }),
+            // The memory popover where it is open: whether its window is on screen, the link that
+            // filters it, and the memories it lists, each with what its row shows.
+            "memoryPanel": store.memoryPanel.map { p -> JSON in
+                let memories = store.memoryList(of: p.team)
+                let attention = memories.filter(MemoryText.needsAttention).count
+                return ["team": JSON(p.team), "onlyAttention": JSON(p.onlyAttention),
+                        "shown": JSON(NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }),
+                        "filter": attention > 0 ? JSON(MemoryPanel.filterLabel(attention: attention, onlyAttention: p.onlyAttention)) : .null,
+                        "listed": JSON.array(MemoryPanel.listed(memories, onlyAttention: p.onlyAttention).map {
+                            ["id": $0["id"], "usage": $0["usage"], "attention": JSON(MemoryText.needsAttention($0) ? $0["attentionLabel"].str : ""),
+                             "attentionTone": JSON(MemoryText.attentionTone($0).rawValue)]
+                        })]
+            } ?? .null,
             // Each team memory as its page shows it: the memories (kind, title, the
             // line under them, the lines beside them, how often found and why one needs a look), the memories a consolidation took out, and
             // the consolidation, by team.
