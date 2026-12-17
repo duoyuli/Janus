@@ -185,13 +185,13 @@ fn verdict_pill(v: Verdict, l: Lang) -> Pill {
     Pill { text: tr!(l, "判定：{label}", "Verdict: {label}"), tone }
 }
 
-fn verification(v: &SubtaskView, w: &Words, table: &mut CheckTable) -> VerificationView {
+fn verification(v: &SubtaskView, st: &RunState, w: &Words, table: &mut CheckTable) -> VerificationView {
     // The verdict Janus recorded with the conclusion (`subtask.succeeded`); the view does not judge.
     let verdict = v.verdict.filter(|_| v.status == SubtaskShown::Succeeded);
     VerificationView {
         subtask: v.id.clone(),
         status: v.status,
-        label: w.subtask_status(v.status),
+        label: w.subtask_pill_on(st, v).text,
         verdict,
         verdict_pill: verdict.map(|v| verdict_pill(v, w.lang)),
         passed: verdict == Some(Verdict::Approved),
@@ -211,7 +211,7 @@ pub(super) fn subtasks(st: &RunState, w: &Words, table: &mut CheckTable) -> BTre
         .map(|t| {
             let s = Summary::of_in(&t.accept, &checks_of(&t.checks), l);
             let verifications =
-                st.subtasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, w, table)).collect();
+                st.subtasks.iter().filter(|v| v.verifies == t.id).map(|v| verification(v, st, w, table)).collect();
             let e = SubtaskEvidence {
                 criteria: s.criteria,
                 passed: s.passed,

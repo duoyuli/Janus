@@ -153,4 +153,16 @@ fn a_pending_subtask_with_its_dependencies_done_is_queued() {
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "x" })));
     assert_eq!(pill(&log, Lang::Zh, "T2"), (s("排队中"), Tone::Gray), "T1 is done: T2 only waits for a slot");
     assert_eq!(pill(&log, Lang::En, "T2"), (s("Queued"), Tone::Gray));
+    // A verification of T1 waiting for a slot reads the same in its row under T1.
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+        { "id": "V1", "title": "核对", "member": "idle", "deps": ["T1"], "verifies": "T1", "accept": ["核对"] },
+    ]})));
+    let v = log.view();
+    assert_eq!(v.evidence["T1"].verifications[0].label, "排队中");
+    // Nothing starts it while the run is paused, or once it is over.
+    log.add(ev("run.paused").actor("user"));
+    assert_eq!(pill(&log, Lang::Zh, "T2"), (s("等上游"), Tone::Gray), "a paused run starts nothing");
+    assert_eq!(log.view().evidence["T1"].verifications[0].label, "等上游");
+    log.add(ev("run.interrupted"));
+    assert_ne!(pill(&log, Lang::Zh, "T3").0, "排队中", "an interrupted run starts nothing");
 }

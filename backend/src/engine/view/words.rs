@@ -184,19 +184,26 @@ impl Words {
         Pill { text: text.into(), tone }
     }
 
-    /// Each subtask's and attempt's pill on a copy of the state the view sends. A pending subtask
-    /// whose dependencies have all succeeded only waits its turn (the run's concurrency cap, or its
-    /// member finishing another subtask): it reads 「排队中」, not 「等上游」.
-    pub fn pills(&self, st: &mut RunState) {
+    /// A subtask's status pill on the run as it stands. A pending subtask whose dependencies have
+    /// all succeeded, in a run at work and not paused, only waits its turn (the run's concurrency
+    /// cap, or its member finishing another subtask): it reads 「排队中」, not 「等上游」. In a paused
+    /// or finished run nothing starts it, so it keeps the scheduler's word.
+    pub fn subtask_pill_on(&self, st: &RunState, t: &super::SubtaskView) -> Pill {
         use super::SubtaskShown;
-        let succeeded: std::collections::HashSet<String> =
-            st.subtasks.iter().filter(|t| t.status == SubtaskShown::Succeeded).map(|t| t.id.clone()).collect();
-        for t in &mut st.subtasks {
-            t.pill = Some(if t.status == SubtaskShown::Pending && t.deps.iter().all(|d| succeeded.contains(d)) {
-                Pill { text: self.lang.pick("排队中", "Queued").into(), tone: Tone::Gray }
-            } else {
-                self.subtask_pill(t.status)
-            });
+        let succeeded = |d: &String| st.subtasks.iter().any(|u| &u.id == d && u.status == SubtaskShown::Succeeded);
+        let at_work = st.run.status == Some(crate::engine::record::status::RecordStatus::Running) && !st.run.paused;
+        if t.status == SubtaskShown::Pending && at_work && t.deps.iter().all(succeeded) {
+            Pill { text: self.lang.pick("排队中", "Queued").into(), tone: Tone::Gray }
+        } else {
+            self.subtask_pill(t.status)
+        }
+    }
+
+    /// Each subtask's and attempt's pill on a copy of the state the view sends (`subtask_pill_on`).
+    pub fn pills(&self, st: &mut RunState) {
+        let pills: Vec<Pill> = st.subtasks.iter().map(|t| self.subtask_pill_on(st, t)).collect();
+        for (t, pill) in st.subtasks.iter_mut().zip(pills) {
+            t.pill = Some(pill);
             for a in &mut t.attempts {
                 a.pill = Some(self.attempt_pill(a.status));
             }
