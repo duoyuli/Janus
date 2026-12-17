@@ -1,6 +1,7 @@
 """The steward as the person's way into every team (docs/domains/20261206-steward_teams.md#teams):
 what a run it did not dispatch waits for comes into the conversation, is answered there while its
-team is open, says where to go once the team is Off, and stops coming with the switch off."""
+team is open, says where to go once the team is Off, and stops coming with the switch off; a run
+waiting long on the queue is told as a fact, in the conversation and the inbox."""
 
 import time
 
@@ -12,8 +13,9 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_hub", own=True, budget=40)
 def steward_hub(ctx, c):
-    """管家看得到所有团队：「转交」页有「其他任务的动静也告诉我」的开关，默认打开；用户自己在团队里提的任务，负责人提问时 Janus 也写成团队消息进对话，结尾写「回复时带上 #1」，管家的概况列出这个任务，用户只问现在怎样时管家替用户回答被拒绝，回复里点到 #1 后管家把回答转给负责人；团队设成不能派后，新的提问写明去 Mac 上的 Janus 或手机网页里处理，管家替用户回答被拒绝；在转交页关掉开关后，新的提问不再写进对话，已写的留着；应用显示的每一块都和服务端的视图一致"""
-    with ctx.private("steward-hub") as ctx:
+    """管家看得到所有团队：「转交」页有「其他任务的动静也告诉我」的开关，默认打开；用户自己在团队里提的任务，负责人提问时 Janus 也写成团队消息进对话，结尾写「回复时带上 #1」，管家的概况列出这个任务，用户只问现在怎样时管家替用户回答被拒绝，回复里点到 #1 后管家把回答转给负责人；团队设成不能派后，新的提问写明去 Mac 上的 Janus 或手机网页里处理，管家替用户回答被拒绝；在转交页关掉开关后，新的提问不再写进对话，已写的留着；名额满了、排队的目标等得太久时，对话里写一条「还在排队」的团队消息、收件箱里有一条「排队 N 秒还没开始」，只写事实，开始后收件箱里的这一条消失；应用显示的每一块都和服务端的视图一致"""
+    # One slot, and a wait on the queue told after 3 seconds instead of half an hour.
+    with ctx.private("steward-hub", JANUS_MAX_RUNNING_RUNS="1", JANUS_WAIT_NOTICE_AFTER_MS="3000") as ctx:
         run(ctx, c)
 
 
@@ -82,6 +84,29 @@ def run(ctx, c):
     c(len(notes(server())) == 2, "关掉开关后新的提问不写进对话，已写的两条留着")
     app.do("steward-other-runs on")
 
+    # A run waiting long on the queue: told as a fact, in the conversation and in the inbox.
+    q = t.run("排在后面的目标")
+    c(q.status() == "queued", "唯一的名额被占着，第二个目标排队")
+    queued = lambda a: [(text, parts) for text, parts in notes(a) if parts["run"] == q.id]
+    st = app.until(lambda s: s.get("steward") is not None and queued(s["steward"]) and queued(s["steward"]) == queued(server()),
+                   "应用的对话里有排队太久的团队消息", "open steward", "steward-page conversation")
+    text, parts = queued(st["steward"])[0]
+    c(parts["src"] == "还在排队" and "还没开始" in text and "排在它前面的 0 个" in text and "卡住" not in text,
+      f"排队太久写成「还在排队」的团队消息，只写事实（{text[-60:]}）")
+    inbox = lambda: [e for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"] if e["run"] == q.id]
+    entry = inbox()[0]
+    c(entry["kind"] == "queue_wait" and entry["title"].startswith("排队 ") and entry["title"].endswith("还没开始") and entry["canWait"],
+      f"收件箱里有一条「{entry['title']}」，可以推迟")
+    st = app.until(lambda s: [(e["kind"], e["title"], e["sub"]) for e in s.get("pending", []) if e["run"] == q.id] == [(entry["kind"], entry["title"], entry["sub"])],
+                   "应用的收件箱写着排队太久", "open inbox")
+    app.do("open inbox", "shot steward-hub-queued")
+    c(drawn(app.picture("steward-hub-queued")), f"应用：收件箱写「{entry['title']}」和「{entry['text']}」（steward-hub-queued.png）")
+    q.act("start")
+    wait(lambda: q.status() == "running", "马上开工后排队的目标开始", 60)
+    wait(lambda: not inbox(), "开始后收件箱里排队的这一条消失", 30)
+    c(True, "开始后收件箱里排队的这一条消失")
+
     def stopped(h):
         return h.status() not in ("queued", "starting", "running") or h.act_error("cancel")[0] == 200
-    wait(lambda: stopped(r), f"停下 {r.id}", 60)
+    for h in (r, q):
+        wait(lambda: stopped(h), f"停下 {h.id}", 60)

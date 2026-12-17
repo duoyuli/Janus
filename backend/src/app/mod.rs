@@ -31,6 +31,9 @@ pub struct Config {
     pub node: String,
     /// How long an attempt may show no sign of work before the watchdog tells the lead.
     pub stall_after: Duration,
+    /// How long a goal run waits on the queue, or one of its sessions for an agent seat, before
+    /// the person is told (`WAIT_NOTICE_AFTER`).
+    pub wait_notice_after: Duration,
     /// How long a lead's session stays quiet with its goal still active before Janus asks it (`goal_settle`).
     pub goal_settle: Duration,
     /// How long Janus waits for the agent to confirm a steered message (`STEER_TIMEOUT`).
@@ -86,6 +89,7 @@ impl Config {
             (&mut self.retry_after, timers.retry_after),
             (&mut self.runtime_check_after, timers.runtime_check_after),
             (&mut self.steward_tick, timers.steward_tick),
+            (&mut self.wait_notice_after, timers.wait_notice_after),
         ] {
             *wait = shorter.unwrap_or(*wait);
         }

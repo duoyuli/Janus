@@ -9,11 +9,12 @@ use super::{PermissionKind, RunState, text};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};
 use crate::base::problem::Problem;
-use crate::base::text::{clip, show_hidden};
+use crate::base::text::{clip, show_hidden, span};
 use crate::engine::record::events::EventKind;
-use crate::engine::record::status::RecordFailure;
+use crate::engine::record::status::{AfterRestart, RecordFailure};
 use crate::engine::session::Withdrawal;
 use crate::engine::session::status::MemberStatus;
+use crate::engine::session::watch::StallReason;
 use crate::store::db::Event;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -241,7 +242,9 @@ impl Words {
             PendingKind::Input => l.pick("等你输入", "Waiting for your input"),
             PendingKind::Question => l.pick("等你拍板", "Your Call"),
             PendingKind::Session => l.pick("等你回话", "Waiting for You"),
-            PendingKind::LeadStall => l.pick("负责人可能卡住了", "The lead may be stuck"),
+            PendingKind::LeadStall => l.pick("负责人没有动静", "Lead Quiet"),
+            PendingKind::QueueWait => l.pick("还在排队", "Still Queued"),
+            PendingKind::SeatWait => l.pick("等空位", "Waiting for a Seat"),
             PendingKind::LoopTouched => l.pick("值班改了文件", "Loop Changed Files"),
             PendingKind::LoopFailed => l.pick("值班没能开工", "The Loop could not wake"),
             PendingKind::Conflict => l.pick("同时改了一个文件", "Concurrent File Edits"),
@@ -303,11 +306,60 @@ impl Words {
                     .into();
             }
             PendingKind::LeadStall => {
-                o.title = l.pick("负责人可能卡住了", "The lead may be stuck").into();
+                let d = &o.data;
+                if d["reason"].as_str().and_then(StallReason::parse) == Some(StallReason::Loop) {
+                    o.title = l.pick("负责人在重复同样的调用", "The lead keeps making the same calls").into();
+                    let (tool, n) = (clip(&text(&d["tool"]), 80), d["repeats"].as_i64().unwrap_or(0));
+                    o.text = tr!(l, "{tool}，连续 {n} 次", "{tool}, {n} times in a row");
+                } else {
+                    o.title = match d["idleMs"].as_i64() {
+                        Some(ms) => tr!(l, "负责人 {}没有动静", "The lead has been quiet for {}", span(ms, l)),
+                        None => l.pick("负责人没有动静", "The lead has been quiet").into(),
+                    };
+                }
                 o.sub = l
                     .pick(
                         "可以在负责人的会话里发消息、打断并接管，或者继续等",
                         "Send a message in the lead’s session, interrupt and take over, or keep waiting",
+                    )
+                    .into();
+            }
+            PendingKind::QueueWait => {
+                let d = &o.data;
+                let waited = span(d["waitedMs"].as_i64().unwrap_or(0), l);
+                o.title = tr!(l, "排队 {waited}还没开始", "Queued for {waited}, not started yet");
+                let (running, slots, ahead) = (
+                    d["running"].as_i64().unwrap_or(0),
+                    d["maxRunning"].as_i64().unwrap_or(0),
+                    d["ahead"].as_i64().unwrap_or(0),
+                );
+                o.text = tr!(
+                    l,
+                    "在做的任务 {running} 个，最多同时做 {slots} 个；排在它前面的 {ahead} 个",
+                    "{running} runs at work, {slots} at most at once; {ahead} queued ahead of it"
+                );
+                o.sub = l
+                    .pick(
+                        "可以在任务页「马上开工」跳过排队，或者继续等",
+                        "Start it now from its page to skip the queue, or keep waiting",
+                    )
+                    .into();
+            }
+            PendingKind::SeatWait => {
+                let d = &o.data;
+                let waited = span(d["waitedMs"].as_i64().unwrap_or(0), l);
+                let name = if o.subtasks.is_empty() {
+                    self.name("lead")
+                } else {
+                    tr!(l, "{who}（{subtask}）", "{who} ({subtask})")
+                };
+                o.title = tr!(l, "{name}等 Agent 空位 {waited}", "{name} has waited {waited} for an agent seat");
+                let seats = d["seats"].as_i64().unwrap_or(0);
+                o.text = tr!(l, "同时开着的 Agent 进程最多 {seats} 个，都占着", "All {seats} agent seats are taken");
+                o.sub = l
+                    .pick(
+                        "别的会话结束或闲下来后自动接上；也可以停掉不用的对话或任务",
+                        "It goes on once another session ends or goes idle; you can also stop chats or runs you don't need",
                     )
                     .into();
             }
@@ -532,8 +584,8 @@ fn setup_line(m: &Value, lang: Lang) -> String {
 }
 
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
-/// than kept in the log: a request to approve or to fill in, an attempt or a run that failed. Any
-/// other event says its own text.
+/// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
+/// restart interrupted. Any other event says its own text.
 pub fn said(e: &Event, l: Lang) -> String {
     let null = Value::Null;
     let d = e.data.as_ref().unwrap_or(&null);
@@ -551,6 +603,10 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
+        EventKind::RunInterrupted => match AfterRestart::of(d) {
+            Some(after) => after.text(l, &text(&d["error"])),
+            None => e.text.clone(),
+        },
         EventKind::DecisionWithdrawn => match d["reason"].as_str().and_then(Withdrawal::parse) {
             Some(why) => why.text(l).to_string(),
             None => e.text.clone(),

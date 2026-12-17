@@ -18,6 +18,8 @@ enum PendingKey<'a> {
     Request { seq: i64, kind: &'a str },
     Loop(i64),
     LeadStall(i64),
+    QueueWait(i64),
+    SeatWait(i64),
     Conflict(i64),
     Split(&'a str, i64),
     Gap(i64),
@@ -33,6 +35,8 @@ impl PendingKey<'_> {
             PendingKey::Request { seq, kind } => format!("o{seq}{kind}"),
             PendingKey::Loop(seq) => format!("oloop{seq}"),
             PendingKey::LeadStall(seq) => format!("olead{seq}"),
+            PendingKey::QueueWait(seq) => format!("oqueue{seq}"),
+            PendingKey::SeatWait(seq) => format!("oseat{seq}"),
             PendingKey::Conflict(seq) => format!("conflict:{seq}"),
             PendingKey::Split(subtask, seq) => format!("split:{subtask}:{seq}"),
             PendingKey::Gap(seq) => format!("gap:{seq}"),
@@ -45,7 +49,8 @@ impl PendingKey<'_> {
 }
 
 crate::base::wire::wire_enum! {
-    /// What an open item is. The first six wait on the person; the rest are the lead's to settle.
+    /// What an open item is. Those up to `SeatWait` wait on the person; the rest are the lead's to
+    /// settle.
     pub enum PendingKind {
         /// A collaborator's question passed on, or the lead's own decision (no subtask).
         Question = "question",
@@ -57,8 +62,12 @@ crate::base::wire::wire_enum! {
         LoopTouched = "loop_touched",
         /// A Loop could not wake.
         LoopFailed = "loop_failed",
-        /// The lead may be stuck.
+        /// The lead showed no sign of work for a while, or made the same calls again and again.
         LeadStall = "lead_stall",
+        /// A goal run has waited long on the queue (`run.queue_waited`).
+        QueueWait = "queue_wait",
+        /// One of the run's sessions has waited long for an agent seat (`member.seat_waited`).
+        SeatWait = "seat_wait",
         /// Two subtasks, or the lead and a subtask, edited the same files.
         Conflict = "conflict",
         /// A subtask, or the lead, edited files another subtask owns.
@@ -130,6 +139,10 @@ pub struct PendingFact {
     /// An approval as the agent put it, which its one-click answers follow (`Words::pending_fact`).
     #[serde(skip)]
     pub approval: Option<super::words::Approval>,
+    /// What the event that raised it says, for the kinds worded from its data (`Words::pending_fact`):
+    /// how long the lead was quiet or what it repeated, how long a run or a session waited.
+    #[serde(skip)]
+    pub data: Value,
 }
 
 impl PendingFact {
@@ -158,6 +171,7 @@ impl PendingFact {
             other: String::new(),
             by_lead: false,
             approval: None,
+            data: Value::Null,
         }
     }
 
@@ -256,13 +270,40 @@ impl Conflict {
     }
 }
 
+/// A notice for the person, as its event left it: the board words it from its data.
+#[derive(Clone)]
+pub(super) struct Notice {
+    seq: i64,
+    ts: i64,
+    data: Value,
+}
+
+impl Notice {
+    fn of(e: &Event) -> Notice {
+        Notice { seq: e.seq, ts: e.ts, data: e.data.clone().unwrap_or(Value::Null) }
+    }
+
+    /// The open item it is, about `subtasks` and `members`.
+    fn fact(&self, key: PendingKey<'_>, kind: PendingKind, subtasks: &[&str], members: &[&str]) -> PendingFact {
+        let mut o = PendingFact::new(key, kind, Some(self.seq), true).about(subtasks, members);
+        o.ts = Some(self.ts);
+        o.data = self.data.clone();
+        o
+    }
+}
+
 /// What the board keeps while the events go by, besides the run's state.
 #[derive(Clone, Default)]
 pub(super) struct BoardFold {
     /// The watchdog's latest report per subtask, until the agent moves again or a new attempt starts.
     stalls: HashMap<String, (i64, String)>,
     /// The lead's own stall goes to the person: nobody else watches the lead.
-    lead_stall: Option<(i64, i64, String)>,
+    lead_stall: Option<Notice>,
+    /// The run has waited long on the queue, in this spell on it.
+    queue_wait: Option<Notice>,
+    /// Sessions that have waited long for an agent seat, by subtask (empty for the lead's) and
+    /// member, until they have one.
+    seat_waits: Vec<(String, String, Notice)>,
     /// A Loop's last wake: files it changed in its copy, or why it could not wake.
     loop_notice: Option<(i64, i64, PendingKind, String, Vec<String>)>,
     conflicts: Vec<Conflict>,
@@ -300,7 +341,26 @@ impl BoardFold {
                 }
             }
             EventKind::LeadStalled => {
-                self.lead_stall = (!truthy(&d["resolved"])).then(|| (e.seq, e.ts, e.text.clone()));
+                self.lead_stall = (!truthy(&d["resolved"])).then(|| Notice::of(e));
+            }
+            EventKind::RunQueueWaited => self.queue_wait = Some(Notice::of(e)),
+            // A new spell on the queue, or the run left it.
+            EventKind::RunQueued | EventKind::RunRequeued | EventKind::RunStarting => self.queue_wait = None,
+            EventKind::MemberSeatWaited => {
+                let member = text(&d["member"]);
+                self.seat_waits.retain(|(t, m, _)| !(*t == subtask && *m == member));
+                if !truthy(&d["resolved"]) {
+                    self.seat_waits.push((subtask.clone(), member, Notice::of(e)));
+                }
+            }
+            // The session moved on from waiting, by its own word.
+            EventKind::MemberStatus => {
+                let member = e.actor.as_str();
+                self.seat_waits.retain(|(t, m, _)| !(*t == subtask && m == member));
+            }
+            // A restart ended every wait; so did the run stopping, and one going on waits anew.
+            EventKind::RunInterrupted | EventKind::RunFailed | EventKind::RunCancelled | EventKind::RunRecovered => {
+                self.seat_waits.clear()
             }
             EventKind::LoopWoke => self.loop_notice = None,
             EventKind::LoopTouched => {
@@ -358,7 +418,8 @@ impl BoardFold {
     }
 
     /// What waits on the person: the requests, a Loop's last wake that changed files or failed,
-    /// and a lead that may be stuck.
+    /// a lead that showed no sign of work, and a run or a session that has waited long for a slot
+    /// or a seat.
     pub(super) fn yours(&self, st: &RunState) -> Vec<PendingFact> {
         let mut open: Vec<PendingFact> = st.inbox.iter().map(|r| request_fact(st, r)).collect();
         if let Some((seq, ts, kind, says, files)) = &self.loop_notice {
@@ -368,12 +429,22 @@ impl BoardFold {
             o.ts = Some(*ts);
             open.push(o);
         }
-        if let Some((seq, ts, says)) = &self.lead_stall
-            && st.run.active()
-        {
-            let mut o = PendingFact::new(PendingKey::LeadStall(*seq), PendingKind::LeadStall, Some(*seq), true);
-            o.ts = Some(*ts);
-            open.push(o.about(&[], &["lead"]).says(says));
+        if let Some(n) = self.lead_stall.as_ref().filter(|_| st.run.active()) {
+            open.push(n.fact(PendingKey::LeadStall(n.seq), PendingKind::LeadStall, &[], &["lead"]));
+        }
+        if let Some(n) = self.queue_wait.as_ref().filter(|_| st.run.status == Some(RecordStatus::Queued)) {
+            open.push(n.fact(PendingKey::QueueWait(n.seq), PendingKind::QueueWait, &[], &[]));
+        }
+        if st.run.active() {
+            for (subtask, member, n) in &self.seat_waits {
+                if !subtask.is_empty() && st.subtask(subtask).is_none_or(|t| t.status.is_ended()) {
+                    continue;
+                }
+                let subtasks: &[&str] = if subtask.is_empty() { &[] } else { &[subtask] };
+                let mut o = n.fact(PendingKey::SeatWait(n.seq), PendingKind::SeatWait, subtasks, &[member]);
+                o.who = member.clone();
+                open.push(o);
+            }
         }
         open
     }

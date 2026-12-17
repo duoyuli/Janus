@@ -38,8 +38,9 @@ wire_enum! {
 impl RecordStatus {
     /// The statuses of the runs that may ask the person something: the ones the inbox reads, the
     /// run list's 「需要关注」 (`GET /api/records?attention=1`), and the other runs whose asks the
-    /// steward's conversation is told of.
-    pub const ASKING: [RecordStatus; 5] = [
+    /// steward's conversation is told of. A queued run asks nothing until it has waited long.
+    pub const ASKING: [RecordStatus; 6] = [
+        RecordStatus::Queued,
         RecordStatus::Starting,
         RecordStatus::Running,
         RecordStatus::Delivered,
@@ -145,6 +146,60 @@ impl RecordFailure {
 }
 
 wire_enum! {
+    /// What a restart leaves an unfinished run to (`run.interrupted`'s `data.after`).
+    pub enum AfterRestart {
+        /// A goal: it continues by itself once the service listens.
+        GoesOn = "goes_on",
+        /// The person paused it before the restart: it waits for them.
+        Paused = "paused",
+        /// It continued by itself after the last restart and no agent did anything before this
+        /// one: it waits for the person.
+        NoProgress = "no_progress",
+        /// A chat, a Loop's session, a consolidation, or a run that could not be continued: the
+        /// next message or wake opens it, or the person continues it.
+        Person = "person",
+    }
+}
+
+impl AfterRestart {
+    /// What a `run.interrupted` event's data says the restart left the run to.
+    pub fn of(d: &serde_json::Value) -> Option<AfterRestart> {
+        d["after"].as_str().and_then(AfterRestart::parse)
+    }
+
+    /// Why the run stopped, in `lang`: what the restart left it to, or that it could not go on
+    /// by itself (`error`, when there is one).
+    pub fn text(self, lang: Lang, error: &str) -> String {
+        if !error.is_empty() {
+            return match lang {
+                Lang::Zh => format!("服务重启后没能自动继续：{error}。可以从中断处继续"),
+                Lang::En => format!(
+                    "It could not go on by itself after Janus restarted: {error}. It can resume where it stopped"
+                ),
+            };
+        }
+        let (zh, en) = match self {
+            AfterRestart::GoesOn => ("服务启动后自动从中断处继续", "It goes on where it stopped once Janus is up"),
+            AfterRestart::Paused => {
+                ("重启前已暂停，等你从中断处继续", "It was paused before the restart and waits for you to resume it")
+            }
+            AfterRestart::NoProgress => (
+                "上次重启后自动继续，还没有任何进展又中断了，等你决定是否继续",
+                "It went on by itself after the last restart and stopped again before any progress; it waits for you to decide",
+            ),
+            AfterRestart::Person => (
+                "可以从中断处继续，或者直接给某个 Agent 发消息",
+                "It can resume where it stopped, or you can message one of its agents",
+            ),
+        };
+        match lang {
+            Lang::Zh => format!("编排器重启，进行中的 Agent 会话已关闭。{zh}"),
+            Lang::En => format!("Janus restarted and closed the agent sessions at work. {en}"),
+        }
+    }
+}
+
+wire_enum! {
     /// Who asked for a goal run (`runs.origin`) or started a Solo (`solos.origin`): the person,
     /// a Loop that dispatched a goal (then `runs.loop_id` names the Loop), or the steward,
     /// handing off what the person asked of it to a team or a chat (then
@@ -189,6 +244,19 @@ mod tests {
         // One that names no reason, or one Janus does not know, is the plain failure.
         assert_eq!(RecordFailure::of(&serde_json::json!({ "error": "x" })), RecordFailure::Failed);
         assert_eq!(RecordFailure::of(&serde_json::json!({ "reason": "odd" })), RecordFailure::Failed);
+    }
+
+    /// Why a restart stopped a run, in either language, as `run.interrupted` and the inbox say it.
+    #[test]
+    fn an_interrupted_run_is_worded_from_what_the_restart_left_it_to() {
+        let paused = AfterRestart::of(&serde_json::json!({ "after": "paused" })).unwrap();
+        assert_eq!(paused.text(Lang::Zh, ""), "编排器重启，进行中的 Agent 会话已关闭。重启前已暂停，等你从中断处继续");
+        assert_eq!(
+            AfterRestart::Person.text(Lang::Zh, "团队已删除"),
+            "服务重启后没能自动继续：团队已删除。可以从中断处继续"
+        );
+        assert!(AfterRestart::GoesOn.text(Lang::En, "").starts_with("Janus restarted and closed"));
+        assert_eq!(AfterRestart::of(&serde_json::json!({ "after": "odd" })), None);
     }
 
     #[test]

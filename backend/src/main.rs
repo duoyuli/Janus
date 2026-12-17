@@ -158,6 +158,7 @@ async fn main() -> Result<()> {
         addr: settings.addr.clone(),
         node: settings.node.clone(),
         stall_after: crate::team::run::orchestrator::STALL_AFTER,
+        wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
         goal_settle: crate::engine::session::goal_settle::SETTLE,
         steer_timeout: crate::engine::session::STEER_TIMEOUT,
         retry_after: crate::team::run::orchestrator::RETRY_AFTER,
@@ -225,6 +226,12 @@ async fn main() -> Result<()> {
         steward::agent::work::COLLECT_EVERY,
         |app| async move { app.steward_collect_tick(steward::agent::work::OTHER_SOURCES).await },
     );
+    // Goal runs that have waited long on the queue: looked over every minute (more often when a
+    // test shortens the wait), each told once.
+    let queue_every = Duration::from_secs(60).min(app.cfg.wait_notice_after);
+    periodic(&app, "dispatch queue not looked over", queue_every, queue_every, |app| async move {
+        tokio::task::spawn_blocking(move || app.watch_queue()).await?
+    });
     // What the runs the steward dispatched ask and deliver, into its conversation.
     app.watch_team_messages();
     // The inbox's marks of entries that are gone: forgotten as runs move on, never while reading.

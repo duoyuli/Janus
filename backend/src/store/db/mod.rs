@@ -534,6 +534,38 @@ impl Db {
         Ok(Some(Event { seq, ..event }))
     }
 
+    /// Record `event` in run `id` while it is still queued, in one step with reading its
+    /// status: `None` when it left the queue meanwhile.
+    pub fn note_queued(&self, id: &str, event: Event) -> Result<Option<Event>> {
+        let mut conn = self.0.lock().unwrap();
+        let tx = conn.transaction()?;
+        let queued: Option<String> =
+            tx.query_row("SELECT status FROM runs WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        if queued.as_deref() != Some(RecordStatus::Queued.as_str()) {
+            return Ok(None);
+        }
+        let seq = insert_event_in(&tx, &event)?;
+        tx.commit()?;
+        Ok(Some(Event { seq, ..event }))
+    }
+
+    /// The latest event of one of `kinds` in record `record_id`, read from the end of its log.
+    pub fn last_event_of(&self, record_id: &str, kinds: &[EventKind]) -> Result<Option<Event>> {
+        let kinds = serde_json::to_string(&kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>())?;
+        let raw = self
+            .0
+            .lock()
+            .unwrap()
+            .prepare_cached(
+                "SELECT record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner
+                 FROM events WHERE record_id = ?1 AND type IN (SELECT value FROM json_each(?2))
+                 ORDER BY seq DESC LIMIT 1",
+            )?
+            .query_row(params![record_id, kinds], raw_event_row)
+            .optional()?;
+        Ok(raw.map(|(e, data)| with_data(e, data)))
+    }
+
     /// The run a team already has for dispatch key `key` of an origin (Loops or the steward:
     /// each has keys of its own, `runs_dispatch_key`), and its status.
     pub fn dispatched(&self, team: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>> {

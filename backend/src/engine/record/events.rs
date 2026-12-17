@@ -16,6 +16,9 @@ wire_enum! {
         RunQueued = "run.queued",
         RunStarting = "run.starting",
         RunRequeued = "run.requeued",
+        /// A queued goal run has waited `wait_notice_after` without starting: told once per spell
+        /// on the queue (`App::watch_queue`).
+        RunQueueWaited = "run.queue_waited",
         RunCreated = "run.created",
         RunDelivered = "run.delivered",
         RunAccepted = "run.accepted",
@@ -84,6 +87,9 @@ wire_enum! {
         VerificationFailed = "verification.failed",
         // Sessions
         MemberStatus = "member.status",
+        /// A goal run's session has waited `wait_notice_after` for an agent seat, or (`resolved`)
+        /// got one after that (`App::take_seat`).
+        MemberSeatWaited = "member.seat_waited",
         MemberMessage = "member.message",
         SessionPrompt = "session.prompt",
         ToolCall = "tool.call",

@@ -62,6 +62,7 @@ struct InboxEntry: Identifiable, Equatable {
 enum InboxKind: String, CaseIterable {
     case question, approval, input, session
     case loopTouched = "loop_touched", loopFailed = "loop_failed", leadStall = "lead_stall"
+    case queueWait = "queue_wait", seatWait = "seat_wait"
     case conflict, overstep
     case splitRequest = "split_request"
     case trace, stall
@@ -79,7 +80,7 @@ enum InboxKind: String, CaseIterable {
         case .input: "square.and.pencil"
         case .question: "questionmark.bubble.fill"
         case .session: "text.bubble.fill"
-        case .leadStall, .stall: "hourglass"
+        case .leadStall, .stall, .queueWait, .seatWait: "hourglass"
         case .loopTouched, .trace: "doc.badge.ellipsis"
         case .loopFailed: "exclamationmark.triangle"
         case .conflict, .mergeBlocked: "arrow.triangle.merge"

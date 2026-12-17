@@ -82,6 +82,13 @@ wire_enum! {
         Stopped = "stopped",
         /// A chat's turn ended: what its agent said last (`member.status`, `turn_over`).
         Replied = "replied",
+        /// The lead showed no sign of work for a while, or kept making the same calls
+        /// (`lead.stalled`).
+        Quiet = "quiet",
+        /// The run has waited long on the queue (`run.queue_waited`).
+        Queued = "queued",
+        /// One of its sessions has waited long for an agent seat (`member.seat_waited`).
+        SeatWait = "seat_wait",
     }
 }
 

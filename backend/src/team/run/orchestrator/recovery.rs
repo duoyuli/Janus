@@ -7,12 +7,10 @@
 
 use super::actions::never_started;
 use super::*;
+use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
+use crate::engine::record::status::AfterRestart;
 use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
-
-/// What a restart left for the person to pick up says on record.
-const INTERRUPTED_FOR_THE_PERSON: &str =
-    "编排器重启，进行中的 Agent 会话已关闭。可以从中断处继续，或者直接给某个 Agent 发消息";
 
 impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -194,7 +192,7 @@ impl App {
                             ev(
                                 EventKind::RunInterrupted,
                                 Actor::Janus,
-                                format!("服务重启后没能自动继续：{err:#}。可以从中断处继续"),
+                                AfterRestart::Person.text(Lang::Zh, &format!("{err:#}")),
                             )
                             .data(json!({ "after": AfterRestart::Person, "error": format!("{err:#}") })),
                         ),
@@ -256,7 +254,7 @@ impl App {
             let recovered = self
                 .record(
                     &id,
-                    ev(EventKind::RunInterrupted, Actor::Janus, INTERRUPTED_FOR_THE_PERSON)
+                    ev(EventKind::RunInterrupted, Actor::Janus, AfterRestart::Person.text(Lang::Zh, ""))
                         .data(json!({ "after": AfterRestart::Person })),
                 )
                 .and_then(|_| self.db.set_solo_status(&id, RecordStatus::Interrupted));
@@ -304,14 +302,7 @@ impl App {
             return self.requeue(run_id, "服务重启时这个任务还在准备，重新排队");
         }
         let goes_on = self.goes_on_after_restart(run_id)?;
-        let text = match goes_on {
-            AfterRestart::GoesOn => "编排器重启，进行中的 Agent 会话已关闭。服务启动后自动从中断处继续",
-            AfterRestart::Paused => "编排器重启，进行中的 Agent 会话已关闭。重启前已暂停，等你从中断处继续",
-            AfterRestart::NoProgress => {
-                "编排器重启，进行中的 Agent 会话已关闭。上次重启后自动继续，还没有任何进展又中断了，等你决定是否继续"
-            }
-            AfterRestart::Person => INTERRUPTED_FOR_THE_PERSON,
-        };
+        let text = goes_on.text(Lang::Zh, "");
         self.record(run_id, ev(EventKind::RunInterrupted, Actor::Janus, text).data(json!({ "after": goes_on })))?;
         self.db.set_run_status(run_id, RecordStatus::Interrupted)?;
         if goes_on == AfterRestart::GoesOn {
@@ -523,21 +514,5 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
             }
             _ => {}
         }
-    }
-}
-
-wire_enum! {
-    /// What a restart leaves an unfinished run to (`run.interrupted`'s `data.after`).
-    pub enum AfterRestart {
-        /// A goal: it continues by itself once the service listens.
-        GoesOn = "goes_on",
-        /// The person paused it before the restart: it waits for them.
-        Paused = "paused",
-        /// It continued by itself after the last restart and no agent did anything before this
-        /// one: it waits for the person.
-        NoProgress = "no_progress",
-        /// A chat, a Loop's session, a consolidation, or a run that could not be continued: the
-        /// next message or wake opens it, or the person continues it.
-        Person = "person",
     }
 }

@@ -772,6 +772,10 @@ impl Holder for Run {
         true
     }
 
+    fn tells_waits(&self) -> bool {
+        true
+    }
+
     /// The watchdog looks for calls going in circles (the lead polls the board on purpose, so
     /// only its calls other than Janus's own tools count), and the files a call edited join the
     /// run's traces.

@@ -5,6 +5,7 @@
 
 use super::steward::{lead_ready, say, steward, wait_note};
 use super::*;
+use crate::base::lang::Lang;
 use crate::steward::store::MessageKind;
 use crate::steward::store::activity::ActivityKind;
 use crate::steward::store::teams::TeamMessageKind;
@@ -166,6 +167,14 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
     wait_until(&h.app, &run, "the run failed", |e| has(e, "run.failed")).await;
     let failed = wait_note(&h.app, TeamMessageKind::Failed).await;
     assert!(failed.text.starts_with("「ws」团队"), "{}", failed.text);
+    // Why it failed, in the conversation, in the inbox and in the overview alike.
+    assert!(failed.text.contains("\n任务失败："), "{}", failed.text);
+    wait_status(&h.app, &run, "failed").await;
+    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "failed").unwrap();
+    assert!(entry.text.starts_with("任务失败：") && failed.text.contains(&entry.text), "{}", entry.text);
+    let seen = say(&h.app, "call overview {}").await;
+    assert!(seen.contains(&format!("失败了，可以从中断处继续：{}", entry.text)), "{seen}");
 
     std::fs::remove_file(h.dir.join("fake/lead-dies")).unwrap();
     let went = say(&h.app, &format!("重试\ncall retry_run {}", json!({ "run": run }))).await;
@@ -193,5 +202,45 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
     wait_until(&h.app, &solo, "the Loop wakes", |e| has(e, "loop.woke")).await;
     let kinds: Vec<ActivityKind> = h.app.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
     assert!(kinds.contains(&ActivityKind::LoopWoken), "{kinds:?}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A lead with no sign of work is told to the person, once a quiet spell, in words of fact; the
+/// lead moving again is not told; with the switch off, another run's lead is not told at all.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_quiet_lead_is_told_in_the_conversation() {
+    let h = harness_with("steward-quiet", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.stall_after = Duration::from_secs(1)
+    });
+    steward(&h, "ask");
+    let run = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
+    let run = run.unwrap();
+    let quiet = wait_note(&h.app, TeamMessageKind::Quiet).await;
+    let (head, body) = quiet.text.split_once('\n').unwrap();
+    assert_eq!(head, "「ws」团队 · 没有动静 · 人自己提的", "{}", quiet.text);
+    assert!(body.starts_with("负责人 ") && body.contains("没有动静\n详情在 Mac 上的任务页。"), "{body}");
+    assert!(!quiet.text.contains("卡住"), "facts only: {}", quiet.text);
+    let entry = h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.into_iter().find(|e| e.run == run).unwrap();
+    assert_eq!((entry.kind.as_str(), entry.title.as_str()), ("lead_stall", body.lines().next().unwrap()));
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    assert!(
+        events(&h.app, &run)
+            .iter()
+            .any(|e| e.kind.as_str() == "lead.stalled" && e.data.as_ref().unwrap()["resolved"] == true),
+        "the lead moved again"
+    );
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(notes(&h.app), 1, "moving again is not told: {:?}", h.app.db.messages(0).unwrap());
+
+    // The switch off: another run's quiet lead is not told.
+    std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
+    h.app.save_steward_settings(typed(json!({ "otherRuns": false }))).unwrap();
+    let other = h.app.create_run(NewRun { goal: "又一个".into(), team: "ws".into(), ..Default::default() }).await;
+    let other = other.unwrap();
+    wait_until(&h.app, &other, "the lead stalls", |e| has(e, "lead.stalled")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(notes(&h.app), 1, "{:?}", h.app.db.messages(0).unwrap());
+    act(&h, &other, json!({ "type": "cancel" }));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

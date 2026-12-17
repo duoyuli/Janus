@@ -13,6 +13,7 @@ use crate::app::App;
 use crate::base::lang::Lang;
 use crate::base::pill::Pill;
 use crate::engine::holding::views::team_of;
+use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{LogOwner, RecordKind, SoloKind};
 use crate::engine::view::{Words, pending};
@@ -172,7 +173,15 @@ impl App {
         } else {
             names.get(&team_id).cloned().unwrap_or_else(|| crate::engine::view::text(&row.snapshot["team"]["name"]))
         };
-        let c = Candidate { row, team_name };
+        let why = match (row.kind, row.status) {
+            (RecordKind::Goal, RecordStatus::Failed | RecordStatus::Interrupted) => self
+                .db
+                .last_event_of(&row.id, &[EventKind::RunFailed, EventKind::RunInterrupted])?
+                .map(|e| crate::engine::view::said(&e, lang))
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        let c = Candidate { row, team_name, why };
         let words = Words::of(lang, &row.snapshot, self.time_zone());
         let asks = if reads_events(row) { Some(self.run_asks(row, lang)?) } else { None };
         let reply = asks.as_ref().and_then(|a| Alert::reply(row, a, lang));

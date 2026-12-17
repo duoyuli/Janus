@@ -311,3 +311,88 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
     assert_eq!(status(&again, &working), "interrupted");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A goal run that waits on the queue past the notice time is told to the person once a spell, in
+/// the inbox and the steward's conversation, by its events' times; one that has not waited that
+/// long, or is at work, is not; once it starts, its entry goes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_wait_on_the_queue_is_told_once() {
+    use crate::steward::store::teams::TeamMessageKind;
+    let h = harness_with("queue-wait", &[("lead", false)], json!({}), |c| {
+        c.max_running_runs = 1;
+        c.wait_notice_after = Duration::from_millis(800);
+    });
+    super::steward::steward(&h, "ask");
+    let first = new_run(&h.app, "占着名额的").await;
+    wait_live(&h.app, &first).await;
+    let second = new_run(&h.app, "排队的").await;
+    let told = |run: &str| events(&h.app, run).iter().filter(|e| e.kind.as_str() == "run.queue_waited").count();
+    h.app.watch_queue().unwrap();
+    assert_eq!(told(&second), 0, "not waited long enough yet");
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    h.app.watch_queue().unwrap();
+    h.app.watch_queue().unwrap();
+    assert_eq!((told(&second), told(&first)), (1, 0), "told once, and only of the queued run");
+    let e = events(&h.app, &second).into_iter().find(|e| e.kind.as_str() == "run.queue_waited").unwrap();
+    let d = e.data.unwrap();
+    assert_eq!((d["ahead"].as_i64(), d["running"].as_i64(), d["maxRunning"].as_i64()), (Some(0), Some(1), Some(1)));
+
+    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let entry = inbox.pending.iter().find(|e| e.run == second).expect("the queued run is in the inbox");
+    assert_eq!(entry.kind.as_str(), "queue_wait");
+    assert!(entry.title.starts_with("排队 ") && entry.title.ends_with("还没开始"), "{}", entry.title);
+    assert_eq!(entry.text, "在做的任务 1 个，最多同时做 1 个；排在它前面的 0 个");
+    assert!(entry.can_wait && entry.label == "还在排队");
+    let en = h.app.inbox(Lang::En, now_ms()).unwrap();
+    let entry_en = en.pending.iter().find(|e| e.run == second).unwrap();
+    assert!(entry_en.title.starts_with("Queued for ") && entry_en.title.ends_with(", not started yet"));
+    let note = super::steward::wait_note(&h.app, TeamMessageKind::Queued).await;
+    assert!(note.text.starts_with("「ws」团队 · 还在排队 · 排队的\n排队 "), "{}", note.text);
+    assert!(note.text.contains(&entry.text), "{}", note.text);
+
+    // Started: its entry goes, and it is not told again.
+    assert!(h.app.request_action(&second, &req(json!({ "type": "start" }))).await.is_ok());
+    wait_live(&h.app, &second).await;
+    assert!(!h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "queue_wait"));
+    tokio::time::sleep(Duration::from_millis(900)).await;
+    h.app.watch_queue().unwrap();
+    assert_eq!(told(&second), 1);
+    for run in [&first, &second] {
+        act(&h, run, json!({ "type": "cancel" }));
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The wait on the queue is timed by the run's own events, so a restart neither starts the clock
+/// again nor tells it twice: queued 29 minutes ago is not told, 31 minutes ago is, at once; a run
+/// put back on the queue since is timed from then.
+#[test]
+fn a_wait_on_the_queue_is_timed_by_its_events() {
+    use crate::engine::record::status::RunOrigin;
+    let dir = crate::base::scratch::dir("a_wait_on_the_queue_is_timed_by_its_events");
+    let app = test_app_with(&dir, |_| {});
+    assert_eq!(app.cfg.wait_notice_after, Duration::from_secs(30 * 60), "half an hour unless a test shortens it");
+    let origin = crate::store::db::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None };
+    let queue = |id: &str, minutes_ago: i64| {
+        let mut e =
+            ev(EventKind::RunQueued, Actor::User, "排队").data(json!({ "goal": id })).into_event(id, LogOwner::Run);
+        e.ts = now_ms() - minutes_ago * 60_000;
+        app.db.insert_queued_run(id, "/tmp", &json!({}), &origin, &e).unwrap();
+    };
+    queue("r-29", 29);
+    queue("r-31", 31);
+    queue("r-back", 50);
+    let mut back = ev(EventKind::RunRequeued, Actor::Janus, "重新排队").into_event("r-back", LogOwner::Run);
+    back.ts = now_ms() - 5 * 60_000;
+    app.db.insert_event(&back).unwrap();
+    let told = |id: &str| app.db.events_of(id, EventKind::RunQueueWaited, 0).unwrap();
+    app.watch_queue().unwrap();
+    app.watch_queue().unwrap();
+    assert!(told("r-29").is_empty(), "29 minutes is not long yet");
+    assert!(told("r-back").is_empty(), "back on the queue 5 minutes ago: a new spell");
+    let once = told("r-31");
+    assert_eq!(once.len(), 1, "told once however often it looks");
+    assert!(once[0].data.as_ref().unwrap()["waitedMs"].as_i64().unwrap() >= 31 * 60_000);
+    assert_eq!(once[0].to.as_deref(), Some("user"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

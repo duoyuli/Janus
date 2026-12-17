@@ -41,7 +41,7 @@ Content-Type: application/json
 | `kind` | 只有 `/api/solos`，必填：`chat`（[对话](20261216-http_api_solos.md#chats)）、`loop`（[值班](20261216-http_api_solos.md#loops) 的会话）或 `consolidation`（[团队记忆的整理](20261216-http_api_solos.md#memories)）；没有或其他值返回 400 |
 | `loop` | 只有 `/api/runs`：只列这个值班派出的目标 Run |
 | `team` | 只有 `/api/runs`：只列这个团队的 Run（快照中的 `snapshot.team.id`） |
-| `attention` | `1` 时只列可能需要用户的 Run（`starting`、`running`、`delivered`、`interrupted`、`failed`），不论有多旧；收件箱和退出确认读它 |
+| `attention` | `1` 时只列可能需要用户的 Run（`queued`、`starting`、`running`、`delivered`、`interrupted`、`failed`），不论有多旧；收件箱和退出确认读它 |
 | `limit` | 每页几个，默认 50，最多 500 |
 | `cursor` | 上一页返回的 `next`，读它后面的一页；格式不对返回 400 |
 | `lang` | `zh` 或 `en`，服务写给每行的文字用的语言；不带时用应用最近告诉服务的语言 |

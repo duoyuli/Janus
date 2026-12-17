@@ -251,6 +251,39 @@ impl App {
         }
     }
 
+    /// Tell the person of each queued goal run that has waited `wait_notice_after` since it last
+    /// went on the queue (`run.queued` or `run.requeued`) without starting: once per spell, by the
+    /// events' times, so a restart neither starts the clock again nor tells it twice. Called every
+    /// minute while Janus runs; a run leaving the queue meanwhile is not told.
+    pub(crate) fn watch_queue(&self) -> Result<()> {
+        let after = self.cfg.wait_notice_after.as_millis() as i64;
+        let queued = self.db.queued_runs()?;
+        if queued.is_empty() {
+            return Ok(());
+        }
+        let running = self.db.working_goal_runs()?.len();
+        let kinds = [EventKind::RunQueued, EventKind::RunRequeued, EventKind::RunQueueWaited];
+        for (ahead, id) in queued.iter().enumerate() {
+            let events = self.db.events_of_kinds(id, &kinds)?;
+            let Some(since) = events.iter().rev().find(|e| e.kind() != EventKind::RunQueueWaited) else { continue };
+            let waited = crate::base::util::now_ms() - since.ts;
+            if waited < after || events.last().is_some_and(|e| e.kind() == EventKind::RunQueueWaited) {
+                continue;
+            }
+            let text = format!("排队已 {}，还没开始", crate::base::text::span(waited, crate::base::lang::Lang::Zh));
+            let e = ev(EventKind::RunQueueWaited, Actor::Janus, text)
+                .to(Actor::User)
+                .data(json!({
+                    "waitedMs": waited, "ahead": ahead, "running": running, "maxRunning": self.cfg.max_running_runs.max(1),
+                }))
+                .into_event(id, LogOwner::Run);
+            if let Some(e) = self.db.note_queued(id, e)? {
+                let _ = self.tx.send(e);
+            }
+        }
+        Ok(())
+    }
+
     /// The queued runs that get the free slots, oldest first, each taken off the queue (`starting`,
     /// `run.starting`) so no other pump hands it out again. A run still being queued by its own
     /// request is left to that request (`own`). Nothing is handed out when the slots cannot be

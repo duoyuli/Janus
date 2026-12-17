@@ -8,6 +8,7 @@ enum EventKind: String {
     case runQueued = "run.queued"
     case runStarting = "run.starting"
     case runRequeued = "run.requeued"
+    case runQueueWaited = "run.queue_waited"
     case runCreated = "run.created"
     case runDelivered = "run.delivered"
     case runAccepted = "run.accepted"
@@ -74,6 +75,7 @@ enum EventKind: String {
     case verificationFailed = "verification.failed"
     // Sessions
     case memberStatus = "member.status"
+    case memberSeatWaited = "member.seat_waited"
     case memberMessage = "member.message"
     case sessionPrompt = "session.prompt"
     case toolCall = "tool.call"

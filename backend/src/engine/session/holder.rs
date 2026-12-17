@@ -27,6 +27,10 @@ pub(crate) trait Holder {
     /// (a goal run's); otherwise stopping a turn only stops it.
     fn takes_over(&self) -> bool;
 
+    /// The person is told when one of its sessions waits long for an agent seat (a goal run's);
+    /// the person's own chats, a Loop's session and a consolidation are not watched.
+    fn tells_waits(&self) -> bool;
+
     /// A tool call of the session `ctx` speaks for ended, recorded at `seq`; `edited` are the files
     /// it changed. A goal run watches for calls going in circles and keeps the run's traces.
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64);
@@ -75,6 +79,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
         (**self).takes_over()
     }
 
+    fn tells_waits(&self) -> bool {
+        (**self).tells_waits()
+    }
+
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         (**self).call_ended(app, ctx, entry, edited, seq)
     }
@@ -109,6 +117,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn takes_over(&self) -> bool {
         (**self).takes_over()
+    }
+
+    fn tells_waits(&self) -> bool {
+        (**self).tells_waits()
     }
 
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {

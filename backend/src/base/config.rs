@@ -78,6 +78,9 @@ pub struct Timers {
     /// `JANUS_STEWARD_TICK_MS`: how often the steward looks whether its brief or a look over
     /// what came in is due, and reads the notifications.
     pub steward_tick: Option<Duration>,
+    /// `JANUS_WAIT_NOTICE_AFTER_MS`: how long a goal run waits on the queue, or one of its
+    /// sessions for an agent seat, before the person is told.
+    pub wait_notice_after: Option<Duration>,
 }
 
 /// A wait in milliseconds: a positive whole number, anything else is unset.
@@ -169,6 +172,7 @@ pub fn read() -> Settings {
                 retry_after: millis("JANUS_RETRY_AFTER_MS"),
                 runtime_check_after: millis("JANUS_RUNTIME_CHECK_AFTER_MS"),
                 steward_tick: millis("JANUS_STEWARD_TICK_MS"),
+                wait_notice_after: millis("JANUS_WAIT_NOTICE_AFTER_MS"),
             }
         },
     }

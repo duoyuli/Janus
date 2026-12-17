@@ -145,13 +145,17 @@ impl Alert {
 pub struct Candidate<'a> {
     pub row: &'a RecordRow,
     pub team_name: String,
+    /// Why a goal run that failed or was interrupted stopped, from its last `run.failed` or
+    /// `run.interrupted`; empty for any other.
+    pub why: String,
 }
 
-/// Whether the inbox reads record `r`'s events: a run at work, a delivered one (after delivery the
-/// lead may still ask something in its conversation), and a Loop (its questions outlive its
-/// session). A finished run's row says all it asks.
+/// Whether the inbox reads record `r`'s events: a run at work or on the queue (it may have waited
+/// long), a delivered one (after delivery the lead may still ask something in its conversation),
+/// and a Loop (its questions outlive its session). A finished run's row says all it asks.
 pub fn reads_events(r: &RecordRow) -> bool {
     r.status.is_active()
+        || r.status == RecordStatus::Queued
         || (r.status == RecordStatus::Delivered && r.kind != RecordKind::Solo(SoloKind::Consolidation))
         || r.kind == RecordKind::Solo(SoloKind::Loop)
 }
@@ -196,8 +200,14 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                 f.sub.clone(),
                 f.ts.unwrap_or(row.created_at),
             );
-            e.can_wait = matches!(f.kind, PendingKind::LeadStall | PendingKind::LoopTouched | PendingKind::LoopFailed)
-                || (f.kind == PendingKind::Question && f.subtasks.is_empty());
+            e.can_wait = matches!(
+                f.kind,
+                PendingKind::LeadStall
+                    | PendingKind::QueueWait
+                    | PendingKind::SeatWait
+                    | PendingKind::LoopTouched
+                    | PendingKind::LoopFailed
+            ) || (f.kind == PendingKind::Question && f.subtasks.is_empty());
             e.actions = f.actions.clone();
             e.decision = f.decision.clone();
             out.push(e);
@@ -308,7 +318,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             "interrupted",
             l.pick("已中断", "Interrupted").into(),
             l.pick("已中断，可以从中断处继续", "Interrupted and ready to resume").into(),
-            String::new(),
+            c.why.clone(),
             l.pick("继续，或者忽略", "Resume the run or ignore it").into(),
             at,
         )),
@@ -317,7 +327,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             "failed",
             l.pick("失败了", "Failed").into(),
             l.pick("失败了，可以从中断处继续", "Failed and ready to resume").into(),
-            String::new(),
+            c.why.clone(),
             l.pick("查看原因后继续，或者忽略", "Review the cause, then resume the run or ignore it").into(),
             at,
         )),

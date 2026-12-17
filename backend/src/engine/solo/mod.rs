@@ -107,6 +107,10 @@ impl Holder for Solo {
         false
     }
 
+    fn tells_waits(&self) -> bool {
+        false
+    }
+
     /// The watchdog looks for calls going in circles, Janus's own tools aside.
     fn call_ended(&self, app: &App, _ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
         if !crate::engine::session::calls::janus_own(entry) {

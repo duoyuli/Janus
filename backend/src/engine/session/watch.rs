@@ -17,6 +17,10 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;
 
+/// How long a goal run may wait on the queue, or one of its sessions for an agent seat, before the
+/// person is told (`Config::wait_notice_after`): long enough that a busy afternoon says nothing.
+pub(crate) const WAIT_NOTICE_AFTER: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
 /// The watchdog tells the lead about an attempt that made the same tool call this many times in a row.
 pub(crate) const LOOP_REPEAT: u32 = 5;
 

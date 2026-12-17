@@ -47,17 +47,18 @@ fn lead_stalls_and_conflicts_open_on_the_board() {
     log.add(ev("subtask.conflict").to("lead").subtask("T1").data(json!({ "other": "T2", "paths": ["calc.py"] })));
     let v = log.view();
     assert!(
-        v.board.pending.iter().any(|o| o.title == "负责人可能卡住了" && o.you),
-        "nobody but the person watches the lead"
+        v.board.pending.iter().any(|o| o.title == "负责人 10 分钟没有动静" && o.you),
+        "nobody but the person watches the lead: {:?}",
+        titles(&v)
     );
     assert!(v.board.pending.iter().any(|o| o.title == "T1 和 T2 改了同一个文件" && o.text == "calc.py" && !o.you));
     let en = log.view_in(Lang::En, true, &json!({}));
-    assert!(titles(&en).contains(&"The lead may be stuck".to_string()));
+    assert!(titles(&en).contains(&"The lead has been quiet for 10 min".to_string()), "{:?}", titles(&en));
     assert!(titles(&en).contains(&"T1 and T2 edited the same file".to_string()));
     log.add(ev("lead.stalled").to("user").data(json!({ "reason": "idle", "resolved": true })));
     log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "x" })));
     let v = log.view();
-    assert!(!titles(&v).contains(&"负责人可能卡住了".to_string()));
+    assert!(!v.board.pending.iter().any(|o| o.kind == PendingKind::LeadStall));
     assert!(!v.board.pending.iter().any(|o| o.title.contains("改了同一个文件")), "neither subtask is running any more");
 }
 
@@ -66,7 +67,9 @@ fn lead_stalls_and_conflicts_open_on_the_board() {
 fn a_lead_stall_clears_when_the_lead_moves_again() {
     let mut log = goal_run();
     log.add(ev("lead.stalled").to("user").data(json!({ "reason": "loop", "tool": "Read", "repeats": 5 })));
-    assert!(log.view().board.pending.iter().any(|o| o.kind == PendingKind::LeadStall && o.you));
+    let v = log.view();
+    let o = v.board.pending.iter().find(|o| o.kind == PendingKind::LeadStall && o.you).unwrap();
+    assert_eq!((o.title.as_str(), o.text.as_str()), ("负责人在重复同样的调用", "Read，连续 5 次"));
     log.add(ev("member.message").actor("lead").text("换个办法"));
     assert!(!log.view().board.pending.iter().any(|o| o.kind == PendingKind::LeadStall));
 }
@@ -227,4 +230,66 @@ fn the_persons_items_come_first() {
     log.add(ev("subtask.stalled").subtask("T1").text("卡住"));
     let open = log.view().board.pending;
     assert!(open[0].you && !open.last().unwrap().you);
+}
+
+/// A run that waited long on the queue asks the person until it starts, worded from its event's
+/// data: how long, how many at work and ahead of it. A new spell on the queue starts clean.
+#[test]
+fn a_long_wait_on_the_queue_opens_until_the_run_starts() {
+    let mut log = Log::default();
+    log.add(ev("run.queued").actor("user").data(json!({ "goal": "上线支付页" })));
+    let wait = json!({ "waitedMs": 40 * 60_000, "ahead": 2, "running": 8, "maxRunning": 8 });
+    log.add(ev("run.queue_waited").to("user").data(wait.clone()));
+    let v = log.view();
+    let o = v.board.pending.iter().find(|o| o.kind == PendingKind::QueueWait).expect("open while queued");
+    assert!(o.you && o.key.starts_with("oqueue"));
+    assert_eq!(o.title, "排队 40 分钟还没开始");
+    assert_eq!(o.text, "在做的任务 8 个，最多同时做 8 个；排在它前面的 2 个");
+    assert_eq!(o.label, "还在排队");
+    let en = log.view_in(Lang::En, true, &json!({}));
+    assert!(titles(&en).contains(&"Queued for 40 min, not started yet".to_string()), "{:?}", titles(&en));
+    log.add(ev("run.starting"));
+    assert!(!log.view().board.pending.iter().any(|o| o.kind == PendingKind::QueueWait), "started");
+    log.add(ev("run.requeued"));
+    assert!(!log.view().board.pending.iter().any(|o| o.kind == PendingKind::QueueWait), "a new spell on the queue");
+}
+
+/// A session that waited long for a seat asks the person until it has one: its own `resolved`, a
+/// new status of the same session, or a restart closes it; a finished subtask's wait is gone.
+#[test]
+fn a_long_wait_for_a_seat_opens_until_the_session_has_one() {
+    let seat = |subtask: Option<&str>, member: &str, resolved: bool| {
+        let mut e = ev("member.seat_waited").to("user");
+        if let Some(t) = subtask {
+            e = e.subtask(t);
+        }
+        let d = if resolved {
+            json!({ "member": member, "resolved": true })
+        } else {
+            json!({ "member": member, "waitedMs": 31 * 60_000, "seats": 12 })
+        };
+        e.data(d)
+    };
+    let waits = |log: &Log| -> Vec<String> {
+        log.view().board.pending.iter().filter(|o| o.kind == PendingKind::SeatWait).map(|o| o.title.clone()).collect()
+    };
+    let mut log = goal_run();
+    log.add(seat(Some("T1"), "researcher", false));
+    let v = log.view();
+    let o = v.board.pending.iter().find(|o| o.kind == PendingKind::SeatWait).unwrap();
+    assert_eq!(o.title, "researcher（T1）等 Agent 空位 31 分钟");
+    assert_eq!(o.text, "同时开着的 Agent 进程最多 12 个，都占着");
+    assert!(o.you && o.subtasks == ["T1"] && o.who == "researcher");
+    log.add(seat(Some("T1"), "researcher", true));
+    assert!(waits(&log).is_empty(), "it has its seat");
+
+    log.add(seat(None, "lead", false));
+    assert_eq!(waits(&log), ["lead等 Agent 空位 31 分钟"]);
+    log.add(ev("member.status").actor("lead").data(json!({ "status": "thinking" })));
+    assert!(waits(&log).is_empty(), "the lead's session says what it does now");
+
+    log.add(seat(Some("T1"), "researcher", false));
+    log.add(ev("run.interrupted").data(json!({ "after": "goes_on" })));
+    log.add(ev("run.recovered"));
+    assert!(waits(&log).is_empty(), "a restart ended the wait");
 }

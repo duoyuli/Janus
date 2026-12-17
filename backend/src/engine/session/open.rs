@@ -390,15 +390,42 @@ impl App {
             SessionKey::Lead => "",
         };
         let seats = self.seats.cap() as u64;
+        let attempt = (owner.attempt > 0).then_some(owner.attempt);
         let mut e = status_ev(member, MemberStatus::WaitingForSeat, StatusNote::SeatsFull, seats)
             .subtask(subtask)
             .also(json!({ "seats": seats }));
-        e.attempt = (owner.attempt > 0).then_some(owner.attempt);
+        e.attempt = attempt;
         self.emit(h, e);
         self.tell(Happened::SeatWanted);
+        // The wait is timed from its own `member.status`: a restart ends it, and the session
+        // waits anew, from a new one, once it opens again.
+        let since = now_ms();
+        let notice = tokio::time::sleep(self.cfg.wait_notice_after);
+        tokio::pin!(notice);
+        let watched = h.tells_waits();
+        let mut told = false;
+        let seat_waited = |text: String, data: Value| {
+            let mut e = ev(EventKind::MemberSeatWaited, Actor::Janus, text).subtask(subtask).to(Actor::User).data(data);
+            e.attempt = attempt;
+            e
+        };
+        let who = if subtask.is_empty() { "负责人".to_string() } else { subtask.to_string() };
         loop {
             tokio::select! {
-                seat = &mut line => return seat.map_err(|_| anyhow!("Janus 正在退出")),
+                seat = &mut line => {
+                    // Told it waited: the entry goes once it has its seat.
+                    if told {
+                        let data = json!({ "member": member, "resolved": true });
+                        self.emit(h, seat_waited(format!("{who} 等到了 Agent 空位"), data));
+                    }
+                    return seat.map_err(|_| anyhow!("Janus 正在退出"));
+                }
+                () = &mut notice, if watched && !told => {
+                    told = true;
+                    let waited = now_ms() - since;
+                    let text = format!("{who} 等 Agent 空位已 {}", crate::base::text::span(waited, crate::base::lang::Lang::Zh));
+                    self.emit(h, seat_waited(text, json!({ "member": member, "waitedMs": waited, "seats": seats })));
+                }
                 () = tokio::time::sleep(SEAT_RETRY) => {
                     let gone = h.hub().st.lock().unwrap().stopped() || h.hub().log.closed();
                     if gone {

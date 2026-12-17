@@ -32,7 +32,7 @@ fn entries(log: &Log, status: RecordStatus) -> Vec<InboxEntry> {
 
 fn entries_in(log: &Log, status: RecordStatus, lang: Lang) -> Vec<InboxEntry> {
     let r = row("r1", RecordKind::Goal, status);
-    let c = Candidate { row: &r, team_name: "商城".into() };
+    let c = Candidate { row: &r, team_name: "商城".into(), why: String::new() };
     // What the service reads for the inbox: the person's items only, not the whole view.
     let words = Words::of(lang, &snapshot(), jiff::tz::TimeZone::system());
     let asks = fold(&log.events).asks(true, &words);
@@ -49,7 +49,7 @@ fn entries_in(log: &Log, status: RecordStatus, lang: Lang) -> Vec<InboxEntry> {
 /// What a run's record alone asks.
 fn row_entries(id: &str, kind: RecordKind, status: RecordStatus) -> Vec<InboxEntry> {
     let r = row(id, kind, status);
-    let c = Candidate { row: &r, team_name: "W".into() };
+    let c = Candidate { row: &r, team_name: "W".into(), why: String::new() };
     inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()))
 }
 
@@ -431,4 +431,38 @@ fn marks_outlive_the_inbox_page_and_a_broken_record_leaves_only_itself_out() {
     let inbox = app.inbox(Lang::Zh, 0).unwrap();
     assert!(inbox.pending.iter().any(|e| e.run == "n500"), "the other runs are still listed");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A run that failed or was interrupted says why, as its last `run.failed` or `run.interrupted`
+/// said it; the reader's language is the service's to word (`said`).
+#[test]
+fn a_stopped_run_says_why() {
+    let r = row("r7", RecordKind::Goal, RecordStatus::Failed);
+    let c = Candidate { row: &r, team_name: "W".into(), why: "任务失败：Agent 进程退出".into() };
+    let e = inbox_entries(&c, None, &Words::of(Lang::Zh, &snapshot(), jiff::tz::TimeZone::system()));
+    assert_eq!((e[0].kind.as_str(), e[0].text.as_str()), ("failed", "任务失败：Agent 进程退出"));
+    assert_eq!(Alert::of(&e[0]).body, "上线支付页 · 任务失败：Agent 进程退出", "the notification says why too");
+    let interrupted = ev("run.interrupted").text("编排器重启……").data(json!({ "after": "paused" })).0;
+    assert_eq!(
+        crate::engine::view::said(&interrupted, Lang::En),
+        "Janus restarted and closed the agent sessions at work. It was paused before the restart and waits for you to resume it"
+    );
+}
+
+/// A queued run is read for what it asks: nothing until it has waited long, then the wait, which
+/// can be put off.
+#[test]
+fn a_queued_run_asks_once_it_has_waited_long() {
+    let mut log = Log::default();
+    log.add(ev("run.queued").actor("user").data(json!({ "goal": "上线支付页" })));
+    assert!(reads_events(&row("r1", RecordKind::Goal, RecordStatus::Queued)), "its events are read");
+    assert!(entries(&log, RecordStatus::Queued).is_empty());
+    log.add(
+        ev("run.queue_waited")
+            .to("user")
+            .data(json!({ "waitedMs": 1_800_000, "ahead": 0, "running": 8, "maxRunning": 8 })),
+    );
+    let e = entries(&log, RecordStatus::Queued);
+    assert_eq!(kinds(&e), ["queue_wait"]);
+    assert!(e[0].can_wait && e[0].tone == Tone::Amber && e[0].title == "排队 30 分钟还没开始");
 }

@@ -228,3 +228,39 @@ async fn a_message_to_a_closing_chat_waits_for_it_to_go() {
     let reopened = tokio::time::timeout(Duration::from_secs(5), reopen).await.expect("woken once it left").unwrap();
     assert!(!Arc::ptr_eq(&reopened.unwrap(), &closing), "a new Solo, not the closing one");
 }
+
+/// A goal run's session that waits for a seat past the notice time is told to the person once,
+/// as an entry of the inbox naming the subtask and its member, which goes with the run.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_wait_for_a_seat_is_told_once() {
+    let h = harness_with(
+        "seats-wait",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["slow"], "T2": ["slow"] }),
+        |c| {
+            c.max_running_runs = 1;
+            c.max_agent_sessions = 2;
+            c.wait_notice_after = Duration::from_millis(500);
+        },
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    let waited = |e: &[Event]| e.iter().filter(|e| e.kind.as_str() == "member.seat_waited").count();
+    wait_until(&h.app, &run, "a subtask told it waits for a seat", |e| waited(e) > 0).await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    let evs = events(&h.app, &run);
+    assert_eq!(waited(&evs), 1, "once a wait");
+    let told = evs.iter().find(|e| e.kind.as_str() == "member.seat_waited").unwrap();
+    let subtask = told.subtask.clone().unwrap();
+    assert_eq!(told.to.as_deref(), Some("user"));
+    assert_eq!(told.data.as_ref().unwrap()["seats"], 2);
+    let inbox = h.app.inbox(crate::base::lang::Lang::Zh, now_ms()).unwrap();
+    let entry = inbox.pending.iter().find(|e| e.kind.as_str() == "seat_wait").expect("the wait is in the inbox");
+    let member = if subtask == "T1" { "m1" } else { "m2" };
+    assert!(entry.title.starts_with(&format!("{member}（{subtask}）等 Agent 空位 ")), "{}", entry.title);
+    assert_eq!(entry.text, "同时开着的 Agent 进程最多 2 个，都占着");
+    assert!(entry.can_wait && entry.run == run);
+    act(&h, &run, json!({ "type": "cancel" }));
+    wait_status(&h.app, &run, "cancelled").await;
+    assert!(!h.app.inbox(crate::base::lang::Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.run == run));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
