@@ -369,8 +369,10 @@ mod tests {
         for err in [write(&dir, &quiet).unwrap_err(), query_here(&dir, &quiet).unwrap_err()] {
             assert_eq!(format!("{err:#}"), "git -c alias.quiet=!exit 3 quiet：exit status: 3");
         }
-        let said = read_with_input(&dir, &["hash-object", "--stdin", "--no-such-flag"], b"x".to_vec()).unwrap();
-        assert!(String::from_utf8_lossy(&said.stderr).contains("no-such-flag"), "its stderr is kept");
+        // A command that reads all its input before it fails: one that fails first (an unknown
+        // flag) may exit before the input is written, and the write then breaks (seen on Linux).
+        let said = read_with_input(&dir, &["mktag"], b"x".to_vec()).unwrap();
+        assert!(!said.status.success() && String::from_utf8_lossy(&said.stderr).contains("fsck"), "its stderr is kept");
     }
 
     use std::path::PathBuf;
