@@ -33,7 +33,8 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
 /// repacks while a test commits again and loses that commit (`fatal: could not parse HEAD`).
 pub fn git_as(dir: &Path, args: &[&str], envs: &[(&str, &str)]) -> String {
     let out = std::process::Command::new("git")
-        .args(["-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0"])
+        .args(["-c", "commit.gpgsign=false"])
+        .args(crate::base::git::NO_UPKEEP)
         .args(args)
         .envs(envs.iter().copied())
         .current_dir(dir)

@@ -128,12 +128,18 @@ pub fn complaint(out: &std::process::Output) -> String {
     }
 }
 
-/// For a repository Janus keeps in its home (the steward's wiki, the library's Git sources): the
-/// upkeep git starts after a commit, merge or fetch (`git maintenance run --auto`, repacking
-/// once enough objects are loose) runs within that command instead of on in the background. In
-/// the background it repacks while the next commit is being written and can lose that commit's
-/// objects (`fatal: could not parse HEAD`); nobody else upkeeps these repositories, so it stays on.
+/// For a repository Janus keeps in its home (the steward's wiki): the upkeep git starts after a
+/// commit or merge (`git maintenance run --auto`, repacking once enough objects are loose) runs
+/// within that command instead of on in the background. In the background it repacks while the
+/// next commit is being written and can lose that commit's objects (`fatal: could not parse
+/// HEAD`); nobody else upkeeps these repositories, so it stays on.
 pub const IN_HOME: [&str; 4] = ["-c", "maintenance.autoDetach=false", "-c", "gc.autoDetach=false"];
+
+/// No upkeep at all after the command: for a fetch, which has a time limit that upkeep in the
+/// foreground would eat into (and a killed repack leaves its files behind), while in the
+/// background it would race the commit or merge that follows. The commits upkeep instead
+/// (`IN_HOME`); tests' git, which commits in bursts, has none.
+pub const NO_UPKEEP: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
 
 /// `write`, with the commit's author and committer named here instead of taken from the
 /// repository or the person's settings, and nothing signed: for a repository Janus keeps in its
@@ -157,7 +163,7 @@ pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<St
 /// last line of complaint.
 pub async fn fetch(cwd: &Path, args: &[&str], limit: Duration) -> Result<String> {
     let mut cmd = command(cwd);
-    cmd.args(IN_HOME);
+    cmd.args(NO_UPKEEP);
     let out = talk(cmd, args, limit).await.context("拉取仓库超时")?;
     if !out.status.success() {
         let err = complaint(&out);
@@ -192,7 +198,7 @@ pub enum Reach {
 // @project-doc docs/operations/20261206-security_steward.md#steward_wiki_remote
 pub async fn remote(cwd: &Path, args: &[&str], limit: Duration, reach: Reach, local: bool) -> Result<String> {
     let mut cmd = command(cwd);
-    cmd.args(IN_HOME).args(["-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never"]);
+    cmd.args(NO_UPKEEP).args(["-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never"]);
     cmd.args(["-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always"]);
     if local {
         cmd.args(["-c", "protocol.file.allow=always"]);
