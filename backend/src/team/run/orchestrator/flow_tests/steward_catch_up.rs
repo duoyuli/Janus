@@ -97,6 +97,43 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The listener falls behind just after it noted where it had read to, with an ask stamped a
+/// moment before that it never heard (still on its way when it noted): the catch-up looks back a
+/// little before that place too, so the ask is written.
+#[tokio::test(flavor = "multi_thread")]
+async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
+    let h = harness("steward-lagged", &[("lead", false)], json!({}));
+    crate::base::testkit::stand_in_steward(&h.app);
+    crate::base::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": true }));
+    let run = h.app.create_run(NewRun { goal: "落后时补上".into(), team: "ws".into(), ..Default::default() }).await;
+    let run = run.unwrap();
+    lead_ready(&h.app, &run).await;
+    let (text, err) =
+        tool(&h.app, &run, "lead", "ask_user", json!({ "question": "用 A 还是 B？", "why": "只有你能定" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "asked", |e| e.iter().any(|e| e.kind.as_str() == "question.escalated")).await;
+    let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap().ts;
+
+    // Started with its place past the ask (as if read to just after it): starting finds nothing,
+    // and its first tick notes it has read to now, a moment after the ask was stamped.
+    h.app.db.set_team_events_read_to(asked + 10_000).unwrap();
+    h.app.watch_team_messages();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(team_messages(&h.app).is_empty(), "nothing on starting: {:?}", team_messages(&h.app));
+    // Within the 5 seconds it looks back (`READ_TO_MARGIN`), or the test proves nothing.
+    assert!(now_ms() - asked < 5_000, "the test ran within the margin");
+
+    // More news than the listener keeps: it falls behind and catches up from its place.
+    let filler = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.created").unwrap();
+    for _ in 0..50_000 {
+        let _ = h.app.tx.send(filler.clone());
+    }
+    let got = wait_team_messages(&h.app, 1).await;
+    assert!(got[0].text.contains("用 A 还是 B？"), "{:?}", got[0].text);
+    stop(&h.app).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A Loop's session waiting for an agent seat past the notice time is told in the conversation
 /// once, in words of fact, and its end is not told; a consolidation waiting is not told at all.
 #[tokio::test(flavor = "multi_thread")]

@@ -52,9 +52,10 @@ const CHAT_KINDS: &[EventKind] = &[EventKind::MemberStatus];
 const CATCH_UP_DAYS: i64 = 7;
 /// How often the listener notes how far it has read, while it has nothing waiting.
 const READ_TO_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
-/// How far before where it had read the runs are looked over again on starting: an event written
-/// just before it noted that may not have reached it yet. Kept short, as an event skipped then
-/// (the switch was off) is weighed again under the settings of now.
+/// How far before where it had read the runs are looked over again, on starting and when the
+/// listener fell behind: an event is stamped before it is written and sent, so one stamped just
+/// before it noted that may not have reached it yet. Kept short, as an event skipped then (the
+/// switch was off) is weighed again under the settings of now.
 const READ_TO_MARGIN: i64 = 5 * 1000;
 
 /// Whose run an event noted in the conversation is of.
@@ -242,7 +243,7 @@ impl App {
                                 }
                             }
                             Err(RecvError::Lagged(_)) => {
-                                let caught = tokio::task::spawn_blocking(move || app.catch_up_team_messages(read_to)).await;
+                                let caught = tokio::task::spawn_blocking(move || app.catch_up_team_messages(read_to - READ_TO_MARGIN)).await;
                                 crate::base::config::logged(
                                     caught.map_err(anyhow::Error::from).and_then(|r| r),
                                     "team messages not caught up",
