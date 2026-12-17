@@ -8,18 +8,21 @@ backend/testdata/fake_acp.py, and plays every user journey through the HTTP API 
 the board MCP endpoint the agents use. The app runs against the same server; after each journey
 its derived state is compared with what the server recorded, and its pages are pictured for review.
 
-Usage: frontend/macos/e2e/product.py [--packaged] [--real [--real-from HOME]] [--only NAME ...] [--no-app] [--keep] [--list]
+Usage: frontend/macos/e2e/product.py [--packaged] [--real [--real-from HOME]] [--only NAME ...] [--no-app] [--keep] [--list] [--jobs N]
 `--real` adds the smoke test with the real Codex and Claude Code (network, tokens; see real.py),
 using a copy of the agents of the Janus home given by `--real-from` (~/.janus).
 """
 
 import argparse
 import concurrent.futures
+import functools
 import itertools
+import math
 import os
 import queue
 import shutil
 import sys
+import threading
 import time
 
 # Imports from e2e/ must not leave __pycache__ in the checkout (AGENTS.md rule 9).
@@ -29,7 +32,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import APP_BUILT, App, build_app, over_budget, run_scenario, write_report  # noqa: E402
-from lib import ADDR, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, machine_lock, real_node, run, say, scratch, stand_in_runtimes  # noqa: E402
+from lib import (ADDR, DEFAULT_JOBS, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, jobs, machine_lock,  # noqa: E402
+                 real_node, run, say, scratch, stand_in_runtimes)
 import scenarios  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
@@ -52,14 +56,58 @@ def build(packaged):
         return server.result(), app.result(), real_node()
 
 
-# Scenarios side by side, each with an app of its own.
-WORKERS = 6
 # The waits the shared server runs on instead of the built-in ones, in milliseconds
 # (docs/interfaces/20261031-configuration.md#test_timers): a failed attempt is tried again after a
 # second, not 30; the steward's minute is 2 seconds. The built-in waits are held by the backend's
 # tests. A scenario's own server keeps the built-in ones
 # unless the scenario shortens them: the real agents' smoke test runs as a person's Janus does.
 SHORT_WAITS = {"JANUS_RETRY_AFTER_MS": "1000", "JANUS_STEWARD_TICK_MS": "2000"}
+
+
+class Slots:
+    """At most `n` scenarios at once (`--jobs`). Whenever one ends, the waiting one that ranks
+    first starts (`rank`): the largest budget first, so the longest scenario never begins last. A
+    scenario with a server and app of its own counts as one, like a scenario on the shared server
+    with an app from `Apps`."""
+
+    # Before every scenario: starting the shared server and app, and the scenarios marked `first`.
+    BEGIN = (0,)
+
+    @staticmethod
+    def rank(s):
+        # No budget is the real agents' smoke tests: the longest of all.
+        return (1, -(s.budget or math.inf))
+
+    def __init__(self, n):
+        self.waiting = queue.PriorityQueue()
+        # Ties start in the order they were added; a rank never compares two jobs.
+        self.order = itertools.count()
+        self.threads = [threading.Thread(target=self._work, daemon=True) for _ in range(n)]
+        for t in self.threads:
+            t.start()
+
+    def add(self, rank, fn):
+        """Run `fn` once a slot is free and it ranks first; its result, as a future."""
+        f = concurrent.futures.Future()
+        self.waiting.put((rank, next(self.order), f, fn))
+        return f
+
+    def _work(self):
+        while True:
+            _, _, f, fn = self.waiting.get()
+            if fn is None:
+                return
+            try:
+                f.set_result(fn())
+            except BaseException as e:  # noqa: BLE001 - handed to whoever waits on the future
+                f.set_exception(e)
+
+    def close(self):
+        """End the slots once every job added has run."""
+        for _ in self.threads:
+            self.waiting.put(((2,), next(self.order), None, None))
+        for t in self.threads:
+            t.join()
 
 
 class Apps:
@@ -166,6 +214,7 @@ def main():
     p.add_argument("--no-app", action="store_true", help="skip the app: API and agents only")
     p.add_argument("--keep", action="store_true", help="keep the scratch homes and teams")
     p.add_argument("--list", action="store_true", help="list the scenarios")
+    p.add_argument("--jobs", help=f"scenarios at once (default: JANUS_E2E_JOBS, the checkout's .env, else {DEFAULT_JOBS})")
     a = p.parse_args()
     if a.list:
         for s in SCENARIOS:
@@ -180,6 +229,7 @@ def main():
     if unknown:
         sys.exit(f"没有这些场景：{', '.join(sorted(unknown))}（--list 列出全部）")
 
+    n_jobs = jobs(a.jobs)
     machine_lock(" ".join(["just e2e-product"] + sys.argv[1:]))
     server_bin, app_bin, node = build(a.packaged)
     tmp = scratch("janus-e2e-")
@@ -205,30 +255,35 @@ def main():
     results = []
     t0 = time.time()
     first = [s for s in chosen if s.first]
-    # The largest budget first, so the longest scenario never begins last.
-    parallel = sorted((s for s in chosen if not s.first and not s.own), key=lambda s: -(s.budget or 0))
+    parallel = [s for s in chosen if not s.first and not s.own]
     own = [s for s in chosen if s.own]
-    apps = Apps(app_bin, home, report_dir, workers=0 if a.no_app else min(WORKERS, max(1, len(parallel))))
-    # The scenarios with a server and app of their own (the real agents' smoke test above all, the
-    # longest of them) run from the start, beside everything below.
-    side = concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(own)))
-    beside = [side.submit(run_scenario, s.fn, ctx.with_app(None), s.name, s.budget) for s in own]
-    for s in own:
-        say(f"\n== {s.name}（自带服务，和其他场景同时跑）：{s.doc}")
-    try:
+    apps = Apps(app_bin, home, report_dir, workers=0 if a.no_app else min(n_jobs, max(1, len(parallel))))
+    slots = Slots(n_jobs)
+
+    def begin():
         meta = server.start()
-        say(f"服务 {meta.get('version')}（数据版本 {meta.get('dataVersion')}）在 {ADDR}")
-        main_app = apps.first()
-        ctx.app = main_app
+        say(f"服务 {meta.get('version')}（数据版本 {meta.get('dataVersion')}）在 {ADDR}；同时最多跑 {n_jobs} 个场景（--jobs）")
+        ctx.app = apps.first()
         # The other apps start while the first scenarios run; each scenario side by side borrows one.
         apps.start_rest()
+        done = []
         for s in first:
             say(f"\n== {s.name}：{s.doc}")
-            results.append(run_scenario(s.fn, ctx, s.name, s.budget))
+            done.append(run_scenario(s.fn, ctx, s.name, s.budget))
+        return done
+
+    began = slots.add(Slots.BEGIN, begin)
+    # The scenarios with a server and app of their own wait for a slot beside the others, the real
+    # agents' smoke test (the longest of them) first.
+    beside = [slots.add(Slots.rank(s), functools.partial(run_scenario, s.fn, ctx.with_app(None), s.name, s.budget)) for s in own]
+    for s in own:
+        say(f"\n== {s.name}（自带服务）：{s.doc}")
+    try:
+        results += began.result()
         if parallel:
-            say(f"\n== 并行运行 {len(parallel)} 个场景，各用自己的应用（{apps.workers or 0} 个）")
-            with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, apps.workers)) as pool:
-                results += list(pool.map(lambda s: apps.run(s, ctx), parallel))
+            say(f"\n== 在共用的服务上运行 {len(parallel)} 个场景，各用自己的应用（{apps.workers or 0} 个）")
+            shared = [slots.add(Slots.rank(s), functools.partial(apps.run, s, ctx)) for s in parallel]
+            results += [f.result() for f in shared]
     except Failure as e:
         say(f"\n✗ 无法开始：{e}")
         results.append(_setup_failure(str(e)))
@@ -236,7 +291,7 @@ def main():
         apps.quit()
         server.stop()
         results += [f.result() for f in beside]
-        side.shutdown()
+        slots.close()
     # Every scenario wrote into this one home; nothing landed outside the layout.
     results.append(_home_layout(home))
     elapsed = time.time() - t0
@@ -259,7 +314,7 @@ def main():
         say(f"  ⚠ {r.name} 用了 {r.seconds:.0f} 秒，预算 {r.budget} 秒")
     again = [r.name for r in failed if r.name in {s.name for s in SCENARIOS}]
     if again:
-        flags = "".join(f" {f}" for f, on in (("--packaged", a.packaged), ("--real", a.real), ("--no-app", a.no_app)) if on)
+        flags = "".join(f" {f}" for f, on in (("--packaged", a.packaged), ("--real", a.real), ("--no-app", a.no_app), (f"--jobs {n_jobs}", n_jobs != DEFAULT_JOBS)) if on)
         say("只重跑失败的场景：just e2e-product" + flags + "".join(f" --only {n}" for n in again))
     say(f"报告：{report}")
     if not a.no_app:

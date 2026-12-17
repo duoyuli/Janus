@@ -30,12 +30,12 @@ BUDGET = 30
 
 def scenario(name, first=False, real=False, own=False, needs=None, budget=BUDGET):
     """Register a scenario. `first` runs before all others (setup that others may rely on); `own`
-    from the start, beside everything else (it brings its own server and app, `ctx.private`, and
-    uses neither of the shared ones); `real` only with --real; `needs` names a scenario whose data
-    it reads, chosen along with it.
+    takes a slot beside the others without waiting for `first` (it brings its own server and app,
+    `ctx.private`, and uses neither of the shared ones); `real` only with --real; `needs` names a
+    scenario whose data it reads, chosen along with it.
 
-    `budget` is the seconds it may take on a machine running the whole test: the scenarios side
-    by side start with the largest budget first, so the longest never begins last; one that takes
+    `budget` is the seconds it may take on a machine running the whole test: at most `--jobs`
+    scenarios run at once, the largest budget first, so the longest never begins last; one that takes
     longer is named in the summary, and fails at twice as long (`app.OVER_BUDGET`). A scenario
     that grows slower says so here, where a review sees it. None is no budget: for the ones whose
     time is a real agent's or npm's."""

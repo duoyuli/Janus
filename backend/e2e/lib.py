@@ -127,6 +127,48 @@ def machine_lock(what):
     _held_lock.append(f)
 
 
+# How many things an end-to-end run does at once (docs/operations/20261031-testing.md#e2e_jobs):
+# `--jobs N`, else this variable, else the checkout's `.env`, else `DEFAULT_JOBS`.
+JOBS = "JANUS_E2E_JOBS"
+DEFAULT_JOBS = 4
+
+
+def _dotenv(name):
+    """`name` as the `.env` of this checkout sets it, else as the main checkout's does (a
+    worktree's run follows what the person set once at the repository's root). Nothing else is
+    read: no other variable, no folder above the checkout."""
+    common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], cwd=ROOT,
+                            capture_output=True, text=True).stdout.strip()
+    for root in dict.fromkeys([ROOT] + ([os.path.dirname(common)] if common else [])):
+        try:
+            with open(os.path.join(root, ".env")) as f:
+                lines = f.read().splitlines()
+        except OSError:
+            continue
+        for line in lines:
+            key, eq, value = line.strip().removeprefix("export ").partition("=")
+            if eq and key.strip() == name:
+                return value.split(" #")[0].strip().strip("'\"")
+    return None
+
+
+def jobs(given=None):
+    """The run's number of things at once: `given` (its `--jobs`), else `JANUS_E2E_JOBS`, else
+    the `.env`, else `DEFAULT_JOBS`."""
+    for value, where in ((given, "--jobs"), (os.environ.get(JOBS), JOBS), (_dotenv(JOBS), f"{JOBS}（.env）")):
+        if value is None or value == "":
+            continue
+        try:
+            n = int(value)
+        except ValueError:
+            n = 0
+        if n < 1:
+            sys.exit(f"{where} 要是正整数，现在是 {value!r}")
+        return n
+    return DEFAULT_JOBS
+
+
+
 # Set by `just e2e` (backend/e2e/all.py) to the service it built before its steps: a test that
 # finds it uses that binary and builds nothing.
 SERVER_BUILT = "JANUS_SERVER_BUILT"
