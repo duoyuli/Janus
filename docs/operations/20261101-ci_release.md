@@ -25,7 +25,7 @@
 | Orchestrator (cargo fmt + clippy) | `ubuntu-latest` | `cargo fmt --check`（按 `backend/rustfmt.toml`，格式不一致就失败）、`cargo clippy --all-targets --locked -- -D warnings`（没有诊断才通过） |
 | Orchestrator (cargo test) | `ubuntu-latest` | 先构建 Web 客户端（`npm ci --ignore-scripts`、`vite build`，约 5 秒），服务编译时把它嵌进去，和发布的服务一样，服务 Web 文件的测试（`http::web`）才有文件可查；然后 `cargo test --locked`（Rust 编排器的全部测试，含 `flow_tests`） |
 | Web client | `ubuntu-latest` | Node.js 24（`actions/setup-node`，按 `frontend/web/package-lock.json` 缓存 npm 下载），`npm ci --ignore-scripts`、类型检查（`npm run check`）、单元测试（`npm test`）和打包（`vite build`），见 [Web 客户端](../architecture/20261126-web.md#build)。浏览器端到端测试要 Chrome 和服务，在 `just e2e` 里跑 |
-| macOS app (local) / (hosted) | 本机运行器 / `macos-15` | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次）。推送和手动运行只排本机，离线时由「CI result」另起一次托管运行，见[本机运行器](#local_runner)；Pull Request 只排托管 |
+| macOS app (local) / (hosted) | 本机运行器 / `xcode-27` | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次）。推送和手动运行只排本机，离线时由「CI result」另起一次托管运行，见[本机运行器](#local_runner)；Pull Request 只排托管 |
 | CI result | `ubuntu-latest` | CI 的结论：Orchestrator 的两个任务和 Web client 通过，并且应用测试通过（本机的，或本机离线时另起的托管运行的）。Release 等的是它 |
 | Close this run | `ubuntu-latest` | 结论已经有了、本机任务却还在等离线的本机运行器时取消这次运行（应用测试出自托管运行，或编排器、Web 的检查失败了），见[本机运行器](#local_runner) |
 
@@ -61,10 +61,10 @@
 
 `.github/workflows/release.yml` 在推送 `v*` 标签时运行两个任务：本机运行器上的 `dmg` 打包并上传为工作流产物（第 1 到 7 步），GitHub Linux 机器上的 `publish` 等这个产物和 CI，再发布（第 8 步）。等 CI 不占 Mac：CI 的应用测试也要同一台本机运行器，2026.12.02.9 时 `dmg` 在本机上等 CI，CI 又在等这台机器，两边一直等到 40 分钟上限。
 
-推标签的运行只排本机这一个 Mac 任务，本机在线时整次运行在发布后就是成功。本机运行器离线（`dmg` 从运行开始起 10 分钟还在排队，本机又什么都没在跑；只是在忙不算，见[本机运行器](#local_runner)）时，`publish` 另起一次 Release 运行（`workflow_dispatch`，`leg=hosted`，同一个标签）在 GitHub 的 `macos-15` 上打包，安装包从先出来的那次运行取；发布后取消推标签的这次运行，排着的本机任务不再等，这次运行显示「已取消」，备用运行显示成功。起备用运行和取消自己的运行要用 `GITHUB_TOKEN` 的 `actions: write` 权限，所以 Release 的令牌是 `contents: write` 加 `actions: write`。安装包刚上传时 GitHub 可能已经列出它、下载却返回 404，下载失败就等下一轮（20 秒）再取，不让发布失败。逻辑在 `.github/scripts/release-package.sh`，判断离线和另起运行和 CI 共用 `.github/scripts/hosted-on-demand.sh`，决策见 [ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)。
+推标签的运行只排本机这一个 Mac 任务，本机在线时整次运行在发布后就是成功。本机运行器离线（`dmg` 从运行开始起 10 分钟还在排队，本机又什么都没在跑；只是在忙不算，见[本机运行器](#local_runner)）时，`publish` 另起一次 Release 运行（`workflow_dispatch`，`leg=hosted`，同一个标签）在 GitHub 的 `xcode-27` 上打包，安装包从先出来的那次运行取；发布后取消推标签的这次运行，排着的本机任务不再等，这次运行显示「已取消」，备用运行显示成功。起备用运行和取消自己的运行要用 `GITHUB_TOKEN` 的 `actions: write` 权限，所以 Release 的令牌是 `contents: write` 加 `actions: write`。安装包刚上传时 GitHub 可能已经列出它、下载却返回 404，下载失败就等下一轮（20 秒）再取，不让发布失败。逻辑在 `.github/scripts/release-package.sh`，判断离线和另起运行和 CI 共用 `.github/scripts/hosted-on-demand.sh`，决策见 [ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)。
 
 1. 判断标签属于哪个渠道、能不能发布（`.github/scripts/release-channel.sh`），不行就在打包之前失败，见[发布渠道](#channels)。
-2. 安装 Rust 和 Node.js 24（Node.js 用来构建嵌进服务的 Web 客户端；本机运行器用机器自己的 Rust 和 Node.js）。运行环境 `macos-15` 是 Apple 芯片，构建出的都是 arm64。不用 Rust 缓存：标签上存的缓存只有这个标签自己能读，下一次发布用不上，main 上的缓存是 debug 的，对 release 构建没用。
+2. 安装 Rust 和 Node.js 24（Node.js 用来构建嵌进服务的 Web 客户端；本机运行器用机器自己的 Rust 和 Node.js）。托管的运行环境 `xcode-27` 是 Apple 芯片，构建出的都是 arm64。不用 Rust 缓存：标签上存的缓存只有这个标签自己能读，下一次发布用不上，main 上的缓存是 debug 的，对 release 构建没用。
 3. 不在这里跑测试：测试是 CI 的，标签指向的提交推到 main 时 CI 已经在跑，和这里的打包同时进行；发布前一步等这个提交在 main 上的 CI 给出结论（任务「CI result」，见[本机运行器](#local_runner)），没通过（失败、被取消）或找不到这个提交的 CI 时不发布（`publish` 的「Wait for CI on this commit」）。找 CI 时从新到旧读 CI 工作流最多 300 次运行（3 页，每页 100），自己按提交和 `push` 挑，读失败时下一轮再找，不用 GitHub 按提交、分支或事件过滤的查询：那份索引会比新的运行落后十几分钟，2026.12.02.7 因此在 CI 已经通过时判成「找不到 CI」而没发出去。测试版的提交推到 `rc/` 分支时同样会跑 CI。
 4. 有 `MACOS_SIGNING_P12` secret 时，把证书导入临时钥匙串，设置 `JANUS_SIGN_IDENTITY` 和 `JANUS_SIGN_KEYCHAIN`，见[签名](#signing)；没有时用 ad-hoc 签名。
 5. 执行 `frontend/macos/scripts/package.sh --version <标签去掉 v>`（先按 lockfile 构建 Web 客户端，服务编译时把它嵌进去；服务和应用互不依赖，同时编译），得到 `dist/Janus.app`、`dist/Janus-<版本>.dmg` 和[更新部分](#update_parts)。这一步带上 Actions 密钥 `JANUS_GITHUB_CLIENT_SECRET`：它是 Janus 在 GitHub 上的 OAuth 应用的密钥，编进服务里给管家的 GitHub 连接器用（见[安全边界](20261206-security_steward.md#steward_connectors)）。打标签发布时缺这个密钥，这一步直接失败；手动跑、不打标签时可以没有。
@@ -78,7 +78,7 @@
 
 `CHANGELOG.md` 只留当月的版本，更早的按月归档在 `docs/changelog/CHANGELOG-<年>-<月>.md`。每月第一次写 change log 时，先把上个月的小节原样移进那个月的归档（开头一句写明是哪个月，链接回 `CHANGELOG.md`），再在 `CHANGELOG.md` 开头的说明里加上它的链接。工作流只读 `CHANGELOG.md`，所以要发布的版本和要合并的 RC 小节都要在这里，不在归档里。
 
-在 GitHub 的 Actions 页面手动运行 Release 工作流（填写版本号）只构建 DMG 并作为工作流产物上传，不创建 Release，用来试打包：`leg` 选 `local`（默认）在[本机运行器](#local_runner)上打包和签名，选 `hosted` 在 GitHub 的 `macos-15` 上（`gh workflow run release.yml -f version=0.0.0-dev -f leg=hosted`）。只有推标签的运行有 `publish`，在标签上手动运行或备用运行都不发布。
+在 GitHub 的 Actions 页面手动运行 Release 工作流（填写版本号）只构建 DMG 并作为工作流产物上传，不创建 Release，用来试打包：`leg` 选 `local`（默认）在[本机运行器](#local_runner)上打包和签名，选 `hosted` 在 GitHub 的 `xcode-27` 上（`gh workflow run release.yml -f version=0.0.0-dev -f leg=hosted`）。只有推标签的运行有 `publish`，在标签上手动运行或备用运行都不发布。
 
 <a id="channels"></a>
 ## 发布渠道
@@ -221,7 +221,9 @@ GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排
 
 **重跑**：每次运行只有一个 Mac 任务，`gh run rerun <run id> --failed` 总能走通：失败或被取消的 Mac 任务和「CI result」重新开始，照上面的规则再走一遍，见[发布失败时](#release_steps)。
 
-**本机和托管机器的差别**：Rust 和托管的一样按 `backend/rust-toolchain.toml`（见 [Rust 版本](#rust_toolchain)，rustup 把它装在旁边，不改维护者的默认工具链），用机器上已有的 Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和 Swift 编译器，和 `macos-15` 上打出的不完全一样，最低系统版本和签名相同。
+**本机和托管机器的差别**：Rust 和托管的一样按 `backend/rust-toolchain.toml`（见 [Rust 版本](#rust_toolchain)，rustup 把它装在旁边，不改维护者的默认工具链），用机器上已有的 Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和 Swift 编译器，和托管机器上打出的不完全一样，最低系统版本和签名相同。
+
+**托管机器用 `xcode-27`**：GitHub 现有最新的 Apple 芯片镜像，macOS 27 加 Xcode 27（用镜像的默认 Xcode，Swift 6.4），和本机的 Swift 版本最接近。托管机器只在本机离线时才用，编译器差一个小版本时，本机能编过的代码在托管机器上仍可能编不过（12-17 的 `TourTape.swift` 在 `macos-15` 的 Swift 6.1 上就编不过）。GitHub 出了更新的镜像时跟着换，标签和 Xcode 版本见 [runner-images](https://github.com/actions/runner-images) 的说明。
 
 **安装**（已在维护者的机器上做过，换机器或重装时照做）：
 

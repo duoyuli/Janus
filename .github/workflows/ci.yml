@@ -120,7 +120,7 @@ jobs:
   # nothing. A pull request never runs on the maintainer's machine and gets GitHub's Mac.
   macos-app:
     name: macOS app (${{ (github.event_name == 'pull_request' || inputs.leg == 'hosted') && 'hosted' || 'local' }})
-    runs-on: ${{ fromJSON((github.event_name == 'pull_request' || inputs.leg == 'hosted') && '["macos-15"]' || '["self-hosted","macOS","ARM64","janus-local"]') }}
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' || inputs.leg == 'hosted') && '["xcode-27"]' || '["self-hosted","macOS","ARM64","janus-local"]') }}
     steps:
       # The run on GitHub's Mac is started on the branch and tests the commit it is given.
       - uses: actions/checkout@v7

@@ -34,7 +34,7 @@ jobs:
   # runner has not picked the job up (.github/scripts/release-package.sh).
   dmg:
     name: Build Janus.dmg (${{ inputs.leg == 'hosted' && 'hosted' || 'local' }})
-    runs-on: ${{ fromJSON(inputs.leg == 'hosted' && '["macos-15"]' || '["self-hosted","macOS","ARM64","janus-local"]') }}
+    runs-on: ${{ fromJSON(inputs.leg == 'hosted' && '["xcode-27"]' || '["self-hosted","macOS","ARM64","janus-local"]') }}
     steps:
       - uses: actions/checkout@v7
         with:
