@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
-## 2026.12.17.24
+## 2026.12.17.26
 
 - 改进：Janus 关着的时候、或启动时还没来得及听到的团队动静，重启后补进管家的对话：从上次读到的地方接着读（最多回看 7 天），补到几件合成一条「期间有 N 件事」，不一条条刷屏，每件仍带自己的编号，回复「#N …」照常处理；连着微信时，要发到微信的那几件一起发一条，只在 Mac 上说的不发到微信；已经写过的不重写。「其他任务的动静也告诉我」关着时不补其他任务的。升级时数据会自动更新。
 - 改进：值班的会话等 Agent 空位超过 30 分钟，也像任务一样告诉用户：收件箱里多一条「等空位」，管家的对话里写一条（只写事实，拿到空位后不再提，一段等待只说一次），卡片可以直接打开值班。整理团队记忆的会话是后台的事，等空位不提醒。
