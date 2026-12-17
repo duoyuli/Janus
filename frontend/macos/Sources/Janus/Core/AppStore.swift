@@ -223,6 +223,8 @@ final class AppStore {
     /// The background tasks in flight, by name, so a second start replaces the first: the global
     /// stream and the runtimes' one wake (`wake`).
     @ObservationIgnored var polls: [String: Task<Void, Never>] = [:]
+    /// Which read of each thing started last: an older one's answer is dropped (`ReadOrder`).
+    @ObservationIgnored var readOrder = ReadOrder()
     /// Whether the lists changed since the last batch of news from the global stream, gathered
     /// for one read a moment later.
     @ObservationIgnored var listsChanged = false
@@ -358,8 +360,11 @@ final class AppStore {
     var sharedContextLimit: Int { setupLimits["sharedContext"].int ?? .max }
 
     func loadSetup() async {
+        let n = readOrder.begin("setup")
         do {
             let s = try await api.get("/api/setup")
+            // Only the newest read's answer goes in (`ReadOrder`).
+            guard readOrder.isNewest("setup", n) else { return }
             agents = s["agents"].array
             employees = s["employees"].array.map(Employee.init)
             teams = s["teams"].array.map(Team.init)
@@ -368,7 +373,7 @@ final class AppStore {
             servedEmployeeGroups = s["employeeGroups"].array
             setupLimits = s["limits"]
             byAgent = s["byAgent"]
-        } catch { fail(error, context: L.text("读取设置失败")) }
+        } catch { if readOrder.isNewest("setup", n) { fail(error, context: L.text("读取设置失败")) } }
         // The pictures are shared by every store: the demonstration's would take the person's away.
         if !touring { await AvatarImages.shared.sync(employees, api: api) }
         // How each employee's subtasks went in recent runs; the list works without it.

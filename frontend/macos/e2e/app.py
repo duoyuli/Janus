@@ -94,10 +94,12 @@ class App:
             except (StopIteration, KeyError, IndexError, TypeError):
                 pass
             time.sleep(0.5)
-        # Which screen it was on and the team page come first: the open run's state is long and
-        # would push them past the cut (about-you timed out twice with only the run to look at).
+        # Which screen it was on, the team page and the teams the app knows come first: the open
+        # run's state is long and would push them past the cut (about-you timed out twice with only
+        # the run to look at; a team page reads null when the app's team list lacks the team).
         st = st or {}
-        shown = {"screen": st.get("screen"), "home": st.get("home"), "run": st.get("run")} if st.get("run") else st
+        shown = ({"screen": st.get("screen"), "home": st.get("home"), "teams": sorted(st.get("sidebar") or {}), "run": st.get("run")}
+                 if st.get("run") else st)
         raise Failure(f"应用状态等待超时：{what}；最后的状态：{json.dumps(shown, ensure_ascii=False)[:2500]}")
 
     def ready(self, what="应用连上服务", timeout=90):

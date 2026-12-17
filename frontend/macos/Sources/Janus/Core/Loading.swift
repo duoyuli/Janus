@@ -31,6 +31,23 @@ enum Loadable<Value> {
 
 extension Loadable: Equatable where Value: Equatable {}
 
+/// Which read of a thing started last. Reads of the same thing overlap (the stream opening reads
+/// everything while a notice reads the setup again), and on a loaded Mac their answers come back in
+/// any order: one asked before a team was made, answering last, put back the list without it and
+/// nothing read it again. Only the newest read's answer is kept.
+struct ReadOrder {
+    private var started: [AnyHashable: Int] = [:]
+
+    /// A read of `key` begins; its number.
+    mutating func begin(_ key: AnyHashable) -> Int {
+        started[key, default: 0] += 1
+        return started[key, default: 0]
+    }
+
+    /// Whether read `n` of `key` is still the newest one.
+    func isNewest(_ key: AnyHashable, _ n: Int) -> Bool { started[key] == n }
+}
+
 /// Reading what pages show from the service, and changing it there.
 extension AppStore {
     /// Read `path` into `key` as `read` makes it, put in only when it changed: an unchanged answer
@@ -40,12 +57,15 @@ extension AppStore {
     @discardableResult
     func refresh<T: Equatable>(_ key: ReferenceWritableKeyPath<AppStore, T>, _ path: String, context: String,
                                retry: (@MainActor () async -> Void)? = nil, _ read: @escaping (JSON) -> T) async -> Bool {
+        let n = readOrder.begin(key)
         do {
             let value = read(try await api.get(path))
+            // A newer read of it is on its way and puts in its own answer.
+            guard readOrder.isNewest(key, n) else { return true }
             if self[keyPath: key] != value { self[keyPath: key] = value }
             return true
         } catch {
-            guard !Task.isCancelled else { return false }
+            guard !Task.isCancelled, readOrder.isNewest(key, n) else { return false }
             fail(error, context: context, retry: retry ?? { [weak self] in await self?.refresh(key, path, context: context, read) })
             return false
         }
@@ -58,11 +78,13 @@ extension AppStore {
                             _ read: @escaping (JSON) -> T) async {
         let had = self[keyPath: key].value
         if had == nil { self[keyPath: key] = .loading }
+        let n = readOrder.begin(key)
         do {
             let value = Loadable.loaded(read(try await api.get(path)))
+            guard readOrder.isNewest(key, n) else { return }
             if self[keyPath: key] != value { self[keyPath: key] = value }
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, readOrder.isNewest(key, n) else { return }
             if had == nil {
                 self[keyPath: key] = .failed(Problem.of(error).within(context))
             } else {

@@ -63,6 +63,17 @@ struct LoadingTests {
         #expect(await cut.value == nil)
     }
 
+    /// Of two reads of the same thing, only the one started last puts in its answer, whichever
+    /// answers first; reads of other things do not count against it.
+    @Test func onlyTheNewestReadIsKept() {
+        var order = ReadOrder()
+        let older = order.begin("setup")
+        let other = order.begin("loops")
+        #expect(order.isNewest("setup", older) && order.isNewest("loops", other))
+        let newer = order.begin("setup")
+        #expect(!order.isNewest("setup", older) && order.isNewest("setup", newer) && order.isNewest("loops", other))
+    }
+
     /// Phone access that could not be read says so on its page and is read again by the stream;
     /// the switch's own failure is a card.
     @Test func phoneAccessNotReadSaysWhy() async {
