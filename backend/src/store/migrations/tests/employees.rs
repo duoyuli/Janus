@@ -437,51 +437,7 @@ fn roles_become_employees() {
     conn.pragma_update(None, "user_version", 85).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (86, 0),
-            (87, 0),
-            (88, 0),
-            (89, 0),
-            (90, 0),
-            (91, 0),
-            (92, 0),
-            (93, 0),
-            (94, 0),
-            (95, 2),
-            (96, 0),
-            (97, 2),
-            (98, 4),
-            (99, 0),
-            (100, 0),
-            (101, 0),
-            (102, 0),
-            (103, 0),
-            (104, 0),
-            (105, 1),
-            (106, 0),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 0),
-            (124, 0),
-            (125, 0),
-        ]
-    );
+    assert_eq!(changed(&report), [(95, 2), (97, 2), (98, 4), (105, 1)]);
 }
 
 /// Version 120: each employee begins its history with what it is now, kept by the upgrade at the
@@ -518,11 +474,7 @@ fn employees_begin_their_history() {
     .unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(120, 2), (121, 0), (122, 0), (123, 4), (124, 2), (125, 0)],
-        "two members"
-    );
+    assert_eq!(changed(&report), [(120, 2), (123, 4), (124, 2)], "two members");
 
     let conn = Connection::open(&path).unwrap();
     let kept: Vec<(String, i64, String, String, i64)> = conn
@@ -546,5 +498,5 @@ fn employees_begin_their_history() {
     conn.pragma_update(None, "user_version", 119).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| a.2).collect::<Vec<_>>(), [0, 0, 0, 0, 0, 0], "nothing to do again");
+    assert_eq!(changed(&report), [], "nothing to do again");
 }

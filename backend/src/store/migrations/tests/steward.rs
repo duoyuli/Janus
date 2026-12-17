@@ -1121,23 +1121,7 @@ fn steward_settings_share_the_app_id() {
     drop(conn);
 
     let (db, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (114, 1),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 4),
-            (124, 2),
-            (125, 0)
-        ]
-    );
+    assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2)]);
     assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["name"], "小管");

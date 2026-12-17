@@ -378,28 +378,7 @@ fn agents_checked_before_efforts_by_model_are_outdated() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (109, 2),
-            (110, 0),
-            (111, 0),
-            (112, 2),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 4),
-            (124, 2),
-            (125, 0)
-        ]
-    );
+    assert_eq!(changed(&report), [(109, 2), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let agent = |id: &str| {
         let v = config(&conn, "agent", id);

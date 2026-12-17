@@ -14,6 +14,14 @@ mod runs;
 mod steward;
 mod teams;
 
+/// What a reopen changed: the migrations that changed rows, with how many each. It must have run
+/// up to the latest migration; one added later that changes nothing in a test's data leaves the
+/// test as it is.
+pub(super) fn changed(report: &Report) -> Vec<(u32, usize)> {
+    assert_eq!(report.applied.last().map(|a| a.0), Some(latest()), "it runs up to the latest migration");
+    report.applied.iter().filter(|a| a.2 > 0).map(|a| (a.0, a.2)).collect()
+}
+
 /// Where the database of a fresh home for `name` is (`data/janus.db`).
 pub(super) fn temp_path(name: &str) -> PathBuf {
     let dir = crate::base::scratch::dir(&format!("migrate-{name}"));

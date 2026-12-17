@@ -359,62 +359,9 @@ fn artifacts_of_attempts_become_outputs() {
     conn.pragma_update(None, "user_version", 76).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (77, 0),
-            (78, 0),
-            (79, 0),
-            (80, 0),
-            (81, 0),
-            (82, 0),
-            (83, 0),
-            (84, 0),
-            (85, 0),
-            (86, 0),
-            (87, 0),
-            (88, 0),
-            (89, 0),
-            (90, 0),
-            // Set back to version 76, the columns are named as they were then (`task`, `cwd` and
-            // `config`).
-            (91, 4),
-            (92, 0),
-            (93, 0),
-            (94, 0),
-            (95, 2),
-            (96, 0),
-            (97, 1),
-            (98, 4),
-            (99, 0),
-            (100, 0),
-            (101, 0),
-            (102, 0),
-            (103, 0),
-            (104, 0),
-            (105, 1),
-            (106, 0),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 0),
-            (124, 0),
-            (125, 0),
-        ]
-    );
+    // Set back to version 76, the columns are named as they were then (`task`, `cwd` and
+    // `config`): 91 renames them.
+    assert_eq!(changed(&report), [(91, 4), (95, 2), (97, 1), (98, 4), (105, 1)]);
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
 }
 
@@ -637,53 +584,7 @@ fn dreams_become_consolidations() {
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (84, 0),
-            (85, 0),
-            (86, 0),
-            (87, 0),
-            (88, 0),
-            (89, 0),
-            (90, 0),
-            (91, 0),
-            (92, 0),
-            (93, 0),
-            (94, 0),
-            (95, 2),
-            (96, 0),
-            (97, 1),
-            (98, 4),
-            (99, 0),
-            (100, 0),
-            (101, 0),
-            (102, 0),
-            (103, 0),
-            (104, 0),
-            (105, 1),
-            (106, 0),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 0),
-            (124, 0),
-            (125, 0),
-        ]
-    );
+    assert_eq!(changed(&report), [(95, 2), (97, 1), (98, 4), (105, 1)]);
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }
 
@@ -1049,38 +950,8 @@ fn solos_leave_runs() {
     drop(conn);
     let (_, report) = open(&path).unwrap();
     assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (97, 3),
-            (98, 4),
-            (99, 0),
-            (100, 0),
-            (101, 0),
-            (102, 0),
-            (103, 2),
-            (104, 0),
-            (105, 1),
-            (106, 1),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 2),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 4),
-            (124, 2),
-            (125, 0),
-        ],
+        changed(&report),
+        [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2)],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();
@@ -1109,40 +980,7 @@ fn solos_leave_runs() {
     conn.pragma_update(None, "user_version", 96).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (97, 0),
-            (98, 0),
-            (99, 0),
-            (100, 0),
-            (101, 0),
-            (102, 0),
-            (103, 0),
-            (104, 0),
-            (105, 0),
-            (106, 0),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 0),
-            (124, 0),
-            (125, 0),
-        ]
-    );
+    assert_eq!(changed(&report), []);
 }
 
 /// Version 98: what a run's or a Solo's log, commands and memories hold stays, under `record_id`;
@@ -1165,39 +1003,7 @@ fn records_name_their_record() {
     .unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (98, 4),
-            (99, 0),
-            (100, 0),
-            (101, 0),
-            (102, 0),
-            (103, 2),
-            (104, 0),
-            (105, 0),
-            (106, 1),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 2),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 4),
-            (124, 2),
-            (125, 0),
-        ]
-    );
+    assert_eq!(changed(&report), [(98, 4), (103, 2), (106, 1), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT record_id || ' ' || owner FROM events"), "c1 solo");
@@ -1213,39 +1019,7 @@ fn records_name_their_record() {
     conn.pragma_update(None, "user_version", 97).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (98, 0),
-            (99, 0),
-            (100, 0),
-            (101, 0),
-            (102, 0),
-            (103, 0),
-            (104, 0),
-            (105, 0),
-            (106, 0),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 0),
-            (124, 0),
-            (125, 0),
-        ]
-    );
+    assert_eq!(changed(&report), []);
 }
 
 /// Version 103: memories and their earlier versions say what they rest on; what is there was
@@ -1266,34 +1040,7 @@ fn memories_say_what_they_rest_on() {
     .unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (103, 2),
-            (104, 0),
-            (105, 0),
-            (106, 1),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 2),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 4),
-            (124, 2),
-            (125, 0),
-        ]
-    );
+    assert_eq!(changed(&report), [(103, 2), (106, 1), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
     assert_eq!(one("SELECT basis FROM memories"), "inferred");
@@ -1303,34 +1050,7 @@ fn memories_say_what_they_rest_on() {
     conn.pragma_update(None, "user_version", 102).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (103, 0),
-            (104, 0),
-            (105, 0),
-            (106, 0),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 0),
-            (124, 0),
-            (125, 0),
-        ]
-    );
+    assert_eq!(changed(&report), []);
 }
 
 /// Version 107: an inbox mark is put off or ignored, and names its run. One that was both is
@@ -1394,29 +1114,7 @@ fn sources_keep_update_errors_apart() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (108, 3),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 2),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 4),
-            (124, 2),
-            (125, 0)
-        ]
-    );
+    assert_eq!(changed(&report), [(108, 3), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
         let v = config(&conn, "library_source", id);
@@ -1438,10 +1136,8 @@ fn dispatch_keys_are_unique_by_origin() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| a.0).collect::<Vec<_>>(),
-        [110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125]
-    );
+    assert_eq!(report.applied.first().map(|a| a.0), Some(110));
+    assert_eq!(changed(&report), [(112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
         conn.execute(
@@ -1474,26 +1170,7 @@ fn app_settings_share_one_id() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (111, 2),
-            (112, 2),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 4),
-            (124, 2),
-            (125, 0)
-        ]
-    );
+    assert_eq!(changed(&report), [(111, 2), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
     assert_eq!(config(&conn, "library_settings", "app")["autoUpdate"], false);
@@ -1529,10 +1206,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(118, 3), (119, 0), (120, 0), (121, 0), (122, 0), (123, 4), (124, 2), (125, 0)]
-    );
+    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1572,10 +1246,7 @@ fn messages_withdraw_no_questions() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(119, 0), (120, 0), (121, 0), (122, 0), (123, 4), (124, 2), (125, 0)]
-    );
+    assert_eq!(changed(&report), [(123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1623,7 +1294,7 @@ fn trace_notes_leave_trace_gaps() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(125, 3)]);
+    assert_eq!(changed(&report), [(125, 3)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")

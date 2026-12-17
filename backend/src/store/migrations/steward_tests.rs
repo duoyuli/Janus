@@ -1,6 +1,6 @@
 //! Data upgrade tests of the steward's data from version 62 on (`steps::steward`).
 
-use super::tests::temp_path;
+use super::tests::{changed, temp_path};
 use super::*;
 use serde_json::json;
 
@@ -519,60 +519,12 @@ fn answers_keep_the_pages_given() {
     .unwrap();
     drop(conn);
     let (db, report) = super::tests::open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (106, 1),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 2),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 4),
-            (124, 2),
-            (125, 0)
-        ]
-    );
+    assert_eq!(changed(&report), [(106, 1), (112, 2), (123, 4), (124, 2)]);
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
     drop(db);
     let conn = Connection::open(&path).unwrap();
     conn.pragma_update(None, "user_version", 105).unwrap();
     drop(conn);
     let (_, report) = super::tests::open(&path).unwrap();
-    assert_eq!(
-        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [
-            (106, 0),
-            (107, 0),
-            (108, 0),
-            (109, 0),
-            (110, 0),
-            (111, 0),
-            (112, 0),
-            (113, 0),
-            (114, 0),
-            (115, 0),
-            (116, 0),
-            (117, 0),
-            (118, 0),
-            (119, 0),
-            (120, 0),
-            (121, 0),
-            (122, 0),
-            (123, 0),
-            (124, 0),
-            (125, 0)
-        ]
-    );
+    assert_eq!(changed(&report), []);
 }
