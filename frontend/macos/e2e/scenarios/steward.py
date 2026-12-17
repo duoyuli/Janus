@@ -90,6 +90,12 @@ def call(tool, args):
     return f"call {tool} {json.dumps(args, ensure_ascii=False)}"
 
 
+def said(messages):
+    """The conversation without its team messages: other scenarios share the server, and what
+    their runs tell it meanwhile (a question, a run Janus paused) lands between this one's."""
+    return [m for m in messages if m["kind"] != "team"]
+
+
 def same_view(ctx, what, pick):
     """The app's steward page once the part `pick` takes of it is the server's view."""
     return ctx.app.until(lambda s: s.get("steward") is not None and pick(s["steward"]) == pick(ctx.api("GET", "/api/steward?lang=zh")),
@@ -177,7 +183,7 @@ def steward(ctx, c):
     c(counts["sessions"] == 2, f"关掉 Janus 的对话和团队后，收进的只剩两个 Agent 目录里的会话，再收一遍也没回来（{counts}）")
     ask(ctx, call("search_items", {"words": "演示"}), call("search_items", {"words": "AgentReplyNotCollected"}),
         call("search_items", {"words": "周报"}), call("search_items", {"words": "PiReplyNotCollected"}))
-    reply = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]["text"]
+    reply = said(ctx.api("GET", "/api/steward?lang=zh")["messages"])[-1]["text"]
     c("深色" in reply and "周报整理成表格" in reply and "/work/notes" in reply and reply.count("没有找到") == 2,
       f"Claude Code 和 Pi 的会话只收用户说的话，两个 Agent 的回复都搜不到：{reply[:120]}")
     # A second Claude Code profile (`CLAUDE_CONFIG_DIR`) and a second Codex (`CODEX_HOME`), added on
@@ -224,7 +230,7 @@ def steward(ctx, c):
     view = ctx.api("GET", "/api/steward?lang=zh")
     counts = {s["kind"]: s["count"] for s in view["sources"]}
     ask(ctx, call("search_items", {"words": "季度报表"}), call("search_items", {"words": "验证码"}), call("search_items", {"words": "接口文档"}))
-    reply = ctx.api("GET", "/api/steward?lang=zh")["messages"][-1]["text"]
+    reply = said(ctx.api("GET", "/api/steward?lang=zh")["messages"])[-1]["text"]
     c(counts["notifications"] == 2 and counts["sessions"] == 4 and "王总" in reply and "验证码" not in reply.split("\n")[1] and "工作账号" in reply,
       f"只收了勾上的微信的通知，没勾的信息和 Janus 自己的通知没收；另两个目录的会话也收进来了（{counts}）")
     # Notifications are read on their own every minute of the steward's, without a look asked
@@ -289,7 +295,7 @@ def steward(ctx, c):
     follow_up = view["followUps"]["open"][0]
     c(len(view["followUps"]["open"]) == 1 and follow_up["text"] == "周五前把第三季度营收报表发给王总" and follow_up["state"] == "open"
       and view["followUps"]["line"] == "1 条要跟进", f"管家记下一条跟进，对话卡片头的按钮写着 {view['followUps']['line']}")
-    kept = [(k["label"], k["text"]) for k in view["messages"][-1]["kept"]]
+    kept = [(k["label"], k["text"]) for k in said(view["messages"])[-1]["kept"]]
     c([k for k, _ in kept] == ["Wiki", "跟进"] and kept[0][1].startswith("「我」") and kept[1][1] == "周五前把第三季度营收报表发给王总",
       f"回复下面列出这次记下的：{kept}")
     st = same("应用的主页（对话、跟进、Wiki）和上下文页的三张卡片和服务端一致",
@@ -490,7 +496,7 @@ def steward(ctx, c):
     c(served == PNG and kind == "image/png", f"服务端按消息里的地址给出这张图片（{len(served)} 字节，{kind}）")
     st = same("应用里带图片的消息和服务端一致", lambda a: a["messages"])
     app.do("open steward", "shot steward-picture")
-    c(drawn(app.picture("steward-picture")) and st["steward"]["messages"][-2]["images"] == sent["images"],
+    c(drawn(app.picture("steward-picture")) and said(st["steward"]["messages"])[-2]["images"] == sent["images"],
       "应用：对话里那条消息画着图片的缩略图（steward-picture.png）")
 
     # A click on a picture shows it large, and it zooms: the steward's message's picture, then one
@@ -597,14 +603,14 @@ def steward(ctx, c):
     app.do("shot steward-thinking")
     c(isinstance(ctx.api("GET", "/api/steward?lang=zh")["workingSince"], int) and drawn(app.picture("steward-thinking")),
       f"应用：管家回答时对话里写着想了多久（{st['stewardWorking']}），从服务端给的开始时间算起（steward-thinking.png）")
-    before = len(ctx.api("GET", "/api/steward?lang=zh")["messages"])
+    before = len(said(ctx.api("GET", "/api/steward?lang=zh")["messages"]))
     app.do("open steward", "steward-page conversation", "steward-draft 回答的时候再补一句", "press command-return")
-    wait(lambda: len(ctx.api("GET", "/api/steward?lang=zh")["messages"]) == before + 1, "补的那句进了对话", 30)
+    wait(lambda: len(said(ctx.api("GET", "/api/steward?lang=zh")["messages"])) == before + 1, "补的那句进了对话", 30)
     time.sleep(0.5)
     open(go, "w").close()
     slow.join(120)
     wait(lambda: ctx.api("GET", "/api/steward?lang=zh")["working"] is None, "回答完了", 60)
-    msgs = ctx.api("GET", "/api/steward?lang=zh")["messages"]
+    msgs = said(ctx.api("GET", "/api/steward?lang=zh")["messages"])
     tail = [(m["kind"], m["text"]) for m in msgs[-3:]]
     start = json.load(open(os.path.join(ctx.home, "tmp", "steward", "start.json")))
     c(tail[0][0] == "user" and tail[1] == ("user", "回答的时候再补一句") and tail[2][0] == "reply"
@@ -612,7 +618,7 @@ def steward(ctx, c):
       f"管家回答时在应用里补的一句进了同一轮，一条回答答了两句（{[k for k, _ in tail]}），还是同一个 Agent")
     st = same("应用里插进来的那句和服务端一致", lambda a: a["messages"])
     app.do("open steward", "steward-page conversation", "shot steward-steer")
-    c(drawn(app.picture("steward-steer")) and [m["text"] for m in st["steward"]["messages"][-2:]] == [tail[1][1], tail[2][1]],
+    c(drawn(app.picture("steward-steer")) and [m["text"] for m in said(st["steward"]["messages"])[-2:]] == [tail[1][1], tail[2][1]],
       "应用：对话里补的那句后面跟着这一轮的回答（steward-steer.png）")
 
     # Clearing the conversation: its messages go and are not sent again; what it kept stays.
@@ -620,7 +626,7 @@ def steward(ctx, c):
     app.do("open steward", "steward-page conversation", "steward-clear")
     st = same("应用清空了对话，和服务端一致", lambda a: a["messages"])
     view = ctx.api("GET", "/api/steward?lang=zh")
-    c(st["steward"]["messages"] == [] and sum(len(g["top"] + g["rest"]) for g in view["wiki"]["groups"]) + 1 == kept and kept > 1,
+    c(said(st["steward"]["messages"]) == [] and sum(len(g["top"] + g["rest"]) for g in view["wiki"]["groups"]) + 1 == kept and kept > 1,
       f"清空了对话，Wiki 还在（{kept} 页）")
     ask(ctx, "清空之后的第一句")
     start = json.load(open(os.path.join(ctx.home, "tmp", "steward", "start.json")))
