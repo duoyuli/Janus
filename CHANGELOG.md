@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.17
+
+- 新功能：团队记忆整理按你的要求和纠正新写或改写了偏好、做法时，跟进页上多一条来源写着「团队记忆整理」的跟进：看看要不要按这些纠正调整数字员工的做法。主按钮是「交给 招聘顾问」，先看一眼目标再开始对话，对话的第一条消息带着这些记忆、你在哪个任务里对谁说了什么，请招聘顾问提出改哪位的指令、改什么、为什么，由你确认后再保存。交不交由你定，没开管家也会记下。只改了事实或踩过的坑不记；一次整理最多记一条，撤销整理时还没交出的这一条一并删掉。
+
+- 改进：整理团队记忆时看到的「过程中说的话」写明是对谁说的（哪位数字员工、哪个子任务），也带上你拒绝的请求。
+
+- New: when consolidating team memory writes or rewrites preferences or ways of working after what you asked for and corrected, the follow-ups page gets one from "Team memory consolidation": see whether the digital employees should work differently after these corrections. Its main button is "Pass to Recruiter": read the goal, then start the chat. Its first message holds those memories and what you said in which run to whom, and asks the recruiter to propose whose instructions to change, what and why, for you to confirm before anything is saved. Passing it on is up to you, and it is noted with the steward off too. A consolidation that only corrected facts or pitfalls notes none; one consolidation notes at most one, and undoing the consolidation drops it while it has not gone out.
+
+- Improved: what a consolidation sees of what was said along the way names whom it was said to (which digital employee, which subtask), and includes the requests you turned down.
+
 ## 2026.12.17.16
 
 - 修复：子任务用编辑工具在工作目录之外写了文件（例如在 `/tmp` 写的复算脚本）时，它的 diff 不再整个丢失。以前这个路径会混进 diff 的范围，git 因为路径在仓库之外直接报错，这个子任务的 `<子任务>-a<n>.diff` 就没有生成，验证它的子任务也拿不到它的改动。现在 diff 只看工作目录里的文件；工作目录之外的写入在「和工作目录对不上」里单列一条「改了工作目录之外的文件：…（不会随交付合并）」，验证子任务也一样，不再说成「没有经过独立验证」，也不再算作负责范围以外。负责人在工作目录之外写的文件列在交付的风险里。（#36）
