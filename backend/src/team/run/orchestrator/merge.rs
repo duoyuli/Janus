@@ -249,24 +249,12 @@ impl App {
     /// The commit holding the run's result as last brought back, by a delivery (`run.merged`) or
     /// the person accepting (`run.accepted`): its `data.result`.
     pub(super) fn last_merged(&self, run_id: &str) -> Result<Option<String>> {
-        Ok(self.merged_back(run_id)?.into_iter().next_back().and_then(|d| d["result"].as_str().map(str::to_owned)))
+        Ok(self.db.merge_backs_of(run_id)?.pop().map(|m| m.result))
     }
 
     /// `last_merged`, to `branch` alone: where the next merge-back to it starts.
     fn last_merged_to(&self, run_id: &str, branch: &str) -> Result<Option<String>> {
-        Ok(self
-            .merged_back(run_id)?
-            .into_iter()
-            .rfind(|d| d["branch"] == branch)
-            .and_then(|d| d["result"].as_str().map(str::to_owned)))
-    }
-
-    /// What each merge-back recorded, oldest first.
-    fn merged_back(&self, run_id: &str) -> Result<Vec<Value>> {
-        let mut all = self.db.events_of(run_id, EventKind::RunMerged, 0)?;
-        all.extend(self.db.events_of(run_id, EventKind::RunAccepted, 0)?);
-        all.sort_by_key(|e| e.seq);
-        Ok(all.into_iter().filter_map(|e| e.data).filter(|d| d["result"].is_string()).collect())
+        Ok(self.db.merge_backs_of(run_id)?.into_iter().rfind(|m| m.branch == branch).map(|m| m.result))
     }
 
     /// Where the run's own changes in its worktree start, for the diff of the whole run: past the
@@ -359,10 +347,26 @@ fn after(set_aside: &Option<String>) -> String {
     set_aside.as_ref().map(|s| format!("。{s}")).unwrap_or_default()
 }
 
+/// What names the run in the message of the commit Janus makes of what it left uncommitted.
+const RUN_IN_MESSAGE: &str = "Janus 任务 ";
+
 /// The commit message for what the run left uncommitted: the goal's first line, and the run.
 fn commit_message(goal: &str, run_id: &str) -> String {
     let title: String = goal.lines().next().unwrap_or_default().chars().take(72).collect();
-    format!("{title}\n\nJanus 任务 {run_id}")
+    format!("{title}\n\n{RUN_IN_MESSAGE}{run_id}")
+}
+
+/// The runs a commit message names as `commit_message` writes them: a commit Janus made, or one
+/// that took such a commit in (a squash merge keeps the messages it squashed).
+pub(crate) fn runs_named(message: &str) -> Vec<&str> {
+    message
+        .match_indices(RUN_IN_MESSAGE)
+        .filter_map(|(at, _)| {
+            let rest = &message[at + RUN_IN_MESSAGE.len()..];
+            let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(rest.len());
+            (end > 0).then(|| &rest[..end])
+        })
+        .collect()
 }
 
 /// What a merge-back records: where it went, what it brought (`commit`, `null` when the source had

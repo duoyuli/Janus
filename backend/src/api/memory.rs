@@ -16,7 +16,9 @@ pub(super) async fn list(
     UrlPath(team): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    reply(app.memories(&team, lang)?)
+    // It runs git in the team's folder.
+    let memories = tokio::task::spawn_blocking(move || app.memories(&team, lang)).await.map_err(anyhow::Error::from)?;
+    reply(memories?)
 }
 
 /// Consolidate a team's memories now; the consolidation's Solo comes back.

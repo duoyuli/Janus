@@ -14,6 +14,7 @@ use serde_json::Value;
 use std::sync::Mutex;
 
 pub(crate) mod inbox_marks;
+pub(crate) mod merge_backs;
 mod solos;
 #[cfg(test)]
 pub use crate::steward::store::activity::{Activity, ActivityData};

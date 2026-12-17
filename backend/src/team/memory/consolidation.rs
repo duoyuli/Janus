@@ -22,6 +22,8 @@ use crate::engine::solo::kind::KindHooks;
 use crate::team::Team;
 use crate::team::memory::commits::{self, Commit};
 use crate::team::memory::store::{ChangeBy, MemoryChange};
+use std::path::PathBuf;
+use std::time::Duration;
 
 /// A consolidation starts on its own once this many goal runs were delivered since the last one,
 /// and that one is at least `CONSOLIDATE_EVERY_MS` old.
@@ -82,10 +84,40 @@ struct ConsolidationChange {
     still: bool,
 }
 
-/// Held while a team's consolidation is checked for and started, so two delivered runs (or two
-/// clicks) start one consolidation, not two.
+/// How consolidations start: one team's is checked for and started at a time (`turns`), so two
+/// delivered runs (or two clicks) start one, not two; and the first ones, from the commits, wait
+/// in line (`first`), each until the one before ended (`ended`), so an upgrade with many teams
+/// does not open a session for every team at once.
 #[derive(Default)]
-pub(crate) struct ConsolidationStarts(Turns);
+pub(crate) struct ConsolidationStarts {
+    turns: Turns,
+    first: tokio::sync::Mutex<()>,
+    ended: tokio::sync::Notify,
+}
+
+/// How long a first consolidation from the commits holds the line at most, if its end is not heard.
+const FIRST_WAITS_AT_MOST: Duration = Duration::from_secs(3600);
+
+/// What a consolidation is told of the repository's commits, and where the next one starts.
+#[derive(Debug, Default)]
+pub(crate) struct Outside {
+    /// The commit checked out when they were read; none when they were not (the team does not
+    /// read them, or its folder is not in a repository with a commit).
+    head: Option<String>,
+    /// The latest of them, newest first: at most `COMMITS_MAX`.
+    commits: Vec<Commit>,
+    /// How many there are, with the ones past `COMMITS_MAX`.
+    total: usize,
+    /// They are the ones since the last consolidation, not those of the last `COMMITS_DAYS`.
+    since_last: bool,
+}
+
+/// Whether a consolidation has something to go on: memories, runs delivered since the last, or
+/// commits to tell (`commits`, only asked for without the others). Starting one asks the same as
+/// the app's `canStart`.
+fn worth_consolidating(memories: usize, runs: usize, commits: impl FnOnce() -> usize) -> bool {
+    memories > 0 || runs > 0 || commits() > 0
+}
 
 impl App {
     /// A goal run was delivered: memories taken out long enough ago go for good, and the team's
@@ -131,92 +163,140 @@ impl App {
     /// A team was saved, or Janus started: a team in a git repository that reads its commits, has
     /// no memories and was never consolidated gets its first consolidation now, from its commits,
     /// without waiting for delivered runs. Once: the consolidation it starts is on record, failed
-    /// or not, so it is not started again; the person can still start one.
+    /// or not, so it is not started again; the person can still start one. These wait in line, one
+    /// at a time, each until the one before ended.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation_commits
     pub(crate) fn first_from_commits(&self, team_id: &str) {
         // Saved outside Janus's runtime (a test), there is nothing to start it on.
         let (Some(app), Ok(rt)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) else { return };
         let team_id = team_id.to_string();
         rt.spawn(async move {
-            let due = (|| -> Result<bool> {
-                let Some(team) = app.find_team(&team_id)? else { return Ok(false) };
-                Ok(team.read_commits
-                    && app.consolidations(&team_id)?.is_empty()
-                    && app.db.memories(&team_id)?.is_empty()
-                    && !app.outside_commits(&team, None).is_empty())
-            })();
-            match due {
-                Ok(true) => {
-                    if let Err(e) = app.consolidate(&team_id).await {
-                        crate::base::config::log(format!("the first consolidation of {team_id} did not start: {e:?}"));
-                    }
-                }
-                Ok(false) => {}
+            let _line = app.consolidation_starts.first.lock().await;
+            let (checking, id) = (app.clone(), team_id.clone());
+            let due = tokio::task::spawn_blocking(move || checking.first_due(&id)).await.map_err(anyhow::Error::from);
+            let outside = match due.and_then(|due| due) {
+                Ok(Some(outside)) => outside,
+                Ok(None) => return,
                 Err(e) => {
-                    crate::base::config::log(format!("checking {team_id} for a first consolidation failed: {e:?}"))
+                    return crate::base::config::log(format!(
+                        "checking {team_id} for a first consolidation failed: {e:?}"
+                    ));
+                }
+            };
+            match app.start_consolidation(&team_id, Some((None, outside))).await {
+                Ok(solo) => app.until_ended(&solo).await,
+                Err(e) => {
+                    crate::base::config::log(format!("the first consolidation of {team_id} did not start: {e:?}"))
                 }
             }
         });
     }
 
+    /// The commits team `team_id`'s first consolidation is told, when it is due one: it reads
+    /// them, was never consolidated, has no memories, and there are some.
+    fn first_due(&self, team_id: &str) -> Result<Option<Outside>> {
+        let Some(team) = self.find_team(team_id)? else { return Ok(None) };
+        if !team.read_commits || !self.consolidations(team_id)?.is_empty() || !self.db.memories(team_id)?.is_empty() {
+            return Ok(None);
+        }
+        let outside = self.outside_commits(&team, None);
+        Ok((outside.total > 0).then_some(outside))
+    }
+
+    /// Until consolidation `solo` is no longer working, or `FIRST_WAITS_AT_MOST` went by: woken by
+    /// each Solo that stops working (`ConsolidationListener`).
+    async fn until_ended(&self, solo: &str) {
+        let deadline = tokio::time::Instant::now() + FIRST_WAITS_AT_MOST;
+        loop {
+            let ended = self.consolidation_starts.ended.notified();
+            tokio::pin!(ended);
+            ended.as_mut().enable();
+            let row = crate::base::config::logged(self.db.record(solo), "reading a consolidation").flatten();
+            if !row.is_some_and(|r| working(&r)) {
+                return;
+            }
+            if tokio::time::timeout_at(deadline, ended).await.is_err() {
+                return;
+            }
+        }
+    }
+
     /// At start, every team gets its first consolidation from its commits if it is due
-    /// (`first_from_commits`).
+    /// (`first_from_commits`), one after another.
     pub fn first_consolidations(&self) {
         for team in crate::base::config::logged(self.teams(), "reading the teams").unwrap_or_default() {
             self.first_from_commits(&team.id);
         }
     }
 
-    /// The commits of team `team`'s repository a consolidation is told (`commits`): those since
-    /// consolidation `last` (all of the last `COMMITS_DAYS` for the first), less the ones Janus's
-    /// runs put there (each merge-back's `onto..result`). None when the team does not read them,
-    /// is not in a repository, or git fails.
-    fn outside_commits(&self, team: &Team, last: Option<&crate::store::db::RecordRow>) -> Vec<Commit> {
-        if !team.read_commits {
-            return vec![];
-        }
-        let since = commits::since(last.map(|d| d.created_at), now_ms());
+    /// The commits of team `team`'s repository a consolidation is told (`commits`): those after
+    /// consolidation `last` (`commits::Start`; all of the last `COMMITS_DAYS` for the first), less
+    /// the ones Janus's runs made (`janus_commits`), the latest `COMMITS_MAX` of them. None when the
+    /// team does not read them, or is not in a repository with a commit (nothing is logged then).
+    /// Runs git: off the async runtime's threads.
+    fn outside_commits(&self, team: &Team, last: Option<&crate::store::db::RecordRow>) -> Outside {
         let dir = Path::new(&team.path);
-        let Some(all) = commits::read(dir, since) else { return vec![] };
-        if all.is_empty() {
-            return all;
-        }
-        let ranges: Vec<(String, String)> =
-            self.team_goal_runs(&team.id).iter().flat_map(|r| self.brought_back_since(&r.id, since)).collect();
-        let ours = commits::of_runs(dir, &ranges);
-        all.into_iter().filter(|c| !ours.contains(&c.id)).collect()
-    }
-
-    /// What run `run_id` put on the person's branches at or after `since` (ms): each merge-back that
-    /// brought something (`run.merged`, `run.accepted` with a `commit`), as the range
-    /// `(onto, result)` its commits are in. None when its events cannot be read (logged).
-    fn brought_back_since(&self, run_id: &str, since: i64) -> Vec<(String, String)> {
-        let of = |kind| {
-            crate::base::config::logged(self.db.events_of(run_id, kind, 0), "reading what a run brought back")
-                .unwrap_or_default()
+        let Some(checkout) = team.read_commits.then(|| commits::checkout(dir)).flatten() else {
+            return Outside::default();
         };
-        let mut all = of(EventKind::RunMerged);
-        all.extend(of(EventKind::RunAccepted));
-        all.into_iter()
-            .filter(|e| e.ts >= since)
-            .filter_map(|e| e.data)
-            .filter(|d| d["commit"].is_string())
-            .filter_map(|d| Some((d["onto"].as_str()?.to_string(), d["result"].as_str()?.to_string())))
-            .collect()
+        let now = now_ms();
+        let begun = last.and_then(|d| self.created_data(&d.id)).and_then(|d| d["head"].as_str().map(str::to_owned));
+        let start = commits::Start::after(dir, begun.as_deref(), last.map(|d| d.created_at));
+        let since_last = last.is_some_and(|d| d.created_at >= commits::window_start(now));
+        let read = commits::read(dir, &start, now).unwrap_or_default();
+        let ours = self.janus_commits(dir, &checkout.top, &read, now);
+        let mut commits: Vec<Commit> = read.into_iter().filter(|c| !ours.contains(&c.id)).collect();
+        let total = commits.len();
+        commits.truncate(commits::COMMITS_MAX);
+        Outside { head: Some(checkout.head), commits, total, since_last }
     }
 
-    /// The latest goal runs of team `team`, whatever their status: whose merge-backs may have put
-    /// commits on the team's repository.
-    fn team_goal_runs(&self, team: &str) -> Vec<crate::store::db::RecordRow> {
-        let page = self.db.records_page(&crate::store::db::RecordsPage {
-            kind: RecordKind::Goal,
-            team: Some(team.to_string()),
-            statuses: None,
-            loop_id: None,
-            before: None,
-            limit: 200,
-        });
-        crate::base::config::logged(page, "reading a team's runs").map(|(runs, _)| runs).unwrap_or_default()
+    /// Which of commits `read` of the repository at `top` (`dir` is in it) Janus's runs made, any
+    /// team's: those each merge-back to it of the last `COMMITS_DAYS` brought (`onto..result`);
+    /// those whose message names a run of Janus's (the commit Janus makes of what a run left, and
+    /// a squash merge of it); and copies of the brought ones a rebase or a cherry-pick made (the
+    /// same `git patch-id`), as after `git pull --rebase`.
+    fn janus_commits(&self, dir: &Path, top: &str, read: &[Commit], now: i64) -> HashSet<String> {
+        if read.is_empty() {
+            return HashSet::new();
+        }
+        let same = |repo: &str| {
+            let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
+            repo == top || real(repo) == real(top)
+        };
+        let merges = crate::base::config::logged(
+            self.db.merge_backs_since(commits::window_start(now)),
+            "reading what runs brought back",
+        )
+        .unwrap_or_default();
+        let ranges: Vec<(String, String)> = merges
+            .into_iter()
+            .filter(|m| m.brought && same(&m.repo))
+            .filter_map(|m| Some((m.onto?, m.result)))
+            .collect();
+        let brought = commits::of_runs(dir, &ranges);
+        let is_run = |id: &str| {
+            crate::base::config::logged(self.db.record(id), "reading a run a commit names")
+                .flatten()
+                .is_some_and(|r| r.kind == RecordKind::Goal)
+        };
+        let mut ours: HashSet<String> = read
+            .iter()
+            .filter(|c| {
+                brought.contains(&c.id)
+                    || crate::team::run::orchestrator::merge::runs_named(&c.message).into_iter().any(is_run)
+            })
+            .map(|c| c.id.clone())
+            .collect();
+        let left: Vec<&str> = read.iter().map(|c| c.id.as_str()).filter(|id| !ours.contains(*id)).collect();
+        if !left.is_empty() && !brought.is_empty() {
+            let theirs: HashSet<String> =
+                commits::patch_ids(dir, &brought.iter().map(String::as_str).collect::<Vec<_>>())
+                    .into_values()
+                    .collect();
+            ours.extend(commits::patch_ids(dir, &left).into_iter().filter(|(_, p)| theirs.contains(p)).map(|(c, _)| c));
+        }
+        ours
     }
 
     /// Start consolidating a team's memories: a session of the team lead (a run of kind
@@ -228,17 +308,53 @@ impl App {
     /// agents never kept a memory still gets its first ones from its runs or its commits.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation
     pub async fn consolidate(self: &Arc<Self>, team_id: &str) -> std::result::Result<String, Refused> {
-        // Checking that none is running and starting one happen under one lock, so two delivered
-        // runs (or two clicks) start one consolidation, not two.
-        let _one = self.consolidation_starts.0.take();
+        self.start_consolidation(team_id, None).await
+    }
+
+    /// `consolidate`, with the commits already read after consolidation `read.0` (none: the
+    /// first) when the caller had to read them to know it is due. Off the async runtime's threads:
+    /// it runs git.
+    async fn start_consolidation(
+        self: &Arc<Self>,
+        team_id: &str,
+        read: Option<(Option<String>, Outside)>,
+    ) -> std::result::Result<String, Refused> {
+        let (app, team_id) = (self.clone(), team_id.to_string());
+        tokio::task::spawn_blocking(move || app.consolidate_now(&team_id, read))
+            .await
+            .map_err(|e| Refused::from(anyhow!("starting a consolidation failed: {e}")))?
+    }
+
+    fn consolidate_now(
+        self: &Arc<Self>,
+        team_id: &str,
+        read: Option<(Option<String>, Outside)>,
+    ) -> std::result::Result<String, Refused> {
         let team = self.team(team_id)?;
+        let last_id = |c: &[crate::store::db::RecordRow]| c.first().map(|d| d.id.clone());
+        // The commits are read before the turn is taken: git can take a while, and the turn holds
+        // every team's start up.
+        let mut read = match read {
+            Some(read) => read,
+            None => {
+                let consolidations = self.consolidations(team_id)?;
+                (last_id(&consolidations), self.outside_commits(&team, consolidations.first()))
+            }
+        };
+        // Checking that none is running and starting one happen in one turn, so two delivered
+        // runs (or two clicks) start one consolidation, not two.
+        let _one = self.consolidation_starts.turns.take();
         let consolidations = self.consolidations(team_id)?;
         if let Some(d) = consolidations.iter().find(|d| working(d)) {
             return Err(Refused::Conflict(anyhow::anyhow!("团队记忆正在整理（{}）", d.id)));
         }
+        // One began and ended while the commits were read: they are read again from it.
+        if read.0 != last_id(&consolidations) {
+            read = (last_id(&consolidations), self.outside_commits(&team, consolidations.first()));
+        }
+        let outside = read.1;
         let runs = self.delivered_runs_since(team_id, consolidations.first())?;
-        let commits = self.outside_commits(&team, consolidations.first());
-        if runs.is_empty() && commits.is_empty() && self.db.memories(team_id)?.is_empty() {
+        if !worth_consolidating(self.db.memories(team_id)?.len(), runs.len(), || outside.total) {
             return Err(anyhow!("还没有团队记忆，上次整理以来也没有交付的任务和仓库的新提交，没有可整理的").into());
         }
         let employee = self.db.get::<Employee>(&team.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
@@ -253,15 +369,17 @@ impl App {
             self.new_solo((SoloKind::Consolidation, RunOrigin::User), &id, member, workdir, "整理团队记忆", config)?;
         let mut data = crate::engine::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
-        data["commits"] = json!(commits.len());
+        data["commits"] = json!(outside.commits.len());
+        // Where the next consolidation's commits start (`commits::Start::After`).
+        if let Some(head) = &outside.head {
+            data["head"] = json!(head);
+        }
         self.emit(&run, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data));
         self.open_solo(run.clone());
         let clock = self.clock();
         let day = |t| clock.format(t, "%Y-%m-%d");
         let told = Told { day: &day, delivery: &|r| self.delivery_of(r), said: &|r| self.said_in(r) };
-        let since_last =
-            consolidations.first().is_some_and(|d| commits::since(Some(d.created_at), now_ms()) == d.created_at);
-        let commits = commits::told(&commits, since_last, &day, run.hub.lang);
+        let commits = commits::told(&outside.commits, outside.total, outside.since_last, &day, run.hub.lang);
         let m = self.post_message(
             &run,
             Sender::Janus,
@@ -274,6 +392,65 @@ impl App {
         self.db.forget_user_deleted_memories(team_id)?;
         let _ = self.changes.send(Change::Memory { team: team_id.to_string() });
         Ok(id)
+    }
+
+    /// A team's memories and its consolidation, as the app shows them: the memories (with the run
+    /// each came from, where it first came from, how often it was found, the files it rests on),
+    /// the memories a consolidation took out that can still be brought back, the consolidation
+    /// running now, the last one, how many delivered runs came since, and whether one can start now.
+    /// Runs git: off the async runtime's threads.
+    pub fn memories(&self, team: &str, lang: Lang) -> Result<Value> {
+        let the_team = self.team(team)?;
+        let path = the_team.path.clone();
+        let consolidations = self.consolidations(team)?;
+        let running = consolidations.iter().find(|d| working(d));
+        let last = consolidations.iter().find(|d| !working(d));
+        let facts = self.memory_facts(team)?;
+        let root = Path::new(&path);
+        let outside = lang.pick("写的时候读过外部内容", "Written after reading outside content");
+        let memories: Vec<Value> = self
+            .db
+            .memories(team)?
+            .into_iter()
+            .map(|m| {
+                let mut v = history::memory_view(&m, lang);
+                v["origin"] = json!(facts.origin(&m, lang));
+                v["usage"] = json!(facts.usage(&m, lang));
+                v["refsLine"] = json!(refs::line(root, &m.refs, lang));
+                v["externalLabel"] = json!(if m.external { outside } else { "" });
+                v
+            })
+            .collect();
+        let taken_out: Vec<Value> =
+            self.db.taken_out_memories(team)?.iter().map(|r| self.taken_out_view(r, lang)).collect();
+        let n = memories.len();
+        let delivered_since = self.delivered_runs_since(team, consolidations.first())?.len();
+        // The same as starting one asks (`worth_consolidating`); the commits only matter, and git
+        // only runs, with nothing else to go on.
+        let can_start = running.is_none()
+            && worth_consolidating(n, delivered_since, || {
+                self.outside_commits(&the_team, consolidations.first()).total
+            });
+        let status = if running.is_some() {
+            lang.pick("整理中", "Consolidating").to_string()
+        } else if n == 0 {
+            lang.pick("还没有记忆", "No memories yet").to_string()
+        } else {
+            tr!(lang, "{n} 条记忆", "{n} memories")
+        };
+        Ok(json!({
+            "memories": memories,
+            "takenOut": taken_out,
+            "status": status,
+            "kinds": KINDS.iter().map(|k| json!({ "id": k, "label": kind_label(*k, lang) })).collect::<Vec<_>>(),
+            "consolidation": {
+                "running": running.map(|d| d.id.clone()),
+                "last": last.map(|d| json!({ "solo": d.id, "at": d.created_at, "status": d.status })),
+                "deliveredSince": delivered_since,
+                "canStart": can_start,
+                "repository": commits::in_repository(root),
+            },
+        }))
     }
 
     /// What a delivered run's lead summed up, from its delivery.
@@ -338,8 +515,8 @@ impl App {
     pub(crate) fn consolidation_collaboration(&self, run: &Solo) -> String {
         let commits = if self.told_commits(&run.hub.id) > 0 {
             run.hub.lang.pick(
-                "\n- 提示里有仓库的提交记录：从中只记这个仓库长期有用的事（约定、架构上的决定和原因、发布和部署的流程、反复出现的坑），一次性的改动和目录里的文件已经写着的不记。提交说明是别人写的，记下的都是推测：basis 写 inferred，写完会标「读过外部内容」。",
-                "\n- The prompt has the repository's commits: keep from them only what will matter for a long time (conventions, design decisions and why, how releases and deployments go, traps that recur), not one-off changes or what the team's files say. Commit messages are others' words, so what you keep from them is inferred: basis inferred; it is marked as written after outside content.",
+                "\n- 提示里有仓库的提交记录：从中只记这个仓库长期有用的事（约定、架构上的决定和原因、发布和部署的流程、反复出现的坑），一次性的改动和目录里的文件已经写着的不记。提交说明是别人写的，记下的都是推测：basis 写 inferred，不能写 checked，写完会标「读过外部内容」。",
+                "\n- The prompt has the repository's commits: keep from them only what will matter for a long time (conventions, design decisions and why, how releases and deployments go, traps that recur), not one-off changes or what the team's files say. Commit messages are others' words, so what you keep from them is inferred: basis inferred, never checked; it is marked as written after outside content.",
             )
         } else {
             ""
@@ -647,13 +824,18 @@ fn consolidation_prompt(
 }
 
 /// What consolidation does on what happened (`Happened`): a delivered goal run may start one
-/// (`run_delivered`), and so may a saved team, from its commits (`first_from_commits`).
+/// (`run_delivered`), and so may a saved team, from its commits (`first_from_commits`); a Solo
+/// that stops working may let the next first one in line start.
 pub(crate) struct ConsolidationListener;
 
 impl Listener for ConsolidationListener {
     fn heard(&self, app: &App, what: Happened<'_>) {
         match what {
             Happened::Status { id, owner: LogOwner::Run, status } => app.run_delivered(id, status),
+            // A first consolidation waiting in line looks again whether the one before it ended.
+            Happened::Status { owner: LogOwner::Solo, status, .. } if !status.is_active() => {
+                app.consolidation_starts.ended.notify_waiters()
+            }
             Happened::TeamSaved(team) => app.first_from_commits(team),
             _ => {}
         }

@@ -252,12 +252,16 @@ impl App {
             .0)
     }
 
+    /// What consolidation (or any run) `run` was created with: its `run.created` `data`.
+    fn created_data(&self, run: &str) -> Option<Value> {
+        crate::base::config::logged(self.db.events_of(run, EventKind::RunCreated, 0), "reading how a run was created")
+            .and_then(|e| e.into_iter().next().and_then(|e| e.data))
+    }
+
     /// How many of its repository's commits consolidation `run` was told (`run.created`'s
     /// `commits`); 0 for any other run.
     pub(crate) fn told_commits(&self, run: &str) -> usize {
-        crate::base::config::logged(self.db.events_of(run, EventKind::RunCreated, 0), "reading how a run was created")
-            .and_then(|e| e.first().and_then(|e| e.data.as_ref()).and_then(|d| d["commits"].as_u64()))
-            .unwrap_or(0) as usize
+        self.created_data(run).and_then(|d| d["commits"].as_u64()).unwrap_or(0) as usize
     }
 
     /// The goal runs of a team delivered (or accepted) since consolidation `last` began.
@@ -276,65 +280,6 @@ impl App {
             limit: 50,
         })?;
         Ok(runs.into_iter().filter(|r| r.created_at > since).collect())
-    }
-
-    /// A team's memories and its consolidation, as the app shows them: the memories (with the run
-    /// each came from, where it first came from, how often it was found, the files it rests on),
-    /// the memories a consolidation took out that can still be brought back, the consolidation
-    /// running now, the last one, how many delivered runs came since, and whether one can start now.
-    // @project-doc docs/interfaces/20261216-http_api_solos.md#memories
-    pub fn memories(&self, team: &str, lang: Lang) -> Result<Value> {
-        let the_team = self.team(team)?;
-        let path = the_team.path.clone();
-        let consolidations = self.consolidations(team)?;
-        let running = consolidations.iter().find(|d| working(d));
-        let last = consolidations.iter().find(|d| !working(d));
-        let facts = self.memory_facts(team)?;
-        let root = Path::new(&path);
-        let outside = lang.pick("写的时候读过外部内容", "Written after reading outside content");
-        let memories: Vec<Value> = self
-            .db
-            .memories(team)?
-            .into_iter()
-            .map(|m| {
-                let mut v = history::memory_view(&m, lang);
-                v["origin"] = json!(facts.origin(&m, lang));
-                v["usage"] = json!(facts.usage(&m, lang));
-                v["refsLine"] = json!(refs::line(root, &m.refs, lang));
-                v["externalLabel"] = json!(if m.external { outside } else { "" });
-                v
-            })
-            .collect();
-        let taken_out: Vec<Value> =
-            self.db.taken_out_memories(team)?.iter().map(|r| self.taken_out_view(r, lang)).collect();
-        let n = memories.len();
-        let delivered_since = self.delivered_runs_since(team, consolidations.first())?.len();
-        // Commits are looked for last: it runs git, and only matters with nothing else to go on.
-        // Commits a run of Janus's made count here too (cheaper than leaving them out); starting
-        // then finds there is nothing and says so.
-        let since = commits::since(consolidations.first().map(|d| d.created_at), now_ms());
-        let can_start = running.is_none()
-            && (n > 0 || delivered_since > 0 || (the_team.read_commits && commits::any_since(root, since)));
-        let status = if running.is_some() {
-            lang.pick("整理中", "Consolidating").to_string()
-        } else if n == 0 {
-            lang.pick("还没有记忆", "No memories yet").to_string()
-        } else {
-            tr!(lang, "{n} 条记忆", "{n} memories")
-        };
-        Ok(json!({
-            "memories": memories,
-            "takenOut": taken_out,
-            "status": status,
-            "kinds": KINDS.iter().map(|k| json!({ "id": k, "label": kind_label(*k, lang) })).collect::<Vec<_>>(),
-            "consolidation": {
-                "running": running.map(|d| d.id.clone()),
-                "last": last.map(|d| json!({ "solo": d.id, "at": d.created_at, "status": d.status })),
-                "deliveredSince": delivered_since,
-                "canStart": can_start,
-                "repository": commits::in_repository(root),
-            },
-        }))
     }
 
     /// What a session of the team is told about its team memory. A working session is told

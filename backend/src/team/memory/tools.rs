@@ -236,6 +236,18 @@ impl App {
                 tr!(lang, "basis 只能是 said、checked 或 inferred", "basis is one of said, checked or inferred")
             })?),
         };
+        // A consolidation told the repository's commits checked nothing against the files: it works
+        // in a folder of its own, and the commits are others' words.
+        if basis == Some(MemoryBasis::Checked)
+            && access == MemoryAccess::Consolidate
+            && self.told_commits(&h.hub().id) > 0
+        {
+            return Err(tr!(
+                lang,
+                "这次整理读了仓库的提交记录，没有对照文件核实过：basis 写 inferred（或用户说过的写 said），不能写 checked",
+                "This consolidation read the repository's commits and checked nothing against the files: basis inferred (or said, for what the person said), not checked"
+            ));
+        }
         let named: Option<Vec<MemoryRef>> = match &args["refs"] {
             Value::Null => None,
             Value::Array(paths) => {
