@@ -663,6 +663,10 @@ class Ctx:
         sharing one FAKE_DIR. Employee ids are `<name>-<member>`. Its consolidations read its
         repository's commits only with `read_commits` (on, saving it starts the first consolidation):
         off, a scenario's team does only what the scenario does."""
+        # Scenarios share the run's folder, a private server's too: a second team of the same name
+        # would share the first one's repository and stand-in agents.
+        if os.path.exists(os.path.join(self.tmp, name, "repo")):
+            raise Failure(f"团队名「{name}」已经有别的场景用了，换一个（场景的团队用场景自己的名字）")
         fake = Fake(self.path(name, "fake"), script)
         for f in fake_files:
             fake.touch(f)

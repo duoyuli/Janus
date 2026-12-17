@@ -47,10 +47,10 @@ def real_recruiter(ctx, c):
             c.must("recruiter" in employees, "默认的招聘顾问在")
             ctx.api("POST", "/api/setup/employees", dict(employees["recruiter"], agent=ids["claude"]))
 
-            t = ctx.team("site", lead="codex", members=("backend", "frontend"), member_kind="codex", script={"T1": ["hold:t1-go"]})
+            t = ctx.team("real-recruiter", lead="codex", members=("backend", "frontend"), member_kind="codex", script={"T1": ["hold:t1-go"]})
             for m, e in (("backend", CORRECTED), ("frontend", UNTOUCHED)):
                 ctx.api("POST", "/api/setup/employees", dict(next(x for x in ctx.api("GET", "/api/setup")["employees"] if x["id"] == t.member(m)), **e))
-            ctx.api("POST", "/api/setup/employees", dict(next(x for x in ctx.api("GET", "/api/setup")["employees"] if x["id"] == "site-lead"), name="李雷"))
+            ctx.api("POST", "/api/setup/employees", dict(next(x for x in ctx.api("GET", "/api/setup")["employees"] if x["id"] == "real-recruiter-lead"), name="李雷"))
             before = {e["id"]: e["prompt"] for e in ctx.api("GET", "/api/setup")["employees"]}
 
             # A run in which the person corrects 韩梅梅 twice.
