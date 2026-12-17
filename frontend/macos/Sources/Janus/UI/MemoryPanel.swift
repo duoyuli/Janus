@@ -5,9 +5,10 @@ import SwiftUI
 /// sheet to read and change one memory, and the page of a consolidation.
 
 /// The memories of one team, in the popover of its tile on the team page: what its runs
-/// kept for the runs after them. A memory is one line (kind and title); hovering shows the line the
-/// index gives and who wrote it, clicking opens it. `leave` closes the popover before a sheet or
-/// a page opens.
+/// kept for the runs after them. A memory is a row: its kind and title, how often it was found under
+/// them, and why it needs a look when it does (as the server words and colours it); hovering shows
+/// the line the index gives and who wrote it, clicking opens it. The memories that need a look can be
+/// listed alone. `leave` closes the popover before a sheet or a page opens.
 // @project-doc docs/architecture/20261206-macos_screens.md#team_memory
 struct MemoryPanel: View {
     let store: AppStore
@@ -15,6 +16,7 @@ struct MemoryPanel: View {
     var leave: () -> Void = {}
     @Local private var all = false
     @Local private var showTaken = false
+    @Local private var onlyAttention = false
     private static let shown = 5
 
     var body: some View {
@@ -29,7 +31,8 @@ struct MemoryPanel: View {
                 }
                 HowItWorks(title: L.text("团队记忆"), lines: [
                     L.text("Agent 写的：负责人、协作者和值班在任务里记下之后还用得上的事（怎么跑测试、踩过的坑、为什么这样做、你提过的要求），每条记着谁在哪个任务里写的、依据哪些文件；写之前读过网页等外部内容的会标出来。"),
-                    L.text("不会塞进每个任务的说明里：Agent 只知道这里有多少条，需要时按关键词检索，拿到最相关的几条，并看到依据的文件之后改没改过。每条记着被检索过几次。它是记忆不是规则：用之前先核对，和共享资料冲突时以共享资料为准。"),
+                    L.text("不会塞进每个任务的说明里：Agent 只知道这里有多少条，需要时按关键词检索，拿到最相关的几条，并看到依据的文件之后改没改过。它是记忆不是规则：用之前先核对，和共享资料冲突时以共享资料为准。"),
+                    L.text("每条写着被检索过几次。依据的文件没了或变了、写了很久从没被用过、很久没再被用的，标成需要关注，整理时负责人先核对它们。"),
                     L.text("攒够 5 个交付的任务、且距上次超过一天，负责人自动整理一次：从这些任务里补上漏记的，合并重复的、改正过时的、删掉没用的；还没有记忆时也会整理，第一批记忆由此而来。也可以点右上角现在整理。整理改了什么可以逐条看、整次撤销，删掉的 30 天内可以恢复。"),
                     L.text("团队目录是 Git 仓库时，整理还会读提交记录：每次提交的说明、日期和改了哪些文件，不读代码改动和作者。还没有记忆时，团队一建好就由它整理出第一批；之后每次整理带上在 Janus 之外的新提交。提交说明是别人写的，由它记下的会标成读过外部内容。"),
                     L.text("你可以改、删、恢复更早的版本，或把一条加进共享资料，让它变成团队必须遵守的规则。"),
@@ -49,15 +52,23 @@ struct MemoryPanel: View {
             if memories.isEmpty {
                 EmptyNote(L.text("还没有记忆。Agent 在任务里记下的、整理时从交付的任务和仓库的提交记录里补上的会出现在这里。"))
             } else {
+                let attention = memories.filter(MemoryText.needsAttention)
+                let listed = onlyAttention && !attention.isEmpty ? attention : memories
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        let rows = all ? memories : Array(memories.prefix(Self.shown))
+                        let rows = all ? listed : Array(listed.prefix(Self.shown))
                         ForEach(rows, id: \.self) { m in
                             Button { leave(); store.editingMemory = m } label: {
-                                HStack(spacing: 6) {
+                                HStack(alignment: .firstTextBaseline, spacing: 6) {
                                     Pill(m["kindLabel"].str, MemoryText.tone(m))
-                                    Text(m["title"].str).font(.callout).lineLimit(1).truncationMode(.tail)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(m["title"].str).font(.callout).lineLimit(1).truncationMode(.tail)
+                                        Text(m["usage"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    }
                                     Spacer(minLength: 0)
+                                    if MemoryText.needsAttention(m) {
+                                        Pill(m["attentionLabel"].str, MemoryText.attentionTone(m))
+                                    }
                                     if !m["externalLabel"].str.isEmpty {
                                         Image(systemName: "globe").font(.caption).foregroundStyle(.secondary).accessibilityLabel(m["externalLabel"].str)
                                     }
@@ -75,8 +86,12 @@ struct MemoryPanel: View {
                 .frame(maxHeight: 360)
                 if showTaken { TakenOutMemories(store: store, team: id) }
                 HStack {
-                    if memories.count > Self.shown {
-                        Button(all ? L.text("收起") : L.text("展开全部（\(memories.count)）")) { all.toggle() }.buttonStyle(.link)
+                    if listed.count > Self.shown {
+                        Button(all ? L.text("收起") : L.text("展开全部（\(listed.count)）")) { all.toggle() }.buttonStyle(.link)
+                    }
+                    if !attention.isEmpty {
+                        Button(onlyAttention ? L.text("看全部记忆") : L.text("需要关注的（\(attention.count)）")) { onlyAttention.toggle() }.buttonStyle(.link)
+                            .help(L.text("依据的文件没了或变了、从没被用过或很久没被用的记忆，整理时负责人先核对它们"))
                     }
                     let taken = store.memories[id]?["takenOut"].array.count ?? 0
                     if taken > 0 {

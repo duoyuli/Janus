@@ -13,7 +13,7 @@ def by_id(rows, id_):
 
 @scenario("memory")
 def memory(ctx, c):
-    """团队记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、从哪来（用户说的、核对过、推断的）、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在团队目录里的对话只能检索这个团队的记忆，别处的对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的团队的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；应用的团队页（记忆、来源、检索次数、整理删掉的、整理）、记忆的表单和整理页都与服务端一致"""
+    """团队记忆：负责人和协作者用 remember 写记忆，记下是谁在哪个任务里写的、从哪来（用户说的、核对过、推断的）、依据哪些文件，用户的要求记成偏好；recall 按 id 读、按词搜，读到依据的文件变没变，交给会话的记忆记在事件里；在团队目录里的对话只能检索这个团队的记忆，别处的对话没有；新记忆和旧记忆相近时提醒；不收空记忆、未知类型和像凭据的内容；别的团队的记忆读不到也改不了；只有整理能删记忆；协作者的会话和之后任务的负责人只拿到用法，需要时按关键词检索记忆；你改过的记忆算你的，整理不能改也不能删；记忆留着历史版本，可以恢复；现在整理开一个负责人的整理会话，只有记忆工具，同一时间只有一个；整理把一条并进另一条，来源算到那一条上；整理一轮后记下改了什么、已交付，收件箱里出现「团队记忆整理好了」；整理页逐条列出改了什么，可以整次撤销；记忆写着被检索几次，依据的文件没了的标成需要关注；应用的团队页（记忆、来源、检索次数、需要关注的原因、整理删掉的、整理）、记忆的表单和整理页都与服务端一致"""
     t = ctx.team("memory", members=("m1",), script={"T1": ["hold:t1-go"]})
     other = ctx.team("memory-b", members=("m1",))
     ws = t.ws["id"]
@@ -86,8 +86,10 @@ def memory(ctx, c):
     handed = r.has("memory.recalled")
     c(any(e.get("subtask") == "T1" and e["data"]["ids"] == [howto["id"]] for e in handed)
       and any(e["data"]["ids"] == [pitfall["id"]] for e in handed), "交给会话的记忆记在任务的事件里")
-    usage = by_id(zh()["memories"], pitfall["id"])["usage"]
-    c(usage.startswith("被检索 "), f"记忆写着被检索过几次（{usage}）")
+    seen = by_id(zh()["memories"], pitfall["id"])
+    c(seen["usage"].startswith("被检索 ") and seen["recalls"] >= 1 and seen["recalledAt"], f"记忆写着被检索过几次、最近一次（{seen['usage']}）")
+    seen = by_id(zh()["memories"], howto["id"])
+    c((seen["attention"], seen["attentionLabel"]) == ("none", ""), "被检索过、没有依据文件的记忆不需要关注")
     for args, why in (({"kind": "fact", "title": "", "hook": "h", "body": "b"}, "空标题"),
                       ({"kind": "rumor", "title": "t", "hook": "h", "body": "b"}, "未知类型"),
                       ({"kind": "fact", "title": "令牌", "hook": "h", "body": "token ghp_abcdefghijklmnopqrstuvwxyz0123456789"}, "像凭据的内容")):
@@ -121,7 +123,21 @@ def memory(ctx, c):
     c("有 2 条" in first and howto["id"] not in first and "端口被占用" not in first, "之后任务的负责人只知道有几条记忆，记忆不在说明里")
     text, _ = lead2.call("recall", {"query": "测试的端口被占用"})
     c("端口被占用" in text and foreign not in text, "之后任务的负责人按需检索到这个团队的记忆，别的团队的检索不到")
+    # The files a memory rests on count only once its run is over: until then the team's folder
+    # does not have its work.
+    with open(os.path.join(r2.workdir(), "deploy.md"), "w") as f:
+        f.write("先打标签再发布\n")
+    text, err = lead2.call("remember", {"kind": "howto", "title": "怎么部署", "hook": "先打标签再发布", "body": "按 deploy.md 来。",
+                                        "refs": ["deploy.md"]})
+    deploy = next(m for m in zh()["memories"] if m["title"] == "怎么部署")
+    c(not err and deploy["attention"] == "none", f"写记忆的任务还在做时，依据的文件不算没了（{deploy['attentionLabel']}）")
     r2.finish()
+    gone = os.path.join(t.ws["path"], "deploy.md")
+    if os.path.exists(gone):
+        os.remove(gone)
+    deploy = by_id(zh()["memories"], deploy["id"])
+    c((deploy["attention"], deploy["attentionLabel"]) == ("refs_gone", "依据的文件没了"),
+      f"任务交付后，团队目录里没了依据的文件，记忆需要关注（{deploy['attention']}）")
 
     # A chat working in the team's folder searches the team's memory, and only searches; a chat
     # elsewhere has none.
@@ -133,7 +149,7 @@ def memory(ctx, c):
     text, err = board.call("recall", {"query": "测试的端口被占用"})
     c(not err and "端口被占用" in text and foreign not in text, "团队目录里的对话检索到这个团队的记忆，别的团队的检索不到")
     text, err = board.call("remember", {"kind": "fact", "title": "对话里写的", "hook": "x", "body": "x"})
-    c(err and len(memories()) == 2, f"对话不写团队记忆（{text[:30]}）")
+    c(err and len(memories()) == 3, f"对话不写团队记忆（{text[:30]}）")
     away = ctx.open_chat(t.member("m1"))
     c("recall" not in t.fake.board(away.id, "lead").tools(), "不在团队目录里的对话没有团队记忆")
 
@@ -148,6 +164,8 @@ def memory(ctx, c):
     back = ctx.api("POST", f"/api/memories/{pitfall['id']}/restore", {"seq": seq})
     c(back["hook"] == "别用 7878" and back["who"] == t.member("m1"), "恢复更早的版本，来源也跟着回来")
     edited = ctx.api("PUT", f"/api/memories/{pitfall['id']}", {"hook": "测试别用 7878"})
+    c(back["refs"] and edited["refs"] == [] and by_id(zh()["memories"], pitfall["id"])["attention"] == "none",
+      "你保存记忆时，依据的文件以团队目录里现在的为准，不在了的去掉，不再需要关注")
     code, _ = ctx.api_error("POST", f"/api/memories/{pitfall['id']}/restore", {"seq": 999999})
     c(code == 404, f"恢复不存在的版本返回 404（{code}）")
     code, _ = ctx.api_error("PUT", "/api/memories/m-missing", {"hook": "x"})
@@ -167,6 +185,11 @@ def memory(ctx, c):
           "应用：团队页的记忆（类型、标题、摘要、来源）与服务端一致")
         c(all(rows[m["id"]]["tone"] == m["kindTone"] for m in server) and rows[pitfall["id"]]["tone"] == "amber",
           "应用：记忆类型的颜色是服务端给的（坑是 amber）")
+        c(all(rows[m["id"]]["usage"] == m["usage"] and rows[m["id"]]["attention"] == m["attentionLabel"]
+              and rows[m["id"]]["attentionTone"] == m["attentionTone"] for m in server)
+          and rows[deploy["id"]]["attention"] in ("依据的文件没了", "Its files are gone") and rows[deploy["id"]]["attentionTone"] == "red"
+          and rows[howto["id"]]["attention"] == "" and rows[pitfall["id"]]["attention"] == "",
+          f"应用：每条记忆写着被检索几次、需要关注的原因和颜色，与服务端一致（{rows[deploy['id']]['attention']}）")
         st = ctx.app.do(f"open home:{ws}", "shot memory-home")
         c(st.get("screen") == f'Optional(Janus.Screen.home("{ws}"))'
           and [n["id"] for n in shown(st)] == [m["id"] for m in server]
@@ -177,6 +200,8 @@ def memory(ctx, c):
         st = ctx.app.do(f"open home:{ws}", f"memory {howto['id']}", "shot memory-editor")
         c(st["editingMemory"] == howto["id"] and drawn(ctx.app.picture("memory-editor")), "应用：记忆的表单打开了这条记忆（memory-editor.png）")
         ctx.app.do("close-sheet")
+
+    ctx.api("DELETE", f"/api/memories/{deploy['id']}")
 
     # Consolidating: the lead's own session over the memories, one at a time.
     if ctx.app:

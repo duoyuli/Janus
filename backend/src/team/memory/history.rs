@@ -67,7 +67,8 @@ impl App {
     }
 
     /// The person rewrites a memory; it is theirs from now on, what they said, and no longer marked
-    /// as written after reading outside content: they vouch for it. The version it had is kept.
+    /// as written after reading outside content: they vouch for it, as the files it rests on are in
+    /// the team's folder now (the ones gone are left out). The version it had is kept.
     // @project-doc docs/domains/20261123-team_memory.md#memory_review
     pub fn edit_memory(&self, id: &str, body: &Value) -> Result<Option<Memory>> {
         let Some(memory) = self.db.memory(id)? else { return Ok(None) };
@@ -87,12 +88,16 @@ impl App {
                 bail!("{name}超过 {max} 个字符");
             }
         }
+        let refs = match self.find_team(&memory.team)? {
+            Some(team) => refs::fresh(Path::new(&team.path), &memory.refs),
+            None => memory.refs.clone(),
+        };
         let write = MemoryWrite {
             kind,
             title: &title,
             hook: &hook,
             body: &text,
-            refs: &memory.refs,
+            refs: &refs,
             external: false,
             basis: MemoryBasis::Said,
             record_id: None,

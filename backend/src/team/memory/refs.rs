@@ -24,6 +24,12 @@ fn inside(rel: &str) -> bool {
         && p.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir))
 }
 
+/// What file `rel` under `root` holds now, as a hash; `None` when it is not a file there or the path
+/// leaves `root`.
+fn hash_now(root: &Path, rel: &str) -> Option<String> {
+    inside(rel).then(|| root.join(rel)).filter(|p| p.is_file()).and_then(|p| crate::base::git::file_hash(&p))
+}
+
 /// The files `paths` names, as found under `root` now; or why one cannot be named.
 // @project-doc docs/domains/20261123-team_memory.md#memory_refs
 pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Result<Vec<MemoryRef>, String> {
@@ -32,9 +38,7 @@ pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Re
     }
     let mut out: Vec<MemoryRef> = vec![];
     for rel in paths.iter().map(|p| p.trim().trim_start_matches("./")) {
-        let hash =
-            inside(rel).then(|| root.join(rel)).filter(|p| p.is_file()).and_then(|p| crate::base::git::file_hash(&p));
-        let Some(hash) = hash else {
+        let Some(hash) = hash_now(root, rel) else {
             return Err(tr!(
                 lang,
                 "refs 里的 {rel} 在工作目录里找不到：写相对工作目录的文件路径",
@@ -48,15 +52,18 @@ pub(super) fn take(root: &Path, paths: &[String], lang: Lang) -> std::result::Re
     Ok(out)
 }
 
+/// The files a memory rests on as they are under `root` now: each still there with what it holds
+/// now, the ones gone left out. For the person's save, which vouches for the memory as the files
+/// are.
+pub(super) fn fresh(root: &Path, refs: &[MemoryRef]) -> Vec<MemoryRef> {
+    refs.iter().filter_map(|r| Some(MemoryRef { path: r.path.clone(), hash: hash_now(root, &r.path)? })).collect()
+}
+
 /// What each file a memory rests on is like under `root` now.
 pub(super) fn states(root: &Path, refs: &[MemoryRef]) -> Vec<(String, RefState)> {
     refs.iter()
         .map(|r| {
-            let now = inside(&r.path)
-                .then(|| root.join(&r.path))
-                .filter(|p| p.is_file())
-                .and_then(|p| crate::base::git::file_hash(&p));
-            let state = match now {
+            let state = match hash_now(root, &r.path) {
                 None => RefState::Gone,
                 Some(h) if h == r.hash => RefState::Same,
                 Some(_) => RefState::Changed,
@@ -69,11 +76,16 @@ pub(super) fn states(root: &Path, refs: &[MemoryRef]) -> Vec<(String, RefState)>
 /// The files a memory rests on and how each is now, in a line: 「依据：a.rs（没变）、b.md（和写下时不一样了）」.
 /// Empty for a memory that names none.
 pub(super) fn line(root: &Path, refs: &[MemoryRef], lang: Lang) -> String {
-    if refs.is_empty() {
+    describe(&states(root, refs), lang)
+}
+
+/// The line `line` writes, from the files' states (`states`) read already.
+pub(super) fn describe(files: &[(String, RefState)], lang: Lang) -> String {
+    if files.is_empty() {
         return String::new();
     }
-    let files: Vec<String> = states(root, refs)
-        .into_iter()
+    let files: Vec<String> = files
+        .iter()
         .map(|(path, state)| {
             let how = match state {
                 RefState::Same => lang.pick("没变", "unchanged"),
@@ -110,6 +122,13 @@ mod tests {
         assert_eq!(line(&root, &refs, Lang::Zh), "依据：src/a.rs（和写下时不一样了）、b.md（不在了）");
         assert_eq!(line(&root, &refs, Lang::En), "Rests on: src/a.rs (changed since), b.md (gone)");
         assert_eq!(line(&root, &[], Lang::Zh), "");
+        let now: Vec<(String, String)> = fresh(&root, &refs).into_iter().map(|r| (r.path, r.hash)).collect();
+        assert_eq!(
+            now,
+            [("src/a.rs".to_string(), crate::base::git::file_hash(&root.join("src/a.rs")).unwrap())],
+            "b.md is gone"
+        );
+        assert_eq!(states(&root, &fresh(&root, &refs)), [("src/a.rs".to_string(), RefState::Same)]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

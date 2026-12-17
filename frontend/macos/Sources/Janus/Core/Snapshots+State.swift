@@ -187,12 +187,14 @@ extension Snapshots {
                 JSON(img.representations.first.map { $0.pixelsWide } ?? 0)
             }),
             // Each team memory as its page shows it: the memories (kind, title, the
-            // line under them, the lines beside them), the memories a consolidation took out, and
+            // line under them, the lines beside them, how often found and why one needs a look), the memories a consolidation took out, and
             // the consolidation, by team.
             "memories": .object(store.memories.mapValues { m in
                 ["memories": JSON.array(m["memories"].array.map {
                     ["id": $0["id"], "kind": $0["kindLabel"], "tone": JSON(MemoryText.tone($0).rawValue), "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
-                     "facts": JSON.array(MemoryText.facts($0).map(JSON.init))]
+                     "facts": JSON.array(MemoryText.facts($0).map(JSON.init)), "usage": $0["usage"],
+                     "attention": JSON(MemoryText.needsAttention($0) ? $0["attentionLabel"].str : ""),
+                     "attentionTone": JSON(MemoryText.attentionTone($0).rawValue)]
                  }),
                  "takenOut": JSON.array(m["takenOut"].array.map { $0["id"] }),
                  "running": m["consolidation"]["running"], "last": m["consolidation"]["last"]["solo"],

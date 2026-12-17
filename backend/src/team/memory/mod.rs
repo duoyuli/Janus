@@ -70,6 +70,48 @@ const KEEP_TAKEN_OUT_MS: i64 = 30 * DAY_MS;
 /// was ever handed, is put to the consolidation to judge.
 const UNUSED_AFTER_MS: i64 = 30 * DAY_MS;
 const UNUSED_AFTER_RUNS: usize = 5;
+/// A memory last handed to a session at least this long ago, with at least this many runs delivered
+/// after that, is put to the consolidation to judge as well.
+const LONG_UNUSED_AFTER_MS: i64 = 30 * DAY_MS;
+const LONG_UNUSED_AFTER_RUNS: usize = 5;
+
+wire_enum! {
+    /// Why a memory needs a look, worked out from what is there whenever it is read (nothing is
+    /// stored): a file it rests on is gone or changed since it was written, it was never handed to a
+    /// session in a month of runs, or not for a month of runs since it last was. When more than one
+    /// holds, the first in this order is the one given.
+    // @project-doc docs/domains/20261123-team_memory.md#memory_attention
+    pub(crate) enum MemoryAttention {
+        RefsGone = "refs_gone",
+        RefsChanged = "refs_changed",
+        NeverUsed = "never_used",
+        LongUnused = "long_unused",
+        None = "none",
+    }
+}
+
+impl MemoryAttention {
+    /// The reason in a few words, for the app and the consolidation's index; empty for none.
+    fn label(self, l: Lang) -> &'static str {
+        match self {
+            MemoryAttention::RefsGone => l.pick("依据的文件没了", "Its files are gone"),
+            MemoryAttention::RefsChanged => l.pick("依据的文件变了", "Its files changed"),
+            MemoryAttention::NeverUsed => l.pick("从没被用过", "Never used"),
+            MemoryAttention::LongUnused => l.pick("很久没被用", "Not used for long"),
+            MemoryAttention::None => "",
+        }
+    }
+
+    /// The colour the reason is drawn in: a file that is gone stands out most, one that changed
+    /// next; a memory nobody reads stays quiet.
+    fn tone(self) -> Tone {
+        match self {
+            MemoryAttention::RefsGone => Tone::Red,
+            MemoryAttention::RefsChanged => Tone::Amber,
+            MemoryAttention::NeverUsed | MemoryAttention::LongUnused | MemoryAttention::None => Tone::Gray,
+        }
+    }
+}
 
 /// A memory's kind in a word.
 fn kind_label(kind: MemoryKind, l: Lang) -> &'static str {
@@ -182,11 +224,30 @@ impl MemoryFacts {
         parts.join(lang.pick("；", "; "))
     }
 
-    /// Whether a memory is one the consolidation should judge for having never been of use.
-    fn unused(&self, m: &Memory, now: i64) -> bool {
-        self.recalled(&m.id).0 == 0
-            && now - m.updated_at >= UNUSED_AFTER_MS
-            && self.delivered_after(m.updated_at) >= UNUSED_AFTER_RUNS
+    /// Why memory `m` needs a look, given how the files it rests on are now (`refs::states`): a
+    /// file gone, then a file changed, then never handed to a session in a month with runs delivered
+    /// since it was written, then not handed to one in a month with runs delivered since it last was.
+    /// The files count only once the run that wrote the memory is over: until its work is merged
+    /// back, the team's folder does not have it yet. Quiet time counts from the last time it was
+    /// found or written, whichever came later: a memory a consolidation just rewrote is not stale.
+    fn attention(&self, m: &Memory, files: &[(String, refs::RefState)], now: i64) -> MemoryAttention {
+        let settled = !m.record_status.as_deref().and_then(RecordStatus::parse).is_some_and(RecordStatus::is_active);
+        let has = |state| settled && files.iter().any(|(_, s)| *s == state);
+        let quiet =
+            |since: i64, after_ms, after_runs| now - since >= after_ms && self.delivered_after(since) >= after_runs;
+        if has(refs::RefState::Gone) {
+            return MemoryAttention::RefsGone;
+        }
+        if has(refs::RefState::Changed) {
+            return MemoryAttention::RefsChanged;
+        }
+        match self.recalled(&m.id) {
+            (_, Some(at)) if quiet(at.max(m.updated_at), LONG_UNUSED_AFTER_MS, LONG_UNUSED_AFTER_RUNS) => {
+                MemoryAttention::LongUnused
+            }
+            (_, None) if quiet(m.updated_at, UNUSED_AFTER_MS, UNUSED_AFTER_RUNS) => MemoryAttention::NeverUsed,
+            _ => MemoryAttention::None,
+        }
     }
 }
 
@@ -310,45 +371,68 @@ impl App {
             );
         }
         let Ok(facts) = self.memory_facts(&team) else { return String::new() };
-        let now = now_ms();
-        let shown: Vec<&Memory> = memories.iter().take(INDEX_MAX).collect();
-        let total = memories.len();
-        let mut out = tr!(lang, "\n\n记忆索引（{total} 条）：", "\n\nMemory index ({total}):");
-        if shown.is_empty() {
-            out.push_str(lang.pick("\n（还没有）", "\n(none yet)"));
-        }
-        for m in &shown {
-            out.push_str(&format!("\n- {} · {} · {} — {}", m.id, m.kind, m.title, m.hook));
-            if !m.in_use() {
-                out.push_str(lang.pick("（来自被取消的任务）", " (from a cancelled run)"));
-            }
-            if m.by_user() {
-                out.push_str(lang.pick("［用户改过］", " [the person's]"));
-            }
-            if m.external {
-                out.push_str(lang.pick("［读过外部内容］", " [after outside content]"));
-            }
-            if facts.unused(m, now) {
-                out.push_str(lang.pick("［一直没被用到］", " [never of use]"));
-            }
-            let (usage, day, runs) =
-                (facts.usage(m, lang), facts.date(m.updated_at), facts.delivered_after(m.updated_at));
-            out.push_str(&tr!(
-                lang,
-                " · {usage} · 写于 {day}，之后交付了 {runs} 个任务",
-                " · {usage} · written {day}, {runs} runs delivered since"
-            ));
-        }
-        if total > shown.len() {
-            let more = total - shown.len();
-            out.push_str(&tr!(
-                lang,
-                "\n……还有 {more} 条：用 janus.recall 搜索。",
-                "\n…and {more} more: search them with janus.recall."
-            ));
-        }
-        out
+        let root = self.team(&team).ok().map(|t| PathBuf::from(t.path));
+        index(&memories, &facts, root.as_deref(), now_ms(), lang)
     }
+}
+
+/// A consolidation's index of `memories` (latest change first), each a line with its marks, how
+/// often it was found, when it was written and how the files it rests on (under `root`, the team's
+/// folder; none when it is gone) are now. The memories that need a look come first, in the order
+/// `MemoryAttention` lists the reasons; within each reason, the order they came in. At most
+/// `INDEX_MAX` lines.
+fn index(memories: &[Memory], facts: &MemoryFacts, root: Option<&Path>, now: i64, lang: Lang) -> String {
+    let mut judged: Vec<_> = memories
+        .iter()
+        .map(|m| {
+            let files = root.map(|r| refs::states(r, &m.refs)).unwrap_or_default();
+            let attention = facts.attention(m, &files, now);
+            (m, files, attention)
+        })
+        .collect();
+    judged.sort_by_key(|(_, _, a)| MemoryAttention::ALL.iter().position(|x| x == a));
+    let shown = &judged[..judged.len().min(INDEX_MAX)];
+    let total = memories.len();
+    let mut out = tr!(lang, "\n\n记忆索引（{total} 条）：", "\n\nMemory index ({total}):");
+    if shown.is_empty() {
+        out.push_str(lang.pick("\n（还没有）", "\n(none yet)"));
+    }
+    for (m, files, attention) in shown {
+        out.push_str(&format!("\n- {} · {} · {} — {}", m.id, m.kind, m.title, m.hook));
+        if !m.in_use() {
+            out.push_str(lang.pick("（来自被取消的任务）", " (from a cancelled run)"));
+        }
+        if m.by_user() {
+            out.push_str(lang.pick("［用户改过］", " [the person's]"));
+        }
+        if m.external {
+            out.push_str(lang.pick("［读过外部内容］", " [after outside content]"));
+        }
+        if *attention != MemoryAttention::None {
+            let label = attention.label(lang);
+            out.push_str(&tr!(lang, "［{label}］", " [{label}]"));
+        }
+        let (usage, day, runs) = (facts.usage(m, lang), facts.date(m.updated_at), facts.delivered_after(m.updated_at));
+        out.push_str(&tr!(
+            lang,
+            " · {usage} · 写于 {day}，之后交付了 {runs} 个任务",
+            " · {usage} · written {day}, {runs} runs delivered since"
+        ));
+        let files = refs::describe(files, lang);
+        if !files.is_empty() {
+            out.push_str(" · ");
+            out.push_str(&files);
+        }
+    }
+    if total > shown.len() {
+        let more = total - shown.len();
+        out.push_str(&tr!(
+            lang,
+            "\n……还有 {more} 条：用 janus.recall 搜索。",
+            "\n…and {more} more: search them with janus.recall."
+        ));
+    }
+    out
 }
 
 /// What the clients say about memory `m` (as `memories` lists it), written in `lang`: its kind in a
@@ -574,7 +658,11 @@ mod tests {
             merged: HashMap::from([("m1".to_string(), 2)]),
         };
         assert_eq!(facts.usage(&m, Lang::Zh), "还没被检索过");
-        assert!(facts.unused(&m, now), "40 days, 6 runs delivered since, never found");
+        assert_eq!(
+            facts.attention(&m, &[], now),
+            MemoryAttention::NeverUsed,
+            "40 days, 6 runs delivered since, never found"
+        );
         let written = facts.written(&m, Lang::Zh, now);
         assert!(
             written.starts_with("张一鸣 在任务「加一个命令」中写于 ")
@@ -589,8 +677,110 @@ mod tests {
         );
         let found = MemoryFacts { recalls: HashMap::from([("m1".to_string(), (7, now))]), ..facts };
         assert!(found.usage(&m, Lang::Zh).starts_with("被检索 7 次，最近 "));
-        assert!(!found.unused(&m, now), "found once is of use");
+        assert_eq!(found.attention(&m, &[], now), MemoryAttention::None, "found just now is of use");
         m.who = Actor::User;
         assert!(found.written(&m, Lang::En, now).starts_with("written by the person on "));
+    }
+
+    /// Facts with runs delivered at `delivered` (days before `now`) and memory `m1` found as `recalls`.
+    fn facts_at(now: i64, delivered: &[i64], recalls: Option<(usize, i64)>) -> MemoryFacts {
+        MemoryFacts {
+            zone: jiff::tz::TimeZone::UTC,
+            recalls: recalls.map(|r| HashMap::from([("m1".to_string(), r)])).unwrap_or_default(),
+            delivered: delivered.iter().map(|d| now - d * DAY_MS).collect(),
+            first: HashMap::new(),
+            merged: HashMap::new(),
+        }
+    }
+
+    /// A memory needs a look when a file it rests on is gone or changed, when it was never found in a
+    /// month with five runs delivered since, or not found in a month with five runs delivered since it
+    /// last was; when several hold, the gone file wins, then the changed one, then not being used.
+    #[test]
+    fn a_memory_needing_a_look_says_why_the_worst_first() {
+        use refs::RefState::{Changed, Gone, Same};
+        let now = 100 * DAY_MS;
+        let mut m = sample("怎么跑测试", "先装依赖");
+        m.updated_at = now - 60 * DAY_MS;
+        let five_since = [50, 40, 20, 10, 5];
+        let files = |states: &[refs::RefState]| -> Vec<(String, refs::RefState)> {
+            states.iter().enumerate().map(|(i, s)| (format!("f{i}"), *s)).collect()
+        };
+        let never = facts_at(now, &five_since, None);
+        assert_eq!(never.attention(&m, &[], now), MemoryAttention::NeverUsed);
+        assert_eq!(never.attention(&m, &files(&[Same]), now), MemoryAttention::NeverUsed);
+        assert_eq!(never.attention(&m, &files(&[Same, Changed]), now), MemoryAttention::RefsChanged);
+        assert_eq!(never.attention(&m, &files(&[Changed, Gone]), now), MemoryAttention::RefsGone);
+        assert_eq!(facts_at(now, &five_since[1..], None).attention(&m, &[], now), MemoryAttention::None, "four runs");
+        m.updated_at = now - 20 * DAY_MS;
+        assert_eq!(never.attention(&m, &[], now), MemoryAttention::None, "not a month old");
+
+        m.updated_at = now - 60 * DAY_MS;
+        let long = facts_at(now, &[35, 30, 20, 10, 5], Some((3, now - 40 * DAY_MS)));
+        assert_eq!(long.attention(&m, &files(&[Same]), now), MemoryAttention::LongUnused);
+        assert_eq!(long.attention(&m, &files(&[Changed]), now), MemoryAttention::RefsChanged);
+        let lately = facts_at(now, &[35, 30, 20, 10, 5], Some((3, now - 20 * DAY_MS)));
+        assert_eq!(lately.attention(&m, &files(&[Same]), now), MemoryAttention::None, "found and its files the same");
+        let few_since = facts_at(now, &[45, 42, 20, 10], Some((3, now - 40 * DAY_MS)));
+        assert_eq!(few_since.attention(&m, &[], now), MemoryAttention::None, "four runs since it was found");
+        m.updated_at = now - 2 * DAY_MS;
+        assert_eq!(long.attention(&m, &[], now), MemoryAttention::None, "rewritten since it was last found");
+        m.record_status = Some(RecordStatus::Running.as_str().into());
+        assert_eq!(long.attention(&m, &files(&[Gone]), now), MemoryAttention::None, "its run is still at work");
+
+        assert_eq!(
+            MemoryAttention::ALL.iter().map(|a| (a.label(Lang::Zh), a.tone())).collect::<Vec<_>>(),
+            [
+                ("依据的文件没了", Tone::Red),
+                ("依据的文件变了", Tone::Amber),
+                ("从没被用过", Tone::Gray),
+                ("很久没被用", Tone::Gray),
+                ("", Tone::Gray)
+            ]
+        );
+    }
+
+    /// The consolidation's index puts the memories that need a look first, the worst reason first and
+    /// otherwise in the order they came in, with how the files each rests on are now.
+    #[test]
+    fn the_index_lists_memories_that_need_a_look_first() {
+        let root = crate::base::scratch::dir("memory-index");
+        std::fs::write(root.join("a.md"), "a").unwrap();
+        std::fs::write(root.join("b.md"), "b").unwrap();
+        std::fs::write(root.join("c.md"), "c").unwrap();
+        let now = 100 * DAY_MS;
+        let refs_to = |path: &str| refs::take(&root, &[path.to_string()], Lang::Zh).unwrap();
+        let memory = |id: &str, refs: Vec<crate::team::memory::store::MemoryRef>| {
+            let mut m = sample(id, "");
+            m.id = id.into();
+            m.updated_at = now - 60 * DAY_MS;
+            m.refs = refs;
+            m
+        };
+        let memories = vec![
+            memory("fine", refs_to("a.md")),
+            memory("never", vec![]),
+            memory("changed", refs_to("b.md")),
+            memory("gone", refs_to("c.md")),
+        ];
+        std::fs::write(root.join("b.md"), "b, changed").unwrap();
+        std::fs::remove_file(root.join("c.md")).unwrap();
+        let mut facts = facts_at(now, &[50, 40, 20, 10, 5], None);
+        facts.recalls = HashMap::from([("fine".to_string(), (2, now)), ("gone".to_string(), (1, now))]);
+        let text = index(&memories, &facts, Some(&root), now, Lang::Zh);
+        let ids: Vec<&str> = text.lines().skip(1).filter_map(|l| l.strip_prefix("- ")?.split(' ').next()).collect();
+        assert_eq!(ids, ["gone", "changed", "never", "fine"], "{text}");
+        let line = |id: &str| text.lines().find(|l| l.starts_with(&format!("- {id} "))).unwrap().to_string();
+        assert!(
+            line("gone").contains("［依据的文件没了］") && line("gone").ends_with("依据：c.md（不在了）"),
+            "{text}"
+        );
+        assert!(
+            line("changed").contains("［依据的文件变了］")
+                && line("changed").ends_with("依据：b.md（和写下时不一样了）")
+        );
+        assert!(line("never").contains("［从没被用过］") && !line("never").contains("依据："));
+        assert!(!line("fine").contains("］") && line("fine").ends_with("依据：a.md（没变）"), "{text}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

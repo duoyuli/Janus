@@ -82,6 +82,13 @@ enum MemoryText {
         ["basisLabel", "origin", "usage", "refsLine", "externalLabel"].map { m[$0].str }.filter { !$0.isEmpty }
     }
 
+    /// Whether a memory needs a look, as the server judges it: the server words why
+    /// (`attentionLabel`) only for one that does.
+    static func needsAttention(_ m: JSON) -> Bool { !m["attentionLabel"].str.isEmpty }
+
+    /// The colour of why a memory needs a look, as the server picks it (`attentionTone`).
+    static func attentionTone(_ m: JSON) -> Tone { Tone(rawValue: m["attentionTone"].str) ?? .gray }
+
     /// The colour of a memory's kind, as the server picks it (`kindTone`).
     static func tone(_ m: JSON) -> Tone { Tone(rawValue: m["kindTone"].str) ?? .gray }
 
