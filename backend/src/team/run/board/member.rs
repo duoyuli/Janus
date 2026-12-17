@@ -23,8 +23,9 @@ use serde_json::json;
 /// What a collaborator's session handed in during its attempt, kept until the turn ends.
 #[derive(Clone, Debug)]
 pub(crate) enum Handed {
-    /// Its result; `warned` once Janus told it a criterion is unmet and it may hand in once more.
-    Result { attempt: String, result: SubtaskResult, warned: bool },
+    /// Its result; `warned` once Janus told it a criterion is unmet and it may hand in once more,
+    /// `again` when Janus told it so on taking this one; `at` when it was taken.
+    Result { attempt: String, result: SubtaskResult, warned: bool, again: bool, at: std::time::Instant },
     /// A question for the lead; `split` when a split proposal went with it this turn (such a
     /// pause does not count against the questions an attempt may ask).
     Question { attempt: String, question: Question, split: bool },
@@ -127,7 +128,14 @@ impl App {
         // A result after a question in the same turn: the agent settled it itself.
         let dropped = matches!(before, Some(Handed::Question { .. }));
         let warn = !unmet.is_empty() && !warned_before;
-        st.handed.insert(subtask.to_string(), Handed::Result { attempt, result, warned: warned_before || warn });
+        let taken = Handed::Result {
+            attempt,
+            result,
+            warned: warned_before || warn,
+            again: warn,
+            at: std::time::Instant::now(),
+        };
+        st.handed.insert(subtask.to_string(), taken);
         drop(st);
         let dropped = if dropped {
             lang.pick("之前的提问不再转给负责人。", " Your earlier question no longer goes to the lead.")

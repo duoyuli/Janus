@@ -435,42 +435,10 @@ impl App {
         }
     }
 
-    /// Prompt the session turn by turn until it hands in its result. A result `janus.submit` took
-    /// stays handed in when its turn then breaks off (the model API turns the closing request
-    /// away, the agent process dies): it passed every check as it came in, and only the closing
-    /// words were left. The session says so; a cancel still ends the attempt.
-    // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
+    /// Prompt the session turn by turn until it hands in its result. Queued messages, a takeover
+    /// and the collaborator's questions to the lead take turns of their own; a turn that hands in
+    /// nothing is reminded once.
     async fn work_until_result(
-        &self,
-        run: &Run,
-        session: &mut PromptSession<'_>,
-        ctl: &mut Control,
-        ctx: &Ctx<'_>,
-        attempt_id: &str,
-        prompt: Option<String>,
-    ) -> Result<Ending> {
-        let err = match self.turns_until_result(run, session, ctl, ctx, attempt_id, prompt).await {
-            Err(err) if !err.is::<Cancelled>() => err,
-            done => return done,
-        };
-        let (id, lang) = (ctx.subtask.unwrap_or_default(), run.hub.lang);
-        let Some(Handed::Result { result, .. }) = self.take_handed(run, id, attempt_id) else { return Err(err) };
-        let title = lang.pick(
-            "这一轮结束时出错，已收下的结果照常交上",
-            "The turn broke off after its result was taken; the result is handed in as usual",
-        );
-        self.emit(
-            run,
-            ev(EventKind::SessionNotice, Actor::Janus, title)
-                .scope(ctx)
-                .data(json!({ "severity": "warning", "title": title, "description": format!("{err:#}") })),
-        );
-        Ok(if ctl.finishing() { Ending::by_person(Some(result), lang) } else { Ending::Submitted(result) })
-    }
-
-    /// The turns of `work_until_result`. Queued messages, a takeover and the collaborator's
-    /// questions to the lead take turns of their own; a turn that hands in nothing is reminded once.
-    async fn turns_until_result(
         &self,
         run: &Run,
         session: &mut PromptSession<'_>,
@@ -489,8 +457,11 @@ impl App {
         let mut reminded = false;
         loop {
             if let Some(p) = next.take() {
-                let text = self.stream_prompt(run, session, &p, ctx, Some(&mut *ctl)).await?;
-                self.save_report(run, ctx, round, &text)?;
+                let started = std::time::Instant::now();
+                let turn = self.stream_prompt(run, session, &p, ctx, Some(&mut *ctl)).await;
+                if let Err(err) = turn.and_then(|text| self.save_report(run, ctx, round, &text)) {
+                    return self.broke_off(run, ctl, ctx, attempt_id, started, err);
+                }
                 round += 1;
             }
             if ctl.finishing() {
@@ -543,6 +514,42 @@ impl App {
             let key = format!("q-{id}-{n}-{round}");
             next = self.ask_lead(run, ctl, ctx, &key, &q).await?;
         }
+    }
+
+    /// The turn that started at `started` ended in `err`. A result `janus.submit` took during it
+    /// stays handed in (the model API turned the closing request away, the agent process died):
+    /// it passed every check as it came in, and only the closing words were left. Not one Janus
+    /// asked it to fix and hand in again, nor one from an earlier turn: the agent was still at work
+    /// on it. The session says so; a cancel still ends the attempt.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
+    fn broke_off(
+        &self,
+        run: &Run,
+        ctl: &Control,
+        ctx: &Ctx<'_>,
+        attempt_id: &str,
+        started: std::time::Instant,
+        err: anyhow::Error,
+    ) -> Result<Ending> {
+        if err.is::<Cancelled>() {
+            return Err(err);
+        }
+        let (id, lang) = (ctx.subtask.unwrap_or_default(), run.hub.lang);
+        let result = match self.take_handed(run, id, attempt_id) {
+            Some(Handed::Result { result, again: false, at, .. }) if at >= started => result,
+            _ => return Err(err),
+        };
+        let title = lang.pick(
+            "这一轮结束时出错，已收下的结果照常交上",
+            "The turn broke off after its result was taken; the result is handed in as usual",
+        );
+        self.emit(
+            run,
+            ev(EventKind::SessionNotice, Actor::Janus, title)
+                .scope(ctx)
+                .data(json!({ "severity": "warning", "title": title, "description": format!("{err:#}") })),
+        );
+        Ok(if ctl.finishing() { Ending::by_person(Some(result), lang) } else { Ending::Submitted(result) })
     }
 
     /// Keep the agent's final reply of turn `round` as a report; a turn stopped before it said

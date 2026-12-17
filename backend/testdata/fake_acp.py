@@ -2,7 +2,7 @@
 """A scripted ACP agent for orchestrator tests.
 
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
-"ok", "fail", "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
+"ok", "fail", "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "unmet-fail" (hands in a result with its first criterion unmet, then fails the prompt with the 429 while it would fix it), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
 `locations`, then stays busy for two seconds so subtasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
@@ -798,6 +798,19 @@ def prompt(msg):
     if outcome == "submit-crash":
         hand_in(sid, result(sid))
         os._exit(1)
+    if outcome == "unmet-fail":
+        # Told it may fix the unmet criterion and hand in once more, it gets a 429 while fixing.
+        text, err = tool(sid, "submit", result(sid, unmet=True))
+        log(f"submit {subtask} {'refused' if err else 'taken'}")
+        raise RuntimeError("429 Too Many Requests")
+    if outcome.startswith("submit-hold:"):
+        # Hands in, then stays at work until FAKE_DIR/<name> exists (a message queues meanwhile).
+        hand_in(sid, result(sid))
+        gate = os.path.join(DIR, outcome.split(":", 1)[1])
+        while not os.path.exists(gate):
+            if wait_cancel(0.2):
+                return {"stopReason": "cancelled"}
+        return {"stopReason": "end_turn"}
     if outcome == "mute":
         say(sid, "看过了，先这样。")
         return {"stopReason": "end_turn"}

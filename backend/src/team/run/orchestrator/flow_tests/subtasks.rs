@@ -406,3 +406,39 @@ async fn a_result_handed_in_survives_a_turn_that_then_breaks_off() {
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A turn that breaks off keeps only a result it handed in for good: not one Janus asked it to fix
+/// and hand in again (T3, a criterion reported unmet), nor one from an earlier turn before the
+/// person's queued message started this one (T4). Both are tried again, as a turn that handed
+/// nothing in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_turn_that_breaks_off_keeps_no_result_still_being_worked_on() {
+    let h = harness(
+        "submit-then-work",
+        &[("lead", false), ("m1", false), ("m2", false)],
+        json!({ "T3": ["unmet-fail", "ok"], "T4": ["submit-hold:t4-go", "fail", "ok"] }),
+    );
+    let run = start(&h, json!([subtask("T3", "m1", json!({})), subtask("T4", "m2", json!({}))])).await;
+    wait_logged(&h, "submit T4 taken").await;
+    act(&h, &run, json!({ "type": "message", "subtask": "T4", "text": "改一下再交" }));
+    wait_until(&h.app, &run, "queued", |e| {
+        e.iter()
+            .any(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().is_some_and(|d| d["delivery"] == "queued"))
+    })
+    .await;
+    std::fs::write(h.dir.join("fake").join("t4-go"), "").unwrap();
+    wait_until(&h.app, &run, "T3 and T4 done", |e| {
+        subtask_event(e, "subtask.succeeded", "T3") && subtask_event(e, "subtask.succeeded", "T4")
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    for t in ["T3", "T4"] {
+        let of = |kind: &str| evs.iter().filter(|e| e.kind.as_str() == kind && e.subtask.as_deref() == Some(t)).count();
+        assert_eq!((of("attempt.failed"), of("attempt.started")), (1, 2), "{t}: tried again");
+        assert_eq!(of("session.notice"), 0, "{t}: nothing kept");
+        assert_eq!(of("result.submitted"), 1, "{t}: only the second attempt's result");
+    }
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
