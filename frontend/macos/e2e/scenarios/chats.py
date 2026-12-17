@@ -140,9 +140,12 @@ def chats(ctx, c):
         end = wait(lambda: replied("[work] 一步一步干"), "数字员工一步一步干完活", 60)[0]["ts"]
         st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == chat and _settled(s["run"]["conversation"]), "干完活，停在最新一行")
         trail = [p for p in st["run"]["conversation"]["trail"] if start <= p[0] < end]
-        back = [(a, b) for a, b in zip(trail, trail[1:]) if a[3] and b[3] and b[1] < a[1] - 1]
+        back = [i for i, (a, b) in enumerate(zip(trail, trail[1:])) if a[3] and b[3] and b[1] < a[1] - 1]
+        # Each jump with the places around it ([ms, offset, content height, following]): whether the
+        # content shrank at that moment (a row folded or changed height) shows in the third column.
         c(len(trail) > 10 and not back,
-          f"应用：Agent 边想边做时，会话只往下走，没有跳回去（{len(trail)} 个位置，往回跳 {len(back)} 次：{back[:3]}）")
+          f"应用：Agent 边想边做时，会话只往下走，没有跳回去（{len(trail)} 个位置，往回跳 {len(back)} 次"
+          + "".join(f"；{trail[max(0, i - 2):i + 4]}" for i in back[:3]) + "）")
         c(drawn(ctx.app.picture(f"{chat}-working")), f"应用：干活时会话最后一行是一行思考（{chat}-working.png）")
 
         # A request taller than the window (an approval with a long diff) waits above the composer in
