@@ -6,10 +6,12 @@ use super::memory::{remember, write_memory};
 use super::*;
 use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
-use crate::steward::store::wiki::NotedBy;
+use crate::steward::store::teams::DispatchTarget;
+use crate::steward::store::wiki::{NotedBy, Sent};
 
 /// A delivered goal run of team `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
-/// in which the person said things to both and turned down a request of 张小龙's.
+/// in which checks failed at length, then the person said things to both and turned down a
+/// request of 张小龙's.
 fn delivered_with_words(h: &Harness, id: &str) {
     let member = |key: &str, name: &str| {
         let employee = h.app.employee(key).unwrap();
@@ -22,6 +24,12 @@ fn delivered_with_words(h: &Harness, id: &str) {
         json!({ "team": { "id": "ws", "name": "ws" }, "members": [member("lead", "李雷"), member("m1", "张小龙")] });
     h.app.db.insert_record(id, RecordKind::Goal, "改版首页", "/tmp", &config, now_ms() - 1000).unwrap();
     h.app.db.set_run_status(id, RecordStatus::Delivered).unwrap();
+    // More than all that is said in a run is given: the person's words are picked out first.
+    for _ in 0..6 {
+        let failure = "cargo test 失败：".to_string() + &"x".repeat(400);
+        let e = ev(EventKind::VerificationFailed, Actor::Janus, "核对没通过").data(json!({ "failures": [failure] }));
+        h.app.record(id, e).unwrap();
+    }
     for e in [
         ev(EventKind::UserMessage, Actor::User, "改版首页").to(Actor::Lead).data(json!({ "text": "改版首页" })),
         ev(EventKind::UserMessage, Actor::User, "先给我看计划").to(Actor::Lead).data(json!({ "text": "先给我看计划" })),
@@ -111,6 +119,12 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     assert_eq!((row["source"].as_str(), row["sourceLabel"].as_str()), (Some("consolidation"), Some("团队记忆整理")));
     assert_eq!(row["suggest"], json!({ "employee": "recruiter", "name": "招聘顾问", "label": "交给 招聘顾问" }));
     let goal = row["goal"].as_str().unwrap().to_string();
+    // A recruiter with no Agent to run on is suggested to none.
+    let mut idle = recruiter.clone();
+    idle["agent"] = json!("");
+    h.app.db.put_config(ConfigKind::Employee, "recruiter", &idle, now_ms()).unwrap();
+    assert!(h.app.steward_view(Lang::Zh, None).unwrap()["followUps"]["open"][0]["suggest"].is_null());
+    h.app.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
     assert!(goal.starts_with(&f.text) && goal.contains(detail) && goal.ends_with("拿不准的地方问用户。"), "{goal}");
     assert!(goal.chars().count() <= 2000, "it can be sent as it is");
 
@@ -133,6 +147,22 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     // Undone: the follow-up it left goes, and it is not noted again.
     let undone = consolidate(&h, &[preference("提交前先跑 lint")]).await;
     assert!(settle(&h.app, Duration::from_secs(30), || of(&undone).is_some()).await, "a follow-up is noted");
+    // Passed on to a chat that then failed: not out, so it goes all the same.
+    h.app
+        .db
+        .insert_record(
+            "c-failed",
+            RecordKind::Solo(crate::engine::record::SoloKind::Chat),
+            "看看",
+            "/tmp",
+            &json!({}),
+            now_ms(),
+        )
+        .unwrap();
+    h.app.db.set_solo_status("c-failed", RecordStatus::Failed).unwrap();
+    let failed = Sent { to: DispatchTarget::Chat, run: "c-failed".into() };
+    let left = of(&undone).unwrap().id;
+    assert!(h.app.db.follow_up_sent(&left, (Some("ws"), Some(&failed)), None).unwrap());
     h.app.undo_consolidation(&undone).unwrap();
     assert!(of(&undone).is_none(), "it goes with the consolidation");
     h.app.note_consolidation_follow_up(&undone).unwrap();

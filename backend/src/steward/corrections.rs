@@ -9,6 +9,7 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
 use crate::base::util::{new_id, now_ms};
+use crate::engine::record::events::EventKind;
 use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
 use crate::team::memory::consolidation::Corrections;
 use anyhow::Result;
@@ -58,6 +59,11 @@ impl App {
             sent: None,
         };
         match self.note_follow_up(&f) {
+            // Undone while it was being noted: undoing writes that before it tells, so either
+            // this or `consolidation_undone` sees the other.
+            Ok(true) if !self.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() => {
+                self.consolidation_undone(run)?
+            }
             Ok(true) => self.steward_changed(),
             Ok(false) => {}
             Err(e) => crate::base::config::log(format!("the follow-up of consolidation {run} was not noted: {e}")),
@@ -66,11 +72,12 @@ impl App {
     }
 
     /// Consolidation `run` was undone: the follow-up Janus noted from it goes for good, while it
-    /// is open and was never passed on, so a later consolidation that keeps the same may note it
-    /// again.
+    /// is open and not out (never passed on, or its chat was cancelled or failed), so a later
+    /// consolidation that keeps the same may note it again.
     pub(crate) fn consolidation_undone(&self, run: &str) -> Result<()> {
         if let Some(f) = self.db.follow_up_of_consolidation(run)?
-            && self.db.drop_unsent_follow_up(&f.id)?
+            && !self.follow_up_out(&f)?
+            && self.db.drop_open_follow_up(&f.id)?
         {
             self.steward_changed();
         }
@@ -78,10 +85,10 @@ impl App {
     }
 
     /// Whom a follow-up noted by Janus from a consolidation is suggested to, for its row: the
-    /// recruiter while it is there, as a chat in a folder of its own.
+    /// recruiter while it is there with an Agent to run on, as a chat in a folder of its own.
     pub(super) fn suggested_for(&self, by: &NotedBy, l: Lang) -> Option<Value> {
         let NotedBy::Consolidation { .. } = by else { return None };
-        let e = self.db.get::<crate::employee::Employee>(RECRUITER).ok().flatten()?;
+        let e = self.db.get::<crate::employee::Employee>(RECRUITER).ok().flatten().filter(|e| !e.agent.is_empty())?;
         let name = &e.name;
         Some(json!({ "employee": e.id, "name": name, "label": tr!(l, "交给 {name}", "Pass to {name}") }))
     }

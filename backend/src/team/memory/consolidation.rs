@@ -21,7 +21,7 @@ use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::team::Team;
 use crate::team::memory::commits::{self, Commit, Span};
-use crate::team::memory::said::Said;
+use crate::team::memory::said::{Said, Speaker};
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -399,7 +399,7 @@ impl App {
         self.open_solo(run.clone());
         let clock = self.clock();
         let day = |t| clock.format(t, "%Y-%m-%d");
-        let told = Told { day: &day, delivery: &|r| self.delivery_of(r), said: &|r| self.said_in(r) };
+        let told = Told { day: &day, delivery: &|r| self.delivery_of(r), said: &|r| self.said_in(r, |_| true) };
         let commits = commits::told(&outside.commits, outside.total, outside.span, &day, run.hub.lang);
         let m = self.post_message(
             &run,
@@ -595,7 +595,7 @@ When you finish: send a message whose first line says what you changed (how many
         let runs = told
             .into_iter()
             .filter_map(|id| {
-                let said: Vec<Said> = self.said_in(&id).into_iter().filter(|s| s.who.person()).collect();
+                let said: Vec<Said> = self.said_in(&id, Speaker::person);
                 let goal = self.db.record(&id).ok().flatten()?.goal;
                 (!said.is_empty()).then_some(CorrectedIn { id, goal, said })
             })
@@ -899,7 +899,7 @@ impl KindHooks for ConsolidationHooks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::team::memory::said::{SaidTo, Speaker};
+    use crate::team::memory::said::SaidTo;
 
     fn delivered(id: &str, goal: &str) -> crate::store::db::RecordRow {
         crate::store::db::RecordRow {

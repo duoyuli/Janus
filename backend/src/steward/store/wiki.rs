@@ -440,10 +440,10 @@ impl Db {
             .optional()?)
     }
 
-    /// Drop follow-up `id` for good while it is open and was never sent: whether it was.
-    pub fn drop_unsent_follow_up(&self, id: &str) -> Result<bool> {
+    /// Drop follow-up `id` for good while it is open: whether it was.
+    pub fn drop_open_follow_up(&self, id: &str) -> Result<bool> {
         let n = self.0.lock().unwrap().execute(
-            "DELETE FROM steward_follow_ups WHERE id = ?1 AND state = ?2 AND run_id IS NULL",
+            "DELETE FROM steward_follow_ups WHERE id = ?1 AND state = ?2",
             params![id, FollowUpState::Open.as_str()],
         )?;
         Ok(n > 0)

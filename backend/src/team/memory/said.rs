@@ -105,9 +105,9 @@ impl App {
     /// person's messages and answers (not the one that repeats the goal), the requests they turned
     /// down (what was asked), the lead's instructions for rework, and the checks that did not pass.
     /// Each says whom it was for: the subtask it was about and the member that subtask went to
-    /// then, else the member it was sent to, by their names in the run's members. Up to `SAID_MAX`
-    /// characters.
-    pub(crate) fn said_in(&self, run_id: &str) -> Vec<Said> {
+    /// then, else the member it was sent to, by their names in the run's members. Only what
+    /// `keep` keeps of who said it, up to `SAID_MAX` characters of that.
+    pub(crate) fn said_in(&self, run_id: &str, keep: fn(Speaker) -> bool) -> Vec<Said> {
         let events =
             crate::base::config::logged(self.db.events_of_kinds(run_id, SAID_EVENTS), "reading what was said in a run")
                 .unwrap_or_default();
@@ -179,7 +179,7 @@ impl App {
         }
         let mut left = SAID_MAX;
         let mut out = vec![];
-        for mut s in said.into_iter().filter(|s| !s.text.is_empty()) {
+        for mut s in said.into_iter().filter(|s| keep(s.who) && !s.text.is_empty()) {
             s.text = clip(&s.text.split_whitespace().collect::<Vec<_>>().join(" "), SAID_ITEM_MAX.min(left));
             left = left.saturating_sub(s.text.chars().count());
             out.push(s);
