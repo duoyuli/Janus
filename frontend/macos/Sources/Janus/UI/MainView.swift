@@ -91,7 +91,7 @@ struct MainView: View {
         case .newTeam:
             NoTeamView(store: store)
         case nil:
-            ProgressView()
+            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }
