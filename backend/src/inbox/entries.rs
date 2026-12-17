@@ -97,6 +97,10 @@ pub struct InboxEntry {
     /// Put off until then (ms), by the person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snoozed_until: Option<i64>,
+    /// The decision an open request answers (`PendingFact::decision`): what a team message in the
+    /// steward's conversation is about. Empty for anything else.
+    #[serde(skip)]
+    pub decision: String,
 }
 
 /// What a system notification says of something new that waits on the person
@@ -177,6 +181,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             tone: Tone::Amber,
             actions: vec![],
             snoozed_until: None,
+            decision: String::new(),
         };
     let l = words.lang;
     let mut out = vec![];
@@ -194,6 +199,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             e.can_wait = matches!(f.kind, PendingKind::LeadStall | PendingKind::LoopTouched | PendingKind::LoopFailed)
                 || (f.kind == PendingKind::Question && f.subtasks.is_empty());
             e.actions = f.actions.clone();
+            e.decision = f.decision.clone();
             out.push(e);
         }
         // What a delivery asks, by its stage: each delivery is its own entry, so one ignored does

@@ -1,21 +1,53 @@
 //! The steward's overview (`overview`): what is at work across every team and chat, what waits on
 //! the person and which runs failed or stopped, each with its id; in plain lines, as WeChat shows
-//! them. Each part is what the app's own lists and inbox have (`App::listed`, `App::inbox`,
-//! `App::loops`), not worked out again here.
+//! them. Each part is what the app's own lists and inbox have (`App::listed`, `App::inbox`, the
+//! Loops' clocks), not worked out again here.
 
 use super::*;
 use crate::engine::record::SoloKind;
 use crate::inbox::InboxEntry;
 use crate::inbox::entries::InboxKind;
+use std::collections::HashSet;
 
 /// The most runs, chats and entries each part lists.
 const PART_MAX: usize = 30;
+/// The most runs or chats at work read for a part, to count them.
+const COUNTED_MAX: usize = 500;
+
+/// A part's lines, and how many there are in all: more than the lines when it was cut.
+struct Part {
+    lines: Vec<String>,
+    total: usize,
+    /// More were there than `total` counts (the records read stopped at `COUNTED_MAX`).
+    more: bool,
+}
+
+impl Part {
+    /// The part under `title`, with how many there are: of how many when it was cut.
+    fn text(&self, title: &str, l: Lang) -> String {
+        if self.lines.is_empty() {
+            return format!("{title}{}", tr!(l, "：没有", ": none"));
+        }
+        let plus = if self.more { "+" } else { "" };
+        let count = match self.lines.len() < self.total || self.more {
+            true => tr!(l, "显示 {} / 共 {}{plus}", "showing {} of {}{plus}", self.lines.len(), self.total),
+            false => self.total.to_string(),
+        };
+        format!("{title}{}\n{}", tr!(l, "（{count}）：", " ({count}):"), self.lines.join("\n"))
+    }
+}
 
 impl App {
     /// What is at work and what waits on the person, across every team and chat.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub(super) fn overview(&self, s: &Settings, l: Lang) -> Result<String> {
         use RecordStatus::*;
+        let teams = self.teams()?;
+        let known: HashSet<&str> = teams.iter().map(|t| t.id.as_str()).collect();
+        // A team the steward may move the runs of: there still, and not set to Off.
+        let movable = |team: &str| known.contains(team) && s.team(team).open();
+        // The first `PART_MAX` of the records at work listed, how many there are, and whether
+        // there are more than were read.
         let at = |kind: RecordKind, statuses: Vec<RecordStatus>| -> Result<_> {
             let page = RecordsPage {
                 kind,
@@ -23,71 +55,74 @@ impl App {
                 statuses: Some(statuses),
                 loop_id: None,
                 before: None,
-                limit: PART_MAX,
+                limit: COUNTED_MAX,
             };
-            self.listed(self.db.records_page(&page)?.0, l)
+            let (mut rows, more) = self.db.records_page(&page)?;
+            let total = rows.len();
+            rows.truncate(PART_MAX);
+            Ok((self.listed(rows, l)?, total, more))
         };
         let seen_only = tr!(l, "（不能派：只能看）", " (Off: seen only)");
-        let mut runs: Vec<String> = at(RecordKind::Goal, vec![Queued, Starting, Running])?
+        let (goals, goals_total, more_goals) = at(RecordKind::Goal, vec![Queued, Starting, Running])?;
+        let mut runs: Vec<String> = goals
             .iter()
             .map(|r| {
                 let off = match &r.team {
-                    Some(team) if s.team(team).open() => "",
+                    Some(team) if movable(team) => "",
                     _ => seen_only.as_str(),
                 };
                 let team = team_words(r.team_name.clone().unwrap_or_default(), l);
                 format!("- {} · {team}{off} · {} · {}", r.row.id, r.title, r.label.text)
             })
             .collect();
-        for v in self.loops(None)? {
-            if v["status"]["phase"] == "awake" {
-                let team = crate::engine::view::text(&v["team"]);
-                let team = team_words(self.team(&team).map(|t| t.name).unwrap_or(team), l);
-                runs.push(tr!(
-                    l,
-                    "- 值班 {} · {team} · {} · 醒着",
-                    "- Loop {} · {team} · {} · awake",
-                    crate::engine::view::text(&v["id"]),
-                    crate::engine::view::text(&v["title"])
-                ));
+        let mut runs_total = goals_total;
+        for def in self.db.list::<crate::team::loops::LoopDef>()? {
+            if !self.loop_awake(&def) {
+                continue;
             }
+            let name = teams.iter().find(|t| t.id == def.team).map_or(def.team.clone(), |t| t.name.clone());
+            let team = team_words(name, l);
+            runs_total += 1;
+            runs.push(tr!(l, "- 值班 {} · {team} · {} · 醒着", "- Loop {} · {team} · {} · awake", def.id, def.title()));
         }
-        let chats: Vec<String> = at(RecordKind::Solo(SoloKind::Chat), vec![Starting, Running])?
-            .iter()
-            .map(|r| -> Result<String> {
-                let whose = self.chat_words(self.db.dispatch_of_run(&r.row.id)?.as_ref(), l);
-                Ok(format!("- {} · {whose} · {} · {}", r.row.id, r.title, r.label.text))
-            })
-            .collect::<Result<_>>()?;
+        let (chat_rows, chats_total, more_chats) = at(RecordKind::Solo(SoloKind::Chat), vec![Starting, Running])?;
+        let mut chats = vec![];
+        for r in &chat_rows {
+            let whose = self.chat_words(self.db.dispatch_of_run(&r.row.id)?.as_ref(), l);
+            chats.push(format!("- {} · {whose} · {} · {}", r.row.id, r.title, r.label.text));
+        }
         let inbox = self.inbox(l, now_ms())?;
         let (stopped, waiting): (Vec<&InboxEntry>, Vec<&InboxEntry>) = inbox.pending.iter().partition(|e| {
             matches!(e.kind, InboxKind::Failed | InboxKind::Interrupted | InboxKind::ConsolidationFailed)
         });
         let entry = |e: &InboxEntry| -> Result<String> {
-            let (place, off) = match self.held(s, &e.run)?.whose {
-                Whose::Team { name, access } => {
-                    let movable = access.open() && e.run_kind == RecordKind::Goal;
-                    (team_words(name, l), if movable { "" } else { seen_only.as_str() })
+            let (place, off) = match e.run_kind {
+                RecordKind::Solo(SoloKind::Chat) => (self.chat_words(self.db.dispatch_of_run(&e.run)?.as_ref(), l), ""),
+                kind => {
+                    let movable = movable(&e.team) && kind == RecordKind::Goal;
+                    (team_words(e.team_name.clone(), l), if movable { "" } else { seen_only.as_str() })
                 }
-                Whose::StewardChat(d) => (self.chat_words(Some(&d), l), ""),
-                Whose::PersonChat => (self.chat_words(None, l), ""),
             };
-            let n = self.entry_number(e, l)?.map(|n| format!(" #{n}")).unwrap_or_default();
+            let n = self.entry_number(e)?.map(|n| format!(" #{n}")).unwrap_or_default();
             let text = crate::base::text::one_line(&e.text, 200);
             let text = if text.is_empty() { String::new() } else { format!("：{text}") };
             Ok(format!("- {} · {place}{off} · {} · {}{n} · {}{text}", e.run, e.run_title, e.label, e.title))
         };
-        let waiting: Vec<String> = waiting.iter().take(PART_MAX).map(|e| entry(e)).collect::<Result<_>>()?;
-        let stopped: Vec<String> = stopped.iter().take(PART_MAX).map(|e| entry(e)).collect::<Result<_>>()?;
-        let part = |title: String, lines: Vec<String>| match lines.is_empty() {
-            true => format!("{title}{}", tr!(l, "：没有", ": none")),
-            false => format!("{title}（{}）：\n{}", lines.len(), lines.join("\n")),
+        // Only the lines shown are written out: an entry's line reads its #N.
+        let listed = |entries: Vec<&InboxEntry>| -> Result<Part> {
+            let total = entries.len();
+            let lines = entries.into_iter().take(PART_MAX).map(entry).collect::<Result<_>>()?;
+            Ok(Part { lines, total, more: false })
         };
+        let part = |title: String, p: Part| p.text(&title, l);
         let mut out = vec![
-            part(tr!(l, "在做的任务和值班", "Runs and Loops at work"), runs),
-            part(tr!(l, "在做的对话", "Chats at work"), chats),
-            part(tr!(l, "等用户处理的", "Waiting on the person"), waiting),
-            part(tr!(l, "失败或中断的", "Failed or stopped"), stopped),
+            part(
+                tr!(l, "在做的任务和值班", "Runs and Loops at work"),
+                Part { lines: runs, total: runs_total, more: more_goals },
+            ),
+            part(tr!(l, "在做的对话", "Chats at work"), Part { lines: chats, total: chats_total, more: more_chats }),
+            part(tr!(l, "等用户处理的", "Waiting on the person"), listed(waiting)?),
+            part(tr!(l, "失败或中断的", "Failed or stopped"), listed(stopped)?),
         ];
         if !inbox.later.is_empty() {
             out.push(tr!(l, "用户推迟了 {} 件。", "The person put {} off for later.", inbox.later.len()));
@@ -106,19 +141,34 @@ impl App {
 
     /// The #N the person answers inbox entry `e` by: the team message still in the conversation
     /// about the request it is; none for anything else.
-    pub(super) fn entry_number(&self, e: &InboxEntry, l: Lang) -> Result<Option<i64>> {
-        let InboxKind::Pending(_) = e.kind else { return Ok(None) };
-        let Some(row) = self.db.record(&e.run)? else { return Ok(None) };
-        let what = e.key.split_once('/').map_or("", |(_, what)| what);
-        let asks = self.run_asks(&row, l)?;
-        let Some(fact) = asks.pending.iter().find(|f| f.key == what && !f.decision.is_empty()) else {
+    pub(super) fn entry_number(&self, e: &InboxEntry) -> Result<Option<i64>> {
+        if !matches!(e.kind, InboxKind::Pending(_)) || e.decision.is_empty() {
             return Ok(None);
-        };
-        self.db.team_message_about(&e.run, &fact.decision)
+        }
+        self.db.team_message_about(&e.run, &e.decision)
     }
 }
 
 /// A team as the overview names it, the way the conversation does: 「name」团队, the name team.
 fn team_words(name: String, l: Lang) -> String {
     PassedTo::Team { team: name }.words(l)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Part;
+    use crate::base::lang::Lang;
+
+    /// A part says how many there are in all, not how many it shows; cut, it says both.
+    #[test]
+    fn a_part_counts_all_it_has() {
+        let lines = |n: usize| (0..n).map(|i| format!("- {i}")).collect::<Vec<_>>();
+        let cut = Part { lines: lines(30), total: 45, more: false }.text("等用户处理的", Lang::Zh);
+        assert!(cut.starts_with("等用户处理的（显示 30 / 共 45）：\n- 0"), "{cut}");
+        let whole = Part { lines: lines(2), total: 2, more: false }.text("在做的对话", Lang::Zh);
+        assert!(whole.starts_with("在做的对话（2）：\n"), "{whole}");
+        let read = Part { lines: lines(30), total: 500, more: true }.text("Runs and Loops at work", Lang::En);
+        assert!(read.starts_with("Runs and Loops at work (showing 30 of 500+):"), "{read}");
+        assert_eq!(Part { lines: vec![], total: 0, more: false }.text("失败或中断的", Lang::Zh), "失败或中断的：没有");
+    }
 }

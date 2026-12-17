@@ -65,6 +65,18 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// What a Loop is doing now (`status.phase` of its view).
+    pub enum LoopPhase {
+        Paused = "paused",
+        /// Its session is at work on a wake.
+        Awake = "awake",
+        /// Its last wake ended in `loop.failed`.
+        Failed = "failed",
+        Sleeping = "sleeping",
+    }
+}
+
+wire_enum! {
     /// Why a Loop woke (`loop.woke`, `data.reason`).
     pub enum WakeReason {
         /// Its schedule came round.
@@ -217,6 +229,12 @@ impl App {
         self.db.list::<LoopDef>().ok()?.into_iter().find(|d| d.solo == run_id)
     }
 
+    /// Whether Loop `def` is awake now: not paused, with a wake under way.
+    pub(crate) fn loop_awake(&self, def: &LoopDef) -> bool {
+        def.state != LoopState::Paused
+            && self.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.wake.is_some())
+    }
+
     /// Every Loop (of one team), with what it is doing now.
     // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
     pub fn loops(&self, team: Option<&str>) -> Result<Vec<Value>> {
@@ -233,10 +251,7 @@ impl App {
     /// A Loop as the app shows it: its settings, and what it is doing derived from its clock and
     /// its session's events. It failed when its last wake ended in `loop.failed`.
     pub fn loop_view(&self, def: &LoopDef) -> Result<Value> {
-        let (next, awake) = {
-            let timers = self.loops.timers.lock().unwrap();
-            timers.get(&def.id).map(|t| (t.next, t.wake.is_some())).unwrap_or_default()
-        };
+        let next = self.loops.timers.lock().unwrap().get(&def.id).and_then(|t| t.next);
         // A time it asked for says why.
         let asked = match next {
             Some((_, WakeReason::Chosen)) => self
@@ -249,16 +264,16 @@ impl App {
         let slept = self.db.latest_event(&def.solo, EventKind::LoopSlept)?;
         let failed = self.db.latest_event(&def.solo, EventKind::LoopFailed)?;
         let last_wake = woke.as_ref().map_or(0, |e| e.seq).max(slept.as_ref().map_or(0, |e| e.seq));
-        let phase = match (def.state, awake, failed.as_ref().is_some_and(|f| f.seq > last_wake)) {
-            (LoopState::Paused, _, _) => "paused",
-            (_, true, _) => "awake",
-            (_, _, true) => "failed",
-            _ => "sleeping",
+        let phase = match (def.state, self.loop_awake(def), failed.as_ref().is_some_and(|f| f.seq > last_wake)) {
+            (LoopState::Paused, _, _) => LoopPhase::Paused,
+            (_, true, _) => LoopPhase::Awake,
+            (_, _, true) => LoopPhase::Failed,
+            _ => LoopPhase::Sleeping,
         };
         let mut view = serde_json::to_value(def)?;
         view["title"] = json!(def.title());
         view["status"] = json!({
-            "phase": phase,
+            "phase": phase.as_str(),
             "nextWakeAt": next.map(|n| n.0),
             "nextWakeReason": next.map(|n| n.1),
             "nextWakeWhy": asked,

@@ -498,7 +498,7 @@ impl App {
         let inbox = self.inbox(l, now_ms())?;
         let mut out = vec![];
         for e in inbox.pending.iter().chain(&inbox.later) {
-            out.extend(self.entry_number(e, l)?);
+            out.extend(self.entry_number(e)?);
         }
         out.sort_unstable();
         out.dedup();
