@@ -7,7 +7,16 @@ import Testing
 /// points at a closed port, so every read fails.
 @MainActor
 struct RunReconnectTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+    /// The stores made here, kept to the end of the tests as the app's lives as long as the app: a
+    /// run holds its store `unowned`, and a read already on its way when a test ends still asks it
+    /// whether the run is open (it crashed reading a store already gone).
+    private static var kept: [AppStore] = []
+
+    private func store() -> AppStore {
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        Self.kept.append(s)
+        return s
+    }
 
     @Test func theWaitDoublesUpToTheCap() {
         let b = Backoff(base: .seconds(2), cap: .seconds(30))
@@ -19,9 +28,12 @@ struct RunReconnectTests {
     @Test func aRunThatCannotBeReadIsTriedAgainAndAgain() async throws {
         let s = store()
         s.present(.run("r1"))
+        // Closing the run stops its retries, which would otherwise go on through the other tests.
+        defer { s.run?.close() }
         let run = try #require(s.run)
         run.backoff = Backoff(base: .milliseconds(10), cap: .milliseconds(20))
-        for _ in 0..<200 where run.failures < 3 { try await Task.sleep(for: .milliseconds(10)) }
+        // Waiting for the next try, not in the middle of one (a retry that sets out stops waiting).
+        for _ in 0..<200 where run.failures < 3 || run.retrying == nil { try await Task.sleep(for: .milliseconds(10)) }
         #expect(run.failures >= 3, "the page keeps reading while the run is open")
         #expect(run.loadError != nil)
         #expect(run.retrying == .whole)
@@ -31,6 +43,8 @@ struct RunReconnectTests {
     @Test func aClosedRunStopsTrying() async throws {
         let s = store()
         s.present(.run("r1"))
+        // Closing the run stops its retries, which would otherwise go on through the other tests.
+        defer { s.run?.close() }
         let run = try #require(s.run)
         run.backoff = Backoff(base: .milliseconds(10), cap: .milliseconds(10))
         for _ in 0..<200 where run.failures < 1 { try await Task.sleep(for: .milliseconds(10)) }
@@ -44,6 +58,8 @@ struct RunReconnectTests {
     @Test func theServiceBackReadsAtOnce() async throws {
         let s = store()
         s.present(.run("r1"))
+        // Closing the run stops its retries, which would otherwise go on through the other tests.
+        defer { s.run?.close() }
         let run = try #require(s.run)
         run.backoff = Backoff(base: .seconds(60), cap: .seconds(60))
         for _ in 0..<200 where run.failures < 1 { try await Task.sleep(for: .milliseconds(10)) }
