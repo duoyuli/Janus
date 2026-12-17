@@ -157,7 +157,8 @@ def old_member(id_, name, runtime, lead, employee_id, version):
     says whether it proposes digital employees (`hires`). Before 86 its digital employee is its
     `role_id` and their instructions its `role_prompt`; from 92 on they are `employee` and
     `employeePrompt`. From 96 on `desc`, `init` and `hires` are `duty`, `initials` and
-    `proposeEmployees`. Data version 0 still had the role label and the model label."""
+    `proposeEmployees`. From 120 on it records the version of its digital employee it was made
+    from (`employeeVersion`). Data version 0 still had the role label and the model label."""
     was = "employee" if version >= 86 else "role"
     m = {
         "id": id_, "name": name, "desc": "旧职责", "lead": lead, "color": "#5452e8",
@@ -178,6 +179,8 @@ def old_member(id_, name, runtime, lead, employee_id, version):
     if version >= 96:
         for was_key, key in (("desc", "duty"), ("init", "initials"), ("hires", "proposeEmployees")):
             m[key] = m.pop(was_key)
+    if version >= 120:
+        m["employeeVersion"] = 1
     if version == 0:
         m.update({"role": "旧定位", "model_label": "Opus（Agent 默认）"})
     return m
@@ -542,6 +545,9 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         check(worktree == {"repo": ws, "branch": branch}, f"worktree 中的旧 Run 记下验收时合并回的分支 {branch}：{worktree}")
         check(all("role" not in m and "model_label" not in m for m in members) and members[0]["employee"] == "zhang-yiming",
               "Run 快照的成员去掉了定位和模型标签，其余不变")
+        made = [m.get("employeeVersion", "缺") for m in members]
+        check(made == ([1, 1] if old_version >= 120 else [None, None]),
+              f"Run 快照的成员记下数字员工的版本，有员工历史之前的记为空（{made}）")
         check_old_settings(home, seeded, current_id(ids["coordinator"]))
         kept = api("POST", "/api/employees/lei-jun/seed", {"field": "prompt", "adopt": False})
         check(kept["prompt"] == rv["prompt"] and "seedUpdates" not in {r["id"]: r for r in api("GET", "/api/setup")["employees"]}["lei-jun"],
