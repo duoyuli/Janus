@@ -381,6 +381,7 @@ impl App {
                     },
                 }],
                 "organizeMinutes": s.organize_minutes,
+                "revisitAt": s.revisit_at.text(),
                 // Whether the conversation's agent may use the library's skills and MCP servers.
                 "library": {
                     "on": s.library,
@@ -415,6 +416,8 @@ impl App {
                 "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
                 // The choices of how often it looks over what came in, worded.
                 "organizeChoices": crate::steward::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
+                // The times the nightly revisit can be at, worded.
+                "revisitChoices": crate::steward::Settings::revisit_choices().map(|m| json!({ "at": m.text(), "label": tr!(l, "每天 {}", "Daily at {}", m.text()) })).collect::<Vec<_>>(),
                 // What the add menu connects, and who the person is.
                 "presets": presets,
                 "parts": crate::steward::sources::parts(&sources, &presets, l),

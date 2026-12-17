@@ -366,8 +366,8 @@ private struct ConnectUse: View {
     }
 }
 
-/// What a connector's card shows once opened: how it is used, what it collects and what the person wants of it,
-/// today's count and what the collecting agent left aside, the latest it collected, what goes to
+/// What a connector's card shows once opened: how it is used, what it collects, what the person wants of it and
+/// how often it is collected, today's count and what the collecting agent left aside, the latest it collected, what goes to
 /// the model, its tools, and its account.
 struct ConnectorDetails: View {
     let store: AppStore
@@ -395,6 +395,19 @@ struct ConnectorDetails: View {
             }
             if !c["want"].isNull {
                 ConnectorWant(store: store, id: id, want: c["want"])
+            }
+            if !c["every"].isNull {
+                // How often the collecting agent reads it: the server's choices and words.
+                let e = c["every"]
+                row(e["label"].str) {
+                    Picker(e["label"].str, selection: Binding(get: { e["every"].str }, set: { every in
+                        Task { await store.updateStewardSource(id, ["every": JSON(every)]) }
+                    })) {
+                        ForEach(e["choices"].array, id: \.["every"].str) { x in Text(x["label"].str).tag(x["every"].str) }
+                    }
+                    .labelsHidden().pickerStyle(.menu).fixedSize().controlSize(.small)
+                    Text(e["note"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             if !c["today"].isNull {
                 let open = store.stewardPanels.skippedOpen.contains(id)

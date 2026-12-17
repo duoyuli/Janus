@@ -129,6 +129,57 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// How often a connector is collected. An account's collection is a run of its agent, which
+    /// calls the model, so the person picks how often on its card; an app on this Mac is read by
+    /// fixed rules at its preset's (`Preset::default_every`).
+    // @project-doc docs/domains/20261206-steward_sources.md#collect
+    pub enum CollectEvery {
+        Minutes5 = "5m",
+        Minutes15 = "15m",
+        Minutes30 = "30m",
+        Hour = "1h",
+        Hours2 = "2h",
+        Hours4 = "4h",
+    }
+}
+
+impl CollectEvery {
+    pub fn minutes(self) -> i64 {
+        match self {
+            CollectEvery::Minutes5 => 5,
+            CollectEvery::Minutes15 => 15,
+            CollectEvery::Minutes30 => 30,
+            CollectEvery::Hour => 60,
+            CollectEvery::Hours2 => 120,
+            CollectEvery::Hours4 => 240,
+        }
+    }
+
+    pub fn millis(self) -> i64 {
+        self.minutes() * 60 * 1000
+    }
+
+    /// How it reads in a sentence: 「每 5 分钟」, "every 5 minutes".
+    pub fn words(self, l: Lang) -> String {
+        match self.minutes() {
+            60 => tr!(l, "每小时", "every hour"),
+            m if m % 60 == 0 => {
+                let h = m / 60;
+                tr!(l, "每 {h} 小时", "every {h} hours")
+            }
+            m => tr!(l, "每 {m} 分钟", "every {m} minutes"),
+        }
+    }
+
+    /// How it reads as a choice on its own: 「每 5 分钟」, "Every 5 minutes".
+    pub fn label(self, l: Lang) -> String {
+        let w = self.words(l);
+        let mut c = w.chars();
+        c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+    }
+}
+
+wire_enum! {
     /// What went wrong when a connector was last reached.
     pub enum Fault {
         /// Its sign-in is gone or was refused: the person signs in again.
@@ -166,6 +217,9 @@ pub struct Connector {
     pub want: String,
     /// When the person last signed in.
     pub signed_at: i64,
+    /// How often it is collected: what the person picked for an account, its preset's for an app
+    /// on this Mac (not stored).
+    pub every: CollectEvery,
 }
 
 /// A connector as stored: its preset's way is not, only an MCP server's sign-in (`login`, with
@@ -189,6 +243,9 @@ struct ConnectorRow {
     me: Vec<String>,
     want: String,
     signed_at: i64,
+    /// An account's; an app on this Mac has its preset's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    every: Option<CollectEvery>,
 }
 
 impl TryFrom<ConnectorRow> for Connector {
@@ -209,6 +266,12 @@ impl TryFrom<ConnectorRow> for Connector {
             },
             way => way,
         };
+        let every = match (r.preset.is_account(), r.every) {
+            (true, Some(every)) => every,
+            (false, None) => r.preset.default_every(),
+            (true, None) => return Err("an account with no interval".into()),
+            (false, Some(_)) => return Err("an app on this Mac with an interval of its own".into()),
+        };
         Ok(Connector {
             preset: r.preset,
             url: r.url,
@@ -221,6 +284,7 @@ impl TryFrom<ConnectorRow> for Connector {
             me: r.me,
             want: r.want,
             signed_at: r.signed_at,
+            every,
         })
     }
 }
@@ -252,6 +316,7 @@ impl From<Connector> for ConnectorRow {
             me: c.me,
             want: c.want,
             signed_at: c.signed_at,
+            every: c.preset.is_account().then_some(c.every),
         }
     }
 }
@@ -328,11 +393,12 @@ impl Preset {
         }
     }
 
-    /// How often it is collected: Notes, whose app is opened for it, less often.
-    pub fn every(self) -> Duration {
+    /// How often it is collected: always, for an app on this Mac (Notes, whose app is opened for
+    /// it, less often); until the person picks another, for an account.
+    pub fn default_every(self) -> CollectEvery {
         match self {
-            Preset::Github | Preset::Gmail | Preset::Calendar | Preset::Reminders => Duration::from_secs(5 * 60),
-            Preset::Notion | Preset::Notes | Preset::Custom => Duration::from_secs(15 * 60),
+            Preset::Github | Preset::Gmail | Preset::Calendar | Preset::Reminders => CollectEvery::Minutes5,
+            Preset::Notion | Preset::Notes | Preset::Custom => CollectEvery::Minutes15,
         }
     }
 
@@ -812,13 +878,13 @@ impl App {
         Ok(json!({ "ok": true }))
     }
 
-    /// Whether connector `c` of source `id` is due to be collected at `pace`: its `every`, or now
-    /// but not twice in a minute.
+    /// Whether connector `c` of source `id` is due to be collected at `pace`: its `every` since the
+    /// last collection, or now but not twice in a minute.
     pub(crate) fn connector_due(&self, id: &str, c: &Connector, pace: Pace) -> bool {
         let last = self.steward.collected.lock().unwrap().get(id).map(|c| c.at);
         let gap = match pace {
             Pace::Now => 60_000,
-            Pace::WhenDue => c.preset.every().as_millis() as i64,
+            Pace::WhenDue => c.every.millis(),
         };
         !last.is_some_and(|at| crate::base::util::now_ms() - at < gap)
     }

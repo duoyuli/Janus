@@ -3,7 +3,7 @@
 //! model, its tools and account), the presets to connect, and who the steward knows the person
 //! to be. The app only lays it out.
 
-use super::{Connector, Fault, Preset, Use};
+use super::{CollectEvery, Connector, Fault, Preset, Use};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::Tone;
@@ -31,6 +31,22 @@ pub(super) fn want_view(c: &Connector, l: Lang) -> Value {
             l,
             "收集的 Agent 不是先全收再过滤：它照这段话用账号的只读工具去查，再一条条决定收还是跳过。写清去哪找（仓库、项目、发件人）、要什么、不要什么。它只收进来写一句摘要，不替你处理。改了从下一次收集起生效。",
             "The collecting agent doesn’t take everything and filter it: it looks things up with the account’s read-only tools by this, then keeps or skips each. Say where to look (repositories, projects, senders) and what you want and don’t. It only collects and writes a summary; it doesn’t act for you. A change counts from the next collection."
+        ),
+    })
+}
+
+/// How often an account is collected, picked on its card: the choice, the choices, and what a
+/// change does.
+// @project-doc docs/domains/20261206-steward_sources.md#collect
+fn every_view(c: &Connector, l: Lang) -> Value {
+    json!({
+        "every": c.every,
+        "label": tr!(l, "多久收一次", "How often"),
+        "choices": CollectEvery::ALL.iter().map(|&e| json!({ "every": e, "label": e.label(l) })).collect::<Vec<_>>(),
+        "note": tr!(
+            l,
+            "每收一次，收集的 Agent 都要调用模型。改了从下一次收集起生效；「现在收一遍」不受它限制。",
+            "Each collection runs the collecting agent, which calls the model. A change counts from the next collection; Collect Now doesn’t wait for it."
         ),
     })
 }
@@ -288,6 +304,10 @@ impl App {
                 match &when {
                     Some(w) => tr!(l, "{count} 条 · {w}看过", "{count} items · looked {w}"),
                     None => tr!(l, "{count} 条 · 等下一次收", "{count} items · next collection soon"),
+                } + &if c.preset.is_account() {
+                    tr!(l, " · {}收一次", " · collected {}", c.every.words(l))
+                } else {
+                    String::new()
                 },
             ),
         };
@@ -347,6 +367,7 @@ impl App {
             "collects": collects_line(c, l),
             "use": use_switch(c, l),
             "want": (c.uses == Use::Collect && c.preset.is_account()).then(|| want_view(c, l)),
+            "every": (c.uses == Use::Collect && c.preset.is_account()).then(|| every_view(c, l)),
             "today": (c.uses == Use::Collect).then(|| json!({
                 "line": tr!(l, "今天收进 {today} 条", "{today} in today"),
                 "skipped": skipped,
@@ -551,34 +572,34 @@ impl App {
     pub(crate) fn preview_view(&self, c: &Connector, kept: &[Item], skipped: &[Skipped]) -> Result<Value> {
         let l = self.language();
         let (n, skip) = (kept.len(), skipped.len());
+        let every = c.every.words(l);
         let (line, note) = match c.preset {
             Preset::Calendar => (
                 tr!(l, "过去一天和之后两周：收进 {n}", "A day back and two weeks on: {n} in"),
                 tr!(
                     l,
-                    "之后每 5 分钟看一遍这段时间的日程，改了的跟着更新。",
-                    "After that it looks at these weeks every 5 minutes and follows changes."
+                    "之后{every}看一遍这段时间的日程，改了的跟着更新。",
+                    "After that it looks at these weeks {every} and follows changes."
                 ),
             ),
             Preset::Reminders => (
                 tr!(l, "收进 {n}", "{n} in"),
                 tr!(
                     l,
-                    "之后每 5 分钟看一遍，新的和改了的跟着更新。",
-                    "After that it looks every 5 minutes and follows what is new or changed."
+                    "之后{every}看一遍，新的和改了的跟着更新。",
+                    "After that it looks {every} and follows what is new or changed."
                 ),
             ),
             Preset::Notes => (
                 tr!(l, "最近 7 天：收进 {n}", "The last 7 days: {n} in"),
-                tr!(l, "之后每 15 分钟收一次改过的。", "After that it collects what changed every 15 minutes."),
+                tr!(l, "之后{every}收一次改过的。", "After that it collects what changed {every}."),
             ),
-            p => (
+            _ => (
                 tr!(l, "最近 7 天：收进 {n}，跳过 {skip}", "The last 7 days: {n} in, {skip} skipped"),
                 tr!(
                     l,
-                    "这次预览让收集的 Agent 跑了一遍，调用了一次模型，结果没有存下。连上之后每 {} 分钟收一次新的；「想收什么」在卡片上随时能改。",
-                    "This preview ran the collecting agent once, which called the model; nothing was kept. Once connected it collects what is new every {} minutes; change what you want on the card any time.",
-                    p.every().as_secs() / 60
+                    "这次预览让收集的 Agent 跑了一遍，调用了一次模型，结果没有存下。连上之后{every}收一次新的；多久收一次和「想收什么」在卡片上随时能改。",
+                    "This preview ran the collecting agent once, which called the model; nothing was kept. Once connected it collects what is new {every}; change how often and what you want on the card any time."
                 ),
             ),
         };
@@ -628,6 +649,7 @@ impl Connector {
             me: vec![],
             want: String::new(),
             signed_at: 0,
+            every: preset.default_every(),
         }
     }
 }

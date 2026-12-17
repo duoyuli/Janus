@@ -118,7 +118,7 @@ struct StewardSources: View {
                 .fixedSize()
                 Button(view["look"]["label"].str) { Task { await store.collectSteward() } }
                     .disabled(sources.isEmpty || view["look"]["busy"].truthy)
-                    .help(L.text("马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时系统通知每分钟、账号每 5 或 15 分钟、其他每 15 分钟自动收一次"))
+                    .help(L.text("马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时按每组标题旁写的间隔自动收，账号按各自卡片上选的"))
                 Spacer(minLength: 0)
             }
             Text(L.text("只读；你允许的文件夹会帮你收拾。写简报和归纳新内容前都会收一遍。"))

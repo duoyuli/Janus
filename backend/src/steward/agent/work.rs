@@ -110,14 +110,11 @@ impl Doing {
     }
 }
 
-/// The minute of the day the nightly revisit is due: 03:00, Janus's time.
-pub const REVISIT_MINUTE: i64 = 3 * 60;
-
-/// The night whose revisit is due by now: today's 03:00 once it has come, else yesterday's
-/// (`midnight` and `minute` of today).
-pub fn revisit_slot(midnight: i64, minute: i64) -> i64 {
-    let at = midnight + REVISIT_MINUTE * 60 * 1000;
-    if minute >= REVISIT_MINUTE { at } else { at - DAY_MS }
+/// The night whose revisit is due by now: today's revisit time (`revisit_at`, the minute of the
+/// day in Janus's time) once it has come, else yesterday's (`midnight` and `minute` of today).
+pub fn revisit_slot(midnight: i64, minute: i64, revisit_at: crate::steward::DayMinute) -> i64 {
+    let at = midnight + revisit_at.get() * 60 * 1000;
+    if minute >= revisit_at.get() { at } else { at - DAY_MS }
 }
 
 /// What the person writes in the app (`POST /api/steward/messages`): words, pictures, or both.
@@ -538,7 +535,7 @@ impl App {
     /// conflicts with the person's Git repository when some wait and nothing else is queued; fold
     /// back the copies named with their kind once after the service starts; today's brief once it
     /// is due (a look over what came in, then the ask); else, with nothing queued, revisit the wiki
-    /// once a night (late, when the Mac slept through 03:00), or look over what came in once the
+    /// once a night (late, when the Mac slept through its time), or look over what came in once the
     /// person's interval has passed.
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
         use super::back::BackJob;
@@ -564,7 +561,7 @@ impl App {
         if !idle {
             return Ok(());
         }
-        if let Some(since) = self.revisit_due()? {
+        if let Some(since) = self.revisit_due(&s)? {
             self.queue_back(BackJob::Revisit { since });
             return Ok(());
         }
@@ -637,15 +634,17 @@ impl App {
             .max())
     }
 
-    /// Whether tonight's revisit is due, and since when to look: once a night, from 03:00 (or
-    /// once the Mac wakes after it), when the wiki changed between the last revisit (a day back
-    /// before the first) and that night. Looked into once a night, whatever it finds.
-    fn revisit_due(&self) -> Result<Option<i64>> {
+    /// Whether tonight's revisit is due, and since when to look: once a night, from the time the
+    /// person picked (`Settings::revisit_at`, 03:00 unless changed; or once the Mac wakes after
+    /// it), when the wiki changed between the last revisit (a day back before the first) and that
+    /// night. Looked into once a night, whatever it finds.
+    // @project-doc docs/domains/20261206-steward_wiki.md#wiki_organize
+    fn revisit_due(&self, s: &crate::steward::Settings) -> Result<Option<i64>> {
         let (midnight, minute) = self.clock().today();
-        self.revisit_due_for(revisit_slot(midnight, minute))
+        self.revisit_due_for(revisit_slot(midnight, minute, s.revisit_at))
     }
 
-    /// `revisit_due` for the revisit of `night` (that night's 03:00).
+    /// `revisit_due` for the revisit of `night` (that night's revisit time).
     pub(crate) fn revisit_due_for(&self, night: i64) -> Result<Option<i64>> {
         {
             let mut checked = self.steward.revisit_checked.lock().unwrap();

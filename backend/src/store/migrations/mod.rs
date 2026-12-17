@@ -741,6 +741,16 @@ pub const MIGRATIONS: &[Migration] = &[
             Step::Custom(steps::employees::members_record_their_employee_version),
         ],
     },
+    Migration {
+        version: 121,
+        name: "管家连接的账号（GitHub、Gmail、Notion 和自己加的服务器）由用户在卡片上选多久收一次（every：5m、15m、30m、1h、2h、4h）；已有的按原来写死的间隔：GitHub、Gmail 5 分钟，Notion 和自己加的 15 分钟。本机应用不存，仍按固定的间隔",
+        steps: &[Step::Custom(steps::steward::accounts_pick_how_often)],
+    },
+    Migration {
+        version: 122,
+        name: "管家每晚回看 Wiki 的时间能设置（revisitAt，一天中的第几分钟，整点）；已有的是原来写死的 03:00",
+        steps: &[Step::Add { at: Target::Config("steward"), field: "revisitAt", default: || serde_json::json!(180) }],
+    },
 ];
 
 /// The data version this build reads and writes.

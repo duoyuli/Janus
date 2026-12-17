@@ -98,7 +98,7 @@ def same_view(ctx, what, pick):
 
 @scenario("steward", budget=90)
 def steward(ctx, c):
-    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；对话卡片头的按钮打开跟进页，用户在那里标成做完、再重新打开，也能撤销这条跟进（不算跟进）后管家不能再记它，删掉后哪里都不再列出；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
+    """管家：应用里先选模型、再同意读取，密钥不出现在任何返回里；加文件夹和 Agent 会话两个信息源并收集，会话只收用户说的话；管家经工具把用户说的写进 Wiki 的「我」、记一条跟进，回答下列出记下的；后来的话说这件事办完了，管家关掉这条跟进并写明原因，从「操作记录」撤销后重新打开；对话卡片头的按钮打开跟进页，用户在那里标成做完、再重新打开，也能撤销这条跟进（不算跟进）后管家不能再记它，删掉后哪里都不再列出；简报写好后对话里有一行，点开在简报页看，每天几点写也在简报页改；信息源、Wiki 和操作记录在管家页的「上下文」上，三张卡片的数字是服务端写的；用户改了 Wiki 的一页，历史写着是用户改的，从操作记录撤销后放回原样；「现在归纳」把新内容写进「主题」文件夹的一页，列表上标着没看、打开后去掉，这次归纳记进 Wiki 的 log.md，index.md 列着这一页；归纳间隔（最长每 12 小时）和每天几点回看在 Wiki 上改；对话长了写成摘要，下一次回答从摘要和之后的对话接着，对话里在写成摘要处有一行，清空对话时摘要一起清掉；对话一直是同一个 Agent，管家回答时在应用里补的一句进了同一轮，一条回答答了两句；名字、模型在设置 › 管家里改，没起名字叫 Janus；应用显示的每一块都和服务端的视图一致"""
     stand_in_sidecar(ctx.home, ctx.python)
     app = ctx.app
     wiki_page = lambda name: ctx.api("GET", f"/api/steward/wiki/page?name={quote(name)}&lang=zh")
@@ -383,15 +383,24 @@ def steward(ctx, c):
     with open(os.path.join(view["wiki"]["path"], "我.md")) as f:
         c(f.read() == on_disk and me["history"][0]["line"] == "撤销了一次修改", "在应用里撤销这次修改：这一页回到原样，撤销本身也记在历史里")
 
-    # How often it organizes what came in is chosen on the wiki itself, from 15 minutes to 4 hours
-    # (half an hour by default), in the line saying what a look and the nightly review do.
+    # How often it organizes what came in is chosen on the wiki itself, from 15 minutes to 12 hours
+    # (half an hour by default), and when it reviews the pages each night (03:00 by default), each
+    # in a line saying what it does.
     st = same("应用的归纳间隔和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     choices = [x["label"] for x in st["steward"]["setup"]["organizeChoices"]]
     status = st["steward"]["wiki"]["status"]
-    c(st["steward"]["setup"]["organizeMinutes"] == 30 and choices == ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时"],
+    c(st["steward"]["setup"]["organizeMinutes"] == 30
+      and choices == ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 6 小时", "每 8 小时", "每 12 小时"],
       f"Wiki 上能选多久归纳一次新内容，默认每 30 分钟：{choices}")
-    c("没有新内容、也没有到期的文件夹就不调用模型" in status["note"] and "每天凌晨 3 点回看" in status["note"] and "inspect" not in status,
-      f"间隔后面写着归纳做什么、夜里的回看做什么，回看没有手动的按钮：{status['note']}")
+    nights = [x["label"] for x in st["steward"]["setup"]["revisitChoices"]]
+    c(st["steward"]["setup"]["revisitAt"] == "03:00" and len(nights) == 24 and nights[3] == "每天 03:00",
+      f"Wiki 上能选每天几点回看，整点，默认 03:00：{nights[:4]}…")
+    c("没有新内容、也没有到期的文件夹就不调用模型" in status["note"] and "合并重复的" in status["revisitNote"] and "inspect" not in status,
+      f"两个选项后面各写着归纳做什么、夜里的回看做什么，回看没有手动的按钮：{status['note']} / {status['revisitNote']}")
+    app.do("open steward", "steward-page wiki", "steward-organize-minutes 720", "steward-revisit-at 05:00")
+    st = same("应用改了归纳间隔和回看时间，和服务端一致", lambda a: (a["setup"]["organizeMinutes"], a["setup"]["revisitAt"]))
+    c((st["steward"]["setup"]["organizeMinutes"], st["steward"]["setup"]["revisitAt"]) == (720, "05:00"),
+      "把归纳新内容设成每 12 小时、回看设成每天 05:00，服务端存下了")
     app.do("open steward", "steward-page wiki", "steward-organize-minutes 60")
     st = same("应用改了归纳间隔，和服务端一致", lambda a: a["setup"]["organizeMinutes"])
     c(st["steward"]["setup"]["organizeMinutes"] == 60, "把归纳新内容设成每小时，服务端存下了")

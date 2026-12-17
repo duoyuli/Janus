@@ -206,6 +206,12 @@ extension AppStore {
         await saveStewardSettings(["organizeMinutes": JSON(minutes)])
     }
 
+    /// The hour each night it reviews the wiki (`HH:00`), one of the view's `revisitChoices`.
+    @discardableResult
+    func setStewardRevisit(at: String) async -> Bool {
+        await saveStewardSettings(["revisitAt": JSON(at)])
+    }
+
     /// Look over what came in now, not at the next interval: the server starts it and the page
     /// follows it through the steward's events.
     func organizeStewardNow() async {

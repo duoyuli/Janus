@@ -44,11 +44,13 @@ async fn a_body_of_the_wrong_shape_is_refused() {
     for (m, path, body) in [
         (M::PUT, "/api/steward/settings", json!({ "briefWechat": "yes" })),
         (M::PUT, "/api/steward/settings", json!({ "organizeMinutes": "30" })),
+        (M::PUT, "/api/steward/settings", json!({ "revisitAt": 180 })),
         (M::PUT, "/api/steward/settings", json!({ "teams": { "ws": "always" } })),
         (M::POST, "/api/steward/consent", json!({})),
         (M::POST, "/api/steward/messages", json!({ "text": 1 })),
         (M::POST, "/api/steward/sources", json!({ "kind": "mail" })),
         (M::PUT, "/api/steward/sources/s1", json!({ "enabled": "no" })),
+        (M::PUT, "/api/steward/sources/s1", json!({ "every": "10m" })),
         (M::POST, "/api/steward/dispatches/d1/send", json!({ "goal": 1 })),
         (M::PUT, "/api/steward/wiki/page", json!({ "text": "x" })),
         (M::POST, "/api/steward/wiki/page/restore", json!({ "name": "我" })),
@@ -960,11 +962,14 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     assert_eq!(view["setup"]["organizeMinutes"], 30);
     let labels: Vec<&str> =
         view["setup"]["organizeChoices"].as_array().unwrap().iter().map(|c| c["label"].as_str().unwrap()).collect();
-    assert_eq!(labels, ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时"]);
+    assert_eq!(
+        labels,
+        ["每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时", "每 6 小时", "每 8 小时", "每 12 小时"]
+    );
     minutes_ago(29);
     app.steward_tick_done().await.unwrap();
     assert!(!start.exists(), "not before half an hour");
-    for refused in [0, 5, 10, 1440] {
+    for refused in [0, 5, 10, 300, 1440] {
         assert!(
             app.save_steward_settings(typed(json!({ "organizeMinutes": refused }))).is_err(),
             "{refused}: only the listed choices"

@@ -1746,6 +1746,7 @@
 "在左边选一页看" = "Pick a page on the left";
 "没开始归纳" = "Couldn't start organizing";
 "多久归纳一次" = "How often to organize";
+"每天几点回看" = "When to review each night";
 "Wiki 的操作" = "Wiki actions";
 "找一页" = "Find a page";
 "管家改过，你还没看" = "Changed by the steward since you last looked";
@@ -1910,7 +1911,7 @@
 "收什么" = "Collects";
 "怎么用" = "Use";
 "改想收什么…" = "Change What to Collect…";
-"马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时系统通知每分钟、账号每 5 或 15 分钟、其他每 15 分钟自动收一次" = "Collect what is new from every source now, connected accounts and MCP servers set to collect included: the collecting agent reads those, which calls the model and takes a while. Otherwise notifications come in every minute, accounts every 5 or 15 minutes, everything else every 15 minutes";
+"马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时按每组标题旁写的间隔自动收，账号按各自卡片上选的" = "Collect what is new from every source now, connected accounts and MCP servers set to collect included: the collecting agent reads those, which calls the model and takes a while. Otherwise each group is collected as often as its heading says, and each account as often as its card says";
 "没法开始检查" = "Couldn't Start the Check";
 "读取运行组件失败" = "Couldn't Read the Runtimes";
 "开始对话失败" = "Couldn't Start the Chat";

@@ -20,7 +20,7 @@ pub(in crate::steward) mod notifications;
 use crate::agents::kinds::{AgentKind, Fit};
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
-use crate::steward::connectors::{Preset, Use, Way};
+use crate::steward::connectors::{CollectEvery, Preset, Use, Way};
 use crate::steward::store::{Item, Place};
 use crate::steward::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
@@ -262,8 +262,9 @@ impl Part {
         }
     }
 
-    /// How often its sources are looked at, and what they need.
-    fn how(self, l: Lang) -> String {
+    /// How often its sources are looked at, and what they need: an account at what the person
+    /// picked for it (`mine`), what a new one is collected at before there is any.
+    fn how(self, mine: &[&Source], l: Lang) -> String {
         match self {
             Part::Mac => tr!(
                 l,
@@ -275,18 +276,41 @@ impl Part {
                 "系统通知每分钟，日历和提醒事项每 5 分钟，备忘录每 15 分钟；系统通知要完整磁盘访问，其余由 macOS 先问你",
                 "Notifications every minute, Calendar and Reminders every 5 minutes, Notes every 15; notifications need Full Disk Access, the rest macOS asks you about"
             ),
-            Part::Accounts => tr!(
-                l,
-                "GitHub 和 Gmail 每 5 分钟、Notion 每 15 分钟看一遍；只请求读的权限",
-                "GitHub and Gmail every 5 minutes, Notion every 15; Janus asks only to read"
-            ),
+            Part::Accounts => {
+                let paced: Vec<(String, CollectEvery)> = match mine {
+                    [] => [Preset::Github, Preset::Gmail, Preset::Notion]
+                        .iter()
+                        .map(|p| (p.name(l), p.default_every()))
+                        .collect(),
+                    _ => mine.iter().filter_map(|s| s.connector().map(|c| (s.label(l), c.every))).collect(),
+                };
+                tr!(l, "{}看一遍；只请求读的权限", "{}; Janus asks only to read", paces(&paced, l))
+            }
             Part::Services => tr!(
                 l,
-                "回答你时用勾上的只读工具查；选了「也收」的，收集的 Agent 定时按你想收的去收",
-                "Looked into with the read-only tools you ticked when answering you; set to collect, the collecting agent also collects what you want from it"
+                "回答你时用勾上的只读工具查；选了「也收」的，收集的 Agent 按卡片上选的间隔、照你想收的去收",
+                "Looked into with the read-only tools you ticked when answering you; set to collect, the collecting agent also collects what you want from it, as often as its card says"
             ),
         }
     }
+}
+
+/// Names with how often each is collected, those collected alike together, the most often first:
+/// 「GitHub 和 Gmail 每 5 分钟、Notion 每 15 分钟」.
+fn paces(paced: &[(String, CollectEvery)], l: Lang) -> String {
+    CollectEvery::ALL
+        .iter()
+        .filter_map(|&every| {
+            let names: Vec<&str> = paced.iter().filter(|(_, e)| *e == every).map(|(n, _)| n.as_str()).collect();
+            let (last, rest) = names.split_last()?;
+            let names = match rest {
+                [] => last.to_string(),
+                _ => format!("{}{}{last}", rest.join(l.pick("、", ", ")), l.pick(" 和 ", " and ")),
+            };
+            Some(format!("{names} {}", every.words(l)))
+        })
+        .collect::<Vec<_>>()
+        .join(l.pick("、", ", "))
 }
 
 /// The sources page in parts, each with the sources in it and its entries in the add menu.
@@ -350,7 +374,7 @@ pub(super) fn parts(sources: &[Source], presets: &Value, l: Lang) -> Value {
             };
             json!({
                 "title": part.title(l),
-                "how": part.how(l),
+                "how": part.how(&mine, l),
                 "sources": mine.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
                 "items": items,
                 "hint": hint,
@@ -409,6 +433,8 @@ pub struct SourceEdit {
     pub uses: Option<crate::steward::connectors::Use>,
     /// How often the steward proposes tidying a folder.
     pub tidy: Option<crate::steward::TidyEvery>,
+    /// How often a connected account is collected (`Connector::every`).
+    pub every: Option<CollectEvery>,
 }
 
 /// A folder of session records as the app sends it: one already read names its agent (`of`); one
@@ -485,7 +511,7 @@ fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap
     items
 }
 
-/// When a connector is collected: on the minute's tick once it is due (its preset's `every`),
+/// When a connector is collected: on the minute's tick once it is due (its `every`),
 /// or now, as the person asked or before a look (still not twice in a minute). Other sources are
 /// read whenever they are collected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -774,6 +800,12 @@ impl App {
         if let Some(u) = ask.uses {
             let c = source.connector_mut().filter(|c| c.preset == Preset::Custom);
             c.context("只有自己加的 MCP 服务器能在只查和也收之间切换")?.uses = u;
+        }
+        // How often an account is collected, from its next collection on; an app on this Mac is
+        // read at its preset's.
+        if let Some(every) = ask.every {
+            let c = source.connector_mut().filter(|c| c.preset.is_account());
+            c.context("只有连接的账号能改多久收一次，本机应用按固定的间隔收")?.every = every;
         }
         // What the person wants of an account; emptied, what its preset wants at first.
         if let (Some(c), Some(want)) = (source.connector_mut(), ask.want) {

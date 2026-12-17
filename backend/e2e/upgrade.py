@@ -327,6 +327,7 @@ def check_old_settings(home, seeded, lead):
         check((s["name"], s["api"], s["baseUrl"], s["model"]) == (want["name"], want["api"], want["baseUrl"], want["model"])
               and s["consented"] and s["briefAt"] == "",
               f"管家的名字、模型、接口和同意升级后不变（{s['name']}，{s['model']}，同意于 {s['consented']}）")
+        check(s["revisitAt"] == "03:00", f"夜里回看的时刻升级后是原来写死的 03:00（{s['revisitAt']}）")
         with open(os.path.join(home, "data", "secrets", "steward", "key.json")) as f:
             kept = json.load(f)["key"]
         check(s["keySet"] is True and kept == STEWARD_KEY and STEWARD_KEY not in json.dumps(view),

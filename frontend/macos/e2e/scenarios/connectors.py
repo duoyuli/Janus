@@ -17,7 +17,7 @@ FAKE = os.path.join(ROOT, "backend", "testdata", "fake_connector.py")
 
 @scenario("connectors", own=True, budget=60)
 def connectors(ctx, c):
-    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会收什么，授权后关上表单什么都不留，在浏览器里授权后回到本机，「想收什么」先填着默认的一段话，预览让收集的 Agent 跑一遍、写明收进几条、跳过几条，连上后卡片写今天收进的条数和每条跳过的原因，「以后收这类」在想收什么后面加一句；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件由收集的 Agent 跳过并写明原因；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具，卡片上的「也收」开关切到也收再切回；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
+    """管家连账号：「管家认得的你」在设置 › 管家里存上；GitHub 先说明会收什么，授权后关上表单什么都不留，在浏览器里授权后回到本机，「想收什么」先填着默认的一段话，预览让收集的 Agent 跑一遍、写明收进几条、跳过几条，连上后卡片写今天收进的条数和每条跳过的原因，卡片上把多久收一次从每 5 分钟改成每小时，卡片和「账号」一行跟着改，「以后收这类」在想收什么后面加一句；Gmail 填邮箱和应用专用密码，密码错时表单说要用应用专用密码，填对后收进主要和发出的邮件，GitHub 的通知邮件由收集的 Agent 跳过并写明原因；Notion 在浏览器里登录后回到本机，收进页面；自己的服务器只查不收，只勾了只读工具，卡片上的「也收」开关切到也收再切回；退出 GitHub 的登录后卡片说需要登录；应用专用密码只在密钥文件里，日志、数据库和应用都看不到，邮件服务器只被读；应用显示的每一块都和服务端的视图一致"""
     d = ctx.path("connectors")
     log = os.path.join(d, "servers.log")
     proc = subprocess.Popen([ctx.python, FAKE, log], stdout=subprocess.PIPE, text=True)
@@ -110,6 +110,21 @@ def run(ctx, c, base, log):
       and card["recent"][0]["link"].endswith("/pull/482"), "收进来的条目带着链接")
     app.do("steward-source-open " + gh["id"], "steward-skipped " + gh["id"], "shot steward-connector-card")
     c(drawn(app.picture("steward-connector-card")), "应用：GitHub 的卡片和跳过的条目画出来了（steward-connector-card.png）")
+    # How often it is collected, picked on the card: Gmail's and GitHub's 5 minutes until changed,
+    # the card's line and the accounts' heading saying so.
+    c(card["every"]["every"] == "5m" and card["status"]["line"].endswith(" · 每 5 分钟收一次"),
+      f"GitHub 的卡片上写着每 5 分钟收一次（{card['status']['line']}）")
+    app.do("steward-source " + gh["id"] + ' {"every": "1h"}')
+    gh = same_card("GitHub 改成每小时收一次", "GitHub", lambda k: k["every"]["every"] == "1h")
+    card = gh["connector"]
+    c(card["status"]["line"].endswith(" · 每小时收一次"), f"改了以后卡片上写着每小时收一次（{card['status']['line']}）")
+    accounts = server()["setup"]["parts"][2]
+    c(accounts["how"] == "GitHub 每小时看一遍；只请求读的权限", f"「账号」一行按卡片上选的写（{accounts['how']}）")
+    mine = app.until(lambda s: s.get("steward") and s["steward"]["setup"]["parts"][2]["how"] == accounts["how"],
+                     "应用的「账号」一行和服务端一致")
+    c(mine, "应用：「账号」一行跟着改了")
+    app.do("shot steward-connector-every")
+    c(drawn(app.picture("steward-connector-every")), "应用：GitHub 卡片上的「多久收一次」画出来了（steward-connector-every.png）")
     want = card["want"]["text"]
     first = card["today"]["skipped"][0]
     app.do("steward-collect-kind " + gh["id"])

@@ -276,6 +276,8 @@ pub struct Settings {
     /// Every how many minutes it looks at what came in and keeps the wiki up to date (one of
     /// `Settings::ORGANIZE_CHOICES`); the nightly revisit is apart from it.
     pub organize_minutes: u32,
+    /// The local time the wiki is revisited each night, on the hour (`Settings::revisit_choices`).
+    pub revisit_at: DayMinute,
     /// The version of the key in `key.json`, written with it: a key read is used only with the
     /// settings that name its version, so a run never goes to one endpoint with the key saved
     /// for another. Empty for no key.
@@ -317,6 +319,7 @@ impl Default for Settings {
             brief_at: Some(DayMinute(8 * 60 + 30)),
             brief_wechat: false,
             organize_minutes: 30,
+            revisit_at: DayMinute(3 * 60),
             key_version: String::new(),
             teams: Default::default(),
             me: vec![],
@@ -334,7 +337,12 @@ impl Settings {
     const NAME_MAX: usize = 20;
     /// The minutes the person can choose between organizing wakes, half an hour the default. A
     /// wake with nothing new calls no model.
-    pub const ORGANIZE_CHOICES: [u32; 5] = [15, 30, 60, 120, 240];
+    pub const ORGANIZE_CHOICES: [u32; 8] = [15, 30, 60, 120, 240, 360, 480, 720];
+
+    /// The times the nightly revisit can be at: each hour of the day.
+    pub fn revisit_choices() -> impl Iterator<Item = DayMinute> {
+        (0..24).map(|h| DayMinute(h * 60))
+    }
 
     /// Where requests go: the base URL saved, else the provider's own (as the sidecar picks it).
     pub fn endpoint(&self) -> &str {
@@ -674,6 +682,8 @@ pub struct SettingsAsk {
     pub brief_at: Option<String>,
     pub brief_wechat: Option<bool>,
     pub organize_minutes: Option<u32>,
+    /// `HH:00`.
+    pub revisit_at: Option<String>,
     pub library: Option<bool>,
     pub shell: Option<bool>,
     pub about_you: Option<bool>,
@@ -813,6 +823,13 @@ impl App {
                 bail!("归纳间隔只能是 {:?} 分钟之一", Settings::ORGANIZE_CHOICES);
             }
             s.organize_minutes = every;
+        }
+        if let Some(at) = &ask.revisit_at {
+            // From the next minute's check: a time already past today makes today's revisit due,
+            // unless the wiki was revisited since then.
+            s.revisit_at = DayMinute::parse(at.trim())
+                .filter(|m| Settings::revisit_choices().any(|c| c == *m))
+                .context("回看时间只能选整点，写成 HH:00，例如 03:00")?;
         }
         let teams_off = self.set_steward_teams(&mut s, &ask.teams)?;
         self.save_steward_key(&mut s, ask.key.as_deref())?;

@@ -1123,7 +1123,7 @@ fn steward_settings_share_the_app_id() {
     let (db, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(114, 1), (115, 0), (116, 0), (117, 0), (118, 0), (119, 0), (120, 0)]
+        [(114, 1), (115, 0), (116, 0), (117, 0), (118, 0), (119, 0), (120, 0), (121, 0), (122, 0)]
     );
     assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
@@ -1131,5 +1131,65 @@ fn steward_settings_share_the_app_id() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::settings::steward_settings_share_the_app_id);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+}
+
+/// Version 121: each connected account is collected as often as its preset was until now, and an
+/// app on this Mac stores none of its own; a second run changes nothing. Version 122: the nightly
+/// revisit is at 03:00, as it was.
+#[test]
+fn accounts_and_the_revisit_keep_the_times_they_had() {
+    use crate::steward::connectors::CollectEvery;
+    let path = temp_path("steward-intervals");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+    s.as_object_mut().unwrap().remove("revisitAt");
+    conn.execute("UPDATE configs SET data = ?1 WHERE kind = 'steward' AND id = 'app'", params![s.to_string()]).unwrap();
+    conn.execute(
+        "INSERT OR IGNORE INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', ?1, 0)",
+        params![s.to_string()],
+    )
+    .unwrap();
+    let connector = |preset: &str, way: Value| {
+        let mut c = json!({ "preset": preset, "url": "", "uses": "collect", "tools": [], "known": [], "readOnly": [],
+            "account": "", "me": [], "want": "", "signedAt": 0 });
+        c.as_object_mut().unwrap().extend(way.as_object().unwrap().clone());
+        c
+    };
+    let rows = [
+        ("c1", connector("github", json!({ "login": "oauth" }))),
+        ("c2", connector("gmail", json!({}))),
+        ("c3", connector("notion", json!({ "login": "oauth" }))),
+        ("c4", connector("custom", json!({ "transport": "http", "login": "none" }))),
+        ("c5", connector("notes", json!({}))),
+    ];
+    for (id, c) in &rows {
+        let v = json!({ "id": id, "kind": "connector", "name": "", "enabled": true, "path": "", "records": [],
+            "janus": [], "apps": [], "connector": c, "tidy": "off", "createdAt": 1 });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', ?1, ?2, 0)",
+            params![id, v.to_string()],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 120);
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let stored = |id: &str| config(&conn, "steward_source", id)["connector"].get("every").cloned();
+    assert_eq!(
+        ["c1", "c2", "c3", "c4", "c5"].map(stored),
+        [Some(json!("5m")), Some(json!("5m")), Some(json!("15m")), Some(json!("15m")), None]
+    );
+    let every = |id: &str| db.get::<crate::steward::Source>(id).unwrap().unwrap().connector().unwrap().every;
+    assert_eq!(every("c3"), CollectEvery::Minutes15);
+    assert_eq!(every("c5"), CollectEvery::Minutes15, "Notes at its preset's");
+    assert_eq!(config(&conn, "steward", "app")["revisitAt"], 180);
+    assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().revisit_at.text(), "03:00");
+    drop(conn);
+    let mut conn = Connection::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::accounts_pick_how_often);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }

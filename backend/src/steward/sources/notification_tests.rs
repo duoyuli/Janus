@@ -629,7 +629,7 @@ async fn mails_of_one_subject_are_not_one_chat() {
     let (app, _d) = ready("notification-look-mail");
     let row = json!({ "id": "smail", "kind": "connector", "name": "", "enabled": true, "path": "", "records": [], "janus": [],
         "apps": [], "tidy": "off", "createdAt": 5, "connector": { "preset": "gmail", "url": "imaps://imap.example.com:993",
-        "want": "", "signedAt": 5, "me": [], "uses": "collect", "tools": [], "known": [], "readOnly": [], "account": "me@example.com" } });
+        "want": "", "signedAt": 5, "me": [], "uses": "collect", "tools": [], "known": [], "readOnly": [], "account": "me@example.com", "every": "5m" } });
     app.db.put(&serde_json::from_value::<Source>(row).unwrap(), 0).unwrap();
     let mail = |id: &str, from: &str, at: i64| crate::steward::store::Item {
         id: id.to_string(),

@@ -391,6 +391,58 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     assert_eq!(card(&app, &id)["status"]["kind"], "login");
 }
 
+/// How often an account is collected is the person's to pick on its card, from the choices only:
+/// what its preset was collected at until they do, the card and the accounts' line saying so.
+/// Changed, it counts from the next collection: an hour picked, five minutes after the last is
+/// not due, an hour after is; collecting now does not wait for it.
+#[tokio::test]
+async fn an_account_is_collected_as_often_as_its_card_says() {
+    let (app, _servers) = ready("every");
+    let flow = flow_of(&app.connect_begin(ask(json!({ "preset": "gmail" }))).await.unwrap());
+    app.connect_update(&flow, ask(json!({ "address": "me@example.com", "password": "abcd efgh ijkl mnop" })))
+        .await
+        .unwrap();
+    let preview = app.connect_preview(&flow, choice(json!({}))).await.unwrap();
+    assert!(preview["note"].as_str().unwrap().contains("连上之后每 5 分钟收一次新的"), "{preview}");
+    let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
+    until("the first collection", || !titles(&app, &id).is_empty()).await;
+    let accounts = || {
+        let view = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+        view["setup"]["parts"][2]["how"].as_str().unwrap().to_string()
+    };
+    let c = card(&app, &id);
+    assert_eq!(c["every"]["every"], "5m", "Gmail's as it was: {c}");
+    let labels: Vec<&str> =
+        c["every"]["choices"].as_array().unwrap().iter().map(|x| x["label"].as_str().unwrap()).collect();
+    assert_eq!(labels, ["每 5 分钟", "每 15 分钟", "每 30 分钟", "每小时", "每 2 小时", "每 4 小时"]);
+    assert!(c["status"]["line"].as_str().unwrap().ends_with(" · 每 5 分钟收一次"), "{c}");
+    assert_eq!(accounts(), "Gmail 每 5 分钟看一遍；只请求读的权限");
+
+    for refused in [json!("10m"), json!(60), json!("")] {
+        assert!(
+            serde_json::from_value::<crate::steward::SourceEdit>(json!({ "every": refused })).is_err(),
+            "{refused}"
+        );
+    }
+    app.update_steward_source(&id, typed(json!({ "every": "1h" }))).unwrap();
+    let c = card(&app, &id);
+    assert_eq!(c["every"]["every"], "1h");
+    assert!(c["status"]["line"].as_str().unwrap().ends_with(" · 每小时收一次"), "{c}");
+    assert_eq!(accounts(), "Gmail 每小时看一遍；只请求读的权限");
+
+    let last = |app: &App| app.steward.collected.lock().unwrap().get(&id).unwrap().at;
+    let now = crate::base::util::now_ms();
+    let c = app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().cloned().unwrap();
+    app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at = now - 5 * 60 * 1000;
+    assert!(!app.connector_due(&id, &c, Pace::WhenDue), "five minutes after: not due an hour on");
+    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
+    assert_eq!(last(&app), now - 5 * 60 * 1000, "not collected");
+    assert!(app.connector_due(&id, &c, Pace::Now), "collecting now does not wait for it");
+    app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at = now - 60 * 60 * 1000;
+    app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
+    assert!(last(&app) >= now, "an hour after: collected");
+}
+
 /// A server of the person's own is looked into at first: the steward may call the read-only
 /// tools they turned on, nothing else. Chosen to collect, the collecting agent reads it like any
 /// account, a preview first.
@@ -608,6 +660,10 @@ async fn calendar_is_read_once_macos_allows_it() {
     assert_eq!(titles(&app, &id), ["产品周会", "产品周会"], "each occurrence, none a month on");
     let c = card(&app, &id);
     assert!(c["want"].is_null() && c["collects"].as_str().unwrap().contains("不收拒绝了的邀请"), "{c}");
+    // Read by fixed rules, with no model: how often is not the person's to pick.
+    assert!(c["every"].is_null() && !c["status"]["line"].as_str().unwrap().contains("收一次"), "{c}");
+    let refused = app.update_steward_source(&id, typed(json!({ "every": "1h" }))).unwrap_err();
+    assert!(refused.to_string().contains("本机应用按固定的间隔收"), "{refused}");
     let first = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.body.contains("3F")).unwrap();
     assert!(first.body.contains("8 人参加 · 组织者 王磊"), "{}", first.body);
     assert!(skipped(&app, &id).is_empty(), "left out by rule, not listed");

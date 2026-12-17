@@ -187,3 +187,5 @@
 | 115 | 管家的设置加上思考级别（`thinking`），已有的都是 `high`，见[管家：思考级别](../domains/20261202-steward.md#thinking) |
 | 116 | 管家的设置加上「其他任务的动静也告诉我」（`otherRuns`），已有的都是打开，见[管家：团队](../domains/20261206-steward_teams.md#teams) |
 | 120 | 数字员工每次保存都留一版：新建 `employee_revisions`，已有的每位数字员工补上第 1 版，谁改的记为迁移（`{"kind":"migration"}`），时间是它最后保存的时间；Run 和 Solo 快照的成员加上 `employeeVersion`，已有的都是空（`members_record_their_employee_version`），见[数字员工的历史版本](../domains/20261031-agents_and_employees.md#employee_history) |
+| 121 | 管家连接的账号（GitHub、Gmail、Notion 和自己加的服务器）的连接器加上多久收一次（`every`：`5m`、`15m`、`30m`、`1h`、`2h`、`4h`），已有的按原来写死的间隔：GitHub、Gmail `5m`，Notion 和自己加的 `15m`；本机应用不存（`accounts_pick_how_often`），见[管家的信息源：收集的 Agent](../domains/20261206-steward_sources.md#collect) |
+| 122 | 管家的设置加上每晚回看 Wiki 的时刻（`revisitAt`，一天中的第几分钟，整点），已有的是原来写死的 180（03:00），见[管家：唤醒](../domains/20261202-steward.md#wakes) |

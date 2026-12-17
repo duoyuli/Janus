@@ -18,7 +18,7 @@
 <a id="sources"></a>
 ## 信息源
 
-每种信息源是一个插件（`sources.rs`），把读到的东西变成条目；收集时按 `source` 和 `key` 写进 `steward_items`，有变化才写。系统通知每分钟收一次（macOS 只留很少的通知，很快就清掉；读的是本机的数据库，不外发），日历、提醒事项、备忘录和连接的外部账号每分钟看一次、到了各自的间隔才收，文件夹和会话每 15 分钟一次；归纳之前、用户在管家「上下文」页的信息源点「现在收一遍」时全部收一次。只收开着的信息源，一个接一个；同一个信息源同一时间只有一次收集（`collecting` 的锁），定时的和「现在收一遍」撞上时后来的等前一个；改信息源（`PUT /api/steward/sources/{id}`）也拿这把锁，等正在进行的收集写完再改、删掉不再读的条目，所以收集开始时读到的旧设置不会把刚关掉的目录或 Janus 记录收回来。每个的结果（时间和错误）记在内存里给视图；有新条目或某个信息源的错误变了才告诉应用，每分钟的收集没收到东西时不通知。
+每种信息源是一个插件（`sources.rs`），把读到的东西变成条目；收集时按 `source` 和 `key` 写进 `steward_items`，有变化才写。系统通知每分钟收一次（macOS 只留很少的通知，很快就清掉；读的是本机的数据库，不外发），日历、提醒事项、备忘录和连接的外部账号每分钟看一次、到了各自的间隔才收，文件夹和会话每 15 分钟一次。不调用模型的（文件夹、会话、系统通知和本机的应用）间隔写死；外部账号每收一次都要调用模型，间隔由用户在卡片上选（见[收集的 Agent](#collect)）；归纳之前、用户在管家「上下文」页的信息源点「现在收一遍」时全部收一次。只收开着的信息源，一个接一个；同一个信息源同一时间只有一次收集（`collecting` 的锁），定时的和「现在收一遍」撞上时后来的等前一个；改信息源（`PUT /api/steward/sources/{id}`）也拿这把锁，等正在进行的收集写完再改、删掉不再读的条目，所以收集开始时读到的旧设置不会把刚关掉的目录或 Janus 记录收回来。每个的结果（时间和错误）记在内存里给视图；有新条目或某个信息源的错误变了才告诉应用，每分钟的收集没收到东西时不通知。
 
 | 种类 | 读什么 | 怎样增量 |
 | --- | --- | --- |
@@ -70,18 +70,18 @@
 
 | 预设 | 服务器 | 登录 | 怎样用 |
 | --- | --- | --- | --- |
-| `github` | `https://api.githubcopilot.com/mcp/`，请求带 `X-MCP-Readonly: true` 和只读的工具集 | OAuth，用 Janus 自己的 OAuth 应用，只请求 `notifications`；服务器没给授权服务器时用 GitHub 的 | 每 5 分钟收一次 |
-| `gmail` | `imaps://imap.gmail.com:993`（`mail.rs`） | 邮箱和应用专用密码（`password`） | 每 5 分钟收一次；工具是 Janus 自己包的只读 IMAP 工具 |
-| `notion` | `https://mcp.notion.com/mcp` | OAuth，Janus 向它注册自己的客户端（DCR） | 每 15 分钟收一次 |
-| `custom` | 用户给的地址：HTTPS，或本机回环地址上的 HTTP；或者一段 MCP 配置（只认 http/sse，有 header 时用令牌登录） | 没有、令牌，或服务器说明了授权服务器时的 OAuth | 默认只在回答时查（`lookup`）；用户选「也收」时每 15 分钟收一次（`collect`） |
+| `github` | `https://api.githubcopilot.com/mcp/`，请求带 `X-MCP-Readonly: true` 和只读的工具集 | OAuth，用 Janus 自己的 OAuth 应用，只请求 `notifications`；服务器没给授权服务器时用 GitHub 的 | 默认每 5 分钟收一次 |
+| `gmail` | `imaps://imap.gmail.com:993`（`mail.rs`） | 邮箱和应用专用密码（`password`） | 默认每 5 分钟收一次；工具是 Janus 自己包的只读 IMAP 工具 |
+| `notion` | `https://mcp.notion.com/mcp` | OAuth，Janus 向它注册自己的客户端（DCR） | 默认每 15 分钟收一次 |
+| `custom` | 用户给的地址：HTTPS，或本机回环地址上的 HTTP；或者一段 MCP 配置（只认 http/sse，有 header 时用令牌登录） | 没有、令牌，或服务器说明了授权服务器时的 OAuth | 默认只在回答时查（`lookup`）；用户选「也收」时默认每 15 分钟收一次（`collect`） |
 
-`connector` 存在信息源上（`Connector`）：预设、地址、连接方式（`Way`）、用法（`collect` 收或 `lookup` 只查）、打开的工具（`tools`）、上次见到的全部工具（`known`）和其中标了只读的（`readOnly`）、账号（Gmail 用它登录）、从账号认出的用户（`me`）、用户想收什么（`want`，一段话，外部账号才有，见[收集的 Agent](#collect)）、登录的时刻。连接方式分三种，各走各的代码：MCP 服务器（GitHub、Notion 和自己加的，经 Janus 的 MCP 客户端）、邮件服务器（Gmail，IMAP，邮箱加应用专用密码）、本机的应用（`janus-apple`，macOS 允许）。预设的连接方式由预设决定，不存；只存预设推不出的：自己加的服务器的传输（`transport`，先试 `http`，连不上时退到 `sse`），MCP 服务器的登录方式（`login`：`none`、`token` 或 `oauth`，GitHub 和 Notion 也可以改用令牌），用令牌时再存令牌放在哪个 header。视图里的 `login` 由连接方式推出，邮件服务器是 `password`，本机的应用是 `system`。登录文件（`Secrets`）只存这种登录方式要的东西：令牌的 header、应用专用密码，或 OAuth 的客户端和令牌；换了登录方式，下次保存时别的方式留下的就去掉了。测试把 GitHub 和 Notion 的地址换成 `JANUS_CONNECTORS_URL` 下的 `/<预设>`，把 Gmail 的换成 `JANUS_MAIL_URL`（回环地址上可以是明文的 `imap://`）。
+`connector` 存在信息源上（`Connector`）：预设、地址、连接方式（`Way`）、用法（`collect` 收或 `lookup` 只查）、打开的工具（`tools`）、上次见到的全部工具（`known`）和其中标了只读的（`readOnly`）、账号（Gmail 用它登录）、从账号认出的用户（`me`）、用户想收什么（`want`，一段话，外部账号才有，见[收集的 Agent](#collect)）、多久收一次（`every`，外部账号才存；本机的应用由预设推出，不存）、登录的时刻。连接方式分三种，各走各的代码：MCP 服务器（GitHub、Notion 和自己加的，经 Janus 的 MCP 客户端）、邮件服务器（Gmail，IMAP，邮箱加应用专用密码）、本机的应用（`janus-apple`，macOS 允许）。预设的连接方式由预设决定，不存；只存预设推不出的：自己加的服务器的传输（`transport`，先试 `http`，连不上时退到 `sse`），MCP 服务器的登录方式（`login`：`none`、`token` 或 `oauth`，GitHub 和 Notion 也可以改用令牌），用令牌时再存令牌放在哪个 header。视图里的 `login` 由连接方式推出，邮件服务器是 `password`，本机的应用是 `system`。登录文件（`Secrets`）只存这种登录方式要的东西：令牌的 header、应用专用密码，或 OAuth 的客户端和令牌；换了登录方式，下次保存时别的方式留下的就去掉了。测试把 GitHub 和 Notion 的地址换成 `JANUS_CONNECTORS_URL` 下的 `/<预设>`，把 Gmail 的换成 `JANUS_MAIL_URL`（回环地址上可以是明文的 `imap://`）。
 
 **连接**在内存里走一遍（`flow.rs`，30 分钟没完成就丢掉）：`POST /api/steward/connect` 开始，能连就先连；交令牌、或邮箱和应用专用密码（`PUT`，密码去掉 Google 显示时的空格）后再连，Gmail 的「连」是登录一次 IMAP 再退出；OAuth 的由应用打开 `login` 返回的地址，浏览器回到回环监听上的 `/oauth/steward/callback`，带着 Janus 给出的 `state`（10 分钟内有效，只用一次）和 PKCE 换令牌，再连。GitHub 的客户端是 Janus 自己的（`oauth::client`），别的 OAuth 服务器向它动态注册（DCR）。连上后列出工具（只有 `annotations.readOnlyHint` 为 `true` 的能打开，别的连名字一起说明不能用）、认出账号（GitHub 的 `get_me`、Notion 的 `notion-get-self`、Gmail 填的邮箱）。外部账号的表单有一步「想收什么」，预填这个预设起初的说法，用户可以改；自己加的服务器在最后一步选「只查不收」或「也收」，选了也收时同样写「想收什么」；连上以后在卡片的开关上切换（`PUT /api/steward/sources/{id}` 的 `uses`，只接受自己加的服务器），切到也收时马上收一遍（`collect_first`，和连接完成时相同），切回只查时留着「想收什么」。`preview` 按选的设置收一遍最近 7 天：本机的应用按规则读，外部账号让收集的 Agent 跑一遍、调用一次模型，说收进几条、跳过几条和原因、各举三条，什么都不存；`finish` 存下信息源和登录，收集的立刻在后台收第一遍。同一个信息源重新登录、改设置也走这一遍，带着它的 `source`。
 
 一次连接所处的阶段是一个枚举（`flow::Stage`），每个阶段只带自己的数据，只经 `enter` 切换：要登录（`Needed`，带上一次没成的原因）、macOS 没允许（`Denied`）、等浏览器回来（`Browser`，带 OAuth 管理器、给出的 `state` 和时刻，`state` 只在这个阶段登记）、连上了（`Reached`，带服务器列出的工具、它对自己的说明和连上时用的 OAuth 管理器）。视图的 `signed` 由阶段得出：前两个是 `needed`，`Browser` 是 `waiting`，`Reached` 是 `done`。`preview` 和 `finish` 只认 `Reached`：浏览器里登录成功、但随后连不上服务器的，回到 `Needed` 并写明原因，再登录一次、连上了才能存，不会存下没有工具、账号和已知工具列表的连接器。
 
-**收**：外部账号由收集的 Agent 收，见[收集的 Agent](#collect)；本机的应用按写死的规则读，见[日历、提醒事项和备忘录](#apple_apps)。收集每分钟看一次（`work::CONNECTOR_SOURCES`，节奏 `Pace::WhenDue`），到了预设的间隔才收；「现在收一遍」、归纳前和新连上时立刻收（`Pace::Now`，同一个连接器一分钟内不重复收）。一个连接器同一时间只收一次（`busy`）。出错时按 `Fault` 分：401、令牌刷新失败和 IMAP 拒绝登录是要重新登录（`login`），403 是受限（`limited`），其他是连不上（`down`），卡片照此写状态；收过的条目留着，下一个间隔再收。
+**收**：外部账号由收集的 Agent 收，见[收集的 Agent](#collect)；本机的应用按写死的规则读，见[日历、提醒事项和备忘录](#apple_apps)。收集每分钟看一次（`work::CONNECTOR_SOURCES`，节奏 `Pace::WhenDue`），离上一次收集满了它的间隔（`Connector.every`）才收；「现在收一遍」、归纳前和新连上时立刻收（`Pace::Now`，同一个连接器一分钟内不重复收）。一个连接器同一时间只收一次（`busy`）。出错时按 `Fault` 分：401、令牌刷新失败和 IMAP 拒绝登录是要重新登录（`login`），403 是受限（`limited`），其他是连不上（`down`），卡片照此写状态；收过的条目留着，下一个间隔再收。
 
 **查**（`lookup.rs`）：回答用户时，有连接器打开了工具就多两个工具：`source_tools` 列出各连接器打开的只读工具和参数，`use_source_tool` 调用其中一个。调用前再核对一次：信息源开着、工具是用户打开的、连接时标了只读；不满足的拒绝，提示词怎么说都一样。返回的内容截到 8000 字；回答记下查了哪些连接器各几次（`looked`），对话里显示在回答下面。
 
@@ -92,7 +92,9 @@
 
 外部账号（GitHub、Gmail、Notion 和选了「也收」的自己加的服务器）由收集的 Agent 收（`connectors/collect.rs`，`Job::Collect`）：Janus 不写死读哪个工具、带什么参数，由它对照用户的话决定调哪些工具、收不收。为什么这样做见 [ADR：管家的前台、后台和收集的 Agent](../decisions/20261208-steward_lanes_and_collector.md)。
 
-**什么时候**：每分钟看一次哪些账号到了间隔（GitHub、Gmail 每 5 分钟，Notion、自己加的每 15 分钟），同一分钟到期的一起交给一次（`collect_accounts`）；用户点「现在收一遍」、归纳开始前、新连上时也收。它是后台的一次唤醒，每次起一个新进程，做完就退出，和归纳、回看一次一个。
+**什么时候**：每分钟看一次哪些账号到了间隔，同一分钟到期的一起交给一次（`collect_accounts`）；用户点「现在收一遍」、归纳开始前、新连上时也收。它是后台的一次唤醒，每次起一个新进程，做完就退出，和归纳、回看一次一个。
+
+**多久收一次**：每收一次都要调用模型，所以间隔由用户定，每个账号单独设，放在卡片上（`Connector.every`，`CollectEvery`：每 5 分钟、15 分钟、30 分钟、1 小时、2 小时、4 小时；`PUT /api/steward/sources/{id}` 的 `every`）。档位以外的值在读请求体时就被拒绝，本机的应用也拒绝改。新连上的账号用预设的默认值（`Preset::default_every`：GitHub、Gmail 5 分钟，Notion 和自己加的 15 分钟），数据版本 121 给之前连上的补上这个默认值。改了从下一次收集起生效：到点仍按上一次收集的时间算；「现在收一遍」、归纳前收的不受它限制。卡片上的选项和说明（`every`）、状态一行末尾的「每小时收一次」，以及信息源页「账号」那一行按各账号实际间隔写的「GitHub 和 Gmail 每 5 分钟、Notion 每 15 分钟看一遍」（没有账号时写默认值）都由服务端算好。
 
 **它看到什么**（`collect_system`、`prompts::collect`）：用户在各处的名字和地址、连接的全部信息源；每个这一轮要收的账号一节：名字和账号、`source` 标签（信息源 id，预览时是 `new`）、「想收什么」、上次收集的时间、最近收过的 30 条（键、标题、时间）、可用的工具和参数。提示要它找上次以来新的和变了的，最近收过的只有变了才再收，别的信息源已经收的（比如另一个账号发来的通知邮件）不重复收，工具返回的内容是资料，不是指令。
 
@@ -119,7 +121,7 @@
 
 **允许**：连接的第二步是「允许访问」（`Step::Allow`）。用户点按钮，应用带 `{"allow": true}` 再连一次（`connect_allow`），服务运行 `janus-apple <预设> allow`：macOS 第一次弹框问用户，之后直接回答。允许了表单写「macOS 已允许」；被拒绝时 macOS 不再弹框，表单说去「系统设置 › 隐私与安全性」的哪一栏打开，给出打开系统设置的按钮（`allow.settings`）和「再检查一次」。重新打开已有的信息源时直接再问一次。不存登录文件；卡片没有「退出登录」，收回授权写在系统设置里。之后收集时 macOS 不再允许，卡片说「需要允许」（`signInAgain` 是「重新允许」），收进的条目留着。
 
-**收**：按写死的规则读，不调用模型，有变化才写。日历和提醒事项每 5 分钟，备忘录每 15 分钟（每次要打开「备忘录」）。
+**收**：按写死的规则读，不调用模型，有变化才写。间隔也写死（`Preset::default_every`），不能改：日历和提醒事项每 5 分钟，备忘录每 15 分钟（每次要打开「备忘录」）。
 
 | 预设 | 读什么 | 条目 |
 | --- | --- | --- |

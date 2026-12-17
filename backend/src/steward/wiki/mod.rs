@@ -683,8 +683,14 @@ impl App {
             // Read after the interval the person picks: 「每 30 分钟」看一遍…
             "note": tr!(
                 l,
-                "看一遍新收进来的内容：要跟进的记成跟进，值得长期记住的写进 Wiki，到期的文件夹提一份收拾方案；没有新内容、也没有到期的文件夹就不调用模型。每天凌晨 3 点回看一遍已有的页：合并重复的、改掉过时的、补上链接；那时 Mac 在睡眠就醒来后补上。",
-                "look over what came in: what to follow up becomes a follow-up, what is worth keeping goes into the wiki, and a folder due to be tidied gets a plan; with nothing new and no folder due, no model is called. At 3 AM each night it reviews the pages there are: merging duplicates, fixing what went stale, adding links; if the Mac is asleep then, once it wakes."
+                "看一遍新收进来的内容：要跟进的记成跟进，值得长期记住的写进 Wiki，到期的文件夹提一份收拾方案；没有新内容、也没有到期的文件夹就不调用模型。",
+                "look over what came in: what to follow up becomes a follow-up, what is worth keeping goes into the wiki, and a folder due to be tidied gets a plan; with nothing new and no folder due, no model is called."
+            ),
+            // Read after the time the person picks: 「每天 03:00」回看一遍…
+            "revisitNote": tr!(
+                l,
+                "回看一遍已有的页：合并重复的、改掉过时的、补上链接；上次回看以来 Wiki 没改过就不调用模型；那时 Mac 在睡眠就醒来后补上。按 Janus 的时区算。",
+                "review the pages there are: merging duplicates, fixing what went stale, adding links; with no change to the wiki since the last review, no model is called; if the Mac is asleep then, once it wakes. In Janus’s time zone."
             ),
         })))
     }

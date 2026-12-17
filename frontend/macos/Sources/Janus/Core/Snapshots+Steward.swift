@@ -24,13 +24,15 @@ extension Snapshots {
         // The steward's name as the settings set it (`steward-name 小周`, `steward-name` for the default).
         case "steward-name": await store.setStewardName(arg)
         // The daily brief's time, with the channels it also goes to switched on, and the organizing
-        // interval, as the briefs page's panel and the wiki save them (`steward-brief-at 07:45`, `off`,
-        // `off briefWechat`; `steward-organize-minutes 30`, `0`).
+        // interval and the nightly review's hour, as the briefs page's panel and the wiki save them
+        // (`steward-brief-at 07:45`, `off`, `off briefWechat`; `steward-organize-minutes 30`, `0`;
+        // `steward-revisit-at 05:00`).
         case "steward-brief-at":
             let p = arg.split(separator: " ").map(String.init)
             let at = p.first ?? ""
             await store.setStewardBrief(at: at == "off" ? "" : at, to: Dictionary(uniqueKeysWithValues: p.dropFirst().map { ($0, true) }))
         case "steward-organize-minutes": await store.setStewardOrganize(minutes: Int(arg) ?? 0)
+        case "steward-revisit-at": await store.setStewardRevisit(at: arg)
         // The library and the shell switched in Settings › 管家 (`steward-library on|off`,
         // `steward-shell on|off`).
         case "steward-library": await store.setStewardSwitch("library", arg == "on")

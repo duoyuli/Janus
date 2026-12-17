@@ -886,6 +886,34 @@ async fn the_night_revisits_what_changed() {
     assert!(prompt.starts_with("回看 Wiki") && prompt.contains("不新建页"), "{prompt}");
 }
 
+/// The revisit comes at the hour the person picks next to the organizing interval, on the hour
+/// only, in Janus's time: 03:00 until they change it. Picked later, last night's is the one due
+/// until today's hour comes.
+#[tokio::test]
+async fn the_revisit_comes_at_the_hour_the_person_picks() {
+    use crate::steward::agent::work::revisit_slot;
+    let (app, _d) = ready("wiki-revisit-at");
+    let setup = |app: &App| app.steward_view(Lang::Zh, None).unwrap()["setup"].clone();
+    assert_eq!(setup(&app)["revisitAt"], "03:00");
+    let choices = setup(&app)["revisitChoices"].as_array().unwrap().clone();
+    assert_eq!(choices.len(), 24, "each hour of the day");
+    assert_eq!(choices[3], json!({ "at": "03:00", "label": "每天 03:00" }));
+    let (midnight, hour, day) = (1_765_000_000_000_i64, 3600 * 1000, 24 * 3600 * 1000);
+    let at = |app: &App| app.steward_settings().unwrap().revisit_at;
+    assert_eq!(revisit_slot(midnight, 4 * 60, at(&app)), midnight + 3 * hour, "today's 03:00 once it came");
+    for refused in ["05:30", "24:00", "5", ""] {
+        assert!(
+            app.save_steward_settings(typed(json!({ "revisitAt": refused }))).is_err(),
+            "{refused}: on the hour only"
+        );
+    }
+    assert_eq!(setup(&app)["revisitAt"], "03:00", "nothing saved");
+    app.save_steward_settings(typed(json!({ "revisitAt": "05:00" }))).unwrap();
+    assert_eq!(setup(&app)["revisitAt"], "05:00");
+    assert_eq!(revisit_slot(midnight, 4 * 60, at(&app)), midnight + 5 * hour - day, "at 04:00, last night's");
+    assert_eq!(revisit_slot(midnight, 5 * 60, at(&app)), midnight + 5 * hour, "from 05:00, tonight's");
+}
+
 /// The person's items never fill up what the steward may add; a revisit folds two pages of
 /// one thing into one (items moved with their sources, the names kept) and makes no page; undone,
 /// both pages come back; ids are never given twice; what the person staged in their own git stays

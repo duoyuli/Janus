@@ -1344,3 +1344,32 @@ pub fn connectors_keep_only_their_own_way(tx: &Transaction) -> Result<usize> {
     }
     Ok(changed)
 }
+
+/// A connected account is collected as often as the person picks (`every`): each gets what its
+/// preset was collected at until now, GitHub and Gmail every 5 minutes, Notion and a server the
+/// person added every 15. An app on this Mac keeps its preset's, not stored.
+pub fn accounts_pick_how_often(tx: &Transaction) -> Result<usize> {
+    let sources: Vec<(String, String)> = tx
+        .prepare("SELECT id, data FROM configs WHERE kind = 'steward_source'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (id, data) in sources {
+        let mut v: serde_json::Value = serde_json::from_str(&data)?;
+        let Some(c) = v.get_mut("connector").and_then(|c| c.as_object_mut()) else { continue };
+        let every = match c.get("preset").and_then(|p| p.as_str()) {
+            Some("github" | "gmail") => "5m",
+            Some("notion" | "custom") => "15m",
+            _ => continue,
+        };
+        if c.contains_key("every") {
+            continue;
+        }
+        c.insert("every".into(), every.into());
+        changed += tx.execute(
+            "UPDATE configs SET data = ?2 WHERE kind = 'steward_source' AND id = ?1",
+            rusqlite::params![id, v.to_string()],
+        )?;
+    }
+    Ok(changed)
+}

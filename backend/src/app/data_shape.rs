@@ -198,7 +198,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
     let connector = json!({
         "preset": "custom", "url": "https://kb.example.com/mcp", "transport": "sse", "login": "token",
         "header": "Authorization", "uses": "collect", "tools": ["t"], "known": ["t"], "readOnly": ["t"], "account": "a@b.c",
-        "me": ["a@b.c"], "want": "w", "signedAt": 1,
+        "me": ["a@b.c"], "want": "w", "signedAt": 1, "every": "1h",
     });
     let item = |origin: Value, body: Value| {
         let mut v =
@@ -212,7 +212,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
             back::<crate::steward::Settings>,
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1, "briefAt": 510,
-                "briefWechat": false, "organizeMinutes": 30, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
+                "briefWechat": false, "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
                 "library": true, "shell": true, "aboutYou": true, "otherRuns": true,
             })],
         ),

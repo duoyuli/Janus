@@ -77,17 +77,27 @@ struct StewardWiki: View {
         }
     }
 
-    /// How often it looks over what came in, chosen right here, followed by what a look and the
-    /// nightly review do: the line under the header, as the sources have theirs.
+    /// How often it looks over what came in and when it reviews the pages each night, chosen right
+    /// here, each followed by what it does: the lines under the header, as the sources have theirs.
     private func interval(_ status: JSON) -> some View {
         let setup = view["setup"]
         let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setStewardOrganize(minutes: m) } })
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Picker(L.text("多久归纳一次"), selection: chosen) {
-                ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
+        let night = Binding(get: { setup["revisitAt"].str }, set: { at in Task { await store.setStewardRevisit(at: at) } })
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Picker(L.text("多久归纳一次"), selection: chosen) {
+                    ForEach(setup["organizeChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["minutes"].int ?? 0) }
+                }
+                .labelsHidden().fixedSize().controlSize(.small)
+                Text(status["note"].str).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            .labelsHidden().fixedSize().controlSize(.small)
-            Text(status["note"].str).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Picker(L.text("每天几点回看"), selection: night) {
+                    ForEach(setup["revisitChoices"].array, id: \.self) { c in Text(c["label"].str).tag(c["at"].str) }
+                }
+                .labelsHidden().fixedSize().controlSize(.small)
+                Text(status["revisitNote"].str).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .font(.caption)
     }

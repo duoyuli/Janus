@@ -254,6 +254,7 @@ impl App {
                     me: vec![],
                     want: preset.default_want(self.language()),
                     signed_at: 0,
+                    every: preset.default_every(),
                 };
                 let mut c = c;
                 let secrets = custom_secrets(&ask)?;
