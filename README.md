@@ -286,6 +286,7 @@ Reports, charts, clickable prototypes, comparison tables: instead of a long repl
 
 - **Comment on the page itself.** Press Comment, then click the spot or select the text you want changed and write right there; the page shows a number for each. Comments and overall notes wait under To send, through reloads and closed tabs, and Send to Agent sends them all at once. The agent's message says where on the page each comment sits, and it makes the changes and publishes the next version.
 - **Forms for what you need to fill in.** What needs your decision or your details, the agent can put in a form on the page; it goes back with your comments. The page also remembers your ticks and counts, across versions.
+- **Big reports go out whole.** A page or chart a script made in the working directory is published straight from the file, so a report of a megabyte or more is not cut down to fit the agent's reply. Only plain files inside the working directory are read, never hidden ones like `.env`.
 - **Every version is kept.** Edits send only what changed; when two agents edit the same page, the later one reads the newest version first, so neither overwrites the other. Artifacts are deleted with their chat or run.
 - **Opens only on this Mac.** Each version has its own address that only a browser on this Mac can open; the page can't reach Janus's credentials or use your browser to call Janus as you. Artifacts don't show on the phone's web page.
 

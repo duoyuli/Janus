@@ -142,3 +142,80 @@ fn a_file_is_read_only_from_its_version() {
     assert!(file(&root, "../a", 1, "index.html").is_none());
     assert!(versions(&root, "..").is_empty());
 }
+
+/// A new artifact whose page is the file `from` in `workdir`, as `publish_artifact` with
+/// `files: [{ "path": "index.html", "from": … }]` stores it.
+fn publish_from(root: &Path, workdir: &Path, from: &str) -> std::result::Result<Version, String> {
+    let bytes = source(workdir, from, Lang::En)?;
+    publish(root, new("t", vec![NewFile { path: ENTRY.into(), bytes }]), Lang::En).unwrap()
+}
+
+/// A file is read from the working directory by its path from there, by an absolute path inside
+/// it (as given, or with links resolved), and through a link that stays inside, as its bytes.
+#[test]
+fn a_file_is_read_from_the_working_directory() {
+    let base = crate::base::scratch::dir("artifacts_source");
+    let (work, root) = (base.join("work"), base.join("artifacts"));
+    std::fs::create_dir_all(work.join("report")).unwrap();
+    std::fs::write(work.join("report/index.html"), "<title>r</title>").unwrap();
+    let png = [0x89, b'P', b'N', b'G', 0, 0xff];
+    std::fs::write(work.join("chart.png"), png).unwrap();
+    std::os::unix::fs::symlink(work.join("report/index.html"), work.join("latest.html")).unwrap();
+    let real = work.canonicalize().unwrap();
+    for from in [
+        "report/index.html",
+        " ./report/index.html ",
+        &work.join("report/index.html").to_string_lossy(),
+        &real.join("report/index.html").to_string_lossy(),
+        "latest.html",
+    ] {
+        assert_eq!(source(&work, from, Lang::En).as_deref(), Ok(&b"<title>r</title>"[..]), "{from}");
+    }
+    assert_eq!(source(&work, "chart.png", Lang::En).unwrap(), png, "as bytes");
+    let v = publish_from(&root, &work, "report/index.html").unwrap();
+    assert_eq!(read(&root, &v, ENTRY).as_deref(), Some("<title>r</title>"));
+}
+
+/// Nothing outside the working directory, hidden, not a plain file or over the limit is read, and
+/// a publish with it stores nothing: `..`, an absolute path outside, a link that leads out or to
+/// something hidden, `.env`, `.git/config`, a folder, a missing file and one over 16 MiB.
+#[test]
+fn only_plain_files_inside_the_working_directory_are_read() {
+    let base = crate::base::scratch::dir("artifacts_source_refused");
+    let (work, root) = (base.join("work"), base.join("artifacts"));
+    std::fs::create_dir_all(work.join(".git")).unwrap();
+    std::fs::create_dir_all(work.join("report")).unwrap();
+    std::fs::write(work.join(".git/config"), "[remote]").unwrap();
+    std::fs::write(work.join(".env"), "KEY=1").unwrap();
+    std::fs::write(base.join("outside.txt"), "out").unwrap();
+    std::os::unix::fs::symlink(base.join("outside.txt"), work.join("out.txt")).unwrap();
+    std::os::unix::fs::symlink(work.join(".env"), work.join("env.txt")).unwrap();
+    std::os::unix::fs::symlink(&base, work.join("up")).unwrap();
+    let big = std::fs::File::create(work.join("big.html")).unwrap();
+    big.set_len(MAX_FILE_BYTES as u64 + 1).unwrap();
+    let outside = base.join("outside.txt").to_string_lossy().into_owned();
+    let cases = [
+        ("../outside.txt", "not allowed"),
+        ("report/../../outside.txt", "not allowed"),
+        (outside.as_str(), "not allowed"),
+        ("/etc/hosts", "not allowed"),
+        (".env", "not allowed"),
+        (".git/config", "not allowed"),
+        ("report/./.env", "not allowed"),
+        ("", "not allowed"),
+        (".", "not allowed"),
+        ("out.txt", "outside the working directory"),
+        ("env.txt", "somewhere hidden"),
+        ("up/outside.txt", "outside the working directory"),
+        ("report", "not a plain file"),
+        ("missing.html", "There is no"),
+        ("big.html", "over 16 MiB"),
+    ];
+    for (from, why) in cases {
+        let refused = publish_from(&root, &work, from).unwrap_err();
+        assert!(refused.contains(why), "{from}: {refused}");
+    }
+    assert!(!root.exists(), "nothing was stored");
+    let gone = base.join("gone");
+    assert!(source(&gone, "x.html", Lang::En).unwrap_err().contains("no working directory"));
+}

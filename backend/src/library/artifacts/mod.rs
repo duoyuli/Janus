@@ -4,9 +4,9 @@
 //! records of it in `v<n>/.version.json`. A version is written in a hidden folder beside it and
 //! renamed into place whole, so a reader sees all of it or none of it.
 //!
-//! The files come with the call, or from the version it is built on, never from a path the agent
-//! names: Janus does not read the disk on an agent's behalf, so a folder the agent's own
-//! environment hides stays hidden.
+//! The files come with the call, from the version it is built on, or from the session's working
+//! directory by a path the agent names (`source`): only a plain file inside it, none hidden, so a
+//! folder the agent's own environment hides is not read through a publish.
 
 use crate::base::lang::{Lang, tr};
 use crate::base::util::{hex, now_ms, random_bytes};
@@ -67,6 +67,77 @@ pub fn clean_path(path: &str) -> Option<String> {
     let plain =
         |p: &&str| !p.is_empty() && !p.starts_with('.') && !p.contains('\\') && !p.chars().any(char::is_control);
     (path.len() <= 300 && parts.iter().all(plain)).then(|| parts.join("/"))
+}
+
+/// The bytes of `from`, a file in `workdir` the agent names for a publish (`files[].from`), or why
+/// it cannot be read, in words the agent can act on. A relative path is taken from `workdir`, an
+/// absolute one must be inside it; no part may be `..` or hidden, and with links resolved the file
+/// must still be inside `workdir`, not hidden, a plain file and at most `MAX_FILE_BYTES`, which is
+/// checked before it is read. The file is opened by its resolved path: a part swapped for a link in
+/// between is the agent's own doing, and the agent can read the file itself
+/// (`docs/decisions/20261217-artifact_files_from_workdir.md`).
+// @project-doc docs/operations/20261206-security_network.md#artifacts
+pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec<u8>, String> {
+    let given = Path::new(from.trim());
+    let not_allowed = || {
+        tr!(
+            lang,
+            "from 的 {from} 不行：只能是工作目录里的文件，写相对工作目录的路径，不能有 .. 或以 . 开头的部分；隐藏的文件先复制到不隐藏的位置再发布",
+            "from {from} is not allowed: it must be a file in the working directory, by its path from there, with no .. and no part starting with .; copy a hidden file somewhere not hidden first"
+        )
+    };
+    let Ok(root) = workdir.canonicalize() else {
+        return Err(lang
+            .pick("这个会话没有工作目录，from 用不了", "This session has no working directory to read from")
+            .into());
+    };
+    // An absolute path is the working directory's own, as given or as resolved, and the rest of it.
+    let inside = if given.is_absolute() {
+        given.strip_prefix(workdir).or_else(|_| given.strip_prefix(&root)).map_err(|_| not_allowed())?
+    } else {
+        given
+    };
+    if !plain_parts(inside) {
+        return Err(not_allowed());
+    }
+    let Ok(real) = root.join(inside).canonicalize() else {
+        return Err(tr!(lang, "工作目录里没有 {from}", "There is no {from} in the working directory"));
+    };
+    if !real.strip_prefix(&root).is_ok_and(plain_parts) {
+        return Err(tr!(
+            lang,
+            "{from} 指到了工作目录外面或隐藏的位置：把文件复制到工作目录里不隐藏的位置再发布",
+            "{from} leads outside the working directory or somewhere hidden: copy the file into the working directory, somewhere not hidden, first"
+        ));
+    }
+    let meta = std::fs::metadata(&real).map_err(|e| tr!(lang, "读不了 {from}：{e}", "Cannot read {from}: {e}"))?;
+    if !meta.is_file() {
+        return Err(tr!(
+            lang,
+            "{from} 不是普通文件：目录里的文件要逐个写在 files 里",
+            "{from} is not a plain file: give each file of a folder in files"
+        ));
+    }
+    let mb = MAX_FILE_BYTES / 1024 / 1024;
+    if meta.len() > MAX_FILE_BYTES as u64 {
+        return Err(tr!(lang, "{from} 超过 {mb} MiB", "{from} is over {mb} MiB"));
+    }
+    std::fs::read(&real).map_err(|e| tr!(lang, "读不了 {from}：{e}", "Cannot read {from}: {e}"))
+}
+
+/// Whether `path` names something below a folder by plain names only: at least one, each not `..`,
+/// not hidden, no root; `.` parts are skipped.
+fn plain_parts(path: &Path) -> bool {
+    use std::path::Component;
+    let mut named = false;
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::Normal(name) if !name.to_string_lossy().starts_with('.') => named = true,
+            _ => return false,
+        }
+    }
+    named
 }
 
 /// What a publish asks for. A new version of an artifact is built on the version the agent last

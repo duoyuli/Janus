@@ -29,6 +29,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
+use std::path::Path;
 
 wire_enum! {
     /// A tool every caller but a consolidation has: publishing pages for the person.
@@ -81,19 +82,20 @@ impl ArtifactTool {
         let mut d = match self {
             ArtifactTool::PublishArtifact => json!({
                 "description": t(
-                    "把一页 HTML 发布成 Artifact 交给用户：页面在用户的浏览器里打开，对话里也有一张卡片。适合报告、图表、交互原型、对比表这类要看、要点的东西，也适合要用户填的东西。用户可以在页面上点选位置写评论；页面里的 <form data-janus=\"表单名\"> 提交时不离开页面，填的内容和评论攒在一起，用户点「发给 Agent」后作为一条消息发给你。\n\nhtml 是完整的页面；它用到的 CSS、JS、图片放进 files，按相对路径引用（不以 / 开头），也可以从 CDN 加载。页面在沙箱里运行，localStorage 和 cookie 用不了：要记住用户的操作，用 janus.save(值) 和 await janus.load()；不是表单的结果（选中的方案、排好的顺序）用 janus.submit(数据, 名字) 交上来，同样攒着等用户发出。\n\n每次发布是一个新版本，旧版本不变。改已发布的 Artifact 写上 artifact 和 base_version，只给改了的文件：没给的沿用上一版，remove 列出要删的；只改几处文字用 edit_artifact。单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。",
-                    "Publish an HTML page as an artifact for the person: it opens in their browser, and a card shows it in the conversation. For things to look at or click through (reports, charts, interactive prototypes, comparisons) and for things for them to fill in. They can pick a spot on the page and comment on it; a <form data-janus=\"form name\"> in the page is kept when submitted, without leaving the page, together with the comments, and when they press Send to Agent it all comes to you as one message.\n\nhtml is the whole page; the CSS, JS and images it uses go in files, referenced by relative path (not starting with /), or load from a CDN. The page runs in a sandbox without localStorage or cookies: to remember what the person did, use janus.save(value) and await janus.load(); hand in a result that is not a form (the option they picked, the order they set) with janus.submit(data, name), kept the same way until they send it.\n\nEach publish is a new version and older ones stay as they were. To change a published artifact give its artifact and base_version, with only the files that changed: the others are kept from the version before, and remove names those to drop; to change a few passages use edit_artifact. At most 16 MiB a file, 64 MiB and 255 files a version."
+                    "把一页 HTML 发布成 Artifact 交给用户：页面在用户的浏览器里打开，对话里也有一张卡片。适合报告、图表、交互原型、对比表这类要看、要点的东西，也适合要用户填的东西。用户可以在页面上点选位置写评论；页面里的 <form data-janus=\"表单名\"> 提交时不离开页面，填的内容和评论攒在一起，用户点「发给 Agent」后作为一条消息发给你。\n\nhtml 是完整的页面；它用到的 CSS、JS、图片放进 files，按相对路径引用（不以 / 开头），也可以从 CDN 加载。脚本生成的大页面、图片，用 files 的 from 从工作目录读（整页写成 {\"path\": \"index.html\", \"from\": \"report/index.html\"}），不要把内容贴进参数。页面在沙箱里运行，localStorage 和 cookie 用不了：要记住用户的操作，用 janus.save(值) 和 await janus.load()；不是表单的结果（选中的方案、排好的顺序）用 janus.submit(数据, 名字) 交上来，同样攒着等用户发出。\n\n每次发布是一个新版本，旧版本不变。改已发布的 Artifact 写上 artifact 和 base_version，只给改了的文件：没给的沿用上一版，remove 列出要删的；只改几处文字用 edit_artifact。单个文件不超过 16 MiB，一个版本不超过 64 MiB、255 个文件。",
+                    "Publish an HTML page as an artifact for the person: it opens in their browser, and a card shows it in the conversation. For things to look at or click through (reports, charts, interactive prototypes, comparisons) and for things for them to fill in. They can pick a spot on the page and comment on it; a <form data-janus=\"form name\"> in the page is kept when submitted, without leaving the page, together with the comments, and when they press Send to Agent it all comes to you as one message.\n\nhtml is the whole page; the CSS, JS and images it uses go in files, referenced by relative path (not starting with /), or load from a CDN. A large page or an image a script made is read from the working directory with from in files (the whole page as {\"path\": \"index.html\", \"from\": \"report/index.html\"}); do not paste its content into the call. The page runs in a sandbox without localStorage or cookies: to remember what the person did, use janus.save(value) and await janus.load(); hand in a result that is not a form (the option they picked, the order they set) with janus.submit(data, name), kept the same way until they send it.\n\nEach publish is a new version and older ones stay as they were. To change a published artifact give its artifact and base_version, with only the files that changed: the others are kept from the version before, and remove names those to drop; to change a few passages use edit_artifact. At most 16 MiB a file, 64 MiB and 255 files a version."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "title": s("标题，用户在卡片上看到的。不写时用页面的 <title>，改版时沿用上一版的。", "Its title, as the person sees it on the card. Left out, the page's <title>, or for a new version the one before's."),
                     "description": description,
                     "artifact": s("要出新版本的 Artifact 的 id（发布时返回的，或 list_artifacts 列出的）。新的不写。", "The id of the artifact to publish a new version of (as a publish returned it, or list_artifacts lists it). Leave out for a new one."),
                     "base_version": base,
-                    "html": s("页面的完整 HTML，存为 index.html。新的 Artifact 必须给；改版时不给就沿用上一版的。", "The page's whole HTML, stored as index.html. A new artifact needs it; a new version without it keeps the one before's."),
-                    "files": { "type": "array", "description": t("页面用到的其他文件，改版时只给改了的。", "The other files the page uses; for a new version, only those that changed."), "items": { "type": "object", "properties": {
+                    "html": s("页面的完整 HTML，存为 index.html。新的 Artifact 要给它，或在 files 里给 index.html；改版时不给就沿用上一版的。", "The page's whole HTML, stored as index.html. A new artifact needs it, or index.html in files; a new version without it keeps the one before's."),
+                    "files": { "type": "array", "description": t("页面用到的其他文件（也可以是 index.html 本身），改版时只给改了的。", "The other files the page uses (index.html itself too); for a new version, only those that changed."), "items": { "type": "object", "properties": {
                         "path": s("相对路径，如 css/site.css。", "Its relative path, like css/site.css."),
                         "text": s("文本文件的内容。", "A text file's content."),
-                        "base64": s("二进制文件（图片、字体）的内容，base64。", "A binary file's content (an image, a font), in base64.")
+                        "base64": s("二进制文件（图片、字体）的内容，base64。", "A binary file's content (an image, a font), in base64."),
+                        "from": s("工作目录里的文件，按原样读：相对工作目录的路径，不能有 .. 或以 . 开头的部分。text、base64、from 只给一个。", "A file in the working directory, read as it is: its path from there, with no .. and no part starting with .. Give one of text, base64 and from.")
                     }, "required": ["path"] } },
                     "remove": { "type": "array", "items": { "type": "string" }, "description": t("改版时要删掉的上一版的文件，写相对路径。", "For a new version: the files of the version before to drop, by relative path.") }
                 } },
@@ -144,8 +146,9 @@ impl ArtifactTool {
     }
 }
 
-/// The files a publish gives: the page when it has one, then each other file's text or base64.
-fn new_files(args: &Value, lang: Lang) -> std::result::Result<Vec<NewFile>, String> {
+/// The files a publish gives: the page when it has one, then each other file's text, base64, or
+/// the file `from` names in the session's working directory `workdir`.
+fn new_files(args: &Value, workdir: &Path, lang: Lang) -> std::result::Result<Vec<NewFile>, String> {
     let mut files = vec![];
     match args["html"].as_str() {
         Some(h) if h.trim().is_empty() => return Err(lang.pick("html 不能是空的", "html must not be empty").into()),
@@ -154,16 +157,17 @@ fn new_files(args: &Value, lang: Lang) -> std::result::Result<Vec<NewFile>, Stri
     }
     for f in args["files"].as_array().into_iter().flatten() {
         let path = f["path"].as_str().unwrap_or("").to_string();
-        let bytes = match (f["text"].as_str(), f["base64"].as_str()) {
-            (Some(text), None) => text.as_bytes().to_vec(),
-            (None, Some(b64)) => STANDARD.decode(b64.trim()).map_err(|_| {
+        let bytes = match (f["text"].as_str(), f["base64"].as_str(), f["from"].as_str()) {
+            (Some(text), None, None) => text.as_bytes().to_vec(),
+            (None, Some(b64), None) => STANDARD.decode(b64.trim()).map_err(|_| {
                 tr!(lang, "文件 {path} 的 base64 不是有效的", "The base64 of the file {path} is not valid")
             })?,
+            (None, None, Some(from)) => store::source(workdir, from, lang)?,
             _ => {
                 return Err(tr!(
                     lang,
-                    "文件 {path} 要给 text 或 base64 中的一个",
-                    "The file {path} needs one of text or base64"
+                    "文件 {path} 要给 text、base64、from 中的一个",
+                    "The file {path} needs one of text, base64 and from"
                 ));
             }
         };
@@ -400,7 +404,7 @@ impl App {
                     base,
                     title: args["title"].as_str().unwrap_or(""),
                     description,
-                    files: new_files(args, lang)?,
+                    files: new_files(args, &h.hub().workdir, lang)?,
                     remove: remove.filter_map(|r| r.as_str().map(String::from)).collect(),
                 };
                 self.publish_artifact(h, seat, p)

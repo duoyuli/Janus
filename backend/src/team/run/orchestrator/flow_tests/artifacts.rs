@@ -223,3 +223,52 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     assert!(matches!(sent.action, RecordAction::Message { by: By::Page, .. }));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A page and an image a script made in the chat's working directory are published by path
+/// (`files[].from`), not pasted into the call: the browser gets their bytes as they are. A path
+/// to a hidden file, or one given with text as well, publishes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_publishes_files_from_its_working_directory() {
+    let h = harness("chat-artifact-from", &[("lead", false), ("m1", true)], json!({}));
+    let c = tool_chat(&h, false).await;
+    let work = std::path::PathBuf::from(h.app.db.record(&c.id).unwrap().unwrap().workdir);
+    std::fs::create_dir_all(work.join("report")).unwrap();
+    let html =
+        format!("<title>分析报告</title><img src=chart.png><table>{}</table>", "<tr><td>1</td></tr>".repeat(40_000));
+    std::fs::write(work.join("report/index.html"), &html).unwrap();
+    let png: Vec<u8> = [&[0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'][..], &[0, 0xff, 0x7f, 0x80]].concat();
+    std::fs::write(work.join("report/chart.png"), &png).unwrap();
+    std::fs::write(work.join(".env"), "KEY=1").unwrap();
+
+    for (files, why) in [
+        (json!([{ "path": "index.html", "from": ".env" }]), "from 的 .env 不行"),
+        (json!([{ "path": "index.html", "from": "report/index.html", "text": "x" }]), "text、base64、from 中的一个"),
+    ] {
+        let (text, err) = c.call("publish_artifact", json!({ "files": files })).await;
+        assert!(err && text.contains(why), "{text}");
+    }
+    let published = || events(&h.app, &c.id).into_iter().filter(|e| e.kind() == EventKind::ArtifactPublished).count();
+    assert_eq!(published(), 0, "the refused ones are not on record");
+
+    let files = json!([
+        { "path": "index.html", "from": "report/index.html" },
+        { "path": "chart.png", "from": work.join("report/chart.png").to_string_lossy() }
+    ]);
+    let (text, err) = c.call("publish_artifact", json!({ "files": files })).await;
+    assert!(!err && text.contains("v1") && text.contains("「分析报告」"), "{text}");
+    assert_eq!(published(), 1);
+    let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
+
+    let mac = crate::api::as_this_mac(&h.app.cfg.layout);
+    let link = format!("http://{}/api/solos/{}/artifacts/{artifact}/1/link", h.app.cfg.addr, c.id);
+    let r = mac.get(link).send().await.unwrap();
+    let path = r.json::<Value>().await.unwrap()["path"].as_str().unwrap().to_string();
+    let browser = reqwest::Client::builder().no_proxy().build().unwrap();
+    let get = |file: &str| browser.get(format!("http://{}{path}{file}", h.app.cfg.addr)).send();
+    let got = get("chart.png").await.unwrap();
+    assert_eq!(got.headers()["content-type"], "image/png");
+    assert_eq!(got.bytes().await.unwrap().to_vec(), png, "the image as it is");
+    let page = get("index.html").await.unwrap().text().await.unwrap();
+    assert!(page.ends_with(&html[html.len() - 200..]) && page.len() > 700_000, "the whole page");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
