@@ -131,10 +131,29 @@ impl Db {
     }
 
     /// Take back a save that made version `version`: the employee is `before` again and that
-    /// version goes, as if the save never happened.
+    /// version goes, as if the save never happened. A save made since stands, with its version:
+    /// putting `before` back over it would leave its version current on an employee it no longer
+    /// describes. Whether one was made: the latest version is not the one taken back (or, for a
+    /// save that kept none, no longer what `before` holds).
     pub fn take_back_employee(&self, before: &Employee, version: Option<i64>, now: i64) -> Result<()> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
+        let latest: Option<(i64, String)> = tx
+            .query_row(
+                "SELECT version, data FROM employee_revisions WHERE employee_id = ?1 ORDER BY version DESC LIMIT 1",
+                params![before.id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let ours = match (version, &latest) {
+            (Some(v), Some((l, _))) => v == *l,
+            (Some(_), None) => false,
+            (None, Some((_, kept))) => serde_json::from_str::<Value>(kept).ok() == Some(content(before)?),
+            (None, None) => true,
+        };
+        if !ours {
+            return Ok(());
+        }
         put_config_in(&tx, ConfigKind::Employee, &before.id, &serde_json::to_value(before)?, now)?;
         if let Some(version) = version {
             tx.execute(

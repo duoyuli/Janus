@@ -196,5 +196,18 @@ fn a_save_taken_back_leaves_no_version() {
     assert_eq!(versions(&app, "a"), [(1, Editor::User)]);
     assert_eq!(app.employee("a").unwrap().duty, "");
     assert!(versions(&app, "n").is_empty() && app.employee("n").is_err());
+
+    // Saved again before the take-back (the terminal bound it): that save stands, with its version.
+    let before = app.employee("a").unwrap();
+    let changed = Employee { duty: "新职责".into(), ..before.clone() };
+    let saving =
+        [Saving { employee: changed, before: Some(before), edit: Edit::by(Editor::Proposal { chat: "c2".into() }) }];
+    let saved = app.put_employees(&saving).unwrap();
+    app.save_employee_as(&input(json!({ "id": "a", "name": "A", "duty": "终端改的" })), &Edit::by(Editor::Cli))
+        .unwrap();
+    app.take_back_employees(&saved);
+    assert_eq!(app.employee("a").unwrap().duty, "终端改的");
+    assert_eq!(versions(&app, "a").last(), Some(&(3, Editor::Cli)));
+    assert_eq!(app.db.employee_version("a").unwrap(), Some(3));
     let _ = std::fs::remove_dir_all(&dir);
 }
