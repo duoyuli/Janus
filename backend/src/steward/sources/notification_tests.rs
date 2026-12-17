@@ -553,3 +553,97 @@ async fn a_look_lists_one_chat_s_notifications_together() {
     );
     assert!(lines[8].trim().ends_with("明天上午十点开会"), "a lone one keeps its own line: {}", lines[8]);
 }
+
+/// The lines of a look's prompt after its heading, for `items`.
+fn look_lines(app: &App, items: &[crate::steward::store::Item]) -> Vec<String> {
+    let text = crate::steward::agent::tools::items_text(app, items, 0, Lang::Zh).unwrap();
+    text.lines().skip_while(|l| !l.contains("收进或改过的条目")).skip(1).map(str::to_string).collect()
+}
+
+/// A group chat's notifications come together under the group's name, each still beginning
+/// with who said it, so the look tells the group from a private chat; one chat over two days
+/// gives the day it ended too.
+#[tokio::test]
+async fn a_group_chat_keeps_who_said_each_and_a_chat_over_days_its_last_day() {
+    let (app, _id, db) = source("notification-look-group", &[WECHAT]);
+    let at = now() - 600.0;
+    add(
+        &db,
+        &[
+            Fake::new(WECHAT, "产品群", "王五: 李四的方案明天评审", at - 2.0 * 86400.0),
+            Fake::new(WECHAT, "产品群", "赵六: 收到", at),
+            Fake::new(WECHAT, "柯瞻", "周末一起吃饭吗", at - 86400.0),
+            Fake::new(WECHAT, "柯瞻", "我订好位子了", at + 60.0),
+        ],
+    );
+    assert_eq!(collect(&app).await, 4);
+    let items = app.db.items_to_look(0, 60).unwrap().items;
+    let lines = look_lines(&app, &items);
+    assert_eq!(lines.len(), 6, "{lines:#?}");
+    let c = app.clock();
+    let day = |s: f64| c.format((s * 1000.0) as i64, "%Y-%m-%d %H:%M");
+    assert!(
+        lines[0].starts_with(&format!("{}–{} · ", day(at - 2.0 * 86400.0), day(at)))
+            && lines[0].ends_with("· 产品群 · 2 条"),
+        "over days, the end gives its day: {}",
+        lines[0]
+    );
+    assert!(
+        lines[1].ends_with("王五: 李四的方案明天评审") && lines[2].ends_with("赵六: 收到"),
+        "who said it stays: {lines:#?}"
+    );
+    assert!(
+        lines[3].starts_with(&format!("{}–{} · ", day(at - 86400.0), day(at + 60.0)))
+            && lines[3].ends_with("· 柯瞻 · 2 条")
+    );
+}
+
+/// A notification with no title is listed by its words: two such, from different senders, are
+/// not taken for one chat.
+#[tokio::test]
+async fn notifications_without_a_title_are_not_one_chat() {
+    const SMS: &str = "com.apple.mobilesms";
+    let (app, _id, db) = source("notification-look-untitled", &[SMS]);
+    let at = now() - 600.0;
+    add(
+        &db,
+        &[
+            Fake::new(SMS, "", "【招商银行】验证码 123456", at),
+            Fake::new(SMS, "", "【工商银行】验证码 654321", at + 60.0),
+        ],
+    );
+    assert_eq!(collect(&app).await, 2);
+    let items = app.db.items_to_look(0, 60).unwrap().items;
+    let lines = look_lines(&app, &items);
+    assert_eq!(lines.len(), 4, "a line and its words each: {lines:#?}");
+    assert!(
+        lines[0].ends_with("【招商银行】验证码 123456") && lines[2].ends_with("【工商银行】验证码 654321"),
+        "{lines:#?}"
+    );
+}
+
+/// Only a notifications source's items come together: two mails of one subject from an account
+/// are two lines, each with its own id.
+#[tokio::test]
+async fn mails_of_one_subject_are_not_one_chat() {
+    let (app, _d) = ready("notification-look-mail");
+    let row = json!({ "id": "smail", "kind": "connector", "name": "", "enabled": true, "path": "", "records": [], "janus": [],
+        "apps": [], "tidy": "off", "createdAt": 5, "connector": { "preset": "gmail", "url": "imaps://imap.example.com:993",
+        "want": "", "signedAt": 5, "me": [], "uses": "collect", "tools": [], "known": [], "readOnly": [], "account": "me@example.com" } });
+    app.db.put(&serde_json::from_value::<Source>(row).unwrap(), 0).unwrap();
+    let mail = |id: &str, from: &str, at: i64| crate::steward::store::Item {
+        id: id.to_string(),
+        source: "smail".to_string(),
+        key: id.to_string(),
+        title: "周报".to_string(),
+        body: format!("{from}：本周进展见附件"),
+        summary: String::new(),
+        at,
+        link: String::new(),
+        place: crate::steward::store::Place::Whole,
+    };
+    let at = crate::base::util::now_ms();
+    let lines = look_lines(&app, &[mail("m1", "张三", at), mail("m2", "李四", at + 60_000)]);
+    assert_eq!(lines.len(), 4, "{lines:#?}");
+    assert!(lines[0].starts_with("[m1] ") && lines[2].starts_with("[m2] "), "{lines:#?}");
+}
