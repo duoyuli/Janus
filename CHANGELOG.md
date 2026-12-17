@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.6
+
+- 修复：在负责人的对话里说一句话，不再把它交给你拍板的问题全部撤回。2026.12.16.5 起，发给负责人的任何消息（包括「进度怎样」这样的闲聊、Artifact 页面上的评论）都会撤回它还开着的问题，负责人再换个编号重问一遍、再通知你一次。现在你的消息带着还开着的问题交给负责人，由它判断你答到了哪几个，只撤回那几个，卡片照旧写「已撤回：你在对话里回复了负责人」；没答到的留在收件箱照常回答，不用重问。管家转述你的原话也算你答的，Artifact 页面上的评论和表单不算。值班也一样了：在值班的对话里答了它的问题，它会撤回答到的那几个。
+
+- Fixed: a word in the lead's conversation no longer withdraws every question it handed you. Since 2026.12.16.5 any message to the lead (a chat such as "how is it going", or comments on an Artifact page) withdrew all its open questions, and the lead asked them again under new numbers and you were told again. Now your message reaches the lead with the questions still open, the lead tells which ones you answered and withdraws only those, and their cards still read "Withdrawn: you replied to the lead in the conversation"; the rest stay in the inbox to answer as before, not asked again. Your words passed on by the Steward count as your answer; comments and forms on an Artifact page do not. Team on-duty sessions do the same now: answer one of their questions in their conversation and they withdraw the ones you answered.
+
 ## 2026.12.17.5
 
 - 改进：微信对话窗口重开后，期间攒下的几条团队消息合成一条发：「期间有 N 件事」，每件一行，带着编号，回复时带上编号处理哪件。发之前会再看一遍，提问、审批和表单在 Mac 上已经处理过的不再发，管家页的微信记录里写明「已经处理过了」或「已和期间的其他消息合成一条发到微信」。
