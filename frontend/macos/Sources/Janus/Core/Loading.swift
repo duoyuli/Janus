@@ -31,12 +31,14 @@ enum Loadable<Value> {
 
 extension Loadable: Equatable where Value: Equatable {}
 
-/// Which read of a thing started last. Reads of the same thing overlap (the stream opening reads
+/// The order of a thing's reads. Reads of the same thing overlap (the stream opening reads
 /// everything while a notice reads the setup again), and on a loaded Mac their answers come back in
 /// any order: one asked before a team was made, answering last, put back the list without it and
-/// nothing read it again. Only the newest read's answer is kept.
+/// nothing read it again. An answer goes in unless a read started after it already put its own in;
+/// a newer read that is cancelled or fails leaves the older answer to go in.
 struct ReadOrder {
     private var started: [AnyHashable: Int] = [:]
+    private var landed: [AnyHashable: Int] = [:]
 
     /// A read of `key` begins; its number.
     mutating func begin(_ key: AnyHashable) -> Int {
@@ -44,8 +46,15 @@ struct ReadOrder {
         return started[key, default: 0]
     }
 
-    /// Whether read `n` of `key` is still the newest one.
-    func isNewest(_ key: AnyHashable, _ n: Int) -> Bool { started[key] == n }
+    /// Read `n` of `key` answered: whether its answer goes in (no newer one is in already).
+    mutating func land(_ key: AnyHashable, _ n: Int) -> Bool {
+        guard !superseded(key, n) else { return false }
+        landed[key] = n
+        return true
+    }
+
+    /// Whether a read of `key` started after read `n` has put its answer in.
+    func superseded(_ key: AnyHashable, _ n: Int) -> Bool { landed[key, default: 0] > n }
 }
 
 /// Reading what pages show from the service, and changing it there.
@@ -61,11 +70,11 @@ extension AppStore {
         do {
             let value = read(try await api.get(path))
             // A newer read of it is on its way and puts in its own answer.
-            guard readOrder.isNewest(key, n) else { return true }
+            guard readOrder.land(key, n) else { return true }
             if self[keyPath: key] != value { self[keyPath: key] = value }
             return true
         } catch {
-            guard !Task.isCancelled, readOrder.isNewest(key, n) else { return false }
+            guard !Task.isCancelled, !readOrder.superseded(key, n) else { return false }
             fail(error, context: context, retry: retry ?? { [weak self] in await self?.refresh(key, path, context: context, read) })
             return false
         }
@@ -81,10 +90,10 @@ extension AppStore {
         let n = readOrder.begin(key)
         do {
             let value = Loadable.loaded(read(try await api.get(path)))
-            guard readOrder.isNewest(key, n) else { return }
+            guard readOrder.land(key, n) else { return }
             if self[keyPath: key] != value { self[keyPath: key] = value }
         } catch {
-            guard !Task.isCancelled, readOrder.isNewest(key, n) else { return }
+            guard !Task.isCancelled, !readOrder.superseded(key, n) else { return }
             if had == nil {
                 self[keyPath: key] = .failed(Problem.of(error).within(context))
             } else {
