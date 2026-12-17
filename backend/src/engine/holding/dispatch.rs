@@ -29,10 +29,7 @@ impl App {
     ) -> Result<ActionReply, Refused> {
         let Some(row) = self.db.record(record_id)? else { return Err(Refused::NotFound) };
         // Answered twice, from two places: the second one is told what became of it, not refused.
-        if let Some(key) = req.action.request_key()
-            && let Some(kind) = self.db.request_settled(record_id, key)?
-        {
-            let how = if kind == EventKind::DecisionWithdrawn { Settled::Withdrawn } else { Settled::Answered };
+        if let Some(how) = self.request_settled(record_id, req)? {
             return Ok(ActionReply::Settled(how));
         }
         let command = req.command_id.as_deref().filter(|s| !s.trim().is_empty());
@@ -61,7 +58,22 @@ impl App {
                 crate::base::config::log(format!("could not record command {id} of {record_id}: {err:#}"));
             }
         }
+        // Answered from two places at the same moment: the one that came second is told so too.
+        if done.is_err()
+            && let Some(how) = self.request_settled(record_id, req)?
+        {
+            return Ok(ActionReply::Settled(how));
+        }
         done.map(|()| ActionReply::Done)
+    }
+
+    /// What became of the request `req` answers, once it is settled: answered, or withdrawn.
+    fn request_settled(&self, record_id: &str, req: &ActionRequest) -> Result<Option<Settled>, Refused> {
+        let Some(key) = req.action.request_key() else { return Ok(None) };
+        Ok(self
+            .db
+            .request_settled(record_id, key)?
+            .map(|kind| if kind == EventKind::DecisionWithdrawn { Settled::Withdrawn } else { Settled::Answered }))
     }
 
     async fn act(self: &Arc<Self>, row: &RecordRow, req: &ActionRequest) -> Result<(), Refused> {

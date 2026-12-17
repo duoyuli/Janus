@@ -76,14 +76,23 @@ impl App {
         }
         if let Err(err) = result
             && err.downcast_ref::<Cancelled>().is_none()
-            && !run.hub.st.lock().unwrap().cancelled()
         {
-            self.emit(run, crate::engine::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
-            // A failed run is rebuilt from its event log when the person continues it. It leaves
-            // memory before its status tells the clients, so they read it as no longer held and
-            // can resume it.
+            // Recorded and stored while the run is held, as a cancel is: a cancel comes wholly
+            // before (and the run is not failed) or after. A failed run is rebuilt from its event
+            // log when the person continues it; it leaves memory before its status tells the
+            // clients, so they read it as no longer held and can resume it.
+            let moved = {
+                let mut st = run.hub.st.lock().unwrap();
+                if st.cancelled() {
+                    return;
+                }
+                self.emit(run, crate::engine::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
+                self.move_status(run, &mut st, RecordStatus::Failed)
+            };
             self.runs.remove(&run.hub.id);
-            crate::base::config::logged(self.set_status(run, RecordStatus::Failed), "failing a run");
+            if let Some(moved) = crate::base::config::logged(moved, "failing a run") {
+                self.status_moved(run, RecordStatus::Failed, moved);
+            }
         }
     }
 

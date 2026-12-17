@@ -197,13 +197,17 @@ impl App {
     }
 
     /// Settle decision `key` with `decision`, on record as `said`. It leaves the open decisions
-    /// before `said` is written, so whoever reads the holder on that event no longer finds it
-    /// asking, and a second answer is refused before it is recorded; the session waiting on it
-    /// gets `decision` once it is on record.
+    /// and `said` is written in one hold of the holder's state, so whoever reads the holder on that
+    /// event no longer finds it asking, and a second answer finds it on record
+    /// (`request_action` tells that one it was answered); the session waiting on it gets
+    /// `decision` once it is on record.
     pub(crate) fn resolve<H: Holder + ?Sized>(&self, h: &H, key: &str, said: Ev, decision: Decision) -> Result<()> {
-        let pending =
-            h.hub().st.lock().unwrap().pending.remove(key).ok_or_else(|| anyhow!("没有等待中的决定：{key}"))?;
-        self.emit(h, said);
+        let pending = {
+            let mut st = h.hub().st.lock().unwrap();
+            let pending = st.pending.remove(key).ok_or_else(|| anyhow!("没有等待中的决定：{key}"))?;
+            self.emit(h, said);
+            pending
+        };
         let _ = pending.tx.send(decision);
         Ok(())
     }
