@@ -104,10 +104,11 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [MCP 的值和 Agent 的环境变量也给配对的设备](20261126-credentials_to_paired_devices.md)：改哪些客户端能读凭据之前。
 - [手机在局域网里扫码配对后访问 Janus](20261126-lan_access_pairing.md)（部分被取代：第 6 条见[只做跟进](20261129-minimal_web_client.md)）：修改监听、配对、设备令牌或鉴权之前。
 - [本机程序带 Janus home 里的令牌才算本机应用](20261205-local_token.md)：修改本机应用的判断或命令行进本机接口的方式之前。
+- [Artifact 的文件可以从会话的工作目录读](20261217-artifact_files_from_workdir.md)：修改 `from` 能读哪些文件、怎样校验路径，或想读工作目录以外之前。
 - [给人读的交付报告，负责人发布成 Artifact](20261209-lead_report_as_artifact.md)：修改交付说明或交付卡片的报告之前。
 - [在浏览器的页面上评论 Artifact，一次发回 Agent](20261209-artifact_page_comments.md)：修改外壳、页面脚本、评论接口或 `window.janus` 之前。
 - [Artifact 默认在浏览器里打开，发布后自动打开](20261209-artifacts_in_browser.md)（部分被取代：第 5 条见[页面评论](20261209-artifact_page_comments.md)）：修改 Artifact 的地址、响应头或自动打开之前。
-- [Agent 发布 Artifacts，Mac 应用在隔离的网页视图里打开](20261209-agent_artifacts.md)（部分被取代：第 3、4 条见[浏览器](20261209-artifacts_in_browser.md)，第 6 条见[页面评论](20261209-artifact_page_comments.md)）：修改 Artifact 的存储、读取接口或查看窗口的隔离之前。
+- [Agent 发布 Artifacts，Mac 应用在隔离的网页视图里打开](20261209-agent_artifacts.md)（部分被取代：第 1 条的「不按路径读」见[从工作目录读](20261217-artifact_files_from_workdir.md)，第 3、4 条见[浏览器](20261209-artifacts_in_browser.md)，第 6 条见[页面评论](20261209-artifact_page_comments.md)）：修改 Artifact 的存储、读取接口或查看窗口的隔离之前。
 
 ### 客户端
 
