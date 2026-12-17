@@ -12,17 +12,17 @@ plist := home_directory() / "Library" / "LaunchAgents" / label + ".plist"
 default:
     @just --list --unsorted
 
-# 开发：从源码启动 Janus 服务（配合 just mac 查看界面）
-dev:
-    cd backend && cargo run
-
-# 开发：启动 cc-hub 会话（Claude Code），只负责澄清需求、派后台会话去做、跟进和汇报
+# Claude Code 开发：启动 cc-hub 会话，只负责澄清需求、派后台会话去做、跟进和汇报
 cc-hub:
     claude -n cc-hub --dangerously-skip-permissions --append-system-prompt-file .claude/main-sessions/cc-hub.md
 
-# 开发：启动 cc-fix 会话（Claude Code），用 /loop 定期扫描 GitHub issue：判断、回复，把复现、修复和发版派给后台会话，验收后回复
+# Claude Code 开发：启动 cc-fix 会话，用 /loop 定期扫描 GitHub issue：判断、回复，把复现、修复和发版派给后台会话，验收后回复
 cc-fix:
     claude -n cc-fix --dangerously-skip-permissions --append-system-prompt-file .claude/main-sessions/cc-fix.md "/loop 扫描 GitHub issue 并跟进"
+
+# 开发：从源码启动 Janus 服务（配合 just mac 查看界面）
+dev:
+    cd backend && cargo run
 
 # 运行全部测试
 test:
