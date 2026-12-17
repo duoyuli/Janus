@@ -86,3 +86,23 @@ fn a_file_is_read_in_parts() {
     );
     assert_eq!(lines_from("", "x.txt", 1, None, Lang::Zh), "x.txt 是空的。");
 }
+
+/// Files read from the working directory count toward a version's limits as they are read: past
+/// 64 MiB the publish is refused before the files after are read.
+#[test]
+fn reading_from_the_working_directory_stops_past_the_limits() {
+    let work = crate::base::scratch::dir("artifacts_from_limits");
+    for i in 0..5 {
+        let f = std::fs::File::create(work.join(format!("{i}.bin"))).unwrap();
+        f.set_len(store::MAX_FILE_BYTES as u64).unwrap();
+    }
+    std::fs::write(work.join("unread.bin"), "x").unwrap();
+    let mut files: Vec<Value> =
+        (0..5).map(|i| json!({ "path": format!("{i}.bin"), "from": format!("{i}.bin") })).collect();
+    files.push(json!({ "path": "unread.bin", "from": ".env" }));
+    let refused = new_files(&json!({ "files": files }), &work, Lang::En).err().unwrap();
+    assert!(refused.contains("add up to over 64 MiB"), "stopped at the fifth file, before the sixth: {refused}");
+    let many: Vec<Value> = (0..=store::MAX_FILES).map(|i| json!({ "path": format!("{i}.txt"), "text": "" })).collect();
+    let refused = new_files(&json!({ "files": many }), &work, Lang::En).err().unwrap();
+    assert!(refused.contains("at most 255 files"), "{refused}");
+}

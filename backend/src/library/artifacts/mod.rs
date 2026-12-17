@@ -119,10 +119,19 @@ pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec
         ));
     }
     let mb = MAX_FILE_BYTES / 1024 / 1024;
+    let over = || tr!(lang, "{from} 超过 {mb} MiB", "{from} is over {mb} MiB");
     if meta.len() > MAX_FILE_BYTES as u64 {
-        return Err(tr!(lang, "{from} 超过 {mb} MiB", "{from} is over {mb} MiB"));
+        return Err(over());
     }
-    std::fs::read(&real).map_err(|e| tr!(lang, "读不了 {from}：{e}", "Cannot read {from}: {e}"))
+    // A file still being written may have grown since: read no more than one byte past the limit.
+    let mut bytes = Vec::with_capacity(meta.len() as usize);
+    let read = std::fs::File::open(&real)
+        .and_then(|f| std::io::Read::read_to_end(&mut std::io::Read::take(f, MAX_FILE_BYTES as u64 + 1), &mut bytes));
+    read.map_err(|e| tr!(lang, "读不了 {from}：{e}", "Cannot read {from}: {e}"))?;
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(over());
+    }
+    Ok(bytes)
 }
 
 /// Whether `path` names something below a folder by plain names only: at least one, each not `..`,
@@ -278,15 +287,22 @@ fn not_allowed(path: &str, lang: Lang) -> String {
 
 /// Why a version with these files is too big, if it is.
 fn over_limits(files: &[(String, Vec<u8>)], lang: Lang) -> Option<String> {
-    if files.len() > MAX_FILES {
-        return Some(tr!(lang, "一个版本最多 {MAX_FILES} 个文件", "A version has at most {MAX_FILES} files"));
-    }
     let mb = MAX_FILE_BYTES / 1024 / 1024;
     if let Some((path, _)) = files.iter().find(|(_, b)| b.len() > MAX_FILE_BYTES) {
         return Some(tr!(lang, "文件 {path} 超过 {mb} MiB", "The file {path} is over {mb} MiB"));
     }
+    too_many(files.len(), files.iter().map(|(_, b)| b.len()).sum(), lang)
+}
+
+/// Why `count` files of `bytes` in all are too many for a version, if they are. A publish that
+/// reads files from the working directory asks after each one, so it never reads far past the
+/// limits before they refuse it.
+pub fn too_many(count: usize, bytes: usize, lang: Lang) -> Option<String> {
+    if count > MAX_FILES {
+        return Some(tr!(lang, "一个版本最多 {MAX_FILES} 个文件", "A version has at most {MAX_FILES} files"));
+    }
     let mb = MAX_VERSION_BYTES / 1024 / 1024;
-    (files.iter().map(|(_, b)| b.len()).sum::<usize>() > MAX_VERSION_BYTES)
+    (bytes > MAX_VERSION_BYTES)
         .then(|| tr!(lang, "一个版本的文件加起来超过 {mb} MiB", "A version's files add up to over {mb} MiB"))
 }
 

@@ -147,7 +147,8 @@ impl ArtifactTool {
 }
 
 /// The files a publish gives: the page when it has one, then each other file's text, base64, or
-/// the file `from` names in the session's working directory `workdir`.
+/// the file `from` names in the session's working directory `workdir`. Past a version's limits it
+/// stops at once, before reading any more files.
 fn new_files(args: &Value, workdir: &Path, lang: Lang) -> std::result::Result<Vec<NewFile>, String> {
     let mut files = vec![];
     match args["html"].as_str() {
@@ -155,6 +156,7 @@ fn new_files(args: &Value, workdir: &Path, lang: Lang) -> std::result::Result<Ve
         Some(h) => files.push(NewFile { path: store::ENTRY.into(), bytes: h.as_bytes().to_vec() }),
         None => {}
     }
+    let mut total = files.iter().map(|f| f.bytes.len()).sum();
     for f in args["files"].as_array().into_iter().flatten() {
         let path = f["path"].as_str().unwrap_or("").to_string();
         let bytes = match (f["text"].as_str(), f["base64"].as_str(), f["from"].as_str()) {
@@ -171,7 +173,11 @@ fn new_files(args: &Value, workdir: &Path, lang: Lang) -> std::result::Result<Ve
                 ));
             }
         };
+        total += bytes.len();
         files.push(NewFile { path, bytes });
+        if let Some(why) = store::too_many(files.len(), total, lang) {
+            return Err(why);
+        }
     }
     Ok(files)
 }
