@@ -79,9 +79,11 @@ impl App {
             && !run.hub.st.lock().unwrap().cancelled()
         {
             self.emit(run, crate::engine::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
-            crate::base::config::logged(self.set_status(run, RecordStatus::Failed), "failing a run");
-            // A failed run is rebuilt from its event log when the person continues it.
+            // A failed run is rebuilt from its event log when the person continues it. It leaves
+            // memory before its status tells the clients, so they read it as no longer held and
+            // can resume it.
             self.runs.remove(&run.hub.id);
+            crate::base::config::logged(self.set_status(run, RecordStatus::Failed), "failing a run");
         }
     }
 

@@ -312,14 +312,11 @@ impl App {
             (t.member.clone(), question, st.sessions.get(&session).map(|s| s.steer.clone()))
         };
         if let Some(key) = question {
-            self.emit(
-                run,
-                ev(EventKind::QuestionAnswered, Actor::Lead, format!("负责人回答：{}", clip(text, 40)))
-                    .subtask(subtask)
-                    .to(Actor::of(&member))
-                    .data(json!({ "key": key, "answer": text })),
-            );
-            self.resolve(run, &key, Decision::Answer { answer: text.to_string(), note: String::new() })
+            let said = ev(EventKind::QuestionAnswered, Actor::Lead, format!("负责人回答：{}", clip(text, 40)))
+                .subtask(subtask)
+                .to(Actor::of(&member))
+                .data(json!({ "key": key, "answer": text }));
+            self.resolve(run, &key, said, Decision::Answer { answer: text.to_string(), note: String::new() })
                 .map_err(|e| format!("{e:#}"))?;
             return Ok(tr!(
                 lang,

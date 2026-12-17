@@ -665,8 +665,11 @@ impl App {
         }
     }
 
-    /// The lead's turn is over and it waits for the person's next message.
+    /// The lead's turn is over and it waits for the person's next message: out of its turn before
+    /// that is on record, so whoever reads the run on that event can accept it (`lead_off_turn`
+    /// does the rest right after).
     pub(crate) fn lead_turn_idle(&self, run: &Run) {
+        run.hub.st.lock().unwrap().main.set_in_turn(false);
         self.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
     }
 }

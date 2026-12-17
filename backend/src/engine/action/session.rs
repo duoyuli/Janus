@@ -178,8 +178,7 @@ impl App {
         decision: Decision,
     ) -> Result<()> {
         self.pending_owner(h, key)?;
-        self.emit(h, e.to(Actor::of(to)).subtask(subtask));
-        self.resolve(h, key, decision)
+        self.resolve(h, key, e.to(Actor::of(to)).subtask(subtask), decision)
     }
 
     /// The person's answer to question `key` of the session `of` names (its subtask and member):
@@ -194,14 +193,11 @@ impl App {
         as_message: bool,
     ) -> Result<Value> {
         let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
-        self.emit(
-            h,
-            ev(EventKind::QuestionAnswered, Actor::User, format!("回答：{answer}"))
-                .subtask(subtask)
-                .to(Actor::of(member))
-                .data(data.clone()),
-        );
-        self.resolve(h, key, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
+        let said = ev(EventKind::QuestionAnswered, Actor::User, format!("回答：{answer}"))
+            .subtask(subtask)
+            .to(Actor::of(member))
+            .data(data.clone());
+        self.resolve(h, key, said, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
         Ok(data)
     }
 }

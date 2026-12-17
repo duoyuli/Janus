@@ -79,7 +79,11 @@ async fn answering_again_says_the_request_was_settled() {
     let key = d["key"].as_str().unwrap().to_string();
     let approve =
         |option: &str| json!({ "type": "approve", "key": key, "subtask": "T1", "allow": true, "option": option });
-    assert!(matches!(h.app.request_action(&run, &req(approve("a1"))).await, Ok(ActionReply::Done)));
+    // Two answers at the same moment (the Mac and a phone): one is taken, and only it is recorded.
+    let (first, second) = (req(approve("a1")), req(approve("a2")));
+    let (a, b) = tokio::join!(h.app.request_action(&run, &first), h.app.request_action(&run, &second));
+    let done = [&a, &b].iter().filter(|r| matches!(r, Ok(ActionReply::Done))).count();
+    assert_eq!(done, 1, "one of the two is taken");
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     // The second answer, a different one from another place: settled, and nothing more is recorded.
     let again = h.app.request_action(&run, &req(approve("a2"))).await;
