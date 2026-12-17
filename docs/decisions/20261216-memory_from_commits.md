@@ -1,6 +1,6 @@
 # ADR：团队记忆的整理读仓库的提交记录
 
-- 状态：已采纳（accepted），记录于 2026-12-16。
+- 状态：部分被取代（superseded），记录于 2026-12-16。2026-12-17 起，第 2 条中「最近 200 次」的算法（改为去掉 Janus 的提交之后再取 200 次）、第 3 条的增量（改为从上次整理开始时的 `HEAD` 按提交图读）、第 4 条的范围（改为按仓库找所有团队的合并，再加说明里的 Run id 和 patch-id 两层）和第 5 条的 `basis`（不能写 `checked`）已被 [ADR：整理按提交图读增量，按合并事件认出所有 Janus 的提交](20261217-memory_commits_by_graph.md) 取代。其余仍然有效。
 - 相关文档：[团队记忆：整理](../domains/20261123-team_memory.md#consolidation)、[外部内容的标记](../domains/20261123-team_memory.md#memory_external)、[安全边界：团队记忆](../operations/20261031-security.md#team_memory)、[调研：对话、团队和管家的记忆打通](../research/20261214-memory_across_parts.md)。
 - 修改：[ADR：工作区的团队记忆由 Agent 写、记来源、定期整理](20261123-team_memory.md) 的整理时机：除了攒够交付的任务，团队目录是 Git 仓库、还没有记忆时也开始第一次整理。
 
