@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.7
+
+- 改进：所有图片都在应用里看大图。任务和对话里存下的图片、管家页的图片、输入框上方的附图和文档窗口里 Markdown 的图片，点开都是同一个可缩放的大图；本机文件的图片不再跳到「预览」，大图下方有「在预览中打开」。
+- 改进：看大图时按住 ⌘ 转滚轮，以指针所在的位置为中心放大缩小。「显示」菜单里的三项缩放命令只在看着大图时可用。
+- 性能：缩略图不再留着整张原图。大图点开时才解码（最长边超过 8192 像素时缩到 8192，尺寸仍按原图），关上就释放；缩略图在后台生成，图还没读完就能点开。
+- 修复：文档窗口里开着的大图，在主窗口换页时不再被关掉；关上文档窗口时它跟着关上。
+
+- Improved: every picture is viewed large inside the app. Pictures kept in runs and chats, on the Steward page, attached above the input box and in a document window's Markdown all open in the same zoomable view; a local picture file no longer jumps to Preview, and "Open in Preview" sits below the large view.
+- Improved: holding ⌘ and turning the scroll wheel zooms a large picture about the pointer. The three zoom commands in the View menu are enabled only while a large picture is shown.
+- Performance: thumbnails no longer keep the full picture. It is decoded when the large view opens (cut down to 8192 pixels on its longest side, keeping its own size) and released when it closes; thumbnails are made in the background, and a picture can be opened before it has loaded.
+- Fixed: a large picture open in a document window no longer closes when the main window changes page, and closes with the document window.
+
 ## 2026.12.17.6
 
 - 修复：在负责人的对话里说一句话，不再把它交给你拍板的问题全部撤回。2026.12.16.5 起，发给负责人的任何消息（包括「进度怎样」这样的闲聊、Artifact 页面上的评论）都会撤回它还开着的问题，负责人再换个编号重问一遍、再通知你一次。现在你的消息带着还开着的问题交给负责人，由它判断你答到了哪几个，只撤回那几个，卡片照旧写「已撤回：你在对话里回复了负责人」；没答到的留在收件箱照常回答，不用重问。管家转述你的原话也算你答的，Artifact 页面上的评论和表单不算。值班也一样了：在值班的对话里答了它的问题，它会撤回答到的那几个。
