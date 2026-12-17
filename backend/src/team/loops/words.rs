@@ -3,6 +3,7 @@
 //! how many runs it dispatched. Times are written here too, in Janus's time zone (`text::Clock`):
 //! a client never converts one through its own zone.
 
+use super::{LoopPhase, WakeReason};
 use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use serde::Serialize;
@@ -137,16 +138,17 @@ pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
     let l = lang;
     let s = view["status"].clone();
     let cron = view["schedule"]["cron"].as_str().map(shape);
-    let (text, tone) = match s["phase"].as_str().unwrap_or_default() {
-        "awake" => (l.pick("干活中", "Working"), "blue"),
-        "paused" => (l.pick("已暂停", "Paused"), "gray"),
-        "failed" => (l.pick("出错了", "Error"), "red"),
-        _ => (l.pick("摸鱼中", "Idle"), "gray"),
+    let phase = s["phase"].as_str().and_then(LoopPhase::parse);
+    let (text, tone) = match phase {
+        Some(LoopPhase::Awake) => (l.pick("干活中", "Working"), "blue"),
+        Some(LoopPhase::Paused) => (l.pick("已暂停", "Paused"), "gray"),
+        Some(LoopPhase::Failed) => (l.pick("出错了", "Error"), "red"),
+        Some(LoopPhase::Sleeping) | None => (l.pick("摸鱼中", "Idle"), "gray"),
     };
-    let sleeping = s["phase"] == "sleeping";
-    let wakes_at = s["nextWakeAt"].as_i64().filter(|_| sleeping);
+    let wakes_at = s["nextWakeAt"].as_i64().filter(|_| phase == Some(LoopPhase::Sleeping));
     let when = wakes_at.map(|at| clock.date_time(at, l));
-    let asked = (s["nextWakeReason"] == "self").then_some(()).and(wakes_at).map(|at| {
+    let chosen = s["nextWakeReason"].as_str().and_then(WakeReason::parse) == Some(WakeReason::Chosen);
+    let asked = chosen.then_some(()).and(wakes_at).map(|at| {
         let (when, why) = (clock.date_time(at, l), s["nextWakeWhy"].as_str().unwrap_or_default());
         let text = if why.is_empty() {
             tr!(l, "它约了 {when} 再看一次", "It asked to look again at {when}")
@@ -171,7 +173,7 @@ pub fn shown(mut view: Value, lang: Lang, clock: &Clock) -> Value {
     view["asked"] = json!(asked);
     view["dispatchedCount"] = json!(dispatched);
     // A wake asked for while it works only queues another: 「现在开工」 waits for it to rest.
-    view["canWake"] = json!(s["phase"] != "awake");
+    view["canWake"] = json!(phase != Some(LoopPhase::Awake));
     view
 }
 
@@ -243,5 +245,10 @@ mod tests {
         assert!(paused["canWake"] == true && v["canWake"] == true, "a resting loop can be woken");
         let working = shown(json!({ "schedule": null, "status": { "phase": "awake" } }), Lang::Zh, &clock);
         assert_eq!(working["canWake"], false, "not while it works");
+        assert_eq!(working["pill"], json!({ "text": "干活中", "tone": "blue" }));
+        let failed =
+            shown(json!({ "schedule": null, "status": { "phase": "failed", "nextWakeAt": 5 } }), Lang::Zh, &clock);
+        assert_eq!(failed["pill"], json!({ "text": "出错了", "tone": "red" }));
+        assert!(failed["wakesAt"].is_null(), "only a sleeping loop says when it wakes");
     }
 }
