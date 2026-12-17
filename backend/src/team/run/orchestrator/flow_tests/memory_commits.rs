@@ -32,6 +32,7 @@ fn commit(h: &Harness, file: &str, message: &str) -> String {
 /// A commit the person makes `days_ago`, as one pulled from someone else is: its commit time is
 /// then. Its full id.
 fn commit_back(h: &Harness, file: &str, message: &str, days_ago: i64) -> String {
+    std::fs::create_dir_all(h.repo.join(file).parent().unwrap()).unwrap();
     std::fs::write(h.repo.join(file), message).unwrap();
     sh(&h.repo, &["add", "-A"]);
     let at = format!("@{}", now_ms() / 1000 - days_ago * 24 * 3600);
@@ -250,6 +251,83 @@ async fn only_the_persons_commits_count_and_are_cut() {
     assert!(prompt.contains("上次整理以来、不是 Janus 任务产生的 2 次提交"), "{prompt}");
     assert!(prompt.contains("The person's first change") && prompt.contains("The person's last change"), "{prompt}");
     assert!(!prompt.contains("run's commit"), "{prompt}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A repository no one committed to within `COMMITS_DAYS` (one not worked on for long): the first
+/// consolidation is told its latest commits whenever made, at most `COMMITS_MAX`, less a copy of
+/// the one a run of Janus's brought back long ago; the next one is told only the commits since it.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commits() {
+    let h = harness("memory-commits-old", &[("lead", false), ("m1", true)], json!({}));
+    set_team(&h, true, None);
+    // The checked-out branch has only old commits.
+    sh(&h.repo, &["checkout", "-q", "--orphan", "old"]);
+    commit_back(&h, "src/first.rs", "The person's oldest change", 400);
+    // With the last change, one more than `COMMITS_MAX` (200).
+    for i in 0..199 {
+        commit_back(&h, "src/many.rs", &format!("An old change {i}"), 300);
+    }
+    // A run brought its commit back long ago to a branch of its own, and the person copied it
+    // later (`git cherry-pick`): its message names no run, and its commit time is after the merge.
+    let onto = head(&h.repo);
+    sh(&h.repo, &["checkout", "-q", "-b", "run-side"]);
+    let run = commit_back(&h, "src/run.rs", "The run's own commit", 200);
+    sh(&h.repo, &["checkout", "-q", "old"]);
+    brought_back(&h, "r-old", "ws", 200, &onto, &run);
+    let long_ago = now_ms() - 199 * 24 * 3600 * 1000;
+    h.app.db.exec_for_test(&format!("UPDATE events SET ts = {long_ago} WHERE record_id = 'r-old'")).unwrap();
+    let at = format!("@{}", now_ms() / 1000 - 150 * 24 * 3600);
+    let ok = std::process::Command::new("git")
+        .args(["-c", "commit.gpgsign=false", "cherry-pick", &run])
+        .env("GIT_COMMITTER_DATE", &at)
+        .current_dir(&h.repo)
+        .output()
+        .unwrap()
+        .status
+        .success();
+    assert!(ok && head(&h.repo) != run);
+    commit_back(&h, "src/last.rs", "The person's last change", 120);
+    let state = h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
+    assert_eq!(state["canStart"], true, "{state}");
+
+    h.app.first_from_commits("ws");
+    assert!(settle(&h.app, Duration::from_secs(30), || consolidations(&h).len() == 1).await, "it starts on its own");
+    let first = consolidations(&h).remove(0);
+    let prompt = prompt_of(&h, &first).await;
+    assert!(prompt.contains("团队目录最近的 200 次不是 Janus 任务产生的提交（90 天内没有提交）"), "{prompt}");
+    assert!(!prompt.contains("90 天内、"), "{prompt}");
+    assert!(prompt.contains("The person's last change") && prompt.contains("An old change 198"), "{prompt}");
+    for not in ["The run's own commit", "The person's oldest change"] {
+        assert!(!prompt.contains(not), "{not}: {prompt}");
+    }
+    assert_eq!(h.app.told_commits(&first), 200);
+    release(&h, "consolidation-go", "从提交记录记下 0 条");
+    wait_until(&h.app, &first, "it ends", |_| status(&h.app, &first) == "delivered").await;
+
+    // Consolidated once, the next is told the commits since it: none, not the latest again.
+    write_memory(&h, "ws", "m-a", "测试命令");
+    let id = h.app.consolidate("ws").await.unwrap();
+    let prompt = prompt_of(&h, &id).await;
+    assert!(!prompt.contains("提交记录"), "{prompt}");
+    assert_eq!(h.app.told_commits(&id), 0);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A repository with commits within `COMMITS_DAYS` tells the first consolidation only those: none
+/// older is added to make up `COMMITS_MAX`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_first_consolidation_with_recent_commits_is_told_none_older() {
+    let h = harness("memory-commits-recent", &[("lead", false), ("m1", true)], json!({}));
+    set_team(&h, true, None);
+    sh(&h.repo, &["checkout", "-q", "--orphan", "mixed"]);
+    commit_back(&h, "src/old.rs", "An old change", 200);
+    commit(&h, "src/new.rs", "A recent change");
+    let id = h.app.consolidate("ws").await.unwrap();
+    let prompt = prompt_of(&h, &id).await;
+    assert!(prompt.contains("团队目录 90 天内、不是 Janus 任务产生的 1 次提交"), "{prompt}");
+    assert!(prompt.contains("A recent change") && !prompt.contains("An old change"), "{prompt}");
+    assert_eq!(h.app.told_commits(&id), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

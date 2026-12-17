@@ -43,7 +43,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [团队记忆按需检索，不放进会话的说明](20261123-memory_on_demand.md)（部分被取代：第 2 条见[关于你](20261214-about_you.md)）：修改 `janus.recall` 或记忆进会话的方式之前。
 - [团队记忆记下依据和每个版本，整理可以撤销](20261130-memory_sources_and_versions.md)：修改记忆的来源、历史、撤销或外部内容的标记之前。
 - [团队记忆的整理读仓库的提交记录](20261216-memory_from_commits.md)（部分被取代：第 2–5 条的增量、范围和认法见[按提交图读增量](20261217-memory_commits_by_graph.md)）：修改整理读 Git 的范围、冷启动的时机之前。
-- [整理按提交图读增量，按合并事件认出所有 Janus 的提交](20261217-memory_commits_by_graph.md)：修改整理从哪里读起、怎样认出 Janus 任务的提交、冷启动的排队之前。
+- [整理按提交图读增量，按合并事件认出所有 Janus 的提交](20261217-memory_commits_by_graph.md)（部分被取代：第一次整理的 90 天下限见[老仓库读最近的提交](20261217-memory_commits_latest.md)）：修改整理从哪里读起、怎样认出 Janus 任务的提交、冷启动的排队之前。
+- [老仓库的第一次整理读最近的提交](20261217-memory_commits_latest.md)：修改第一次整理读提交的范围之前。
 - [token 用量以 Agent 自己的会话记录为准](20261126-tokens_from_agent_records.md)：修改 token 的来源或读记录的时机之前。
 - [按 models.dev 的价格估算用量](20261115-model_prices.md)（部分被取代：第 2 条见[reqwest](20261202-prices_over_reqwest.md)）：修改价格来源或选取规则之前。
 - [模型价格改用后端已有的 HTTP 客户端下载](20261202-prices_over_reqwest.md)：修改价格表的下载限制或代理之前。

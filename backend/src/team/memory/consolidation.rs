@@ -20,7 +20,7 @@ use crate::engine::session::converse::{AboutYou, Next};
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::team::Team;
-use crate::team::memory::commits::{self, Commit};
+use crate::team::memory::commits::{self, Commit, Span};
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -108,8 +108,8 @@ pub(crate) struct Outside {
     commits: Vec<Commit>,
     /// How many there are, with the ones past `COMMITS_MAX`.
     total: usize,
-    /// They are the ones since the last consolidation, not those of the last `COMMITS_DAYS`.
-    since_last: bool,
+    /// Which they are, as the prompt says.
+    span: Span,
 }
 
 /// Whether a consolidation has something to go on: memories, runs delivered since the last, or
@@ -230,10 +230,11 @@ impl App {
     }
 
     /// The commits of team `team`'s repository a consolidation is told (`commits`): those after
-    /// consolidation `last` (`commits::Start`; all of the last `COMMITS_DAYS` for the first), less
-    /// the ones Janus's runs made (`janus_commits`), the latest `COMMITS_MAX` of them. None when the
-    /// team does not read them, or is not in a repository with a commit (nothing is logged then).
-    /// Runs git: off the async runtime's threads.
+    /// consolidation `last` (`commits::Start`; all of the last `COMMITS_DAYS` for the first, or
+    /// with none of those its latest ones, `commits::Span::Latest`), less the ones Janus's runs
+    /// made (`janus_commits`), the latest `COMMITS_MAX` of them. None when the team does not read
+    /// them, or is not in a repository with a commit (nothing is logged then). Runs git: off the
+    /// async runtime's threads.
     fn outside_commits(&self, team: &Team, last: Option<&crate::store::db::RecordRow>) -> Outside {
         let dir = Path::new(&team.path);
         let Some(checkout) = team.read_commits.then(|| commits::checkout(dir)).flatten() else {
@@ -242,21 +243,40 @@ impl App {
         let now = now_ms();
         let begun = last.and_then(|d| self.created_data(&d.id)).and_then(|d| d["head"].as_str().map(str::to_owned));
         let start = commits::Start::after(dir, begun.as_deref(), last.map(|d| d.created_at));
-        let since_last = last.is_some_and(|d| d.created_at >= commits::window_start(now));
-        let read = commits::read(dir, &start, now).unwrap_or_default();
-        let ours = self.janus_commits(dir, &checkout.top, &read, now);
-        let mut commits: Vec<Commit> = read.into_iter().filter(|c| !ours.contains(&c.id)).collect();
+        let mut span = match last {
+            Some(d) if d.created_at >= commits::window_start(now) => Span::SinceLast,
+            _ => Span::LastDays,
+        };
+        let recent = commits::read(dir, &start, now);
+        let mut commits = self.not_janus(dir, &checkout.top, recent, commits::window_start(now));
+        if last.is_none() && commits.is_empty() {
+            // Read whenever made, so are the merge-backs: every one there is.
+            span = Span::Latest;
+            commits = self.not_janus(dir, &checkout.top, commits::latest(dir), i64::MIN);
+        }
         let total = commits.len();
         commits.truncate(commits::COMMITS_MAX);
-        Outside { head: Some(checkout.head), commits, total, since_last }
+        // The latest ones are as many as are told: there are older ones still, not counted.
+        let total = if span == Span::Latest { commits.len() } else { total };
+        Outside { head: Some(checkout.head), commits, total, span }
+    }
+
+    /// Commits `read` (none when git failed) of the repository at `top` less the ones Janus's runs
+    /// made (`janus_commits`, from the merge-backs at or after `merges_since`, ms).
+    fn not_janus(&self, dir: &Path, top: &str, read: Option<Vec<Commit>>, merges_since: i64) -> Vec<Commit> {
+        let read = read.unwrap_or_default();
+        let ours = self.janus_commits(dir, top, &read, merges_since);
+        read.into_iter().filter(|c| !ours.contains(&c.id)).collect()
     }
 
     /// Which of commits `read` of the repository at `top` (`dir` is in it) Janus's runs made, any
-    /// team's: those each merge-back to it of the last `COMMITS_DAYS` brought (`onto..result`);
-    /// those whose message names a run of Janus's (the commit Janus makes of what a run left, and
-    /// a squash merge of it); and copies of the brought ones a rebase or a cherry-pick made (the
-    /// same `git patch-id`), as after `git pull --rebase`.
-    fn janus_commits(&self, dir: &Path, top: &str, read: &[Commit], now: i64) -> HashSet<String> {
+    /// team's: those each merge-back to it at or after `merges_since` (ms) brought
+    /// (`onto..result`); those whose message names a run of Janus's (the commit Janus makes of what
+    /// a run left, and a squash merge of it); and copies of the brought ones a rebase or a
+    /// cherry-pick made (the same `git patch-id`), as after `git pull --rebase`. A copy is
+    /// committed after the merge-back that brought what it copies: only the commits since the
+    /// first of those are compared, so an old repository's old commits are not diffed.
+    fn janus_commits(&self, dir: &Path, top: &str, read: &[Commit], merges_since: i64) -> HashSet<String> {
         if read.is_empty() {
             return HashSet::new();
         }
@@ -264,16 +284,13 @@ impl App {
             let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
             repo == top || real(repo) == real(top)
         };
-        let merges = crate::base::config::logged(
-            self.db.merge_backs_since(commits::window_start(now)),
-            "reading what runs brought back",
-        )
-        .unwrap_or_default();
-        let ranges: Vec<(String, String)> = merges
-            .into_iter()
-            .filter(|m| m.brought && same(&m.repo))
-            .filter_map(|m| Some((m.onto?, m.result)))
-            .collect();
+        let merges =
+            crate::base::config::logged(self.db.merge_backs_since(merges_since), "reading what runs brought back")
+                .unwrap_or_default();
+        let merges: Vec<_> = merges.into_iter().filter(|m| m.brought && same(&m.repo)).collect();
+        // Commit times are in seconds.
+        let first_merge = merges.iter().map(|m| m.at.div_euclid(1000) * 1000).min();
+        let ranges: Vec<(String, String)> = merges.into_iter().filter_map(|m| Some((m.onto?, m.result))).collect();
         let brought = commits::of_runs(dir, &ranges);
         let is_run = |id: &str| {
             crate::base::config::logged(self.db.record(id), "reading a run a commit names")
@@ -288,7 +305,11 @@ impl App {
             })
             .map(|c| c.id.clone())
             .collect();
-        let left: Vec<&str> = read.iter().map(|c| c.id.as_str()).filter(|id| !ours.contains(*id)).collect();
+        let left: Vec<&str> = read
+            .iter()
+            .filter(|c| !ours.contains(&c.id) && first_merge.is_some_and(|t| c.at >= t))
+            .map(|c| c.id.as_str())
+            .collect();
         if !left.is_empty() && !brought.is_empty() {
             let theirs: HashSet<String> =
                 commits::patch_ids(dir, &brought.iter().map(String::as_str).collect::<Vec<_>>())
@@ -379,7 +400,7 @@ impl App {
         let clock = self.clock();
         let day = |t| clock.format(t, "%Y-%m-%d");
         let told = Told { day: &day, delivery: &|r| self.delivery_of(r), said: &|r| self.said_in(r) };
-        let commits = commits::told(&outside.commits, outside.total, outside.since_last, &day, run.hub.lang);
+        let commits = commits::told(&outside.commits, outside.total, outside.span, &day, run.hub.lang);
         let m = self.post_message(
             &run,
             Sender::Janus,

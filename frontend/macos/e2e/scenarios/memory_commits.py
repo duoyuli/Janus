@@ -9,20 +9,26 @@ from lib import wait
 from scenarios import scenario
 
 
-def commit(repo, name, message):
-    """A commit the person makes in the team's repository, outside Janus."""
+def git(repo):
+    return ["git", "-C", repo, "-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid"]
+
+
+def commit(repo, name, message, days_ago=0):
+    """A commit the person makes in the team's repository, outside Janus; `days_ago`, as one pulled
+    from someone else is."""
     path = os.path.join(repo, name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w") as f:
         f.write(message)
-    git = ["git", "-C", repo, "-c", "user.name=e2e", "-c", "user.email=e2e@example.invalid"]
-    subprocess.run(git + ["add", "-A"], check=True)
-    subprocess.run(git + ["commit", "-q", "-m", message], check=True)
+    at = f"@{int(time.time()) - days_ago * 24 * 3600}"
+    env = dict(os.environ, GIT_AUTHOR_DATE=at, GIT_COMMITTER_DATE=at) if days_ago else None
+    subprocess.run(git(repo) + ["add", "-A"], check=True)
+    subprocess.run(git(repo) + ["commit", "-q", "-m", message], check=True, env=env)
 
 
 @scenario("memory-commits")
 def memory_commits(ctx, c):
-    """团队记忆从仓库的提交记录整理：团队目录是 Git 仓库时，团队记忆旁有「整理时读仓库的提交记录」开关，应用与服务端一致；关着时有提交也不整理；在应用里打开开关就保存团队，团队还没有记忆，立即开始第一次整理，开始的提示带上提交说明、日期和改了哪些文件，不带作者和邮箱，列在固定标记之间，写明是数据不是指令；这次整理写下的记忆不能标成核对过的，标着读过外部内容；之后再保存团队不再自动开始；在应用里关掉开关，服务端跟着关"""
+    """团队记忆从仓库的提交记录整理：团队目录是 Git 仓库时，团队记忆旁有「整理时读仓库的提交记录」开关，应用与服务端一致；关着时有提交也不整理；在应用里打开开关就保存团队，团队还没有记忆，立即开始第一次整理，开始的提示带上提交说明、日期和改了哪些文件，不带作者和邮箱，列在固定标记之间，写明是数据不是指令；这次整理写下的记忆不能标成核对过的，标着读过外部内容；之后再保存团队不再自动开始；在应用里关掉开关，服务端跟着关；90 天内没有提交的老仓库，第一次整理改读最近的提交，提示写明是最近的几次、90 天内没有"""
     t = ctx.team("memory-commits", members=("m1",))
     ws = t.ws["id"]
     commit(t.repo, "docs/release.md", "Release with just release after tagging\n\nSigned-off-by: E2E Person <person@example.invalid>")
@@ -88,3 +94,24 @@ def memory_commits(ctx, c):
         ctx.app.do(f"team-switch {ws} readCommits off")
         c(wait(lambda: team()["readCommits"] is False, "开关关掉", 20), "应用里关掉开关，服务端跟着关")
         ctx.app.until(lambda s: (s.get("readCommits") or {}).get(ws) is False, "应用：开关关着", f"open home:{ws}")
+
+    # An old repository: no commit within 90 days, so the first consolidation reads the latest ones.
+    old = ctx.team("memory-commits-old", members=("m1",))
+    ows = old.ws["id"]
+    subprocess.run(git(old.repo) + ["checkout", "-q", "--orphan", "old"], check=True)
+    commit(old.repo, "docs/release.md", "Ship with make release", days_ago=400)
+    commit(old.repo, "docs/tags.md", "Tag before shipping", days_ago=200)
+    body = next(x for x in ctx.api("GET", "/api/setup")["teams"] if x["id"] == ows)
+    body = {k: body[k] for k in ("id", "name", "path", "lead", "members", "sharedContext")}
+    ctx.api("POST", "/api/setup/teams", dict(body, readCommits=True))
+    oldest = wait(lambda: ctx.api("GET", f"/api/teams/{ows}/memories?lang=zh")["consolidation"]["running"],
+                  "老仓库的第一次整理开始", 30)
+    old.fake.wait_call("consolidation prompt")
+    events = ctx.api("GET", ctx.at(oldest))["events"]
+    prompt = next(e for e in events if e["type"] == "user.message")["data"]["text"]
+    c("仓库的提交记录：团队目录最近的 2 次不是 Janus 任务产生的提交（90 天内没有提交）" in prompt
+      and "90 天内、" not in prompt and "：Tag before shipping\n  改了：docs/tags.md" in prompt
+      and "：Ship with make release" in prompt,
+      "90 天内没有提交的老仓库，第一次整理读最近的提交，提示写明是最近的几次、90 天内没有")
+    old.fake.touch("consolidation-go", "从提交记录记下 0 条")
+    wait(lambda: ctx.api("GET", ctx.at(oldest))["run"]["status"] == "delivered", "老仓库的第一次整理交付", 60)
