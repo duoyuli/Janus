@@ -62,15 +62,12 @@ impl App {
             rows.truncate(PART_MAX);
             Ok((self.listed(rows, l)?, total, more))
         };
-        let seen_only = tr!(l, "（不能派：只能看）", " (Off: seen only)");
         let (goals, goals_total, more_goals) = at(RecordKind::Goal, vec![Queued, Starting, Running])?;
         let mut runs: Vec<String> = goals
             .iter()
             .map(|r| {
-                let off = match &r.team {
-                    Some(team) if movable(team) => "",
-                    _ => seen_only.as_str(),
-                };
+                let open = r.team.as_deref().is_some_and(movable);
+                let off = SeenOnly::of(RecordKind::Goal, open).map(|s| s.words(l)).unwrap_or_default();
                 let team = team_words(r.team_name.clone().unwrap_or_default(), l);
                 format!("- {} · {team}{off} · {} · {}", r.row.id, r.title, r.label.text)
             })
@@ -81,9 +78,17 @@ impl App {
                 continue;
             }
             let name = teams.iter().find(|t| t.id == def.team).map_or(def.team.clone(), |t| t.name.clone());
+            // A Loop is woken as its team allows (`wake_loop`); its session is seen only.
+            let off = if movable(&def.team) { String::new() } else { SeenOnly::TeamOff.words(l) };
             let team = team_words(name, l);
             runs_total += 1;
-            runs.push(tr!(l, "- 值班 {} · {team} · {} · 醒着", "- Loop {} · {team} · {} · awake", def.id, def.title()));
+            runs.push(tr!(
+                l,
+                "- 值班 {} · {team}{off} · {} · 醒着",
+                "- Loop {} · {team}{off} · {} · awake",
+                def.id,
+                def.title()
+            ));
         }
         let (chat_rows, chats_total, more_chats) = at(RecordKind::Solo(SoloKind::Chat), vec![Starting, Running])?;
         let mut chats = vec![];
@@ -97,10 +102,12 @@ impl App {
         });
         let entry = |e: &InboxEntry| -> Result<String> {
             let (place, off) = match e.run_kind {
-                RecordKind::Solo(SoloKind::Chat) => (self.chat_words(self.db.dispatch_of_run(&e.run)?.as_ref(), l), ""),
+                RecordKind::Solo(SoloKind::Chat) => {
+                    (self.chat_words(self.db.dispatch_of_run(&e.run)?.as_ref(), l), String::new())
+                }
                 kind => {
-                    let movable = movable(&e.team) && kind == RecordKind::Goal;
-                    (team_words(e.team_name.clone(), l), if movable { "" } else { seen_only.as_str() })
+                    let off = SeenOnly::of(kind, movable(&e.team)).map(|s| s.words(l)).unwrap_or_default();
+                    (team_words(e.team_name.clone(), l), off)
                 }
             };
             let n = self.entry_number(e)?.map(|n| format!(" #{n}")).unwrap_or_default();
@@ -149,6 +156,45 @@ impl App {
     }
 }
 
+/// Why the overview marks a team's run or session seen only: the steward does not move it on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SeenOnly {
+    /// Its team is set to Off (or is gone): nothing of it is the steward's to move on.
+    TeamOff,
+    /// A Loop's session or a memory consolidation of an open team: Janus runs these, and the
+    /// steward only sees them (`App::acting_on`).
+    NotAGoal(SoloKind),
+}
+
+impl SeenOnly {
+    /// Why a team's record of `kind` is seen only, its team open (`open`) or not; none when the
+    /// steward may move it on. As `App::acting_on` decides, the kind first.
+    fn of(kind: RecordKind, open: bool) -> Option<SeenOnly> {
+        match kind {
+            RecordKind::Solo(solo) => Some(SeenOnly::NotAGoal(solo)),
+            RecordKind::Goal if open => None,
+            RecordKind::Goal => Some(SeenOnly::TeamOff),
+        }
+    }
+
+    /// The words after the team's name.
+    fn words(self, l: Lang) -> String {
+        match self {
+            SeenOnly::TeamOff => tr!(l, "（不能派：只能看）", " (Off: seen only)"),
+            SeenOnly::NotAGoal(SoloKind::Consolidation) => tr!(
+                l,
+                "（整理团队记忆的会话：管家只看，不推进）",
+                " (a memory consolidation: the steward sees it only and does not move it on)"
+            ),
+            SeenOnly::NotAGoal(_) => tr!(
+                l,
+                "（值班的会话：管家只看，不推进）",
+                " (a Loop's session: the steward sees it only and does not move it on)"
+            ),
+        }
+    }
+}
+
 /// A team as the overview names it, the way the conversation does: 「name」团队, the name team.
 fn team_words(name: String, l: Lang) -> String {
     PassedTo::Team { team: name }.words(l)
@@ -156,8 +202,28 @@ fn team_words(name: String, l: Lang) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::Part;
+    use super::{Part, SeenOnly};
     use crate::base::lang::Lang;
+    use crate::engine::record::{RecordKind, SoloKind};
+
+    /// A goal of a team set to Off and a Loop's or consolidation's session of an open team are
+    /// both seen only, for different reasons, each said so.
+    #[test]
+    fn seen_only_says_why() {
+        assert_eq!(SeenOnly::of(RecordKind::Goal, true), None);
+        let off = SeenOnly::of(RecordKind::Goal, false).unwrap();
+        assert_eq!(off, SeenOnly::TeamOff);
+        assert_eq!(off.words(Lang::Zh), "（不能派：只能看）");
+        assert_eq!(off.words(Lang::En), " (Off: seen only)");
+        // An open team's Loop session is not "Off": the steward just does not move such sessions on.
+        let looped = SeenOnly::of(RecordKind::Solo(SoloKind::Loop), true).unwrap();
+        assert_eq!(looped, SeenOnly::NotAGoal(SoloKind::Loop));
+        assert_eq!(looped.words(Lang::Zh), "（值班的会话：管家只看，不推进）");
+        assert!(looped.words(Lang::En).contains("a Loop's session") && !looped.words(Lang::En).contains("Off"));
+        let tidy = SeenOnly::of(RecordKind::Solo(SoloKind::Consolidation), true).unwrap();
+        assert_eq!(tidy.words(Lang::Zh), "（整理团队记忆的会话：管家只看，不推进）");
+        assert!(tidy.words(Lang::En).contains("memory consolidation"));
+    }
 
     /// A part says how many there are in all, not how many it shows; cut, it says both.
     #[test]

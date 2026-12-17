@@ -77,8 +77,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::Overview,
             tr!(
                 l,
-                "概况：所有团队在做的任务和值班、在做的对话、等用户处理的事（带对话里的 #N）和失败或中断的任务，每项带 id。用户问「现在怎样」「有什么要我处理」时先用它。",
-                "An overview: the runs and Loops at work in every team, the chats at work, what waits on the person (with its #N in the conversation) and the runs that failed or stopped, each with its id. Use it first when the person asks how things stand or what waits on them."
+                "概况：所有团队在做的任务和值班、在做的对话、等用户处理的事（带对话里的 #N）和失败或中断的任务，每项带 id；你只能看、不能推进的，写着为什么：团队设成了不能派，或者是值班、整理的会话。用户问「现在怎样」「有什么要我处理」时先用它。",
+                "An overview: the runs and Loops at work in every team, the chats at work, what waits on the person (with its #N in the conversation) and the runs that failed or stopped, each with its id; what you may only look at says why: its team is set to Off, or it is a Loop's or a consolidation's session. Use it first when the person asks how things stand or what waits on them."
             ),
             json!({}),
             &[],
