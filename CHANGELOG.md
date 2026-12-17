@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.11
+
+- 新功能：任务被耽搁时，管家告诉你。负责人很久没有动静、目标排队 30 分钟还没开始、某个会话等 Agent 空位等了 30 分钟，管家会在对话里（接了微信的也发到微信）说一声，规则和提问、失败一样：你派的任务都说，别的任务看「其他任务的动静也告诉我」。只说事实，比如「排队 40 分钟还没开始」「负责人 10 分钟没有动静」，不替你判断卡没卡住；事情过去了（开始了、等到空位了、负责人又动了）就不再说。你自己的对话不算在内，服务重启造成的中断也不推送。
+- 新功能：排队太久和等空位太久也进收件箱和任务页，写着在做几个、最多同时做几个、前面还有几个，可以推迟；任务开始或等到空位后自动消失。
+- 改进：收件箱里失败和中断的任务写着原因（最后一次失败或中断的说明），管家的任务总览和失败通知也带上原因。
+
+- New: the Steward tells you when a run is held up. When a lead has had no news for a long time, a goal has been queued 30 minutes without starting, or a conversation has waited 30 minutes for an Agent seat, the Steward says so in its conversation (and on WeChat, if connected), by the same rules as questions and failures: always for runs you dispatched, for others as "Tell me about other runs too" says. It states facts only, such as "Queued for 40 min, not started yet" or "The lead has been quiet for 10 min", without judging whether the run is stuck, and says nothing more once it is over (the run started, the seat came, the lead moved again). Your own chats are not watched, and interruptions from a restart are not pushed.
+- New: a long wait on the queue or for a seat is also in the inbox and on the run page, saying how many runs are at work, how many may run at once and how many are ahead; it can be put off, and goes once the run starts or the seat comes.
+- Improved: failed and interrupted runs in the inbox say why (from their last failure or interruption); so do the Steward's run overview and its failure messages.
+
 ## 2026.12.17.10
 
 - 新增：团队记忆的效果看得见了。记忆列表里每条标题下面写着被检索过几次、最近一次是哪天；需要关注的记忆在行尾标出原因：依据的文件没了（红）、依据的文件变了（琥珀）、写了 30 天以上从没被用过、或 30 天没再被用过（之后都交付了 5 个以上任务）。底部的「需要关注的（N）」只列出这些。写记忆的任务还没做完时，依据的文件不算。
