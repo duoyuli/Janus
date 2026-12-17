@@ -1,7 +1,50 @@
-backend/target/
-frontend/macos/.build/
-dist/
-frontend/web/node_modules/
+# 系统和编辑器
 .DS_Store
+.idea/
+.vscode/
+*.swp
 
+# Rust：target 不带斜杠，目录和 mbx 构建缓存的符号链接都能匹配
+target
+**/*.rs.bk
+
+# Node：依赖、构建产物和日志
+node_modules/
+/frontend/web/dist/
+*.tsbuildinfo
+npm-debug.log*
+coverage/
+
+# Python：字节码、虚拟环境和工具缓存
 __pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Swift/macOS：SwiftPM 和 Xcode 的构建产物与个人状态
+.build/
+.swiftpm/
+xcuserdata/
+DerivedData/
+
+# 打包产物：just app 构建的 Janus.app 和 DMG
+/dist/
+
+# 本机 Claude Code 文件：只忽略本机状态，settings.json、hooks/、main-sessions/、skills 要跟踪
+/.claude/settings.local.json
+/.claude/worktrees/
+/.claude/scheduled_tasks.*
+/.claude/checkpoints/
+/.claude/mailbox/
+/.claude/routines/.state/
+/.claude/agent-registry.json
+/.claude/agent-memory-local
+/.claude/first-run
+/.claude/assistant-daemon-state.json
+
+# 密钥和本地环境：模板 .env.example 放行
+.env
+.env.*
+!.env.example
