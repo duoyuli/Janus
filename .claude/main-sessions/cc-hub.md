@@ -75,9 +75,9 @@ done
    - **做完了：** `git fetch`，然后用 `git log main..origin/main` 核对它说推送的提交确实在。它的总结里能低成本核对的说法，比如改了几个文件、测试有没有报错，抽查一下。
    - **`blocked`：** 它在等人回答，不是崩了。问题在已经定下的范围里、推荐也说得通的，你直接替用户回答；然后告诉用户你答了什么。属于用户才能定的，转给用户。
    - **API 断开、停在半路：** 让它接着做，做法见下一条。
-3. **给停下的会话续上：** 先 `claude stop <编号>`，到它的 worktree 目录里运行
-   `claude --bg --resume <完整 sessionId> --permission-mode bypassPermissions "<答复或继续的指令>"`。
-   续跑后会话编号会变，记下新编号，重新起等待循环。会话卡在提问对话框上时，用 SendMessage 发的消息送不到，只能这样续。
+3. **给停下的会话续上：** 先 `claude stop <编号>`，再运行
+   `claude --bg --resume <完整 sessionId> "<答复或继续的指令>"`。
+   只给指令，不带别的参数：会话用启动时保存的名字、权限模式和工作目录在原编号上接着跑，在哪个目录运行都一样。带了参数，或者没先停掉，就会另起一个副本，编号是新的，名字也换成自动起的；输出里有 `started a copy` 时，停掉副本，确认原会话已停，再续一次。续上后用原编号重新起等待循环。会话卡在提问对话框上时，用 SendMessage 发的消息送不到，只能这样续。
 4. **收尾：**
    - 主工作区运行 `git merge --ff-only origin/main`。别人没提交的改动会挡住快进，被挡住就跳过，在汇报里说明。
    - `claude stop <编号>`、`git worktree unlock` 和 `git worktree remove .claude/worktrees/<名字>`、`git branch -D worktree-<名字>`，最后确认没有残留的 worktree。
