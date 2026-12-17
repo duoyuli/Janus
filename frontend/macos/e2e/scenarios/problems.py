@@ -25,12 +25,17 @@ def problems(ctx, c):
         p = getattr(e, "problem", None) or {}
         c(p.get("owner") == "janus" and "反馈" in p.get("fix", ""), f"请求体坏了不是人的错：说是 Janus 的问题，请反馈（{p}）")
 
-    # A subtask whose agent is signed out: the attempt's problem says where to sign in again.
+    # A subtask whose agent is signed out: its retry gets nowhere either, so Janus pauses the run;
+    # the attempt's problem and the pause both say where to sign in again.
     t = ctx.team("problems", members=("m1",), script={"T1": ["auth"]})
-    run = t.run("会因为没登录失败的目标")
+    run = t.run("会因为没登录停下的目标")
     run.orchestrate(subtask("T1", t.member("m1")))
-    run.wait_event("subtask.failed", subtask="T1", timeout=60)
+    run.wait_event("run.paused", actor="janus", timeout=60)
     view = ctx.api("GET", f"{ctx.at(run.id)}/view")
+    note = view.get("pauseNote") or {}
+    c("设置 › Agent" in note.get("fix", "") and [a["label"] for a in note.get("actions", [])][:1] == ["继续"]
+      and any((a.get("to") or {}).get("place") == "agents" for a in note.get("actions", [])),
+      f"重试也没登录上，Janus 暂停任务：暂停说明认出没登录、说去「设置 › Agent」，先给「继续」再给去那里的按钮（{note}）")
     t1 = next(x for x in view["subtasks"] if x["id"] == "T1")
     p = t1["attempts"][-1].get("problem") or {}
     c(p.get("title", "").startswith("problems m1 没有登录") and "设置 › Agent" in p.get("fix", "")
