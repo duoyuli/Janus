@@ -402,7 +402,7 @@ struct RootView: View {
             if let store = model.store {
                 // The demonstration takes the window's place while it shows; the person's own
                 // pages come back as they were.
-                if let tour = store.tour { TourView(tour: tour) } else { MainView(store: store) }
+                if let tour = store.tour { TourView(tour: tour) } else { LargeImages(store: store) { MainView(store: store) } }
             } else {
                 StartupView(model: model)
             }

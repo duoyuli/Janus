@@ -10,8 +10,6 @@ import SwiftUI
 struct Composer<Footer: View>: View {
     @Binding var text: String
     var images: Binding<[PastedImage]>?
-    /// Which of `images` shows large, if any (`AppStore.shownLarge`).
-    var shownLarge: Binding<LargeImageKey?>
     var placeholder: String
     var disabled: Bool
     var minHeight: CGFloat
@@ -30,7 +28,7 @@ struct Composer<Footer: View>: View {
     @Local private var height: CGFloat = 0
     private var sendKey: SendKey { SendKeySetting.shared.value }
 
-    init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, shownLarge: Binding<LargeImageKey?>, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
+    init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
          focus: Int = 0, focusOnAppear: Bool = false, onNavigate: ((ComposerNav) -> Bool)? = nil, ghost: String? = nil,
          large: Bool = false, onSubmit: @escaping () -> Void, @ViewBuilder footer: () -> Footer) {
         _text = text
@@ -38,7 +36,6 @@ struct Composer<Footer: View>: View {
         self.onNavigate = onNavigate
         self.ghost = ghost
         self.images = images
-        self.shownLarge = shownLarge
         self.placeholder = placeholder
         self.disabled = disabled
         self.minHeight = minHeight
@@ -53,7 +50,7 @@ struct Composer<Footer: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: large ? 10 : 8) {
-            if let images, !images.wrappedValue.isEmpty { AttachmentStrip(images: images, shownLarge: shownLarge) }
+            if let images, !images.wrappedValue.isEmpty { AttachmentStrip(images: images) }
             if Footer.self == EmptyView.self {
                 HStack(alignment: .bottom, spacing: 6) {
                     field
@@ -118,9 +115,9 @@ struct Composer<Footer: View>: View {
 }
 
 extension Composer where Footer == EmptyView {
-    init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, shownLarge: Binding<LargeImageKey?>, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
+    init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
          focus: Int = 0, onNavigate: ((ComposerNav) -> Bool)? = nil, ghost: String? = nil, onSubmit: @escaping () -> Void) {
-        self.init(text: text, images: images, shownLarge: shownLarge, placeholder: placeholder, disabled: disabled, minHeight: minHeight, focus: focus, onNavigate: onNavigate, ghost: ghost, onSubmit: onSubmit) { EmptyView() }
+        self.init(text: text, images: images, placeholder: placeholder, disabled: disabled, minHeight: minHeight, focus: focus, onNavigate: onNavigate, ghost: ghost, onSubmit: onSubmit) { EmptyView() }
     }
 }
 
@@ -131,12 +128,11 @@ enum ComposerNav { case up, down, accept, dismiss }
 /// take it out.
 struct AttachmentStrip: View {
     @Binding var images: [PastedImage]
-    let shownLarge: Binding<LargeImageKey?>
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(images) { img in
-                    AttachmentThumb(image: img, shown: shownLarge) { images.removeAll { $0.id == img.id } }
+                    AttachmentThumb(image: img) { images.removeAll { $0.id == img.id } }
                 }
             }
             .padding(.top, 5).padding(.trailing, 5)
@@ -146,17 +142,14 @@ struct AttachmentStrip: View {
 
 private struct AttachmentThumb: View {
     let image: PastedImage
-    let shown: Binding<LargeImageKey?>
     let remove: () -> Void
 
     @Local private var thumb: NSImage?
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            Button { shown.wrappedValue = .attachment(image.id) } label: { Thumb(image: thumb, size: 56) }
-                .buttonStyle(.plain)
-                .help(L.text("看大图，可以双指缩放或按 ⌘+ ⌘-")).accessibilityLabel(L.text("图片 \(image.name)"))
-                .largeImage(key: .attachment(image.id), shown: shown) { [data = image.data] in data }
+            Thumb(image: thumb, size: 56)
+                .showsLarge(.attachment(image.id), label: L.text("图片 \(image.name)")) { [data = image.data] in data }
                 .task(id: image.id) { thumb = await Thumbnails.make(image.data, side: 56) }
             Button(action: remove) {
                 Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))

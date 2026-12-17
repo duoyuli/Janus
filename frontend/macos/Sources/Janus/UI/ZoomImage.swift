@@ -52,12 +52,48 @@ struct ImageZoom: Equatable {
     func toggled(_ m: CGFloat) -> CGFloat { fits(m) ? clamp(max(1, 2 * fit)) : fit }
 }
 
-/// Which thumbnail's picture shows large (`AppStore.largeImage`).
-enum LargeImageKey: Hashable {
-    /// A picture read from the service, by its address.
-    case served(String)
-    /// An image about to be sent (`PastedImage.id`).
-    case attachment(UUID)
+/// Which thumbnail's picture shows large (`AppStore.largeImage`): only the one clicked, though the
+/// same picture can show in two places at once (a goal's in the run's header and in the lead's
+/// first line).
+struct LargeImageKey: Hashable {
+    /// The thumbnail clicked.
+    let place: UUID
+    /// Its picture.
+    let of: Picture
+
+    enum Picture: Hashable {
+        /// Read from the service, by its address.
+        case served(String)
+        /// About to be sent (`PastedImage.id`).
+        case attachment(UUID)
+        /// A picture in a Markdown document, by its path.
+        case file(String)
+    }
+}
+
+private struct ShownLargeKey: EnvironmentKey {
+    static let defaultValue: Binding<LargeImageKey?>? = nil
+}
+
+/// `content` with the thumbnails in it able to show their pictures large (`AppStore.largeImage`):
+/// the main window's pages and each document window. It reads which picture shows in its own body,
+/// so the thumbnails below hear of every change (a document window's root is made only once).
+struct LargeImages<Content: View>: View {
+    let store: AppStore
+    @ViewBuilder let content: Content
+    var body: some View {
+        let shown = store.largeImage
+        content.environment(\.shownLarge, Binding(get: { shown }, set: { store.largeImage = $0 }))
+    }
+}
+
+extension EnvironmentValues {
+    /// Which picture shows large (`LargeImages`), for a thumbnail to set; given by the main window
+    /// and the document windows. Without it, thumbnails do not open.
+    var shownLarge: Binding<LargeImageKey?>? {
+        get { self[ShownLargeKey.self] }
+        set { self[ShownLargeKey.self] = newValue }
+    }
 }
 
 /// A picture decoded whole to be shown large, held only by the popover showing it (`LargeImage`):
@@ -69,39 +105,54 @@ struct LargePicture: @unchecked Sendable {
     static let longest = 8192
 
     let image: CGImage
-    /// Its size in points, from its resolution as Preview reads it: a Retina screenshot is half
-    /// its pixels.
+    /// Its size in points (`PictureHeader.points`), whatever size it was decoded at.
     let points: CGSize
 
     /// `data` decoded at once, turned as its orientation says; for a thread other than the main one.
     static func decode(_ data: Data) -> LargePicture? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let header = PictureHeader(source) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: min(max(w, h), longest),
+            kCGImageSourceThumbnailMaxPixelSize: min(header.longest, longest),
             kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        // Turned a quarter, the width is what was the height; cut down, the points stay the picture's.
-        let turned = (image.width > image.height) != (w > h)
-        let (pw, ph) = turned ? (h, w) : (w, h)
-        let dpi = (props[kCGImagePropertyDPIWidth] as? Double).flatMap { $0 > 0 ? $0 : nil } ?? 72
-        return LargePicture(image: image, points: CGSize(width: Double(pw) * 72 / dpi, height: Double(ph) * 72 / dpi))
+        return LargePicture(image: image, points: header.points)
     }
 }
 
 extension View {
-    /// The picture `load` reads, large in a popover below this thumbnail while `shown` names
-    /// `key`; a click sets it (`shown.wrappedValue = key`), and a click outside or Esc clears it.
-    /// It is read and decoded when it opens, and let go when it closes.
-    func largeImage(key: LargeImageKey, shown: Binding<LargeImageKey?>, load: @escaping @Sendable () async -> Data?) -> some View {
-        popover(isPresented: Binding(get: { shown.wrappedValue == key },
-                                     set: { if !$0, shown.wrappedValue == key { shown.wrappedValue = nil } })) {
-            LargeImage(load: load)
-        }
+    /// This view as a thumbnail: a click shows `picture`, read by `load`, large in a popover below
+    /// it. It is read and decoded when it opens, and let go when it closes. A click outside or Esc
+    /// closes it, and so does the thumbnail leaving the screen; while it is open the 「显示」 menu's
+    /// zoom commands are on (`AppStore.largeImage`). `file`, the picture's file on this Mac, adds
+    /// 「在预览中打开」 under it.
+    func showsLarge(_ picture: LargeImageKey.Picture, label: String, file: String? = nil, load: @escaping @Sendable () async -> Data?) -> some View {
+        modifier(ShowsLarge(picture: picture, label: label, file: file, load: load))
+    }
+}
+
+private struct ShowsLarge: ViewModifier {
+    let picture: LargeImageKey.Picture
+    let label: String
+    let file: String?
+    let load: @Sendable () async -> Data?
+    @Environment(\.shownLarge) private var shown
+    @Local private var place = UUID()
+
+    func body(content: Content) -> some View {
+        let key = LargeImageKey(place: place, of: picture)
+        let open: () -> Void = { shown?.wrappedValue = key }
+        Button(action: open) { content }
+            .buttonStyle(.plain).disabled(shown == nil)
+            .accessibilityLabel(label).help(L.text("看大图，可以双指缩放或按 ⌘+ ⌘-"))
+            .modifier(ClickProbe.Mark(label: label, id: place, action: open))
+            .popover(isPresented: Binding(get: { shown?.wrappedValue == key },
+                                          set: { if !$0, shown?.wrappedValue == key { shown?.wrappedValue = nil } })) {
+                LargeImage(load: load, file: file)
+            }
+            .onDisappear { if shown?.wrappedValue == key { shown?.wrappedValue = nil } }
     }
 }
 
@@ -111,6 +162,8 @@ extension View {
 struct LargeImage: View {
     /// Reads the picture's bytes, when the popover opens.
     let load: @Sendable () async -> Data?
+    /// The picture's file on this Mac, if it is one.
+    let file: String?
     @Local private var state: Read = .reading
 
     enum Read { case reading, unreadable, read(LargePicture) }
@@ -122,7 +175,12 @@ struct LargeImage: View {
             case .unreadable: Text(L.text("读不出这张图片")).foregroundStyle(.secondary).frame(width: 200, height: 120)
             case .read(let picture):
                 let zoom = ImageZoom(picture)
-                ZoomingImage(picture: picture, zoom: zoom).frame(width: zoom.frame.width, height: zoom.frame.height)
+                VStack(alignment: .trailing, spacing: 6) {
+                    ZoomingImage(picture: picture, zoom: zoom).frame(width: zoom.frame.width, height: zoom.frame.height)
+                    if let file, FileManager.default.fileExists(atPath: file) {
+                        Button(L.text("在预览中打开")) { Self.preview(file) }.buttonStyle(.link).font(.caption)
+                    }
+                }
             }
         }
         .padding(8)
@@ -131,6 +189,13 @@ struct LargeImage: View {
             let picture = await Task.detached(priority: .userInitiated) { LargePicture.decode(data) }.value
             state = picture.map(Read.read) ?? .unreadable
         }
+    }
+
+    /// In Preview, to mark it up or keep a copy; where there is no Preview, in the app that opens pictures.
+    private static func preview(_ file: String) {
+        let url = URL(fileURLWithPath: file)
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview") else { NSWorkspace.shared.open(url); return }
+        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 }
 

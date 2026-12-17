@@ -168,6 +168,18 @@ def goal_claude(ctx, c):
     ctx.ui(c, run.id, lambda r, s: r["status"] == "delivered" and {x["id"] for x in r["subtasks"]} == {"T1", "T2"},
            "两个目标的任务都在，Run 已交付", pages=("workbench", "member:lead"))
     if ctx.app:
+        # The goal's picture opens large in the app, from the thumbnail in the run's header, as a
+        # steward message's does; the menu's zoom commands come on with it.
+        stored = created["data"]["images"][0]["path"]
+        label = f"图片 {stored.rsplit('/', 1)[-1]}"
+        ctx.app.until(lambda s: label in s["clickable"], "工作台标题下有目标图片的缩略图", f"open {ctx.owner(run.id)}:{run.id}", "page workbench")
+        ctx.app.do(f"click {label}")
+        st = ctx.app.until(lambda s: s["largeImage"], "目标的图片点开了")
+        served = (st["largeImageOf"] or {}).get("served", "")
+        c(served.startswith(f"{ctx.at(run.id)}/image?path=") and st["largeImage"]["fit"] == 1,
+          f"应用：点任务里目标图片的缩略图，在应用里看大图，不再跳到「预览」（{served}）")
+        st = ctx.app.do("large-image close")
+        c(st["largeImage"] is None, "应用：关上任务里的大图")
         key = f"{run.id}/delivered-{len(run.has('run.delivered'))}"
         st = ctx.app.until(lambda s: any(e["key"] == key for e in s.get("pending", [])), "收件箱出现等你验收", "reload", "open inbox")
         mine = [e["kind"] for e in st["pending"] if e["run"] == run.id]

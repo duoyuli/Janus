@@ -186,7 +186,7 @@ struct StewardConversation: View {
         let talkable = view["talkable"].truthy
         return VStack(alignment: .leading, spacing: 10) {
             Composer(text: Binding(get: { store.stewardDraft }, set: { store.stewardDraft = $0 }),
-                     images: Binding(get: { store.stewardImages }, set: { store.stewardImages = $0 }), shownLarge: store.shownLarge,
+                     images: Binding(get: { store.stewardImages }, set: { store.stewardImages = $0 }),
                      placeholder: L.text("发消息给 \(store.stewardName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
                      disabled: !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
@@ -412,7 +412,7 @@ struct StewardImages: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(images.enumerated()), id: \.offset) { i, img in
-                ServedImage(api: store.api, url: img["url"].str, size: 96, label: L.text("第 \(i + 1) 张图片"), click: .enlarge(store.shownLarge))
+                ServedImage(api: store.api, url: img["url"].str, size: 96, label: L.text("第 \(i + 1) 张图片"))
             }
         }
     }

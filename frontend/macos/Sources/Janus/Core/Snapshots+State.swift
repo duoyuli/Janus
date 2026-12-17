@@ -125,10 +125,13 @@ extension Snapshots {
             "stewardWorking": store.steward.flatMap { StewardConversation.workingLine($0, now: Date()) }.map { JSON($0) } ?? .null,
             // The picture shown large: how far it is zoomed, between the whole picture and the closest.
             "largeImage": ZoomScrollView.shown.map { v in ["magnification": .number(Double(v.magnification)), "fit": .number(Double(v.zoom.fit)), "most": .number(Double(v.zoom.most))] } ?? .null,
+            // The buttons on screen that `click <label>` can click.
+            "clickable": JSON.array(ClickProbe.buttons.keys.sorted().map { JSON($0) }),
             "largeImageOf": store.largeImage.map { key -> JSON in
-                switch key {
+                switch key.of {
                 case .served(let url): ["served": JSON(url)]
                 case .attachment(let id): ["attachment": JSON(id.uuidString)]
+                case .file(let path): ["file": JSON(path)]
                 }
             } ?? .null,
             "stewardScheduleOpen": JSON(store.stewardPanels.scheduleOpen), "stewardTest": store.stewardTest ?? .null,
@@ -578,6 +581,44 @@ enum SessionProbe {
             } else {
                 content
             }
+        }
+    }
+}
+
+/// The buttons a scenario clicks, by their accessibility label, for `click <label>` to run what a
+/// click on one runs (`Snapshots.active` only). Not a synthesized mouse click: SwiftUI builds no
+/// accessibility elements in its own process until an assistive app asks, and the test's windows,
+/// out of the way and never key (`QuietWindows`), take a click as the one that brings them forward.
+enum ClickProbe {
+    /// The buttons on screen, by label and then by button: two buttons can share a label (a
+    /// goal's picture in the run's header and in the lead's first line), and one leaving the screen
+    /// takes only its own out. A lazy list keeps rows it scrolled out of view, so each says whether
+    /// it is in view (one outside a scroll view always is).
+    static var buttons: [String: [UUID: (inView: Bool, action: () -> Void)]] = [:]
+
+    /// Marks button `id`, labelled `label`, that runs `action`.
+    struct Mark: ViewModifier {
+        let label: String
+        let id: UUID
+        let action: () -> Void
+        func body(content: Content) -> some View {
+            if Snapshots.active {
+                content
+                    .onAppear { ClickProbe.buttons[label, default: [:]][id] = (true, action) }
+                    .onScrollVisibilityChange(threshold: 0.5) { ClickProbe.buttons[label]?[id]?.inView = $0 }
+                    .onDisappear { ClickProbe.buttons[label]?[id] = nil; if ClickProbe.buttons[label]?.isEmpty == true { ClickProbe.buttons[label] = nil } }
+            } else {
+                content
+            }
+        }
+    }
+
+    /// Runs the button labelled `label`, the one in view when there are two, once there is one
+    /// (up to two seconds).
+    static func click(_ label: String) async {
+        for _ in 0..<20 {
+            if let all = buttons[label]?.values, let button = all.first(where: \.inView) ?? all.first { button.action(); return }
+            try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
 }

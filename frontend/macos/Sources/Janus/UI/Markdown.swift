@@ -311,30 +311,41 @@ extension EnvironmentValues {
     }
 }
 
-/// A standalone image: files relative to the document; web images are left as a link.
+/// A standalone image: files relative to the document, drawn cut down to the width they take and
+/// shown large on a click; web images are left as a link.
 private struct MDImage: View {
     let alt: String
     let src: String
     let base: URL?
-    @Environment(\.docImages) private var load
-    @Local private var served: NSImage?
+    @Environment(\.docImages) private var served
+    @Local private var shown: (image: NSImage, points: CGSize)?
+
+    /// The widest a picture is drawn in the text.
+    private static let widest: CGFloat = 820
 
     var body: some View {
         let url = URL(string: src, relativeTo: base) ?? URL(fileURLWithPath: src)
-        let local = load == nil && url.isFileURL ? NSImage(contentsOf: url) : nil
-        if url.isFileURL, let img = served ?? local {
-            Image(nsImage: img).resizable().scaledToFit()
-                .frame(maxWidth: min(img.size.width, 820), alignment: .leading)
-                .clipShape(RoundedRectangle(cornerRadius: Radius.control))
-                .accessibilityLabel(alt)
-                .help(alt)
-        } else {
-            Link(destination: url.absoluteURL) { Label(alt.isEmpty ? src : alt, systemImage: "photo") }
-                .task(id: url) {
-                    guard let load, url.isFileURL, let data = await load(url.standardizedFileURL.path) else { return }
-                    served = NSImage(data: data)
-                }
+        let path = url.standardizedFileURL.path
+        let read = reader
+        Group {
+            if url.isFileURL, let shown {
+                Image(nsImage: shown.image).resizable().scaledToFit()
+                    .frame(maxWidth: min(shown.points.width, Self.widest), alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: Radius.control))
+                    .showsLarge(.file(path), label: alt.isEmpty ? (path as NSString).lastPathComponent : alt, file: path) { await read(path) }
+            } else {
+                Link(destination: url.absoluteURL) { Label(alt.isEmpty ? src : alt, systemImage: "photo") }
+            }
         }
+        .task(id: url) {
+            guard url.isFileURL, let data = await read(path) else { return }
+            shown = await Thumbnails.make(data, width: Self.widest)
+        }
+    }
+
+    /// Through the service for a document read from it, otherwise from this Mac's disk.
+    private var reader: @Sendable (String) async -> Data? {
+        served ?? { path in await Task.detached { try? Data(contentsOf: URL(fileURLWithPath: path)) }.value }
     }
 }
 

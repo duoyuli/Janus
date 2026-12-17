@@ -4,7 +4,7 @@ import CoreImage.CIFilterBuiltins
 import ImageIO
 import SwiftUI
 
-/// A square image preview; a click opens the file when there is one.
+/// A square image preview.
 struct Thumb: View {
     let image: NSImage?
     var size: CGFloat = 56
@@ -21,7 +21,7 @@ struct Thumb: View {
 }
 
 /// Images stored with a run (a goal's, a message's), shown small, read from the service
-/// (`GET /api/runs/{id}/image`); a click opens one in Preview.
+/// (`GET /api/runs/{id}/image`); a click shows one large.
 struct StoredImages: View {
     let run: RunModel
     let paths: [String]
@@ -31,48 +31,51 @@ struct StoredImages: View {
             HStack(spacing: 6) {
                 ForEach(paths, id: \.self) { p in
                     ServedImage(api: run.api, url: "\(run.base)/image?path=\(API.q(p))", size: size,
-                                label: L.text("图片 \((p as NSString).lastPathComponent)"), click: .preview(p))
+                                label: L.text("图片 \((p as NSString).lastPathComponent)"), file: p)
                 }
             }
         }
     }
 }
 
-/// A picture read from the service (`url`), shown small. A click opens the file on this Mac in
-/// Preview, or shows the picture large over the page.
+/// A picture read from the service (`url`), shown small; a click shows it large. `file` is where
+/// it is kept on this Mac, when it is a file.
 struct ServedImage: View {
-    enum Click {
-        /// The file at this path, in Preview.
-        case preview(String)
-        /// The picture read, large in a popover while this names it (`AppStore.shownLarge`).
-        case enlarge(Binding<LargeImageKey?>)
-    }
-
     let api: API
     let url: String
     let size: CGFloat
     let label: String
-    let click: Click
+    var file: String?
     @Local private var thumb: NSImage?
 
     var body: some View {
-        Button {
-            switch click {
-            case .preview(let path): NSWorkspace.shared.open(URL(fileURLWithPath: path))
-            case .enlarge(let shown): shown.wrappedValue = .served(url)
-            }
-        } label: { Thumb(image: thumb, size: size) }
-            .buttonStyle(.plain).accessibilityLabel(label)
-            .help(enlarges ? L.text("看大图，可以双指缩放或按 ⌘+ ⌘-") : L.text("在预览中打开"))
-            .largeImage(key: .served(url), shown: shown) { [api, url] in try? await api.data(url) }
+        Thumb(image: thumb, size: size)
+            .showsLarge(.served(url), label: label, file: file) { [api, url] in try? await api.data(url) }
             .task(id: url) {
                 guard let data = try? await api.data(url) else { return }
                 thumb = await Thumbnails.make(data, side: size)
             }
     }
+}
 
-    private var shown: Binding<LargeImageKey?> { if case .enlarge(let s) = click { s } else { .constant(nil) } }
-    private var enlarges: Bool { if case .enlarge = click { true } else { false } }
+/// What a picture's header says, read without decoding it.
+struct PictureHeader {
+    /// Its size in pixels and in points, turned as its orientation says. Points come from its
+    /// resolution, as Preview reads them: a Retina screenshot (144 dpi) is half its pixels.
+    let pixels: CGSize
+    let points: CGSize
+
+    init?(_ source: CGImageSource) {
+        guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int, w > 0, h > 0 else { return nil }
+        // Orientations 5 to 8 turn it a quarter.
+        let turned = (5...8).contains(props[kCGImagePropertyOrientation] as? Int ?? 1)
+        pixels = turned ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
+        let dpi = (props[kCGImagePropertyDPIWidth] as? Double).flatMap { $0 > 0 ? $0 : nil } ?? 72
+        points = CGSize(width: pixels.width * 72 / dpi, height: pixels.height * 72 / dpi)
+    }
+
+    var longest: Int { Int(max(pixels.width, pixels.height)) }
 }
 
 enum Thumbnails {
@@ -80,18 +83,25 @@ enum Thumbnails {
     /// screenshot is thousands of pixels wide, and drawn into a 48-point thumbnail it was decoded
     /// whole on the main thread while the run page drew its first frame, and kept whole after.
     static func make(_ data: Data, side: CGFloat) async -> NSImage? {
-        await Task.detached(priority: .userInitiated) { cut(data, side: side) }.value
+        await Task.detached(priority: .userInitiated) { cut(data) { _ in side } }.value?.image
     }
 
-    private static func cut(_ data: Data, side: CGFloat) -> NSImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+    /// `data` cut down to be drawn at most `width` points wide, and the picture's own size in
+    /// points (a document's picture is drawn at that size, or narrower).
+    static func make(_ data: Data, width: CGFloat) async -> (image: NSImage, points: CGSize)? {
+        await Task.detached(priority: .userInitiated) { cut(data) { width * max(1, $0.height / $0.width) } }.value
+    }
+
+    /// Cut so that its longest side is `side(its size in pixels)` points.
+    private static func cut(_ data: Data, side: (CGSize) -> CGFloat) -> (image: NSImage, points: CGSize)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let header = PictureHeader(source) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: Int(side * 2),
+            kCGImageSourceThumbnailMaxPixelSize: Int(side(header.pixels) * 2),
         ]
         guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        return NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2))
+        return (NSImage(cgImage: cg, size: NSSize(width: cg.width / 2, height: cg.height / 2)), header.points)
     }
 }
 

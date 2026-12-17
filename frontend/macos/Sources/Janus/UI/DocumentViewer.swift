@@ -63,7 +63,7 @@ enum DocumentWindow {
 
     @MainActor
     static func open(_ store: AppStore, path: String, title: String? = nil, source: DocSource = .local) {
-        let view = DocumentFileView(store: store, from: source, path: path)
+        let view = LargeImages(store: store) { DocumentFileView(store: store, from: source, path: path) }
         if let w = windows[path] {
             w.contentView = NSHostingView(rootView: view)
             w.makeKeyAndOrderFront(nil)
@@ -78,6 +78,11 @@ enum DocumentWindow {
         w.setFrameAutosaveName("JanusDocument")
         if windows.isEmpty { w.center() }
         windows[path] = w
+        // Closed, the window is kept for the next open, but not its pages: what they hold goes,
+        // and a picture shown large over it closes with it (its thumbnail leaves the screen).
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+            MainActor.assumeIsolated { w.contentView = nil }
+        }
         w.makeKeyAndOrderFront(nil)
     }
 

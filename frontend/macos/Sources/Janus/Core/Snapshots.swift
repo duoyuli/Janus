@@ -369,7 +369,12 @@ enum Snapshots {
         // Look at both appearances without changing the system's.
         case "appearance": NSApp.appearance = arg == "light" ? NSAppearance(named: .aqua) : arg == "dark" ? NSAppearance(named: .darkAqua) : nil
         case "state": state(arg, store: store, model: model, dir: dir)
-        case "doc": if let run = store.run { DocumentWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { DocumentWindow.open(store, path: arg) }
+        // A document window: the open run's document (`doc <path>`), a file on this Mac as 「打开
+        // Markdown 文件…」 opens it (`doc local:<path>`), or that window closed (`doc close:<path>`).
+        case "doc":
+            if arg.hasPrefix("local:") { DocumentWindow.open(store, path: String(arg.dropFirst(6))) }
+            else if arg.hasPrefix("close:") { NSApp.windows.first { $0.representedURL?.path == String(arg.dropFirst(6)) }?.close() }
+            else if let run = store.run { DocumentWindow.open(run: run, path: arg, title: (arg as NSString).lastPathComponent) } else { DocumentWindow.open(store, path: arg) }
         case "window": target = arg.isEmpty ? nil : arg
         // The longest scroll view on screen scrolled to its end, as the person scrolls to what is
         // below the fold (the last cards of Settings › 管家).
@@ -416,20 +421,12 @@ enum Snapshots {
             store.goalImages.removeAll { $0.id.uuidString == arg }
             store.chatImages.removeAll { $0.id.uuidString == arg }
             store.stewardImages.removeAll { $0.id.uuidString == arg }
-        // A thumbnail's picture shown large, as a click on it shows it: `large-image open
-        // served:<url>` (a message's picture) or `attachment:<id>` (one about to be sent), and
-        // `large-image close` as Esc closes it; then its keys and a double-click in its middle zoom
-        // it: `large-image in|out|fit|toggle`.
+        // A click on a button, by its accessibility label (`ClickProbe`): a thumbnail, to show its
+        // picture large.
+        case "click": await ClickProbe.click(arg)
+        // The picture shown large: `large-image close` as Esc closes it; its keys and a
+        // double-click in its middle zoom it: `large-image in|out|fit|toggle`.
         case "large-image":
-            if arg.hasPrefix("open ") {
-                let key = String(arg.dropFirst(5)).split(separator: ":", maxSplits: 1).map(String.init)
-                switch key.first {
-                case "served": store.largeImage = .served(key.last ?? "")
-                case "attachment": store.largeImage = UUID(uuidString: key.last ?? "").map(LargeImageKey.attachment)
-                default: break
-                }
-                break
-            }
             if arg == "close" { store.largeImage = nil; break }
             guard let view = ZoomScrollView.shown else { break }
             if arg == "toggle" {

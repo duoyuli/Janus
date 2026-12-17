@@ -488,7 +488,9 @@ def steward(ctx, c):
     # about to be sent (both the same `LargeImage`), driven by its keys and a double-click.
     near = lambda a, b: a is not None and abs(a - b) < 0.001
     shown = sent["images"][0]["url"] if sent["images"] else ""
-    st = app.do("open steward", f"large-image open served:{shown}")
+    # Scenarios share the app: each try opens the page again and clicks again (the same picture
+    # stays open).
+    st = app.until(lambda s: s["largeImage"], "大图读出来了", "open steward", "click 第 1 张图片")
     z = st["largeImage"] or {}
     c(st["largeImageOf"] == {"served": shown} and near(z.get("magnification"), 1) and near(z.get("fit"), 1),
       f"点对话里那张图片的缩略图，弹出层里是整张大图（{z}）")
@@ -499,8 +501,9 @@ def steward(ctx, c):
         f.write(checker_png(1600, 1000))
     st = app.do("open steward", "steward-page conversation", f"paste {big}")
     pasted = next((i["id"] for i in st["stewardImages"] if i["name"] == "大图.png"), "")
-    st = app.do(f"large-image open attachment:{pasted}")
+    st = app.until(lambda s: s["largeImage"], "附图的大图读出来了", "open steward", "click 图片 大图.png")
     z = st["largeImage"] or {}
+    c(st["largeImageOf"] == {"attachment": pasted}, f"点的是输入框上方那张附图（{st['largeImageOf']}）")
     c(near(z.get("fit"), 0.45) and near(z.get("magnification"), 0.45) and z.get("most") == 4,
       f"输入框上方那张 1600×1000 的附图点开是整张图，按 720 宽缩小（{z}）")
     zoom = lambda what, want, *lines: app.until(lambda s: near((s["largeImage"] or {}).get("magnification"), want), what, *lines)
@@ -520,8 +523,25 @@ def steward(ctx, c):
     st = app.do("large-image close")
     c(st["largeImage"] is None and [i["name"] for i in st["stewardImages"]] == ["大图.png"], "关上大图，附图还在输入框上")
     app.do("open inbox", "open steward")
-    st = app.do(f"large-image open attachment:{pasted}", "open inbox")
+    st = app.do("click 图片 大图.png")
+    c(st["largeImageOf"] == {"attachment": pasted}, "再点开附图的大图")
+    st = app.do("open inbox")
     c(st["largeImage"] is None and st["largeImageOf"] is None, "离开管家页，大图跟着关上，回来不会再弹出")
+    # A picture in a Markdown document opens large in the app too: a click on it in the document
+    # window, read again from its file, which 「在预览中打开」 under it opens in Preview.
+    docs = ctx.path("doc-picture")
+    with open(os.path.join(docs, "picture.png"), "wb") as f:
+        f.write(checker_png(1600, 1000))
+    md = os.path.join(docs, "说明.md")
+    with open(md, "w") as f:
+        f.write("# 说明\n\n![文档里的图](picture.png)\n")
+    app.do(f"doc local:{md}")
+    st = app.until(lambda s: s["largeImage"], "文档里的图点开了", "click 文档里的图")
+    z = st["largeImage"] or {}
+    c((st["largeImageOf"] or {}).get("file", "").endswith("/doc-picture/picture.png") and near(z.get("fit"), 0.45),
+      f"文档窗口里 Markdown 的图片点开是整张大图（{st['largeImageOf']}，{z}）")
+    st = app.do(f"doc close:{md}")
+    c(st["largeImage"] is None and st["largeImageOf"] is None, "关上文档窗口，大图跟着关上")
     st = app.do("open steward", f"unattach {pasted}")
     c(st["stewardImages"] == [], "点附图右上角的 × 从输入框移除这张图")
 
