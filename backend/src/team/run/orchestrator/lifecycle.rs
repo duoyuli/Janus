@@ -141,7 +141,8 @@ impl App {
                 return Err(Cancelled.into());
             }
             let cap = self.cfg.max_concurrent_attempts.max(1);
-            let (starts, blocked, unblocked, outcome) = {
+            let now = std::time::Instant::now();
+            let (starts, blocked, unblocked, outcome, next_due) = {
                 let mut st = run.hub.st.lock().unwrap();
                 let gate = DepGate::of(&st.subtasks);
                 let succeeded: HashSet<String> = st
@@ -194,10 +195,12 @@ impl App {
                             break;
                         }
                         let t = &mut st.subtasks[i];
-                        if t.def.deps.iter().all(|d| succeeded.contains(d)) && !busy.contains(&t.member) {
+                        // An automatic retry waits for its moment; the member is free meanwhile.
+                        if t.def.deps.iter().all(|d| succeeded.contains(d)) && !busy.contains(&t.member) && t.due(now) {
                             busy.insert(t.member.clone());
                             running_count += 1;
                             t.attempts += 1;
+                            t.retry_at = None;
                             let attempt_id = format!("{}-{}-{}-{}", run.hub.id, t.def.id, t.attempts, now_ms());
                             t.set_phase(SubtaskPhase::Running { attempt: attempt_id.clone() });
                             starts.push((t.def.id.clone(), t.attempts, t.member.clone(), attempt_id));
@@ -222,7 +225,15 @@ impl App {
                     _ if !active && starts.is_empty() && st.paused() => Outcome::Paused,
                     _ => Outcome::Running,
                 };
-                (starts, blocked, unblocked, outcome)
+                // The soonest automatic retry still waiting: the loop wakes for it.
+                let next_due = st
+                    .subtasks
+                    .iter()
+                    .filter(|t| t.status() == SubtaskStatus::Pending)
+                    .filter_map(|t| t.retry_at)
+                    .filter(|at| *at > now)
+                    .min();
+                (starts, blocked, unblocked, outcome, next_due)
             };
             for id in unblocked {
                 self.emit(
@@ -297,7 +308,10 @@ impl App {
                 }
             }
             self.watchdog(run);
-            let _ = tokio::time::timeout(Duration::from_secs(2), run.wake.notified()).await;
+            let nap = next_due.map_or(Duration::from_secs(2), |at| {
+                at.saturating_duration_since(std::time::Instant::now()).min(Duration::from_secs(2))
+            });
+            let _ = tokio::time::timeout(nap, run.wake.notified()).await;
         }
     }
 

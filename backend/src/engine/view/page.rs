@@ -769,7 +769,13 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         EventKind::AttemptFailed => plain("note", text(&d["error"]), Tone::Red),
         EventKind::SubtaskRetryScheduled => {
             let s = text(&d["strategy"]);
-            plain("note", tr!(l, "重试策略：{s}", "Retry strategy: {s}"), Tone::Gray)
+            let strategy = tr!(l, "重试策略：{s}", "Retry strategy: {s}");
+            // How long it waits before the next attempt, as the scheduler set it (`retryAt`).
+            let text = match d["retryAt"].as_i64().map(|at| ((at - e.ts).max(0) + 999) / 1000) {
+                Some(secs) => tr!(l, "{secs} 秒后重试。{strategy}", "Retrying in {secs}s. {strategy}"),
+                None => strategy,
+            };
+            plain("note", text, Tone::Gray)
         }
         EventKind::OutputCreated => plain(
             "note",

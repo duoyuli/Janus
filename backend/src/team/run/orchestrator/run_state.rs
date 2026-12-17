@@ -240,6 +240,10 @@ pub(crate) struct Subtask {
     /// starting over. It belongs to the attempt that broke off: the subtask ending, or the lead
     /// reopening it with its own choice of session, drops it.
     pub(crate) reload: Option<Reload>,
+    /// An automatic retry waits for this moment before the scheduler starts it (`retry_after`
+    /// after the attempt that broke off); none for any other start. Only in memory: a restart
+    /// meanwhile is pause enough.
+    pub(crate) retry_at: Option<std::time::Instant>,
 }
 
 impl Subtask {
@@ -250,6 +254,7 @@ impl Subtask {
         self.retry_base = self.attempts;
         self.reopen = Some(reopen);
         self.reload = None;
+        self.retry_at = None;
         self.trace_gaps.clear();
         self.trace_notes.clear();
         self.amendments.clear();
@@ -279,6 +284,7 @@ impl Subtask {
             trace_notes: vec![],
             reopen: None,
             reload: None,
+            retry_at: None,
         }
     }
 
@@ -296,6 +302,7 @@ impl Subtask {
         debug_assert!(from.can_transition_to(next), "subtask {}: {from:?} -> {next:?}", self.def.id);
         if next.terminal() {
             self.reload = None;
+            self.retry_at = None;
         }
         self.phase = to;
     }
@@ -303,6 +310,11 @@ impl Subtask {
     /// The board rebuilt from the event log: not a transition, the log already decided it.
     pub(super) fn restore(&mut self, phase: SubtaskPhase) {
         self.phase = phase;
+    }
+
+    /// Whether the scheduler may start it at `now`: an automatic retry waits for its moment.
+    pub(crate) fn due(&self, now: std::time::Instant) -> bool {
+        self.retry_at.is_none_or(|at| at <= now)
     }
 
     /// The attempt a running subtask is on.

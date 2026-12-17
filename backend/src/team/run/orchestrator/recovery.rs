@@ -11,6 +11,7 @@ use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
 use crate::engine::record::status::AfterRestart;
 use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
+use crate::team::run::model::event_data::AfterAttempt;
 
 impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -428,9 +429,35 @@ fn restored_subtask(
         .iter()
         .rposition(|e| e.kind() == EventKind::AttemptStarted && e.subtask.as_deref() == Some(id.as_str()))
         .is_some_and(|j| held_when_stopped(&events[j + 1..], |e| e.subtask.as_deref() == Some(id.as_str())));
-    let reload = last_session
-        .filter(|_| status == SubtaskStatus::Pending && interrupted_attempt)
-        .map(|session| Reload { session, broke: BrokeOff::Restart, held });
+    // A failed attempt whose retry had not started when Janus stopped goes back into its session,
+    // told why it broke off, as it would have without the restart.
+    let retry_due = events
+        .iter()
+        .rfind(|e| {
+            e.subtask.as_deref() == Some(id.as_str())
+                && matches!(
+                    e.kind(),
+                    EventKind::AttemptStarted
+                        | EventKind::AttemptFailed
+                        | EventKind::SubtaskSucceeded
+                        | EventKind::SubtaskReopened
+                        | EventKind::AttemptLateResult
+                )
+        })
+        .filter(|e| e.kind() == EventKind::AttemptFailed)
+        .and_then(|e| e.data.as_ref())
+        .filter(|d| d["next"].as_str().and_then(AfterAttempt::parse).is_some_and(AfterAttempt::tries_again))
+        .map(|d| d["error"].as_str().unwrap_or_default().to_string());
+    let broke = match retry_due {
+        _ if interrupted_attempt => Some(BrokeOff::Restart),
+        Some(error) => Some(BrokeOff::Failure(error)),
+        None => None,
+    };
+    let reload = last_session.filter(|_| status == SubtaskStatus::Pending).zip(broke).map(|(session, broke)| Reload {
+        session,
+        broke,
+        held: held && interrupted_attempt,
+    });
     // A recorded negative gate is evidence of ordering even in logs written before plannedSeq.
     let planned = planned.unwrap_or_else(|| {
         let mut before = accepted_seq - 1;

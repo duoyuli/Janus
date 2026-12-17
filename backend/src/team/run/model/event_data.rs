@@ -79,6 +79,13 @@ wire_enum! {
     }
 }
 
+impl AfterAttempt {
+    /// The subtask goes on in another attempt, back in the session that broke off.
+    pub fn tries_again(self) -> bool {
+        self != AfterAttempt::Failed
+    }
+}
+
 wire_enum! {
     /// What a collaborator's `board_post` is (`board.posted` `data.kind`).
     #[derive(Default)]

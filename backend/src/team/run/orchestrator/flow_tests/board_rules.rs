@@ -217,7 +217,7 @@ async fn an_attempt_that_keeps_asking_goes_to_the_lead() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// A failed attempt is tried again after a pause, not the moment it fails (AT-10), and in the
+/// A failed attempt is recorded the moment it fails and tried again after a pause (AT-10), in the
 /// session it broke off from: the agent is told why it stopped and goes on from there instead of
 /// being given the subtask again.
 #[tokio::test(flavor = "multi_thread")]
@@ -228,12 +228,17 @@ async fn a_failed_attempt_is_retried_after_a_pause() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let evs = events(&h.app, &run);
-    let started: Vec<i64> = evs
-        .iter()
-        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
-        .map(|e| e.ts)
-        .collect();
+    let ts = |kind: &str| -> Vec<i64> {
+        evs.iter().filter(|e| e.kind.as_str() == kind && e.subtask.as_deref() == Some("T1")).map(|e| e.ts).collect()
+    };
+    let (started, prompted, failed) = (ts("attempt.started"), ts("session.prompt"), ts("attempt.failed"));
     assert!(started.len() == 2 && started[1] - started[0] >= 1400, "attempts started at {started:?}");
+    // The failure is on record at once, not after the pause; the next attempt waits for it.
+    assert!(failed.len() == 1 && failed[0] - prompted[0] < 1000, "failed at {failed:?}, prompted at {prompted:?}");
+    assert!(started[1] - failed[0] >= 1400, "the retry waits after the failure: {failed:?} {started:?}");
+    let scheduled = evs.iter().find(|e| e.kind.as_str() == "subtask.retry_scheduled").unwrap();
+    let at = scheduled.data.as_ref().unwrap()["retryAt"].as_i64().unwrap();
+    assert!(at - scheduled.ts >= 1400 && started[1] >= at - 50, "retry at {at}, started {started:?}");
     let opened: Vec<&Value> = evs
         .iter()
         .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
@@ -249,6 +254,56 @@ async fn a_failed_attempt_is_retried_after_a_pause() {
     let scheduled = evs.iter().find(|e| e.kind.as_str() == "subtask.retry_scheduled").unwrap();
     assert!(scheduled.data.as_ref().unwrap()["strategy"].as_str().unwrap().starts_with("回到原来的会话"));
     finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// While a failed attempt waits for its retry its subtask is pending, so the lead's cancel takes it
+/// and no retry starts afterwards (AT-10).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_during_the_retry_pause_holds() {
+    let h = harness_with("retry-cancel", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "ok"] }), |c| {
+        c.retry_after = Duration::from_millis(2500)
+    });
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 failed once", |e| subtask_event(e, "subtask.retry_scheduled", "T1")).await;
+    let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("[尝试失败] T1"), "the lead reads the failure during the pause: {board}");
+    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "换个做法" })).await;
+    assert!(!err, "{text}");
+    tokio::time::sleep(Duration::from_millis(3500)).await;
+    let evs = events(&h.app, &run);
+    let started = evs.iter().filter(|e| e.kind.as_str() == "attempt.started").count();
+    assert_eq!(started, 1, "no retry after the cancel");
+    assert!(subtask_event(&evs, "subtask.skipped_by_decision", "T1"), "cancelled by the lead");
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A restart while a failed attempt waits for its retry: the subtask goes back into the session that
+/// broke off, told why, as it would have without the restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_during_the_retry_pause_goes_back_into_the_session() {
+    let h = harness_with("retry-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "ok"] }), |c| {
+        c.retry_after = Duration::from_secs(600)
+    });
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 failed once", |e| subtask_event(e, "subtask.retry_scheduled", "T1")).await;
+    stop(&h.app).await;
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    app2.resume_run(&run).await.unwrap();
+    wait_until(&app2, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let opened: Vec<Value> = events(&app2, &run)
+        .into_iter()
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
+        .map(|e| e.data.unwrap())
+        .collect();
+    assert_eq!(opened.len(), 2);
+    assert_eq!(opened[1]["session"], opened[0]["session"], "back into the session that broke off");
+    let prompt = opened[1]["prompt"].as_str().unwrap();
+    assert!(prompt.contains("上一次尝试因为") && prompt.contains("scripted failure"), "told why: {prompt}");
+    finish_lead(&h);
+    wait_until(&app2, &run, "delivery", |e| has(e, "run.delivered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

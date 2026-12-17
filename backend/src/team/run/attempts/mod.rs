@@ -91,14 +91,14 @@ enum AfterFailure {
 impl App {
     pub(crate) async fn run_attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) {
         if let Err(err) = self.attempt(run, id, n, attempt_id).await {
-            self.attempt_failed(run, id, n, attempt_id, &err).await;
+            self.attempt_failed(run, id, n, attempt_id, &err);
         }
         run.wake.notify_one();
     }
 
     /// Settle the subtask of an attempt that ended in `err`: tried again, failed, or cancelled with the
     /// run; left alone when the lead cancelled or retried it meanwhile.
-    async fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, err: &anyhow::Error) {
+    fn attempt_failed(&self, run: &Run, id: &str, n: i64, attempt_id: &str, err: &anyhow::Error) {
         let msg = format!("{err:#}");
         // Why its result did not pass its acceptance check, when that is what ended it.
         let failures = err.downcast_ref::<VerificationFailed>().map(|v| v.0.clone());
@@ -110,20 +110,11 @@ impl App {
             (None, None) => FailReason::Attempts,
         };
         let again = reason == FailReason::Attempts;
-        // An attempt that will be tried again waits a moment first, still holding its subtask: a
-        // cancel or retry by the lead meanwhile is seen below as usual (AT-10).
-        let retrying = again && {
-            let st = run.hub.st.lock().unwrap();
-            !st.cancelled()
-                && st.subtasks.iter().any(|t| {
-                    t.def.id == id && t.on_attempt(attempt_id) && t.attempts - t.retry_base < t.def.max_attempts
-                })
-        };
-        if retrying && !self.cfg.retry_after.is_zero() {
-            tokio::time::sleep(self.cfg.retry_after).await;
-        }
         // Decide under one lock whether this attempt still owns its subtask, and settle the subtask
-        // in the same step: a cancel or retry by the lead in between must not be overwritten.
+        // in the same step: a cancel or retry by the lead in between must not be overwritten. A
+        // retry is recorded now and waits in the scheduler (`retry_at`): the board shows the
+        // failure at once, and a cancel by the lead meanwhile reaches a pending subtask (AT-10).
+        let retry_at = std::time::Instant::now() + self.cfg.retry_after;
         let (next, max_attempts) = {
             let mut st = run.hub.st.lock().unwrap();
             let cancelled = st.cancelled();
@@ -141,7 +132,10 @@ impl App {
                         AfterFailure::Cancelled if t.status() == SubtaskStatus::Running => {
                             t.set_phase(SubtaskPhase::Cancelled)
                         }
-                        AfterFailure::Retry => t.set_phase(SubtaskPhase::Pending),
+                        AfterFailure::Retry => {
+                            t.set_phase(SubtaskPhase::Pending);
+                            t.retry_at = Some(retry_at);
+                        }
                         AfterFailure::Failed => t.set_phase(SubtaskPhase::Failed),
                         _ => {}
                     }
@@ -187,13 +181,20 @@ impl App {
                 })),
         );
         if matches!(next, AfterFailure::Retry) {
+            let wait = self.cfg.retry_after;
             self.emit(
                 run,
-                ev(EventKind::SubtaskRetryScheduled, Actor::Janus, format!("按重试策略为 {id} 创建第 {} 次尝试", n + 1))
-                    .subtask(id)
-                    .data(json!({
-                        "next": n + 1, "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务描述、上游结果和上次失败原因"
-                    })),
+                ev(
+                    EventKind::SubtaskRetryScheduled,
+                    Actor::Janus,
+                    format!("{} 秒后为 {id} 开始第 {} 次尝试", wait.as_secs(), n + 1),
+                )
+                .subtask(id)
+                .data(json!({
+                    "next": n + 1,
+                    "retryAt": now_ms() + wait.as_millis() as i64,
+                    "strategy": "回到原来的会话从中断处继续；回不去时新建会话，注入子任务描述、上游结果和上次失败原因"
+                })),
             );
         } else {
             self.emit(
