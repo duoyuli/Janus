@@ -772,7 +772,9 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             let strategy = tr!(l, "重试策略：{s}", "Retry strategy: {s}");
             // How long it waits before the next attempt, as the scheduler set it (`retryAt`).
             let text = match d["retryAt"].as_i64().map(|at| ((at - e.ts).max(0) + 999) / 1000) {
-                Some(secs) => tr!(l, "{secs} 秒后重试。{strategy}", "Retrying in {secs}s. {strategy}"),
+                Some(secs) => {
+                    tr!(l, "最早 {secs} 秒后重试。{strategy}", "Retrying in {secs}s at the earliest. {strategy}")
+                }
                 None => strategy,
             };
             plain("note", text, Tone::Gray)

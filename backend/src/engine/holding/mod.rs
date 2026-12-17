@@ -127,8 +127,8 @@ impl App {
     }
 
     /// The runs whose agents are at work now, which restarting the server (an app update) would
-    /// cut off: a goal not delivered yet (starting, or running, paused too), a subtask running,
-    /// or a session in a turn (the lead after delivery, a chat, a Loop, a consolidation). A
+    /// cut off: a goal not delivered yet (starting, or running, paused too), a subtask running or
+    /// waiting for its automatic retry, or a session in a turn (the lead after delivery, a chat, a Loop, a consolidation). A
     /// session open but waiting for the person is not at work.
     // @project-doc docs/architecture/20261031-frontend.md#auto_update
     pub fn at_work(&self) -> Vec<String> {
@@ -138,7 +138,7 @@ impl App {
             .filter(|r| {
                 let st = r.hub.st.lock().unwrap();
                 st.main.in_turn()
-                    || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running)
+                    || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running || t.retry_at.is_some())
                     || matches!(st.status, RecordStatus::Starting | RecordStatus::Running)
             })
             .map(|r| r.hub.id.clone())

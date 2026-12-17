@@ -26,7 +26,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261213-data_migrations.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行的子任务、一轮还没结束的会话；会话开着但在等人不算。应用自动更新等它为空再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)），以及审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
+| GET | `/api/meta` | Agent 类型定义（`kinds`）、服务的发布版本（`version`，打包时的 `JANUS_VERSION`，从源码构建时是 crate 版本）、数据版本（`dataVersion`，见[数据升级](../architecture/20261213-data_migrations.md#migrations)）、Janus home（`home`）、每个 Agent 自己的目录所在的位置（`agentsDir`，用 `~` 写的，Agent 编辑器显示 `<agentsDir>/<id>`），以及现在有 Agent 在干活的 Run（`atWork`，Run id 列表：还没交付的目标、正在执行或等着自动重试的子任务、一轮还没结束的会话；会话开着但在等人不算。应用自动更新等它为空再重开，见 [macOS 应用](../architecture/20261031-frontend.md#auto_update)），以及审计日志的筛选（`auditCategories`：每种事件类型显示在哪一类下，`subtasks`、`messages`、`outputs`、`decisions` 或 `progress`，`EventKind::audit_category`；客户端按它筛选，不自己按类型判断） |
 | GET | `/api/language` | 应用当前的语言 `{"language": ...}`，取 `zh` 或 `en`：之后创建的 Run 给 Agent 的文字用这种语言，没有设置过时为 `zh`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language) |
 | GET | `/api/time-zone?lang=` | Janus 的时区和可选的时区，见[时区](20261031-http_api.md#time_zone) |
 | PUT | `/api/time-zone` | 选时区 `{"zone": "Asia/Shanghai"}`，空字符串跟随系统，见[时区](20261031-http_api.md#time_zone) |

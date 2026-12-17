@@ -270,6 +270,7 @@ async fn a_cancel_during_the_retry_pause_holds() {
     wait_until(&h.app, &run, "T1 failed once", |e| subtask_event(e, "subtask.retry_scheduled", "T1")).await;
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[尝试失败] T1"), "the lead reads the failure during the pause: {board}");
+    assert!(board.contains("自动重试，不用处理"), "and that Janus retries it by itself: {board}");
     let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["T1"], "reason": "换个做法" })).await;
     assert!(!err, "{text}");
     tokio::time::sleep(Duration::from_millis(3500)).await;

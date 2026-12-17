@@ -10,6 +10,7 @@ use crate::engine::session::LOOP_REPEAT;
 use crate::engine::session::watch::StallReason;
 use crate::store::db::Event;
 use crate::team::run::attempts::session::*;
+use crate::team::run::model::event_data::AfterAttempt;
 use crate::team::run::model::event_data::BoardPostKind;
 use crate::team::run::model::event_data::FailReason;
 use crate::team::run::model::evidence::Summary;
@@ -214,10 +215,25 @@ pub(crate) fn board_entry(run: &Run, e: &Event) -> Option<String> {
         }
         EventKind::AttemptFailed => {
             let (n, error) = (e.attempt.unwrap_or(1), d["error"].as_str().unwrap_or(&e.text));
+            // What Janus does next, so the lead does not take a subtask waiting for its retry
+            // for one that is stuck.
+            let next = match d["next"].as_str().and_then(AfterAttempt::parse) {
+                Some(AfterAttempt::Retry) => tr!(
+                    lang,
+                    "（Janus 稍后会让它回到原会话自动重试，不用处理）",
+                    " (Janus will retry it in its own session shortly; nothing to do)"
+                ),
+                Some(AfterAttempt::Paused) => tr!(
+                    lang,
+                    "（重试也没有进展，Janus 暂停了任务，等用户处理）",
+                    " (its retry got nowhere either; Janus paused the run for the person)"
+                ),
+                _ => String::new(),
+            };
             tr!(
                 lang,
-                "- [尝试失败] {it}· {name}，第 {n} 次尝试：{error}",
-                "- [Attempt failed] {it} · {name}, attempt {n}: {error}"
+                "- [尝试失败] {it}· {name}，第 {n} 次尝试：{error}{next}",
+                "- [Attempt failed] {it} · {name}, attempt {n}: {error}{next}"
             )
         }
         EventKind::SubtaskFailed if d["reason"] == FailReason::Verification.as_str() => {
