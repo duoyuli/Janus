@@ -67,8 +67,10 @@ fn broken_doc_refs(text: &str) -> Vec<(usize, String)> {
     broken
 }
 
-/// Build output a current doc may name though the repository does not hold it.
-const BUILD_OUTPUT: &[&str] = &["backend/target", "frontend/web/dist", "frontend/macos/.build"];
+/// Build output and installed dependencies a current doc may name though the repository does not
+/// hold them (a fresh worktree has none of them).
+const BUILD_OUTPUT: &[&str] =
+    &["backend/target", "frontend/web/dist", "frontend/web/node_modules", "frontend/macos/.build"];
 
 /// The source paths `line` of a doc writes in backticks (`backend/…`, `frontend/…`), without the
 /// `:line` or `#…` after one. A path with a placeholder (`<id>.md`, `*`, `{a,b}`) names no one
@@ -85,7 +87,11 @@ fn source_paths(line: &str) -> Vec<&str> {
             let s = s.rsplit_once(':').filter(|(_, n)| line_number(n)).map_or(s, |(path, _)| path);
             s.trim_end_matches('/')
         })
-        .filter(|path| !BUILD_OUTPUT.iter().any(|built| path.starts_with(built)))
+        .filter(|path| {
+            !BUILD_OUTPUT
+                .iter()
+                .any(|built| path.strip_prefix(built).is_some_and(|r| r.is_empty() || r.starts_with('/')))
+        })
         .collect()
 }
 
@@ -161,8 +167,17 @@ fn a_reference_to_nothing_is_caught() {
     assert_eq!(found, [(1, "no_such_section"), (2, "rules")]);
 
     let doc = "Built from `backend/src/main.rs:12`, kept in `backend/src/no_such_file.rs`, served from \
-               `frontend/web/dist/index.html`, one file per `backend/src/assets/employees/<id>.md`.";
-    assert_eq!(missing_sources(doc), [(1, "backend/src/no_such_file.rs".to_string())]);
+               `frontend/web/dist/index.html`, one file per `backend/src/assets/employees/<id>.md`.\n\
+               Ignored: `frontend/web/node_modules/`, `frontend/web/node_modules/.bin/vite`; \
+               not build output: `frontend/web/node_modules_list.txt`, `frontend/web/distribution.ts`.";
+    assert_eq!(
+        missing_sources(doc),
+        [
+            (1, "backend/src/no_such_file.rs".to_string()),
+            (2, "frontend/web/node_modules_list.txt".to_string()),
+            (2, "frontend/web/distribution.ts".to_string()),
+        ]
+    );
 }
 
 /// The doc anchors in `text` that point at a section an anchor above them in the same text already
