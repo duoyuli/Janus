@@ -61,18 +61,21 @@ def stand_in_sidecar(home, python, lines=None):
 
 def notification_db(path, rows, ago=300):
     """Notification Center's database as macOS keeps it (the tables and columns Janus reads; each
-    notification a binary property list, with its own id): `rows` are (app, title, body),
-    delivered `ago` seconds ago, a second apart; added to the rows already there."""
+    notification a binary property list, with its own id): `rows` are (app, title, body), or
+    dicts of those that may also give a `subtitle` and their own `ago`, delivered `ago` seconds
+    ago, a second apart; added to the rows already there."""
     os.makedirs(os.path.dirname(path), exist_ok=True)
     db = sqlite3.connect(path)
     db.executescript("CREATE TABLE IF NOT EXISTS app (app_id INTEGER PRIMARY KEY, identifier VARCHAR);"
                      "CREATE TABLE IF NOT EXISTS record (rec_id INTEGER PRIMARY KEY, app_id INTEGER, uuid BLOB, data BLOB, request_date REAL,"
                      " request_last_date REAL, delivered_date REAL, presented Bool, style INTEGER, snooze_fire_date REAL);")
-    for i, (app, title, body) in enumerate(rows):
-        row = db.execute("SELECT app_id FROM app WHERE identifier = ?", (app,)).fetchone()
-        app_id = row[0] if row else db.execute("INSERT INTO app (identifier) VALUES (?)", (app,)).lastrowid
-        data = plistlib.dumps({"app": app, "req": {"titl": title, "body": body}}, fmt=plistlib.FMT_BINARY)
-        delivered = time.time() - 978307200 - ago + i
+    for i, n in enumerate(rows):
+        n = n if isinstance(n, dict) else dict(zip(("app", "title", "body"), n))
+        row = db.execute("SELECT app_id FROM app WHERE identifier = ?", (n["app"],)).fetchone()
+        app_id = row[0] if row else db.execute("INSERT INTO app (identifier) VALUES (?)", (n["app"],)).lastrowid
+        req = {"titl": n["title"], "body": n["body"]} | ({"subt": n["subtitle"]} if n.get("subtitle") else {})
+        data = plistlib.dumps({"app": n["app"], "req": req}, fmt=plistlib.FMT_BINARY)
+        delivered = time.time() - 978307200 - n.get("ago", ago) + i
         db.execute("INSERT INTO record (app_id, uuid, data, delivered_date) VALUES (?, ?, ?, ?)", (app_id, os.urandom(16), data, delivered))
     db.commit()
     db.close()
