@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
-## 2026.12.17.2
+## 2026.12.17.3
 
 - 修复：团队记忆整理时读的提交记录更准了。以前按提交时间读上次整理以来的提交，从队友那拉来的、提交时间早于上次整理的提交会被漏掉；现在从上次整理时仓库所在的那个提交往后读，拉来的也算（换了分支或改写了历史时仍按时间读）。认 Janus 任务的提交也更全：同一个仓库在别的团队里的任务、很早创建很晚才合并的任务，以及 `git pull --rebase`、在 GitHub 上 squash 或 rebase 合并后拉回来的提交，都不再当成在 Janus 之外的提交；「最多 200 次」改为去掉 Janus 的提交之后再算，提示里的次数也准了。「现在整理」能点就能开始，不会再出现只有 Janus 的提交时能点、一点就报错。升级后要从提交记录开始第一次整理的团队一个接一个地整理，不再同时开很多会话；团队目录不是 Git 仓库时不再每次启动写一行日志。读了提交记录的整理写下的记忆不能标成「核对过」。
 
