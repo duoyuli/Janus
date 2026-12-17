@@ -4,6 +4,20 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.5
+
+- 改进：微信对话窗口重开后，期间攒下的几条团队消息合成一条发：「期间有 N 件事」，每件一行，带着编号，回复时带上编号处理哪件。发之前会再看一遍，提问、审批和表单在 Mac 上已经处理过的不再发，管家页的微信记录里写明「已经处理过了」或「已和期间的其他消息合成一条发到微信」。
+- 修复：叫管家按名字叫醒值班时，只在它能推进的打开的团队里找。以前会叫醒别的团队（包括「不能派」的团队）里同名的值班；现在几个团队都有这个名字时，管家会列出各自的 id 请你挑，也可以写上团队。
+- 修复：管家的概况每节写明总数，条目太多只列出一部分时写「显示 30 / 共 45」，不再把截断后的条数当成全部。值班是否醒着、条目属于哪个团队，改从类型化的字段读。
+- 性能：管家页显示对话时，团队消息和它们所属的任务、对话一次读完，不再每条消息各查一次；服务重启后补扫漏掉的团队事件，只读监听开始之后的事件，已经写过的不再重新拼正文。
+- 改进：管家的提示词把推进团队的规矩只写一处，工具说明只写做什么、作用在哪，去掉了重复的说法。
+
+- Improved: when the WeChat window reopens, the team messages that waited go as one, "N things while you were away", a line each with its number, so you reply with the number of the one you mean. Each is checked again first: a question, approval or form you already dealt with on the Mac is not sent, and the Steward page's WeChat record says it was already dealt with, or went to WeChat together with the others.
+- Fixed: asking the Steward to wake a Loop by name looks only in the open teams it may move on. It used to wake a Loop of the same name in another team, a "Can't dispatch" one included; when several teams have that name the Steward now lists their ids for you to pick from, or you can name the team.
+- Fixed: each part of the Steward's overview gives its total, and when only some of many are listed it says "showing 30 of 45" instead of passing the listed ones off as all. Whether a Loop is awake and which team an entry belongs to are read from typed fields.
+- Performance: the Steward page reads a conversation's team messages, with their runs and chats, all at once instead of once per message; after a restart, catching up on missed team events reads only the events since listening began and no longer rewrites those already written.
+- Improved: the Steward's prompt states the rules for moving teams on in one place, and its tools say only what they do and where, without the repeats.
+
 ## 2026.12.17.4
 
 - 修复：管家归纳时不再给每天都来的验证码短信、服务号、CI 通知和群里天天说话的人建 Wiki 页。以前群发、推送和自动发来的消息只是不算「你亲自参与」，照字面仍满足另一条「在不同的日子里出现过」；现在它们和群里别人之间说的话一开始就去掉，来多少天都不建。私聊、邮件、短信里别人直接发给你的，只有一天也照样建页。
