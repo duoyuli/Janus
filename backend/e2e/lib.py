@@ -209,10 +209,12 @@ class Failure(Exception):
 class Checks:
     """The checks of one scenario: each is printed and kept for the report, with when it was made
     (`at`, seconds since the scenario began), so the report shows where a scenario's time went.
-    `budget` is the seconds the scenario may take, when it has one."""
+    `budget` is the seconds the scenario may take, when it has one. `skipped` are the checks this
+    machine could not make (`skip`), named again in the summary so the lost coverage shows."""
 
     def __init__(self, name):
         self.name, self.items, self.error, self.seconds = name, [], None, 0.0
+        self.skipped = []
         self.at, self.began, self.budget = [], time.time(), None
 
     def __call__(self, ok, what):
@@ -221,6 +223,11 @@ class Checks:
         self.at.append(time.time() - self.began)
         say(f"  {'✓' if ok else '✗'} [{self.name}] {what}")
         return ok
+
+    def skip(self, what):
+        """A check not made here, and why (`what`): it neither passes nor fails the scenario."""
+        self.skipped.append(what)
+        say(f"  ⚠ [{self.name}] 跳过：{what}")
 
     def must(self, ok, what):
         if not self(ok, what):

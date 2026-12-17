@@ -313,6 +313,9 @@ def main():
         say(f"  ✗ {r.name}：" + (r.error.splitlines()[0] if r.error else "; ".join(w for ok, w in r.items if not ok)))
     for r in over_budget(results):
         say(f"  ⚠ {r.name} 用了 {r.seconds:.0f} 秒，预算 {r.budget} 秒")
+    for r in results:
+        for what in r.skipped:
+            say(f"  ⚠ {r.name} 跳过：{what}")
     again = [r.name for r in failed if r.name in {s.name for s in SCENARIOS}]
     if again:
         flags = "".join(f" {f}" for f, on in (("--packaged", a.packaged), ("--real", a.real), ("--no-app", a.no_app), (f"--jobs {n_jobs}", n_jobs != DEFAULT_JOBS)) if on)

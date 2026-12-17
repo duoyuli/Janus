@@ -1,11 +1,9 @@
 """Chats with one digital employee (docs/domains/20261120-chats.md)."""
 
-import ctypes
 import os
-import subprocess
 import time
 
-from app import drawn
+from app import drawn, screen_locked
 from lib import paths_with, wait
 from scenarios import scenario
 
@@ -225,9 +223,9 @@ def long_chats(ctx, c):
     # Scrolling up while the conversation is still building its newest rows: the view stays where
     # the person took it, nothing more is put above what they read, and older rows come from the
     # button. (It went on building, and took the view back down for a second or two.)
-    if _screen_locked():
+    if screen_locked():
         # A locked screen gives windows no display cycles: a scroll never runs (as in ChatScrollTests).
-        c(True, "屏幕已锁定或显示器睡着，窗口不滚动：跳过「打开后马上往上滑」，解锁后重跑 long-chats")
+        c.skip("屏幕已锁定或显示器睡着，窗口不滚动：「打开后马上往上滑」没有检查，解锁后重跑 long-chats")
     else:
         ctx.app.do("open inbox", f"open {ctx.owner(chat)}:{chat}")
         # Tall enough to go up, and down at its newest already: the swipe starts from there.
@@ -291,19 +289,6 @@ def _long_reply():
     items = "\n".join(f"- 第 {n} 项：`/api/v1/admin/ops/item-{n}?filter=all&page=1` 记录了这一项的请求和结论，按时间顺序列出。" for n in range(1, 9))
     return (f"结论先说：**三个服务都正常返回，没有出现别的模型。**\n\n## 调用情况\n\n| 编号 | 名称 | 地址 | 请求 | 结论 |\n|---|---|---|---|---|\n{rows}\n\n"
             f"## 依据\n\n{items}\n\n## 顺带发现\n\n1. **配置矛盾**：一项回退规则指向不允许的协议，触发时会被拒绝。\n2. **刷屏**：一个不支持的端点被反复调用。\n\n今天没有触发告警。")
-
-
-def _screen_locked():
-    """The login session's screen is locked, or the display asleep (it sleeps before an idle screen
-    locks): windows then get no display cycles."""
-    out = subprocess.run(["ioreg", "-n", "Root", "-d1", "-a"], capture_output=True, text=True).stdout
-    if "CGSSessionScreenIsLocked" in out:
-        return True
-    cg = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
-    cg.CGMainDisplayID.restype = ctypes.c_uint32
-    cg.CGDisplayIsAsleep.argtypes = [ctypes.c_uint32]
-    cg.CGDisplayIsAsleep.restype = ctypes.c_bool
-    return cg.CGDisplayIsAsleep(cg.CGMainDisplayID())
 
 
 def _settled(cv):

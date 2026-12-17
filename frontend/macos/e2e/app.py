@@ -1,6 +1,7 @@
 """The macOS app as the end-to-end tests drive it, and how a scenario run is recorded and reported
 (docs/operations/20261206-e2e_tests.md#product_e2e)."""
 
+import ctypes
 import itertools
 import json
 import os
@@ -145,6 +146,19 @@ def drawn(path):
     return w >= 300 and h >= 200 and os.path.getsize(path) > w * h / 400
 
 
+def screen_locked():
+    """The login session's screen is locked, or the display asleep (it sleeps before an idle screen
+    locks): windows then get no display cycles."""
+    out = subprocess.run(["ioreg", "-n", "Root", "-d1", "-a"], capture_output=True, text=True).stdout
+    if "CGSSessionScreenIsLocked" in out:
+        return True
+    cg = ctypes.cdll.LoadLibrary("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics")
+    cg.CGMainDisplayID.restype = ctypes.c_uint32
+    cg.CGDisplayIsAsleep.argtypes = [ctypes.c_uint32]
+    cg.CGDisplayIsAsleep.restype = ctypes.c_bool
+    return cg.CGDisplayIsAsleep(cg.CGMainDisplayID())
+
+
 # A scenario that took more than this many times its budget fails: it has become slow, or waits on
 # something it should not. Up to there the report and the summary only name it.
 OVER_BUDGET = 2
@@ -180,7 +194,7 @@ def write_report(path, title, results, notes=()):
     beside it as `.json`, for comparing one run with another."""
     with open(os.path.splitext(path)[0] + ".json", "w") as f:
         json.dump({"title": title, "scenarios": [
-            {"name": r.name, "passed": r.passed, "seconds": round(r.seconds, 1), "budget": r.budget, "error": r.error,
+            {"name": r.name, "passed": r.passed, "seconds": round(r.seconds, 1), "budget": r.budget, "error": r.error, "skipped": r.skipped,
              "checks": [{"ok": ok, "what": what, "at": round(at, 1)} for (ok, what), at in zip(r.items, r.at)]}
             for r in results]}, f, ensure_ascii=False, indent=1)
     lines = [f"# {title}", ""]
@@ -194,6 +208,7 @@ def write_report(path, title, results, notes=()):
         lines.append("")
         for (ok, what), at in zip(r.items, r.at):
             lines.append(f"- {'✓' if ok else '✗'} `{at:.1f}s` {what}")
+        lines += [f"- ⚠ 跳过：{what}" for what in r.skipped]
         if r.error:
             lines.append("")
             lines.append("```text")
