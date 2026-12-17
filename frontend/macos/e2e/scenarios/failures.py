@@ -6,10 +6,11 @@ from scenarios import scenario
 
 @scenario("failures")
 def failures(ctx, c):
-    """失败与处理：尝试失败后回到原会话重试、重试后下游恢复、没通过验收由负责人接受、取消连带下游、验证者判定不通过不能放行而是回到原会话返工并复审、返工时提醒基于旧结果的下游、不合法的证据方法"""
-    t = ctx.team("failures", members=("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"), script={
+    """失败与处理：尝试失败后回到原会话重试、交了结果之后这一轮出错时结果照样交上、重试后下游恢复、没通过验收由负责人接受、取消连带下游、验证者判定不通过不能放行而是回到原会话返工并复审、返工时提醒基于旧结果的下游、不合法的证据方法"""
+    t = ctx.team("failures", members=("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"), script={
         "T1": ["fail", "fail", "ok"], "T2": ["ok"], "T3": ["unmet", "unmet"], "T4": ["fail", "fail"],
-        "T5": ["ok"], "T6": ["handoff", "ok"], "V6": ["reject", "approve"], "D6": ["slow", "ok"], "T7": ["badmethod", "badmethod"]})
+        "T5": ["ok"], "T6": ["handoff", "ok"], "V6": ["reject", "approve"], "D6": ["slow", "ok"], "T7": ["badmethod", "badmethod"],
+        "T8": ["submit-fail", "ok"]})
     m = t.member
     run = t.run("会出问题的目标")
     lead = run.lead()
@@ -18,7 +19,7 @@ def failures(ctx, c):
         subtask("T3", m("m3")),
         subtask("T4", m("m4")), subtask("T5", m("m5"), deps=["T4"]),
         subtask("T6", m("m6"), owns=["api.rs"]), subtask("V6", m("m7"), verifies="T6"), subtask("D6", m("m8"), deps=["T6"]),
-        subtask("T7", m("m3"), deps=["T3"]))
+        subtask("T7", m("m3"), deps=["T3"]), subtask("T8", m("m9")))
     # T2 is blocked right after T1's last failure, in the next board entry: wait for it too.
     board = run.read_board(lambda b: all(x in b for x in ("[失败] T1", "[无法开始] T2", "[失败] T4", "[没通过验收] T3", "[验证未通过] V6")), timeout=120)
     c("[尝试失败] T1" in board, "第一次失败后自动重试（[尝试失败]）")
@@ -31,6 +32,11 @@ def failures(ctx, c):
     t3_submits = [e["data"] for e in run.has("tool.completed", subtask="T3") if e["data"].get("tool") == "janus.submit"]
     c(len(t3_submits) == 1 and "再交一次" in t3_submits[0]["output"], "janus.submit 收下没达到的结果，同时提醒可以再交一次")
     c(run.has("verification.failed", subtask="T3"), "核对结果记为 verification.failed")
+    run.wait_event("subtask.succeeded", subtask="T8", timeout=60)
+    t8_notes = [e["data"] for e in run.has("session.notice", subtask="T8")]
+    c(not run.has("attempt.failed", subtask="T8") and len(run.has("attempt.started", subtask="T8")) == 1
+      and t8_notes and t8_notes[0]["severity"] == "warning" and "429" in t8_notes[0]["description"],
+      f"T8 交了结果之后这一轮报 429：结果照样交上、照常完成，不算失败也不重试，会话里记一条提醒（{t8_notes}）")
 
     # The lead's choices.
     text, err = lead.call("retry", {"subtask": "T1", "session": "new"})
@@ -78,5 +84,8 @@ def failures(ctx, c):
       "改了文件的 T6 有独立验证，交付不标「没有独立验证」")
     ctx.ui(c, run.id, lambda r, s: {x["id"]: x["status"] for x in r["subtasks"]} == {
         "T1": "succeeded", "T2": "succeeded", "T3": "succeeded", "T4": "skipped_by_decision", "T5": "skipped_by_decision",
-        "T6": "succeeded", "V6": "succeeded", "D6": "succeeded", "T7": "failed"} and next(x for x in r["subtasks"] if x["id"] == "V6")["verdict"] == "approved",
+        "T6": "succeeded", "V6": "succeeded", "D6": "succeeded", "T7": "failed", "T8": "succeeded"} and next(x for x in r["subtasks"] if x["id"] == "V6")["verdict"] == "approved",
         "每个任务的状态与服务一致，V6 复审后显示通过", pages=("workbench", "fold all open", "subtask:T3", "subtask:T6", "subtask:V6"))
+    ctx.ui(c, run.id, lambda r, s: any("已收下的结果照常交上" in n["text"] and n["tone"] == "amber"
+                                       for n in r["conversations"].get("subtask:T8", {}).get("notes", [])),
+           "T8 的会话里有一行橙色提醒：这一轮出错，已收下的结果照常交上", pages=("subtask:T8",), on=("page subtask:T8",))

@@ -2,7 +2,7 @@
 """A scripted ACP agent for orchestrator tests.
 
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
-"ok", "fail", "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
+"ok", "fail", "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
 `locations`, then stays busy for two seconds so subtasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
@@ -790,6 +790,14 @@ def prompt(msg):
         outcome = "fail"
     if outcome == "fail":
         raise RuntimeError("scripted failure")
+    if outcome == "submit-fail":
+        # The result goes in, then the request that would close the turn is turned away, as a
+        # model API that answers 429 to an agent's last call.
+        hand_in(sid, result(sid))
+        raise RuntimeError("429 Too Many Requests")
+    if outcome == "submit-crash":
+        hand_in(sid, result(sid))
+        os._exit(1)
     if outcome == "mute":
         say(sid, "看过了，先这样。")
         return {"stopReason": "end_turn"}

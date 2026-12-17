@@ -435,10 +435,42 @@ impl App {
         }
     }
 
-    /// Prompt the session turn by turn until it hands in its result. Queued messages, a takeover
-    /// and the collaborator's questions to the lead take turns of their own; a turn that hands in
-    /// nothing is reminded once.
+    /// Prompt the session turn by turn until it hands in its result. A result `janus.submit` took
+    /// stays handed in when its turn then breaks off (the model API turns the closing request
+    /// away, the agent process dies): it passed every check as it came in, and only the closing
+    /// words were left. The session says so; a cancel still ends the attempt.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#structured_result
     async fn work_until_result(
+        &self,
+        run: &Run,
+        session: &mut PromptSession<'_>,
+        ctl: &mut Control,
+        ctx: &Ctx<'_>,
+        attempt_id: &str,
+        prompt: Option<String>,
+    ) -> Result<Ending> {
+        let err = match self.turns_until_result(run, session, ctl, ctx, attempt_id, prompt).await {
+            Err(err) if !err.is::<Cancelled>() => err,
+            done => return done,
+        };
+        let (id, lang) = (ctx.subtask.unwrap_or_default(), run.hub.lang);
+        let Some(Handed::Result { result, .. }) = self.take_handed(run, id, attempt_id) else { return Err(err) };
+        let title = lang.pick(
+            "这一轮结束时出错，已收下的结果照常交上",
+            "The turn broke off after its result was taken; the result is handed in as usual",
+        );
+        self.emit(
+            run,
+            ev(EventKind::SessionNotice, Actor::Janus, title)
+                .scope(ctx)
+                .data(json!({ "severity": "warning", "title": title, "description": format!("{err:#}") })),
+        );
+        Ok(if ctl.finishing() { Ending::by_person(Some(result), lang) } else { Ending::Submitted(result) })
+    }
+
+    /// The turns of `work_until_result`. Queued messages, a takeover and the collaborator's
+    /// questions to the lead take turns of their own; a turn that hands in nothing is reminded once.
+    async fn turns_until_result(
         &self,
         run: &Run,
         session: &mut PromptSession<'_>,

@@ -363,3 +363,46 @@ async fn traces_check_results_and_mark_stale_conclusions() {
     wait_delivered(&app2, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A result taken with `janus.submit` stays handed in when the turn it came in then breaks off
+/// (the model API answers 429, the agent process dies): the attempt ends as submitted, its result
+/// is checked as usual, and a warning in the session says what happened. Without a result such a
+/// turn is tried again (`retry_revives_a_failed_subtask_and_its_dependent`).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_handed_in_survives_a_turn_that_then_breaks_off() {
+    let h = harness(
+        "submit-then-fail",
+        &[("lead", false), ("m1", false), ("m2", false)],
+        json!({ "T1": ["submit-fail", "ok"], "T2": ["submit-crash", "ok"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 and T2 settled", |e| {
+        ["T1", "T2"].iter().all(|t| {
+            subtask_event(e, "subtask.succeeded", t)
+                || subtask_event(e, "attempt.failed", t)
+                || subtask_event(e, "subtask.failed", t)
+        })
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    for t in ["T1", "T2"] {
+        let of = |kind: &str| evs.iter().filter(|e| e.kind.as_str() == kind && e.subtask.as_deref() == Some(t)).count();
+        assert_eq!(of("attempt.failed"), 0, "{t}: the attempt is not failed");
+        assert_eq!(of("attempt.started"), 1, "{t}: no second attempt");
+        assert_eq!(of("result.submitted"), 1, "{t}: the result is handed in");
+        assert!(subtask_event(&evs, "subtask.succeeded", t), "{t}: and checked as usual");
+        let notice = evs
+            .iter()
+            .find(|e| e.kind.as_str() == "session.notice" && e.subtask.as_deref() == Some(t))
+            .unwrap_or_else(|| panic!("{t}: a notice says what happened"));
+        let d = notice.data.as_ref().unwrap();
+        assert_eq!(d["severity"], "warning", "{d}");
+        assert!(d["title"].as_str().unwrap().contains("已收下的结果"), "{d}");
+        assert!(!d["description"].as_str().unwrap_or_default().is_empty(), "{d}");
+    }
+    let failed = evs.iter().find(|e| e.kind.as_str() == "session.notice" && e.subtask.as_deref() == Some("T1"));
+    assert!(failed.unwrap().data.as_ref().unwrap()["description"].as_str().unwrap().contains("429"), "{failed:?}");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
