@@ -8,6 +8,7 @@ use super::*;
 pub(super) fn delivery(d: WechatDelivery, l: Lang) -> Option<Value> {
     match (d, why_unsent(d, l)) {
         (WechatDelivery::Pending | WechatDelivery::Sending, _) => None,
+        (WechatDelivery::Merged, _) => Some(json!({ "ok": true, "text": merged(l) })),
         (_, None) => Some(json!({ "ok": true, "text": tr!(l, "已发回微信", "Sent to WeChat") })),
         (_, Some(why)) => {
             Some(json!({ "ok": false, "text": tr!(l, "没发回微信：{why}", "Not sent to WeChat: {why}") }))
@@ -23,15 +24,24 @@ pub(in crate::steward) fn brief_delivery(d: WechatDelivery, l: Lang) -> Value {
             "还没发到微信：微信只在你说话后的 24 小时内能发，你下次在微信里说话时先发它",
             "Not in WeChat yet: WeChat takes it only within 24 hours of your last message; it goes first when you next write there"
         ) }),
+        (WechatDelivery::Merged, _) => json!({ "ok": true, "text": merged(l) }),
         (_, None) => json!({ "ok": true, "text": tr!(l, "已发到微信", "Sent to WeChat") }),
         (_, Some(why)) => json!({ "ok": false, "text": tr!(l, "没发到微信：{why}", "Not sent to WeChat: {why}") }),
     }
 }
 
+/// A team's note that went to WeChat with the others that waited, in one message.
+fn merged(l: Lang) -> String {
+    tr!(l, "已和期间的其他消息合成一条发到微信", "Sent to WeChat in one message with the others that waited")
+}
+
 /// Why something did not go to WeChat; none when it went, or is still on its way.
 pub(super) fn why_unsent(d: WechatDelivery, l: Lang) -> Option<String> {
     Some(match d {
-        WechatDelivery::Pending | WechatDelivery::Sending | WechatDelivery::Sent => return None,
+        WechatDelivery::Pending | WechatDelivery::Sending | WechatDelivery::Sent | WechatDelivery::Merged => {
+            return None;
+        }
+        WechatDelivery::Settled => tr!(l, "已经处理过了", "it was dealt with already"),
         WechatDelivery::Partial => tr!(l, "只发出了前面一部分", "only its first part went"),
         WechatDelivery::Expired => tr!(l, "已超过 24 小时", "more than 24 hours later"),
         WechatDelivery::Lapsed => tr!(l, "微信连接失效了", "the WeChat connection lapsed"),

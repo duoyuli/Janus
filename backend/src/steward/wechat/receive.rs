@@ -48,6 +48,8 @@ pub(super) enum Reply {
     /// What row `id` of the outbox has to go (a brief, a team's note, an answer kept before a
     /// restart), in `context` of the person's message sent at `at` (`brief`).
     Waiting { id: String, context: String, at: i64 },
+    /// The teams' notes of rows `ids`, which waited together: one message saying what they are.
+    Digest { ids: Vec<String>, context: String, at: i64 },
 }
 
 impl App {
@@ -206,6 +208,11 @@ impl App {
                 Reply::Waiting { id, context, at } => {
                     if let Err(e) = self.send_wechat_waiting(&conn, &id, &context, at).await {
                         crate::base::config::log(format!("微信：等着发的消息没发：{e:#}"));
+                    }
+                }
+                Reply::Digest { ids, context, at } => {
+                    if let Err(e) = self.send_wechat_digest(&conn, &ids, &context, at).await {
+                        crate::base::config::log(format!("微信：攒下的团队消息没发：{e:#}"));
                     }
                 }
                 Reply::Answer { mut said, pictures, context, at } => {

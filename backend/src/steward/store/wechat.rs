@@ -108,6 +108,11 @@ wire_enum! {
         Interrupted = "interrupted",
         /// The steward could not answer it (the error shows on its page).
         Failed = "failed",
+        /// A team's request that was dealt with before it went: it is not sent.
+        Settled = "settled",
+        /// A team's note that waited while WeChat took nothing, sent in one message with the
+        /// others that waited (「期间有 N 件事」).
+        Merged = "merged",
     }
 }
 

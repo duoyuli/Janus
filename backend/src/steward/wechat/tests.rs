@@ -1458,3 +1458,108 @@ async fn a_note_waits_out_a_paused_token() {
     until("sent after", || s.lock().unwrap().sent.len() == 2).await;
     until("noted", || note().wechat == Some(crate::steward::store::wechat::WechatDelivery::Sent)).await;
 }
+
+/// Teams' notes that waited while WeChat took nothing go as one message when the person next
+/// writes: a line each, and how to answer one; a request dealt with meanwhile is not sent.
+#[tokio::test]
+async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
+    use crate::steward::store::teams::{Dispatch, DispatchState, TeamMessage, TeamMessageKind};
+    use crate::steward::store::wechat::WechatDelivery;
+    use crate::steward::store::{Message, MessageKind, Via};
+    use crate::store::db::Event;
+    let (url, s) = stand_in().await;
+    let app = ready("team-digest", &url);
+    let mut settings = app.steward_settings().unwrap();
+    settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
+    app.db.put_app_setting(&settings, 0).unwrap();
+    connected(&app, &url, &s).await;
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
+    until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    context_aged(&app, 30);
+    for run in ["r-a", "r-b"] {
+        app.db.insert_record(run, RecordKind::Goal, &format!("修 {run}"), "/tmp", &json!({}), 1).unwrap();
+        let d = Dispatch {
+            id: format!("d-{run}"),
+            said: "u1".into(),
+            via: Via::Wechat,
+            said_at: 1,
+            words: "修".into(),
+            to: crate::steward::store::teams::DispatchTo::Team("ws".into()),
+            goal: format!("修 {run}"),
+            context: String::new(),
+            state: DispatchState::Dispatched,
+            code: None,
+            run: Some(run.into()),
+            created_at: 1,
+            decided_at: Some(1),
+            chat_sends: 0,
+        };
+        app.db.put_dispatch(&d).unwrap();
+        let e = Event {
+            owner: crate::engine::record::LogOwner::Run,
+            record_id: run.into(),
+            seq: 5,
+            ts: 1,
+            kind: "run.failed".into(),
+            actor: "janus".into(),
+            to: None,
+            subtask: None,
+            attempt: None,
+            text: "失败".into(),
+            data: Some(json!({ "error": "坏了" })),
+        };
+        app.note_team_event(&e).unwrap();
+    }
+    // A question that was answered on the Mac before WeChat took anything: it asks no more.
+    app.db.insert_record("r-q", RecordKind::Goal, "问", "/tmp", &json!({}), 1).unwrap();
+    let n = app.db.next_team_message().unwrap();
+    let m = Message {
+        id: "n-q".into(),
+        kind: MessageKind::Team,
+        text: format!("「ws」团队 · 提问 #{n} · 问\n用 A 还是 B？"),
+        at: crate::base::util::now_ms(),
+        via: Via::Wechat,
+        images: vec![],
+        looked: vec![],
+        pages: vec![],
+    };
+    let t = TeamMessage {
+        message: m.id.clone(),
+        run: "r-q".into(),
+        seq: 3,
+        kind: TeamMessageKind::Question,
+        n,
+        key: Some("q-1".into()),
+        wechat: Some(WechatDelivery::Pending),
+    };
+    app.db.add_team_message(&m, &t).unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(s.lock().unwrap().sent.len(), 1, "nothing goes past the 24 hours");
+
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
+    until("the notes in one, then the answer", || s.lock().unwrap().sent.len() == 3).await;
+    let (context, digest) = texts_sent(&s)[1].clone();
+    assert_eq!(context, "ctx-2");
+    assert!(
+        digest.starts_with("期间有 2 件事：\n- 「ws」团队 · 失败 · 修 r-a\n- 「ws」团队 · 失败 · 修 r-b\n"),
+        "{digest}"
+    );
+    assert!(!digest.contains("用 A 还是 B"), "{digest}");
+    let outcome = |id: &str| app.db.outbox(id).unwrap().map(|(d, _)| d);
+    until("noted", || {
+        app.db
+            .messages(0)
+            .unwrap()
+            .iter()
+            .filter(|m| m.kind == MessageKind::Team && m.id != "n-q")
+            .all(|m| outcome(&m.id) == Some(WechatDelivery::Merged))
+    })
+    .await;
+    assert_eq!(outcome("n-q"), Some(WechatDelivery::Settled));
+}

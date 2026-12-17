@@ -82,7 +82,7 @@ def message(mid, sender, text, context):
 
 @scenario("wechat", own=True, budget=45)
 def wechat(ctx, c):
-    """管家接微信：设置 › 管家的「微信」先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在简报页的面板里选了「简报同时发到 微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；令牌失效时微信一节写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
+    """管家接微信：设置 › 管家的「微信」先写明经过微信的服务器才连；应用画出服务端给的二维码，在 Mac 上输入手机显示的数字（输错一次重输）后连上，凭据只在密钥文件里；手机上扫码的人发来的话写进对话、标着「微信」，回答带着那条消息的 context_token 发回去，回答下写「已发回微信」；别人发的不进对话；在简报页的面板里选了「简报同时发到 微信」后，写好的简报带着最近那条消息的 context_token 发到微信，简报页写「已发到微信」；过了 24 小时，团队的两条提问不发，用户再说话时合成一条「期间有 2 件事」先发出，团队消息卡片下写着合成一条发到了微信；令牌失效时微信一节写着连接失效；断开后凭据删掉、通知了 iLink；应用显示的每一块都和服务端的视图一致"""
     ilink = ILink()
     try:
         with ctx.private("wechat", JANUS_WECHAT_URL=ilink.url) as ctx:
@@ -199,6 +199,34 @@ def run(ctx, c, ilink):
     app.do("open steward", "steward-page briefs", "shot steward-brief-sent")
     c(drawn(app.picture("steward-brief-sent")), "应用：简报页的「已发到微信」画出来了（steward-brief-sent.png）")
 
+    # Past the 24 hours, the teams' questions wait; when the person writes again, they go as one
+    # message, then the answer.
+    kept = json.load(open(secret))
+    kept["contextAt"] = int(time.time() * 1000) - 30 * 3600 * 1000
+    with open(secret, "w") as f:
+        json.dump(kept, f)
+    t = ctx.team("wxdesk")
+    for goal, q in [("把登录页的报错改清楚", "报错写中文还是英文？"), ("首页改成深色", "深色用纯黑还是深灰？")]:
+        r = t.run(goal)
+        text, err = r.lead().call("ask_user", {"question": q, "why": "你定", "options": ["A", "B"]})
+        c(not err, f"负责人提问：{q}")
+    teams = lambda a: [m for m in a["messages"] if m["kind"] == "team"]
+    wait(lambda: len(teams(ctx.api("GET", "/api/steward?lang=zh"))) == 2, "两条提问写进对话", 60)
+    time.sleep(1)
+    c(len(ilink.sent) == 2, "过了 24 小时，提问没有发到微信")
+    ilink.then(updates=[{"ret": 0, "get_updates_buf": "c2", "msgs": [message(1003, "me@im.wechat", "在吗", "ctx-me2")]}])
+    wait(lambda: len(ilink.sent) == 4, "攒下的提问合成一条发出，再回答", 120)
+    digest = ilink.sent[2]["item_list"][0]["text_item"]["text"]
+    c(ilink.sent[2]["context_token"] == "ctx-me2" and digest.startswith("期间有 2 件事：\n- 「wxdesk」团队 · 提问 #1")
+      and "#2" in digest and "回复时带上编号" in digest, f"两条提问合成一条「期间有 2 件事」发到微信（{digest[:60]}）")
+    merged = {"ok": True, "text": "已和期间的其他消息合成一条发到微信"}
+    st = app.until(lambda s: s.get("steward") is not None and [m["parts"]["delivery"] for m in teams(s["steward"])] == [merged, merged]
+                   and [m["parts"] for m in teams(s["steward"])] == [m["parts"] for m in teams(ctx.api("GET", "/api/steward?lang=zh"))],
+                   "应用的团队消息写着合成一条发到了微信", "open steward", "steward-page conversation")
+    c(True, "团队消息卡片下写「已和期间的其他消息合成一条发到微信」，和服务端一致")
+    app.do("open steward", "steward-page conversation", "shot steward-wechat-digest")
+    c(drawn(app.picture("steward-wechat-digest")), "应用：合成一条发出的团队消息画出来了（steward-wechat-digest.png）")
+
     # iLink says the token is no longer good: the tab says the connection lapsed.
     ilink.then(updates=[{"ret": -14, "errcode": -14, "errmsg": "session timeout"}])
     st = same("连接失效", lambda w: (w["state"], w["title"], w["line"], w["note"], w.get("button")), want=lambda p: p[0] == "lapsed")
@@ -216,4 +244,4 @@ def run(ctx, c, ilink):
     wait(lambda: "notifystop" in ilink.notices, "通知 iLink 停止", 30)
     c(True, "断开时通知了 iLink")
     kinds = [m["kind"] for m in ctx.api("GET", "/api/steward?lang=zh")["messages"]]
-    c(len(kinds) == 3 and kinds[-1] == "brief", f"对话里的消息留着：微信来的一问一答和写了简报的那一行（{kinds}）")
+    c(kinds.count("team") == 2 and len(kinds) == 7, f"对话里的消息留着：微信来的两问两答、写了简报的那一行和两条团队消息（{kinds}）")

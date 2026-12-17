@@ -399,6 +399,18 @@ impl App {
         Ok(())
     }
 
+    /// Whether team message `message` still has something to tell: a question, an approval or a
+    /// form only while it waits on the person; anything else always.
+    pub(in crate::steward) fn team_message_current(&self, message: &str) -> Result<bool> {
+        let Some(t) = self.db.team_messages_of(&[message])?.pop() else { return Ok(false) };
+        if !matches!(t.kind, TeamMessageKind::Question | TeamMessageKind::Approval | TeamMessageKind::Input) {
+            return Ok(true);
+        }
+        let Some(row) = self.db.record(&t.run)? else { return Ok(false) };
+        let key = t.key.unwrap_or_default();
+        Ok(self.run_asks(&row, self.language())?.pending.iter().any(|o| o.decision == key))
+    }
+
     /// What the team messages among `messages` show besides their text, read for them all at
     /// once: the team message of each, and the run or chat each is about with whom it went to.
     pub(in crate::steward) fn team_message_parts_of(&self, messages: &[Message], l: Lang) -> Result<TeamMessageParts> {

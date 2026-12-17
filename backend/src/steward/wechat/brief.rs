@@ -124,12 +124,16 @@ impl App {
 
     /// What to send first, now that the person wrote (in `context`, at `at`): the latest brief
     /// waiting, written in the last 24 hours (older ones waiting no longer go), then the teams'
-    /// notes and the follow-ups said due waiting from those 24 hours, oldest first.
+    /// notes (several waiting together go as one message, `Reply::Digest`) and the follow-ups said
+    /// due waiting from those 24 hours, oldest first.
     pub(super) fn wechat_waiting(&self, context: &str, at: i64) -> Vec<Reply> {
         let now = now_ms();
         let mut out = vec![];
         for (kind, latest_only) in [(OutboxKind::Brief, true), (OutboxKind::Team, false), (OutboxKind::Due, false)] {
             match self.db.outbox_waiting(kind, now - REPLY_WINDOW, now, latest_only) {
+                Ok(ids) if kind == OutboxKind::Team && ids.len() > 1 => {
+                    out.push(Reply::Digest { ids, context: context.to_string(), at })
+                }
                 Ok(ids) => {
                     out.extend(ids.into_iter().map(|id| Reply::Waiting { id, context: context.to_string(), at }))
                 }
@@ -147,6 +151,11 @@ impl App {
     /// error: nothing is sent on a guess.
     pub(super) async fn send_wechat_waiting(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
         let Some((kind, m)) = self.db.outbox_to_go(id)? else { return Ok(()) };
+        if kind == OutboxKind::Team && !self.team_message_current(id)? {
+            self.db.set_outbox(id, WechatDelivery::Settled, now_ms())?;
+            self.steward_changed();
+            return Ok(());
+        }
         let text = match m.kind {
             crate::steward::store::MessageKind::Brief => self.brief_for_wechat(&m),
             _ => m.text,
@@ -158,6 +167,67 @@ impl App {
         self.db.set_outbox(id, outcome, now_ms()).context("没记下发到微信的结果")?;
         self.steward_changed();
         Ok(())
+    }
+
+    /// Send the teams' notes of rows `ids`, which waited together, as one message: a line each
+    /// for those still to go, and how to answer one. A request dealt with meanwhile is left out
+    /// (`Settled`); with one left, it goes as it is. Those sent are `Merged`; when WeChat's 24
+    /// hours ran out meanwhile, they wait for the person's next message.
+    pub(super) async fn send_wechat_digest(&self, conn: &Conn, ids: &[String], context: &str, at: i64) -> Result<()> {
+        let mut going = vec![];
+        for id in ids {
+            let Some((_, m)) = self.db.outbox_to_go(id)? else { continue };
+            if self.team_message_current(id)? {
+                going.push(m);
+            } else {
+                self.db.set_outbox(id, WechatDelivery::Settled, now_ms())?;
+                self.steward_changed();
+            }
+        }
+        match going.as_slice() {
+            [] => return Ok(()),
+            [one] => return self.send_wechat_waiting(conn, &one.id, context, at).await,
+            _ => {}
+        }
+        let text = self.wechat_digest(&going)?;
+        let outcome = self.send_wechat(conn, &text, context, at).await;
+        if self.keeps_waiting(OutboxKind::Team, outcome)? {
+            return Ok(());
+        }
+        let each = if outcome == WechatDelivery::Sent { WechatDelivery::Merged } else { outcome };
+        for m in &going {
+            self.db.set_outbox(&m.id, each, now_ms()).context("没记下发到微信的结果")?;
+        }
+        self.steward_changed();
+        Ok(())
+    }
+
+    /// The teams' notes `notes` as one WeChat message: how many, each by its first line (team,
+    /// what it is with its number, the run), then how to answer one.
+    fn wechat_digest(&self, notes: &[Message]) -> Result<String> {
+        use crate::steward::store::teams::TeamMessageKind::*;
+        let l = self.language();
+        let ids: Vec<&str> = notes.iter().map(|m| m.id.as_str()).collect();
+        let asked =
+            self.db.team_messages_of(&ids)?.into_iter().filter(|t| matches!(t.kind, Question | Approval | Input));
+        let first = asked.map(|t| t.n).min();
+        let lines: Vec<String> =
+            notes.iter().map(|m| format!("- {}", m.text.lines().next().unwrap_or_default())).collect();
+        let how = match first {
+            Some(n) => tr!(
+                l,
+                "要处理哪件，回复时带上编号，如「#{n} 选 A」；要看哪件的详情，就说它的编号。",
+                "To answer one, reply with its number, as in \"#{n} A\"; to see one in full, say its number."
+            ),
+            None => tr!(l, "要看哪件的详情，就说它是哪件。", "To see one in full, say which."),
+        };
+        Ok(tr!(
+            l,
+            "期间有 {} 件事：\n{}\n{how}",
+            "{} things came up meanwhile:\n{}\n{how}",
+            notes.len(),
+            lines.join("\n")
+        ))
     }
 
     /// Whether a brief or a team's note that did not go for `outcome` waits for the next chance:
