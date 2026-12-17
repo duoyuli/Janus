@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.10
+
+- 新增：团队记忆的效果看得见了。记忆列表里每条标题下面写着被检索过几次、最近一次是哪天；需要关注的记忆在行尾标出原因：依据的文件没了（红）、依据的文件变了（琥珀）、写了 30 天以上从没被用过、或 30 天没再被用过（之后都交付了 5 个以上任务）。底部的「需要关注的（N）」只列出这些。写记忆的任务还没做完时，依据的文件不算。
+- 改进：整理团队记忆时，需要关注的记忆排在索引最前面，每条带上依据的文件现在怎样；负责人先核对它们，核对后还对的会按文件现在的样子重新记下，不会每次整理都再标一遍。你在应用里保存一条记忆时，也以团队目录里现在的文件为准，不在了的去掉。
+- 性能：读一个团队的记忆时，只统计这个团队的任务里的检索记录，不再把所有团队的都读一遍。
+
+- New: you can now see whether team memories are of use. Under each title in the memory list is how often it was found and when last; a memory that needs a look says why at the end of its row: its files are gone (red), its files changed (amber), it was never used in 30 days or more, or it was not used again for 30 days (with 5 or more runs delivered since, in both cases). "Needs Attention (N)" at the bottom lists those alone. Files are not judged while the run that wrote the memory is still at work.
+- Improved: consolidating a team memory lists the memories that need a look first in its index, each with how its files are now; the lead checks them first, and one still right is saved again against the files as they are, so it is not flagged on every pass. When you save a memory in the app, its files are also taken as they are in the team's folder now, and the ones gone are dropped.
+- Performance: reading one team's memories counts only the searches of that team's runs, instead of reading every team's.
+
 ## 2026.12.17.9
 
 - 修复：很久没人动的老仓库也能从提交记录开始第一次整理团队记忆。以前第一次整理只读 90 天内的提交，Janus 之外最新的提交在几年前的仓库一次都读不到，整理不会开始。现在 90 天内没有提交时，改读最近的 200 次（不限时间），提示里写明是「最近的 N 次（90 天内没有提交）」；90 天内有提交时照旧只读这些，已经整理过的团队也照旧从上次整理读起。很早以前 Janus 任务带来的提交，包括之后被 rebase、cherry-pick 的副本，照样不算进去。
