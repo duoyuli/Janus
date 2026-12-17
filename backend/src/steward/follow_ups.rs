@@ -19,7 +19,7 @@ use crate::steward::store::activity::{
     PassedTo,
 };
 use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, DispatchTarget, DispatchTo};
-use crate::steward::store::wiki::{FollowUp, FollowUpSource, FollowUpState, Sent, Standing};
+use crate::steward::store::wiki::{FollowUp, FollowUpState, NotedBy, Sent, Standing};
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -42,8 +42,8 @@ fn why(args: &Value) -> Result<String> {
 const OUT: &str = "这条跟进已经交出去了：先停止那个任务，或删掉那个对话";
 
 /// The longest follow-up, and the longest goal the person may send.
-const TEXT_MAX: usize = 300;
-const GOAL_MAX: usize = 2000;
+pub(super) const TEXT_MAX: usize = 300;
+pub(super) const GOAL_MAX: usize = 2000;
 const DAY_MS: i64 = 24 * 3600 * 1000;
 /// How long follow-ups no longer open stay on the follow-ups page and in the steward's prompt, and
 /// how long one done or closed keeps the same words from being noted again. Those the person took
@@ -134,7 +134,7 @@ impl App {
             due,
             standing: Standing::Open,
             created_at: now_ms(),
-            source: FollowUpSource::Steward,
+            by: NotedBy::Steward,
             team,
             page,
             sent: None,
@@ -154,9 +154,10 @@ impl App {
 
     /// Keep follow-up `f`, newly noted, by the steward or by Janus, unless it repeats one: the
     /// same words (letters and digits, any case) as one still open are not noted again, nor as one
-    /// the person took back or deleted, or one done or closed lately. Nothing of the steward's
-    /// settings is read, so one is kept with the steward off too.
-    pub(crate) fn note_follow_up(&self, f: &FollowUp) -> Result<()> {
+    /// the person took back or deleted, or one done or closed lately; nor a second from the same
+    /// consolidation (whether it was kept). Nothing of the steward's settings is read, so one is
+    /// kept with the steward off too.
+    pub(crate) fn note_follow_up(&self, f: &FollowUp) -> Result<bool> {
         let same = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
         if let Some(was) = self
             .db
@@ -362,7 +363,7 @@ impl App {
                 if let Some(team) = f.team.as_deref().and_then(|t| teams.iter().find(|team| team.id == t)) {
                     line.push_str(&tr!(l, "，{} 团队的事", ", the {} team's", team.name));
                 }
-                if f.source == FollowUpSource::Consolidation {
+                if let NotedBy::Consolidation { .. } = f.by {
                     line.push_str(&tr!(
                         l,
                         "，Janus 整理团队记忆时记下的",
@@ -610,13 +611,19 @@ impl App {
                 crate::base::text::clip(&p.parsed.summary_text, 400)
             ));
         }
-        goal.push_str(&match f.source {
-            FollowUpSource::Steward => tr!(
+        if let NotedBy::Consolidation { detail, .. } = &f.by
+            && !detail.is_empty()
+        {
+            goal.push_str("\n\n");
+            goal.push_str(detail);
+        }
+        goal.push_str(&match f.by {
+            NotedBy::Steward => tr!(
                 l,
                 "\n\n这件事是用户的管家从用户的信息里找出的跟进，用户确认后交来。拿不准的地方问用户。",
                 "\n\nThe person's steward found this follow-up in their information; the person sent it. Ask the person when unsure."
             ),
-            FollowUpSource::Consolidation => tr!(
+            NotedBy::Consolidation { .. } => tr!(
                 l,
                 "\n\n这件事是 Janus 整理团队记忆时找出的跟进，用户确认后交来。拿不准的地方问用户。",
                 "\n\nJanus found this follow-up consolidating a team's memory; the person sent it. Ask the person when unsure."
@@ -658,7 +665,14 @@ impl App {
                     "page": f.page,
                     // The team it is for, while it is there.
                     "team": team.map(|team| json!({ "id": team.id, "name": team.name })),
-                    "source": f.source,
+                    "source": f.by.source(),
+                    // Who noted it, for one Janus did: the steward's need no word on its page.
+                    "sourceLabel": match f.by {
+                        NotedBy::Steward => None,
+                        NotedBy::Consolidation { .. } => Some(tr!(l, "团队记忆整理", "Team memory consolidation")),
+                    },
+                    // Whom it is suggested to, for one Janus noted from a consolidation.
+                    "suggest": self.suggested_for(&f.by, l),
                     "sent": sent,
                     // Open and not out: never sent, or its run or chat stopped, failed or was deleted.
                     "sendable": f.is_open() && !self.follow_up_out(f)?,
@@ -720,8 +734,8 @@ impl App {
             "overdue": overdue > 0,
             "note": tr!(
                 l,
-                "管家从你的信息里找出的要跟进的事。做完了点「完成」；不是要跟进的事点「撤销」。处理过的不会再提醒，简报里也不再提，撤销和删掉的管家以后不会再记。",
-                "What the steward found you have to follow up. Mark one Done once you did it; Take back one that is not a follow-up. Settled ones are not reminded of or brought up in briefs again, and the steward does not note those taken back or deleted again."
+                "管家从你的信息里、Janus 从团队记忆的整理里找出的要跟进的事。做完了点「完成」；不是要跟进的事点「撤销」。处理过的不会再提醒，简报里也不再提，撤销和删掉的管家以后不会再记。",
+                "What the steward found you have to follow up, and what Janus found consolidating team memory. Mark one Done once you did it; Take back one that is not a follow-up. Settled ones are not reminded of or brought up in briefs again, and the steward does not note those taken back or deleted again."
             ),
             "open": open,
             "settled": settled,

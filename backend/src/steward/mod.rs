@@ -25,7 +25,7 @@ use crate::app::{App, Change};
 use crate::base::util::{new_id, now_ms};
 use crate::base::wire::wire_enum;
 use crate::engine::record::LogOwner;
-use crate::engine::record::status::RunOrigin;
+use crate::engine::record::status::{RecordStatus, RunOrigin};
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db::{AppSetting, ConfigKind, Setting};
 use anyhow::{Context, Result, bail};
@@ -37,6 +37,7 @@ use std::sync::{Arc, Mutex};
 pub mod agent;
 mod briefs;
 pub mod connectors;
+mod corrections;
 mod follow_ups;
 pub(crate) mod held;
 pub(crate) mod store;
@@ -700,12 +701,40 @@ pub struct ConsentAsk {
 }
 
 /// Hears when a goal run the steward dispatched changes or goes: its teams page lists how each
-/// stands, so the steward's view changes too.
+/// stands, so the steward's view changes too. A consolidation delivered may leave a follow-up
+/// (`note_consolidation_follow_up`, in the background), and one undone takes it back.
 pub(crate) struct StewardListener;
 
 impl Listener for StewardListener {
     fn heard(&self, app: &App, what: Happened<'_>) {
         let dispatched = match what {
+            Happened::Status { id, owner: LogOwner::Solo, status: RecordStatus::Delivered } => {
+                let consolidation = app
+                    .db
+                    .record(id)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|r| r.kind == RecordKind::Solo(SoloKind::Consolidation));
+                if let (true, Some(me), Ok(rt)) =
+                    (consolidation, app.me.upgrade(), tokio::runtime::Handle::try_current())
+                {
+                    let id = id.to_string();
+                    rt.spawn_blocking(move || {
+                        crate::base::config::logged(
+                            me.note_consolidation_follow_up(&id),
+                            "noting a consolidation's follow-up",
+                        )
+                    });
+                }
+                false
+            }
+            Happened::ConsolidationUndone(id) => {
+                crate::base::config::logged(
+                    app.consolidation_undone(id),
+                    "taking back an undone consolidation's follow-up",
+                );
+                false
+            }
             Happened::Status { id, owner: LogOwner::Run, .. } => {
                 app.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }

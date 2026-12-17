@@ -7,7 +7,7 @@
 //! merges, corrects and prunes the memories, each change kept so it can be undone).
 //!
 //! The tools are in `tools`, the consolidation in `consolidation` (the repository's commits it is
-//! told in `commits`), the person's changes and the
+//! told in `commits`, what was said in the runs it is told of in `said`), the person's changes and the
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
 
 use crate::app::App;
@@ -40,6 +40,7 @@ mod commits;
 pub(crate) mod consolidation;
 mod history;
 mod refs;
+pub(crate) mod said;
 pub(crate) mod store;
 mod tools;
 
@@ -114,7 +115,7 @@ impl MemoryAttention {
 }
 
 /// A memory's kind in a word.
-fn kind_label(kind: MemoryKind, l: Lang) -> &'static str {
+pub(crate) fn kind_label(kind: MemoryKind, l: Lang) -> &'static str {
     match kind {
         MemoryKind::Fact => l.pick("事实", "Fact"),
         MemoryKind::Decision => l.pick("决定", "Decision"),

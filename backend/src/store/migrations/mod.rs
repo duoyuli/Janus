@@ -756,6 +756,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "跟进能交给数字员工或 Agent，开一个和它的对话：跟进记下是谁记的（source：管家 steward，或 Janus 整理团队记忆时 consolidation），已有的都是管家；记下交给了哪一种（sent_to：团队的任务 team 或对话 chat），已派出的都是团队。派活记下为什么开（source：用户的消息 message，或交出的跟进 follow_up，跟进的 id 在 follow_up），已有的都是消息",
         steps: &[Step::Custom(steps::steward::follow_ups_go_to_chats)],
     },
+    Migration {
+        version: 124,
+        name: "团队记忆整理按用户的纠正新写或改写了偏好、做法时，Janus 记一条跟进：跟进记下来自哪次整理（consolidation，整理的 id，一次整理最多一条）和 Janus 为交出时的目标写好的内容（detail：这些记忆、用户的原话和对谁说的、来自哪些任务）。已有的跟进都是管家记的，两项都没有",
+        steps: &[Step::Custom(steps::steward::follow_ups_keep_their_consolidation)],
+    },
 ];
 
 /// The data version this build reads and writes.

@@ -89,6 +89,10 @@ struct StewardFollowUpRow: View {
                 Text(row["text"].str).strikethrough(state == .done).foregroundStyle(open ? .primary : .secondary)
                     .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 HStack(spacing: 8) {
+                    // Who noted it, for one Janus did.
+                    if let source = row["sourceLabel"].string {
+                        Text(source).foregroundStyle(.secondary)
+                    }
                     if let due = row["due"].string {
                         Text(due).foregroundStyle(row["overdue"].truthy ? Tone.red.color : .secondary)
                     }
@@ -132,9 +136,10 @@ struct StewardFollowUpRow: View {
     }
 }
 
-/// Passing a follow-up on: to the team the steward named in one click, or from a menu to any team
-/// or to a chat (with the Agent of the person's last chat, in a new empty folder, both changed on
-/// the sheet). Either opens its goal first (`StewardFollowUpSendSheet`).
+/// Passing a follow-up on: in one click to whom the server suggests (`suggest`, a digital employee
+/// in a chat) or else the team the steward named, or from a menu to any team or to a chat (with
+/// the suggested employee, else the Agent of the person's last chat, in a new empty folder, both
+/// changed on the sheet). Either opens its goal first (`StewardFollowUpSendSheet`).
 struct StewardSendButton: View {
     let store: AppStore
     let row: JSON
@@ -143,8 +148,13 @@ struct StewardSendButton: View {
     var body: some View {
         let team = row["team"]
         let teams = followUps["sendTo"].array
+        let suggest = row["suggest"]
         HStack(spacing: 6) {
-            if team["id"].string != nil {
+            if let employee = suggest["employee"].string {
+                Button(suggest["label"].str) { store.prepareFollowUpSend(row, to: .chat(project: "", with: .employee(employee))) }
+                    .buttonStyle(.primary).controlSize(.small)
+                    .help(L.text("先看一眼要交出的目标，再开始对话"))
+            } else if team["id"].string != nil {
                 Button(L.text("派给 \(team["name"].str)")) { store.prepareFollowUpSend(row, to: .team(id: team["id"].str, name: team["name"].str)) }
                     .buttonStyle(.primary).controlSize(.small)
                     .help(L.text("先看一眼要派的目标，再派出"))
@@ -158,7 +168,7 @@ struct StewardSendButton: View {
                     }
                 }
                 Button(L.text("数字员工或 Agent…")) {
-                    let with = followUps["chat"]["with"]
+                    let with = suggest.exists ? suggest : followUps["chat"]["with"]
                     let who = with["employee"].string.map(ChatWith.employee) ?? with["agent"].string.map(ChatWith.agent) ?? .none
                     store.prepareFollowUpSend(row, to: .chat(project: "", with: who))
                 }

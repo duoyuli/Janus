@@ -179,6 +179,26 @@ wire_enum! {
     }
 }
 
+/// Who noted a follow-up, with what only that one has.
+#[derive(Clone, Debug, PartialEq)]
+pub enum NotedBy {
+    /// The steward, from the person's information (`add_follow_up`).
+    Steward,
+    /// Janus, from consolidation `consolidation` (its Solo's id), with what it wrote of it for the
+    /// goal (`detail`): the memories it kept of the person's corrections, what the person said and
+    /// to whom, and what is asked.
+    Consolidation { consolidation: String, detail: String },
+}
+
+impl NotedBy {
+    pub fn source(&self) -> FollowUpSource {
+        match self {
+            NotedBy::Steward => FollowUpSource::Steward,
+            NotedBy::Consolidation { .. } => FollowUpSource::Consolidation,
+        }
+    }
+}
+
 /// Where a follow-up went: a goal run of a team, or a chat (a Solo, with the steward's dispatch
 /// that says who it is with and where it works), by the run's or the chat's id.
 #[derive(Clone, Debug, PartialEq)]
@@ -196,7 +216,7 @@ pub struct FollowUp {
     pub due: Option<i64>,
     pub standing: Standing,
     pub created_at: i64,
-    pub source: FollowUpSource,
+    pub by: NotedBy,
     /// The team (its id) it is thought to be for, or that it went to.
     pub team: Option<String>,
     /// The wiki page it is about.
@@ -219,7 +239,7 @@ const CITATION: &str = "SELECT id, item, source, title, quote, body, at, created
 const SUGGESTION: &str =
     "SELECT id, page, item, action, was, text, why, refs, state, created_at, decided_at FROM steward_suggestions";
 const FOLLOW_UP: &str = "SELECT id, text, due, state, closed_at, created_at, team, page, run_id, closed_why, source,
-    sent_to FROM steward_follow_ups";
+    sent_to, consolidation, detail FROM steward_follow_ups";
 
 fn citation_of(r: &rusqlite::Row) -> rusqlite::Result<Citation> {
     Ok(Citation {
@@ -263,7 +283,19 @@ fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
         due: r.get(2)?,
         standing: Standing::of(state, r.get(4)?, r.get(9)?),
         created_at: r.get(5)?,
-        source: wire(r, 10, FollowUpSource::parse)?,
+        by: match (wire(r, 10, FollowUpSource::parse)?, r.get::<_, Option<String>>(12)?) {
+            (FollowUpSource::Steward, _) => NotedBy::Steward,
+            (FollowUpSource::Consolidation, Some(consolidation)) => {
+                NotedBy::Consolidation { consolidation, detail: r.get(13)? }
+            }
+            (FollowUpSource::Consolidation, None) => {
+                return Err(rusqlite::Error::InvalidColumnType(
+                    12,
+                    "consolidation".into(),
+                    rusqlite::types::Type::Null,
+                ));
+            }
+        },
         team: r.get(6)?,
         page: r.get(7)?,
         sent,
@@ -367,13 +399,19 @@ impl Db {
         )
     }
 
-    /// Keep follow-up `f`, newly noted.
-    pub fn add_follow_up(&self, f: &FollowUp) -> Result<()> {
+    /// Keep follow-up `f`, newly noted: whether it was, none from the same consolidation being
+    /// kept already.
+    pub fn add_follow_up(&self, f: &FollowUp) -> Result<bool> {
         let s = &f.standing;
-        self.0.lock().unwrap().execute(
+        let (consolidation, detail) = match &f.by {
+            NotedBy::Steward => (None, ""),
+            NotedBy::Consolidation { consolidation, detail } => (Some(consolidation), detail.as_str()),
+        };
+        let n = self.0.lock().unwrap().execute(
             "INSERT INTO steward_follow_ups (id, text, due, state, closed_at, created_at, team, page, run_id, closed_why,
-                 source, sent_to)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                 source, sent_to, consolidation, detail)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+             ON CONFLICT (consolidation) WHERE consolidation IS NOT NULL DO NOTHING",
             params![
                 f.id,
                 f.text,
@@ -385,11 +423,30 @@ impl Db {
                 f.page,
                 f.sent.as_ref().map(|t| &t.run),
                 s.why(),
-                f.source.as_str(),
-                f.sent.as_ref().map(|t| t.to.as_str())
+                f.by.source().as_str(),
+                f.sent.as_ref().map(|t| t.to.as_str()),
+                consolidation,
+                detail
             ],
         )?;
-        Ok(())
+        Ok(n > 0)
+    }
+
+    /// The follow-up Janus noted from consolidation `consolidation`, if it did.
+    pub fn follow_up_of_consolidation(&self, consolidation: &str) -> Result<Option<FollowUp>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row(&format!("{FOLLOW_UP} WHERE consolidation = ?1"), params![consolidation], follow_up_of)
+            .optional()?)
+    }
+
+    /// Drop follow-up `id` for good while it is open and was never sent: whether it was.
+    pub fn drop_unsent_follow_up(&self, id: &str) -> Result<bool> {
+        let n = self.0.lock().unwrap().execute(
+            "DELETE FROM steward_follow_ups WHERE id = ?1 AND state = ?2 AND run_id IS NULL",
+            params![id, FollowUpState::Open.as_str()],
+        )?;
+        Ok(n > 0)
     }
 
     /// Put follow-up `id` in `to`, while it is still in state `from`: whether it was (none

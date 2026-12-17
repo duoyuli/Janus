@@ -1123,7 +1123,7 @@ fn steward_settings_share_the_app_id() {
     let (db, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(114, 1), (115, 0), (116, 0), (117, 0), (118, 0), (119, 0), (120, 0), (121, 0), (122, 0), (123, 4)]
+        [(114, 1), (115, 0), (116, 0), (117, 0), (118, 0), (119, 0), (120, 0), (121, 0), (122, 0), (123, 4), (124, 2)]
     );
     assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
@@ -1200,7 +1200,7 @@ fn accounts_and_the_revisit_keep_the_times_they_had() {
 #[test]
 fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     use crate::steward::store::teams::{Asked, DispatchTarget};
-    use crate::steward::store::wiki::FollowUpSource;
+    use crate::steward::store::wiki::NotedBy;
     let path = temp_path("follow-up-sources");
     drop(open(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
@@ -1217,11 +1217,11 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     drop(conn);
     let (db, _) = open(&path).unwrap();
     let sent = db.follow_up("f1").unwrap().unwrap();
-    assert_eq!(sent.source, FollowUpSource::Steward);
+    assert_eq!(sent.by, NotedBy::Steward);
     let to = sent.sent.unwrap();
     assert_eq!((to.to, to.run.as_str()), (DispatchTarget::Team, "r1"));
     let never = db.follow_up("f2").unwrap().unwrap();
-    assert_eq!((never.source, never.sent), (FollowUpSource::Steward, None));
+    assert_eq!((never.by, never.sent), (NotedBy::Steward, None));
     let d = db.dispatch("d1").unwrap().unwrap();
     let Asked::Message(said) = &d.asked else { panic!("a message's: {:?}", d.asked) };
     assert_eq!((said.id.as_str(), said.via, said.words.as_str()), ("u1", crate::steward::store::Via::Wechat, "修白屏"));
@@ -1230,5 +1230,43 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::follow_ups_go_to_chats);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+}
+
+/// Version 124: every follow-up there was the steward's, from no consolidation; one of a
+/// consolidation's is kept once, and a second run changes nothing.
+#[test]
+fn follow_ups_keep_the_consolidation_they_came_from() {
+    use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
+    let path = temp_path("follow-up-consolidations");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 123);
+    conn.execute_batch(
+        "INSERT INTO steward_follow_ups (id, text, created_at, state, source) VALUES ('f1', '回复王总', 1, 'open', 'steward');",
+    )
+    .unwrap();
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    assert_eq!(db.follow_up("f1").unwrap().unwrap().by, NotedBy::Steward);
+    let f = |id: &str| FollowUp {
+        id: id.into(),
+        text: id.into(),
+        due: None,
+        standing: Standing::Open,
+        created_at: 1,
+        by: NotedBy::Consolidation { consolidation: "r-c".into(), detail: "记忆".into() },
+        team: None,
+        page: None,
+        sent: None,
+    };
+    assert!(db.add_follow_up(&f("f2")).unwrap());
+    assert!(!db.add_follow_up(&f("f3")).unwrap(), "one a consolidation");
+    assert_eq!(db.follow_up_of_consolidation("r-c").unwrap().unwrap().by, f("f2").by);
+    drop(db);
+    let mut conn = Connection::open(&path).unwrap();
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::follow_ups_keep_their_consolidation);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }

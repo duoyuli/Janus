@@ -478,6 +478,7 @@ fn roles_become_employees() {
             (121, 0),
             (122, 0),
             (123, 0),
+            (124, 0),
         ]
     );
 }
@@ -518,7 +519,7 @@ fn employees_begin_their_history() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(120, 2), (121, 0), (122, 0), (123, 4)],
+        [(120, 2), (121, 0), (122, 0), (123, 4), (124, 2)],
         "two members"
     );
 
@@ -544,5 +545,5 @@ fn employees_begin_their_history() {
     conn.pragma_update(None, "user_version", 119).unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| a.2).collect::<Vec<_>>(), [0, 0, 0, 0], "nothing to do again");
+    assert_eq!(report.applied.iter().map(|a| a.2).collect::<Vec<_>>(), [0, 0, 0, 0, 0], "nothing to do again");
 }

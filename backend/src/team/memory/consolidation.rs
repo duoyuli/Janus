@@ -21,6 +21,7 @@ use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::team::Team;
 use crate::team::memory::commits::{self, Commit, Span};
+use crate::team::memory::said::Said;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -29,12 +30,9 @@ use std::time::Duration;
 /// and that one is at least `CONSOLIDATE_EVERY_MS` old.
 const CONSOLIDATE_AFTER_RUNS: usize = 5;
 const CONSOLIDATE_EVERY_MS: i64 = DAY_MS;
-/// How many delivered runs a consolidation is told about, the latest first, and how much of what
-/// was said in each (the person's words, rework, failed checks), in characters.
+/// How many delivered runs a consolidation is told about, the latest first (what was said in each
+/// is `said::said_in`'s).
 const PROMPT_RUNS: usize = 15;
-const SAID_MAX: usize = 1500;
-/// How much of one thing said in a run is told.
-const SAID_ITEM_MAX: usize = 300;
 
 /// What a consolidation did to one memory, with what only that has: the memory it wrote or
 /// rewrote as it left it (none when no version of it is on record), or why it took one out and,
@@ -390,6 +388,8 @@ impl App {
             self.new_solo((SoloKind::Consolidation, RunOrigin::User), &id, member, workdir, "整理团队记忆", config)?;
         let mut data = crate::engine::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
+        // The runs it is told of (`consolidation_prompt`), for the follow-up it may leave.
+        data["told"] = json!(runs.iter().take(PROMPT_RUNS).map(|r| &r.id).collect::<Vec<_>>());
         data["commits"] = json!(outside.commits.len());
         // Where the next consolidation's commits start (`commits::Start::After`).
         if let Some(head) = &outside.head {
@@ -488,58 +488,6 @@ impl App {
         self.last_delivery_text(run_id).unwrap_or_default()
     }
 
-    /// What was said in a delivered run that its memories may have missed, oldest first, each with who
-    /// said it: the person's messages and answers, the lead's instructions for rework, and the
-    /// checks that did not pass. Up to `SAID_MAX` characters.
-    fn said_in(&self, run_id: &str) -> Vec<(Speaker, String)> {
-        let of = |kind: EventKind| {
-            crate::base::config::logged(self.db.events_of(run_id, kind, 0), "reading what was said in a run")
-                .unwrap_or_default()
-        };
-        let goal = self.db.record(run_id).ok().flatten().map(|r| r.goal).unwrap_or_default();
-        let text = |d: &Value, k: &str| d[k].as_str().unwrap_or_default().trim().to_string();
-        let mut said: Vec<(i64, Speaker, String)> = vec![];
-        for e in of(EventKind::UserMessage).into_iter().filter(|e| e.actor() == Actor::User) {
-            let t = e.data.as_ref().map(|d| text(d, "text")).unwrap_or_default();
-            if t != goal.trim() {
-                said.push((e.seq, Speaker::Person, t));
-            }
-        }
-        for kind in [EventKind::QuestionAnswered, EventKind::InputAnswered] {
-            for e in of(kind).into_iter().filter(|e| e.actor() == Actor::User) {
-                let t = e.data.as_ref().map(|d| text(d, "answer")).filter(|t| !t.is_empty()).unwrap_or(e.text);
-                said.push((e.seq, Speaker::Person, t));
-            }
-        }
-        for e in of(EventKind::SubtaskReopened).into_iter().filter(|e| e.actor() == Actor::Lead) {
-            let t = e.data.as_ref().map(|d| text(d, "description")).filter(|t| !t.is_empty()).unwrap_or(e.text);
-            said.push((e.seq, Speaker::Rework, t));
-        }
-        for e in of(EventKind::VerificationFailed) {
-            let failures: Vec<String> = e
-                .data
-                .as_ref()
-                .and_then(|d| d["failures"].as_array().cloned())
-                .unwrap_or_default()
-                .iter()
-                .filter_map(|f| f.as_str().map(str::to_owned))
-                .collect();
-            said.push((e.seq, Speaker::Check, if failures.is_empty() { e.text } else { failures.join("; ") }));
-        }
-        said.sort_by_key(|(seq, _, _)| *seq);
-        let mut left = SAID_MAX;
-        let mut out = vec![];
-        for (_, who, t) in said.into_iter().filter(|(_, _, t)| !t.is_empty()) {
-            let t = clip(&t.split_whitespace().collect::<Vec<_>>().join(" "), SAID_ITEM_MAX.min(left));
-            left = left.saturating_sub(t.chars().count());
-            out.push((who, t));
-            if left == 0 {
-                break;
-            }
-        }
-        out
-    }
-
     /// What Janus adds to a consolidation's system layer: its subtask, and the memories. How each memory
     /// tool is used is in its description.
     pub(crate) fn consolidation_collaboration(&self, run: &Solo) -> String {
@@ -612,6 +560,52 @@ When you finish: send a message whose first line says what you changed (how many
             let _ = self.changes.send(Change::Memory { team });
         }
         Ok(())
+    }
+
+    /// What consolidation `run` kept of the person's corrections, for the follow-up Janus notes
+    /// from it: the preferences and ways of working (`howto`) it wrote or rewrote, as it left them,
+    /// and what the person said (`said_in`, theirs only) in the runs it was told of, with the team's
+    /// digital employees. None unless it was delivered, is not undone, its team is still there, and
+    /// it wrote or rewrote such a memory.
+    // @project-doc docs/domains/20261123-team_memory.md#consolidation_follow_up
+    pub(crate) fn consolidation_corrections(&self, run: &str) -> Result<Option<Corrections>> {
+        let delivered = self.db.record(run)?.is_some_and(|r| {
+            r.kind == RecordKind::Solo(SoloKind::Consolidation) && r.status == RecordStatus::Delivered
+        });
+        if !delivered || !self.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
+            return Ok(None);
+        }
+        let Some(team) = self.run_team(run).map(|t| self.find_team(&t)).transpose()?.flatten() else {
+            return Ok(None);
+        };
+        let memories: Vec<Memory> = self
+            .changed_memories(run)?
+            .into_iter()
+            .filter_map(|c| match c.did {
+                Did::Wrote(m) | Did::Rewrote(m) => m,
+                Did::Merged { .. } | Did::Removed { .. } => None,
+            })
+            .filter(|m| matches!(m.kind, MemoryKind::Preference | MemoryKind::HowTo))
+            .collect();
+        if memories.is_empty() {
+            return Ok(None);
+        }
+        let told: Vec<String> =
+            self.created_data(run).and_then(|d| serde_json::from_value(d["told"].clone()).ok()).unwrap_or_default();
+        let runs = told
+            .into_iter()
+            .filter_map(|id| {
+                let said: Vec<Said> = self.said_in(&id).into_iter().filter(|s| s.who.person()).collect();
+                let goal = self.db.record(&id).ok().flatten()?.goal;
+                (!said.is_empty()).then_some(CorrectedIn { id, goal, said })
+            })
+            .collect();
+        let lead = std::iter::once(&team.lead);
+        let ids = lead.chain(team.members.iter().map(|m| &m.employee).filter(|e| **e != team.lead));
+        let employees = ids
+            .filter_map(|id| self.db.get::<Employee>(id).ok().flatten().map(|e| (e.name, *id == team.lead)))
+            .collect();
+        Ok(Some(Corrections { team: team.name, memories, runs, employees }))
     }
 
     /// A consolidation run, or why it is not one.
@@ -778,29 +772,28 @@ When you finish: send a message whose first line says what you changed (how many
         if let Some(team) = crate::engine::session::RecordSnapshot::of(&row.snapshot)?.team_id() {
             let _ = self.changes.send(Change::Memory { team: team.to_string() });
         }
+        self.tell(Happened::ConsolidationUndone(run));
         Ok(json!({ "restored": restored, "left": left, "text": text }))
     }
 }
 
-/// Who said something in a run, as a consolidation is told.
-#[derive(Clone, Copy, PartialEq, Debug)]
-enum Speaker {
-    /// The person's own words (what they pasted in too).
-    Person,
-    /// The lead, asking for a subtask to be done again.
-    Rework,
-    /// Janus's check of a subtask's acceptance criteria.
-    Check,
+/// What a consolidation kept of the person's corrections (`App::consolidation_corrections`).
+pub(crate) struct Corrections {
+    /// The team's name.
+    pub(crate) team: String,
+    /// The preferences and ways of working it wrote or rewrote, as it left them.
+    pub(crate) memories: Vec<Memory>,
+    /// The runs it was told of in which the person said something, the latest first.
+    pub(crate) runs: Vec<CorrectedIn>,
+    /// The team's digital employees by name, and whether each leads it; the lead first.
+    pub(crate) employees: Vec<(String, bool)>,
 }
 
-impl Speaker {
-    fn label(self, lang: Lang) -> &'static str {
-        match self {
-            Speaker::Person => lang.pick("用户说", "The person said"),
-            Speaker::Rework => lang.pick("负责人要求返工", "The lead asked for rework"),
-            Speaker::Check => lang.pick("核对没通过", "A check failed"),
-        }
-    }
+/// A run a consolidation was told of, and what the person said in it.
+pub(crate) struct CorrectedIn {
+    pub(crate) id: String,
+    pub(crate) goal: String,
+    pub(crate) said: Vec<Said>,
 }
 
 /// What a consolidation's prompt reads of each delivered run: its delivery and what was said in it.
@@ -808,7 +801,7 @@ struct Told<'a> {
     /// The day a run was created, in Janus's time zone.
     day: &'a dyn Fn(i64) -> String,
     delivery: &'a dyn Fn(&str) -> String,
-    said: &'a dyn Fn(&str) -> Vec<(Speaker, String)>,
+    said: &'a dyn Fn(&str) -> Vec<Said>,
 }
 
 /// The prompt that starts a consolidation: the runs delivered since the last one (the latest
@@ -840,8 +833,8 @@ fn consolidation_prompt(
             let said = (told.said)(id);
             if !said.is_empty() {
                 p.push_str(lang.pick("\n  过程中：", "\n  Along the way:"));
-                for (who, text) in said {
-                    let who = who.label(lang);
+                for s in said {
+                    let (who, text) = (s.label(lang), s.text);
                     p.push_str(&tr!(lang, "\n  · {who}：{text}", "\n  · {who}: {text}"));
                 }
             }
@@ -906,6 +899,7 @@ impl KindHooks for ConsolidationHooks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::team::memory::said::{SaidTo, Speaker};
 
     fn delivered(id: &str, goal: &str) -> crate::store::db::RecordRow {
         crate::store::db::RecordRow {
@@ -925,7 +919,12 @@ mod tests {
     fn a_consolidation_is_told_the_runs_since_the_last() {
         let runs = vec![delivered("r1", "Add a mod function")];
         let said = |_: &str| {
-            vec![(Speaker::Person, "先给我看计划".to_string()), (Speaker::Check, "cargo test 失败".to_string())]
+            let to = Some(SaidTo { name: "张小龙".into(), lead: false, subtask: Some("T2".into()) });
+            vec![
+                Said { who: Speaker::Person, to: None, text: "先给我看计划".into() },
+                Said { who: Speaker::Person, to: to.clone(), text: "别用 7878".into() },
+                Said { who: Speaker::Check, to, text: "cargo test 失败".into() },
+            ]
         };
         let told = Told { day: &|_| "2026-12-02".into(), delivery: &|_| "Added mod with tests".into(), said: &said };
         let p = consolidation_prompt(&runs, &told, "", &["持仓成本".into()], Lang::Zh);
@@ -934,7 +933,12 @@ mod tests {
             p.contains("r1") && p.contains("Add a mod function") && p.contains("交付：Added mod with tests"),
             "{p}"
         );
-        assert!(p.contains("过程中：\n  · 用户说：先给我看计划\n  · 核对没通过：cargo test 失败"), "{p}");
+        assert!(
+            p.contains(
+                "过程中：\n  · 用户说：先给我看计划\n  · 用户对 张小龙（子任务 T2）说：别用 7878\n  · 张小龙（子任务 T2）的核对没通过：cargo test 失败"
+            ),
+            "{p}"
+        );
         assert!(p.ends_with("用户删掉的记忆（不要再写回来）：\n- 持仓成本"), "{p}");
         let quiet = Told { day: &|_| "2026-12-02".into(), delivery: &|_| String::new(), said: &|_| vec![] };
         assert!(consolidation_prompt(&[], &quiet, "", &[], Lang::Zh).contains("上次整理以来没有交付的任务"));

@@ -162,10 +162,12 @@ extension Snapshots {
             if p.count == 2 {
                 if p[1] == "delete" { await store.dropFollowUp(p[0]) } else if let state = FollowUpState(rawValue: p[1]) { await store.markFollowUp(p[0], state) }
             }
-        // A follow-up's goal opened before it goes (`steward-follow-up-send <id> [to]`): to the
-        // team the steward named or, when it named none, the given team or the first it can go
-        // to; or, with `to` as `employee:<id>` or `agent:<id>` (and `|<folder>`), to a chat with
-        // them. Sent as it stands as the sheet's button does (`steward-follow-up-confirm`).
+        // A follow-up's goal opened before it goes (`steward-follow-up-send <id> [to]`): without
+        // `to`, as its first button does, to whom the server suggests (a chat with a digital
+        // employee); else to the team the steward named or, when it named none, the given team or
+        // the first it can go to; or, with `to` as `employee:<id>` or `agent:<id>` (and
+        // `|<folder>`), to a chat with them. Sent as it stands as the sheet's button does
+        // (`steward-follow-up-confirm`).
         case "steward-follow-up-send":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             let view = store.steward ?? .null
@@ -173,7 +175,9 @@ extension Snapshots {
             if let row = rows.first(where: { $0["id"].str == p.first }) {
                 let targets = view["followUps"]["sendTo"].array
                 let picked = p.count > 1 ? p[1] : ""
-                if ChatWith(picked.split(separator: "|").first.map(String.init) ?? "") != .none {
+                if picked.isEmpty, let employee = row["suggest"]["employee"].string {
+                    store.prepareFollowUpSend(row, to: .chat(project: "", with: .employee(employee)))
+                } else if ChatWith(picked.split(separator: "|").first.map(String.init) ?? "") != .none {
                     let parts = picked.split(separator: "|", maxSplits: 1).map(String.init)
                     store.prepareFollowUpSend(row, to: .chat(project: parts.count > 1 ? parts[1] : "", with: ChatWith(parts[0])))
                 } else if let team = row["team"]["id"].string != nil ? row["team"] : picked.isEmpty ? targets.first : targets.first(where: { $0["id"].str == picked }) {

@@ -103,6 +103,14 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 124 {
+        conn.execute_batch("DROP INDEX IF EXISTS steward_follow_ups_consolidation;").unwrap();
+        for column in ["consolidation", "detail"] {
+            if has("steward_follow_ups", column) {
+                conn.execute_batch(&format!("ALTER TABLE steward_follow_ups DROP COLUMN {column};")).unwrap();
+            }
+        }
+    }
     if version < 123 {
         for (table, column) in [
             ("steward_follow_ups", "source"),

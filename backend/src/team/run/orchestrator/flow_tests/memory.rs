@@ -492,7 +492,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
     assert!(prompt.contains("r-done-4"), "it is told the runs since: {prompt}");
     assert!(
         prompt.contains(
-            "过程中：\n  · 用户说：先给我看计划\n  · 负责人要求返工：改用空闲端口\n  · 核对没通过：cargo test 失败"
+            "过程中：\n  · 用户说：先给我看计划\n  · 负责人要求 子任务 T1 返工：改用空闲端口\n  · 子任务 T1 的核对没通过：cargo test 失败"
         ) && !prompt.contains("Janus 的提醒"),
         "{prompt}"
     );

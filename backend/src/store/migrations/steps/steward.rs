@@ -1276,6 +1276,22 @@ pub(crate) fn follow_ups_go_to_chats(tx: &Transaction) -> Result<usize> {
     Ok(changed)
 }
 
+/// Data version 124: a follow-up Janus notes from a consolidation keeps which (`consolidation`,
+/// its Solo's id; one follow-up a consolidation at most) and what it wrote of it for the goal
+/// (`detail`). None was noted that way before: every follow-up there is the steward's, with neither.
+pub(crate) fn follow_ups_keep_their_consolidation(tx: &Transaction) -> Result<usize> {
+    let changed = super::add_columns(
+        tx,
+        "steward_follow_ups",
+        &[("consolidation", "TEXT"), ("detail", "TEXT NOT NULL DEFAULT ''")],
+    )?;
+    tx.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS steward_follow_ups_consolidation
+           ON steward_follow_ups (consolidation) WHERE consolidation IS NOT NULL;",
+    )?;
+    Ok(changed)
+}
+
 /// Data version 106: an answer keeps the wiki pages Janus gave its run, found by the names the
 /// person said (`pages`); the answers before were given none.
 pub fn replies_keep_the_pages_given(tx: &Transaction) -> Result<usize> {

@@ -14,7 +14,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_chats", own=True, budget=60)
 def steward_chats(ctx, c):
-    """管家把事转交给对话：没写团队的 dispatch 起草成一个对话，草稿写着和谁、在哪里做；在应用里从草稿的表单派出后，管家开的对话以目标和用户原话开头，侧栏标着管家的名字；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；转交页的「最近转交的」列出它；用户在对话里自己说了话就算接手，之后不再写回；草稿只能在用户开过对话的文件夹里做，别的文件夹被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；应用显示的每一块都和服务端的视图一致"""
+    """管家把事转交给对话：没写团队的 dispatch 起草成一个对话，草稿写着和谁、在哪里做；在应用里从草稿的表单派出后，管家开的对话以目标和用户原话开头，侧栏标着管家的名字；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；转交页的「最近转交的」列出它；用户在对话里自己说了话就算接手，之后不再写回；草稿只能在用户开过对话的文件夹里做，别的文件夹被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；团队记忆整理按用户的纠正写了一条偏好后，跟进页多一条来源为「团队记忆整理」的跟进，主按钮建议交给招聘顾问，目标里有这条记忆，交出后和招聘顾问的对话以它开头；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -123,3 +123,41 @@ def run(ctx, c):
       and len(chats()) == len(before) + 1, "一条跟进只交一次")
     app.do("open steward", "steward-page followUps", "shot steward-follow-up-chat-sent")
     c(drawn(app.picture("steward-follow-up-chat-sent")), "应用：交给对话后的跟进画出来了（steward-follow-up-chat-sent.png）")
+
+    # Team memory consolidated: the preference it wrote from the person's correction leaves a
+    # follow-up from Janus, suggested to the recruiter; passed on as the page suggests, the
+    # recruiter's chat opens with the goal, the memory in it.
+    setup = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
+    recruiter = setup["recruiter"]
+    ctx.api("POST", "/api/setup/employees", dict({k: v for k, v in recruiter.items() if k != "seedUpdates"}, agent=t.member_agent["id"]))
+    ws = t.ws["id"]
+    text, err = t.run("整理一下首页").lead().call("remember", {"kind": "fact", "title": "首页用 Vite", "hook": "构建工具", "body": "首页用 Vite 构建。"})
+    c(not err, f"负责人先记下一条记忆（{text[:30]}）")
+    consolidation = ctx.api("POST", f"/api/teams/{ws}/memories/consolidate")["solo"]
+    keeper = t.fake.board(consolidation, "lead")
+    text, err = keeper.call("remember", {"kind": "preference", "title": "先给计划再动手", "hook": "用户要先看计划",
+                                         "body": "动手之前先列计划，等用户确认。"})
+    c(not err, f"整理按用户的纠正记下一条偏好（{text[:30]}）")
+    t.fake.wait_call("consolidation prompt")
+    t.fake.touch("consolidation-go", "新写 1 条偏好")
+    from_memory = lambda a: [f for f in a["followUps"]["open"] if f["source"] == "consolidation"]
+    f = wait(lambda: (from_memory(server()) or [None])[0], "整理结束后有一条来自整理的跟进", 60)
+    c(f["text"] == f"看看要不要按「{t.ws['name']}」团队最近的纠正调整数字员工的做法（1 条：先给计划再动手）"
+      and f["sourceLabel"] == "团队记忆整理" and f["sendable"] and f["sent"] is None
+      and f["suggest"] == {"employee": "recruiter", "name": recruiter["name"], "label": f"交给 {recruiter['name']}"}
+      and "先给计划再动手：用户要先看计划" in f["goal"] and "由用户确认后再保存" in f["goal"],
+      f"跟进写着来源「团队记忆整理」，建议交给招聘顾问，目标里有这条记忆和请求（{f['text']}）")
+    st = app.until(lambda s: s.get("steward") is not None and from_memory(s["steward"]) and from_memory(s["steward"]) == from_memory(server()),
+                   "应用的跟进页列出来自整理的跟进", "open steward", "steward-page followUps")
+    st = app.do(f"steward-follow-up-send {f['id']}", "shot steward-follow-up-consolidation")
+    c((st.get("stewardSend") or {}).get("with") == "employee:recruiter" and st["stewardSend"]["goal"] == f["goal"]
+      and drawn(app.picture("steward-follow-up-consolidation")),
+      "应用：主按钮按建议交给招聘顾问，先看到 Janus 写好的目标（steward-follow-up-consolidation.png）")
+    before = [r["id"] for r in chats()]
+    app.do("steward-follow-up-confirm")
+    sent = wait(lambda: next((r["id"] for r in chats() if r["id"] not in before), None), "交给招聘顾问，开了一个对话", 30)
+    first = next(e for e in ctx.api("GET", ctx.at(sent))["events"] if e["type"] == "user.message")
+    said = first["data"].get("text", first["text"])
+    members = wait(lambda: ctx.api("GET", ctx.at(sent))["run"]["snapshot"].get("members"), "对话的成员准备好", 30)
+    c(said == f["goal"] and "先给计划再动手" in said and [m["employee"] for m in members] == ["recruiter"],
+      "和招聘顾问的对话第一条就是这个目标，里面有这条记忆")

@@ -92,7 +92,8 @@ impl Listener for HoldingListener {
             Happened::Relisted(id) => app.relisted(id),
             Happened::ItemChanged(id) => app.stop_item_servers(id),
             Happened::SeatWanted => app.park_idlest(),
-            Happened::TeamMade(_)
+            Happened::ConsolidationUndone(_)
+            | Happened::TeamMade(_)
             | Happened::TeamSaved(_)
             | Happened::TeamGone(_)
             | Happened::AgentGone(_)

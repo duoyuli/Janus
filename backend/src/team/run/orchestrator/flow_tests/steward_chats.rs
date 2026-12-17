@@ -281,7 +281,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
 /// model. Its goal says Janus found it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
-    use crate::steward::store::wiki::{FollowUp, FollowUpSource, Standing};
+    use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
     let h = harness("steward-off-follow-up", &[("lead", false), ("m1", true)], json!({}));
     let f = |id: &str| FollowUp {
         id: id.into(),
@@ -289,7 +289,7 @@ async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
         due: None,
         standing: Standing::Open,
         created_at: crate::base::util::now_ms(),
-        source: FollowUpSource::Consolidation,
+        by: NotedBy::Consolidation { consolidation: id.into(), detail: "整理补上的".into() },
         team: Some("ws".into()),
         page: None,
         sent: None,
@@ -298,7 +298,7 @@ async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
     let again = h.app.note_follow_up(&f("t2")).unwrap_err();
     assert!(again.to_string().contains("已经记着这一条了"), "{again}");
     let kept = h.app.db.follow_up("t1").unwrap().unwrap();
-    assert_eq!(kept.source, FollowUpSource::Consolidation);
+    assert_eq!(kept.by, NotedBy::Consolidation { consolidation: "t1".into(), detail: "整理补上的".into() });
 
     let to = json!({ "to": "employee", "employee": "m1", "goal": "补上发布流程的记忆" });
     let chat =

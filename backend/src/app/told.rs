@@ -20,6 +20,8 @@ pub(crate) enum Happened<'a> {
     /// got another title (a chat's first message, or none again once that is taken back; a Loop's
     /// name).
     Relisted(&'a str),
+    /// Consolidation `id` was undone: what it changed in the team's memory went back.
+    ConsolidationUndone(&'a str),
     /// Team `id` was made (saved for the first time).
     TeamMade(&'a str),
     /// Team `id` was saved, new or changed.

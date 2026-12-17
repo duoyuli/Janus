@@ -1769,6 +1769,7 @@
 "看任务" = "Open Run";
 "派给 %@" = "Dispatch to %@";
 "先看一眼要派的目标，再派出" = "Read the goal first, then dispatch it";
+"先看一眼要交出的目标，再开始对话" = "Read the goal first, then start the chat";
 "交给…" = "Pass On…";
 "数字员工或 Agent…" = "A Digital Employee or an Agent…";
 "交给一个团队，或开一个和数字员工或 Agent 的对话；先看一眼目标再交出" = "Pass it to a team, or start a chat with a digital employee or an Agent; read the goal first";

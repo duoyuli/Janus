@@ -11,7 +11,7 @@
 <a id="follow_ups"></a>
 ## 跟进
 
-跟进是用户要跟进的事（答应别人的、别人在等的、有截止时间的），存在 `steward_follow_ups`，代码在 `follow_ups.rs`。每条记着是谁记的（`source`，`FollowUpSource`）：管家（`steward`），或 Janus 整理团队记忆时（`consolidation`，留给整理生成跟进用，现在还没有这样记的）。不论谁记的，管家都看得到、照样维护，页面也一样列出；交出时的目标最后一句写明是谁找出的。所有记下跟进的地方都走 `App::note_follow_up`：它做下面说的去重，不读管家的设置，所以没开管家时跟进也能写进数据（页面上看不到就先不管）。管家用 `add_follow_up` 记下时可以写 `team`：只能是用户允许它看的团队（[团队](#teams)里不是 `off` 的），写别的会被拒绝；还可以写相关的 Wiki 页 `page`。
+跟进是用户要跟进的事（答应别人的、别人在等的、有截止时间的），存在 `steward_follow_ups`，代码在 `follow_ups.rs`。每条记着是谁记的（`source`，`FollowUpSource`）：管家（`steward`），或 Janus 整理团队记忆时（`consolidation`：它还记着来自哪次整理和为目标写好的内容，代码里两种合成 `NotedBy`，见[整理之后的跟进](20261123-team_memory.md#consolidation_follow_up)）。不论谁记的，管家都看得到、照样维护，页面也一样列出；交出时的目标最后一句写明是谁找出的。所有记下跟进的地方都走 `App::note_follow_up`：它做下面说的去重，不读管家的设置，所以没开管家时跟进也能写进数据（页面上看不到就先不管）。管家用 `add_follow_up` 记下时可以写 `team`：只能是用户允许它看的团队（[团队](#teams)里不是 `off` 的），写别的会被拒绝；还可以写相关的 Wiki 页 `page`。
 
 跟进有一个状态（`FollowUpState`，存在 `state` 列）：开着（`open`）、用户完成（`done`）、用户撤销（`dismissed`：不算要跟进的事，多半是管家认错了）、管家关掉（`closed`）、用户删除（`deleted`）。离开「开着」的时刻是 `closed_at`。代码里三列合成一个 `Standing`，每种状态只带它有的（离开的时刻，管家关掉的依据）。状态的每次改变都按读到时的状态比较着写（`settle_follow_up`），改文字和截止时间也只在它们还是读到时的样子才写：用户和管家同时处理一条时，后到的那个看到它已经变了，不覆盖先到的。删除不从库里抹掉这一行，只是哪里都不再列出，留着它是为了让管家不再记同一件事。
 
@@ -21,9 +21,9 @@
 
 还开着的跟进到了截止时间，Janus 按模板往对话里写一条到期提醒（`due` 消息，不唤醒模型），连着微信时也发到微信；每个截止时间只提醒一次，改了时间会再提醒，见[管家：唤醒](20261202-steward.md#wakes)。
 
-跟进有自己的一页（视图的 `followUps`），对话卡片头只放一个去那一页的按钮，写着还开着几条、过期几条。跟进页分两块：还开着的，和最近 30 天处理过的（删除的不列）。最新一份简报下面也列出认出了团队、还没交出的跟进（`brief.send`）。每条跟进带 Janus 写好的目标（`goal`：要做的事、截止时间、相关页的摘要、这是谁找出的跟进），和认出的团队。
+跟进有自己的一页（视图的 `followUps`），对话卡片头只放一个去那一页的按钮，写着还开着几条、过期几条。跟进页分两块：还开着的，和最近 30 天处理过的（删除的不列）。最新一份简报下面也列出认出了团队、还没交出的跟进（`brief.send`）。每条跟进带 Janus 写好的目标（`goal`：要做的事、截止时间、相关页的摘要、整理记的跟进还有 Janus 为它写好的内容、这是谁找出的跟进），和认出的团队；Janus 记的写明来源（`sourceLabel`）。
 
-**交给谁**：用户可以把一条开着的跟进交给三种对象（`POST /api/steward/follow-ups/{id}/send`，`FollowUpSend` 的 `to` 是 `FollowUpTo`）。交给团队（`team`）：成为这个团队的一个目标 Run（`Origin::Steward`，key 是 `follow-up:<id>`）。交给数字员工（`employee`）或 Agent（`agent`）：开一个和它的对话，和管家把草稿转交给对话走同一条路（`start_dispatch_chat`，见[对话](#chats)），第一条消息就是用户看过、可能改过的目标，不再附原话和背景；在哪里做（`project`）用户可以选任何一个存在的文件夹，默认新的空目录，页面列出的文件夹和草稿的一样（`followUps.chat.projects`）；和谁默认是用户上次对话的 Agent（`followUps.chat.with`，和管家不点名时一样）。交给对话时 Janus 先为它记一条派活（`steward_dispatches`，`source` 是 `follow_up`，状态直接是已派出，`chat_sends` 是 1），所以写回、接手、「转交」页的「最近转交的」和管家能对它做的事都和管家开的对话一样；写回在没开管家时不写。
+**交给谁**：用户可以把一条开着的跟进交给三种对象（`POST /api/steward/follow-ups/{id}/send`，`FollowUpSend` 的 `to` 是 `FollowUpTo`）。交给团队（`team`）：成为这个团队的一个目标 Run（`Origin::Steward`，key 是 `follow-up:<id>`）。交给数字员工（`employee`）或 Agent（`agent`）：开一个和它的对话，和管家把草稿转交给对话走同一条路（`start_dispatch_chat`，见[对话](#chats)），第一条消息就是用户看过、可能改过的目标，不再附原话和背景；在哪里做（`project`）用户可以选任何一个存在的文件夹，默认新的空目录，页面列出的文件夹和草稿的一样（`followUps.chat.projects`）；和谁默认是用户上次对话的 Agent（`followUps.chat.with`，和管家不点名时一样）；整理记的跟进建议交给招聘顾问（`suggest`），页面上的主按钮和「数字员工或 Agent…」默认都是它。交给对话时 Janus 先为它记一条派活（`steward_dispatches`，`source` 是 `follow_up`，状态直接是已派出，`chat_sends` 是 1），所以写回、接手、「转交」页的「最近转交的」和管家能对它做的事都和管家开的对话一样；写回在没开管家时不写。
 
 **只交一次**：用户先看到目标，可以改，再点「派出」或「开始对话」。交出、派草稿和不派草稿都在同一把锁（`StewardState.dispatching`）下从检查做到记下，同时点两次只做成一次。Run 或对话的 id 和去处的种类（`sent_to`：`team` 或 `chat`）在开始之前一次写进跟进（代码里是 `Sent`），之后不用再写什么，所以不会开两次；开不起来就把跟进放回原样，交给对话时也删掉那条派活。交出的 Run 或对话还在（没停止、没失败、没删掉）时不能再交；之后可以再交一次，团队的 key 是 `follow-up:<id>:<上一个 Run>`。这是用户自己的操作，所以任何团队都能派，不看团队设成哪一档；交给对话也不看管家的设置。操作记录里记一行 `dispatched`（`from` 是这条跟进，`to` 是团队或「和 X 的对话」），对话的这一行不能撤销。交出后跟进写着交给了谁、那个 Run 或对话现在的状态，能点开（`sent`）。用户在跟进页上标完成、撤销或重新打开（`PUT /api/steward/follow-ups/{id}`，带 `state`），或删除（`DELETE`）；只有开着的能交出。
 

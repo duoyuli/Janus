@@ -23,6 +23,7 @@ mod live;
 mod loops;
 mod memory;
 mod memory_commits;
+mod memory_follow_up;
 mod memory_history;
 mod messages;
 mod own_programs;
