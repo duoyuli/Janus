@@ -436,13 +436,17 @@ impl Db {
         )?)
     }
 
-    /// How often each memory was handed to a working session by `janus.recall`, and when last, from
-    /// the `memory.recalled` events of every run.
-    pub fn memory_recalls(&self) -> Result<HashMap<String, (usize, i64)>> {
+    /// How often each memory of team `team` was handed to a working session by `janus.recall`, and
+    /// when last, from the `memory.recalled` events of the team's runs and Solos (found by the event
+    /// type's index, then kept to the team's records).
+    pub fn memory_recalls(&self, team: &str) -> Result<HashMap<String, (usize, i64)>> {
         self.rows(
             "SELECT j.value, COUNT(*), MAX(e.ts) FROM events e, json_each(e.data, '$.ids') j
-              WHERE e.type = ?1 GROUP BY j.value",
-            params![EventKind::MemoryRecalled.as_str()],
+              WHERE e.type = ?1 AND e.record_id IN (
+                SELECT id FROM runs WHERE json_extract(snapshot, '$.team.id') = ?2
+                UNION ALL SELECT id FROM solos WHERE json_extract(snapshot, '$.team.id') = ?2)
+              GROUP BY j.value",
+            params![EventKind::MemoryRecalled.as_str(), team],
             |r| Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)? as usize, r.get(2)?))),
         )
     }
@@ -504,6 +508,45 @@ mod tests {
         assert!(missing.to_string().contains("记忆 n1 不存在"), "{missing}");
         assert!(db.take_out_memory("n1", &by(MemoryChange::Removed, ""), 4).is_err());
         assert_eq!(db.memory_revisions("n1").unwrap().len(), 2, "nothing more was kept");
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    /// How often a memory was found counts the `memory.recalled` events of its own team's runs and
+    /// Solos only: another team's events, and other kinds of events, are not read.
+    #[test]
+    fn recalls_count_the_teams_own_runs() {
+        use crate::engine::record::{LogOwner, RecordKind, SoloKind};
+        use crate::store::db::Event;
+        let home = crate::base::scratch::dir("db-memory-recalls");
+        let db = Db::open(&crate::base::layout::Layout::new(&home)).unwrap().0;
+        let in_team = |id: &str| serde_json::json!({ "team": { "id": id, "name": id, "path": "/tmp/x" } });
+        db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &in_team("w1"), 1).unwrap();
+        db.insert_record("l1", RecordKind::Solo(SoloKind::Loop), "l", "/tmp", &in_team("w1"), 1).unwrap();
+        db.insert_record("r2", RecordKind::Goal, "g", "/tmp", &in_team("w2"), 1).unwrap();
+        let handed = |record: &str, owner, kind: EventKind, ts, ids: &[&str]| {
+            db.insert_event(&Event {
+                owner,
+                record_id: record.into(),
+                seq: 0,
+                ts,
+                kind: kind.as_str().into(),
+                actor: "lead".into(),
+                to: None,
+                subtask: None,
+                attempt: None,
+                text: String::new(),
+                data: Some(serde_json::json!({ "ids": ids })),
+            })
+            .unwrap();
+        };
+        handed("r1", LogOwner::Run, EventKind::MemoryRecalled, 10, &["a", "b"]);
+        handed("l1", LogOwner::Solo, EventKind::MemoryRecalled, 20, &["a"]);
+        handed("r1", LogOwner::Run, EventKind::MemoryRemembered, 30, &["a"]);
+        handed("r2", LogOwner::Run, EventKind::MemoryRecalled, 40, &["a", "c"]);
+        let w1 = db.memory_recalls("w1").unwrap();
+        assert_eq!((w1.get("a"), w1.get("b"), w1.get("c")), (Some(&(2, 20)), Some(&(1, 10)), None));
+        assert_eq!(db.memory_recalls("w2").unwrap().get("a"), Some(&(1, 40)));
+        assert!(db.memory_recalls("w3").unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&home);
     }
 }

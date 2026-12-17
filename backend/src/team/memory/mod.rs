@@ -230,7 +230,7 @@ impl App {
         })?;
         Ok(MemoryFacts {
             zone: self.time_zone(),
-            recalls: self.db.memory_recalls()?,
+            recalls: self.db.memory_recalls(team)?,
             delivered: delivered.iter().map(|r| r.created_at).collect(),
             first: self.db.first_memory_versions(team)?,
             merged: self.db.merged_into(team)?,
