@@ -761,6 +761,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "团队记忆整理按用户的纠正新写或改写了偏好、做法时，Janus 记一条跟进：跟进记下来自哪次整理（consolidation，整理的 id，一次整理最多一条）和 Janus 为交出时的目标写好的内容（detail：这些记忆、用户的原话和对谁说的、来自哪些任务）。已有的跟进都是管家记的，两项都没有",
         steps: &[Step::Custom(steps::steward::follow_ups_keep_their_consolidation)],
     },
+    Migration {
+        version: 125,
+        name: "子任务的痕迹里不算对不上的提醒（改了工作目录之外的文件）单独记在 traceNotes，不再混在 traceGaps 里：子任务的结论（subtask.succeeded）和交付的验收记录里，traceGaps 中这样的一行移到 traceNotes；有 traceGaps 的记录都补上 traceNotes（没有就是空）",
+        steps: &[Step::Custom(steps::runs::trace_notes_leave_trace_gaps)],
+    },
 ];
 
 /// The data version this build reads and writes.

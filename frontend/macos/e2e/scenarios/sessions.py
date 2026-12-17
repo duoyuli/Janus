@@ -52,13 +52,14 @@ def sessions(ctx, c):
     # the file outside is reported on a line of its own, which T3's page shows.
     run.wait_event("subtask.succeeded", subtask="T3")
     outside = f"改了工作目录之外的文件：{scratch}（不会随交付合并）"
-    gaps = run.has("subtask.succeeded", subtask="T3")[-1]["data"].get("traceGaps")
-    c(gaps == [outside], f"T3 在工作目录之外写的文件单列一条，不算冲突也不算越界：{gaps}")
+    t3 = run.has("subtask.succeeded", subtask="T3")[-1]["data"]
+    c(t3.get("traceNotes") == [outside] and not t3.get("traceGaps"),
+      f"T3 在工作目录之外写的文件记成一条提醒（traceNotes），不算对不上：{t3.get('traceNotes')}，{t3.get('traceGaps')}")
     diff = next((e for e in run.events() if e["type"] == "output.created" and e.get("subtask") == "T3"
                  and e["data"]["name"].endswith(".diff")), None)
     body = open(diff["data"]["path"]).read() if diff else ""
     c("shared.txt" in body and "recheck.py" not in body, f"T3 的 diff 照常生成，只含工作目录里的文件：{diff and diff['data']['name']}")
-    ctx.ui(c, run.id, lambda r, s: next(x for x in r["subtasks"] if x["id"] == "T3")["traceGaps"] == [outside],
+    ctx.ui(c, run.id, lambda r, s: next(x for x in r["subtasks"] if x["id"] == "T3")["traceNotes"] == [outside],
            "T3 的子任务页列出它在工作目录之外写的文件", pages=("subtask:T3",))
     if ctx.app:
         # The line is in the acceptance card below the session.

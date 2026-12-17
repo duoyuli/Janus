@@ -306,6 +306,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             for g in texts(&d["traceGaps"]) {
                 p.lines.push(tr!(l, "对不上：{g}", "Mismatch: {g}"));
             }
+            p.lines.extend(texts(&d["traceNotes"]));
             p.meta = checks_line(list(&d["checks"]), w);
         }
         EventKind::SubtaskFailed => {

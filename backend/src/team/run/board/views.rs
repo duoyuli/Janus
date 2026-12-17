@@ -132,6 +132,9 @@ impl App {
                 "Trace check (where the result and the working directory disagree):\n{gaps}"
             ));
         }
+        if t.status() == SubtaskStatus::Succeeded {
+            out.extend(t.trace_notes.iter().cloned());
+        }
         let arts: Vec<String> = t.outputs.iter().map(|a| a.path.clone()).collect();
         if !arts.is_empty() {
             let arts = arts.join(sep);

@@ -4,7 +4,7 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
-use super::review::{Signal, SignalKind};
+use super::review::{Review, Signal, SignalKind};
 use super::{PermissionKind, RunState, text};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};
@@ -552,8 +552,27 @@ impl Words {
             .collect()
     }
 
+    /// A delivery's review in words: what it left unfinished, and each thing to look at.
+    pub fn review(&self, r: &mut Review) {
+        let l = self.lang;
+        let u = &mut r.unfinished;
+        let parts: Vec<String> = [
+            (u.failed, tr!(l, "{} 个子任务失败", "Subtasks failed: {}", u.failed)),
+            (u.not_run, tr!(l, "{} 个子任务没执行", "Subtasks not run: {}", u.not_run)),
+            (u.verifications, tr!(l, "{} 个验证没通过", "Verifications not passed: {}", u.verifications)),
+        ]
+        .into_iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(_, t)| t)
+        .collect();
+        u.text = parts.join(l.pick("、", " · "));
+        for s in &mut r.signals {
+            self.signal(s);
+        }
+    }
+
     /// What a delivery asks the person to look at, in words.
-    pub fn signal(&self, s: &mut Signal) {
+    fn signal(&self, s: &mut Signal) {
         let l = self.lang;
         let subtask = s.subtask.clone().unwrap_or_default();
         match s.kind {
@@ -582,6 +601,7 @@ impl Words {
                     .pick("负责人要在总结里写明怎么核对的", "The lead's summary has to say how it checked them")
                     .into();
             }
+            SignalKind::TraceNotes => s.text = format!("{subtask}{}{}", l.pick("：", ": "), s.lines.join(self.semi())),
             SignalKind::LeadEdits => {
                 s.text = tr!(
                     l,

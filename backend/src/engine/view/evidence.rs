@@ -146,6 +146,9 @@ pub struct AcceptanceRow {
     pub verifications: Vec<Value>,
     pub unverified: bool,
     pub trace_gaps: Vec<String>,
+    /// What its traces showed that is no mismatch (files changed outside the working directory):
+    /// listed, never a marker.
+    pub trace_notes: Vec<String>,
     pub risks: Vec<String>,
 }
 
@@ -319,6 +322,7 @@ fn acceptance_row(r: &Value, w: &Words, table: &mut CheckTable) -> AcceptanceRow
         verifications,
         unverified,
         trace_gaps,
+        trace_notes: texts(&r["traceNotes"]),
         risks,
     }
 }

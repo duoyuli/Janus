@@ -80,6 +80,9 @@ struct SubtaskView: View {
                                 if !t.traceGaps.isEmpty {
                                     Note(text: L.text("和工作目录对不上：\n\(t.traceGaps.map { "· \($0)" }.joined(separator: "\n"))"), tone: .amber)
                                 }
+                                if !t.traceNotes.isEmpty {
+                                    Note(text: t.traceNotes.joined(separator: "\n"))
+                                }
                                 // One row per criterion, and every check is kept even when it names no criterion.
                                 ForEach(summary.rows) { row in
                                     CheckLine(line: row.line)

@@ -266,34 +266,27 @@ pub fn changed_files(name_only: &str, untracked: &str) -> BTreeSet<String> {
     name_only.lines().chain(untracked.lines()).map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned).collect()
 }
 
-/// Where a finished subtask's traces disagree with its role: a verifier that edited files, a subtask
-/// that edited files outside what it owns, or owned files the working tree shows no change in; and,
-/// for any subtask, files it edited outside the working directory (`outside`), which the delivery
-/// does not bring back. `touched` is what it edited in the working directory; `changed` is the
-/// working tree against HEAD, None outside a Git repository, where only the tool calls are known.
-pub fn gaps(
-    def: &SubtaskDef,
-    touched: &BTreeSet<String>,
-    outside: &BTreeSet<String>,
-    changed: Option<&BTreeSet<String>>,
-    lang: Lang,
-) -> Vec<String> {
-    let sep = lang.pick("、", ", ");
-    let list = |v: &[&String]| v.iter().map(|x| x.as_str()).collect::<Vec<_>>().join(sep);
-    let mut out = role_gaps(def, touched, changed, lang);
-    if !outside.is_empty() {
-        let files = list(&outside.iter().collect::<Vec<_>>());
-        out.push(tr!(
-            lang,
-            "改了工作目录之外的文件：{files}（不会随交付合并）",
-            "Changed files outside the working directory: {files} (not merged with the delivery)"
-        ));
+/// What a finished subtask's traces show that is worth knowing but no mismatch (`traceNotes`):
+/// files it edited outside the working directory (`outside`), which the delivery does not bring
+/// back. A note never makes the subtask wait on the lead or count against its result.
+pub fn notes(outside: &BTreeSet<String>, lang: Lang) -> Vec<String> {
+    if outside.is_empty() {
+        return vec![];
     }
-    out
+    let files = outside.iter().map(String::as_str).collect::<Vec<_>>().join(lang.pick("、", ", "));
+    vec![tr!(
+        lang,
+        "改了工作目录之外的文件：{files}（不会随交付合并）",
+        "Changed files outside the working directory: {files} (not merged with the delivery)"
+    )]
 }
 
-/// `gaps` for the files in the working directory, held to the subtask's role.
-fn role_gaps(
+/// Where a finished subtask's traces disagree with its role: a verifier that edited files, a subtask
+/// that edited files outside what it owns, or owned files the working tree shows no change in.
+/// `touched` is what it edited in the working directory; `changed` is the working tree against
+/// HEAD, None outside a Git repository, where only the tool calls are known. Files it edited
+/// outside the working directory are no mismatch: `notes` says so on its own.
+pub fn gaps(
     def: &SubtaskDef,
     touched: &BTreeSet<String>,
     changed: Option<&BTreeSet<String>>,
@@ -364,7 +357,7 @@ mod tests {
     }
 
     fn gaps_zh(def: &SubtaskDef, touched: &BTreeSet<String>, changed: Option<&BTreeSet<String>>) -> Vec<String> {
-        gaps(def, touched, &BTreeSet::new(), changed, Lang::Zh)
+        gaps(def, touched, changed, Lang::Zh)
     }
 
     fn set(xs: &[&str]) -> BTreeSet<String> {
@@ -393,7 +386,7 @@ mod tests {
             "another subtask's change is not the verifier's"
         );
         // In the run's language.
-        let g = gaps(&def(&["src"], None), &set(&[]), &set(&[]), Some(&set(&["docs/x.md"])), Lang::En);
+        let g = gaps(&def(&["src"], None), &set(&[]), Some(&set(&["docs/x.md"])), Lang::En);
         assert!(g[0].starts_with("Owns src, but"), "{g:?}");
         // Nothing declared: nothing to hold it to.
         assert!(gaps_zh(&def(&[], None), &set(&["x"]), Some(&set(&[]))).is_empty());
@@ -453,23 +446,19 @@ mod tests {
         assert_eq!(scope(&def(&["src"], None), &t.files("T1")), vec!["src", "c.rs"]);
         assert!(scope(&def(&[], None), &t.files("T2")).is_empty());
 
-        // Reported on a line of its own, for a verifier as for any subtask, and neither as
-        // unverified changes nor as outside what it owns.
+        // A note of its own, for a verifier as for any subtask, and neither an unverified change
+        // nor outside what it owns: no mismatch at all.
         let tmp = set(&["/tmp/recheck.py"]);
-        let outside_line = "改了工作目录之外的文件：/tmp/recheck.py（不会随交付合并）";
-        let g = gaps(&def(&[], Some("T0")), &set(&[]), &tmp, Some(&set(&["src/a.rs"])), Lang::Zh);
-        assert_eq!(g, vec![outside_line], "a verifier's scratch file is not an unverified change");
-        let g = gaps(&def(&["src"], None), &set(&["src/a.rs"]), &tmp, Some(&set(&["src/a.rs"])), Lang::Zh);
-        assert_eq!(g, vec![outside_line], "not outside its scope");
-        let g = gaps(&def(&[], None), &set(&[]), &tmp, Some(&set(&[])), Lang::Zh);
-        assert_eq!(g, vec![outside_line], "with nothing declared too");
-        let g = gaps(&def(&[], Some("T0")), &set(&["docs/verify.md"]), &tmp, Some(&set(&["docs/verify.md"])), Lang::Zh);
-        assert!(g.len() == 2 && g[0].contains("验证子任务改了文件：docs/verify.md") && g[1] == outside_line, "{g:?}");
-        let g = gaps(&def(&[], None), &set(&[]), &tmp, None, Lang::En);
+        assert!(gaps(&def(&[], Some("T0")), &set(&[]), Some(&set(&["src/a.rs"])), Lang::Zh).is_empty());
+        assert!(gaps(&def(&["src"], None), &set(&["src/a.rs"]), Some(&set(&["src/a.rs"])), Lang::Zh).is_empty());
+        let g = gaps(&def(&[], Some("T0")), &set(&["docs/verify.md"]), Some(&set(&["docs/verify.md"])), Lang::Zh);
+        assert!(g.len() == 1 && g[0].contains("验证子任务改了文件：docs/verify.md"), "{g:?}");
+        assert_eq!(notes(&tmp, Lang::Zh), vec!["改了工作目录之外的文件：/tmp/recheck.py（不会随交付合并）"]);
         assert_eq!(
-            g,
+            notes(&tmp, Lang::En),
             vec!["Changed files outside the working directory: /tmp/recheck.py (not merged with the delivery)"]
         );
+        assert!(notes(&set(&[]), Lang::Zh).is_empty());
     }
 
     #[test]

@@ -332,7 +332,7 @@ extension Snapshots {
                 // The audit page's system rules, kept or not.
                 "audit": JSON.array(r.state.audit.map { ["text": JSON($0.0), "ok": .bool($0.1), "note": JSON($0.2)] }),
                 // The workbench header's status and the members' rows, as drawn.
-                "capsule": JSON(r.shown.capsule.text),
+                "capsule": JSON(r.shown.capsule.text), "capsuleTone": JSON(r.shown.capsule.tone.rawValue),
                 "members": JSON.array(r.shown.members.map { ["id": JSON($0.id), "phase": JSON($0.phase.rawValue), "line": JSON($0.line), "stats": JSON($0.stats), "version": JSON($0.version)] }),
                 // The team's posts as drawn in the lead's conversation (kind, by, subtask, text,
                 // whether it waits on the person), each subtask's topic, who is at work, and the
@@ -441,7 +441,7 @@ extension Snapshots {
                             "reports": JSON.array(s.page.reports.map { ["artifact": JSON($0.artifact), "version": JSON($0.version), "title": JSON($0.title)] }),
                             "reportOnly": JSON(s.page.reportOnly),
                             "requests": strings((s.review?.requests ?? []).map(\.text)),
-                            "signals": JSON.array((s.review?.signals ?? []).map { ["source": JSON($0.source.rawValue), "text": JSON($0.text)] }),
+                            "signals": JSON.array((s.review?.signals ?? []).map { ["source": JSON($0.source.rawValue), "text": JSON($0.text), "serious": .bool($0.serious)] }),
                             "subtasks": strings((s.delivery?.subtasks ?? []).map(\.subtask)), "facts": JSON(s.delivery?.facts ?? ""),
                             "rows": JSON.array((s.delivery?.subtasks ?? []).map { ["subtask": JSON($0.subtask), "metrics": JSON($0.metrics), "markers": strings($0.markers), "open": .bool($0.needsAttention), "strength": JSON($0.strength.text)] })]
                 } ?? .null,
@@ -461,6 +461,7 @@ extension Snapshots {
                      "problem": t.attempts.last?.problem?.json ?? .null,
                      "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
                      "traceGaps": JSON.array(t.traceGaps.map { JSON($0) }),
+                     "traceNotes": JSON.array(t.traceNotes.map { JSON($0) }),
                      "git": JSON(s.session(.subtask(t.id)).git)]
                 }),
                 "inbox": JSON.array(s.inbox.map { ["kind": JSON($0.kind), "key": JSON($0.key), "subtask": JSON($0.subtask)] }),

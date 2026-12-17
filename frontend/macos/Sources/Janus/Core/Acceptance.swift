@@ -160,6 +160,8 @@ struct DeliveryAcceptance: Identifiable {
     let checks: [CheckView]
     let verifications: [VerificationRecord]
     let traceGaps: [String]
+    /// What its traces showed that is no mismatch, in the server's words: listed, never a marker.
+    let traceNotes: [String]
     let risks: [String]
     var id: String { subtask }
 
@@ -178,6 +180,7 @@ struct DeliveryAcceptance: Identifiable {
         checks = CheckView.list(j["lines"], in: lines)
         verifications = j["verifications"].array.map { VerificationRecord($0, lines: lines) }
         traceGaps = j["traceGaps"].strings
+        traceNotes = j["traceNotes"].strings
         risks = j["risks"].strings
     }
 

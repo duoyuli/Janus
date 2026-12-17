@@ -413,6 +413,7 @@ fn succeeded_entry(
         || r.summary.chars().count() > INLINE_SUMMARY
         || r.checks.iter().any(|c| c.line(lang).chars().count() > 60 + INLINE_ITEM);
     let gaps: Vec<&str> = d["traceGaps"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
+    let notes: Vec<&str> = d["traceNotes"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
     let verdict = t.verdict();
     let summary = clip(&r.summary, INLINE_SUMMARY);
     let mut msg = match (&verifies, verdict) {
@@ -511,6 +512,9 @@ fn succeeded_entry(
             "\n  痕迹核对（结果和工作目录对不上）：{gaps}",
             "\n  Trace check (the result and the working directory disagree): {gaps}"
         ));
+    }
+    for note in notes {
+        msg.push_str(&format!("\n  {note}"));
     }
     if clipped {
         msg.push_str(&tr!(

@@ -1028,3 +1028,39 @@ pub(crate) fn merges_say_where_the_runs_commits_start(tx: &Transaction) -> Resul
     }
     Ok(changed)
 }
+
+/// Data version 125: what a subtask's traces show that is no mismatch has its own field
+/// (`traceNotes`), apart from where its result disagrees with the working directory
+/// (`traceGaps`), in its conclusion (`subtask.succeeded`) and in a delivery's acceptance records.
+/// Since data version 124 the files a subtask changed outside the working directory were one more
+/// line of `traceGaps`; that line moves. Every record that has `traceGaps` gets `traceNotes`.
+pub(crate) fn trace_notes_leave_trace_gaps(tx: &Transaction) -> Result<usize> {
+    const OUTSIDE: [&str; 2] = ["改了工作目录之外的文件：", "Changed files outside the working directory: "];
+    let split = |r: &mut serde_json::Value| {
+        let Some(gaps) = r["traceGaps"].as_array().cloned() else { return };
+        let (notes, gaps): (Vec<_>, Vec<_>) =
+            gaps.into_iter().partition(|g| g.as_str().is_some_and(|g| OUTSIDE.iter().any(|p| g.starts_with(p))));
+        r["traceGaps"] = serde_json::json!(gaps);
+        r["traceNotes"] = serde_json::json!(notes);
+    };
+    let rows: Vec<(i64, String)> = tx
+        .prepare(
+            "SELECT rowid, data FROM events
+             WHERE type IN ('subtask.succeeded', 'run.delivered') AND json_valid(data)",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let mut changed = 0;
+    for (rowid, data) in rows {
+        let Ok(mut d) = serde_json::from_str::<serde_json::Value>(&data) else { continue };
+        let before = d.clone();
+        split(&mut d);
+        for a in d.get_mut("acceptance").and_then(|a| a.as_array_mut()).into_iter().flatten() {
+            split(a);
+        }
+        if d != before {
+            changed += tx.execute("UPDATE events SET data = ?1 WHERE rowid = ?2", params![d.to_string(), rowid])?;
+        }
+    }
+    Ok(changed)
+}

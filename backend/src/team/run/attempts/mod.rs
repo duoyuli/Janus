@@ -733,8 +733,9 @@ impl App {
     ) {
         let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let Finished { result, sid } = finished;
-        // The result against what the subtask left in the working directory: the lead sees where they differ.
-        let gaps = {
+        // The result against what the subtask left in the working directory: the lead sees where they
+        // differ, and what else is worth knowing (files outside it) as notes that need nothing.
+        let (gaps, notes) = {
             let changed = run.git.then(|| {
                 crate::team::run::model::traces::changed_files(
                     &crate::base::git::output(&run.hub.workdir, &["diff-index", "--name-only", "HEAD"]),
@@ -746,13 +747,13 @@ impl App {
                 .iter()
                 .find(|t| t.def.id == id)
                 .map(|t| {
-                    crate::team::run::model::traces::gaps(
+                    let traces = crate::team::run::model::traces::gaps(
                         &t.def,
                         &st.traces.files(id),
-                        &st.traces.outside_files(id),
                         changed.as_ref(),
                         run.hub.lang,
-                    )
+                    );
+                    (traces, crate::team::run::model::traces::notes(&st.traces.outside_files(id), run.hub.lang))
                 })
                 .unwrap_or_default()
         };
@@ -765,6 +766,7 @@ impl App {
                     t.set_phase(SubtaskPhase::Succeeded { seq: None });
                     t.result = Some(result.clone());
                     t.trace_gaps = gaps.clone();
+                    t.trace_notes = notes.clone();
                     true
                 }
                 None => false,
@@ -784,7 +786,7 @@ impl App {
             "attemptId": attempt_id,
             // The conclusion carries the whole result, so the app, the delivery and a resumed
             // run read it from this one event.
-            "summary": result.summary, "evidence": result.evidence, "risks": result.risks, "traceGaps": gaps,
+            "summary": result.summary, "evidence": result.evidence, "risks": result.risks, "traceGaps": gaps, "traceNotes": notes,
             "checks": result.checks, "acceptance": Summary::of(&def.accept, &result.checks)
         });
         if let Some(h) = &result.handoff {
@@ -975,6 +977,7 @@ fn subtask_collaboration(st: &RunState, t: &Subtask, lang: Lang, files_since: &s
                 diff_path,
                 edited_files: &edited_files,
                 trace_gaps: &vt.trace_gaps,
+                trace_notes: &vt.trace_notes,
                 weak_checks: &weak_checks,
                 risks,
                 files_since,

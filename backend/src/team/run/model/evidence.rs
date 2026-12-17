@@ -356,6 +356,8 @@ pub struct SubtaskAcceptance {
     /// subtask itself.
     pub unverified: bool,
     pub trace_gaps: Vec<String>,
+    /// What its traces showed that is no mismatch (`traces::notes`).
+    pub trace_notes: Vec<String>,
     pub risks: Vec<String>,
 }
 

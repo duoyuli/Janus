@@ -412,6 +412,7 @@ fn artifacts_of_attempts_become_outputs() {
             (122, 0),
             (123, 0),
             (124, 0),
+            (125, 0),
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -680,6 +681,7 @@ fn dreams_become_consolidations() {
             (122, 0),
             (123, 0),
             (124, 0),
+            (125, 0),
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1077,6 +1079,7 @@ fn solos_leave_runs() {
             (122, 0),
             (123, 4),
             (124, 2),
+            (125, 0),
         ],
         "a Loop and two rows, then four columns"
     );
@@ -1137,6 +1140,7 @@ fn solos_leave_runs() {
             (122, 0),
             (123, 0),
             (124, 0),
+            (125, 0),
         ]
     );
 }
@@ -1191,6 +1195,7 @@ fn records_name_their_record() {
             (122, 0),
             (123, 4),
             (124, 2),
+            (125, 0),
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1238,6 +1243,7 @@ fn records_name_their_record() {
             (122, 0),
             (123, 0),
             (124, 0),
+            (125, 0),
         ]
     );
 }
@@ -1285,6 +1291,7 @@ fn memories_say_what_they_rest_on() {
             (122, 0),
             (123, 4),
             (124, 2),
+            (125, 0),
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1321,6 +1328,7 @@ fn memories_say_what_they_rest_on() {
             (122, 0),
             (123, 0),
             (124, 0),
+            (125, 0),
         ]
     );
 }
@@ -1405,7 +1413,8 @@ fn sources_keep_update_errors_apart() {
             (121, 0),
             (122, 0),
             (123, 4),
-            (124, 2)
+            (124, 2),
+            (125, 0)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1431,7 +1440,7 @@ fn dispatch_keys_are_unique_by_origin() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| a.0).collect::<Vec<_>>(),
-        [110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124]
+        [110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, 124, 125]
     );
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
@@ -1481,7 +1490,8 @@ fn app_settings_share_one_id() {
             (121, 0),
             (122, 0),
             (123, 4),
-            (124, 2)
+            (124, 2),
+            (125, 0)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1521,7 +1531,7 @@ fn merges_say_where_the_runs_commits_start() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(118, 3), (119, 0), (120, 0), (121, 0), (122, 0), (123, 4), (124, 2)]
+        [(118, 3), (119, 0), (120, 0), (121, 0), (122, 0), (123, 4), (124, 2), (125, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
@@ -1564,7 +1574,7 @@ fn messages_withdraw_no_questions() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(119, 0), (120, 0), (121, 0), (122, 0), (123, 4), (124, 2)]
+        [(119, 0), (120, 0), (121, 0), (122, 0), (123, 4), (124, 2), (125, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
@@ -1577,4 +1587,55 @@ fn messages_withdraw_no_questions() {
     assert_eq!(data[0], json!({ "id": "m1", "text": "都按 A" }));
     assert_eq!(data[1], json!({ "id": "m2", "text": "好" }));
     assert_eq!(data[2]["withdrew"], "kept");
+}
+
+/// Version 125: the line about files changed outside the working directory leaves `traceGaps`
+/// for `traceNotes`, in a conclusion and in a delivery's acceptance records; real mismatches stay.
+#[test]
+fn trace_notes_leave_trace_gaps() {
+    let path = temp_path("trace-notes");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 124);
+    conn.execute(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('r', 'g', '/w', '{}', 'delivered', 0)",
+        [],
+    )
+    .unwrap();
+    let outside = "改了工作目录之外的文件：/tmp/x.py（不会随交付合并）";
+    let mismatch = "改了负责范围（src）以外的文件：README.md";
+    let en = "Changed files outside the working directory: /tmp/y (not merged with the delivery)";
+    let events = [
+        ("subtask.succeeded", json!({ "summary": "s", "traceGaps": [mismatch, outside] })),
+        ("subtask.succeeded", json!({ "summary": "s", "traceGaps": [en] })),
+        ("subtask.succeeded", json!({ "summary": "s" })),
+        (
+            "run.delivered",
+            json!({ "acceptance": [{ "subtask": "T1", "traceGaps": [outside] }, { "subtask": "T2", "traceGaps": [] }] }),
+        ),
+    ];
+    for (seq, (kind, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('r', ?1, 0, ?2, 'janus', '', ?3, 'run')",
+            rusqlite::params![seq as i64 + 1, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(125, 3)]);
+    let conn = Connection::open(&path).unwrap();
+    let data: Vec<serde_json::Value> = conn
+        .prepare("SELECT data FROM events ORDER BY seq")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(|d| serde_json::from_str(&d.unwrap()).unwrap())
+        .collect();
+    assert_eq!((&data[0]["traceGaps"], &data[0]["traceNotes"]), (&json!([mismatch]), &json!([outside])));
+    assert_eq!((&data[1]["traceGaps"], &data[1]["traceNotes"]), (&json!([]), &json!([en])));
+    assert!(data[2].get("traceNotes").is_none(), "{}", data[2]);
+    let a = &data[3]["acceptance"];
+    assert_eq!((&a[0]["traceGaps"], &a[0]["traceNotes"]), (&json!([]), &json!([outside])));
+    assert_eq!(a[1]["traceNotes"], json!([]));
 }

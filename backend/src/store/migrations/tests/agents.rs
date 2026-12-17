@@ -396,7 +396,8 @@ fn agents_checked_before_efforts_by_model_are_outdated() {
             (121, 0),
             (122, 0),
             (123, 4),
-            (124, 2)
+            (124, 2),
+            (125, 0)
         ]
     );
     let conn = Connection::open(&path).unwrap();

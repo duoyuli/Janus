@@ -173,14 +173,19 @@ struct ReviewBody: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Text(L.text("需要你看的")).font(.callout.weight(.semibold))
-                if !signals.isEmpty { Text(verbatim: "\(signals.count)").font(.callout.weight(.semibold)).foregroundStyle(Tone.amber.color) }
+                if !signals.isEmpty {
+                    Text(verbatim: "\(signals.count)").font(.callout.weight(.semibold))
+                        .foregroundStyle(signals.contains { $0.serious } ? Tone.amber.color : Color.secondary)
+                }
             }
             if signals.isEmpty {
                 Text(L.text("没有。负责人没留下要你决定的事，Janus 也没查出问题。")).font(.callout).foregroundStyle(.secondary)
             }
             ForEach(signals) { s in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(s.source == .lead ? "?" : "⚠").foregroundStyle(s.source == .lead ? Color.accent : Tone.amber.color).accessibilityHidden(true)
+                    Text(s.source == .lead ? "?" : s.serious ? "⚠" : "·")
+                        .foregroundStyle(s.source == .lead ? Color.accent : s.serious ? Tone.amber.color : Color.secondary)
+                        .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(MD.inline(s.text)).font(.callout).selectable().fixedSize(horizontal: false, vertical: true)
                         if !s.detail.isEmpty {

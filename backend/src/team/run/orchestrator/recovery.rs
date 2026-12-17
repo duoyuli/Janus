@@ -398,11 +398,14 @@ fn restored_subtask(
         .as_ref()
         .or_else(|| mine(EventKind::ResultSubmitted).last().and_then(|e| e.data.as_ref()))
         .map(result_from_json);
-    let trace_gaps: Vec<String> = concluded
-        .as_ref()
-        .and_then(|d| d["traceGaps"].as_array())
-        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
-        .unwrap_or_default();
+    let traces = |field: &str| -> Vec<String> {
+        concluded
+            .as_ref()
+            .and_then(|d| d[field].as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
+            .unwrap_or_default()
+    };
+    let (trace_gaps, trace_notes) = (traces("traceGaps"), traces("traceNotes"));
     let outputs: Vec<Output> = mine(EventKind::OutputCreated).iter().filter_map(|e| Output::of_event(e)).collect();
     let last_session = mine(EventKind::AttemptStarted)
         .last()
@@ -459,6 +462,7 @@ fn restored_subtask(
     subtask.result = result;
     subtask.last_success_seq = succeeded.map(|e| e.seq);
     subtask.trace_gaps = trace_gaps;
+    subtask.trace_notes = trace_notes;
     subtask.reopen = reopen;
     subtask.outputs = outputs;
     subtask.retry_base = retry_base;

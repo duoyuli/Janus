@@ -169,6 +169,19 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     let mut accepted = first.clone();
     accepted.add(ev("run.accepted").actor("user"));
     assert!(entries(&accepted, RecordStatus::Accepted).is_empty());
+    // What a delivery left unfinished is counted; the lighter reminders only make the number.
+    let mut unfinished = start();
+    delivered(
+        &mut unfinished,
+        json!({ "headline": "做了一部分", "leadEdits": ["a.rs"], "acceptance": [
+            { "subtask": "T1", "title": "改", "status": "failed", "criteria": 1, "passed": 0 },
+        ] }),
+    );
+    let e = entries(&unfinished, RecordStatus::Delivered);
+    assert!(e[0].title == "已交付，等你验收" && e[0].sub == "1 个子任务失败", "{:?}", e[0].sub);
+    let mut light = start();
+    delivered(&mut light, json!({ "headline": "做完了", "leadEdits": ["a.rs"] }));
+    assert_eq!(entries(&light, RecordStatus::Delivered)[0].sub, "需要你看的 1 件");
 }
 
 /// A plain choice is answered in the inbox: an approval's options in the app's words, and a

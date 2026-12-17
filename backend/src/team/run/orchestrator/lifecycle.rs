@@ -335,12 +335,12 @@ impl App {
             // Delivered whatever: without its events the note leaves out the round's subtasks.
             let events = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the round to deliver")
                 .unwrap_or_default();
-            let trace_gaps = |id: &str| -> Vec<String> {
+            let traces = |id: &str, field: &str| -> Vec<String> {
                 events
                     .iter()
                     .rev()
                     .find(|e| e.kind() == EventKind::SubtaskSucceeded && e.subtask.as_deref() == Some(id))
-                    .and_then(|e| e.data.as_ref()?["traceGaps"].as_array().cloned())
+                    .and_then(|e| e.data.as_ref()?[field].as_array().cloned())
                     .into_iter()
                     .flatten()
                     .filter_map(|g| g.as_str().map(str::to_owned))
@@ -410,7 +410,9 @@ impl App {
                         "text": format!("{}：独立验证 {} {why}，结论没有得到确认", t.def.id, v.subtask),
                     }));
                 }
-                let gaps = if t.trace_gaps.is_empty() { trace_gaps(&t.def.id) } else { t.trace_gaps.clone() };
+                let gaps = if t.trace_gaps.is_empty() { traces(&t.def.id, "traceGaps") } else { t.trace_gaps.clone() };
+                let notes =
+                    if t.trace_notes.is_empty() { traces(&t.def.id, "traceNotes") } else { t.trace_notes.clone() };
                 // A finished subtask that changed files and that no verification checks: the lead may
                 // have checked it itself, which its summary has to say.
                 let changed = !st.traces.files(&t.def.id).is_empty()
@@ -431,6 +433,7 @@ impl App {
                     verifications,
                     unverified,
                     trace_gaps: gaps,
+                    trace_notes: notes,
                     risks: r.risks,
                 });
             }

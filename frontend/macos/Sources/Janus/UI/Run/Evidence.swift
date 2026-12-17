@@ -225,6 +225,9 @@ struct DeliverySubtaskView: View {
             if !record.traceGaps.isEmpty {
                 Note(text: L.text("改动核对（结果和工作目录对不上）：\n\(record.traceGaps.map { "· \($0)" }.joined(separator: "\n"))"), tone: .amber)
             }
+            if !record.traceNotes.isEmpty {
+                Note(text: record.traceNotes.joined(separator: "\n"))
+            }
             if !record.risks.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(L.text("执行者自述的风险")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)

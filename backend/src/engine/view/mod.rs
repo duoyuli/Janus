@@ -193,8 +193,8 @@ impl Fold {
         let mut board = self.board.facts(&self.state);
         words.board(&mut board, &self.state);
         let mut review = review::review(&self.state, live);
-        for s in review.iter_mut().flat_map(|r| r.signals.iter_mut()) {
-            words.signal(s);
+        if let Some(r) = review.as_mut() {
+            words.review(r);
         }
         let counts =
             |seq: i64, i: usize| self.diffs.get(&seq).and_then(|c| c.get(i)).map_or((0, 0), |c| (c.added, c.removed));
@@ -325,8 +325,8 @@ impl Fold {
             words.pending_fact(o, &self.state);
         }
         let mut review = review::review(&self.state, live);
-        for s in review.iter_mut().flat_map(|r| r.signals.iter_mut()) {
-            words.signal(s);
+        if let Some(r) = review.as_mut() {
+            words.review(r);
         }
         Asks { pending, review, result: self.state.result().cloned(), reply: self.state.reply_waiting().cloned() }
     }

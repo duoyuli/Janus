@@ -332,6 +332,8 @@ pub struct SubtaskView {
     pub verdict: Option<Verdict>,
     /// Where the finished result disagrees with what the subtask left in the working directory.
     pub trace_gaps: Vec<String>,
+    /// What else its traces showed, no mismatch: files it changed outside the working directory.
+    pub trace_notes: Vec<String>,
 }
 
 impl SubtaskView {
@@ -365,6 +367,7 @@ impl SubtaskView {
             handoff: String::new(),
             verdict: None,
             trace_gaps: vec![],
+            trace_notes: vec![],
         }
     }
 }
@@ -1224,6 +1227,7 @@ impl RunState {
             let x = self.subtask_mut(id).expect("subtask");
             x.amendments.clear();
             x.trace_gaps.clear();
+            x.trace_notes.clear();
             x.verdict = None;
             x.handoff.clear();
             if let Some(description) = d["description"].as_str().filter(|s| !s.is_empty()) {
@@ -1256,6 +1260,7 @@ impl RunState {
             x.risks = texts(&d["risks"]);
             if crate::engine::record::actor::named(&d["acceptedBy"]) != Some(Actor::Lead) {
                 x.trace_gaps = texts(&d["traceGaps"]);
+                x.trace_notes = texts(&d["traceNotes"]);
             }
             self.end_live(id);
             let x = self.subtask_mut(id).expect("subtask");

@@ -260,6 +260,8 @@ pub struct VerifiedContext<'a> {
     pub diff_path: Option<&'a str>,
     pub edited_files: &'a [String],
     pub trace_gaps: &'a [String],
+    /// What else its traces showed (files outside the working directory).
+    pub trace_notes: &'a [String],
     pub weak_checks: &'a [String],
     pub risks: &'a [String],
     /// Whether the files are still those it handed its result in on (`FilesSince::for_verifier`).
@@ -306,6 +308,9 @@ pub fn subtask_section(def: &SubtaskDef, verified: Option<&VerifiedContext<'_>>,
                 "\n- 结果和工作目录对不上的地方：\n{gaps}",
                 "\n- Where its result and the working directory disagree:\n{gaps}"
             ));
+        }
+        if !vc.trace_notes.is_empty() {
+            p.push_str(&format!("\n{}", list(vc.trace_notes, "")));
         }
         if !vc.weak_checks.is_empty() {
             let weak = list(vc.weak_checks, "  ");
@@ -565,6 +570,7 @@ mod tests {
             diff_path: Some("/tmp/T1-a1.diff"),
             edited_files: &edited,
             trace_gaps: &gaps,
+            trace_notes: &[],
             weak_checks: &weak,
             risks: &risks,
             files_since: "",

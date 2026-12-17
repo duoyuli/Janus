@@ -4,8 +4,9 @@
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
 use crate::base::pill::Tone;
 use crate::engine::record::status::RecordStatus;
-use crate::team::run::model::status::MergeState;
+use crate::team::run::model::status::{MergeState, SubtaskStatus};
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 crate::base::wire::wire_enum! {
     /// Where a run stands after a delivery: the delivery is reviewed in full only while it waits
@@ -47,6 +48,9 @@ crate::base::wire::wire_enum! {
         Unverified = "unverified",
         /// The lead changed `count` files itself (`lines`): no subtask's acceptance covers them.
         LeadEdits = "lead_edits",
+        /// What `subtask`'s traces showed that is no mismatch (`lines`): files it changed outside
+        /// the working directory.
+        TraceNotes = "trace_notes",
     }
 }
 
@@ -68,6 +72,9 @@ pub struct Signal {
     pub count: usize,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub lines: Vec<String>,
+    /// About work the delivery left unfinished (`Unfinished`): a subtask that failed or never ran,
+    /// a verification that did not pass. The rest are listed the same, but colour nothing.
+    pub serious: bool,
 }
 
 impl Signal {
@@ -75,6 +82,7 @@ impl Signal {
         Signal {
             source: "janus",
             kind,
+            serious: false,
             text: String::new(),
             detail: String::new(),
             subtask: None,
@@ -82,6 +90,62 @@ impl Signal {
             count: 0,
             lines: vec![],
         }
+    }
+}
+
+/// What a delivery left unfinished, from its acceptance records: the reminders that colour its
+/// status and are counted in the inbox. The others (no independent verification, the lead's own
+/// edits, files outside the working directory, …) are listed and colour nothing.
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Unfinished {
+    /// Subtasks that failed (a verification's own subtask counts among `verifications`).
+    pub failed: usize,
+    /// Subtasks that never ran: still waiting, or blocked by a dependency.
+    pub not_run: usize,
+    /// Independent verifications that did not pass: rejected, inconclusive, or not done.
+    pub verifications: usize,
+    /// The three in the person's words (`words`); empty when there is nothing.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub text: String,
+    /// The subtasks they are about: a risk or a failed check about one of them is serious.
+    #[serde(skip)]
+    subtasks: BTreeSet<String>,
+}
+
+impl Unfinished {
+    pub fn any(&self) -> bool {
+        self.failed + self.not_run + self.verifications > 0
+    }
+
+    fn of(d: &serde_json::Value) -> Unfinished {
+        let records = list(&d["acceptance"]);
+        let verifiers: BTreeSet<String> =
+            records.iter().flat_map(|a| list(&a["verifications"]).iter().map(|v| text(&v["subtask"]))).collect();
+        let mut u = Unfinished::default();
+        let mut unpassed = BTreeSet::new();
+        for a in records {
+            let id = text(&a["subtask"]);
+            if !verifiers.contains(&id) {
+                let counted = match SubtaskStatus::parse(&text(&a["status"])) {
+                    Some(SubtaskStatus::Failed) => Some(&mut u.failed),
+                    Some(SubtaskStatus::Pending | SubtaskStatus::Running | SubtaskStatus::Blocked) => {
+                        Some(&mut u.not_run)
+                    }
+                    _ => None,
+                };
+                if let Some(n) = counted {
+                    *n += 1;
+                    u.subtasks.insert(id.clone());
+                }
+            }
+            for v in list(&a["verifications"]).iter().filter(|v| v["passed"] != true) {
+                unpassed.insert(text(&v["subtask"]));
+                u.subtasks.insert(id.clone());
+            }
+        }
+        u.verifications = unpassed.len();
+        u
     }
 }
 
@@ -110,8 +174,12 @@ pub struct Review {
     /// happens next (`conflict`, `blocked`): the merge note is drawn as a warning.
     pub merge_waits: bool,
     /// What the person should look at, in order: the lead's questions first, then what Janus
-    /// found. The executors' own risks stay with their subtasks.
+    /// found, what the delivery left unfinished before the rest. The executors' own risks stay
+    /// with their subtasks.
     pub signals: Vec<Signal>,
+    /// What the delivery left unfinished: while it waits for acceptance, the run card says so in
+    /// amber and the inbox counts it.
+    pub unfinished: Unfinished,
     /// What the person asked the lead for in this round; nothing for the first delivery.
     pub requests: Vec<Asked>,
 }
@@ -123,7 +191,9 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
     let r = s.result().filter(|_| !s.run.kind.solo().is_some())?;
     let (stage, conflict) = stage(s, r, live);
     let requests = s.round_requests(r).into_iter().map(|(seq, text)| Asked { seq, text }).collect();
+    let unfinished = Unfinished::of(&r.d);
     let tone = match stage {
+        ReviewStage::Awaiting if unfinished.any() => Tone::Amber,
         ReviewStage::Awaiting => Tone::Green,
         ReviewStage::Blocked | ReviewStage::Held => Tone::Amber,
         _ => Tone::Gray,
@@ -136,7 +206,8 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         full: matches!(stage, ReviewStage::Awaiting | ReviewStage::Blocked),
         tone,
         merge_waits,
-        signals: signals(r),
+        signals: signals(r, &unfinished),
+        unfinished,
         requests,
     })
 }
@@ -182,8 +253,8 @@ fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {
     (ReviewStage::Awaiting, false)
 }
 
-/// What the person should look at in delivery `r`.
-fn signals(r: &DeliveryView) -> Vec<Signal> {
+/// What the person should look at in delivery `r`, which left `unfinished`.
+fn signals(r: &DeliveryView, unfinished: &Unfinished) -> Vec<Signal> {
     let d = &r.d;
     let mut out: Vec<Signal> = texts(&d["decisions"])
         .into_iter()
@@ -192,11 +263,9 @@ fn signals(r: &DeliveryView) -> Vec<Signal> {
     for risk in list(&d["risks"]) {
         let says = text(&risk["text"]);
         if !says.is_empty() {
-            out.push(Signal {
-                text: says,
-                subtask: risk["subtask"].as_str().map(str::to_owned),
-                ..Signal::janus(SignalKind::Risk)
-            });
+            let subtask = risk["subtask"].as_str().map(str::to_owned);
+            let serious = subtask.as_ref().is_some_and(|t| unfinished.subtasks.contains(t));
+            out.push(Signal { text: says, subtask, serious, ..Signal::janus(SignalKind::Risk) });
         }
     }
     let records: Vec<_> = list(&d["acceptance"]).iter().filter(|a| !text(&a["subtask"]).is_empty()).collect();
@@ -205,6 +274,7 @@ fn signals(r: &DeliveryView) -> Vec<Signal> {
         let failed = a["criteria"].as_i64().unwrap_or(0) - a["passed"].as_i64().unwrap_or(0);
         if failed > 0 || list(&a["checks"]).iter().any(|c| c["passed"] != true) {
             out.push(Signal {
+                serious: unfinished.subtasks.contains(&subtask),
                 subtask: Some(subtask.clone()),
                 count: failed.max(1) as usize,
                 ..Signal::janus(SignalKind::FailedChecks)
@@ -213,10 +283,19 @@ fn signals(r: &DeliveryView) -> Vec<Signal> {
         let gaps = texts(&a["traceGaps"]);
         if !gaps.is_empty() {
             out.push(Signal {
-                subtask: Some(subtask),
+                subtask: Some(subtask.clone()),
                 count: gaps.len(),
                 lines: gaps,
                 ..Signal::janus(SignalKind::TraceGaps)
+            });
+        }
+        let notes = texts(&a["traceNotes"]);
+        if !notes.is_empty() {
+            out.push(Signal {
+                subtask: Some(subtask),
+                count: notes.len(),
+                lines: notes,
+                ..Signal::janus(SignalKind::TraceNotes)
             });
         }
     }
@@ -235,5 +314,7 @@ fn signals(r: &DeliveryView) -> Vec<Signal> {
     if !edits.is_empty() {
         out.push(Signal { count: edits.len(), lines: edits, ..Signal::janus(SignalKind::LeadEdits) });
     }
+    // The lead's questions stay first; what was left unfinished comes before the rest.
+    out.sort_by_key(|s| (s.kind != SignalKind::Decision, !s.serious));
     out
 }

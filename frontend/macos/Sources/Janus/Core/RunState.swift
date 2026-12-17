@@ -161,6 +161,9 @@ struct SubtaskState {
     let verdict: Verdict?
     /// Where the finished result disagrees with what the subtask left in the working directory.
     let traceGaps: [String]
+    /// What else its traces showed, no mismatch (files changed outside the working directory),
+    /// in the server's words: shown plainly.
+    let traceNotes: [String]
 
     init(_ j: JSON) {
         id = j["id"].str; title = j["title"].str; description = j["description"].str; member = j["member"].str
@@ -183,6 +186,7 @@ struct SubtaskState {
         handoff = j["handoff"].str
         verdict = j["verdict"].string.flatMap(Verdict.init(rawValue:))
         traceGaps = j["traceGaps"].strings
+        traceNotes = j["traceNotes"].strings
     }
 }
 

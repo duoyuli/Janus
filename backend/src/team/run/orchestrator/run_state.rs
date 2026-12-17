@@ -230,6 +230,9 @@ pub(crate) struct Subtask {
     pub(crate) amendments: Vec<String>,
     /// Where the finished subtask's result disagreed with the working directory (`traces::gaps`).
     pub(crate) trace_gaps: Vec<String>,
+    /// What else its traces showed, no mismatch (`traces::notes`): files it edited outside the
+    /// working directory.
+    pub(crate) trace_notes: Vec<String>,
     /// Why the next attempt starts after the subtask had ended, and in which session; taken when
     /// that attempt starts (see `Reopen`).
     pub(crate) reopen: Option<Reopen>,
@@ -248,6 +251,7 @@ impl Subtask {
         self.reopen = Some(reopen);
         self.reload = None;
         self.trace_gaps.clear();
+        self.trace_notes.clear();
         self.amendments.clear();
     }
 
@@ -272,6 +276,7 @@ impl Subtask {
             retry_base: 0,
             amendments: vec![],
             trace_gaps: vec![],
+            trace_notes: vec![],
             reopen: None,
             reload: None,
         }

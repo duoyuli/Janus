@@ -169,3 +169,76 @@ fn the_goal_now_is_the_newest_one_the_person_gave_the_lead() {
     assert_eq!(v.state.run.goal_now.as_deref(), Some("上线支付页和退款页"));
     assert_eq!(v.state.run.goal, "上线支付页");
 }
+
+/// Reminders come in two weights (issue #37): what the delivery left unfinished (a subtask that
+/// failed or never ran, a verification that did not pass) turns the run card amber, says so, is
+/// counted in the inbox and comes first; the rest (no independent verification, the lead's own
+/// edits, files outside the working directory) are listed and colour nothing.
+#[test]
+fn what_a_delivery_left_unfinished_weighs_more_than_the_rest() {
+    let unfinished = json!({
+        "risks": [
+            { "text": "负责人改了工作目录之外的文件：/tmp/n.md（不会随交付合并）" },
+            { "subtask": "T1", "text": "T1：失败，没有交付结果" },
+            { "subtask": "T2", "text": "T2：独立验证 V2 判定为「需要修改」，结论没有得到确认" },
+            { "subtask": "T3", "text": "T3：被负责人取消，没有交付结果" },
+        ],
+        "leadEdits": ["a.rs"],
+        "acceptance": [
+            { "subtask": "T1", "title": "改", "status": "failed", "criteria": 1, "passed": 0 },
+            { "subtask": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1,
+              "verifications": [{ "subtask": "V2", "verdict": "rejected", "passed": false }] },
+            { "subtask": "V2", "title": "验", "status": "succeeded", "criteria": 1, "passed": 1 },
+            { "subtask": "T3", "title": "删", "status": "skipped_by_decision", "criteria": 1, "passed": 0 },
+            { "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true,
+              "traceGaps": [], "traceNotes": ["改了工作目录之外的文件：/tmp/x.py（不会随交付合并）"] },
+        ],
+    });
+    let mut log = start();
+    delivered(&mut log, unfinished.clone());
+    let v = log.view();
+    assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付 · 有没完成的", Tone::Amber));
+    let review = v.review.unwrap();
+    assert_eq!(review.tone, Tone::Amber);
+    assert_eq!(review.unfinished.text, "1 个子任务失败、1 个验证没通过");
+    let s = &review.signals;
+    let serious: Vec<(SignalKind, &str)> =
+        s.iter().filter(|x| x.serious).map(|x| (x.kind, x.subtask.as_deref().unwrap_or_default())).collect();
+    assert_eq!(
+        serious,
+        [(SignalKind::Risk, "T1"), (SignalKind::Risk, "T2"), (SignalKind::FailedChecks, "T1")],
+        "first"
+    );
+    assert!(s[..3].iter().all(|x| x.serious), "{s:?}");
+    let cancelled = s.iter().find(|x| x.kind == SignalKind::FailedChecks && x.subtask.as_deref() == Some("T3"));
+    assert!(cancelled.is_some_and(|x| !x.serious), "a cancelled subtask's checks are no unfinished work: {s:?}");
+    let note = s.iter().find(|x| x.kind == SignalKind::TraceNotes).unwrap();
+    assert!(!note.serious && note.text == "T4：改了工作目录之外的文件：/tmp/x.py（不会随交付合并）");
+    assert!(!s.iter().any(|x| x.kind == SignalKind::TraceGaps), "a note is no mismatch");
+    let en = log.view_in(Lang::En, true, &json!({})).review.unwrap();
+    assert_eq!(en.unfinished.text, "Subtasks failed: 1 · Verifications not passed: 1");
+
+    // Only the light ones: listed, the card stays green.
+    let mut light = start();
+    delivered(
+        &mut light,
+        json!({
+            "risks": [{ "text": "负责人改了工作目录之外的文件：/tmp/n.md（不会随交付合并）" }],
+            "leadEdits": ["a.rs"],
+            "acceptance": [{ "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1,
+              "unverified": true, "traceNotes": ["改了工作目录之外的文件：/tmp/x.py（不会随交付合并）"] }],
+        }),
+    );
+    let v = light.view();
+    assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付 · 等你验收", Tone::Green));
+    let review = v.review.unwrap();
+    assert!(!review.unfinished.any() && review.unfinished.text.is_empty() && review.tone == Tone::Green);
+    assert!(review.signals.len() == 4 && review.signals.iter().all(|x| !x.serious), "{:?}", review.signals);
+    // A subtask that never ran is unfinished too.
+    let mut blocked = start();
+    delivered(
+        &mut blocked,
+        json!({ "acceptance": [{ "subtask": "D1", "title": "下游", "status": "blocked", "criteria": 1, "passed": 0 }] }),
+    );
+    assert_eq!(blocked.view().review.unwrap().unfinished.text, "1 个子任务没执行");
+}

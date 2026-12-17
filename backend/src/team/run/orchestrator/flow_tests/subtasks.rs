@@ -295,18 +295,35 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     let path = diff.data.as_ref().unwrap()["path"].as_str().unwrap();
     let body = std::fs::read_to_string(path).unwrap();
     assert!(body.contains("a.txt") && !body.contains("scratch.py"), "{body}");
-    let gaps = |t: &str| {
+    let traces = |t: &str, field: &str| {
         evs.iter()
             .find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some(t))
             .unwrap()
             .data
             .as_ref()
-            .unwrap()["traceGaps"]
+            .unwrap()[field]
             .clone()
     };
     let line = |p: &std::path::Path| format!("改了工作目录之外的文件：{}（不会随交付合并）", p.display());
-    assert_eq!(gaps("T1"), json!([line(&scratch)]));
-    assert_eq!(gaps("V1"), json!([line(&recheck)]), "not an unverified change by the verifier");
+    // A note, not a mismatch: nothing waits on the lead for it (issue #37).
+    assert_eq!((traces("T1", "traceGaps"), traces("T1", "traceNotes")), (json!([]), json!([line(&scratch)])));
+    assert_eq!(
+        (traces("V1", "traceGaps"), traces("V1", "traceNotes")),
+        (json!([]), json!([line(&recheck)])),
+        "not an unverified change by the verifier"
+    );
+    let view = json!(
+        h.app
+            .record_view(&run, None, crate::base::lang::Lang::Zh, crate::engine::view::Layout::default())
+            .unwrap()
+            .unwrap()
+    );
+    let board = view["board"].to_string();
+    assert!(!board.contains("和工作目录对不上") && !board.contains("\"trace\""), "{board}");
+    assert_eq!(
+        view["subtasks"].as_array().unwrap().iter().find(|t| t["id"] == "T1").unwrap()["traceNotes"],
+        json!([line(&scratch)])
+    );
     let v1_prompt = evs
         .iter()
         .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("V1"))
@@ -317,6 +334,23 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     assert!(!evs.iter().any(|e| e.kind.as_str() == "subtask.conflict"), "a scratch file is no conflict");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
+    // On the delivery it is listed and marks nothing: no mismatch count, nothing unfinished.
+    let view = json!(
+        h.app
+            .record_view(&run, None, crate::base::lang::Lang::Zh, crate::engine::view::Layout::default())
+            .unwrap()
+            .unwrap()
+    );
+    let t1 = view["delivery"]["subtasks"].as_array().unwrap().iter().find(|a| a["subtask"] == "T1").unwrap().clone();
+    assert!(t1["traceGaps"] == json!([]) && t1["traceNotes"] == json!([line(&scratch)]), "{t1}");
+    assert!(!t1["markers"].to_string().contains("对不上") && t1["needsAttention"] != true, "{t1}");
+    let signals = view["review"]["signals"].as_array().unwrap().clone();
+    assert!(signals.iter().any(|s| s["kind"] == "trace_notes" && s["serious"] == false), "{signals:?}");
+    assert!(!signals.iter().any(|s| s["kind"] == "trace_gaps"), "{signals:?}");
+    assert_eq!(
+        (view["capsule"]["text"].as_str(), view["review"]["tone"].as_str()),
+        (Some("已交付 · 等你验收"), Some("green"))
+    );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

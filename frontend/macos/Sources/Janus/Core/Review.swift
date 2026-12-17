@@ -124,6 +124,9 @@ struct ReviewSignal: Equatable, Identifiable {
     var detail = ""
     /// The subtask it is about, to open.
     var subtask: String?
+    /// About work the delivery left unfinished (the server's `Signal.serious`): drawn as a warning.
+    /// The rest are listed plainly.
+    var serious = false
     var id: String { "\(source)-\(text)" }
 
     init(_ j: JSON) {
@@ -131,5 +134,6 @@ struct ReviewSignal: Equatable, Identifiable {
         text = j["text"].str
         detail = j["detail"].str
         subtask = j["subtask"].string
+        serious = j["serious"].bool ?? false
     }
 }

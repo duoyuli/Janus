@@ -228,7 +228,10 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     } else {
                         l.pick("已交付，等你验收", "Delivery awaits your review").into()
                     };
-                    let sub = if review.signals.is_empty() {
+                    // What it left unfinished, counted; the other reminders only as a number.
+                    let sub = if review.unfinished.any() {
+                        review.unfinished.text.clone()
+                    } else if review.signals.is_empty() {
                         l.pick("没有需要你看的，核对后验收", "Nothing to look at; check and accept").into()
                     } else {
                         tr!(l, "需要你看的 {} 件", "To look at: {}", review.signals.len())
