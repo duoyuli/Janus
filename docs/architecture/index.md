@@ -21,7 +21,9 @@
 ### macOS 应用
 
 - [macOS 应用](20261031-frontend.md)：应用的形态、与 Janus 服务的关系（连接或启动包内服务、端口被占用）、源码结构、读服务端的状态、同步方式、系统权限、应用内更新、反馈和系统通知。阅读时机：第一次修改 `frontend/macos/`，排查应用连不上服务或界面状态不对，修改同步、权限检查或更新。
-- [macOS 应用的页面](20261206-macos_screens.md)：每个页面上有什么：侧栏、团队、值班、团队记忆、设置的各栏（含本机环境和手机访问）、跨 Run 的收件箱、新手引导、文档查看和数字员工的权限编辑。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
+- [macOS 应用的页面](20261206-macos_screens.md)：侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、团队记忆、任务页、跨 Run 的收件箱和文档查看。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
+- [macOS 应用的设置](20261217-macos_settings.md)：「设置」面板的各栏：通用、关于、权限，Agent，数字员工和它的权限编辑，资源库和 MCP 编辑器，服务端写好的设置页文字，本机环境和手机访问。阅读时机：修改 `UI/Settings/` 下的页面，或 `backend/src/setup/view/`、`backend/src/library/view/` 给设置页的结果。
+- [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)：第一次打开时的新手引导，以及「观看演示」的步骤、录像和回放。阅读时机：修改 `GuideSheet`、`Core/Guide.swift`、`Core/Tour*.swift`、`UI/TourOverlay.swift`，或重新打开引导、开始演示的入口。
 - [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改任务页的工作台、右栏、交付卡片或用量显示，`backend/src/engine/view/` 给任务页的结果，或审批、表单和提问卡片。
 - [macOS 应用的会话卡片](20261213-macos_session_card.md)：会话卡片的状态和控制项、输入框的建议和撤回、只建一段行和跟随最新内容、一轮怎样显示、实时预览、会话的资源和会话中的消息。阅读时机：修改 `UI/Run/Session*.swift`、`backend/src/engine/view/` 里会话的行、轮次、建议和预览，或会话的滚动和消息显示。
 - [macOS 应用的管家页](20261206-macos_steward_pages.md)：管家的对话、简报、转交、上下文（信息源、连接的账号、Wiki、操作记录）和「设置 › 管家」。阅读时机：修改 `UI/Steward*.swift` 或管家的视图（`backend/src/steward/view/mod.rs`）。

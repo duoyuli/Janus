@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Janus
 
-/// The demonstration plays back what `just tour` recorded (docs/architecture/20261206-macos_screens.md#tour).
+/// The demonstration plays back what `just tour` recorded (docs/architecture/20261217-macos_onboarding.md#tour).
 
 @Test func aTapeAnswersFromTheFrameShownOrTheNearestOneThatReadThePath() throws {
     let j: JSON = ["version": 1, "followUp": "f1", "run": "r1",

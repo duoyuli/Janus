@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Settings › 通用: the app's preferences, language, time zone, appearance and the send key.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_settings
+// @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct GeneralSettingsView: View {
     let store: AppStore
     @Local private var appearance = Appearance.saved

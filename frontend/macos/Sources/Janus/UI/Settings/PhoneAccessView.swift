@@ -5,7 +5,7 @@ import SwiftUI
 /// its QR code (a fresh one-time code each time it is shown, renewed before it expires) on the
 /// address picked (the tailnet's first), open the web client in this Mac's browser already paired,
 /// and unpair what was paired.
-// @project-doc docs/architecture/20261206-macos_screens.md#phone_access
+// @project-doc docs/architecture/20261217-macos_settings.md#phone_access
 struct PhoneAccessView: View {
     let store: AppStore
     /// The code the QR code shows, read anew before it expires; a code that could not be made

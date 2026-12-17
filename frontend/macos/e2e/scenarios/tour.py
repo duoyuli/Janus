@@ -1,4 +1,4 @@
-"""The demonstration (docs/architecture/20261206-macos_screens.md#tour): the recording played on the
+"""The demonstration (docs/architecture/20261217-macos_onboarding.md#tour): the recording played on the
 app's own pages, three chapters with one click of the person's each, and the person's own Janus
 left as it was."""
 

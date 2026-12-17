@@ -55,7 +55,7 @@
 | 指令只有一份 | [L-14](#l14) | |
 | 外部贡献者的工作流不放行 | [L-41](#l41) | [安全边界：本机运行器](docs/operations/20261213-security_sources.md#local_runner) |
 | 开发和生产分开 | [L-55](#l55) | [与 Janus 服务的关系](docs/architecture/20261031-frontend.md#server_process) |
-| 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261206-macos_screens.md#screens) |
+| 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261217-macos_settings.md#screens_settings) |
 
 <a id="lessons"></a>
 ## 教训

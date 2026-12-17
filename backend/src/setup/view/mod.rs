@@ -240,7 +240,7 @@ fn check_problem(c: &Value, lang: Lang) -> Option<crate::base::problem::Problem>
 }
 
 /// Add what the setup screens show of an agent (`c`, as `App::agents` gives it).
-// @project-doc docs/architecture/20261206-macos_screens.md#setup_lines
+// @project-doc docs/architecture/20261217-macos_settings.md#setup_lines
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
     let phase = crate::agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::AgentPhase::Unchecked);

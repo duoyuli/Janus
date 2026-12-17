@@ -121,10 +121,10 @@ final class TourStage {
     }
 }
 
-/// The demonstration (docs/architecture/20261206-macos_screens.md#tour): its own store on the
+/// The demonstration (docs/architecture/20261217-macos_onboarding.md#tour): its own store on the
 /// recording, the step shown, and the person's clicks that move it on. The person's own store,
 /// server and data are not touched; leaving ends it.
-// @project-doc docs/architecture/20261206-macos_screens.md#tour
+// @project-doc docs/architecture/20261217-macos_onboarding.md#tour
 @Observable @MainActor
 final class Tour {
     let store: AppStore

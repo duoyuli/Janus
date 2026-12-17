@@ -1,15 +1,12 @@
 # macOS 应用的页面
 
-本文记录 macOS 应用每个页面上有什么：侧栏、团队、值班、团队记忆、设置的各栏（含本机环境和手机访问）、跨 Run 的收件箱、新手引导、文档查看和数字员工的权限编辑。任务页和会话见 [macOS 应用的任务页](20261206-macos_run_page.md)，管家的页面见 [macOS 应用的管家页](20261206-macos_steward_pages.md)，标题层级、弹出层和交互约定见 [macOS 应用的界面约定](20261206-macos_ui_conventions.md)，应用的进程、源码结构和同步方式见 [macOS 应用](20261031-frontend.md)。
+本文记录 macOS 应用的侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、团队记忆、任务页，以及跨 Run 的收件箱和文档查看。设置的各栏（含本机环境、手机访问和数字员工的权限编辑）见 [macOS 应用的设置](20261217-macos_settings.md)，新手引导和演示见 [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)，任务页和会话见 [macOS 应用的任务页](20261206-macos_run_page.md)，管家的页面见 [macOS 应用的管家页](20261206-macos_steward_pages.md)，标题层级、弹出层和交互约定见 [macOS 应用的界面约定](20261206-macos_ui_conventions.md)，应用的进程、源码结构和同步方式见 [macOS 应用](20261031-frontend.md)。
 
 ## 导航
 
-- [页面](#screens)：找某个页面上有什么时阅读；按页面分成子章节：侧栏、团队首页、值班、团队记忆、任务页、设置的各栏（含资源库、设置页的文字、本机环境和手机访问）。
+- [页面](#screens)：找某个页面上有什么时阅读；按页面分成子章节：侧栏、团队首页、团队设置与共享资料、值班、值班页、团队记忆、任务页。
 - [收件箱](#inbox)：修改「待处理」的来源和已读时阅读。
-- [新手引导](#guide)：修改第一次打开时的引导、它的页面或重新打开它的入口时阅读。
-- [演示](#tour)：修改「观看演示」的步骤、它的回放或指着的界面元素时阅读。
 - [文档查看](#markdown_viewer)：修改 Run 的文档入口和阅读器时阅读。
-- [数字员工权限编辑](#employee_permissions)：修改数字员工的权限和会话选项编辑时阅读。
 
 <a id="screens"></a>
 ## 页面
@@ -19,7 +16,6 @@
 - [侧栏与入口](#screens_sidebar)：侧栏，以及对话、管家和收件箱的入口。
 - 团队：[团队首页](#screens_team_home)、[团队设置与共享资料](#screens_team_forms)、[值班](#loops)和[值班页](#loops_page)、[团队记忆](#team_memory)。
 - 任务：[任务页](#screens_run)、[任务页的标题行和服务端写好的部分](#run_page)、[排队中的任务](#queued_run)。
-- 设置：[设置面板](#screens_settings)、[Agent](#screens_settings_agents)、[数字员工](#screens_settings_employees)、[资源库](#screens_library)、[资源库的资源与推荐](#screens_library_resources)、[MCP 编辑器](#screens_mcp_editor)、[设置页的文字](#setup_lines)、[本机环境](#host_env)、[手机访问](#phone_access)。
 
 <a id="screens_sidebar"></a>
 ### 侧栏与入口
@@ -34,7 +30,7 @@
 <a id="screens_team_home"></a>
 ### 团队首页
 
-团队的一切都在这一页（侧栏只列团队）。这一页主要是提目标，所以目标输入框占满内容宽度、紧接在头部下面，页面打开时键盘就在它里面（`Composer` 的 `focusOnAppear`：第一次放进窗口时成为第一响应者，窗口上有表单或已经有输入框在打字时不抢）。头部左边三行连成一组：名称和「团队操作」菜单（团队设置、在 Finder 中显示，和侧栏右键的顺序一样），目录（悬停看全文），团队摘要（头像、人数、负责人；改团队从「团队操作」菜单进团队设置，不另放入口）。头部右边是团队的任务知道的三样东西，各是一块按钮（`KnowledgeTile`）：[共享资料](../domains/20261031-agents_and_employees.md#team_shared_context)用品牌蓝和文档图标，[团队记忆](#team_memory)用青色（`Color.memory`）和记忆图标，和值班的紫色也分得开，[关于你](../domains/20261206-steward_wiki.md#about_you)用灰色和人像图标；第二行先写有没有内容（共享资料写「还没写」或「N 字」，团队记忆写「还没有记忆」「N 条记忆」或「整理中」，关于你写服务端的 `aboutYouStatus`：「带上」或「已关闭」，`HomeView.knowledge`），再写它怎样交给 Agent（「每个任务都带上」「需要时检索」）。「关于你」点开是说明和这个团队的开关，拨动即保存团队的 `aboutYou`。点按弹出它的内容（宽 380）：共享资料的弹出框是标题、「?」（`HowItWorks`，分几条说明谁写、什么时候交给 Agent、冲突时以谁为准）、图标按钮（有内容时是铅笔「编辑共享资料」，没有时是「+」「添加共享资料」，都打开共享资料表单）和共享资料本身（超过 360 高时在框内滚动）；团队记忆的弹出框见[团队记忆](#team_memory)。从弹出框打开表单或页面前先关掉弹出框。窗口窄、放不下时两块按钮落到团队下面（`ViewThatFits`）。目标输入框的底栏左边是回形针和「可以 ⌘V 贴截图」，右边是[发送键](20261206-macos_ui_conventions.md#send_key)的符号和「交给负责人」，按发送键或点按钮交给负责人；还没有任务时输入框下面显示几个产品上线流程的示例目标。数字员工不能运行时，输入框下面按原因各写一行并给出去处（同一个 Agent 没测试通过只写一次，列出受影响的数字员工，「去检查」打开设置的「数字员工」页；这时不再显示「开始使用 Janus」进度条，进度条见[新手引导](#guide)）。再往下分两栏：左边是「待处理」和任务记录，右边宽 270 的一栏是[值班](#loops)；窗口窄、放不下两栏时值班落到「待处理」下面、任务记录上面（任务记录随滚动往下读，不放在它后面）。「待处理」有事时才出现（标题后是警示色的事项数，和侧栏的数量相同）：每个任务或值班一行（`WaitingRows`，服务端在收件箱里按团队把事项按 Run 归好组，`GET /api/inbox` 的 `byTeam`，见 [HTTP API：收件箱](../interfaces/20261206-http_api_run_views.md#inbox)；很久以前的任务也不会漏掉），行首是它在等什么的图标（`WaitingRow.symbol`：一件事时按种类，如提问、审批、等你验收、已中断、失败；多件事时是一摞），按急不急着色，和值班自己的身份标、任务记录里的来源标签都不一样；值班的行是值班的名字，任务的行是目标；行尾胶囊写它在等什么：只有一件事时写这件事（「等你验收」「等你拍板」「等你审批」「值班没能开工」…），多件时写「N 件事」（这两种文字都是服务端的 `label`），有事卡住 Agent 时是红色，其余是警示色；悬停看每件事的标题，点按打开。任务记录（`TeamHistory`、`RunRows`），从新到旧，不再列出上面「待处理」里的任务，每行写目标（值班派出的任务在标题后有来源小标签，悬停看来自哪个值班、key 和来源链接，`LoopMark`）、开始时间和状态（排队的写「排队中 · 第 N 位」，服务端写在每行的 `label`；有事等你处理时是收件箱 `byRun` 的「N 件待处理」，`RunRows.label`），右键可以删除已结束和排队中的任务。记录按页读取（`RunPager`，[列表](../interfaces/20261206-http_api_runs.md#run_list)），团队页第一次出现时读第一页，滚动到最后一行时读下一页，直到全部列出（读到的一页都在「待处理」里时，末尾的加载标记出现即读下一页）；每个团队的分页由 `AppStore.histories` 持有，[全局事件流](20261031-frontend.md#server_sync)说明有 Run 变化时（`loadRuns`），打开过的团队页的记录一并重读。团队成员的模型和权限在团队设置
+团队的一切都在这一页（侧栏只列团队）。这一页主要是提目标，所以目标输入框占满内容宽度、紧接在头部下面，页面打开时键盘就在它里面（`Composer` 的 `focusOnAppear`：第一次放进窗口时成为第一响应者，窗口上有表单或已经有输入框在打字时不抢）。头部左边三行连成一组：名称和「团队操作」菜单（团队设置、在 Finder 中显示，和侧栏右键的顺序一样），目录（悬停看全文），团队摘要（头像、人数、负责人；改团队从「团队操作」菜单进团队设置，不另放入口）。头部右边是团队的任务知道的三样东西，各是一块按钮（`KnowledgeTile`）：[共享资料](../domains/20261031-agents_and_employees.md#team_shared_context)用品牌蓝和文档图标，[团队记忆](#team_memory)用青色（`Color.memory`）和记忆图标，和值班的紫色也分得开，[关于你](../domains/20261206-steward_wiki.md#about_you)用灰色和人像图标；第二行先写有没有内容（共享资料写「还没写」或「N 字」，团队记忆写「还没有记忆」「N 条记忆」或「整理中」，关于你写服务端的 `aboutYouStatus`：「带上」或「已关闭」，`HomeView.knowledge`），再写它怎样交给 Agent（「每个任务都带上」「需要时检索」）。「关于你」点开是说明和这个团队的开关，拨动即保存团队的 `aboutYou`。点按弹出它的内容（宽 380）：共享资料的弹出框是标题、「?」（`HowItWorks`，分几条说明谁写、什么时候交给 Agent、冲突时以谁为准）、图标按钮（有内容时是铅笔「编辑共享资料」，没有时是「+」「添加共享资料」，都打开共享资料表单）和共享资料本身（超过 360 高时在框内滚动）；团队记忆的弹出框见[团队记忆](#team_memory)。从弹出框打开表单或页面前先关掉弹出框。窗口窄、放不下时两块按钮落到团队下面（`ViewThatFits`）。目标输入框的底栏左边是回形针和「可以 ⌘V 贴截图」，右边是[发送键](20261206-macos_ui_conventions.md#send_key)的符号和「交给负责人」，按发送键或点按钮交给负责人；还没有任务时输入框下面显示几个产品上线流程的示例目标。数字员工不能运行时，输入框下面按原因各写一行并给出去处（同一个 Agent 没测试通过只写一次，列出受影响的数字员工，「去检查」打开设置的「数字员工」页；这时不再显示「开始使用 Janus」进度条，进度条见[新手引导](20261217-macos_onboarding.md#guide)）。再往下分两栏：左边是「待处理」和任务记录，右边宽 270 的一栏是[值班](#loops)；窗口窄、放不下两栏时值班落到「待处理」下面、任务记录上面（任务记录随滚动往下读，不放在它后面）。「待处理」有事时才出现（标题后是警示色的事项数，和侧栏的数量相同）：每个任务或值班一行（`WaitingRows`，服务端在收件箱里按团队把事项按 Run 归好组，`GET /api/inbox` 的 `byTeam`，见 [HTTP API：收件箱](../interfaces/20261206-http_api_run_views.md#inbox)；很久以前的任务也不会漏掉），行首是它在等什么的图标（`WaitingRow.symbol`：一件事时按种类，如提问、审批、等你验收、已中断、失败；多件事时是一摞），按急不急着色，和值班自己的身份标、任务记录里的来源标签都不一样；值班的行是值班的名字，任务的行是目标；行尾胶囊写它在等什么：只有一件事时写这件事（「等你验收」「等你拍板」「等你审批」「值班没能开工」…），多件时写「N 件事」（这两种文字都是服务端的 `label`），有事卡住 Agent 时是红色，其余是警示色；悬停看每件事的标题，点按打开。任务记录（`TeamHistory`、`RunRows`），从新到旧，不再列出上面「待处理」里的任务，每行写目标（值班派出的任务在标题后有来源小标签，悬停看来自哪个值班、key 和来源链接，`LoopMark`）、开始时间和状态（排队的写「排队中 · 第 N 位」，服务端写在每行的 `label`；有事等你处理时是收件箱 `byRun` 的「N 件待处理」，`RunRows.label`），右键可以删除已结束和排队中的任务。记录按页读取（`RunPager`，[列表](../interfaces/20261206-http_api_runs.md#run_list)），团队页第一次出现时读第一页，滚动到最后一行时读下一页，直到全部列出（读到的一页都在「待处理」里时，末尾的加载标记出现即读下一页）；每个团队的分页由 `AppStore.histories` 持有，[全局事件流](20261031-frontend.md#server_sync)说明有 Run 变化时（`loadRuns`），打开过的团队页的记录一并重读。团队成员的模型和权限在团队设置
 
 <a id="screens_team_forms"></a>
 ### 团队设置与共享资料
@@ -89,90 +85,6 @@
 
 排队中的任务（`queued`，见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)）还没有开始任何东西，打开后不是工作台，而是 `QueuedView`：排位胶囊（「排队中 · 第 N 位」，取自这个任务的详情 `queuePosition`）、目标、一句说明（前面的任务做完、停止或暂停后自动开始，开始时才建 worktree、按那时的团队和资源库），随目标粘贴的图片，以及「取消任务」和「马上开工」（不等名额）。`run.queued` 推导出 `queued` 状态和目标，`run.starting` 推导出 `starting`（正在准备，不再显示这两个按钮），`run.requeued` 回到 `queued`。不在运行的任务推导出的状态变成进行中时，`RunModel` 重新读取，准备好后换成实时的工作台。打开着的排队任务在全局事件流说有 Run 状态变化时重读自己的排位，所以即使它不在 Run 列表的第一页也跟得上。
 
-<a id="screens_settings"></a>
-### 设置面板
-
-设置（⌘,）是浮在主界面中央的面板（`UI/Settings/SettingsView.swift`，`AppStore.showingSettings`），不另开窗口：后面是压暗的主界面，点左上「设置」旁的 ×、空白处或 Esc 关闭，关闭后回到打开设置前的页面，页面状态不变。左侧分类和主窗口侧栏是同一种行（`SidebarItem`），打开的那一项同样是白色卡片；面板不再重复分类的名字作标题，直接从设置项开始，见[层级](20261206-macos_ui_conventions.md#hierarchy)。左侧的分类按服务的对象分组，组名用主窗口侧栏的灰色小标题（`SidebarHeading`）：「应用」是通用、权限、手机访问；「对话与团队」是 Agent、数字员工、资源库、用量；「管家」是管家；「关于」单独固定在最下面（`AppStore.SettingsTab` 按这个顺序列出九栏；管家见[设置 › 管家](20261206-macos_steward_pages.md#steward_settings)，手机访问见[手机访问](#phone_access)，反馈见[反馈](20261031-frontend.md#feedback)）。关于整个应用或一个对象整体的设置（语言、权限、管家的名字和模型、数字员工绑定的 Agent 等）放在这里的某一栏；和某个功能连在一起的设置留在那个功能的页面上，挨着它影响的东西（例如管家的简报时间在简报页、整理间隔在 Wiki 上）。
-
-首次打开时显示「通用」，之后回到上次的面板。通用页只放应用的偏好，从上到下是语言、时区、外观、发送消息和开机时打开：用下拉菜单选择语言，时区见[时区](20261031-frontend.md#ui_time_zone)，用 `ChoiceBar` 选择系统、浅色或深色外观，用同样的 `ChoiceBar` 选择「⌘↩ 发送」或「↩ 发送」（默认 ↩，见[发送键](20261206-macos_ui_conventions.md#send_key)，说明写现在怎样换行），开机时打开是一个默认关闭的开关（见[开机时打开](20261031-frontend.md#launch_at_login)），改了立即生效。
-
-「关于」页（`AboutSettingsView`）放应用本身的事，从上到下是更新、新手引导和反馈：「更新」一节（`UpdatesView`）显示当前版本、是否最新、上次检查时间、新版本的发布说明、下载大小和「更新到 <版本>」，都在这一节展示，不另弹面板，复用[应用内更新](20261031-frontend.md#updates)；「新手引导」一行的「重新看一遍」从第一页打开[新手引导](#guide)；「反馈」一节见[反馈](20261031-frontend.md#feedback)。
-
-「权限」页（`PermissionsSettingsView`）分两节：先是「macOS 权限」，完整磁盘访问、应用程序管理和屏幕录制的检查与逐项引导，见 [macOS 权限](20261031-frontend.md#macos_permissions)；再是「本机环境」，Agent 能用的本机登录和工具配置，见[本机环境](#host_env)。
-
-别处要打开某一栏的某一节时用 `AppStore.openSettings(_: SettingsSection)`：它打开那一节所在的一栏并滚到那里（`AppStore.settingsSection`，滚完清掉），例如侧栏底部的「可以更新」和菜单中的「检查更新…」打开关于页的「更新」一节，「帮助 › 反馈问题…」打开它的「反馈」一节。
-
-「用量」按时间段汇总所有 Run 的用量，见[时间段用量](20261206-macos_run_page.md#usage_summary)。主窗口中需要设置的地方（入门步骤、数字员工不能运行的提示）直接打开对应面板。
-
-<a id="screens_settings_agents"></a>
-### 设置：Agent
-
-「Agent」页（`AgentsSettingsView`，`UI/Settings/AgentsSettingsView.swift`）列出对话和数字员工所用的 Agent：每个 Agent 一张卡片，有状态、登录、检查、编辑、删除；添加和编辑 Agent 的表单顶部写着这种 Agent 的限制（类型的 `note`，例如 Pi 不能担任负责人、没有权限模式），没有空状态的快捷添加按服务端的类型逐个列出；表单底部只有「取消」和「创建」（编辑时是「保存」），保存后表单关闭、立即开始配置检查（需要账号登录的先登录），进度显示在卡片上；卡片底部是它用的运行组件（`RuntimeLine`，见 [运行组件管理](20261031-runtimes.md)）：一行次要文字写当前版本，只有一个已安装版本时到此为止；有两个或更多版本、或当前版本已固定时，版本后是一个灰色的「切回历史版本」菜单，列出其他已安装版本（固定时首项是「恢复自动更新（<最新版本>）」），固定时行内写「不会自动更新」。自动升级在后台进行，服务端发 `runtimes` 通知时应用重读运行组件，行内只显示「更新中…」，完成不弹 Toast，设置页开着时最多 10 分钟显示「已自动更新」；失败时行内是警示色的「更新没成功」和「查看原因」，「查看原因」弹出服务端措辞的原因、Janus 自己记录的最近步骤（服务端给的 `line.notes`，收在「最近日志」里，不含安装工具的命令行和输出，完整日志经「查看日志」在独立窗口打开）、重试和查看日志；没装时写「运行组件还没装」和轻量的「安装」。这一行没有检查更新、升级、最新版本或检查时间，ACP 不再单独成页。
-
-<a id="screens_settings_employees"></a>
-### 设置：数字员工
-
-「数字员工」页（`EmployeesSettingsView`，`UI/Settings/EmployeesSettingsView.swift`）是按分组列出的数字员工（编辑器从上到下是名称、职责、分组、「可以担任负责人」和「可以在对话里提议数字员工」两个开关、指令、由谁来做（Agent、模型、推理强度）、权限和会话选项；职责下方说明负责人按这段描述派子任务，指令下方用统一文案说明指令作为系统提示词交给 Agent、整个会话有效；默认数字员工改过的职责或指令有新版默认文本（`seedUpdates`）时，在对应输入框下方提示，可以展开查看新版，选「采用新版」或「保留我的」；[执行统计](../domains/20261031-agents_and_employees.md#employee_stats)显示在编辑器标题下）。
-
-已有的数字员工在编辑器底部有「历史版本…」（`EmployeeHistoryView`，`UI/Settings/EmployeeHistoryView.swift`，状态在 `AppStore.employeeHistory`）：表单的位置换成每一版的列表，新的在前，每版一行写第几版、谁改的、时间、原因和改了哪些项，最新一版标「当前版本」；点一版打开它和上一版的对比，指令以外改了的项写改前改后，指令按行标出删除和新增，没变的行由服务端收成一句。打开的不是当前版本时，底部的主按钮是「恢复到这一版」：表单里有没保存的修改时先确认放弃，恢复后编辑器关上，提示「已恢复到第 N 版」。「返回编辑」回到表单，表单里写了一半的内容还在。文字都是服务端写好的，见[历史版本](../domains/20261031-agents_and_employees.md#employee_history)。
-
-数字员工在接口和数据里叫 `employee`，负责人叫 `lead`。数字员工编辑器不选资源：资源库里的 Skill 和 MCP 每个员工都有。新建团队时，预设启用负责人所在分组里绑定了 Agent 的数字员工；负责人不在任何分组时，启用所有绑定了 Agent 的数字员工。
-
-<a id="screens_library"></a>
-### 设置：资源库
-
-资源库（`LibraryView`）分「Skill」和「MCP」两个标签（`AppStore.libraryKind`，记住上次打开的那个；侧栏的「N 个资源来源有更新」打开 Skill 标签），标签上带数量，搜索只搜当前标签。
-
-页面顶部说明资源库里的每项资源都给所有数字员工、经两个路由按需取用，任务开始时固定资源，这里的改动从下一个任务起生效。每个标签从上到下分三块：路由说明、已添加的资源、推荐。
-
-最上面是路由说明卡片（`RouterGuide`，`UI/Settings/RouterGuide.swift`），讲清楚这个标签的路由怎样工作，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)：左边是一张示意图，每 2.6 秒换到下一步，每一步是一张定格的图，画的是这一步正在发生的那一刻（副本正滑进路由、描述正送往会话、`SKILL.md` 正读回来，第一次调用正到达刚启动的服务器），换步时用 `Motion.quick` 淡入淡出，不逐帧画（见[实现约束](20261206-macos_ui_conventions.md#constraints)）；右边是对应的几步文字，当前那一步高亮，点某一步跳到那一步；系统开了「减弱动态效果」时停在最后一步，步骤作为普通列表显示。Skill 路由的四步是收进路由（任务开始时放进资源包的隐藏目录）、只占一条描述（`janus-skills` 的描述写明开始任务时先读它，带上各 Skill 的名字和描述片段；Agent 按自己的 Skill 机制加载它，会话说明里不再写它）、先查目录（按服务端的 `skillRouter.catalog` 二选一：目录直接列出每个 Skill，或 Skill 较多时 Agent 按关键词搜 `catalog.txt`）、用到再读（Agent 读对应的 `SKILL.md`，每次读取都记下来）；MCP 路由的四步是只多一个入口（`janus-tools` 的说明列出各服务器和工具，Agent 用 `find_tools` 查、`call_tool` 调用，`run_code` 一步串起多次调用；示意图里 `janus-tools` 下写「三个工具」）、用到才启动（HTTP、SSE 服务器由 Janus 连接）、同一个任务共用（一个任务只运行一份）、闲置就停（闲置 10 分钟后停止、下次用到再启动，任务停止、取消或失败时全部停止）。示意图用资源库里真实的名字（Skill、MCP 服务器），Skill 按目录的顺序排（被读过的会话多的在前，`Library.catalogOrder`），没有时用示例名字并标出「示例」。卡片底部一行说明当前资源库在路由下的实际情况（例如 21 个 Skill 都经 `janus-skills`，目录直接列出还是按关键词搜索），说明可以收起，收起状态记在本机设置里。
-
-Skill 标签「已添加」下面是「自动更新 GitHub 来源」一行（`autoUpdateRow`），读 `GET /api/library` 的 `autoUpdate`、写 `PUT /api/library/settings`（`AppStore.autoUpdateSources`、`setAutoUpdateSources`），默认开，见 [Git 来源](../domains/20261116-resource_library.md#sources)。MCP 标签的路由说明卡片下面是「代码模式」一行（`codeModeRow`）：一句说明（Agent 可以用 `run_code` 写一段调用这些工具的 JavaScript，一步完成多次调用）和开关，读 `GET /api/library` 的 `codeMode`、写 `PUT /api/library/code-mode`（`AppStore.codeMode`、`setCodeMode`），默认开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)。
-
-资源来源有更新时，主窗口侧栏底部显示「N 个资源来源有更新」，点击打开资源库的 Skill 标签。
-
-<a id="screens_library_resources"></a>
-### 资源库的资源与推荐
-
-资源库每个标签的第二块「已添加」，标题写着数量，下面先是添加方式，再是资源。Skill 标签的添加方式主要是把 GitHub 链接拖进或粘贴进链接框（Janus 拉取后勾选导入），也可以从文件夹复制或新建；标题行右边是「检查 GitHub 更新」，GitHub 来源有更新时在这一块顶部提示，可以全部更新。
-
-最下面一块是「推荐」（`RecommendedSection`，`UI/Settings/RecommendedSection.swift`，见[推荐](../domains/20261116-resource_library.md#recommended)）：每项一张卡片，写名字、发布者、一句说明和标签（命令或 HTTP、是否需要 API key），右上角「添加」或「已添加」；没添加的排在前面，默认显示 6 张，可以显示全部，整块可以收起，搜索同时筛选精选。需要 API key 的 MCP 服务器点「添加」后打开预填好的 MCP 编辑器，编辑器顶部写明要填哪个值、去哪里获取。
-
-Skill 按来源分组（`Library.skillGroups`）：每个 GitHub 来源一组（按添加顺序，还没导入任何 Skill 的来源也列出），然后是每个复制来源的本机文件夹，最后是在 Janus 中新建的。每组一张卡片：可折叠的标题前是折叠箭头和带底色的来源图标，写来源、提交和数量；展开后组里的 Skill 挂在从来源图标垂下的树形线上，每行的展开箭头在行尾，和组标题的箭头分开，一眼看出谁属于哪个来源。不超过 6 项的组默认展开，更多的默认折叠，搜索时有匹配的组自动展开、没有匹配的组隐藏。GitHub 来源的组里，仓库中尚未导入的 Skill 是树上的最后一项（「从这个仓库再导入」，勾选后导入），来源地址、检查更新失败的提示和「删除来源」在卡片底部的一条栏里；更新在组标题右侧，「检查 GitHub 更新」在「已添加」标题旁。
-
-MCP 服务器没有来源，不分组：「已添加」下是一张卡片，每个服务器一行，前面的图标标出命令启动还是由 Janus 连接，展开箭头同样在行尾；标题行右边是「添加服务器」。添加和编辑见 [MCP 编辑器](#screens_mcp_editor)。
-
-每项资源一行：名字、一行说明、缺少的值、来源中已删除或「描述可以改进」（警示色）；展开后是地址、来源以及编辑、刷新、删除。从文件夹或 GitHub 导入的 Skill 不能编辑，展开后有「查看」，在文档窗口里只读打开它的 `SKILL.md`（`DocSource.skill`，读 `GET /api/library/resources/{id}` 的 `content`）。Skill 展开后还写着使用情况（「被 N 个会话读过 · 最近一次：…」，见 [Skill 的使用记录](../domains/20261116-resource_library.md#skill_uses)），以及逐条的[改进提示](../domains/20261116-resource_library.md#skill_hints)（警示色）：服务端按类别返回提示，应用按界面语言写成文字（`Library.hint`）。命令启动的服务器展开后写明「同一任务共用一个进程，用到才启动」；MCP 服务器在行内标出「准备中…」或「启动失败」，展开后写明「已准备好 · N 个工具」或失败原因，可以「重新准备」，这些文字和颜色是服务端的 `warmStatus`（`WarmLine`，会话的 `/janus:mcp` 用同一段）；下面「N 个工具」点开列出它上次列出的工具和说明（`tools`、`toolsTitle`，`McpToolList`）。准备完时服务端发 `library` 通知，应用重读资源库。GitHub 链接框的提示写明导入的 Skill 给所有数字员工。
-
-<a id="screens_mcp_editor"></a>
-### MCP 编辑器
-
-添加和编辑都在 MCP 编辑器（`McpEditor`，`UI/Settings/McpEditor.swift`，参考 magpie 的服务器编辑器）里：标题栏写服务器名，右边切换「表单」和「JSON」；表单左列是标签、右列是控件和说明：名称、运行方式（命令、HTTP、SSE）、命令（命令和参数写成一行，按和服务一样的规则拆分参数）或 URL、环境变量或请求头（名字和值一行一对，可以增删）。JSON 视图是同一个服务器的 Claude Code `.mcp.json` 写法，输入合法时立即同步回表单，不合法时标红、不能切回表单也不能保存；新建时可以一次粘贴多个服务器（`mcpServers` 或 VS Code 的 `servers`），保存时经粘贴导入全部添加。两种视图下面都是描述；HTTP、SSE 服务器的运行方式下写明由 Janus 连接、Agent 只看到 `janus-tools`。表单和 JSON 的互相转换在 `McpDraft`（`Core/McpDraft.swift`）。打开已有服务器时读取带着它保存的值的草稿（`GET /api/library/mcp/{id}/draft`），表单和 JSON 里都显示、可以修改，清空一个值保存后就删除它，见 [ADR：MCP 服务器的值在编辑器里能看能改](../decisions/20261119-mcp_values_visible.md)。编辑时底部左边是「从资源库删除…」。编辑器由 `AppStore.editingMcp` 打开。
-
-<a id="setup_lines"></a>
-### 设置页的文字
-
-设置页的几行文字由服务端按界面语言写好（`backend/src/setup/view/mod.rs`，`GET /api/setup?lang=`、`GET /api/employees/stats?lang=`，字段见 [HTTP API：设置对象](../interfaces/20261031-http_api.md#setup)），Mac 应用和 Web 客户端只画：Agent 卡片的副标题（`summary`）、配置检查的步骤（`checks`，英文界面下也能对上服务端记下的步骤）、登录的输出和链接、环境变量的编辑文本（`envText`）和「填入模板」（`POST /api/agents/env-template`）、权限选项的图标和红色提示（`icon`、`widens`）；数字员工的头像文字、一行说明、模型一行（权限选择和列表的分组是 `agents/readiness.rs` 的 `permLabel`、`employeeGroups`），编辑器标题下的统计行，以及编辑器里草稿能否当负责人和各控制项的取值（`POST /api/employees/draft`）；资源库每个条目的来源、MCP 服务器的地址、值设了几个、准备得怎样（`warm_status`）和工具数、Skill 被几个会话读过、改进提示和行尾的一句警告，每个 GitHub 来源的名字、说明行和还没导入的 Skill（`setup_view/library.rs`，`GET /api/library?lang=`；上次读的时间由客户端按自己的方式写）；MCP 编辑器里拆开输入的命令行、读贴进来的 JSON（`mcpServers`、VS Code 的 `servers`、单个服务器，宽容结尾的逗号）、把表单写成 `.mcp.json` 和保存用的 body（`setup_view/mcp_draft.rs`，`POST /api/library/mcp/draft`，打开已有服务器读 `GET /api/library/mcp/{id}/draft`）；资源库的推荐和一键加入（`setup_view/picks.rs`）。数字员工的头像由服务端裁成正方形，客户端上传选中的图片文件，见[头像](../domains/20261031-agents_and_employees.md#avatars)。编辑中的草稿（名称、颜色、选项）仍是客户端的界面状态。
-
-<a id="host_env"></a>
-### 本机环境
-
-「设置 › 权限」的第二节「本机环境」（`HostEnvView`，`UI/Settings/HostEnvView.swift`；`Core/HostEnv.swift`；`AppStore.openSettings(.hostEnv)` 打开权限页并滚到这里），见[安全边界：本机环境](../operations/20261031-security.md#host_env)。打开时读 `GET /api/host-env`（`AppStore.hostEnv`），读不出来时写明原因并可以重试。
-
-- 顶部一句说明：Agent 和 MCP 服务器用的是你用户目录的镜像，登录、钥匙串、工具链直接能用，只有列出的路径被挡住，改动立即生效（正在运行的会话也一样）。
-- 「挡住的路径」：标题旁是「恢复默认」（已是默认时不可用）和「+」（「添加要挡住的路径」）：「+」打开系统的选择窗口，从用户目录开始、显示隐藏的文件和文件夹、可以多选，选中的完整路径交给服务端换算成用户目录下的路径，用户目录以外的被拒；一段说明默认挡住常见 Agent 的配置和敏感数据，可以删也可以加，文件夹和单个文件都能挡（挡住深处的一个文件时，服务端把它上面的文件夹逐项镜像）。下面的列表只做展示，每个路径一行：等宽的路径、来由（「Agent 的配置」「敏感」「你加的」）和行尾的 × 按钮（点一下就不再挡住）；在用户目录里的 Janus home 排在最前，写「Janus 的数据」，不能移除。只列本机有的路径（`HostEnv.shown`）：默认清单里本机没有的不出现，你自己加的即使本机还没有也列出，标「本机没有」。每次增删都 `PUT` 整份清单，以服务端返回的为准，被拒时把原因显示在提示条里。
-- 「试一条命令」：等宽输入框和「试一下」（`POST /api/host-env/try`，`AppStore.hostTry`），结果并排两块：「本机」和「Agent」，各有「成功」或「退出码 N」（没跑完时写「没有跑完」）和可以选择复制的输出。
-
-<a id="phone_access"></a>
-### 手机访问
-
-设置的「手机访问」（`PhoneAccessView`，`UI/Settings/PhoneAccessView.swift`，`AppStore.SettingsTab.phoneAccess`；`Core/AppStore+Devices.swift`）让浏览器和局域网里的手机配对后使用 Web 版，规则见[安全边界：配对的设备](../operations/20261206-security_network.md#paired_devices)，接口见 [HTTP API](../interfaces/20261031-http_api.md#devices)。打开时读 `GET /api/phone-access` 和 `GET /api/devices`（`AppStore.phoneAccess`、`devices`）；之后全局事件流的 `devices` 通知（配对、取消配对、开关变化）让它重读。
-
-- 最上面是「允许局域网里的手机访问」开关（`PUT /api/phone-access`，默认关），说明写明同一局域网或同一 Tailscale 里的手机能用，局域网明文传输、只在家里或公司这类可信的网络上打开，在外面经 Tailscale、不做端口转发。服务没能在局域网上监听时（端口在网络一侧被占用，或监听自己停了），原因显示在开关下。
-- 开关打开、服务在局域网上监听时，显示配对二维码（`QRCode.image`，CoreImage 的 `CIQRCodeGenerator`，和微信页签共用）和它的链接：每次显示都取一个新的一次性配对码（`POST /api/devices/pairing`），过期前 20 秒换一个。有多个地址时，上面的下拉菜单选二维码用哪个地址，每段写「Tailscale · 地址」或「局域网 · 地址」，默认是第一个，即 tailnet 的（`links` 中 `network` 不是 `local` 的那些）；下面一行说明用哪个地址配对，手机以后就从那个地址打开，Tailscale 的地址在家里和外面都能用。
-- 「在浏览器中打开」：取一个配对码，用默认浏览器打开 `http://127.0.0.1:<端口>/pair/<码>`，这个浏览器打开 Web 版时就配对好了；不需要打开开关。
-- 「已配对的设备」：每台设备一行，写名字、配对于何时和最近使用时间，「取消配对」（`DELETE /api/devices/{id}`）后这台设备立即失效。
-
 <a id="inbox"></a>
 ## 收件箱
 
@@ -187,28 +99,6 @@ MCP 服务器没有来源，不分组：「已添加」下是一张卡片，每�
 - **自动结束**：在别处处理了（Run 页、会话中、另一个客户端），下次刷新时条目消失；服务端在后台删掉它的推迟或忽略记录（Run 的状态一变就查），同一个 key 的条目再出现时（Run 继续后又中断）会重新提醒。
 - **进行中的 Run**：在「进行中」中列出，默认收起，减少盯着 Run 看进度的习惯；需要用户的事会出现在上方。
 - 推迟和忽略记在服务端（`POST /api/inbox/marks`，`inbox_marks` 表），同一个人在每个客户端看到同一个收件箱；它们不改变子任务或 Run 的状态。另一个客户端改了时，全局事件流发 `inbox`，各客户端重读。
-
-<a id="guide"></a>
-## 新手引导
-
-新装的 Janus 第一次打开时，弹出一个表单 sheet（`GuideSheet`，`UI/GuideSheet.swift`；状态在 `Core/Guide.swift` 的 `Guide`，由 `AppStore.guide` 持有），只有一页。最上面是「先看看 Janus 怎么干活」和「观看演示」，点了关上引导、开始[演示](#tour)；下面是配置：找一个这台 Mac 上的 Agent（终端里的 Claude Code 或 Codex），把服务端写好的一句话发给它，照它说的做。这句话是 [`GET /api/setup`](../interfaces/20261031-http_api.md#setup) 的 `byAgent.prompt`（「帮我配置 Janus。先运行 `<这个 Janus 的完整路径> guide` 看说明，照说明做。」，见[命令行：入口](../interfaces/20261205-cli.md#entry)），引导用等宽字照写、能选中。下面一行小字说配置时保持 Janus 开着、自己配去「设置 › 数字员工」、再看这一页去「设置 › 通用 › 新手引导」。底栏左边「自己来配」关上引导，右边「复制这句话」（↩）复制并关上，提示「已复制，粘贴给你的 Agent」；Esc 等于「自己来配」。
-
-- **在引导里换语言**：新装的 Janus 第一次打开就是引导，这时用户还没找到设置，所以标题右边是「中文 / English」两段的切换（`GuideLanguage`），和「设置 › 通用 › 语言」是同一个选择（`AppStore.chooseLanguage`），选了立即生效：界面换语言，应用告诉服务端并重读设置，那句话也换成这种语言。「跟随系统」时显示它实际用的那种语言。
-- **什么时候自己弹出**：连上服务、读到设置后（`AppStore.openGuideIfNew`），本机没看过引导、而且服务端说还有没做完的步骤时才弹出；已经配好的 Janus（从没有引导的版本升级上来）不弹，并直接记成看过。同一次启动弹出了 [macOS 权限](20261031-frontend.md#macos_permissions)检查时，引导等它关上再弹。关上就记成看过（本机的 `janus.guideSeen`），之后不再自己弹出。
-- **让 Agent 来配置**：引导关上以后，团队页顶上的「开始使用 Janus」进度条（`GetStartedBar`，读 `GET /api/setup` 的 `getStarted`，文字和完成与否都是服务端的）和「设置 › Agent」各有一个「让 Agent 来配置」（`UI/AgentSetupButton.swift`），弹出同一句话（`AgentSetupLine`）和「复制」（`AppStore.copySetupLine`，和引导共用）。两处共用 `AppStore.agentSetupOpen`，记的是哪一处开着。
-- **重新看一遍**：「设置 › 关于」的「新手引导 · 重新看一遍」和「帮助 › 新手引导」关掉设置，打开引导（`AppStore.replayGuide`）。
-
-<a id="tour"></a>
-## 演示
-
-「观看演示」用一份录好的演示数据，在应用自己的页面上走一遍 Janus 的主流程：管家记下的一条跟进派给团队，负责人拆解、数字员工干活和独立验证，负责人问用户一个问题，交付进收件箱，用户验收。演示不连服务端、不连模型，也不改用户自己的任何东西。实现在 `Core/Tour.swift`（步骤和流程）、`Core/TourTape.swift`（录像和回放）、`UI/TourOverlay.swift`（遮罩和卡片）。
-
-- **入口**：引导页上的「观看演示」、「帮助 › 观看演示」、还没有团队时团队页和收件箱空状态里的「先看一次演示」「看一次演示」（`AppStore.startTour`）。演示不自己开始。开始时关掉设置和引导。
-- **步骤**：开头一步，三章各三步（管家记下你说的事、团队把它做完、你在收件箱里拍板），结尾一步（`TourStep.all`）。每章有一步要用户亲手点：「派给 <团队>」再「派出」、在负责人的提问里选一项再「提交」、点收件箱里交付的那一项和「验收」。这几步只让点亮的地方接受点按，卡片上不给「下一步」；其他步骤点「下一步」。卡片的标题写第几章和本章第几步，右上角一直标着「演示数据」，「退出演示」随时回到原来的页面。结尾「再看一遍」从头开始，「开始配置」关上演示并打开引导。
-- **录像**：`Sources/Janus/Tour/tour-<zh|en>.json`，由 [`just tour`](../operations/20261206-e2e_tests.md#tour) 录。录像按时刻分帧（开始、拆解后、干活中、提问时、交付后、验收后），每帧记下应用在那个时刻读过的每个 GET 接口和服务端的回答，同样的回答只存一份。用户界面的语言有对应的录像就放它，没有就放另一种语言的。
-- **回放**：演示用自己的 `AppStore`，它的 `API(replay:)` 不发请求：GET 从当前帧回答，这一帧没读过的路径用之前最近一帧的回答，再没有就用之后第一次读到的，从没读过的回 `{}`；写操作不发出，只告诉 `Tour` 用户点了什么，由它进入下一步；事件流在换帧时收到 `lagged`，页面照常重读。回答里的时间（落在毫秒时间戳范围内的数）按「现在减去这一帧录下的时刻」平移，所以「3 分钟前」、会话已工作多久这类应用自己算的时间读起来和录的时候一样。演示期间不发系统通知，不同步头像。
-- **指着什么**：步骤指着的界面元素用 `tourSpot` 标出自己（侧栏、跟进那一行和它的「派给」按钮、右栏的子任务、会话、提问卡片、收件箱里这个任务的那一项、「验收」按钮），把自己在窗口里看得见的那部分报给 `TourStage`；滚出视野的部分不算。侧栏和主栏各盖一层遮罩（`TourLayer`），挖出目标所在的位置并描边，卡片放在目标旁边放得下的一侧，放不下就居中。目标一时没有出现时，等点按的步骤也给出「下一步」，不会卡住。
-- **端到端场景**：`tour`（`frontend/macos/e2e/scenarios/tour.py`）逐步核对每一步指着的东西在屏幕上、卡片的文字、点按推进到下一步，以及演示结束后用户自己的任务和团队没变。
 
 <a id="markdown_viewer"></a>
 ## 文档查看
@@ -227,8 +117,3 @@ MCP 服务器没有来源，不分组：「已添加」下是一张卡片，每�
 Agent 发布的 HTML 页面（Artifacts）不在文档窗口里打开：发布后和会话里的卡片上点「打开」时在系统浏览器里打开，评论、填表和发回 Agent 都在浏览器里 Janus 的外壳上做，应用里没有内嵌的网页视图，见 [Artifacts：打开页面](../domains/20261209-artifacts.md#viewer)。
 
 渲染分两步：`MDDoc.parse` 把文档解析成块（标题、段落、有序和无序列表及嵌套、任务列表、代码块、引用、GFM 表格及列对齐、分隔线、单独一行的图片），`MDBlocks`（`UI/Markdown.swift`）逐块绘制，行内格式（强调、行内代码、链接、删除线）交给 `AttributedString(markdown:)`。表格按给它的宽度排版（`MDTableLayout`）：各列内容一行放得下时按内容宽度、再按比例拉满整行；放不下时每列先保底（内容更窄时取内容宽度，否则取平均宽度），剩下的宽度按各列还想要多少分配，格子内换行；一行的高度取这一行最高的格子。表格不会比消息更宽，量到的高度和画出来的一致。Agent 写在运行页里的文字（会话消息、完整目标、交付总结，`MarkdownText`）用同一套解析和绘制，只是换成正文字号、标题接近正文大小、块间距更紧的 `MDStyle.prose`；整条回复只有一行时，按「…： - 甲 - 乙」拆出列表（`MD.prose`）。会话每来一条事件就重绘可见的消息，所以解析结果按文本缓存（`MD.blocks`，最多 500 条）。中文行之间的软换行直接相连，不插入空格。相对链接和图片按文档所在目录解析：指向另一个 Markdown 文件的链接打开新的文档窗口，`#标题` 跳到本文档对应的标题，本地图片缩到显示的宽度（最宽 820 点）后显示，点开看大图（见[界面约定](20261206-macos_ui_conventions.md#overlays)）。不支持内嵌 HTML 和脚注。
-
-<a id="employee_permissions"></a>
-## 数字员工权限编辑
-
-数字员工编辑器的「权限」区域只显示 Agent 声明的权限类控制项，其余控制项放在「会话选项」。权限选项按 Agent 原生的名字和说明显示，界面不标注「可写」「只读」，数字员工列表和团队只显示 Agent 自己的权限模式名。Plan 类控制项和取值不显示。数字员工没有选择时选中 Agent 数据中控制项的 `default`（Codex 是 Full access，Claude Code 是 Bypass permissions），并在该选项旁标注「默认」。只有 Claude Code 和 Codex 的数字员工可以开启「可以担任负责人」：编辑器按 `POST /api/employees/draft` 的 `canLead` 关掉开关，`leadNote` 写在下面；已经开启的仍可以关掉。规则见 [Agent、数字员工与团队](../domains/20261031-agents_and_employees.md#permission_modes)。

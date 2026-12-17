@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// The demonstration in the window (docs/architecture/20261206-macos_screens.md#tour): the app's
+/// The demonstration in the window (docs/architecture/20261217-macos_onboarding.md#tour): the app's
 /// own pages on the demonstration's store, each column of the window dimmed around what the step
 /// points at (`TourLayer`), and a card beside it saying what that is. A step that asks for a click
 /// lets clicks through where it points, and only there.
-// @project-doc docs/architecture/20261206-macos_screens.md#tour
+// @project-doc docs/architecture/20261217-macos_onboarding.md#tour
 struct TourView: View {
     let tour: Tour
 

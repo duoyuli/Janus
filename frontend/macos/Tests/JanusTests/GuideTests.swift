@@ -2,7 +2,7 @@ import Testing
 @testable import Janus
 
 /// The guide opens by itself only on a Janus not set up yet, and reads the server's first steps by
-/// their id (docs/architecture/20261206-macos_screens.md#guide).
+/// their id (docs/architecture/20261217-macos_onboarding.md#guide).
 @Test func theGuideOpensByItselfOnlyWhenAFirstStepIsLeft() {
     let steps: [JSON] = [["id": "agent", "text": "接入一个 Agent", "done": true],
                          ["id": "employees", "text": "定义数字员工", "done": false],

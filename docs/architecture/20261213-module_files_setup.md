@@ -50,7 +50,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `backend/src/devices/mod.rs` | 配对的浏览器和手机：一次性配对码、设备令牌（只存 SHA-256，`data/secrets/devices/`）、本机令牌（`data/secrets/local-token`，本机应用要带它）、取消配对，以及手机访问的开关（`configs` 的 `phone_access`）；HTTP 一侧的鉴权在 `api/devices.rs` 的 `guard`，局域网监听在 `api/lan.rs`，见[配对的设备](../operations/20261206-security_network.md#paired_devices) |
-| `backend/src/agents/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261206-macos_screens.md#host_env) |
+| `backend/src/agents/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
 | `backend/src/prefs/mod.rs` | 用户的全局选择，各是 `configs` 里自己一类的一行：应用语言（`/api/language`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)）和 Janus 的时区（`/api/time-zone`，`App::time_zone`、`App::clock`，见 [Janus 的时区](../domains/20261202-time_zone.md)） |
 | `backend/src/agents/runtimes/mod.rs` | `App` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/src/agents/kinds/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
 | `backend/src/agents/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |
@@ -67,7 +67,7 @@
 | `backend/src/setup/readiness.rs` | 设置页读到的能不能开工：数字员工为什么不能运行、团队按原因归组的阻碍、新团队默认的成员 |
 | `backend/src/agents/session_options.rs` | 会话控制项的解析、数字员工保存的值、Plan 模式不运行的规则 |
 | `backend/src/agents/local_config.rs` | 「复制本机配置」的流程：按驱动给出的清单把本机 Agent 的设置（默认从 `Profile::home`）复制到隔离目录，读 shell 里的凭据变量，再由驱动删减 |
-| `backend/src/setup/view/mod.rs` | 设置页显示的文字，按客户端的语言写在设置对象上（`GET /api/setup`）：Agent 卡片的副标题、配置检查的步骤、登录输出、环境变量文本和「填入模板」、权限选项的图标，数字员工的头像文字、一行说明、模型一行、权限选择、列表分组和统计行；`status.rs` 是 `janus status` 看到的设置和还差的事、「让 Agent 来配置」复制的那段话，见 [macOS 应用：设置页的文字](20261206-macos_screens.md#setup_lines)。其余设置对象的文字放在各自的模块里：资源库条目和来源在 `library/view/`（`recommended.rs` 是推荐和一键加入），MCP 编辑器的草稿（拆命令行、读写 `.mcp.json`）在 `library/mcp/view.rs`，Agent 卡片上运行组件那一行在 `agents/runtimes/view.rs`，时间段用量的摘要在 `usage/view.rs` |
+| `backend/src/setup/view/mod.rs` | 设置页显示的文字，按客户端的语言写在设置对象上（`GET /api/setup`）：Agent 卡片的副标题、配置检查的步骤、登录输出、环境变量文本和「填入模板」、权限选项的图标，数字员工的头像文字、一行说明、模型一行、权限选择、列表分组和统计行；`status.rs` 是 `janus status` 看到的设置和还差的事、「让 Agent 来配置」复制的那段话，见 [macOS 应用：设置页的文字](20261217-macos_settings.md#setup_lines)。其余设置对象的文字放在各自的模块里：资源库条目和来源在 `library/view/`（`recommended.rs` 是推荐和一键加入），MCP 编辑器的草稿（拆命令行、读写 `.mcp.json`）在 `library/mcp/view.rs`，Agent 卡片上运行组件那一行在 `agents/runtimes/view.rs`，时间段用量的摘要在 `usage/view.rs` |
 | `backend/src/agents/agent_records.rs` | Agent 自己的会话记录（隔离配置目录里 Claude Code 的 `projects/`、Codex 的 `sessions/`；Pi 的不读，用量取运行组件报来的）：跟着会话的文件增量读，删除 Run 时删掉会话留下的东西（`forget`）。哪些文件属于会话、每行怎样累计成按模型的 token，由驱动的 `usage_records`（`UsageRecords`）回答 |
 
 <a id="files_resources"></a>

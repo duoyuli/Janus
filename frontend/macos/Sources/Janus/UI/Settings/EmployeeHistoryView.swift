@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The employee editor's 「历史版本」: every version, what each changed from the one before, and
-// putting one back (docs/architecture/20261206-macos_screens.md#screens_settings_employees). The
+// putting one back (docs/architecture/20261217-macos_settings.md#screens_settings_employees). The
 // words are the server's (`backend/src/employee/history/`).
 
 /// In place of the editor's form: the versions newest first; one opened shows what it changed from
