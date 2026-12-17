@@ -457,7 +457,7 @@ extension Snapshots {
                     "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.subtasks ?? []).map { ($0.subtask, JSON.array($0.checks.map(Self.check))) })),
                 ],
                 "subtasks": JSON.array(s.orderedSubtasks.map { t in
-                    ["id": JSON(t.id), "status": JSON(t.status.rawValue), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
+                    ["id": JSON(t.id), "status": JSON(t.status.rawValue), "pill": JSON(t.pill.0), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
                      "problem": t.attempts.last?.problem?.json ?? .null,
                      "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
                      "traceGaps": JSON.array(t.traceGaps.map { JSON($0) }),
