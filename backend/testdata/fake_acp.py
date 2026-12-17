@@ -37,6 +37,8 @@ prompt instead: it logs "lead resumed <sid> <prompt as JSON>", works until lead-
 With a `goal-command` file the lead's "/goal" is a command, as OpenCode's is: the turn returns at once and its goal
 is reported active (`_meta["opencode/goal"]`) only after that; it works on Janus's prompt to carry on until lead-go,
 reports the goal complete and ends with that file's text.
+Janus's word before delivery about what the round leaves unresolved ("[Janus] 交付前核对…") is logged ("delivery check") and
+answered with a report at once, or with FAKE_DIR/check-go's text once it exists when a `check-hold` file does.
 With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the file is removed), as an agent that dies mid-goal;
 with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
@@ -632,6 +634,18 @@ def prompt(msg):
         # With `goal-check-bare` its last reply already was the report: it confirms with the marker alone.
         bare = os.path.exists(os.path.join(DIR, "goal-check-bare"))
         say(sid, "GOAL_DONE" if bare else "GOAL_DONE\n" + open(os.path.join(DIR, "lead-go")).read())
+        return {"stopReason": "end_turn"}
+    if text.startswith(("[Janus] 交付前核对", "[Janus] Before delivery")):
+        # Janus tells the lead what its round leaves unresolved before delivering. With a `check-hold`
+        # file it works until FAKE_DIR/check-go exists (a test acts for it meanwhile) and reports that
+        # file's text; otherwise it reports at once.
+        log("delivery check")
+        go = os.path.join(DIR, "check-go")
+        if os.path.exists(os.path.join(DIR, "check-hold")):
+            while not os.path.exists(go):
+                if wait_cancel(0.2):
+                    return {"stopReason": "cancelled"}
+        say(sid, open(go).read() if os.path.exists(go) else "## 结论\n核对过了，按现在的结果交付。")
         return {"stopReason": "end_turn"}
     if os.path.exists(os.path.join(DIR, "lead-dies")) and (text.startswith("/goal ") or text.startswith("[Janus] ")):
         # A lead whose agent dies whenever it starts on its goal.

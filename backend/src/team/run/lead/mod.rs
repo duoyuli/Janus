@@ -624,16 +624,18 @@ pub(crate) fn goal_condition(goal: &str) -> String {
 
 impl App {
     /// A turn of the lead's after a delivery ended. A new goal is a new result, and so is work on
-    /// files after a delivery or a conflict resolved for one: deliver it like the first one.
-    /// Otherwise the delivery stands, and the lead waits for the next message.
+    /// files after a delivery or a conflict resolved for one: deliver it like the first one. So is
+    /// the turn answering what its round left unresolved: its reply is the report now. Otherwise
+    /// the delivery stands, and the lead waits for the next message.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     pub(crate) fn turn_after_delivery(&self, run: &Run, text: &str, goal_turn: bool) {
-        if self.delivers_again(run) || goal_turn {
+        let answering = run.hub.st.lock().unwrap().lead.answering();
+        if answering || self.delivers_again(run) || goal_turn {
             let report = self.lead_report(run, text);
             run.hub.st.lock().unwrap().lead_ready(report);
             run.wake.notify_one();
             if !run.hub.driving.active() {
-                self.deliver(run);
+                self.deliver_unless_unresolved(run);
             }
         } else if !run.hub.driving.active() {
             self.lead_turn_idle(run);

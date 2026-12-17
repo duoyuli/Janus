@@ -39,6 +39,7 @@ mod steward;
 mod steward_chats;
 mod steward_hub;
 mod subtasks;
+mod unresolved;
 mod usage;
 mod worktrees;
 

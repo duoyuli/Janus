@@ -212,9 +212,12 @@ impl App {
                 // waits for the person; the run ends once the lead is done and no subtask is running
                 // or can still start.
                 // A round after delivery is the lead's turn to end: it delivers it (`Ready`).
+                // A lead told what its round leaves unresolved is answering: its report waits for
+                // that turn, unless its session is gone.
+                let answering = st.lead.answering() && st.main.sid().is_some();
                 let outcome = match (st.lead.phase(), finished) {
                     (LeadPhase::Failed(err), true) => Outcome::LeadFailed(err.clone()),
-                    (LeadPhase::Ready(_), true) => Outcome::Deliver,
+                    (LeadPhase::Ready(_), true) if !answering => Outcome::Deliver,
                     (LeadPhase::Delivered(_), true) if !st.main.in_turn() => Outcome::Settled,
                     _ if !active && starts.is_empty() && st.paused() => Outcome::Paused,
                     _ => Outcome::Running,
@@ -271,8 +274,9 @@ impl App {
             }
             match outcome {
                 Outcome::Deliver => {
-                    self.deliver(run);
-                    return Ok(());
+                    if self.deliver_unless_unresolved(run) {
+                        return Ok(());
+                    }
                 }
                 Outcome::Settled => {
                     let status = run.hub.st.lock().unwrap().status;
@@ -342,13 +346,7 @@ impl App {
                     .filter_map(|g| g.as_str().map(str::to_owned))
                     .collect()
             };
-            // This round's subtasks: every one handed out, started or settled since the last
-            // delivery. A note about an older subtask (a stall reminder, a message) leaves it out.
-            let round: HashSet<&str> = events
-                .iter()
-                .filter(|e| e.seq > since && works_on_subtask(e.kind()))
-                .filter_map(|e| e.subtask.as_deref())
-                .collect();
+            let round = round_subtasks(&events, since);
             let st = run.hub.st.lock().unwrap();
             let subtasks: Vec<&Subtask> = st.subtasks.iter().filter(|t| round.contains(t.def.id.as_str())).collect();
             // Everything the round changed comes first: with a lead that did the work itself, it
@@ -563,6 +561,12 @@ impl App {
             }
         });
     }
+}
+
+/// This round's subtasks: every one handed out, started or settled after `since` (the last
+/// delivery). A note about an older subtask (a stall reminder, a message) leaves it out.
+pub(super) fn round_subtasks(events: &[Event], since: i64) -> HashSet<&str> {
+    events.iter().filter(|e| e.seq > since && works_on_subtask(e.kind())).filter_map(|e| e.subtask.as_deref()).collect()
 }
 
 /// Whether a subtask's event is the subtask being worked on: handed out, started, or moved to another

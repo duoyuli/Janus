@@ -526,6 +526,10 @@ pub(crate) struct LeadState {
     pub(crate) cursor: i64,
     /// The lead is inside `wait`, which hands it the board itself.
     pub(crate) waiting: bool,
+    /// Janus held the report waiting and told the lead what its round leaves unresolved
+    /// (`App::deliver_unless_unresolved`); the turn that answers ends it (`ready`). Memory only:
+    /// that the round was told comes from its event, so a restart does not tell it again.
+    answering: bool,
 }
 
 /// A goal run's state under its hub's lock: its own, and its sessions'.
@@ -619,6 +623,18 @@ impl LeadState {
     /// A turn of the lead ended with `report` to deliver.
     pub(crate) fn ready(&mut self, report: String) {
         self.go(LeadPhase::Ready(report));
+        self.answering = false;
+    }
+
+    /// The report waiting is held while the lead answers what its round leaves unresolved.
+    pub(crate) fn told_unresolved(&mut self) {
+        self.answering = true;
+    }
+
+    /// The lead is answering what its round leaves unresolved: the report waiting is not
+    /// delivered until that turn ends.
+    pub(crate) fn answering(&self) -> bool {
+        self.answering
     }
 
     /// The report waiting was delivered; nothing when none waits.
@@ -626,6 +642,7 @@ impl LeadState {
         if let LeadPhase::Ready(text) = &self.phase {
             self.phase = LeadPhase::Delivered(text.clone());
         }
+        self.answering = false;
     }
 
     /// A delivered run comes back after a restart: the event log already decided it.

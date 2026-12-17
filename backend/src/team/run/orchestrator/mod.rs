@@ -56,6 +56,7 @@ mod lifecycle;
 pub(crate) mod merge;
 pub(crate) mod recovery;
 pub(crate) mod run_state;
+mod unresolved;
 use merge::DeliveryMerge;
 pub(crate) mod parking;
 pub(crate) mod prompts;
