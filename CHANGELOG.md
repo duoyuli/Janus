@@ -4,7 +4,7 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
-## 2026.12.17.22
+## 2026.12.17.23
 
 - 修复：协作者的一次尝试断掉后，失败当场记下，负责人的看板上马上看得到，并写明 Janus 稍后会让它回到原会话自动重试、不用处理；任务页写「最早 N 秒后重试」。以前要先等完这段时间才记下失败，等待期间看起来像卡住了。等待期间负责人取消照常生效；这时服务重启，子任务也回到原来的会话。（#33）
 - 新功能：重开一次仍没有进展就暂停任务。Janus 自动重开的会话什么也没做成（没说话、没调用工具、没交结果）就又断了，多半是额度用完、凭据失效、网关坏了或一直被限流，再试也不会好。以前协作者这样会接连失败，负责人这样会让整个任务失败；现在 Janus 暂停任务，这一次不算失败、也不计入次数。收件箱多一条「Janus 暂停了任务」，任务页上方写明是谁断了、错误能看出的原因（例如没有登录、额度用完）和原始错误，管家的对话里也写一条。处理好后点「继续」，没做完的协作者和负责人都回到原来的会话接着做。做了些事再断掉的，仍按原来的规则重试和计次。（#33）
