@@ -280,12 +280,12 @@ impl App {
             .collect();
         if !noted.is_empty() {
             let done = noted.iter().filter(|f| !f.is_open()).count();
-            let sent = noted.iter().filter(|f| f.is_open() && f.run.is_some()).count();
+            let sent = noted.iter().filter(|f| f.is_open() && f.sent.is_some()).count();
             let open = noted.len() - done - sent;
             lines.push(tr!(
                 l,
-                "跟进：记了 {} 条，完成 {done} 条、派给团队 {sent} 条、还开着 {open} 条",
-                "Follow-ups: {} noted, {done} done, {sent} passed to a team, {open} open",
+                "跟进：记了 {} 条，完成 {done} 条、交出去 {sent} 条、还开着 {open} 条",
+                "Follow-ups: {} noted, {done} done, {sent} passed on, {open} open",
                 noted.len()
             ));
         }

@@ -160,7 +160,7 @@ struct StewardDraftSheet: View {
         SheetLayout(title: draft["sheetTitle"].str, subtitle: draft["at"].str) {
             VStack(alignment: .leading, spacing: 10) {
                 if draft["chat"].exists {
-                    chatPlace
+                    StewardChatPlace(store: store, project: $project, with: $with, offered: teams["projects"].array, ownFolder: teams["ownFolder"].str)
                 }
                 Text(L.text("目标")).font(.subheadline.weight(.semibold))
                 TextEditor(text: $goal).font(.body).frame(minHeight: 120)
@@ -192,23 +192,32 @@ struct StewardDraftSheet: View {
             with = draft["chat"]["employee"].string.map(ChatWith.employee) ?? draft["chat"]["agent"].string.map(ChatWith.agent) ?? .none
         }
     }
+}
 
-    /// A chat's folder and who it is with, each a menu: the folder among a new empty one, those the
-    /// page offers and any the person picks; an Agent itself or a digital employee.
-    private var chatPlace: some View {
-        let offered = teams["projects"].array
-        let folderName = project.isEmpty ? teams["ownFolder"].str
+/// Where a chat the steward starts works and who it is with, each a menu: the folder among a new
+/// empty one, those offered (`offered`, the server's `projects`) and any the person picks; an
+/// Agent itself or a digital employee. A draft's sheet and a follow-up's both use it.
+struct StewardChatPlace: View {
+    let store: AppStore
+    @Binding var project: String
+    @Binding var with: ChatWith
+    let offered: [JSON]
+    /// What a new empty folder is called.
+    let ownFolder: String
+
+    var body: some View {
+        let folderName = project.isEmpty ? ownFolder
             : offered.first { $0["path"].str == project }?["name"].str ?? (project as NSString).lastPathComponent
         let whoName: String = switch with {
         case .agent(let id): store.agents.first { $0["id"].str == id }?["name"].str ?? id
         case .employee(let id): store.employees.first { $0.id == id }?.name ?? id
-        case .none: ""
+        case .none: L.text("选一个")
         }
-        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
             GridRow {
                 Text(L.text("在哪里做")).font(.subheadline.weight(.semibold))
                 Menu(folderName) {
-                    Button(teams["ownFolder"].str) { project = "" }
+                    Button(ownFolder) { project = "" }
                     if !offered.isEmpty {
                         Section(L.text("对话过的项目和团队的文件夹")) {
                             ForEach(offered, id: \.["path"].str) { p in

@@ -1255,6 +1255,27 @@ pub(crate) fn dispatches_go_to_chats(tx: &Transaction) -> Result<usize> {
     Ok(changed)
 }
 
+/// Data version 123: a follow-up says who noted it (`source`: the steward, or Janus from a
+/// consolidation of a team's memory), all the steward's so far, and where it went (`sent_to`: a
+/// team's goal run, or a chat), all those sent so far to teams. A dispatch says what it is for
+/// (`source`: a message of the person's, or a follow-up passed on to a chat, by id in
+/// `follow_up`), all messages so far.
+pub(crate) fn follow_ups_go_to_chats(tx: &Transaction) -> Result<usize> {
+    let mut changed = super::add_columns(
+        tx,
+        "steward_follow_ups",
+        &[("source", "TEXT NOT NULL DEFAULT 'steward'"), ("sent_to", "TEXT")],
+    )?;
+    changed +=
+        tx.execute("UPDATE steward_follow_ups SET sent_to = 'team' WHERE run_id IS NOT NULL AND sent_to IS NULL", [])?;
+    changed += super::add_columns(
+        tx,
+        "steward_dispatches",
+        &[("source", "TEXT NOT NULL DEFAULT 'message'"), ("follow_up", "TEXT NOT NULL DEFAULT ''")],
+    )?;
+    Ok(changed)
+}
+
 /// Data version 106: an answer keeps the wiki pages Janus gave its run, found by the names the
 /// person said (`pages`); the answers before were given none.
 pub fn replies_keep_the_pages_given(tx: &Transaction) -> Result<usize> {

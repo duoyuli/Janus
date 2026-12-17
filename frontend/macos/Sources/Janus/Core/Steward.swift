@@ -406,19 +406,30 @@ extension AppStore {
     }
 
     /// Open the goal of follow-up `row` (a row of `followUps.open` or `brief.send`) to read and
-    /// edit before it goes to team `team` (`{id, name}`).
-    func prepareFollowUpSend(_ row: JSON, team: JSON) {
-        stewardSend = FollowUpSend(id: row["id"].str, team: team["id"].str, teamName: team["name"].str, goal: row["goal"].str)
+    /// edit before it goes to `to`: a team, or a chat, whose folder and who it is with may still
+    /// be changed on the sheet.
+    func prepareFollowUpSend(_ row: JSON, to: FollowUpTo) {
+        stewardSend = FollowUpSend(id: row["id"].str, to: to, goal: row["goal"].str)
     }
 
-    /// Send the follow-up opened by `prepareFollowUpSend` with its goal as it stands; it closes
-    /// once the server took it.
+    /// Send the follow-up opened by `prepareFollowUpSend` with its goal and where it goes as they
+    /// stand; it closes once the server took it.
     func confirmFollowUpSend() async {
         guard let s = stewardSend else { return }
-        let body: JSON = ["team": JSON(s.team), "goal": JSON(s.goal)]
-        if await mutate(.post, "/api/steward/follow-ups/\(API.q(s.id))/send", body, failed: L.text("没派出"), then: loadSteward) != nil {
+        var body: JSON = ["goal": JSON(s.goal)]
+        switch s.to {
+        case .team(let id, _):
+            body["to"] = "team"; body["team"] = JSON(id)
+        case .chat(let project, .agent(let id)):
+            body["to"] = "agent"; body["agent"] = JSON(id); body["project"] = JSON(project)
+        case .chat(let project, .employee(let id)):
+            body["to"] = "employee"; body["employee"] = JSON(id); body["project"] = JSON(project)
+        case .chat(_, .none):
+            return
+        }
+        if await mutate(.post, "/api/steward/follow-ups/\(API.q(s.id))/send", body, failed: L.text("没交出"), then: loadSteward) != nil {
             if stewardSend?.id == s.id { stewardSend = nil }
-            show(L.text("已派出"))
+            show(L.text("已交出"))
         }
     }
 
@@ -534,10 +545,16 @@ struct WikiRemoteForm: Equatable {
     var checks: [JSON] = []
 }
 
-/// A follow-up opened to send to a team: which, to whom, and the goal as the person edits it.
+/// Where a follow-up goes: a team (its id and name), or a chat in a folder (empty for a new empty
+/// one) with an Agent itself or a digital employee.
+enum FollowUpTo: Equatable {
+    case team(id: String, name: String)
+    case chat(project: String, with: ChatWith)
+}
+
+/// A follow-up opened to pass on: which, where it goes, and the goal as the person edits it.
 struct FollowUpSend: Equatable {
     let id: String
-    let team: String
-    let teamName: String
+    var to: FollowUpTo
     var goal: String
 }

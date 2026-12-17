@@ -416,25 +416,33 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     let f = view["followUps"]["open"][0].clone();
     assert_eq!(f["team"]["id"], "ws", "{f}");
-    assert!(f["run"].is_null());
+    assert!(f["sent"].is_null());
     let goal = f["goal"].as_str().unwrap();
     assert!(goal.starts_with("周五前把报价单发给王总\n\n截止：") && goal.contains("管家"), "{goal}");
     assert_eq!(view["followUps"]["sendTo"][0]["id"], "ws");
     let id = f["id"].as_str().unwrap();
-    assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": " " }))).is_err(), "an empty goal");
-    assert!(h.app.send_follow_up(id, typed(json!({ "team": "nope", "goal": goal }))).is_err(), "no such team");
+    assert!(
+        h.app.send_follow_up(id, typed(json!({ "to": "team", "team": "ws", "goal": " " }))).is_err(),
+        "an empty goal"
+    );
+    assert!(
+        h.app.send_follow_up(id, typed(json!({ "to": "team", "team": "nope", "goal": goal }))).is_err(),
+        "no such team"
+    );
 
-    let sent = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
+    let sent =
+        h.app.send_follow_up(id, typed(json!({ "to": "team", "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
     let run = sent["run"].as_str().unwrap();
     let row = h.app.db.record(run).unwrap().unwrap();
     assert_eq!(row.goal, "把报价单发给王总");
     assert_eq!(row.origin, crate::engine::record::status::RunOrigin::Steward);
     assert_eq!(row.origin.dispatch_key(), Some(format!("follow-up:{id}").as_str()));
-    assert!(h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "再来" }))).is_err(), "once");
+    assert!(h.app.send_follow_up(id, typed(json!({ "to": "team", "team": "ws", "goal": "再来" }))).is_err(), "once");
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     let f = &view["followUps"]["open"][0];
-    assert_eq!(f["run"]["id"], run, "{f}");
-    assert!(!f["run"]["line"].as_str().unwrap().is_empty());
+    assert_eq!(f["sent"]["run"], run, "{f}");
+    assert_eq!(f["sent"]["to"], "「ws」团队", "{f}");
+    assert!(!f["sent"]["line"].as_str().unwrap().is_empty());
     assert!(
         view["brief"].is_null() || view["brief"]["send"].as_array().unwrap().is_empty(),
         "sent, not listed to send"
@@ -464,7 +472,8 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     assert_eq!(h.app.db.record(run).unwrap().unwrap().status, RecordStatus::Cancelled);
     let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["open"][0]["sendable"], true, "{view}");
-    let again = h.app.send_follow_up(id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
+    let again =
+        h.app.send_follow_up(id, typed(json!({ "to": "team", "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
     let again = again["run"].as_str().unwrap();
     assert_ne!(again, run);
     let row = h.app.db.record(again).unwrap().unwrap();
@@ -479,7 +488,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
         say(&h.app, &noted(text, "ws")).await;
         let other = h.app.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == text).unwrap();
         h.app.mark_follow_up(&other.id, Some(state)).unwrap();
-        assert!(h.app.send_follow_up(&other.id, typed(json!({ "team": "ws", "goal": text }))).is_err());
+        assert!(h.app.send_follow_up(&other.id, typed(json!({ "to": "team", "team": "ws", "goal": text }))).is_err());
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -495,7 +504,7 @@ async fn a_follow_up_is_queued_once_whatever_fails_around_it() {
     say(&h.app, &format!("call add_follow_up {add}")).await;
     let id = h.app.db.follow_ups(0).unwrap()[0].id.clone();
     let runs = |app: &App| app.db.records(RecordKind::Goal).unwrap().len();
-    let send = || h.app.send_follow_up(&id, typed(json!({ "team": "ws", "goal": "把报价单发给王总" })));
+    let send = || h.app.send_follow_up(&id, typed(json!({ "to": "team", "team": "ws", "goal": "把报价单发给王总" })));
 
     h.app
         .db
@@ -516,10 +525,10 @@ async fn a_follow_up_is_queued_once_whatever_fails_around_it() {
         .unwrap();
     assert!(send().is_err(), "what follows the run failed");
     h.app.db.exec_for_test("DROP TRIGGER no_log").unwrap();
-    let run = h.app.db.follow_up(&id).unwrap().unwrap().run.expect("out with its run");
+    let run = h.app.db.follow_up(&id).unwrap().unwrap().sent.expect("out with its run").run;
     assert!(h.app.db.record(&run).unwrap().is_some());
     let again = send().unwrap_err().to_string();
-    assert!(again.contains("已经派出去了"), "{again}");
+    assert!(again.contains("已经交出去了"), "{again}");
     assert_eq!(runs(&h.app), 1, "one run");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

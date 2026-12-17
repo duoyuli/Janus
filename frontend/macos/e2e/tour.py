@@ -97,7 +97,7 @@ def record(s, out):
     frame(app, "start", *AROUND)
 
     # The follow-up goes to the team as the person sends it from its sheet.
-    run = s.api("POST", f"/api/steward/follow-ups/{row['id']}/send", {"team": TEAM, "goal": row["goal"]})["run"]
+    run = s.api("POST", f"/api/steward/follow-ups/{row['id']}/send", {"to": "team", "team": TEAM, "goal": row["goal"]})["run"]
     s.lead(run, "orchestrate", {"subtasks": t["subtasks"]})
     for memory in t["memories"]:
         s.lead(run, "remember", memory)

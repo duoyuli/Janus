@@ -50,9 +50,9 @@ impl App {
                     "title": goal_title(&d.goal),
                     "goal": d.goal,
                     "context": d.context,
-                    "words": quoted(&d.words, d.via, d.said_at, c, l),
+                    "words": d.asked.said().map(|m| quoted(&m.words, m.via, m.at, c, l)),
                     "at": c.date_time(d.created_at, l),
-                    "hint": match d.via {
+                    "hint": match d.asked.via() {
                         Via::Wechat => Some(tr!(l, "也可以在微信里回复「派{code}」", "Or reply \"dispatch {code}\" in WeChat")),
                         Via::App => None,
                     },
@@ -74,7 +74,11 @@ impl App {
                     "state": pill.text,
                     "tone": pill.tone,
                     "at": c.date_time(d.created_at, l),
-                    "via": via_name(d.via, l),
+                    // Where it was asked: where the person said it, or the follow-ups page.
+                    "via": match &d.asked {
+                        Asked::Message(m) => via_name(m.via, l),
+                        Asked::FollowUp(_) => tr!(l, "跟进", "Follow-up"),
+                    },
                 })
             })
             .collect();

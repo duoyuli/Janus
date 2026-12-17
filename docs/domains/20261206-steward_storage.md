@@ -16,7 +16,7 @@
 | --- | --- | --- |
 | `steward_items` | 信息源收来的一个条目 | `source`（信息源 id）加 `key`（文件的相对路径、记录文件的路径、通知的 `uuid`，没有时是行号加送达时间）唯一；一条通知一个条目，内容改了就覆盖成最新的；`title`、`body`、`summary`（收集的 Agent 写的一两句，别的信息源和数据版本 75 之前的为空）、`at`（事情发生的时间：文件和记录最后修改、通知送达）、`seen_at`（收进来或最后一次改动的时间，改动时至少加 1 毫秒）、`link`（连接器的条目在原处的地址，别的为空，数据版本 59 加）。内容没变的条目不重写 |
 | `steward_items_terms` | 条目的全文索引（FTS5，数据版本 101 加） | 每个条目一行：`id`、`seen` 对应条目的 `id` 和 `seen_at`，`title`、`summary`、`body` 是切好的词；按词搜索之前补齐，条目删掉或改了的行同时删掉，见[检索](../architecture/20261214-search.md#item_index) |
-| `steward_follow_ups` | 一条跟进 | `text`、`due`、`state`（`open`、`done`、`dismissed`、`closed`、`deleted`，数据版本 104 加）、`closed_at`（离开 `open` 的时刻，数据版本 104 前叫 `done_at`）、`team`（管家认出的团队的 id，可空）、`page`（相关的 Wiki 页，可空）、`run_id`（派出后的目标 Run）、`closed_why`（管家关掉它的依据，只在 `closed` 时有，数据版本 58 加）、`reminded_due`（上一次提醒过的截止时间，和 `due` 相同就不再提醒；数据版本 75 加，升级时已过截止时间的算提醒过），见[跟进](20261206-steward_teams.md#follow_ups) |
+| `steward_follow_ups` | 一条跟进 | `text`、`due`、`state`（`open`、`done`、`dismissed`、`closed`、`deleted`，数据版本 104 加）、`closed_at`（离开 `open` 的时刻，数据版本 104 前叫 `done_at`）、`source`（谁记的：管家 `steward`，或 Janus 整理团队记忆时 `consolidation`；数据版本 123 加，已有的是管家）、`team`（认出的团队的 id，可空；派给团队后是那个团队）、`page`（相关的 Wiki 页，可空）、`run_id`（交出后的目标 Run 或对话）、`sent_to`（交给了哪一种：团队的目标 Run `team` 或对话 `chat`，没交出时为空；数据版本 123 加，已派出的是 `team`）、`closed_why`（管家关掉它的依据，只在 `closed` 时有，数据版本 58 加）、`reminded_due`（上一次提醒过的截止时间，和 `due` 相同就不再提醒；数据版本 75 加，升级时已过截止时间的算提醒过），见[跟进](20261206-steward_teams.md#follow_ups) |
 | `steward_citations` | Wiki 一个脚注引用的条目 | 不可变；`item`、`source`（当时信息源的名字）、`title`、`quote`（从条目原文摘的一句）、`body`（当时条目的正文），条目被删以后照样在 |
 | `steward_wiki_marks` | Wiki 的一页上次被管家改和被用户打开的时间 | `page`（路径）、`changed_at`、`seen_at`；`changed_at` 晚于 `seen_at` 就是没看过，见 [Wiki](20261206-steward_wiki.md#wiki_history) |
 | `steward_suggestions` | 管家想改用户写的内容，等用户决定 | `page`（页的路径，同名的两页分得开）、`item`（`i3`，摘要为空）、`action`（`update`、`retract`、`summary`）、`was`（当时用户写的）、`text`、`why`、`refs`（引用 id）、`state`（`open`；`adopted` 采纳；`dismissed` 用户不要；`replaced` 同一条的新建议替掉了它；`void` 作废：用户改过那句，或页删了）；用户不要过的同一条（同一句原文、同样的改法）不再提 |
@@ -29,7 +29,7 @@
 | `steward_wechat` | 连着的微信 ClawBot（最多一行） | `id`（这次连接的编号，每次连接新生成）、`bot_id`、`user_id`（扫码的人）、`base_url`、`protocol`、同意和连接的时刻、收消息的游标 `cursor`、最近收到 `last_in`、失效 `lapse`（`paused` 或 `stopped`）和它的时刻 |
 | `steward_wechat_seen` | 收过的一条微信消息 | `id` 是 ClawBot 账号加微信消息的 id（没有时是发送人和时刻），7 天后删；清空对话不删，免得微信重放的消息回到对话里 |
 | `steward_wechat_outbox` | 发到微信的一条：回答、简报、团队消息或到期提醒，和它的结果 | `message`（消息的 id：回答记在它回答的那条用户消息上，其余记在自己身上）、`kind`（`answer`、`brief`、`team`、`due`，`OutboxKind`）、`reply`（回答的 id，只有 `answer` 有，没有回答时为空）、`outcome`（`WechatDelivery`，三种同一套，只有 `answer` 用 `sending`：回答已写进 `reply`、还没发出）、`at`（结果记下的时刻）；回答随对话一起删，简报随简报一起删，团队消息在清空对话时不再发（`expired`） |
-| `steward_dispatches` | 派活：管家为用户的一句话给一个团队写的目标 | `said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在）、`team`、`goal`、`context`（管家补充的背景）、`state`（`draft`、`sending`、`dispatched`、`declined`；`sending` 是认领了、Run 或对话正在建）、`code`（草稿的编号，「派N」的 N，派出或不派后保留，用来告诉再说「派N」的人它怎样了；之前处理过的为空）、`run_id`（派出的 Run 或对话，认领时就写下）；作废和过期不存，由时间和设置推出 |
+| `steward_dispatches` | 派活：管家为用户的一句话给一个团队或对话写的目标，和用户从跟进页交给对话的跟进开的对话 | `source`（为什么开：用户的消息 `message`，或交出的跟进 `follow_up`，跟进的 id 在 `follow_up`；数据版本 123 加，已有的都是消息）、`said`（用户消息的 id）、`via`、`said_at`、`words`（用户的原话，清空对话后仍在；跟进开的这四列为空，不读）、`team`、`goal`、`context`（管家补充的背景）、`state`（`draft`、`sending`、`dispatched`、`declined`；`sending` 是认领了、Run 或对话正在建）、`code`（草稿的编号，「派N」的 N，派出或不派后保留，用来告诉再说「派N」的人它怎样了；之前处理过的为空）、`run_id`（派出的 Run 或对话，认领时就写下）；作废和过期不存，由时间和设置推出 |
 | `steward_team_messages` | 一条团队消息的组成 | `message`（`team` 消息的 id）、`run_id`、`seq`（事件的序号，`run_id` 加 `seq` 唯一，一个事件只写一次）、`kind`（`question`、`approval`、`input`、`delivered`、`failed`、`stopped`、`replied`、`quiet`、`queued`、`seat_wait`）；派出的 Run 和「其他任务的动静也告诉我」开着时的其他目标 Run 都写在这里、`n`（对话里的编号）、`key`（提问和请求的 key）；发到微信的结果在 `steward_wechat_outbox`（`team`），不发到微信时没有那一行；随对话一起删 |
 
 数据版本 75 删掉了主动判断用的表（`steward_grant`、`steward_events`、`steward_batches`、`steward_batch_members`、`steward_attempts`、`steward_decisions`、`steward_tells`、`steward_digests`、`steward_digest_members`）、通知的证据和缺口（`steward_evidence`、`steward_gaps`）、对话里的 `tell` 和 `digest` 消息，以及操作记录里的 `judged` 和 `digest`，见 [ADR：管家去掉主动判断](../decisions/20261208-steward_no_judging.md)。
@@ -41,9 +41,9 @@
 | --- | --- | --- |
 | `wiki` | `page`（路径）、`commit`、`author`（写的人的邮箱，`Author`，见 [Wiki](20261206-steward_wiki.md#wiki_history)）、`line`（改了什么） | 能：把这一页放回这次提交之前，只在之后没人改过它时 |
 | `suggested` | `suggestion`、`page`、`text` | 不能（建议本身在卡片上采纳或不用） |
-| `follow_up` | `followUp`、`text` | 能：删掉这条跟进，只在它还在、没有派给团队（或派出的 Run 已停止、失败）时 |
-| `follow_up_changed` | `followUp`、`text`、`due`（改成的）、`was`（`{text, due}`，改之前的）、`why` | 能：改回 `was`，只在跟进还在、还开着、没有派给团队、内容和时间仍是这次改成的样子时 |
-| `follow_up_closed` | `followUp`、`text`、`why` | 能：重新打开，只在跟进还在、没有派给团队、仍是管家关掉的（用户没重新打开或自己勾过）时 |
+| `follow_up` | `followUp`、`text` | 能：删掉这条跟进，只在它还在、没有交出去（或交出的 Run 或对话已停止、失败、删掉）时 |
+| `follow_up_changed` | `followUp`、`text`、`due`（改成的）、`was`（`{text, due}`，改之前的）、`why` | 能：改回 `was`，只在跟进还在、还开着、没有交出去、内容和时间仍是这次改成的样子时 |
+| `follow_up_closed` | `followUp`、`text`、`why` | 能：重新打开，只在跟进还在、没有交出去、仍是管家关掉的（用户没重新打开或自己勾过）时 |
 | `revisited` | `changed`（这次回看改了几次）；这一晚回看过就靠它判断；数据版本 75 把原来的 `inspected` 改成回看的这一种 | 不能（改了的页各有自己的 `wiki` 一行） |
 | `collected` | `source`、`name`（当时信息源的名字）、`kept`、`skipped`：收集的 Agent 这一轮在一个账号里收了几条、跳过几条；两样都没有时不写 | 不能 |
 | `brief` | `brief`（简报消息的 id）、`collected`（上一份简报以来每个信息源收进了多少条，`[{source, name, count}]`）；今天写过简报就靠它判断，简报删了这一行也留着 | 不能（简报在简报页上删） |

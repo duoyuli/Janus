@@ -40,7 +40,7 @@ extension Snapshots {
         switch action {
         case .sendFollowUp:
             guard let row = s.steward?["followUps"]["open"].array.first(where: { $0["id"].str == stage.followUp }) else { return }
-            s.prepareFollowUpSend(row, team: row["team"])
+            s.prepareFollowUpSend(row, to: .team(id: row["team"]["id"].str, name: row["team"]["name"].str))
             await s.confirmFollowUpSend()
         case .openRun:
             s.open(.run(stage.run))

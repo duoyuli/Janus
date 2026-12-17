@@ -110,9 +110,16 @@ extension Snapshots {
                 ["url": JSON(f.url), "testing": JSON(f.testing), "checks": JSON.array(f.checks)]
             } ?? .null,
             // The wiki page open (its name, and the page as the app last read it), and the
-            // follow-up opened to send (`id`, `team`, `goal`).
+            // follow-up opened to send (`id`, `goal`, and `team`, or `project` and `with` for a chat).
             "stewardWikiName": store.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": store.stewardWikiPage ?? .null,
-            "stewardSend": store.stewardSend.map { ["id": JSON($0.id), "team": JSON($0.team), "goal": JSON($0.goal)] } ?? .null,
+            "stewardSend": store.stewardSend.map { s in
+                var out: JSON = ["id": JSON(s.id), "goal": JSON(s.goal)]
+                switch s.to {
+                case .team(let id, _): out["team"] = JSON(id)
+                case .chat(let project, let with): out["project"] = JSON(project); out["with"] = JSON(with.stored)
+                }
+                return out
+            } ?? .null,
             // The guide: whether it shows and was seen, the line it gives to copy, the app's
             // language, and the first steps the server counts.
             "guide": ["shown": JSON(store.guideShown), "seen": JSON(store.guide.seen), "prompt": store.byAgent["prompt"], "language": JSON(L.serverLanguage),

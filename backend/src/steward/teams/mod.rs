@@ -19,6 +19,7 @@ mod overview;
 mod runs;
 mod view;
 
+pub(in crate::steward) use chats::folder_named;
 pub use drafts::DraftSend;
 pub(in crate::steward) use drafts::to_drafts;
 
@@ -38,7 +39,7 @@ use crate::steward::store::activity::{
     ActivityData, AnsweredLog, DispatchedFrom, DispatchedLog, DraftedLog, LoopWokenLog, PassedTo, RelayedLog,
     RetriedLog, StoppedLog,
 };
-use crate::steward::store::teams::{ChatWho, Dispatch, DispatchState, DispatchTarget, DispatchTo};
+use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, DispatchTarget, DispatchTo, Said};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::{Settings, TeamAccess};
@@ -459,8 +460,13 @@ impl App {
         let mut lines: Vec<String> = vec![];
         let now = now_ms();
         for (d, row) in self.dispatched_lately()? {
-            let from =
-                d.code.map(|code| tr!(l, "（草稿 {code} 派出的）", " (sent as draft {code})")).unwrap_or_default();
+            let from = match (&d.asked, d.code) {
+                (Asked::FollowUp(_), _) => {
+                    tr!(l, "（用户从跟进交出的）", " (passed on by the person from a follow-up)")
+                }
+                (_, Some(code)) => tr!(l, "（草稿 {code} 派出的）", " (sent as draft {code})"),
+                (_, None) => String::new(),
+            };
             let to = self.passed(&d).words(l);
             match d.to {
                 // A run of a team turned off is not the steward's to move on: the overview has it.
@@ -523,10 +529,12 @@ mod tests {
     fn draft(code: i64, said: &str, at: i64) -> Dispatch {
         Dispatch {
             id: format!("d{code}"),
-            said: said.into(),
-            via: Via::App,
-            said_at: at,
-            words: String::new(),
+            asked: crate::steward::store::teams::Asked::Message(crate::steward::store::teams::Said {
+                id: said.into(),
+                via: Via::App,
+                at,
+                words: String::new(),
+            }),
             to: DispatchTo::Team("site".into()),
             goal: String::new(),
             context: String::new(),
@@ -700,10 +708,12 @@ mod tests {
         // going least of all.
         let draft = crate::steward::store::teams::Dispatch {
             id: "d1".into(),
-            said: "u1".into(),
-            via: crate::steward::store::Via::App,
-            said_at: 1,
-            words: "发布".into(),
+            asked: crate::steward::store::teams::Asked::Message(crate::steward::store::teams::Said {
+                id: "u1".into(),
+                via: crate::steward::store::Via::App,
+                at: 1,
+                words: "发布".into(),
+            }),
             to: crate::steward::store::teams::DispatchTo::Team(hidden.id.clone()),
             goal: "发布".into(),
             context: String::new(),

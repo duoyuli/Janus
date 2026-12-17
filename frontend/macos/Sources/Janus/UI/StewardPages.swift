@@ -153,7 +153,7 @@ struct StewardBriefs: View {
                     if let r = b["result"].string {
                         Text(r).font(.callout).foregroundStyle(.secondary)
                     }
-                    StewardBriefBlocks(store: store, brief: b, sendTo: view["followUps"]["sendTo"].array)
+                    StewardBriefBlocks(store: store, brief: b, followUps: view["followUps"])
                     SectionTitle(title: L.text("那天之后"))
                     let after = b["after"].array
                     if after.isEmpty {
@@ -190,7 +190,8 @@ struct StewardBriefs: View {
 struct StewardBriefBlocks: View {
     let store: AppStore
     let brief: JSON
-    let sendTo: [JSON]
+    /// The follow-ups page's view: where a follow-up can go (`sendTo`, `chat`).
+    let followUps: JSON
 
     var body: some View {
         let send = brief["send"].array
@@ -198,7 +199,7 @@ struct StewardBriefBlocks: View {
         let changes = brief["changes"].array
         if !send.isEmpty {
             block(L.text("可以派出去的"), count: send.count) {
-                ForEach(send, id: \.["id"].str) { f in StewardFollowUpRow(store: store, row: f, sendTo: sendTo) }
+                ForEach(send, id: \.["id"].str) { f in StewardFollowUpRow(store: store, row: f, followUps: followUps) }
             }
         }
         if !review.isEmpty {

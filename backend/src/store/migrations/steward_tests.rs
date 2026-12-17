@@ -452,8 +452,8 @@ fn steward_names_follow_the_screens() {
     let (db, _) = super::tests::open(&path).unwrap();
     assert_eq!(db.messages(0).unwrap()[0].via, crate::steward::store::Via::Wechat);
     let d = db.dispatch("d1").unwrap().unwrap();
-    assert_eq!((d.via, d.run.as_deref()), (crate::steward::store::Via::Wechat, Some("r1")));
-    assert_eq!(db.follow_up("f1").unwrap().unwrap().run.as_deref(), Some("r1"));
+    assert_eq!((d.asked.via(), d.run.as_deref()), (crate::steward::store::Via::Wechat, Some("r1")));
+    assert_eq!(db.follow_up("f1").unwrap().unwrap().sent.map(|t| t.run).as_deref(), Some("r1"));
     let kinds: Vec<(String, crate::steward::store::activity::ActivityKind)> = db
         .activity(10)
         .unwrap()
@@ -538,7 +538,8 @@ fn answers_keep_the_pages_given() {
             (119, 0),
             (120, 0),
             (121, 0),
-            (122, 0)
+            (122, 0),
+            (123, 4)
         ]
     );
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
@@ -566,7 +567,8 @@ fn answers_keep_the_pages_given() {
             (119, 0),
             (120, 0),
             (121, 0),
-            (122, 0)
+            (122, 0),
+            (123, 0)
         ]
     );
 }

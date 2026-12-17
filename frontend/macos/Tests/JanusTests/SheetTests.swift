@@ -22,7 +22,7 @@ struct SheetTests {
     /// A change made in a sheet stays in it: the same sheet, changed in place.
     @Test func aChangeInASheetKeepsIt() {
         let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
-        s.stewardSend = FollowUpSend(id: "f1", team: "t1", teamName: "A", goal: "x")
+        s.stewardSend = FollowUpSend(id: "f1", to: .team(id: "t1", name: "A"), goal: "x")
         s.stewardSend?.goal = "y"
         #expect(s.stewardSend?.goal == "y" && s.sheet?.id == "follow-up:f1")
     }

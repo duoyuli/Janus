@@ -1289,10 +1289,12 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         app.db.insert_record(run, RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
-            said: "u1".into(),
-            via,
-            said_at: 1,
-            words: "修白屏".into(),
+            asked: crate::steward::store::teams::Asked::Message(crate::steward::store::teams::Said {
+                id: "u1".into(),
+                via,
+                at: 1,
+                words: "修白屏".into(),
+            }),
             to: crate::steward::store::teams::DispatchTo::Team("ws".into()),
             goal: "修好白屏".into(),
             context: String::new(),
@@ -1405,10 +1407,12 @@ async fn a_note_waits_out_a_paused_token() {
     app.db.insert_record("r-p", RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
     let d = Dispatch {
         id: "d-p".into(),
-        said: "u1".into(),
-        via: Via::Wechat,
-        said_at: 1,
-        words: "修白屏".into(),
+        asked: crate::steward::store::teams::Asked::Message(crate::steward::store::teams::Said {
+            id: "u1".into(),
+            via: Via::Wechat,
+            at: 1,
+            words: "修白屏".into(),
+        }),
         to: crate::steward::store::teams::DispatchTo::Team("ws".into()),
         goal: "修好白屏".into(),
         context: String::new(),
@@ -1483,10 +1487,12 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         app.db.insert_record(run, RecordKind::Goal, &format!("修 {run}"), "/tmp", &json!({}), 1).unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
-            said: "u1".into(),
-            via: Via::Wechat,
-            said_at: 1,
-            words: "修".into(),
+            asked: crate::steward::store::teams::Asked::Message(crate::steward::store::teams::Said {
+                id: "u1".into(),
+                via: Via::Wechat,
+                at: 1,
+                words: "修".into(),
+            }),
             to: crate::steward::store::teams::DispatchTo::Team("ws".into()),
             goal: format!("修 {run}"),
             context: String::new(),

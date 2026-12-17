@@ -153,6 +153,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [管家用资源库的 Skill 和 MCP 服务器，工具调用就执行](20261213-steward_library.md)（部分被取代：没有 shell 见[shell](20261213-steward_shell.md)）：修改管家能用资源库的什么、要不要审批之前。
 - [管家有 shell，命令以用户的账号直接运行](20261213-steward_shell.md)：修改命令的环境、停止或记录之前。
 - [管家把事转交给对话](20261215-steward_hands_off_to_chats.md)：修改转交的对话、目录或写回之前。
+- [跟进交给数字员工或 Agent](20261217-follow_ups_hand_off_to_chats.md)：修改跟进交给谁、交给对话的方式或跟进的来源之前。
 - [管家看所有团队，推进打开的团队的任务，主动告诉等你的事](20261216-steward_hub.md)：修改管家能看到哪些团队、能推进哪些任务，或团队消息写哪些任务之前。
 - [管家的思考级别先按模型服务的模型列表，再按 models.dev](20261215-steward_thinking_levels_sources.md)：修改思考级别的来源或服务端向模型服务发的请求之前。
 - [管家的前台、后台和收集的 Agent](20261208-steward_lanes_and_collector.md)：修改何时用模型、每种唤醒的工具或外部账号怎样收之前。

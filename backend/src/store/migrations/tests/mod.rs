@@ -95,6 +95,26 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
     let has_places: bool = conn
         .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('steward_items') WHERE name = 'place'", [], |r| r.get(0))
         .unwrap();
+    let has = |table: &str, column: &str| -> bool {
+        conn.query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info(?1) WHERE name = ?2",
+            rusqlite::params![table, column],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    if version < 123 {
+        for (table, column) in [
+            ("steward_follow_ups", "source"),
+            ("steward_follow_ups", "sent_to"),
+            ("steward_dispatches", "source"),
+            ("steward_dispatches", "follow_up"),
+        ] {
+            if has(table, column) {
+                conn.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN {column};")).unwrap();
+            }
+        }
+    }
     if version < 120 {
         before_employee_versions(conn);
     }

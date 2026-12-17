@@ -1,6 +1,7 @@
 //! What the steward handed off for the person: each goal it drafted or dispatched for a message of
-//! the person's (`steward_dispatches`), to a team or to a chat it starts, and what those runs and
-//! chats then asked, answered or delivered, as messages of its conversation (`steward_team_messages`).
+//! the person's, and each chat a follow-up the person passed on became (`steward_dispatches`), to a
+//! team or to a chat it starts, and what those runs and chats then asked, answered or delivered, as
+//! messages of its conversation (`steward_team_messages`).
 
 use super::wechat::WechatDelivery;
 use crate::base::wire::wire_enum;
@@ -92,18 +93,59 @@ wire_enum! {
     }
 }
 
-/// A goal the steward wrote for a team or a chat, for message `said` of the person's.
+wire_enum! {
+    /// What a dispatch is for, as stored (`source`).
+    pub enum DispatchSource {
+        Message = "message",
+        FollowUp = "follow_up",
+    }
+}
+
+/// What a dispatch is for: a message of the person's the steward wrote a goal for, or a follow-up
+/// the person passed on to a chat from the follow-ups page.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Asked {
+    Message(Said),
+    /// The follow-up, by id: its goal, which the person read and maybe edited, is the whole goal.
+    FollowUp(String),
+}
+
+/// The person's message a goal was written for: its id, where and when they said it, and their
+/// words, copied as they were: they go in the goal, and stay when the conversation is cleared.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Said {
+    pub id: String,
+    /// Where the person said it: what the team's run asks and delivers goes back there.
+    pub via: Via,
+    pub at: i64,
+    pub words: String,
+}
+
+impl Asked {
+    /// Where what its run or chat does is told: where the person said it; a follow-up's in the app.
+    pub fn via(&self) -> Via {
+        match self {
+            Asked::Message(m) => m.via,
+            Asked::FollowUp(_) => Via::App,
+        }
+    }
+
+    /// The person's message; none for a follow-up.
+    pub fn said(&self) -> Option<&Said> {
+        match self {
+            Asked::Message(m) => Some(m),
+            Asked::FollowUp(_) => None,
+        }
+    }
+}
+
+/// A goal the steward wrote for a team or a chat, for a message of the person's; or the chat a
+/// follow-up the person passed on became.
 // @project-doc docs/domains/20261206-steward_teams.md#teams
 #[derive(Clone, Debug)]
 pub struct Dispatch {
     pub id: String,
-    pub said: String,
-    /// Where the person said it: what the team's run asks and delivers goes back there.
-    pub via: Via,
-    pub said_at: i64,
-    /// The person's words, copied as they were: they go in the goal, and stay when the
-    /// conversation is cleared.
-    pub words: String,
+    pub asked: Asked,
     pub to: DispatchTo,
     /// What the steward wrote: the goal, and the background it added.
     pub goal: String,
@@ -139,7 +181,7 @@ pub struct TeamMessage {
 }
 
 const DISPATCH: &str = "SELECT id, said, via, said_at, words, team, goal, context, state, code, run_id,
-    created_at, decided_at, target, project, employee, agent, chat_sends FROM steward_dispatches";
+    created_at, decided_at, target, project, employee, agent, chat_sends, source, follow_up FROM steward_dispatches";
 
 fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
     let to = match wire(r, 13, DispatchTarget::parse)? {
@@ -150,12 +192,15 @@ fn dispatch_of(r: &rusqlite::Row) -> rusqlite::Result<Dispatch> {
         }
         DispatchTarget::Team => DispatchTo::Team(r.get(5)?),
     };
+    let asked = match wire(r, 18, DispatchSource::parse)? {
+        DispatchSource::Message => {
+            Asked::Message(Said { id: r.get(1)?, via: wire(r, 2, Via::parse)?, at: r.get(3)?, words: r.get(4)? })
+        }
+        DispatchSource::FollowUp => Asked::FollowUp(r.get(19)?),
+    };
     Ok(Dispatch {
         id: r.get(0)?,
-        said: r.get(1)?,
-        via: wire(r, 2, Via::parse)?,
-        said_at: r.get(3)?,
-        words: r.get(4)?,
+        asked,
         to,
         goal: r.get(6)?,
         context: r.get(7)?,
@@ -194,16 +239,25 @@ impl Db {
             DispatchTo::Chat { project, with: ChatWho::Employee(e) } => ("", project.as_str(), e.as_str(), ""),
             DispatchTo::Chat { project, with: ChatWho::Agent(a) } => ("", project.as_str(), "", a.as_str()),
         };
+        // A follow-up's has no message: its columns hold nothing, and only `source` is read.
+        let (source, said, follow_up) = match &d.asked {
+            Asked::Message(m) => (DispatchSource::Message, m.clone(), ""),
+            Asked::FollowUp(id) => (
+                DispatchSource::FollowUp,
+                Said { id: String::new(), via: Via::App, at: d.created_at, words: String::new() },
+                id.as_str(),
+            ),
+        };
         self.0.lock().unwrap().execute(
             "INSERT INTO steward_dispatches (id, said, via, said_at, words, team, goal, context, state,
-                 code, run_id, created_at, decided_at, target, project, employee, agent, chat_sends)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                 code, run_id, created_at, decided_at, target, project, employee, agent, chat_sends, source, follow_up)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
             params![
                 d.id,
-                d.said,
-                d.via.as_str(),
-                d.said_at,
-                d.words,
+                said.id,
+                said.via.as_str(),
+                said.at,
+                said.words,
                 team,
                 d.goal,
                 d.context,
@@ -216,9 +270,17 @@ impl Db {
                 project,
                 employee,
                 agent,
-                d.chat_sends
+                d.chat_sends,
+                source.as_str(),
+                follow_up
             ],
         )?;
+        Ok(())
+    }
+
+    /// Take away dispatch `id`: the chat a follow-up was to become never started.
+    pub fn drop_dispatch(&self, id: &str) -> Result<()> {
+        self.0.lock().unwrap().execute("DELETE FROM steward_dispatches WHERE id = ?1", params![id])?;
         Ok(())
     }
 
@@ -243,8 +305,14 @@ impl Db {
         };
         Ok(conn
             .query_row(
-                &format!("{DISPATCH} WHERE said = ?1 AND target = ?2 AND team = ?3 AND state != ?4"),
-                params![said, target.as_str(), team, DispatchState::Declined.as_str()],
+                &format!("{DISPATCH} WHERE said = ?1 AND target = ?2 AND team = ?3 AND state != ?4 AND source = ?5"),
+                params![
+                    said,
+                    target.as_str(),
+                    team,
+                    DispatchState::Declined.as_str(),
+                    DispatchSource::Message.as_str()
+                ],
                 dispatch_of,
             )
             .optional()?)

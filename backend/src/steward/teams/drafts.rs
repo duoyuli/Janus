@@ -60,7 +60,8 @@ pub(super) fn draft_meant(
         Some(n) => Some(seen.rfind(|d| d.code == Some(n))),
         None => {
             let mut waiting: Vec<Dispatch> = seen.filter(|d| open(d)).collect();
-            (waiting.len() == 1 && before == Some(waiting[0].said.as_str())).then(|| waiting.pop())
+            let said_before = waiting.first().and_then(|d| d.asked.said()).map(|m| m.id.as_str());
+            (waiting.len() == 1 && before.is_some() && before == said_before).then(|| waiting.pop())
         }
     }
 }
@@ -81,9 +82,11 @@ pub(super) fn quoted(words: &str, via: Via, at: i64, c: &Clock, l: Lang) -> Stri
 }
 
 /// The goal the team's lead or the chat's agent reads: what the steward wrote, the person's words
-/// as Janus copied them, and the background the steward added, each said for what it is.
+/// as Janus copied them, and the background the steward added, each said for what it is. A
+/// follow-up's is the goal the person read and sent, as it is.
 pub(super) fn goal_text(d: &Dispatch, c: &Clock, l: Lang) -> String {
-    let words = quoted(&d.words, d.via, d.said_at, c, l);
+    let Some(said) = d.asked.said() else { return d.goal.trim().to_string() };
+    let words = quoted(&said.words, said.via, said.at, c, l);
     let mut t = tr!(
         l,
         "{}\n\n用户的原话，经管家转来；和下面的背景冲突时以原话为准：\n{words}",
@@ -164,10 +167,7 @@ impl App {
         let code = top.unwrap_or(0) + 1;
         let d = Dispatch {
             id: new_id("d"),
-            said: said.id.clone(),
-            via: said.via,
-            said_at: said.at,
-            words: said.text.clone(),
+            asked: Asked::Message(Said { id: said.id.clone(), via: said.via, at: said.at, words: said.text.clone() }),
             to,
             goal: goal.to_string(),
             context: context.to_string(),
@@ -189,7 +189,8 @@ impl App {
     /// message `said` (none once the conversation was cleared).
     pub(super) fn enqueue_dispatch(&self, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
         let DispatchTo::Team(team) = &d.to else { bail!("这份草稿是给对话的") };
-        let key = format!("steward:{}", d.said);
+        let Some(asked) = d.asked.said() else { bail!("跟进不经草稿派给团队") };
+        let key = format!("steward:{}", asked.id);
         if self.db.dispatched(team, crate::engine::record::status::RunOrigin::Steward, &key)?.is_some() {
             bail!("这条消息已经交给过这个团队了");
         }
@@ -201,7 +202,7 @@ impl App {
     /// What became of `d`, for the model to tell the person.
     pub(super) fn dispatch_line(&self, d: &Dispatch, l: Lang) -> Result<String> {
         let to = self.passed(d).words(l);
-        let back = match d.via {
+        let back = match d.asked.via() {
             Via::Wechat => tr!(l, "对话和微信", "the conversation and WeChat"),
             Via::App => tr!(l, "对话", "the conversation"),
         };
@@ -343,7 +344,10 @@ impl App {
         if !self.db.claim_draft(&d, &run, now_ms())? {
             bail!("这个草稿已经处理过了");
         }
-        let said = self.db.message(&d.said)?;
+        let said = match d.asked.said() {
+            Some(m) => self.db.message(&m.id)?,
+            None => None,
+        };
         let started = match d.to {
             DispatchTo::Team(_) => self.enqueue_dispatch(&d, &run, said.as_ref()),
             DispatchTo::Chat { .. } => self.start_dispatch_chat(&d, &run, said.as_ref()),

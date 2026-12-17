@@ -162,24 +162,23 @@ extension Snapshots {
             if p.count == 2 {
                 if p[1] == "delete" { await store.dropFollowUp(p[0]) } else if let state = FollowUpState(rawValue: p[1]) { await store.markFollowUp(p[0], state) }
             }
-        // A follow-up's goal opened before it goes, to the team the steward named or, when it
-        // named none, the given one or the first it can go to (`steward-follow-up-send <id>
-        // [team]`), and sent as it stands as 「派出」 does (`steward-follow-up-confirm`).
+        // A follow-up's goal opened before it goes (`steward-follow-up-send <id> [to]`): to the
+        // team the steward named or, when it named none, the given team or the first it can go
+        // to; or, with `to` as `employee:<id>` or `agent:<id>` (and `|<folder>`), to a chat with
+        // them. Sent as it stands as the sheet's button does (`steward-follow-up-confirm`).
         case "steward-follow-up-send":
-            let p = arg.split(separator: " ").map(String.init)
+            let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             let view = store.steward ?? .null
             let rows = view["followUps"]["open"].array + view["brief"]["send"].array
             if let row = rows.first(where: { $0["id"].str == p.first }) {
                 let targets = view["followUps"]["sendTo"].array
-                let team: JSON?
-                if row["team"]["id"].string != nil {
-                    team = row["team"]
-                } else if p.count > 1 {
-                    team = targets.first { $0["id"].str == p[1] }
-                } else {
-                    team = targets.first
+                let picked = p.count > 1 ? p[1] : ""
+                if ChatWith(picked.split(separator: "|").first.map(String.init) ?? "") != .none {
+                    let parts = picked.split(separator: "|", maxSplits: 1).map(String.init)
+                    store.prepareFollowUpSend(row, to: .chat(project: parts.count > 1 ? parts[1] : "", with: ChatWith(parts[0])))
+                } else if let team = row["team"]["id"].string != nil ? row["team"] : picked.isEmpty ? targets.first : targets.first(where: { $0["id"].str == picked }) {
+                    store.prepareFollowUpSend(row, to: .team(id: team["id"].str, name: team["name"].str))
                 }
-                if let team { store.prepareFollowUpSend(row, team: team) }
             }
         case "steward-follow-up-confirm": await store.confirmFollowUpSend()
         // A page of the wiki opened on the backstage page (`steward-wiki-open <name>`), and a

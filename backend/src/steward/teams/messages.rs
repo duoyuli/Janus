@@ -418,7 +418,7 @@ impl App {
         // Where it is told: where the person asked for the run; another run goes to WeChat
         // whenever WeChat is connected.
         let (to, via) = match &noted {
-            Noted::Dispatched(d) => (self.passed(d), d.via),
+            Noted::Dispatched(d) => (self.passed(d), d.asked.via()),
             Noted::Other { team, .. } => {
                 (PassedTo::Team { team: team.clone() }, if connected { Via::Wechat } else { Via::App })
             }

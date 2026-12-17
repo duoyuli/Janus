@@ -2,13 +2,13 @@ import SwiftUI
 
 // What the steward puts before the person to act on (docs/domains/20261202-steward.md): the
 // follow-ups it found, on a page of their own, each to mark done, take back, delete or pass to a
-// team once its goal was read, and its suggestions on what the person wrote in the wiki. Every
+// team, a digital employee or an Agent once its goal was read, and its suggestions on what the person wrote in the wiki. Every
 // word and state is the server's (`followUps`, `brief.send`, `wiki.suggestions`); these only lay
 // it out and send what the person does.
 
 /// The follow-ups page: what the server says it is for, the open follow-ups, and those settled
 /// in the last 30 days (`followUps.open`, `followUps.settled`), each to mark, take back, delete,
-/// pass to a team or open again.
+/// pass on or open again.
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_follow_ups
 struct StewardFollowUpsPage: View {
     let store: AppStore
@@ -34,7 +34,7 @@ struct StewardFollowUpsPage: View {
     private func rows(_ list: [JSON]) -> some View {
         ForEach(Array(list.enumerated()), id: \.element["id"].str) { i, f in
             if i > 0 { Divider() }
-            StewardFollowUpRow(store: store, row: f, sendTo: followUps["sendTo"].array, manage: true)
+            StewardFollowUpRow(store: store, row: f, followUps: followUps, manage: true)
                 .tourSpot(.followUp, store.tourStage, when: f["id"].str == store.tourStage?.followUp)
         }
     }
@@ -58,15 +58,16 @@ struct StewardFollowUpsButton: View {
 }
 
 /// One follow-up: what it is, when it is due (red once overdue), the wiki page it hangs on, and
-/// once sent the run's state with a way to it; until then a way to send it to a team. On the
+/// once sent whom it went to and how that run or chat stands, with a way to it; until then a way
+/// to pass it on. On the
 /// follow-ups page (`manage`) an open one is marked done by its checkbox, taken back (not one to
 /// follow up) or deleted; a settled one says how it was settled and opens again.
 struct StewardFollowUpRow: View {
     let store: AppStore
     /// A row of `followUps.open`, `followUps.settled` or `brief.send`.
     let row: JSON
-    /// The teams it can go to (`followUps.sendTo`), when the steward did not name one.
-    let sendTo: [JSON]
+    /// The follow-ups page's view: where one can go (`sendTo`, `chat`).
+    let followUps: JSON
     var manage = false
 
     var body: some View {
@@ -94,9 +95,13 @@ struct StewardFollowUpRow: View {
                     if let page = row["page"].string {
                         StewardPageLink(store: store, name: page)
                     }
-                    if let run = row["run"]["id"].string {
-                        Text(row["run"]["line"].str).foregroundStyle(.secondary)
-                        Button(L.text("看任务")) { store.open(.run(run)) }.buttonStyle(.link)
+                    let sent = row["sent"]
+                    if sent.exists {
+                        Text(verbatim: "\(sent["to"].str) · \(sent["line"].str)").foregroundStyle(.secondary)
+                        Button(sent["open"].str) {
+                            if let solo = sent["solo"].string { store.open(.solo(solo)) } else { store.open(.run(sent["run"].str)) }
+                        }
+                        .buttonStyle(.link)
                     }
                 }
                 .font(.caption)
@@ -107,7 +112,7 @@ struct StewardFollowUpRow: View {
             }
             Spacer(minLength: 8)
             if row["sendable"].truthy {
-                StewardSendButton(store: store, row: row, sendTo: sendTo)
+                StewardSendButton(store: store, row: row, followUps: followUps)
                     .tourSpot(.followUpSend, store.tourStage, when: manage && id == store.tourStage?.followUp)
             }
             if manage {
@@ -127,49 +132,82 @@ struct StewardFollowUpRow: View {
     }
 }
 
-/// Passing a follow-up to a team: to the team the steward named, or one picked from the teams
-/// it can go to. Either opens its goal first (`StewardFollowUpSendSheet`).
+/// Passing a follow-up on: to the team the steward named in one click, or from a menu to any team
+/// or to a chat (with the Agent of the person's last chat, in a new empty folder, both changed on
+/// the sheet). Either opens its goal first (`StewardFollowUpSendSheet`).
 struct StewardSendButton: View {
     let store: AppStore
     let row: JSON
-    let sendTo: [JSON]
+    let followUps: JSON
 
     var body: some View {
         let team = row["team"]
-        if team["id"].string != nil {
-            Button(L.text("派给 \(team["name"].str)")) { store.prepareFollowUpSend(row, team: team) }
-                .buttonStyle(.primary).controlSize(.small)
-                .help(L.text("先看一眼要派的目标，再派出"))
-        } else {
-            Menu(L.text("派给团队…")) {
-                ForEach(sendTo, id: \.["id"].str) { w in
-                    Button(w["name"].str) { store.prepareFollowUpSend(row, team: w) }
+        let teams = followUps["sendTo"].array
+        HStack(spacing: 6) {
+            if team["id"].string != nil {
+                Button(L.text("派给 \(team["name"].str)")) { store.prepareFollowUpSend(row, to: .team(id: team["id"].str, name: team["name"].str)) }
+                    .buttonStyle(.primary).controlSize(.small)
+                    .help(L.text("先看一眼要派的目标，再派出"))
+            }
+            Menu(L.text("交给…")) {
+                if !teams.isEmpty {
+                    Section(L.text("团队")) {
+                        ForEach(teams, id: \.["id"].str) { w in
+                            Button(w["name"].str) { store.prepareFollowUpSend(row, to: .team(id: w["id"].str, name: w["name"].str)) }
+                        }
+                    }
+                }
+                Button(L.text("数字员工或 Agent…")) {
+                    let with = followUps["chat"]["with"]
+                    let who = with["employee"].string.map(ChatWith.employee) ?? with["agent"].string.map(ChatWith.agent) ?? .none
+                    store.prepareFollowUpSend(row, to: .chat(project: "", with: who))
                 }
             }
             .controlSize(.small).fixedSize()
-            .disabled(sendTo.isEmpty)
-            .help(sendTo.isEmpty ? L.text("还没有可以派的团队") : L.text("先看一眼要派的目标，再派出"))
+            .help(L.text("交给一个团队，或开一个和数字员工或 Agent 的对话；先看一眼目标再交出"))
         }
     }
 }
 
-/// The goal of a follow-up about to go to a team, written by Janus from the follow-up and its
-/// background, to read and edit; 「派出」 sends it as it stands, Cancel (Esc) leaves it.
+/// The goal of a follow-up about to go, written by Janus from the follow-up and its background, to
+/// read and edit; for a chat also where it works and who it is with. The primary button sends it
+/// as it stands, Cancel (Esc) leaves it.
 struct StewardFollowUpSendSheet: View {
     let store: AppStore
     @Local private var busy = false
 
     var body: some View {
         let goal = Binding(get: { store.stewardSend?.goal ?? "" }, set: { store.stewardSend?.goal = $0 })
-        SheetLayout(title: L.text("派给「\(store.stewardSend?.teamName ?? "")」团队"), subtitle: L.text("要派的目标，可以先改一下再派出"), scrolls: false) {
-            TextArea(text: goal, minHeight: 220, label: L.text("目标"))
+        let to = store.stewardSend?.to
+        let chatGoesNowhere = if case .chat(_, .none) = to { true } else { false }
+        let toTeam = if case .team = to { true } else { false }
+        let title: String = switch to {
+        case .team(_, let name): L.text("派给「\(name)」团队")
+        default: L.text("开始对话")
+        }
+        SheetLayout(title: title, subtitle: L.text("要交出的目标，可以先改一下再交出"), scrolls: false) {
+            VStack(alignment: .leading, spacing: 10) {
+                if case .chat(let project, let with) = to {
+                    let chat = followUps["chat"]
+                    StewardChatPlace(
+                        store: store,
+                        project: Binding(get: { project }, set: { store.stewardSend?.to = .chat(project: $0, with: with) }),
+                        with: Binding(get: { with }, set: { store.stewardSend?.to = .chat(project: project, with: $0) }),
+                        offered: chat["projects"].array, ownFolder: chat["ownFolder"].str)
+                }
+                TextArea(text: goal, minHeight: 220, label: L.text("目标"))
+            }
         } footer: {
-            SheetActions(primary: L.text("派出"), busy: busy, disabled: goal.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+            SheetActions(primary: toTeam ? L.text("派出") : L.text("开始对话"), busy: busy,
+                         disabled: goal.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || chatGoesNowhere) {
                 $busy.run { await store.confirmFollowUpSend() }
             }
         }
-        .frame(minWidth: 520, idealWidth: 560, minHeight: 340, idealHeight: 420)
+        .frame(minWidth: 520, idealWidth: 560, minHeight: 340, idealHeight: 440)
     }
+
+    /// The follow-ups page's view, for what a chat offers.
+    private var followUps: JSON { store.steward?["followUps"] ?? .null }
 }
 
 /// A suggestion of the steward's on what the person wrote: what it would do, the page (a way to

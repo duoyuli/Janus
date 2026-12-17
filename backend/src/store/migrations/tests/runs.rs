@@ -410,6 +410,7 @@ fn artifacts_of_attempts_become_outputs() {
             (120, 0),
             (121, 0),
             (122, 0),
+            (123, 0),
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -676,6 +677,7 @@ fn dreams_become_consolidations() {
             (120, 0),
             (121, 0),
             (122, 0),
+            (123, 0),
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1071,6 +1073,7 @@ fn solos_leave_runs() {
             (120, 0),
             (121, 0),
             (122, 0),
+            (123, 4),
         ],
         "a Loop and two rows, then four columns"
     );
@@ -1129,6 +1132,7 @@ fn solos_leave_runs() {
             (120, 0),
             (121, 0),
             (122, 0),
+            (123, 0),
         ]
     );
 }
@@ -1181,6 +1185,7 @@ fn records_name_their_record() {
             (120, 0),
             (121, 0),
             (122, 0),
+            (123, 4),
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1226,6 +1231,7 @@ fn records_name_their_record() {
             (120, 0),
             (121, 0),
             (122, 0),
+            (123, 0),
         ]
     );
 }
@@ -1271,6 +1277,7 @@ fn memories_say_what_they_rest_on() {
             (120, 0),
             (121, 0),
             (122, 0),
+            (123, 4),
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1305,6 +1312,7 @@ fn memories_say_what_they_rest_on() {
             (120, 0),
             (121, 0),
             (122, 0),
+            (123, 0),
         ]
     );
 }
@@ -1387,7 +1395,8 @@ fn sources_keep_update_errors_apart() {
             (119, 0),
             (120, 0),
             (121, 0),
-            (122, 0)
+            (122, 0),
+            (123, 4)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1413,7 +1422,7 @@ fn dispatch_keys_are_unique_by_origin() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| a.0).collect::<Vec<_>>(),
-        [110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122]
+        [110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123]
     );
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
@@ -1461,7 +1470,8 @@ fn app_settings_share_one_id() {
             (119, 0),
             (120, 0),
             (121, 0),
-            (122, 0)
+            (122, 0),
+            (123, 4)
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1501,7 +1511,7 @@ fn merges_say_where_the_runs_commits_start() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(118, 3), (119, 0), (120, 0), (121, 0), (122, 0)]
+        [(118, 3), (119, 0), (120, 0), (121, 0), (122, 0), (123, 4)]
     );
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
@@ -1542,7 +1552,10 @@ fn messages_withdraw_no_questions() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(119, 0), (120, 0), (121, 0), (122, 0)]);
+    assert_eq!(
+        report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
+        [(119, 0), (120, 0), (121, 0), (122, 0), (123, 4)]
+    );
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")

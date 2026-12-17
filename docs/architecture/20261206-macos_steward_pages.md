@@ -41,7 +41,7 @@
 <a id="steward_follow_ups"></a>
 ### 跟进
 
-跟进页（`StewardFollowUpsPage`，`UI/StewardFollowUps.swift`）：页头的说明是视图的 `followUps.note`。「要跟进的」一张卡片列出 `followUps.open`，没有时写「没有要跟进的事」；有处理过的时下面是「处理过的」（`followUps.settled`，最近 30 天完成、撤销的和管家关掉的）。每条一行（`StewardFollowUpRow`）：勾选框（勾上是完成，完成的取消勾选是重新打开；撤销和管家关掉的在这里画一个灰色图标）、文字（完成的划掉，处理过的灰色）、截止时间（过期的红色）、相关的 Wiki 页、服务端写的了结方式（`closed`）；开着、没派出时右边是「派给 <团队>」（管家认出了团队）或「派给团队…」菜单（列出 `sendTo`），点了打开 `StewardFollowUpSendSheet`（`AppStore.stewardSend`）：Janus 写好的目标放在可编辑的框里，「取消」和「派出」；派出后写那个任务现在的状态（`run.line`）和「看任务」；开着的还有「撤销」（不算跟进，管家以后不再记），撤销和管家关掉的有「重新打开」；最右边的 × 删除。见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups)。
+跟进页（`StewardFollowUpsPage`，`UI/StewardFollowUps.swift`）：页头的说明是视图的 `followUps.note`。「要跟进的」一张卡片列出 `followUps.open`，没有时写「没有要跟进的事」；有处理过的时下面是「处理过的」（`followUps.settled`，最近 30 天完成、撤销的和管家关掉的）。每条一行（`StewardFollowUpRow`）：勾选框（勾上是完成，完成的取消勾选是重新打开；撤销和管家关掉的在这里画一个灰色图标）、文字（完成的划掉，处理过的灰色）、截止时间（过期的红色）、相关的 Wiki 页、服务端写的了结方式（`closed`）；开着、没交出时右边是「派给 <团队>」（管家认出了团队时）和「交给…」菜单（`StewardSendButton`：「团队」一节列出 `sendTo`，下面是「数字员工或 Agent…」），点了打开 `StewardFollowUpSendSheet`（`AppStore.stewardSend`，去处是 `FollowUpTo`：团队，或对话的文件夹和和谁）：Janus 写好的目标放在可编辑的框里；交给对话时上面还有「在哪里做」和「和谁」两个菜单（`StewardChatPlace`，和草稿的表单共用，文件夹来自 `followUps.chat.projects`，默认新的空目录和 `followUps.chat.with`），按钮是「取消」和「派出」或「开始对话」；交出后写交给了谁和它现在的状态（`sent.to`、`sent.line`）和按钮（`sent.open`：「看任务」或「看对话」）；开着的还有「撤销」（不算跟进，管家以后不再记），撤销和管家关掉的有「重新打开」；最右边的 × 删除。见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups)。
 
 <a id="steward_handoffs"></a>
 ### 转交

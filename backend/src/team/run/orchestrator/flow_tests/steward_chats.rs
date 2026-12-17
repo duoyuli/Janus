@@ -189,3 +189,120 @@ async fn a_chat_started_for_a_draft_is_never_started_again() {
     assert_eq!(chats(&h.app).len(), 1, "one chat");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A follow-up passed to a digital employee or an Agent starts a chat as a draft does: the
+/// steward's, its first message the goal the person read, what each turn says written back, listed
+/// on the handoffs page, and the follow-up showing the chat; once while the chat is there, again
+/// once it is deleted, to an Agent itself in a folder the person picked. Not to an employee or an
+/// Agent that is not there, nor once it is done; a chat that cannot start takes it all back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
+    use crate::steward::store::activity::{ActivityData, DispatchedFrom, PassedTo};
+    use crate::steward::store::wiki::FollowUpState;
+    let h = harness("steward-follow-up-chat", &[("lead", false), ("m1", true)], json!({}));
+    steward(&h, "off");
+    let add = json!({ "text": "把发布说明整理好", "due": "2099-01-01" });
+    say(&h.app, &format!("call add_follow_up {add}")).await;
+    let id = h.app.db.follow_ups(0).unwrap()[0].id.clone();
+    let send = |to: Value| h.app.send_follow_up(&id, crate::steward::tests::typed(to));
+    let refused = send(json!({ "to": "employee", "employee": "nope", "goal": "整理" })).unwrap_err();
+    assert!(refused.to_string().contains("没有这名数字员工"), "{refused}");
+    let refused = send(json!({ "to": "agent", "agent": "nope", "goal": "整理" })).unwrap_err();
+    assert!(refused.to_string().contains("没有这个 Agent"), "{refused}");
+
+    // A chat that cannot start: the follow-up is as it was, and no dispatch is left.
+    h.app
+        .db
+        .exec_for_test("CREATE TRIGGER no_chat BEFORE INSERT ON solos BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        .unwrap();
+    assert!(send(json!({ "to": "employee", "employee": "m1", "goal": "整理发布说明" })).is_err());
+    h.app.db.exec_for_test("DROP TRIGGER no_chat").unwrap();
+    assert!(h.app.db.follow_up(&id).unwrap().unwrap().sent.is_none(), "put back");
+    assert!(h.app.db.dispatches(0).unwrap().is_empty(), "no dispatch left");
+
+    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    assert_eq!(view["followUps"]["chat"]["ownFolder"], "新的空目录", "{}", view["followUps"]["chat"]);
+    assert!(view["followUps"]["chat"]["with"]["agent"].is_string(), "{}", view["followUps"]["chat"]);
+    let sent = send(json!({ "to": "employee", "employee": "m1", "goal": "整理发布说明" })).unwrap();
+    let chat = sent["run"].as_str().unwrap().to_string();
+    let row = h.app.db.record(&chat).unwrap().expect("a chat started");
+    assert_eq!(row.kind, RecordKind::Solo(SoloKind::Chat));
+    assert_eq!(row.origin, RunOrigin::Steward, "the steward's");
+    wait_until(&h.app, &chat, "the chat's first reply", |e| replied(e, "整理发布说明")).await;
+    let first = events(&h.app, &chat).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
+    assert_eq!(first.text, "整理发布说明", "the goal the person read, as it is");
+    let again =
+        send(json!({ "to": "agent", "agent": row.snapshot["members"][0]["agent"], "goal": "再来" })).unwrap_err();
+    assert!(again.to_string().contains("已经交出去了"), "{again}");
+    assert_eq!(chats(&h.app).len(), 1, "once");
+
+    let noted = wait_replies(&h.app, 1).await;
+    assert!(noted[0].text.starts_with("和 m1 的对话 · 回复 · "), "{}", noted[0].text);
+    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let f = &view["followUps"]["open"][0];
+    assert_eq!(
+        (&f["sent"]["solo"], &f["sent"]["to"], &f["sent"]["open"]),
+        (&json!(chat), &json!("和 m1 的对话"), &json!("看对话"))
+    );
+    assert!(f["sent"]["run"].is_null() && !f["sent"]["line"].as_str().unwrap().is_empty(), "{f}");
+    assert_eq!(f["sendable"], false);
+    let listed = &view["teams"]["dispatched"][0];
+    assert_eq!((&listed["solo"], &listed["via"]), (&json!(chat), &json!("跟进")), "{listed}");
+    let log = h.app.db.activity(20).unwrap();
+    let went = log.iter().find_map(|a| match &a.data {
+        ActivityData::Dispatched(d) => Some(d.clone()),
+        _ => None,
+    });
+    let went = went.expect("logged");
+    assert_eq!((went.from, went.to), (DispatchedFrom::FollowUp(id.clone()), PassedTo::Chat { with: "m1".into() }));
+
+    // The chat deleted, it goes again: to the Agent itself, in the folder the person picked.
+    let agent = row.snapshot["members"][0]["agent"].as_str().unwrap().to_string();
+    h.app.delete_record(&chat).await.unwrap();
+    let folder = h.dir.join("notes");
+    std::fs::create_dir_all(&folder).unwrap();
+    let to = json!({ "to": "agent", "agent": agent, "project": folder, "goal": "整理发布说明" });
+    let again = send(to).unwrap()["run"].as_str().unwrap().to_string();
+    let row = h.app.db.record(&again).unwrap().unwrap();
+    assert_eq!(row.workdir, folder.canonicalize().unwrap().display().to_string());
+    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    assert_eq!(view["followUps"]["open"][0]["sent"]["to"], format!("和 {} 的对话", h.app.agent(&agent).unwrap().name));
+
+    // Done, it does not go.
+    h.app.mark_follow_up(&id, Some(FollowUpState::Done)).unwrap();
+    h.app.delete_record(&again).await.unwrap();
+    let done = send(json!({ "to": "employee", "employee": "m1", "goal": "整理" })).unwrap_err();
+    assert!(done.to_string().contains("已经处理过了"), "{done}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// With the steward never set up, a follow-up Janus notes is kept, the same words are not noted
+/// twice, and the person can pass it to a digital employee: nothing of it reads the steward's
+/// model. Its goal says Janus found it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
+    use crate::steward::store::wiki::{FollowUp, FollowUpSource, Standing};
+    let h = harness("steward-off-follow-up", &[("lead", false), ("m1", true)], json!({}));
+    let f = |id: &str| FollowUp {
+        id: id.into(),
+        text: "补上发布流程的记忆".into(),
+        due: None,
+        standing: Standing::Open,
+        created_at: crate::base::util::now_ms(),
+        source: FollowUpSource::Consolidation,
+        team: Some("ws".into()),
+        page: None,
+        sent: None,
+    };
+    h.app.note_follow_up(&f("t1")).unwrap();
+    let again = h.app.note_follow_up(&f("t2")).unwrap_err();
+    assert!(again.to_string().contains("已经记着这一条了"), "{again}");
+    let kept = h.app.db.follow_up("t1").unwrap().unwrap();
+    assert_eq!(kept.source, FollowUpSource::Consolidation);
+
+    let to = json!({ "to": "employee", "employee": "m1", "goal": "补上发布流程的记忆" });
+    let chat =
+        h.app.send_follow_up("t1", crate::steward::tests::typed(to)).unwrap()["run"].as_str().unwrap().to_string();
+    wait_until(&h.app, &chat, "the chat's first reply", |e| replied(e, "补上发布流程的记忆")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

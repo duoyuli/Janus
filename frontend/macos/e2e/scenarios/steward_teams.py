@@ -162,9 +162,9 @@ def run(ctx, c):
     st = app.until(lambda s: s.get("steward") is not None and follow_ups(s["steward"]) and follow_ups(s["steward"]) == follow_ups(server()),
                    "应用的跟进和服务端一致", "open steward", "steward-page followUps")
     f = follow_ups(st["steward"])[0]
-    c(f["team"] == {"id": ws, "name": "site"} and f["run"] is None and f["goal"].startswith("周五前把首页改版的说明发给客户") and "截止" in f["goal"],
+    c(f["team"] == {"id": ws, "name": "site"} and f["sent"] is None and f["goal"].startswith("周五前把首页改版的说明发给客户") and "截止" in f["goal"],
       f"管家记下一条跟进，认出是 site 团队的事；派出前的目标由 Janus 写好（{f['goal'][:40]}）")
-    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"team": ws, "goal": " "})[0] == 400, "目标是空的派不出去")
+    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"to": "team", "team": ws, "goal": " "})[0] == 400, "目标是空的派不出去")
     st = app.do("open steward", "steward-page followUps", "steward-follow-up-send " + f["id"], "shot steward-follow-up-send")
     c((st.get("stewardSend") or {}).get("id") == f["id"] and st["stewardSend"]["goal"] == f["goal"] and drawn(app.picture("steward-follow-up-send")),
       "应用：点「派给 site」先看到 Janus 写好的目标（steward-follow-up-send.png）")
@@ -173,11 +173,12 @@ def run(ctx, c):
     wait(lambda: len(runs()) == before + 1, "跟进派成目标", 30)
     goal = next(x for x in runs() if x["dispatchKey"] == "follow-up:" + f["id"])
     c(ctx.run(goal["id"]).detail()["run"]["goal"] == f["goal"], "派出的目标就是用户看过的那段，来源是管家，key 是这条跟进")
-    st = app.until(lambda s: s.get("steward") is not None and (follow_ups(s["steward"]) or [{}])[0].get("run") and follow_ups(s["steward"]) == follow_ups(server()),
+    st = app.until(lambda s: s.get("steward") is not None and (follow_ups(s["steward"]) or [{}])[0].get("sent") and follow_ups(s["steward"]) == follow_ups(server()),
                    "应用的跟进写着派出的任务", "open steward", "steward-page followUps")
-    sent = follow_ups(st["steward"])[0]["run"]
-    c(sent["id"] == goal["id"] and sent["line"], f"派出后跟进写着那个任务现在怎样：{sent['line']}")
-    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"team": ws, "goal": f["goal"]})[0] == 400 and len(runs()) == before + 1,
+    sent = follow_ups(st["steward"])[0]["sent"]
+    c(sent["run"] == goal["id"] and sent["to"] == "「site」团队" and sent["open"] == "看任务" and sent["line"],
+      f"派出后跟进写着派给了哪个团队、那个任务现在怎样：{sent['to']} · {sent['line']}")
+    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"to": "team", "team": ws, "goal": f["goal"]})[0] == 400 and len(runs()) == before + 1,
       "一条跟进只派一次")
     app.do("open steward", "steward-page followUps", "shot steward-follow-up-sent")
     c(drawn(app.picture("steward-follow-up-sent")), "应用：派出后的跟进画出来了（steward-follow-up-sent.png）")

@@ -751,6 +751,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家每晚回看 Wiki 的时间能设置（revisitAt，一天中的第几分钟，整点）；已有的是原来写死的 03:00",
         steps: &[Step::Add { at: Target::Config("steward"), field: "revisitAt", default: || serde_json::json!(180) }],
     },
+    Migration {
+        version: 123,
+        name: "跟进能交给数字员工或 Agent，开一个和它的对话：跟进记下是谁记的（source：管家 steward，或 Janus 整理团队记忆时 consolidation），已有的都是管家；记下交给了哪一种（sent_to：团队的任务 team 或对话 chat），已派出的都是团队。派活记下为什么开（source：用户的消息 message，或交出的跟进 follow_up，跟进的 id 在 follow_up），已有的都是消息",
+        steps: &[Step::Custom(steps::steward::follow_ups_go_to_chats)],
+    },
 ];
 
 /// The data version this build reads and writes.

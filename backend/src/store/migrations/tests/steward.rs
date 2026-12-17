@@ -359,7 +359,7 @@ fn todos_become_follow_ups_and_the_memory_goes() {
     let (db, _) = open(&path).unwrap();
     let f = db.follow_up("t1").unwrap().unwrap();
     assert_eq!((f.text.as_str(), f.due, f.created_at), ("回复王总", Some(500), 100));
-    assert!(f.team.is_none() && f.page.is_none() && f.run.is_none());
+    assert!(f.team.is_none() && f.page.is_none() && f.sent.is_none());
     let activity = db.activity(10).unwrap();
     assert_eq!(activity.len(), 1, "the memory's row is gone");
     assert_eq!(activity[0].by.as_deref(), Some("a1"));
@@ -1123,7 +1123,7 @@ fn steward_settings_share_the_app_id() {
     let (db, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(114, 1), (115, 0), (116, 0), (117, 0), (118, 0), (119, 0), (120, 0), (121, 0), (122, 0)]
+        [(114, 1), (115, 0), (116, 0), (117, 0), (118, 0), (119, 0), (120, 0), (121, 0), (122, 0), (123, 4)]
     );
     assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
@@ -1191,5 +1191,44 @@ fn accounts_and_the_revisit_keep_the_times_they_had() {
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::accounts_pick_how_often);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+}
+
+/// Version 123: every follow-up there was the steward's, one sent went to a team's goal run, and
+/// every dispatch was for a message of the person's; they read as before, and a second run
+/// changes nothing.
+#[test]
+fn follow_ups_there_were_the_stewards_and_went_to_teams() {
+    use crate::steward::store::teams::{Asked, DispatchTarget};
+    use crate::steward::store::wiki::FollowUpSource;
+    let path = temp_path("follow-up-sources");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 122);
+    conn.execute_batch(
+        r#"INSERT INTO steward_follow_ups (id, text, due, closed_at, created_at, team, page, run_id, closed_why, state)
+             VALUES ('f1', '回复王总', NULL, NULL, 1, 'ws', NULL, 'r1', NULL, 'open'),
+                    ('f2', '回复小李', NULL, NULL, 1, NULL, NULL, NULL, NULL, 'open');
+           INSERT INTO steward_dispatches (id, said, via, said_at, words, team, goal, context, state, code, run_id,
+               created_at, decided_at, target, project, employee, agent, chat_sends)
+             VALUES ('d1', 'u1', 'wechat', 1, '修白屏', '', '修好白屏', '', 'dispatched', 1, 'r2', 1, 2, 'chat', '', 'm1', '', 1);"#,
+    )
+    .unwrap();
+    drop(conn);
+    let (db, _) = open(&path).unwrap();
+    let sent = db.follow_up("f1").unwrap().unwrap();
+    assert_eq!(sent.source, FollowUpSource::Steward);
+    let to = sent.sent.unwrap();
+    assert_eq!((to.to, to.run.as_str()), (DispatchTarget::Team, "r1"));
+    let never = db.follow_up("f2").unwrap().unwrap();
+    assert_eq!((never.source, never.sent), (FollowUpSource::Steward, None));
+    let d = db.dispatch("d1").unwrap().unwrap();
+    let Asked::Message(said) = &d.asked else { panic!("a message's: {:?}", d.asked) };
+    assert_eq!((said.id.as_str(), said.via, said.words.as_str()), ("u1", crate::steward::store::Via::Wechat, "修白屏"));
+    drop(db);
+    let mut conn = Connection::open(&path).unwrap();
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::follow_ups_go_to_chats);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }

@@ -1167,7 +1167,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     let after: Vec<&str> = brief["after"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
     assert_eq!(
         after,
-        ["跟进：记了 1 条，完成 1 条、派给团队 0 条、还开着 0 条", "你在对话里告诉它的，它写进了 Wiki 1 次"]
+        ["跟进：记了 1 条，完成 1 条、交出去 0 条、还开着 0 条", "你在对话里告诉它的，它写进了 Wiki 1 次"]
     );
     // Janus lists what changed in the wiki under it, who did it.
     let changes = brief["changes"].as_array().unwrap();

@@ -18,7 +18,7 @@ const CHATTED_PROJECTS: usize = 20;
 
 /// What folder `path` of a chat is called: the project's or the team's name among `projects`
 /// (`steward_projects`), its own name for another, or a new empty one for none.
-pub(super) fn folder_named(projects: &[(String, String)], path: &str, l: Lang) -> String {
+pub(in crate::steward) fn folder_named(projects: &[(String, String)], path: &str, l: Lang) -> String {
     match path {
         "" => tr!(l, "新的空目录", "a new empty folder"),
         path => projects
@@ -33,7 +33,7 @@ impl App {
     /// The folders a chat the steward drafts may work in, by path and name: the projects the
     /// person chatted in, newest first, then the folders of the teams open to the steward; only
     /// those still there. Any other folder is the person's to pick, on the draft.
-    pub(super) fn steward_projects(&self, s: &Settings) -> Result<Vec<(String, String)>> {
+    pub(in crate::steward) fn steward_projects(&self, s: &Settings) -> Result<Vec<(String, String)>> {
         let teams = self.open_teams(s)?;
         let mut seen = HashSet::new();
         Ok(self
@@ -68,7 +68,7 @@ impl App {
 
     /// Who a chat the steward drafts is with: the digital employee it names, or the Agent the
     /// person chatted with last (else the first Agent that can run).
-    pub(super) fn steward_chat_who(&self, employee: &str) -> Result<ChatWho> {
+    pub(in crate::steward) fn steward_chat_who(&self, employee: &str) -> Result<ChatWho> {
         let employee = employee.trim();
         if !employee.is_empty() {
             let found = self
@@ -102,7 +102,7 @@ impl App {
     }
 
     /// Who dispatch `d` went or goes to, by name, as the activity rows keep it.
-    pub(super) fn passed(&self, d: &Dispatch) -> PassedTo {
+    pub(in crate::steward) fn passed(&self, d: &Dispatch) -> PassedTo {
         match &d.to {
             DispatchTo::Team(team) => {
                 PassedTo::Team { team: self.team(team).map(|team| team.name).unwrap_or_else(|_| team.clone()) }
@@ -124,7 +124,12 @@ impl App {
     /// Start the chat draft `d` became, as the steward's, under id `run`: its first message the
     /// goal as the team's lead would read it, with the pictures of the person's message `said`.
     // @project-doc docs/domains/20261206-steward_teams.md#chats
-    pub(super) fn start_dispatch_chat(self: &Arc<Self>, d: &Dispatch, run: &str, said: Option<&Message>) -> Result<()> {
+    pub(in crate::steward) fn start_dispatch_chat(
+        self: &Arc<Self>,
+        d: &Dispatch,
+        run: &str,
+        said: Option<&Message>,
+    ) -> Result<()> {
         let DispatchTo::Chat { project, with } = &d.to else { bail!("这份草稿是给团队的") };
         let (with, employee) = match with {
             ChatWho::Employee(id) => (ChatWith::Employee, self.employee(id)?),

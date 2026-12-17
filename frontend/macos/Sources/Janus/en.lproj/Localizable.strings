@@ -1769,9 +1769,14 @@
 "看任务" = "Open Run";
 "派给 %@" = "Dispatch to %@";
 "先看一眼要派的目标，再派出" = "Read the goal first, then dispatch it";
-"派给团队…" = "Dispatch to a Team…";
-"还没有可以派的团队" = "No team to dispatch to yet";
-"要派的目标，可以先改一下再派出" = "The goal to dispatch; change it first if you like";
+"交给…" = "Pass On…";
+"数字员工或 Agent…" = "A Digital Employee or an Agent…";
+"交给一个团队，或开一个和数字员工或 Agent 的对话；先看一眼目标再交出" = "Pass it to a team, or start a chat with a digital employee or an Agent; read the goal first";
+"要交出的目标，可以先改一下再交出" = "The goal to pass on; change it first if you like";
+"派给「%@」团队" = "Dispatch to the %@ Team";
+"没交出" = "Not passed on";
+"已交出" = "Passed on";
+"选一个" = "Pick One";
 "不用" = "No";
 "采纳" = "Adopt";
 "打开 Wiki 里的这一页" = "Open this page in the wiki";

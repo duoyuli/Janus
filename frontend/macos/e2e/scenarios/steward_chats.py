@@ -14,7 +14,7 @@ from scenarios.steward import ask, call, stand_in_sidecar
 
 @scenario("steward_chats", own=True, budget=60)
 def steward_chats(ctx, c):
-    """管家把事转交给对话：没写团队的 dispatch 起草成一个对话，草稿写着和谁、在哪里做；在应用里从草稿的表单派出后，管家开的对话以目标和用户原话开头，侧栏标着管家的名字；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；转交页的「最近转交的」列出它；用户在对话里自己说了话就算接手，之后不再写回；草稿只能在用户开过对话的文件夹里做，别的文件夹被拒；在应用里不派的草稿不开对话；应用显示的每一块都和服务端的视图一致"""
+    """管家把事转交给对话：没写团队的 dispatch 起草成一个对话，草稿写着和谁、在哪里做；在应用里从草稿的表单派出后，管家开的对话以目标和用户原话开头，侧栏标着管家的名字；对话每答完一轮，Janus 把它最后说的写进管家的对话，卡片能打开对话；转交页的「最近转交的」列出它；用户在对话里自己说了话就算接手，之后不再写回；草稿只能在用户开过对话的文件夹里做，别的文件夹被拒；在应用里不派的草稿不开对话；跟进页上的一条跟进可以交给一位数字员工：先看到 Janus 写好的目标，交出后开一个管家的对话，第一条就是这个目标，跟进写着交给了和谁的对话、它现在怎样，能打开对话，只能交一次；应用显示的每一块都和服务端的视图一致"""
     with ctx.private("steward-chats") as ctx:
         run(ctx, c)
 
@@ -36,6 +36,7 @@ def run(ctx, c):
     st = app.until(lambda s: s.get("steward") is not None and drafts(s["steward"]) and drafts(s["steward"]) == drafts(server()),
                    "应用的对话上方列出对话的草稿", "open steward", "steward-page conversation")
     d = drafts(st["steward"])[0]
+    with_m1 = d["to"]
     c(d["target"] == "chat" and d["to"].startswith("和 ") and d["to"].endswith("的对话") and d["chat"]["employee"] == m1
       and d["chat"]["project"] == "" and d["sheetTitle"] == "开始对话" and chats() == [],
       f"没写团队时起草成一个对话：和谁（{d['to']}）、在新的空目录里做，还没开始")
@@ -93,3 +94,32 @@ def run(ctx, c):
     app.do(f"steward-decline-draft {d[0]['id']}")
     st = app.until(lambda s: s.get("steward") is not None and drafts(s["steward"]) == [] == drafts(server()), "应用里不派这份草稿", "open steward")
     c([r["id"] for r in chats()] == [chat], "在应用里不派：草稿在应用和服务端都没了，没有开新的对话")
+
+    # A follow-up passed on from its page to a digital employee: the goal Janus wrote is read
+    # first, then it starts a chat of the steward's opening with that goal; the follow-up says
+    # whose chat it is and how it stands, and it goes once.
+    ask(ctx, "记一下", call("add_follow_up", {"text": "周五前整理好 Safari 白屏的结论", "due": "2099-01-01"}))
+    open_ups = lambda a: a["followUps"]["open"]
+    st = app.until(lambda s: s.get("steward") is not None and open_ups(s["steward"]) and open_ups(s["steward"]) == open_ups(server()),
+                   "应用的跟进和服务端一致", "open steward", "steward-page followUps")
+    f = open_ups(st["steward"])[0]
+    c(f["sent"] is None and f["sendable"] and st["steward"]["followUps"]["chat"]["ownFolder"] == "新的空目录",
+      "跟进还没交出，交给对话时默认在新的空目录里做")
+    st = app.do(f"steward-follow-up-send {f['id']} employee:{m1}", "shot steward-follow-up-chat")
+    c((st.get("stewardSend") or {}).get("with") == f"employee:{m1}" and st["stewardSend"]["goal"] == f["goal"]
+      and drawn(app.picture("steward-follow-up-chat")),
+      "应用：从「交给…」选数字员工，先看到 Janus 写好的目标、在哪里做和和谁（steward-follow-up-chat.png）")
+    before = [r["id"] for r in chats()]
+    app.do("steward-follow-up-confirm")
+    sent = wait(lambda: next((r["id"] for r in chats() if r["id"] not in before), None), "跟进交给数字员工，开了一个管家的对话", 30)
+    first = next(e for e in ctx.api("GET", ctx.at(sent))["events"] if e["type"] == "user.message")
+    c(first["data"].get("text", first["text"]) == f["goal"], "对话的第一条就是用户看过的目标")
+    st = app.until(lambda s: s.get("steward") is not None and (open_ups(s["steward"]) or [{}])[0].get("sent")
+                   and open_ups(s["steward"]) == open_ups(server()), "应用的跟进写着交给的对话", "open steward", "steward-page followUps")
+    went = open_ups(st["steward"])[0]["sent"]
+    c(went["solo"] == sent and went["to"] == with_m1 and went["open"] == "看对话" and went["line"],
+      f"交出后跟进写着{went['to']}，现在{went['line']}，能打开对话")
+    c(ctx.api_error("POST", "/api/steward/follow-ups/" + f["id"] + "/send", {"to": "employee", "employee": m1, "goal": f["goal"]})[0] == 400
+      and len(chats()) == len(before) + 1, "一条跟进只交一次")
+    app.do("open steward", "steward-page followUps", "shot steward-follow-up-chat-sent")
+    c(drawn(app.picture("steward-follow-up-chat-sent")), "应用：交给对话后的跟进画出来了（steward-follow-up-chat-sent.png）")

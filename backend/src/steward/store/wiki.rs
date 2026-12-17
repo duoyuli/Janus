@@ -1,6 +1,6 @@
 //! What the steward keeps in the database beside its wiki's files: each citation as it was when
 //! cited (the words stay after the item they came from is gone), the changes it suggests to what
-//! the person wrote, the follow-ups it noted for the person, and when it last changed each page
+//! the person wrote, the follow-ups noted for the person, and when it last changed each page
 //! and the person last opened it (the pages it changed that they have not seen).
 
 use crate::base::wire::wire_enum;
@@ -169,8 +169,26 @@ impl Standing {
     }
 }
 
-/// Something the person has to follow up, noted by the steward: done by them, or passed to a
-/// team as a goal run (`run`) and followed there.
+wire_enum! {
+    /// Who noted a follow-up. The steward sees and keeps every follow-up true whoever noted it.
+    pub enum FollowUpSource {
+        /// The steward, from the person's information (`add_follow_up`).
+        Steward = "steward",
+        /// Janus, from a consolidation of a team's memory.
+        Consolidation = "consolidation",
+    }
+}
+
+/// Where a follow-up went: a goal run of a team, or a chat (a Solo, with the steward's dispatch
+/// that says who it is with and where it works), by the run's or the chat's id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sent {
+    pub to: crate::steward::store::teams::DispatchTarget,
+    pub run: String,
+}
+
+/// Something the person has to follow up: done by them, or passed to a team as a goal run or to
+/// a chat (`sent`) and followed there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FollowUp {
     pub id: String,
@@ -178,12 +196,13 @@ pub struct FollowUp {
     pub due: Option<i64>,
     pub standing: Standing,
     pub created_at: i64,
-    /// The team (its id) the steward thinks it is for.
+    pub source: FollowUpSource,
+    /// The team (its id) it is thought to be for, or that it went to.
     pub team: Option<String>,
     /// The wiki page it is about.
     pub page: Option<String>,
-    /// The goal run it went to.
-    pub run: Option<String>,
+    /// The goal run or the chat it went to.
+    pub sent: Option<Sent>,
 }
 
 impl FollowUp {
@@ -199,8 +218,8 @@ impl FollowUp {
 const CITATION: &str = "SELECT id, item, source, title, quote, body, at, created_at FROM steward_citations";
 const SUGGESTION: &str =
     "SELECT id, page, item, action, was, text, why, refs, state, created_at, decided_at FROM steward_suggestions";
-const FOLLOW_UP: &str =
-    "SELECT id, text, due, state, closed_at, created_at, team, page, run_id, closed_why FROM steward_follow_ups";
+const FOLLOW_UP: &str = "SELECT id, text, due, state, closed_at, created_at, team, page, run_id, closed_why, source,
+    sent_to FROM steward_follow_ups";
 
 fn citation_of(r: &rusqlite::Row) -> rusqlite::Result<Citation> {
     Ok(Citation {
@@ -232,16 +251,22 @@ fn suggestion_of(r: &rusqlite::Row) -> rusqlite::Result<Suggestion> {
 }
 
 fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
+    use crate::steward::store::teams::DispatchTarget;
     let state = wire(r, 3, FollowUpState::parse)?;
+    let sent = match (r.get::<_, Option<String>>(8)?, super::wire_or_none(r, 11, DispatchTarget::parse)?) {
+        (Some(run), Some(to)) => Some(Sent { to, run }),
+        _ => None,
+    };
     Ok(FollowUp {
         id: r.get(0)?,
         text: r.get(1)?,
         due: r.get(2)?,
         standing: Standing::of(state, r.get(4)?, r.get(9)?),
         created_at: r.get(5)?,
+        source: wire(r, 10, FollowUpSource::parse)?,
         team: r.get(6)?,
         page: r.get(7)?,
-        run: r.get(8)?,
+        sent,
     })
 }
 
@@ -346,9 +371,23 @@ impl Db {
     pub fn add_follow_up(&self, f: &FollowUp) -> Result<()> {
         let s = &f.standing;
         self.0.lock().unwrap().execute(
-            "INSERT INTO steward_follow_ups (id, text, due, state, closed_at, created_at, team, page, run_id, closed_why)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            params![f.id, f.text, f.due, s.state().as_str(), s.closed_at(), f.created_at, f.team, f.page, f.run, s.why()],
+            "INSERT INTO steward_follow_ups (id, text, due, state, closed_at, created_at, team, page, run_id, closed_why,
+                 source, sent_to)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+            params![
+                f.id,
+                f.text,
+                f.due,
+                s.state().as_str(),
+                s.closed_at(),
+                f.created_at,
+                f.team,
+                f.page,
+                f.sent.as_ref().map(|t| &t.run),
+                s.why(),
+                f.source.as_str(),
+                f.sent.as_ref().map(|t| t.to.as_str())
+            ],
         )?;
         Ok(())
     }
@@ -458,18 +497,19 @@ impl Db {
         Ok(conn.query_row(&format!("{FOLLOW_UP} WHERE id = ?1"), params![id], follow_up_of).optional()?)
     }
 
-    /// Note that follow-up `id` goes to goal run `run` of team `team` (or back to the run and team
-    /// it had), while it still goes to `was` (none: never sent; else the run that stopped or
-    /// failed, or the one it was about to go to): whether it was.
+    /// Note that follow-up `id` goes to `sent`, a goal run of team `team` or a chat (or back to
+    /// where it went before and the team it had), while it still goes to run or chat `was` (none:
+    /// never sent; else the one that stopped, failed or was deleted, or the one it was about to go
+    /// to): whether it was.
     pub fn follow_up_sent(
         &self,
         id: &str,
-        (team, run): (Option<&str>, Option<&str>),
+        (team, sent): (Option<&str>, Option<&Sent>),
         was: Option<&str>,
     ) -> Result<bool> {
         let n = self.0.lock().unwrap().execute(
-            "UPDATE steward_follow_ups SET run_id = ?2, team = ?3 WHERE id = ?1 AND run_id IS ?4",
-            params![id, run, team, was],
+            "UPDATE steward_follow_ups SET run_id = ?2, sent_to = ?5, team = ?3 WHERE id = ?1 AND run_id IS ?4",
+            params![id, sent.map(|t| &t.run), team, was, sent.map(|t| t.to.as_str())],
         )?;
         Ok(n > 0)
     }
