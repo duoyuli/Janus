@@ -132,3 +132,25 @@ fn subtasks_attempts_and_members_come_with_their_pills() {
     assert_eq!(zh.3.1, en.3.1, "the colour does not depend on the language");
     assert!(!zh.3.0.is_empty() && zh.3.0 != en.3.0);
 }
+
+/// A pending subtask whose dependencies have all succeeded only waits its turn (the concurrency cap,
+/// or its member being busy): it reads 「排队中」. One with a dependency still open waits on upstream.
+#[test]
+fn a_pending_subtask_with_its_dependencies_done_is_queued() {
+    let mut log = goal_run();
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+        { "id": "T3", "title": "文档", "member": "researcher", "deps": [], "accept": ["写好"] },
+    ]})));
+    let pill = |log: &Log, l: Lang, id: &str| {
+        let v = log.view_in(l, true, &snapshot());
+        let p = v.state.subtasks.iter().find(|t| t.id == id).unwrap().pill.clone().unwrap();
+        (p.text, p.tone)
+    };
+    let s = |x: &str| x.to_string();
+    assert_eq!(pill(&log, Lang::Zh, "T3"), (s("排队中"), Tone::Gray), "no dependencies, its member is busy");
+    assert_eq!(pill(&log, Lang::En, "T3"), (s("Queued"), Tone::Gray));
+    assert_eq!(pill(&log, Lang::Zh, "T2"), (s("等上游"), Tone::Gray), "T1 is still at work");
+    log.add(ev("subtask.succeeded").subtask("T1").attempt(1).data(json!({ "summary": "x" })));
+    assert_eq!(pill(&log, Lang::Zh, "T2"), (s("排队中"), Tone::Gray), "T1 is done: T2 only waits for a slot");
+    assert_eq!(pill(&log, Lang::En, "T2"), (s("Queued"), Tone::Gray));
+}

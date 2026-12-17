@@ -80,8 +80,8 @@ impl LeadTool {
             }),
             LeadTool::Orchestrate => json!({
                 "description": t(
-                    "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠、验证者不是被验证子任务的执行者），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务，其余排队。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或描述长时分几次提交。",
-                    "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files, a verifier is not the assignee of the subtask it verifies); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time while the rest queue. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
+                    "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠、验证者不是被验证子任务的执行者），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务。一个任务同时进行的子任务有上限，依赖已满足的子任务超出上限或执行者正忙时排队，按看板顺序开始。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或描述长时分几次提交。",
+                    "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files, a verifier is not the assignee of the subtask it verifies); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time. The run caps how many subtasks are in progress at once: a subtask whose dependencies are met queues while the cap is reached or its assignee is busy, and queued subtasks start in board order. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
                 ),
                 "inputSchema": {
                     "type": "object",
@@ -117,8 +117,8 @@ impl LeadTool {
                                         "Files or directories this subtask is responsible for changing (relative to the working directory; a directory covers every file below it). Subtasks that may run at the same time must not overlap"
                                     ) },
                                     "verifies": { "type": "string", "description": t(
-                                        "独立验证：被验证子任务的 id。交给另一个协作者，在被验证的子任务完成后自动开始，只检查不改文件，给出判定 approved、rejected 或 inconclusive；判定保留到它重新验证为止",
-                                        "Independent verification: the id of the subtask to verify. Give it to another collaborator; it starts automatically once that subtask finishes, checks it without changing files and returns a verdict, approved, rejected or inconclusive, which stands until it verifies again"
+                                        "独立验证：被验证子任务的 id。交给另一个协作者，在被验证的子任务完成后排队开始，只检查不改文件，给出判定 approved、rejected 或 inconclusive；判定保留到它重新验证为止",
+                                        "Independent verification: the id of the subtask to verify. Give it to another collaborator; it queues to start once that subtask finishes, checks it without changing files and returns a verdict, approved, rejected or inconclusive, which stands until it verifies again"
                                     ) },
                                     "continues": { "type": "string", "description": t(
                                         "续接原会话：同一个协作者之前某个子任务的 id，新工作要用到那个子任务的上下文时用（自动加入依赖；上下文超过 75% 或 Agent 不支持加载时改为新会话）。不填则新开会话",

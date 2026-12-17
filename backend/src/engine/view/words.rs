@@ -184,10 +184,19 @@ impl Words {
         Pill { text: text.into(), tone }
     }
 
-    /// Each subtask's and attempt's pill on a copy of the state the view sends.
+    /// Each subtask's and attempt's pill on a copy of the state the view sends. A pending subtask
+    /// whose dependencies have all succeeded only waits its turn (the run's concurrency cap, or its
+    /// member finishing another subtask): it reads 「排队中」, not 「等上游」.
     pub fn pills(&self, st: &mut RunState) {
+        use super::SubtaskShown;
+        let succeeded: std::collections::HashSet<String> =
+            st.subtasks.iter().filter(|t| t.status == SubtaskShown::Succeeded).map(|t| t.id.clone()).collect();
         for t in &mut st.subtasks {
-            t.pill = Some(self.subtask_pill(t.status));
+            t.pill = Some(if t.status == SubtaskShown::Pending && t.deps.iter().all(|d| succeeded.contains(d)) {
+                Pill { text: self.lang.pick("排队中", "Queued").into(), tone: Tone::Gray }
+            } else {
+                self.subtask_pill(t.status)
+            });
             for a in &mut t.attempts {
                 a.pill = Some(self.attempt_pill(a.status));
             }
