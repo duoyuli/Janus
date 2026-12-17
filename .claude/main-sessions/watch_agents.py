@@ -13,8 +13,7 @@
 - 没有匹配的会话还在跑时退出。`claude agents` 偶尔失败不退出，连续失败 3 次报一行。
 - 只读，不写仓库。
 
-自测：python3 -I .claude/main-sessions/test_watch_agents.py
-（环境变量 WATCH_AGENTS_CMD 可以换掉 `claude agents --json --all`，自测靠它喂假数据。）
+环境变量 WATCH_AGENTS_CMD 可以换掉 `claude agents --json --all`。
 """
 
 import argparse
