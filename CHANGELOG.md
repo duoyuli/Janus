@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.4
+
+- 修复：管家归纳时不再给每天都来的验证码短信、服务号、CI 通知和群里天天说话的人建 Wiki 页。以前群发、推送和自动发来的消息只是不算「你亲自参与」，照字面仍满足另一条「在不同的日子里出现过」；现在它们和群里别人之间说的话一开始就去掉，来多少天都不建。私聊、邮件、短信里别人直接发给你的，只有一天也照样建页。
+- 改进：Wiki 的 `log.md` 里，因为同一个原因没建的页合成一行（超过 8 个名字只写个数），群发和自动消息不再一个名字占一行，管家也不用为它们逐个调用工具。
+
+- Fixed: the Steward no longer makes wiki pages for verification texts, service accounts, CI notices and people talking every day in a group, however many days they come. Mass mailings, promotions and automated messages used to count only as not your taking part, so they still met the other condition, coming up on separate days; now they, and what others say to each other in a group, are set aside first. Someone writing to you directly in a private chat, mail or text still gets a page from one day of messages.
+- Improved: in the wiki's `log.md`, pages left unmade for one reason share one line (past 8 names it gives the count), so mass and automated senders no longer take a line, and a tool call, each.
+
 ## 2026.12.17.3
 
 - 修复：团队记忆整理时读的提交记录更准了。以前按提交时间读上次整理以来的提交，从队友那拉来的、提交时间早于上次整理的提交会被漏掉；现在从上次整理时仓库所在的那个提交往后读，拉来的也算（换了分支或改写了历史时仍按时间读）。认 Janus 任务的提交也更全：同一个仓库在别的团队里的任务、很早创建很晚才合并的任务，以及 `git pull --rebase`、在 GitHub 上 squash 或 rebase 合并后拉回来的提交，都不再当成在 Janus 之外的提交；「最多 200 次」改为去掉 Janus 的提交之后再算，提示里的次数也准了。「现在整理」能点就能开始，不会再出现只有 Janus 的提交时能点、一点就报错。升级后要从提交记录开始第一次整理的团队一个接一个地整理，不再同时开很多会话；团队目录不是 Git 仓库时不再每次启动写一行日志。读了提交记录的整理写下的记忆不能标成「核对过」。
