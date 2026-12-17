@@ -46,6 +46,14 @@ struct ImageZoom: Equatable {
     /// One ⌘- from `m`; close to the whole picture is the whole picture.
     func zoomOut(_ m: CGFloat) -> CGFloat { let next = clamp(m / Self.step); return fits(next) ? fit : next }
 
+    /// What a ⌘-wheel notch multiplies by, and a point of a trackpad's two-finger ⌘-scroll.
+    static let notch: CGFloat = 1.15
+    static let point: CGFloat = 1.01
+
+    /// Where ⌘ and the wheel go from `m`: `up` notches of a mouse wheel, or points of two fingers
+    /// on a trackpad (`precise`), away from the person zoom in.
+    func wheeled(_ m: CGFloat, up: CGFloat, precise: Bool) -> CGFloat { clamp(m * pow(precise ? Self.point : Self.notch, up)) }
+
     /// Where a double-click (or a two-finger double-tap) goes from `m`: back to the whole picture
     /// when zoomed in, otherwise in to the picture's own size, or twice the fit when that is
     /// closer than its own size.
@@ -157,8 +165,8 @@ private struct ShowsLarge: ViewModifier {
 }
 
 /// A picture shown large in a popover, after a click on its thumbnail: the whole picture first,
-/// then a pinch, a two-finger double-tap, a double-click or ⌘+ ⌘- ⌘0 zoom it, and two-finger
-/// scrolling or the wheel move about it.
+/// then a pinch, a two-finger double-tap, a double-click, ⌘ with the wheel or ⌘+ ⌘- ⌘0 zoom it,
+/// and two-finger scrolling or the wheel move about it.
 struct LargeImage: View {
     /// Reads the picture's bytes, when the popover opens.
     let load: @Sendable () async -> Data?
@@ -272,6 +280,18 @@ final class ZoomScrollView: NSScrollView {
     }
 
     private static let steps: [String: Step] = ["=": .zoomIn, "+": .zoomIn, "-": .zoomOut, "0": .whole]
+
+    /// ⌘ with the wheel or two fingers zooms about the pointer, as in Preview; without ⌘ they move
+    /// about the picture.
+    override func scrollWheel(with event: NSEvent) {
+        guard event.modifierFlags.contains(.command) else { return super.scrollWheel(with: event) }
+        let up = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
+        guard up != 0 else { return }
+        // An event that came without a window has its place on the screen.
+        let inWindow = event.window == nil ? (window?.convertPoint(fromScreen: event.locationInWindow) ?? .zero) : event.locationInWindow
+        going = nil
+        setMagnification(zoom.wheeled(magnification, up: up, precise: event.hasPreciseScrollingDeltas), centeredAt: contentView.convert(inWindow, from: nil))
+    }
 
     /// The trackpad's two-finger double-tap: the same as a double-click there.
     override func smartMagnify(with event: NSEvent) { toggle(at: event.locationInWindow) }

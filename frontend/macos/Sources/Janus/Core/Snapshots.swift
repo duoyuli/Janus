@@ -424,18 +424,37 @@ enum Snapshots {
         // A click on a button, by its accessibility label (`ClickProbe`): a thumbnail, to show its
         // picture large.
         case "click": await ClickProbe.click(arg)
-        // The picture shown large: `large-image close` as Esc closes it; its keys and a
-        // double-click in its middle zoom it: `large-image in|out|fit|toggle`.
+        // The picture shown large: `large-image close` as Esc closes it; `large-image double-click`
+        // in the middle of what shows, and `large-image wheel <notches>` turns the mouse wheel there
+        // with ⌘ held (away from the person when positive), as the person does.
         case "large-image":
             if arg == "close" { store.largeImage = nil; break }
-            guard let view = ZoomScrollView.shown else { break }
-            if arg == "toggle" {
-                view.toggle(at: view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil))
-            } else if let key = ["in": "=", "out": "-", "fit": "0"][arg],
-                      let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: view.window?.windowNumber ?? 0,
-                                               context: nil, characters: key, charactersIgnoringModifiers: key, isARepeat: false, keyCode: 0) {
-                _ = view.performKeyEquivalent(with: e)
+            guard let view = ZoomScrollView.shown, let window = view.window else { break }
+            let middle = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            if arg == "double-click" {
+                if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: middle, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: 2, pressure: 1) {
+                    view.documentView?.mouseDown(with: e)
+                }
+            } else if arg.hasPrefix("wheel "), let notches = Int32(arg.dropFirst(6)) {
+                // A wheel event made here has no window: its place is on the screen, whose
+                // coordinates run down from the top of the main display.
+                let screen = window.convertPoint(toScreen: middle)
+                for _ in 0..<abs(notches) {
+                    guard let cg = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: notches > 0 ? 1 : -1, wheel2: 0, wheel3: 0) else { break }
+                    cg.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
+                    cg.flags = .maskCommand
+                    if let e = NSEvent(cgEvent: cg) { view.scrollWheel(with: e) }
+                }
             }
+        // The menu holding a command opened, as the person opens it (`menu-open 放大图片`), and a
+        // command chosen from it (`menu 放大图片`). `state`'s `zoomMenu` says whether the 「显示」
+        // menu's zoom commands are on, as it showed them when it was last opened.
+        case "menu-open": openMenu(of: L.text(String.LocalizationValue(arg)))
+        case "menu":
+            let title = L.text(String.LocalizationValue(arg))
+            openMenu(of: title)
+            if let item = menuItem(title), item.isEnabled, let menu = item.menu { menu.performActionForItem(at: menu.index(of: item)) }
         // Type into a session's composer: `draft subtask:<id>|member:<id> <text>`.
         case "draft":
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
@@ -520,6 +539,21 @@ enum Snapshots {
         let wins = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
         func find(_ v: NSView) -> ComposerField.TextView? { (v as? ComposerField.TextView) ?? v.subviews.lazy.compactMap(find).first }
         return (wins.filter(\.isKeyWindow) + wins.filter { !$0.isKeyWindow }).lazy.compactMap { $0.contentView.flatMap(find) }.first
+    }
+
+    /// The main menu's item titled `title`, in whichever menu it is.
+    static func menuItem(_ title: String) -> NSMenuItem? {
+        func find(_ menu: NSMenu) -> NSMenuItem? {
+            menu.items.lazy.compactMap { $0.title == title ? $0 : $0.submenu.flatMap(find) }.first
+        }
+        return NSApp.mainMenu.flatMap(find)
+    }
+
+    /// What opening the menu that holds `title` does: SwiftUI brings its commands up to date.
+    static func openMenu(of title: String) {
+        guard let menu = menuItem(title)?.menu else { return }
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
     }
 
     /// The scroll view with the most to scroll through in the visible windows.

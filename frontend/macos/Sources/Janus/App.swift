@@ -182,7 +182,8 @@ struct JanusCommands: Commands {
             Button(L.text("刷新")) { Task { await model.refresh() } }.keyboardShortcut("r").disabled(store == nil)
             Divider()
             // A picture shown large (`LargeImage`) zooms with these too; its popover takes the same
-            // keys itself while it has them.
+            // keys itself while it has them. On exactly while it shows: the popover shows while
+            // `largeImage` names its thumbnail, which clears it as it leaves the screen.
             let noPicture = store?.largeImage == nil
             Button(L.text("放大图片")) { ZoomScrollView.shown?.step(.zoomIn) }.keyboardShortcut("+").disabled(noPicture)
             Button(L.text("缩小图片")) { ZoomScrollView.shown?.step(.zoomOut) }.keyboardShortcut("-").disabled(noPicture)

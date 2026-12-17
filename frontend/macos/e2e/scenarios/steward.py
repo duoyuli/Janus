@@ -488,9 +488,14 @@ def steward(ctx, c):
     # about to be sent (both the same `LargeImage`), driven by its keys and a double-click.
     near = lambda a, b: a is not None and abs(a - b) < 0.001
     shown = sent["images"][0]["url"] if sent["images"] else ""
+    menu = lambda on: {"放大图片": on, "缩小图片": on, "显示整张图片": on}  # noqa: E731
+    st = app.do("open steward", "menu-open 放大图片")
+    c(st["largeImage"] is None and st["zoomMenu"] == menu(False), f"没在看大图时，「显示」菜单的放大、缩小和显示整张图片不可用（{st['zoomMenu']}）")
     # Scenarios share the app: each try opens the page again and clicks again (the same picture
     # stays open).
     st = app.until(lambda s: s["largeImage"], "大图读出来了", "open steward", "click 第 1 张图片")
+    st = app.do("menu-open 放大图片")
+    c(st["zoomMenu"] == menu(True), f"看着大图时这三项可用（{st['zoomMenu']}）")
     z = st["largeImage"] or {}
     c(st["largeImageOf"] == {"served": shown} and near(z.get("magnification"), 1) and near(z.get("fit"), 1),
       f"点对话里那张图片的缩略图，弹出层里是整张大图（{z}）")
@@ -506,22 +511,32 @@ def steward(ctx, c):
     c(st["largeImageOf"] == {"attachment": pasted}, f"点的是输入框上方那张附图（{st['largeImageOf']}）")
     c(near(z.get("fit"), 0.45) and near(z.get("magnification"), 0.45) and z.get("most") == 4,
       f"输入框上方那张 1600×1000 的附图点开是整张图，按 720 宽缩小（{z}）")
-    zoom = lambda what, want, *lines: app.until(lambda s: near((s["largeImage"] or {}).get("magnification"), want), what, *lines)
-    zoom("⌘+ 放大一级", 0.45 * 1.5, "large-image in")
-    zoom("双击回到整张图", 0.45, "large-image toggle")
-    zoom("再双击放大到图片本身的大小", 1, "large-image toggle")
-    app.do("shot large-image-zoomed")
-    c(drawn(app.picture("large-image-zoomed")), "放大到图片本身的大小，弹出层里是图的中间一块（large-image-zoomed.png）")
+
+    def zoom(what, want, *lines):
+        """Runs `lines` once (a zoom animates: run again before it ends, it would go on), then waits."""
+        if lines:
+            app.do(*lines)
+        return app.until(lambda s: near((s["largeImage"] or {}).get("magnification"), want), what)
+    middle = lambda st: all(abs(v - 0.5) < 0.01 for v in (st["largeImage"] or {}).get("middle") or [9])  # noqa: E731
+    st = zoom("「显示 › 放大图片」（⌘+）放大一级", 0.45 * 1.5, "menu 放大图片")
+    c(middle(st), f"从菜单放大后，看到的那一块的中心还在图的正中（{st['largeImage']['middle']}）")
+    zoom("双击回到整张图", 0.45, "large-image double-click")
+    st = zoom("再双击放大到图片本身的大小", 1, "large-image double-click")
+    c(middle(st), f"在中间双击放大到图片本身的大小，看到的是图的中间一块（{st['largeImage']['middle']}）")
     for _ in range(6):
-        app.do("large-image in")
-    zoom("⌘+ 一直按，停在最大 4 倍", 4)
-    zoom("⌘0 回到整张图", 0.45, "large-image fit")
-    st = app.do("large-image out")
-    c(near((st["largeImage"] or {}).get("magnification"), 0.45), "整张图时 ⌘- 不再缩小")
+        app.do("menu 放大图片")
+    zoom("一直放大，停在最大 4 倍", 4)
+    zoom("「显示整张图片」（⌘0）回到整张图", 0.45, "menu 显示整张图片")
+    st = app.do("menu 缩小图片")
+    c(near((st["largeImage"] or {}).get("magnification"), 0.45), "整张图时「缩小图片」（⌘-）不再缩小")
+    st = zoom("按住 ⌘ 往前转两格滚轮放大", 0.45 * 1.15 ** 2, "large-image wheel 2")
+    c(middle(st), f"⌘ 加滚轮以指针为中心放大，指针在中间，看到的中心还在图的正中（{st['largeImage']['middle']}）")
+    zoom("往回转三格，回到整张为止", 0.45, "large-image wheel -3")
     app.do("shot large-image-fit")
     c(drawn(app.picture("large-image-fit")), "回到整张图（large-image-fit.png）")
-    st = app.do("large-image close")
+    st = app.do("large-image close", "menu-open 放大图片")
     c(st["largeImage"] is None and [i["name"] for i in st["stewardImages"]] == ["大图.png"], "关上大图，附图还在输入框上")
+    c(st["zoomMenu"] == menu(False), f"关上大图，菜单这三项又不可用（{st['zoomMenu']}）")
     app.do("open inbox", "open steward")
     st = app.do("click 图片 大图.png")
     c(st["largeImageOf"] == {"attachment": pasted}, "再点开附图的大图")

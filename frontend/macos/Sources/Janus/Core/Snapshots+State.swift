@@ -123,8 +123,18 @@ extension Snapshots {
             "stewardDraft": JSON(store.stewardDraft), "stewardImages": JSON.array(store.stewardImages.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
             // What the conversation shows while the steward is at work: the line and how long so far.
             "stewardWorking": store.steward.flatMap { StewardConversation.workingLine($0, now: Date()) }.map { JSON($0) } ?? .null,
-            // The picture shown large: how far it is zoomed, between the whole picture and the closest.
-            "largeImage": ZoomScrollView.shown.map { v in ["magnification": .number(Double(v.magnification)), "fit": .number(Double(v.zoom.fit)), "most": .number(Double(v.zoom.most))] } ?? .null,
+            // The picture shown large: how far it is zoomed, between the whole picture and the
+            // closest, and where the middle of what shows is on it (0 to 1 across and up).
+            "largeImage": ZoomScrollView.shown.map { v -> JSON in
+                let seen = v.contentView.bounds, size = v.documentView?.frame.size ?? .zero
+                let middle = size.width > 0 && size.height > 0 ? JSON.array([.number(Double(seen.midX / size.width)), .number(Double(seen.midY / size.height))]) : .null
+                return ["magnification": .number(Double(v.magnification)), "fit": .number(Double(v.zoom.fit)), "most": .number(Double(v.zoom.most)), "middle": middle]
+            } ?? .null,
+            // Whether the 「显示」 menu's zoom commands are on, as the menu shows them.
+            "zoomMenu": .object(Dictionary(uniqueKeysWithValues: ["放大图片", "缩小图片", "显示整张图片"].map { title in
+                let item = Snapshots.menuItem(L.text(String.LocalizationValue(title)))
+                return (title, item.map { JSON($0.isEnabled) } ?? .null)
+            })),
             // The buttons on screen that `click <label>` can click.
             "clickable": JSON.array(ClickProbe.buttons.keys.sorted().map { JSON($0) }),
             "largeImageOf": store.largeImage.map { key -> JSON in

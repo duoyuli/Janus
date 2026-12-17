@@ -90,3 +90,39 @@ private func picture(_ w: Int, _ h: Int, dpi: Double = 72) -> Data {
     #expect(key("=") && key("+") && key("-") && key("0"))
     #expect(!key("a") && !key("=", [.command, .option]) && !key("=", []))
 }
+
+@Test func theWheelZoomsByNotchesOrPoints() {
+    let z = screenshot
+    #expect(z.wheeled(z.fit, up: 1, precise: false) == z.fit * ImageZoom.notch)
+    #expect(z.wheeled(1, up: 10, precise: true) == pow(ImageZoom.point, 10))
+    // Within the range, as the keys are.
+    #expect(z.wheeled(z.fit, up: -3, precise: false) == z.fit && z.wheeled(z.most, up: 5, precise: false) == z.most)
+}
+
+/// ⌘ with the wheel zooms about the pointer: the spot of the picture under it stays under it.
+@MainActor @Test func commandAndTheWheelZoomAboutThePointer() throws {
+    let image = try #require(LargePicture.decode(picture(2880, 1800, dpi: 144)))
+    let zoom = ImageZoom(image)
+    let view = ZoomScrollView(image: image.image, zoom: zoom)
+    let window = NSWindow(contentRect: NSRect(origin: .zero, size: zoom.frame), styleMask: [.borderless], backing: .buffered, defer: false)
+    window.contentView = view
+    view.layoutSubtreeIfNeeded()
+    // Off the middle, in the window.
+    let pointer = NSPoint(x: 180, y: 300)
+    func wheel(_ notches: Int32, _ flags: CGEventFlags) throws {
+        let cg = try #require(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: notches, wheel2: 0, wheel3: 0))
+        let screen = window.convertPoint(toScreen: pointer)
+        cg.location = CGPoint(x: screen.x, y: (NSScreen.screens.first?.frame.height ?? 0) - screen.y)
+        cg.flags = flags
+        view.scrollWheel(with: try #require(NSEvent(cgEvent: cg)))
+    }
+    let before = view.contentView.convert(pointer, from: nil)
+    try wheel(2, .maskCommand)
+    #expect(abs(view.magnification - zoom.fit * ImageZoom.notch * ImageZoom.notch) < 0.0001)
+    let after = view.contentView.convert(pointer, from: nil)
+    #expect(abs(after.x - before.x) < 1 && abs(after.y - before.y) < 1)
+    // Without ⌘ the wheel moves about the picture and does not zoom.
+    let m = view.magnification
+    try wheel(2, [])
+    #expect(view.magnification == m)
+}
