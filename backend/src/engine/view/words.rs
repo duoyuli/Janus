@@ -30,6 +30,9 @@ pub struct Words {
     initials: HashMap<String, String>,
     /// How each member runs: its Agent, model, effort and permission mode, in one line.
     setups: HashMap<String, String>,
+    /// The version of its digital employee each member was made from, in words: 「数字员工第 3 版」.
+    /// Members of runs from before employees had a history have none.
+    versions: HashMap<String, String>,
     /// The run's members in the snapshot's order, each with whether it leads.
     pub members: Vec<(String, bool)>,
     /// What the run is called in the lists (`row_title`), when the service knows its record.
@@ -52,7 +55,25 @@ impl Words {
             .map(|m| (text(&m["id"]), crate::employee::initials(&text(&m["initials"]), &text(&m["name"]))))
             .collect();
         let setups = listed.iter().map(|m| (text(&m["id"]), setup_line(m, lang))).collect();
-        Words { lang, names, agent_names, initials, setups, members, title: String::new(), loop_title: None, zone }
+        let versions = listed
+            .iter()
+            .filter_map(|m| {
+                let n = m["employeeVersion"].as_i64()?;
+                Some((text(&m["id"]), tr!(lang, "数字员工第 {n} 版", "Digital employee version {n}")))
+            })
+            .collect();
+        Words {
+            lang,
+            names,
+            agent_names,
+            initials,
+            setups,
+            versions,
+            members,
+            title: String::new(),
+            loop_title: None,
+            zone,
+        }
     }
 
     /// What member `id`'s tile shows without a picture.
@@ -63,6 +84,11 @@ impl Words {
     /// How member `id` runs, in one line.
     pub fn setup(&self, id: &str) -> String {
         self.setups.get(id).cloned().unwrap_or_default()
+    }
+
+    /// The version of its digital employee member `id` was made from, in words, when known.
+    pub fn version(&self, id: &str) -> Option<String> {
+        self.versions.get(id).cloned()
     }
 
     /// Who an id is: the person, Janus, or a member by its name.

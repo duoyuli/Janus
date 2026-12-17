@@ -535,7 +535,8 @@ fn answers_keep_the_pages_given() {
             (116, 0),
             (117, 0),
             (118, 0),
-            (119, 0)
+            (119, 0),
+            (120, 0)
         ]
     );
     assert!(db.message("a1").unwrap().unwrap().pages.is_empty());
@@ -560,7 +561,8 @@ fn answers_keep_the_pages_given() {
             (116, 0),
             (117, 0),
             (118, 0),
-            (119, 0)
+            (119, 0),
+            (120, 0)
         ]
     );
 }

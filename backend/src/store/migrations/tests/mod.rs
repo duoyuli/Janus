@@ -95,6 +95,9 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
     let has_places: bool = conn
         .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('steward_items') WHERE name = 'place'", [], |r| r.get(0))
         .unwrap();
+    if version < 120 {
+        before_employee_versions(conn);
+    }
     if version < 114 {
         conn.execute("UPDATE configs SET id = 'steward' WHERE kind = 'steward' AND id = 'app'", []).unwrap();
     }
@@ -187,6 +190,46 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         tables_before_judging_went(conn, if assistant { "assistant_" } else { "steward_" });
     }
     conn.pragma_update(None, "user_version", version).unwrap();
+}
+
+/// Undo version 120 on a database at the latest version: no digital employee has versions, and
+/// no member of a run or a Solo records the one it was made from.
+fn before_employee_versions(conn: &Connection) {
+    conn.execute_batch("DROP TABLE IF EXISTS employee_revisions;").unwrap();
+    for table in ["runs", "solos"] {
+        let there: bool = conn
+            .query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1", [table], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        let snapshot: bool = conn
+            .query_row(
+                &format!("SELECT COUNT(*) > 0 FROM pragma_table_info('{table}') WHERE name = 'snapshot'"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        if !there || !snapshot {
+            continue;
+        }
+        let rows: Vec<(String, String)> = conn
+            .prepare(&format!("SELECT id, snapshot FROM {table}"))
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        for (id, snapshot) in rows {
+            let Ok(mut snapshot) = serde_json::from_str::<Value>(&snapshot) else { continue };
+            for m in snapshot.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+                if let Some(m) = m.as_object_mut() {
+                    m.remove("employeeVersion");
+                }
+            }
+            conn.execute(&format!("UPDATE {table} SET snapshot = ?1 WHERE id = ?2"), params![snapshot.to_string(), id])
+                .unwrap();
+        }
+    }
 }
 
 /// Undo version 107 on a database at the latest version: the inbox's marks are a snooze time and
@@ -613,7 +656,19 @@ fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
     }
     let members: Vec<crate::engine::session::Member> = serde_json::from_value(snapshot["members"].clone())
         .unwrap_or_else(|e| panic!("the past run's team reads: {e}"));
-    assert!(!members.is_empty());
+    assert!(!members.is_empty() && members.iter().all(|m| m.employee_version.is_none()), "made before versions");
+    // Version 120: every employee begins its history with what it is now, kept by the upgrade.
+    let versions: Vec<(String, i64, String)> = conn
+        .prepare("SELECT employee_id, version, editor FROM employee_revisions ORDER BY employee_id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let employees: i64 =
+        conn.query_row("SELECT count(*) FROM configs WHERE kind = 'employee'", [], |r| r.get(0)).unwrap();
+    assert_eq!(versions.len() as i64, employees);
+    assert!(versions.iter().all(|(_, v, by)| *v == 1 && by == r#"{"kind":"migration"}"#), "{versions:?}");
     for id in ["zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"] {
         assert_eq!(config(&conn, "employee", id)["seed"]["id"], id, "{id} knows its origin");
     }

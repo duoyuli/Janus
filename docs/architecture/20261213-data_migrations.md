@@ -16,7 +16,7 @@
 - **备份**：库里已有数据时，升级前用 `VACUUM INTO` 复制到 `<Janus home>/backups/janus-v<旧版本>-<毫秒时间>.db`，只保留最近 5 份。日志写明从哪个版本升到哪个版本、每条迁移改了几处和备份位置。
 - **更新的数据**：数据版本高于当前版本时拒绝打开，提示升级 Janus 或从 `backups/` 恢复。
 - **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数；`Sql` 的语句和 `Custom` 函数都写在 `backend/src/store/migrations/steps/` 中它所改的那部分的文件里（`employees`、`agents`、`library`、`memories`、`runs`、`settings`、`steward`、`teams`），业务模块只保留当前的逻辑。步骤要用到的旧格式和旧规则（页放在哪、提交怎样写）抄进步骤自己的文件，不调用业务模块：业务代码以后改了，已有的迁移做的事也不变；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件记录发生了什么，迁移只给它改名：移动目录时把事件里的旧路径改成新路径（`backend/src/store/migrations/relocate/mod.rs` 的 `Relocation`，以及版本 77），事件类型、字段或取值改名时跟着改（版本 53 的管家、版本 77 的 `output.created`），读取代码只认现在的名字。
-- **登记的结构**：`data_shape.rs` 登记每类设置对象的必填和可选字段（`agent` 另外允许 Agent 类型目录中登录方式的普通字段），资源库对象和 Run 快照成员按读回再写出必须不变检查。Agent 改成结构体之前写下的记录留作样本（`backend/testdata/agents.json`，各种类型的每种登录方式、私有变量、检查中、失败和通过、登录中和已登录），测试它们经 `Agent` 读回再写出不变，设置接口返回的仍是原来的字段。测试中每次 `put_config` 都按它检查；`janus migrate --dry-run` 在库的副本上执行升级，列出每条迁移改了几处和仍不符合当前结构的对象，不修改原库。
+- **登记的结构**：`data_shape.rs` 登记每类设置对象的必填和可选字段（`agent` 另外允许 Agent 类型目录中登录方式的普通字段），资源库对象、Run 和 Solo 快照的成员、数字员工每一版的整份配置（`employee_revisions.data`）按读回再写出必须不变检查，所以改了数字员工的字段时，迁移也要改历史版本里的配置。Agent 改成结构体之前写下的记录留作样本（`backend/testdata/agents.json`，各种类型的每种登录方式、私有变量、检查中、失败和通过、登录中和已登录），测试它们经 `Agent` 读回再写出不变，设置接口返回的仍是原来的字段。测试中每次 `put_config` 都按它检查；`janus migrate --dry-run` 在库的副本上执行升级，列出每条迁移改了几处和仍不符合当前结构的对象，不修改原库。
 - **快照**：表结构和登记的字段记在 `backend/testdata/data_shape.json`（`janus migrate --shape` 生成，`just data-shape` 写入）。按结构体读写的种类（`steward`、`steward_source`、`loop`、`library_item`、`library_source`）没有登记的字段，快照记它们样本的字段路径（`typedKinds`）：`data_shape.rs` 为每种写一份样本（可选的部分都填上，枚举的每个变体各一份），按结构体读回再写出，记下得到的全部字段路径，所以加、删、改名字段都会改变快照。样本读不出来（结构体多了必填字段）时快照失败，按新结构补上样本。结构变了但数据版本没变时测试失败，提示先加迁移。
 
 <a id="migration_history"></a>
@@ -186,3 +186,4 @@
 | 114 | 管家的设置也是只有一行的设置（`AppSetting`），存在 id `app` 下，原来是 `steward`（`steward_settings_share_the_app_id`），见[数据模型](20261031-data_model.md#sqlite_tables) |
 | 115 | 管家的设置加上思考级别（`thinking`），已有的都是 `high`，见[管家：思考级别](../domains/20261202-steward.md#thinking) |
 | 116 | 管家的设置加上「其他任务的动静也告诉我」（`otherRuns`），已有的都是打开，见[管家：团队](../domains/20261206-steward_teams.md#teams) |
+| 120 | 数字员工每次保存都留一版：新建 `employee_revisions`，已有的每位数字员工补上第 1 版，谁改的记为迁移（`{"kind":"migration"}`），时间是它最后保存的时间；Run 和 Solo 快照的成员加上 `employeeVersion`，已有的都是空（`members_record_their_employee_version`），见[数字员工的历史版本](../domains/20261031-agents_and_employees.md#employee_history) |

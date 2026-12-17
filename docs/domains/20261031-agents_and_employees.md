@@ -15,6 +15,7 @@
 - [分组](#employee_groups)：修改数字员工的分组、整组操作或按组选人时阅读。
 - [数字员工文件](#employee_files)：修改导出或默认数字员工的文件格式时阅读。招聘顾问在对话里交出数字员工见[对话里提议的数字员工](20261120-chats.md#proposed_employees)。
 - [头像](#avatars)：修改数字员工的头像、默认头像或头像的显示时阅读。
+- [历史版本](#employee_history)：修改数字员工的保存入口、历史版本的记录、对比或恢复时阅读。
 - [团队](#teams)：修改团队的成员和负责人时阅读。
 - [数字员工的执行统计](#employee_stats)：修改数字员工的执行统计时阅读。
 - [成员快照](#member_snapshot)：修改 Run 创建时固定的成员信息时阅读。
@@ -239,6 +240,18 @@ lead: false
 - **默认头像**：每个默认数字员工在 `backend/src/assets/employees/<id>.png` 带一张拟人的头像（由 OpenAI ImageGen 生成），首次启动时写入。之后的版本换了默认头像时，按职责和指令同样的规则更新（`seed.avatar` 记录用户拿到的那一张）：用户没换过的换成新的，换成自己的图或移除了的保持不变。
 - **任务里的显示**：成员快照记着它来自哪个数字员工（`employee`），头像按这个数字员工现在的图片显示；数字员工被删除后回到文字头像。应用按哈希缓存图片，图片没变不重新读取。
 
+<a id="employee_history"></a>
+### 历史版本
+
+数字员工每次保存都留一版，用户能看每一版改了什么、恢复到其中一版，Run 记下用的是哪一版。Agent 和它的凭据、管家的设置没有历史。
+
+- **记什么**：一版是一行 `employee_revisions`（`employee_id`、`version`、`data`、`editor`、`reason`、`created_at`），`data` 是这一版的整份配置，去掉 `id` 和默认数字员工的 `seed`（那是用户拿到的默认文本，不是用户改的）。版本号对每位数字员工从 1 开始逐个加一。`editor` 是谁改的（`history::Editor`）：用户在编辑器里（`user`，也包括整组改名、换头像和删除 Agent 后解绑）、招聘顾问的提议（`proposal`，带对话的 id；提议里每位可以带一句理由，记成 `reason`）、终端 Agent 用 `janus employee bind`（`cli`）、默认数字员工首次写入或采用新版（`default`）、恢复旧版（`restore`，带恢复的是第几版）、升级时补的起始版本（`migration`）。
+- **什么时候记**：保存数字员工的入口都经 `Db::put_employee`，在一个事务里写配置和这一版。和最新一版内容相同（比较的是去掉 `id`、`seed` 的整份配置）时不另记一版，所以只改头像以外什么都没变的保存、保留默认数字员工的旧文本都不留版本。头像图片不进历史，记录的只是它的哈希。提议保存失败撤回时，连同这次记的版本一起删掉（`Db::take_back_employee`），再保存一次版本号不跳。
+- **删除**：删除数字员工时历史一起删除。数字员工的 id 由名字生成，删掉后新建的同名数字员工会拿到同一个 id，留着旧历史会被当成它的；已有的 Run 在成员快照里带着当时的整份副本，不靠历史回看。
+- **对比**：`GET /api/employees/{id}/history` 列出每一版（新的在前），服务端写好标题（「第 N 版」）、时间、谁改的和改了哪些项；`GET /api/employees/{id}/history/{version}` 给出这一版和上一版的对比：除指令以外改了的字段写好改前改后（`fields`），指令按行对比（`prompt`，`history::diff::lines`：每行标出没变、新增或删除，连续的没变的行只留前后各两行，其余合成一句「…… N 行没变」）。第 1 版和空的数字员工比。
+- **恢复**：`POST /api/employees/{id}/history/{version}/restore` 把那一版的配置保存成新的一版，谁改的记为恢复，算在用户名下；头像保持现在的，那一版绑定的 Agent 已经删除时恢复成未绑定。恢复只给本机的 Janus 应用，配对的手机能看历史，不能恢复。
+- **任务记下版本**：`employee_member` 把数字员工最新的版本号写进成员快照的 `employeeVersion`，Run 的团队页成员卡片上显示「数字员工第 N 版」。数据版本 120 之前创建的 Run 这一项为空，不显示。
+
 <a id="teams"></a>
 ## 团队
 
@@ -292,6 +305,6 @@ lead: false
 <a id="member_snapshot"></a>
 ## 成员快照
 
-`members_for` 把团队展开成 Run 的成员（`Member`），每个数字员工先经 `employee_member` 转成成员，[对话](20261120-chats.md)的唯一成员也由它生成。成员包括：数字员工的字段、Agent（`agent`，Agent 的 id，和它当时的名字 `agentName`）、Agent 的类型：Codex、Claude Code 还是 Pi（`kind`）、会话控制项（数字员工的选择加上没有选择的权限模式的默认值）、权限模式标签（`permission`，例如「Full access」，显示在 Run 的审计页）、数字员工的指令（`employeePrompt`）和 Agent 的自定义提示词（`prompt`）、固定下来的资源（`resources`，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)）、能否在对话里提议数字员工（`proposeEmployees`）。
+`members_for` 把团队展开成 Run 的成员（`Member`），每个数字员工先经 `employee_member` 转成成员，[对话](20261120-chats.md)的唯一成员也由它生成。成员包括：数字员工的字段、Agent（`agent`，Agent 的 id，和它当时的名字 `agentName`）、Agent 的类型：Codex、Claude Code 还是 Pi（`kind`）、会话控制项（数字员工的选择加上没有选择的权限模式的默认值）、权限模式标签（`permission`，例如「Full access」，显示在 Run 的审计页）、数字员工的指令（`employeePrompt`）和 Agent 的自定义提示词（`prompt`）、固定下来的资源（`resources`，见 [Run 和会话怎样拿到资源](20261116-resource_library.md#delivery)）、能否在对话里提议数字员工（`proposeEmployees`）、用的是数字员工的第几版（`employeeVersion`，见[历史版本](#employee_history)）。
 
 这些字段同时用于：打开会话时设置控制项、负责人说明中的协作者名单、应用里成员头像的悬停提示。

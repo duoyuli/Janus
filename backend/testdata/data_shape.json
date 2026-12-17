@@ -1,5 +1,5 @@
 {
-  "dataVersion": 119,
+  "dataVersion": 120,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -23,6 +23,7 @@
     "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), subtask TEXT NOT NULL, n INTEGER NOT NULL, member TEXT NOT NULL, agent TEXT NOT NULL, session TEXT, workdir TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, subtask, n) )",
     "CREATE TABLE \"commands\" ( record_id TEXT NOT NULL, command_id TEXT NOT NULL, result TEXT NOT NULL, created_at INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'done', PRIMARY KEY (record_id, command_id) )",
     "CREATE TABLE configs ( kind TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (kind, id) )",
+    "CREATE TABLE employee_revisions ( employee_id TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL, editor TEXT NOT NULL, reason TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY (employee_id, version) )",
     "CREATE TABLE \"events\" ( record_id TEXT NOT NULL, seq INTEGER NOT NULL, ts INTEGER NOT NULL, type TEXT NOT NULL, actor TEXT NOT NULL, to_member TEXT, subtask TEXT, attempt INTEGER, text TEXT NOT NULL, data TEXT, owner TEXT NOT NULL, PRIMARY KEY (record_id, seq) )",
     "CREATE TABLE \"inbox_marks\" ( key TEXT PRIMARY KEY, run TEXT NOT NULL, state TEXT NOT NULL, snoozed_until INTEGER )",
     "CREATE TABLE memories ( id TEXT PRIMARY KEY, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0, basis TEXT NOT NULL DEFAULT 'inferred')",

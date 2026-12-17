@@ -326,8 +326,8 @@ pub fn snapshot() -> anyhow::Result<Value> {
     }))
 }
 
-/// Every stored setup object and run member that does not have the latest shape, as
-/// `kind id: problem`.
+/// Every stored setup object, member of a run or a Solo and version of a digital employee that does
+/// not have the latest shape, as `kind id: problem`.
 pub fn problems(conn: &Connection) -> Result<Vec<String>> {
     let mut out = vec![];
     let configs: Vec<(String, String, String)> = conn
@@ -342,17 +342,33 @@ pub fn problems(conn: &Connection) -> Result<Vec<String>> {
         };
         out.extend(problems.into_iter().map(|p| format!("{kind} {id}: {p}")));
     }
-    let runs: Vec<(String, String)> = conn
-        .prepare("SELECT id, snapshot FROM runs ORDER BY id")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?;
-    for (id, snapshot) in runs {
-        let snapshot: Value = serde_json::from_str(&snapshot).unwrap_or(Value::Null);
-        for m in snapshot["members"].as_array().into_iter().flatten() {
-            out.extend(
-                check_member(m).into_iter().map(|p| format!("run {id} 成员 {}: {p}", m["id"].as_str().unwrap_or("?"))),
-            );
+    for (table, what) in [("runs", "run"), ("solos", "solo")] {
+        let records: Vec<(String, String)> = conn
+            .prepare(&format!("SELECT id, snapshot FROM {table} ORDER BY id"))?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (id, snapshot) in records {
+            let snapshot: Value = serde_json::from_str(&snapshot).unwrap_or(Value::Null);
+            for m in snapshot["members"].as_array().into_iter().flatten() {
+                let member = m["id"].as_str().unwrap_or("?");
+                out.extend(check_member(m).into_iter().map(|p| format!("{what} {id} 成员 {member}: {p}")));
+            }
         }
+    }
+    // A digital employee's versions keep it as it was saved, so a change to its fields reaches them
+    // too (`employee::history`).
+    let versions: Vec<(String, i64, String)> = conn
+        .prepare("SELECT employee_id, version, data FROM employee_revisions ORDER BY employee_id, version")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, version, data) in versions {
+        let mut data: Value = serde_json::from_str(&data).unwrap_or(Value::Null);
+        if let Some(o) = data.as_object_mut() {
+            o.insert("id".into(), Value::from(id.as_str()));
+        }
+        out.extend(
+            check(ConfigKind::Employee, &data).into_iter().map(|p| format!("employee {id} 第 {version} 版: {p}")),
+        );
     }
     Ok(out)
 }

@@ -3,6 +3,7 @@
 
 pub(crate) mod employee_files;
 pub(crate) mod file;
+pub(crate) mod history;
 pub(crate) mod seeds;
 pub(crate) mod stats;
 
@@ -13,6 +14,7 @@ use crate::base::util::check_id;
 use crate::base::util::new_id;
 use crate::base::util::now_ms;
 use crate::employee::file::EmployeeFile;
+use crate::employee::history::{Edit, Editor};
 use crate::employee::seeds::{EmployeeSeed, SEEDS};
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
@@ -227,16 +229,19 @@ impl App {
             .collect())
     }
 
-    /// Write an employee's record and tell the app it changed: the `janus` command saves employees too,
-    /// and the app shows each one's agent and model from what it last read.
-    pub(crate) fn put_employee(&self, employee: &Employee) -> Result<()> {
-        self.db.put(employee, now_ms())?;
+    /// Write an employee's record, with a new version in its history when something changed
+    /// (`edit` says who and why), and tell the app it changed: the `janus` command saves employees
+    /// too, and the app shows each one's agent and model from what it last read. The version it
+    /// made, if any.
+    // @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
+    pub(crate) fn put_employee(&self, employee: &Employee, edit: &Edit) -> Result<Option<i64>> {
+        let version = self.db.put_employee(employee, edit, now_ms())?;
         let _ = self.changes.send(crate::app::Change::Employees);
-        Ok(())
+        Ok(version)
     }
 
     /// Unbind the employees bound to agent `agent`: each comes out as an employee saved without an
-    /// agent, nothing chosen for one.
+    /// agent, nothing chosen for one, by the person who deleted the agent.
     fn unbind_agent(&self, agent: &str) -> Result<()> {
         for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.agent == agent) {
             let unbound = Employee {
@@ -246,7 +251,7 @@ impl App {
                 session: json!({}),
                 ..employee
             };
-            self.put_employee(&unbound)?;
+            self.put_employee(&unbound, &Edit::user())?;
         }
         Ok(())
     }
@@ -256,9 +261,15 @@ impl App {
         self.db.get::<Employee>(id)?.ok_or_else(|| anyhow!("数字员工 {id} 不存在"))
     }
 
+    /// Save the digital employee `input` as the person saves it in the editor.
     pub fn save_employee(&self, input: &EmployeeInput) -> Result<Employee> {
+        self.save_employee_as(input, &Edit::user())
+    }
+
+    /// Save the digital employee `input`, by whom `edit` says.
+    pub(crate) fn save_employee_as(&self, input: &EmployeeInput, edit: &Edit) -> Result<Employee> {
         let employee = self.employee_of(input)?;
-        self.put_employee(&employee)?;
+        self.put_employee(&employee, edit)?;
         Ok(employee)
     }
 
@@ -323,11 +334,11 @@ impl App {
         Ok(())
     }
 
-    /// Take a digital employee away with its files. Whether something still uses it is asked
-    /// first by the caller, which knows the users (`delete_employee`, with the teams).
+    /// Take a digital employee away with its history and its files. Whether something still uses
+    /// it is asked first by the caller, which knows the users (`delete_employee`, with the teams).
     pub(crate) fn remove_employee(&self, id: &str) -> Result<()> {
         check_id(id)?;
-        self.db.delete_config(ConfigKind::Employee, id)?;
+        self.db.delete_employee(id)?;
         for path in self.cfg.layout.employee_paths(id) {
             crate::base::layout::remove(&path);
         }
@@ -356,13 +367,13 @@ impl App {
                 let bytes = square_png(&bytes)?;
                 crate::base::util::write_whole(&file, &bytes)?;
                 employee.avatar = avatar_hash(&bytes);
-                self.put_employee(&employee)?;
+                self.put_employee(&employee, &Edit::user())?;
                 Ok(employee)
             }
             None => {
                 crate::base::layout::remove(&file);
                 employee.avatar = String::new();
-                self.put_employee(&employee)?;
+                self.put_employee(&employee, &Edit::user())?;
                 Ok(employee)
             }
         }
@@ -414,7 +425,7 @@ impl App {
     pub fn sync_seeds(&self) -> Result<()> {
         if self.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
             for default in SEEDS.iter() {
-                let mut employee = self.save_employee(&EmployeeInput {
+                let mut employee = self.employee_of(&EmployeeInput {
                     propose_employees: default.propose_employees,
                     ..EmployeeInput::from(&default.file)
                 })?;
@@ -425,7 +436,7 @@ impl App {
                     avatar: None,
                 });
                 self.ship_avatar(default, &mut employee)?;
-                self.put_employee(&employee)?;
+                self.put_employee(&employee, &Edit::by(Editor::Default))?;
             }
             return self.db.put_config(ConfigKind::Meta, "seeded", &json!(true), now_ms());
         }
@@ -454,7 +465,7 @@ impl App {
                 changed = true;
             }
             if changed {
-                self.put_employee(&employee)?;
+                self.put_employee(&employee, &Edit::by(Editor::Default))?;
             }
         }
         Ok(())
@@ -496,7 +507,8 @@ impl App {
             *field.in_employee(&mut employee) = text.to_string();
         }
         *field.in_mark(employee.seed.as_mut().expect("a seeded employee")) = text_hash(text);
-        self.put_employee(&employee)?;
+        // Keeping their own text changes no field: no version is kept.
+        self.put_employee(&employee, &Edit::by(if adopt { Editor::Default } else { Editor::User }))?;
         Ok(employee)
     }
 }

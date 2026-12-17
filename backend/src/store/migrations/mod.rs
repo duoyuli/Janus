@@ -733,6 +733,14 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "用户在对话里发给负责人的消息不再撤回负责人交出的问题，改为附上还开着的问题（data.questions），由负责人撤回答到的；以前这样的消息撤回了哪些问题（data.withdrew）不再读，删掉",
         steps: &[Step::Sql(steps::runs::MESSAGES_WITHDRAW_NO_QUESTIONS)],
     },
+    Migration {
+        version: 120,
+        name: "数字员工每次保存都留一版（employee_revisions：整份配置、谁改的、原因、时间），已有的每位员工补一版起始版本，来源记为迁移；Run 和 Solo 快照的成员记下用的是员工的哪一版（employeeVersion），已有的成员记为空",
+        steps: &[
+            Step::Sql(steps::employees::EMPLOYEE_REVISIONS),
+            Step::Custom(steps::employees::members_record_their_employee_version),
+        ],
+    },
 ];
 
 /// The data version this build reads and writes.

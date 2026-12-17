@@ -503,3 +503,53 @@ pub(crate) fn employee_fields_follow_the_screens(tx: &rusqlite::Transaction) -> 
     }
     Ok(changed)
 }
+
+/// Data version 120: every save of a digital employee that changes it keeps a version in
+/// `employee_revisions`: the employee as saved, without its id (the row's) and `seed`, with who
+/// saved it (`editor`, JSON: `{"kind": "user"}`, `{"kind": "proposal", "chat": …}`, …) and why.
+/// Each employee there is begins its history with what it is now, kept by the upgrade
+/// (`{"kind": "migration"}`), at the time it was last saved.
+pub(crate) const EMPLOYEE_REVISIONS: &str = "CREATE TABLE IF NOT EXISTS employee_revisions (
+       employee_id TEXT NOT NULL,
+       version INTEGER NOT NULL,
+       data TEXT NOT NULL,
+       editor TEXT NOT NULL,
+       reason TEXT NOT NULL,
+       created_at INTEGER NOT NULL,
+       PRIMARY KEY (employee_id, version)
+     );
+     INSERT OR IGNORE INTO employee_revisions (employee_id, version, data, editor, reason, created_at)
+       SELECT id, 1, json_remove(data, '$.id', '$.seed'), '{\"kind\":\"migration\"}', '', updated_at
+         FROM configs WHERE kind = 'employee' AND json_valid(data);";
+
+/// Data version 120: each member of a run's or a Solo's snapshot records the version of its
+/// digital employee it was made from (`employeeVersion`); the ones already there were made before
+/// employees had versions: `null`. Members that have it are left alone, so it can run again.
+pub(crate) fn members_record_their_employee_version(tx: &rusqlite::Transaction) -> Result<usize> {
+    let mut changed = 0;
+    for table in ["runs", "solos"] {
+        let rows: Vec<(String, String)> = tx
+            .prepare(&format!("SELECT id, snapshot FROM {table}"))?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (id, snapshot) in rows {
+            let Ok(mut snapshot) = serde_json::from_str::<Value>(&snapshot) else { continue };
+            let mut any = false;
+            for m in snapshot.get_mut("members").and_then(Value::as_array_mut).into_iter().flatten() {
+                if let Some(m) = m.as_object_mut()
+                    && !m.contains_key("employeeVersion")
+                {
+                    m.insert("employeeVersion".into(), Value::Null);
+                    any = true;
+                }
+            }
+            if any {
+                changed += tx.execute(
+                    &format!("UPDATE {table} SET snapshot = ?1 WHERE id = ?2"),
+                    rusqlite::params![snapshot.to_string(), id],
+                )?;
+            }
+        }
+    }
+    Ok(changed)
+}

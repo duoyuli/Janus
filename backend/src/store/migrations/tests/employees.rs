@@ -403,7 +403,7 @@ fn roles_become_employees() {
             .unwrap();
         serde_json::from_str(&config).unwrap()
     };
-    let snapshot = json!([{ "id": "lead", "employee": "pm", "employeePrompt": "只写测试" }]);
+    let snapshot = json!([{ "id": "lead", "employee": "pm", "employeePrompt": "只写测试", "employeeVersion": null }]);
     assert_eq!(run("rg"), json!({ "team": { "id": "w", "lead": "pm", "members": named }, "members": snapshot }));
     assert_eq!(run("rc"), json!({ "chat": { "with": "employee", "dir": "own" }, "members": snapshot }));
     assert_eq!(run("ra")["chat"]["with"], "agent", "a chat with an Agent itself stays one");
@@ -474,6 +474,68 @@ fn roles_become_employees() {
             (117, 0),
             (118, 0),
             (119, 0),
+            (120, 0),
         ]
     );
+}
+
+/// Version 120: each employee begins its history with what it is now, kept by the upgrade at the
+/// time it was last saved, without its id and where a default came from; a row that is not JSON is
+/// left out. The members of runs and Solos made before have no version. Running it again adds
+/// nothing.
+#[test]
+fn employees_begin_their_history() {
+    let path = temp_path("employee-history");
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 119);
+    let pm = crate::employee::test_employee(
+        "pm",
+        json!({ "prompt": "写 PRD", "seed": { "id": "pm", "duty": "d", "prompt": "p" } }),
+    );
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('employee', 'pm', ?1, 42)",
+        [pm.to_string()],
+    )
+    .unwrap();
+    conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('employee', 'bad', 'not json', 1)", [])
+        .unwrap();
+    let members = json!({ "members": [{ "id": "lead", "employee": "pm" }] });
+    conn.execute(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('r1', 'g', '/w', ?1, 'done', 1)",
+        [members.to_string()],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO solos (id, kind, title, workdir, snapshot, status, created_at) VALUES ('c1', 'chat', 't', '/w', ?1, 'done', 1)",
+        [members.to_string()],
+    )
+    .unwrap();
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(120, 2)], "two members");
+
+    let conn = Connection::open(&path).unwrap();
+    let kept: Vec<(String, i64, String, String, i64)> = conn
+        .prepare("SELECT employee_id, version, data, editor, created_at FROM employee_revisions")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let mut expected = pm.clone();
+    expected.as_object_mut().unwrap().retain(|k, _| k != "id" && k != "seed");
+    assert_eq!(kept.len(), 1, "the row that is not JSON is left out");
+    let (id, version, data, editor, at) = &kept[0];
+    assert_eq!((id.as_str(), *version, editor.as_str(), *at), ("pm", 1, r#"{"kind":"migration"}"#, 42));
+    assert_eq!(serde_json::from_str::<Value>(data).unwrap(), expected);
+    for table in ["runs", "solos"] {
+        let snapshot: String = conn.query_row(&format!("SELECT snapshot FROM {table}"), [], |r| r.get(0)).unwrap();
+        assert_eq!(serde_json::from_str::<Value>(&snapshot).unwrap()["members"][0]["employeeVersion"], Value::Null);
+    }
+
+    conn.pragma_update(None, "user_version", 119).unwrap();
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| a.2).collect::<Vec<_>>(), [0], "nothing to do again");
 }

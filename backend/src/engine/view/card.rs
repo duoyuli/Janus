@@ -72,6 +72,10 @@ pub struct MemberLine {
     pub display_initials: String,
     /// How it runs: its Agent, model, effort and permission mode.
     pub setup: String,
+    /// The version of its digital employee it was made from: 「数字员工第 3 版」; none for runs
+    /// from before employees had a history.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     pub lead: bool,
     /// What it is doing: a collaborator with no subtask in progress is idle, whatever its last
     /// status said; nobody works in a finished run.
@@ -184,6 +188,7 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
                 name: w.name(id),
                 display_initials: w.initials(id),
                 setup: w.setup(id),
+                version: w.version(id),
                 lead: *lead,
                 phase,
                 pill: w.phase_pill(phase),

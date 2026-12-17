@@ -258,8 +258,8 @@ fn connections_become_agents() {
     assert_eq!(
         snapshot["members"],
         json!([
-            { "id": "lead", "agent": "cx", "agentName": "Codex", "model": "m" },
-            { "id": "m1", "agent": "cx", "agentName": "Codex" },
+            { "id": "lead", "agent": "cx", "agentName": "Codex", "model": "m", "employeeVersion": null },
+            { "id": "m1", "agent": "cx", "agentName": "Codex", "employeeVersion": null },
         ])
     );
     let left: i64 = conn.query_row("SELECT COUNT(*) FROM configs WHERE kind = 'connection'", [], |r| r.get(0)).unwrap();
@@ -325,7 +325,8 @@ fn agents_and_runtimes_take_the_screens_words() {
     .unwrap();
     assert_eq!(
         snapshot["members"],
-        json!([{ "id": "lead", "kind": "codex", "agentName": "Codex", "employeePrompt": "只写测试", "employee": "pm" }])
+        json!([{ "id": "lead", "kind": "codex", "agentName": "Codex", "employeePrompt": "只写测试", "employee": "pm",
+            "employeeVersion": null }])
     );
     let agent: String = conn.query_row("SELECT agent FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
     assert_eq!(agent, "cx");
@@ -379,7 +380,20 @@ fn agents_checked_before_efforts_by_model_are_outdated() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(109, 2), (110, 0), (111, 0), (112, 2), (113, 0), (114, 0), (115, 0), (116, 0), (117, 0), (118, 0), (119, 0)]
+        [
+            (109, 2),
+            (110, 0),
+            (111, 0),
+            (112, 2),
+            (113, 0),
+            (114, 0),
+            (115, 0),
+            (116, 0),
+            (117, 0),
+            (118, 0),
+            (119, 0),
+            (120, 0)
+        ]
     );
     let conn = Connection::open(&path).unwrap();
     let agent = |id: &str| {

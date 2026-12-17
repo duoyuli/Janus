@@ -544,7 +544,8 @@ async fn the_steward_answers_the_app_on_this_mac_only() {
 
 /// What decides who gets in or what agents reach is the app's, refused to a paired phone and to a
 /// paired page on this Mac alike, at every route that does it, and so are the pages agents publish
-/// and the logs a reported problem takes along; reading whether phone access is on is not.
+/// and the logs a reported problem takes along, and putting back an earlier version of a digital
+/// employee; reading whether phone access is on, or an employee's history, is not.
 #[tokio::test]
 async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     let (app, local) = served("app-only", Via::Local).await;
@@ -562,6 +563,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         ("GET", "/api/runs/r1/artifacts/a0000000000000000/1/link", json!({})),
         ("GET", "/api/solos/c1/artifacts/a0000000000000000/1/link", json!({})),
         ("POST", "/api/feedback/logs", json!({ "of": { "kind": "steward" } })),
+        ("POST", "/api/employees/pm/history/1/restore", json!({})),
     ] {
         let m = reqwest::Method::from_bytes(method.as_bytes()).unwrap();
         let r = phone(http().request(m.clone(), format!("{lan}{path}"))).json_body(&body).send().await.unwrap();
@@ -588,6 +590,23 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
         .read()
         .await;
     assert!(logs["text"].is_string(), "the app reads a problem's logs: {logs}");
+
+    // A digital employee's history: a paired phone reads it but cannot put a version back; the app
+    // with the local token can, and nothing changed meanwhile.
+    for prompt in ["一", "二"] {
+        app.save_employee(&crate::base::testkit::input(json!({ "id": "pm", "name": "PM", "prompt": prompt }))).unwrap();
+    }
+    let read = phone(http().get(format!("{lan}/api/employees/pm/history"))).send().await.unwrap();
+    assert_eq!(read.status(), StatusCode::OK);
+    assert_eq!(read.read().await["versions"][0]["version"], 2);
+    let restore = "/api/employees/pm/history/1/restore";
+    assert_eq!(status(phone(http().post(format!("{lan}{restore}")))).await, StatusCode::FORBIDDEN);
+    assert_eq!(app.employee("pm").unwrap().prompt, "二", "the phone put nothing back");
+    let back: Value = mac(&app).post(format!("{local}{restore}")).send().await.unwrap().read().await;
+    assert_eq!(back["prompt"], "一", "the app puts it back: {back}");
+    assert_eq!(app.db.employee_version("pm").unwrap(), Some(3), "as a new version");
+    let missing = mac(&app).post(format!("{local}/api/employees/pm/history/9/restore")).send().await.unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }
 
 /// Unpairing a device that is not there is 404; one whose file cannot be removed stays paired and

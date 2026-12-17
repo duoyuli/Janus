@@ -260,6 +260,48 @@ pub(super) async fn bind_employee(
     reply(app.bind_employee(&id, &b)?)
 }
 
+/// A digital employee's versions, the newest first: when, who, why and what changed.
+// @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
+pub(super) async fn employee_history(
+    State(app): State<Arc<App>>,
+    UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    app.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    reply(app.employee_history(&id, lang, &|chat| chat_title(&app, chat))?)
+}
+
+/// A chat's title as its list shows it, for the history naming where a proposal came from.
+fn chat_title(app: &App, chat: &str) -> Option<String> {
+    app.db.record(chat).ok().flatten().map(|row| crate::engine::view::goal_title(&row.goal))
+}
+
+/// One version of a digital employee with what it changed from the one before.
+pub(super) async fn employee_revision(
+    State(app): State<Arc<App>>,
+    UrlPath((id, version)): UrlPath<(String, i64)>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    app.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    match app.employee_revision(&id, version, lang, &|chat| chat_title(&app, chat))? {
+        Some(v) => reply(v),
+        None => Err(ApiError::not_found(format!("数字员工「{id}」没有第 {version} 版"))),
+    }
+}
+
+/// Put a version of a digital employee back, as a new version; returns the saved employee. The app
+/// on this Mac only (`app_only`).
+pub(super) async fn restore_employee(
+    State(app): State<Arc<App>>,
+    UrlPath((id, version)): UrlPath<(String, i64)>,
+) -> ApiResult {
+    app.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    match app.restore_employee(&id, version)? {
+        Some(employee) => reply(employee),
+        None => Err(ApiError::not_found(format!("数字员工「{id}」没有第 {version} 版"))),
+    }
+}
+
 pub(super) async fn bind_employee_group(State(app): State<Arc<App>>, Body(b): Body<GroupBinding>) -> ApiResult {
     reply(app.bind_employee_group(&b.group, &b.agent)?)
 }

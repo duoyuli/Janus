@@ -518,6 +518,7 @@ fn test_run(team_size: usize) -> Run {
                 employee_prompt: String::new(),
                 resources: vec![],
                 employee: String::new(),
+                employee_version: None,
                 propose_employees: false,
             })
             .collect(),

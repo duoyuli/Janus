@@ -43,6 +43,9 @@ pub struct Member {
     pub resources: Vec<crate::library::Resource>,
     /// The digital employee it was made from (`configs` kind `employee`).
     pub employee: String,
+    /// The version of that employee it was made from (`employee_revisions`); `None` for members
+    /// of runs from before employees had a history.
+    pub employee_version: Option<i64>,
     /// Whether the employee may propose digital employees, as it was when the run started: a chat
     /// with such a member gets `propose_employees`.
     pub propose_employees: bool,
@@ -83,6 +86,7 @@ impl App {
             employee_prompt: employee.prompt.clone(),
             resources: library.to_vec(),
             employee: employee.id.clone(),
+            employee_version: self.db.employee_version(&employee.id)?,
             agent_name: agent.name,
             propose_employees: employee.propose_employees,
         })

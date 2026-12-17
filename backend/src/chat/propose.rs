@@ -3,6 +3,8 @@
 
 use super::*;
 use crate::base::turn::Turns;
+use crate::employee::employee_files::Saving;
+use crate::employee::history::{Edit, Editor};
 use crate::engine::record::Actor;
 use crate::engine::record::log::ev;
 use crate::engine::tools::{act_hints, read_hints};
@@ -19,6 +21,10 @@ pub struct ProposedEmployee {
     /// The id of the saved digital employee this changes; `None` for a new one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<String>,
+    /// Why the chat designed or changed it, when it said: kept in the employee's history once
+    /// saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 /// The digital employees a chat proposed that the person has not created or declined yet: the
@@ -56,6 +62,8 @@ pub struct NumberedEmployee {
     pub employee: EmployeeFile,
     pub existing: Option<String>,
     pub change: Option<EmployeeChange>,
+    /// Why the chat proposed it, when it said.
+    pub reason: Option<String>,
 }
 
 /// A proposed change to the saved digital employee `id`.
@@ -202,7 +210,8 @@ impl App {
                     .pick("和现在一模一样，没有要改的", "It is the same as now: nothing to change")
                     .into()));
             }
-            employees.push(ProposedEmployee { employee, changes: changes.map(str::to_string) });
+            let reason = e["reason"].as_str().map(str::trim).filter(|r| !r.is_empty()).map(str::to_string);
+            employees.push(ProposedEmployee { employee, changes: changes.map(str::to_string), reason });
         }
         let names = |changes: bool| {
             employees
@@ -288,7 +297,7 @@ impl App {
         let employees = employees
             .into_iter()
             .enumerate()
-            .map(|(i, ProposedEmployee { employee, changes })| {
+            .map(|(i, ProposedEmployee { employee, changes, reason })| {
                 let (existing, change) = match changes {
                     None => {
                         (saved.iter().find(|known| known.name == employee.name).map(|known| known.id.clone()), None)
@@ -299,7 +308,7 @@ impl App {
                         (None, Some(EmployeeChange { id, was, fields }))
                     }
                 };
-                NumberedEmployee { n: (i + 1).to_string(), employee, existing, change }
+                NumberedEmployee { n: (i + 1).to_string(), employee, existing, change, reason }
             })
             .collect();
         Ok(Some(Proposal { proposal: asked.seq, employees }))
@@ -338,10 +347,15 @@ impl App {
         }
         let mut edited = vec![];
         let (mut new, mut updates) = (vec![], vec![]);
+        // Each one saved is the person's saving of this chat's proposal, with the chat's reason.
+        let edit = |reason: Option<String>| Edit {
+            by: Editor::Proposal { chat: run_id.to_string() },
+            reason: reason.unwrap_or_default(),
+        };
         for n in picks {
             let at =
                 open.iter().position(|numbered| &numbered.n == n).ok_or_else(|| anyhow!("这一批里没有第 {n} 位"))?;
-            let NumberedEmployee { employee: proposed, change, .. } = open.swap_remove(at);
+            let NumberedEmployee { employee: proposed, change, reason, .. } = open.swap_remove(at);
             let employee = match changed.remove(n.as_str()) {
                 Some(employee) if employee != proposed => {
                     edited.push(n.clone());
@@ -350,7 +364,7 @@ impl App {
                 _ => proposed,
             };
             match change {
-                None => new.push(employee),
+                None => new.push((employee, edit(reason))),
                 Some(EmployeeChange { id, .. }) => {
                     let saved =
                         self.db.get::<Employee>(&id)?.ok_or_else(|| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
@@ -358,16 +372,23 @@ impl App {
                         self.check_lead_runtime(&employee.name, &saved.agent)?;
                     }
                     let changed = self.changed_employee(&saved, employee)?;
-                    updates.push((saved, changed));
+                    updates.push(Saving { employee: changed, before: Some(saved), edit: edit(reason) });
                 }
             }
         }
         // Everything is checked before anything is written, and written together with the record
         // that the proposal was acted on: a failure leaves nobody saved and the proposal open, so
         // saving it again does not make anyone twice.
-        let made = self.new_employees(new, agent)?;
-        self.put_employees(&made, &updates)?;
-        let updated: Vec<Employee> = updates.iter().map(|(_, employee)| employee.clone()).collect();
+        let (files, edits): (Vec<EmployeeFile>, Vec<Edit>) = new.into_iter().unzip();
+        let made = self.new_employees(files, agent)?;
+        let made: Vec<Saving> =
+            made.into_iter().zip(edits).map(|(employee, edit)| Saving { employee, before: None, edit }).collect();
+        let saving: Vec<Saving> = made.into_iter().chain(updates).collect();
+        let saved = self.put_employees(&saving)?;
+        let (made, updated): (Vec<Employee>, Vec<Employee>) = {
+            let (m, u): (Vec<&Saving>, Vec<&Saving>) = saving.iter().partition(|s| s.before.is_none());
+            (m.into_iter().map(|s| s.employee.clone()).collect(), u.into_iter().map(|s| s.employee.clone()).collect())
+        };
         let list = |employees: &[Employee]| {
             employees.iter().map(|employee| employee.name.as_str()).collect::<Vec<_>>().join("、")
         };
@@ -384,7 +405,7 @@ impl App {
         let e = ev(EventKind::EmployeesCreated, Actor::User, what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
         if let Err(err) = self.note(&self.solos, run_id, e) {
-            self.take_back_employees(&made, &updates);
+            self.take_back_employees(&saved);
             return Err(err);
         }
         Ok(made.into_iter().chain(updated).collect())
@@ -462,7 +483,8 @@ impl ChatTool {
                         "color": s("头像颜色，# 加 6 位十六进制，每人不同。", "Avatar color, # and 6 hex digits, different for each."),
                         "initials": s("头像上的一两个字。", "One or two characters on the avatar."),
                         "lead": { "type": "boolean", "description": t("能不能当负责人。", "Whether it may lead a team.") },
-                        "instructions": s("指令全文：用第二人称写给它，怎样做事、做到什么程度算完、怎样核对、什么时候停下来问人。新的人必填；修改时写改好后的全文。", "Its full instructions, addressed to it: how it works, when it is done, how it checks its work, when it stops to ask. Required for a new one; for a change, the whole text as changed.")
+                        "instructions": s("指令全文：用第二人称写给它，怎样做事、做到什么程度算完、怎样核对、什么时候停下来问人。新的人必填；修改时写改好后的全文。", "Its full instructions, addressed to it: how it works, when it is done, how it checks its work, when it stops to ask. Required for a new one; for a change, the whole text as changed."),
+                        "reason": s("一句话写为什么这样设计或这样改。保存后记进这位数字员工的历史版本。", "One sentence on why you designed it or changed it this way. Once saved, it is kept in the employee's history.")
                     } } }
                 }, "required": ["employees"] },
                 "annotations": act_hints()

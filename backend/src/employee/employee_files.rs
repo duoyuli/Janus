@@ -3,7 +3,9 @@
 
 use crate::app::App;
 use crate::base::util::new_id;
+use crate::base::util::now_ms;
 use crate::employee::file::{EmployeeFile, group_name};
+use crate::employee::history::{Edit, Editor};
 use crate::employee::{Employee, EmployeeInput};
 use crate::engine::record::Actor;
 use anyhow::Result;
@@ -76,39 +78,34 @@ impl App {
         })
     }
 
-    /// Save new digital employees `made` and the changes `updated` (each as it was, and as it is
-    /// to be) together: a write that fails takes back the ones before it, so it is all or none.
-    pub(crate) fn put_employees(&self, made: &[Employee], updated: &[(Employee, Employee)]) -> Result<()> {
-        for (i, employee) in made.iter().enumerate() {
-            if let Err(err) = self.put_employee(employee) {
-                self.take_back_employees(&made[..i], &[]);
-                return Err(err);
+    /// Save digital employees `saving`, new ones and changes, together: a write that fails takes
+    /// back the ones before it, so it is all or none. What each save did comes back, for
+    /// `take_back_employees`.
+    pub(crate) fn put_employees(&self, saving: &[Saving]) -> Result<Vec<Saved>> {
+        let mut saved = vec![];
+        for s in saving {
+            match self.put_employee(&s.employee, &s.edit) {
+                Ok(version) => saved.push(Saved { id: s.employee.id.clone(), before: s.before.clone(), version }),
+                Err(err) => {
+                    self.take_back_employees(&saved);
+                    return Err(err);
+                }
             }
         }
-        for (i, (_, employee)) in updated.iter().enumerate() {
-            if let Err(err) = self.put_employee(employee) {
-                self.take_back_employees(made, &updated[..i]);
-                return Err(err);
-            }
-        }
-        Ok(())
+        Ok(saved)
     }
 
-    /// Undo `put_employees`: the new ones go, the changed ones are as they were. What fails here
-    /// is logged.
-    pub(crate) fn take_back_employees(&self, made: &[Employee], updated: &[(Employee, Employee)]) {
-        for employee in made {
-            crate::base::config::logged(
-                self.remove_employee(&employee.id),
-                &format!("taking back new digital employee {}", employee.id),
-            );
+    /// Undo `put_employees`: the new ones go, the changed ones are as they were, without the
+    /// versions their change made. What fails here is logged.
+    pub(crate) fn take_back_employees(&self, saved: &[Saved]) {
+        for s in saved {
+            let taken = match &s.before {
+                None => self.remove_employee(&s.id),
+                Some(before) => self.db.take_back_employee(before, s.version, now_ms()),
+            };
+            crate::base::config::logged(taken, &format!("taking back the save of digital employee {}", s.id));
         }
-        for (before, _) in updated {
-            crate::base::config::logged(
-                self.put_employee(before),
-                &format!("taking back the change to digital employee {}", before.id),
-            );
-        }
+        let _ = self.changes.send(crate::app::Change::Employees);
     }
 
     /// `base`, or `base-2`, `base-3`, … when a saved digital employee or one of `also` has it, or
@@ -140,7 +137,7 @@ impl App {
         let mut moved = 0;
         for mut employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == from) {
             employee.group = to.clone();
-            self.put_employee(&employee)?;
+            self.put_employee(&employee, &Edit::user())?;
             moved += 1;
         }
         Ok(moved)
@@ -202,8 +199,24 @@ impl App {
         if let Some(lead) = b.lead {
             input.lead = lead;
         }
-        self.save_employee(&input)
+        self.save_employee_as(&input, &Edit::by(Editor::Cli))
     }
+}
+
+/// A digital employee to save with others (`put_employees`): as it is to be, as it was (`None`
+/// for a new one), and who saves it.
+pub(crate) struct Saving {
+    pub(crate) employee: Employee,
+    pub(crate) before: Option<Employee>,
+    pub(crate) edit: Edit,
+}
+
+/// What one save of `put_employees` did: employee `id`, as it was before (`None`: it is new), and
+/// the version the save made in its history.
+pub(crate) struct Saved {
+    id: String,
+    before: Option<Employee>,
+    version: Option<i64>,
 }
 
 /// What `janus employee bind` changes of one digital employee (`POST /api/employees/{id}/bind`);

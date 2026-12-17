@@ -4,6 +4,7 @@
 use super::*;
 use crate::chat::NewChat;
 use crate::employee::file::EmployeeFile;
+use crate::employee::history::Editor;
 use crate::engine::action::ActionReply;
 use crate::engine::record::{RecordKind, SoloKind};
 
@@ -168,9 +169,11 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert_eq!(numbers, ["1", "2"]);
     assert_eq!(open.employees[1].existing.as_deref(), Some("m1"), "a taken name is marked");
 
-    // Replaced before the person acts: the earlier one can no longer be acted on.
-    let (_, err) =
-        call("propose_employees", json!({ "employees": [employee("合伙人", true), employee("律师", false)] })).await;
+    // Replaced before the person acts: the earlier one can no longer be acted on. This time the
+    // partner comes with a reason.
+    let mut partner = employee("合伙人", true);
+    partner["reason"] = json!("律所要有人牵头");
+    let (_, err) = call("propose_employees", json!({ "employees": [partner, employee("律师", false)] })).await;
     assert!(!err);
     let newer = h.app.open_proposal(&id).unwrap().unwrap();
     assert!(newer.proposal > open.proposal);
@@ -217,6 +220,13 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let data = created.data.unwrap();
     assert_eq!(data["proposal"], newer.proposal);
     assert_eq!(data["edited"], json!(["1"]), "only what the person changed");
+    // Each begins its history as the person's saving of this chat's proposal, with its reason.
+    for (made, reason) in [(&made[0], ""), (&made[1], "律所要有人牵头")] {
+        let kept = h.app.db.employee_revisions(&made.id).unwrap();
+        let kept: Vec<(i64, Editor, &str)> =
+            kept.iter().map(|r| (r.version, r.by.clone(), r.reason.as_str())).collect();
+        assert_eq!(kept, [(1, Editor::Proposal { chat: id.clone() }, reason)], "{}", made.name);
+    }
 
     let (_, err) = call("propose_employees", json!({ "employees": [employee("管家", false)] })).await;
     assert!(!err);
@@ -270,11 +280,13 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         !h.app.employees().unwrap().iter().any(|r| r.employee.name == "Counsel" || r.employee.name == "Clerk"),
         "taken back"
     );
+    assert!(h.app.db.employee_revisions("counsel").unwrap().is_empty(), "with the history it began");
     assert_eq!(h.app.open_proposal(&id).unwrap().map(|p| p.proposal), Some(fifth), "still open");
     h.app.db.exec_for_test("DROP TRIGGER no_created;").unwrap();
     let made = h.app.create_proposed(&id, fifth, &picks, &none, "fake").unwrap();
     let ids: Vec<&str> = made.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["counsel", "clerk"], "made once");
+    assert_eq!(h.app.db.employee_revisions("counsel").unwrap().len(), 1);
 
     // Created and declined at the same moment (two devices): it is settled once.
     let (_, err) = call("propose_employees", json!({ "employees": [employee("顾问", false)] })).await;
@@ -343,7 +355,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let call = |name: &'static str, args: Value| hc.call(name, args);
     for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {
         let r = json!({ "agent": "fake", "name": name, "duty": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
-        h.app.db.put_config(ConfigKind::Employee, rid, &crate::employee::test_employee(rid, r), now_ms()).unwrap();
+        h.app.save_employee(&crate::base::testkit::input(crate::employee::test_employee(rid, r))).unwrap();
     }
 
     let (text, err) = call("list_employees", json!({})).await;
@@ -376,7 +388,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     assert!(h.app.open_proposal(&id).unwrap().is_none());
 
     // Counsel's duty and instructions change, the rest stays; a new paralegal comes along.
-    let change = json!({ "id": "counsel", "duty": "审合同，标出风险", "instructions": "你是法务，逐条审合同。" });
+    let change = json!({ "id": "counsel", "duty": "审合同，标出风险", "instructions": "你是法务，逐条审合同。", "reason": "要逐条审" });
     let new = json!({ "name": "助理", "duty": "整理案卷", "group": "律所", "instructions": "你整理案卷。" });
     let (text, err) = call("propose_employees", json!({ "employees": [new, change] })).await;
     assert!(!err && text.contains("新建 1 位（助理）") && text.contains("修改 1 位（法务）"), "{text}");
@@ -404,6 +416,10 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let data = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "employees.created").unwrap().data.unwrap();
     assert_eq!(data["updated"], json!([{ "id": "counsel", "name": "首席法务" }]));
     assert_eq!(data["edited"], json!(["2"]));
+    // The change is counsel's next version: the person saved this chat's proposal, for its reason.
+    let kept = h.app.db.employee_revisions("counsel").unwrap();
+    let kept: Vec<(i64, Editor, &str)> = kept.iter().map(|r| (r.version, r.by.clone(), r.reason.as_str())).collect();
+    assert_eq!(kept, [(1, Editor::User, ""), (2, Editor::Proposal { chat: id.clone() }, "要逐条审")]);
 
     // A change only: once its employee is deleted it saves nobody, and says so.
     let (_, err) = call("propose_employees", json!({ "employees": [{ "id": "clerk", "lead": true }] })).await;
