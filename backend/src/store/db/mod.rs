@@ -666,6 +666,12 @@ impl Db {
         self.read_events("type IN (SELECT value FROM json_each(?2))", params![record_id, kinds])
     }
 
+    /// Record `record_id`'s events of kinds `kinds` written at `since` (ms) or later, oldest first.
+    pub fn events_of_kinds_since(&self, record_id: &str, kinds: &[EventKind], since: i64) -> Result<Vec<Event>> {
+        let kinds = serde_json::to_string(&kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>())?;
+        self.read_events("type IN (SELECT value FROM json_each(?2)) AND ts >= ?3", params![record_id, kinds, since])
+    }
+
     /// Run `?1`'s events that also match `filter`, oldest first. The rows are read under the
     /// connection's lock and their JSON parsed after it is let go: a long run's log took the one
     /// connection for as long as it took to parse every event, and held every other query up.
@@ -943,6 +949,18 @@ impl Db {
             Some(row) => Ok(Some(row)),
             None => Ok(conn.query_row(&select_solos("WHERE id = ?1"), params![id], solo_row).optional()?),
         }
+    }
+
+    /// The runs and Solos of ids `ids` there are, however old, in one read each.
+    pub fn records_of(&self, ids: &[&str]) -> Result<Vec<RecordRow>> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let ids = serde_json::to_string(ids)?;
+        let where_ = "WHERE id IN (SELECT value FROM json_each(?1))";
+        let mut out: Vec<RecordRow> = self.rows(&select_runs(where_), params![ids], run_row)?;
+        out.extend(self.rows::<_, Vec<_>>(&select_solos(where_), params![ids], solo_row)?);
+        Ok(out)
     }
 
     /// The agent sessions a run or a Solo opened: each attempt's, and the lead's or the Solo's

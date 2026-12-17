@@ -111,6 +111,16 @@ impl App {
         }
     }
 
+    /// `passed`, with the teams already read.
+    pub(super) fn passed_among(&self, d: &Dispatch, teams: &[Team]) -> PassedTo {
+        match &d.to {
+            DispatchTo::Team(team) => PassedTo::Team {
+                team: teams.iter().find(|t| &t.id == team).map_or_else(|| team.clone(), |t| t.name.clone()),
+            },
+            DispatchTo::Chat { with, .. } => PassedTo::Chat { with: self.chat_who_name(with) },
+        }
+    }
+
     /// Start the chat draft `d` became, as the steward's, under id `run`: its first message the
     /// goal as the team's lead would read it, with the pictures of the person's message `said`.
     // @project-doc docs/domains/20261206-steward_teams.md#chats

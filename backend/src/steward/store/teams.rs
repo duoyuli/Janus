@@ -382,6 +382,17 @@ impl Db {
         Ok(n > 0)
     }
 
+    /// Whether event `seq` of run `run` was noted already: a team message is written once.
+    pub fn team_message_noted(&self, run: &str, seq: i64) -> Result<bool> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn
+            .query_row("SELECT 1 FROM steward_team_messages WHERE run_id = ?1 AND seq = ?2", params![run, seq], |_| {
+                Ok(())
+            })
+            .optional()?
+            .is_some())
+    }
+
     /// The number of the next team message: one past the highest in the conversation.
     pub fn next_team_message(&self) -> Result<i64> {
         let conn = self.0.lock().unwrap();
@@ -389,6 +400,30 @@ impl Db {
         Ok(top.unwrap_or(0) + 1)
     }
 
+    /// The team messages of messages `ids`, by message, in one read.
+    pub fn team_messages_of(&self, ids: &[&str]) -> Result<Vec<TeamMessage>> {
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        let ids = serde_json::to_string(ids)?;
+        self.rows(
+            &format!("{TEAM_MESSAGE} WHERE t.message IN (SELECT value FROM json_each(?1))"),
+            params![ids],
+            team_message_of,
+        )
+    }
+
+    /// What the steward wrote for each of runs or chats `runs` that it started, in one read.
+    pub fn dispatches_of_runs(&self, runs: &[&str]) -> Result<Vec<Dispatch>> {
+        if runs.is_empty() {
+            return Ok(vec![]);
+        }
+        let runs = serde_json::to_string(runs)?;
+        self.rows(&format!("{DISPATCH} WHERE run_id IN (SELECT value FROM json_each(?1))"), params![runs], dispatch_of)
+    }
+
+    /// The team message of message `message` (the conversation's view reads them all at once).
+    #[cfg(test)]
     pub fn team_message(&self, message: &str) -> Result<Option<TeamMessage>> {
         let conn = self.0.lock().unwrap();
         Ok(conn

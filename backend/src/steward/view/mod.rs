@@ -175,6 +175,7 @@ impl App {
         let begun = self.db.conversation()?.since;
         let rows: Vec<crate::steward::store::Message> =
             self.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
+        let parts = self.team_message_parts_of(&rows, l)?;
         let mut messages: Vec<Value> = rows
             .iter()
             .map(|m| {
@@ -207,7 +208,7 @@ impl App {
                     })).collect::<Vec<_>>(),
                     // A team's note's parts, or the brief a brief's line opens; null for the others.
                     "parts": match m.kind {
-                        MessageKind::Team => self.team_message_parts(m, l)?,
+                        MessageKind::Team => self.team_message_parts(m, &parts, l),
                         MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
                         _ => Value::Null,
                     },

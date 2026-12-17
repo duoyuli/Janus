@@ -115,6 +115,32 @@ async fn a_team_cannot_answer_for_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Events the listener missed are found again from the logs, by time: an ask since it began
+/// listening is written, one before is not, and each once however often it looks.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_listener_missed_is_caught_up_once() {
+    let h = harness("steward-catch-up", &[("lead", false)], json!({}));
+    steward(&h, "ask");
+    h.app.save_steward_settings(typed(json!({ "otherRuns": false }))).unwrap();
+    let run = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
+    let run = run.unwrap();
+    lead_ready(&h.app, &run).await;
+    let before = now_ms();
+    let (text, err) =
+        tool(&h.app, &run, "lead", "ask_user", json!({ "question": "用 A 还是 B？", "why": "你定" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "asked", |e| has(e, "question.escalated")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(notes(&h.app), 0, "the switch was off");
+    h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
+    h.app.catch_up_team_messages(now_ms()).unwrap();
+    assert_eq!(notes(&h.app), 0, "asked before it listened");
+    h.app.catch_up_team_messages(before).unwrap();
+    h.app.catch_up_team_messages(before).unwrap();
+    assert_eq!(notes(&h.app), 1, "{:?}", h.app.db.messages(0).unwrap());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The index among the team messages once there are `n` of them.
 async fn wait_for(app: &App, done: impl Fn(usize) -> bool) -> usize {
     for _ in 0..300 {

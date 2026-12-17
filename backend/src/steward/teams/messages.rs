@@ -22,20 +22,24 @@ use crate::steward::store::{Message, MessageKind, Via};
 use crate::store::db::Event;
 use anyhow::Result;
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::broadcast::error::RecvError;
 
-/// The events of a run or a chat that the person hears of; of `member.status`, only a chat's turn
-/// ending.
-const KINDS: &[EventKind] = &[
+/// The events of a run the person hears of.
+const RUN_KINDS: &[EventKind] = &[
     EventKind::QuestionEscalated,
     EventKind::ApprovalRequested,
     EventKind::InputRequested,
     EventKind::RunDelivered,
     EventKind::RunFailed,
     EventKind::RunCancelled,
-    EventKind::MemberStatus,
 ];
+/// Of a chat the steward started, only a turn ending (`member.status`).
+const CHAT_KINDS: &[EventKind] = &[EventKind::MemberStatus];
+/// Of any other goal run, only what it asks and its failure.
+const OTHER_KINDS: &[EventKind] =
+    &[EventKind::QuestionEscalated, EventKind::ApprovalRequested, EventKind::InputRequested, EventKind::RunFailed];
 
 /// How far back the runs are looked over again when events went by unseen.
 const CATCH_UP_DAYS: i64 = 7;
@@ -53,12 +57,18 @@ enum Noted {
 impl Noted {
     /// The kinds of message written for it.
     fn writes(&self, kind: TeamMessageKind) -> bool {
-        use TeamMessageKind::*;
         match self {
             Noted::Dispatched(_) => true,
-            Noted::Other { .. } => matches!(kind, Question | Approval | Input | Failed),
+            Noted::Other { .. } => other_writes(kind),
         }
     }
+}
+
+/// Whether a message of `kind` is written for a goal run the steward did not dispatch: what it
+/// asks and its failure.
+fn other_writes(kind: TeamMessageKind) -> bool {
+    use TeamMessageKind::*;
+    matches!(kind, Question | Approval | Input | Failed)
 }
 
 fn message_kind(e: &Event) -> Option<TeamMessageKind> {
@@ -181,12 +191,14 @@ impl App {
     }
 
     /// Look over the logs of the runs and chats dispatched this week for events not yet noted,
-    /// and those of the goal runs that may ask the person something for events since `listening`.
-    fn catch_up_team_messages(&self, listening: i64) -> Result<()> {
+    /// and those of the goal runs that may ask the person something for events since `listening`:
+    /// only the kinds each is told of, read from the database by time.
+    pub(crate) fn catch_up_team_messages(&self, listening: i64) -> Result<()> {
         let since = now_ms() - CATCH_UP_DAYS * 24 * 3600 * 1000;
         for d in self.db.dispatches(since)? {
             let Some(run) = d.run.as_deref() else { continue };
-            for e in self.db.events_of_kinds(run, KINDS)? {
+            let kinds = if d.to.team().is_some() { RUN_KINDS } else { CHAT_KINDS };
+            for e in self.db.events_of_kinds_since(run, kinds, d.created_at)? {
                 self.note_team_event(&e)?;
             }
         }
@@ -202,8 +214,8 @@ impl App {
             limit: 500,
         };
         for row in self.db.records_page(&page)?.0 {
-            for e in self.db.events_of_kinds(&row.id, KINDS)?.iter().filter(|e| e.ts >= listening) {
-                self.note_team_event(e)?;
+            for e in self.db.events_of_kinds_since(&row.id, OTHER_KINDS, listening)? {
+                self.note_team_event(&e)?;
             }
         }
         Ok(())
@@ -216,6 +228,7 @@ impl App {
         &self,
         s: &crate::steward::Settings,
         e: &Event,
+        kind: TeamMessageKind,
         row: &crate::store::db::RecordRow,
     ) -> Result<Option<Noted>> {
         let d = self.db.dispatch_of_run(&e.record_id)?;
@@ -229,7 +242,8 @@ impl App {
                 return Ok(Some(Noted::Dispatched(Box::new(d))));
             }
         }
-        if !s.other_runs || row.kind != crate::engine::record::RecordKind::Goal {
+        // What another run writes is known before its team is looked up.
+        if !s.other_runs || row.kind != crate::engine::record::RecordKind::Goal || !other_writes(kind) {
             return Ok(None);
         }
         let (team, access) = self.team_of_run(s, row)?;
@@ -244,12 +258,16 @@ impl App {
     // @project-doc docs/domains/20261206-steward_teams.md#chats
     pub(crate) fn note_team_event(&self, e: &Event) -> Result<()> {
         let Some(kind) = message_kind(e) else { return Ok(()) };
+        // Written once: an event seen again (caught up, or twice on the stream) costs one read.
+        if self.db.team_message_noted(&e.record_id, e.seq)? {
+            return Ok(());
+        }
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             return Ok(());
         }
         let Some(row) = self.db.record(&e.record_id)? else { return Ok(()) };
-        let Some(noted) = self.noted(&s, e, &row)? else { return Ok(()) };
+        let Some(noted) = self.noted(&s, e, kind, &row)? else { return Ok(()) };
         if !noted.writes(kind) {
             return Ok(());
         }
@@ -381,21 +399,41 @@ impl App {
         Ok(())
     }
 
-    /// What a team message shows besides its text: the team or the chat, what it is, the run or
+    /// What the team messages among `messages` show besides their text, read for them all at
+    /// once: the team message of each, and the run or chat each is about with whom it went to.
+    pub(in crate::steward) fn team_message_parts_of(&self, messages: &[Message], l: Lang) -> Result<TeamMessageParts> {
+        let ids: Vec<&str> = messages.iter().filter(|m| m.kind == MessageKind::Team).map(|m| m.id.as_str()).collect();
+        let notes: HashMap<String, TeamMessage> =
+            self.db.team_messages_of(&ids)?.into_iter().map(|t| (t.message.clone(), t)).collect();
+        let mut runs: Vec<&str> = notes.values().map(|t| t.run.as_str()).collect();
+        runs.sort_unstable();
+        runs.dedup();
+        let teams = if runs.is_empty() { vec![] } else { self.teams()? };
+        let dispatches: HashMap<String, Dispatch> =
+            self.db.dispatches_of_runs(&runs)?.into_iter().filter_map(|d| Some((d.run.clone()?, d))).collect();
+        let mut about = HashMap::new();
+        for row in self.db.records_of(&runs)? {
+            let (to, chat) = match dispatches.get(&row.id) {
+                Some(d) => (self.passed_among(d, &teams).words(l), d.to.team().is_none()),
+                // Another run: its team, as it is named now, or as the run has it once it is gone.
+                None => {
+                    let team = crate::engine::holding::views::team_of(&row, &teams)
+                        .and_then(|id| teams.iter().find(|t| t.id == id).map(|t| t.name.clone()))
+                        .unwrap_or_else(|| text(&row.snapshot["team"]["name"]));
+                    (PassedTo::Team { team }.words(l), false)
+                }
+            };
+            about.insert(row.id.clone(), (to, row_title(&row, l), chat));
+        }
+        Ok(TeamMessageParts { messages: notes, about })
+    }
+
+    /// What team message `m` shows besides its text: the team or the chat, what it is, the run or
     /// the chat to open.
-    pub(in crate::steward) fn team_message_parts(&self, m: &Message, l: Lang) -> Result<Value> {
-        let Some(t) = self.db.team_message(&m.id)? else { return Ok(Value::Null) };
-        let d: Option<Dispatch> = self.db.dispatch_of_run(&t.run)?;
-        let chat = d.as_ref().is_some_and(|d| d.to.team().is_none());
-        let row = self.db.record(&t.run)?;
-        let to = match (d, &row) {
-            (Some(d), _) => self.passed(&d).words(l),
-            // Another run: its team.
-            (None, Some(row)) => PassedTo::Team { team: self.team_of_run(&self.steward_settings()?, row)?.0 }.words(l),
-            (None, None) => String::new(),
-        };
-        let title = row.map(|r| row_title(&r, l)).unwrap_or_default();
-        Ok(json!({
+    pub(in crate::steward) fn team_message_parts(&self, m: &Message, parts: &TeamMessageParts, l: Lang) -> Value {
+        let Some(t) = parts.messages.get(&m.id) else { return Value::Null };
+        let (to, title, chat) = parts.about.get(&t.run).cloned().unwrap_or_default();
+        json!({
             "head": format!("◆ {to}"),
             "src": kind_words(t.kind, t.n, l),
             "title": goal_title(&title),
@@ -410,6 +448,13 @@ impl App {
             },
             // How it went to WeChat, when it was to go there.
             "delivery": t.wechat.map(|d| crate::steward::view::brief_delivery(d, l)),
-        }))
+        })
     }
+}
+
+/// The conversation's team messages, by message, and what each run or chat they are about shows:
+/// whom it went to, its title, and whether it is a chat (`App::team_message_parts_of`).
+pub(in crate::steward) struct TeamMessageParts {
+    messages: HashMap<String, TeamMessage>,
+    about: HashMap<String, (String, String, bool)>,
 }
