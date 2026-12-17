@@ -142,8 +142,8 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
             Tool::AnswerRun,
             tr!(
                 l,
-                "用户回复了对话里团队或对话的 #N（提问、等你审批、等你输入）时，按用户的意思处理，不替用户做决定。choice 写用户选的那一项的字母（A、B……，#N 里列着）；批准必须选一项。answer 写选项之外用户要转达的话，没选选项时就是用户的回答；没有就空着。填写时 content 按字段名写要填的值；用户不想填时 decline 为 true。Janus 会附上用户的原话。",
-                "When the person replied to a team's or a chat's #N in the conversation (a question, an approval, a form), act on what they meant; never decide for them. `choice` is the letter of the option they picked (A, B, …, as #N lists them); an approval needs one. `answer` is what else they want passed on, or their answer when they picked no option; empty when there is nothing. For a form, `content` holds the values by field name; `decline` true when they will not fill it in. Janus adds the person's own words."
+                "用户回复了对话里团队或对话的 #N（提问、等你审批、等你输入）时，按用户的意思处理，不替用户做决定。用户的话里要点到 #N；只剩这一项开着时，带着选项或回答的短回复也行。choice 写用户选的那一项的字母（A、B……，#N 里列着）；批准必须选一项。answer 写选项之外用户要转达的话，没选选项时就是用户的回答；没有就空着。填写时 content 按字段名写要填的值；用户不想填时 decline 为 true。Janus 会附上用户的原话。",
+                "When the person replied to a team's or a chat's #N in the conversation (a question, an approval, a form), act on what they meant; never decide for them. Their words must name #N; with only that one still open, a short reply holding the option or the answer does too. `choice` is the letter of the option they picked (A, B, …, as #N lists them); an approval needs one. `answer` is what else they want passed on, or their answer when they picked no option; empty when there is nothing. For a form, `content` holds the values by field name; `decline` true when they will not fill it in. Janus adds the person's own words."
             ),
             json!({
                 "n": { "type": "integer" },

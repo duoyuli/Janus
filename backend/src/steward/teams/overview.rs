@@ -106,7 +106,7 @@ impl App {
 
     /// The #N the person answers inbox entry `e` by: the team message still in the conversation
     /// about the request it is; none for anything else.
-    fn entry_number(&self, e: &InboxEntry, l: Lang) -> Result<Option<i64>> {
+    pub(super) fn entry_number(&self, e: &InboxEntry, l: Lang) -> Result<Option<i64>> {
         let InboxKind::Pending(_) = e.kind else { return Ok(None) };
         let Some(row) = self.db.record(&e.run)? else { return Ok(None) };
         let what = e.key.split_once('/').map_or("", |(_, what)| what);

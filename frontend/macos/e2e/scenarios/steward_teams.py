@@ -93,7 +93,7 @@ def run(ctx, c):
       f"提问写成「提问 #1」的团队消息：团队、问题和选项，能打开任务（{parts}）")
     app.do("open steward", "steward-page conversation", "shot steward-teams-question")
     c(drawn(app.picture("steward-teams-question")), "应用：团队提问的卡片画出来了（steward-teams-question.png）")
-    ask(ctx, "深灰", call("answer_run", {"n": 1, "answer": "深灰"}))
+    ask(ctx, "#1 深灰", call("answer_run", {"n": 1, "answer": "深灰"}))
     answered = r.wait_event("question.answered")
     c("深灰" in str(answered.get("data")), "用户的回答经管家转给负责人")
 
@@ -104,11 +104,11 @@ def run(ctx, c):
                    "应用的对话里有等你审批", "open steward", "steward-page conversation")
     text, parts = notes(st["steward"])[1]
     c(parts["src"] == "等你审批 #2" and "rm -rf build" in text and "A. 允许一次" in text and "B. 始终允许" in text
-      and "直接回复就行" in text and "只能在 Mac" not in text,
-      f"批准写成「等你审批 #2」的团队消息：命令和带字母的选项，直接回复就行（{text[-80:]}）")
+      and "回复时带上 #2" in text and "只能在 Mac" not in text,
+      f"批准写成「等你审批 #2」的团队消息：命令和带字母的选项，回复时带上 #2（{text[-80:]}）")
     app.do("open steward", "steward-page conversation", "shot steward-teams-approval")
     c(drawn(app.picture("steward-teams-approval")), "应用：等你审批的卡片画出来了（steward-teams-approval.png）")
-    said = ask(ctx, "始终允许吧", call("answer_run", {"n": 2, "choice": "B"}))
+    said = ask(ctx, "#2 始终允许吧", call("answer_run", {"n": 2, "choice": "B"}))
     granted = r.wait_event("approval.granted", subtask="T1")
     c("Always allow" in str(granted), f"用户在对话里说的选项经管家批准（{str(said)[:60]}）")
 

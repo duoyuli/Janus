@@ -114,13 +114,14 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     assert_eq!(card["parts"]["src"], "提问 #1");
 
     // The person answers in the conversation; the steward passes it on with their words.
-    let answer = say(&h.app, &format!("换正则\ncall answer_run {}", json!({ "n": 1, "answer": "换正则" }))).await;
+    let answer = say(&h.app, &format!("#1 换正则\ncall answer_run {}", json!({ "n": 1, "answer": "换正则" }))).await;
     assert!(answer.contains("已把 #1 的回复转给「ws」团队：换正则"), "{answer}");
     let answered = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.answered").unwrap();
     let d = answered.data.unwrap();
     assert_eq!(d["answer"], "换正则");
-    assert!(d["note"].as_str().unwrap().contains("「换正则"), "{d}");
-    let again = say(&h.app, &format!("call answer_run {}", json!({ "n": 1, "answer": "加 polyfill" }))).await;
+    assert!(d["note"].as_str().unwrap().contains("「#1 换正则"), "{d}");
+    let again =
+        say(&h.app, &format!("#1 加 polyfill\ncall answer_run {}", json!({ "n": 1, "answer": "加 polyfill" }))).await;
     assert!(again.contains("已经有人处理过了"), "a question is answered once: {again}");
 
     // Its next answer knows where the run stands without a tool.
@@ -161,7 +162,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
     let reply = |n: i64, args: Value| {
         let mut args = args;
         args["n"] = json!(n);
-        format!("call answer_run {args}")
+        format!("#{n}\ncall answer_run {args}")
     };
     let said = |subtask: &'static str, what: &'static str| {
         move |e: &[Event]| {
@@ -173,7 +174,11 @@ async fn the_person_approves_and_fills_in_by_replying() {
     // The form lists its fields; what it must have is asked for, not made up.
     let form = wait_note(&h.app, TeamMessageKind::Input).await;
     let n = h.app.db.team_message(&form.id).unwrap().unwrap().n;
-    assert!(form.text.contains("- Name（name），必填") && form.text.contains("不想填就说不填"), "{}", form.text);
+    assert!(
+        form.text.contains("- Name（name），必填") && form.text.contains(&format!("不想填就回「#{n} 不填」")),
+        "{}",
+        form.text
+    );
     assert!(!form.text.contains("只能在 Mac"), "{}", form.text);
     let missing = say(&h.app, &reply(n, json!({ "content": {} }))).await;
     assert!(missing.contains("还缺必填的 name"), "{missing}");
@@ -184,7 +189,7 @@ async fn the_person_approves_and_fills_in_by_replying() {
     // The approval lists its options by letter, to answer in words.
     let asked = wait_note(&h.app, TeamMessageKind::Approval).await;
     let n = h.app.db.team_message(&asked.id).unwrap().unwrap().n;
-    for line in ["rm -rf build", "A. 允许一次", "B. 始终允许（之后同类操作不再询问", "C. 拒绝", "直接回复就行。"]
+    for line in ["rm -rf build", "A. 允许一次", "B. 始终允许（之后同类操作不再询问", "C. 拒绝", "回复时带上 #"]
     {
         assert!(asked.text.contains(line), "{line}: {}", asked.text);
     }
@@ -195,6 +200,12 @@ async fn the_person_approves_and_fills_in_by_replying() {
     );
     let wrong = say(&h.app, &reply(n, json!({ "choice": "Z" }))).await;
     assert!(wrong.contains("没有选项 Z"), "{wrong}");
+
+    // Asking how things stand approves nothing, whatever the model makes of it: the number is
+    // not named, and the reply holds no option.
+    let how = say(&h.app, &format!("现在怎样\ncall answer_run {}", json!({ "n": n, "choice": "B" }))).await;
+    assert!(how.contains(&format!("没有点到 #{n}")), "{how}");
+    assert!(!has(&events(&h.app, &run), "approval.granted"));
 
     // Picked by its words, with something more for the agent that asked.
     let approved = say(

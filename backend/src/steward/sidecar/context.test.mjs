@@ -11,6 +11,7 @@ import {
   cutPoint,
   isSummary,
   limitOf,
+  noticeMessage,
   serialize,
   summaryMessage,
   textOf,
@@ -154,6 +155,13 @@ test("the transcript is written as a record, results cut to 2000 characters", ()
   assert.deepEqual(text.slice(0, 2), ["[User]: 问", '[Assistant tool calls]: search_items({"words":"合同"})']);
   assert.ok(text[2].startsWith("[Tool result]: xxx") && text[2].endsWith("[... 500 more characters]"), text[2]);
   assert.equal(text[3], "[Assistant]: 答");
+});
+
+test("what Janus wrote in is written as Janus's, never as the person's", () => {
+  const notice = noticeMessage("【团队消息】用户已同意 #1", "n1");
+  assert.equal(notice.role, "user");
+  assert.equal(notice.janusId, "n1");
+  assert.deepEqual(serialize([notice, user("现在怎样")]), ["[Janus notice]: 【团队消息】用户已同意 #1", "[User]: 现在怎样"]);
 });
 
 test("pieces stay within the budget, a large part cut into its own", () => {

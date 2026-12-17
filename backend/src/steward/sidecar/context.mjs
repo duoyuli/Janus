@@ -185,6 +185,15 @@ export function contextTokens(messages) {
 /** Whether `m` is the summary a fold put first. */
 export const isSummary = (m) => m?.role === "user" && m.janus === "summary";
 
+/**
+ * What Janus wrote into the conversation (`text`, already saying whose it is), as a message the
+ * model reads: it goes in on the user's side, as pi takes it, marked as Janus's, and the summary
+ * writes it as Janus's, never as the person's words.
+ */
+export function noticeMessage(text, id) {
+  return { role: "user", content: [{ type: "text", text }], timestamp: 0, janus: "notice", janusId: id };
+}
+
 /** The tokens of the transcript alone: no system message, no summary. */
 export function transcriptTokens(messages) {
   return messages.filter((m) => m.role !== "system" && !isSummary(m)).reduce((n, m) => n + messageTokens(m), 0);
@@ -252,6 +261,7 @@ function text(content) {
  */
 export function serialize(messages) {
   return messages.flatMap((m) => {
+    if (m.role === "user" && m.janus === "notice") return [`[Janus notice]: ${text(m.content)}`];
     if (m.role === "user") return [`[User]: ${text(m.content)}`];
     if (m.role === "toolResult") {
       const t = text(m.content);

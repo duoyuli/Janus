@@ -18,10 +18,11 @@
 // The conversation is one agent that stays: `start` holds "conversation":true and the summary
 // Janus kept ("summary":"…"|null), and each run begins with
 //
-//   {"type":"prompt","system":"…","tools":[…],"before":[{"id":"…","role":"user"|"assistant","text":"…"}],
+//   {"type":"prompt","system":"…","tools":[…],"before":[{"id":"…","role":"user"|"assistant"|"notice","text":"…"}],
 //    "messages":[{"id":"…","text":"…","images":[…]}]}
 //
-// (`before`: what came into the conversation since, the agent's own words aside). A message the
+// (`before`: what came into the conversation since, the agent's own words aside; a `notice` is what
+// Janus wrote in, such as a team's message: neither the person's words nor the agent's). A message the
 // person writes while a run goes is put into it ({"type":"steer","message":{…}}), answered with
 // {"type":"steered","id":"…","ok":true|false} (false once the run is over: Janus prompts it next).
 // Each answer the model finishes goes to Janus as {"type":"reply","id":"…","to":"<message id>",
@@ -54,7 +55,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.lazy";
 import { getAllBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 import { createInterface } from "node:readline";
-import { KEEP_RECENT, compact, contextTokens, limitOf, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf } from "./context.mjs";
+import { KEEP_RECENT, compact, contextTokens, limitOf, noticeMessage, summaryMessage, textOf, thinkingOf, transcriptTokens, windowOf } from "./context.mjs";
 
 const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
 // How often, at most, a sign of work goes out while the model writes.
@@ -296,7 +297,9 @@ async function run(start) {
   const earlier = (m) =>
     m.role === "user"
       ? { role: "user", content: m.text, timestamp: 0, janusId: m.id }
-      : {
+      : m.role === "notice"
+        ? noticeMessage(m.text, m.id)
+        : {
           role: "assistant",
           content: [{ type: "text", text: m.text }],
           api,

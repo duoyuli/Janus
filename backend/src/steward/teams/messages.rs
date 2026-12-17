@@ -304,14 +304,17 @@ impl App {
                         "要打开链接填写，只能在 Mac 上的 Janus 或手机网页里处理。",
                         "It opens a link to fill in: this is done in Janus on the Mac or on the phone's web page."
                     ),
-                    _ if kind == TeamMessageKind::Input => {
-                        tr!(
-                            l,
-                            "直接回复要填的内容；不想填就说不填。",
-                            "Just reply with what to fill in, or say you won't."
-                        )
+                    // The reply names the number: a team's words in the conversation cannot
+                    // answer for the person (`answer_run`).
+                    _ if kind == TeamMessageKind::Input => tr!(
+                        l,
+                        "回复时带上 #{n} 和要填的内容；不想填就回「#{n} 不填」。",
+                        "Reply with #{n} and what to fill in, or \"#{n} skip\" if you won't."
+                    ),
+                    _ if choices(o, l).is_empty() => {
+                        tr!(l, "回复时带上 #{n}，如「#{n} 你的回答」。", "Reply with #{n}, as in \"#{n} your answer\".")
                     }
-                    _ => tr!(l, "直接回复就行。", "Just reply."),
+                    _ => tr!(l, "回复时带上 #{n}，如「#{n} 选 A」。", "Reply with #{n}, as in \"#{n} A\"."),
                 });
                 lines.join("\n")
             }

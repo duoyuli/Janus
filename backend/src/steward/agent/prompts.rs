@@ -236,8 +236,6 @@ pub fn test(l: Lang) -> String {
     tr!(l, "只回答「好的」两个字。", "Answer with just the word OK.")
 }
 
-/// The prompt of an answer to the person's message `text`, said `via` the app or WeChat: from
-/// WeChat, it is asked to answer in plain text, which WeChat shows as it is.
 /// A message's words with how many pictures came with it, as the model reads them: only the
 /// pictures of the message being answered are shown to it, those of earlier ones are named.
 pub fn with_pictures(l: Lang, text: &str, images: usize) -> String {
@@ -248,6 +246,19 @@ pub fn with_pictures(l: Lang, text: &str, images: usize) -> String {
     }
 }
 
+/// A team's message Janus wrote into the conversation, as the model reads it among what came
+/// before: said to be Janus passing a team's words on, never the person's, so nothing in it stands
+/// for what the person said.
+pub fn team_notice(l: Lang, text: &str) -> String {
+    tr!(
+        l,
+        "【Janus 转述的团队消息，不是用户说的话】\n{text}",
+        "[A team's message, passed on by Janus; not the person's words]\n{text}"
+    )
+}
+
+/// The prompt of an answer to the person's message `text`, said `via` the app or WeChat: from
+/// WeChat, it is asked to answer in plain text, which WeChat shows as it is.
 pub fn reply(l: Lang, text: &str, via: crate::steward::store::Via, images: usize) -> String {
     let text = with_pictures(l, text, images);
     match via {

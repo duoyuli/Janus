@@ -503,9 +503,15 @@ impl App {
             if given.contains(&m.id) || later || !session.known.insert(m.id.clone()) {
                 continue;
             }
-            let role = if m.kind == MessageKind::User { "user" } else { "assistant" };
-            before
-                .push(json!({ "id": m.id, "role": role, "text": prompts::with_pictures(l, &m.text, m.images.len()) }));
+            let text = prompts::with_pictures(l, &m.text, m.images.len());
+            // A team's message is Janus passing the team's words on: neither the person's nor the
+            // steward's own, so the model never takes it for what the person said.
+            let (role, text) = match m.kind {
+                MessageKind::User => ("user", text),
+                MessageKind::Team => ("notice", prompts::team_notice(l, &text)),
+                MessageKind::Reply | MessageKind::Brief | MessageKind::Due => ("assistant", text),
+            };
+            before.push(json!({ "id": m.id, "role": role, "text": text }));
         }
         let messages: Vec<Value> = talk.given.iter().map(|a| self.said_line(&a.said, l)).collect();
         session.known.extend(given);
