@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.16
+
+- 修复：子任务用编辑工具在工作目录之外写了文件（例如在 `/tmp` 写的复算脚本）时，它的 diff 不再整个丢失。以前这个路径会混进 diff 的范围，git 因为路径在仓库之外直接报错，这个子任务的 `<子任务>-a<n>.diff` 就没有生成，验证它的子任务也拿不到它的改动。现在 diff 只看工作目录里的文件；工作目录之外的写入在「和工作目录对不上」里单列一条「改了工作目录之外的文件：…（不会随交付合并）」，验证子任务也一样，不再说成「没有经过独立验证」，也不再算作负责范围以外。负责人在工作目录之外写的文件列在交付的风险里。（#36）
+- 改进：负责人给验证子任务写 `owns` 被拒时，会说明它的结论和证据在它交的结果里（Janus 自动保存）；要把核验报告放进项目，另派一个依赖它的普通子任务并给那个子任务写 `owns`。验证子任务的提示里也写明核验报告和复算脚本不写进工作目录，结论、对账和证据写进交上的结果。（#36）
+
+- Fixed: when a subtask's edit tools wrote a file outside the working directory (a recomputation script in `/tmp`, say), its diff is no longer lost. The path used to end up in the diff's scope, git refused it as outside the repository, and the subtask's `<subtask>-a<n>.diff` was never saved, so its verifier got no changes to look at. Now the diff covers only files in the working directory. A write outside it is listed on a line of its own under the mismatches, "Changed files outside the working directory: … (not merged with the delivery)", for a verification subtask too: no longer an unverified change or a file outside the subtask's scope. Files the lead writes outside it are listed in the delivery's risks. (#36)
+- Improved: when the lead gives a verification subtask `owns`, the refusal now says its conclusion and evidence are in the result it hands in (Janus saves it), and that to put a verification report into the project it should hand out an ordinary subtask that depends on it and give that one the `owns`. A verification subtask's prompt also says reports and recomputation scripts stay out of the working directory: conclusions, reconciliations and evidence go into the result. (#36)
+
 ## 2026.12.17.15
 
 - 修复：协作者用 `janus.submit` 交了结果、收到「已收下」之后，这一轮收尾时出错（模型 API 返回 429、网络断开、Agent 进程退出），结果不再被丢掉。以前这次尝试会被判失败、重试，重试也出错时子任务就失败了，已经做完的工作白费。现在这份结果照样交上、照常核对，会话里多一行橙色提醒「这一轮结束时出错，已收下的结果照常交上」，写明出了什么错。写了标准没达到、被提醒可以修好再交的结果，以及之前某一轮交的结果，Agent 出错时可能还在改，仍然按出错重试。（#32）
