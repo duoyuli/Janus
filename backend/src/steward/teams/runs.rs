@@ -570,24 +570,22 @@ impl App {
         Ok(tr!(l, "已让{words}从中断处继续。", "Had {words} go on from where it stopped."))
     }
 
-    /// Wake Loop `name` (its id or name) of a team the person lets the steward draft for now, as
-    /// the person asked this turn: the same wake as the button on its page.
-    pub(super) fn wake_steward_loop(&self, wake: &Wake, s: &Settings, name: &str, l: Lang) -> Result<String> {
+    /// Wake Loop `name` (its id or name; of team `team`, its id or name, when given) of a team the
+    /// person lets the steward draft for now, as the person asked this turn: the same wake as the
+    /// button on its page.
+    pub(super) fn wake_steward_loop(
+        &self,
+        wake: &Wake,
+        s: &Settings,
+        name: &str,
+        team: &str,
+        l: Lang,
+    ) -> Result<String> {
         answering(wake)?;
-        let name = name.trim();
-        let def = self
-            .db
-            .list::<crate::team::loops::LoopDef>()?
-            .into_iter()
-            .find(|d| d.id == name || d.title() == name)
-            .context("没有这个值班：用 list_teams 看每个团队的值班")?;
-        let team = self.team(&def.team)?;
-        if !s.team(&team.id).open() {
-            bail!(
-                "用户把「{}」团队设成了「不能派」：你只能看它的值班，不能叫醒；请用户在 Mac 上的 Janus 或手机网页里处理",
-                team.name
-            );
-        }
+        let teams = self.teams()?;
+        let defs = self.db.list::<crate::team::loops::LoopDef>()?;
+        let def = pick_loop(defs, name, team, &teams, s)?;
+        let team = teams.into_iter().find(|t| t.id == def.team).context("这个值班的团队已经删掉了")?;
         self.wake_loop_now(&def.id)?;
         let title = def.title();
         log(
@@ -618,6 +616,43 @@ impl App {
     }
 }
 
+/// Loop `name` (its id or name) among `defs`, of team `team` (its id or name) when given: only
+/// a team the person lets the steward draft for is looked in; a name two of those Loops go by is
+/// refused, with each one's id; one only of a team set to Off says so.
+fn pick_loop(
+    defs: Vec<crate::team::loops::LoopDef>,
+    name: &str,
+    team: &str,
+    teams: &[Team],
+    s: &Settings,
+) -> Result<crate::team::loops::LoopDef> {
+    let (name, team) = (name.trim(), team.trim());
+    let team_of = |d: &crate::team::loops::LoopDef| teams.iter().find(|t| t.id == d.team);
+    let named: Vec<_> = defs
+        .into_iter()
+        .filter(|d| d.id == name || d.title() == name)
+        .filter(|d| team.is_empty() || team_of(d).is_some_and(|t| t.id == team || t.name == team))
+        .collect();
+    let (mut open, off): (Vec<_>, Vec<_>) = named.into_iter().partition(|d| s.team(&d.team).open());
+    match open.len() {
+        1 => Ok(open.remove(0)),
+        0 => match off.first().and_then(&team_of) {
+            Some(t) => bail!(
+                "用户把「{}」团队设成了「不能派」：你只能看它的值班，不能叫醒；请用户在 Mac 上的 Janus 或手机网页里处理",
+                t.name
+            ),
+            None => bail!("没有这个值班：用 list_teams 看每个团队的值班"),
+        },
+        _ => {
+            let each: Vec<String> = open
+                .iter()
+                .map(|d| format!("{}（「{}」团队）", d.id, team_of(d).map(|t| t.name.as_str()).unwrap_or_default()))
+                .collect();
+            bail!("有 {} 个值班叫「{name}」：{}。用 id 叫醒，或写上 team", open.len(), each.join("、"))
+        }
+    }
+}
+
 /// How stopping run or chat `h` goes: a run is cancelled, a chat's turn interrupted.
 fn held_target(h: &Held) -> DispatchTarget {
     match h.whose {
@@ -632,8 +667,49 @@ const BOARD_SHOWN: usize = 20;
 
 #[cfg(test)]
 mod tests {
-    use super::{Reply, names_number, reply_holds};
+    use super::{Reply, names_number, pick_loop, reply_holds};
+    use crate::steward::{Settings, TeamAccess};
+    use crate::team::Team;
+    use crate::team::loops::{LoopDef, LoopState};
     use serde_json::{Value, json};
+
+    /// A Loop's name is looked for only in the teams the steward may move on; two of them by one
+    /// name are refused with their ids, and the team picks one.
+    #[test]
+    fn a_loop_is_woken_in_its_own_team() {
+        let team = |id: &str, name: &str| Team { id: id.into(), name: name.into(), ..Default::default() };
+        let teams = [team("t1", "Site"), team("t2", "App"), team("t3", "Secret")];
+        let def = |id: &str, team: &str, name: &str| LoopDef {
+            id: id.into(),
+            team: team.into(),
+            name: name.into(),
+            prompt: String::new(),
+            schedule: None,
+            state: LoopState::Active,
+            solo: String::new(),
+        };
+        let defs =
+            || vec![def("l0", "t3", "巡检"), def("l1", "t1", "巡检"), def("l2", "t2", "巡检"), def("l3", "t3", "周报")];
+        let mut s = Settings::default();
+        s.teams.insert("t1".into(), TeamAccess::Ask);
+        s.teams.insert("t2".into(), TeamAccess::Ask);
+        // The first by name is of a team set to Off: not picked, and not refused for it.
+        let twice = pick_loop(defs(), "巡检", "", &teams, &s).unwrap_err().to_string();
+        assert!(
+            twice.contains("有 2 个值班叫「巡检」")
+                && twice.contains("l1（「Site」团队）")
+                && twice.contains("l2（「App」团队）"),
+            "{twice}"
+        );
+        assert_eq!(pick_loop(defs(), "巡检", "App", &teams, &s).unwrap().id, "l2");
+        assert_eq!(pick_loop(defs(), "巡检", "t1", &teams, &s).unwrap().id, "l1");
+        assert_eq!(pick_loop(defs(), "l2", "", &teams, &s).unwrap().id, "l2");
+        let off = pick_loop(defs(), "周报", "", &teams, &s).unwrap_err().to_string();
+        assert!(off.contains("「Secret」团队设成了「不能派」"), "{off}");
+        s.teams.remove("t2");
+        assert_eq!(pick_loop(defs(), "巡检", "", &teams, &s).unwrap().id, "l1", "only one open team has it");
+        assert!(pick_loop(defs(), "日报", "", &teams, &s).unwrap_err().to_string().contains("没有这个值班"));
+    }
 
     fn reply(answer: &str, content: Value, decline: bool) -> Reply {
         Reply { n: 1, choice: String::new(), answer: answer.into(), content, decline }

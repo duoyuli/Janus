@@ -181,7 +181,10 @@ pub(super) fn definitions(l: Lang) -> Vec<Value> {
                 "用户这一轮要让一个值班现在跑一次时用（用户允许你起草的团队的；值班的 id 或名字见 list_teams）。",
                 "Wake a Loop now, when the person asks to this turn (of a team they let you draft for; its id or name is in list_teams)."
             ),
-            json!({ "loop": { "type": "string", "description": tr!(l, "值班的 id 或名字", "The Loop's id or name") } }),
+            json!({
+                "loop": { "type": "string", "description": tr!(l, "值班的 id 或名字", "The Loop's id or name") },
+                "team": { "type": "string", "description": tr!(l, "值班所在团队的名字或 id；值班重名时写", "The Loop's team, by name or id; for a name two Loops go by") },
+            }),
             &["loop"],
         ),
     ]
@@ -303,7 +306,7 @@ impl App {
             }
             Tool::StopRun => self.stop_run(wake, &settings, &s("run"), l).await,
             Tool::RetryRun => self.retry_run(wake, &settings, &s("run"), l).await,
-            Tool::WakeLoop => self.wake_steward_loop(wake, &settings, &s("loop"), l),
+            Tool::WakeLoop => self.wake_steward_loop(wake, &settings, &s("loop"), &s("team"), l),
             other => bail!("没有这个工具：{other}"),
         }
     }
