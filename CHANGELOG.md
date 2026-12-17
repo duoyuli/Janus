@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.21
+
+- 改进：负责人这一轮结束、准备交付时，如果这一轮还有失败的子任务，或独立验证判定没通过、没法判断，Janus 先在负责人的会话里列出这些事实，告诉它一次再交付：负责人可以重试、让子任务返工，也可以直接交付，它们会作为风险列在交付里。这条核对每一轮只发一次，服务重启后也不重发；这一轮没有这类子任务时不打扰。以前负责人可能没注意到就直接交付并合并了。（#37）
+- 改进：交付提醒分轻重。交付留下没完成的事（失败或没执行的子任务、没通过的独立验证）时，任务的状态胶囊变成琥珀色的「已交付 · 有没完成的」，收件箱写明具体数目（如「1 个子任务失败、1 个验证没通过」），交付卡片上这几条标 ⚠ 排在前面。「改了文件没有独立验证」「负责人自己改的文件」「改了工作目录之外的文件」这类提醒照常列出，不改状态的文字和颜色。（#37）
+- 修复：子任务改了工作目录之外的文件，现在只记成一条提醒，不再算作「和工作目录对不上」：看板不再为它提醒负责人，交付里这个子任务不再显示「对不上 1 处」，卡片标题也不再写「和工作目录对不上」。已有的记录在升级时一并改过来。
+
+- Improved: when the lead ends its round and the run is about to be delivered, if the round still has a failed subtask, or an independent verification judged rejected or inconclusive, Janus first lists these facts in the lead's session and tells it once before delivering: the lead can retry, send the work back, or deliver as it is, and they are listed as risks in the delivery. This check is sent once a round, not again after a restart, and a round without such subtasks hears nothing. The lead used to be able to deliver and merge without noticing them. (#37)
+- Improved: delivery reminders now have two levels. When a delivery leaves work unfinished (a subtask that failed or never ran, an independent verification that did not pass), the run's status pill turns amber and reads "Delivered · Some work unfinished", the inbox says how many (such as "Subtasks failed: 1 · Verifications not passed: 1"), and those reminders are marked ⚠ and listed first on the delivery card. Reminders such as a change without an independent verification, files the lead changed itself, or files changed outside the working directory are listed as before and change neither the status text nor its color. (#37)
+- Fixed: a subtask changing files outside the working directory is now recorded as a note, not as a mismatch with the working directory: the board no longer flags it for the lead, the delivery no longer shows "Mismatches: 1" for that subtask, and the card is no longer titled as a mismatch. Existing records are converted on upgrade.
+
 ## 2026.12.17.20
 
 - 修复：依赖都已完成、只在等并发上限或执行者空闲的子任务，状态写「排队中」，不再写「等上游」，免得让人以为依赖配错了。依赖还没完成的仍写「等上游」；任务暂停或结束后不写「排队中」。子任务下的验证一行用同一个说法。（#35）
