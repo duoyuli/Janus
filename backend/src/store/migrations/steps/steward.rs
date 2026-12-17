@@ -1410,3 +1410,39 @@ pub fn accounts_pick_how_often(tx: &Transaction) -> Result<usize> {
     }
     Ok(changed)
 }
+
+/// Data version 126: a message of the steward's conversation may tell of several of the runs'
+/// events caught up at once (「期间有 N 件事」), so a team message is keyed by its run's event
+/// (`run_id`, `seq`), not by its message. Where the runs' events were read up to is kept
+/// (`steward_team_watch`), for Janus to go on from there when it starts again; an upgraded one
+/// starts from the upgrade. A table already in this shape is left alone.
+pub(crate) fn team_messages_catch_up_as_one(tx: &Transaction) -> Result<usize> {
+    let keyed_by_message: bool = tx.query_row(
+        "SELECT COUNT(*) > 0 FROM pragma_table_info('steward_team_messages') WHERE name = 'message' AND pk > 0",
+        [],
+        |r| r.get(0),
+    )?;
+    let mut changed = 0;
+    if keyed_by_message {
+        tx.execute_batch(
+            "CREATE TABLE steward_team_messages_new (
+               message TEXT NOT NULL, run_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
+               n INTEGER NOT NULL, key TEXT, PRIMARY KEY (run_id, seq)
+             );
+             INSERT OR IGNORE INTO steward_team_messages_new (message, run_id, seq, kind, n, key)
+               SELECT message, run_id, seq, kind, n, key FROM steward_team_messages;
+             DROP TABLE steward_team_messages;
+             ALTER TABLE steward_team_messages_new RENAME TO steward_team_messages;
+             CREATE INDEX steward_team_messages_message ON steward_team_messages (message);",
+        )?;
+        changed += tx.query_row("SELECT COUNT(*) FROM steward_team_messages", [], |r| r.get::<_, i64>(0))? as usize;
+    }
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS steward_team_watch (id INTEGER PRIMARY KEY CHECK (id = 1), read_to INTEGER NOT NULL);",
+    )?;
+    changed += tx.execute(
+        "INSERT OR IGNORE INTO steward_team_watch (id, read_to) VALUES (1, ?1)",
+        [crate::base::util::now_ms()],
+    )?;
+    Ok(changed)
+}

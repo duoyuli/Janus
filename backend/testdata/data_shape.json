@@ -1,5 +1,5 @@
 {
-  "dataVersion": 125,
+  "dataVersion": 126,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -19,6 +19,7 @@
     "CREATE INDEX steward_messages_at ON steward_messages (at)",
     "CREATE INDEX steward_skips_at ON steward_skips (at)",
     "CREATE INDEX steward_suggestions_open ON steward_suggestions (state, created_at)",
+    "CREATE INDEX steward_team_messages_message ON steward_team_messages (message)",
     "CREATE INDEX steward_tidy_plans_open ON steward_tidy_plans (state, created_at)",
     "CREATE INDEX steward_wechat_outbox_kind ON steward_wechat_outbox (kind, outcome)",
     "CREATE TABLE attempts ( run_id TEXT NOT NULL REFERENCES runs(id), subtask TEXT NOT NULL, n INTEGER NOT NULL, member TEXT NOT NULL, agent TEXT NOT NULL, session TEXT, workdir TEXT, status TEXT NOT NULL, error TEXT, started_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run_id, subtask, n) )",
@@ -48,7 +49,8 @@
     "CREATE TABLE \"steward_notification_cursors\" ( source TEXT PRIMARY KEY, delivered REAL NOT NULL, rec_id INTEGER NOT NULL, file INTEGER NOT NULL, at INTEGER NOT NULL)",
     "CREATE TABLE steward_skips ( source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, reason TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (source, key))",
     "CREATE TABLE \"steward_suggestions\" ( id TEXT PRIMARY KEY, page TEXT NOT NULL, item TEXT, action TEXT NOT NULL, was TEXT NOT NULL, text TEXT NOT NULL, why TEXT NOT NULL, refs TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
-    "CREATE TABLE \"steward_team_messages\" ( message TEXT PRIMARY KEY, run_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, key TEXT, UNIQUE (run_id, seq))",
+    "CREATE TABLE \"steward_team_messages\" ( message TEXT NOT NULL, run_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL, key TEXT, PRIMARY KEY (run_id, seq) )",
+    "CREATE TABLE steward_team_watch (id INTEGER PRIMARY KEY CHECK (id = 1), read_to INTEGER NOT NULL)",
     "CREATE TABLE steward_tidy_plans ( id TEXT PRIMARY KEY, source TEXT NOT NULL, path TEXT NOT NULL, title TEXT NOT NULL, why TEXT NOT NULL, changes TEXT NOT NULL, state TEXT NOT NULL, created_at INTEGER NOT NULL, decided_at INTEGER)",
     "CREATE TABLE \"steward_wechat\" ( id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL, protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL, cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER)",
     "CREATE TABLE \"steward_wechat_outbox\" ( message TEXT PRIMARY KEY, kind TEXT NOT NULL, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL)",

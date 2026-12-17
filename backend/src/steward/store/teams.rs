@@ -167,7 +167,8 @@ pub struct Dispatch {
     pub chat_sends: i64,
 }
 
-/// One thing a team's run did, as a message of the steward's conversation.
+/// One thing a team's run did, told in a message of the steward's conversation: its own, or one
+/// telling of several caught up at once.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TeamMessage {
     pub message: String,
@@ -441,23 +442,44 @@ impl Db {
         Ok(())
     }
 
-    /// Keep message `m` and the team message `t` of a run it is: once a run's event, so the
-    /// same event seen twice is noted once. Whether it was new.
-    pub fn add_team_message(&self, m: &Message, t: &TeamMessage) -> Result<bool> {
+    /// Keep message `m` and the team messages `ts` it tells of: one, or several caught up at once
+    /// (「期间有 N 件事」). Each is a run's event, so the same event seen twice is noted once; the
+    /// message is kept only when one of them is new. Whether one was.
+    pub fn add_team_messages(&self, m: &Message, ts: &[TeamMessage]) -> Result<bool> {
         let mut conn = self.0.lock().unwrap();
         let tx = conn.transaction()?;
-        let n = tx.execute(
-            "INSERT OR IGNORE INTO steward_team_messages (message, run_id, seq, kind, n, key) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![m.id, t.run, t.seq, t.kind.as_str(), t.n, t.key],
-        )?;
+        let mut n = 0;
+        for t in ts {
+            n += tx.execute(
+                "INSERT OR IGNORE INTO steward_team_messages (message, run_id, seq, kind, n, key) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![m.id, t.run, t.seq, t.kind.as_str(), t.n, t.key],
+            )?;
+        }
         if n > 0 {
             add_message_in(&tx, m)?;
-            if let Some(w) = t.wechat {
+            if let Some(w) = ts.iter().find_map(|t| t.wechat) {
                 super::wechat::put_outbox_in(&tx, &m.id, crate::steward::store::wechat::OutboxKind::Team, w, m.at)?;
             }
         }
         tx.commit()?;
         Ok(n > 0)
+    }
+
+    /// Up to when the runs' events were read for the conversation (`steward_team_watch`): none
+    /// before Janus first listened.
+    pub fn team_events_read_to(&self) -> Result<Option<i64>> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn.query_row("SELECT read_to FROM steward_team_watch WHERE id = 1", [], |r| r.get(0)).optional()?)
+    }
+
+    /// The runs' events were read for the conversation up to `at`.
+    pub fn set_team_events_read_to(&self, at: i64) -> Result<()> {
+        self.0.lock().unwrap().execute(
+            "INSERT INTO steward_team_watch (id, read_to) VALUES (1, ?1)
+             ON CONFLICT (id) DO UPDATE SET read_to = excluded.read_to",
+            params![at],
+        )?;
+        Ok(())
     }
 
     /// Whether event `seq` of run `run` was noted already: a team message is written once.
@@ -485,7 +507,7 @@ impl Db {
         }
         let ids = serde_json::to_string(ids)?;
         self.rows(
-            &format!("{TEAM_MESSAGE} WHERE t.message IN (SELECT value FROM json_each(?1))"),
+            &format!("{TEAM_MESSAGE} WHERE t.message IN (SELECT value FROM json_each(?1)) ORDER BY t.n"),
             params![ids],
             team_message_of,
         )
@@ -500,12 +522,17 @@ impl Db {
         self.rows(&format!("{DISPATCH} WHERE run_id IN (SELECT value FROM json_each(?1))"), params![runs], dispatch_of)
     }
 
-    /// The team message of message `message` (the conversation's view reads them all at once).
+    /// The team message of message `message`, the first when it tells of several (the
+    /// conversation's view reads them all at once).
     #[cfg(test)]
     pub fn team_message(&self, message: &str) -> Result<Option<TeamMessage>> {
         let conn = self.0.lock().unwrap();
         Ok(conn
-            .query_row(&format!("{TEAM_MESSAGE} WHERE t.message = ?1"), params![message], team_message_of)
+            .query_row(
+                &format!("{TEAM_MESSAGE} WHERE t.message = ?1 ORDER BY t.n LIMIT 1"),
+                params![message],
+                team_message_of,
+            )
             .optional()?)
     }
 

@@ -1267,3 +1267,55 @@ fn follow_ups_keep_the_consolidation_they_came_from() {
     let step = Step::Custom(steps::steward::follow_ups_keep_their_consolidation);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
+
+/// Version 126: a team message is keyed by its run's event, so one message may tell of several;
+/// the ones kept before stay one message each. Where the runs' events were read to starts at the
+/// upgrade. A second run changes nothing.
+#[test]
+fn team_messages_are_keyed_by_their_event() {
+    let path = temp_path("team-messages-by-event");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "DROP TABLE steward_team_messages;
+         DROP TABLE steward_team_watch;
+         CREATE TABLE steward_team_messages (
+             message TEXT PRIMARY KEY, run_id TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
+             n INTEGER NOT NULL, key TEXT, UNIQUE (run_id, seq));
+         INSERT INTO steward_team_messages (message, run_id, seq, kind, n, key)
+           VALUES ('m1', 'r', 3, 'question', 1, 'q-1'), ('m2', 'r', 7, 'failed', 2, NULL);",
+    )
+    .unwrap();
+    rewind(&conn, 125);
+    drop(conn);
+    let before = crate::base::util::now_ms();
+    open(&path).unwrap();
+    let mut conn = Connection::open(&path).unwrap();
+    let rows: Vec<(String, String, i64, i64)> = conn
+        .prepare("SELECT message, run_id, seq, n FROM steward_team_messages ORDER BY n")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(rows, [("m1".into(), "r".into(), 3, 1), ("m2".into(), "r".into(), 7, 2)]);
+    // One message may now hold another event; the same event still cannot be kept twice.
+    conn.execute(
+        "INSERT INTO steward_team_messages (message, run_id, seq, kind, n) VALUES ('m2', 'r', 8, 'failed', 3)",
+        [],
+    )
+    .unwrap();
+    assert!(
+        conn.execute(
+            "INSERT INTO steward_team_messages (message, run_id, seq, kind, n) VALUES ('m3', 'r', 3, 'failed', 4)",
+            []
+        )
+        .is_err()
+    );
+    let read_to: i64 = conn.query_row("SELECT read_to FROM steward_team_watch WHERE id = 1", [], |r| r.get(0)).unwrap();
+    assert!(read_to >= before, "read from the upgrade on");
+    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::team_messages_catch_up_as_one);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+}

@@ -107,8 +107,10 @@ impl Holder for Solo {
         false
     }
 
+    /// A Loop's session waiting long for a seat is told, as a goal run's is; a chat's the person
+    /// is watching, and a consolidation runs in the background with nobody waiting on it.
     fn tells_waits(&self) -> bool {
-        false
+        self.kind == SoloKind::Loop
     }
 
     /// The watchdog looks for calls going in circles, Janus's own tools aside.

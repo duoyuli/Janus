@@ -1547,7 +1547,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         key: Some("q-1".into()),
         wechat: Some(WechatDelivery::Pending),
     };
-    app.db.add_team_message(&m, &t).unwrap();
+    app.db.add_team_messages(&m, &[t]).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().sent.len(), 1, "nothing goes past the 24 hours");
 

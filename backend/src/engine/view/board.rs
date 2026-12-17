@@ -453,7 +453,8 @@ impl BoardFold {
         if let Some(n) = self.queue_wait.as_ref().filter(|_| st.run.status == Some(RecordStatus::Queued)) {
             open.push(n.fact(PendingKey::QueueWait(n.seq), PendingKind::QueueWait, &[], &[]));
         }
-        if st.run.active() {
+        // A Solo has no goal: a Loop's session waits for a seat as a run's does.
+        if !st.run.is_finished() {
             for (subtask, member, n) in &self.seat_waits {
                 if !subtask.is_empty() && st.subtask(subtask).is_none_or(|t| t.status.is_ended()) {
                     continue;

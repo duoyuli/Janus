@@ -103,15 +103,20 @@ struct StewardTeamCard: View {
                 Text(parts["head"].str).font(.caption.weight(.semibold)).foregroundStyle(Tone.blue.color)
                 Text(parts["src"].str).font(.caption).foregroundStyle(.secondary)
             }
-            Text(parts["title"].str).font(.body.weight(.semibold)).textSelection(.enabled)
+            // Several caught up at once in one message have no one title, nor one page to open.
+            if !parts["title"].str.isEmpty {
+                Text(parts["title"].str).font(.body.weight(.semibold)).textSelection(.enabled)
+            }
             if !words.isEmpty {
                 Text(words).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
-                Button(parts["open"].str) {
-                    if let solo = parts["solo"].string { store.open(.solo(solo)) } else { store.open(.run(parts["run"].str)) }
+                if let open = parts["open"].string {
+                    Button(open) {
+                        if let solo = parts["solo"].string { store.open(.solo(solo)) } else { store.open(.run(parts["run"].str)) }
+                    }
+                    .buttonStyle(.link).font(.caption)
                 }
-                .buttonStyle(.link).font(.caption)
                 if let sent = parts["delivery"]["text"].string {
                     Text(sent).font(.caption).foregroundStyle(parts["delivery"]["ok"].truthy ? .secondary : Tone.amber.color)
                 }

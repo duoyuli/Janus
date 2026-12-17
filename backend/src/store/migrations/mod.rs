@@ -766,6 +766,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "子任务的痕迹里不算对不上的提醒（改了工作目录之外的文件）单独记在 traceNotes，不再混在 traceGaps 里：子任务的结论（subtask.succeeded）和交付的验收记录里，traceGaps 中这样的一行移到 traceNotes；有 traceGaps 的记录都补上 traceNotes（没有就是空）",
         steps: &[Step::Custom(steps::runs::trace_notes_leave_trace_gaps)],
     },
+    Migration {
+        version: 126,
+        name: "管家对话里的一条消息可以说几件团队的事（启动时补读的「期间有 N 件事」）：团队消息 steward_team_messages 改为按事件（run_id、seq）为主键，message 不再唯一，已有的照旧一条消息一件。新表 steward_team_watch 记下团队的事件读到了什么时候（read_to），Janus 再启动时从这里接着补读；升级的从升级的那一刻算起",
+        steps: &[Step::Custom(steps::steward::team_messages_catch_up_as_one)],
+    },
 ];
 
 /// The data version this build reads and writes.

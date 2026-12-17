@@ -36,6 +36,7 @@ mod rework;
 mod seats;
 mod skill_router;
 mod steward;
+mod steward_catch_up;
 mod steward_chats;
 mod steward_hub;
 mod subtasks;
