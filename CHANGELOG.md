@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.12
+
+- 新功能：数字员工有了历史版本。每次保存都留一版，记下谁改的（你在编辑器里、招聘顾问的提议和它给的理由、终端里的 Agent、Janus 的默认数字员工、恢复旧版）、什么时候和为什么；内容没变的保存不另记。数字员工编辑器底部的「历史版本…」列出每一版，点开一版能看它和上一版比改了什么：其他项写改前改后，指令逐行标出删掉和新加的；「恢复到这一版」把它存成新的一版，现在的内容也留在历史里。恢复只能在 Mac 上做，配对的手机能看历史。升级后已有的数字员工各有一个起始版本。
+- 新功能：任务和对话记下用的是数字员工的第几版，成员卡片上写着「数字员工第 N 版」；升级前开始的任务不显示。
+
+- New: digital employees have a history. Every save keeps a version with who made it (you in the editor, a Recruiter proposal with its reason, an agent in the terminal, Janus's default employees, a restore), when and why; a save that changes nothing keeps none. "History…" at the bottom of the employee editor lists the versions; open one to see what it changed from the one before: other fields before and after, the instructions line by line with what was removed and added. "Restore This Version" saves it as a new version, and what is there now stays in the history. Only the Mac can restore; a paired phone can read the history. After the upgrade every existing employee starts with one version.
+- New: runs and chats record which version of each digital employee they use, and the member card says "Digital employee version N"; runs started before the upgrade show nothing.
+
 ## 2026.12.17.11
 
 - 新功能：任务被耽搁时，管家告诉你。负责人很久没有动静、目标排队 30 分钟还没开始、某个会话等 Agent 空位等了 30 分钟，管家会在对话里（接了微信的也发到微信）说一声，规则和提问、失败一样：你派的任务都说，别的任务看「其他任务的动静也告诉我」。只说事实，比如「排队 40 分钟还没开始」「负责人 10 分钟没有动静」，不替你判断卡没卡住；事情过去了（开始了、等到空位了、负责人又动了）就不再说。你自己的对话不算在内，服务重启造成的中断也不推送。
