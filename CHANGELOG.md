@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.8
+
+- 修复：整理团队记忆的页面不再把窗口撑变形。整理的总结较长时，页面和侧栏会排得比窗口高得多，页面标题、会话卡片头和输入框都出了窗口，侧栏的行也看不见，两边只剩空着的深色栏。现在页面上的文字再长，侧栏和页面都按窗口的大小排；对话、值班、管家、团队和任务页也一样。窗口缩到最小时，放不下的页面标题留在窗口里，多出的部分在下面。
+- 修复：整理页「改了的记忆」只有几条时，列表和会话之间不再空出一大块。
+
+- Fixed: the team memory consolidation page no longer pushes the window out of shape. With a long summary, the page and the sidebar were laid out far taller than the window: the page's title, the session card's header and the input box went out of view, the sidebar's rows too, leaving empty dark columns either side. Now the sidebar and the page are laid out to the window whatever the text on the page; chats, Loops, the Steward, team and run pages too. In a window made as small as it goes, a page that does not fit keeps its title in view and runs past the bottom.
+- Fixed: a consolidation page with only a few changed memories no longer leaves a wide gap between the list and the conversation.
+
 ## 2026.12.17.7
 
 - 改进：所有图片都在应用里看大图。任务和对话里存下的图片、管家页的图片、输入框上方的附图和文档窗口里 Markdown 的图片，点开都是同一个可缩放的大图；本机文件的图片不再跳到「预览」，大图下方有「在预览中打开」。
