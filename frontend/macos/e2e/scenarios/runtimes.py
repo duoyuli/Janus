@@ -6,6 +6,7 @@ never a `reload` that would hide a page that does not refresh."""
 
 import os
 import shutil
+import threading
 
 from app import drawn
 from lib import RUNTIME_PACKAGES, Registry, STAND_IN_VERSION, read_file, wait
@@ -14,8 +15,10 @@ from scenarios import scenario
 CLAUDE = RUNTIME_PACKAGES["claude"]
 NEW = "9.10.0"
 # This scenario's server checks for updates this long after it starts, not after the built-in 45
-# seconds (docs/interfaces/20261031-configuration.md#test_timers): long enough for the app to
-# open the settings page first, which the check has to find open.
+# seconds (docs/interfaces/20261031-configuration.md#test_timers): after the restart below, the
+# app shows the resumed version well before the next check could tell it. The first check still
+# waits on the registry until the app has shown the version before the update (`Registry.held`):
+# racing it with the app opening the settings page lost under load.
 CHECK_AFTER = 15
 
 
@@ -24,6 +27,8 @@ def runtime_updates(ctx, c):
     """运行组件自动升级：服务启动后自己发现并安装新版本，旧版本保留；设置页开着时自己刷新；切回旧版本即固定，重启服务后仍固定；恢复自动更新回到最新"""
     reg = Registry()
     reg.latest[CLAUDE] = NEW
+    # The server's check gets no answer about claude until the page shows the version before it.
+    before = reg.held[CLAUDE] = threading.Event()
     # A failed download is not tried again: the install that fails below would otherwise spend
     # 70 seconds in npm's own retries.
     with ctx.private("runtimes", npm_config_registry=reg.url, npm_config_fetch_retries="0",
@@ -54,6 +59,8 @@ def runtime_updates(ctx, c):
             row = next(x for x in st["runtimes"] if x["id"] == "claude")
             c(row["current"] == STAND_IN_VERSION and row["state"] == "idle",
               f"应用：自动升级前显示 {STAND_IN_VERSION}，没有状态词（{row['current']}/{row['state']}）")
+            # Now the check may find the new version and install it.
+            before.set()
 
             # The server checks `CHECK_AFTER` seconds after start and installs by itself. The app
             # is told nothing: the new version can only show because the open page reads again.
@@ -69,6 +76,7 @@ def runtime_updates(ctx, c):
             a = claude()
             return a if a["current"] == NEW else None
 
+        before.set()  # without the app, nothing to wait for
         a = wait(upgraded, f"服务自动把 claude 升到 {NEW}（不需要手动触发）", 60)
         c(not a["pinned"], "自动升级后不是固定状态")
         c(any(v["version"] == STAND_IN_VERSION for v in a["versions"]), f"旧版本 {STAND_IN_VERSION} 保留，可以切回")

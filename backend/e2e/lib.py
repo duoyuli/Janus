@@ -303,7 +303,8 @@ class Registry:
     """A stand-in npm registry on 127.0.0.1: what the server's runtime checks read when it runs with
     `npm_config_registry` pointing here, so they never reach npm. Every package's latest version is
     the stand-in runtimes' until a scenario sets another (`latest[package]`); the packages asked
-    about are recorded in `asked`.
+    about are recorded in `asked`. A package in `held` gets no answer until its event is set: a
+    scenario stops the server's update check there, before it can install anything.
 
     It also serves a tarball for each version it names, built the way `stand_in_runtimes` builds
     the installed directory (a Node script handing stdio to fake_acp.py), with the `dist` hashes
@@ -317,7 +318,7 @@ class Registry:
         import tarfile
         from urllib.parse import unquote
         reg = self
-        self.latest, self.asked, self.tarballs = {}, [], {}
+        self.latest, self.asked, self.tarballs, self.held = {}, [], {}, {}
         self.python = python or sys.executable
 
         def tarball(name, version):
@@ -352,6 +353,8 @@ class Registry:
                     return
                 name = path.lstrip("/")
                 reg.asked.append(name)
+                if name in reg.held:
+                    reg.held[name].wait(120)
                 latest = reg.latest.get(name, STAND_IN_VERSION)
                 versions = {}
                 for v in dict.fromkeys([STAND_IN_VERSION, latest]):
