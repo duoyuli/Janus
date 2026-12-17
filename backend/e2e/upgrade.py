@@ -40,7 +40,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lib import (ADDR, ROOT, ApiError, Checks, Fake, Server, build_server, foreign, home_db, http, lower_priority, machine_lock, run,  # noqa: E402
+from lib import (HOMES, ROOT, ApiError, Checks, Fake, Server, build_server, foreign, free_addr, home_db, http, lower_priority, machine_lock, run,  # noqa: E402
                  say, stand_in_runtimes)
 
 check = Checks("升级")
@@ -113,8 +113,25 @@ def seeds_in(backend):
     return out
 
 
+class Fresh(Server):
+    """A server that listens on a port nothing holds each time it starts. The old and new servers
+    start one after another on the same home for minutes; a port chosen once was free when chosen,
+    but between two starts another test's server (the product test runs beside this one) could
+    take it, and the next start would exit at once."""
+
+    def start(self):
+        self.addr = free_addr()
+        HOMES[self.addr] = self.home
+        SERVING[0] = self.addr
+        return super().start()
+
+
+# The address of the server started last: the one `api` talks to.
+SERVING = [None]
+
+
 def api(method, path, body=None):
-    return http(ADDR, method, path, body)
+    return http(SERVING[0], method, path, body)
 
 
 # Released servers never change, so each is built once, by commit, and kept in the system's
@@ -408,7 +425,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     run(["git", "-C", ws, "-c", "user.name=e2e", "-c", "user.email=e2e@e2e", "commit", "-q", "--allow-empty", "-m", "init"])
     log = os.path.join(tmp, f"janus-{tag}.log")
     fake = Fake(os.path.join(tmp, "fake-" + tag))
-    old = Server(old_bin, home, log, env=QUIET)
+    old = Fresh(old_bin, home, log, env=QUIET)
     old.start()
     try:
         conn, custom, tester, ids = write_old_data(ws, fake)
@@ -440,7 +457,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
           f"migrate --dry-run 预览（{expect}）且没有遗留问题：{preview.stdout.strip() or preview.stderr.strip()}")
     check(db_version(home) == old_version and not backups(home), "预览没有改动数据")
 
-    new = Server(new_bin, home, log, env=QUIET)
+    new = Fresh(new_bin, home, log, env=QUIET)
     meta = new.start()
     try:
         check(meta.get("dataVersion") == latest, f"数据版本升到 {latest}（实际 {meta.get('dataVersion')}）")
@@ -567,7 +584,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     db.execute(f"PRAGMA user_version = {latest + 1}")
     db.commit()
     db.close()
-    refused = subprocess.run([new_bin], env=dict(os.environ, JANUS_HOME=newer, JANUS_ADDR=ADDR), capture_output=True, text=True, timeout=30)
+    refused = subprocess.run([new_bin], env=dict(os.environ, JANUS_HOME=newer, JANUS_ADDR=free_addr()), capture_output=True, text=True, timeout=30)
     check(refused.returncode != 0 and "更新的 Janus" in (refused.stdout + refused.stderr), "拒绝打开更新版本的数据")
 
 

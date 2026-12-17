@@ -407,12 +407,22 @@ class Server:
         self.proc = subprocess.Popen([self.binary], env=env, stdout=open(self.log, "a"), stderr=subprocess.STDOUT)
         for _ in range(300):
             if self.proc.poll() is not None:
-                raise Failure(f"{self.binary} 退出了（{self.proc.returncode}），见 {self.log}")
+                raise Failure(f"{self.binary} 退出了（{self.proc.returncode}），见 {self.log}{self.tail()}")
             try:
                 return http(self.addr, "GET", "/api/meta", timeout=2)
             except (OSError, ApiError):
                 time.sleep(0.2)
-        raise Failure(f"{self.binary} 在 {self.addr} 上没有响应，见 {self.log}")
+        raise Failure(f"{self.binary} 在 {self.addr} 上没有响应，见 {self.log}{self.tail()}")
+
+    def tail(self, n=40):
+        """The log's last `n` lines, for a failure to carry: the log may be gone by the time
+        someone reads the failure (the upgrade test removes its folder)."""
+        try:
+            with open(self.log, errors="replace") as f:
+                lines = f.read().splitlines()[-n:]
+        except OSError:
+            return ""
+        return "\n日志最后 {} 行：\n{}".format(len(lines), "\n".join(lines)) if lines else ""
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
