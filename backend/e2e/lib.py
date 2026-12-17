@@ -100,22 +100,28 @@ E2E_LOCK = os.path.join("/tmp", f"janus-e2e-{os.getuid()}.lock")
 # Set while a run holds the lock, so the steps `just e2e` starts (themselves e2e entry points) run
 # under their parent's lock instead of waiting for it.
 E2E_LOCK_HELD = "JANUS_E2E_LOCK_HELD"
+# One full `cargo test` at a time (`just test`, also step 2 of `just e2e`). A lock of its own: a
+# full run inside `just e2e` waits for it while holding the e2e lock, and a `just test` run on its
+# own never asks for the e2e lock, so neither can wait on the other for good.
+TEST_LOCK = os.path.join("/tmp", f"janus-cargo-test-{os.getuid()}.lock")
+TEST_LOCK_HELD = "JANUS_TEST_LOCK_HELD"
 _held_lock = []
 
 
-def machine_lock(what):
-    """Wait until no other end-to-end run is going on this machine, then hold the lock until this
-    process ends (the system releases it however the process ends). `what` names this run to the
-    ones that queue behind it."""
-    if os.environ.get(E2E_LOCK_HELD):
+def machine_lock(what, path=E2E_LOCK, held=E2E_LOCK_HELD, kind="端到端测试"):
+    """Wait until no other run of this `kind` is going on this machine (the lock at `path`), then
+    hold the lock until this process ends (the system releases it however the process ends).
+    `what` names this run to the ones that queue behind it; `held` is set for the processes this
+    one starts, which then run under it instead of waiting."""
+    if os.environ.get(held):
         return
     import fcntl
-    f = open(E2E_LOCK, "a+")
+    f = open(path, "a+")
     try:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         f.seek(0)
-        say(f"另一套端到端测试正在运行（{f.read().strip() or '没有写明是谁'}），排队等它结束……")
+        say(f"另一套{kind}正在运行（{f.read().strip() or '没有写明是谁'}），排队等它结束……")
         start = time.time()
         fcntl.flock(f, fcntl.LOCK_EX)
         say(f"轮到这一套了，排队 {time.time() - start:.0f} 秒")
@@ -123,7 +129,7 @@ def machine_lock(what):
     f.truncate()
     f.write(f"{what}，进程 {os.getpid()}，目录 {ROOT}，{time.strftime('%H:%M:%S')} 开始")
     f.flush()
-    os.environ[E2E_LOCK_HELD] = "1"
+    os.environ[held] = "1"
     _held_lock.append(f)
 
 

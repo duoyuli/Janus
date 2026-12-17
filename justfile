@@ -24,9 +24,10 @@ cc-fix:
 dev:
     cd backend && cargo run
 
-# 运行全部测试
-test:
-    cd backend && cargo test --locked
+# @project-doc docs/operations/20261031-testing.md#test_lock
+# 运行后端测试（参数交给 cargo test）；不按名字过滤的完整运行在这台 Mac 上同一时间只跑一份，别的在排队
+test *args:
+    python3 -I backend/e2e/cargo_test.py {{args}}
 
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
