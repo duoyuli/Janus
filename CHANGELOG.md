@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.9
+
+- 修复：很久没人动的老仓库也能从提交记录开始第一次整理团队记忆。以前第一次整理只读 90 天内的提交，Janus 之外最新的提交在几年前的仓库一次都读不到，整理不会开始。现在 90 天内没有提交时，改读最近的 200 次（不限时间），提示里写明是「最近的 N 次（90 天内没有提交）」；90 天内有提交时照旧只读这些，已经整理过的团队也照旧从上次整理读起。很早以前 Janus 任务带来的提交，包括之后被 rebase、cherry-pick 的副本，照样不算进去。
+
+- Fixed: a repository no one has touched for a long time can now start its team memory's first consolidation from its commits. The first consolidation read only the commits of the last 90 days, so a repository whose latest commit outside Janus was years ago gave it none, and it never started. Now, with no commit in 90 days, it reads the latest 200 whenever made, and the prompt says so: "the latest N commits (none within 90 days)". A repository with recent commits still gets only those, and a team consolidated before still reads from its last consolidation. Commits Janus's runs brought long ago, and their rebased or cherry-picked copies, are still left out.
+
 ## 2026.12.17.8
 
 - 修复：整理团队记忆的页面不再把窗口撑变形。整理的总结较长时，页面和侧栏会排得比窗口高得多，页面标题、会话卡片头和输入框都出了窗口，侧栏的行也看不见，两边只剩空着的深色栏。现在页面上的文字再长，侧栏和页面都按窗口的大小排；对话、值班、管家、团队和任务页也一样。窗口缩到最小时，放不下的页面标题留在窗口里，多出的部分在下面。
