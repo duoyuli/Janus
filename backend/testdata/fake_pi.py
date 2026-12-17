@@ -352,7 +352,7 @@ if "归纳新收进的内容" in prompt and not calls_in(prompt):
         call(n, "edit_page", {"page": "看过的新内容", "kind": "topic",
                               "add": [{"section": "概述", "text": "有一条值得记下的新内容", "refs": [{"item": found.group(1), "quote": "值得记下"}]}]})
         n += 1
-        call(n, "skip_page", {"page": "猫", "why": "只出现过一次"})
+        call(n, "skip_page", {"pages": ["猫"], "why": "只出现过一次"})
     said.append("归纳好了" if found else "没有要记的")
     if "到期收拾的文件夹「" in prompt:
         n, text = tidy(prompt, n)

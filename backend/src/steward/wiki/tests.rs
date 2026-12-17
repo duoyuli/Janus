@@ -779,21 +779,62 @@ async fn pages_it_changed_are_new_until_opened() {
     w.task = Task::Organize { first_look: true };
     *app.steward.doing.lock().unwrap() = crate::steward::agent::work::Doing { front: None, back: Some(Job::Organize) };
     tool(&app, &mut w, Job::Organize, "edit_page", add("张三", "person")).await;
-    tool(&app, &mut w, Job::Organize, "skip_page", json!({ "page": "李四", "why": "只出现过一次" })).await;
+    tool(&app, &mut w, Job::Organize, "skip_page", json!({ "pages": ["李四"], "why": "只出现过一次" })).await;
     assert!(unseen(&app).is_empty(), "the first look lights up nothing");
     w.task = Task::Organize { first_look: false };
     tool(&app, &mut w, Job::Organize, "edit_page", add("王五", "person")).await;
     assert_eq!(unseen(&app), ["人/王五"]);
-    let lines = std::mem::take(&mut w.wiki_lines);
-    assert_eq!(lines, ["「张三」：新增 1 条", "没建「李四」：只出现过一次", "「王五」：新增 1 条"]);
+    let lines = w.wiki_log(Lang::Zh);
+    assert_eq!(lines, ["「张三」：新增 1 条", "「王五」：新增 1 条", "没建「李四」：只出现过一次"]);
     *app.steward.doing.lock().unwrap() = crate::steward::agent::work::Doing::default();
     app.wiki().append_log("2026-12-05 06:00", &lines).unwrap();
     let log = std::fs::read_to_string(app.wiki().dir.join("log.md")).unwrap();
-    assert!(log.contains("## 2026-12-05 06:00\n\n- 「张三」：新增 1 条\n- 没建「李四」：只出现过一次\n"), "{log}");
+    assert!(
+        log.contains(
+            "## 2026-12-05 06:00\n\n- 「张三」：新增 1 条\n- 「王五」：新增 1 条\n- 没建「李四」：只出现过一次\n"
+        ),
+        "{log}"
+    );
     assert!(app.wiki().pending().unwrap().is_empty() && !app.wiki().names().contains(&"log".to_string()));
 
     app.wiki_page_view("人/王五", Lang::Zh).unwrap();
     assert!(unseen(&app).is_empty(), "opened, seen");
+}
+
+/// Pages let be for one reason share one line of `log.md`, however many calls name them and
+/// however often: a class of senders costs a line, not a line each; past eight names the line
+/// counts the rest. A call naming none, or no reason, is refused.
+#[tokio::test]
+async fn pages_let_be_for_one_reason_share_a_line() {
+    let (app, _d) = ready("wiki-skipped");
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
+    let mass = "群发和自动发来的消息";
+    tool(&app, &mut w, Job::Organize, "skip_page", json!({ "pages": ["95588", "招商银行信用卡"], "why": mass })).await;
+    tool(&app, &mut w, Job::Organize, "skip_page", json!({ "pages": ["李四"], "why": "只在群里被别人提到" })).await;
+    tool(&app, &mut w, Job::Organize, "skip_page", json!({ "pages": ["GitHub Actions", "95588"], "why": mass })).await;
+    assert_eq!(
+        w.wiki_log(Lang::Zh),
+        ["没建「95588」「招商银行信用卡」「GitHub Actions」：群发和自动发来的消息", "没建「李四」：只在群里被别人提到"]
+    );
+    let many: Vec<String> = (1..=11).map(|n| format!("服务号{n}")).collect();
+    tool(&app, &mut w, Job::Organize, "skip_page", json!({ "pages": many, "why": "服务号" })).await;
+    assert_eq!(
+        w.wiki_log(Lang::Zh)[2],
+        "没建「服务号1」「服务号2」「服务号3」「服务号4」「服务号5」「服务号6」「服务号7」「服务号8」等 11 个：服务号"
+    );
+    assert_eq!(
+        w.wiki_log(Lang::En)[2],
+        "Let 服务号1, 服务号2, 服务号3, 服务号4, 服务号5, 服务号6, 服务号7, 服务号8 and 3 more be: 服务号"
+    );
+    for args in [
+        json!({ "pages": [], "why": mass }),
+        json!({ "pages": ["  "], "why": mass }),
+        json!({ "pages": ["王五"], "why": " " }),
+    ] {
+        let (text, error) = tool(&app, &mut w, Job::Organize, "skip_page", args).await;
+        assert!(error && text.contains("pages 和 why 都要写"), "{text}");
+    }
+    assert_eq!(w.wiki_log(Lang::Zh).len(), 3);
 }
 
 /// A look over what came in writes the pages, appends what it did and let be to `log.md`, and

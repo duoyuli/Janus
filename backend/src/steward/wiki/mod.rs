@@ -7,6 +7,7 @@
 
 pub(crate) mod about_you;
 mod edit;
+pub(crate) use edit::Skipped;
 pub(super) use edit::skip_page;
 pub mod merge;
 mod named;

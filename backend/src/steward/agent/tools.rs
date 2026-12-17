@@ -7,7 +7,7 @@
 //! | accounts | `source_tools`, `use_source_tool` | read | the read-only tools of the accounts the person connected (`connectors::lookup`) |
 //! | wiki | `wiki_pages`, `read_page`, `wiki_search` | read | read the wiki, but its private pages |
 //! | wiki | `edit_page` | automatic, or approved first | change a page (`wiki::edit`): one commit, logged, can be undone; what the person wrote becomes a suggestion they decide on |
-//! | wiki | `skip_page` | logged | a look notes a page it chose not to make, and why, in the wiki's `log.md` |
+//! | wiki | `skip_page` | logged | a look notes pages it chose not to make, and why, in the wiki's `log.md`: a line a reason |
 //! | wiki | `resolve_conflicts` | automatic | pick, for each place the wiki and the person's repository both changed, this Mac's lines, the repository's or both (`wiki::merge`); no words of its own |
 //! | follow-ups | `add_follow_up` | done then reported | note a follow-up; logged, can be taken back |
 //! | follow-ups | `update_follow_up`, `close_follow_up` | done then reported | change or close an open follow-up as what came in says; logged, can be undone |
@@ -271,11 +271,11 @@ fn all_definitions(l: Lang) -> Value {
             Tool::SkipPage,
             tr!(
                 l,
-                "记下你决定不建的页和原因（例如只出现过一次、和用户没有往来），写进这次归纳的记录。",
-                "Note a page you chose not to make and why (it came up once, the person has no dealings with it): it goes in this look's log."
+                "记下你决定不建的页和原因，写进这次归纳的记录。pages 列出名字，why 写原因；原因相同的一次列全，同一次归纳里原因相同的合成一行。",
+                "Note pages you chose not to make and why, for this look's log. `pages` lists the names, `why` the reason; name all that share a reason at once: within a look, those of one reason share one line."
             ),
-            json!({ "page": { "type": "string" }, "why": { "type": "string" } }),
-            &["page", "why"],
+            json!({ "pages": { "type": "array", "items": { "type": "string" } }, "why": { "type": "string" } }),
+            &["pages", "why"],
         ),
         tool(
             Tool::AddFollowUp,

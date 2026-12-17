@@ -12,7 +12,7 @@
 
 use crate::app::App;
 use crate::attachments::Checked;
-use crate::base::lang::tr;
+use crate::base::lang::{Lang, tr};
 use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::{prompts, tools};
 use crate::steward::sidecar::NeededBy;
@@ -152,9 +152,11 @@ pub(crate) struct Wake {
     /// The wiki pages (paths) given its run because the person's words name them
     /// (`App::named_pages`): the answer kept next lists them.
     pub pages: Vec<String>,
-    /// What it did to the wiki, a line each (pages changed, pages let be and why): what a look
-    /// appends to `log.md`.
+    /// What it did to the wiki, a line each page it changed: what a look appends to `log.md`,
+    /// before the pages it let be.
     pub wiki_lines: Vec<String>,
+    /// The pages it let be, by reason (`skip_page`).
+    pub skipped: Vec<crate::steward::wiki::Skipped>,
     /// The plan it proposed: one a wake.
     pub planned: Option<String>,
 }
@@ -212,12 +214,18 @@ impl Wake {
             looked: vec![],
             pages: vec![],
             wiki_lines: vec![],
+            skipped: vec![],
             planned: None,
         }
     }
 
     pub(crate) fn job(&self) -> Job {
         self.task.job()
+    }
+
+    /// Its lines of `log.md`: the pages it changed, then the pages it let be, a line a reason.
+    pub(crate) fn wiki_log(&self, l: Lang) -> Vec<String> {
+        self.wiki_lines.iter().cloned().chain(self.skipped.iter().map(|s| s.line(l))).collect()
     }
 
     /// Whether it is the first look over what came in.
@@ -703,7 +711,7 @@ impl App {
         woke: &Result<String>,
         nothing: Option<String>,
     ) -> Result<usize> {
-        let lines = &wake.wiki_lines;
+        let lines = wake.wiki_log(self.language());
         let written = match (lines.is_empty(), &nothing, woke) {
             (false, _, _) => lines.clone(),
             (true, Some(n), Ok(_)) => vec![n.clone()],

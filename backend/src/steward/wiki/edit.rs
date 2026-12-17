@@ -186,15 +186,63 @@ impl Other {
     }
 }
 
-/// The `skip_page` tool: a page `wake` did not make, and why, for the look's log.
-pub(in crate::steward) fn skip_page(args: &Value, wake: &mut Wake, l: Lang) -> Result<String> {
-    let page = args["page"].as_str().unwrap_or_default().trim();
-    let why = args["why"].as_str().unwrap_or_default().trim();
-    if page.is_empty() || why.is_empty() {
-        bail!("page 和 why 都要写");
+/// Pages a look let be for one reason (`why`), in the order it named them: one line of `log.md`
+/// however many there are.
+#[derive(Debug)]
+pub(crate) struct Skipped {
+    why: String,
+    pages: Vec<String>,
+}
+
+impl Skipped {
+    /// The names a line lists before it only counts the rest.
+    const NAMED_MAX: usize = 8;
+
+    /// Its line in `log.md`.
+    pub(crate) fn line(&self, l: Lang) -> String {
+        let named = self.pages.iter().take(Self::NAMED_MAX);
+        let named = match l {
+            Lang::Zh => named.map(|p| format!("「{p}」")).collect(),
+            Lang::En => named.map(String::as_str).collect::<Vec<_>>().join(", "),
+        };
+        let named = match self.pages.len() {
+            n if n > Self::NAMED_MAX => {
+                let rest = n - Self::NAMED_MAX;
+                tr!(l, "{named}等 {n} 个", "{named} and {rest} more")
+            }
+            _ => named,
+        };
+        crate::base::text::clip(&tr!(l, "没建{named}：{}", "Let {named} be: {}", self.why), 300)
     }
-    let line = tr!(l, "没建「{page}」：{why}", "Let {page} be: {why}");
-    wake.wiki_lines.push(crate::base::text::clip(&line, 200));
+}
+
+/// The `skip_page` tool: pages `wake` did not make, and why, for the look's log; pages let be for
+/// the same reason before in this wake share its line, so a class of senders costs one line.
+pub(in crate::steward) fn skip_page(args: &Value, wake: &mut Wake, l: Lang) -> Result<String> {
+    let why = args["why"].as_str().unwrap_or_default().trim();
+    let pages: Vec<&str> = args["pages"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|p| p.as_str().map(str::trim).filter(|p| !p.is_empty()))
+        .collect();
+    if pages.is_empty() || why.is_empty() {
+        bail!("pages 和 why 都要写：pages 列出不建的名字，why 写原因");
+    }
+    let at = match wake.skipped.iter().position(|s| s.why == why) {
+        Some(at) => at,
+        None => {
+            wake.skipped.push(Skipped { why: why.to_string(), pages: vec![] });
+            wake.skipped.len() - 1
+        }
+    };
+    let skipped = &mut wake.skipped[at];
+    for p in pages {
+        if !skipped.pages.iter().any(|q| q == p) {
+            skipped.pages.push(p.to_string());
+        }
+    }
     Ok(tr!(l, "记下了。", "Noted."))
 }
 
