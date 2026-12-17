@@ -236,6 +236,44 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// With the concurrency cap reached, a ready independent verification takes the next free slot
+/// ahead of a subtask put on the board before it (issue #35): `V1` is written after `T2`, yet starts
+/// first once `T1` is done.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ready_verification_starts_before_ordinary_subtasks_in_the_queue() {
+    let h = harness_with(
+        "verification-first",
+        &[("lead", false), ("m1", true), ("m2", true), ("m3", true)],
+        json!({ "T1": ["edit:a.rs"], "T2": ["ok"], "V1": ["approve"] }),
+        |c| c.max_concurrent_attempts = 1,
+    );
+    let run = start(
+        &h,
+        json!([
+            subtask("T1", "m1", json!({})),
+            subtask("T2", "m3", json!({})),
+            subtask("V1", "m2", json!({ "verifies": "T1" }))
+        ]),
+    )
+    .await;
+    wait_until(&h.app, &run, "all done", |e| {
+        ["T1", "T2", "V1"].iter().all(|t| subtask_event(e, "subtask.succeeded", t))
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    let seq = |kind: &str, subtask: &str| {
+        evs.iter().find(|e| e.kind == kind && e.subtask.as_deref() == Some(subtask)).map(|e| e.seq).unwrap()
+    };
+    assert!(seq("attempt.started", "T1") < seq("attempt.started", "V1"));
+    assert!(
+        seq("attempt.started", "V1") < seq("attempt.started", "T2"),
+        "the ready verification goes ahead of T2, though T2 is first on the board"
+    );
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     let h =

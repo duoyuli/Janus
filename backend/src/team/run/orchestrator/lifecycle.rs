@@ -183,10 +183,17 @@ impl App {
                         .filter(|t| t.status() == SubtaskStatus::Running)
                         .map(|t| t.member.clone())
                         .collect();
-                    for t in st.subtasks.iter_mut().filter(|t| t.status() == SubtaskStatus::Pending) {
+                    // Independent verifications go first, so a ready one takes the next free slot
+                    // instead of waiting behind subtasks put on the board after it; each group keeps
+                    // board order.
+                    let mut order: Vec<usize> =
+                        (0..st.subtasks.len()).filter(|&i| st.subtasks[i].status() == SubtaskStatus::Pending).collect();
+                    order.sort_by_key(|&i| st.subtasks[i].def.verifies.is_none());
+                    for i in order {
                         if running_count >= cap {
                             break;
                         }
+                        let t = &mut st.subtasks[i];
                         if t.def.deps.iter().all(|d| succeeded.contains(d)) && !busy.contains(&t.member) {
                             busy.insert(t.member.clone());
                             running_count += 1;
