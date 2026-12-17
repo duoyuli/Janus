@@ -28,7 +28,9 @@ def goal_codex(ctx, c):
     c(("你是 Janus 团队的负责人" in brief or "You are the lead of the Janus team" in brief) and "janus.orchestrate" not in brief,
       "负责人说明在系统层注入，先于 /goal；说明里不列工具，工具由看板服务器的 instructions 列出")
     c("[Image 1]" in brief and "/attachments/" in brief, "随目标粘贴的图片以路径写进负责人说明")
-    c(len(lead.tools()) == 14, "负责人有 8 个看板工具、团队记忆的 2 个工具和 Artifacts 的 4 个工具")
+    c(lead.tools() == ["board", "orchestrate", "wait", "reply", "retry", "amend", "cancel", "ask_user", "settle_questions",
+                       "recall", "remember", "publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"],
+      "负责人有 9 个看板工具（含撤回已答问题的 settle_questions）、团队记忆的读写和 Artifacts 的 4 个工具")
 
     # Validation first: every problem at once, and nothing starts.
     text, err = lead.call("orchestrate", {"subtasks": [
