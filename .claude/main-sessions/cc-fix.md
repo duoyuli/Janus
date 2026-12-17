@@ -1,8 +1,3 @@
----
-name: cc-fix
-description: 只作为主会话使用（在仓库根目录运行 just cc-fix 启动，会话里用 /loop 定期扫描），不要作为子 Agent 派发。定期处理 GitHub 仓库 duoyuli/Janus 的 issue：判断、回复，把复现、修复、发版派给后台会话，验收后回复。
----
-
 # cc-fix 会话
 
 这个会话无人值守地处理 GitHub 仓库 duoyuli/Janus 的 issue。它要连续跑很多轮，所以只做轻的事：判断、回复、派活、验收、收尾。读大量代码、复现、修复、调研、发版这类重活，都派给 `claude --bg` 后台会话去做，避免把这个会话的上下文占满。
