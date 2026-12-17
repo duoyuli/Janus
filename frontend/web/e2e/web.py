@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, local_token, real_node, run, say, scratch, stand_in_runtimes, subtask, wait  # noqa: E402
+from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, local_token, machine_lock, real_node, run, say, scratch, stand_in_runtimes, subtask, wait  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 
@@ -104,6 +104,7 @@ def main():
     p.add_argument("--built", action="store_true", help="frontend/web/dist is already built (just e2e builds it first)")
     p.add_argument("playwright", nargs="*", help="arguments for playwright test (after --)")
     a = p.parse_args()
+    machine_lock(" ".join(["just e2e-web"] + sys.argv[1:]))
     server_bin = build(a.built)
     tmp = scratch("janus-web-e2e-")
     report = os.path.join(tmp, "report")

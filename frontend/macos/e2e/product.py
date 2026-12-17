@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import APP_BUILT, App, build_app, over_budget, run_scenario, write_report  # noqa: E402
-from lib import ADDR, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, real_node, run, say, scratch, stand_in_runtimes  # noqa: E402
+from lib import ADDR, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, machine_lock, real_node, run, say, scratch, stand_in_runtimes  # noqa: E402
 import scenarios  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
 
@@ -180,6 +180,7 @@ def main():
     if unknown:
         sys.exit(f"没有这些场景：{', '.join(sorted(unknown))}（--list 列出全部）")
 
+    machine_lock(" ".join(["just e2e-product"] + sys.argv[1:]))
     server_bin, app_bin, node = build(a.packaged)
     tmp = scratch("janus-e2e-")
     report_dir = os.path.join(tmp, "report")

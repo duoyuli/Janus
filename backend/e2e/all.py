@@ -33,7 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from app import APP_BUILT, build_app  # noqa: E402
-from lib import ROOT, SERVER_BUILT, build_server, scratch  # noqa: E402
+from lib import ROOT, SERVER_BUILT, build_server, machine_lock, scratch  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 # What the web client's build reads besides its own folder: the Mac app's English strings
@@ -88,6 +88,8 @@ def build_web():
 
 def main():
     args = sys.argv[1:]
+    # Its steps run under this lock: they find it held and do not queue.
+    machine_lock(" ".join(["just e2e"] + args))
     logs = scratch("janus-e2e-all-")
     t0 = time.time()
     print("构建 Web 版（just web）…", flush=True)

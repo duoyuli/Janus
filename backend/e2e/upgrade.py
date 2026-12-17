@@ -40,8 +40,8 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lib import (ADDR, ROOT, ApiError, Checks, Fake, Server, build_server, foreign, home_db, http, run, say,  # noqa: E402
-                 stand_in_runtimes)
+from lib import (ADDR, ROOT, ApiError, Checks, Fake, Server, build_server, foreign, home_db, http, machine_lock, run,  # noqa: E402
+                 say, stand_in_runtimes)
 
 check = Checks("升级")
 
@@ -570,6 +570,7 @@ def main():
     p.add_argument("--keep", action="store_true", help="keep the temporary directory")
     p.add_argument("--dump-fixture", help="write the oldest tag's pre-upgrade data as SQL to this path")
     a = p.parse_args()
+    machine_lock(" ".join(["just e2e-upgrade"] + sys.argv[1:]))
     tags = a.tags or subprocess.run(["git", "-C", ROOT, "tag", "--list", "v*", "--sort=-creatordate"], capture_output=True, text=True, check=True).stdout.split()[:3]
     tmp = tempfile.mkdtemp(prefix="janus-upgrade-e2e-")
     say(f"临时目录：{tmp}")

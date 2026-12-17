@@ -93,6 +93,40 @@ def run(cmd, **kw):
     return subprocess.run(cmd, check=True, **kw)
 
 
+# One end-to-end run at a time on this machine (docs/operations/20261031-testing.md#e2e_lock):
+# runs from several worktrees at once slowed each other until scenarios timed out. A fixed path,
+# not the temporary directory: TMPDIR may differ between the sessions that start runs.
+E2E_LOCK = os.path.join("/tmp", f"janus-e2e-{os.getuid()}.lock")
+# Set while a run holds the lock, so the steps `just e2e` starts (themselves e2e entry points) run
+# under their parent's lock instead of waiting for it.
+E2E_LOCK_HELD = "JANUS_E2E_LOCK_HELD"
+_held_lock = []
+
+
+def machine_lock(what):
+    """Wait until no other end-to-end run is going on this machine, then hold the lock until this
+    process ends (the system releases it however the process ends). `what` names this run to the
+    ones that queue behind it."""
+    if os.environ.get(E2E_LOCK_HELD):
+        return
+    import fcntl
+    f = open(E2E_LOCK, "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        f.seek(0)
+        say(f"另一套端到端测试正在运行（{f.read().strip() or '没有写明是谁'}），排队等它结束……")
+        start = time.time()
+        fcntl.flock(f, fcntl.LOCK_EX)
+        say(f"轮到这一套了，排队 {time.time() - start:.0f} 秒")
+    f.seek(0)
+    f.truncate()
+    f.write(f"{what}，进程 {os.getpid()}，目录 {ROOT}，{time.strftime('%H:%M:%S')} 开始")
+    f.flush()
+    os.environ[E2E_LOCK_HELD] = "1"
+    _held_lock.append(f)
+
+
 # Set by `just e2e` (backend/e2e/all.py) to the service it built before its steps: a test that
 # finds it uses that binary and builds nothing.
 SERVER_BUILT = "JANUS_SERVER_BUILT"
