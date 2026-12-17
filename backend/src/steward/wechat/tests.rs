@@ -312,11 +312,16 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
     connected(&app, &url, &s).await;
     let mut bots = said(7, "bot-1", "我自己", "ctx-x");
     bots["message_type"] = json!(2);
+    // The answer waits until "typing" shows: one that comes sooner shows none.
+    let go = app.cfg.layout.home().join("go");
+    let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [
         said(5, "stranger", "call add_follow_up {\"text\":\"陌生人的跟进\"}", "ctx-x"),
         bots,
-        said(6, "me", "你好", "ctx-me"),
+        said(6, "me", &slow, "ctx-me"),
     ]}));
+    until("typing shown", || s.lock().unwrap().typing.contains(&1)).await;
+    std::fs::write(&go, "").unwrap();
     until("answered", || !s.lock().unwrap().sent.is_empty()).await;
     let sent = s.lock().unwrap().sent[0]["msg"].clone();
     assert_eq!(sent["to_user_id"], "me");
@@ -328,12 +333,11 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
     assert_eq!(s.lock().unwrap().sent_headers.as_ref().unwrap()["Authorization"], "Bearer bt-very-secret");
 
     let texts: Vec<String> = app.db.messages(0).unwrap().into_iter().map(|m| m.text).collect();
-    assert_eq!(texts, ["你好", "收到"], "nobody else's words reach the steward");
+    assert_eq!(texts, [slow.as_str(), "收到"], "nobody else's words reach the steward");
     assert!(app.db.follow_ups(0).unwrap().is_empty(), "nor wake it");
     let prompt = std::fs::read_to_string(app.cfg.layout.steward_tmp().join("start.json")).unwrap();
     assert!(prompt.contains("微信"), "it is told to answer in plain text for WeChat");
-    until("typing shown and hidden", || s.lock().unwrap().typing.ends_with(&[2])).await;
-    assert!(s.lock().unwrap().typing.contains(&1));
+    until("typing hidden", || s.lock().unwrap().typing.ends_with(&[2])).await;
 
     until("delivered", || wechat_messages(&app).last().is_some_and(|m| m["delivery"].is_object())).await;
     let msgs = wechat_messages(&app);
@@ -679,8 +683,10 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     // before the message comes: a wake that began first would answer it.
     std::fs::remove_file(&go).unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(92, "me", &slow, "c2")] }));
+    // This message's answer, not the last one's still settling.
     until("answering", || {
-        again.steward.doing.lock().unwrap().front_job() == Some(crate::steward::agent::work::Job::Reply)
+        wechat_messages(&again).len() == 3
+            && again.steward.doing.lock().unwrap().front_job() == Some(crate::steward::agent::work::Job::Reply)
     })
     .await;
     let old = again.steward.wechat.receiving.lock().unwrap().take().unwrap();

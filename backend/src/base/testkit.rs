@@ -63,9 +63,11 @@ pub fn set_up_steward(app: &App, more: Value) {
     app.steward_consent(crate::steward::tests::typed(json!({ "agree": true }))).unwrap();
 }
 
-/// Wait until `ok` holds, looking every 20 ms for ten seconds at most.
+/// Wait until `ok` holds, looking every 20 ms for a minute at most: as long as the flow tests
+/// wait (`wait_until`), since under a heavy load (several test runs at once) starting the steward's
+/// stand-in sidecar alone can take longer than ten seconds.
 pub async fn until(what: &str, mut ok: impl FnMut() -> bool) {
-    for _ in 0..500 {
+    for _ in 0..3000 {
         if ok() {
             return;
         }

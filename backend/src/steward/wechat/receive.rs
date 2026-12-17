@@ -322,6 +322,11 @@ impl App {
             Ok(None) => (!self.wechat_live(conn.era)).then_some(WechatDelivery::Disconnected),
             Err(e) => {
                 crate::base::config::log(format!("微信：回答失败：{e:#}"));
+                // Stopped with its connection (disconnected, consent withdrawn): that is why it
+                // was not answered, as when it was stopped before its turn.
+                if !self.wechat_live(conn.era) {
+                    return Some(WechatDelivery::Disconnected);
+                }
                 let l = self.language();
                 let text = tr!(
                     l,
