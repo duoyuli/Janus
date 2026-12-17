@@ -49,6 +49,9 @@ extension Snapshots {
             // Whether every composer of the main window lies inside it (null without one): a part
             // that pushes the page past the window takes the composer out of view.
             "composerInWindow": composerInWindow(),
+            // Where the main window lays out its sidebar and the page beside it (`PageProbe`): both
+            // fill the window's height whatever the page shows.
+            "mainLayout": PageProbe.json,
             // The pages the app opened in the browser, oldest first: published ones and 「打开」.
             "artifactsOpened": JSON.array(store.artifactsOpened.map { JSON($0.absoluteString) }),
             // The newest review window: its list as headed, whether it can be searched, and each
@@ -588,6 +591,34 @@ enum SessionProbe {
                         if SessionProbe.trail.count > 600 { SessionProbe.trail.removeFirst(SessionProbe.trail.count - 600) }
                     }
                     .onChange(of: following, initial: true) { SessionProbe.following = following }
+            } else {
+                content
+            }
+        }
+    }
+}
+
+/// Where the main window's sidebar and the page in its detail column are laid out, in the
+/// window's coordinates, with the window's content size (`Snapshots.active` only): a page whose
+/// minimum size became the window's laid both out taller than the window.
+enum PageProbe {
+    enum Part: String { case sidebar, page }
+    static var frames: [Part: CGRect] = [:]
+
+    static var json: JSON {
+        func rect(_ r: CGRect?) -> JSON {
+            guard let r else { return .null }
+            return ["x": JSON(Int(r.minX.rounded())), "y": JSON(Int(r.minY.rounded())), "width": JSON(Int(r.width.rounded())), "height": JSON(Int(r.height.rounded()))]
+        }
+        let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.contentView?.bounds
+        return ["window": rect(window), "sidebar": rect(frames[.sidebar]), "page": rect(frames[.page])]
+    }
+
+    struct Probe: ViewModifier {
+        let part: Part
+        func body(content: Content) -> some View {
+            if Snapshots.active {
+                content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PageProbe.frames[part] = $0 }
             } else {
                 content
             }

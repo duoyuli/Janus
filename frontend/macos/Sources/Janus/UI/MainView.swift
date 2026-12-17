@@ -45,6 +45,7 @@ struct MainView: View {
     private var split: some View {
         NavigationSplitView {
             Sidebar(store: store)
+                .modifier(PageProbe.Probe(part: .sidebar))
                 .tourSpot(.sidebar, store.tourStage)
                 .tourLayer(store, card: false)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
@@ -54,7 +55,8 @@ struct MainView: View {
             // points at a time (the chats end-to-end scenario checks it).
             ZStack {
                 detail
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .detailPage()
+                    .modifier(PageProbe.Probe(part: .page))
                     .background(Color.page)
             }
             .tourLayer(store, card: true)

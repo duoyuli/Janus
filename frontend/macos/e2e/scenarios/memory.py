@@ -201,9 +201,14 @@ def memory(ctx, c):
     text, err = keeper.call("forget", {"id": extra, "reason": "并进怎么跑测试", "into": howto["id"]})
     c(not err and len(memories()) == 2, f"整理把一条并进另一条（{text[:30]}）")
     t.fake.wait_call("consolidation prompt")
-    t.fake.touch("consolidation-go", "合并 1 条：清缓存并进怎么跑测试")
+    # What the lead ends with is long, as a real one's is: a first line (the summary on top of the
+    # page) with a run of characters that cannot break, then a path, a code block and JSON on
+    # lines of their own. None of it may push the page past the window or widen it.
+    summary = "合并 1 条：清缓存并进怎么跑测试，依据 " + "x" * 150
+    t.fake.touch("consolidation-go", summary + "\n\n路径：/tmp/" + "/a-very-long-folder-name" * 12 + "/cache.json\n\n```json\n"
+                 + '{"memories": [' + ", ".join(f'{{"id": "m{i}", "title": "怎么跑测试", "hook": "先装依赖再跑测试"}}' for i in range(12)) + "]}\n```\n")
     done = wait(lambda: [e for e in ctx.api("GET", ctx.at(consolidation))["events"] if e["type"] == "memory.consolidated"], "整理结束", 60)[0]["data"]
-    c(done["forgotten"] == 1 and done["saved"] == 2 and done["summary"] == "合并 1 条：清缓存并进怎么跑测试", "整理记下改了什么")
+    c(done["forgotten"] == 1 and done["saved"] == 2 and done["summary"] == summary, "整理记下改了什么")
     wait(lambda: ctx.api("GET", ctx.at(consolidation))["run"]["status"] == "delivered", "整理已交付", 30)
     full = zh()
     view = full["consolidation"]
@@ -220,9 +225,17 @@ def memory(ctx, c):
                            "收件箱出现整理好了", "reload", "open inbox")
         entry = next(e for e in st["pending"] if e["run"] == consolidation)
         c(entry["canWait"] and entry["title"] in ("团队记忆整理好了", "Team memory consolidated"), "应用：收件箱里是「团队记忆整理好了」，可以推迟，看过可以忽略")
+        # The team page lays the window out as every page should: the sidebar and the page fill
+        # its height, side by side.
+        home = ctx.app.do(f"open home:{ws}")["mainLayout"]
         st = ctx.ui(c, consolidation, lambda run, s: run["consolidation"] and (run.get("consolidated") or {}).get("forgotten") == 1, "整理页显示整理的结果")
-        ctx.app.do(f"open {ctx.owner(consolidation)}:{consolidation}", "shot memory-consolidation")
+        st = ctx.app.do(f"open {ctx.owner(consolidation)}:{consolidation}", "shot memory-consolidation")
         c(drawn(ctx.app.picture("memory-consolidation")), "应用：整理页画出来了（memory-consolidation.png）")
+        laid = st["mainLayout"]
+        window, page, side = laid["window"], laid["page"], laid["sidebar"]
+        c(page == home["page"] and side == home["sidebar"] and page["y"] >= 0 and page["y"] + page["height"] <= window["height"]
+          and page["x"] + page["width"] <= window["width"] and st["composerInWindow"] is True,
+          f"应用：整理页长长的总结、不断行的字、路径、代码块和 JSON 不把页面撑出窗口，侧栏和页面的位置、宽高和团队页一样，输入框在窗口里（{laid}，团队页 {home}）")
         st = ctx.app.until(lambda s: [x["id"] for x in ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("changes", [])] == [howto["id"], extra]
                            and ((s.get("consolidationChanges") or {}).get(consolidation) or {}).get("canUndo") is True,
                            "整理页列出改了的记忆", f"open {ctx.owner(consolidation)}:{consolidation}")

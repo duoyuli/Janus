@@ -53,3 +53,15 @@ struct Yielding<Content: View>: View {
         .frame(minHeight: min(height, 80), maxHeight: height)
     }
 }
+
+extension View {
+    /// A page in the main window's detail column: it fills the column, and the column, not the
+    /// page, says how small the window may get. Text that sizes to its content (`Note`, a
+    /// card's `fixedSize` lines) measures one character a line when the window works out its
+    /// minimum size at zero width, and that height became the window's: the page and the sidebar
+    /// were laid out taller than the window and centred, so the page's title, its composer and
+    /// the sidebar's rows went out of view. The window keeps its own minimum (`JanusApp`).
+    func detailPage() -> some View {
+        frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+    }
+}
