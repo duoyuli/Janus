@@ -4,6 +4,16 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.13
+
+- 新功能：连接的账号（GitHub、Gmail、Notion 和设成「也收」的 MCP 服务器）多久收一次，在各自的卡片上选：每 5 分钟、15 分钟、30 分钟、1 小时、2 小时或 4 小时。每收一次都要由收集的 Agent 调用模型，收得少一些就省一些。默认和以前一样（GitHub、Gmail 5 分钟，Notion 和自己加的 15 分钟），改了从下一次收集起生效，「现在收一遍」不受它限制；卡片和「账号」那一行按每个账号实际的间隔写。文件夹、Agent 会话、系统通知和本机的日历、提醒事项、备忘录不调用模型，间隔不变。
+- 新功能：管家每晚回看 Wiki 的时间可以选，在 Wiki 上紧挨着归纳间隔，每个整点一档，默认仍是凌晨 3 点，按 Janus 的时区。
+- 改进：归纳新内容的间隔多了每 6 小时、8 小时和 12 小时三档。
+
+- New: how often a connected account (GitHub, Gmail, Notion, and MCP servers set to collect) is collected is picked on its card: every 5, 15 or 30 minutes, or every 1, 2 or 4 hours. Each collection has the collecting agent call the model, so collecting less often spends less. The default is as before (5 minutes for GitHub and Gmail, 15 for Notion and your own servers); a change counts from the next collection, and Collect Now doesn't wait for it. The card and the Accounts heading say each account's own interval. Folders, Agent sessions, notifications and Calendar, Reminders and Notes on this Mac call no model and keep their fixed pace.
+- New: you can pick when the Steward reviews its wiki each night, right next to the organizing interval on the wiki, on any hour; 3 AM by default, in Janus's time zone.
+- Improved: organizing what came in can also be every 6, 8 or 12 hours.
+
 ## 2026.12.17.12
 
 - 新功能：数字员工有了历史版本。每次保存都留一版，记下谁改的（你在编辑器里、招聘顾问的提议和它给的理由、终端里的 Agent、Janus 的默认数字员工、恢复旧版）、什么时候和为什么；内容没变的保存不另记。数字员工编辑器底部的「历史版本…」列出每一版，点开一版能看它和上一版比改了什么：其他项写改前改后，指令逐行标出删掉和新加的；「恢复到这一版」把它存成新的一版，现在的内容也留在历史里。恢复只能在 Mac 上做，配对的手机能看历史。升级后已有的数字员工各有一个起始版本。
