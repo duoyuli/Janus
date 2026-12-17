@@ -56,15 +56,15 @@ claude --bg -n <名字> -w <名字> --permission-mode bypassPermissions "$(cat <
 
 ## 等待
 
-后台会话不在当前工具的跟踪范围内，完成了不会通知你。所以每派一个，就起一个后台运行的等待循环（Bash 设 `run_in_background: true`）。它退出时你会收到通知：
+后台会话做完或停下要问人时，不会通知本会话。有派出去的会话在跑时，用 Monitor 运行 `watch_agents.py` 盯着，结果一出来就处理，不等用户来问：
 
-```sh
-sleep 20
-while true; do
-  s=$(claude agents --json 2>/dev/null | python3 -c 'import json,sys; a=[x for x in json.load(sys.stdin) if x.get("id")=="<编号>"]; print(a[0].get("status","?")+"/"+a[0].get("state","?") if a else "gone")')
-  case "$s" in busy/*|*/working) sleep 60;; *) echo "session=$s"; break;; esac
-done
-```
+- **命令**：`python3 -I .claude/main-sessions/watch_agents.py --state <scratchpad>/watch-agents.json --exact <名字> [<名字> ...]`，`timeout_ms` 取 1800000。名字是本会话派出、还没收尾的全部会话的完整名字。`--exact` 按完整名字匹配，盯 `image-zoom` 时不会把 `image-zoom-2` 也算进来。
+- **通知**：每条是一行 `<名字> <编号> <state>`，state 是 `done`、`blocked`、`gone`（没收尾就从列表里消失）或不认识的状态。按下文「收到通知后」处理那个会话。脚本说 `claude agents` 连续失败时，自己用 `claude agents --json --all` 看一遍。
+- **什么时候挂**：派出或续跑会话之后，只要有会话在跑、本会话的 Monitor 没在跑，就挂一个。同一时间只挂一个：Monitor 在跑但名单里没有新派的会话时，用 TaskStop 停掉它，再用完整名单重挂。收尾掉的会话，下次挂时从名单里去掉。
+- **什么时候结束**：名单上没有会话在跑时脚本自己退出。Monitor 最多活 30 分钟，到期的通知不用告诉用户，还有会话在跑就重挂。
+- **状态文件**：一直用同一个路径。脚本按它接着比，重挂后报过的不再报，空档里的变化照报；换了名单，不在新名单里的会话不比。文件不存在时脚本只记下现状、不报，所以第一次挂之前先用 `claude agents --json --all` 看一遍现有会话，已经停下的当场处理。
+
+Monitor 只是让结果早点到，不是事实来源，本会话重启后就没了。收到通知或用户追问时，仍按 `claude agents --json --all` 核对。
 
 派出去以后，先告诉用户派了什么、你定了哪些默认值、怎么查看进度，然后结束这一轮。不要在前台等。
 
@@ -77,7 +77,7 @@ done
    - **API 断开、停在半路：** 让它接着做，做法见下一条。
 3. **给停下的会话续上：** 先 `claude stop <编号>`，再运行
    `claude --bg --resume <完整 sessionId> "<答复或继续的指令>"`。
-   只给指令，不带别的参数：会话用启动时保存的名字、权限模式和工作目录在原编号上接着跑，在哪个目录运行都一样。带了参数，或者没先停掉，就会另起一个副本，编号是新的，名字也换成自动起的；输出里有 `started a copy` 时，停掉副本，确认原会话已停，再续一次。续上后用原编号重新起等待循环。会话卡在提问对话框上时，用 SendMessage 发的消息送不到，只能这样续。
+   只给指令，不带别的参数：会话用启动时保存的名字、权限模式和工作目录在原编号上接着跑，在哪个目录运行都一样。带了参数，或者没先停掉，就会另起一个副本，编号是新的，名字也换成自动起的；输出里有 `started a copy` 时，停掉副本，确认原会话已停，再续一次。续上后按「等待」一节处理 Monitor：它在跑、名单里有这个会话就不用动，否则重挂。会话卡在提问对话框上时，用 SendMessage 发的消息送不到，只能这样续。
 4. **收尾：**
    - 主工作区运行 `git merge --ff-only origin/main`。别人没提交的改动会挡住快进，被挡住就跳过，在汇报里说明。
    - `claude stop <编号>`、`git worktree unlock` 和 `git worktree remove .claude/worktrees/<名字>`、`git branch -D worktree-<名字>`，最后确认没有残留的 worktree。
