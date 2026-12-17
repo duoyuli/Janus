@@ -89,13 +89,13 @@ pub struct Memory {
     pub created_at: i64,
     pub updated_at: i64,
     pub record_title: Option<String>,
-    pub record_status: Option<String>,
+    pub record_status: Option<RecordStatus>,
 }
 
 impl Memory {
     /// Whether later runs get it: not when the run that wrote it was cancelled.
     pub fn in_use(&self) -> bool {
-        self.record_status.as_deref().and_then(RecordStatus::parse) != Some(RecordStatus::Cancelled)
+        self.record_status != Some(RecordStatus::Cancelled)
     }
 
     /// Whether this version is the person's own.
@@ -167,7 +167,7 @@ fn memory_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Memory> {
         created_at: r.get(11)?,
         updated_at: r.get(12)?,
         record_title: r.get(13)?,
-        record_status: r.get(14)?,
+        record_status: r.get::<_, Option<String>>(14)?.as_deref().and_then(RecordStatus::parse),
     })
 }
 

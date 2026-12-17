@@ -232,7 +232,7 @@ impl MemoryFacts {
     /// back, the team's folder does not have it yet. Quiet time counts from the last time it was
     /// found or written, whichever came later: a memory a consolidation just rewrote is not stale.
     fn attention(&self, m: &Memory, files: &[(String, refs::RefState)], now: i64) -> MemoryAttention {
-        let settled = !m.record_status.as_deref().and_then(RecordStatus::parse).is_some_and(RecordStatus::is_active);
+        let settled = !m.record_status.is_some_and(RecordStatus::is_active);
         let has = |state| settled && files.iter().any(|(_, s)| *s == state);
         let quiet =
             |since: i64, after_ms, after_runs| now - since >= after_ms && self.delivered_after(since) >= after_runs;
@@ -726,7 +726,7 @@ mod tests {
         assert_eq!(few_since.attention(&m, &[], now), MemoryAttention::None, "four runs since it was found");
         m.updated_at = now - 2 * DAY_MS;
         assert_eq!(long.attention(&m, &[], now), MemoryAttention::None, "rewritten since it was last found");
-        m.record_status = Some(RecordStatus::Running.as_str().into());
+        m.record_status = Some(RecordStatus::Running);
         assert_eq!(long.attention(&m, &files(&[Gone]), now), MemoryAttention::None, "its run is still at work");
 
         assert_eq!(
