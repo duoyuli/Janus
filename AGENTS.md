@@ -6,8 +6,9 @@
 
 ## Project Doc Gate
 
-- 执行任何仓库任务之前，先加载名为 `project-doc` 的 skill。当前会话调用不了它就立即停止，唯一允许的下一步是回复：「当前环境未安装或未加载 `project-doc` skill，仓库规则不允许继续工作。请安装或启用该 skill 后，在新会话中重试。」
-- 加载后，在本会话的第一个任务中读一遍 `docs/index.md`，之后按它的路由和 skill 的规则，只读任务用得上的章节。
+- 在仓库或它的 worktree 里启动的 Claude Code 会话，由项目的 SessionStart hook（`.claude/hooks/session_start.sh`）在开始时、`/clear` 和压缩上下文之后注入 `project-doc` skill 的说明和 `docs/index.md`，不用再加载 skill、再读索引。
+- 其他 Agent，以及上下文里没有这份注入内容的会话：执行任何仓库任务之前，先加载名为 `project-doc` 的 skill，在本会话的第一个任务中读一遍 `docs/index.md`。调用不了这个 skill 时停下，回复：「当前环境未安装或未加载 `project-doc` skill，仓库规则不允许继续工作。请安装或启用该 skill 后，在新会话中重试。」
+- 之后按索引的路由和 skill 的规则，只读任务用得上的章节。
 
 ## 约定
 
