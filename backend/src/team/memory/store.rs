@@ -472,7 +472,7 @@ mod tests {
     #[test]
     fn a_memory_keeps_each_version_it_leaves() {
         let home = crate::base::scratch::dir("db-memory-versions");
-        let db = Db::open(&crate::base::layout::Layout::new(&home)).unwrap().0;
+        let db = Db::open_for_test(&crate::base::layout::Layout::new(&home));
         let write = |title| MemoryWrite {
             kind: MemoryKind::Fact,
             title,
@@ -518,7 +518,7 @@ mod tests {
         use crate::engine::record::{LogOwner, RecordKind, SoloKind};
         use crate::store::db::Event;
         let home = crate::base::scratch::dir("db-memory-recalls");
-        let db = Db::open(&crate::base::layout::Layout::new(&home)).unwrap().0;
+        let db = Db::open_for_test(&crate::base::layout::Layout::new(&home));
         let in_team = |id: &str| serde_json::json!({ "team": { "id": id, "name": id, "path": "/tmp/x" } });
         db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &in_team("w1"), 1).unwrap();
         db.insert_record("l1", RecordKind::Solo(SoloKind::Loop), "l", "/tmp", &in_team("w1"), 1).unwrap();

@@ -43,7 +43,7 @@ fn stand_in_runtimes(layout: &crate::base::layout::Layout) {
     }
 }
 
-/// An `App` over a fresh database in `dir`, for tests, with the stand-in runtimes installed.
+/// An `App` over the database in `dir` (a copy of the test template when there is none yet), for tests, with the stand-in runtimes installed.
 pub(crate) fn test_app(dir: &Path) -> Arc<App> {
     test_app_with(dir, |_| {})
 }
@@ -86,5 +86,5 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         wiki_local_remotes: true,
     };
     set(&mut cfg);
-    App::new(Db::open(&cfg.layout).unwrap().0, cfg)
+    App::new(Db::open_for_test(&cfg.layout), cfg)
 }

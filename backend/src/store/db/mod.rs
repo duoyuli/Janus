@@ -17,6 +17,8 @@ pub(crate) mod inbox_marks;
 pub(crate) mod merge_backs;
 mod solos;
 #[cfg(test)]
+mod template;
+#[cfg(test)]
 pub use crate::steward::store::activity::{Activity, ActivityData};
 pub use inbox_marks::InboxMark;
 
@@ -1262,7 +1264,7 @@ mod tests {
 
     fn temp_db(name: &str) -> (Db, std::path::PathBuf) {
         let home = crate::base::scratch::dir(&format!("db-{name}"));
-        (Db::open(&crate::base::layout::Layout::new(&home)).unwrap().0, home)
+        (Db::open_for_test(&crate::base::layout::Layout::new(&home)), home)
     }
 
     /// Paging walks every run once, newest first, also through runs created in the same

@@ -1210,6 +1210,8 @@ fn running_state_is_held_by_app() {
         // The tests' folders: one root per test process, each name taken once in it.
         ("backend/src/base/scratch.rs", "ROOT"),
         ("backend/src/base/scratch.rs", "TAKEN"),
+        // The tests' template database: built once per test process, then only copied.
+        ("backend/src/store/db/template.rs", "TEMPLATE"),
     ];
     let mutable = ["Mutex<", "RwLock<", "Atomic", "OnceLock<", "OnceCell<", "RefCell<", "Cell<"];
     let mut found = Vec::new();
