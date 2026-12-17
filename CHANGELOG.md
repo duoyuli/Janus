@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.20
+
+- 修复：依赖都已完成、只在等并发上限或执行者空闲的子任务，状态写「排队中」，不再写「等上游」，免得让人以为依赖配错了。依赖还没完成的仍写「等上游」；任务暂停或结束后不写「排队中」。子任务下的验证一行用同一个说法。（#35）
+- 改进：一个任务同时进行的子任务满了时，空出的位置先给已经就绪的独立验证（`verifies`），其余子任务仍按上看板的顺序排队。以前验证要排在看板上位置比它靠前的普通子任务之后，被验证的子任务完成后可能要等很久才开始核对。验证只在被验证的子任务完成后才就绪，普通子任务最多晚一个位置，不会被一直挡住。给负责人的编排说明也补上了并发上限和排队的先后。（#35）
+
+- Fixed: a subtask whose dependencies have all finished and that only waits for the run's concurrency cap or its assignee to be free now reads "Queued" instead of "Waiting on upstream", which made it look as if its dependencies were set up wrong. One with a dependency still open still reads "Waiting on upstream"; in a paused or finished run nothing reads "Queued". The verification row under a subtask uses the same word. (#35)
+- Improved: when a run has as many subtasks in progress as it allows, a free slot goes first to an independent verification (`verifies`) that is ready, and the other subtasks still queue in board order. A verification used to wait behind ordinary subtasks written before it, so checking a finished subtask could start long after it was done. A verification is only ready once the subtask it checks is done, so ordinary subtasks are delayed by a slot at most, never held back for good. The lead's orchestration notes now also explain the cap and the queue order. (#35)
+
 ## 2026.12.17.19
 
 - 改进（内部）：后端的普通业务测试不再各自从空库跑一遍全部数据迁移。每个测试进程先按真实流程建一个模板库，之后每个测试复制一份到自己的目录里用，各自一个文件、一个连接；新库、迁移、备份和恢复的测试仍然从空库开始。整套单元和流程测试写入的数据少了，跑得更快。（#39）
