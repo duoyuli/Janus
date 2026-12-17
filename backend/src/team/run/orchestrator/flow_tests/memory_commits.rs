@@ -194,7 +194,7 @@ async fn a_later_consolidation_reads_by_the_branch_and_leaves_out_every_run_s_co
     let onto = head(&h.repo);
     sh(&h.repo, &["checkout", "-q", "-b", "run-side"]);
     let original = commit(&h, "src/run.rs", "The run's work, rebased later");
-    sh(&h.repo, &["checkout", "-q", "main"]);
+    sh(&h.repo, &["checkout", "-q", "-"]);
     brought_back(&h, "r-run", "ws", 1, &onto, &original);
     commit(&h, "src/mine.rs", "The person's change in between");
     sh(&h.repo, &["cherry-pick", &original]);
