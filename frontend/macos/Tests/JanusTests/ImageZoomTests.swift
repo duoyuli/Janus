@@ -99,11 +99,17 @@ private func picture(_ w: Int, _ h: Int, dpi: Double = 72) -> Data {
     #expect(z.wheeled(z.fit, up: -3, precise: false) == z.fit && z.wheeled(z.most, up: 5, precise: false) == z.most)
 }
 
-/// ⌘ with the wheel zooms about the pointer: the spot of the picture under it stays under it.
-@MainActor @Test func commandAndTheWheelZoomAboutThePointer() throws {
+/// ⌘ with the wheel zooms about the pointer: the spot of the picture under it stays under it, on
+/// a Mac with a trackpad and on one with only a mouse, where the scroll bars take room of their own.
+@MainActor @Test(arguments: [NSScroller.Style.overlay, .legacy])
+func commandAndTheWheelZoomAboutThePointer(scrollBars: NSScroller.Style) throws {
     let image = try #require(LargePicture.decode(picture(2880, 1800, dpi: 144)))
     let zoom = ImageZoom(image)
     let view = ZoomScrollView(image: image.image, zoom: zoom)
+    // What the system asks for: legacy where there is no trackpad or 「显示滚动条」 is 「始终」.
+    view.scrollerStyle = scrollBars
+    // The view keeps its scroll bars over the picture, and so do the bars themselves.
+    #expect(view.scrollerStyle == .overlay && view.horizontalScroller?.scrollerStyle == .overlay && view.verticalScroller?.scrollerStyle == .overlay)
     let window = NSWindow(contentRect: NSRect(origin: .zero, size: zoom.frame), styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = view
     view.layoutSubtreeIfNeeded()

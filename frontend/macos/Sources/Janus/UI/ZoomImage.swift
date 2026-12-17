@@ -233,6 +233,7 @@ final class ZoomScrollView: NSScrollView {
         hasHorizontalScroller = true
         hasVerticalScroller = true
         autohidesScrollers = true
+        scrollerStyle = .overlay
         allowsMagnification = true
         minMagnification = zoom.fit
         maxMagnification = zoom.most
@@ -241,6 +242,15 @@ final class ZoomScrollView: NSScrollView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    /// Scroll bars over the picture, whatever the system asks for. Ones that take room of their own
+    /// (a Mac with only a mouse, or 「显示滚动条」 set to 「始终」) come in along the bottom once
+    /// zoomed in past the whole picture, in the middle of the zoom: the picture would ride up by
+    /// their height, taking the spot under the pointer, or the one clicked, away from it.
+    override var scrollerStyle: NSScroller.Style {
+        get { super.scrollerStyle }
+        set { super.scrollerStyle = .overlay }
+    }
 
     /// The keys work as soon as the picture shows, without a click on it first: they come to
     /// `performKeyEquivalent` in the key window, whatever has the focus there, so Esc still closes
