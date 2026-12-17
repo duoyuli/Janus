@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.15
+
+- 修复：协作者用 `janus.submit` 交了结果、收到「已收下」之后，这一轮收尾时出错（模型 API 返回 429、网络断开、Agent 进程退出），结果不再被丢掉。以前这次尝试会被判失败、重试，重试也出错时子任务就失败了，已经做完的工作白费。现在这份结果照样交上、照常核对，会话里多一行橙色提醒「这一轮结束时出错，已收下的结果照常交上」，写明出了什么错。写了标准没达到、被提醒可以修好再交的结果，以及之前某一轮交的结果，Agent 出错时可能还在改，仍然按出错重试。（#32）
+
+- Fixed: when a collaborator had handed in its result with `janus.submit` and been told "Taken", an error at the end of that turn (the model API answering 429, the network dropping, the agent process exiting) no longer throws the result away. The attempt used to count as failed and be tried again, and if the retry failed too the subtask failed, wasting the finished work. Now the result is handed in and checked as usual, and the session shows an amber line, "The turn broke off after its result was taken; the result is handed in as usual", with the error. A result reporting a criterion unmet, which the agent was told it may fix and hand in again, and a result from an earlier turn may still have been in the works, so those are still retried. (#32)
+
 ## 2026.12.17.14
 
 - 新功能：跟进可以交给团队、数字员工或 Agent。跟进页上除了「派给 X」，多了「交给…」：选一个团队派成任务，或选「数字员工或 Agent…」开一个和它的对话，可以选在哪个文件夹里做；交出前先看一眼目标，能改。交给对话的跟进，对话的第一条消息就是这个目标，回复和管家转交的对话一样写回给管家，「转交」页上标着「跟进」。
