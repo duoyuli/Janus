@@ -8,7 +8,7 @@ from scenarios import scenario
 def failures(ctx, c):
     """失败与处理：尝试失败后回到原会话重试、交了结果之后这一轮出错时结果照样交上、重试后下游恢复、没通过验收由负责人接受、取消连带下游、验证者判定不通过不能放行而是回到原会话返工并复审、返工时提醒基于旧结果的下游、不合法的证据方法"""
     t = ctx.team("failures", members=("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8", "m9"), script={
-        "T1": ["fail", "fail", "ok"], "T2": ["ok"], "T3": ["unmet", "unmet"], "T4": ["fail", "fail"],
+        "T1": ["fail", "work-fail", "ok"], "T2": ["ok"], "T3": ["unmet", "unmet"], "T4": ["fail", "work-fail"],
         "T5": ["ok"], "T6": ["handoff", "ok"], "V6": ["reject", "approve"], "D6": ["slow", "ok"], "T7": ["badmethod", "badmethod"],
         "T8": ["submit-fail", "ok"]})
     m = t.member
@@ -89,3 +89,48 @@ def failures(ctx, c):
     ctx.ui(c, run.id, lambda r, s: any("已收下的结果照常交上" in n["text"] and n["tone"] == "amber"
                                        for n in r["conversations"].get("subtask:T8", {}).get("notes", [])),
            "T8 的会话里有一行橙色提醒：这一轮出错，已收下的结果照常交上", pages=("subtask:T8",), on=("page subtask:T8",))
+
+
+@scenario("stuck_retry")
+def stuck_retry(ctx, c):
+    """重开一次仍没有进展就暂停：协作者自动重试时什么也没做成又断了，Janus 暂停任务、子任务不判失败，收件箱和任务页写出原因，在应用里点「继续」后回到原会话做完"""
+    t = ctx.team("stuck-retry", members=("m1",), script={"T1": ["fail", "fail", "ok"]})
+    run = t.run("重试也做不成的目标")
+    run.lead()
+    run.orchestrate(subtask("T1", t.member("m1")))
+    paused = run.wait_event("run.paused", timeout=60)
+    failed = [e["data"] for e in run.has("attempt.failed", subtask="T1")]
+    c(paused["actor"] == "janus" and paused.get("to") == "user" and paused["data"]["reason"] == "no_progress"
+      and paused["data"]["subtask"] == "T1",
+      f"重试也没有进展：Janus 暂停任务并告诉用户（{paused['actor']}，{paused['data']}）")
+    c([f["next"] for f in failed] == ["retry", "paused"] and not run.has("subtask.failed", subtask="T1") and run.status() == "running",
+      f"第二次断掉不算失败：attempt.failed 记为 paused，没有 subtask.failed，任务仍在执行中（{[f['next'] for f in failed]}）")
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")
+    note = view.get("pauseNote") or {}
+    c("重试时还是断了" in note.get("title", "") and "scripted failure" in note.get("detail", "")
+      and [a["label"] for a in note.get("actions", [])][:1] == ["继续"],
+      f"任务视图的暂停原因写出谁断了、原始错误，第一个按钮是「继续」（{note.get('title')}）")
+    served = [e for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"] if e["run"] == run.id and e["kind"] == "run_paused"]
+    c(len(served) == 1 and served[0]["title"] == note.get("title"), f"收件箱有一条「Janus 暂停了任务」，标题和暂停原因一致（{[e['title'] for e in served]}）")
+    if ctx.app:
+        st = ctx.app.until(lambda s: any(e["run"] == run.id and e["kind"] == "run_paused" for e in s["pending"]),
+                           "应用的收件箱列出 Janus 的暂停", "open inbox", timeout=30)
+        shown = next(e for e in st["pending"] if e["run"] == run.id and e["kind"] == "run_paused")
+        c(shown["title"] == served[0]["title"] and shown["sub"] == served[0]["sub"],
+          f"应用：收件箱条目的标题和说明与服务端一致（{shown['title']}）")
+        ctx.ui(c, run.id, lambda r, s: r["pauseNote"] and r["pauseNote"]["title"] == note["title"] and r["pauseNote"]["fix"] == note["fix"]
+               and r["pauseNote"]["actions"] == [a["label"] for a in note["actions"]],
+               "任务页上方写着 Janus 暂停的原因和「继续」，与服务端一致", pages=("workbench",))
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "click 继续")
+    else:
+        run.act("resume")
+    resumed = run.wait_event("run.resumed", timeout=30)
+    c(resumed["actor"] == "user", "用户点「继续」后任务继续")
+    run.wait_event("subtask.succeeded", subtask="T1", timeout=60)
+    started = [e["data"] for e in run.has("attempt.started", subtask="T1")]
+    c(len(started) == 3 and started[2]["session"] == started[1]["session"] and started[2]["resumed"],
+      "继续后 T1 回到原来的会话做完，不新建会话")
+    wait(lambda: not [e for e in ctx.api("GET", "/api/inbox")["pending"] if e["run"] == run.id and e["kind"] == "run_paused"],
+         "继续后收件箱不再有这条暂停", 30)
+    c(True, "继续后收件箱里的暂停条目消失")
+    run.finish("重试后做完了")

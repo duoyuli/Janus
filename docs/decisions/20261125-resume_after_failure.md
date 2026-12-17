@@ -1,6 +1,6 @@
 # ADR：断掉的会话回到原处继续
 
-- 状态：已采纳（accepted），记录于 2026-11-25。
+- 状态：部分被取代（superseded），记录于 2026-11-25。[ADR：重开一次仍没有进展就暂停任务](20261217-pause_when_retry_makes_no_progress.md)（2026-12-17）取代第 5 条中「没有任务执行时 Run 失败」的处理和「不为额度和限流单独处理」：负责人或协作者在自动重开后没有进展又断掉时，Janus 暂停 Run、告诉用户原因，继续后回到原会话。
 - 相关文档：[Run 生命周期：重试、返工与失败](../domains/20261031-run_lifecycle.md#retry)、[一次尝试](../domains/20261031-run_lifecycle.md#attempt)、[目标模式：失败处理](../domains/20261031-goal_mode.md#failures_in_goal_mode)、[ADR：热会话续接](20261118-session_continuation.md)、[ADR：服务重启后自动继续](20261125-continue_after_restart.md)。
 
 ## 背景

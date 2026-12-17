@@ -357,10 +357,12 @@ fn restored_subtask(
     // Counted as the scheduler counts them, when it hands each one out: an attempt whose session
     // never opened has a number too, so the next one does not take it again.
     let attempts = mine(EventKind::AttemptLaunchRequested).len() as i64;
-    // The current retry budget starts at the last user retry.
-    let retry_base = events
+    // The current retry budget starts at the last user retry; an attempt that paused the run
+    // (`next: paused`) since is not counted either.
+    let reopened = events
         .iter()
-        .rposition(|e| e.kind() == EventKind::SubtaskReopened && e.subtask.as_deref() == Some(id.as_str()))
+        .rposition(|e| e.kind() == EventKind::SubtaskReopened && e.subtask.as_deref() == Some(id.as_str()));
+    let launched_before = reopened
         .map(|j| {
             events[..j]
                 .iter()
@@ -368,6 +370,14 @@ fn restored_subtask(
                 .count() as i64
         })
         .unwrap_or(0);
+    let paused_since = events[reopened.map_or(0, |j| j + 1)..]
+        .iter()
+        .filter(|e| e.kind() == EventKind::AttemptFailed && e.subtask.as_deref() == Some(id.as_str()))
+        .filter(|e| {
+            e.data.as_ref().and_then(|d| d["next"].as_str()).and_then(AfterAttempt::parse) == Some(AfterAttempt::Paused)
+        })
+        .count() as i64;
+    let retry_base = launched_before + paused_since;
     // Only an attempt that was still open when the orchestrator stopped is reloaded;
     // a finished one (failed or succeeded) starts a fresh session.
     let interrupted_attempt = events

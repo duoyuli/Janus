@@ -28,6 +28,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [基于 `session/load` 复用前置任务会话](20261118-session_continuation.md)（部分被取代：第 2 条见[返工](20261119-rework_in_original_session.md)）：修改 `continues` 或任务会话的打开之前。
 - [返工由负责人用 `retry` 发回原任务，会话由负责人每次选择](20261119-rework_in_original_session.md)：修改 `retry`、复审或想自动返工之前。
 - [断掉的会话回到原处继续](20261125-resume_after_failure.md)：修改失败后的重试或负责人会话异常结束后的处理之前。
+- [重开一次仍没有进展就暂停任务](20261217-pause_when_retry_makes_no_progress.md)：修改自动重试没有进展时的处理、Janus 自己暂停任务的条件，或想按错误文本区分额度和限流之前。
 - [服务重启后，进行中的目标 Run 自动从中断处继续](20261125-continue_after_restart.md)：修改 `recover`、`continue_after_restart` 或中断后的去向之前。
 - [工作没有时间和费用上限](20261121-no_work_limits.md)：想加时间、token 或费用上限之前。
 - [工作区角色并发槽位与 Run 级并发上限](20261118-role_slots_and_concurrency_cap.md)：修改成员展开或 `max_concurrent_attempts` 之前。

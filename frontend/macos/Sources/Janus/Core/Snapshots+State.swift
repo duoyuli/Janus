@@ -326,6 +326,9 @@ extension Snapshots {
                      "primary": d.primary.map { JSON($0.label) } ?? .null, "deny": d.deny.map { JSON($0.label) } ?? .null] as JSON
                 } ?? .null,
                 "resumeNote": JSON(r.shown.resumeNote),
+                // Why Janus paused the run, as the note above the card shows it.
+                "pauseNote": r.shown.pauseNote.map { ["title": JSON($0.title), "fix": JSON($0.fix), "detail": JSON($0.detail),
+                                                      "actions": JSON($0.actions.map(\.label))] as JSON } ?? .null,
                 "tokenNote": JSON(r.shown.tokenNote),
                 // How much of the run's whole log the app read: none until a page needs it.
                 "log": r.log.map { JSON($0.count) } ?? .null,

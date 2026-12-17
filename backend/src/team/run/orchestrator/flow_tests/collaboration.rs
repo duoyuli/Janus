@@ -413,7 +413,7 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
     let h = harness(
         "collab-records",
         &[("lead", false), ("m1", true)],
-        json!({ "T_CRASH": ["records-crash"], "T_OK": ["records"] }),
+        json!({ "T_CRASH": ["records-crash", "work-fail"], "T_OK": ["records"] }),
     );
     let run = start(&h, json!([subtask("T_CRASH", "m1", json!({})), subtask("T_OK", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T_CRASH failed, T_OK done", |e| {
@@ -453,7 +453,7 @@ async fn the_lead_only_manages_once_it_delegates() {
     let h = harness(
         "lead-manages",
         &[("lead", false), ("m1", true)],
-        json!({ "T1": ["fail", "fail"], "T2": ["hold:t2"], "unknown": ["hold:round-go"] }),
+        json!({ "T1": ["fail", "work-fail"], "T2": ["hold:t2"], "unknown": ["hold:round-go"] }),
     );
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {

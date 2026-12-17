@@ -18,6 +18,7 @@ enum PendingKey<'a> {
     Request { seq: i64, kind: &'a str },
     Loop(i64),
     LeadStall(i64),
+    Paused(i64),
     QueueWait(i64),
     SeatWait(i64),
     Conflict(i64),
@@ -35,6 +36,7 @@ impl PendingKey<'_> {
             PendingKey::Request { seq, kind } => format!("o{seq}{kind}"),
             PendingKey::Loop(seq) => format!("oloop{seq}"),
             PendingKey::LeadStall(seq) => format!("olead{seq}"),
+            PendingKey::Paused(seq) => format!("opaused{seq}"),
             PendingKey::QueueWait(seq) => format!("oqueue{seq}"),
             PendingKey::SeatWait(seq) => format!("oseat{seq}"),
             PendingKey::Conflict(seq) => format!("conflict:{seq}"),
@@ -64,6 +66,9 @@ crate::base::wire::wire_enum! {
         LoopFailed = "loop_failed",
         /// The lead showed no sign of work for a while, or made the same calls again and again.
         LeadStall = "lead_stall",
+        /// Janus paused the run: a session it reopened broke off again with nothing done
+        /// (`run.paused` by `janus`).
+        RunPaused = "run_paused",
         /// A goal run has waited long on the queue (`run.queue_waited`).
         QueueWait = "queue_wait",
         /// One of the run's sessions has waited long for an agent seat (`member.seat_waited`).
@@ -299,6 +304,8 @@ pub(super) struct BoardFold {
     stalls: HashMap<String, (i64, String)>,
     /// The lead's own stall goes to the person: nobody else watches the lead.
     lead_stall: Option<Notice>,
+    /// Janus's own pause of the run, until the person continues it; their own pause has none.
+    janus_pause: Option<Notice>,
     /// The run has waited long on the queue, in this spell on it.
     queue_wait: Option<Notice>,
     /// Sessions that have waited long for an agent seat, by subtask (empty for the lead's) and
@@ -343,6 +350,8 @@ impl BoardFold {
             EventKind::LeadStalled => {
                 self.lead_stall = (!truthy(&d["resolved"])).then(|| Notice::of(e));
             }
+            EventKind::RunPaused => self.janus_pause = (e.actor() == Actor::Janus).then(|| Notice::of(e)),
+            EventKind::RunResumed => self.janus_pause = None,
             EventKind::RunQueueWaited => self.queue_wait = Some(Notice::of(e)),
             // A new spell on the queue, or the run left it.
             EventKind::RunQueued | EventKind::RunRequeued | EventKind::RunStarting => self.queue_wait = None,
@@ -431,6 +440,15 @@ impl BoardFold {
         }
         if let Some(n) = self.lead_stall.as_ref().filter(|_| st.run.active()) {
             open.push(n.fact(PendingKey::LeadStall(n.seq), PendingKind::LeadStall, &[], &["lead"]));
+        }
+        // Only while the pause holds: a continue, a restart or the run ending is over it.
+        if let Some(n) = self.janus_pause.as_ref().filter(|_| st.run.paused) {
+            let subtask = n.data["subtask"].as_str().unwrap_or_default();
+            let member = n.data["member"].as_str().unwrap_or_default();
+            let subtasks: &[&str] = if subtask.is_empty() { &[] } else { &[subtask] };
+            let mut o = n.fact(PendingKey::Paused(n.seq), PendingKind::RunPaused, subtasks, &[member]);
+            o.who = member.to_string();
+            open.push(o);
         }
         if let Some(n) = self.queue_wait.as_ref().filter(|_| st.run.status == Some(RecordStatus::Queued)) {
             open.push(n.fact(PendingKey::QueueWait(n.seq), PendingKind::QueueWait, &[], &[]));

@@ -6,6 +6,7 @@ use crate::engine::action::Said;
 use crate::engine::record::RecordKind;
 use crate::engine::session::{SendTo, Withdrawal};
 use crate::team::run::lead;
+use crate::team::run::model::event_data::PauseReason;
 
 impl App {
     /// Accepting stopped on something that takes judgement (`crate::worktrees::Stop`). Nothing
@@ -181,7 +182,7 @@ impl App {
     }
 
     /// The agent that works on `subtask`; empty when the board has no such subtask.
-    fn assignee(&self, run: &Run, subtask: &str) -> String {
+    pub(crate) fn assignee(&self, run: &Run, subtask: &str) -> String {
         run.hub
             .st
             .lock()
@@ -257,9 +258,59 @@ impl App {
         self.emit(run, ev(kind, Actor::User, text));
         self.ensure_driver(run);
         run.wake.notify_one();
+        run.unpaused.notify_waiters();
         // A paused run gives its slot to the queue; resuming takes one again.
         self.pump();
         Ok(())
+    }
+
+    /// Janus paused the run itself (the caller set the pause under its own lock): an automatic
+    /// reopen of `member`'s session (for `subtask`, or the lead's) broke off again with nothing
+    /// done, so trying once more would only fail the same way. The person hears of it with what
+    /// broke it off and continues the run once that is dealt with.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#retry
+    pub(crate) fn paused_by_janus(&self, run: &Run, subtask: Option<&str>, member: &str, error: &str) {
+        let who = match subtask {
+            Some(id) => format!("{}（{id}）", run.hub.member_name(member)),
+            None => run.hub.member_name("lead").to_string(),
+        };
+        let mut data = json!({ "reason": PauseReason::NoProgress, "member": member, "error": error });
+        if let Some(id) = subtask {
+            data["subtask"] = json!(id);
+        }
+        self.emit(
+            run,
+            ev(
+                EventKind::RunPaused,
+                Actor::Janus,
+                format!(
+                    "{who}重新打开会话后没有任何进展又断了，暂停任务等你处理：{}",
+                    crate::base::text::clip(error, 120)
+                ),
+            )
+            .to(Actor::User)
+            .data(data),
+        );
+        run.wake.notify_one();
+        // As the person's pause: the slot goes to the queue meanwhile.
+        self.pump();
+    }
+
+    /// Wait until the person continues paused run `run`: false when it was stopped meanwhile.
+    pub(crate) async fn until_continued(&self, run: &Run) -> bool {
+        loop {
+            let notified = run.unpaused.notified();
+            {
+                let st = run.hub.st.lock().unwrap();
+                if st.cancelled() {
+                    return false;
+                }
+                if !st.paused() {
+                    return true;
+                }
+            }
+            notified.await;
+        }
     }
 
     /// Stop a live run the rule lets stop (`GoalFacts::allowed`).
@@ -283,6 +334,7 @@ impl App {
         }
         self.status_moved(run, RecordStatus::Cancelled, moved);
         run.board_wake.notify_waiters();
+        run.unpaused.notify_waiters();
         run.lead_nudge.notify_one();
         run.wake.notify_one();
         Ok(())

@@ -8,7 +8,7 @@ use super::review::{Review, Signal, SignalKind};
 use super::{PermissionKind, RunState, text};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};
-use crate::base::problem::Problem;
+use crate::base::problem::{Owner, Problem, Target};
 use crate::base::text::{clip, show_hidden, span};
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::{AfterRestart, RecordFailure};
@@ -226,6 +226,46 @@ impl Words {
         }
     }
 
+    /// Why Janus paused the run itself (the data of its `run.paused`): who broke off again with
+    /// nothing done, what the error comes down to when it is a known one, its own words in the
+    /// details, and 「继续」.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#retry
+    pub fn paused_problem(&self, d: &Value) -> Problem {
+        let l = self.lang;
+        let (member, subtask, raw) = (text(&d["member"]), text(&d["subtask"]), text(&d["error"]));
+        let name = self.name(&member);
+        let title = if subtask.is_empty() {
+            tr!(
+                l,
+                "负责人重新打开会话后还是断了，Janus 暂停了任务",
+                "The lead's session broke off again after it was reopened; Janus paused the run"
+            )
+        } else {
+            tr!(
+                l,
+                "「{name}」（{subtask}）重试时还是断了，Janus 暂停了任务",
+                "{name} ({subtask}) broke off again on its retry; Janus paused the run"
+            )
+        };
+        let who = crate::base::problem::agent::Who { name: &name, agent: None };
+        let known = crate::base::problem::agent::failed(&raw, who, l);
+        let fix = match &known {
+            Some(p) => format!("{}{}{}", p.title, l.pick("。", ". "), p.fix),
+            None => l
+                .pick(
+                    "重试时什么也没做成就又断了，问题不会自己消失。看详细信息里的错误，处理好后点「继续」。",
+                    "It broke off again before doing anything, so the cause will not go away by itself. See the error in the details, deal with it, then Resume.",
+                )
+                .into(),
+        };
+        let mut p = Problem::new(known.as_ref().map_or(Owner::Unknown, |p| p.owner), title, fix).detail(&raw);
+        p.actions = known.map(|k| k.actions).unwrap_or_default();
+        p.actions.retain(|a| a.to != Target::Resume);
+        p.actions
+            .insert(0, crate::base::problem::Action { label: l.pick("继续", "Resume").into(), to: Target::Resume });
+        p
+    }
+
     fn failure(&self, raw: &str, who: &str) -> Problem {
         let who = crate::base::problem::agent::Who { name: who, agent: None };
         crate::base::problem::agent::failed(raw, who, self.lang).unwrap_or_else(|| Problem::failure(raw, self.lang))
@@ -285,6 +325,7 @@ impl Words {
             PendingKind::Question => l.pick("等你拍板", "Your Call"),
             PendingKind::Session => l.pick("等你回话", "Waiting for You"),
             PendingKind::LeadStall => l.pick("负责人没有动静", "Lead Quiet"),
+            PendingKind::RunPaused => l.pick("已暂停", "Paused"),
             PendingKind::QueueWait => l.pick("还在排队", "Still Queued"),
             PendingKind::SeatWait => l.pick("等空位", "Waiting for a Seat"),
             PendingKind::LoopTouched => l.pick("值班改了文件", "Loop Changed Files"),
@@ -363,6 +404,17 @@ impl Words {
                     .pick(
                         "可以在负责人的会话里发消息、打断并接管，或者继续等",
                         "Send a message in the lead’s session, interrupt and take over, or keep waiting",
+                    )
+                    .into();
+            }
+            PendingKind::RunPaused => {
+                let p = self.paused_problem(&o.data);
+                o.title = p.title;
+                o.text = p.fix;
+                o.sub = l
+                    .pick(
+                        "处理好后在任务页点「继续」，没做完的回到原来的会话接着做",
+                        "Once that is dealt with, Resume on the run's page; unfinished work goes back into its sessions",
                     )
                     .into();
             }
@@ -665,6 +717,22 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
+        // Janus's own pause: who broke off again; the person's own reads as written.
+        EventKind::RunPaused if e.actor() == crate::engine::record::Actor::Janus => {
+            let raw = clip(&text(&d["error"]), 120);
+            match text(&d["subtask"]) {
+                s if s.is_empty() => tr!(
+                    l,
+                    "负责人重新打开会话后还是断了，任务暂停：{raw}",
+                    "The lead broke off again after it was reopened; the run is paused: {raw}"
+                ),
+                s => tr!(
+                    l,
+                    "{s} 重试时还是断了，任务暂停：{raw}",
+                    "{s} broke off again on its retry; the run is paused: {raw}"
+                ),
+            }
+        }
         EventKind::RunInterrupted => match AfterRestart::of(d) {
             Some(after) => after.text(l, &text(&d["error"])),
             None => e.text.clone(),

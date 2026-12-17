@@ -222,11 +222,22 @@ struct WorkbenchHeader: View {
         }
     }
 
-    /// What the run's state asks the person to know: it failed, it stopped short and can go on.
+    /// 「继续」 on Janus's own pause, where the run may be continued now.
+    private var resume: (@MainActor () async -> Void)? {
+        guard st.allowed.ok("resume") else { return nil }
+        let run = run
+        return { _ = await run.act(.resume) }
+    }
+
+    /// What the run's state asks the person to know: it failed, Janus paused it, it stopped short
+    /// and can go on.
     @ViewBuilder private var notices: some View {
         let r = st.run
         if r.status == .failed, let p = r.problem {
             ProblemNote(problem: p, store: run.store)
+        }
+        if let p = st.pauseNote {
+            ProblemNote(problem: p, store: run.store, retry: resume)
         }
         if let note = st.resumeNote {
             Note(text: note, tone: .blue) {

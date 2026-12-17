@@ -3,6 +3,7 @@
 //! lead that falls silent.
 
 use super::*;
+use crate::base::lang::Lang;
 
 /// Goal mode end to end: the lead (a fake Codex) gets the collaboration text and `/goal`; it orchestrates
 /// through the board tools, which validate before anything runs; collaborators report back
@@ -594,23 +595,63 @@ async fn a_lead_that_breaks_off_goes_back_into_its_session() {
 }
 
 /// A lead that breaks off again without having done anything since it was reopened is not
-/// reopened forever: the run fails and waits for the person, as before.
+/// reopened forever, nor does the run fail: Janus pauses it and tells the person why. Once they
+/// continue it, the lead goes back into its own session and delivers. An agent that refuses
+/// `/goal` still stops the run.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_lead_that_keeps_breaking_off_stops() {
+async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
     let h = harness_with("lead-dies", &[("lead", false), ("m1", true)], json!({}), |c| {
         c.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
-    wait_until(&h.app, &run, "the run failed", |e| has(e, "run.failed")).await;
-    let next: Vec<String> = events(&h.app, &run)
+    wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+    let evs = events(&h.app, &run);
+    let next: Vec<String> = evs
         .iter()
         .filter(|e| e.kind == "lead.failed")
         .map(|e| e.data.as_ref().unwrap()["next"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(next, ["reopen", "stop"]);
-    // The status is stored just after the event that says so.
+    assert_eq!(next, ["reopen", "pause"]);
+    let paused = evs.iter().find(|e| e.kind == "run.paused").unwrap();
+    assert_eq!((paused.actor.as_str(), paused.to.as_deref()), ("janus", Some("user")));
+    let d = paused.data.as_ref().unwrap();
+    assert_eq!((d["reason"].as_str(), d["member"].as_str()), (Some("no_progress"), Some("lead")));
+    assert!(!has(&evs, "run.failed"), "the run does not fail");
+    assert_eq!(status(&h.app, &run), "running");
+    // The person hears why, in the inbox and above the run card, with 「继续」.
+    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "run_paused").unwrap();
+    assert!(entry.title.contains("负责人重新打开会话后还是断了"), "{}", entry.title);
+    let view = h.app.record_view(&run, None, Lang::Zh, crate::engine::view::Layout::default()).unwrap().unwrap();
+    let note = view.pause_note.as_ref().expect("a pause note");
+    assert_eq!(note.actions[0].label, "继续");
+    // Dealt with: the lead goes back into its own session.
+    std::fs::remove_file(h.dir.join("fake/lead-dies")).unwrap();
+    act(&h, &run, json!({ "type": "resume" }));
+    assert!(settle(&h.app, Duration::from_secs(30), || h.calls().contains("lead resumed")).await, "{}", h.calls());
+    let sid = events(&h.app, &run)
+        .iter()
+        .find_map(|e| (e.actor == "lead").then(|| e.data.as_ref()?["session"].as_str().map(str::to_owned)).flatten())
+        .unwrap();
+    assert!(h.calls().contains(&format!("load {sid}")), "back into the lead's own session");
+    assert!(!h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "run_paused"));
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A lead whose agent turns `/goal` away is not reopened: the run fails and waits for the person.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_that_refuses_the_goal_stops() {
+    let h = harness("lead-refuses", &[("lead", false), ("m1", true)], json!({}));
+    std::fs::write(h.dir.join("fake/goal-refuse"), "").unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_status(&h.app, &run, "failed").await;
+    let evs = events(&h.app, &run);
+    let failed = evs.iter().find(|e| e.kind == "lead.failed").unwrap();
+    assert_eq!(failed.data.as_ref().unwrap()["next"], "stop");
+    assert!(!has(&evs, "run.paused"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

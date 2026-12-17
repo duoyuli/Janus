@@ -90,6 +90,9 @@ wire_enum! {
         Queued = "queued",
         /// One of its sessions has waited long for an agent seat (`member.seat_waited`).
         SeatWait = "seat_wait",
+        /// Janus paused the run: a session it reopened broke off again with nothing done
+        /// (`run.paused` by Janus).
+        Paused = "paused",
     }
 }
 

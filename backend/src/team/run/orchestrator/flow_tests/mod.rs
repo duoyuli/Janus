@@ -488,7 +488,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
 /// board); its dependent is blocked, and both carry on after the person retries it.
 #[tokio::test(flavor = "multi_thread")]
 async fn retry_revives_a_failed_subtask_and_its_dependent() {
-    let h = harness("retry", &[("lead", false), ("m1", false)], json!({ "T1": ["fail", "fail", "ok"] }));
+    let h = harness("retry", &[("lead", false), ("m1", false)], json!({ "T1": ["fail", "work-fail", "ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.app, &run, "blocked", |e| has(e, "subtask.blocked")).await;
     let evs = events(&h.app, &run);
@@ -545,7 +545,7 @@ async fn run_state_follows_the_board() {
     let h = harness(
         "runstate",
         &[("lead", false), ("m1", false), ("m2", false), ("m3", false)],
-        json!({ "A": ["fail"], "B": ["fail"] }),
+        json!({ "A": ["fail", "work-fail"], "B": ["fail", "work-fail"] }),
     );
     let run = start(
         &h,
@@ -620,7 +620,7 @@ async fn run_state_follows_the_board() {
 /// still revives both.
 #[tokio::test(flavor = "multi_thread")]
 async fn restart_restores_failed_and_blocked() {
-    let h = harness("restart", &[("lead", false), ("m1", false)], json!({ "T1": ["fail", "fail", "ok"] }));
+    let h = harness("restart", &[("lead", false), ("m1", false)], json!({ "T1": ["fail", "work-fail", "ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.app, &run, "blocked", |e| has(e, "subtask.blocked")).await;
     // Reported usage survives the restart.

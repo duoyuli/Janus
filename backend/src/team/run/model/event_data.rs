@@ -10,6 +10,9 @@ wire_enum! {
         Reopen = "reopen",
         /// The run stops: the person decides.
         Stop = "stop",
+        /// Reopened once already and broke off again without doing anything: Janus pauses the run
+        /// and the lead goes back to its session when the person continues it.
+        Pause = "pause",
     }
 }
 
@@ -69,6 +72,16 @@ wire_enum! {
 }
 
 wire_enum! {
+    /// Why Janus paused a run itself (`run.paused` by `janus`, `data.reason`); the person's own
+    /// pause has none.
+    pub enum PauseReason {
+        /// An automatic reopen of a session broke off again with nothing done (`AfterAttempt::Paused`,
+        /// `LeadNext::Pause`).
+        NoProgress = "no_progress",
+    }
+}
+
+wire_enum! {
     /// What the scheduler does after a failed attempt (`attempt.failed` `data.next`), decided with
     /// the subtask's state so that readers of the log need not guess.
     pub enum AfterAttempt {
@@ -76,6 +89,9 @@ wire_enum! {
         Retry = "retry",
         /// The subtask failed: no attempts are left, or its result did not pass; the lead decides.
         Failed = "failed",
+        /// An automatic retry broke off again without doing anything: not counted, the subtask
+        /// waits pending and Janus pauses the run for the person.
+        Paused = "paused",
     }
 }
 

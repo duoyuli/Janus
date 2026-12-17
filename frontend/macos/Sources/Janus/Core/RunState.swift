@@ -364,6 +364,8 @@ struct RunState {
     var consolidated: JSON = .null
     /// Above the run card while it stopped short and can go on.
     var resumeNote: String?
+    /// Above the run card while Janus has paused the run itself: who broke off, why, and 「继续」.
+    var pauseNote: Problem?
     var tokenNote: String?
     /// The run page's own lines and lists around the board, as the server writes them.
     var page = ServedPage()
@@ -413,6 +415,7 @@ struct RunState {
         consolidated = j["consolidated"]
         title = j["title"].str
         resumeNote = j["resumeNote"].string
+        pauseNote = Problem(j["pauseNote"])
         tokenNote = j["tokenNote"].string
         page = ServedPage(j["page"])
         checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v, in: lines)) } }, uniquingKeysWith: { a, _ in a })

@@ -154,6 +154,26 @@ async fn wait_for(app: &App, done: impl Fn(usize) -> bool) -> usize {
     panic!("team messages: {:?}", app.db.messages(0).unwrap());
 }
 
+/// A run Janus paused, its lead broken off again with nothing done, is written into the
+/// conversation with the reason, as the inbox says it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_janus_paused_is_told() {
+    let h =
+        harness_with("steward-paused", &[("lead", false)], json!({}), |c| c.retry_after = Duration::from_millis(300));
+    steward(&h, "ask");
+    h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
+    std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await;
+    let run = run.unwrap();
+    wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+    let paused = wait_note(&h.app, TeamMessageKind::Paused).await;
+    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "run_paused").unwrap();
+    assert!(paused.text.contains("Janus 暂停了") && paused.text.contains(&entry.title), "{}", paused.text);
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A run of the person's that failed is written into the conversation and goes on when the
 /// person says so; a Loop of an open team wakes now, one of a team set to Off does not.
 #[tokio::test(flavor = "multi_thread")]
@@ -161,7 +181,7 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
     let h =
         harness_with("steward-retry", &[("lead", false)], json!({}), |c| c.retry_after = Duration::from_millis(300));
     steward(&h, "ask");
-    std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
+    std::fs::write(h.dir.join("fake/goal-refuse"), "").unwrap();
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
     wait_until(&h.app, &run, "the run failed", |e| has(e, "run.failed")).await;
@@ -176,7 +196,6 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
     let seen = say(&h.app, "call overview {}").await;
     assert!(seen.contains(&format!("失败了，可以从中断处继续：{}", entry.text)), "{seen}");
 
-    std::fs::remove_file(h.dir.join("fake/lead-dies")).unwrap();
     let went = say(&h.app, &format!("重试\ncall retry_run {}", json!({ "run": run }))).await;
     assert!(went.contains("从中断处继续"), "{went}");
     wait_until(&h.app, &run, "it goes on", |e| has(e, "run.recovered")).await;

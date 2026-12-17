@@ -1,6 +1,6 @@
 //! What a team's run the steward dispatched does that the person hears of: a question passed to
 //! them, an approval or a form waiting, a delivery, a failure, a stop, a lead with no sign of work,
-//! a long wait on the queue or for an agent seat; what a chat it started said when a turn ended,
+//! a long wait on the queue or for an agent seat, Janus pausing the run; what a chat it started said when a turn ended,
 //! until the person takes the chat over; and, while the person wants to hear of them
 //! (`Settings::other_runs`), the same of the other goal runs of every team but their deliveries
 //! and stops. Janus writes each into the steward's conversation from the events, in words of
@@ -13,6 +13,7 @@ use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::{clip, one_line};
 use crate::base::util::{new_id, now_ms};
+use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::status::StatusNote;
 use crate::engine::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
@@ -38,6 +39,7 @@ const RUN_KINDS: &[EventKind] = &[
     EventKind::LeadStalled,
     EventKind::RunQueueWaited,
     EventKind::MemberSeatWaited,
+    EventKind::RunPaused,
 ];
 /// Of a chat the steward started, only a turn ending (`member.status`).
 const CHAT_KINDS: &[EventKind] = &[EventKind::MemberStatus];
@@ -50,6 +52,7 @@ const OTHER_KINDS: &[EventKind] = &[
     EventKind::LeadStalled,
     EventKind::RunQueueWaited,
     EventKind::MemberSeatWaited,
+    EventKind::RunPaused,
 ];
 
 /// How far back the runs are looked over again when events went by unseen.
@@ -79,7 +82,7 @@ impl Noted {
 /// asks, its failure and what holds it up.
 fn other_writes(kind: TeamMessageKind) -> bool {
     use TeamMessageKind::*;
-    matches!(kind, Question | Approval | Input | Failed | Quiet | Queued | SeatWait)
+    matches!(kind, Question | Approval | Input | Failed | Quiet | Queued | SeatWait | Paused)
 }
 
 /// What holds a run up that the person is told of, and the open item it is while it lasts.
@@ -88,6 +91,7 @@ fn holdup(kind: TeamMessageKind) -> Option<PendingKind> {
         TeamMessageKind::Quiet => Some(PendingKind::LeadStall),
         TeamMessageKind::Queued => Some(PendingKind::QueueWait),
         TeamMessageKind::SeatWait => Some(PendingKind::SeatWait),
+        TeamMessageKind::Paused => Some(PendingKind::RunPaused),
         _ => None,
     }
 }
@@ -105,6 +109,8 @@ fn message_kind(e: &Event) -> Option<TeamMessageKind> {
         EventKind::LeadStalled if !resolved(e) => TeamMessageKind::Quiet,
         EventKind::RunQueueWaited => TeamMessageKind::Queued,
         EventKind::MemberSeatWaited if !resolved(e) => TeamMessageKind::SeatWait,
+        // Only Janus's own pause: the person's they know of.
+        EventKind::RunPaused if e.actor() == Actor::Janus => TeamMessageKind::Paused,
         _ => return None,
     })
 }
@@ -191,6 +197,7 @@ fn kind_words(kind: TeamMessageKind, n: i64, l: Lang) -> String {
         TeamMessageKind::Quiet => tr!(l, "没有动静", "Quiet"),
         TeamMessageKind::Queued => tr!(l, "还在排队", "Still queued"),
         TeamMessageKind::SeatWait => tr!(l, "等空位", "Waiting for a seat"),
+        TeamMessageKind::Paused => tr!(l, "Janus 暂停了", "Paused by Janus"),
     }
 }
 
@@ -392,9 +399,9 @@ impl App {
                 )
             }
             TeamMessageKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),
-            TeamMessageKind::Quiet | TeamMessageKind::Queued | TeamMessageKind::SeatWait => {
+            TeamMessageKind::Quiet | TeamMessageKind::Queued | TeamMessageKind::SeatWait | TeamMessageKind::Paused => {
                 // Only while it still holds the run up: a lead that moved again, a run that
-                // started, a seat that came meanwhile is not told.
+                // started, a seat that came, a run continued meanwhile is not told.
                 let asks = self.run_asks(&row, l)?;
                 let current = asks.pending.iter().find(|o| o.seq == Some(e.seq) && Some(o.kind) == holdup(kind));
                 let Some(o) = current else { return Ok(()) };
@@ -547,11 +554,17 @@ mod tests {
         assert_eq!(kind(EventKind::RunQueueWaited, json!({ "waitedMs": 1 })), Some(TeamMessageKind::Queued));
         assert_eq!(kind(EventKind::MemberSeatWaited, json!({ "member": "m1" })), Some(TeamMessageKind::SeatWait));
         assert_eq!(kind(EventKind::MemberSeatWaited, json!({ "member": "m1", "resolved": true })), None);
+        // Janus pausing the run is told; the person's own pause is not.
+        assert_eq!(kind(EventKind::RunPaused, json!({ "reason": "no_progress" })), Some(TeamMessageKind::Paused));
+        let mine = crate::engine::record::log::ev(EventKind::RunPaused, Actor::User, "")
+            .into_event("r1", crate::engine::record::LogOwner::Run);
+        assert_eq!(message_kind(&mine), None);
         // Told of any goal run while the person wants to hear of the others.
-        for k in [TeamMessageKind::Quiet, TeamMessageKind::Queued, TeamMessageKind::SeatWait] {
+        for k in [TeamMessageKind::Quiet, TeamMessageKind::Queued, TeamMessageKind::SeatWait, TeamMessageKind::Paused] {
             assert!(other_writes(k) && holdup(k).is_some(), "{k:?}");
         }
-        for k in [EventKind::LeadStalled, EventKind::RunQueueWaited, EventKind::MemberSeatWaited] {
+        for k in [EventKind::LeadStalled, EventKind::RunQueueWaited, EventKind::MemberSeatWaited, EventKind::RunPaused]
+        {
             assert!(RUN_KINDS.contains(&k) && OTHER_KINDS.contains(&k), "{k:?}");
         }
     }

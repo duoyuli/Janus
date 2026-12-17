@@ -92,7 +92,9 @@ impl App {
             let mut outcome = app.lead_goal(&r, board).await;
             // A lead whose session broke off before the goal was done goes back into it, as after a
             // restart, after a pause for whatever made it fail (a dropped connection, an error from
-            // the provider). It gives up when it fails again without having done anything since.
+            // the provider). Broken off again without having done anything since, it is not reopened
+            // on its own: Janus pauses the run for the person (a quota, credentials, a gateway), and
+            // the lead goes back once they continue it. An agent that refused `/goal` stops.
             // @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
             let mut since = None;
             while let Err(err) = &outcome {
@@ -100,28 +102,49 @@ impl App {
                     return;
                 }
                 let worked = since.is_none_or(|seq| app.lead_worked_since(&r, seq));
-                let again = worked
-                    && err.downcast_ref::<GoalRefused>().is_none()
-                    && !r.hub.st.lock().unwrap().lead.phase().ended();
+                let next = {
+                    let st = r.hub.st.lock().unwrap();
+                    if err.downcast_ref::<GoalRefused>().is_some() || st.lead.phase().ended() {
+                        LeadNext::Stop
+                    } else if worked {
+                        LeadNext::Reopen
+                    } else if st.status.holds_pause() {
+                        LeadNext::Pause
+                    } else {
+                        LeadNext::Stop
+                    }
+                };
                 let error = format!("{err:#}");
-                let text = if again {
-                    format!(
+                let text = match next {
+                    LeadNext::Reopen => format!(
                         "负责人的会话异常结束：{}。{} 秒后回到它的会话继续推进目标",
                         clip(&error, 120),
                         app.cfg.retry_after.as_secs()
-                    )
-                } else {
-                    format!("负责人的会话异常结束：{}", clip(&error, 120))
+                    ),
+                    LeadNext::Pause => format!(
+                        "负责人重新打开会话后没有任何进展又断了：{}。任务暂停，你点「继续」后它回到原来的会话",
+                        clip(&error, 120)
+                    ),
+                    LeadNext::Stop => format!("负责人的会话异常结束：{}", clip(&error, 120)),
                 };
                 app.emit(
                     &r,
-                    ev(EventKind::LeadFailed, Actor::Janus, text)
-                        .data(json!({ "error": error, "next": if again { LeadNext::Reopen } else { LeadNext::Stop } })),
+                    ev(EventKind::LeadFailed, Actor::Janus, text).data(json!({ "error": error, "next": next })),
                 );
-                if !again {
-                    break;
+                match next {
+                    LeadNext::Stop => break,
+                    LeadNext::Reopen => tokio::time::sleep(app.cfg.retry_after).await,
+                    LeadNext::Pause => {
+                        // Checked under the lock above; a pause that could not be set is a stop.
+                        if r.hub.st.lock().unwrap().set_paused(true).is_err() {
+                            break;
+                        }
+                        app.paused_by_janus(&r, None, "lead", &error);
+                        if !app.until_continued(&r).await {
+                            return;
+                        }
+                    }
                 }
-                tokio::time::sleep(app.cfg.retry_after).await;
                 if r.hub.st.lock().unwrap().cancelled() {
                     return;
                 }

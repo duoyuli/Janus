@@ -55,9 +55,11 @@ struct ProblemView: View {
             if !buttons.isEmpty || reportable || problem.hasDetail {
                 HStack(spacing: 8) {
                     ForEach(Array(buttons.enumerated()), id: \.offset) { i, a in
-                        Button(a.label) { Task { await store.perform(a, of: problem, retry: retry) } }
+                        let act = { Task { await store.perform(a, of: problem, retry: retry) } }
+                        Button(a.label) { act() }
                             .buttonStyle(BorderedProminentButtonStyle(), when: i == 0)
                             .controlSize(.small)
+                            .modifier(ClickProbe.Mark(label: a.label, id: problem.id, action: { _ = act() }))
                     }
                     if reportable && !problem.hasDetail {
                         Button(L.text("反馈这个问题")) { Task { await store.reportProblem(problem) } }.controlSize(.small)

@@ -2,7 +2,7 @@
 """A scripted ACP agent for orchestrator tests.
 
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
-"ok", "fail", "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "unmet-fail" (hands in a result with its first criterion unmet, then fails the prompt with the 429 while it would fix it), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
+"ok", "fail", "work-fail" (makes a tool call, then fails as "fail" does), "say-fail" (says a sentence, then fails at once), "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "unmet-fail" (hands in a result with its first criterion unmet, then fails the prompt with the 429 while it would fix it), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
 `locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
@@ -40,7 +40,8 @@ reports the goal complete and ends with that file's text.
 Janus's word before delivery about what the round leaves unresolved ("[Janus] 交付前核对…") is logged ("delivery check") and
 answered with a report at once, or with FAKE_DIR/check-go's text once it exists when a `check-hold` file does.
 With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the file is removed), as an agent that dies mid-goal;
-with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt.
+with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt; with a `goal-refuse` file it turns its
+"/goal" away once, as Claude Code in an untrusted folder ("only available in trusted workspaces"), and the file is removed.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
 With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's runtime does: right after the
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
@@ -647,6 +648,12 @@ def prompt(msg):
                     return {"stopReason": "cancelled"}
         say(sid, open(go).read() if os.path.exists(go) else "## 结论\n核对过了，按现在的结果交付。")
         return {"stopReason": "end_turn"}
+    refuse = os.path.join(DIR, "goal-refuse")
+    if os.path.exists(refuse) and text.startswith("/goal "):
+        # Claude Code in a folder it does not trust turns /goal away, once.
+        os.remove(refuse)
+        say(sid, "/goal is only available in trusted workspaces.")
+        return {"stopReason": "end_turn"}
     if os.path.exists(os.path.join(DIR, "lead-dies")) and (text.startswith("/goal ") or text.startswith("[Janus] ")):
         # A lead whose agent dies whenever it starts on its goal.
         log("lead dies")
@@ -803,6 +810,17 @@ def prompt(msg):
                 return {"stopReason": "cancelled"}
         outcome = "fail"
     if outcome == "fail":
+        raise RuntimeError("scripted failure")
+    if outcome == "work-fail":
+        # Works a little (a tool call), then breaks off: a failure after progress.
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "tool_call", "toolCallId": f"work-{subtask}", "title": "cat README.md",
+            "kind": "read", "status": "completed", "rawInput": {"path": "README.md"}}}})
+        # The failed reply follows at once: the call is still recorded as the turn ends.
+        raise RuntimeError("scripted failure")
+    if outcome == "say-fail":
+        # Says what it is about to do, then breaks off at once, before the words are shown.
+        say(sid, "先读一下 README")
         raise RuntimeError("scripted failure")
     if outcome == "submit-fail":
         # The result goes in, then the request that would close the turn is turned away, as a

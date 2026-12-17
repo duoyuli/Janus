@@ -525,7 +525,7 @@ impl RunState {
     }
 
     /// Pause or resume an active run; a finished one has nothing to pause.
-    pub(super) fn set_paused(&mut self, on: bool) -> Result<()> {
+    pub(crate) fn set_paused(&mut self, on: bool) -> Result<()> {
         if !self.status.holds_pause() {
             bail!("任务现在是「{}」，不能{}", self.status, if on { "暂停" } else { "继续" });
         }
@@ -732,6 +732,9 @@ pub struct Run {
     pub(crate) lead_nudge: Notify,
     /// Any board-relevant event or subtask terminal change arrived (wakes `board_wait` immediately).
     pub(crate) board_wake: Notify,
+    /// The person continued a paused run, or stopped it: a lead waiting for that goes on
+    /// (`App::until_continued`).
+    pub(crate) unpaused: Notify,
 }
 
 impl Run {
@@ -767,6 +770,7 @@ impl Run {
             wake: Notify::new(),
             lead_nudge: Notify::new(),
             board_wake: Notify::new(),
+            unpaused: Notify::new(),
         }
     }
 

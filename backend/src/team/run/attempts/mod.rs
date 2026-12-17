@@ -33,9 +33,11 @@ use crate::engine::session::messages::Taken;
 use crate::engine::session::open::*;
 use crate::engine::tools::MemoryAccess;
 use crate::store::db::AttemptUpdate;
+use crate::store::db::Event;
 use crate::store::db::VerificationRow;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::member::{Handed, Question};
+use crate::team::run::model::event_data::AfterAttempt;
 use crate::team::run::model::event_data::FailReason;
 use crate::team::run::model::event_data::OutputKind;
 use crate::team::run::model::evidence::SaidVerdict;
@@ -85,6 +87,9 @@ enum AfterFailure {
     Late,
     Cancelled,
     Retry,
+    /// An automatic retry broke off again with nothing done: not counted, the subtask waits pending
+    /// and the run is paused for the person.
+    Paused,
     Failed,
 }
 
@@ -110,6 +115,10 @@ impl App {
             (None, None) => FailReason::Attempts,
         };
         let again = reason == FailReason::Attempts;
+        // A retry Janus started itself that broke off again before the agent did anything: the
+        // cause will not go away by itself (a quota, credentials, a gateway), so the person hears
+        // of it instead of the subtask using up its attempts.
+        let stuck = again && self.retried_without_progress(run, id, n);
         // Decide under one lock whether this attempt still owns its subtask, and settle the subtask
         // in the same step: a cancel or retry by the lead in between must not be overwritten. A
         // retry is recorded now and waits in the scheduler (`retry_at`): the board shows the
@@ -118,11 +127,14 @@ impl App {
         let (next, max_attempts) = {
             let mut st = run.hub.st.lock().unwrap();
             let cancelled = st.cancelled();
-            match Run::subtask_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
+            let st_holds_pause = st.status.holds_pause();
+            let settled = match Run::subtask_mut(&mut st, id).filter(|t| t.on_attempt(attempt_id)) {
                 None => (AfterFailure::Late, 0),
                 Some(t) => {
                     let next = if cancelled {
                         AfterFailure::Cancelled
+                    } else if stuck && st_holds_pause {
+                        AfterFailure::Paused
                     } else if again && t.attempts - t.retry_base < t.def.max_attempts {
                         AfterFailure::Retry
                     } else {
@@ -136,6 +148,11 @@ impl App {
                             t.set_phase(SubtaskPhase::Pending);
                             t.retry_at = Some(retry_at);
                         }
+                        // Not counted: the attempts left stay for when the cause is dealt with.
+                        AfterFailure::Paused => {
+                            t.set_phase(SubtaskPhase::Pending);
+                            t.retry_base += 1;
+                        }
                         AfterFailure::Failed => t.set_phase(SubtaskPhase::Failed),
                         _ => {}
                     }
@@ -143,14 +160,19 @@ impl App {
                     // The next attempt goes back into the session this one broke off from: what
                     // the agent read and did is still there, so it picks up instead of starting
                     // over. A subtask that never opened a session starts a new one.
-                    if matches!(next, AfterFailure::Retry)
+                    if matches!(next, AfterFailure::Retry | AfterFailure::Paused)
                         && let Some(session) = self.last_subtask_session(&run.hub.id, id)
                     {
                         t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()), held: false });
                     }
                     (next, max_attempts)
                 }
+            };
+            if matches!(settled.0, AfterFailure::Paused) {
+                // `holds_pause` was checked under this lock: setting it cannot fail.
+                let _ = st.set_paused(true);
             }
+            settled
         };
         if matches!(next, AfterFailure::Late) {
             self.store_attempt_end(run, id, n, AttemptStatus::Cancelled, Some(&msg));
@@ -172,15 +194,21 @@ impl App {
         self.store_attempt_end(run, id, n, AttemptStatus::Failed, Some(&msg));
         self.emit(
             run,
-            ev(EventKind::AttemptFailed, Actor::Janus, format!("{id} 第 {n} 次尝试失败"))
-                .subtask(id)
-                .attempt(n)
-                .data(json!({
+            ev(EventKind::AttemptFailed, Actor::Janus, format!("{id} 第 {n} 次尝试失败")).subtask(id).attempt(n).data(
+                json!({
                     "error": msg,
-                    "next": if matches!(next, AfterFailure::Retry) { crate::team::run::model::event_data::AfterAttempt::Retry } else { crate::team::run::model::event_data::AfterAttempt::Failed },
-                })),
+                    "next": match next {
+                        AfterFailure::Retry => AfterAttempt::Retry,
+                        AfterFailure::Paused => AfterAttempt::Paused,
+                        _ => AfterAttempt::Failed,
+                    },
+                }),
+            ),
         );
-        if matches!(next, AfterFailure::Retry) {
+        if matches!(next, AfterFailure::Paused) {
+            let member = self.assignee(run, id);
+            self.paused_by_janus(run, Some(id), &member, &msg);
+        } else if matches!(next, AfterFailure::Retry) {
             let wait = self.cfg.retry_after;
             self.emit(
                 run,
@@ -215,6 +243,39 @@ impl App {
                 })),
             );
         }
+    }
+
+    /// Whether attempt `n` of `id` was a retry Janus started itself after the attempt before it
+    /// broke off (not the lead's `retry`, not after a restart cut it off), and its agent did
+    /// nothing in it: spoke, called a tool or handed in a result (`EventKind::is_agent_progress`).
+    /// Read from the log, so a restart in between changes nothing.
+    fn retried_without_progress(&self, run: &Run, id: &str, n: i64) -> bool {
+        let read = || -> Result<bool> {
+            let kinds = [EventKind::AttemptLaunchRequested, EventKind::AttemptFailed, EventKind::SubtaskReopened];
+            let events = self.db.events_of_kinds(&run.hub.id, &kinds)?;
+            let mine: Vec<&Event> = events.iter().filter(|e| e.subtask.as_deref() == Some(id)).collect();
+            let Some(at) =
+                mine.iter().rposition(|e| e.kind() == EventKind::AttemptLaunchRequested && e.attempt == Some(n))
+            else {
+                return Ok(false);
+            };
+            let retried = mine[..at].last().is_some_and(|e| {
+                e.kind() == EventKind::AttemptFailed
+                    && e.data
+                        .as_ref()
+                        .and_then(|d| d["next"].as_str())
+                        .and_then(AfterAttempt::parse)
+                        .is_some_and(AfterAttempt::tries_again)
+            });
+            if !retried {
+                return Ok(false);
+            }
+            let since = self.db.events(&run.hub.id, mine[at].seq)?;
+            Ok(!since
+                .iter()
+                .any(|e| e.subtask.as_deref() == Some(id) && e.attempt == Some(n) && e.kind().is_agent_progress()))
+        };
+        crate::base::config::logged(read(), "reading what a retried attempt did").unwrap_or(false)
     }
 
     /// Store how attempt `n` of `id` ended. The events are the record: a failed write here is

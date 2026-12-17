@@ -3,6 +3,8 @@
 //! pause before a failed attempt is tried again (`docs/review/20261120-agent_team_collaboration.md`).
 
 use super::*;
+use crate::base::lang::Lang;
+use crate::team::run::model::status::SubtaskStatus;
 
 /// Two orchestrations submitted at once with the same subtask id: one goes on the board, the other is
 /// refused, and the board never holds the id twice (AT-05). A dependency written twice is one
@@ -302,6 +304,118 @@ async fn a_restart_during_the_retry_pause_goes_back_into_the_session() {
     assert_eq!(opened[1]["session"], opened[0]["session"], "back into the session that broke off");
     let prompt = opened[1]["prompt"].as_str().unwrap();
     assert!(prompt.contains("上一次尝试因为") && prompt.contains("scripted failure"), "told why: {prompt}");
+    finish_lead(&h);
+    wait_until(&app2, &run, "delivery", |e| has(e, "run.delivered")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The attempts of `id` that started, each with its data.
+fn started(evs: &[Event], id: &str) -> Vec<Value> {
+    evs.iter()
+        .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some(id))
+        .map(|e| e.data.clone().unwrap())
+        .collect()
+}
+
+/// What followed each failed attempt of `id` (`attempt.failed` `data.next`).
+fn after_failures(evs: &[Event], id: &str) -> Vec<String> {
+    evs.iter()
+        .filter(|e| e.kind.as_str() == "attempt.failed" && e.subtask.as_deref() == Some(id))
+        .map(|e| e.data.as_ref().unwrap()["next"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// An automatic retry that breaks off again before the agent did anything does not fail its
+/// subtask nor count as an attempt: Janus pauses the run and tells the person why. Once they
+/// continue it, the subtask goes back into the session it broke off from and finishes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_without_progress_pauses_the_run() {
+    let h =
+        harness_with("retry-stuck", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "fail", "ok"] }), |c| {
+            c.retry_after = Duration::from_millis(300)
+        });
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+    let evs = events(&h.app, &run);
+    assert_eq!(after_failures(&evs, "T1"), ["retry", "paused"]);
+    assert!(!has(&evs, "subtask.failed"), "the subtask does not fail");
+    let paused = evs.iter().find(|e| e.kind.as_str() == "run.paused").unwrap();
+    assert_eq!((paused.actor.as_str(), paused.to.as_deref()), ("janus", Some("user")));
+    let d = paused.data.as_ref().unwrap();
+    assert_eq!((d["subtask"].as_str(), d["member"].as_str()), (Some("T1"), Some("m1")));
+    assert!(d["error"].as_str().unwrap().contains("scripted failure"), "{d}");
+    {
+        let r = h.app.run(&run).unwrap();
+        let st = r.hub.st.lock().unwrap();
+        assert!(st.paused());
+        let t = st.subtasks.iter().find(|t| t.def.id == "T1").unwrap();
+        assert_eq!((t.status(), t.attempts - t.retry_base), (SubtaskStatus::Pending, 1), "not counted");
+    }
+    // The person hears why, with 「继续」; nothing starts meanwhile.
+    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "run_paused").unwrap();
+    assert!(entry.title.contains("重试时还是断了") && entry.title.contains("T1"), "{}", entry.title);
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(started(&events(&h.app, &run), "T1").len(), 2, "paused: no attempt starts");
+    act(&h, &run, json!({ "type": "resume" }));
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let opened = started(&events(&h.app, &run), "T1");
+    assert_eq!(opened.len(), 3);
+    assert_eq!(opened[2]["session"], opened[0]["session"], "back into the session that broke off");
+    let prompt = opened[2]["prompt"].as_str().unwrap();
+    assert!(prompt.contains("上一次尝试因为"), "told why: {prompt}");
+    assert!(!h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "run_paused"));
+    finish_lead(&h);
+    wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A retry that made progress before it broke off counts as before: the subtask fails once its
+/// attempts are used up and the lead decides; the run is not paused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_with_progress_still_counts() {
+    // A tool call, or words not yet shown, right before the failed reply: both are kept.
+    for (name, retry) in [("retry-worked", "work-fail"), ("retry-said", "say-fail")] {
+        let h = harness_with(name, &[("lead", false), ("m1", true)], json!({ "T1": ["fail", retry] }), |c| {
+            c.retry_after = Duration::from_millis(300)
+        });
+        let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+        wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
+        let evs = events(&h.app, &run);
+        assert_eq!(after_failures(&evs, "T1"), ["retry", "failed"], "{retry}");
+        assert!(!has(&evs, "run.paused"), "{retry}");
+        finish_lead(&h);
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}
+
+/// A restart while Janus has paused the run: it waits for the person, and continuing it sends the
+/// subtask back into its session with the attempt that paused it still not counted.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
+    let h = harness_with(
+        "retry-stuck-restart",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["fail", "fail", "ok"] }),
+        |c| c.retry_after = Duration::from_millis(300),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+    stop(&h.app).await;
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    let interrupted = events(&app2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.interrupted").unwrap();
+    assert_eq!(interrupted.data.unwrap()["after"], "paused", "it waits for the person");
+    let r = app2.resume_run(&run).await.unwrap();
+    {
+        let st = r.hub.st.lock().unwrap();
+        let t = st.subtasks.iter().find(|t| t.def.id == "T1").unwrap();
+        assert_eq!(t.attempts - t.retry_base, 1, "the attempt that paused the run is still not counted");
+    }
+    wait_until(&app2, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let opened = started(&events(&app2, &run), "T1");
+    assert_eq!(opened[2]["session"], opened[0]["session"], "back into the session that broke off");
+    assert!(opened[2]["prompt"].as_str().unwrap().contains("上一次尝试因为"), "{}", opened[2]);
     finish_lead(&h);
     wait_until(&app2, &run, "delivery", |e| has(e, "run.delivered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);

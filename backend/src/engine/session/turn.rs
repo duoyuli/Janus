@@ -109,6 +109,7 @@ impl App {
         let _live_end = LiveEnd { app: self, h, ctx };
         // The agent's own records of the session: read while the turn runs and as it ends.
         let mut records = self.records_turn(h, ctx, sid);
+        let out: Result<String> = async {
         loop {
             let steer = next_steer(&mut ctl);
             // Text the agent has said is shown once it stops talking for a moment, not only at its
@@ -155,6 +156,35 @@ impl App {
                 Next::Done(out) => return Ok(out),
             }
         }
+        }
+        .await;
+        // A turn that broke off still records what the agent had said and done by then: a retry
+        // that got somewhere is not taken for one that did nothing.
+        // @project-doc docs/domains/20261031-run_lifecycle.md#retry
+        if out.is_err() {
+            while let Ok(msg) = session.rx.try_recv() {
+                if let Incoming::Notification { method, params } = msg {
+                    self.arrived(h, conn, &method, &params, ctx, &mut s);
+                }
+            }
+            self.flush_said(h, &mut s, ctx);
+        }
+        out
+    }
+
+    /// An update the agent sent, into the turn.
+    fn arrived<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        method: &str,
+        params: &Value,
+        ctx: &Ctx<'_>,
+        s: &mut Streaming<'_>,
+    ) {
+        if let Some(u) = conn.kind.profile().session_update(method, params) {
+            self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
+        }
     }
 
     /// The prompt came back: answer what arrived with it, then end the turn, or, in goal mode,
@@ -172,11 +202,7 @@ impl App {
         // Updates that arrived with the response; a request among them still gets an answer.
         while let Ok(msg) = session.rx.try_recv() {
             match msg {
-                Incoming::Notification { method, params } => {
-                    if let Some(u) = conn.kind.profile().session_update(&method, &params) {
-                        self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
-                    }
-                }
+                Incoming::Notification { method, params } => self.arrived(h, conn, &method, &params, ctx, s),
                 Incoming::Request { id, method, .. } => {
                     if is_user_request(&method) {
                         conn.respond(id, cancelled_reply(&method)).await?;

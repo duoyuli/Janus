@@ -293,3 +293,34 @@ fn a_long_wait_for_a_seat_opens_until_the_session_has_one() {
     log.add(ev("run.recovered"));
     assert!(waits(&log).is_empty(), "a restart ended the wait");
 }
+
+/// Janus's own pause opens for the person with who broke off and what the error comes down to,
+/// above the run card with 「继续」; continuing ends it. The person's own pause opens nothing.
+#[test]
+fn a_pause_by_janus_opens_for_the_person() {
+    let mut log = goal_run();
+    log.add(ev("run.paused").actor("user"));
+    assert!(!log.view().board.pending.iter().any(|o| o.kind == PendingKind::RunPaused));
+    log.add(ev("run.resumed").actor("user"));
+    let error = "session/prompt: 429 rate_limit_error: You have reached your monthly usage limit";
+    log.add(ev("run.paused").actor("janus").to("user").data(json!({
+        "reason": "no_progress", "subtask": "T1", "member": "researcher", "error": error
+    })));
+    let v = log.view();
+    let o = v.board.pending.iter().find(|o| o.kind == PendingKind::RunPaused).unwrap();
+    assert!(o.you && o.title.contains("（T1）重试时还是断了"), "{}", o.title);
+    assert!(o.text.contains("额度用完了"), "what the error comes down to: {}", o.text);
+    let note = v.pause_note.as_ref().expect("a pause note above the run card");
+    assert_eq!((note.actions[0].label.as_str(), note.detail.as_str()), ("继续", error));
+    let en = log.view_in(Lang::En, true, &json!({}));
+    assert!(en.board.pending.iter().any(|o| o.title.contains("broke off again on its retry")));
+    // An error nobody can read still says what to do.
+    log.add(ev("run.paused").actor("janus").to("user").data(json!({
+        "reason": "no_progress", "member": "lead", "error": "gateway said something new"
+    })));
+    let o = log.view().board.pending.into_iter().find(|o| o.kind == PendingKind::RunPaused).unwrap();
+    assert!(o.title.starts_with("负责人重新打开会话后还是断了") && o.text.contains("看详细信息里的错误"), "{o:?}");
+    log.add(ev("run.resumed").actor("user"));
+    let v = log.view();
+    assert!(!v.board.pending.iter().any(|o| o.kind == PendingKind::RunPaused) && v.pause_note.is_none());
+}
