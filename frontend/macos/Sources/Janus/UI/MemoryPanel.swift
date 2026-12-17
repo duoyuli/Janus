@@ -320,7 +320,9 @@ struct ConsolidationChanges: View {
                     }
                 }
                 if let undone = view["undone"].string { Note(text: undone) }
-                ScrollView {
+                // At its own height, so a short list leaves no gap above the conversation; a long one
+                // scrolls in its share of the page.
+                Yielding {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(changes, id: \.self) { c in
                             DisclosureGroup {
@@ -345,7 +347,6 @@ struct ConsolidationChanges: View {
                         }
                     }
                 }
-                .frame(maxHeight: 240)
             }
         }
         .task { await store.loadConsolidationChanges(run) }
