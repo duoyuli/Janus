@@ -415,14 +415,13 @@ private struct WikiRef: View {
         .buttonStyle(.plain)
         .help(ref["quote"].str)
         .accessibilityLabel(L.text("出处 \(ref["n"].int ?? 0)"))
-        .popover(isPresented: $open, arrowEdge: .bottom) {
+        .popover(isPresented: $open, width: Popover.width) {
             VStack(alignment: .leading, spacing: 6) {
                 if !ref["title"].str.isEmpty { Text(ref["title"].str).font(.headline) }
                 Text(ref["quote"].str).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 Text(verbatim: [ref["source"].str, ref["at"].str].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            .popoverBody()
         }
     }
 }

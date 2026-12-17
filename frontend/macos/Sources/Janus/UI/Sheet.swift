@@ -157,8 +157,33 @@ enum Popover {
 }
 
 extension View {
-    func popoverBody(width: CGFloat = Popover.width) -> some View {
-        padding(14).frame(width: width, alignment: .leading)
+    /// A popover of the app's own (docs/architecture/20261206-macos_ui_conventions.md#overlays):
+    /// what is in it laid out by `PopoverBody`.
+    func popover<Content: View>(isPresented: Binding<Bool>, width: CGFloat, height: CGFloat? = nil, arrowEdge: Edge = .bottom,
+                                @ViewBuilder content: @escaping () -> Content) -> some View {
+        popover(isPresented: isPresented, arrowEdge: arrowEdge) { PopoverBody(width: width, height: height, content: content) }
+    }
+}
+
+/// What a popover shows: the same inset and one of the three widths (`Popover`), with `height` a
+/// scroll view that tall. The width is set here, never left to what is in it: text that sizes to
+/// its content measures itself on one line when no width is given, and one character a line at none.
+// @project-doc docs/architecture/20261206-macos_ui_conventions.md#constraints
+struct PopoverBody<Content: View>: View {
+    let width: CGFloat
+    var height: CGFloat?
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if let height {
+            ScrollView { inset }.frame(height: height)
+        } else {
+            inset
+        }
+    }
+
+    private var inset: some View {
+        content.padding(14).frame(width: width, alignment: .leading)
     }
 }
 

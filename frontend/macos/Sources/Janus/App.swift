@@ -22,7 +22,7 @@ struct JanusApp: App {
                 // Every digit the same width: columns of numbers line up, and a count or a timer
                 // that ticks does not make its line shift.
                 .monospacedDigit()
-                .frame(minWidth: 980, minHeight: 640)
+                .windowRoot(least: CGSize(width: 980, height: 640))
         }
         .defaultSize(width: 1320, height: 860)
         .commands { JanusCommands(model: delegate.model) }

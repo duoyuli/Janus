@@ -108,7 +108,7 @@ struct TimeZoneRow: View {
                 .frame(width: 280)
             }
             .disabled(store.timeZone == nil)
-            .popover(isPresented: open, arrowEdge: .bottom) { TimeZoneSearch(store: store, zone: tz) }
+            .popover(isPresented: open, width: Popover.width) { TimeZoneSearch(store: store, zone: tz) }
         }
         .task { if store.timeZone == nil { await store.loadTimeZone() } }
     }
@@ -148,7 +148,6 @@ struct TimeZoneSearch: View {
             }
             .frame(height: 300)
         }
-        .popoverBody()
         .onAppear { focused = true }
     }
 

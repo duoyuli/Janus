@@ -186,15 +186,11 @@ struct WorkbenchHeader: View {
                     .help(L.text("展开用量：Token、费用、耗时、上下文"))
             }
         }
-        .popover(isPresented: Binding(get: { run.usageOpen }, set: { run.usageOpen = $0 }), arrowEdge: .bottom) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let line = run.usage.words.reminders { Note(text: line, tone: .amber) }
-                    UsageSection(run: run, st: st)
-                }
-                .popoverBody(width: Popover.table)
+        .popover(isPresented: Binding(get: { run.usageOpen }, set: { run.usageOpen = $0 }), width: Popover.table, height: 520) {
+            VStack(alignment: .leading, spacing: 10) {
+                if let line = run.usage.words.reminders { Note(text: line, tone: .amber) }
+                UsageSection(run: run, st: st)
             }
-            .frame(height: 520)
         }
     }
 

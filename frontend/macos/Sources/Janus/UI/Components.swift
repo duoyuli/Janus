@@ -433,7 +433,7 @@ struct HowItWorks: View {
 
     var body: some View {
         IconButton(symbol: "questionmark.circle", label: L.text("\(title)怎么工作"), size: 12) { shown.toggle() }
-            .popover(isPresented: $shown, arrowEdge: .bottom) {
+            .popover(isPresented: $shown, width: Popover.width) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L.text("\(title)怎么工作")).font(.headline)
                     ForEach(lines, id: \.self) { line in
@@ -444,7 +444,6 @@ struct HowItWorks: View {
                     }
                 }
                 .font(.callout)
-                .popoverBody()
             }
     }
 }

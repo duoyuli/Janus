@@ -28,7 +28,7 @@ struct StewardSchedule: View {
             Label(setup["briefLine"].str, systemImage: setup["briefAt"].str.isEmpty ? "bell.slash" : "alarm")
         }
         .help(L.text("每日简报什么时候写"))
-        .popover(isPresented: open, arrowEdge: .bottom) {
+        .popover(isPresented: open, width: Popover.width) {
             VStack(alignment: .leading, spacing: 12) {
                 Text(L.text("每日简报")).font(.headline)
                 HStack {
@@ -69,7 +69,6 @@ struct StewardSchedule: View {
                     Button(L.text("保存")) { save() }.buttonStyle(.primary).keyboardShortcut(.defaultAction).disabled(saving)
                 }
             }
-            .popoverBody()
             .onAppear(perform: reset)
         }
     }

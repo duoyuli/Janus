@@ -153,7 +153,7 @@ struct MemoryEditor: View {
             }
             Button(L.text("历史版本…")) { showHistory = true }
                 .help(L.text("这条记忆以前的版本，可以恢复其中一个"))
-                .popover(isPresented: $showHistory, arrowEdge: .top) {
+                .popover(isPresented: $showHistory, width: Popover.wide, arrowEdge: .top) {
                     MemoryHistory(store: store, memory: original) { showHistory = false; dismiss() }
                 }
             Button(L.text("加入共享资料…")) { addToSharedContext() }
@@ -275,7 +275,6 @@ struct MemoryHistory: View {
                 versions(history["versions"].array)
             }
         }
-        .popoverBody(width: Popover.wide)
         .task { await load() }
     }
 

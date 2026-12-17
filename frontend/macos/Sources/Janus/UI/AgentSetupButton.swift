@@ -20,7 +20,7 @@ struct AgentSetupButton: View {
             .help(L.text("复制一段话给你终端里的 Claude Code 或 Codex，由它来配置 Janus"))
             .disabled(prompt.isEmpty)
             // Closing it clears only its own place: the other one may have been opened meanwhile.
-            .popover(isPresented: Binding(get: { store.agentSetupOpen == place }, set: { if !$0, store.agentSetupOpen == place { store.agentSetupOpen = nil } }), arrowEdge: .bottom) {
+            .popover(isPresented: Binding(get: { store.agentSetupOpen == place }, set: { if !$0, store.agentSetupOpen == place { store.agentSetupOpen = nil } }), width: Popover.wide) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L.text("让你的 Agent 来配置")).font(.headline)
                     Text(L.text("把这段话发给你终端里的 Claude Code 或 Codex。它先看本机和 Janus 的现状、给出方案，你确认后再动手。"))
@@ -40,7 +40,6 @@ struct AgentSetupButton: View {
                     }
                 }
                 .font(.callout)
-                .popoverBody(width: Popover.wide)
             }
     }
 }

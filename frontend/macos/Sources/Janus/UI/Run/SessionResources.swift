@@ -49,7 +49,6 @@ struct SessionResources: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .popoverBody(width: mcp ? Popover.wide : Popover.table)
         .task(id: run.store.libraryChanges) { await run.loadResources(target) }
     }
 

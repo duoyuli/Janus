@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// A main column with a side column beside it when the window is wide enough, and below it when
@@ -64,5 +65,50 @@ extension View {
     /// that really is taller than the column there keeps its top in view and runs past the bottom.
     func detailPage() -> some View {
         frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// The root of a window (the main one, `AppWindows`): `least` is its smallest size, whatever its
+    /// content measures, for the same reason as `detailPage`.
+    func windowRoot(least: CGSize) -> some View {
+        detailPage().frame(minWidth: least.width, minHeight: least.height)
+    }
+}
+
+/// The windows of one kind beside the main one (documents, diffs under review), one per `key`:
+/// opening one again shows the new content in it and brings it forward. Every window but the main
+/// one is made here, so its smallest size is `least`, never what its content measures: the window
+/// works out its minimum at zero width, where text that sizes to its content stands one character
+/// a line (`detailPage`). The content is laid out at `least` or more, and runs past the bottom if it
+/// is taller there.
+@MainActor
+final class AppWindows {
+    private var windows: [String: NSWindow] = [:]
+    private let size: CGSize
+    private let least: CGSize
+    private let autosave: String
+
+    init(size: CGSize, least: CGSize, autosave: String) {
+        self.size = size
+        self.least = least
+        self.autosave = autosave
+    }
+
+    /// The window for `key` showing `content`, brought forward; `made` sets up a new one before it shows.
+    func show(_ key: String, title: String, _ content: some View, made: (NSWindow) -> Void = { _ in }) {
+        let view = NSHostingView(rootView: content.windowRoot(least: least))
+        if let w = windows[key] {
+            w.contentView = view
+            w.makeKeyAndOrderFront(nil)
+            return
+        }
+        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        w.title = title
+        w.isReleasedWhenClosed = false
+        w.contentView = view
+        made(w)
+        w.setFrameAutosaveName(autosave)
+        if windows.isEmpty { w.center() }
+        windows[key] = w
+        w.makeKeyAndOrderFront(nil)
     }
 }

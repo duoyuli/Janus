@@ -24,7 +24,6 @@ struct MemberCard: View {
             if !who.setup.isEmpty { Text(verbatim: who.setup).font(.caption).foregroundStyle(.secondary) }
             if !who.version.isEmpty { Text(verbatim: who.version).font(.caption).foregroundStyle(.secondary) }
         }
-        .popoverBody()
     }
 }
 
@@ -52,7 +51,7 @@ struct MemberHover: ViewModifier {
                     shown = false
                 }
             }
-            .popover(isPresented: Binding(get: { shown }, set: { shown = $0 }), arrowEdge: .bottom) {
+            .popover(isPresented: Binding(get: { shown }, set: { shown = $0 }), width: Popover.width) {
                 MemberCard(who: who, now: now)
             }
             .accessibilityHint(Text(verbatim: [who.duty, who.setup, who.version].filter { !$0.isEmpty }.joined(separator: "\n")))

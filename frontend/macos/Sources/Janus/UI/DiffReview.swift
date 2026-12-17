@@ -6,7 +6,7 @@ import SwiftUI
 /// the agent that did the subtask.
 // @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 enum DiffWindow {
-    @MainActor private static var windows: [String: NSWindow] = [:]
+    @MainActor private static let windows = AppWindows(size: CGSize(width: 1040, height: 760), least: CGSize(width: 720, height: 480), autosave: "JanusDiffReview")
     /// What each window shows, by the diff's path; the newest window's last.
     @MainActor private(set) static var reviews: [DiffReview] = []
 
@@ -15,20 +15,8 @@ enum DiffWindow {
         let review = DiffReview(run: run, output: output)
         reviews.removeAll { $0.output.path == output.path }
         reviews.append(review)
-        let view = DiffReviewView(run: run, output: output, review: review)
-        if let w = windows[output.path] {
-            w.contentView = NSHostingView(rootView: view)
-            w.makeKeyAndOrderFront(nil)
-            return
-        }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 760), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.subtask) 的改动 · \(output.name)")
-        w.isReleasedWhenClosed = false
-        w.contentView = NSHostingView(rootView: view)
-        w.setFrameAutosaveName("JanusDiffReview")
-        if windows.isEmpty { w.center() }
-        windows[output.path] = w
-        w.makeKeyAndOrderFront(nil)
+        let title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.subtask) 的改动 · \(output.name)")
+        windows.show(output.path, title: title, DiffReviewView(run: run, output: output, review: review))
     }
 }
 
@@ -96,7 +84,6 @@ struct DiffReviewView: View {
             Divider()
             footer
         }
-        .frame(minWidth: 720, minHeight: 480)
         .background(Color.page)
         // A search waits for the typing to pause: each one reads the whole diff.
         .task(id: review.query, debounce: review.query.isEmpty ? .zero : .milliseconds(300)) {

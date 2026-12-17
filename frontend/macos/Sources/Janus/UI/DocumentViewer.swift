@@ -52,7 +52,7 @@ enum DocSource {
 /// it again brings that window forward and reads the file again.
 // @project-doc docs/architecture/20261206-macos_screens.md#markdown_viewer
 enum DocumentWindow {
-    @MainActor private static var windows: [String: NSWindow] = [:]
+    @MainActor private static let windows = AppWindows(size: CGSize(width: 880, height: 720), least: CGSize(width: 480, height: 360), autosave: "JanusDocument")
 
     @MainActor
     static func open(run: RunModel, path: String, title: String) { open(run.store, path: path, title: title, source: .run(run.api, base: run.base)) }
@@ -64,26 +64,15 @@ enum DocumentWindow {
     @MainActor
     static func open(_ store: AppStore, path: String, title: String? = nil, source: DocSource = .local) {
         let view = LargeImages(store: store) { DocumentFileView(store: store, from: source, path: path) }
-        if let w = windows[path] {
-            w.contentView = NSHostingView(rootView: view)
-            w.makeKeyAndOrderFront(nil)
-            return
+        windows.show(path, title: title ?? (path as NSString).lastPathComponent, view) { w in
+            w.representedURL = URL(fileURLWithPath: path)
+            w.tabbingMode = .preferred
+            // Closed, the window is kept for the next open, but not its pages: what they hold goes,
+            // and a picture shown large over it closes with it (its thumbnail leaves the screen).
+            NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+                MainActor.assumeIsolated { w.contentView = nil }
+            }
         }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 880, height: 720), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
-        w.title = title ?? (path as NSString).lastPathComponent
-        w.representedURL = URL(fileURLWithPath: path)
-        w.isReleasedWhenClosed = false
-        w.tabbingMode = .preferred
-        w.contentView = NSHostingView(rootView: view)
-        w.setFrameAutosaveName("JanusDocument")
-        if windows.isEmpty { w.center() }
-        windows[path] = w
-        // Closed, the window is kept for the next open, but not its pages: what they hold goes,
-        // and a picture shown large over it closes with it (its thumbnail leaves the screen).
-        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
-            MainActor.assumeIsolated { w.contentView = nil }
-        }
-        w.makeKeyAndOrderFront(nil)
     }
 
     /// File > 打开 Markdown 文件…
@@ -144,7 +133,6 @@ struct DocumentFileView: View {
                 }
             }
         }
-        .frame(minWidth: 480, minHeight: 360)
         .task(id: generation) { await load() }
     }
 

@@ -260,9 +260,8 @@ struct KnowledgeTile<Content: View>: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title)，\(status)，\(way)")
         .accessibilityAddTraits(.isButton)
-        .popover(isPresented: $shown, arrowEdge: .bottom) {
+        .popover(isPresented: $shown, width: Popover.wide) {
             content { shown = false }
-                .popoverBody(width: Popover.wide)
         }
     }
 }

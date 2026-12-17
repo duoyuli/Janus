@@ -273,7 +273,8 @@ struct ComposerArea: View {
             if m.enabled { Suggestions(run: run, target: to, draft: draft, picker: picker) }
             Composer(text: draft, images: Binding(get: { run.sessionImages[to] ?? [] }, set: { run.sessionImages[to] = $0 }), placeholder: placeholder, disabled: !m.enabled, minHeight: 44, focus: to == .member("lead") ? run.leadFocus : 0,
                      onNavigate: { picker.handle($0, draft: draft) || ($0 == .dismiss && takeBack()) }, ghost: run.suggestions[to].flatMap { $0.draft == draft.wrappedValue ? $0.ghost : nil }) { send(.message) }
-                .popover(isPresented: Binding(get: { run.janusPanel[to] != nil }, set: { if !$0 { run.janusPanel[to] = nil } }), arrowEdge: .top) {
+                .popover(isPresented: Binding(get: { run.janusPanel[to] != nil }, set: { if !$0 { run.janusPanel[to] = nil } }),
+                         width: run.janusPanel[to] == .mcp ? Popover.wide : Popover.table, arrowEdge: .top) {
                     SessionResources(run: run, target: to, command: run.janusPanel[to] ?? .skills)
                 }
                 .onAppear { picker.opened = { run.janusPanel[to] = $0 } }

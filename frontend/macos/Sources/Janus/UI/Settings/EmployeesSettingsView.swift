@@ -161,7 +161,7 @@ struct EmployeeEditor: View {
             }
             .buttonStyle(.plain).hoverable(Avatar.radius(40)).help(L.text("换头像：选颜色或图片，也可以直接把图片拖进来")).accessibilityLabel(L.text("数字员工头像"))
             .dropDestination(for: URL.self) { urls, _ in choose(urls.first) }
-            .popover(isPresented: $colors, arrowEdge: .bottom) {
+            .popover(isPresented: $colors, width: Popover.width) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(L.text("头像")).font(.headline)
                     HStack(spacing: 8) {
@@ -184,7 +184,6 @@ struct EmployeeEditor: View {
                         if hasPicture { Button(L.text("移除图片")) { picture = .remove; colors = false } }
                     }
                 }
-                .popoverBody()
             }
         } content: {
             if history.shown {
@@ -527,7 +526,7 @@ struct RuntimeLine: View {
                     .buttonStyle(.link).font(.caption)
                     // One element to reach and open the popover from the keyboard or VoiceOver.
                     .accessibilityLabel(installFailed ? L.text("安装没成功，查看原因") : L.text("更新没成功，查看原因"))
-                    .popover(isPresented: $why, arrowEdge: .bottom) { reason }
+                    .popover(isPresented: $why, width: Popover.wide) { reason }
             }
             Spacer(minLength: 8)
             if shown {
@@ -641,6 +640,5 @@ struct RuntimeLine: View {
                 .buttonStyle(.link)
             }
         }
-        .popoverBody(width: Popover.wide)
     }
 }

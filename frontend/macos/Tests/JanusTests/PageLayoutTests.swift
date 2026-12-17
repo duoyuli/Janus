@@ -47,3 +47,109 @@ private let longSummary = "整理完了：改了 0 条，删了 0 条。这次�
     let fitted = note.sizeThatFits(in: CGSize(width: 500, height: 100_000))
     #expect(fitted.width <= 500.5 && fitted.height < 400, "the note wraps within its width (\(fitted))")
 }
+
+// Every view that roots a window, a sheet or a popover is measured the way its window works out its
+// smallest size: with nothing proposed. Text that sizes to its content stands one character a line
+// there, so a root that leaves its smallest size to its content makes the window that tall
+// (docs/architecture/20261206-macos_ui_conventions.md#constraints). Where these roots may be made is
+// checked against the source by `window_roots_are_made_in_one_place` (backend/tests/architecture.rs).
+
+/// The main window at its smallest: every page and pane laid out in it must fit there.
+private let smallestWindow = CGSize(width: 980, height: 640)
+
+@MainActor private func smallest(_ view: some View) -> CGSize {
+    NSHostingController(rootView: view).sizeThatFits(in: .zero)
+}
+
+@MainActor private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+
+/// A window's root says its smallest size, whatever is in it: the main window's and those of
+/// `AppWindows` (documents, diffs under review).
+@Test @MainActor func aWindowsSmallestSizeIsItsOwn() {
+    let least = CGSize(width: 480, height: 360)
+    #expect(smallest(consolidationLike(longSummary).windowRoot(least: least)) == least)
+}
+
+/// The settings float over the main window and are laid out at its size: at its smallest, each pane
+/// fits in it rather than making it taller.
+@Test @MainActor func everySettingsPaneFitsTheSmallestWindow() {
+    let s = store()
+    for tab in AppStore.SettingsTab.allCases {
+        s.openSettings(tab)
+        let size = NSHostingController(rootView: SettingsView(store: s)).sizeThatFits(in: smallestWindow)
+        #expect(size == smallestWindow, "settings: \(tab): \(size)")
+    }
+}
+
+/// A popover is as wide as `PopoverBody` says, and its text wraps within it.
+@Test @MainActor func aPopoverIsAsWideAsItsBody() {
+    for width in [Popover.width, Popover.wide, Popover.table] {
+        let size = smallest(PopoverBody(width: width) { Note(text: longSummary, tone: .green) })
+        #expect(size.width == width && size.height < smallestWindow.height, "\(width): \(size)")
+    }
+}
+
+/// Every kind of form sheet. The switch has no default: a new kind does not compile here until it is
+/// named, and `everySheetFitsTheSmallestWindow` fails until it has a sample.
+private enum SheetKind: CaseIterable {
+    case guide, team, sharedContext, loop, memory, employee, agent, skill, mcp, proposal
+    case stewardDraft, stewardPlan, followUpSend, wikiPage, connect
+}
+
+private func kind(_ sheet: AppSheet) -> SheetKind {
+    switch sheet {
+    case .guide: .guide
+    case .team: .team
+    case .sharedContext: .sharedContext
+    case .loop: .loop
+    case .memory: .memory
+    case .employee: .employee
+    case .agent: .agent
+    case .skill: .skill
+    case .mcp: .mcp
+    case .proposal: .proposal
+    case .stewardDraft: .stewardDraft
+    case .stewardPlan: .stewardPlan
+    case .followUpSend: .followUpSend
+    case .wikiPage: .wikiPage
+    case .connect: .connect
+    }
+}
+
+/// Every form sheet, with long words wherever it shows what it was opened on, fits over the main
+/// window at its smallest: its root gives its form a width before anything measures it.
+@Test @MainActor func everySheetFitsTheSmallestWindow() {
+    let s = store()
+    let long = JSON(longSummary)
+    let record: JSON = ["id": long, "name": long, "title": long, "text": long, "summary": long, "body": long,
+                        "source": long, "at": long, "path": long, "team": "t1"]
+    s.stewardRead = .loaded([
+        "teams": ["drafts": [["id": "d1", "sheetTitle": long, "at": long, "goal": long]]],
+        "today": ["tidyPlans": [["id": "p1", "title": long, "source": long, "at": long]]],
+    ])
+    let proposal = AppStore.ProposalSheet(chat: "c", proposal: Proposal(["proposal": 1, "employees": [["n": "1", "name": long, "duty": long, "prompt": long]]])!, agent: "a")
+    let sheets: [AppSheet] = [
+        .guide, .team(record), .sharedContext(record), .loop(record), .memory(record), .employee(record), .agent(record), .skill(record),
+        .mcp(.init(edit: McpEdit(["draft": record, "line": long, "text": long]), item: record, note: longSummary)), .proposal(proposal),
+        .stewardDraft("d1"), .stewardDraft("gone"), .stewardPlan("p1"), .stewardPlan("gone"),
+        .followUpSend(FollowUpSend(id: "f1", to: .team(id: "t1", name: longSummary), goal: longSummary)), .wikiPage(record),
+        .connect(StewardConnect(preset: ["preset": "github", "title": long, "lead": long, "steps": [["key": "about"], ["key": "login"]]])),
+    ]
+    #expect(Set(sheets.map(kind)) == Set(SheetKind.allCases), "a sample of every kind of sheet")
+    for sheet in sheets {
+        // Each shows as it is opened: the sheets that read what is open from the store find it there.
+        s.show(sheet)
+        let size = smallest(SheetRouter(store: s, sheet: sheet))
+        #expect(size.width > 0 && size.width <= smallestWindow.width && size.height <= smallestWindow.height, "\(sheet.id): \(size)")
+    }
+    let review = smallest(MacPermissionReview(permissions: MacPermissions(installation: .init(bundleID: "local.janus.test", requirement: ""),
+        system: .init(allowed: { _ in false }, requestScreen: { false }, openSettings: { _ in true }, revealApp: {}, relaunch: {}))))
+    #expect(review.width <= smallestWindow.width && review.height <= smallestWindow.height, "the permissions review: \(review)")
+}
+
+/// The sidebar column, measured at zero width like the detail column, with long names in it.
+@Test @MainActor func theSidebarDoesNotSetTheWindowsMinimumSize() {
+    let s = store()
+    s.teams = [Team(["id": "t1", "name": JSON(longSummary), "path": JSON("/" + longSummary)])]
+    #expect(smallest(Sidebar(store: s)).height <= smallestWindow.height)
+}
