@@ -169,7 +169,8 @@ jobs:
 
       # The tests are CI's, for the same commit (pushed to main with the tag), running while the dmg job
       # packages: publish only once they passed there. CI's answer is its job "CI result", not the
-      # run's conclusion: a hosted leg that never got a machine fails the run after the tests passed.
+      # run's conclusion: when the local runner is offline and the app is tested in a run on GitHub's
+      # Mac, CI cancels the pushed commit's run after "CI result" passed.
       - name: Wait for CI on this commit
         env:
           GH_TOKEN: ${{ github.token }}

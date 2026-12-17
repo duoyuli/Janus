@@ -25,8 +25,9 @@
 | Orchestrator (cargo fmt + clippy) | `ubuntu-latest` | `cargo fmt --check`（按 `backend/rustfmt.toml`，格式不一致就失败）、`cargo clippy --all-targets --locked -- -D warnings`（没有诊断才通过） |
 | Orchestrator (cargo test) | `ubuntu-latest` | 先构建 Web 客户端（`npm ci --ignore-scripts`、`vite build`，约 5 秒），服务编译时把它嵌进去，和发布的服务一样，服务 Web 文件的测试（`http::web`）才有文件可查；然后 `cargo test --locked`（Rust 编排器的全部测试，含 `flow_tests`） |
 | Web client | `ubuntu-latest` | Node.js 24（`actions/setup-node`，按 `frontend/web/package-lock.json` 缓存 npm 下载），`npm ci --ignore-scripts`、类型检查（`npm run check`）、单元测试（`npm test`）和打包（`vite build`），见 [Web 客户端](../architecture/20261126-web.md#build)。浏览器端到端测试要 Chrome 和服务，在 `just e2e` 里跑 |
-| macOS app (local) / (hosted) | 本机运行器 / `macos-15` | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次）。两条腿只有一条真的干活，本机在线时是本机，见[本机运行器](#local_runner)；Pull Request 只有 `hosted` |
-| CI result | `ubuntu-latest` | CI 的结论：Orchestrator 的两个任务和 Web client 通过，并且有一条腿通过了应用测试。Release 等的是它 |
+| macOS app (local) / (hosted) | 本机运行器 / `macos-15` | `swift build --build-tests`、`swift test --skip-build`（应用的构建和 Swift Testing 测试，只编译一次）。推送和手动运行只排本机，离线时由「CI result」另起一次托管运行，见[本机运行器](#local_runner)；Pull Request 只排托管 |
+| CI result | `ubuntu-latest` | CI 的结论：Orchestrator 的两个任务和 Web client 通过，并且应用测试通过（本机的，或本机离线时另起的托管运行的）。Release 等的是它 |
+| Close this run | `ubuntu-latest` | 结论已经有了、本机任务却还在等离线的本机运行器时取消这次运行（应用测试出自托管运行，或编排器、Web 的检查失败了），见[本机运行器](#local_runner) |
 
 编排器的前两步本地用 `just lint` 执行，`just fmt` 按配置格式化；Web 的检查和测试本地用 `just test-web`。
 
@@ -38,7 +39,7 @@
 <a id="rust_toolchain"></a>
 ## Rust 版本
 
-`backend/rust-toolchain.toml` 写定编排器用哪个版本的 Rust（连同 clippy 和 rustfmt）。在 `backend/` 里运行的 `cargo`（`just lint`、`just test`、打包脚本）都用这个版本，rustup 在没有时自动装上，装在机器已有的工具链旁边，不改默认的那个。CI 的两个 Orchestrator 任务和 Release 的两条腿都先在 `backend/` 里运行 `rustup toolchain install --no-self-update`（按这个文件安装）并打印 `rustc --version`。这样 Rust 出新的稳定版时，本地 `just lint` 通过的提交不会在 CI 上被新的 clippy 诊断挡住，安装包也不随机器上的版本变化。
+`backend/rust-toolchain.toml` 写定编排器用哪个版本的 Rust（连同 clippy 和 rustfmt）。在 `backend/` 里运行的 `cargo`（`just lint`、`just test`、打包脚本）都用这个版本，rustup 在没有时自动装上，装在机器已有的工具链旁边，不改默认的那个。CI 的两个 Orchestrator 任务和 Release 的打包（本机和托管）都先在 `backend/` 里运行 `rustup toolchain install --no-self-update`（按这个文件安装）并打印 `rustc --version`。这样 Rust 出新的稳定版时，本地 `just lint` 通过的提交不会在 CI 上被新的 clippy 诊断挡住，安装包也不随机器上的版本变化。
 
 升级时：
 
@@ -51,7 +52,7 @@
 
 `.github/dependabot.yml` 让 GitHub 的 Dependabot 每周检查一次依赖，按生态和目录各开一个合并了所有更新的 Pull Request：Rust crate（`backend/`）、Web 客户端的 npm 包（`frontend/web/`）、管家 sidecar 的 npm 包（`backend/src/steward/sidecar/`，用户第一次用管家时装到他的 Mac 上）和工作流用到的 Actions，每类最多同时开 2 个。
 
-- **按普通分支对待**：Dependabot 的分支在本仓库里，不是外部贡献者的 fork，它的 Pull Request 和其他 Pull Request 一样触发 CI（只有托管的 macOS 腿），不需要也不涉及外部贡献者工作流的审批。它的运行拿不到 Actions secrets，CI 也用不到。
+- **按普通分支对待**：Dependabot 的分支在本仓库里，不是外部贡献者的 fork，它的 Pull Request 和其他 Pull Request 一样触发 CI（macOS 任务只排托管机器），不需要也不涉及外部贡献者工作流的审批。它的运行拿不到 Actions secrets，CI 也用不到。
 - **合并前照常验证**：CI 通过只说明能编译、测试通过。管家 sidecar 的包（pi SDK）升级会改变用户装到的版本，合并前跑 `just e2e`；改了工作流 Actions 的大版本时看一眼它的发布说明。
 - **漏洞检查**：`cargo audit`、`cargo deny` 要从 crates.io 下载工具和漏洞库，是新的下载来源，现在不在 CI 里跑；要加先写 ADR（合并前检查第 5 条）。
 
@@ -60,7 +61,7 @@
 
 `.github/workflows/release.yml` 在推送 `v*` 标签时运行两个任务：本机运行器上的 `dmg` 打包并上传为工作流产物（第 1 到 7 步），GitHub Linux 机器上的 `publish` 等这个产物和 CI，再发布（第 8 步）。等 CI 不占 Mac：CI 的应用测试也要同一台本机运行器，2026.12.02.9 时 `dmg` 在本机上等 CI，CI 又在等这台机器，两边一直等到 40 分钟上限。
 
-推标签的运行只排本机这一个 Mac 任务，本机在线时整次运行在发布后就是成功。本机运行器离线、`dmg` 从运行开始起 10 分钟还在排队时，`publish` 另起一次 Release 运行（`workflow_dispatch`，`leg=hosted`，同一个标签）在 GitHub 的 `macos-15` 上打包，安装包从先出来的那次运行取；发布后取消推标签的这次运行，排着的本机任务不再等，这次运行显示「已取消」，备用运行显示成功。起备用运行和取消自己的运行要用 `GITHUB_TOKEN` 的 `actions: write` 权限，所以 Release 的令牌是 `contents: write` 加 `actions: write`。安装包刚上传时 GitHub 可能已经列出它、下载却返回 404，下载失败就等下一轮（20 秒）再取，不让发布失败。逻辑在 `.github/scripts/release-package.sh`，决策见 [ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)。
+推标签的运行只排本机这一个 Mac 任务，本机在线时整次运行在发布后就是成功。本机运行器离线（`dmg` 从运行开始起 10 分钟还在排队，本机又什么都没在跑；只是在忙不算，见[本机运行器](#local_runner)）时，`publish` 另起一次 Release 运行（`workflow_dispatch`，`leg=hosted`，同一个标签）在 GitHub 的 `macos-15` 上打包，安装包从先出来的那次运行取；发布后取消推标签的这次运行，排着的本机任务不再等，这次运行显示「已取消」，备用运行显示成功。起备用运行和取消自己的运行要用 `GITHUB_TOKEN` 的 `actions: write` 权限，所以 Release 的令牌是 `contents: write` 加 `actions: write`。安装包刚上传时 GitHub 可能已经列出它、下载却返回 404，下载失败就等下一轮（20 秒）再取，不让发布失败。逻辑在 `.github/scripts/release-package.sh`，判断离线和另起运行和 CI 共用 `.github/scripts/hosted-on-demand.sh`，决策见 [ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)。
 
 1. 判断标签属于哪个渠道、能不能发布（`.github/scripts/release-channel.sh`），不行就在打包之前失败，见[发布渠道](#channels)。
 2. 安装 Rust 和 Node.js 24（Node.js 用来构建嵌进服务的 Web 客户端；本机运行器用机器自己的 Rust 和 Node.js）。运行环境 `macos-15` 是 Apple 芯片，构建出的都是 arm64。不用 Rust 缓存：标签上存的缓存只有这个标签自己能读，下一次发布用不上，main 上的缓存是 debug 的，对 release 构建没用。
@@ -123,7 +124,7 @@
 4. **验证**：`just e2e` 必须通过。发布前还要按合并前检查第 12 条运行 `just e2e --packaged --real`；用户明确说不跑时不跑，并在 change log 提交的说明里写明跳过了它、之前跑过哪些检查。只在 CI 满载时偶发、单独重跑能通过的失败，对照 `LESSONS.md` 的未解决项判断，新出现的记进去。
 5. **写 change log**：在 `CHANGELOG.md` 最上面写这一版的一节（规则见[发布](#release)，每月第一次时先归档上个月），单独一个提交，提交说明是 `Write the change log for <版本>`。
 6. **先推提交，再打标签**：推送前再 `git fetch`，main 动过就先 rebase。标签所在提交只改了 `.claude/` 时没有 CI，Release 等不到它，不要只为这样的提交打标签。打完标签后别的会话照常可以推 main：推送到 main 的 CI 互不取消（见[持续集成](#ci)）。
-7. **看到结果再收尾**：`gh run list` 找到这次的 CI 和 Release，等 Release 结束（它打包的同时等 CI 的「CI result」通过，两样都好了再发布），用 `gh release view <标签>` 确认附件齐全（5 个）。CI 的结论只看「CI result」任务：托管机器没排到时，那条腿显示失败或没有结论，不影响结论。
+7. **看到结果再收尾**：`gh run list` 找到这次的 CI 和 Release，等 Release 结束（它打包的同时等 CI 的「CI result」通过，两样都好了再发布），用 `gh release view <标签>` 确认附件齐全（5 个）。CI 的结论只看「CI result」任务：本机离线、测试出自另起的托管运行时，推送的 CI 运行显示「已取消」，结论仍在它的「CI result」里。
 
 ### 稳定版
 
@@ -163,7 +164,7 @@
 ### 发布失败时
 
 - **CI 没通过，Release 等不到它**：在 main（测试版在 `rc/` 分支）上修好再发。推送过的标签不再用，改用下一个序号；用 `gh release view <标签>` 确认那个标签没有 Release，用户同意后删掉它（`git push origin --delete <标签>`）；没发布出去的那一节 change log 并入新版本的一节，提交说明里写明原因。
-- **偶发失败**：先看是不是 `LESSONS.md` 未解决项里记过的，或单独重跑能通过。重跑 CI 失败的任务用 `gh run rerun <CI 的 run id> --failed`，macOS 应用的一条腿失败时也一样：没重跑的那条腿带着上一轮的步骤留在这一轮里，重跑的腿看到它没跑过「Test」就自己接手测试（见[本机运行器](#local_runner)）。唯一的例外是本机这条腿测试失败、本机运行器又已离线：重跑的只有本机这条腿，它一直排队，这时整个重跑（不带 `--failed`），让托管的腿也重新排；Release 已经因为等 CI 失败而结束时，CI 通过后再 `gh run rerun <Release 的 run id> --failed`：只重跑没成功的任务，`publish` 用的还是这次运行已经上传的安装包，不重新打包。
+- **偶发失败**：先看是不是 `LESSONS.md` 未解决项里记过的，或单独重跑能通过。重跑 CI 用 `gh run rerun <CI 的 run id> --failed`，应用测试失败时也一样，包括测试出自托管运行、推送的运行显示「已取消」的情况：失败和被取消的任务（Mac 任务、「CI result」）重新开始，本机在线就在本机测，离线就再另起一次托管运行（见[本机运行器](#local_runner)）。只在托管机器上编不过、本机能编过时（两边的 Swift 版本不同），等本机运行器上线再重跑。Release 已经因为等 CI 失败而结束时，CI 通过后再 `gh run rerun <Release 的 run id> --failed`：只重跑没成功的任务，`publish` 用的还是这次运行已经上传的安装包，不重新打包。
 - **`release-channel.sh` 拒绝了标签**：按它的提示改（稳定版不在 main 上、测试版不比稳定版新、测试版改了迁移却不在最新的 main 上），用新的标签名重发。
 
 <a id="versioning"></a>
@@ -201,19 +202,26 @@ Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，�
 <a id="local_runner"></a>
 ## 本机运行器
 
-GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排约 15 分钟后被 GitHub 取消。维护者的 Mac 上常驻一个自托管运行器，几秒就能接单：macOS 任务先在它上面跑，它离线时才由托管机器接手。下面的两条腿是 CI 的做法；Release 只排本机，10 分钟没接单才另起一次托管打包，见[发布](#release)。一次 CI 因此从约 7 分钟（其中 5 分钟在等托管机器）降到约 2.5 分钟。决策和取舍见 [ADR：本机运行器](../decisions/20261124-local_runner_fallback.md)、[ADR：本机先跑](../decisions/20261202-local_runner_first.md)和 [ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)，风险见[安全边界：本机运行器](20261213-security_sources.md#local_runner)。
+GitHub 托管的 macOS arm64 运行器常常要排几分钟，容量不足时排约 15 分钟后被 GitHub 取消。维护者的 Mac 上常驻一个自托管运行器，几秒就能接单：CI 的应用测试和 Release 的打包都只排在它上面，它离线时才另起一次运行用托管机器。一次 CI 因此从约 7 分钟（其中 5 分钟在等托管机器）降到约 2.5 分钟。决策和取舍见 [ADR：本机运行器](../decisions/20261124-local_runner_fallback.md)、[ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)和 [ADR：CI 的托管 Mac 按需才排](../decisions/20261217-ci_hosted_on_demand.md)，风险见[安全边界：本机运行器](20261213-security_sources.md#local_runner)。
 
-**两条腿**：CI 的 `macos-app` 用矩阵从同一份步骤生成两个任务，`hosted`（`macos-15`）和 `local`（`[self-hosted, macOS, ARM64, janus-local]`）。检出之后的第一步是 `.github/scripts/claim-runner.sh`，它决定这条腿干不干活（输出 `work`），后面每一步都带 `if: steps.claim.outputs.work == 'true'`：
+**每次运行一个 Mac 任务**：CI 的 `macos-app` 在推送（`main` 和 `rc/` 分支）和手动运行时排本机（`[self-hosted, macOS, ARM64, janus-local]`），在 Pull Request 和 `leg=hosted` 的运行里排托管机器，任务名分别是「macOS app (local)」和「macOS app (hosted)」。托管任务不预先排队：本机在线时整次运行里没有托管任务，运行结束就是成功。
 
-- `local` 一开始就干活，只在 `hosted` 已经有成功的「Take over」步骤时让出（本机运行器离线期间托管机器做完了，它后来才上线）。
-- `hosted` 的机器到了以后看 `local`：正在执行、「Test」步骤已经成功或任务失败了就让出；还在排队（本机运行器离线）、被取消、这次运行没有 `local`（Pull Request），或者结束了却没跑过「Test」（它自己让出过）就接手，执行名为「Take over」的步骤。最后一种出现在只重跑失败任务时：没重跑的任务带着上一轮的步骤和结论出现在新一轮里，托管的腿接手后测试失败、`local` 当时让出并以「成功」结束，重跑的 `hosted` 不能把这个「成功」当成本机测过（2026-12-06 的 CI 运行 47681007155 因此重跑两次都判失败）。
-- 两条腿让出的条件不同，不会都让出。托管机器恰好在本机开始的那一刻到达时，两条腿都会干活：测试跑两遍，结果相同。
-- 读这次运行的任务状态失败时（GitHub API 偶尔重置连接）最多试 5 次，还读不到这一步才失败。
-- CI 里推送（`main` 和 `rc/` 分支）的运行和手动运行有 `local`；Pull Request 的运行只有 `hosted`，排不到就失败。手动运行时 `leg` 选 `local` 只跑本机这条腿，用来单独试本机运行器上的应用测试（`gh workflow run ci.yml -f leg=local`）。
+**本机离线才另起托管运行**：「CI result」等 Orchestrator 和 Web client 结束后，每 20 秒看一次本次运行的 Mac 任务（逻辑在 `.github/scripts/ci-macos.sh`）：
 
-**结论看「CI result」**：本机已经做完时，`hosted` 的机器一到就让出；它一直排不到时，GitHub 最后会取消它，整次运行显示失败，即使 `local` 已经通过。任务「CI result」是唯一的判定：Orchestrator 的两个任务和 Web client 通过，并且某条腿的「Test」步骤成功；某条腿失败、所有腿都结束了却没有一条测过，或者 45 分钟内没有结论，就失败。Release 的「Wait for CI on this commit」读的是这个任务。
+- 它成功或失败，就是应用测试的结论。
+- 它从运行开始起 10 分钟还在排队，并且本机运行器连续两轮什么都没在跑，就判定本机离线，用 `workflow_dispatch` 另起一次 CI（`leg=hosted`，`sha` 是这个提交，ref 是这个分支），只在托管机器上构建和测试应用，其余任务跳过。之后本机任务一开始（运行器回来了）就取消托管运行、只等本机的结论；否则用托管运行的结论。
+- 本机在忙不算离线：从最早的一次读仓库最新 100 次运行里正在跑的任务，有任务在 `janus-local` 上运行（Release 在打包、别的提交在测试）就继续等，读不到也算在忙；判定为忙后 2 分钟内不再查。每个等着的 CI 和 Release 都在查，共用 `GITHUB_TOKEN` 每个仓库每小时 1000 次的 API 额度，所以每轮间隔 30 秒（Release 20 秒）并且限流。推送不再互相取消，连推几个提交时本机要依次测完，排得更久，但不会走到托管机器上。
+- 结论出自托管运行（或另起运行失败）而本机任务还在排队时，「CI result」结束后由「Close this run」取消本次运行：排着的本机任务不再等一天，运行器回来后也不再测一遍，这次运行也才能重跑。推送的运行因此显示「已取消」，「CI result」的结论不变。
+- 编排器或 Web 的检查失败时，「CI result」立刻失败，不等应用；「Close this run」接着按同样的规则看本机任务：开始了就让运行照常结束（显示失败），本机离线就取消运行。
+- 本机在线却一直在忙时最多等 5 小时，没有结论就失败。新运行的 id 由 dispatch 接口直接返回（`return_run_details`）。
 
-**本机这条腿和托管的差别**：Rust 和托管的一样按 `backend/rust-toolchain.toml`（见 [Rust 版本](#rust_toolchain)，rustup 把它装在旁边，不改维护者的默认工具链），用机器上已有的 Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和 Swift 编译器，和 `macos-15` 上打出的不完全一样，最低系统版本和签名相同。
+判断离线和另起运行写在 `.github/scripts/hosted-on-demand.sh`，Release 的 `release-package.sh` 用的是同一套（见[发布](#release)）。手动运行时 `leg` 选 `auto`（默认）和推送一样，选 `local` 只排本机、不另起托管运行，用来单独试本机运行器（`gh workflow run ci.yml -f leg=local`），选 `hosted` 只在托管机器上构建和测试应用（`gh workflow run ci.yml -f leg=hosted`，可加 `-f sha=<提交>`）。
+
+**结论看「CI result」**：Orchestrator 的两个任务和 Web client 通过，并且应用测试通过（本机任务，或另起的托管运行）。Release 的「Wait for CI on this commit」读的是这个任务，不看整次运行的结论。Pull Request 的运行只有托管任务，排不到机器被 GitHub 取消时「CI result」失败。
+
+**重跑**：每次运行只有一个 Mac 任务，`gh run rerun <run id> --failed` 总能走通：失败或被取消的 Mac 任务和「CI result」重新开始，照上面的规则再走一遍，见[发布失败时](#release_steps)。
+
+**本机和托管机器的差别**：Rust 和托管的一样按 `backend/rust-toolchain.toml`（见 [Rust 版本](#rust_toolchain)，rustup 把它装在旁边，不改维护者的默认工具链），用机器上已有的 Swift、Node.js 和 `gh`；机器上只有命令行工具、没有 Xcode 时，Swift Testing 的宏插件要显式指定路径，构建和测试两步的额外参数由 `frontend/macos/scripts/swift-test-flags.sh` 给出（`just test-mac` 用的是同一个脚本，GitHub 的机器装了 Xcode，参数为空）；签名步骤改过的钥匙串搜索列表在最后一步恢复。打出的安装包用的是本机的 SDK 和 Swift 编译器，和 `macos-15` 上打出的不完全一样，最低系统版本和签名相同。
 
 **安装**（已在维护者的机器上做过，换机器或重装时照做）：
 
@@ -239,4 +247,4 @@ plutil -replace SessionCreate -bool false ~/Library/LaunchAgents/actions.runner.
 
 运行器启动时的 `PATH` 在 `config.sh` 运行时记进 `.path`，要包含 `cargo`、`swift`、`node`、`gh` 和 `python3`。查看状态用 `./svc.sh status` 或 `gh api repos/duoyuli/Janus/actions/runners`。
 
-**撤掉**：`./svc.sh stop && ./svc.sh uninstall`，再用 `./config.sh remove --token <移除令牌>` 注销（令牌来自 `gh api -X POST repos/duoyuli/Janus/actions/runners/remove-token`），最后删除目录。运行器不在线时，`local` 这条腿一直排队，`hosted` 的机器到了就接手；`hosted` 也排不到时，和没有本机运行器时一样失败。
+**撤掉**：`./svc.sh stop && ./svc.sh uninstall`，再用 `./config.sh remove --token <移除令牌>` 注销（令牌来自 `gh api -X POST repos/duoyuli/Janus/actions/runners/remove-token`），最后删除目录。运行器不在线时，CI 和 Release 的本机任务 10 分钟后改由另起的托管运行来做；托管机器也排不到时失败。

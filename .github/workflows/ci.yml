@@ -1,7 +1,8 @@
 # Every push to main or to an rc/ branch (release candidates are tagged there) and every pull request:
 # orchestrator lints and tests, the web client's checks, tests and build, and the macOS app's build and tests.
 # A push that changes only .claude/ (the Claude Code setup for working in this repository) runs nothing.
-# Run by hand with leg=local to try the app's tests on the local runner alone.
+# Run by hand with leg=local to try the app's tests on the local runner alone, or with leg=hosted on
+# GitHub's Mac alone (what a run starts when the local runner is offline).
 # See docs/operations/20261101-ci_release.md.
 name: CI
 
@@ -13,10 +14,14 @@ on:
   workflow_dispatch:
     inputs:
       leg:
-        description: "both: the local runner, GitHub's Mac when it is offline. local: the local runner alone, to try it"
+        description: "auto: the local runner, GitHub's Mac when it is offline. local: the local runner alone. hosted: GitHub's Mac alone, the app only"
         type: choice
-        options: [both, local]
-        default: both
+        options: [auto, local, hosted]
+        default: auto
+      sha:
+        description: "Commit to test with leg=hosted (the branch's newest when empty)"
+        required: false
+        default: ""
 
 # A new push to a pull request cancels its older run. Every other run is its own group and is never
 # cancelled or held back: a release waits for the CI of the commit it tags, and a push to main right
@@ -28,7 +33,7 @@ concurrency:
 
 permissions:
   contents: read
-  # The macOS legs and the result read this run's jobs.
+  # The result reads the jobs of this run and of the runs that use the local runner.
   actions: read
 
 jobs:
@@ -39,6 +44,7 @@ jobs:
   # (clippy's check build and the test build share no artifacts).
   backend-lint:
     name: Orchestrator (cargo fmt + clippy)
+    if: inputs.leg != 'hosted'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -57,6 +63,7 @@ jobs:
 
   backend:
     name: Orchestrator (cargo test)
+    if: inputs.leg != 'hosted'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -85,6 +92,7 @@ jobs:
   # needs Chrome and the service and runs in `just e2e` (docs/operations/20261206-e2e_tests.md#web_e2e).
   web:
     name: Web client (check + test + build)
+    if: inputs.leg != 'hosted'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -106,51 +114,51 @@ jobs:
         working-directory: frontend/web
         run: npx vite build
 
-  # Two legs of one job: the maintainer's own Mac, which picks a job up in seconds, and GitHub's Mac
-  # for when it is offline (.github/scripts/claim-runner.sh). A pull request gets the hosted leg
-  # only: it never runs on the maintainer's machine.
+  # One Mac per run. A push, or a run by hand, queues on the maintainer's own Mac alone, which picks
+  # a job up in seconds; when it is offline, the job "CI result" starts a run of its own on GitHub's
+  # Mac (leg=hosted, .github/scripts/ci-macos.sh), so that no hosted job waits in GitHub's queue for
+  # nothing. A pull request never runs on the maintainer's machine and gets GitHub's Mac.
   macos-app:
-    name: macOS app (${{ matrix.where }})
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(inputs.leg == 'local' && '{"include":[{"where":"local","runner":["self-hosted","macOS","ARM64","janus-local"],"other":"macOS app (hosted)"}]}' || github.event_name != 'pull_request' && '{"include":[{"where":"hosted","runner":["macos-15"],"other":"macOS app (local)"},{"where":"local","runner":["self-hosted","macOS","ARM64","janus-local"],"other":"macOS app (hosted)"}]}' || '{"include":[{"where":"hosted","runner":["macos-15"],"other":"macOS app (local)"}]}') }}
-    runs-on: ${{ matrix.runner }}
+    name: macOS app (${{ (github.event_name == 'pull_request' || inputs.leg == 'hosted') && 'hosted' || 'local' }})
+    runs-on: ${{ fromJSON((github.event_name == 'pull_request' || inputs.leg == 'hosted') && '["macos-15"]' || '["self-hosted","macOS","ARM64","janus-local"]') }}
     steps:
+      # The run on GitHub's Mac is started on the branch and tests the commit it is given.
       - uses: actions/checkout@v7
-      - name: Which runner works
-        id: claim
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/claim-runner.sh "${{ matrix.where }}" "${{ matrix.other }}"
-      # The local leg reads this step to know the job was taken over while it was offline.
-      - name: Take over
-        if: matrix.where == 'hosted' && steps.claim.outputs.work == 'true'
-        run: echo "Building and testing on GitHub's Mac"
+        with:
+          ref: ${{ inputs.sha || github.sha }}
       - name: Swift version
-        if: steps.claim.outputs.work == 'true'
         run: swift --version
       # One build for both: `swift test` builds with testing enabled, which a plain `swift build`
       # does not share, so building first would compile everything twice.
       # The flags name Swift Testing's macro plugin where only the Command Line Tools are installed
       # (the local runner); on GitHub's machine, which has Xcode, there are none.
       - name: Build
-        if: steps.claim.outputs.work == 'true'
         working-directory: frontend/macos
         run: swift build --build-tests $(scripts/swift-test-flags.sh)
       - name: Test
-        if: steps.claim.outputs.work == 'true'
         working-directory: frontend/macos
         run: swift test --skip-build $(scripts/swift-test-flags.sh)
 
   # The one answer to "did CI pass for this commit": the orchestrator's checks, and the app's tests
-  # on whichever leg did them. A hosted leg that never got a machine is cancelled by GitHub long
-  # after the local leg passed and marks the run failed; this job is what the release waits for.
+  # on the local runner or, when it is offline, on GitHub's Mac. This job is what the release waits
+  # for. It does not need the macOS job: that one waits in the local runner's queue while the
+  # runner is offline, and this job is what notices.
   result:
     name: CI result
     needs: [backend-lint, backend, web]
-    if: always()
+    if: always() && inputs.leg != 'hosted'
     runs-on: ubuntu-latest
+    # Starting the run on GitHub's Mac. A pull request from a fork gets a read-only token whatever
+    # this says, and its runs never start one.
+    permissions:
+      contents: read
+      actions: write
+    outputs:
+      close: ${{ steps.mac.outputs.close }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
       - name: Orchestrator
         run: |
           [ "${{ needs.backend-lint.result }}" = success ] || { echo "The orchestrator's lints ended with ${{ needs.backend-lint.result }}"; exit 1; }
@@ -159,19 +167,33 @@ jobs:
         run: |
           [ "${{ needs.web.result }}" = success ] || { echo "The web client's checks ended with ${{ needs.web.result }}"; exit 1; }
       - name: macOS app
+        id: mac
         env:
           GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/ci-macos.sh answer "${{ github.event_name == 'push' || inputs.leg == 'auto' }}"
+
+  # This run's macOS job still waits for the offline local runner, and CI's answer is already known:
+  # the app's tests ran on GitHub's Mac, or the orchestrator's or the web client's checks failed
+  # (then this job first waits to see whether the runner is offline; when the job starts, the run
+  # ends as it is). Cancel this run, so that the job does not wait in the queue for a day or test
+  # again when the runner comes back, and the run can be rerun. "CI result" has already ended, and
+  # the release reads that job, not the run's conclusion.
+  close:
+    name: Close this run
+    needs: result
+    if: always() && (needs.result.outputs.close == 'true' || (needs.result.result == 'failure' && (github.event_name == 'push' || inputs.leg == 'auto')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          CLOSE: ${{ needs.result.outputs.close }}
         run: |
-          # Every 10 seconds for 45 minutes: one leg passed its tests, one leg failed, or no leg is left.
-          for _ in $(seq 1 270); do
-            legs="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/attempts/${GITHUB_RUN_ATTEMPT}/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.name | startswith("macOS app (")) | {name, status, conclusion, tested: ([.steps[]? | select(.name == "Test" and .conclusion == "success")] | length > 0)}]')"
-            passed="$(jq -r '[.[] | select(.tested)] | .[0].name // empty' <<<"$legs")"
-            failed="$(jq -r '[.[] | select(.conclusion == "failure")] | .[0].name // empty' <<<"$legs")"
-            waiting="$(jq -r '[.[] | select(.status != "completed")] | length' <<<"$legs")"
-            if [ -n "$failed" ]; then echo "${failed} failed"; exit 1; fi
-            if [ -n "$passed" ]; then echo "The app's tests passed on ${passed}"; exit 0; fi
-            if [ "$waiting" = 0 ]; then echo "No leg built and tested the app: $(jq -c . <<<"$legs")"; exit 1; fi
-            sleep 10
-          done
-          echo "The app's tests did not finish within 45 minutes"; exit 1
+          if [ "$CLOSE" = true ] || .github/scripts/ci-macos.sh offline; then
+            gh run cancel "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}"
+          fi

@@ -1,6 +1,6 @@
 # ADR：Release 的托管打包只在本机运行器没接单时才排
 
-- 状态：已采纳（accepted），记录于 2026-12-03。取代 [ADR：本机先跑](20261202-local_runner_first.md)中 Release 的部分：Release 的 `dmg` 不再有托管腿，也不再经过 `claim-runner.sh`。CI 的两条腿不变。
+- 状态：已采纳（accepted），记录于 2026-12-03。取代 [ADR：本机先跑](20261202-local_runner_first.md)中 Release 的部分：Release 的 `dmg` 不再有托管腿，也不再经过 `claim-runner.sh`。CI 的两条腿当时不变；2026-12-17 [ADR：CI 的托管 Mac 按需才排](20261217-ci_hosted_on_demand.md)把同样的做法用到 CI，并给第 2 条的离线判断加上「本机在忙不算离线」。
 - 相关文档：[CI 与发布：发布](../operations/20261101-ci_release.md#release)、[CI 与发布：本机运行器](../operations/20261101-ci_release.md#local_runner)、[安全边界：本机运行器](../operations/20261213-security_sources.md#local_runner)。
 
 ## 背景

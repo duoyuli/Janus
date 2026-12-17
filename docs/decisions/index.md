@@ -128,8 +128,9 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 - [稳定版和测试版（RC）两个发布渠道](20261126-release_channels.md)：修改发布工作流、更新渠道或版本比较之前。
 - [GitHub 的 macOS 运行器排不到时改在本机运行器上跑](20261124-local_runner_fallback.md)（部分被取代：第 2 条见[本机先跑](20261202-local_runner_first.md)，Rust 工具链见 `rust-toolchain.toml`）：修改 macOS 任务的运行环境或外部 PR 的审批之前。
-- [macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md)（部分被取代：Release 见[托管按需](20261203-release_hosted_on_demand.md)）：修改 `claim-runner.sh` 或谁先谁后之前。
+- [macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md)（已被取代：Release 见[托管打包按需](20261203-release_hosted_on_demand.md)，CI 见 [CI 的托管 Mac 按需](20261217-ci_hosted_on_demand.md)）：想知道本机为什么先跑时。
 - [Release 的托管打包只在本机运行器没接单时才排](20261203-release_hosted_on_demand.md)：修改 Release 在哪台机器打包、等多久之前。
+- [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)：修改 CI 的 Mac 任务在哪台机器跑、怎样判断本机离线、怎样重跑之前。
 
 ### 管家
 
