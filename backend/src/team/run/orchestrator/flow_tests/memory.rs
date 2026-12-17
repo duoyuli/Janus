@@ -372,17 +372,20 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     assert_eq!(h.app.db.memory("m-u").unwrap().unwrap().body, "发布前先打日期标签");
 
     // Its layer lists every memory; its prompt says it should consolidate.
-    // The session records its layer once it is open, which a slow machine may not have done yet.
-    wait_until(&h.app, &consolidation, "the consolidation's layer", |_| !layer(&h, &consolidation, None).is_empty())
-        .await;
+    // The session records its layer once it is open, which a slow machine may not have done yet,
+    // and the instructions after the layer, each as an event of its own: wait for the last.
+    let instructions = |evs: &[Event]| {
+        evs.iter().find_map(|e| {
+            let d =
+                e.data.as_ref().filter(|d| e.kind.as_str() == "session.prompt" && d["channel"] == "instructions")?;
+            Some(d["prompt"].as_str().unwrap_or_default().to_string())
+        })
+    };
+    wait_until(&h.app, &consolidation, "the consolidation's instructions", |e| instructions(e).is_some()).await;
     let layer = layer(&h, &consolidation, None);
     assert!(layer.contains("你在整理团队记忆") && layer.contains("m-a") && layer.contains("m-c"), "{layer}");
     assert!(layer.contains("发布要先打标签 — 一句话［用户改过］ · 还没被检索过 · 写于 "), "{layer}");
-    let standing = events(&h.app, &consolidation)
-        .into_iter()
-        .find_map(|e| e.data.filter(|d| e.kind.as_str() == "session.prompt" && d["channel"] == "instructions"))
-        .map(|d| d["prompt"].as_str().unwrap_or_default().to_string())
-        .unwrap_or_default();
+    let standing = instructions(&events(&h.app, &consolidation)).unwrap();
     assert!(standing.contains("回答用中文") && !standing.contains("先列计划等确认"), "{standing}");
     let sent = events(&h.app, &consolidation).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     let prompt = sent.data.unwrap()["text"].as_str().unwrap().to_string();
