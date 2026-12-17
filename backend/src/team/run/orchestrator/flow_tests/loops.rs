@@ -408,6 +408,49 @@ async fn a_failed_wake_frees_the_clock_and_next_wake_counts_from_the_turns_end()
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Whoever reads a Loop the moment its wake ends on record (`loop.failed`, `loop.slept`) finds it
+/// no longer awake, as the app does when it reads the Loop on that event: the wake is freed in
+/// the same hold of the Loop's clock that writes the event. A thread of its own keeps holding the
+/// clock and looking at both, so it would catch the event written while the wake still stood.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_read_on_the_event_that_ends_its_wake_is_no_longer_awake() {
+    let h = harness("loops-read-on-end", &[("lead", false), ("m1", false)], json!({}));
+    let ended = |app: &App, solo: &str| {
+        let ends = [EventKind::LoopFailed, EventKind::LoopSlept];
+        ends.into_iter().filter(|k| app.db.latest_event(solo, *k).unwrap().is_some()).count()
+    };
+    let watch = |id: String, solo: String| {
+        let app = h.app.clone();
+        std::thread::spawn(move || {
+            let mut caught = vec![];
+            let deadline = std::time::Instant::now() + Duration::from_secs(60);
+            while std::time::Instant::now() < deadline {
+                let (awake, ended) = app.with_loop_clock(&id, |awake| (awake, ended(&app, &solo)));
+                if awake && ended > 0 {
+                    caught.push(ended);
+                }
+                if !awake && ended > 0 {
+                    break;
+                }
+            }
+            caught
+        })
+    };
+    // Each Loop wakes once: the first's agent exits in the middle of the wake, the others sleep.
+    std::fs::write(h.dir.join("fake/loop-exit"), "").unwrap();
+    for (n, end) in ["loop.failed", "loop.slept", "loop.slept", "loop.slept"].into_iter().enumerate() {
+        let (id, solo) = new_loop(&h, &format!("巡检 {n}"), Value::Null, false).await;
+        let watcher = watch(id.clone(), solo.clone());
+        h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+        wait_until(&h.app, &solo, "the wake ends", |e| has(e, end)).await;
+        let caught = tokio::task::spawn_blocking(move || watcher.join().unwrap()).await.unwrap();
+        assert!(caught.is_empty(), "{end} was on record while the wake stood");
+        let phase = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["phase"].clone();
+        assert_eq!(phase, if n == 0 { "failed" } else { "sleeping" });
+    }
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Deleting a Loop's session as a run deletes the Loop; it is not paused or stopped as a run.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loops_session_is_not_a_subtask_to_pause_stop_or_delete_alone() {

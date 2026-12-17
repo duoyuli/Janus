@@ -17,7 +17,7 @@ use crate::engine::acp::seats::Asker;
 use crate::engine::action::Refused;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
+use crate::engine::record::log::{Ev, ev};
 use crate::engine::record::status::{RecordStatus, RunOrigin};
 use crate::engine::record::{LogOwner, RecordKind};
 use crate::engine::session::SendTo;
@@ -409,6 +409,39 @@ impl App {
     /// back from these records after a restart.
     fn set_timer(&self, def: &LoopDef, next: Option<(i64, WakeReason)>) {
         self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
+        self.record_next(def, next);
+        self.loops.bell.notify_one();
+        let _ = self.changes.send(Change::Loop(def.id.clone()));
+    }
+
+    /// End the wake in progress with `said` (`loop.slept` or `loop.failed`): its clock is set to
+    /// `next` (given the time it asked for that has not come yet) and the wake is freed before
+    /// `said` is on record, in one hold of the clock. Whoever reads the Loop on that event finds it
+    /// no longer awake, and a wake that comes meanwhile starts after it. The wake that waited
+    /// behind this one, if one did.
+    fn end_wake(
+        &self,
+        def: &LoopDef,
+        next: impl FnOnce(Option<i64>) -> Option<(i64, WakeReason)>,
+        said: Ev,
+    ) -> Option<WakeReason> {
+        let pending = {
+            let mut timers = self.loops.timers.lock().unwrap();
+            let t = timers.entry(def.id.clone()).or_default();
+            let next = next(asked(t));
+            (t.wake, t.next) = (None, next);
+            let pending = t.pending.take();
+            crate::base::config::logged(self.note(&self.solos, &def.solo, said), "recording that a Loop's wake ended");
+            self.record_next(def, next);
+            pending
+        };
+        self.loops.bell.notify_one();
+        let _ = self.changes.send(Change::Loop(def.id.clone()));
+        pending
+    }
+
+    /// Record when Loop `def` wakes by itself next (`loop.scheduled`).
+    fn record_next(&self, def: &LoopDef, next: Option<(i64, WakeReason)>) {
         crate::base::config::logged(
             self.note(
                 &self.solos,
@@ -418,8 +451,6 @@ impl App {
             ),
             "recording a Loop's next wake",
         );
-        self.loops.bell.notify_one();
-        let _ = self.changes.send(Change::Loop(def.id.clone()));
     }
 
     /// Work out every active Loop's next wake again, as when Janus's time zone changes: a time it
@@ -709,26 +740,13 @@ impl App {
     /// A wake that could not start or whose session broke off: on record, the clock goes on from
     /// now, and a wake that waited behind it comes next.
     fn wake_failed(&self, def: &LoopDef, error: &str) {
-        let (pending, kept) = {
-            let mut timers = self.loops.timers.lock().unwrap();
-            let t = timers.entry(def.id.clone()).or_default();
-            t.wake = None;
-            (t.pending.take(), asked(t))
-        };
         if let Some(solo) = self.solo(&def.solo) {
             solo.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         }
-        crate::base::config::logged(
-            self.note(
-                &self.solos,
-                &def.solo,
-                ev(EventKind::LoopFailed, Actor::Janus, format!("值班没能开工：{error}"))
-                    .data(json!({ "error": error })),
-            ),
-            "recording that a Loop's wake failed",
-        );
-        self.set_timer(def, def.next_wake(now_ms(), kept, &self.time_zone()));
-        if let Some(reason) = pending {
+        let failed =
+            ev(EventKind::LoopFailed, Actor::Janus, format!("值班没能开工：{error}")).data(json!({ "error": error }));
+        let zone = self.time_zone();
+        if let Some(reason) = self.end_wake(def, |kept| def.next_wake(now_ms(), kept, &zone), failed) {
             self.wake_loop_later(&def.id, reason);
         }
     }
@@ -807,20 +825,10 @@ impl App {
             text.lines().map(str::trim).find(|l| !l.is_empty()).map(|l| clip(l, 120))
         })
         .unwrap_or_default();
-        self.emit(
-            run,
-            ev(EventKind::LoopSlept, Actor::Janus, "这次干完了，摸会儿鱼").data(json!({
-                "until": next.map(|n| n.0), "reason": next.map(|n| n.1), "summary": summary,
-            })),
-        );
-        let pending = {
-            let mut timers = self.loops.timers.lock().unwrap();
-            let t = timers.entry(def.id.clone()).or_default();
-            t.wake = None;
-            t.pending.take()
-        };
-        self.set_timer(&def, next);
-        if let Some(reason) = pending {
+        let slept = ev(EventKind::LoopSlept, Actor::Janus, "这次干完了，摸会儿鱼").data(json!({
+            "until": next.map(|n| n.0), "reason": next.map(|n| n.1), "summary": summary,
+        }));
+        if let Some(reason) = self.end_wake(&def, |_| next, slept) {
             self.wake_loop_later(&def.id, reason);
         }
     }
@@ -1342,6 +1350,16 @@ impl KindHooks for LoopHooks {
         if let Some(def) = app.loop_of(&solo.hub.id) {
             app.wake_loop_later(&def.id, WakeReason::Answer);
         }
+    }
+}
+
+#[cfg(test)]
+impl App {
+    /// `f` of whether Loop `id` is awake, run while its clock is held: what changes with a wake's
+    /// end cannot change meanwhile.
+    pub(crate) fn with_loop_clock<T>(&self, id: &str, f: impl FnOnce(bool) -> T) -> T {
+        let timers = self.loops.timers.lock().unwrap();
+        f(timers.get(id).is_some_and(|t| t.wake.is_some()))
     }
 }
 
