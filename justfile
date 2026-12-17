@@ -30,7 +30,7 @@ test:
 
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
-# --jobs N 是同时跑几样（默认 4，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制
+# --jobs N 是同时跑几样（默认 4，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
 # 端到端验证，大改动做完后和发布前运行（合并前检查第 12 条）：先把 Web 版、服务和应用各构建一次，再跑静态检查和后端测试、应用测试、产品端到端测试、数据升级测试、Web 端到端测试五步，都跑完再汇总
 e2e *args:
     python3 -I backend/e2e/all.py {{args}}

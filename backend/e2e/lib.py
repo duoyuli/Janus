@@ -168,6 +168,12 @@ def jobs(given=None):
     return DEFAULT_JOBS
 
 
+def lower_priority():
+    """Run this process and everything it starts at a lower priority (nice 10), so the person
+    can keep using the Mac while the tests run: the tests still get every core the person leaves
+    idle. Not `taskpolicy -b`: on Apple silicon that keeps a process to the efficiency cores."""
+    os.setpriority(os.PRIO_PROCESS, 0, max(10, os.getpriority(os.PRIO_PROCESS, 0)))
+
 
 # Set by `just e2e` (backend/e2e/all.py) to the service it built before its steps: a test that
 # finds it uses that binary and builds nothing.

@@ -32,7 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import APP_BUILT, App, build_app, over_budget, run_scenario, write_report  # noqa: E402
-from lib import (ADDR, DEFAULT_JOBS, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, jobs, machine_lock,  # noqa: E402
+from lib import (ADDR, DEFAULT_JOBS, ROOT, SERVER_BUILT, Failure, Registry, Server, build_server, jobs, lower_priority, machine_lock,  # noqa: E402
                  real_node, run, say, scratch, stand_in_runtimes)
 import scenarios  # noqa: E402
 from scenarios import SCENARIOS  # noqa: E402
@@ -231,6 +231,7 @@ def main():
 
     n_jobs = jobs(a.jobs)
     machine_lock(" ".join(["just e2e-product"] + sys.argv[1:]))
+    lower_priority()
     server_bin, app_bin, node = build(a.packaged)
     tmp = scratch("janus-e2e-")
     report_dir = os.path.join(tmp, "report")

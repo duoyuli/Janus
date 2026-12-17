@@ -11,10 +11,10 @@ Five steps share nothing but the machine, so they run side by side, up to `--job
 once (lib.jobs), the longest first: the Mac app's end-to-end test, the static checks and the
 orchestrator's tests (one cargo step: they share a build directory), the web client's checks and
 end-to-end test, the data upgrade test and the app's tests, each through its own `just` recipe;
-the product test runs that many scenarios at once too. Each step writes its own log in a temporary
-directory; this prints each step as it ends, with its time, the end of the log of any that failed,
-and the product test's summary, and leaves the times in `summary.json` there. Arguments other
-than `--jobs` go to the product test.
+the product test runs that many scenarios at once too. Everything runs at a lower priority
+(lib.lower_priority). Each step writes its own log in a temporary directory; this prints each step
+as it ends, with its time, the end of the log of any that failed, and the product test's summary,
+and leaves the times in `summary.json` there. Arguments other than `--jobs` go to the product test.
 
 Usage: just e2e [--jobs N] [product test arguments …]
 """
@@ -35,7 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from app import APP_BUILT, build_app  # noqa: E402
-from lib import JOBS, ROOT, SERVER_BUILT, build_server, jobs, machine_lock, scratch  # noqa: E402
+from lib import JOBS, ROOT, SERVER_BUILT, build_server, jobs, lower_priority, machine_lock, scratch  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 # What the web client's build reads besides its own folder: the Mac app's English strings
@@ -95,6 +95,7 @@ def main():
     n_jobs = jobs(a.jobs)
     # Its steps run under this lock: they find it held and do not queue.
     machine_lock(" ".join(["just e2e"] + sys.argv[1:]))
+    lower_priority()
     logs = scratch("janus-e2e-all-")
     t0 = time.time()
     print("构建 Web 版（just web）…", flush=True)
