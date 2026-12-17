@@ -12,7 +12,7 @@ REPORT = "## 结论\n能做的都做了。\n\n## 风险\nT1 没做成"
 @scenario("unfinished")
 def unfinished(ctx, c):
     """交付前核对和交付提醒的轻重：这一轮有失败的子任务时交付前告诉负责人一次再交付，状态胶囊变橙色「已交付 · 有没完成的」，收件箱写明几个失败；只有「没有独立验证」这类提醒时照常「已交付 · 等你验收」"""
-    t = ctx.team("unfinished", members=("m1", "m2"), script={"T1": ["fail", "fail"], "T2": ["write:notes.md"]})
+    t = ctx.team("unfinished", members=("m1", "m2"), script={"T1": ["fail", "work-fail"], "T2": ["write:notes.md"]})
     m = t.member
     run = t.run("写笔记，顺便做一件会失败的事")
     run.orchestrate(subtask("T1", m("m1")), subtask("T2", m("m2")))

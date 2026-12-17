@@ -16,7 +16,7 @@ async fn failures_left_alone_are_told_to_the_lead_once() {
     let h = harness(
         "unresolved-told",
         &[("lead", false), ("m1", true), ("m2", true)],
-        json!({ "T1": ["fail", "fail"], "V2": ["unmet"] }),
+        json!({ "T1": ["fail", "work-fail"], "V2": ["unmet"] }),
     );
     let run = start(
         &h,
@@ -62,7 +62,7 @@ async fn failures_left_alone_are_told_to_the_lead_once() {
 /// round is delivered once it succeeds, without telling the lead again.
 #[tokio::test]
 async fn a_lead_told_before_delivery_can_send_the_work_back() {
-    let h = harness("unresolved-retry", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "fail", "ok"] }));
+    let h = harness("unresolved-retry", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "work-fail", "ok"] }));
     std::fs::write(h.dir.join("fake/check-hold"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
@@ -90,7 +90,7 @@ async fn a_lead_told_before_delivery_can_send_the_work_back() {
 /// Told before Janus restarts, the lead is not told again: that it was is on record.
 #[tokio::test]
 async fn a_restart_does_not_tell_the_lead_again() {
-    let h = harness("unresolved-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "fail"] }));
+    let h = harness("unresolved-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "work-fail"] }));
     std::fs::write(h.dir.join("fake/check-hold"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
