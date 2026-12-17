@@ -213,8 +213,8 @@ def memory(ctx, c):
           and [n["id"] for n in panel(st)["listed"]] == [deploy["id"]] and panel(st)["listed"][0]["attentionTone"] == "red"
           and panel(st)["filter"] in ("看全部记忆", "Show All Memories") and drawn(ctx.app.picture("memory-panel-attention")),
           f"应用：点「需要关注的」后弹出框只剩需要关注的记忆，链接换成「看全部记忆」（{panel(st).get('filter')}，memory-panel-attention.png）")
-        st = ctx.app.do("memory-panel")
-        c(st.get("memoryPanel") is None, "应用：弹出框关上了")
+        st = ctx.app.do("open inbox", f"open home:{ws}")
+        c(st.get("memoryPanel") is None, "应用：离开团队页弹出框就关了，回来时不会自己再弹出")
         # One batch: scenarios running beside this one move the app between batches.
         st = ctx.app.do(f"open home:{ws}", f"memory {howto['id']}", "shot memory-editor")
         c(st["editingMemory"] == howto["id"] and drawn(ctx.app.picture("memory-editor")), "应用：记忆的表单打开了这条记忆（memory-editor.png）")

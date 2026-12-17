@@ -134,6 +134,9 @@ struct HomeView: View {
         }
         .fixedSize()
         .task(id: id) { await store.loadMemories(id) }
+        // Leaving the page takes the popover with it without closing it through its binding: the
+        // store forgets it, so coming back does not open it again by itself.
+        .onDisappear { if store.memoryPanel?.team == id { store.memoryPanel = nil } }
     }
 
     /// 「关于你」 in the popover of its tile: how it reaches the team's runs, and the team's own
