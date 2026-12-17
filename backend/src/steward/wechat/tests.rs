@@ -1575,3 +1575,90 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     .await;
     assert_eq!(outcome("n-q"), Some(WechatDelivery::Settled));
 }
+
+/// Teams' notes caught up after a restart: those told in WeChat go in one message, one told in
+/// the app only goes apart and never to WeChat; when the person next writes, the digest of what
+/// waited has a line for each thing the caught-up message tells of.
+#[tokio::test]
+async fn caught_up_notes_keep_wechat_and_the_app_apart() {
+    use crate::steward::store::teams::{Asked, Dispatch, DispatchState, DispatchTo, Said};
+    use crate::steward::store::wechat::WechatDelivery;
+    use crate::steward::store::{MessageKind, Via};
+    use crate::store::db::Event;
+    let (url, s) = stand_in().await;
+    let app = ready("team-catch-up", &url);
+    let mut settings = app.steward_settings().unwrap();
+    settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
+    app.db.put_app_setting(&settings, 0).unwrap();
+    connected(&app, &url, &s).await;
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
+    until("answered", || s.lock().unwrap().sent.len() == 1).await;
+    context_aged(&app, 30);
+    let failed = |run: &str, ts: i64| Event {
+        owner: crate::engine::record::LogOwner::Run,
+        record_id: run.into(),
+        seq: 5,
+        ts,
+        kind: "run.failed".into(),
+        actor: "janus".into(),
+        to: None,
+        subtask: None,
+        attempt: None,
+        text: "失败".into(),
+        data: Some(json!({ "error": "坏了" })),
+    };
+    for (run, via) in [("r-d", Via::Wechat), ("r-a", Via::Wechat), ("r-b", Via::Wechat), ("r-c", Via::App)] {
+        app.db.insert_record(run, RecordKind::Goal, &format!("修 {run}"), "/tmp", &json!({}), 1).unwrap();
+        let d = Dispatch {
+            id: format!("d-{run}"),
+            asked: Asked::Message(Said { id: "u1".into(), via, at: 1, words: "修".into() }),
+            to: DispatchTo::Team("ws".into()),
+            goal: format!("修 {run}"),
+            context: String::new(),
+            state: DispatchState::Dispatched,
+            code: None,
+            run: Some(run.into()),
+            created_at: 1,
+            decided_at: Some(1),
+            chat_sends: 0,
+        };
+        app.db.put_dispatch(&d).unwrap();
+    }
+    // One told as it happened, the others written while nothing listened.
+    app.note_team_event(&failed("r-d", 1)).unwrap();
+    let now = crate::base::util::now_ms();
+    for run in ["r-a", "r-b", "r-c"] {
+        app.db.insert_event(&failed(run, now)).unwrap();
+    }
+    app.catch_up_team_messages(now - 1000).unwrap();
+    let teams: Vec<_> = app.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect();
+    assert_eq!(teams.len(), 3, "{teams:?}");
+    let both = teams.iter().find(|m| m.text.starts_with("期间有 2 件事：")).expect("the two told in WeChat as one");
+    assert!(
+        both.text.contains("修 r-a") && both.text.contains("修 r-b") && !both.text.contains("修 r-c"),
+        "{}",
+        both.text
+    );
+    assert_eq!(both.via, Via::Wechat);
+    let alone = teams.iter().find(|m| m.text.contains("修 r-c")).unwrap();
+    assert!(alone.text.starts_with("「ws」团队 · 失败 · 修 r-c"), "{}", alone.text);
+    assert_eq!((alone.via, app.db.outbox(&alone.id).unwrap()), (Via::App, None), "the app's alone, not to WeChat");
+
+    s.lock()
+        .unwrap()
+        .updates
+        .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
+    until("the notes in one, then the answer", || s.lock().unwrap().sent.len() == 3).await;
+    let (_, digest) = texts_sent(&s)[1].clone();
+    assert!(
+        digest.starts_with(
+            "期间有 3 件事：\n- 「ws」团队 · 失败 · 修 r-d\n- 「ws」团队 · 失败 · 修 r-a\n- 「ws」团队 · 失败 · 修 r-b\n"
+        ),
+        "{digest}"
+    );
+    assert!(!digest.contains("修 r-c") && !digest.contains("期间有 2 件事"), "{digest}");
+    until("noted", || app.db.outbox(&both.id).unwrap().map(|(d, _)| d) == Some(WechatDelivery::Merged)).await;
+}

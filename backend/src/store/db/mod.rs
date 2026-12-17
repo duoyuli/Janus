@@ -700,9 +700,15 @@ impl Db {
         self.read_events("type IN (SELECT value FROM json_each(?2))", params![record_id, kinds])
     }
 
+    /// Record `record_id`'s events of kinds `kinds` written at `since` (ms) or later, oldest first.
+    pub fn events_of_kinds_since(&self, record_id: &str, kinds: &[EventKind], since: i64) -> Result<Vec<Event>> {
+        let kinds = serde_json::to_string(&kinds.iter().map(|k| k.as_str()).collect::<Vec<_>>())?;
+        self.read_events("type IN (SELECT value FROM json_each(?2)) AND ts >= ?3", params![record_id, kinds, since])
+    }
+
     /// Every run's and Solo's events of kinds `kinds` written at `since` (ms) or later, oldest
     /// first (`events_type_ts`).
-    pub fn events_of_kinds_since(&self, kinds: &[EventKind], since: i64) -> Result<Vec<Event>> {
+    pub fn all_events_of_kinds_since(&self, kinds: &[EventKind], since: i64) -> Result<Vec<Event>> {
         let raw: Vec<(Event, Option<String>)> = {
             let conn = self.0.lock().unwrap();
             let mut stmt = conn.prepare_cached(&format!(

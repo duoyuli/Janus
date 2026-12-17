@@ -211,8 +211,8 @@ impl App {
         let asked =
             self.db.team_messages_of(&ids)?.into_iter().filter(|t| matches!(t.kind, Question | Approval | Input));
         let first = asked.map(|t| t.n).min();
-        let lines: Vec<String> =
-            notes.iter().map(|m| format!("- {}", m.text.lines().next().unwrap_or_default())).collect();
+        // A line for each thing, a message caught up with several telling of each of them.
+        let lines: Vec<String> = self.team_message_heads(notes, l)?.into_iter().map(|h| format!("- {h}")).collect();
         let how = match first {
             Some(n) => tr!(
                 l,
@@ -225,7 +225,7 @@ impl App {
             l,
             "期间有 {} 件事：\n{}\n{how}",
             "{} things came up meanwhile:\n{}\n{how}",
-            notes.len(),
+            lines.len(),
             lines.join("\n")
         ))
     }
