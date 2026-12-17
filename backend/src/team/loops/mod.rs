@@ -28,7 +28,7 @@ use crate::engine::session::converse::{AboutYou, Next};
 use crate::engine::solo::kind::KindHooks;
 use crate::engine::solo::{Solo, SoloKind};
 use crate::engine::tools::MemoryAccess;
-use crate::engine::tools::{act_hints, ask_user_schema};
+use crate::engine::tools::{act_hints, ask_user_schema, settle_questions_definition};
 use crate::store::db::ConfigKind;
 use crate::team::loops::model::schedule::Schedule;
 use crate::team::run::lead::*;
@@ -951,6 +951,7 @@ Decisions:
                 self.escalate(run, args)?;
                 Ok(tr!(lang, "已交给用户决定。", "Handed to the person to decide."))
             }
+            LoopTool::SettleQuestions => self.settle_questions(&**run, args),
             LoopTool::NextWake => {
                 if def.state == LoopState::Paused {
                     return Err(tr!(
@@ -1204,6 +1205,7 @@ wire_enum! {
     pub(crate) enum LoopTool {
         Dispatch = "dispatch",
         AskUser = "ask_user",
+        SettleQuestions = "settle_questions",
         NextWake = "next_wake",
     }
 }
@@ -1216,6 +1218,10 @@ impl LoopTool {
             "dispatch: start a goal run in this team for something; while the run for it is still at work, pass it the news instead.",
         ),
         ("ask_user：把只有用户能做的决定交给用户。", "ask_user: hand a decision only the person can make to them."),
+        (
+            "settle_questions：用户在对话里答了你交出的问题时，撤回答到的那几个。",
+            "settle_questions: withdraw the questions you handed the person that they answered in the conversation.",
+        ),
         ("next_wake：在时间表之外约一次醒来。", "next_wake: wake once more outside your schedule."),
     ];
 
@@ -1250,6 +1256,7 @@ impl LoopTool {
                 "inputSchema": ask_user_schema(lang),
                 "annotations": act_hints()
             }),
+            LoopTool::SettleQuestions => settle_questions_definition(lang),
             LoopTool::NextWake => json!({
                 "description": t(
                     "在时间表之外再醒来一次，在这一轮结束后 60 秒到 24 小时之间，例如再看一眼 Janus 之外的东西；在停下前调用。时间表到点（或只在用户叫你时）、用户回答你、派出的任务结束时你本来就会醒，这些不用它：不要用它等派出的任务。时间表会更早叫醒你时，它会告诉你。时间表照旧。用户能看到时间和原因。",

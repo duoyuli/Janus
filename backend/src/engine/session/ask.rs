@@ -100,7 +100,8 @@ wire_enum! {
     pub enum Withdrawal {
         /// The person accepted the delivery the question was left with.
         Accepted = "accepted",
-        /// The person wrote to the lead in its conversation instead of answering the card.
+        /// The person answered it in the lead's conversation instead of on the card, and the lead
+        /// withdrew it (`settle_questions`).
         Replied = "replied",
     }
 }
@@ -130,10 +131,14 @@ impl Withdrawal {
         }
     }
 
-    /// `decision.withdrawn` for the lead's question `key`.
+    /// `decision.withdrawn` for the lead's question `key`, by whoever withdrew it: Janus on
+    /// acceptance, the lead on a reply.
     pub(crate) fn event(self, key: &str) -> Ev {
-        ev(EventKind::DecisionWithdrawn, Actor::Janus, self.text(Lang::Zh))
-            .data(json!({ "key": key, "reason": self.as_str() }))
+        let by = match self {
+            Withdrawal::Accepted => Actor::Janus,
+            Withdrawal::Replied => Actor::Lead,
+        };
+        ev(EventKind::DecisionWithdrawn, by, self.text(Lang::Zh)).data(json!({ "key": key, "reason": self.as_str() }))
     }
 }
 

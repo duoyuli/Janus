@@ -312,7 +312,7 @@ impl App {
             "From the person's steward, passing on their words: {text}\n\nTheir own words: {words}"
         );
         let to = SessionTarget { member: "lead".into(), subtask: String::new() };
-        let action = RecordAction::Message { text: message, images: vec![], to };
+        let action = RecordAction::Message { text: message, images: vec![], to, by: By::Person };
         let chat = match &held.whose {
             Whose::StewardChat(d) => Some(d.id.clone()),
             _ => None,
@@ -480,7 +480,7 @@ impl App {
             .await
             .map_err(refused)?;
         if let Some(text) = more {
-            let message = RecordAction::Message { text, images: vec![], to: session };
+            let message = RecordAction::Message { text, images: vec![], to: session, by: By::Person };
             self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action: message })
                 .await
                 .map_err(refused)?;

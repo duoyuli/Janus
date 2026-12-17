@@ -201,6 +201,7 @@ impl App {
                 Some(LeadTool::Amend) => self.board_amend(run, args),
                 Some(LeadTool::Cancel) => self.board_cancel(run, args),
                 Some(LeadTool::AskUser) => self.board_ask_user(run, args),
+                Some(LeadTool::SettleQuestions) => self.settle_questions(&**run, args),
                 None => missing(),
             },
             (Some(Toolset::Member), Holding::Run(run)) => {

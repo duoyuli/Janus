@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::base::lang::Lang;
-use crate::engine::action::ActionReply;
+use crate::engine::action::{ActionReply, By, RecordAction, SessionTarget};
 
 async fn delivered(h: &Harness) -> String {
     let run = start(h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -675,46 +675,81 @@ fn withdrawn(app: &App, run: &str) -> Vec<Event> {
     events(app, run).into_iter().filter(|e| e.kind.as_str() == "decision.withdrawn").collect()
 }
 
-/// Issue #31: the person answers the lead's questions in its conversation ("都按 A") instead of on
-/// the cards. The lead goes on with what they said, and its questions leave the inbox and both
-/// counts at once, not when the delivery is accepted; the conversation says why in the reader's
-/// language, and the lead reads with the message which questions left the inbox.
+/// The keys of the questions the lead handed the person, oldest first.
+fn lead_question_keys(app: &App, run: &str) -> Vec<String> {
+    events(app, run)
+        .iter()
+        .filter(|e| e.kind.as_str() == "question.escalated")
+        .map(|e| e.data.as_ref().unwrap()["key"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Issue #31: the person answers some of the lead's questions in its conversation ("Q1 和 Q2 都按
+/// A") instead of on the cards. The message withdraws nothing itself: the lead reads it with the
+/// questions still open and their keys, and withdraws those it answers with `settle_questions`,
+/// after the message; the rest stay on the inbox, not asked again. The conversation says why in
+/// the reader's language.
 #[tokio::test(flavor = "multi_thread")]
-async fn decisions_answered_in_the_lead_conversation_leave_the_inbox() {
+async fn the_lead_settles_the_questions_a_reply_answers() {
     let h = harness("deliver-questions-replied", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     hand_questions(&h.app, &run, 4).await;
+    let keys = lead_question_keys(&h.app, &run);
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     assert_eq!(lead_asks(&h.app, &run), (4, 4, 4));
 
-    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "都按 A" }));
-    assert_eq!(lead_asks(&h.app, &run), (0, 0, 0), "replied in the conversation");
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "Q1 和 Q2 都按 A" }));
+    assert_eq!(lead_asks(&h.app, &run), (4, 4, 4), "a message withdraws nothing by itself");
+    assert!(withdrawn(&h.app, &run).is_empty());
+    let prompt = followup_prompt(&h.app, &run, "Q1 和 Q2 都按 A").await;
+    for (i, key) in keys.iter().enumerate() {
+        assert!(
+            prompt.contains(&format!("{key}：Q{}/5：选哪个？", i + 1)),
+            "the lead reads each open question: {prompt}"
+        );
+    }
+    assert!(prompt.contains("settle_questions"), "{prompt}");
+    assert!(prompt.find("都按 A") < prompt.find(keys[0].as_str()), "after the person's words: {prompt}");
+    let shown = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
+    let d = shown.data.as_ref().unwrap();
+    assert_eq!(d["text"], "Q1 和 Q2 都按 A", "the conversation shows the message as written");
+    assert_eq!(d["questions"], json!(keys), "the message keeps which questions it carried");
+
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [keys[0], keys[1]] })).await;
+    assert!(!err, "{text}");
+    assert_eq!(lead_asks(&h.app, &run), (2, 2, 2), "the two it answered leave; the others stay");
     let gone = withdrawn(&h.app, &run);
-    assert_eq!(gone.len(), 4);
-    assert!(gone.iter().all(|e| e.data.as_ref().unwrap()["reason"] == "replied"));
+    let gone_keys: Vec<&str> = gone.iter().map(|e| e.data.as_ref().unwrap()["key"].as_str().unwrap()).collect();
+    assert_eq!(gone_keys, [keys[0].as_str(), keys[1].as_str()]);
+    assert!(gone.iter().all(|e| e.data.as_ref().unwrap()["reason"] == "replied" && e.actor == "lead"));
+    assert!(gone.iter().all(|e| e.seq > shown.seq), "withdrawn after the message, never before it");
     assert_eq!(
         crate::engine::view::said(&gone[0], Lang::En),
         "You replied to the lead in the conversation, so this question no longer waits for you"
     );
-    let prompt = followup_prompt(&h.app, &run, "都按 A").await;
-    for i in 1..=4 {
-        assert!(prompt.contains(&format!("Q{i}/5：选哪个？")), "the lead reads which questions left: {prompt}");
-    }
-    assert!(prompt.find("都按 A") < prompt.find("Q1/5"), "after the person's words: {prompt}");
-    let shown = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
-    assert_eq!(shown.data.as_ref().unwrap()["text"], "都按 A", "the conversation shows the message as written");
+    // A key that is no longer open withdraws nothing; with one that is, only that one goes.
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [keys[0], "q-nope"] })).await;
+    assert!(err && text.contains(keys[0].as_str()) && text.contains("q-nope"), "{text}");
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [keys[2], keys[0]] })).await;
+    assert!(!err && text.contains(keys[0].as_str()), "{text}");
+    assert_eq!(lead_asks(&h.app, &run), (1, 1, 1));
+    assert_eq!(withdrawn(&h.app, &run).len(), 3);
+    // The last one is still answered on its card.
+    act(&h, &run, json!({ "type": "answer", "key": keys[3], "subtask": "", "answer": "B" }));
+    assert_eq!(lead_asks(&h.app, &run), (0, 0, 0));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// After a restart the lead's questions wait again; a message to the lead reopens the run and
-/// settles them as it does a live one.
+/// carries them, and the lead settles them as it does in a live one.
 #[tokio::test(flavor = "multi_thread")]
-async fn decisions_replied_to_after_a_restart_leave_the_inbox() {
+async fn questions_replied_to_after_a_restart_are_settled_by_the_lead() {
     let h = harness("deliver-questions-replied-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     hand_questions(&h.app, &run, 2).await;
+    let keys = lead_question_keys(&h.app, &run);
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
@@ -725,22 +760,32 @@ async fn decisions_replied_to_after_a_restart_leave_the_inbox() {
     let body = json!({ "type": "message", "member": "lead", "text": "两个都选 B", "commandId": "c1" });
     let reply = app.request_action(&run, &req(body)).await;
     assert!(reply.is_ok(), "{:?}", reply.err());
-    assert_eq!(lead_asks(&app, &run), (0, 0, 0));
+    assert_eq!(lead_asks(&app, &run).0, 2);
     let prompt = followup_prompt(&app, &run, "两个都选 B").await;
-    assert!(prompt.contains("Q2/5"), "{prompt}");
+    assert!(keys.iter().all(|k| prompt.contains(k.as_str())), "{prompt}");
+    let (text, err) = tool(&app, &run, "lead", "settle_questions", json!({ "keys": keys })).await;
+    assert!(!err, "{text}");
+    assert_eq!(lead_asks(&app, &run), (0, 0, 0));
     stop(&app).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// What only a reply to the lead settles: a message to the lead with no question of its open
-/// withdraws nothing, and a collaborator's request stays; a message to a collaborator's session,
-/// or a slash command to the lead, leaves the lead's questions open.
+/// What carries the lead's questions and who may withdraw them: only the person's own words to the
+/// lead carry them. A message with none open carries nothing; a message to a collaborator's
+/// session, a slash command or the comments on a page the lead published carry none; chatting
+/// withdraws nothing. A collaborator has no `settle_questions`, and the lead's withdraws only its
+/// own questions, not a collaborator's request.
 #[tokio::test(flavor = "multi_thread")]
-async fn only_a_reply_to_the_lead_settles_its_questions() {
+async fn only_the_lead_settles_its_own_questions() {
     let h =
         harness("deliver-questions-not-replied", &[("lead", false), ("m1", false)], json!({ "T1": ["permission"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;
+    let approval = events(&h.app, &run)
+        .iter()
+        .find(|e| e.kind.as_str() == "approval.requested")
+        .and_then(|e| e.data.as_ref()?["key"].as_str().map(str::to_owned))
+        .unwrap();
     let approvals = |app: &App| {
         let inbox = serde_json::to_value(app.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
         inbox["pending"]
@@ -751,16 +796,39 @@ async fn only_a_reply_to_the_lead_settles_its_questions() {
             .count()
     };
     assert_eq!(approvals(&h.app), 1);
+    let carried = |app: &App| -> Vec<Value> {
+        events(app, &run)
+            .into_iter()
+            .filter(|e| e.kind.as_str() == "user.message")
+            .map(|e| e.data.unwrap()["questions"].clone())
+            .collect()
+    };
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "先看看" }));
-    assert!(withdrawn(&h.app, &run).is_empty(), "nothing of the lead's was open");
-    assert_eq!(approvals(&h.app), 1, "the collaborator's request stays");
+    assert_eq!(carried(&h.app), [Value::Null], "nothing of the lead's was open");
 
     hand_questions(&h.app, &run, 1).await;
     act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "等一下" }));
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "/status" }));
-    assert_eq!(lead_asks(&h.app, &run).0, 1, "neither is a reply to the lead");
+    let page = RecordAction::Message {
+        text: "页面上的评论".into(),
+        images: vec![],
+        to: SessionTarget { member: "lead".into(), subtask: String::new() },
+        by: By::Page,
+    };
+    h.app.action(&h.app.run(&run).unwrap(), &page).unwrap();
+    assert!(carried(&h.app).iter().all(Value::is_null), "none of these is the person's reply to the lead");
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "进度怎样？" }));
+    assert_eq!(carried(&h.app).last().unwrap().as_array().map(Vec::len), Some(1), "a chat carries the open one");
+    assert_eq!(lead_asks(&h.app, &run).0, 1, "and withdraws nothing");
     assert!(withdrawn(&h.app, &run).is_empty());
-    assert_eq!(approvals(&h.app), 1);
+
+    let question = lead_question_keys(&h.app, &run).pop().unwrap();
+    let (text, err) = tool(&h.app, &run, "T1", "settle_questions", json!({ "keys": [question] })).await;
+    assert!(err && text.contains("settle_questions"), "a collaborator has no such tool: {text}");
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [approval] })).await;
+    assert!(err && text.contains(approval.as_str()), "{text}");
+    assert_eq!((lead_asks(&h.app, &run).0, approvals(&h.app)), (1, 1), "neither is withdrawn");
+    assert!(withdrawn(&h.app, &run).is_empty());
     h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

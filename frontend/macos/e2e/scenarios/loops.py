@@ -66,11 +66,11 @@ def loops(ctx, c):
 
     janus = t.fake.board(run, "lead")
     names = sorted(janus.tools())
-    c(names == ["ask_user", "dispatch", "edit_artifact", "list_artifacts", "next_wake", "publish_artifact", "read_artifact", "recall", "remember"],
+    c(names == ["ask_user", "dispatch", "edit_artifact", "list_artifacts", "next_wake", "publish_artifact", "read_artifact", "recall", "remember", "settle_questions"],
       f"值班的会话只有值班的工具、团队记忆的读写和 Artifacts 的工具（{names}）")
     status, body = janus.post({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
     say = (body or {}).get("result", {}).get("instructions") or ""
-    c(status == 200 and all(f"- {t}：" in say for t in ["dispatch", "ask_user", "next_wake"]) and "orchestrate" not in say,
+    c(status == 200 and all(f"- {t}：" in say for t in ["dispatch", "ask_user", "settle_questions", "next_wake"]) and "orchestrate" not in say,
       f"看板服务器的 instructions 一行一个列出值班的工具：{say[:80]}")
     v = ctx.api("PUT", f"/api/loops/{loop_id}", {"name": "issue 分拣", "prompt": v["prompt"], "schedule": v["schedule"]})
     c(v["name"] == v["title"] == "issue 分拣", f"用户给值班起名（{v['name']}）")

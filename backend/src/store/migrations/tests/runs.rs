@@ -406,6 +406,7 @@ fn artifacts_of_attempts_become_outputs() {
             (116, 0),
             (117, 0),
             (118, 0),
+            (119, 0),
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_report).unwrap(), "done");
@@ -667,6 +668,7 @@ fn dreams_become_consolidations() {
             (116, 0),
             (117, 0),
             (118, 0),
+            (119, 0),
         ]
     );
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
@@ -1058,6 +1060,7 @@ fn solos_leave_runs() {
             (116, 0),
             (117, 0),
             (118, 0),
+            (119, 0),
         ],
         "a Loop and two rows, then four columns"
     );
@@ -1112,6 +1115,7 @@ fn solos_leave_runs() {
             (116, 0),
             (117, 0),
             (118, 0),
+            (119, 0),
         ]
     );
 }
@@ -1160,6 +1164,7 @@ fn records_name_their_record() {
             (116, 0),
             (117, 0),
             (118, 0),
+            (119, 0),
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1201,6 +1206,7 @@ fn records_name_their_record() {
             (116, 0),
             (117, 0),
             (118, 0),
+            (119, 0),
         ]
     );
 }
@@ -1242,6 +1248,7 @@ fn memories_say_what_they_rest_on() {
             (116, 0),
             (117, 0),
             (118, 0),
+            (119, 0),
         ]
     );
     let conn = Connection::open(&path).unwrap();
@@ -1272,6 +1279,7 @@ fn memories_say_what_they_rest_on() {
             (116, 0),
             (117, 0),
             (118, 0),
+            (119, 0),
         ]
     );
 }
@@ -1339,7 +1347,20 @@ fn sources_keep_update_errors_apart() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(108, 3), (109, 0), (110, 0), (111, 0), (112, 2), (113, 0), (114, 0), (115, 0), (116, 0), (117, 0), (118, 0)]
+        [
+            (108, 3),
+            (109, 0),
+            (110, 0),
+            (111, 0),
+            (112, 2),
+            (113, 0),
+            (114, 0),
+            (115, 0),
+            (116, 0),
+            (117, 0),
+            (118, 0),
+            (119, 0)
+        ]
     );
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
@@ -1362,7 +1383,10 @@ fn dispatch_keys_are_unique_by_origin() {
     drop(conn);
 
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), [110, 111, 112, 113, 114, 115, 116, 117, 118]);
+    assert_eq!(
+        report.applied.iter().map(|a| a.0).collect::<Vec<_>>(),
+        [110, 111, 112, 113, 114, 115, 116, 117, 118, 119]
+    );
     let conn = Connection::open(&path).unwrap();
     let insert = |id: &str, origin: &str| {
         conn.execute(
@@ -1397,7 +1421,7 @@ fn app_settings_share_one_id() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(),
-        [(111, 2), (112, 2), (113, 0), (114, 0), (115, 0), (116, 0), (117, 0), (118, 0)]
+        [(111, 2), (112, 2), (113, 0), (114, 0), (115, 0), (116, 0), (117, 0), (118, 0), (119, 0)]
     );
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
@@ -1434,7 +1458,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(118, 3)]);
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(118, 3), (119, 0)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1445,4 +1469,45 @@ fn merges_say_where_the_runs_commits_start() {
         .unwrap();
     let want = [Some("base"), Some("base"), Some("c1"), None, Some("kept")];
     assert_eq!(onto, want.map(|o| o.map(str::to_owned)));
+}
+
+/// Version 119: the person's messages no longer say which of the lead's questions they withdrew;
+/// the rest of each message, and other events, stay.
+#[test]
+fn messages_withdraw_no_questions() {
+    let path = temp_path("messages-withdrew");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 118);
+    conn.execute(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('r', 'g', '/w', '{}', 'delivered', 0)",
+        [],
+    )
+    .unwrap();
+    let events = [
+        ("user.message", json!({ "id": "m1", "text": "都按 A", "withdrew": ["Q1？"] })),
+        ("user.message", json!({ "id": "m2", "text": "好" })),
+        ("decision.withdrawn", json!({ "key": "q1", "reason": "replied", "withdrew": "kept" })),
+    ];
+    for (seq, (kind, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('r', ?1, 0, ?2, 'user', '', ?3, 'run')",
+            rusqlite::params![seq as i64 + 1, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(report.applied.iter().map(|a| (a.0, a.2)).collect::<Vec<_>>(), [(119, 0)]);
+    let conn = Connection::open(&path).unwrap();
+    let data: Vec<Value> = conn
+        .prepare("SELECT data FROM events ORDER BY seq")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(|d| serde_json::from_str(&d.unwrap()).unwrap())
+        .collect();
+    assert_eq!(data[0], json!({ "id": "m1", "text": "都按 A" }));
+    assert_eq!(data[1], json!({ "id": "m2", "text": "好" }));
+    assert_eq!(data[2]["withdrew"], "kept");
 }

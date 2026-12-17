@@ -35,6 +35,12 @@ pub(crate) const LOOP_SESSIONS_ARE_NOT_DISPATCHED: &str = "UPDATE runs SET loop_
 pub(crate) const DISPATCH_KEYS_BY_ORIGIN: &str = "DROP INDEX IF EXISTS runs_dispatch_key;
              CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), origin, dispatch_key)
                WHERE dispatch_key IS NOT NULL;";
+/// Data version 119: the person's message to the lead carries the questions it handed them that are
+/// still open (`data.questions`, their keys), and the lead withdraws those it answers; it no
+/// longer withdraws them all when sent. The questions such a message withdrew (`data.withdrew`)
+/// are no longer read and go.
+pub(crate) const MESSAGES_WITHDRAW_NO_QUESTIONS: &str = "UPDATE events SET data = json_remove(data, '$.withdrew')
+             WHERE type = 'user.message' AND json_valid(data) AND json_type(data, '$.withdrew') IS NOT NULL;";
 /// Data version 31.
 pub(crate) const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);";
 /// Data version 35.

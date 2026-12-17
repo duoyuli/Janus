@@ -337,6 +337,56 @@ async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A Loop's questions go the way the lead's do: the person's message in its conversation carries
+/// those still open with their keys, withdraws none itself, and the Loop withdraws those it
+/// answers with `settle_questions`; the others stay for the person.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_settles_the_questions_answered_in_its_conversation() {
+    let h = harness("loops-settle", &[("lead", false), ("m1", false)], json!({}));
+    let (_, run) = new_loop(&h, "看看队列", Value::Null, true).await;
+    wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
+    for q in ["先修哪个？", "要不要发版？"] {
+        let (text, err) = tool(&h.app, &run, "lead", "ask_user", json!({ "question": q, "why": "只有你能定" })).await;
+        assert!(!err, "{text}");
+    }
+    let keys: Vec<String> = events(&h.app, &run)
+        .iter()
+        .filter(|e| e.kind.as_str() == "question.escalated")
+        .map(|e| e.data.as_ref().unwrap()["key"].as_str().unwrap().to_string())
+        .collect();
+    let live = h.app.solo(&run).unwrap();
+    h.app
+        .solo_action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 先修导出" })))
+        .unwrap();
+    // The fake agent says back what it read.
+    wait_until(&h.app, &run, "its reply", |e| {
+        e.iter().any(|e| {
+            e.kind.as_str() == "member.message"
+                && e.text.contains("回复：先修导出")
+                && keys.iter().all(|k| e.text.contains(k.as_str()))
+        })
+    })
+    .await;
+    let sent = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "user.message").unwrap();
+    assert_eq!(sent.data.as_ref().unwrap()["questions"], json!(keys));
+    assert!(!has(&events(&h.app, &run), "decision.withdrawn"), "the message withdraws nothing itself");
+
+    let (text, err) = tool(&h.app, &run, "lead", "settle_questions", json!({ "keys": [keys[0]] })).await;
+    assert!(!err, "{text}");
+    let gone: Vec<Event> =
+        events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "decision.withdrawn").collect();
+    assert_eq!(gone.len(), 1);
+    let d = gone[0].data.as_ref().unwrap();
+    assert!(d["key"] == keys[0].as_str() && d["reason"] == "replied" && gone[0].seq > sent.seq);
+    let open = |app: &App| {
+        let st = app.solo(&run).unwrap();
+        let st = st.hub.st.lock().unwrap();
+        st.pending.keys().cloned().collect::<Vec<_>>()
+    };
+    assert_eq!(open(&h.app), [keys[1].clone()], "the other one still waits for the person");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A wake whose agent exits in the middle fails on record and frees the clock: the next wake
 /// works. `next_wake` belongs to a wake's turn.
 #[tokio::test(flavor = "multi_thread")]

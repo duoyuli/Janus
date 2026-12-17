@@ -1200,6 +1200,13 @@ fn janus_label(w: &Words, call: &str, a: &Value, out: &str) -> (String, String) 
             let q = t("question");
             (tr!(l, "等你拍板：{q}", "Your call: {q}"), first)
         }
+        "settle_questions" => {
+            let n = list(&a["keys"]).len();
+            (
+                tr!(l, "撤回你在对话里答了的 {n} 个问题", "Withdraw {n} questions you answered in the conversation"),
+                first,
+            )
+        }
         "board" => {
             let subtask = t("subtask");
             let what = if subtask.is_empty() {
@@ -1353,6 +1360,7 @@ mod tests {
         assert_eq!(said(&zh, "cancel", json!({ "subtasks": ["T1", "T2"] })).0, "取消 T1、T2");
         assert_eq!(said(&en, "cancel", json!({ "subtasks": ["T1"], "reason": "moot" })).0, "Cancel T1: moot");
         assert_eq!(said(&en, "ask_user", json!({ "question": "Ship?" })).0, "Your call: Ship?");
+        assert_eq!(said(&zh, "settle_questions", json!({ "keys": ["q1", "q2"] })).0, "撤回你在对话里答了的 2 个问题");
         assert_eq!(said(&en, "board", json!({})), ("View team and subtask status".into(), String::new()));
         assert_eq!(said(&zh, "board", json!({ "subtask": "T1" })).0, "查看 T1 的全部信息");
         assert_eq!(said(&en, "board_post", json!({ "text": "hi" })), ("Post to the board: hi".into(), String::new()));

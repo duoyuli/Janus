@@ -2,7 +2,7 @@
 //! recovering after a restart are in `recovery`.
 
 use super::*;
-use crate::engine::action::Incoming;
+use crate::engine::action::Said;
 use crate::engine::record::RecordKind;
 use crate::engine::session::{SendTo, Withdrawal};
 use crate::team::run::lead;
@@ -142,19 +142,14 @@ impl App {
             RecordAction::Answer { key, subtask, answer, note } => self.answer(run, key, subtask, answer, note),
             RecordAction::Pause | RecordAction::Resume => self.pause(run, matches!(action, RecordAction::Pause)),
             RecordAction::Cancel => self.cancel(run),
-            RecordAction::Message { text, images, to } => {
+            RecordAction::Message { text, images, to, by } => {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
                 // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
                 // stops the running turn instead of waiting for it.
                 let lead = Actor::of(&recipient) == Actor::Lead && to.subtask.is_empty();
-                self.message(run, text, images, to, &recipient, |text| {
-                    // A word to the lead in its conversation is its reply to the lead's questions;
-                    // a slash command is not.
-                    let reply = lead && !crate::base::text::is_command(text);
-                    Ok(Incoming {
-                        goal: lead && crate::engine::session::goal_settle::starts_goal(text),
-                        withdrew: if reply { self.withdraw_on_reply(run) } else { vec![] },
-                    })
+                let said = Said { text, images, by: *by };
+                self.message(run, said, to, &recipient, |text| {
+                    Ok(lead && crate::engine::session::goal_settle::starts_goal(text))
                 })
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
@@ -319,42 +314,6 @@ impl App {
             self.note(&self.runs, run_id, Withdrawal::Accepted.event(&key))?;
         }
         Ok(())
-    }
-
-    /// The person wrote to the lead in its conversation: the questions it handed them
-    /// (`Pending::outlives_session`) are answered there, or the person has moved on, so they leave
-    /// the inbox now rather than with the delivery's acceptance. Returns what they asked, oldest
-    /// first, for the lead to read with the message; the lead hands again what it still needs.
-    fn withdraw_on_reply(&self, run: &Run) -> Vec<String> {
-        let keys: HashSet<String> = {
-            let mut st = run.hub.st.lock().unwrap();
-            let keys: HashSet<String> =
-                st.pending.iter().filter(|(_, p)| p.outlives_session()).map(|(k, _)| k.clone()).collect();
-            st.pending.retain(|k, _| !keys.contains(k));
-            keys
-        };
-        if keys.is_empty() {
-            return vec![];
-        }
-        let asked = crate::base::config::logged(
-            self.db.events_of(&run.hub.id, EventKind::QuestionEscalated, 0),
-            "reading the lead's questions",
-        )
-        .unwrap_or_default();
-        let asked: Vec<(&str, &str)> = asked
-            .iter()
-            .filter_map(|e| e.data.as_ref())
-            .filter_map(|d| Some((d["key"].as_str().filter(|k| keys.contains(*k))?, d["question"].as_str()?)))
-            .collect();
-        // Each one is on record, its words in the log or not: the inbox goes by the record.
-        for key in asked
-            .iter()
-            .map(|(k, _)| *k)
-            .chain(keys.iter().map(String::as_str).filter(|k| !asked.iter().any(|(a, _)| a == k)))
-        {
-            self.emit(run, Withdrawal::Replied.event(key));
-        }
-        asked.into_iter().map(|(_, question)| question.to_string()).collect()
     }
 
     /// What the run-action rule reads about a run the service holds: its memory of it.

@@ -7,7 +7,7 @@ use super::{Solo, SoloKind};
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
-use crate::engine::action::{Incoming, RecordAction, Refused, SessionAction};
+use crate::engine::action::{RecordAction, Refused, Said, SessionAction};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
@@ -31,10 +31,13 @@ impl App {
                 self.solo_kinds.of(solo.kind).answered(self, solo);
                 Ok(())
             }
-            RecordAction::Message { text, images, to } => self.message(&**solo, text, images, to, &to.member, |text| {
-                self.title_by_first_message(solo, text)?;
-                Ok(Incoming::default())
-            }),
+            RecordAction::Message { text, images, to, by } => {
+                let said = Said { text, images, by: *by };
+                self.message(&**solo, said, to, &to.member, |text| {
+                    self.title_by_first_message(solo, text)?;
+                    Ok(false)
+                })
+            }
             RecordAction::Cancel => self.cancel_solo(solo),
             RecordAction::Goal { .. } => bail!("只有目标任务有目标可改"),
             RecordAction::MergeTarget { .. } => bail!("只有目标任务把结果带回分支"),

@@ -85,9 +85,11 @@ pub(crate) fn reached_agent(id: &str, later: &[Event]) -> bool {
         })
 }
 
-/// The messages in run `events` that never reached their agent, queued for it again.
+/// The messages in run `events` that never reached their agent, queued for it again, with the
+/// questions they carried that are still open.
 pub(crate) fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lang) {
     let taken = taken_back(events);
+    let open = open_lead_questions(events);
     let said = |id: &str| {
         events.iter().find_map(|e| {
             let d = e.data.as_ref()?;
@@ -105,11 +107,10 @@ pub(crate) fn restore_notes<X>(st: &mut HubState<X>, events: &[Event], lang: Lan
         let Some(id) = d["id"].as_str() else { continue };
         if !reached_agent(id, &events[i + 1..]) && !taken.contains(id) {
             let taken = d["replaces"].as_str().and_then(said);
-            let withdrew: Vec<String> = d["withdrew"]
-                .as_array()
-                .map(|a| a.iter().filter_map(|q| q.as_str().map(str::to_owned)).collect())
-                .unwrap_or_default();
-            let text = crate::engine::session::messages::as_read(&text_of(&d), taken.as_deref(), &withdrew, lang);
+            let carried = d["questions"].as_array().cloned().unwrap_or_default();
+            let questions: Vec<(String, String)> =
+                open.iter().filter(|(key, _)| carried.iter().any(|k| k == key.as_str())).cloned().collect();
+            let text = crate::engine::session::messages::as_read(&text_of(&d), taken.as_deref(), &questions, lang);
             let from = match e.actor() {
                 Actor::Lead => Sender::Lead,
                 Actor::Janus => Sender::Janus,
@@ -177,21 +178,29 @@ mod tests {
     use serde_json::json;
 
     /// A message that never reached its agent comes back as a note after a restart reading as it
-    /// would have: after the one it replaced, and with the questions it settled.
+    /// would have: after the one it replaced, and with the questions it carried that are still
+    /// open.
     #[test]
     fn a_restored_note_reads_as_the_message_did() {
         let mut log = Log::default();
+        for (key, q) in [("q1", "Q1：选哪个？"), ("q2", "Q2：发不发？"), ("q3", "Q3：叫什么？")] {
+            let asked = json!({ "key": key, "question": q, "from": "lead" });
+            log.add(ev("question.escalated").actor("lead").to("user").data(asked));
+        }
         log.add(ev("user.message").actor("user").to("lead").data(json!({ "id": "m1", "text": "旧的" })));
         log.add(ev("message.delivered").to("lead").data(json!({ "ids": ["m1"] })));
         log.add(ev("message.retracted").actor("user").to("lead").data(json!({ "id": "m1", "read": true })));
-        let replied = json!({ "id": "m2", "text": "都按 A", "replaces": "m1", "withdrew": ["Q1：选哪个？"] });
+        let replied = json!({ "id": "m2", "text": "都按 A", "replaces": "m1", "questions": ["q1", "q2"] });
         log.add(ev("user.message").actor("user").to("lead").data(replied));
+        log.add(ev("question.answered").actor("user").data(json!({ "key": "q2", "answer": "发" })));
         let mut st = HubState::new(());
         restore_notes(&mut st, &log.events, Lang::Zh);
         let notes = &st.notes["lead"];
         assert_eq!(notes.len(), 1);
         let text = &notes[0].msg.text;
-        let (taken, said, asked) = (text.find("旧的").unwrap(), text.find("都按 A").unwrap(), text.find("Q1").unwrap());
-        assert!(taken < said && said < asked && text.contains("ask_user"), "{text}");
+        let (taken, said, asked) = (text.find("旧的").unwrap(), text.find("都按 A").unwrap(), text.find("q1").unwrap());
+        assert!(taken < said && said < asked && text.contains("Q1：选哪个？"), "{text}");
+        assert!(text.contains("settle_questions"), "{text}");
+        assert!(!text.contains("q2") && !text.contains("q3"), "only those it carried, still open: {text}");
     }
 }

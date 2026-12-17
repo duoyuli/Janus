@@ -728,6 +728,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "任务的结果合并回分支时记下它的提交从哪里开始（onto），整理读提交记录时去掉 Janus 任务产生的；之前的合并记为那次合并的起点（同一分支上一次的结果，或任务开始时的提交）",
         steps: &[Step::Custom(steps::runs::merges_say_where_the_runs_commits_start)],
     },
+    Migration {
+        version: 119,
+        name: "用户在对话里发给负责人的消息不再撤回负责人交出的问题，改为附上还开着的问题（data.questions），由负责人撤回答到的；以前这样的消息撤回了哪些问题（data.withdrew）不再读，删掉",
+        steps: &[Step::Sql(steps::runs::MESSAGES_WITHDRAW_NO_QUESTIONS)],
+    },
 ];
 
 /// The data version this build reads and writes.

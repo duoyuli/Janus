@@ -6,7 +6,7 @@
 
 pub(crate) mod retract;
 pub(crate) mod session;
-pub(crate) use session::Incoming;
+pub(crate) use session::Said;
 
 use crate::base::lang::Lang;
 use crate::engine::record::ops::{self, RecordOp};
@@ -25,6 +25,17 @@ pub struct ActionRequest {
     pub expected_sequence: Option<i64>,
     #[serde(flatten)]
     pub action: RecordAction,
+}
+
+/// Who a message to a session is from, as Janus knows it: only the person's own words carry the
+/// lead's open questions with them (`App::message`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum By {
+    /// The person: typed in the conversation, or passed on in their own words by their steward.
+    #[default]
+    Person,
+    /// A page the session published: the comments and forms the person left on it.
+    Page,
 }
 
 /// What a person can do to a record, by `type`.
@@ -50,6 +61,9 @@ pub enum RecordAction {
         images: Vec<Value>,
         #[serde(flatten)]
         to: SessionTarget,
+        /// Who it is from: Janus says, a request never does.
+        #[serde(skip)]
+        by: By,
     },
     /// A new goal for a goal run's lead, which it works toward from its next turn (`/goal`).
     Goal {

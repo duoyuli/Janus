@@ -2,7 +2,7 @@
 //! a message, an answer, a decision on what the agent asks, a control, or stopping, taking over or
 //! handing back its turn. Each goes to the open session as a `Steer`, or waits for its next one.
 
-use super::{SessionAction, SessionTarget};
+use super::{By, SessionAction, SessionTarget};
 use crate::app::App;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
@@ -12,6 +12,7 @@ use crate::engine::session::messages::ReadWith;
 use crate::engine::session::{ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer};
 use anyhow::{Result, anyhow, bail};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 impl App {
     /// Hand `cmd` to the open session it is sent `to`; a message for an agent without an open
@@ -103,19 +104,21 @@ impl App {
         }
     }
 
-    /// A message from the person for `recipient`'s session (`to`), shown the moment it is sent;
-    /// its session routes it once it can. `incoming` reads its text for the holder just before it
-    /// is posted (whether it is a new goal for the session, the questions it settled), and may
-    /// refuse it.
+    /// A message (`m`) for `recipient`'s session (`to`), shown the moment it is sent; its session routes it once it can. `goal` reads its text for
+    /// the holder just before it is posted (whether it is a new goal for the session) and may
+    /// refuse it. The person's own words to the main session, a slash command aside, carry the
+    /// questions it handed them that are still open (`open_questions`): it reads which ones the
+    /// message answers and withdraws those itself (`settle_questions`).
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(crate) fn message<H: Holder + ?Sized>(
         &self,
         h: &H,
-        text: &str,
-        images: &[Value],
+        m: Said<'_>,
         to: &SessionTarget,
         recipient: &str,
-        incoming: impl FnOnce(&str) -> Result<Incoming>,
+        goal: impl FnOnce(&str) -> Result<bool>,
     ) -> Result<()> {
+        let Said { text, images, by } = m;
         let said = crate::base::text::message(text);
         let said = said.as_str();
         if said.is_empty() && images.is_empty() {
@@ -127,13 +130,40 @@ impl App {
         let text = crate::attachments::with_lines(said, &images);
         // After taking back a message the agent read, this one says to go by it instead; a
         // slash command runs on its own, as typed.
-        let taken =
-            if crate::base::text::is_command(&text) { None } else { self.read_and_taken_back(&h.hub().id, to)? };
-        let Incoming { goal, withdrew } = incoming(said)?;
+        let command = crate::base::text::is_command(&text);
+        let taken = if command { None } else { self.read_and_taken_back(&h.hub().id, to)? };
+        let goal = goal(said)?;
+        let main = to.subtask.is_empty() && Actor::of(recipient) == Actor::Lead;
+        let questions = if by == By::Person && main && !command { self.open_questions(h) } else { vec![] };
         let taken = taken.as_ref().map(|(id, said)| (id.as_str(), said.as_str()));
-        let with = ReadWith { taken, withdrew: &withdrew };
+        let with = ReadWith { taken, questions: &questions };
         let m = self.post_from_person(h, recipient, &to.subtask, &text, &images, with);
         self.send_steer(h, to.send_to(), if goal { Steer::Goal(m) } else { Steer::Message(m) })
+    }
+
+    /// The questions the main session handed the person that are still open
+    /// (`Pending::outlives_session`), oldest first: their keys and what they ask.
+    fn open_questions<H: Holder + ?Sized>(&self, h: &H) -> Vec<(String, String)> {
+        let open: HashSet<String> = {
+            let st = h.hub().st.lock().unwrap();
+            st.pending.iter().filter(|(_, p)| p.outlives_session()).map(|(k, _)| k.clone()).collect()
+        };
+        if open.is_empty() {
+            return vec![];
+        }
+        let asked = crate::base::config::logged(
+            self.db.events_of(&h.hub().id, EventKind::QuestionEscalated, 0),
+            "reading the questions handed to the person",
+        )
+        .unwrap_or_default();
+        asked
+            .iter()
+            .filter_map(|e| e.data.as_ref())
+            .filter_map(|d| {
+                let key = d["key"].as_str().filter(|k| open.contains(*k))?;
+                Some((key.to_string(), d["question"].as_str().unwrap_or_default().to_string()))
+            })
+            .collect()
     }
 
     /// The person decides an agent's approval or form: recorded as `e`, then handed to the
@@ -176,15 +206,11 @@ impl App {
     }
 }
 
-/// What the person's message is to its session beyond its words, as its holder reads it
-/// (`App::message`).
-#[derive(Default)]
-pub(crate) struct Incoming {
-    /// Its text is a new goal for the session (a goal's lead).
-    pub(crate) goal: bool,
-    /// What the questions it settled asked: the ones the lead handed the person, withdrawn because
-    /// the person replied to it here (`Withdrawal::Replied`). The lead reads them with the message.
-    pub(crate) withdrew: Vec<String>,
+/// A message as its holder hands it to `App::message`: its words, its pictures, and who it is from.
+pub(crate) struct Said<'a> {
+    pub(crate) text: &'a str,
+    pub(crate) images: &'a [Value],
+    pub(crate) by: By,
 }
 
 /// Whose session an approval or a form is decided for: the agent the subtask's session is of,

@@ -50,8 +50,8 @@ impl App {
 
     /// `post_message` for the person's message (`App::message`), with what its agent reads beside
     /// its words (`with`, see `ReadWith`). The conversation shows the message as written;
-    /// `data.replaces` and `data.withdrew` keep the rest, so a restart that brings it back as a
-    /// note says the same.
+    /// `data.replaces` and `data.questions` (the open questions' keys) keep the rest, so a restart
+    /// that brings it back as a note says the same of those still open.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retract
     pub(crate) fn post_from_person<H: Holder + ?Sized>(
         &self,
@@ -67,12 +67,12 @@ impl App {
             if let Some((taken, _)) = with.taken {
                 d["replaces"] = json!(taken);
             }
-            if !with.withdrew.is_empty() {
-                d["withdrew"] = json!(with.withdrew);
+            if !with.questions.is_empty() {
+                d["questions"] = json!(with.questions.iter().map(|(key, _)| key).collect::<Vec<_>>());
             }
         }
         self.emit(h, e);
-        let text = as_read(text, with.taken.map(|(_, said)| said), with.withdrew, h.hub().lang);
+        let text = as_read(text, with.taken.map(|(_, said)| said), with.questions, h.hub().lang);
         Msg { id, text, from: Sender::User }
     }
 
@@ -380,16 +380,22 @@ pub(crate) fn retracted_event(member: &str, name: &str, subtask: &str, n: i64, t
 pub(crate) struct ReadWith<'a> {
     /// The message the person took back that the agent had read: its id and text.
     pub(crate) taken: Option<(&'a str, &'a str)>,
-    /// What the questions the message settled asked (`Incoming::withdrew`).
-    pub(crate) withdrew: &'a [String],
+    /// The questions the agent handed the person that are still open: their keys and what they ask
+    /// (`App::open_questions`).
+    pub(crate) questions: &'a [(String, String)],
 }
 
 /// The person's message `text` as its agent reads it: after the one they took back that the agent
-/// had read (`taken`), it goes by this one instead (`after_retract`); when it settled the
-/// questions the agent had handed them (`withdrew`), those left their inbox (`after_withdrawn`).
-pub(crate) fn as_read(text: &str, taken: Option<&str>, withdrew: &[String], lang: crate::base::lang::Lang) -> String {
+/// had read (`taken`), it goes by this one instead (`after_retract`); the questions the agent
+/// handed them that are still open (`questions`) follow it (`open_questions`).
+pub(crate) fn as_read(
+    text: &str,
+    taken: Option<&str>,
+    questions: &[(String, String)],
+    lang: crate::base::lang::Lang,
+) -> String {
     let before = taken.map(|t| after_retract(t, lang)).unwrap_or_default();
-    format!("{before}{text}{}", after_withdrawn(withdrew, lang))
+    format!("{before}{text}{}", open_questions(questions, lang))
 }
 
 /// What goes before the person's next message to an agent that read the one they took back
@@ -403,19 +409,20 @@ fn after_retract(taken: &str, lang: crate::base::lang::Lang) -> String {
     )
 }
 
-/// What goes after the person's message to the lead that withdrew the questions it had handed
-/// them (`withdrew`, what each asked): they left the person's inbox, so the lead hands again what
-/// the message does not answer. Nothing when it withdrew none.
+/// What goes after the person's message to the agent while questions it handed them are open
+/// (`questions`, each key and what it asks): it withdraws those the message answers. Nothing when
+/// none is open.
 // @project-doc docs/domains/20261031-goal_mode.md#question_routing
-fn after_withdrawn(withdrew: &[String], lang: crate::base::lang::Lang) -> String {
-    if withdrew.is_empty() {
+fn open_questions(questions: &[(String, String)], lang: crate::base::lang::Lang) -> String {
+    if questions.is_empty() {
         return String::new();
     }
-    let list: String = withdrew.iter().map(|q| format!("\n- {}", clip(q, 200))).collect();
+    let sep = lang.pick("：", ": ");
+    let list: String = questions.iter().map(|(key, q)| format!("\n- {key}{sep}{}", clip(q, 200))).collect();
     crate::base::lang::tr!(
         lang,
-        "\n\n（用户在对话里直接回复了你，你用 ask_user 交给用户的这些问题已经从收件箱撤回：{list}\n这条消息没有答到、仍要用户决定的，再用 ask_user 交出。）",
-        "\n\n(The user replied to you here, so the questions you handed them with ask_user left their inbox:{list}\nHand any this message does not answer, and that you still need them to decide, to them again with ask_user.)"
+        "\n\n（你用 ask_user 交给用户、还在等回答的问题：{list}\n这条消息答到的，用 settle_questions 按 key 撤回。）",
+        "\n\n(Questions you handed the user with ask_user that still wait for an answer:{list}\nWithdraw those this message answers with settle_questions, by key.)"
     )
 }
 

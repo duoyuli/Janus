@@ -3,7 +3,7 @@
 
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
-use crate::engine::tools::{act_hints, ask_user_schema, read_hints};
+use crate::engine::tools::{act_hints, ask_user_schema, read_hints, settle_questions_definition};
 use crate::team::run::board::lead::WAIT_MAX_SECS;
 use crate::team::run::model::event_data::BoardPostKind;
 use crate::team::run::model::status::SubtaskStatus;
@@ -26,6 +26,7 @@ wire_enum! {
         Amend = "amend",
         Cancel = "cancel",
         AskUser = "ask_user",
+        SettleQuestions = "settle_questions",
     }
 }
 
@@ -57,6 +58,10 @@ impl LeadTool {
             "amend: correct a finished subtask's findings so downstream work uses the correction, or accept a result that falls short but is acceptable.",
         ),
         ("ask_user：把只有用户能做的决定交给用户。", "ask_user: hand a decision only the user can make to the user."),
+        (
+            "settle_questions：用户在对话里答了你交出的问题时，撤回答到的那几个。",
+            "settle_questions: withdraw the questions you handed the user that they answered in the conversation.",
+        ),
     ];
 
     /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
@@ -225,6 +230,7 @@ impl LeadTool {
                 "inputSchema": ask_user_schema(lang),
                 "annotations": act_hints()
             }),
+            LeadTool::SettleQuestions => settle_questions_definition(lang),
         };
         d["name"] = json!(self.as_str());
         d

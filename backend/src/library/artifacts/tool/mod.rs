@@ -10,6 +10,7 @@ use crate::base::text::clip;
 use crate::base::text::one_line;
 use crate::base::wire::wire_enum;
 use crate::engine::action::ActionRequest;
+use crate::engine::action::By;
 use crate::engine::action::RecordAction;
 use crate::engine::action::Refused;
 use crate::engine::action::SessionTarget;
@@ -512,7 +513,7 @@ impl App {
             Some(subtask) => SessionTarget { member: String::new(), subtask: subtask.clone() },
             None => SessionTarget { member: e.actor.clone(), subtask: String::new() },
         };
-        let message = RecordAction::Message { text, images: vec![], to };
+        let message = RecordAction::Message { text, images: vec![], to, by: By::Page };
         Ok(ActionRequest { command_id: None, expected_sequence: None, action: message })
     }
 }

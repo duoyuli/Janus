@@ -19,6 +19,7 @@ use crate::engine::session::Owner;
 use crate::engine::session::Sender;
 use crate::engine::session::SessionKey;
 use crate::engine::session::Steer;
+use crate::engine::session::Withdrawal;
 use crate::engine::session::delivery::Delivery;
 use crate::engine::session::status::MemberStatus;
 use crate::team::run::attempts::session::*;
@@ -909,6 +910,55 @@ impl App {
             "key": key, "question": question, "options": options, "recommend": recommend, "reason": why, "from": Actor::Lead
         })));
         Ok(())
+    }
+
+    /// The lead's (or a Loop's) `settle_questions`: the person answered these questions it handed
+    /// them (`keys`) in its conversation, so they leave the inbox (`Withdrawal::Replied`). Only its
+    /// own questions still open are withdrawn (`Pending::outlives_session`); a key that names none
+    /// (answered meanwhile, already withdrawn, or someone else's request) is left as it is and said
+    /// so.
+    pub(crate) fn settle_questions<H: Holder + ?Sized>(
+        &self,
+        run: &H,
+        args: &Value,
+    ) -> std::result::Result<String, String> {
+        let lang = run.hub().lang;
+        let mut keys = strings(&args["keys"]);
+        let mut seen = std::collections::HashSet::new();
+        keys.retain(|k| seen.insert(k.clone()));
+        if keys.is_empty() {
+            return Err(tr!(
+                lang,
+                "keys 要列出撤回的问题的 key",
+                "keys must list the keys of the questions to withdraw"
+            ));
+        }
+        let (settled, not_open): (Vec<String>, Vec<String>) = {
+            let mut st = run.hub().st.lock().unwrap();
+            let open = |k: &String| st.pending.get(k).is_some_and(|p| p.outlives_session());
+            let (settled, not_open): (Vec<String>, Vec<String>) = keys.into_iter().partition(open);
+            st.pending.retain(|k, _| !settled.contains(k));
+            (settled, not_open)
+        };
+        for key in &settled {
+            self.emit(run, Withdrawal::Replied.event(key));
+        }
+        let sep = lang.list_sep();
+        let not_open = (!not_open.is_empty()).then(|| {
+            let keys = not_open.join(sep);
+            tr!(
+                lang,
+                "这些 key 不是你交给用户、还在等回答的问题，没有撤回：{keys}",
+                "These keys are not questions you handed the user that still wait for an answer, so nothing was withdrawn for them: {keys}"
+            )
+        });
+        match (settled.is_empty(), not_open) {
+            (true, not_open) => Err(not_open.unwrap_or_default()),
+            (false, None) => Ok(tr!(lang, "已撤回：{}。", "Withdrawn: {}.", settled.join(sep))),
+            (false, Some(not_open)) => {
+                Ok(tr!(lang, "已撤回：{}。{not_open}", "Withdrawn: {}. {not_open}", settled.join(sep)))
+            }
+        }
     }
 }
 

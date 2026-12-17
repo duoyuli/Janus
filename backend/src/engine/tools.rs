@@ -116,6 +116,28 @@ pub(crate) fn remove_hints() -> Value {
     json!({ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false })
 }
 
+/// `settle_questions`, the lead's and a Loop's alike, described in `lang`; its name is the caller's.
+pub(crate) fn settle_questions_definition(lang: Lang) -> Value {
+    let t = |zh: &str, en: &str| lang.pick(zh, en).to_string();
+    json!({
+        "description": t(
+            "用户在对话里答了你用 ask_user 交出的问题时，按 key 撤回这几个问题：它们离开用户的收件箱，卡片写明用户在对话里回复了。用户发给你的消息后面列着还在等回答的问题和它们的 key。只撤回这条消息答到的；没答到的不用撤回，也不用再问，照常等用户回答。",
+            "When the user answered questions you handed them with ask_user in the conversation instead, withdraw those questions by key: they leave the user's inbox, and the card says the user replied in the conversation. The user's messages to you are followed by the questions still waiting for an answer, with their keys. Withdraw only those the message answers; leave the rest, without asking again: they still wait for the user."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "required": ["keys"],
+            "properties": {
+                "keys": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": t(
+                    "这条消息答到的问题的 key",
+                    "The keys of the questions the message answers"
+                ) }
+            }
+        },
+        "annotations": act_hints()
+    })
+}
+
 /// What `ask_user` takes, from the lead and from a Loop alike.
 pub(crate) fn ask_user_schema(lang: Lang) -> Value {
     let t = |zh: &str, en: &str| lang.pick(zh, en).to_string();
