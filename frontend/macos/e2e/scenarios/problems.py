@@ -54,20 +54,23 @@ def problems(ctx, c):
         return
     app = ctx.app
     # A refusal in the app: a card that stays until closed, with what to do.
-    st = app.until(lambda s: any(p["context"] == "改时区失败" for p in s["problems"]),
-                   "应用里出错的卡片", "open settings:general", "time-zone Mars/Olympus")
-    shown = st["problems"][-1]
+    # The card is picked by what was being done: under a full run's load another card (a read that
+    # timed out) can come in after it, and the newest would be that one.
+    context = "改时区失败"
+    card = lambda s: next((p for p in reversed(s["problems"]) if p["context"] == context), None)
+    st = app.until(card, "应用里出错的卡片", "open settings:general", "time-zone Mars/Olympus")
+    shown = card(st)
     c(shown["context"] == "改时区失败" and shown["title"], f"应用：出错的卡片写着在做什么、出了什么问题（{shown}）")
     app.do("shot problem-card")
     c(drawn(app.picture("problem-card")), "应用：出错的卡片画出来了（problem-card.png）")
     st = app.do("open settings:general")
-    c(st["problems"] and st["problems"][-1] == shown, "应用：卡片不会自己消失，等人关掉")
-    st = app.do("problem-report")
+    c(card(st) == shown, "应用：卡片不会自己消失，等人关掉")
+    st = app.do(f"problem-report {context}")
     link = urlsplit(st["feedback"]["link"] or "")
     q = {k: v[0] for k, v in parse_qs(link.query).items()}
     issue = q.get("body", "") + "\n" + (st["feedback"]["clipboard"] or "")
     c(link.netloc == "github.com" and link.path.endswith("/issues/new") and q.get("title", "").startswith("改时区失败：")
       and shown["title"] in issue and "\n---\nJanus " in issue and "`logs/janus.log`" in issue and st["toast"],
       f"应用：「反馈这个问题」直接打开 GitHub 新建 issue 页，填好问题、版本和 Janus 的日志（{q.get('title')}，{st['toast']}）")
-    st = app.do("problem-close")
-    c(not st["problems"], "应用：关掉以后卡片没了")
+    st = app.do(f"problem-close {context}")
+    c(card(st) is None, f"应用：关掉以后卡片没了（还在的卡片：{[p['context'] or p['title'] for p in st['problems']]}）")

@@ -373,9 +373,11 @@ enum Snapshots {
         // 「让 Agent 来配置」 opened where it sits (`agent-setup home|settings`), or closed (`agent-setup`).
         case "agent-setup": store.agentSetupOpen = AgentSetupPlace(rawValue: arg)
         case "feedback-send": store.sendFeedback(arg, withInfo: true)
-        // The newest problem shown: reported (GitHub's new-issue page with its logs, kept and not opened) or closed.
-        case "problem-report": if let p = store.problems.last { await store.reportProblem(p) }
-        case "problem-close": if let p = store.problems.last { store.dismissProblem(p.id) }
+        // The newest problem shown, or the newest saying what was being done (`problem-close 改时区失败`:
+        // another card may have come in after it): reported (GitHub's new-issue page with its logs,
+        // kept and not opened) or closed.
+        case "problem-report": if let p = store.problems.last(where: { arg.isEmpty || $0.context == arg }) { await store.reportProblem(p) }
+        case "problem-close": if let p = store.problems.last(where: { arg.isEmpty || $0.context == arg }) { store.dismissProblem(p.id) }
         case let command where command.hasPrefix("steward-"): await steward(command, arg, store: store)
         case let command where command == "tour" || command.hasPrefix("tour-"): await tour(command, arg, store: store)
         case "back": store.back()
