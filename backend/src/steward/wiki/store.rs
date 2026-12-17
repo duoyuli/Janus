@@ -258,9 +258,11 @@ impl Store {
     /// changed (none for one removed). An error when git cannot tell: taken for none, the
     /// person's edits would be written over.
     pub fn pending(&self) -> Result<Vec<(String, Option<i64>)>> {
-        let out =
-            crate::base::git::read(&self.dir, &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"])
-                .context("Wiki 里有没有没记下的修改，git 读不出来")?;
+        let out = crate::base::git::query_here(
+            &self.dir,
+            &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"],
+        )
+        .context("Wiki 里有没有没记下的修改，git 读不出来")?;
         Ok(out
             .split('\0')
             .filter(|e| e.len() > 3)

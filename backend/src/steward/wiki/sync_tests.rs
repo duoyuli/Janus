@@ -22,16 +22,12 @@ fn git(dir: &Path, args: &[&str]) -> String {
 }
 
 fn git_by(dir: &Path, args: &[&str], email: &str) -> String {
-    let out = std::process::Command::new("git")
-        .current_dir(dir)
-        .args(["-c", "commit.gpgsign=false"])
-        .args(args)
-        .envs([("GIT_AUTHOR_NAME", "x"), ("GIT_COMMITTER_NAME", "x")])
-        .envs([("GIT_AUTHOR_EMAIL", email), ("GIT_COMMITTER_EMAIL", email)])
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
+    let who = [("GIT_AUTHOR_NAME", "x"), ("GIT_COMMITTER_NAME", "x")];
+    crate::base::testkit::git_as(
+        dir,
+        args,
+        &[who[0], who[1], ("GIT_AUTHOR_EMAIL", email), ("GIT_COMMITTER_EMAIL", email)],
+    )
 }
 
 /// An empty repository to sync with.

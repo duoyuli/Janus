@@ -36,15 +36,8 @@ fn commit_back(h: &Harness, file: &str, message: &str, days_ago: i64) -> String 
     std::fs::write(h.repo.join(file), message).unwrap();
     sh(&h.repo, &["add", "-A"]);
     let at = format!("@{}", now_ms() / 1000 - days_ago * 24 * 3600);
-    let ok = std::process::Command::new("git")
-        .args(["-c", "commit.gpgsign=false", "commit", "-q", "-m", message])
-        .env("GIT_AUTHOR_DATE", &at)
-        .env("GIT_COMMITTER_DATE", &at)
-        .current_dir(&h.repo)
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok);
+    let dates = [("GIT_AUTHOR_DATE", at.as_str()), ("GIT_COMMITTER_DATE", at.as_str())];
+    crate::base::testkit::git_as(&h.repo, &["commit", "-q", "-m", message], &dates);
     head(&h.repo)
 }
 
@@ -278,15 +271,8 @@ async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commit
     let long_ago = now_ms() - 199 * 24 * 3600 * 1000;
     h.app.db.exec_for_test(&format!("UPDATE events SET ts = {long_ago} WHERE record_id = 'r-old'")).unwrap();
     let at = format!("@{}", now_ms() / 1000 - 150 * 24 * 3600);
-    let ok = std::process::Command::new("git")
-        .args(["-c", "commit.gpgsign=false", "cherry-pick", &run])
-        .env("GIT_COMMITTER_DATE", &at)
-        .current_dir(&h.repo)
-        .output()
-        .unwrap()
-        .status
-        .success();
-    assert!(ok && head(&h.repo) != run);
+    crate::base::testkit::git_as(&h.repo, &["cherry-pick", &run], &[("GIT_COMMITTER_DATE", &at)]);
+    assert!(head(&h.repo) != run);
     commit_back(&h, "src/last.rs", "The person's last change", 120);
     let state = h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!(state["canStart"], true, "{state}");

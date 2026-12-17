@@ -197,7 +197,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     // The person commits meanwhile: the next wake starts from that commit, without its old file.
     std::fs::write(h.repo.join("new.md"), "new\n").unwrap();
     for args in [&["add", "new.md"][..], &["commit", "-q", "-m", "new"]] {
-        assert!(std::process::Command::new("git").args(args).current_dir(&h.repo).status().unwrap().success());
+        sh(&h.repo, args);
     }
     // The time it asked for outlived the merged wake; the person sees when and why.
     let slept = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "loop.slept").unwrap().data.unwrap();

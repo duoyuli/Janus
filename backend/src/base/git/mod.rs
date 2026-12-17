@@ -23,7 +23,8 @@ pub fn read_only(cwd: &Path, args: &[&str]) -> Command {
     cmd
 }
 
-/// A read-only query fed `input` on stdin, with what it printed and its status; `None` when git
+/// A read-only query fed `input` on stdin, with what it printed (on stdout and stderr) and its
+/// status; `None` when git
 /// could not run or take the input. The input is written from another thread while the answer
 /// is read here: git answers as it reads (`check-ignore`, `hash-object --stdin-paths`), so with a
 /// long input both pipes would fill and neither side would move (AT-01).
@@ -31,7 +32,7 @@ pub fn read_with_input(cwd: &Path, args: &[&str], input: Vec<u8>) -> Option<std:
     use std::io::Write;
     use std::process::Stdio;
     let mut child =
-        read_only(cwd, args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+        read_only(cwd, args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
     let mut stdin = child.stdin.take()?;
     let writer = std::thread::spawn(move || stdin.write_all(&input));
     let out = child.wait_with_output().ok()?;
@@ -71,8 +72,19 @@ pub fn read_bytes(cwd: &Path, args: &[&str]) -> Option<Vec<u8>> {
 /// A read-only query off the async runtime's threads; a failure carries git's own message.
 pub async fn query(cwd: &Path, args: &[&str]) -> Result<String> {
     let out = tokio::process::Command::from(read_only(cwd, args)).output().await?;
+    answer(args, out)
+}
+
+/// `query` for a caller that waits for git where it is: `read` whose failure is an error that
+/// says what git said.
+pub fn query_here(cwd: &Path, args: &[&str]) -> Result<String> {
+    answer(args, read_only(cwd, args).output().context("运行 git 失败")?)
+}
+
+/// What git printed, or an error with what it said when it failed.
+fn answer(args: &[&str], out: std::process::Output) -> Result<String> {
     if !out.status.success() {
-        bail!("git {}: {}", args.join(" "), said(&out.stderr));
+        bail!("git {}：{}", args.join(" "), complaint(&out));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -94,11 +106,7 @@ pub async fn state(path: &Path) -> Option<GitState> {
 /// repository (an agent may have written them) and would run on checkouts, commits, rebases and
 /// merges. The identity is the repository's or the person's own.
 pub fn write(dir: &Path, args: &[&str]) -> Result<String> {
-    let out = command(dir).args(["-c", "core.hooksPath=/dev/null"]).args(args).output().context("运行 git 失败")?;
-    if !out.status.success() {
-        bail!("git {}：{}", args.join(" "), said(&out.stderr));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    answer(args, command(dir).args(["-c", "core.hooksPath=/dev/null"]).args(args).output().context("运行 git 失败")?)
 }
 
 /// What git wrote to stderr, without its progress meters: git draws them there even when it is
@@ -111,11 +119,28 @@ fn said(stderr: &[u8]) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
+/// Why a git that failed failed: what it said (`said`), or how it ended when it said nothing
+/// (killed by a signal, or an exit status alone), so a failure never reads as an empty message.
+pub fn complaint(out: &std::process::Output) -> String {
+    match said(&out.stderr) {
+        s if s.is_empty() => out.status.to_string(),
+        s => s,
+    }
+}
+
+/// For a repository Janus keeps in its home (the steward's wiki, the library's Git sources): the
+/// upkeep git starts after a commit, merge or fetch (`git maintenance run --auto`, repacking
+/// once enough objects are loose) runs within that command instead of on in the background. In
+/// the background it repacks while the next commit is being written and can lose that commit's
+/// objects (`fatal: could not parse HEAD`); nobody else upkeeps these repositories, so it stays on.
+pub const IN_HOME: [&str; 4] = ["-c", "maintenance.autoDetach=false", "-c", "gc.autoDetach=false"];
+
 /// `write`, with the commit's author and committer named here instead of taken from the
 /// repository or the person's settings, and nothing signed: for a repository Janus keeps in its
 /// home (the steward's wiki), where who wrote each line is what the history is for.
 pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<String> {
     let out = command(dir)
+        .args(IN_HOME)
         .args(["-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", "-c", "core.quotepath=false"])
         .args(args)
         .env("GIT_AUTHOR_NAME", name)
@@ -124,19 +149,18 @@ pub fn write_as(dir: &Path, args: &[&str], name: &str, email: &str) -> Result<St
         .env("GIT_COMMITTER_EMAIL", email)
         .output()
         .context("运行 git 失败")?;
-    if !out.status.success() {
-        bail!("git {}：{}", args.join(" "), said(&out.stderr));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    answer(args, out)
 }
 
 /// Talking to a remote for a folder in Janus home (the library's Git sources): cloning, asking for
 /// a ref. Large files are not downloaded, and it gives up after `limit`. A failure gives git's
 /// last line of complaint.
 pub async fn fetch(cwd: &Path, args: &[&str], limit: Duration) -> Result<String> {
-    let out = talk(command(cwd), args, limit).await.context("拉取仓库超时")?;
+    let mut cmd = command(cwd);
+    cmd.args(IN_HOME);
+    let out = talk(cmd, args, limit).await.context("拉取仓库超时")?;
     if !out.status.success() {
-        let err = said(&out.stderr);
+        let err = complaint(&out);
         let line = err.lines().next_back().unwrap_or("").to_string();
         bail!("git {}：{line}", args.first().unwrap_or(&""));
     }
@@ -168,7 +192,7 @@ pub enum Reach {
 // @project-doc docs/operations/20261206-security_steward.md#steward_wiki_remote
 pub async fn remote(cwd: &Path, args: &[&str], limit: Duration, reach: Reach, local: bool) -> Result<String> {
     let mut cmd = command(cwd);
-    cmd.args(["-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never"]);
+    cmd.args(IN_HOME).args(["-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never"]);
     cmd.args(["-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always"]);
     if local {
         cmd.args(["-c", "protocol.file.allow=always"]);
@@ -190,7 +214,7 @@ pub async fn remote(cwd: &Path, args: &[&str], limit: Duration, reach: Reach, lo
     }
     let out = talk(cmd, args, limit).await.context("连接仓库超时")?;
     if !out.status.success() {
-        let err = said(&out.stderr);
+        let err = complaint(&out);
         let lines: Vec<&str> = err.lines().collect();
         bail!("{}", crate::base::text::clip(&lines.join(" "), 400));
     }
@@ -329,20 +353,25 @@ mod tests {
             "Preparing worktree (detached HEAD 4baa8263)\nerror: unable to create file a.pdf: No space left on device\nUpdating files:  31% (7311/23581)\nfatal: cannot create directory at 'b': No space left on device"
         );
     }
+
+    /// A git that fails without a word says how it ended instead of nothing, through every entry
+    /// that reports a failure.
+    #[test]
+    fn a_silent_failure_says_how_git_ended() {
+        let dir = repo("silent");
+        let quiet = ["-c", "alias.quiet=!exit 3", "quiet"];
+        for err in [write(&dir, &quiet).unwrap_err(), query_here(&dir, &quiet).unwrap_err()] {
+            assert_eq!(format!("{err:#}"), "git -c alias.quiet=!exit 3 quiet：exit status: 3");
+        }
+        let said = read_with_input(&dir, &["hash-object", "--stdin", "--no-such-flag"], b"x".to_vec()).unwrap();
+        assert!(String::from_utf8_lossy(&said.stderr).contains("no-such-flag"), "its stderr is kept");
+    }
+
     use std::path::PathBuf;
 
     fn repo(name: &str) -> PathBuf {
         let dir = crate::base::scratch::dir(&format!("git-{name}"));
-        let git = |args: &[&str]| {
-            let ok = Command::new("git")
-                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-                .args(args)
-                .current_dir(&dir)
-                .status()
-                .unwrap()
-                .success();
-            assert!(ok, "git {args:?}");
-        };
+        let git = |args: &[&str]| crate::base::testkit::git(&dir, args);
         git(&["init", "-q"]);
         std::fs::write(dir.join("a.txt"), "a\n").unwrap();
         git(&["add", "-A"]);

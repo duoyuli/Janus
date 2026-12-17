@@ -305,7 +305,7 @@ fn set_aside(dir: &Path, head: &str, files: Vec<String>) -> Result<Option<String
                 Stop::Uncommitted { dir: dir.into(), files: if lines.is_empty() { files } else { lines } }.into()
             );
         }
-        _ => bail!("合并前核对未提交的改动失败：{}", String::from_utf8_lossy(&conflicts.stderr).trim()),
+        _ => bail!("合并前核对未提交的改动失败：{}", crate::base::git::complaint(&conflicts)),
     }
     write(dir, &["stash", "store", "-m", &format!("Janus：合并 {} 前暂存的改动", short_sha(head)), &saved])?;
     write(dir, &["reset", "-q", "--hard"])?;
@@ -795,7 +795,7 @@ mod tests {
         let dir = crate::base::scratch::dir(&format!("worktrees-{name}"));
         std::fs::create_dir_all(dir.join("repo")).unwrap();
         let r = dir.join("repo");
-        let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&r).status().unwrap().success());
+        let git = |args: &[&str]| crate::base::testkit::git_as(&r, args, &[]);
         git(&["init", "-q"]);
         git(&["config", "user.name", "t"]);
         git(&["config", "user.email", "t@t"]);
@@ -834,7 +834,7 @@ mod tests {
     const HOOKS: [&str; 5] = ["pre-commit", "post-commit", "post-merge", "post-checkout", "post-rewrite"];
 
     fn git(dir: &Path, args: &[&str]) {
-        assert!(Command::new("git").args(args).current_dir(dir).status().unwrap().success(), "git {args:?}");
+        crate::base::testkit::git_as(dir, args, &[]);
     }
 
     fn file(dir: &Path, name: &str) -> Option<String> {

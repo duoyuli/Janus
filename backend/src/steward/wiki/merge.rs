@@ -262,7 +262,8 @@ impl App {
         let dir = &store.dir;
         let is_ancestor =
             |a: &str, b: &str| crate::base::git::read(dir, &["merge-base", "--is-ancestor", a, b]).is_some();
-        let head = crate::base::git::read(dir, &["rev-parse", "HEAD"]).context("Wiki 还没有提交")?.trim().to_string();
+        let head =
+            crate::base::git::query_here(dir, &["rev-parse", "HEAD"]).context("Wiki 还没有提交")?.trim().to_string();
         if is_ancestor(theirs, &head) {
             return Ok(Merged::Same);
         }
@@ -335,6 +336,7 @@ impl App {
     ) -> Result<std::result::Result<String, Vec<PageConflict>>> {
         let dir = &work.dir;
         let out = crate::base::git::command(dir)
+            .args(crate::base::git::IN_HOME)
             .args(["-c", "core.hooksPath=/dev/null", "-c", "merge.conflictStyle=diff3", "-c", "core.quotepath=false"])
             .args(["merge", "-q", "--no-ff", "--no-commit", "--allow-unrelated-histories", sides.theirs])
             // Git asks who merges even before the commit: the sync, never the Mac's own settings
@@ -344,12 +346,12 @@ impl App {
             .output()
             .context("运行 git 失败")?;
         if crate::base::git::read(dir, &["rev-parse", "-q", "--verify", "MERGE_HEAD"]).is_none() {
-            bail!("没能合并仓库里的改动：{}", String::from_utf8_lossy(&out.stderr).trim());
+            bail!("没能合并仓库里的改动：{}", crate::base::git::complaint(&out));
         }
         if let Some(ask) = self.settle(work, sides, a, keep_removed, removed)? {
             return Ok(Err(ask));
         }
-        Ok(Ok(crate::base::git::read(dir, &["rev-parse", "HEAD"]).context("合并没有提交")?.trim().to_string()))
+        Ok(Ok(crate::base::git::query_here(dir, &["rev-parse", "HEAD"]).context("合并没有提交")?.trim().to_string()))
     }
 
     /// With git's merge under way in the worktree `store`: settle each file it could not, then

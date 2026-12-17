@@ -312,17 +312,11 @@ fn unmarked(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
+
+    const ANN: [&str; 4] = ["-c", "user.name=Ann Person", "-c", "user.email=ann@example.com"];
 
     fn git(dir: &Path, args: &[&str]) {
-        let ok = Command::new("git")
-            .args(["-c", "user.name=Ann Person", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"])
-            .args(args)
-            .current_dir(dir)
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok, "git {args:?}");
+        crate::base::testkit::git_as(dir, &[&ANN[..], args].concat(), &[]);
     }
 
     fn repo(name: &str) -> std::path::PathBuf {
@@ -351,16 +345,8 @@ mod tests {
         std::fs::write(dir.join(file), message).unwrap();
         git(dir, &["add", "-A"]);
         let at = format!("@{}", (crate::base::util::now_ms() / 1000) - days_ago * 24 * 3600);
-        let ok = Command::new("git")
-            .args(["-c", "user.name=Ann Person", "-c", "user.email=ann@example.com", "-c", "commit.gpgsign=false"])
-            .args(["commit", "-q", "-m", message])
-            .env("GIT_AUTHOR_DATE", &at)
-            .env("GIT_COMMITTER_DATE", &at)
-            .current_dir(dir)
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok);
+        let dates = [("GIT_AUTHOR_DATE", at.as_str()), ("GIT_COMMITTER_DATE", at.as_str())];
+        crate::base::testkit::git_as(dir, &[&ANN[..], &["commit", "-q", "-m", message]].concat(), &dates);
         crate::base::git::read(dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
     }
 

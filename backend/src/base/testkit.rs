@@ -22,13 +22,24 @@ pub fn write(path: &Path, text: &str) {
 /// Run `git` in `dir` as a test's own identity, which must succeed; what it printed, trimmed.
 /// Only tests run git directly: the service goes through `crate::base::git`.
 pub fn git(dir: &Path, args: &[&str]) -> String {
+    let mut all = vec!["-c", "user.name=t", "-c", "user.email=t@t"];
+    all.extend(args);
+    git_as(dir, &all, &[])
+}
+
+/// Run `git` in `dir` with `args` as they are (no identity added) and `envs`, which must succeed:
+/// what it printed, trimmed. A failure fails the test with what git said, or how it ended when
+/// it said nothing. git's own upkeep stays off: started in the background after a commit, it
+/// repacks while a test commits again and loses that commit (`fatal: could not parse HEAD`).
+pub fn git_as(dir: &Path, args: &[&str], envs: &[(&str, &str)]) -> String {
     let out = std::process::Command::new("git")
-        .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+        .args(["-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0"])
         .args(args)
+        .envs(envs.iter().copied())
         .current_dir(dir)
         .output()
         .unwrap();
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(out.status.success(), "git {args:?}: {}", crate::base::git::complaint(&out));
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
