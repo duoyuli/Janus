@@ -4,6 +4,12 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.18
+
+- 改进：Agent 发布 Artifact 时，可以直接用工作目录里的文件，不用再把内容逐字写进工具调用。以前脚本生成的一页几百 KB 的交互报告、一张图表，要整份经过模型的输出才能发出去，常常超出模型一次能输出的长度，负责人只好手写一页简化的降级页面，交互图表丢了，抄数据时还可能抄错。现在 `publish_artifact` 的 `files` 每项可以写 `from`，给出工作目录里的文件路径（整页写成 `{ "path": "index.html", "from": "report/index.html" }`），由 Janus 读出原样发布，图片也一样。只读工作目录里不隐藏的普通文件：路径不能有 `..`，`.env`、`.git/` 这类以 `.` 开头的读不到，指到工作目录外的符号链接会被退回；单个文件 16 MiB、一个版本 64 MiB 和 255 个文件的上限不变。（#34）
+
+- Improved: an agent publishing an artifact can use files in its working directory instead of writing their content into the tool call. A few-hundred-KB interactive report or a chart a script made used to have to pass through the model's output whole, which often ran past how much a model can write at once, so the lead hand-wrote a reduced page instead, losing the interactive charts and sometimes copying numbers wrong. Now each item of `publish_artifact`'s `files` can give `from`, a path in the working directory (the whole page as `{ "path": "index.html", "from": "report/index.html" }`), and Janus reads the file and publishes it as it is, images too. Only plain, not hidden files inside the working directory are read: no `..` in the path, nothing starting with `.` such as `.env` or `.git/`, and a link leading outside the working directory is refused. The limits of 16 MiB a file, and 64 MiB and 255 files a version, are unchanged. (#34)
+
 ## 2026.12.17.17
 
 - 新功能：团队记忆整理按你的要求和纠正新写或改写了偏好、做法时，跟进页上多一条来源写着「团队记忆整理」的跟进：看看要不要按这些纠正调整数字员工的做法。主按钮是「交给 招聘顾问」，先看一眼目标再开始对话，对话的第一条消息带着这些记忆、你在哪个任务里对谁说了什么，请招聘顾问提出改哪位的指令、改什么、为什么，由你确认后再保存。交不交由你定，没开管家也会记下。只改了事实或踩过的坑不记；一次整理最多记一条，撤销整理时还没交出的这一条一并删掉。
