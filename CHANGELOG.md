@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.14
+
+- 新功能：跟进可以交给团队、数字员工或 Agent。跟进页上除了「派给 X」，多了「交给…」：选一个团队派成任务，或选「数字员工或 Agent…」开一个和它的对话，可以选在哪个文件夹里做；交出前先看一眼目标，能改。交给对话的跟进，对话的第一条消息就是这个目标，回复和管家转交的对话一样写回给管家，「转交」页上标着「跟进」。
+- 新功能：跟进交出后，那一行写着交给了谁、现在怎样（干活中、已交付、会话中……），点「看任务」或「看对话」直接打开。一条跟进同时只交出一次；任务结束或对话删掉后可以再交。
+
+- New: a follow-up can go to a team, a digital employee or an Agent. Next to "Dispatch to X", the follow-ups page has "Pass On…": pick a team to make it a run, or "A Digital Employee or an Agent…" to start a chat with one, in a folder you pick. You see the goal first and can edit it. A chat started from a follow-up opens with that goal; its replies come back to the Steward like a chat the Steward handed off, and the Handoffs page marks it "Follow-up".
+- New: once a follow-up is handed off, its row says whom it went to and how it stands (working, delivered, in session…), with "View run" or "View chat" to open it. A follow-up is out only once at a time; after the run ends or the chat is deleted it can be handed off again.
+
 ## 2026.12.17.13
 
 - 新功能：连接的账号（GitHub、Gmail、Notion 和设成「也收」的 MCP 服务器）多久收一次，在各自的卡片上选：每 5 分钟、15 分钟、30 分钟、1 小时、2 小时或 4 小时。每收一次都要由收集的 Agent 调用模型，收得少一些就省一些。默认和以前一样（GitHub、Gmail 5 分钟，Notion 和自己加的 15 分钟），改了从下一次收集起生效，「现在收一遍」不受它限制；卡片和「账号」那一行按每个账号实际的间隔写。文件夹、Agent 会话、系统通知和本机的日历、提醒事项、备忘录不调用模型，间隔不变。
