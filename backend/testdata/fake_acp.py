@@ -4,7 +4,7 @@
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
 "ok", "fail", "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "unmet-fail" (hands in a result with its first criterion unmet, then fails the prompt with the 429 while it would fix it), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
-`locations`, then stays busy for two seconds so subtasks overlap), "unmet" (reports its first acceptance criterion
+`locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
 reasoning, unverified, and three pieces of subtask-level evidence), "badmethod" (reports the first criterion as met with
 `method: "vibes"`, which the result check must refuse), "permission" (announces a pending tool call,
@@ -821,12 +821,13 @@ def prompt(msg):
         if wait_cancel(600):
             return {"stopReason": "cancelled"}
     if outcome.startswith("edit:"):
-        name = outcome.split(":", 1)[1]
-        with open(name, "a") as f:
-            f.write(f"{subtask}\n")
-        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
-            "sessionUpdate": "tool_call", "toolCallId": f"edit-{subtask}", "title": f"Edit {name}", "kind": "edit",
-            "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), name)}], "rawInput": {"file_path": name}}}})
+        for i, name in enumerate(outcome.split(":", 1)[1].split(",")):
+            with open(name, "a") as f:
+                f.write(f"{subtask}\n")
+            send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+                "sessionUpdate": "tool_call", "toolCallId": f"edit-{subtask}" + (f"-{i}" if i else ""), "title": f"Edit {name}",
+                "kind": "edit", "status": "completed", "locations": [{"path": os.path.join(os.getcwd(), name)}],
+                "rawInput": {"file_path": name}}}})
         if wait_cancel(2):
             return {"stopReason": "cancelled"}
     if outcome.startswith("skill:"):

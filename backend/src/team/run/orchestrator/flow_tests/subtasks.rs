@@ -270,6 +270,56 @@ async fn conflicting_edits_reach_the_lead_and_both_sides() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A subtask that also writes a file outside the working directory (a scratch script in the temp
+/// directory): its diff still comes out and holds only the files in the working directory, and the
+/// file outside is reported on a line of its own, for a verifier as for any subtask, never as an
+/// unverified change or a conflict.
+#[tokio::test(flavor = "multi_thread")]
+async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
+    let h = harness("outside", &[("lead", false), ("m1", true), ("m2", true)], json!({}));
+    let (scratch, recheck) = (h.dir.join("scratch.py"), h.dir.join("recheck.py"));
+    let script = json!({
+        "T1": [format!("edit:a.txt,{}", scratch.display())],
+        "V1": [format!("edit:{}", recheck.display())],
+    });
+    std::fs::write(h.dir.join("fake/script.json"), script.to_string()).unwrap();
+    let run =
+        start(&h, json!([subtask("T1", "m1", json!({})), subtask("V1", "m2", json!({ "verifies": "T1" }))])).await;
+    wait_until(&h.app, &run, "V1", |e| subtask_event(e, "subtask.succeeded", "V1")).await;
+    assert!(scratch.exists() && recheck.exists(), "the agents wrote outside the working directory");
+    let evs = events(&h.app, &run);
+    let diff = evs
+        .iter()
+        .find(|e| e.kind.as_str() == "output.created" && e.text.contains("T1-a1.diff"))
+        .expect("T1's diff is kept");
+    let path = diff.data.as_ref().unwrap()["path"].as_str().unwrap();
+    let body = std::fs::read_to_string(path).unwrap();
+    assert!(body.contains("a.txt") && !body.contains("scratch.py"), "{body}");
+    let gaps = |t: &str| {
+        evs.iter()
+            .find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some(t))
+            .unwrap()
+            .data
+            .as_ref()
+            .unwrap()["traceGaps"]
+            .clone()
+    };
+    let line = |p: &std::path::Path| format!("改了工作目录之外的文件：{}（不会随交付合并）", p.display());
+    assert_eq!(gaps("T1"), json!([line(&scratch)]));
+    assert_eq!(gaps("V1"), json!([line(&recheck)]), "not an unverified change by the verifier");
+    let v1_prompt = evs
+        .iter()
+        .find(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("V1"))
+        .and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
+        .unwrap();
+    assert!(v1_prompt.contains("T1-a1.diff"), "the verifier gets the diff: {v1_prompt}");
+    assert!(v1_prompt.lines().any(|l| l == "- 执行者实际改动的文件：a.txt"), "{v1_prompt}");
+    assert!(!evs.iter().any(|e| e.kind.as_str() == "subtask.conflict"), "a scratch file is no conflict");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// What subtasks leave in the working directory is read back: a subtask editing files another subtask owns
 /// is reported at once, a result that disagrees with its traces is flagged for the lead,
 /// diffs cover each subtask's own files, a conclusion whose files changed afterwards is marked

@@ -634,12 +634,30 @@ pub(crate) fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for p in raw {
         let path = Path::new(&p);
-        let rel = path.strip_prefix(cwd).map(|r| r.to_string_lossy().to_string()).unwrap_or(p.clone());
+        let rel = match path.strip_prefix(cwd) {
+            Ok(r) => r.to_string_lossy().to_string(),
+            Err(_) => resolved_within(path, cwd).unwrap_or(p.clone()),
+        };
         if !rel.is_empty() && !out.contains(&rel) {
             out.push(rel);
         }
     }
     out
+}
+
+/// Absolute `path` relative to `dir` when it lies there once both are resolved: the same directory
+/// spelled another way (`/tmp` for `/private/tmp`, a symlink). A file the call deleted is resolved
+/// through its parent.
+fn resolved_within(path: &Path, dir: &Path) -> Option<String> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let dir = dir.canonicalize().ok()?;
+    let real = match path.canonicalize() {
+        Ok(p) => p,
+        Err(_) => path.parent()?.canonicalize().ok()?.join(path.file_name()?),
+    };
+    real.strip_prefix(&dir).ok().map(|r| r.to_string_lossy().to_string())
 }
 
 /// The command a call's input ran, as one line: its `command`, a list of words or a string.

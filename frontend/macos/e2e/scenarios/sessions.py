@@ -1,14 +1,19 @@
 """What a session shows, and how parallel collaborators share one working directory."""
 
+import os
+
+from app import drawn
 from lib import subtask
 from scenarios import scenario
 
 
 @scenario("sessions")
 def sessions(ctx, c):
-    """会话视图与协作：思考、计划、命令、工具 diff、模式和用量；@ 文件引用；同时改同一文件的冲突；拆分提议、痕迹对账"""
+    """会话视图与协作：思考、计划、命令、工具 diff、模式和用量；@ 文件引用；同时改同一文件的冲突；拆分提议、痕迹对账、工作目录之外的写入"""
+    # T3 also writes a scratch file outside the working directory, as an agent may in the temp directory.
+    scratch = os.path.join(ctx.path("sessions", "scratch"), "recheck.py")
     t = ctx.team("sessions", members=("m1", "m2", "m3", "m4", "m5"), files={"README.md": "e2e\n", "pay.js": "a\n"}, script={
-        "T1": ["rich"], "T2": ["edit:shared.txt"], "T3": ["edit:shared.txt"], "T4": ["slow"], "T5": ["write:b.txt"]})
+        "T1": ["rich"], "T2": ["edit:shared.txt"], "T3": [f"edit:shared.txt,{scratch}"], "T4": ["slow"], "T5": ["write:b.txt"]})
     m = t.member
     run = t.run("看得见的会话")
     lead = run.lead()
@@ -43,6 +48,23 @@ def sessions(ctx, c):
     for lang, label in (("zh", "工作目录"), ("en", "Working Directory")):
         env = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T1&lang={lang}")["page"]["subtasks"]["T1"]["env"]
         c(env[-1] == {"label": label, "value": run.workdir()}, f"子任务页的设置按 {lang} 写工作目录一行，值只是路径：{env[-1]}")
+    # The scratch file is not part of the work: T3's diff still comes out, with shared.txt alone, and
+    # the file outside is reported on a line of its own, which T3's page shows.
+    run.wait_event("subtask.succeeded", subtask="T3")
+    outside = f"改了工作目录之外的文件：{scratch}（不会随交付合并）"
+    gaps = run.has("subtask.succeeded", subtask="T3")[-1]["data"].get("traceGaps")
+    c(gaps == [outside], f"T3 在工作目录之外写的文件单列一条，不算冲突也不算越界：{gaps}")
+    diff = next((e for e in run.events() if e["type"] == "output.created" and e.get("subtask") == "T3"
+                 and e["data"]["name"].endswith(".diff")), None)
+    body = open(diff["data"]["path"]).read() if diff else ""
+    c("shared.txt" in body and "recheck.py" not in body, f"T3 的 diff 照常生成，只含工作目录里的文件：{diff and diff['data']['name']}")
+    ctx.ui(c, run.id, lambda r, s: next(x for x in r["subtasks"] if x["id"] == "T3")["traceGaps"] == [outside],
+           "T3 的子任务页列出它在工作目录之外写的文件", pages=("subtask:T3",))
+    if ctx.app:
+        # The line is in the acceptance card below the session.
+        shot = f"{run.id}-subtask-T3-checks"
+        ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T3", "scroll-end", f"shot {shot}")
+        c(drawn(ctx.app.picture(shot)), f"应用：T3 页的验收标准一栏画出来了（{shot}.png）")
     lead.call("cancel", {"subtasks": ["T4"], "reason": "按拆分重新安排"})
     run.wait_event("subtask.skipped_by_decision", subtask="T4")
 

@@ -460,6 +460,7 @@ extension Snapshots {
                     ["id": JSON(t.id), "status": JSON(t.status.rawValue), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
                      "problem": t.attempts.last?.problem?.json ?? .null,
                      "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
+                     "traceGaps": JSON.array(t.traceGaps.map { JSON($0) }),
                      "git": JSON(s.session(.subtask(t.id)).git)]
                 }),
                 "inbox": JSON.array(s.inbox.map { ["kind": JSON($0.kind), "key": JSON($0.key), "subtask": JSON($0.subtask)] }),

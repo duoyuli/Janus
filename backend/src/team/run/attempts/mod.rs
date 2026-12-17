@@ -746,7 +746,13 @@ impl App {
                 .iter()
                 .find(|t| t.def.id == id)
                 .map(|t| {
-                    crate::team::run::model::traces::gaps(&t.def, &st.traces.files(id), changed.as_ref(), run.hub.lang)
+                    crate::team::run::model::traces::gaps(
+                        &t.def,
+                        &st.traces.files(id),
+                        &st.traces.outside_files(id),
+                        changed.as_ref(),
+                        run.hub.lang,
+                    )
                 })
                 .unwrap_or_default()
         };

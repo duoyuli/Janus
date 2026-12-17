@@ -13,11 +13,14 @@ impl App {
     /// - one of them belongs to another open subtask that may run alongside (`owns`):
     ///   `data.owned` is true, and only the subtask that stepped over hears about it.
     // @project-doc docs/domains/20261031-goal_mode.md#conflicts
+    ///
+    /// Files outside the working directory are recorded apart and conflict with nothing: the
+    /// delivery does not bring them back.
     pub(super) fn record_edits(&self, run: &Run, subtask: &str, paths: &[String], seq: i64) {
         let (shared, owned) = {
             let mut guard = run.hub.st.lock().unwrap();
             let st = &mut *guard;
-            st.traces.record(subtask, paths, seq);
+            let paths = &st.traces.record(subtask, paths, seq);
             let shared: Vec<(String, Vec<String>)> = st
                 .subtasks
                 .iter()
@@ -128,7 +131,7 @@ impl App {
         let (shared, owned, after_plan) = {
             let mut guard = run.hub.st.lock().unwrap();
             let st = &mut **guard;
-            st.traces.record_lead(paths, seq);
+            let paths = &st.traces.record_lead(paths, seq);
             let after_plan = if handed_out { st.traces.record_lead_after_plan(paths) } else { vec![] };
             let mut shared: Vec<(String, Vec<String>)> = vec![];
             let mut owned: Vec<(String, Vec<String>)> = vec![];

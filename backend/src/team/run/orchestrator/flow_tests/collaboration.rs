@@ -439,7 +439,7 @@ async fn the_lead_only_manages_once_it_delegates() {
         tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T1", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
     edit(&["small.rs", "api.rs"]);
-    edit(&["api.rs"]);
+    edit(&["api.rs", "/tmp/lead-notes.md"]);
     let edited: Vec<Value> =
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "lead.edited").filter_map(|e| e.data).collect();
     assert_eq!(edited, vec![json!({ "paths": ["small.rs", "api.rs"] })], "each file once, after delegating");
@@ -453,6 +453,9 @@ async fn the_lead_only_manages_once_it_delegates() {
     wait_delivered(&h.app, &run).await;
     let d = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     assert_eq!(d["leadEdits"], json!(["api.rs", "small.rs"]), "what the lead changed itself goes on the delivery");
+    // A file outside the working directory is not part of the work, but the delivery says so.
+    let risks = d["risks"].to_string();
+    assert!(risks.contains("负责人改了工作目录之外的文件：/tmp/lead-notes.md（不会随交付合并）"), "{risks}");
 
     // The next round: on its own the lead works alone; once it hands out more, it manages again.
     let edited = || events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "lead.edited").count();

@@ -424,6 +424,28 @@ fn long_results_are_clipped_on_the_board() {
     );
 }
 
+/// A path in the working directory spelled another way (through a symlink, as `/tmp` is for
+/// `/private/tmp` on macOS) is still the working directory's; a deleted file is placed by its parent,
+/// and a path really outside stays as given.
+#[test]
+fn edited_paths_resolve_the_working_directory() {
+    let dir = crate::base::scratch::dir("edited-paths");
+    let (work, link, other) = (dir.join("work"), dir.join("link"), dir.join("other"));
+    std::fs::create_dir_all(work.join("src")).unwrap();
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(work.join("src/a.rs"), "").unwrap();
+    std::os::unix::fs::symlink(&work, &link).unwrap();
+    let edited = |p: &Path| {
+        let call = json!({ "kind": "edit", "locations": [{ "path": p.to_string_lossy() }] });
+        edited_paths(&call, &work.canonicalize().unwrap())
+    };
+    assert_eq!(edited(&link.join("src/a.rs")), ["src/a.rs"]);
+    assert_eq!(edited(&link.join("src/gone.rs")), ["src/gone.rs"], "deleted: placed by its parent");
+    let outside = other.join("recheck.py");
+    assert_eq!(edited(&outside), [outside.to_string_lossy().to_string()]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// An agent request nobody can put in front of the person is cancelled in the request's own
 /// terms; only permission requests and elicitations are the person's to answer.
 #[test]

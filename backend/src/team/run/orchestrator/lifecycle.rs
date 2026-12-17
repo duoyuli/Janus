@@ -433,6 +433,13 @@ impl App {
             // verification covers it, so its report has to say how it checked it.
             let lead_edits = st.traces.lead_edited_since(since);
             let lead_tools = st.traces.lead_tools_after_plan();
+            let lead_outside = st.traces.lead_outside_since(since);
+            if !lead_outside.is_empty() {
+                risks.push(json!({ "text": format!(
+                    "负责人改了工作目录之外的文件：{}（不会随交付合并）",
+                    lead_outside.join("、")
+                ) }));
+            }
             if !lead_tools.is_empty() {
                 risks.push(json!({ "text": format!(
                     "负责人在派出子任务后自己调用了资源库工具：{}。它们做的事没有经过子任务的验收和独立验证",

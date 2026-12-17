@@ -132,8 +132,8 @@ pub fn check(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)], erro
                 if !d.owns.is_empty() {
                     errors.push(tr!(
                         lang,
-                        "{label}：验证子任务不能写 owns",
-                        "{label}: a verification subtask cannot have owns"
+                        "{label}：验证子任务只检查、不改文件，不能写 owns。它的结论和证据在它交的结果里，Janus 会自动保存；要把核验报告放进项目，另派一个依赖它的普通子任务，给那个子任务写 owns",
+                        "{label}: a verification subtask only checks and changes no files, so it cannot have owns. Its conclusion and evidence are in the result it hands in, which Janus saves; to put a verification report into the project, hand out another, ordinary subtask that depends on it and give that one the owns"
                     ));
                 }
             }
@@ -285,8 +285,8 @@ pub fn subtask_section(def: &SubtaskDef, verified: Option<&VerifiedContext<'_>>,
         let (id, title, accept) = (&vc.def.id, &vc.def.title, list(&vc.def.accept, "  "));
         p.push_str(&tr!(
             lang,
-            "\n\n独立验证：你验证子任务 {id}「{title}」，它由别的协作者完成。\n- 不改任何文件，也不替它修问题；逐条核对它的验收标准：\n{accept}",
-            "\n\nIndependent verification: you verify subtask {id} \"{title}\", which another collaborator did.\n- Change no files and do not fix its problems; check its acceptance criteria one by one:\n{accept}"
+            "\n\n独立验证：你验证子任务 {id}「{title}」，它由别的协作者完成。\n- 不改任何文件，也不替它修问题；核验报告和复算脚本也不写进工作目录，结论、对账和证据写进你交的结果。逐条核对它的验收标准：\n{accept}",
+            "\n\nIndependent verification: you verify subtask {id} \"{title}\", which another collaborator did.\n- Change no files and do not fix its problems; do not write verification reports or recomputation scripts into the working directory either: conclusions, reconciliations and evidence go into the result you hand in. Check its acceptance criteria one by one:\n{accept}"
         ));
         if let Some(diff) = vc.diff_path.filter(|s| !s.is_empty()) {
             p.push_str(&tr!(lang, "\n- 它的改动（diff）：{diff}", "\n- Its changes (diff): {diff}"));

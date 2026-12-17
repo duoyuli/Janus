@@ -483,7 +483,9 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
         let paths: Vec<String> =
             d["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect();
         match (e.kind(), e.subtask.as_deref()) {
-            (EventKind::ToolCall, Some(subtask)) if !paths.is_empty() => st.traces.record(subtask, &paths, e.seq),
+            (EventKind::ToolCall, Some(subtask)) if !paths.is_empty() => {
+                st.traces.record(subtask, &paths, e.seq);
+            }
             (EventKind::ToolCall, None) if e.actor() == Actor::Lead && !paths.is_empty() => {
                 st.traces.record_lead(&paths, e.seq);
             }
