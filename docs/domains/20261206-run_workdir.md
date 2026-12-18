@@ -36,7 +36,7 @@
 <a id="workdir_accept"></a>
 ### 验收
 
-- **验收**：用户核对交付后验收（`run.accepted`）。交付时已经合并的，验收不再提交，说明写明结果已在哪个提交；交付时没能合并的，或因为有没完成的事先没合并的（`held`），验收时按上面的做法再合并（停止点同样交给负责人）。负责人的对话还开着时 worktree 保留，继续对话就接着在里面改，这一轮结束时再次交付并合并；没有会话在用时（例如服务重启后验收）验收后移除，移除失败只记日志（结果已经带回）。服务启动时（`recover`）移除已验收 Run 留下的 worktree，并修复 git 读不了的 worktree（Janus home 移动时没修好的，`worktrees::heal`）；已验收 Run 的 worktree 里有上次合并之后的改动或提交（验收后的一轮被重启打断）时不移除，Run 再次交付并合并（`redeliver_after_restart`；停下时等用户验收再交给负责人）。之后继续这个 Run 时，`resume_run` 从最后一次合并的结果所在的提交（`run.merged` 或 `run.accepted` 的 `data.result`；分支早已包含结果、这次没带回提交时也是它；没有就从基线）重建 worktree（`worktrees::ensure`）。worktree 目录被外部删掉时，重建先清掉仓库里那一条（加了锁的）残留记录再建，只动这一条，不 `prune` 整个仓库，用户自己的其他 worktree 记录不受影响。
+- **验收**：用户核对交付后验收（`run.accepted`）。交付时已经合并的，验收不再提交，说明写明结果已在哪个提交；交付时没能合并的，或因为有没完成的事先没合并的（`held`），验收时按上面的做法再合并（停止点同样交给负责人，`run.merge_handed_back` 的 `data.at` 为 `acceptance`；负责人处理完再次交付时照常合并，不再因为有没完成的事先不合并，用户已经验收过）。负责人的对话还开着时 worktree 保留，继续对话就接着在里面改，这一轮结束时再次交付并合并；没有会话在用时（例如服务重启后验收）验收后移除，移除失败只记日志（结果已经带回）。服务启动时（`recover`）移除已验收 Run 留下的 worktree，并修复 git 读不了的 worktree（Janus home 移动时没修好的，`worktrees::heal`）；已验收 Run 的 worktree 里有上次合并之后的改动或提交（验收后的一轮被重启打断）时不移除，Run 再次交付并合并（`redeliver_after_restart`；停下时等用户验收再交给负责人）。之后继续这个 Run 时，`resume_run` 从最后一次合并的结果所在的提交（`run.merged` 或 `run.accepted` 的 `data.result`；分支早已包含结果、这次没带回提交时也是它；没有就从基线）重建 worktree（`worktrees::ensure`）。worktree 目录被外部删掉时，重建先清掉仓库里那一条（加了锁的）残留记录再建，只动这一条，不 `prune` 整个仓库，用户自己的其他 worktree 记录不受影响。
 - **合并的前提**：worktree 必须还在。它被外部删除时不合并，验收失败，Run 保持 `delivered`，提示到 `data/deleted-runs/` 找补丁；不会当作「没有改动」验收通过。
 
 <a id="workdir_delete"></a>

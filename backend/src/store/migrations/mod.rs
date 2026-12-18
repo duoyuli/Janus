@@ -771,6 +771,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "管家对话里的一条消息可以说几件团队的事（启动时补读的「期间有 N 件事」）：团队消息 steward_team_messages 改为按事件（run_id、seq）为主键，message 不再唯一，已有的照旧一条消息一件。新表 steward_team_watch 记下团队的事件读到了什么时候（read_to），Janus 再启动时从这里接着补读；升级的从升级的那一刻算起",
         steps: &[Step::Custom(steps::steward::team_messages_catch_up_as_one)],
     },
+    Migration {
+        version: 127,
+        name: "交给负责人处理的合并停止点（run.merge_handed_back）记下停在哪里（at：交付时 delivery，或用户验收时 acceptance）：用户验收过的，负责人处理完再次交付时不再因为有没完成的事先不合并。已有的都按交付时算",
+        steps: &[Step::Custom(steps::runs::merge_handbacks_say_where)],
+    },
 ];
 
 /// The data version this build reads and writes.

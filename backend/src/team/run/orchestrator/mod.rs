@@ -30,7 +30,7 @@ use crate::engine::session::status::StatusNote;
 #[cfg(test)]
 use crate::store::db::ConfigKind;
 use crate::store::db::{AttemptUpdate, Event, OutputRow, RecordRow};
-use crate::team::run::model::event_data::{OutputKind, ReopenReason};
+use crate::team::run::model::event_data::{MergeAt, OutputKind, ReopenReason};
 use crate::team::run::model::evidence::{Check, SaidVerdict, SubtaskAcceptance, Summary, Verdict, Verification};
 use crate::team::run::model::ops::GoalFacts;
 use crate::team::run::model::status::SubtaskStatus;

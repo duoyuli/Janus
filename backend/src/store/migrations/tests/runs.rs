@@ -1310,3 +1310,41 @@ fn trace_notes_leave_trace_gaps() {
     assert_eq!((&a[0]["traceGaps"], &a[0]["traceNotes"]), (&json!([]), &json!([outside])));
     assert_eq!(a[1]["traceNotes"], json!([]));
 }
+
+/// Version 127: a merge stop handed to the lead before it says it stopped at a delivery.
+#[test]
+fn merge_handbacks_say_where() {
+    let path = temp_path("merge-at");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 126);
+    conn.execute(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('r', 'g', '/w', '{}', 'delivered', 0)",
+        [],
+    )
+    .unwrap();
+    let events = [
+        ("run.merge_handed_back", json!({ "stop": "conflict:main" })),
+        ("run.delivered", json!({ "merge": { "state": "resolving" } })),
+    ];
+    for (seq, (kind, data)) in events.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, data, owner) VALUES ('r', ?1, 0, ?2, 'janus', '', ?3, 'run')",
+            rusqlite::params![seq as i64 + 1, kind, data.to_string()],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    let (_, report) = open(&path).unwrap();
+    assert_eq!(changed(&report), [(127, 1)]);
+    let conn = Connection::open(&path).unwrap();
+    let data: Vec<serde_json::Value> = conn
+        .prepare("SELECT data FROM events ORDER BY seq")
+        .unwrap()
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .map(|d| serde_json::from_str(&d.unwrap()).unwrap())
+        .collect();
+    assert_eq!(data[0], json!({ "stop": "conflict:main", "at": "delivery" }));
+    assert!(data[1].get("at").is_none());
+}

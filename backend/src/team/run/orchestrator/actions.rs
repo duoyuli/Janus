@@ -27,7 +27,7 @@ impl App {
             run,
             ev(EventKind::RunMergeHandedBack, Actor::Janus, format!("把结果带回时停下，交给负责人处理：{}", hand.why))
                 .to(Actor::Lead)
-                .data(json!({ "stop": hand.key })),
+                .data(json!({ "stop": hand.key, "at": hand.at.as_str() })),
         );
         let m = self.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
         self.send_steer(run, SendTo::LEAD, Steer::Message(m))
@@ -39,24 +39,43 @@ impl App {
     /// more: the lead's turn left it as it was, so the person says what to do instead of the lead
     /// going round in circles. Read from the events, so a parked or restarted run keeps it.
     pub(crate) fn merge_stop(&self, run_id: &str) -> Option<String> {
+        self.handed_back_since_merge(run_id).pop().map(|(stop, _)| stop)
+    }
+
+    /// Whether the person accepted the run since its result was last brought back, and bringing it
+    /// back stopped and went to the lead: the person said the result may go on their branch, so
+    /// the delivery after the lead's turn brings it back rather than holding it for what was left
+    /// unfinished (`bring_at_delivery`).
+    pub(crate) fn accepted_unmerged(&self, run_id: &str) -> bool {
+        self.handed_back_since_merge(run_id).iter().any(|(_, at)| *at == MergeAt::Acceptance)
+    }
+
+    /// The stops handed to the lead (`run.merge_handed_back`) since the last delivery that brought
+    /// the result back or found nothing new, oldest first, with where each stopped.
+    fn handed_back_since_merge(&self, run_id: &str) -> Vec<(String, MergeAt)> {
+        use crate::team::run::model::status::MergeState;
         let kinds = [EventKind::RunMergeHandedBack, EventKind::RunDelivered];
-        let events =
-            crate::base::config::logged(self.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")?;
-        let last = events.iter().rev().find(|e| {
-            e.kind() == EventKind::RunMergeHandedBack
-                || e.data
+        let Some(events) =
+            crate::base::config::logged(self.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")
+        else {
+            return vec![];
+        };
+        let brought = |e: &Event| {
+            e.kind() == EventKind::RunDelivered
+                && e.data
                     .as_ref()
-                    .and_then(|d| crate::team::run::model::status::MergeState::parse(d["merge"]["state"].as_str()?))
-                    .is_some_and(|s| {
-                        matches!(
-                            s,
-                            crate::team::run::model::status::MergeState::Merged
-                                | crate::team::run::model::status::MergeState::Nothing
-                        )
-                    })
-        })?;
-        (last.kind() == EventKind::RunMergeHandedBack)
-            .then(|| last.data.as_ref()?["stop"].as_str().map(str::to_owned))?
+                    .and_then(|d| MergeState::parse(d["merge"]["state"].as_str()?))
+                    .is_some_and(|s| matches!(s, MergeState::Merged | MergeState::Nothing))
+        };
+        let from = events.iter().rposition(brought).map_or(0, |i| i + 1);
+        events[from..]
+            .iter()
+            .filter(|e| e.kind() == EventKind::RunMergeHandedBack)
+            .filter_map(|e| {
+                let d = e.data.as_ref()?;
+                Some((d["stop"].as_str()?.to_owned(), MergeAt::parse(d["at"].as_str()?)?))
+            })
+            .collect()
     }
 
     /// A person's action on goal run `run_id` (`App::request_action` has checked the request).

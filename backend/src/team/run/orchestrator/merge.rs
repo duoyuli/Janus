@@ -154,10 +154,16 @@ impl App {
     }
 
     /// The run is delivered: its result goes back to its branch now (see `DeliveryMerge`), unless
-    /// the work since the last merge-back left something unfinished (`unfinished_to_bring`).
+    /// the work since the last merge-back left something unfinished (`unfinished_to_bring`) and
+    /// the person has not accepted it since (`accepted_unmerged`: their acceptance stopped on
+    /// something the lead dealt with in this turn).
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
     pub(super) fn bring_at_delivery(&self, run: &Run, w: &WorktreeOf) -> DeliveryMerge {
-        match self.unfinished_to_bring(run) {
+        let held = match self.accepted_unmerged(&run.hub.id) {
+            true => None,
+            false => self.unfinished_to_bring(run),
+        };
+        match held {
             Some(what) => DeliveryMerge::Held(what),
             None => self.merge_at_delivery(&run.hub.id, w, &run.base_ref, &run.goal),
         }

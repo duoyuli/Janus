@@ -417,3 +417,53 @@ async fn cancelling_a_concluded_rejection_with_others_says_it_stands() {
     h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The person accepts a held delivery and bringing it back stops on something in the way: the
+/// lead is handed it, and its turn's delivery tries the merge again rather than holding the result
+/// once more, the person having accepted it already.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_accepted_held_result_is_not_held_again_after_the_lead_deals_with_the_merge() {
+    let h = harness(
+        "unresolved-accept-stop",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["write:notes.md"], "T2": ["fail", "work-fail"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T2 failed", |e| subtask_event(e, "subtask.failed", "T2")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let first = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
+    assert_eq!(merge_of(&first).0, "held", "{first}");
+    for _ in 0..100 {
+        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // A file of the person's own, not committed, is in the way of the run's new notes.md.
+    std::fs::write(h.repo.join("notes.md"), "mine\n").unwrap();
+    assert!(h.app.request_action(&run, &req(json!({ "type": "accept" }))).await.is_ok(), "handed to the lead");
+    assert!(!has(&events(&h.app, &run), "run.accepted"));
+    wait_until(&h.app, &run, "delivered again", |e| {
+        e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    wait_status(&h.app, &run, "delivered").await;
+    let again = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
+    let (state, note) = merge_of(&again);
+    assert!(state == "conflict" && !note.contains("看过后验收"), "tried again, not held: {again}");
+
+    // The person clears it and accepts: the result is on the branch.
+    std::fs::remove_file(h.repo.join("notes.md")).unwrap();
+    for _ in 0..100 {
+        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    act(&h, &run, json!({ "type": "accept" }));
+    assert_eq!(status(&h.app, &run), "accepted");
+    assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

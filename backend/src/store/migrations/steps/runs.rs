@@ -1064,3 +1064,13 @@ pub(crate) fn trace_notes_leave_trace_gaps(tx: &Transaction) -> Result<usize> {
     }
     Ok(changed)
 }
+
+/// Version 127: each `run.merge_handed_back` says where bringing the result back stopped
+/// (`data.at`); the ones before it are taken as stopped at a delivery, which holds as before.
+pub(crate) fn merge_handbacks_say_where(tx: &Transaction) -> Result<usize> {
+    Ok(tx.execute(
+        "UPDATE events SET data = json_set(data, '$.at', 'delivery')
+         WHERE type = 'run.merge_handed_back' AND json_valid(data) AND json_extract(data, '$.at') IS NULL",
+        [],
+    )?)
+}

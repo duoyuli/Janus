@@ -397,16 +397,6 @@ pub(crate) fn result_from_json(d: &Value) -> SubtaskResult {
     }
 }
 
-/// When bringing the result back stopped on something that takes judgement. Either way the lead
-/// hears it as a message, and the turn that deals with it delivers the run again, which merges.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum MergeAt {
-    /// The run was being delivered.
-    Delivery,
-    /// The person accepted a delivery that had not brought its result back.
-    Acceptance,
-}
-
 /// A stop handed to the lead.
 pub(crate) struct HandBack {
     /// What the lead is told.
@@ -415,6 +405,8 @@ pub(crate) struct HandBack {
     pub(super) key: String,
     /// What stopped it, for the person.
     pub(super) why: String,
+    /// Where it stopped.
+    pub(super) at: MergeAt,
 }
 
 /// What the lead is told when bringing the result back stopped on something that takes judgement
@@ -586,7 +578,7 @@ In this worktree:
             )
         }
     };
-    Some(HandBack { prompt, key: stop.key(), why: stop.to_string() })
+    Some(HandBack { prompt, key: stop.key(), why: stop.to_string(), at })
 }
 
 #[cfg(test)]
