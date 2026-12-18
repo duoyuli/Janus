@@ -621,7 +621,7 @@ impl App {
                 .into());
             }
             let key = format!("q-{id}-{n}-{round}");
-            next = self.ask_lead(run, ctl, ctx, &key, &q).await?;
+            next = self.ask_lead(run, session, ctl, ctx, &key, &q).await?;
         }
     }
 
@@ -690,6 +690,7 @@ impl App {
     async fn ask_lead(
         &self,
         run: &Run,
+        session: &PromptSession<'_>,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
         key: &str,
@@ -733,10 +734,20 @@ impl App {
                     )));
                 }
                 cmd = ctl.rx.recv() => {
-                    // Taking back a message the agent already read leaves the question open.
-                    if let Some(Steer::Retract(m)) = &cmd {
-                        self.retract_between_turns(run, ctl, ctx, m);
-                        continue;
+                    // Taking back a message the agent already read leaves the question open, and so
+                    // does switching one of the session's options: it is not a step into the session.
+                    match cmd {
+                        Some(Steer::Retract(m)) => {
+                            self.retract_between_turns(run, ctl, ctx, &m);
+                            continue;
+                        }
+                        Some(Steer::Control(c)) => {
+                            self.apply_control(run, session.conn, session.sid, c, ctx).await;
+                            continue;
+                        }
+                        // Nothing to hand back, nothing idle to close; a goal is only the lead's.
+                        Some(Steer::HandBack | Steer::Park(_) | Steer::Goal(_)) => continue,
+                        _ => {}
                     }
                     run.hub.st.lock().unwrap().pending.remove(key);
                     let mut next = None;
@@ -752,6 +763,7 @@ impl App {
                             self.record_finish(run, ctx);
                             "（直接以当前结果完成）".into()
                         }
+                        // Taking the session over or stopping it: the person answers there.
                         Some(_) => {
                             ctl.set_hold(run, Hold::Person);
                             self.emit(run, ev(EventKind::SessionTakenOver, Actor::User, format!("接管 {} 的会话", run.hub.member_name(member))).subtask(id).attempt(n).to(Actor::of(member)));

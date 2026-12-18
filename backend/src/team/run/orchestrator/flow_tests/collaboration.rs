@@ -672,6 +672,34 @@ async fn finishing_a_subtask_answers_its_open_question() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Switching one of the session's options while its question waits for the lead switches it and
+/// leaves the question open: it is no takeover, and the lead's answer still goes in.
+#[tokio::test(flavor = "multi_thread")]
+async fn switching_an_option_leaves_the_question_open() {
+    let h = harness("control-open-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asked", |e| subtask_event(e, "question.asked", "T1")).await;
+    act(
+        &h,
+        &run,
+        json!({ "type": "control", "subtask": "T1", "member": "", "id": "mode", "value": "full", "via": "config" }),
+    );
+    wait_until(&h.app, &run, "the option switched", |e| {
+        e.iter().any(|e| e.kind.as_str() == "session.control" && e.data.as_ref().unwrap()["by"] == "user")
+    })
+    .await;
+    assert!(h.calls().contains("set mode \"full\""), "{}", h.calls());
+    let evs = events(&h.app, &run);
+    assert!(!subtask_event(&evs, "session.taken_over", "T1"), "not a takeover");
+    assert!(!subtask_event(&evs, "question.answered", "T1"), "the question stays open");
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "用方案A" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Taking the session over while its question is open answers the question with that; the agent
 /// waits for the person, and goes on when they hand it back.
 #[tokio::test(flavor = "multi_thread")]
