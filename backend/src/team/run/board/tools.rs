@@ -123,8 +123,8 @@ impl LeadTool {
                                         "Independent verification: the id of the subtask to verify. Give it to another collaborator; it starts ahead of other queued subtasks once that subtask finishes, checks it without changing files and returns a verdict, approved, rejected or inconclusive, which stands until it verifies again"
                                     ) },
                                     "continues": { "type": "string", "description": t(
-                                        "续接原会话：同一个协作者之前某个子任务的 id，新工作要用到那个子任务的上下文时用（自动加入依赖；上下文超过 75% 或 Agent 不支持加载时改为新会话）。不填则新开会话",
-                                        "Continue a session: the id of an earlier subtask of the same collaborator, for new work that needs that subtask's context (added to deps automatically; a new session instead when that context is over 75% or the agent cannot load sessions). Leave it out for a fresh session"
+                                        "续接原会话：同一个协作者之前某个子任务的 id，新工作要用到那个子任务的上下文时用（自动加入依赖）。那个会话的上下文已超过 75% 时编排被拒绝；它还没开过会话、开始时才超过 75%，或 Agent 不支持加载时改为新会话。不填则新开会话",
+                                        "Continue a session: the id of an earlier subtask of the same collaborator, for new work that needs that subtask's context (added to deps automatically). The orchestration is refused when that session's context is already over 75%; when it has no session yet and is over 75% by the time this starts, or the agent cannot load sessions, a new session is opened instead. Leave it out for a fresh session"
                                     ) }
                                 }
                             }

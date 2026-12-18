@@ -245,6 +245,19 @@ async fn session_continuation_falls_back_cleanly_on_high_context_or_no_load() {
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("没能回到 T1 原来的会话（上下文已经超过 75%）"), "{board}");
 
+    // A new subtask continuing T1's session, now known to be 80% full: refused when it is
+    // submitted, as retry refuses it, not quietly started in a new session.
+    let (text, err) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "subtasks": [subtask("T3", "m1", json!({ "continues": "T1" }))] }),
+    )
+    .await;
+    assert!(err && text.contains("T1 的会话上下文已用了 80%") && text.contains("去掉 continues"), "{text}");
+    assert!(!subtask_event(&events(&h.app, &run), "subtask.assigned", "T3"));
+
     // Back into T1's own session, 80% full: refused on the spot, so the lead writes what a new
     // session needs to know instead of believing the old context is there.
     let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "continue" })).await;

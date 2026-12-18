@@ -142,7 +142,11 @@ impl App {
             let board: Vec<(SubtaskDef, SubtaskStatus)> =
                 st.subtasks.iter().map(|t| (t.def.clone(), t.status())).collect();
             validate_orchestration(run, &board, args)
-        };
+        }
+        .and_then(|defs| match self.continues_too_full(run, &defs) {
+            errors if errors.is_empty() => Ok(defs),
+            errors => Err(errors),
+        });
         let defs = match defs {
             Ok(defs) => defs,
             Err(errors) => {
@@ -210,6 +214,27 @@ impl App {
         let started =
             defs.iter().map(|d| format!("{}→{}", d.id, d.member)).collect::<Vec<_>>().join(run.hub.lang.list_sep());
         Ok(tr!(run.hub.lang, "编排已写入看板：{started}。", "The orchestration is on the board: {started}."))
+    }
+
+    /// Each subtask in `defs` whose `continues` names a session already too full to go back into:
+    /// refused when it is submitted, as `retry` refuses one, so the lead writes the context it
+    /// needs into its description instead of finding out once it starts in a new session. A
+    /// subtask that has not opened a session yet is checked when it starts.
+    fn continues_too_full(&self, run: &Run, defs: &[SubtaskDef]) -> Vec<String> {
+        let lang = run.hub.lang;
+        defs.iter()
+            .filter_map(|d| {
+                let prev = d.continues.as_deref()?;
+                let sid = self.last_subtask_session(&run.hub.id, prev)?;
+                let (used, limit) = context_over(self.session_too_full(run, &sid)?);
+                let id = &d.id;
+                Some(tr!(
+                    lang,
+                    "子任务 {id}：continues 指向的 {prev} 的会话上下文已用了 {used}（超过 {limit}），不能续接。去掉 continues 新开会话，把它需要的上下文写进描述",
+                    "Subtask {id}: the session of {prev}, named in continues, has used {used} of its context (over {limit}) and cannot be continued. Leave out continues for a new session, and put the context it needs into the description"
+                ))
+            })
+            .collect()
     }
 
     /// Board entries for the lead since it last looked, waiting up to the given time for some.
@@ -408,8 +433,7 @@ impl App {
                 ));
             }
             if let Some(ratio) = too_full {
-                let (used, limit) =
-                    (format!("{:.0}%", ratio * 100.0), format!("{:.0}%", CONTINUE_CONTEXT_LIMIT * 100.0));
+                let (used, limit) = context_over(ratio);
                 return Err(tr!(
                     lang,
                     "{subtask} 原来的会话上下文已用了 {used}（超过 {limit}），不能续接，改用 session=\"new\"。",
@@ -957,6 +981,11 @@ impl App {
             }
         }
     }
+}
+
+/// A session's context share `ratio` and the limit for continuing in it, as percentages.
+fn context_over(ratio: f64) -> (String, String) {
+    (format!("{:.0}%", ratio * 100.0), format!("{:.0}%", CONTINUE_CONTEXT_LIMIT * 100.0))
 }
 
 /// One-line live heartbeat per running subtask when `janus.wait` times out, and how many wait to
