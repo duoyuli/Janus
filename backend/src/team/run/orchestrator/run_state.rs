@@ -233,8 +233,9 @@ pub(crate) struct Subtask {
     /// What else its traces showed, no mismatch (`traces::notes`): files it edited outside the
     /// working directory.
     pub(crate) trace_notes: Vec<String>,
-    /// Why the next attempt starts after the subtask had ended, and in which session; taken when
-    /// that attempt starts (see `Reopen`).
+    /// Why the next attempt starts after the subtask had ended, and in which session; taken once
+    /// that attempt's session is open (`reopen_taken`), so an attempt that fails before then
+    /// leaves it to the next one (see `Reopen`).
     pub(crate) reopen: Option<Reopen>,
     /// The session a restart or a failure broke off, which the next attempt loads instead of
     /// starting over. It belongs to the attempt that broke off: the subtask ending, or the lead
@@ -527,7 +528,8 @@ impl RunState {
         self.status == RecordStatus::Cancelled
     }
 
-    /// Paused by the person, in a status that holds a pause (`RecordStatus::holds_pause`).
+    /// Paused, by the person or by Janus (`PausedBy`), in a status that holds a pause
+    /// (`RecordStatus::holds_pause`).
     pub(crate) fn paused(&self) -> bool {
         self.paused.is_some() && self.status.holds_pause()
     }
