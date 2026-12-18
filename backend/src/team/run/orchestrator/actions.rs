@@ -395,6 +395,12 @@ impl App {
         Ok(())
     }
 
+    /// Whether goal run `id` is paused now (by the person or by Janus): the service's memory, as
+    /// its run card says; a run it does not hold is not.
+    pub(crate) fn paused(&self, id: &str) -> bool {
+        self.run(id).is_some_and(|r| r.hub.st.lock().unwrap().paused())
+    }
+
     /// What the run-action rule reads about a run the service holds: its memory of it.
     pub(crate) fn live_facts(&self, run: &Run) -> GoalFacts {
         let delivered = self.last_delivery_seq(&run.hub.id) > 0;

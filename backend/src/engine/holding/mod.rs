@@ -160,12 +160,6 @@ impl App {
         }
     }
 
-    /// Whether goal run `id` is paused now (by the person or by Janus): the service's memory, as
-    /// its run card says; a run it does not hold is not.
-    pub(crate) fn paused(&self, id: &str) -> bool {
-        self.run(id).is_some_and(|r| r.hub.st.lock().unwrap().paused())
-    }
-
     /// Record `row`'s state as the lists show it (`row_label`), paused or not.
     pub(crate) fn row_label(&self, row: &RecordRow, lang: crate::base::lang::Lang) -> crate::base::pill::Pill {
         crate::engine::view::row_label(row, self.paused(&row.id), lang)
