@@ -621,8 +621,15 @@ impl App {
     }
 
     /// `amend` on a subtask that failed its acceptance check: the lead accepts the result it handed
-    /// in. The subtask counts as done; the failure stays on record as a risk, with `reason`.
-    fn accept_result(&self, run: &Arc<Run>, subtask: &str, reason: &str) -> std::result::Result<String, String> {
+    /// in. The subtask counts as done; the failure stays on record as a risk, with `reason`. What
+    /// waited on it, and verifications reopened on it, start: after a delivery no driver is left
+    /// to start them, so one is started as `retry` does.
+    fn accept_result(
+        self: &Arc<Self>,
+        run: &Arc<Run>,
+        subtask: &str,
+        reason: &str,
+    ) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let kinds = [EventKind::SubtaskFailed, EventKind::ResultSubmitted];
         let events = self.db.events_of_kinds(&run.hub.id, &kinds).map_err(|e| format!("{e:#}"))?;
@@ -670,6 +677,7 @@ impl App {
             t.success_recorded(seq);
         }
         self.recheck_verifications(run, subtask, submitted.attempt.unwrap_or(0), seq);
+        self.ensure_driver(run);
         run.wake.notify_one();
         Ok(tr!(lang, "已接受 {subtask} 的结果。", "Accepted {subtask}'s result."))
     }
@@ -759,7 +767,7 @@ impl App {
     /// accepts the result of a subtask that failed its acceptance check instead (`accept_result`); a
     /// subtask in the other state is refused, not taken for what the lead did not say. A verification
     /// is never amended: its verdict changes only when it verifies again.
-    pub(crate) fn board_amend(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
+    pub(crate) fn board_amend(self: &Arc<Self>, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let subtask = args["subtask"].as_str().unwrap_or("").trim();
         let text = args["text"].as_str().unwrap_or("").trim();

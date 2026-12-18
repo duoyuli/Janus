@@ -288,3 +288,51 @@ async fn a_rejection_of_merged_work_holds_what_came_after() {
     assert!(!h.repo.join("lead.md").exists());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// After a held delivery the lead accepts the failed subtask's result: what waited on it, and the
+/// verification of it, run then (nothing else would start them), and the next delivery brings the
+/// result back.
+#[tokio::test(flavor = "multi_thread")]
+async fn accepting_a_failed_result_after_delivery_runs_what_waited_on_it() {
+    let h = harness(
+        "unresolved-accept-late",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T0": ["write:t0.md"], "T1": ["unmet"], "T2": ["write:t2.md"], "V1": ["ok"] }),
+    );
+    let run = start(
+        &h,
+        json!([
+            subtask("T0", "m2", json!({})),
+            subtask("T1", "m1", json!({ "accept": ["页面能打开"] })),
+            subtask("T2", "m1", json!({ "deps": ["T1"] })),
+            subtask("V1", "m2", json!({ "verifies": "T1" })),
+        ]),
+    )
+    .await;
+    wait_until(&h.app, &run, "T0 done and T1 failed", |e| {
+        subtask_event(e, "subtask.succeeded", "T0") && subtask_event(e, "subtask.failed", "T1")
+    })
+    .await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let first = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
+    assert_eq!(merge_of(&first).0, "held", "{first}");
+
+    let (text, err) =
+        tool(&h.app, &run, "lead", "amend", json!({ "subtask": "T1", "text": "我打开过页面，可以用", "accept": true }))
+            .await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T2 and V1 after the accept", |e| {
+        subtask_event(e, "subtask.succeeded", "T2") && subtask_event(e, "subtask.succeeded", "V1")
+    })
+    .await;
+    wait_until(&h.app, &run, "delivered again", |e| {
+        e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    wait_status(&h.app, &run, "delivered").await;
+    let again = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
+    assert_eq!(merge_of(&again).0, "merged", "{again}");
+    assert_eq!(std::fs::read_to_string(h.repo.join("t2.md")).unwrap(), "T2\n");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
