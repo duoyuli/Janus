@@ -95,10 +95,10 @@ pub struct DiffView {
 }
 
 impl Fold {
-    /// The sessions Janus paused the run for, while its pause holds (`board::JanusPause`); none
-    /// while it is not paused or the person paused it.
+    /// The sessions Janus paused the run for, while its pause holds or a restart kept it
+    /// (`board::JanusPause`); none while it is not paused or the person paused it.
     pub fn janus_paused(&self) -> Option<Vec<PauseCause>> {
-        self.board.janus_pause.as_ref().filter(|_| self.state.run.paused).map(|p| p.causes.clone())
+        self.board.janus_pause.as_ref().map(|p| p.causes.clone())
     }
 
     pub fn apply(&mut self, e: &Event) {

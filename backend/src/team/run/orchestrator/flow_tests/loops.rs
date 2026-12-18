@@ -337,6 +337,32 @@ async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// An answer whose wake broke off is not lost (D7): the next wake that goes through brings it,
+/// whether or not the agent ever read the wake that failed.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_whose_wake_failed_comes_in_the_next_wake() {
+    let h = harness("loops-answer-failed", &[("lead", false), ("m1", false)], json!({}));
+    let (id, run) = new_loop(&h, "看看队列", Value::Null, true).await;
+    wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
+    let (text, err) =
+        tool(&h.app, &run, "lead", "ask_user", json!({ "question": "先修哪个？", "why": "只有你能定" })).await;
+    assert!(!err, "{text}");
+    let key = events(&h.app, &run)
+        .into_iter()
+        .rfind(|e| e.kind.as_str() == "question.escalated")
+        .and_then(|e| e.data.unwrap()["key"].as_str().map(str::to_owned))
+        .unwrap();
+    std::fs::write(h.dir.join("fake/loop-exit"), "").unwrap();
+    let live = h.app.solo(&run).unwrap();
+    h.app.solo_action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
+    wait_until(&h.app, &run, "the answer's wake fails", |e| has(e, "loop.failed")).await;
+    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    wait_until(&h.app, &run, "the next wake", |e| count(e, "loop.slept") == 2).await;
+    let prompt = wake_prompts(&h).pop().unwrap();
+    assert!(prompt.contains("问：先修哪个？\n  答：先修导出"), "{prompt}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A Loop's questions go the way the lead's do: the person's message in its conversation carries
 /// those still open with their keys, withdraws none itself, and the Loop withdraws those it
 /// answers with `settle_questions`; the others stay for the person.
@@ -608,6 +634,32 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     let dispatch = LoopTool::Dispatch.definition(crate::base::lang::Lang::Zh);
     let dispatch = dispatch["description"].as_str().unwrap();
     assert!(dispatch.contains("转告给它的负责人") && dispatch.contains("任务结束时会唤醒你"), "{dispatch}");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A dispatched run that is paused is not "at work" to its Loop (D2): the wake says who paused
+/// it, and dispatching the same key says it waits rather than that it is still going.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_hears_its_dispatched_run_is_paused() {
+    let h = harness("loops-paused-run", &[("lead", false), ("m1", false)], json!({}));
+    let (id, run) = new_loop(&h, "盯着导出", Value::Null, true).await;
+    wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
+    let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "处理 a", "key": "a" })).await;
+    assert!(!err, "{text}");
+    let team = h.app.loop_def(&id).unwrap().team;
+    let a = h.app.db.dispatched(&team, RunOrigin::Loop, "a").unwrap().unwrap().0;
+    wait_until(&h.app, &a, "a's lead works", |e| {
+        e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
+    })
+    .await;
+    h.app.request_action(&a, &req(json!({ "type": "pause" }))).await.unwrap();
+    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    wait_until(&h.app, &run, "the wake by hand", |e| count(e, "loop.slept") == 2).await;
+    let prompt = wake_prompts(&h).pop().unwrap();
+    assert!(prompt.contains(&format!("- {a}（key a）：用户暂停了它，等用户继续")), "{prompt}");
+    let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "还有", "key": "a" })).await;
+    assert!(!err && text.contains("没有再派") && text.contains("用户暂停了它"), "{text}");
+    finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

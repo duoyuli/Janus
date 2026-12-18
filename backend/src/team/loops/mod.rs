@@ -29,9 +29,11 @@ use crate::engine::solo::kind::KindHooks;
 use crate::engine::solo::{Solo, SoloKind};
 use crate::engine::tools::MemoryAccess;
 use crate::engine::tools::{act_hints, ask_user_schema, settle_questions_definition};
+use crate::engine::view::PauseCause;
 use crate::store::db::ConfigKind;
 use crate::team::loops::model::schedule::Schedule;
 use crate::team::run::lead::*;
+use crate::team::run::model::status::MergeState;
 use crate::team::run::queue::Origin;
 use anyhow::Context;
 use anyhow::Result;
@@ -544,9 +546,10 @@ impl App {
                     "reason": reason, "n": n, "since": since, "watchesFiles": dirty.is_some(),
                 })),
             );
-            // The answers and the dispatched runs that ended between its last wake and this one;
-            // what comes later goes in the next wake.
-            let last = woke.as_ref().map_or(0, |e| e.seq);
+            // The answers and the dispatched runs that ended since the last wake that went through
+            // (`loop.slept`); what comes later goes in the next wake. A wake that broke off may
+            // never have reached the agent, or a new session forgot it: its share comes again (D7).
+            let last = self.last_finished_wake(&def.solo)?;
             let answers = self.loop_answers(&def.solo, last, seq)?;
             let ended = self.ended_dispatches(&def.solo, last, seq)?;
             // The stall watch follows the wake's turn, as it follows the lead's goal.
@@ -690,6 +693,18 @@ impl App {
             .collect())
     }
 
+    /// The `loop.woke` of the last wake of Loop session `solo` that went through to its end
+    /// (`loop.slept`), 0 before any did: the wakes after it failed or were cut off.
+    fn last_finished_wake(&self, solo: &str) -> Result<i64> {
+        let Some(slept) = self.db.latest_event(solo, EventKind::LoopSlept)? else { return Ok(0) };
+        if let Some(woke) = slept.data.as_ref().and_then(|d| d["woke"].as_i64()) {
+            return Ok(woke);
+        }
+        // Slept before it said which wake it ended.
+        let wakes = self.db.events_of(solo, EventKind::LoopWoke, 0)?;
+        Ok(wakes.iter().rfind(|e| e.seq < slept.seq).map_or(0, |e| e.seq))
+    }
+
     /// The runs the Loop dispatched that ended between two of its wakes (sequence numbers), each
     /// with what it came to: the delivery's summary, why it failed, or that it was cancelled.
     fn ended_dispatches(&self, run_id: &str, after: i64, until: i64) -> Result<Vec<Dispatched>> {
@@ -702,7 +717,9 @@ impl App {
                 let run = d["run"].as_str()?.to_string();
                 let status = RecordStatus::parse(d["status"].as_str()?)?;
                 let outcome = self.dispatch_outcome(&run, status);
-                Some(Dispatched { run, key: d["key"].as_str().unwrap_or("").to_string(), status, outcome })
+                let merge = self.delivered_merge(&run, status);
+                let key = d["key"].as_str().unwrap_or("").to_string();
+                Some(Dispatched { run, key, status, outcome, merge, ..Default::default() })
             })
             .collect())
     }
@@ -826,7 +843,7 @@ impl App {
         })
         .unwrap_or_default();
         let slept = ev(EventKind::LoopSlept, Actor::Janus, "这次干完了，摸会儿鱼").data(json!({
-            "until": next.map(|n| n.0), "reason": next.map(|n| n.1), "summary": summary,
+            "until": next.map(|n| n.0), "reason": next.map(|n| n.1), "summary": summary, "woke": wake.woke,
         }));
         if let Some(reason) = self.end_wake(&def, |_| next, slept) {
             self.wake_loop_later(&def.id, reason);
@@ -1057,6 +1074,14 @@ Decisions:
             );
             let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
             self.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
+            if let Some(p) = self.dispatch_pause(id) {
+                let paused = p.words(lang);
+                return Ok(tr!(
+                    lang,
+                    "key {key} 的任务 {id} 没有结束，没有再派：{paused}。goal 已留给它的负责人，继续后它会读到。",
+                    "The run for key {key}, {id}, has not ended, so nothing was dispatched: {paused}. goal was left for its lead, who reads it once the run goes on."
+                ));
+            }
             return Ok(tr!(
                 lang,
                 "key {key} 的任务 {id} 还在进行，没有再派：goal 已转告给它的负责人。",
@@ -1077,6 +1102,9 @@ Decisions:
                 " 它现在没有在工作，转告不了；等它开始工作后再转告。",
                 " It is not at work now, so nothing was passed on; pass it on once it is.",
             ));
+        }
+        if let Some(why) = self.delivered_merge(id, status).and_then(|m| not_on_branch(m, lang)) {
+            out.push_str(&tr!(lang, " 它{why}。", " Its result: {why}."));
         }
         if let Some(outcome) = self.dispatch_outcome(id, status) {
             let outcome = clip(&outcome, 600);
@@ -1112,11 +1140,37 @@ Decisions:
             .into_iter()
             .map(|r| Dispatched {
                 key: r.origin.dispatch_key().unwrap_or_default().to_string(),
+                paused: self.dispatch_pause(&r.id),
                 run: r.id,
                 status: r.status,
-                outcome: None,
+                ..Default::default()
             })
             .collect())
+    }
+
+    /// Whether dispatched run `id` is paused, and by whom: Janus's pause is the run's view's (it
+    /// outlives a restart), the person's the service's memory.
+    fn dispatch_pause(&self, id: &str) -> Option<DispatchPause> {
+        let janus = crate::base::config::logged(
+            self.views.current(id, |after| self.db.events(id, after), |f| f.janus_paused()),
+            "reading why a dispatched run is paused",
+        )
+        .flatten();
+        match janus {
+            Some(causes) => Some(DispatchPause::Janus(causes)),
+            None => self.paused(id).then_some(DispatchPause::Person),
+        }
+    }
+
+    /// Where delivered run `run`'s last delivery left its result (`merge.state`); none for a run
+    /// that is not delivered, or once the person accepted it.
+    fn delivered_merge(&self, run: &str, status: RecordStatus) -> Option<MergeState> {
+        if status != RecordStatus::Delivered {
+            return None;
+        }
+        crate::base::config::logged(self.db.latest_event(run, EventKind::RunDelivered), "reading a delivery")
+            .flatten()
+            .and_then(|e| e.data?["merge"]["state"].as_str().and_then(MergeState::parse))
     }
 }
 
@@ -1141,12 +1195,71 @@ fn loop_fields(body: &Value, zone: &TimeZone) -> Result<(String, String, Option<
 }
 
 /// A run the Loop dispatched, as a wake lists it: one at work, or one that ended since the last.
+#[derive(Default)]
 struct Dispatched {
     run: String,
     key: String,
     status: RecordStatus,
     /// For one that ended: the delivery's summary, or why it failed.
     outcome: Option<String>,
+    /// For one at work: it is paused, and nothing starts in it until the person continues it (D2).
+    paused: Option<DispatchPause>,
+    /// For a delivered one: where its result is, when it is not on the team's branch (D3).
+    merge: Option<MergeState>,
+}
+
+/// Who paused a run the Loop dispatched.
+enum DispatchPause {
+    Person,
+    /// Janus, because these sessions broke off again after they were reopened.
+    Janus(Vec<PauseCause>),
+}
+
+impl DispatchPause {
+    /// What the Loop is told about it, after the run's state.
+    fn words(&self, lang: Lang) -> String {
+        match self {
+            DispatchPause::Person => {
+                lang.pick("用户暂停了它，等用户继续", "the person paused it; it waits for them").into()
+            }
+            DispatchPause::Janus(causes) => {
+                let why: Vec<String> = causes
+                    .iter()
+                    .map(|c| {
+                        let who = if c.subtask.is_empty() {
+                            lang.pick("负责人", "the lead").to_string()
+                        } else {
+                            c.subtask.clone()
+                        };
+                        format!("{who}{}{}", lang.pick("：", ": "), clip(&c.error, 120))
+                    })
+                    .collect();
+                let why = why.join(lang.pick("；", "; "));
+                tr!(
+                    lang,
+                    "Janus 暂停了它，等用户处理（会话重新打开后还是断了：{why}）；用户处理好继续之前它不会再动，不要因此再派",
+                    "Janus paused it for the person to deal with (sessions broke off again after they were reopened: {why}); it does not move until the person continues it, so do not dispatch it again"
+                )
+            }
+        }
+    }
+}
+
+/// What the Loop is told about a delivered run whose result is not on the team's branch, when
+/// `merge` says so: it does not see those changes in its copy, which is no reason to dispatch the
+/// work again (D3).
+fn not_on_branch(merge: MergeState, lang: Lang) -> Option<&'static str> {
+    match merge {
+        MergeState::Held => Some(lang.pick(
+            "它有没做完的部分，结果还留在任务自己的副本里，没有放进团队的分支，用户验收后才放进去；你的副本里看不到这些修改，不要因此再派",
+            "it left work unfinished, so its result waits in the run's own copy, not on the team's branch, until the person accepts it; you do not see those changes in your copy, which is no reason to dispatch it again",
+        )),
+        MergeState::Resolving | MergeState::Conflict | MergeState::Blocked => Some(lang.pick(
+            "结果还没放进团队的分支（合并没有完成，等负责人或用户处理）；你的副本里看不到这些修改，不要因此再派",
+            "its result is not on the team's branch yet (the merge is not done; the lead or the person deals with it); you do not see those changes in your copy, which is no reason to dispatch it again",
+        )),
+        MergeState::Merged | MergeState::Nothing | MergeState::InPlace => None,
+    }
 }
 
 /// What a wake sends: the person's prompt, as they wrote it, the runs it dispatched that are
@@ -1164,11 +1277,22 @@ fn wake_prompt(
         out.push_str(lang.pick("\n\n你派出、还在进行的任务：", "\n\nRuns you dispatched that are still at work:"));
         for d in at_work {
             let (run, key) = (&d.run, &d.key);
-            let what = match d.status {
-                RecordStatus::Queued => lang.pick("排队中", "queued"),
-                RecordStatus::Starting => lang.pick("正在开始", "starting"),
-                RecordStatus::Interrupted => lang.pick("中断了，等待恢复", "interrupted, waiting to resume"),
-                _ => lang.pick("进行中", "at work"),
+            let what = match (d.status, &d.paused) {
+                (RecordStatus::Interrupted, Some(p)) => {
+                    format!(
+                        "{}{}{}",
+                        lang.pick("中断了", "interrupted"),
+                        lang.pick("；重启前 ", "; before the restart, "),
+                        p.words(lang)
+                    )
+                }
+                (_, Some(p)) => p.words(lang),
+                (RecordStatus::Queued, _) => lang.pick("排队中", "queued").into(),
+                (RecordStatus::Starting, _) => lang.pick("正在开始", "starting").into(),
+                (RecordStatus::Interrupted, _) => {
+                    lang.pick("中断了，等待恢复", "interrupted, waiting to resume").into()
+                }
+                _ => lang.pick("进行中", "at work").into(),
             };
             out.push_str(&tr!(lang, "\n- {run}（key {key}）：{what}", "\n- {run} (key {key}): {what}"));
         }
@@ -1180,14 +1304,19 @@ fn wake_prompt(
         ));
         for e in ended {
             let what = match e.status {
-                RecordStatus::Delivered => {
-                    lang.pick("已交付，用户在收件箱里验收", "delivered; the person accepts it from their inbox")
-                }
-                RecordStatus::Failed => lang.pick("失败", "failed"),
-                _ => lang.pick(
-                    "被用户取消：这是用户的决定，除非用户要求，不要再派",
-                    "cancelled by the person: their decision, so do not dispatch it again unless they ask",
-                ),
+                RecordStatus::Delivered => match e.merge.and_then(|m| not_on_branch(m, lang)) {
+                    Some(why) => tr!(lang, "已交付，{why}", "delivered; {why}"),
+                    None => lang
+                        .pick("已交付，用户在收件箱里验收", "delivered; the person accepts it from their inbox")
+                        .into(),
+                },
+                RecordStatus::Failed => lang.pick("失败", "failed").into(),
+                _ => lang
+                    .pick(
+                        "被用户取消：这是用户的决定，除非用户要求，不要再派",
+                        "cancelled by the person: their decision, so do not dispatch it again unless they ask",
+                    )
+                    .into(),
             };
             let (run, key) = (&e.run, &e.key);
             out.push_str(&tr!(lang, "\n- {run}（key {key}）：{what}", "\n- {run} (key {key}): {what}"));
@@ -1416,8 +1545,10 @@ mod tests {
             solo: "r".into(),
         };
         let answers = [("Which first?".to_string(), "Export".to_string(), "today".to_string())];
-        let ended = [Dispatched { run: "r2".into(), key: "k".into(), status: RecordStatus::Cancelled, outcome: None }];
-        let at_work = [Dispatched { run: "r3".into(), key: "q".into(), status: RecordStatus::Queued, outcome: None }];
+        let ended =
+            [Dispatched { run: "r2".into(), key: "k".into(), status: RecordStatus::Cancelled, ..Default::default() }];
+        let at_work =
+            [Dispatched { run: "r3".into(), key: "q".into(), status: RecordStatus::Queued, ..Default::default() }];
         let en = wake_prompt(&def, &answers, &at_work, &ended, Lang::En);
         assert!(
             en.starts_with("Watch the queue\n\nRuns you dispatched that are still at work:\n- r3 (key q): queued\n\nRuns you dispatched that ended since your last wake"),
@@ -1435,6 +1566,33 @@ mod tests {
             "{zh}"
         );
         assert_eq!(wake_prompt(&def, &[], &[], &[], Lang::En), "Watch the queue", "nothing new: the prompt as it is");
+        // Paused by Janus, before a restart or not, and a delivery whose result is held (D2, D3).
+        let cause = PauseCause { member: "m1".into(), subtask: "T1".into(), error: "429 quota".into() };
+        let paused = |status| Dispatched {
+            run: "r4".into(),
+            key: "p".into(),
+            status,
+            paused: Some(DispatchPause::Janus(vec![cause.clone()])),
+            ..Default::default()
+        };
+        let zh =
+            wake_prompt(&def, &[], &[paused(RecordStatus::Running), paused(RecordStatus::Interrupted)], &[], Lang::Zh);
+        assert!(
+            zh.contains("- r4（key p）：Janus 暂停了它，等用户处理（会话重新打开后还是断了：T1：429 quota）"),
+            "{zh}"
+        );
+        assert!(zh.contains("- r4（key p）：中断了；重启前 Janus 暂停了它"), "{zh}");
+        let held = [Dispatched {
+            run: "r5".into(),
+            key: "h".into(),
+            status: RecordStatus::Delivered,
+            merge: Some(MergeState::Held),
+            ..Default::default()
+        }];
+        let zh = wake_prompt(&def, &[], &[], &held, Lang::Zh);
+        assert!(zh.contains("- r5（key h）：已交付，它有没做完的部分，结果还留在任务自己的副本里"), "{zh}");
+        let en = wake_prompt(&def, &[], &[], &held, Lang::En);
+        assert!(en.contains("- r5 (key h): delivered; it left work unfinished"), "{en}");
         for tool in LoopTool::ALL {
             let (zh, en) = (tool.definition(Lang::Zh), tool.definition(Lang::En));
             assert_eq!(
