@@ -118,25 +118,28 @@ pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec
             "{from} is not a plain file: give each file of a folder in files"
         ));
     }
-    // A hard link cannot be told from the file it names, which may be outside the working
-    // directory or hidden: a file with more than one name is not read.
-    if std::os::unix::fs::MetadataExt::nlink(&meta) > 1 {
+    let mb = MAX_FILE_BYTES / 1024 / 1024;
+    let over = || tr!(lang, "{from} 超过 {mb} MiB", "{from} is over {mb} MiB");
+    if meta.len() > MAX_FILE_BYTES as u64 {
+        return Err(over());
+    }
+    let cannot = |e: std::io::Error| tr!(lang, "读不了 {from}：{e}", "Cannot read {from}: {e}");
+    let file = std::fs::File::open(&real).map_err(cannot)?;
+    // What was opened is checked, not the path, which may have been swapped since. A hard link
+    // cannot be told from the file it names, which may be outside the working directory or
+    // hidden: a file with more than one name is not read.
+    let opened = file.metadata().map_err(cannot)?;
+    if !opened.is_file() || std::os::unix::fs::MetadataExt::nlink(&opened) > 1 {
         return Err(tr!(
             lang,
             "{from} 有不止一个名字（硬链接），可能是工作目录外面或隐藏的文件：把内容复制成一个新文件再发布",
             "{from} has more than one name (a hard link) and may be a file outside the working directory or hidden: copy its content into a new file first"
         ));
     }
-    let mb = MAX_FILE_BYTES / 1024 / 1024;
-    let over = || tr!(lang, "{from} 超过 {mb} MiB", "{from} is over {mb} MiB");
-    if meta.len() > MAX_FILE_BYTES as u64 {
-        return Err(over());
-    }
     // A file still being written may have grown since: read no more than one byte past the limit.
-    let mut bytes = Vec::with_capacity(meta.len() as usize);
-    let read = std::fs::File::open(&real)
-        .and_then(|f| std::io::Read::read_to_end(&mut std::io::Read::take(f, MAX_FILE_BYTES as u64 + 1), &mut bytes));
-    read.map_err(|e| tr!(lang, "读不了 {from}：{e}", "Cannot read {from}: {e}"))?;
+    let mut bytes = Vec::with_capacity(opened.len().min(MAX_FILE_BYTES as u64) as usize);
+    std::io::Read::read_to_end(&mut std::io::Read::take(file, MAX_FILE_BYTES as u64 + 1), &mut bytes)
+        .map_err(cannot)?;
     if bytes.len() > MAX_FILE_BYTES {
         return Err(over());
     }
