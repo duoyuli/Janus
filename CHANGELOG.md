@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.27
+
+- 修复：打断负责人、接管着它时发 `/goal` 换目标，会话没有交还：负责人按新目标自己做了很久，会话断开重连、点「从中断处继续」或服务重启后，又被当成你还接管着，写「服务重启前你接管了负责人的会话，重启后仍等你的消息」并停下等你，要再点一次「交还托管」才继续；这期间负责人很久没动静也不提醒，做完了也不交付（#40）。现在接管中发新目标就是交还：会话里记一条「交还托管：负责人推进新目标」，负责人按新目标自己推进，重连或重启后接着做。负责人这一轮还在进行时接管、再发新目标，这一轮也立刻停下，不再等你交还。升级前已经是这种情况的任务，重启后还会停下等一次，点「交还托管」即可。
+- 改进：负责人的会话重新打开、你仍接管着它时，提示按原因写：服务重启写「服务重启前你接管了负责人的会话」，会话断开后重连写「负责人的会话断开前你接管着它」。
+
+- Fixed: setting a new goal with `/goal` while you held the lead after interrupting it did not hand the session back. The lead worked on the new goal by itself for hours, yet when its session broke off and was opened again, when you chose Continue from where it stopped, or after a restart, it was taken as still yours, with a note that you had taken it over before the restart, and it stopped until you handed it back once more. Meanwhile a silent lead was not reported, and a finished goal was not delivered (#40). A new goal sent while you hold the session now hands it back: the session records the hand-back, and the lead carries the goal on by itself, after a reconnect or a restart too. Taken over in the middle of a turn, the lead stops that turn at once on a new goal instead of waiting for you to hand it back. A run already in this state before upgrading stops for you once more after the restart; hand it back to go on.
+- Improved: when the lead's session is opened again while you still hold it, the note says why: the server restarted, or the session broke off and reconnected.
+
 ## 2026.12.17.26
 
 - 改进：Janus 关着的时候、或启动时还没来得及听到的团队动静，重启后补进管家的对话：从上次读到的地方接着读（最多回看 7 天），补到几件合成一条「期间有 N 件事」，不一条条刷屏，每件仍带自己的编号，回复「#N …」照常处理；连着微信时，要发到微信的那几件一起发一条，只在 Mac 上说的不发到微信；已经写过的不重写。「其他任务的动静也告诉我」关着时不补其他任务的。升级时数据会自动更新。
