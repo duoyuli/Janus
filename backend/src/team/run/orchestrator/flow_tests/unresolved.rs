@@ -336,3 +336,53 @@ async fn accepting_a_failed_result_after_delivery_runs_what_waited_on_it() {
     assert_eq!(std::fs::read_to_string(h.repo.join("t2.md")).unwrap(), "T2\n");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A verification the lead cancels, saying why, is no longer unfinished work: the lead is not told
+/// of it before delivery, and the delivery brings the result back. Cancelling the subtask it checks
+/// cancels it too, and holds nothing either.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_verification_the_lead_cancels_does_not_hold_the_result() {
+    let h = harness(
+        "unresolved-cancel-check",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["write:notes.md"], "V1": ["hold:v1-go"], "T2": ["hold:t2-go"] }),
+    );
+    let run = start(
+        &h,
+        json!([
+            subtask("T1", "m1", json!({})),
+            subtask("V1", "m2", json!({ "verifies": "T1" })),
+            subtask("T2", "m1", json!({ "deps": ["T1"] })),
+        ]),
+    )
+    .await;
+    wait_until(&h.app, &run, "V1 and T2 at work", |e| {
+        subtask_event(e, "attempt.started", "V1") && subtask_event(e, "attempt.started", "T2")
+    })
+    .await;
+    let (text, err) =
+        tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["V1"], "reason": "用户自己会核对" })).await;
+    assert!(!err && text.contains("V1"), "{text}");
+    let (text, err) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "subtasks": [
+        subtask("T3", "m1", json!({})), subtask("V3", "m2", json!({ "verifies": "T3", "deps": ["T3"] }))
+    ] }),
+    )
+    .await;
+    assert!(!err, "{text}");
+    let (text, err) =
+        tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["T3", "T2"], "reason": "不做了" })).await;
+    assert!(!err && text.contains("V3"), "{text}");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let evs = events(&h.app, &run);
+    assert!(held(&evs).is_empty(), "nothing unresolved to tell");
+    let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
+    assert_eq!(merge_of(&d).0, "merged", "{d}");
+    assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

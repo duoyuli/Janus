@@ -204,7 +204,10 @@ impl App {
                         .subtasks
                         .iter()
                         .filter(|v| v.def.verifies.as_deref() == Some(t.def.id.as_str()))
-                        .map(|v| json!({ "subtask": v.def.id, "passed": v.verdict() == Some(Verdict::Approved) }))
+                        .map(|v| {
+                            let passed = v.verdict() == Some(Verdict::Approved);
+                            json!({ "subtask": v.def.id, "status": v.status(), "passed": passed })
+                        })
                         .collect();
                     json!({ "subtask": t.def.id, "status": t.status(), "verifications": verifications })
                 })

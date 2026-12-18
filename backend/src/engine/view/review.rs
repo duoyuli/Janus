@@ -103,7 +103,8 @@ pub struct Unfinished {
     pub failed: usize,
     /// Subtasks that never ran: still waiting, or blocked by a dependency.
     pub not_run: usize,
-    /// Independent verifications that did not pass: rejected, inconclusive, or not done.
+    /// Independent verifications that did not pass: rejected, inconclusive, or not done. One the
+    /// lead cancelled (with the subtask it checks, or on its own) is the lead's call, not work left.
     pub verifications: usize,
     /// The three in the person's words (`words`); empty when there is nothing.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -123,7 +124,7 @@ impl Unfinished {
     }
 
     /// From acceptance records as a delivery writes them (`subtask`, `status`, and each of its
-    /// `verifications` with its `subtask` and whether it `passed`). A delivery counts its round's;
+    /// `verifications` with its `subtask`, `status` and whether it `passed`). A delivery counts its round's;
     /// bringing the result back counts every subtask since the last merge-back.
     pub(crate) fn of_records(records: &[serde_json::Value]) -> Unfinished {
         let verifiers: BTreeSet<String> =
@@ -145,7 +146,10 @@ impl Unfinished {
                     u.subtasks.insert(id.clone());
                 }
             }
-            for v in list(&a["verifications"]).iter().filter(|v| v["passed"] != true) {
+            let cancelled = |v: &serde_json::Value| {
+                SubtaskStatus::parse(&text(&v["status"])) == Some(SubtaskStatus::SkippedByDecision)
+            };
+            for v in list(&a["verifications"]).iter().filter(|v| v["passed"] != true && !cancelled(v)) {
                 unpassed.insert(text(&v["subtask"]));
                 u.subtasks.insert(id.clone());
             }

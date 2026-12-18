@@ -214,7 +214,9 @@ fn what_a_delivery_left_unfinished_weighs_more_than_the_rest() {
             { "subtask": "T2", "title": "写", "status": "succeeded", "criteria": 1, "passed": 1,
               "verifications": [{ "subtask": "V2", "verdict": "rejected", "passed": false }] },
             { "subtask": "V2", "title": "验", "status": "succeeded", "criteria": 1, "passed": 1 },
-            { "subtask": "T3", "title": "删", "status": "skipped_by_decision", "criteria": 1, "passed": 0 },
+            // Cancelled with the verification of it: neither is work left (ADR 20261217, item 2).
+            { "subtask": "T3", "title": "删", "status": "skipped_by_decision", "criteria": 1, "passed": 0,
+              "verifications": [{ "subtask": "V3", "status": "skipped_by_decision", "passed": false }] },
             { "subtask": "T4", "title": "测", "status": "succeeded", "criteria": 1, "passed": 1, "unverified": true,
               "traceGaps": [], "traceNotes": ["改了工作目录之外的文件：/tmp/x.py（不会随交付合并）"] },
         ],
