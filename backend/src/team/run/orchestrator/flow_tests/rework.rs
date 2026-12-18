@@ -646,3 +646,99 @@ async fn a_retry_that_would_share_owned_files_with_open_work_is_refused() {
     h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The lead's retry whose session never opened (the agent failed to start) is not lost: the next
+/// attempt starts as the lead asked, in a new session with its note, instead of going back into the
+/// session of the work it sent back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_whose_session_never_opened_starts_as_the_lead_asked() {
+    let h = harness_with("retry-open-fails", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |c| {
+        c.retry_after = Duration::from_millis(300)
+    });
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let started = |evs: &[Event]| -> Vec<Value> {
+        evs.iter()
+            .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
+            .map(|e| e.data.clone().unwrap())
+            .collect()
+    };
+    let old = started(&events(&h.app, &run))[0]["session"].as_str().unwrap().to_string();
+    std::fs::write(h.dir.join("fake/new-fail"), "").unwrap();
+    let (text, err) =
+        tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new", "note": "改用方案B" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1 done again", |e| {
+        e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    assert!(subtask_event(&evs, "attempt.failed", "T1"), "the retry's first attempt failed to open its session");
+    let again = started(&evs);
+    let again = again.last().unwrap();
+    assert_eq!(again["resumed"], false, "{again}");
+    assert_eq!(again["reopen"]["reason"], "lead.retry", "{again}");
+    assert!(again["prompt"].as_str().unwrap().contains("改用方案B"), "the lead's note goes in: {again}");
+    assert!(!h.calls().contains(&format!("load {old}")), "not back into the session sent back: {}", h.calls());
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The same across a restart: a retry whose session never opened before Janus stopped starts as
+/// the lead asked once the run goes on, not in the session of the work it sent back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_whose_session_never_opened_survives_a_restart() {
+    let h = harness("recover-retry-unopened", &[("lead", false), ("m1", true)], json!({}));
+    let original = start(&h, json!([subtask("SEED", "m1", json!({}))])).await;
+    finish_lead(&h);
+    wait_until(&h.app, &original, "seed delivered", |e| has(e, "run.delivered")).await;
+    let row = serde_json::to_value(h.app.db.record(&original).unwrap().unwrap()).unwrap();
+    let id = "replay-retry-unopened";
+    h.app
+        .db
+        .insert_record(
+            id,
+            RecordKind::Goal,
+            "返工没开起来",
+            row["workdir"].as_str().unwrap(),
+            &row["snapshot"],
+            now_ms(),
+        )
+        .unwrap();
+    let t1 = json!({"id":"T1","title":"T1","member":"m1","deps":[],"accept":["完成"]});
+    let facts = [
+        ("orchestration.accepted", None, json!({"subtasks":[t1],"plannedSeq":0})),
+        ("attempt.launch_requested", Some(1), json!({})),
+        ("attempt.started", Some(1), json!({"session":"s-old"})),
+        ("subtask.succeeded", Some(1), json!({"summary":"第一版"})),
+        ("subtask.reopened", None, json!({"reason":"lead.retry","session":"new","note":"改用方案B"})),
+        ("attempt.launch_requested", Some(2), json!({})),
+        ("attempt.failed", Some(2), json!({"error":"Authentication required","next":"retry"})),
+    ];
+    for (i, (kind, attempt, data)) in facts.into_iter().enumerate() {
+        let subtask = (kind != "orchestration.accepted").then_some("T1");
+        h.app
+            .db
+            .insert_event(&crate::usage::event_from_json(
+                id,
+                &json!({"seq":i+1,"ts":now_ms(),"type":kind,"subtask":subtask,"attempt":attempt,"actor":"janus","data":data}),
+            ))
+            .unwrap();
+    }
+    h.app.recover().unwrap();
+    h.app.resume_run(id).await.unwrap();
+    wait_until(&h.app, id, "T1 done again", |e| {
+        e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2
+    })
+    .await;
+    let evs = events(&h.app, id);
+    let again =
+        evs.iter().rfind(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1")).unwrap();
+    let d = again.data.as_ref().unwrap();
+    assert_eq!((d["resumed"].as_bool(), d["reopen"]["reason"].as_str()), (Some(false), Some("lead.retry")), "{d}");
+    assert!(d["prompt"].as_str().unwrap().contains("改用方案B"), "the lead's note goes in: {d}");
+    assert!(!h.calls().contains("load s-old"), "{}", h.calls());
+    h.app.run(id).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

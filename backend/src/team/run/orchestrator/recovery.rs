@@ -478,11 +478,11 @@ fn restored_subtask(
         Some(error) => Some(BrokeOff::Failure(error)),
         None => None,
     };
-    let reload = last_session.filter(|_| status == SubtaskStatus::Pending).zip(broke).map(|(session, broke)| Reload {
-        session,
-        broke,
-        held: held && interrupted_attempt,
-    });
+    // A reopen no attempt started on decides the next session itself (`reopen_taken`).
+    let reload = last_session
+        .filter(|_| status == SubtaskStatus::Pending && reopen.is_none())
+        .zip(broke)
+        .map(|(session, broke)| Reload { session, broke, held: held && interrupted_attempt });
     // A recorded negative gate is evidence of ordering even in logs written before plannedSeq.
     let planned = planned.unwrap_or_else(|| {
         let mut before = accepted_seq - 1;

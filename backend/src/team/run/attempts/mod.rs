@@ -161,8 +161,10 @@ impl App {
                     let member = t.member.clone();
                     // The next attempt goes back into the session this one broke off from: what
                     // the agent read and did is still there, so it picks up instead of starting
-                    // over. A subtask that never opened a session starts a new one.
+                    // over. A subtask that never opened a session starts a new one, and one the
+                    // lead reopened whose session never opened starts as the lead asked (`reopen`).
                     if matches!(next, AfterFailure::Retry | AfterFailure::Paused)
+                        && t.reopen.is_none()
                         && let Some(session) = self.last_subtask_session(&run.hub.id, id)
                     {
                         t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()), held: false });
@@ -367,6 +369,7 @@ impl App {
             }
             if let Some(r) = &start.reopen {
                 started_data["reopen"] = r.record();
+                self.reopen_taken(run, id, attempt_id);
             }
             if let Some(g) = run.git_facts().await {
                 started_data["git"] = g;
@@ -425,14 +428,15 @@ impl App {
         Ok(())
     }
 
-    /// What attempt `id` starts from, read under one lock; takes the way the lead asked it to
-    /// start (`reopen`) off the subtask, so a later automatic retry starts afresh.
+    /// What attempt `id` starts from, read under one lock. The way the lead asked it to start
+    /// (`reopen`) stays on the subtask until the attempt's session is open (`reopen_taken`): an
+    /// attempt that fails before that leaves it to the next one.
     fn attempt_start(&self, run: &Run, id: &str) -> Result<AttemptStart> {
         // A verification hears whether the files are still those the subtask it checks handed in.
         let files_since = self.files_note(run, id);
-        let mut st = run.hub.st.lock().unwrap();
-        let reopen = Run::subtask_mut(&mut st, id).and_then(|t| t.reopen.take());
+        let st = run.hub.st.lock().unwrap();
         let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
+        let reopen = t.reopen.clone();
         let collaboration = subtask_collaboration(&st, t, run.hub.lang, &files_since);
         // What an upstream subtask hands this one: a line for the prompt and the handoff record.
         // A verification whose findings the lead's retry hands over (`from`) is described the
@@ -483,6 +487,16 @@ impl App {
             review,
             peers,
         })
+    }
+
+    /// The attempt's session is open with what the lead asked for (`reopen`): a later automatic
+    /// retry goes back into this session instead of starting it again. Left alone when the lead
+    /// has since reopened the subtask once more.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#retry
+    fn reopen_taken(&self, run: &Run, id: &str, attempt_id: &str) {
+        if let Some(t) = Run::subtask_mut(&mut run.hub.st.lock().unwrap(), id).filter(|t| t.on_attempt(attempt_id)) {
+            t.reopen = None;
+        }
     }
 
     /// One `context.handoff` per upstream result handed to this attempt's session.

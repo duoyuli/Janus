@@ -50,7 +50,8 @@ reply, then announces "after-load" too), and half a second after each prompt res
 With a `steer` file in FAKE_DIR it declares `_session/steering`: a steer that arrives during
 a prompt is logged ("steer <text>") and answered "injected" (never answered with a `steer-mute` file, answered
 with a JSON-RPC error with a `steer-refuse` file). While an `open-hold` file exists, a
-session that is not a lead's waits in session/new (a session still opening).
+session that is not a lead's waits in session/new (a session still opening); with a `new-fail` file such a
+session/new fails once ("Authentication required"; the file is removed).
 A prompt that is not a subtask's and names "[write <file>]" appends to that file in the session's directory, reports the
 edit as a tool call and ends the turn (a lead asked for more work after delivery); with "[commit]" in it too, the agent commits everything there first.
 A chat with one digital employee (a session in a `/chats/` directory) logs "chat session <cwd>" and answers every
@@ -1197,6 +1198,11 @@ for line in STDIN:
                 import time
                 while os.path.exists(os.path.join(DIR, "open-hold")):
                     time.sleep(0.05)
+                # As an agent whose credentials ran out: the session does not open, once.
+                failing = os.path.join(DIR, "new-fail")
+                if os.path.exists(failing):
+                    os.remove(failing)
+                    raise RuntimeError("Authentication required")
             chat = log_collaboration(msg["params"])
             log("mcp " + json.dumps(msg["params"].get("mcpServers", []), sort_keys=True))
             res = {"sessionId": "s-" + str(os.getpid()), "configOptions": config_options()}
