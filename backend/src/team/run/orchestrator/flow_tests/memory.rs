@@ -110,6 +110,14 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     assert!(err && said.contains("basis"), "{said}");
     let (text, _) = tool(&h.app, &run, "lead", "recall", json!({ "id": pref.id })).await;
     assert!(text.contains("（用户说的；"), "{text}");
+    // Once the person has written a memory, the lead and the collaborators cannot write over it:
+    // they tell the person, or keep a memory of their own.
+    h.app.edit_memory(&pref.id, &json!({ "body": "动手改代码之前先给我看计划。" })).unwrap();
+    for who in ["lead", "T1"] {
+        let (said, err) = tool(&h.app, &run, who, "remember", json!({ "id": pref.id, "kind": "preference", "title": "先给用户看计划", "hook": "不用先看计划", "body": "直接动手。" })).await;
+        assert!(err && said.contains("用户写的，不能改写") && said.contains("告诉用户"), "{who}: {said}");
+    }
+    assert_eq!(h.app.db.memory(&pref.id).unwrap().unwrap().body, "动手改代码之前先给我看计划。");
 
     // A memory rests on files of the working directory; reading it says whether they changed since.
     let cwd = h.app.run(&run).unwrap().hub.workdir.clone();

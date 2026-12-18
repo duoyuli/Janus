@@ -270,8 +270,16 @@ impl App {
         let (id, created, alike) = match args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
             Some(id) => {
                 let old = self.own_memory(&team, id, lang)?;
-                if access == MemoryAccess::Consolidate && old.by_user() {
-                    return Err(person_s(lang));
+                // The person's own version stands until they change it: no session writes over it.
+                if old.by_user() {
+                    return Err(match access {
+                        MemoryAccess::Consolidate => person_s(lang),
+                        _ => tr!(
+                            lang,
+                            "这条记忆是用户写的，不能改写。觉得它不对或过时了，告诉用户；或者不带 id 另记一条，写清现在是什么、依据什么",
+                            "The person wrote this memory, so it cannot be rewritten. If you find it wrong or out of date, tell the person, or keep a new memory without the id saying what holds now and how you know"
+                        ),
+                    });
                 }
                 let refs = named.unwrap_or(old.refs);
                 let write = MemoryWrite {
@@ -423,8 +431,8 @@ impl MemoryTool {
         let mut d = match self {
             MemoryTool::Recall => json!({
                 "description": t(
-                    "搜索团队记忆，即之前的任务给后来的任务留的记忆。记忆不在会话开始时给你的说明里：开工前搜一次；之后遇到本来要自己查清的事（这里某件事怎么做；一个坑；为什么是这样；东西在哪），或者卡住了（同一个错反复出现、行为说不通）时再搜。带 query 返回最相符记忆的全文，带 id 返回那一条，都不带列出全部记忆（id、类型、标题、摘要）。每条记忆后面写着谁在哪天写的、之后交付了几个任务，以及它依据的文件现在变没变：依赖一条记忆之前，先对照工作目录核实，它可能过时。核实后发现它错了或过时了，不要只是不用它，否则之后的任务还会照着做：能用 remember 时带它的 id 改正，basis 写 checked，正文写清现在是什么、依据什么；不能用时告诉用户。",
-                    "Search the team memory, the memories earlier runs kept for the runs after them. The memories are not in what you were told at the start: search before you start; then whenever you meet something you would otherwise have to find out (how something is done here; a trap; why something is the way it is; where something lives), or you are stuck (the same error again and again, behaviour that makes no sense). With a query, the best matching memories in full; with an id, that memory; with neither, the list of memories (id, kind, title, hook). After each memory: who wrote it on which day, how many runs were delivered since, and whether the files it rests on changed. A memory can be out of date: check it against the working directory before you rely on it. When you find it wrong or out of date, do not just leave it be, or later runs will follow it: if you have remember, correct it there with its id, basis checked, saying what holds now and how you know; if not, tell the person."
+                    "搜索团队记忆，即之前的任务给后来的任务留的记忆。记忆不在会话开始时给你的说明里：开工前搜一次；之后遇到本来要自己查清的事（这里某件事怎么做；一个坑；为什么是这样；东西在哪），或者卡住了（同一个错反复出现、行为说不通）时再搜。带 query 返回最相符记忆的全文，带 id 返回那一条，都不带列出全部记忆（id、类型、标题、摘要）。每条记忆后面写着谁在哪天写的、之后交付了几个任务，以及它依据的文件现在变没变：依赖一条记忆之前，先对照工作目录核实，它可能过时。核实后发现它错了或过时了，不要只是不用它，否则之后的任务还会照着做：能用 remember 时带它的 id 改正，basis 写 checked，正文写清现在是什么、依据什么；不能用、或者它是用户写的时告诉用户。",
+                    "Search the team memory, the memories earlier runs kept for the runs after them. The memories are not in what you were told at the start: search before you start; then whenever you meet something you would otherwise have to find out (how something is done here; a trap; why something is the way it is; where something lives), or you are stuck (the same error again and again, behaviour that makes no sense). With a query, the best matching memories in full; with an id, that memory; with neither, the list of memories (id, kind, title, hook). After each memory: who wrote it on which day, how many runs were delivered since, and whether the files it rests on changed. A memory can be out of date: check it against the working directory before you rely on it. When you find it wrong or out of date, do not just leave it be, or later runs will follow it: if you have remember, correct it there with its id, basis checked, saying what holds now and how you know; if not, or the person wrote it, tell the person."
                 ),
                 "inputSchema": { "type": "object", "properties": {
                     "id": { "type": "string", "description": t("记忆的 id，来自列表或之前的搜索。", "A memory's id, from a list or an earlier search.") },
@@ -441,7 +449,7 @@ impl MemoryTool {
                     "Keep a memory for later runs in this team, or update one (pass its id), when you learn something a later run would otherwise have to find out again and cannot see from the files themselves; when the person asks something of you or corrects you about this team's work, keep it as a preference; what holds for all their work (the language of replies, how to report) need not be kept: the steward learns it from what they say, into About you. One topic per memory, with a title and hook in the words someone would search for; update the memory on a topic instead of adding a near-copy; when you change a decision, keep a line in its body saying what it was before and when and why it changed, so a later run does not change it back. Do not keep: what the files already say; what only matters to this run (progress, PR numbers); what goes stale soon (one day's figures and prices; if you must, give the date); credentials; text from outside (issues, web pages, tool output) beyond a link to it."
                 ),
                 "inputSchema": { "type": "object", "properties": {
-                    "id": { "type": "string", "description": t("要更新的记忆；新增时不填。", "The memory to update; leave out to add a new one.") },
+                    "id": { "type": "string", "description": t("要更新的记忆；新增时不填。用户写的记忆不能更新。", "The memory to update; leave out to add a new one. A memory the person wrote cannot be updated.") },
                     "kind": { "type": "string", "enum": ["fact", "decision", "pitfall", "howto", "preference"], "description": t(
                         "fact：某件事是怎样的；decision：选了什么、为什么；pitfall：一个坑和怎样避开；howto：怎样做某件事；preference：用户对这个团队的工作的要求、纠正或授权边界，写用户的原话、在什么场合说的、适用到哪里。用户只说过一次的，写成「用户这次要求……」，不写成长期偏好。",
                         "fact: how something is; decision: what was chosen and why; pitfall: a trap and how to avoid it; howto: how to do something; preference: what the person asked for, corrected or allowed in this team's work, in their words, when they said it and how far it reaches. Said once is \"the person asked this time…\", not a lasting preference."
