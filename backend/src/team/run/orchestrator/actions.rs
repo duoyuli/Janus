@@ -50,22 +50,25 @@ impl App {
         self.handed_back_since_merge(run_id).iter().any(|(_, at)| *at == MergeAt::Acceptance)
     }
 
-    /// The stops handed to the lead (`run.merge_handed_back`) since the last delivery that brought
-    /// the result back or found nothing new, oldest first, with where each stopped.
+    /// The stops handed to the lead (`run.merge_handed_back`) since the result was last brought
+    /// back (`run.merged`, `run.accepted`) or a delivery found nothing new, oldest first, with
+    /// where each stopped.
     fn handed_back_since_merge(&self, run_id: &str) -> Vec<(String, MergeAt)> {
         use crate::team::run::model::status::MergeState;
-        let kinds = [EventKind::RunMergeHandedBack, EventKind::RunDelivered];
+        let kinds =
+            [EventKind::RunMergeHandedBack, EventKind::RunDelivered, EventKind::RunMerged, EventKind::RunAccepted];
         let Some(events) =
             crate::base::config::logged(self.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")
         else {
             return vec![];
         };
         let brought = |e: &Event| {
-            e.kind() == EventKind::RunDelivered
-                && e.data
-                    .as_ref()
-                    .and_then(|d| MergeState::parse(d["merge"]["state"].as_str()?))
-                    .is_some_and(|s| matches!(s, MergeState::Merged | MergeState::Nothing))
+            matches!(e.kind(), EventKind::RunMerged | EventKind::RunAccepted)
+                || e.kind() == EventKind::RunDelivered
+                    && e.data
+                        .as_ref()
+                        .and_then(|d| MergeState::parse(d["merge"]["state"].as_str()?))
+                        .is_some_and(|s| matches!(s, MergeState::Merged | MergeState::Nothing))
         };
         let from = events.iter().rposition(brought).map_or(0, |i| i + 1);
         events[from..]

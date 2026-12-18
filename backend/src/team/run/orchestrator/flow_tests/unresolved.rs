@@ -526,6 +526,9 @@ async fn an_accepted_held_result_is_not_held_again_after_the_lead_deals_with_the
     act(&h, &run, json!({ "type": "accept" }));
     assert_eq!(status(&h.app, &run), "accepted");
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
+    // Brought back by the acceptance: the stops handed over before no longer count, so later
+    // work that leaves something unfinished is held again, and a new stop goes to the lead.
+    assert!(!h.app.accepted_unmerged(&run) && h.app.merge_stop(&run).is_none());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
