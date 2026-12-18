@@ -185,7 +185,6 @@ pub fn check(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)], erro
         board.iter().filter(|(_, s)| !s.terminal()).map(|(d, _)| d).chain(new.iter()).collect();
     let deps: HashMap<&str, &[String]> = all.iter().map(|(id, d)| (*id, d.deps.as_slice())).collect();
     let upstream = |id: &str| upstream_of(id, &deps);
-    let ups: HashMap<&str, HashSet<String>> = open.iter().map(|d| (d.id.as_str(), upstream(&d.id))).collect();
     // No new subtask may be its own upstream, through the dependencies it names or the one a
     // verifier or continuation gets on its target; only new subtasks can close a loop, as the
     // board's earlier subtasks never depend on them. One check for both (TA-35).
@@ -202,6 +201,26 @@ pub fn check(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)], erro
         });
     }
     let fresh: HashSet<&str> = new.iter().map(|d| d.id.as_str()).collect();
+    for (x, y, shared) in owns_clashes(&open, &fresh, &deps) {
+        let files = shared.join(lang.pick("、", ", "));
+        errors.push(tr!(
+            lang,
+            "子任务 {x} 和 {y} 可能同时执行，却都负责 {files}：用 deps 让一个等另一个完成，或者重新划分 owns",
+            "Subtasks {x} and {y} may run at the same time but both own {files}: make one wait for the other with deps, or divide owns again"
+        ));
+    }
+}
+
+/// Pairs of `open` subtasks, at least one of them `fresh` (handed out or coming back now), that
+/// may run at the same time (neither is upstream of the other, by `deps`) and own a common file,
+/// with the files they share. Finished subtasks are left out of `open`: they change nothing.
+pub fn owns_clashes<'a>(
+    open: &[&'a SubtaskDef],
+    fresh: &HashSet<&str>,
+    deps: &HashMap<&str, &[String]>,
+) -> Vec<(&'a str, &'a str, Vec<&'a str>)> {
+    let ups: HashMap<&str, HashSet<String>> = open.iter().map(|d| (d.id.as_str(), upstream_of(&d.id, deps))).collect();
+    let mut out = vec![];
     for (i, a) in open.iter().enumerate() {
         for b in &open[i + 1..] {
             if !fresh.contains(a.id.as_str()) && !fresh.contains(b.id.as_str()) {
@@ -213,15 +232,11 @@ pub fn check(new: &mut [SubtaskDef], board: &[(SubtaskDef, SubtaskStatus)], erro
             let shared: Vec<&str> =
                 a.owns.iter().filter(|x| b.owns.iter().any(|y| overlaps(x, y))).map(String::as_str).collect();
             if !shared.is_empty() {
-                let (x, y, files) = (&a.id, &b.id, shared.join(lang.pick("、", ", ")));
-                errors.push(tr!(
-                    lang,
-                    "子任务 {x} 和 {y} 可能同时执行，却都负责 {files}：用 deps 让一个等另一个完成，或者重新划分 owns",
-                    "Subtasks {x} and {y} may run at the same time but both own {files}: make one wait for the other with deps, or divide owns again"
-                ));
+                out.push((a.id.as_str(), b.id.as_str(), shared));
             }
         }
     }
+    out
 }
 
 /// Every subtask upstream of `id`, following dependencies transitively.

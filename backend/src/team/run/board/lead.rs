@@ -36,7 +36,7 @@ use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
 use serde_json::Value;
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -479,6 +479,40 @@ impl App {
                         "{subtask} depends on {v}, so {v} cannot review it again after the rework; drop from, or rework the subtask {v} verifies"
                     ));
                 }
+            }
+            // What comes back to work (the subtask, and what the lead's `cancel` dropped only because
+            // of it) must not own files with an open subtask it may run alongside: the check
+            // `orchestrate` makes, which a subtask handed out while this one was finished passed.
+            let returning: HashSet<&str> = {
+                let mut ids = HashSet::from([subtask]);
+                let mut queue = vec![subtask];
+                while let Some(up) = queue.pop() {
+                    for t in st.subtasks.iter().filter(|t| t.skipped_because() == Some(up)) {
+                        if ids.insert(t.def.id.as_str()) {
+                            queue.push(t.def.id.as_str());
+                        }
+                    }
+                }
+                ids
+            };
+            let open: Vec<&SubtaskDef> = st
+                .subtasks
+                .iter()
+                .filter(|t| !t.status().terminal() || returning.contains(t.def.id.as_str()))
+                .map(|t| &t.def)
+                .collect();
+            let deps: HashMap<&str, &[String]> =
+                st.subtasks.iter().map(|x| (x.def.id.as_str(), x.def.deps.as_slice())).collect();
+            if let Some((x, y, shared)) =
+                crate::team::run::model::subtasks::owns_clashes(&open, &returning, &deps).into_iter().next()
+            {
+                let (back, other) = if returning.contains(x) { (x, y) } else { (y, x) };
+                let files = shared.join(lang.pick("、", ", "));
+                return Err(tr!(
+                    lang,
+                    "{back} 重新执行后会和还没结束的 {other} 同时改 {files}（都在两者的 owns 里）：等 {other} 结束后再返工，或者先取消它",
+                    "Run again, {back} would change {files} at the same time as {other}, which has not ended (both own them): rework it once {other} ends, or cancel {other} first"
+                ));
             }
             // Verifications of the subtask's old result, and the one whose findings it takes, check
             // the new result again.

@@ -613,3 +613,36 @@ async fn a_verification_of_an_old_result_checks_again_after_the_rework() {
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Sending a finished subtask back is checked as handing out one is: a subtask handed out after it
+/// finished that owns the same files and is still at work makes the retry refused, saying how to
+/// go on; once that one has ended the retry goes ahead.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_retry_that_would_share_owned_files_with_open_work_is_refused() {
+    let h = harness(
+        "rework-owns",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["ok"], "U1": ["hold:u1-go"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({ "owns": ["src/a.rs"] }))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let (text, err) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "subtasks": [subtask("U1", "m2", json!({ "owns": ["src"] }))] }),
+    )
+    .await;
+    assert!(!err, "a finished subtask's files are free: {text}");
+    wait_until(&h.app, &run, "U1 at work", |e| subtask_event(e, "attempt.started", "U1")).await;
+    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
+    assert!(err && text.contains("U1") && text.contains("src/a.rs"), "{text}");
+    assert!(!subtask_event(&events(&h.app, &run), "subtask.reopened", "T1"));
+    release(&h, "u1-go", "");
+    wait_until(&h.app, &run, "U1 done", |e| subtask_event(e, "subtask.succeeded", "U1")).await;
+    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
+    assert!(!err, "{text}");
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
