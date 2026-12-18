@@ -83,6 +83,7 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     assert_eq!(merge("resolving"), Some((ReviewStage::Resolving, false, false, false)));
     assert_eq!(merge("conflict"), Some((ReviewStage::Blocked, true, true, true)));
     assert_eq!(merge("blocked"), Some((ReviewStage::Blocked, false, true, true)));
+    assert_eq!(merge("held"), Some((ReviewStage::Awaiting, false, true, true)), "held: accepting brings it");
     // A question the lead left with its delivery is one of its decisions: the delivery still
     // waits to be accepted. A collaborator's question handed to the person holds it up.
     let mut left = start();
@@ -101,6 +102,30 @@ fn after_a_delivery_the_page_says_who_it_waits_on() {
     delivered(&mut stopped, done());
     stopped.add(ev("run.interrupted"));
     assert_eq!(stage(&stopped, true), Some(ReviewStage::Stopped));
+}
+
+/// A result held off the branch for work left unfinished is reviewed like any delivery, in amber
+/// even when the delivery's own round left nothing unfinished, and its accept button says that
+/// accepting puts the result on the branch; the page's Git line says it is not there yet.
+#[test]
+fn a_result_held_off_the_branch_says_accepting_brings_it() {
+    let mut log = start();
+    delivered(&mut log, json!({ "headline": "回答了问题", "merge": { "state": "held", "note": "还在任务的副本里" } }));
+    let v = log.view();
+    let review = v.review.as_ref().unwrap();
+    assert!(review.held && review.merge_waits && review.tone == Tone::Amber && !review.unfinished.any());
+    assert_eq!(review.accept.label, "放进分支并验收");
+    assert!(review.accept.help.contains("验收时放进你的分支"), "{}", review.accept.help);
+    assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付 · 有没完成的", Tone::Amber));
+    let en = log.view_in(Lang::En, true, &json!({})).review.unwrap();
+    assert_eq!(en.accept.label, "Put on Branch and Accept");
+    // Without a hold the button is the plain one, and after a look at the findings it says so.
+    let mut plain = start();
+    delivered(&mut plain, done());
+    assert_eq!(plain.view().review.unwrap().accept.label, "验收");
+    let mut conflict = start();
+    delivered(&mut conflict, json!({ "merge": { "state": "conflict", "note": "冲突" } }));
+    assert_eq!(conflict.view().review.unwrap().accept.label, "让负责人再解决");
 }
 
 /// A chat has no review.

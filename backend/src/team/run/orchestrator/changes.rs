@@ -93,7 +93,7 @@ impl App {
             .count();
         let desc = [
             crate::team::run::model::traces::diff_summary(&stat, new_files),
-            "这个任务上次合并之后的改动，交付时合并回分支的就是这些".into(),
+            "这个任务上次合并之后的改动，合并回分支的就是这些".into(),
         ]
         .into_iter()
         .filter(|s| !s.is_empty())

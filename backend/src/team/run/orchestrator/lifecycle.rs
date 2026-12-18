@@ -336,13 +336,17 @@ impl App {
         let since = self.last_delivery_seq(&run.hub.id);
         // Listed before the merge below takes them onto the branch.
         let unmerged = run.worktree.as_ref().map(|w| self.unmerged_files(&run.hub.id, w, &run.base_ref));
-        // A run in a worktree brings its result to its branch now; what takes judgement goes to
-        // the lead, unless its last turn left the same stop as it was.
+        // A run in a worktree brings its result to its branch now, unless work since the last
+        // merge-back was left unfinished; what takes judgement goes to the lead, unless its last
+        // turn left the same stop as it was.
         let merge = run.worktree.as_ref().map(|w| {
-            let merge = self.merge_at_delivery(&run.hub.id, w, &run.base_ref, &run.goal);
+            let merge = self.bring_at_delivery(run, w);
             let again = match &merge {
                 DeliveryMerge::HandBack(h) => self.merge_stop(&run.hub.id).as_deref() == Some(h.key.as_str()),
-                DeliveryMerge::Merged { .. } | DeliveryMerge::Nothing | DeliveryMerge::Failed(_) => false,
+                DeliveryMerge::Merged { .. }
+                | DeliveryMerge::Nothing
+                | DeliveryMerge::Failed(_)
+                | DeliveryMerge::Held(_) => false,
             };
             if let DeliveryMerge::Merged { text, data, .. } = &merge {
                 self.emit(run, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()));

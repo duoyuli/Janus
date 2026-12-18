@@ -100,8 +100,8 @@ impl App {
         let merge = match run.worktree.is_some() {
             true => tr!(
                 lang,
-                "这一轮的改动会照现在的样子合并回用户的分支，",
-                "merges this round's changes into the user's branch as they are and "
+                "结果不会放进用户的分支，等用户看过再决定，",
+                "keeps the result off the user's branch until they have looked at it, and "
             ),
             false => String::new(),
         };

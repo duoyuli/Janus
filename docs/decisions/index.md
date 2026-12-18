@@ -14,7 +14,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 - [事件是唯一事实来源](20261031-events_as_source_of_truth.md)：想加独立的状态表、改事件格式或恢复方式之前。
 - [负责人以 /goal 推进目标](20261031-goal_mode_lead.md)（第 5 条的交付前核对见[交付前告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)）：修改负责人的启动、交付条件或谁能当负责人之前。
-- [交付前把没处理的失败和否决告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)：修改交付前的核对、想硬拦截带风险的交付或加「接受风险」工具之前。
+- [交付前把没处理的失败和否决告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)（第 2 条的消息内容见[先不放进分支](20261217-hold_unfinished_off_branch.md)）：修改交付前的核对、想硬拦截带风险的交付或加「接受风险」工具之前。
 - [通过 MCP 看板协作](20261031-board_over_mcp.md)：修改看板工具、编排校验或两者间的信息流之前。
 - [需要负责人处理的看板消息推送进负责人的会话](20261102-board_push.md)：修改看板推送、插话或负责人读看板的方式之前。
 - [协作者认领文件，Janus 读回工作目录里的痕迹](20261113-claims_and_traces.md)（部分被取代：第 2 条认领见[精简工具](20261125-fewer_agent_tools.md)）：修改越界检测、对账或 diff 范围之前。
@@ -58,7 +58,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [worktree 写入用户仓库的边界](20261119-worktree_trust_boundary.md)（部分被取代：验收和重建见[验收时合并](20261120-merge_back_on_accept.md)）：对用户仓库加 Git 写操作之前。
 - [验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md)（部分被取代：时机见[交付时合并](20261123-merge_back_on_delivery.md)，失败处理见[冲突](20261123-lead_resolves_accept_conflicts.md)、[合并不下去](20261128-lead_handles_merge_back.md)、[未提交](20261128-merge_over_uncommitted_changes.md)）：修改写用户分支的方式之前。
 - [验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md)（部分被取代：第 4 条见[合并不下去](20261128-lead_handles_merge_back.md)）：修改变基冲突的处理之前。
-- [交付时把结果合并回分支](20261123-merge_back_on_delivery.md)（部分被取代：第 2 条见[合并不下去](20261128-lead_handles_merge_back.md)）：修改交付或写分支的时机之前。
+- [交付时把结果合并回分支](20261123-merge_back_on_delivery.md)（部分被取代：第 2 条见[合并不下去](20261128-lead_handles_merge_back.md)，第 1 条在有没完成的事时见[先不放进分支](20261217-hold_unfinished_off_branch.md)）：修改交付或写分支的时机之前。
+- [交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md)：修改交付时合并的条件、想加「总是先不合并」的设置或另做「确认合并」「丢弃」按钮之前。
 - [合并不下去时由负责人处理](20261128-lead_handles_merge_back.md)：修改合并失败的处理或 `janus/<run>` 之前。
 - [新建任务时可以带上未提交的改动](20261128-start_with_uncommitted_changes.md)：修改任务从哪里开始或创建前的提醒之前。
 - [合并时保留用户未提交的改动](20261128-merge_over_uncommitted_changes.md)：修改在用户目录里快进的方式之前。

@@ -229,7 +229,18 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                         l.pick("已交付，等你验收", "Delivery awaits your review").into()
                     };
                     // What it left unfinished, counted; the other reminders only as a number.
-                    let sub = if review.unfinished.any() {
+                    // Held off the branch, it says so: accepting is what brings the result.
+                    let sub = if review.held {
+                        let what = match review.unfinished.any() {
+                            true => review.unfinished.text.clone(),
+                            false => l.pick("有没完成的", "Work left unfinished").into(),
+                        };
+                        tr!(
+                            l,
+                            "{what}，还没放进你的分支：看过后验收就放进去",
+                            "{what}; not on your branch yet: accepting after a look puts it there"
+                        )
+                    } else if review.unfinished.any() {
                         review.unfinished.text.clone()
                     } else if review.signals.is_empty() {
                         l.pick("没有需要你看的，核对后验收", "Nothing to look at; check and accept").into()

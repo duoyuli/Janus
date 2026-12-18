@@ -47,7 +47,7 @@ Agents have no ego. They don't fight for credit or defend a bad call, and they d
 | "Done" means the agent said so | Every subtask carries acceptance criteria answered one by one with evidence; miss one and it goes back |
 | Checking your own work only confirms it | Another employee verifies independently, on another model if you like: Claude Code leads, Codex writes, Grok checks |
 | Two agents edit the same file | Subtasks that may run at once cannot own the same files, and an edit outside one's own is reported at once |
-| Starting over damages your code | Each run works in its own worktree and merges back only on delivery; every step is an event you can replay |
+| Starting over damages your code | Each run works in its own worktree and merges back only on delivery, or after you accept when work was left unfinished; every step is an event you can replay |
 | Everything is asked of you, or nothing is | Trade-offs stay with the lead; only approvals, questions only you can answer and deliveries to accept reach your inbox |
 | No memory | The steward remembers who you are, what you want and what you promised, and what you asked for once goes into every chat and team run |
 
@@ -219,7 +219,7 @@ Every paired device is listed in the Mac's settings, and unpairing one cuts it o
 
 ### More details
 
-- **Worktrees that merge back.** On a Git repository each run starts from your `HEAD` in its own worktree, and asks first whether to bring your uncommitted changes along. Each delivery fast-forwards the branch you were on, or goes to a branch of its own if you choose. Janus never leaves a half-done merge in your checkout or loses your uncommitted changes; when something does not fit, the lead agent asks you.
+- **Worktrees that merge back.** On a Git repository each run starts from your `HEAD` in its own worktree, and asks first whether to bring your uncommitted changes along. Each delivery fast-forwards the branch you were on, or goes to a branch of its own if you choose; a delivery that leaves a subtask failed or a verification not passed waits for your acceptance instead. Janus never leaves a half-done merge in your checkout or loses your uncommitted changes; when something does not fit, the lead agent asks you.
 - **Files have owners.** Subtasks that may run at the same time cannot own the same files, or the whole plan is rejected. An agent that edits a file another subtask owns is reported at once.
 - **A team that knows your project better with every run.** Each team has shared context that every run starts from, and a team memory: memories agents keep for the runs after them, each marked with who wrote it, which files it rests on, and whether you said it, it was checked or only inferred. Every earlier version is kept, and a chat opened in the team's folder can search them too. Each memory shows how often it was found, and the ones whose files changed or that nobody uses are flagged. After a few deliveries the lead checks those first, then merges duplicates and drops what is stale; see each change and undo the whole pass. In a Git repository, a new team's first memories come from its commit history, and later passes also read commits made outside Janus.
 - **Hire by talking.** Ask the Recruiter to design a group of employees for your trade in a chat, or to rework the ones you have (names, duties, groups and instructions, with the old instructions beside the new); edit what it proposes, then save. Every save keeps a version you can compare and restore, and each task records which version it used. Groups export as Markdown files.
@@ -335,7 +335,7 @@ Janus does not take an agent's word for its own work. Every acceptance criterion
 
 ### Will it change my code?
 
-Yes, that is how it works, but in the open. On a Git repository a team's run starts from your `HEAD` in its own worktree and merges back into the branch you were on at delivery, never leaving a half-done merge or losing your uncommitted changes. Without Git, the run edits the directory in place and no diff is kept. A chat with a project edits that folder directly.
+Yes, that is how it works, but in the open. On a Git repository a team's run starts from your `HEAD` in its own worktree and merges back into the branch you were on at delivery (after you accept, when it left work unfinished), never leaving a half-done merge or losing your uncommitted changes. Without Git, the run edits the directory in place and no diff is kept. A chat with a project edits that folder directly.
 
 The agents' programs live in `~/.janus`: each download is checked against what its publisher gives and not installed if it fails, and no install script that edits your shell profile runs.
 

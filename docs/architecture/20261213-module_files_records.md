@@ -103,7 +103,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/src/team/run/model/event_data.rs` | 目标 Run 的事件里除类型之外带的东西：输出是什么（`OutputKind`）、子任务为什么重做（`ReopenReason`）或失败（`FailReason`）、尝试失败后接着做什么（`AfterAttempt`）、接回的会话因为什么断的（`BrokeOffKind`）、协作者在看板上写的是什么（`BoardPostKind`） |
 | `backend/src/team/run/orchestrator/mod.rs` | 编排器的核心：事件的写入与广播，等待者和状态转移；子模块如下 |
 | `backend/src/team/run/orchestrator/run_state.rs` | Run、子任务和尝试的内存状态（`Run`、`Subtask`、`RunState`、成员快照 `Member`）和它们用到的时间常量 |
-| `backend/src/team/run/orchestrator/merge.rs` | 把 worktree 里的结果带回用户的分支：每次交付时（`run.merged`），以及验收一次没能带回的交付时（`run.accepted`）；记下这次留下的提交，下一次从它开始 |
+| `backend/src/team/run/orchestrator/merge.rs` | 把 worktree 里的结果带回用户的分支：每次交付时（`run.merged`；上次合并之后还有没完成的子任务时先不带回，`held`），以及验收一次没能带回的交付时（`run.accepted`）；记下这次留下的提交，下一次从它开始 |
 | `backend/src/team/run/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），以及记下它关了（`session.parked`） |
 | `backend/src/team/run/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
 | `backend/src/team/run/orchestrator/lifecycle.rs` | 驱动 Run：开始前的提醒、调度循环、交付，删除时去掉它的 worktree |

@@ -120,8 +120,8 @@ pub(crate) fn workdir_collaboration(run: &Run, target: &str) -> String {
             let (repo, home) = (w.repo.display(), result_home(w, target, lang));
             tr!(
                 lang,
-                "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建输出不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
-                "It is a Git worktree made for this run alone, on a detached HEAD; dependencies and build outputs are not in it, so prepare them the way the project does before running anything. On delivery, Janus commits the result and merges it back into {home}. Do not check out a branch here, and do not run git in the user's repository at {repo}."
+                "这是为这个任务单独建的 Git worktree，处于 detached HEAD；依赖和构建输出不在这里，运行前按项目的方式准备。交付时 Janus 把结果提交并合并回{home}；还有失败或没执行的子任务、没通过的独立验证时，结果先留在这里，等用户验收再合并。不要切换分支，也不要在用户的仓库目录 {repo} 里运行 git。",
+                "It is a Git worktree made for this run alone, on a detached HEAD; dependencies and build outputs are not in it, so prepare them the way the project does before running anything. On delivery, Janus commits the result and merges it back into {home}; while a subtask failed or never ran, or an independent verification did not pass, the result stays here until the user accepts it. Do not check out a branch here, and do not run git in the user's repository at {repo}."
             )
         }
         None if run.git => lang.pick("这是一个 Git 仓库。", "It is a Git repository.").into(),

@@ -54,9 +54,9 @@ pub use crate::engine::session::messages::visible_text;
 pub use crate::engine::session::requests::PermissionKind;
 pub use board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 pub use card::{pending, row_label, row_title};
-pub use review::{Review, ReviewStage};
+pub use review::{Review, ReviewStage, Unfinished};
 pub use state::*;
-pub use words::{Words, said};
+pub use words::{Words, said, unfinished};
 
 /// Everything one fold keeps: the run's state, what the board needs besides it, the events the
 /// conversations show, the lines each of their changes shows, and the run's Markdown files.

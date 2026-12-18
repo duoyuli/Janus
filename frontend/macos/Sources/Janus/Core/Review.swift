@@ -19,6 +19,9 @@ enum MergeState: String {
     case conflict
     /// Nobody in the run can deal with it (the worktree or the repository gone).
     case blocked
+    /// Not brought back: work since the last merge-back was left unfinished, so the result waits
+    /// in the run's worktree until the person accepts it.
+    case held
     /// Not a Git repository: the run changed the person's folder directly.
     case inPlace = "in_place"
 }
@@ -82,6 +85,8 @@ struct ServedReview {
     let tone: Tone
     /// The merge left the result off the branch and the person decides: the note is a warning.
     let mergeWaits: Bool
+    /// The accept button as the server words it for this stage: what accepting does.
+    let accept: (label: String, help: String)
     let signals: [ReviewSignal]
     /// What the person asked the lead for in this round; nothing for the first delivery.
     let requests: [(seq: Int, text: String)]
@@ -91,6 +96,7 @@ struct ServedReview {
         full = j["full"].bool ?? false
         tone = j.tone()
         mergeWaits = j["mergeWaits"].bool ?? false
+        accept = (j["accept"]["label"].str, j["accept"]["help"].str)
         signals = j["signals"].array.map(ReviewSignal.init)
         requests = j["requests"].array.map { (seq: $0["seq"].int ?? 0, text: $0["text"].str) }
     }

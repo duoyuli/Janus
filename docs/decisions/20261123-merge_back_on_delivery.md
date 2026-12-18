@@ -1,9 +1,10 @@
 # ADR：交付时把结果合并回分支
 
-- 状态：部分被取代（superseded），记录于 2026-11-23。第 2 条「冲突交给负责人，只交一次」已被 [ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md) 取代（superseded，2026-11-28），其余各条仍然有效。
+- 状态：部分被取代（superseded），记录于 2026-11-23。第 2 条「冲突交给负责人，只交一次」已被 [ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md) 取代（superseded，2026-11-28）；第 1 条「交付时合并」在上次合并之后还有没完成的子任务时不再适用，见 [ADR：交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md)（superseded，2026-12-17）；其余各条仍然有效。
 - 部分取代：[ADR：验收时把结果合并回任务开始时的分支](20261120-merge_back_on_accept.md) 中合并的时机：结果在每次交付时带回，验收只在交付没能带回时再合并；合并的做法（提交、变基到最新的分支、只快进、关掉钩子、什么情况下不动）不变。
 - 修订：[ADR：验收冲突交给负责人解决](20261123-lead_resolves_accept_conflicts.md)：交付时的冲突同样交给负责人，同一个冲突只自动交一次，命令改为 `git rebase <分支现在的提交>`，没做完的变基、合并也交给负责人；[ADR：用户要求时 Agent 提交、推送和部署](20261123-commit_push_on_request.md) 的第 4 条「从 worktree 推送」：推送前先在 worktree 里变基到最新的分支。
 - 部分取代：第 2 条被 [ADR：合并不下去时由负责人处理](20261128-lead_handles_merge_back.md) 取代（superseded，2026-11-28）：停止点不限次数地交给负责人，只在负责人一轮之后仍是同一个停止点时停下等人；用户那边挡住时也交给负责人，由它在对话里问用户。
+- 部分取代：第 1 条被 [ADR：交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md) 收窄（superseded，2026-12-17）：上次合并之后工作过的子任务里还有失败、没执行或独立验证没通过的，交付不合并，验收时再合并。
 - 相关文档：[Run 生命周期](../domains/20261206-run_workdir.md#workdir_model)、[交付条件](../domains/20261031-run_lifecycle.md#delivery_conditions)、[事件](../interfaces/20261031-events.md)、[安全边界](../operations/20261031-security.md#workdir_access)。
 
 ## 背景

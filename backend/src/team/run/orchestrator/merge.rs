@@ -29,6 +29,9 @@ pub(crate) enum DeliveryMerge {
     /// Stopped on what nobody in the run can deal with (the worktree or the repository gone, git
     /// failing): the delivery says why.
     Failed(String),
+    /// Not tried: the work since the last merge-back left something unfinished (what, in the
+    /// person's words), so the result waits in the worktree until the person accepts it.
+    Held(String),
 }
 
 impl DeliveryMerge {
@@ -41,11 +44,15 @@ impl DeliveryMerge {
             DeliveryMerge::HandBack(_) if again => MergeState::Conflict,
             DeliveryMerge::HandBack(_) => MergeState::Resolving,
             DeliveryMerge::Failed(_) => MergeState::Blocked,
+            DeliveryMerge::Held(_) => MergeState::Held,
         }
     }
 }
 
+use super::lifecycle::round_subtasks;
+use crate::base::lang::tr;
 use crate::engine::session::SendTo;
+use crate::engine::view::Unfinished;
 use crate::team::run::model::status::MergeState;
 use crate::worktrees::own_branch;
 
@@ -146,8 +153,60 @@ impl App {
         Ok(MergedBack { since, branch, accepted })
     }
 
-    /// The run is delivered: its result goes back to its branch now (see `DeliveryMerge`).
+    /// The run is delivered: its result goes back to its branch now (see `DeliveryMerge`), unless
+    /// the work since the last merge-back left something unfinished (`unfinished_to_bring`).
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_merge
+    pub(super) fn bring_at_delivery(&self, run: &Run, w: &WorktreeOf) -> DeliveryMerge {
+        match self.unfinished_to_bring(run) {
+            Some(what) => DeliveryMerge::Held(what),
+            None => self.merge_at_delivery(&run.hub.id, w, &run.base_ref, &run.goal),
+        }
+    }
+
+    /// What the work not on the branch yet leaves unfinished, in the person's words: the subtasks
+    /// worked on since the result was last brought back (or since the run started), as the board
+    /// has them now, by the rule that colours a delivery (`Unfinished`). So a later turn that only
+    /// answers a question does not bring back what an earlier delivery held, and work the lead
+    /// redid, or cancelled saying why, no longer holds it. `None` when nothing is left unfinished
+    /// or there is nothing new to bring.
+    fn unfinished_to_bring(&self, run: &Run) -> Option<String> {
+        let run_id = run.hub.id.as_str();
+        if !self.moved_on_since_merge(run_id, &run.base_ref) {
+            return None;
+        }
+        let since = [EventKind::RunMerged, EventKind::RunAccepted]
+            .into_iter()
+            .filter_map(|kind| {
+                crate::base::config::logged(self.db.latest_event(run_id, kind), "reading the last merge-back").flatten()
+            })
+            .map(|e| e.seq)
+            .max()
+            .unwrap_or(0);
+        // Unreadable, the work is brought back as before, and the log says why.
+        let events =
+            crate::base::config::logged(self.db.events(run_id, since), "reading the work since the last merge-back")?;
+        let worked = round_subtasks(&events, since);
+        let records: Vec<Value> = {
+            let st = run.hub.st.lock().unwrap();
+            st.subtasks
+                .iter()
+                .filter(|t| worked.contains(t.def.id.as_str()))
+                .map(|t| {
+                    let verifications: Vec<Value> = st
+                        .subtasks
+                        .iter()
+                        .filter(|v| v.def.verifies.as_deref() == Some(t.def.id.as_str()))
+                        .map(|v| json!({ "subtask": v.def.id, "passed": v.verdict() == Some(Verdict::Approved) }))
+                        .collect();
+                    json!({ "subtask": t.def.id, "status": t.status(), "verifications": verifications })
+                })
+                .collect()
+        };
+        let unfinished = Unfinished::of_records(&records);
+        unfinished.any().then(|| crate::engine::view::unfinished(&unfinished, run.hub.lang))
+    }
+
+    /// Bring the result back at a delivery, committing what is not committed yet.
     pub(super) fn merge_at_delivery(&self, run_id: &str, w: &WorktreeOf, base_ref: &str, goal: &str) -> DeliveryMerge {
         match self.merge_back(run_id, w, base_ref, &commit_message(goal, run_id), false) {
             Ok(m) if m.accepted.result == m.since => DeliveryMerge::Nothing,
@@ -203,6 +262,14 @@ impl App {
                 )
             }
             DeliveryMerge::Failed(err) => err.clone(),
+            DeliveryMerge::Held(what) => {
+                let lang = self.run_lang(run_id);
+                tr!(
+                    lang,
+                    "这次交付有没完成的（{what}），结果还在任务的副本里，没有放进 {place}：看过后验收就放进去；要负责人接着做，在对话里告诉它；不要这个结果，删除任务。负责人按你的要求推送过的，远端已经有了。",
+                    "This delivery left work unfinished ({what}), so its result is still in the run's copy, not on {place}: accept it after a look to put it there; tell the lead in the conversation to go on with it; or delete the run if you do not want it. What the lead pushed when you asked is on the remote already."
+                )
+            }
         }
     }
 

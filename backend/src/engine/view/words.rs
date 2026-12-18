@@ -4,7 +4,7 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
-use super::review::{Review, Signal, SignalKind};
+use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind, Unfinished};
 use super::{PermissionKind, RunState, text};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};
@@ -607,20 +607,36 @@ impl Words {
     /// A delivery's review in words: what it left unfinished, and each thing to look at.
     pub fn review(&self, r: &mut Review) {
         let l = self.lang;
-        let u = &mut r.unfinished;
-        let parts: Vec<String> = [
-            (u.failed, tr!(l, "{} 个子任务失败", "Subtasks failed: {}", u.failed)),
-            (u.not_run, tr!(l, "{} 个子任务没执行", "Subtasks not run: {}", u.not_run)),
-            (u.verifications, tr!(l, "{} 个验证没通过", "Verifications not passed: {}", u.verifications)),
-        ]
-        .into_iter()
-        .filter(|(n, _)| *n > 0)
-        .map(|(_, t)| t)
-        .collect();
-        u.text = parts.join(l.pick("、", " · "));
+        r.unfinished.text = unfinished(&r.unfinished, l);
         for s in &mut r.signals {
             self.signal(s);
         }
+        let (label, help) = match r.stage {
+            ReviewStage::Blocked if r.conflict => (
+                l.pick("让负责人再解决", "Let the Lead Resolve It Again"),
+                l.pick(
+                    "把冲突交给负责人，它在任务的副本里解决后再次交付",
+                    "Hand the conflict to the lead; it resolves it in the run's copy and delivers again",
+                ),
+            ),
+            ReviewStage::Blocked => (
+                l.pick("处理好了，合并并验收", "Cleared, Merge and Accept"),
+                l.pick(
+                    "你那边挡路的东西处理掉之后，验收时把结果合并到你的分支",
+                    "Once what is in the way on your side is cleared, accepting merges the result into your branch",
+                ),
+            ),
+            _ if r.held => (
+                l.pick("放进分支并验收", "Put on Branch and Accept"),
+                l.pick(
+                    "这次交付有没完成的，结果还在任务的副本里：验收时放进你的分支",
+                    "This delivery left work unfinished and its result is still in the run's copy: accepting puts it on your branch",
+                ),
+            ),
+            _ if r.signals.is_empty() => (l.pick("验收", "Accept"), ""),
+            _ => (l.pick("看过了，验收", "Reviewed, Accept"), ""),
+        };
+        r.accept = AcceptButton { label: label.into(), help: help.into() };
     }
 
     /// What a delivery asks the person to look at, in words.
@@ -665,6 +681,21 @@ impl Words {
             }
         }
     }
+}
+
+/// What a delivery left unfinished (`Unfinished`) in words: 「1 个子任务失败、1 个验证没通过」;
+/// empty when there is nothing.
+pub fn unfinished(u: &Unfinished, l: Lang) -> String {
+    [
+        (u.failed, tr!(l, "{} 个子任务失败", "Subtasks failed: {}", u.failed)),
+        (u.not_run, tr!(l, "{} 个子任务没执行", "Subtasks not run: {}", u.not_run)),
+        (u.verifications, tr!(l, "{} 个验证没通过", "Verifications not passed: {}", u.verifications)),
+    ]
+    .into_iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(_, t)| t)
+    .collect::<Vec<_>>()
+    .join(l.pick("、", " · "))
 }
 
 /// One of an approval's options, as the person reads it.

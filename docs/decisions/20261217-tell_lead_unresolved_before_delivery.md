@@ -1,6 +1,7 @@
 # ADR：交付前把没处理的失败和否决告诉负责人一次
 
 - 状态：已采纳（accepted），记录于 2026-12-17。补充 [ADR：负责人以 /goal 推进目标](20261031-goal_mode_lead.md) 第 5 条的交付条件，其余不变。
+- 修订：第 2 条消息里「现在交付会怎样」被 [ADR：交付里有没完成的事时，结果等用户验收再放进分支](20261217-hold_unfinished_off_branch.md) 修订：worktree 中的 Run 写「结果不会放进用户的分支，等用户看过再决定」。
 - 相关文档：[Run 生命周期：交付条件](../domains/20261031-run_lifecycle.md#delivery_conditions)、[目标模式：交付](../domains/20261031-goal_mode.md#delivery_in_goal_mode)、[失败处理](../domains/20261031-goal_mode.md#failures_in_goal_mode)。
 
 ## 背景

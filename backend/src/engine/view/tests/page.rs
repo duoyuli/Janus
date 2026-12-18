@@ -142,6 +142,14 @@ fn the_team_page_says_where_the_code_comes_from_and_goes() {
 
     log.add(ev("run.merged").data(json!({ "branch": "main", "commit": "d2db2731", "result": "d2db2731" })));
     assert_eq!(git(&log).to, "结果已合并到 main（d2db2731）");
+    // A later delivery held off the branch for work left unfinished, until the person accepts.
+    let mut held = log.clone();
+    held.add(ev("run.delivered").data(json!({ "headline": "h", "merge": { "state": "held", "note": "n" } })));
+    assert_eq!(git(&held).to, "结果还没放进 main：有没完成的");
+    held.add(
+        ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": "e3ec3842", "result": "e3ec3842" })),
+    );
+    assert_eq!(git(&held).to, "结果已合并到 main（e3ec3842）");
     log.add(ev("run.merge_target").actor("user").data(json!({ "branch": "janus/r1" })));
     let g = git(&log);
     assert_eq!(g.to, "交付时放到新分支 janus/r1", "the last merge-back went elsewhere");

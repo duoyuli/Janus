@@ -17,12 +17,12 @@ struct DeliveryCard: View {
             let stage = review.stage
             if review.full {
                 Card(padding: 18, tint: review.tone.color) {
-                    ReviewBody(run: run, st: st, d: d, stage: stage, width: width)
+                    ReviewBody(run: run, st: st, d: d, width: width)
                 }
             } else {
                 Card(padding: 14) {
                     ReviewLine(run: run, st: st, d: d, stage: stage)
-                    if run.reviewOpen { Divider(); ReviewBody(run: run, st: st, d: d, stage: stage, width: width) }
+                    if run.reviewOpen { Divider(); ReviewBody(run: run, st: st, d: d, width: width) }
                 }
             }
         }
@@ -77,7 +77,6 @@ struct ReviewBody: View {
     let run: RunModel
     let st: RunState
     let d: Delivery
-    let stage: ReviewStage
     var width: CGFloat
 
     var body: some View {
@@ -93,7 +92,7 @@ struct ReviewBody: View {
             if !st.page.reportOnly { facts(evidence) }
             if !(st.page.reportOnly && signals.isEmpty) { attention(signals) }
             if !st.page.reportOnly { changes }
-            if run.offersReview(st.review) { actions(signals) }
+            if run.offersReview(st.review) { actions }
             if !acceptance.isEmpty { subtasks(acceptance) }
             folds
             if !d.d["sharedContextSuggestions"].strings.isEmpty { SharedContextSuggestions(run: run, lines: d.d["sharedContextSuggestions"].strings) }
@@ -239,18 +238,12 @@ struct ReviewBody: View {
         }
     }
 
-    /// Accept, or tell the lead what to change. Waiting on the person's side of a merge, the
-    /// action says what it really does.
-    @ViewBuilder private func actions(_ signals: [ReviewSignal]) -> some View {
+    /// Accept, or tell the lead what to change. The accept button says what accepting really does
+    /// at this stage (merging, handing a conflict back, putting a held result on the branch), as
+    /// the server words it.
+    @ViewBuilder private var actions: some View {
         HStack(spacing: 10) {
-            switch stage {
-            case .blocked(conflict: true):
-                accept(L.text("让负责人再解决"), help: L.text("把冲突交给负责人，它在任务的副本里解决后再次交付"))
-            case .blocked(conflict: false):
-                accept(L.text("处理好了，合并并验收"), help: L.text("你那边挡路的东西处理掉之后，验收时把结果合并到你的分支"))
-            default:
-                accept(signals.isEmpty ? L.text("验收") : L.text("看过了，验收"), help: "")
-            }
+            if let a = st.review?.accept { accept(a.label, help: a.help) }
             Button(L.text("让负责人改…")) { run.leadFocus += 1 }
                 .help(L.text("在下面负责人的对话里写下要改什么；它改完会再交付一次"))
             Spacer()

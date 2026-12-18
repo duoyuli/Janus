@@ -128,3 +128,118 @@ async fn a_clean_round_is_delivered_without_a_word() {
     h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The commit `repo`'s checked-out branch is at.
+fn head(repo: &Path) -> String {
+    let out = std::process::Command::new("git").args(["rev-parse", "HEAD"]).current_dir(repo).output().unwrap();
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+fn merge_of(d: &Value) -> (String, String) {
+    (d["merge"]["state"].as_str().unwrap_or("").into(), d["merge"]["note"].as_str().unwrap_or("").into())
+}
+
+/// A delivery that leaves work unfinished is delivered, but its result stays in the run's worktree:
+/// the person's branch and checkout do not move. A later turn of the lead that only answers a
+/// question delivers again and still brings nothing back, the unfinished work being counted since
+/// the last merge-back rather than in that turn alone; accepting brings the result back.
+#[tokio::test(flavor = "multi_thread")]
+async fn unfinished_work_stays_off_the_branch_until_accepted() {
+    let h = harness(
+        "unresolved-held",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["write:notes.md"], "T2": ["fail", "work-fail"] }),
+    );
+    let tip = head(&h.repo);
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T2 failed", |e| subtask_event(e, "subtask.failed", "T2")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    wait_status(&h.app, &run, "delivered").await;
+
+    let evs = events(&h.app, &run);
+    let word = evs
+        .iter()
+        .find(|e| e.kind.as_str() == "user.message" && e.text.starts_with("[Janus] 交付前核对"))
+        .and_then(|e| e.data.as_ref()?["text"].as_str().map(str::to_owned))
+        .unwrap_or_default();
+    assert!(word.contains("不会放进用户的分支") && !word.contains("照现在的样子合并"), "{word}");
+    let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
+    let (state, note) = merge_of(&d);
+    assert_eq!(state, "held", "{d}");
+    assert!(note.contains("1 个子任务失败") && note.contains("没有放进") && note.contains("验收"), "{note}");
+    assert!(!has(&evs, "run.merged"), "nothing merged");
+    assert_eq!(head(&h.repo), tip, "the branch did not move");
+    assert!(!h.repo.join("notes.md").exists(), "the checkout did not change");
+
+    // A question answered: the work is still not on the branch, so the run is delivered again, and
+    // the turn handed out nothing, yet nothing is brought back.
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "T2 为什么失败了？" }));
+    wait_until(&h.app, &run, "delivered again", |e| {
+        e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    wait_status(&h.app, &run, "delivered").await;
+    let evs = events(&h.app, &run);
+    let again = evs.iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
+    let (state, note) = merge_of(&again);
+    assert!(state == "held" && note.contains("1 个子任务失败"), "{again}");
+    assert!(!has(&evs, "run.merged") && head(&h.repo) == tip && !h.repo.join("notes.md").exists());
+
+    // Accepting brings it back.
+    for _ in 0..100 {
+        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    act(&h, &run, json!({ "type": "accept" }));
+    assert_eq!(status(&h.app, &run), "accepted");
+    let accepted = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.accepted").unwrap();
+    assert!(accepted.text.contains("结果已合并到"), "{}", accepted.text);
+    assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n", "on the branch now");
+    assert_ne!(head(&h.repo), tip);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Once the lead redoes what was left unfinished, its next delivery brings the result back at
+/// once; a run that leaves nothing unfinished is merged on delivery as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn work_redone_after_a_held_delivery_is_merged_on_the_next() {
+    let h = harness(
+        "unresolved-redone",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["write:notes.md"], "T2": ["fail", "work-fail", "write:more.md"], "unknown": ["hold:round-go"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T2 failed", |e| subtask_event(e, "subtask.failed", "T2")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    wait_status(&h.app, &run, "delivered").await;
+    let first = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
+    assert_eq!(merge_of(&first).0, "held", "{first}");
+
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "把 T2 重做" }));
+    wait_until(&h.app, &run, "the follow-up prompt", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "把 T2 重做")
+        })
+    })
+    .await;
+    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T2", "session": "new" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T2 redone", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
+    wait_until(&h.app, &run, "delivered again", |e| {
+        e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    wait_status(&h.app, &run, "delivered").await;
+    let evs = events(&h.app, &run);
+    let again = evs.iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
+    assert_eq!(merge_of(&again).0, "merged", "{again}");
+    assert!(has(&evs, "run.merged"));
+    assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
+    assert_eq!(std::fs::read_to_string(h.repo.join("more.md")).unwrap(), "T2\n");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

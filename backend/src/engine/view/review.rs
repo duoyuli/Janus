@@ -119,7 +119,13 @@ impl Unfinished {
     }
 
     fn of(d: &serde_json::Value) -> Unfinished {
-        let records = list(&d["acceptance"]);
+        Unfinished::of_records(list(&d["acceptance"]))
+    }
+
+    /// From acceptance records as a delivery writes them (`subtask`, `status`, and each of its
+    /// `verifications` with its `subtask` and whether it `passed`). A delivery counts its round's;
+    /// bringing the result back counts every subtask since the last merge-back.
+    pub(crate) fn of_records(records: &[serde_json::Value]) -> Unfinished {
         let verifiers: BTreeSet<String> =
             records.iter().flat_map(|a| list(&a["verifications"]).iter().map(|v| text(&v["subtask"]))).collect();
         let mut u = Unfinished::default();
@@ -149,6 +155,15 @@ impl Unfinished {
     }
 }
 
+/// The accept button of a delivery under review, in the person's words (`words`).
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct AcceptButton {
+    pub label: String,
+    /// What it does, when the label alone does not say.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub help: String,
+}
+
 /// A request the person made in a delivery's round.
 #[derive(Clone, Debug, Serialize)]
 pub struct Asked {
@@ -171,8 +186,13 @@ pub struct Review {
     /// on (`blocked`, `held`), gray at the other stages.
     pub tone: Tone,
     /// The merge did not bring the result to the person's branch and the person decides what
-    /// happens next (`conflict`, `blocked`): the merge note is drawn as a warning.
+    /// happens next (`conflict`, `blocked`, `held`): the merge note is drawn as a warning.
     pub merge_waits: bool,
+    /// The result waits in the run's worktree because the work since the last merge-back left
+    /// something unfinished (`MergeState::Held`): accepting brings it to the branch.
+    pub held: bool,
+    /// The accept button in the person's words (`words`): what accepting does at this stage.
+    pub accept: AcceptButton,
     /// What the person should look at, in order: the lead's questions first, then what Janus
     /// found, what the delivery left unfinished before the rest. The executors' own risks stay
     /// with their subtasks.
@@ -192,20 +212,23 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
     let (stage, conflict) = stage(s, r, live);
     let requests = s.round_requests(r).into_iter().map(|(seq, text)| Asked { seq, text }).collect();
     let unfinished = Unfinished::of(&r.d);
+    let merge = MergeState::parse(&text(&r.d["merge"]["state"]));
+    let held = merge == Some(MergeState::Held);
     let tone = match stage {
-        ReviewStage::Awaiting if unfinished.any() => Tone::Amber,
+        ReviewStage::Awaiting if unfinished.any() || held => Tone::Amber,
         ReviewStage::Awaiting => Tone::Green,
         ReviewStage::Blocked | ReviewStage::Held => Tone::Amber,
         _ => Tone::Gray,
     };
-    let merge_waits =
-        matches!(MergeState::parse(&text(&r.d["merge"]["state"])), Some(MergeState::Conflict | MergeState::Blocked));
+    let merge_waits = matches!(merge, Some(MergeState::Conflict | MergeState::Blocked | MergeState::Held));
     Some(Review {
         stage,
         conflict,
         full: matches!(stage, ReviewStage::Awaiting | ReviewStage::Blocked),
         tone,
         merge_waits,
+        held,
+        accept: AcceptButton::default(),
         signals: signals(r, &unfinished),
         unfinished,
         requests,

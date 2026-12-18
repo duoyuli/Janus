@@ -31,8 +31,9 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
         return pill(l.pick("已暂停", "Paused"), Tone::Gray);
     }
     match review.map(|r| r.stage) {
-        // What the delivery left unfinished colours it; the other reminders do not.
-        Some(ReviewStage::Awaiting) if review.is_some_and(|r| r.unfinished.any()) => {
+        // What the delivery left unfinished colours it, and so does a result held off the branch
+        // for what was left unfinished before it; the other reminders do not.
+        Some(ReviewStage::Awaiting) if review.is_some_and(|r| r.unfinished.any() || r.held) => {
             return pill(l.pick("已交付 · 有没完成的", "Delivered · Some work unfinished"), Tone::Amber);
         }
         Some(ReviewStage::Awaiting) => {

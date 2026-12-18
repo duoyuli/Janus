@@ -15,11 +15,13 @@ import Testing
     }
     // A stage this version does not know is kept as it came, not read as a stopped run.
     #expect(ReviewStage(served: "next_stage", conflict: false) == .unknown("next_stage"))
-    let r = ServedReview(["stage": "awaiting", "conflict": false, "full": true, "tone": "green", "mergeWaits": false, "requests": [["seq": 3, "text": "顺便改一下文案"]], "signals": [
+    let r = ServedReview(["stage": "awaiting", "conflict": false, "full": true, "tone": "green", "mergeWaits": false, "accept": ["label": "放进分支并验收", "help": "验收时放进你的分支"], "requests": [["seq": 3, "text": "顺便改一下文案"]], "signals": [
         ["source": "lead", "kind": "decision", "text": "被忽略的文件要带回吗？", "subtask": .null, "count": 0],
         ["source": "janus", "kind": "trace_gaps", "text": "T2 的结果和工作目录对不上 1 处", "detail": "改了 c.rs", "subtask": "T2", "count": 1],
     ]])
     #expect(r.full && r.tone == .green && !r.mergeWaits && r.requests.map(\.text) == ["顺便改一下文案"])
+    #expect(r.accept.label == "放进分支并验收" && r.accept.help == "验收时放进你的分支", "the accept button is the server's words")
+    #expect(MergeState(rawValue: "held") == .held)
     #expect(r.signals.first?.source == .lead && r.signals.first?.subtask == nil)
     #expect(r.signals[1].source == .janus && r.signals[1].detail == "改了 c.rs" && r.signals[1].subtask == "T2")
 }

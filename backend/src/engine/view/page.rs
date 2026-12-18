@@ -17,6 +17,7 @@ use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db::Event;
 use crate::team::run::model::event_data::OutputKind;
+use crate::team::run::model::status::MergeState;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -279,7 +280,8 @@ pub struct Line {
 pub struct GitPlace {
     /// 「从分支 main 的 af85866 切出」, and the uncommitted changes it started from.
     pub from: String,
-    /// 「交付时合并到 main」, or where the last merge-back put it.
+    /// 「交付时合并到 main」, where the last merge-back put it, or that the latest delivery's
+    /// result is held off it for work left unfinished.
     pub to: String,
     /// The branch it started on and its own new one, the one in use chosen; empty when only one.
     pub targets: Vec<TargetChoice>,
@@ -356,7 +358,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, 
                 (t.id.clone(), subtask_page(st, traces, notes, &t.id, only.is_none_or(|k| k == key), w))
             })
             .collect(),
-        git: (!st.run.repo.is_empty()).then(|| git_place(&st.run, w)),
+        git: (!st.run.repo.is_empty()).then(|| git_place(&st.run, held(st), w)),
     }
 }
 
@@ -690,7 +692,14 @@ fn subtask_page(
     }
 }
 
-fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {
+/// The latest delivery's result waits in the worktree for what was left unfinished
+/// (`MergeState::Held`), and the person has not accepted it since.
+fn held(st: &RunState) -> bool {
+    st.run.status != Some(RecordStatus::Accepted)
+        && st.result().is_some_and(|r| MergeState::parse(&text(&r.d["merge"]["state"])) == Some(MergeState::Held))
+}
+
+fn git_place(r: &super::RunInfo, held: bool, w: &Words) -> GitPlace {
     let l = w.lang;
     let base = short_sha(&r.base_ref);
     let mut from = if r.branch.is_empty() {
@@ -705,7 +714,9 @@ fn git_place(r: &super::RunInfo, w: &Words) -> GitPlace {
     }
     let target = r.merge_target();
     let own = target == r.own_branch;
-    let to = if let Some(last) = r.last_merge.as_ref().filter(|m| m.branch == target) {
+    let to = if held {
+        tr!(l, "结果还没放进 {target}：有没完成的", "Result not on {target} yet: work left unfinished")
+    } else if let Some(last) = r.last_merge.as_ref().filter(|m| m.branch == target) {
         let at = short_sha(&last.result);
         tr!(l, "结果已合并到 {target}（{at}）", "Result merged into {target} ({at})")
     } else if own {
