@@ -111,6 +111,9 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 128 && has("runs", "lead_read_to") {
+        conn.execute_batch("ALTER TABLE runs DROP COLUMN lead_read_to;").unwrap();
+    }
     if version < 124 {
         conn.execute_batch("DROP INDEX IF EXISTS steward_follow_ups_consolidation;").unwrap();
         for column in ["consolidation", "detail"] {

@@ -288,6 +288,7 @@ impl App {
                 if !take(&mut run.hub.st.lock().unwrap().lead) {
                     continue;
                 }
+                self.keep_lead_read(run, last);
                 let entries = entries.join("\n");
                 let mut text = tr!(lang, "看板上的新消息：\n{entries}", "New on the board:\n{entries}");
                 let pulse = if open && !urgent { running_pulse(run, self.cfg.attempt_slots()) } else { String::new() };
@@ -296,8 +297,13 @@ impl App {
                 }
                 return Ok(text);
             }
-            if entries.is_empty() && !take(&mut run.hub.st.lock().unwrap().lead) {
-                continue;
+            if entries.is_empty() {
+                if !take(&mut run.hub.st.lock().unwrap().lead) {
+                    continue;
+                }
+                if last != cursor {
+                    self.keep_lead_read(run, last);
+                }
             }
             if !open {
                 return Ok(tr!(

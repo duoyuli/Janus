@@ -61,6 +61,9 @@ impl App {
     // @project-doc docs/domains/20261031-goal_mode.md#lead_session
     pub(crate) async fn goal(self: &Arc<Self>, run: &Arc<Run>, resumed: bool) -> Result<()> {
         let token = random_token()?;
+        // Continuing after a restart: `wait` brings what came in since the lead last read the
+        // board, the questions and answers that waited for it meanwhile included.
+        let read_to = if resumed { self.db.lead_read_to(&run.hub.id)? } else { 0 };
         {
             let mut st = run.hub.st.lock().unwrap();
             st.lead.pursue();
@@ -68,10 +71,7 @@ impl App {
             if run.git && st.last_diff.is_empty() {
                 st.last_diff = working_diff(&run.hub.workdir, "HEAD", &[]);
             }
-            // Continuing: the restarted lead is told the board so far; `wait` brings only what is new.
-            if resumed {
-                st.lead.cursor = run.hub.log.last_seq();
-            }
+            st.lead.cursor = read_to;
             if st.mcp_token.is_empty() {
                 st.mcp_token = token;
             }
@@ -149,8 +149,8 @@ impl App {
                     return;
                 }
                 since = Some(r.hub.log.last_seq());
-                // It is told where the board stands now; `wait` brings only what happens next.
-                r.hub.st.lock().unwrap().lead.cursor = r.hub.log.last_seq();
+                // It is told where the board stands now; `wait` and the pushes go on from where it
+                // last read, so what came in while it was away still reaches it.
                 outcome = match app.db.events(&r.hub.id, 0) {
                     Ok(events) => {
                         let board = board_on_resume(&r, &events);
@@ -314,6 +314,7 @@ impl App {
             }
             st.lead.cursor = last;
         }
+        self.keep_lead_read(run, last);
         if entries.is_empty() {
             return;
         }
@@ -326,9 +327,16 @@ impl App {
         let id = crate::base::util::new_id("push");
         if tx.send(Steer::Message(Msg { id, text: text.clone(), from: Sender::Janus })).is_err() {
             // The session ended in between: the entries were not seen, so `wait` still brings them (AT-03).
-            let mut st = run.hub.st.lock().unwrap();
-            if st.lead.cursor == last {
-                st.lead.cursor = cursor;
+            let back = {
+                let mut st = run.hub.st.lock().unwrap();
+                let back = st.lead.cursor == last;
+                if back {
+                    st.lead.cursor = cursor;
+                }
+                back
+            };
+            if back {
+                self.keep_lead_read(run, cursor);
             }
             return;
         }
@@ -338,6 +346,15 @@ impl App {
             &sid,
             PromptChannel::Board,
             &text,
+        );
+    }
+
+    /// Keep where the lead read the board for a restart (`runs.lead_read_to`). Failing to costs
+    /// only entries brought twice once Janus restarts.
+    pub(crate) fn keep_lead_read(&self, run: &Run, seq: i64) {
+        crate::base::config::logged(
+            self.db.set_lead_read_to(&run.hub.id, seq),
+            "keeping where the lead read the board",
         );
     }
 
@@ -486,6 +503,10 @@ impl App {
                     prompt = next;
                     opening = None;
                 }
+            }
+            // Back on its goal: what waited for it on the board meanwhile is pushed at once.
+            if resumed {
+                run.lead_nudge.notify_one();
             }
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
             self.converse(&**run, &mut session, &mut ctl, &ctx, prompt, opening).await

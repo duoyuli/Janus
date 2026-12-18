@@ -474,7 +474,7 @@ fn employees_begin_their_history() {
     .unwrap();
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(changed(&report), [(120, 2), (123, 4), (124, 2)], "two members");
+    assert_eq!(changed(&report), [(120, 2), (123, 4), (124, 2), (128, 1)], "two members");
 
     let conn = Connection::open(&path).unwrap();
     let kept: Vec<(String, i64, String, String, i64)> = conn

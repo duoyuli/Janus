@@ -730,3 +730,62 @@ async fn a_goal_command_is_carried_on_in_a_turn_of_its_own() {
     );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A collaborator's question that came in while the lead's session was away (broken off, the run
+/// paused until the person continues it) still reaches the lead once it is back: the board is not
+/// skipped to the latest event when it reopens.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reopened_lead_reads_what_came_in_while_it_was_away() {
+    let h = harness_with("lead-away-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }), |c| {
+        c.retry_after = Duration::from_millis(300)
+    });
+    std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 asked and the run paused", |e| {
+        subtask_event(e, "question.asked", "T1") && has(e, "run.paused")
+    })
+    .await;
+    std::fs::remove_file(h.dir.join("fake/lead-dies")).unwrap();
+    act(&h, &run, json!({ "type": "resume" }));
+    assert!(settle(&h.app, Duration::from_secs(30), || h.calls().contains("lead resumed")).await, "{}", h.calls());
+    let resumed = h.calls().lines().find(|l| l.starts_with("lead resumed")).unwrap().to_string();
+    assert!(resumed.contains("下一次 wait"), "{resumed}");
+    let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("[提问]") && board.contains("T1"), "the question waits for the lead: {board}");
+    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "T1", "text": "用方案A" })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What came in after the lead last read the board, before Janus restarted, reaches it after the
+/// restart: where it read to is kept with the run, and what it read before stays read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restarted_lead_reads_from_where_it_left_the_board() {
+    let h = harness_with(
+        "lead-read-restart",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["ok"], "T2": ["fail", "work-fail"] }),
+        |c| c.retry_after = Duration::from_millis(300),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("T1"), "{board}");
+    // Read up to here. T2 then fails for good, and Janus stops before the lead reads again.
+    let (text, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m2", json!({}))] })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T2 failed", |e| subtask_event(e, "subtask.failed", "T2")).await;
+    stop(&h.app).await;
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    app2.resume_run(&run).await.unwrap();
+    let (board, _) = tool(&app2, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("[失败]") && board.contains("T2"), "what came in before the restart: {board}");
+    assert!(!board.contains("T1「"), "what the lead read before stays read: {board}");
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

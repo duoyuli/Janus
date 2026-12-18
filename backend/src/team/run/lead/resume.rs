@@ -119,7 +119,7 @@ pub(crate) fn board_on_resume(run: &Run, events: &[Event]) -> String {
                 }
                 SubtaskStatus::Failed => parts.push(lang.pick("失败", "failed").into()),
                 SubtaskStatus::SkippedByDecision => parts.push(lang.pick("被你取消", "cancelled by you").into()),
-                other => parts.push(other.as_str().into()),
+                other => parts.push(other.label_in(lang).into()),
             }
             if !t.status().terminal()
                 && let Some(told) = events
@@ -152,7 +152,9 @@ pub(crate) fn resume_collaboration(board: &str, broke: &BrokeOff, events: &[Even
 {board}
 
 你和用户最近的对话（按时间先后）：
-{recent}",
+{recent}
+
+这期间看板上需要你处理的消息（协作者的提问、用户的回答等），下一次 wait 或看板推送会带来。",
         "
 
 Resuming after an interruption: {why}. This is a new session without what you did and read before; the changes made so far are still in the working directory. Carry on from where things stand; do not redo finished work.
@@ -161,7 +163,9 @@ Subtasks on the board {when}:
 {board}
 
 Your recent conversation with the user, oldest first:
-{recent}"
+{recent}
+
+Board messages from meanwhile that need you (collaborators' questions, the user's answers) come with your next wait or board push."
     )
 }
 
@@ -210,13 +214,13 @@ pub(crate) fn resume_prompt(board: &str, broke: &BrokeOff, notes: &str, lang: La
 {when}看板上的子任务：
 {board}{notes}
 
-看板从现在起只带来之后发生的事。",
+这期间看板上需要你处理的消息（协作者的提问、用户的回答等），下一次 wait 或看板推送会带来。",
         "[Janus] {why}. Your session was restored, so what you did and read before is still here; {others}. Carry on from where you stopped; do not redo finished work.
 
 Subtasks on the board {when}:
 {board}{notes}
 
-From here on, the board brings only what happens next."
+Board messages from meanwhile that need you (collaborators' questions, the user's answers) come with your next wait or board push."
     )
 }
 

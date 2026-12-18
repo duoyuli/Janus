@@ -951,7 +951,7 @@ fn solos_leave_runs() {
     let (_, report) = open(&path).unwrap();
     assert_eq!(
         changed(&report),
-        [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2)],
+        [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2), (128, 1)],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();
@@ -1206,7 +1206,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1246,7 +1246,7 @@ fn messages_withdraw_no_questions() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(changed(&report), [(123, 4), (124, 2)]);
+    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1294,7 +1294,7 @@ fn trace_notes_leave_trace_gaps() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(changed(&report), [(125, 3)]);
+    assert_eq!(changed(&report), [(125, 3), (128, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1336,7 +1336,7 @@ fn merge_handbacks_say_where() {
     }
     drop(conn);
     let (_, report) = open(&path).unwrap();
-    assert_eq!(changed(&report), [(127, 1)]);
+    assert_eq!(changed(&report), [(127, 1), (128, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1347,4 +1347,33 @@ fn merge_handbacks_say_where() {
         .collect();
     assert_eq!(data[0], json!({ "stop": "conflict:main", "at": "delivery" }));
     assert!(data[1].get("at").is_none());
+}
+
+/// Version 128: a run keeps where its lead last read the board; one already there reads from the
+/// upgrade on (its last event), one with no events from the start.
+#[test]
+fn runs_keep_where_the_lead_read_the_board() {
+    let path = temp_path("lead-read-to");
+    drop(open(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 127);
+    conn.execute_batch(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES
+           ('r', 'g', '/w', '{}', 'running', 0), ('empty', 'g', '/w', '{}', 'queued', 0);",
+    )
+    .unwrap();
+    for seq in 1..=3 {
+        conn.execute(
+            "INSERT INTO events (record_id, seq, ts, type, actor, text, owner) VALUES ('r', ?1, 0, 'member.message', 'lead', '', 'run')",
+            [seq],
+        )
+        .unwrap();
+    }
+    drop(conn);
+    open(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let read_to = |id: &str| -> i64 {
+        conn.query_row("SELECT lead_read_to FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap()
+    };
+    assert_eq!((read_to("r"), read_to("empty")), (3, 0));
 }

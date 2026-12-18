@@ -1074,3 +1074,16 @@ pub(crate) fn merge_handbacks_say_where(tx: &Transaction) -> Result<usize> {
         [],
     )?)
 }
+
+/// Data version 128: where the lead last read the board (`lead_read_to`, an event seq), so a lead
+/// that comes back after a restart gets what came in since then. A run already there reads from
+/// the upgrade on; a column already there is left alone, so it can run again.
+pub(crate) fn lead_reads_the_board_to(tx: &Transaction) -> Result<usize> {
+    if super::add_columns(tx, "runs", &[("lead_read_to", "INTEGER NOT NULL DEFAULT 0")])? == 0 {
+        return Ok(0);
+    }
+    Ok(tx.execute(
+        "UPDATE runs SET lead_read_to = (SELECT COALESCE(MAX(seq), 0) FROM events WHERE record_id = runs.id)",
+        [],
+    )?)
+}

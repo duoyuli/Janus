@@ -617,6 +617,19 @@ impl Db {
         Ok(())
     }
 
+    /// Where run `id`'s lead last read the board (an event seq; 0 before it read any).
+    // @project-doc docs/domains/20261031-goal_mode.md#board_push
+    pub fn lead_read_to(&self, id: &str) -> Result<i64> {
+        let conn = self.0.lock().unwrap();
+        Ok(conn.query_row("SELECT lead_read_to FROM runs WHERE id = ?1", [id], |r| r.get(0)).optional()?.unwrap_or(0))
+    }
+
+    /// Run `id`'s lead read the board up to event `seq`.
+    pub fn set_lead_read_to(&self, id: &str, seq: i64) -> Result<()> {
+        self.0.lock().unwrap().execute("UPDATE runs SET lead_read_to = ?2 WHERE id = ?1", params![id, seq])?;
+        Ok(())
+    }
+
     /// The dispatch queue: queued runs, the one waiting longest first.
     pub fn queued_runs(&self) -> Result<Vec<String>> {
         self.rows(

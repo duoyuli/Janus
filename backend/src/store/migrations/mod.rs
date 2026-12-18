@@ -776,6 +776,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "交给负责人处理的合并停止点（run.merge_handed_back）记下停在哪里（at：交付时 delivery，或用户验收时 acceptance）：用户验收过的，负责人处理完再次交付时不再因为有没完成的事先不合并。已有的都按交付时算",
         steps: &[Step::Custom(steps::runs::merge_handbacks_say_where)],
     },
+    Migration {
+        version: 128,
+        name: "任务记下负责人在看板上读到了哪里（runs.lead_read_to，事件序号）：负责人断开后重新打开或服务重启后，从这里接着带来这期间需要它处理的消息（协作者的提问、用户的回答），不再跳到最新。已有的任务从升级的那一刻算起",
+        steps: &[Step::Custom(steps::runs::lead_reads_the_board_to)],
+    },
 ];
 
 /// The data version this build reads and writes.
