@@ -332,6 +332,7 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
         .and_then(|e| e.data.as_ref()?["prompt"].as_str().map(str::to_owned))
         .unwrap();
     assert!(v1_prompt.contains("T1-a1.diff"), "the verifier gets the diff: {v1_prompt}");
+    assert!(v1_prompt.contains("需要临时的脚本或构建输出时，放在工作目录外的临时目录里"), "{v1_prompt}");
     assert!(v1_prompt.lines().any(|l| l == "- 执行者实际改动的文件：a.txt"), "{v1_prompt}");
     assert!(!evs.iter().any(|e| e.kind.as_str() == "subtask.conflict"), "a scratch file is no conflict");
     finish_lead(&h);

@@ -287,8 +287,8 @@ pub fn subtask_section(def: &SubtaskDef, verified: Option<&VerifiedContext<'_>>,
         let (id, title, accept) = (&vc.def.id, &vc.def.title, list(&vc.def.accept, "  "));
         p.push_str(&tr!(
             lang,
-            "\n\n独立验证：你验证子任务 {id}「{title}」，它由别的协作者完成。\n- 不改任何文件，也不替它修问题；核验报告和复算脚本也不写进工作目录，结论、对账和证据写进你交的结果。逐条核对它的验收标准：\n{accept}",
-            "\n\nIndependent verification: you verify subtask {id} \"{title}\", which another collaborator did.\n- Change no files and do not fix its problems; do not write verification reports or recomputation scripts into the working directory either: conclusions, reconciliations and evidence go into the result you hand in. Check its acceptance criteria one by one:\n{accept}"
+            "\n\n独立验证：你验证子任务 {id}「{title}」，它由别的协作者完成。\n- 不改任何文件，也不替它修问题；核验报告和复算脚本也不写进工作目录，结论、对账和证据写进你交的结果。需要临时的脚本或构建输出时，放在工作目录外的临时目录里（例如系统的临时目录）。逐条核对它的验收标准：\n{accept}",
+            "\n\nIndependent verification: you verify subtask {id} \"{title}\", which another collaborator did.\n- Change no files and do not fix its problems; do not write verification reports or recomputation scripts into the working directory either: conclusions, reconciliations and evidence go into the result you hand in. Put any scratch script or build output you need in a temporary directory outside the working directory (the system's temporary directory, say). Check its acceptance criteria one by one:\n{accept}"
         ));
         if let Some(diff) = vc.diff_path.filter(|s| !s.is_empty()) {
             p.push_str(&tr!(lang, "\n- 它的改动（diff）：{diff}", "\n- Its changes (diff): {diff}"));
