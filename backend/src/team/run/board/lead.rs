@@ -898,28 +898,45 @@ impl App {
             );
         }
         run.wake.notify_one();
-        if dropped.is_empty() {
+        // Concluded verifications that did not pass stay as they are, named whether or not
+        // anything else was cancelled with them: the lead must not take them for cleared.
+        let stands: Vec<String> = {
             let st = run.hub.st.lock().unwrap();
-            if let Some(t) = st.subtasks.iter().find(|t| {
-                wanted.contains(&t.def.id)
-                    && t.status() == SubtaskStatus::Succeeded
-                    && matches!(t.verdict(), Some(Verdict::Rejected | Verdict::Inconclusive))
-            }) {
-                let id = &t.def.id;
-                return Err(tr!(
-                    lang,
-                    "{id} 的独立验证已完成，原判定保留，取消不能撤销它。",
-                    "{id}'s independent verification is complete and its verdict stands; cancelling cannot undo it."
-                ));
-            }
-            return Ok(tr!(
+            st.subtasks
+                .iter()
+                .filter(|t| {
+                    wanted.contains(&t.def.id)
+                        && t.status() == SubtaskStatus::Succeeded
+                        && matches!(t.verdict(), Some(Verdict::Rejected | Verdict::Inconclusive))
+                })
+                .map(|t| t.def.id.clone())
+                .collect()
+        };
+        let stands = (!stands.is_empty()).then(|| {
+            let ids = stands.join(lang.list_sep());
+            tr!(
                 lang,
-                "这些子任务都已经结束，没有需要取消的。",
-                "These subtasks have all ended; nothing to cancel."
-            ));
+                "{ids} 的独立验证已完成，原判定保留，取消不能撤销它。",
+                "{ids}: the independent verification is complete and its verdict stands; cancelling cannot undo it."
+            )
+        });
+        if dropped.is_empty() {
+            return match stands {
+                Some(stands) => Err(stands),
+                None => Ok(tr!(
+                    lang,
+                    "这些子任务都已经结束，没有需要取消的。",
+                    "These subtasks have all ended; nothing to cancel."
+                )),
+            };
         }
         let ids = dropped.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>().join(lang.list_sep());
-        Ok(tr!(lang, "已取消：{ids}。", "Cancelled: {ids}."))
+        let mut reply = tr!(lang, "已取消：{ids}。", "Cancelled: {ids}.");
+        if let Some(stands) = stands {
+            reply.push_str(lang.pick("", " "));
+            reply.push_str(&stands);
+        }
+        Ok(reply)
     }
 
     /// The lead hands the person a decision only they can make. It does not wait here: the answer

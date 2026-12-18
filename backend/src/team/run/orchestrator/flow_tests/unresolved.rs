@@ -386,3 +386,34 @@ async fn a_verification_the_lead_cancels_does_not_hold_the_result() {
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Cancelling a rejecting verification that has concluded together with other subtasks: the others
+/// are cancelled, and the reply says the verdict stands, as it does when it is cancelled alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn cancelling_a_concluded_rejection_with_others_says_it_stands() {
+    let h = harness(
+        "unresolved-cancel-verdict",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["ok"], "V1": ["unmet"], "T5": ["hold:t5-go"] }),
+    );
+    let run = start(
+        &h,
+        json!([
+            subtask("T1", "m1", json!({})),
+            subtask("V1", "m2", json!({ "verifies": "T1" })),
+            subtask("T5", "m1", json!({ "deps": ["T1"] })),
+        ]),
+    )
+    .await;
+    wait_until(&h.app, &run, "V1 rejected and T5 at work", |e| {
+        subtask_event(e, "subtask.succeeded", "V1") && subtask_event(e, "attempt.started", "T5")
+    })
+    .await;
+    let (text, err) = tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["V1"], "reason": "不需要" })).await;
+    assert!(err && text.contains("V1") && text.contains("原判定保留"), "{text}");
+    let (text, err) =
+        tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["V1", "T5"], "reason": "不需要" })).await;
+    assert!(!err && text.contains("已取消：T5") && text.contains("V1") && text.contains("原判定保留"), "{text}");
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
