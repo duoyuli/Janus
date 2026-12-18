@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.17.28
+
+- 改进：子任务完成时，负责人收到的「[完成]」消息里，会话上下文写成「会话上下文 234K / 1M（23%）」这样的已用量、上限加比例，不再只有比例。在上下文窗口很大的模型上，「23%」看着不多，续接时要带着走的其实是 23.4 万 token；负责人决定续接原会话还是新开会话时，手边就有这个数（#41）。Agent 没有上报上下文时不写这一项。续接的规则不变：原会话上下文超过 75% 时仍然不能续接。
+- 修复：负责人查看子任务详情时，用量里的上下文那一行改为「最近一次会话的上下文」，只取这个子任务最近的会话。以前最近的会话没有上报上下文时，会显示更早一次会话的数字，峰值也可能来自别的会话。
+
+- Improved: the `[Done]` message the lead gets when a subtask finishes gives the session's context as used tokens, window and share, such as "session context 234K / 1M (23%)", not the share alone. On a model with a large window "23%" looks small while a follow-up carries 234K tokens along; the lead now has that number at hand when choosing between continuing the session and starting a new one (#41). Nothing is written when the agent did not report its context. Continuing works as before: a session over 75% of its context still cannot be continued.
+- Fixed: in a subtask's detail, the context line of its usage now reads "Latest session's context" and takes the subtask's latest session alone. When that session had reported no context, an earlier session's numbers showed, and the peak could come from another session.
+
 ## 2026.12.17.27
 
 - 修复：打断负责人、接管着它时发 `/goal` 换目标，会话没有交还：负责人按新目标自己做了很久，会话断开重连、点「从中断处继续」或服务重启后，又被当成你还接管着，写「服务重启前你接管了负责人的会话，重启后仍等你的消息」并停下等你，要再点一次「交还托管」才继续；这期间负责人很久没动静也不提醒，做完了也不交付（#40）。现在接管中发新目标就是交还：会话里记一条「交还托管：负责人推进新目标」，负责人按新目标自己推进，重连或重启后接着做。负责人这一轮还在进行时接管、再发新目标，这一轮也立刻停下，不再等你交还。升级前已经是这种情况的任务，重启后还会停下等一次，点「交还托管」即可。
