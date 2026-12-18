@@ -693,10 +693,12 @@ fn subtask_page(
 }
 
 /// The latest delivery's result waits in the worktree for what was left unfinished
-/// (`MergeState::Held`), and the person has not accepted it since.
+/// (`MergeState::Held`), and the person has not accepted it since: accepting brought it back,
+/// whatever the run does after.
 fn held(st: &RunState) -> bool {
-    st.run.status != Some(RecordStatus::Accepted)
-        && st.result().is_some_and(|r| MergeState::parse(&text(&r.d["merge"]["state"])) == Some(MergeState::Held))
+    st.result().is_some_and(|r| {
+        r.accepted.is_none() && MergeState::parse(&text(&r.d["merge"]["state"])) == Some(MergeState::Held)
+    })
 }
 
 fn git_place(r: &super::RunInfo, held: bool, w: &Words) -> GitPlace {

@@ -150,6 +150,11 @@ fn the_team_page_says_where_the_code_comes_from_and_goes() {
         ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": "e3ec3842", "result": "e3ec3842" })),
     );
     assert_eq!(git(&held).to, "结果已合并到 main（e3ec3842）");
+    // The person asks for more after accepting: the run works again, the result is on the branch.
+    held.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+        { "id": "T9", "title": "再改", "member": "m1", "deps": [], "accept": ["好"] },
+    ]})));
+    assert_eq!(git(&held).to, "结果已合并到 main（e3ec3842）");
     log.add(ev("run.merge_target").actor("user").data(json!({ "branch": "janus/r1" })));
     let g = git(&log);
     assert_eq!(g.to, "交付时放到新分支 janus/r1", "the last merge-back went elsewhere");

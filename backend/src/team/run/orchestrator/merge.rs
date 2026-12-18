@@ -188,9 +188,17 @@ impl App {
         let worked = round_subtasks(&events, since);
         let records: Vec<Value> = {
             let st = run.hub.st.lock().unwrap();
+            // A verification worked on since then counts against the subtask it checks, even one
+            // brought back before: what it found is about work not on the branch yet.
+            let checked: HashSet<&str> = st
+                .subtasks
+                .iter()
+                .filter(|v| worked.contains(v.def.id.as_str()))
+                .filter_map(|v| v.def.verifies.as_deref())
+                .collect();
             st.subtasks
                 .iter()
-                .filter(|t| worked.contains(t.def.id.as_str()))
+                .filter(|t| worked.contains(t.def.id.as_str()) || checked.contains(t.def.id.as_str()))
                 .map(|t| {
                     let verifications: Vec<Value> = st
                         .subtasks
@@ -365,7 +373,10 @@ impl App {
     /// After a restart: the lead's conversation worked on files after the run was accepted and was
     /// cut off before its turn ended, which would have delivered it again. It is delivered now,
     /// with what it delivered last, and like any delivery brings the work back to its branch; what
-    /// stops that waits in the worktree for the person to accept.
+    /// stops that waits in the worktree for the person to accept. Nothing is held here for work
+    /// left unfinished (`unfinished_to_bring`): the acceptance is the last merge-back, and a run
+    /// whose collaborators worked since then is no longer accepted (it runs, or was delivered
+    /// again), so the turn cut off is the lead's own.
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub(super) fn redeliver_after_restart(&self, run_id: &str) -> Result<()> {
         let row = self.db.record(run_id)?.context("run not found")?;

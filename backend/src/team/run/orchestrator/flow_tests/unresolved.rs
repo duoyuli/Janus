@@ -243,3 +243,48 @@ async fn work_redone_after_a_held_delivery_is_merged_on_the_next() {
     assert_eq!(std::fs::read_to_string(h.repo.join("more.md")).unwrap(), "T2\n");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A verification handed out after a merge-back checks a subtask brought back before: its
+/// rejection holds the work done since, though the subtask it checks was merged already.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rejection_of_merged_work_holds_what_came_after() {
+    let h = harness(
+        "unresolved-recheck",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["write:notes.md"], "V1": ["unmet"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    wait_status(&h.app, &run, "delivered").await;
+    assert!(has(&events(&h.app, &run), "run.merged"), "a clean delivery is merged");
+    let tip = head(&h.repo);
+
+    // The lead's own edit after the delivery, then a verification of T1 that rejects it.
+    let workdir = serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["workdir"]
+        .as_str()
+        .map(PathBuf::from)
+        .unwrap();
+    std::fs::write(workdir.join("lead.md"), "lead\n").unwrap();
+    let (text, err) = tool(
+        &h.app,
+        &run,
+        "lead",
+        "orchestrate",
+        json!({ "subtasks": [subtask("V1", "m2", json!({ "verifies": "T1" }))] }),
+    )
+    .await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "delivered again", |e| {
+        e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    wait_status(&h.app, &run, "delivered").await;
+    let again = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
+    let (state, note) = merge_of(&again);
+    assert!(state == "held" && note.contains("1 个验证没通过"), "{again}");
+    assert_eq!(head(&h.repo), tip, "the branch did not move");
+    assert!(!h.repo.join("lead.md").exists());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
