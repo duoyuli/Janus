@@ -71,6 +71,10 @@ def failures(ctx, c):
     c(len(v6) == 2 and v6[1]["session"] == v6[0]["session"] and v6[1]["reopen"]["reason"] == "target.reworked",
       "返工完成后 V6 在自己的会话中复审")
     c(run.has("subtask.succeeded", subtask="V6")[-1]["data"].get("verdict") == "approved", "复审通过，V6 的判定变为 approved")
+    board = run.read_board(lambda b: "[重新验证] V6" in b, timeout=30)
+    c("T6 的新结果上重新验证" in board, "负责人在看板上读到 V6 会在 T6 的新结果上重新验证，之前的判定不再算数")
+    c(not [e for e in run.has("output.created", subtask="V6") if e["data"]["kind"] == "subtask_changes"],
+      "V6 没改文件，不留一份别人改动的 diff")
     run.wait_event("subtask.failed", subtask="T7", timeout=60)
     t7_refused = [e["data"] for e in run.has("tool.completed", subtask="T7")
                   if e["data"].get("tool") == "janus.submit" and e["data"].get("status") == "failed"]
