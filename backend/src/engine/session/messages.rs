@@ -274,6 +274,19 @@ impl App {
         Peeked { text: notes_text(&words, h.hub().lang), ids, goal }
     }
 
+    /// Take the notes for an agent's session working on `subtask` into its queue, for a session
+    /// the person holds: they go in, recorded as delivered, once the person hands it back.
+    pub(crate) fn queue_notes<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        member: &str,
+        subtask: Option<&str>,
+        ctl: &mut Control,
+    ) {
+        let notes = self.pick_notes(h, member, |n| n.goes_with(subtask));
+        ctl.queued.extend(notes);
+    }
+
     /// Take the notes `peek_notes` saw; any left since stay for the next prompt.
     pub(crate) fn take_peeked_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, ids: &[String]) {
         let taken = self.pick_notes(h, member, |n| ids.contains(&n.msg.id));

@@ -388,6 +388,54 @@ async fn a_takeover_outlives_a_failed_turn() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A message the person leaves while a session they hold waits out its retry is not lost: back in
+/// that session it waits with the person, and goes in once they hand the session back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_left_for_a_held_retry_goes_in_on_hand_back() {
+    let h = harness_with(
+        "held-fail-note",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["slow", "fail", "ok"] }),
+        |c| c.retry_after = Duration::from_secs(2),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    act(&h, &run, json!({ "type": "interrupt", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 taken over", |e| subtask_event(e, "session.interrupted", "T1")).await;
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先改这一处" }));
+    wait_until(&h.app, &run, "T1 broke off", |e| subtask_event(e, "attempt.failed", "T1")).await;
+    // No session while the retry waits: the message is left for the next one.
+    act(&h, &run, json!({ "type": "message", "member": "m1", "subtask": "T1", "text": "改用方案B" }));
+    let held =
+        |e: &Event| e.kind.as_str() == "session.taken_over" && e.actor == "janus" && e.subtask.as_deref() == Some("T1");
+    wait_until(&h.app, &run, "T1 held again", |e| e.iter().any(held)).await;
+    let id = |evs: &[Event]| {
+        evs.iter()
+            .find(|e| e.kind.as_str() == "user.message" && e.text.contains("改用方案B"))
+            .and_then(|e| e.data.as_ref().map(|d| d["id"].clone()))
+            .unwrap()
+    };
+    let delivered = |evs: &[Event], id: &serde_json::Value| {
+        evs.iter().position(|e| {
+            e.kind.as_str() == "message.delivered"
+                && e.data.as_ref().is_some_and(|d| d["ids"].as_array().is_some_and(|ids| ids.contains(id)))
+        })
+    };
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let evs = events(&h.app, &run);
+    assert_eq!(delivered(&evs, &id(&evs)), None, "it waits with the person");
+
+    act(&h, &run, json!({ "type": "handBack", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let evs = events(&h.app, &run);
+    let back = evs.iter().rposition(|e| e.kind.as_str() == "session.handed_back").unwrap();
+    assert!(delivered(&evs, &id(&evs)).is_some_and(|at| at > back), "it goes in with the hand-back");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The lead's session the person took over stays theirs across a restart too: back in it, nothing
 /// goes in until they write or hand it back, and handing it back tells the lead where things stand.
 #[tokio::test(flavor = "multi_thread")]

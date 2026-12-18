@@ -367,10 +367,16 @@ impl App {
             .map_err(|_| anyhow!("打开 ACP 会话超过 {} 分钟没有完成", STARTUP_TIMEOUT.as_secs() / 60))??;
             let (Opened { session, resumed, followup_from, continuation }, applied) = opened;
             let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
-            let notes = self.take_notes(run, member_id, Some(id));
             // Taken over before a restart or the failure, and back in that session: nothing goes in
             // until the person writes. A new session has nothing of the subtask yet and starts on it.
+            // Messages left for it meanwhile wait with the person, as ones sent while they hold it do.
             let held = held && resumed.is_some();
+            let notes = if held {
+                self.queue_notes(run, member_id, Some(id), &mut ctl);
+                String::new()
+            } else {
+                self.take_notes(run, member_id, Some(id))
+            };
             let prompt =
                 (!held).then(|| first_prompt(run, id, n, &start, resumed.as_ref(), followup_from.as_deref(), &notes));
             self.db.update_attempt(
