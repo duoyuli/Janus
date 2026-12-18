@@ -791,7 +791,7 @@ fn the_instructions_name_every_listed_tool() {
         let tools = tools_of(kind, &seat, proposes);
         for lang in [Lang::Zh, Lang::En] {
             let say = tools.instructions(lang);
-            for tool in tools.list(lang) {
+            for tool in tools.list(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS) {
                 let name = tool["name"].as_str().unwrap();
                 assert!(say.contains(name), "{kind:?} {seat:?} {lang:?}: {name} is not in\n{say}");
             }
@@ -802,7 +802,10 @@ fn the_instructions_name_every_listed_tool() {
 #[test]
 fn each_caller_lists_its_own_tools_once() {
     let names = |c: Tools| -> Vec<String> {
-        c.list(crate::base::lang::Lang::Zh).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        c.list(crate::base::lang::Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS)
+            .iter()
+            .map(|t| t["name"].as_str().unwrap().to_string())
+            .collect::<Vec<_>>()
     };
     let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
     for (kind, seat) in [
@@ -856,7 +859,7 @@ fn wait_returns_before_the_agent_gives_up_on_it() {
     assert_eq!(wait_limit(&json!({ "timeout_sec": 10 })), Duration::from_secs(10), "a shorter wait as asked");
     assert_eq!(wait_limit(&json!({ "timeout_sec": 0 })), Duration::from_secs(1));
     for lang in [Lang::Zh, Lang::En] {
-        let d = LeadTool::Wait.definition(lang);
+        let d = LeadTool::Wait.definition(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
         assert!(d["inputSchema"]["properties"]["timeout_sec"]["maximum"].as_u64().unwrap() < 60);
         assert!(d["description"].as_str().unwrap().contains("50"), "{lang:?}");
     }
@@ -873,7 +876,7 @@ fn orchestrate_says_to_keep_one_call_within_one_reply() {
         (Lang::Zh, "分几次提交", "写路径，不要整段抄进来"),
         (Lang::En, "submit them over several calls", "by its path instead of copying it in"),
     ] {
-        let d = LeadTool::Orchestrate.definition(lang);
+        let d = LeadTool::Orchestrate.definition(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
         assert!(d["description"].as_str().unwrap().contains(split), "{lang:?}");
         let description =
             &d["inputSchema"]["properties"]["subtasks"]["items"]["properties"]["description"]["description"];
@@ -910,17 +913,17 @@ fn the_board_speaks_the_runs_language() {
         let caller = tools_of(kind, &seat, proposes);
         for (lang, chinese) in [(Lang::Zh, true), (Lang::En, false)] {
             let mut all = vec![];
-            texts(&json!(caller.list(lang)), &mut all);
+            texts(&json!(caller.list(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS)), &mut all);
             assert!(!all.is_empty());
             for d in all.iter().filter(|d| !d.is_empty()) {
                 assert_eq!(cjk(d), chinese, "{caller:?} {lang:?}: {d}");
             }
         }
     }
-    let wait = LeadTool::Wait.definition(Lang::En);
+    let wait = LeadTool::Wait.definition(Lang::En, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
     let about = wait["description"].as_str().unwrap();
     assert!(about.contains("which is also the most") && about.contains("pushed into your session"), "{about}");
-    let amend = LeadTool::Amend.definition(Lang::Zh);
+    let amend = LeadTool::Amend.definition(Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
     assert!(amend["description"].as_str().unwrap().contains("独立验证子任务的判定和结论不能用它改"), "{amend}");
 
     let mut run = test_run(2);

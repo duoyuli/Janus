@@ -698,3 +698,41 @@ async fn taking_over_a_session_answers_its_open_question() {
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The lead knows the run's cap: `orchestrate` names it, and when `wait` times out it says which
+/// subtasks are queued for a slot and which wait for an upstream subtask (review C4).
+#[tokio::test(flavor = "multi_thread")]
+async fn the_lead_hears_the_cap_and_what_each_waiting_subtask_waits_for() {
+    let h = harness_with(
+        "cap-pulse",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["hold:go"], "T2": ["ok"], "T3": ["ok"] }),
+        |c| c.max_concurrent_attempts = 1,
+    );
+    let run = start(
+        &h,
+        json!([
+            subtask("T1", "m1", json!({})),
+            subtask("T2", "m2", json!({})),
+            subtask("T3", "m1", json!({ "deps": ["T1"] }))
+        ]),
+    )
+    .await;
+    wait_until(&h.app, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let tools = mcp_as(&h.app, &run, &SessionKey::Lead, "tools/list", json!({})).await;
+    let orchestrate = tools["tools"].as_array().unwrap().iter().find(|t| t["name"] == "orchestrate").unwrap();
+    assert!(orchestrate["description"].as_str().unwrap().contains("同时最多进行 1 个子任务"), "{orchestrate}");
+    let (pulse, err) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(!err, "{pulse}");
+    // The starts held since the board was written come with it; the pulse follows them.
+    assert!(
+        pulse.contains("另有 1 个子任务依赖已满足、在排队：同时最多进行 1 个子任务")
+            && pulse.contains("另有 1 个子任务在等上游完成"),
+        "{pulse}"
+    );
+    std::fs::write(h.dir.join("fake/go"), "").unwrap();
+    wait_until(&h.app, &run, "all done", |e| subtask_event(e, "subtask.succeeded", "T3")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

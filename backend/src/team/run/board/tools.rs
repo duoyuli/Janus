@@ -65,9 +65,10 @@ impl LeadTool {
     ];
 
     /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
-    /// description carries how the tool is used and its limits: no collaboration text explains the tools.
+    /// description carries how the tool is used and its limits, `attempts` being how many subtasks
+    /// a run works on at once (`max_concurrent_attempts`): no collaboration text explains the tools.
     // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
-    pub(crate) fn definition(self, lang: Lang) -> Value {
+    pub(crate) fn definition(self, lang: Lang, attempts: usize) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
             LeadTool::Board => json!({
@@ -79,9 +80,10 @@ impl LeadTool {
                 "annotations": read_hints()
             }),
             LeadTool::Orchestrate => json!({
-                "description": t(
-                    "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠、验证者不是被验证子任务的执行者），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务。一个任务同时进行的子任务有上限，依赖已满足的子任务超出上限或执行者正忙时排队：就绪的独立验证（verifies）先开始，其余按看板顺序。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或描述长时分几次提交。",
-                    "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files, a verifier is not the assignee of the subtask it verifies); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time. The run caps how many subtasks are in progress at once: a subtask whose dependencies are met queues while the cap is reached or its assignee is busy. Ready independent verifications (verifies) start first, the rest in board order. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
+                "description": tr!(
+                    lang,
+                    "提交一份编排：一组交给协作者的子任务。Janus 先校验整份编排（执行者是协作者、id 不重复、依赖存在且无环、可能同时执行的子任务负责的文件不重叠、验证者不是被验证子任务的执行者），不通过时返回全部错误，不执行任何子任务；通过后写入共享看板，按依赖执行：执行者不同、相互没有依赖的子任务同时执行，同一个协作者一次做一个子任务。一个任务同时最多进行 {attempts} 个子任务，依赖已满足的子任务超出上限或执行者正忙时排队：就绪的独立验证（verifies）先开始，其余按看板顺序。可以多次提交，后提交的子任务可以依赖之前提交的子任务。一次调用的内容太长会被模型的单次输出上限截断、整份作废：子任务多或描述长时分几次提交。",
+                    "Submit an orchestration: a set of subtasks for collaborators. Janus checks the whole orchestration first (assignees are collaborators, ids are unique, dependencies exist and form no cycle, subtasks that may run at the same time own no overlapping files, a verifier is not the assignee of the subtask it verifies); if anything fails, every error comes back and no subtask starts. Otherwise the subtasks go on the shared board and run by dependency: subtasks with different assignees and no dependency between them run at the same time, and a collaborator works on one subtask at a time. The run has at most {attempts} subtasks in progress at once: a subtask whose dependencies are met queues while that many are in progress or its assignee is busy. Ready independent verifications (verifies) start first, the rest in board order. You can submit more than once; later subtasks may depend on earlier ones. A call too long to fit in one model reply is cut off and lost whole: with many subtasks or long descriptions, submit them over several calls."
                 ),
                 "inputSchema": {
                     "type": "object",

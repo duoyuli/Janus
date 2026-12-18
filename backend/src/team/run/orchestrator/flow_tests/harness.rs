@@ -278,18 +278,22 @@ pub(super) fn mcp_credential(url: &str) -> Option<(LogOwner, String, String, Ses
     Some((owner, run.to_string(), token.to_string(), seat))
 }
 
-/// Call a board tool from the session in `seat`.
-pub(super) async fn tool_as(app: &Arc<App>, run: &str, seat: &SessionKey, name: &str, args: Value) -> (String, bool) {
+/// One MCP request from the session in `seat`, its response's `result`.
+pub(super) async fn mcp_as(app: &Arc<App>, run: &str, seat: &SessionKey, method: &str, params: Value) -> Value {
     // A run that was just started or resumed gets its board token when its lead starts.
     let r = app.holding(run).unwrap();
     let secret = || on_holding!(&r, h => h.hub.st.lock().unwrap().mcp_token.clone());
     settle(app, Duration::from_secs(60), || !secret().is_empty()).await;
     let token = session_token(&secret(), seat);
-    let req =
-        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": name, "arguments": args } });
+    let req = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params });
     let owner = r.owner();
-    let r = app.mcp(owner, run, &token, seat, req).await.unwrap().unwrap();
-    (r["result"]["content"][0]["text"].as_str().unwrap_or("").to_string(), r["result"]["isError"] == true)
+    app.mcp(owner, run, &token, seat, req).await.unwrap().unwrap()["result"].clone()
+}
+
+/// Call a board tool from the session in `seat`.
+pub(super) async fn tool_as(app: &Arc<App>, run: &str, seat: &SessionKey, name: &str, args: Value) -> (String, bool) {
+    let r = mcp_as(app, run, seat, "tools/call", json!({ "name": name, "arguments": args })).await;
+    (r["content"][0]["text"].as_str().unwrap_or("").to_string(), r["isError"] == true)
 }
 
 /// Call a board tool as the lead (`lead`) or as the session of subtask `who`.

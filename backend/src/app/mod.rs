@@ -83,6 +83,11 @@ pub struct Config {
 }
 
 impl Config {
+    /// How many subtasks a run works on at once: `max_concurrent_attempts`, at least one.
+    pub fn attempt_slots(&self) -> usize {
+        self.max_concurrent_attempts.max(1)
+    }
+
     /// The waits a test's settings shorten take their place; the rest stay as built in.
     pub fn shorten(&mut self, timers: &crate::base::config::Timers) {
         for (wait, shorter) in [

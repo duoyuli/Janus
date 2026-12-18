@@ -151,7 +151,7 @@ impl App {
             if run.hub.st.lock().unwrap().cancelled() {
                 return Err(Cancelled.into());
             }
-            let cap = self.cfg.max_concurrent_attempts.max(1);
+            let cap = self.cfg.attempt_slots();
             let now = std::time::Instant::now();
             let (starts, blocked, unblocked, outcome, next_due) = {
                 let mut st = run.hub.st.lock().unwrap();

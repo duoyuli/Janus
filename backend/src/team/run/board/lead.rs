@@ -254,7 +254,7 @@ impl App {
                 run.hub.st.lock().unwrap().lead.cursor = last;
                 let entries = entries.join("\n");
                 let mut text = tr!(lang, "看板上的新消息：\n{entries}", "New on the board:\n{entries}");
-                let pulse = if open && !urgent { running_pulse(run) } else { String::new() };
+                let pulse = if open && !urgent { running_pulse(run, self.cfg.attempt_slots()) } else { String::new() };
                 if !pulse.is_empty() {
                     text.push_str(&tr!(lang, "\n子任务实时进展：\n{pulse}", "\nLive progress of subtasks:\n{pulse}"));
                 }
@@ -271,7 +271,7 @@ impl App {
                 ));
             }
             if timed_out {
-                let (secs, pulse) = (limit.as_secs(), running_pulse(run));
+                let (secs, pulse) = (limit.as_secs(), running_pulse(run, self.cfg.attempt_slots()));
                 return Ok(if pulse.is_empty() {
                     tr!(
                         lang,
@@ -959,8 +959,9 @@ impl App {
     }
 }
 
-/// One-line live heartbeat per running subtask (plus pending count) when `janus.wait` times out.
-fn running_pulse(run: &Run) -> String {
+/// One-line live heartbeat per running subtask when `janus.wait` times out, and how many wait to
+/// start and on what; `cap` is how many subtasks the run works on at once.
+fn running_pulse(run: &Run, cap: usize) -> String {
     let now = now_ms();
     let watches: HashMap<SessionKey, (i64, MemberStatus, String)> = run
         .hub
@@ -998,9 +999,40 @@ fn running_pulse(run: &Run) -> String {
         let it = titled(lang, &t.def.id, &t.def.title);
         lines.push(tr!(lang, "- {it}· {who}：{detail}{files_part}", "- {it} · {who}: {detail}{files_part}"));
     }
-    let pending = st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Pending).count();
-    if pending > 0 {
-        lines.push(tr!(lang, "- 另有 {pending} 个子任务在等待开始", "- {pending} more subtasks waiting to start"));
+    // What keeps each waiting subtask from starting: an upstream subtask, its automatic retry's
+    // moment, or a free slot (the run's cap, or its assignee busy with another subtask).
+    let (mut upstream, mut retrying, mut queued) = (0, 0, 0);
+    let succeeded = |id: &String| st.subtasks.iter().any(|d| &d.def.id == id && d.status() == SubtaskStatus::Succeeded);
+    let now_at = std::time::Instant::now();
+    for t in st.subtasks.iter().filter(|t| t.status() == SubtaskStatus::Pending) {
+        if !t.def.deps.iter().all(succeeded) {
+            upstream += 1;
+        } else if !t.due(now_at) {
+            retrying += 1;
+        } else {
+            queued += 1;
+        }
+    }
+    if queued > 0 {
+        lines.push(tr!(
+            lang,
+            "- 另有 {queued} 个子任务依赖已满足、在排队：同时最多进行 {cap} 个子任务，同一个协作者一次做一个",
+            "- {queued} more subtasks are ready and queued: at most {cap} subtasks are in progress at once, and a collaborator does one at a time"
+        ));
+    }
+    if upstream > 0 {
+        lines.push(tr!(
+            lang,
+            "- 另有 {upstream} 个子任务在等上游完成",
+            "- {upstream} more subtasks wait for upstream subtasks"
+        ));
+    }
+    if retrying > 0 {
+        lines.push(tr!(
+            lang,
+            "- 另有 {retrying} 个子任务在等 Janus 自动重试",
+            "- {retrying} more subtasks wait for Janus to retry them"
+        ));
     }
     lines.join("\n")
 }
