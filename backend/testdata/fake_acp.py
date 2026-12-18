@@ -16,7 +16,8 @@ call with a different diff or output), "ask" (ends the turn with a question; the
 words and hands nothing in), "hold:<file>"
 (stays at work until FAKE_DIR/<file> exists, then approves), "holdfail:<file>" (the same, then fails) or "rich" (thinks,
 publishes a plan and its slash commands, runs a tool that stays in progress for a moment and then reports a file diff,
-reports its context usage and switches its own mode; the prompt response carries token usage). The last outcome repeats.
+reports its context usage and switches its own mode, having first reported twice the mode it runs in as Claude Code
+does at the start of a turn; the prompt response carries token usage). The last outcome repeats.
 Usage outcomes (for the read-only ledger): "usage" reports three context snapshots and a cost, and its prompt response
 carries 1200 input / 300 output / 1500 total for the main loop plus `_meta.quota.model_usage` rows for the main model
 (1500) and a subagent (500), the shape the Claude Code and Codex runtimes send; "usage-quiet" reports a context snapshot
@@ -1026,6 +1027,9 @@ def prompt(msg):
     if outcome == "rich":
         def upd(u):
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": u}})
+        # Claude Code reports the mode it runs in at the start of a turn, at times twice in a row.
+        upd({"sessionUpdate": "current_mode_update", "currentModeId": CONFIG["mode"]})
+        upd({"sessionUpdate": "current_mode_update", "currentModeId": CONFIG["mode"]})
         upd({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "先看看 pay.js "}})
         upd({"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "再改。"}})
         upd({"sessionUpdate": "plan", "entries": [{"content": "读代码", "status": "completed", "priority": "high"},
@@ -1055,7 +1059,8 @@ def prompt(msg):
              "_meta": {"claudeCode": {"toolName": "mcp__janus-tools__call_tool"}},
              "content": [{"type": "content", "content": {"type": "text", "text": "issue #1"}}]})
         upd({"sessionUpdate": "usage_update", "used": 52000, "size": 200000})
-        upd({"sessionUpdate": "current_mode_update", "currentModeId": "agent"})
+        CONFIG["mode"] = "agent" if CONFIG["mode"] != "agent" else "full"
+        upd({"sessionUpdate": "current_mode_update", "currentModeId": CONFIG["mode"]})
         hand_in(sid, result(sid))
         return {"stopReason": "end_turn", "usage": {"inputTokens": 1200, "outputTokens": 300, "totalTokens": 1500}}
     if outcome == "unmet":

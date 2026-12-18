@@ -16,7 +16,7 @@ use crate::engine::tools::{CalledTool, JanusTool};
 use crate::store::db::Event;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// What an event is to a turn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -144,13 +144,37 @@ pub(super) fn shown<'a>(evs: &[&'a Event], st: &RunState, conflicts: &[&Event]) 
         })
         .map(|e| format!("{}:{}", e.actor, text(&data(e)["callId"])))
         .collect();
+    let repeated = repeated_modes(evs);
     evs.iter()
         .copied()
         .filter(|e| match e.kind() {
             EventKind::ToolCall | EventKind::ToolStarted | EventKind::ToolCompleted => !tool_hidden(e, &done),
+            EventKind::SessionControl => !repeated.contains(&e.seq),
             _ => visible(e, st, conflicts),
         })
         .collect()
+}
+
+/// The agent's reports of the mode its session already ran in, each session followed through its
+/// options and switches on record (`ModeTrack`): recorded before Janus stopped recording them,
+/// they switched nothing.
+// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+fn repeated_modes(evs: &[&Event]) -> HashSet<i64> {
+    let mut modes: HashMap<(&str, Option<&str>), crate::agents::session_options::ModeTrack> = HashMap::new();
+    let mut out = HashSet::new();
+    for e in evs {
+        let kind = e.kind();
+        if !matches!(kind, EventKind::SessionControls | EventKind::SessionControl) {
+            continue;
+        }
+        let mode = modes.entry((e.actor.as_str(), e.subtask.as_deref())).or_default();
+        if kind == EventKind::SessionControls {
+            mode.options(data(e));
+        } else if !mode.follow(data(e)) {
+            out.insert(e.seq);
+        }
+    }
+    out
 }
 
 /// What a turn's tools did, counted for its folded line.

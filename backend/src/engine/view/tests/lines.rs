@@ -732,6 +732,50 @@ fn a_switch_names_what_the_session_offered() {
     assert_eq!(note_of(&en, model), "↺ You set Model to Claude Opus");
 }
 
+/// Reports of the mode a session already ran in, recorded before Janus stopped recording them,
+/// are not in its conversation: the mode Janus set at opening, the same report twice, the agent
+/// echoing the person's switch. Switches to another mode are.
+#[test]
+fn reports_of_the_mode_a_session_ran_in_are_not_shown() {
+    let mut log = chat_opened();
+    let add = |log: &mut Log, kind: &str, d: Value| {
+        log.add(ev(kind).actor("lead").to("lead").data(d));
+        log.events.len() as i64
+    };
+    let options = |current: &str| {
+        json!({ "controls": [{ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "config", "current": current,
+                               "options": [{ "value": "default", "name": "Manual" }, { "value": "bypassPermissions", "name": "Bypass permissions" }] }] })
+    };
+    let reported = |v: &str| json!({ "id": "mode", "value": v, "via": "mode" });
+    add(&mut log, "session.controls", options("bypassPermissions"));
+    let opening = [
+        add(&mut log, "session.control", reported("bypassPermissions")),
+        add(&mut log, "session.control", reported("bypassPermissions")),
+    ];
+    add(&mut log, "session.controls", options("bypassPermissions"));
+    let switched = add(&mut log, "session.control", reported("default"));
+    let again = add(&mut log, "session.control", reported("default"));
+    let user = add(
+        &mut log,
+        "session.control",
+        json!({ "id": "mode", "value": "bypassPermissions", "via": "config", "by": "user" }),
+    );
+    let echo = add(&mut log, "session.control", reported("bypassPermissions"));
+    let back = add(&mut log, "session.control", reported("default"));
+    let v = log.view();
+    let shown: Vec<i64> = v.sessions["member:lead"]
+        .rows
+        .iter()
+        .filter_map(|r| match r {
+            super::super::turns::Row::Item { seq, .. } => Some(*seq),
+            _ => None,
+        })
+        .filter(|seq| (opening[0]..=back).contains(seq))
+        .collect();
+    assert_eq!(shown, [switched, user, back], "not {opening:?}, {again} or {echo}");
+    assert_eq!(note_of(&v, switched), "↺ 模式切换为 Manual");
+}
+
 /// What Janus sends a session reads by its channel: an employee's instructions, the run kind's
 /// own working rules, earlier messages, or the prompt that started or nudged a turn.
 #[test]

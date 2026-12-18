@@ -598,15 +598,34 @@ impl App {
         }
     }
 
-    /// Record what `acp_view` made of an update, in the session it came from.
+    /// Record what the session said or had done (an update, its options, a switch), in the session
+    /// it came from. The agent reporting the mode the session already runs in is not recorded.
     pub(crate) fn show<H: Holder + ?Sized>(
         &self,
         h: &H,
         (kind, text, data): crate::engine::acp::updates::Shown,
         ctx: &Ctx<'_>,
     ) {
+        if !self.follow_mode(h, kind, &data, ctx) {
+            return;
+        }
         let e = ev(kind, Actor::of(ctx.member), text).data(data).scope(ctx);
         self.emit(h, e);
+    }
+
+    /// Follow the open session's mode through its options and switches as they are recorded
+    /// (`ModeTrack`): false for the agent reporting the mode it already runs in.
+    fn follow_mode<H: Holder + ?Sized>(&self, h: &H, kind: EventKind, data: &Value, ctx: &Ctx<'_>) -> bool {
+        if !matches!(kind, EventKind::SessionControls | EventKind::SessionControl) {
+            return true;
+        }
+        let mut st = h.hub().st.lock().unwrap();
+        let Some(s) = st.sessions.get_mut(&ctx.session()) else { return true };
+        if kind == EventKind::SessionControls {
+            s.mode.options(data);
+            return true;
+        }
+        s.mode.follow(data)
     }
 
     /// The agent's thinking since it last spoke or acted, as one `member.thought`, with how long it

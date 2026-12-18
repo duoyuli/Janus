@@ -443,7 +443,13 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
     let usage: Vec<Value> =
         evs.iter().filter(|e| e.kind.as_str() == "session.usage").map(|e| e.data.clone().unwrap()).collect();
     assert!(usage.iter().any(|u| u["used"] == 52000) && usage.iter().any(|u| u["totalTokens"] == 1500), "{usage:?}");
-    assert_eq!(one("session.control")["value"], "agent", "the agent switched its own mode");
+    // It reported the mode Janus set twice before switching: only the switch is recorded.
+    let reported: Vec<&Value> = evs
+        .iter()
+        .filter(|e| e.kind == "session.control" && e.subtask.as_deref() == Some("T1"))
+        .map(|e| &e.data.as_ref().unwrap()["value"])
+        .collect();
+    assert_eq!(reported, [&json!("agent")], "the agent switched its own mode, once");
 
     // The person switches the mode and points the agent at a file.
     act(

@@ -27,7 +27,14 @@ def sessions(ctx, c):
         c(kind in kinds, f"会话中能看到 Agent 的{what}（{kind}）")
     tool = [e for e in run.events() if e["type"] == "tool.call" and e.get("subtask") == "T1" and e["data"].get("diffs")]
     c(tool, "进行中的工具调用完成后带着 diff")
-    c(run.has("session.control", subtask="T1", data__id="mode"), "Agent 自己切换模式也记录下来")
+    # The fake reports the mode it runs in twice, as Claude Code does at the start of a turn, then
+    # switches: only the switch is recorded, and it is the one mode line T1's conversation shows.
+    switched = [e for e in run.has("session.control", subtask="T1", data__id="mode") if "by" not in e["data"]]
+    c(len(switched) == 1, f"Agent 自己切换模式记录下来，报来的当前模式不记录：{[e['data']['value'] for e in switched]}")
+    view = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T1&detail=1")
+    items = [r["seq"] for r in view["sessions"]["subtask:T1"]["rows"] if r["kind"] == "item"]
+    notes = [view["lines"][str(s)]["text"] for s in items if "模式切换为" in view["lines"].get(str(s), {}).get("text", "")]
+    c(switched and notes == [f"↺ 模式切换为 {switched[0]['data']['value'].title()}"], f"T1 的会话只有真切换的那一行模式：{notes}")
 
     # Two subtasks that may run together edit the same file.
     run.wait_event("subtask.conflict", timeout=60)
@@ -142,6 +149,8 @@ def conversation_in_turns(ctx, c, run):
     c("activity" in kinds and next(r for r in conv(st)["rows"] if r["kind"] == "head")["open"] is True, f"详细档：每一轮都展开：{kinds}")
     c(conv(st)["ghost"] == hint, f"选中命令后灰字显示它的参数：{conv(st)['ghost']}")
     c(conv(st)["preview"] == {"text": "", "tools": 0}, "会话结束后没有残留的实时预览")
+    modes = [n["text"] for n in conv(st)["notes"] if "模式切换为" in n["text"]]
+    c(len(modes) == 1, f"应用：会话里只有 Agent 真切换模式的那一行，没有报来的当前模式：{modes}")
     # Each call as its line reads (docs/architecture/20261213-macos_session_card.md#session_turns): a
     # failed command with its exit code and the description the agent gave it, an MCP call through
     # Janus's router by the tool it reached, the file an edit named, a thought by how long it took.

@@ -158,7 +158,7 @@ impl MainSession {
 }
 
 /// An open session: its agent's connection, where the person's commands reach it, whose it is,
-/// and the command list it last recorded.
+/// and the command list and mode it last recorded.
 pub(crate) struct OpenSession {
     pub(crate) conn: Arc<AcpConn>,
     pub(crate) steer: mpsc::UnboundedSender<Steer>,
@@ -167,6 +167,8 @@ pub(crate) struct OpenSession {
     pub(crate) opened: i64,
     /// What it last recorded as `session.commands`, so an unchanged list is not recorded again.
     pub(crate) commands: Option<String>,
+    /// The mode it runs in as recorded, so the agent's report of the same mode is not recorded.
+    pub(crate) mode: crate::agents::session_options::ModeTrack,
 }
 
 impl OpenSession {

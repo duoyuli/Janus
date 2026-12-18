@@ -110,6 +110,7 @@ impl App {
                     member: member.to_string(),
                     opened: now_ms(),
                     commands: None,
+                    mode: Default::default(),
                 };
                 st.sessions.insert(key.clone(), open);
             }

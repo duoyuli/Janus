@@ -220,6 +220,46 @@ pub fn session_label(session: &Value, controls: &[Value]) -> String {
     parts.join(" · ")
 }
 
+/// The mode a session runs in, followed through what its record says: its options
+/// (`session.controls`) name the mode control and its choice, each switch since (`session.control`)
+/// moves it. Claude Code reports its mode at the start of every turn, the one Janus set at opening
+/// included: such a report switched nothing. Recording a session follows its open session's
+/// (`App::show`), its conversation in the view follows the events on record (`turns::shown`).
+// @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+#[derive(Clone, Debug, Default)]
+pub struct ModeTrack {
+    /// The mode control's id among the session's options (`mode` for Claude Code's).
+    id: Option<String>,
+    /// Its current choice, once something said it.
+    value: Option<String>,
+}
+
+impl ModeTrack {
+    /// Session options `d` (`session.controls`): the mode is as they say. Options without a mode
+    /// control leave it as it was.
+    pub fn options(&mut self, d: &Value) {
+        let Some(c) = d["controls"].as_array().and_then(|a| a.iter().find(|c| c["category"] == "mode")) else {
+            return;
+        };
+        self.id = c["id"].as_str().map(str::to_owned);
+        self.value = c["current"].as_str().map(str::to_owned);
+    }
+
+    /// Switch `d` (`session.control`), followed: false when it is the agent reporting the mode the
+    /// session already runs in. A switch the person made, one that failed and one of another
+    /// control count as they are.
+    pub fn follow(&mut self, d: &Value) -> bool {
+        let of_mode = d["via"] == "mode" || (self.id.is_some() && d["id"].as_str() == self.id.as_deref());
+        if d["failed"] == true || !of_mode {
+            return true;
+        }
+        let value = d["value"].as_str().map(str::to_owned);
+        let repeated = d["by"].is_null() && value.is_some() && value == self.value;
+        self.value = value;
+        !repeated
+    }
+}
+
 #[cfg(test)]
 mod session_option_tests {
     use super::*;
@@ -308,6 +348,41 @@ mod session_option_tests {
 
         // An agent that declares nothing.
         assert_eq!(session_options(&json!({ "configOptions": [] }))["controls"], json!([]));
+    }
+
+    /// An agent's report of the mode its session already runs in switched nothing; a report of
+    /// another mode, a switch the person made and every other switch do.
+    #[test]
+    fn a_report_of_the_mode_a_session_runs_in_switches_nothing() {
+        let reported = |v: &str| json!({ "id": "mode", "value": v, "via": "mode" });
+        let mut t = ModeTrack::default();
+        assert!(t.follow(&reported("auto")), "nothing said the mode yet: the first report is news");
+        assert!(!t.follow(&reported("auto")), "the same report again");
+        // Claude Code's mode is a config option named `mode`, its report a session mode.
+        t.options(&json!({ "controls": [
+            { "id": "fast", "category": "model_config", "current": "off" },
+            { "id": "mode", "category": "mode", "via": "config", "current": "bypassPermissions" },
+        ] }));
+        assert!(!t.follow(&reported("bypassPermissions")), "the mode Janus set at opening");
+        assert!(!t.follow(&reported("bypassPermissions")));
+        assert!(t.follow(&reported("acceptEdits")), "the agent switched");
+        assert!(t.follow(&reported("default")), "and switched again");
+        assert!(!t.follow(&reported("default")));
+        // The person's switch of the config option moves it; their switch to the same mode is still theirs.
+        let by_user = |v: &str| json!({ "id": "mode", "value": v, "via": "config", "by": "user" });
+        assert!(t.follow(&by_user("acceptEdits")));
+        assert!(!t.follow(&reported("acceptEdits")), "the agent echoing the person's switch");
+        assert!(t.follow(&by_user("acceptEdits")));
+        // A failed switch and another control's leave the mode as it was.
+        assert!(t.follow(&json!({ "id": "mode", "failed": true, "error": "busy" })));
+        assert!(t.follow(&json!({ "id": "model", "value": "acceptEdits", "via": "config", "by": "user" })));
+        assert!(!t.follow(&reported("acceptEdits")));
+        // Options without a mode control (a loaded session that returned none) keep the mode known.
+        t.options(&json!({ "controls": [] }));
+        assert!(!t.follow(&reported("acceptEdits")));
+        // New options (a model switch, a new session) say the mode afresh.
+        t.options(&json!({ "controls": [{ "id": "mode", "category": "mode", "current": "default" }] }));
+        assert!(t.follow(&reported("acceptEdits")));
     }
 
     #[test]
