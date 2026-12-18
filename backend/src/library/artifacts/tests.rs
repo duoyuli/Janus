@@ -178,7 +178,8 @@ fn a_file_is_read_from_the_working_directory() {
 
 /// Nothing outside the working directory, hidden, not a plain file or over the limit is read, and
 /// a publish with it stores nothing: `..`, an absolute path outside, a link that leads out or to
-/// something hidden, `.env`, `.git/config`, a folder, a missing file and one over 16 MiB.
+/// something hidden, `.env`, `.git/config`, a hard link, a folder, a missing file and one over
+/// 16 MiB.
 #[test]
 fn only_plain_files_inside_the_working_directory_are_read() {
     let base = crate::base::scratch::dir("artifacts_source_refused");
@@ -191,6 +192,8 @@ fn only_plain_files_inside_the_working_directory_are_read() {
     std::os::unix::fs::symlink(base.join("outside.txt"), work.join("out.txt")).unwrap();
     std::os::unix::fs::symlink(work.join(".env"), work.join("env.txt")).unwrap();
     std::os::unix::fs::symlink(&base, work.join("up")).unwrap();
+    // A hard link looks like a plain file inside; it may be another name of a file outside.
+    std::fs::hard_link(base.join("outside.txt"), work.join("linked.txt")).unwrap();
     let big = std::fs::File::create(work.join("big.html")).unwrap();
     big.set_len(MAX_FILE_BYTES as u64 + 1).unwrap();
     let outside = base.join("outside.txt").to_string_lossy().into_owned();
@@ -210,6 +213,7 @@ fn only_plain_files_inside_the_working_directory_are_read() {
         ("report", "not a plain file"),
         ("missing.html", "There is no"),
         ("big.html", "over 16 MiB"),
+        ("linked.txt", "more than one name"),
     ];
     for (from, why) in cases {
         let refused = publish_from(&root, &work, from).unwrap_err();

@@ -118,6 +118,15 @@ pub fn source(workdir: &Path, from: &str, lang: Lang) -> std::result::Result<Vec
             "{from} is not a plain file: give each file of a folder in files"
         ));
     }
+    // A hard link cannot be told from the file it names, which may be outside the working
+    // directory or hidden: a file with more than one name is not read.
+    if std::os::unix::fs::MetadataExt::nlink(&meta) > 1 {
+        return Err(tr!(
+            lang,
+            "{from} 有不止一个名字（硬链接），可能是工作目录外面或隐藏的文件：把内容复制成一个新文件再发布",
+            "{from} has more than one name (a hard link) and may be a file outside the working directory or hidden: copy its content into a new file first"
+        ));
+    }
     let mb = MAX_FILE_BYTES / 1024 / 1024;
     let over = || tr!(lang, "{from} 超过 {mb} MiB", "{from} is over {mb} MiB");
     if meta.len() > MAX_FILE_BYTES as u64 {
