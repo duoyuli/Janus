@@ -224,7 +224,7 @@ mod tests {
             GoalWhy::Queued,
             GoalWhy::NeverStarted,
             GoalWhy::Starting,
-            GoalWhy::AlreadyDelivered,
+            GoalWhy::ResultOnBranch,
             GoalWhy::Paused,
             GoalWhy::NotPaused,
             GoalWhy::NotDelivered(RecordStatus::Running),

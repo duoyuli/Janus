@@ -361,14 +361,14 @@ impl App {
 
     /// Stop a live run the rule lets stop (`GoalFacts::allowed`).
     fn cancel(&self, run: &Run) -> Result<()> {
-        let delivered = self.last_delivery_seq(&run.hub.id) > 0;
+        let on_branch = self.result_brought(&run.hub.id, run.worktree.is_some());
         let (conns, moved) = {
             // Asked and changed under one lock: a driver's own move (failed, interrupted,
             // delivered) comes wholly before, and the rule sees it, or after, and is dropped.
             // Stored first: a cancel that could not be stored stops nothing, so a restart does
             // not find the run unfinished and carry on with it.
             let mut st = run.hub.st.lock().unwrap();
-            facts_in(&st, delivered).allowed(RecordOp::Cancel)?;
+            facts_in(&st, on_branch).allowed(RecordOp::Cancel)?;
             let moved = self.move_status(run, &mut st, RecordStatus::Cancelled)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
@@ -422,8 +422,8 @@ impl App {
 
     /// What the run-action rule reads about a run the service holds: its memory of it.
     pub(crate) fn live_facts(&self, run: &Run) -> GoalFacts {
-        let delivered = self.last_delivery_seq(&run.hub.id) > 0;
-        facts_in(&run.hub.st.lock().unwrap(), delivered)
+        let on_branch = self.result_brought(&run.hub.id, run.worktree.is_some());
+        facts_in(&run.hub.st.lock().unwrap(), on_branch)
     }
 
     /// What the run-action rule reads about a goal run the service does not hold: its record.
@@ -431,7 +431,10 @@ impl App {
         GoalFacts {
             status: row.status,
             live: false,
-            delivered: self.last_delivery_seq(&row.id) > 0,
+            on_branch: self.result_brought(
+                &row.id,
+                RecordSnapshot::of(&row.snapshot).ok().and_then(|s| WorktreeOf::of_snapshot(&s)).is_some(),
+            ),
             never_started: never_started(row),
             lead_busy: false,
             asking: false,
@@ -449,11 +452,11 @@ pub(crate) fn never_started(row: &RecordRow) -> bool {
 
 /// What the run-action rule reads about a run the service holds, from its state `st`, held by
 /// the caller.
-fn facts_in(st: &RunSt, delivered: bool) -> GoalFacts {
+fn facts_in(st: &RunSt, on_branch: bool) -> GoalFacts {
     GoalFacts {
         status: st.status,
         live: true,
-        delivered,
+        on_branch,
         never_started: false,
         lead_busy: st.main.in_turn(),
         asking: st.pending.values().any(|p| !p.outlives_session()),

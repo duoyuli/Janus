@@ -467,3 +467,27 @@ async fn an_accepted_held_result_is_not_held_again_after_the_lead_deals_with_the
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A run whose result was held off the branch can be stopped once it is at work again, and then
+/// deleted: nothing of it is on the person's branch for stopping to leave behind. Once a delivery
+/// brought it back, stopping is refused as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_held_run_at_work_again_can_be_stopped() {
+    let h = harness(
+        "unresolved-held-stop",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["write:notes.md"], "T2": ["fail", "work-fail", "hold:t2-go"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T2 failed", |e| subtask_event(e, "subtask.failed", "T2")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T2", "session": "new" })).await;
+    assert!(!err, "{text}");
+    wait_status(&h.app, &run, "running").await;
+    let r = h.app.run(&run).unwrap();
+    h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
+    assert_eq!(status(&h.app, &run), "cancelled");
+    assert!(!h.repo.join("notes.md").exists(), "nothing reached the branch");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

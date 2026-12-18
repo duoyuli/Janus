@@ -120,7 +120,7 @@ def review(ctx, c):
             c(drawn(ctx.app.picture(name)), f"应用：{page} 页画出来了（{name}.png）")
 
     code, text = run.act_error("cancel")
-    c(code == 400 and "已经交付过" in text, f"交付后停止被拒绝：结果已经在分支上（{code}）")
+    c(code == 400 and "已经放进你的分支" in text, f"交付后停止被拒绝：结果已经在分支上（{code}）")
 
     # The person asks for more: the lead writes a file, and the run is delivered again, this round alone.
     run.act("message", text="再补一份说明 [write extra.md]", member="lead")

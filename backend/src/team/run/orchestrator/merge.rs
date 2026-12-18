@@ -330,6 +330,18 @@ impl App {
         crate::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
     }
 
+    /// Whether a delivery or the person's acceptance put run `run_id`'s result on their branch or
+    /// in their folder: in a worktree (`in_worktree`), a merge-back on record; outside one, any
+    /// delivery, the run working in the folder itself. A delivery held off the branch, or one that
+    /// could not merge, put nothing there. Unreadable, it counts as brought.
+    pub(crate) fn result_brought(&self, run_id: &str, in_worktree: bool) -> bool {
+        match in_worktree {
+            true => crate::base::config::logged(self.db.merge_backs_of(run_id), "reading a run's merge-backs")
+                .is_none_or(|m| !m.is_empty()),
+            false => self.last_delivery_seq(run_id) > 0,
+        }
+    }
+
     /// The commit holding the run's result as last brought back, by a delivery (`run.merged`) or
     /// the person accepting (`run.accepted`): its `data.result`.
     pub(super) fn last_merged(&self, run_id: &str) -> Result<Option<String>> {

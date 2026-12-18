@@ -12,8 +12,9 @@ pub struct GoalFacts {
     pub status: RecordStatus,
     /// In the service's memory.
     pub live: bool,
-    /// A delivery already put its result on the person's branch (or in their folder).
-    pub delivered: bool,
+    /// A delivery or acceptance already put its result on the person's branch (or in their
+    /// folder): not one held off the branch or one that could not merge.
+    pub on_branch: bool,
     /// It left the queue but never got its snapshot: it queues again.
     pub never_started: bool,
     /// The lead is in a turn (what the person asked after a delivery).
@@ -32,7 +33,7 @@ pub enum GoalWhy {
     NeverStarted,
     /// It just left the queue and is being set up.
     Starting,
-    AlreadyDelivered,
+    ResultOnBranch,
     Paused,
     NotPaused,
     NotDelivered(RecordStatus),
@@ -73,10 +74,10 @@ impl Reason for GoalWhy {
                 )
                 .into(),
             GoalWhy::Starting => l.pick("这个任务正在开始，稍后再试", "This run is starting; try again in a moment").into(),
-            GoalWhy::AlreadyDelivered => l
+            GoalWhy::ResultOnBranch => l
                 .pick(
-                    "这个任务已经交付过，结果已经在你的分支或目录里，停止撤不回它。要停下负责人这一轮，就打断它；不想要这个结果，让负责人回退。",
-                    "This run already delivered: its result is on your branch or in your folder, and stopping cannot take it back. Interrupt the lead to stop its turn; ask the lead to revert the result if you do not want it.",
+                    "这个任务的结果已经放进你的分支或目录，停止撤不回它。要停下负责人这一轮，就打断它；不想要这个结果，让负责人回退。",
+                    "This run's result is on your branch or in your folder already, and stopping cannot take it back. Interrupt the lead to stop its turn; ask the lead to revert the result if you do not want it.",
                 )
                 .into(),
             GoalWhy::Paused => l.pick("这个任务已经暂停", "This run is paused already").into(),
@@ -176,9 +177,10 @@ impl GoalFacts {
         }
         match op {
             // A delivery already put its result on the person's branch: stopping would only end
-            // the lead's conversation and call the run cancelled.
+            // the lead's conversation and call the run cancelled. One held off the branch is not
+            // there, and can be stopped (and then deleted).
             // @project-doc docs/domains/20261031-run_lifecycle.md#user_actions
-            RecordOp::Cancel if self.delivered => Err(GoalWhy::AlreadyDelivered),
+            RecordOp::Cancel if self.on_branch => Err(GoalWhy::ResultOnBranch),
             RecordOp::Pause | RecordOp::Resume | RecordOp::Cancel if !self.status.is_active() => {
                 Err(Common::NotActive(op, self.status).into())
             }
@@ -208,7 +210,7 @@ mod tests {
         GoalFacts {
             status,
             live,
-            delivered: false,
+            on_branch: false,
             never_started: false,
             lead_busy: false,
             asking: false,
@@ -245,11 +247,11 @@ mod tests {
     }
 
     #[test]
-    fn a_live_run_is_stopped_only_before_its_first_delivery_and_accepted_only_when_it_rests() {
+    fn a_live_run_is_stopped_only_before_its_result_is_on_the_branch_and_accepted_only_when_it_rests() {
         let running = facts(RecordStatus::Running, true);
         assert!(running.rule(RecordOp::Cancel).is_ok());
         assert!(running.rule(RecordOp::Pause).is_ok());
-        assert_eq!(GoalFacts { delivered: true, ..running }.rule(RecordOp::Cancel), Err(GoalWhy::AlreadyDelivered));
+        assert_eq!(GoalFacts { on_branch: true, ..running }.rule(RecordOp::Cancel), Err(GoalWhy::ResultOnBranch));
         let delivered = facts(RecordStatus::Delivered, true);
         assert!(delivered.rule(RecordOp::Accept).is_ok());
         assert_eq!(GoalFacts { lead_busy: true, ..delivered }.rule(RecordOp::Accept), Err(GoalWhy::LeadBusy));

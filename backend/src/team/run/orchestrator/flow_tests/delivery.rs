@@ -65,7 +65,11 @@ async fn work_after_acceptance_is_delivered_again() {
 /// Acceptance waits while the lead still works on what the person asked after delivery.
 #[tokio::test(flavor = "multi_thread")]
 async fn acceptance_waits_for_the_lead() {
-    let h = harness("deliver-busy", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"], "unknown": ["slow"] }));
+    let h = harness(
+        "deliver-busy",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["write:t1.md"], "unknown": ["slow"] }),
+    );
     let run = delivered(&h).await;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再检查一遍" }));
     wait_until(&h.app, &run, "the follow-up prompt", |e| {
@@ -77,9 +81,9 @@ async fn acceptance_waits_for_the_lead() {
     let refused = h.app.action(&r, &action_of(json!({ "type": "accept" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("负责人还在处理"), "{refused:#}");
     assert_eq!(status(&h.app, &run), "delivered");
-    // The result is out already: stopping would only end the conversation, so it is refused.
+    // The result is on the branch already: stopping would only end the conversation, so it is refused.
     let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
-    assert!(format!("{refused:#}").contains("已经交付过"), "{refused:#}");
+    assert!(format!("{refused:#}").contains("已经放进你的分支"), "{refused:#}");
     assert_eq!(status(&h.app, &run), "delivered");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
