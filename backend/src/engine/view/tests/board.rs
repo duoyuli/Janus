@@ -314,13 +314,50 @@ fn a_pause_by_janus_opens_for_the_person() {
     assert_eq!((note.actions[0].label.as_str(), note.detail.as_str()), ("继续", error));
     let en = log.view_in(Lang::En, true, &json!({}));
     assert!(en.board.pending.iter().any(|o| o.title.contains("broke off again on its retry")));
+    log.add(ev("run.resumed").actor("user"));
+    let v = log.view();
+    assert!(!v.board.pending.iter().any(|o| o.kind == PendingKind::RunPaused) && v.pause_note.is_none());
     // An error nobody can read still says what to do.
+    let mut log = goal_run();
     log.add(ev("run.paused").actor("janus").to("user").data(json!({
         "reason": "no_progress", "member": "lead", "error": "gateway said something new"
     })));
     let o = log.view().board.pending.into_iter().find(|o| o.kind == PendingKind::RunPaused).unwrap();
     assert!(o.title.starts_with("负责人重新打开会话后还是断了") && o.text.contains("看详细信息里的错误"), "{o:?}");
-    log.add(ev("run.resumed").actor("user"));
+}
+
+/// Every session that broke off while Janus had the run paused is in its one open item, each
+/// with why (A7, D9): the later ones by their failure, or by a pause of their own in a log from
+/// before. A restart keeps it, worded for going on from where it stopped (D8), until the run goes on.
+#[test]
+fn a_pause_by_janus_lists_every_session_and_outlives_a_restart() {
+    let mut log = goal_run();
+    log.add(ev("run.paused").actor("janus").to("user").data(json!({
+        "reason": "no_progress", "subtask": "T1", "member": "researcher", "error": "first"
+    })));
+    log.add(ev("attempt.failed").subtask("T1").data(json!({ "error": "first", "next": "paused" })));
+    log.add(ev("lead.failed").data(json!({ "error": "lead broke", "next": "pause" })));
     let v = log.view();
-    assert!(!v.board.pending.iter().any(|o| o.kind == PendingKind::RunPaused) && v.pause_note.is_none());
+    let o = v.board.pending.iter().find(|o| o.kind == PendingKind::RunPaused).unwrap();
+    assert_eq!(
+        (o.subtasks.clone(), o.members.clone()),
+        (vec!["T1".to_string()], vec!["researcher".into(), "lead".into()])
+    );
+    assert!(o.title.starts_with("2 个会话"), "{}", o.title);
+    let note = v.pause_note.as_ref().unwrap();
+    assert!(note.fix.contains("（T1）：first") && note.fix.contains("负责人：lead broke"), "{}", note.fix);
+    assert!(note.detail.contains("first") && note.detail.contains("lead broke"), "{}", note.detail);
+    // Before A7 each session paused the run again: the same item, not one per pause.
+    log.add(ev("run.paused").actor("janus").to("user").data(json!({
+        "reason": "no_progress", "member": "lead", "error": "lead again"
+    })));
+    let v = log.view();
+    assert_eq!(v.board.pending.iter().filter(|o| o.kind == PendingKind::RunPaused).count(), 1);
+    assert!(v.pause_note.as_ref().unwrap().fix.contains("负责人：lead again"));
+    log.add(ev("run.interrupted").data(json!({ "after": "janus_paused" })));
+    let v = log.view();
+    let note = v.pause_note.as_ref().expect("the pause outlives the restart");
+    assert!(note.fix.contains("从中断处继续"), "{}", note.fix);
+    log.add(ev("run.recovered").data(json!({ "status": "running" })));
+    assert!(log.view().pause_note.is_none(), "going on is over it");
 }

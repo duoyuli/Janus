@@ -152,6 +152,9 @@ wire_enum! {
         GoesOn = "goes_on",
         /// The person paused it before the restart: it waits for them.
         Paused = "paused",
+        /// Janus paused it before the restart, because sessions it reopened broke off again with
+        /// nothing done (`data.causes`): it waits for the person to deal with that.
+        JanusPaused = "janus_paused",
         /// It continued by itself after the last restart and no agent did anything before this
         /// one: it waits for the person.
         NoProgress = "no_progress",
@@ -167,10 +170,34 @@ impl AfterRestart {
         d["after"].as_str().and_then(AfterRestart::parse)
     }
 
+    /// The sessions Janus had paused the run for, from a `run.interrupted` event's data
+    /// (`causes`), in `lang`: 「T1：…；负责人：…」.
+    pub fn causes(d: &serde_json::Value, lang: Lang) -> String {
+        let s = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+        d["causes"]
+            .as_array()
+            .map(|causes| {
+                causes
+                    .iter()
+                    .map(|c| {
+                        let who = match s(&c["subtask"]) {
+                            t if t.is_empty() => lang.pick("负责人", "the lead").to_string(),
+                            t => t,
+                        };
+                        let error = crate::base::text::clip(&s(&c["error"]), 80);
+                        format!("{who}{}{error}", lang.pick("：", ": "))
+                    })
+                    .collect::<Vec<_>>()
+                    .join(lang.pick("；", "; "))
+            })
+            .unwrap_or_default()
+    }
+
     /// Why the run stopped, in `lang`: what the restart left it to, or that it could not go on
-    /// by itself (`error`, when there is one).
+    /// by itself (`error`, when there is one). For `JanusPaused`, `error` is why Janus had paused
+    /// it (`causes`).
     pub fn text(self, lang: Lang, error: &str) -> String {
-        if !error.is_empty() {
+        if !error.is_empty() && self != AfterRestart::JanusPaused {
             return match lang {
                 Lang::Zh => format!("服务重启后没能自动继续：{error}。可以从中断处继续"),
                 Lang::En => format!(
@@ -178,18 +205,27 @@ impl AfterRestart {
                 ),
             };
         }
-        let (zh, en) = match self {
-            AfterRestart::GoesOn => ("服务启动后自动从中断处继续", "It goes on where it stopped once Janus is up"),
-            AfterRestart::Paused => {
-                ("重启前已暂停，等你从中断处继续", "It was paused before the restart and waits for you to resume it")
+        let (zh, en): (String, String) = match self {
+            AfterRestart::GoesOn => {
+                ("服务启动后自动从中断处继续".into(), "It goes on where it stopped once Janus is up".into())
             }
+            AfterRestart::Paused => (
+                "重启前你暂停了任务，等你从中断处继续".into(),
+                "You paused it before the restart; it waits for you to resume it".into(),
+            ),
+            AfterRestart::JanusPaused => (
+                format!("重启前 Janus 暂停了任务，会话重新打开后还是断了（{error}），处理好后从中断处继续"),
+                format!(
+                    "Before that, Janus had paused the run because sessions broke off again after they were reopened ({error}); deal with that, then resume it where it stopped"
+                ),
+            ),
             AfterRestart::NoProgress => (
-                "上次重启后自动继续，还没有任何进展又中断了，等你决定是否继续",
-                "It went on by itself after the last restart and stopped again before any progress; it waits for you to decide",
+                "上次重启后自动继续，还没有任何进展又中断了，等你决定是否继续".into(),
+                "It went on by itself after the last restart and stopped again before any progress; it waits for you to decide".into(),
             ),
             AfterRestart::Person => (
-                "可以从中断处继续，或者直接给某个 Agent 发消息",
-                "It can resume where it stopped, or you can message one of its agents",
+                "可以从中断处继续，或者直接给某个 Agent 发消息".into(),
+                "It can resume where it stopped, or you can message one of its agents".into(),
             ),
         };
         match lang {
@@ -250,12 +286,23 @@ mod tests {
     #[test]
     fn an_interrupted_run_is_worded_from_what_the_restart_left_it_to() {
         let paused = AfterRestart::of(&serde_json::json!({ "after": "paused" })).unwrap();
-        assert_eq!(paused.text(Lang::Zh, ""), "编排器重启，进行中的 Agent 会话已关闭。重启前已暂停，等你从中断处继续");
+        assert_eq!(
+            paused.text(Lang::Zh, ""),
+            "编排器重启，进行中的 Agent 会话已关闭。重启前你暂停了任务，等你从中断处继续"
+        );
         assert_eq!(
             AfterRestart::Person.text(Lang::Zh, "团队已删除"),
             "服务重启后没能自动继续：团队已删除。可以从中断处继续"
         );
         assert!(AfterRestart::GoesOn.text(Lang::En, "").starts_with("Janus restarted and closed"));
+        // Janus's own pause says which sessions broke off, not that the person paused it (D8).
+        let d = serde_json::json!({ "after": "janus_paused", "causes": [
+            { "member": "m1", "subtask": "T1", "error": "429" }, { "member": "lead", "error": "exit 1" }
+        ] });
+        let causes = AfterRestart::causes(&d, Lang::Zh);
+        assert_eq!(causes, "T1：429；负责人：exit 1");
+        let said = AfterRestart::of(&d).unwrap().text(Lang::Zh, &causes);
+        assert!(said.contains("重启前 Janus 暂停了任务") && said.contains("T1：429"), "{said}");
         assert_eq!(AfterRestart::of(&serde_json::json!({ "after": "odd" })), None);
     }
 

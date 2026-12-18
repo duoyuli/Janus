@@ -136,10 +136,10 @@ impl App {
                     LeadNext::Reopen => tokio::time::sleep(app.cfg.retry_after).await,
                     LeadNext::Pause => {
                         // Checked under the lock above; a pause that could not be set is a stop.
-                        if r.hub.st.lock().unwrap().set_paused(true).is_err() {
+                        if !app.janus_pause(&r, &mut r.hub.st.lock().unwrap(), None, "lead", &error) {
                             break;
                         }
-                        app.paused_by_janus(&r, None, "lead", &error);
+                        app.after_janus_pause(&r);
                         if !app.until_continued(&r).await {
                             return;
                         }

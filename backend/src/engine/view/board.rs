@@ -7,6 +7,7 @@ use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::store::db::Event;
+use crate::team::run::model::event_data::{AfterAttempt, LeadNext};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -297,6 +298,32 @@ impl Notice {
     }
 }
 
+/// One session whose automatic reopen broke off again with nothing done, while Janus had the run
+/// paused: who, on which subtask (none for the lead), and its last failure.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PauseCause {
+    pub member: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub subtask: String,
+    pub error: String,
+}
+
+/// Janus's own pause of the run: the `run.paused` that began it, and each session that broke off
+/// again while it held, once with its last failure (A7, D9). The later ones are on record only as
+/// their failure (`attempt.failed` `next: paused`, `lead.failed` `next: pause`).
+#[derive(Clone)]
+pub(super) struct JanusPause {
+    notice: Notice,
+    pub(super) causes: Vec<PauseCause>,
+}
+
+impl JanusPause {
+    fn add(&mut self, cause: PauseCause) {
+        self.causes.retain(|c| !(c.member == cause.member && c.subtask == cause.subtask));
+        self.causes.push(cause);
+    }
+}
+
 /// What the board keeps while the events go by, besides the run's state.
 #[derive(Clone, Default)]
 pub(super) struct BoardFold {
@@ -304,8 +331,9 @@ pub(super) struct BoardFold {
     stalls: HashMap<String, (i64, String)>,
     /// The lead's own stall goes to the person: nobody else watches the lead.
     lead_stall: Option<Notice>,
-    /// Janus's own pause of the run, until the person continues it; their own pause has none.
-    janus_pause: Option<Notice>,
+    /// Janus's own pause of the run, until the person continues it or the run moves on; their
+    /// own pause has none. A restart keeps it: the run waits on the person for the same reason.
+    pub(super) janus_pause: Option<JanusPause>,
     /// The run has waited long on the queue, in this spell on it.
     queue_wait: Option<Notice>,
     /// Sessions that have waited long for an agent seat, by subtask (empty for the lead's) and
@@ -350,8 +378,29 @@ impl BoardFold {
             EventKind::LeadStalled => {
                 self.lead_stall = (!truthy(&d["resolved"])).then(|| Notice::of(e));
             }
-            EventKind::RunPaused => self.janus_pause = (e.actor() == Actor::Janus).then(|| Notice::of(e)),
-            EventKind::RunResumed => self.janus_pause = None,
+            EventKind::RunPaused if e.actor() == Actor::Janus => {
+                let cause =
+                    PauseCause { member: text(&d["member"]), subtask: text(&d["subtask"]), error: text(&d["error"]) };
+                match &mut self.janus_pause {
+                    // A log from before A7 paused again for each session.
+                    Some(p) => p.add(cause),
+                    None => self.janus_pause = Some(JanusPause { notice: Notice::of(e), causes: vec![cause] }),
+                }
+            }
+            EventKind::RunPaused | EventKind::RunResumed => self.janus_pause = None,
+            EventKind::AttemptFailed
+                if d["next"].as_str().and_then(AfterAttempt::parse) == Some(AfterAttempt::Paused) =>
+            {
+                if let Some(p) = &mut self.janus_pause {
+                    let member = st.subtask(&subtask).map(|t| t.member.clone()).unwrap_or_default();
+                    p.add(PauseCause { member, subtask: subtask.clone(), error: text(&d["error"]) });
+                }
+            }
+            EventKind::LeadFailed if d["next"].as_str().and_then(LeadNext::parse) == Some(LeadNext::Pause) => {
+                if let Some(p) = &mut self.janus_pause {
+                    p.add(PauseCause { member: "lead".into(), subtask: String::new(), error: text(&d["error"]) });
+                }
+            }
             EventKind::RunQueueWaited => self.queue_wait = Some(Notice::of(e)),
             // A new spell on the queue, or the run left it.
             EventKind::RunQueued | EventKind::RunRequeued | EventKind::RunStarting => self.queue_wait = None,
@@ -415,6 +464,11 @@ impl BoardFold {
             }
             _ => {}
         }
+        // A pause ends with a continue or the run moving on (`RecordStatus::holds_pause`); a
+        // restart keeps Janus's, until the run is continued from where it stopped (D8).
+        if !st.run.paused && st.run.status != Some(RecordStatus::Interrupted) {
+            self.janus_pause = None;
+        }
     }
 
     /// The board at this point, with `st` the run's state there.
@@ -441,13 +495,23 @@ impl BoardFold {
         if let Some(n) = self.lead_stall.as_ref().filter(|_| st.run.active()) {
             open.push(n.fact(PendingKey::LeadStall(n.seq), PendingKind::LeadStall, &[], &["lead"]));
         }
-        // Only while the pause holds: a continue, a restart or the run ending is over it.
-        if let Some(n) = self.janus_pause.as_ref().filter(|_| st.run.paused) {
-            let subtask = n.data["subtask"].as_str().unwrap_or_default();
-            let member = n.data["member"].as_str().unwrap_or_default();
-            let subtasks: &[&str] = if subtask.is_empty() { &[] } else { &[subtask] };
-            let mut o = n.fact(PendingKey::Paused(n.seq), PendingKind::RunPaused, subtasks, &[member]);
-            o.who = member.to_string();
+        // Every session that broke off again, each with why (`data.causes`); one item for the
+        // pause, under the key of the event that began it.
+        if let Some(p) = &self.janus_pause {
+            let n = &p.notice;
+            let subtasks: Vec<&str> = p.causes.iter().map(|c| c.subtask.as_str()).filter(|t| !t.is_empty()).collect();
+            let mut members: Vec<&str> = vec![];
+            for c in &p.causes {
+                if !members.contains(&c.member.as_str()) {
+                    members.push(&c.member);
+                }
+            }
+            let mut o = n.fact(PendingKey::Paused(n.seq), PendingKind::RunPaused, &subtasks, &members);
+            o.who = members.first().copied().unwrap_or_default().to_string();
+            o.data["causes"] = serde_json::json!(p.causes);
+            if st.run.status == Some(RecordStatus::Interrupted) {
+                o.data["interrupted"] = Value::Bool(true);
+            }
             open.push(o);
         }
         if let Some(n) = self.queue_wait.as_ref().filter(|_| st.run.status == Some(RecordStatus::Queued)) {

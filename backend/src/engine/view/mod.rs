@@ -52,7 +52,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use crate::engine::session::messages::visible_text;
 pub use crate::engine::session::requests::PermissionKind;
-pub use board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
+pub use board::{BoardFacts, InputMode, PauseCause, PendingFact, PendingKind, QuickAction};
 pub use card::{pending, row_label, row_title};
 pub use review::{Review, ReviewStage, Unfinished};
 pub use state::*;
@@ -95,6 +95,12 @@ pub struct DiffView {
 }
 
 impl Fold {
+    /// The sessions Janus paused the run for, while its pause holds (`board::JanusPause`); none
+    /// while it is not paused or the person paused it.
+    pub fn janus_paused(&self) -> Option<Vec<PauseCause>> {
+        self.board.janus_pause.as_ref().filter(|_| self.state.run.paused).map(|p| p.causes.clone())
+    }
+
     pub fn apply(&mut self, e: &Event) {
         self.usage.apply(e);
         self.state.apply(e);

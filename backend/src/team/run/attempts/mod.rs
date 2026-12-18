@@ -124,6 +124,7 @@ impl App {
         // retry is recorded now and waits in the scheduler (`retry_at`): the board shows the
         // failure at once, and a cancel by the lead meanwhile reaches a pending subtask (AT-10).
         let retry_at = std::time::Instant::now() + self.cfg.retry_after;
+        let mut paused_by = None;
         let (next, max_attempts) = {
             let mut st = run.hub.st.lock().unwrap();
             let cancelled = st.cancelled();
@@ -157,6 +158,7 @@ impl App {
                         _ => {}
                     }
                     let max_attempts = t.def.max_attempts;
+                    let member = t.member.clone();
                     // The next attempt goes back into the session this one broke off from: what
                     // the agent read and did is still there, so it picks up instead of starting
                     // over. A subtask that never opened a session starts a new one.
@@ -165,12 +167,16 @@ impl App {
                     {
                         t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()), held: false });
                     }
+                    if matches!(next, AfterFailure::Paused) {
+                        paused_by = Some(member);
+                    }
                     (next, max_attempts)
                 }
             };
-            if matches!(settled.0, AfterFailure::Paused) {
-                // `holds_pause` was checked under this lock: setting it cannot fail.
-                let _ = st.set_paused(true);
+            // Under the same lock as the decision, so a continue cannot come in between the pause
+            // and its event (A8). `holds_pause` was checked under this lock: it cannot fail.
+            if let Some(member) = &paused_by {
+                self.janus_pause(run, &mut st, Some(id), member, &msg);
             }
             settled
         };
@@ -206,8 +212,7 @@ impl App {
             ),
         );
         if matches!(next, AfterFailure::Paused) {
-            let member = self.assignee(run, id);
-            self.paused_by_janus(run, Some(id), &member, &msg);
+            self.after_janus_pause(run);
         } else if matches!(next, AfterFailure::Retry) {
             let wait = self.cfg.retry_after;
             self.emit(

@@ -11,6 +11,7 @@ use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
 use crate::engine::record::status::AfterRestart;
 use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
+use crate::engine::view::PauseCause;
 use crate::team::run::model::event_data::AfterAttempt;
 
 impl App {
@@ -158,22 +159,32 @@ impl App {
     /// interrupted would wait forever. A run the person paused waits for them. So does one that
     /// went on by itself after the last restart and was cut off again before any agent did
     /// anything: continuing it once more might only repeat whatever stopped the service.
-    fn goes_on_after_restart(&self, run_id: &str) -> Result<AfterRestart> {
+    /// A run Janus paused itself says for which sessions (`causes`), so the person still sees why
+    /// once it is interrupted (D8).
+    fn goes_on_after_restart(&self, run_id: &str) -> Result<(AfterRestart, Vec<PauseCause>)> {
         // Paused as the run's view replays it: the same rule as the service's memory
         // (`RecordStatus::holds_pause`), so a pause the run moved on from (delivered, then a message)
         // or a continue ended does not hold.
-        if self.views.current(run_id, |after| self.db.events(run_id, after), |f| f.state.run.paused)? {
-            return Ok(AfterRestart::Paused);
+        let (paused, janus) = self.views.current(
+            run_id,
+            |after| self.db.events(run_id, after),
+            |f| (f.state.run.paused, f.janus_paused()),
+        )?;
+        if let Some(causes) = janus {
+            return Ok((AfterRestart::JanusPaused, causes));
+        }
+        if paused {
+            return Ok((AfterRestart::Paused, vec![]));
         }
         let recovered = self.db.latest_event(run_id, EventKind::RunRecovered)?;
         let since = recovered.as_ref().map(|e| e.seq).unwrap_or(0);
         if recovered.is_some_and(|e| e.data.is_some_and(|d| d["auto"] == true)) {
             let worked = self.db.events(run_id, since)?.iter().any(|e| e.kind().is_agent_progress());
             if !worked {
-                return Ok(AfterRestart::NoProgress);
+                return Ok((AfterRestart::NoProgress, vec![]));
             }
         }
-        Ok(AfterRestart::GoesOn)
+        Ok((AfterRestart::GoesOn, vec![]))
     }
 
     /// Continue the goal runs `recover` set aside (`continuing`), one after another, each as if a
@@ -302,9 +313,13 @@ impl App {
         if self.db.record(run_id)?.is_some_and(|r| never_started(&r)) {
             return self.requeue(run_id, "服务重启时这个任务还在准备，重新排队");
         }
-        let goes_on = self.goes_on_after_restart(run_id)?;
-        let text = goes_on.text(Lang::Zh, "");
-        self.record(run_id, ev(EventKind::RunInterrupted, Actor::Janus, text).data(json!({ "after": goes_on })))?;
+        let (goes_on, causes) = self.goes_on_after_restart(run_id)?;
+        let mut data = json!({ "after": goes_on });
+        if !causes.is_empty() {
+            data["causes"] = json!(causes);
+        }
+        let text = goes_on.text(Lang::Zh, &AfterRestart::causes(&data, Lang::Zh));
+        self.record(run_id, ev(EventKind::RunInterrupted, Actor::Janus, text).data(data))?;
         self.db.set_run_status(run_id, RecordStatus::Interrupted)?;
         if goes_on == AfterRestart::GoesOn {
             self.queue.continue_later(run_id.to_string());

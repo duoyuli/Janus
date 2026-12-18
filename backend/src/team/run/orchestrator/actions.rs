@@ -249,13 +249,18 @@ impl App {
     }
 
     fn pause(self: &Arc<Self>, run: &Arc<Run>, pause: bool) -> Result<()> {
-        run.hub.st.lock().unwrap().set_paused(pause)?;
         let (kind, text) = if pause {
             (EventKind::RunPaused, "暂停任务：进行中的尝试会继续完成，不再启动新子任务")
         } else {
             (EventKind::RunResumed, "继续任务")
         };
-        self.emit(run, ev(kind, Actor::User, text));
+        {
+            // Changed and recorded under one lock, as Janus's own pause is (`janus_pause`): the
+            // events come in the order the run's memory changed (A8).
+            let mut st = run.hub.st.lock().unwrap();
+            st.set_paused(pause)?;
+            self.emit(run, ev(kind, Actor::User, text));
+        }
         self.ensure_driver(run);
         run.wake.notify_one();
         run.unpaused.notify_waiters();
@@ -264,12 +269,26 @@ impl App {
         Ok(())
     }
 
-    /// Janus paused the run itself (the caller set the pause under its own lock): an automatic
+    /// Janus pauses the run itself, under the run's lock `st` the caller holds: an automatic
     /// reopen of `member`'s session (for `subtask`, or the lead's) broke off again with nothing
     /// done, so trying once more would only fail the same way. The person hears of it with what
-    /// broke it off and continues the run once that is dealt with.
+    /// broke it off and continues the run once that is dealt with. A run Janus has paused already
+    /// is not paused again: the failure on record (`attempt.failed`, `lead.failed`) adds this
+    /// session to that pause (A7). False when the run's status holds no pause. The caller then
+    /// calls `after_janus_pause` without the lock.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retry
-    pub(crate) fn paused_by_janus(&self, run: &Run, subtask: Option<&str>, member: &str, error: &str) {
+    pub(crate) fn janus_pause(
+        &self,
+        run: &Run,
+        st: &mut RunSt,
+        subtask: Option<&str>,
+        member: &str,
+        error: &str,
+    ) -> bool {
+        let Ok(news) = st.pause_by_janus() else { return false };
+        if !news {
+            return true;
+        }
         let who = match subtask {
             Some(id) => format!("{}（{id}）", run.hub.member_name(member)),
             None => run.hub.member_name("lead").to_string(),
@@ -291,8 +310,13 @@ impl App {
             .to(Actor::User)
             .data(data),
         );
+        true
+    }
+
+    /// After `janus_pause`, without the run's lock: the driver looks again, and the slot goes to
+    /// the queue meanwhile, as with the person's pause.
+    pub(crate) fn after_janus_pause(&self, run: &Run) {
         run.wake.notify_one();
-        // As the person's pause: the slot goes to the queue meanwhile.
         self.pump();
     }
 

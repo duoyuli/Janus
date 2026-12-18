@@ -483,12 +483,20 @@ impl DepGate {
     }
 }
 
+/// Who paused a run: the person, or Janus when a session it reopened broke off again with nothing
+/// done (`App::janus_pause`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PausedBy {
+    Person,
+    Janus,
+}
+
 #[derive(Default)]
 pub(crate) struct RunState {
     pub(crate) status: RecordStatus,
-    /// Only through `set_paused` and `paused`: a pause holds only while the status does
-    /// (`RecordStatus::holds_pause`), and `App::move_status` ends it when the run moves on.
-    pub(crate) paused: bool,
+    /// Only through `set_paused`, `pause_by_janus` and `paused`: a pause holds only while the
+    /// status does (`RecordStatus::holds_pause`), and `App::move_status` ends it when the run moves on.
+    pub(crate) paused: Option<PausedBy>,
     pub(crate) subtasks: Vec<Subtask>,
     /// What each running subtask's session handed in with `janus.submit` or `janus.ask`, until its
     /// turn ends and the attempt takes it (`board::member`).
@@ -521,16 +529,28 @@ impl RunState {
 
     /// Paused by the person, in a status that holds a pause (`RecordStatus::holds_pause`).
     pub(crate) fn paused(&self) -> bool {
-        self.paused && self.status.holds_pause()
+        self.paused.is_some() && self.status.holds_pause()
     }
 
-    /// Pause or resume an active run; a finished one has nothing to pause.
+    /// The person pauses or resumes an active run; a finished one has nothing to pause.
     pub(crate) fn set_paused(&mut self, on: bool) -> Result<()> {
         if !self.status.holds_pause() {
             bail!("任务现在是「{}」，不能{}", self.status, if on { "暂停" } else { "继续" });
         }
-        self.paused = on;
+        self.paused = on.then_some(PausedBy::Person);
         Ok(())
+    }
+
+    /// Janus pauses an active run itself: true when that is news, false when Janus had paused it
+    /// already (the session that broke off then only adds its failure to that pause, A7). A pause
+    /// of the person's becomes Janus's: the person hears why it now waits on them.
+    pub(crate) fn pause_by_janus(&mut self) -> Result<bool> {
+        if !self.status.holds_pause() {
+            bail!("任务现在是「{}」，不能暂停", self.status);
+        }
+        let news = self.paused != Some(PausedBy::Janus);
+        self.paused = Some(PausedBy::Janus);
+        Ok(news)
     }
 }
 
@@ -875,13 +895,31 @@ impl Own for RunState {
     /// A pause ends once the run leaves the statuses that hold one (`RecordStatus::holds_pause`).
     fn take_status(&mut self, status: RecordStatus) {
         self.status = status;
-        self.paused &= status.holds_pause();
+        if !status.holds_pause() {
+            self.paused = None;
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Janus pauses a run once: a second session breaking off adds to its pause (A7). The person's
+    /// pause becomes Janus's, which is news; a finished run holds none, and moving on ends it.
+    #[test]
+    fn janus_pauses_a_run_once() {
+        let mut st = RunState { status: RecordStatus::Running, ..Default::default() };
+        assert!(st.pause_by_janus().unwrap(), "news");
+        assert!(!st.pause_by_janus().unwrap(), "paused by Janus already");
+        assert!(st.paused());
+        st.set_paused(false).unwrap();
+        st.set_paused(true).unwrap();
+        assert!(st.pause_by_janus().unwrap(), "the person's pause becomes Janus's");
+        st.take_status(RecordStatus::Delivered);
+        assert!(!st.paused() && st.paused.is_none());
+        assert!(st.pause_by_janus().is_err());
+    }
 
     /// The lead's goal ends once; a later round's report follows a delivery; a delivered run is
     /// not pursued again as a first goal.

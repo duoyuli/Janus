@@ -471,7 +471,7 @@ fn a_stopped_run_says_why() {
     let interrupted = ev("run.interrupted").text("编排器重启……").data(json!({ "after": "paused" })).0;
     assert_eq!(
         crate::engine::view::said(&interrupted, Lang::En),
-        "Janus restarted and closed the agent sessions at work. It was paused before the restart and waits for you to resume it"
+        "Janus restarted and closed the agent sessions at work. You paused it before the restart; it waits for you to resume it"
     );
 }
 

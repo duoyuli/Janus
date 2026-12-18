@@ -5,7 +5,7 @@
 
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind, Unfinished};
-use super::{PermissionKind, RunState, text};
+use super::{PermissionKind, RunState, text, truthy};
 use crate::base::lang::{Lang, tr};
 use crate::base::pill::{Pill, Tone};
 use crate::base::problem::{Owner, Problem, Target};
@@ -226,40 +226,84 @@ impl Words {
         }
     }
 
-    /// Why Janus paused the run itself (the data of its `run.paused`): who broke off again with
-    /// nothing done, what the error comes down to when it is a known one, its own words in the
-    /// details, and 「继续」.
+    /// Why Janus paused the run itself (its open item's data, `board::JanusPause`): each session
+    /// that broke off again with nothing done (`causes`), what its error comes down to when it is
+    /// a known one, their own words in the details, and 「继续」. After a restart (`interrupted`)
+    /// the run goes on from where it stopped instead.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retry
     pub fn paused_problem(&self, d: &Value) -> Problem {
         let l = self.lang;
-        let (member, subtask, raw) = (text(&d["member"]), text(&d["subtask"]), text(&d["error"]));
-        let name = self.name(&member);
-        let title = if subtask.is_empty() {
-            tr!(
-                l,
-                "负责人重新打开会话后还是断了，Janus 暂停了任务",
-                "The lead's session broke off again after it was reopened; Janus paused the run"
-            )
+        let causes: Vec<(String, String, String)> = match d["causes"].as_array() {
+            Some(causes) => {
+                causes.iter().map(|c| (text(&c["member"]), text(&c["subtask"]), text(&c["error"]))).collect()
+            }
+            None => vec![(text(&d["member"]), text(&d["subtask"]), text(&d["error"]))],
+        };
+        let then = if truthy(&d["interrupted"]) {
+            l.pick("处理好后从中断处继续", "deal with it, then resume the run where it stopped")
         } else {
-            tr!(
-                l,
-                "「{name}」（{subtask}）重试时还是断了，Janus 暂停了任务",
-                "{name} ({subtask}) broke off again on its retry; Janus paused the run"
-            )
+            l.pick("处理好后点「继续」", "deal with it, then Resume")
         };
-        let who = crate::base::problem::agent::Who { name: &name, agent: None };
-        let known = crate::base::problem::agent::failed(&raw, who, l);
-        let fix = match &known {
-            Some(p) => format!("{}{}{}", p.title, l.pick("。", ". "), p.fix),
-            None => l
-                .pick(
-                    "重试时什么也没做成就又断了，问题不会自己消失。看详细信息里的错误，处理好后点「继续」。",
-                    "It broke off again before doing anything, so the cause will not go away by itself. See the error in the details, deal with it, then Resume.",
-                )
-                .into(),
+        // Who broke off, and what it comes down to when it is a known failure.
+        let read: Vec<(String, String, Option<Problem>)> = causes
+            .iter()
+            .map(|(member, subtask, raw)| {
+                let name =
+                    if subtask.is_empty() { l.pick("负责人", "The lead").to_string() } else { self.name(member) };
+                let who = crate::base::problem::agent::Who { name: &name, agent: None };
+                let known = crate::base::problem::agent::failed(raw, who, l);
+                let who =
+                    if subtask.is_empty() { name } else { tr!(l, "「{name}」（{subtask}）", "{name} ({subtask})") };
+                (who, raw.clone(), known)
+            })
+            .collect();
+        let (title, fix, detail) = match read.as_slice() {
+            [(who, raw, known)] => {
+                let title = if causes[0].1.is_empty() {
+                    tr!(
+                        l,
+                        "负责人重新打开会话后还是断了，Janus 暂停了任务",
+                        "The lead's session broke off again after it was reopened; Janus paused the run"
+                    )
+                } else {
+                    tr!(
+                        l,
+                        "{who}重试时还是断了，Janus 暂停了任务",
+                        "{who} broke off again on its retry; Janus paused the run"
+                    )
+                };
+                let fix = match known {
+                    Some(p) => format!("{}{}{}", p.title, l.pick("。", ". "), p.fix),
+                    None => tr!(
+                        l,
+                        "重试时什么也没做成就又断了，问题不会自己消失。看详细信息里的错误，{then}。",
+                        "It broke off again before doing anything, so the cause will not go away by itself. See the error in the details, {then}."
+                    ),
+                };
+                (title, fix, raw.clone())
+            }
+            _ => {
+                let n = read.len();
+                let title = tr!(
+                    l,
+                    "{n} 个会话重新打开后还是断了，Janus 暂停了任务",
+                    "{n} sessions broke off again after they were reopened; Janus paused the run"
+                );
+                let mut lines: Vec<String> = read
+                    .iter()
+                    .map(|(who, raw, known)| match known {
+                        Some(p) => format!("{who}{}{}{}{}", l.pick("：", ": "), p.title, l.pick("。", ". "), p.fix),
+                        None => format!("{who}{}{}", l.pick("：", ": "), clip(raw, 120)),
+                    })
+                    .collect();
+                lines.push(tr!(l, "每个都{then}。", "For each, {then}."));
+                let detail = read.iter().map(|(who, raw, _)| format!("{who}: {raw}")).collect::<Vec<_>>().join("\n");
+                (title, lines.join("\n"), detail)
+            }
         };
-        let mut p = Problem::new(known.as_ref().map_or(Owner::Unknown, |p| p.owner), title, fix).detail(&raw);
-        p.actions = known.map(|k| k.actions).unwrap_or_default();
+        let first = read.iter().find_map(|(_, _, k)| k.as_ref());
+        let mut p = Problem::new(first.map_or(Owner::Unknown, |p| p.owner), title, fix).detail(&detail);
+        p.actions = first.map(|k| k.actions.clone()).unwrap_or_default();
         p.actions.retain(|a| a.to != Target::Resume);
         p.actions
             .insert(0, crate::base::problem::Action { label: l.pick("继续", "Resume").into(), to: Target::Resume });
@@ -411,12 +455,18 @@ impl Words {
                 let p = self.paused_problem(&o.data);
                 o.title = p.title;
                 o.text = p.fix;
-                o.sub = l
-                    .pick(
+                o.sub = if truthy(&o.data["interrupted"]) {
+                    l.pick(
+                        "处理好后在任务页从中断处继续，没做完的回到原来的会话接着做",
+                        "Once that is dealt with, resume the run from its page; unfinished work goes back into its sessions",
+                    )
+                } else {
+                    l.pick(
                         "处理好后在任务页点「继续」，没做完的回到原来的会话接着做",
                         "Once that is dealt with, Resume on the run's page; unfinished work goes back into its sessions",
                     )
-                    .into();
+                }
+                .into();
             }
             PendingKind::QueueWait => {
                 let d = &o.data;
@@ -765,6 +815,7 @@ pub fn said(e: &Event, l: Lang) -> String {
             }
         }
         EventKind::RunInterrupted => match AfterRestart::of(d) {
+            Some(after @ AfterRestart::JanusPaused) => after.text(l, &AfterRestart::causes(d, l)),
             Some(after) => after.text(l, &text(&d["error"])),
             None => e.text.clone(),
         },
