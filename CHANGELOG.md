@@ -4,6 +4,14 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.18.2
+
+- 修复：Claude Code 的对话和任务里不再出现没换模式的「模式切换为 …」。Claude Code 每轮开头都报一次当前模式，包括 Janus 打开会话时设好的那个，有时连报两次，Janus 以前每次都记成一行，一个对话开头就会连着两行「模式切换为 Bypass permissions」。现在报来的模式和会话当前的模式相同时不记录，以前记下的这类行也不再显示；Agent 真的换了模式、你自己切换模式时照常显示。
+- 测试：`sessions` 场景让替身 Agent 先连报两次当前模式再切换，核对只记下、只显示真切换的那一行。
+
+- Fixed: Claude Code chats and runs no longer show "Mode switched to …" when the mode did not change. Claude Code reports its current mode at the start of every turn, the one Janus set when the session opened included, sometimes twice in a row, and Janus recorded each report as a line, so a chat could open with two "Mode switched to Bypass permissions" lines. A report of the mode the session already runs in is no longer recorded, and such lines recorded before are no longer shown; a real switch by the agent and your own switches show as before.
+- Tests: in the `sessions` scenario the fake agent reports its current mode twice before switching, and only the real switch is recorded and shown.
+
 ## 2026.12.18
 
 - 修复：交付之后负责人用 `amend accept:true` 接受一个失败的子任务时，等着它的下游子任务和重新打开的验证一直不开始。现在接受之后下游马上开始。
