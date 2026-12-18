@@ -217,7 +217,7 @@ impl App {
     }
 
     /// Whether the run's last delivery held its result off the branch and still stands as it was:
-    /// the run's diff is the one it listed (`run_diff_name`) and the work since the last
+    /// the run's diff is the one it listed (`run_changes_name`) and the work since the last
     /// merge-back still leaves something unfinished (`unfinished_to_bring`). A turn after it that
     /// only talked has nothing new to deliver. Unknown, it does not stand.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
@@ -237,8 +237,8 @@ impl App {
             all.iter().find(|o| o["kind"] == OutputKind::RunChanges.as_str()).and_then(|o| o["name"].as_str())
         });
         let Some(listed) = listed else { return false };
-        let (_, _, hash) = self.run_diff(run);
-        listed == super::changes::run_diff_name(&hash) && self.unfinished_to_bring(run).is_some()
+        let (_, _, hash) = self.run_changes(run);
+        listed == super::changes::run_changes_name(&hash) && self.unfinished_to_bring(run).is_some()
     }
 
     /// The seq of the run's last merge-back (`run.merged`, or `run.accepted` bringing the result
