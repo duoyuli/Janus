@@ -602,6 +602,11 @@ async fn a_verification_of_an_old_result_checks_again_after_the_rework() {
         evs.iter().find(|e| e.kind.as_str() == "subtask.reopened" && e.subtask.as_deref() == Some("V1")).unwrap();
     let entry = board_entry(&live, reopened).unwrap();
     assert!(entry.starts_with("- [重新验证] V1") && entry.contains("T1 的新结果上重新验证"), "{entry}");
+    // T1's first result lists what was handed in then, not the rework's diff.
+    let t1: Vec<_> =
+        evs.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).collect();
+    let (first, second) = (board_entry(&live, t1[0]).unwrap(), board_entry(&live, t1[1]).unwrap());
+    assert!(second.contains("T1-a2.diff") && !first.contains("T1-a2.diff"), "{first}\n---\n{second}");
     // T1's change is in the working tree while V1 checks it; V1 changed nothing, so it keeps no
     // diff of T1's work as its own (review B6).
     assert!(

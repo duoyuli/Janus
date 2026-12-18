@@ -416,7 +416,8 @@ fn succeeded_entry(
     let verdict = d["verdict"].as_str().and_then(Verdict::parse).filter(|_| verifies.is_some());
     let st = run.hub.st.lock().unwrap();
     let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
-    let arts: Vec<String> = t.outputs.iter().map(|a| a.path.clone()).collect();
+    // Only what was handed in by then: a later attempt's diff replaces this one's in `outputs`.
+    let arts: Vec<String> = t.outputs.iter().filter(|a| a.seq < e.seq).map(|a| a.path.clone()).collect();
     let checks: Vec<String> = r.checks.iter().map(|c| clip(&c.line(lang), 60 + INLINE_ITEM)).collect();
     let (evidence, more_evidence) = inline_list(&r.evidence, lang);
     let (risks, more_risks) = inline_list(&r.risks, lang);
