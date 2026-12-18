@@ -529,3 +529,26 @@ async fn a_turn_that_breaks_off_keeps_no_result_still_being_worked_on() {
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A subtask that writes by command leaves no record of its files: its diff holds the changes no
+/// one else claims, file names in any script included, and not another subtask's edits (review B6).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_diff_without_a_record_leaves_out_what_others_changed() {
+    let h = harness(
+        "unclaimed-diff",
+        &[("lead", false), ("m1", true), ("m2", true)],
+        json!({ "T1": ["edit:b.txt"], "T2": ["write:报告.md"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
+    wait_until(&h.app, &run, "T2 done", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
+    let evs = events(&h.app, &run);
+    let diff = evs
+        .iter()
+        .find(|e| e.kind.as_str() == "output.created" && e.text.contains("T2-a1.diff"))
+        .expect("T2's diff is kept");
+    let body = std::fs::read_to_string(diff.data.as_ref().unwrap()["path"].as_str().unwrap()).unwrap();
+    assert!(body.contains("报告.md") && !body.contains("b.txt"), "{body}");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

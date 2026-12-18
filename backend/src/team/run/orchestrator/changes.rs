@@ -3,6 +3,10 @@
 
 use super::*;
 
+/// The most paths a subtask's diff names on git's command line; past it the diff covers the whole
+/// tree, so a subtask that wrote thousands of files still keeps one.
+const PATHSPECS_MAX: usize = 1000;
+
 impl App {
     /// Working in place there is nothing to commit. In a Git directory, keep what the attempt
     /// changed as a diff output. Subtasks share the working tree, so the diff is limited to the
@@ -39,21 +43,37 @@ impl App {
                 },
             }
         };
-        let (scope, own) = match scope {
-            Scope::Own(own) => (own, true),
+        // What the saved diff covers, for its description.
+        enum Covers {
+            Own,
+            Unclaimed,
+            /// Too many unclaimed paths to name on a command line: the whole tree, others' work too.
+            WholeTree,
+        }
+        // An empty scope is the whole tree: git takes no pathspec.
+        let (scope, covers) = match scope {
+            Scope::Own(own) => (own, Covers::Own),
             Scope::Verification => return Ok(()),
             Scope::Unrecorded { .. } if unchanged => return Ok(()),
             Scope::Unrecorded { others_edited, others_own } => {
+                // Names as they are (not quoted and escaped), so they work as literal pathspecs.
+                let list = |args: &[&str]| {
+                    crate::base::git::output(workdir, &[&["-c", "core.quotePath=false"], args].concat())
+                };
                 let changed = crate::team::run::model::traces::changed_files(
-                    &crate::base::git::output(workdir, &["diff-index", "--name-only", "HEAD"]),
-                    &crate::base::git::output(workdir, &["ls-files", "--others", "--exclude-standard"]),
+                    &list(&["diff-index", "--name-only", "HEAD"]),
+                    &list(&["ls-files", "--others", "--exclude-standard"]),
                 );
-                (crate::team::run::model::traces::unclaimed(&changed, &others_edited, &others_own), false)
+                let unclaimed = crate::team::run::model::traces::unclaimed(&changed, &others_edited, &others_own);
+                match unclaimed.len() {
+                    0 => return Ok(()),
+                    // No one else claims any of it: the whole tree's diff is the same.
+                    n if n == changed.len() => (vec![], Covers::Unclaimed),
+                    n if n > PATHSPECS_MAX => (vec![], Covers::WholeTree),
+                    _ => (unclaimed, Covers::Unclaimed),
+                }
             }
         };
-        if scope.is_empty() {
-            return Ok(());
-        }
         let diff = working_diff(workdir, "HEAD", &scope);
         if diff.trim().is_empty() {
             return Ok(());
@@ -65,10 +85,10 @@ impl App {
                 .count();
         let desc = [
             Some(crate::team::run::model::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
-            Some(if own {
-                format!("{id} 负责和改过的文件相对 HEAD 的改动，未提交")
-            } else {
-                "工作目录里不属于其他子任务和负责人的改动（没有它改了哪些文件的记录，可能含别人用命令写的文件），相对 HEAD，未提交".to_string()
+            Some(match covers {
+                Covers::Own => format!("{id} 负责和改过的文件相对 HEAD 的改动，未提交"),
+                Covers::Unclaimed => "工作目录里不属于其他子任务和负责人的改动（没有它改了哪些文件的记录，可能含别人用命令写的文件），相对 HEAD，未提交".to_string(),
+                Covers::WholeTree => "工作目录相对 HEAD 的全部改动（没有它改了哪些文件的记录，可能含其他子任务的改动），未提交".to_string(),
             }),
         ]
         .into_iter()
