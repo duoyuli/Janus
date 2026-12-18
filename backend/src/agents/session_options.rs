@@ -4,6 +4,8 @@
 use crate::agents::Agent;
 use crate::agents::kinds::AgentKind;
 use crate::base::util::str_of;
+use crate::engine::record::events::EventKind;
+use crate::store::db::Event;
 use serde_json::Value;
 use serde_json::json;
 
@@ -232,17 +234,47 @@ pub struct ModeTrack {
     id: Option<String>,
     /// Its current choice, once something said it.
     value: Option<String>,
+    /// Whether the conversation has said `value`: the session's first options and every switch
+    /// recorded do; options that moved it later (the agent's own update, a model switch that
+    /// changed the mode too) do not, so the agent's report of it is a switch the person sees.
+    said: bool,
 }
 
 impl ModeTrack {
+    /// The mode of the session of `actor` (and `subtask`) as `events` leave it.
+    pub fn on_record(events: &[Event], actor: &str, subtask: Option<&str>) -> ModeTrack {
+        let mut t = ModeTrack::default();
+        for e in events.iter().filter(|e| e.actor == actor && e.subtask.as_deref() == subtask) {
+            t.event(e);
+        }
+        t
+    }
+
+    /// Follow event `e` when it is the session's options or a switch: false when it is the agent
+    /// reporting the mode the session already runs in.
+    pub fn event(&mut self, e: &Event) -> bool {
+        let null = Value::Null;
+        let d = e.data.as_ref().unwrap_or(&null);
+        match e.kind() {
+            EventKind::SessionControls => {
+                self.options(d);
+                true
+            }
+            EventKind::SessionControl => self.follow(d),
+            _ => true,
+        }
+    }
+
     /// Session options `d` (`session.controls`): the mode is as they say. Options without a mode
     /// control leave it as it was.
     pub fn options(&mut self, d: &Value) {
         let Some(c) = d["controls"].as_array().and_then(|a| a.iter().find(|c| c["category"] == "mode")) else {
             return;
         };
+        let value = c["current"].as_str().map(str::to_owned);
+        self.said = self.value.is_none() || (self.said && self.value == value);
         self.id = c["id"].as_str().map(str::to_owned);
-        self.value = c["current"].as_str().map(str::to_owned);
+        self.value = value;
     }
 
     /// Switch `d` (`session.control`), followed: false when it is the agent reporting the mode the
@@ -254,8 +286,9 @@ impl ModeTrack {
             return true;
         }
         let value = d["value"].as_str().map(str::to_owned);
-        let repeated = d["by"].is_null() && value.is_some() && value == self.value;
+        let repeated = d["by"].is_null() && value.is_some() && value == self.value && self.said;
         self.value = value;
+        self.said = true;
         !repeated
     }
 }
@@ -355,10 +388,11 @@ mod session_option_tests {
     #[test]
     fn a_report_of_the_mode_a_session_runs_in_switches_nothing() {
         let reported = |v: &str| json!({ "id": "mode", "value": v, "via": "mode" });
-        let mut t = ModeTrack::default();
-        assert!(t.follow(&reported("auto")), "nothing said the mode yet: the first report is news");
-        assert!(!t.follow(&reported("auto")), "the same report again");
+        let mut unknown = ModeTrack::default();
+        assert!(unknown.follow(&reported("auto")), "nothing said the mode yet: the first report is news");
+        assert!(!unknown.follow(&reported("auto")), "the same report again");
         // Claude Code's mode is a config option named `mode`, its report a session mode.
+        let mut t = ModeTrack::default();
         t.options(&json!({ "controls": [
             { "id": "fast", "category": "model_config", "current": "off" },
             { "id": "mode", "category": "mode", "via": "config", "current": "bypassPermissions" },
@@ -380,9 +414,19 @@ mod session_option_tests {
         // Options without a mode control (a loaded session that returned none) keep the mode known.
         t.options(&json!({ "controls": [] }));
         assert!(!t.follow(&reported("acceptEdits")));
-        // New options (a model switch, a new session) say the mode afresh.
-        t.options(&json!({ "controls": [{ "id": "mode", "category": "mode", "current": "default" }] }));
-        assert!(t.follow(&reported("acceptEdits")));
+        // Options that move the mode (the agent's own update before its report, a model switch
+        // that changed the mode too) say nothing in the conversation: the report after them does.
+        let options = |v: &str| json!({ "controls": [{ "id": "mode", "category": "mode", "current": v }] });
+        t.options(&options("default"));
+        t.options(&options("default"));
+        assert!(t.follow(&reported("default")), "the agent switched, its options first");
+        assert!(!t.follow(&reported("default")));
+        t.options(&options("default"));
+        assert!(!t.follow(&reported("default")), "options that only repeat it");
+        // A new session's first options say its mode.
+        let mut fresh = ModeTrack::default();
+        fresh.options(&options("bypassPermissions"));
+        assert!(!fresh.follow(&reported("bypassPermissions")));
     }
 
     #[test]

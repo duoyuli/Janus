@@ -622,6 +622,8 @@ impl App {
             // event log instead of replacing them with an empty list.
             if has_controls(&controls) {
                 self.show(&**h, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
+            } else if loaded {
+                self.mode_on_record(&**h, &ctx, &events);
             }
             // A loaded session already has its system layer and got it again unchanged: nothing new
             // went in, so nothing new is recorded.

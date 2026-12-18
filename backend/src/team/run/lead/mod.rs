@@ -495,6 +495,8 @@ impl App {
             // A loaded session may not return its options: keep the ones on record then.
             if !loaded || has_controls(&controls) {
                 self.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
+            } else {
+                self.mode_on_record(run, &ctx, &events);
             }
             // A loaded session has its system layer already and got it again unchanged: nothing new
             // went in. It is told what happened instead of being given the goal again; a new goal

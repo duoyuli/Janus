@@ -628,6 +628,15 @@ impl App {
         s.mode.follow(data)
     }
 
+    /// A loaded session that returned no options keeps the ones on record, and runs in the mode
+    /// they and the switches after them leave it in.
+    pub(crate) fn mode_on_record<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, events: &[crate::store::db::Event]) {
+        let mode = crate::agents::session_options::ModeTrack::on_record(events, ctx.member, ctx.subtask);
+        if let Some(s) = h.hub().st.lock().unwrap().sessions.get_mut(&ctx.session()) {
+            s.mode = mode;
+        }
+    }
+
     /// The agent's thinking since it last spoke or acted, as one `member.thought`, with how long it
     /// thought (`ms`, from its first piece until now).
     pub(crate) fn flush_thought<H: Holder + ?Sized>(
