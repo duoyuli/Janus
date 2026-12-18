@@ -180,14 +180,7 @@ impl App {
         if !self.moved_on_since_merge(run_id, &run.base_ref) {
             return None;
         }
-        let since = [EventKind::RunMerged, EventKind::RunAccepted]
-            .into_iter()
-            .filter_map(|kind| {
-                crate::base::config::logged(self.db.latest_event(run_id, kind), "reading the last merge-back").flatten()
-            })
-            .map(|e| e.seq)
-            .max()
-            .unwrap_or(0);
+        let since = self.last_merge_back_seq(run_id);
         // Unreadable, the work is brought back as before, and the log says why.
         let events =
             crate::base::config::logged(self.db.events(run_id, since), "reading the work since the last merge-back")?;
@@ -221,6 +214,44 @@ impl App {
         };
         let unfinished = Unfinished::of_records(&records);
         unfinished.any().then(|| crate::engine::view::unfinished(&unfinished, run.hub.lang))
+    }
+
+    /// Whether the run's last delivery held its result off the branch and still stands as it was:
+    /// the run's diff is the one it listed (`run_diff_name`) and the work since the last
+    /// merge-back still leaves something unfinished (`unfinished_to_bring`). A turn after it that
+    /// only talked has nothing new to deliver. Unknown, it does not stand.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
+    pub(crate) fn held_as_delivered(&self, run: &Run) -> bool {
+        let Some(d) = crate::base::config::logged(
+            self.db.latest_event(&run.hub.id, EventKind::RunDelivered),
+            "reading the last delivery",
+        )
+        .flatten()
+        .and_then(|e| e.data) else {
+            return false;
+        };
+        if MergeState::parse(d["merge"]["state"].as_str().unwrap_or_default()) != Some(MergeState::Held) {
+            return false;
+        }
+        let listed = d["deliverables"].as_array().and_then(|all| {
+            all.iter().find(|o| o["kind"] == OutputKind::RunChanges.as_str()).and_then(|o| o["name"].as_str())
+        });
+        let Some(listed) = listed else { return false };
+        let (_, _, hash) = self.run_diff(run);
+        listed == super::changes::run_diff_name(&hash) && self.unfinished_to_bring(run).is_some()
+    }
+
+    /// The seq of the run's last merge-back (`run.merged`, or `run.accepted` bringing the result
+    /// back); 0 before any.
+    pub(super) fn last_merge_back_seq(&self, run_id: &str) -> i64 {
+        [EventKind::RunMerged, EventKind::RunAccepted]
+            .into_iter()
+            .filter_map(|kind| {
+                crate::base::config::logged(self.db.latest_event(run_id, kind), "reading the last merge-back").flatten()
+            })
+            .map(|e| e.seq)
+            .max()
+            .unwrap_or(0)
     }
 
     /// Bring the result back at a delivery, committing what is not committed yet.

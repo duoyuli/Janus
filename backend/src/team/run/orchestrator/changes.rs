@@ -110,6 +110,16 @@ impl App {
         Ok(())
     }
 
+    /// The run's diff not back on its source yet: where it starts, the diff and its hash, which
+    /// names it (`run_diff_name`).
+    pub(crate) fn run_diff(&self, run: &Run) -> (String, String, String) {
+        // What the delivery brings: since the last merge-back, without the branch's own commits.
+        let from = self.run_changes_from(run);
+        let diff = working_diff(&run.hub.workdir, &from, &[]);
+        let hash = crate::base::util::hex(&Sha256::digest(diff.as_bytes()));
+        (from, diff, hash)
+    }
+
     /// What the run changed that is not back on its source yet (`run_changes_from`: since its
     /// start or its last merge-back, without the branch's own commits the worktree took in): the
     /// lead's own edits, every subtask's, and commits made in the run, which is what the next delivery
@@ -120,11 +130,8 @@ impl App {
         if !run.git || run.base_ref.is_empty() {
             return Ok(());
         }
-        // What the delivery brings: since the last merge-back, without the branch's own commits.
-        let from = self.run_changes_from(run);
-        let diff = working_diff(&run.hub.workdir, &from, &[]);
-        let hash = crate::base::util::hex(&Sha256::digest(diff.as_bytes()));
-        let name = format!("run-{}.diff", &hash[..12]);
+        let (from, diff, hash) = self.run_diff(run);
+        let name = run_diff_name(&hash);
         // After a restart nothing is remembered: the same diff saved before is already there.
         let saved = match &run.hub.st.lock().unwrap().run_changes {
             Some((last, _)) => *last == hash,
@@ -226,4 +233,9 @@ pub(crate) fn working_diff(cwd: &Path, against: &str, scope: &[String]) -> Strin
         diff.push_str(&format!("\n# 未跟踪的新文件\n{}", untracked.replace('\0', "\n")));
     }
     diff
+}
+
+/// The name a diff of the whole run with hash `hash` is saved under, and listed with a delivery.
+pub(crate) fn run_diff_name(hash: &str) -> String {
+    format!("run-{}.diff", &hash[..12])
 }

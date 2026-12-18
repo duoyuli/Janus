@@ -45,7 +45,9 @@ impl App {
 
     /// Tell the lead what its round leaves unresolved, once a round (`run.delivery_held` since the
     /// last delivery), while its session is open and the person did not end its turn. Returns
-    /// whether it did. A board with nothing failed or rejected reads no events.
+    /// whether it did. A board with nothing failed or rejected reads no events. In a worktree the
+    /// work not on the branch yet counts, since the last merge-back: what an earlier delivery
+    /// held off the branch still holds this one (`unfinished_to_bring`), and the lead hears it.
     fn tell_unresolved(&self, run: &Run) -> bool {
         {
             let st = run.hub.st.lock().unwrap();
@@ -54,15 +56,20 @@ impl App {
             }
         }
         let since = self.last_delivery_seq(&run.hub.id);
+        let from = match run.worktree {
+            Some(_) => self.last_merge_back_seq(&run.hub.id).min(since),
+            None => since,
+        };
         let Some(events) =
-            crate::base::config::logged(self.db.events(&run.hub.id, since), "reading the round before delivery")
+            crate::base::config::logged(self.db.events(&run.hub.id, from), "reading the round before delivery")
         else {
             return false;
         };
-        if events.iter().any(|e| e.kind() == EventKind::RunDeliveryHeld) || ended_by_person(&events) {
+        let this_round = &events[events.partition_point(|e| e.seq <= since)..];
+        if this_round.iter().any(|e| e.kind() == EventKind::RunDeliveryHeld) || ended_by_person(this_round) {
             return false;
         }
-        let round = round_subtasks(&events, since);
+        let round = round_subtasks(&events, from);
         let lang = run.hub.lang;
         let (ids, lines): (Vec<String>, Vec<String>) = {
             let st = run.hub.st.lock().unwrap();
@@ -97,18 +104,21 @@ impl App {
         // Held before the lead hears, so the scheduler does not deliver ahead of its answer.
         run.hub.st.lock().unwrap().lead.told_unresolved();
         let lines = lines.join("\n");
-        let merge = match run.worktree.is_some() {
-            true => tr!(
-                lang,
-                "结果不会放进用户的分支，等用户看过再决定，",
-                "keeps the result off the user's branch until they have looked at it, and "
+        let (work, merge) = match run.worktree.is_some() {
+            true => (
+                tr!(lang, "还没放进用户分支的工作里", "The work not on the user's branch yet leaves"),
+                tr!(
+                    lang,
+                    "结果不会放进用户的分支，等用户看过再决定，",
+                    "keeps the result off the user's branch until they have looked at it, and "
+                ),
             ),
-            false => String::new(),
+            false => (tr!(lang, "这一轮", "This round leaves"), String::new()),
         };
         let text = tr!(
             lang,
-            "[Janus] 交付前核对：这一轮下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会作为风险列在交付里。这条核对每一轮只发一次，这一轮结束后就交付；这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
-            "[Janus] Before delivery: this round leaves these unresolved.\n{lines}\nDelivering now {merge}lists them as risks in the delivery. Janus checks this once a round, and delivers when this turn ends; its last reply is the delivery report, in the delivery format of your brief."
+            "[Janus] 交付前核对：{work}下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会作为风险列在交付里。这条核对每一轮只发一次，这一轮结束后就交付；这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
+            "[Janus] Before delivery: {work} these unresolved.\n{lines}\nDelivering now {merge}lists them as risks in the delivery. Janus checks this once a round, and delivers when this turn ends; its last reply is the delivery report, in the delivery format of your brief."
         );
         self.emit(
             run,

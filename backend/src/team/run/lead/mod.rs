@@ -187,13 +187,14 @@ impl App {
     /// A delivered or accepted run in a worktree that has work since its last merge-back: a turn of
     /// the lead's conversation changed files or made commits (the person asked for more) that are
     /// not on the branch, so it is delivered again, which merges them. Questions about the result
-    /// leave the delivery as it was.
+    /// leave the delivery as it was, a delivery that held its result off the branch too
+    /// (`held_as_delivered`): its work is not on the branch, but nothing changed since.
     fn changed_since_delivery(&self, run: &Run) -> bool {
         if !matches!(run.hub.st.lock().unwrap().status, RecordStatus::Delivered | RecordStatus::Accepted) {
             return false;
         }
         match &run.worktree {
-            Some(_) => self.moved_on_since_merge(&run.hub.id, &run.base_ref),
+            Some(_) => self.moved_on_since_merge(&run.hub.id, &run.base_ref) && !self.held_as_delivered(run),
             // No Git to ask: the lead's own edits since the delivery, from its tool calls.
             None => {
                 let since = self.last_delivery_seq(&run.hub.id);

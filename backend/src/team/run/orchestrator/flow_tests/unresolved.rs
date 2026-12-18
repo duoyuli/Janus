@@ -142,8 +142,8 @@ fn merge_of(d: &Value) -> (String, String) {
 
 /// A delivery that leaves work unfinished is delivered, but its result stays in the run's worktree:
 /// the person's branch and checkout do not move. A later turn of the lead that only answers a
-/// question delivers again and still brings nothing back, the unfinished work being counted since
-/// the last merge-back rather than in that turn alone; accepting brings the result back.
+/// question leaves that delivery as it is (no new delivery, nothing brought back); accepting
+/// brings the result back.
 #[tokio::test(flavor = "multi_thread")]
 async fn unfinished_work_stays_off_the_branch_until_accepted() {
     let h = harness(
@@ -176,18 +176,26 @@ async fn unfinished_work_stays_off_the_branch_until_accepted() {
     let row = &h.app.listed(vec![h.app.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap()[0];
     assert_eq!((row.label.text.as_str(), row.label.tone), ("已交付 · 有没完成的", crate::base::pill::Tone::Amber));
 
-    // A question answered: the work is still not on the branch, so the run is delivered again, and
-    // the turn handed out nothing, yet nothing is brought back.
+    // A question answered: the files are as the delivery left them, so it stands as it was, with
+    // its list to accept and its note; nothing is brought back.
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "T2 为什么失败了？" }));
-    wait_until(&h.app, &run, "delivered again", |e| {
-        e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
+    wait_until(&h.app, &run, "the answer", |e| {
+        let asked = e.iter().rposition(|x| {
+            x.kind.as_str() == "session.prompt"
+                && x.data.as_ref().is_some_and(|d| d["prompt"].as_str().is_some_and(|p| p.contains("T2 为什么失败了")))
+        });
+        asked.is_some_and(|at| {
+            e[at..].iter().any(|x| {
+                x.kind.as_str() == "member.status"
+                    && x.subtask.is_none()
+                    && x.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input")
+            })
+        })
     })
     .await;
-    wait_status(&h.app, &run, "delivered").await;
+    assert_eq!(status(&h.app, &run), "delivered");
     let evs = events(&h.app, &run);
-    let again = evs.iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
-    let (state, note) = merge_of(&again);
-    assert!(state == "held" && note.contains("1 个子任务失败"), "{again}");
+    assert_eq!(evs.iter().filter(|e| e.kind.as_str() == "run.delivered").count(), 1, "not delivered again");
     assert!(!has(&evs, "run.merged") && head(&h.repo) == tip && !h.repo.join("notes.md").exists());
 
     // Accepting brings it back.
@@ -248,6 +256,52 @@ async fn work_redone_after_a_held_delivery_is_merged_on_the_next() {
     assert!(has(&evs, "run.merged"));
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
     assert_eq!(std::fs::read_to_string(h.repo.join("more.md")).unwrap(), "T2\n");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// After a held delivery the lead does more work in a later round, leaving the earlier failure
+/// as it is: before that round is delivered the lead hears what is still unresolved since the
+/// result was last brought back, the earlier failure too, and that the result stays off the
+/// branch, so its report does not say it was merged.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_round_hears_what_still_holds_the_result() {
+    let h = harness(
+        "unresolved-later",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["write:notes.md"], "T2": ["fail", "work-fail"], "T3": ["write:extra.md"], "unknown": ["hold:round-go"] }),
+    );
+    let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T2 failed", |e| subtask_event(e, "subtask.failed", "T2")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    wait_status(&h.app, &run, "delivered").await;
+
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再加一个 T3" }));
+    wait_until(&h.app, &run, "the follow-up prompt", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再加一个 T3")
+        })
+    })
+    .await;
+    let (text, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T3", "m1", json!({}))] })).await;
+    assert!(!err, "{text}");
+    wait_until(&h.app, &run, "T3 done", |e| subtask_event(e, "subtask.succeeded", "T3")).await;
+    std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
+    wait_until(&h.app, &run, "delivered again", |e| {
+        e.iter().filter(|x| x.kind.as_str() == "run.delivered").count() == 2
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    let checks: Vec<String> = evs
+        .iter()
+        .filter(|e| e.kind.as_str() == "user.message" && e.text.starts_with("[Janus] 交付前核对"))
+        .filter_map(|e| e.data.as_ref()?["text"].as_str().map(str::to_owned))
+        .collect();
+    assert_eq!(checks.len(), 2, "{checks:?}");
+    assert!(checks[1].contains("T2") && checks[1].contains("不会放进用户的分支"), "{}", checks[1]);
+    let again = evs.iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
+    assert_eq!(merge_of(&again).0, "held", "{again}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
