@@ -13,9 +13,11 @@ use crate::team::run::attempts::session::*;
 use crate::team::run::model::event_data::AfterAttempt;
 use crate::team::run::model::event_data::BoardPostKind;
 use crate::team::run::model::event_data::FailReason;
+use crate::team::run::model::event_data::ReopenReason;
 use crate::team::run::model::evidence::Summary;
 use crate::team::run::model::evidence::Verdict;
 use crate::team::run::model::status::SubtaskStatus;
+use crate::team::run::orchestrator::prompts::result_from_json;
 use crate::team::run::orchestrator::*;
 use serde_json::Value;
 
@@ -295,6 +297,17 @@ pub(crate) fn board_entry(run: &Run, e: &Event) -> Option<String> {
             let text = d["text"].as_str().unwrap_or(&e.text);
             tr!(lang, "- [{label}] {it}· {name}：{text}", "- [{label}] {it} · {name}: {text}")
         }
+        // A verification Janus sends back to check its target's newer result: its earlier verdict
+        // no longer stands. The lead's own retry is its own call, and a subtask brought back with
+        // an upstream retry is in that retry's reply.
+        EventKind::SubtaskReopened if d["reason"] == ReopenReason::TargetReworked.as_str() => {
+            let target = d["target"].as_str().unwrap_or("?");
+            tr!(
+                lang,
+                "- [重新验证] {it}· {name}：它的结论针对 {target} 之前的结果，会在 {target} 的新结果上重新验证，之前的判定不再算数。",
+                "- [Verifying again] {it} · {name}: its conclusion was about {target}'s earlier result; it verifies {target}'s new result again, and its earlier verdict no longer stands."
+            )
+        }
         EventKind::SubtaskSplitRequested => split_entry(lang, e, &d, &it, &name),
         EventKind::QuestionAsked => question_entry(lang, e, &d, &it, &name),
         EventKind::ApprovalRequested | EventKind::InputRequested => {
@@ -397,9 +410,12 @@ fn succeeded_entry(
     verifies: &Option<String>,
 ) -> Option<String> {
     let (lang, sep) = (run.hub.lang, run.hub.lang.list_sep());
+    // The result and verdict this event recorded: the subtask may have been reopened since (a
+    // rework, a verification checking again), and the lead reads what was handed in then.
+    let r = result_from_json(d);
+    let verdict = d["verdict"].as_str().and_then(Verdict::parse).filter(|_| verifies.is_some());
     let st = run.hub.st.lock().unwrap();
     let t = st.subtasks.iter().find(|t| t.def.id == subtask)?;
-    let r = t.result.clone().unwrap_or_default();
     let arts: Vec<String> = t.outputs.iter().map(|a| a.path.clone()).collect();
     let checks: Vec<String> = r.checks.iter().map(|c| clip(&c.line(lang), 60 + INLINE_ITEM)).collect();
     let (evidence, more_evidence) = inline_list(&r.evidence, lang);
@@ -430,7 +446,6 @@ fn succeeded_entry(
         || r.checks.iter().any(|c| c.line(lang).chars().count() > 60 + INLINE_ITEM);
     let gaps: Vec<&str> = d["traceGaps"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
     let notes: Vec<&str> = d["traceNotes"].as_array().into_iter().flatten().filter_map(|g| g.as_str()).collect();
-    let verdict = t.verdict();
     let summary = clip(&r.summary, INLINE_SUMMARY);
     let mut msg = match (&verifies, verdict) {
         (Some(target), Some(vd)) => {

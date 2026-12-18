@@ -982,6 +982,15 @@ def prompt(msg):
                         handoff="接口签名：parse(input: &str) -> Result<Ast>，错误统一用 ParseError",
                         risks=["空字符串边界尚未压测"]))
         return {"stopReason": "end_turn", "usage": tokens(1200)}
+    if outcome.startswith("hold:"):
+        # Stays at work until FAKE_DIR/<name> exists, then approves, or rejects with
+        # "hold:<name>:reject" (a verification still running while its target is reworked).
+        _, name, *then = outcome.split(":")
+        gate = os.path.join(DIR, name)
+        while not os.path.exists(gate):
+            if wait_cancel(0.2):
+                return {"stopReason": "cancelled"}
+        outcome = then[0] if then else "approve"
     if outcome == "reject":
         checks = [{"passed": False, "method": "test", "evidence": "运行 cargo test 复现空输入崩溃"}
                   for _ in CRITERIA.get(sid, [])]
@@ -989,14 +998,6 @@ def prompt(msg):
                 "evidence": ["cargo test parse_empty panic"], "risks": ["空输入直接崩溃"]}
         hand_in(sid, body)
         return {"stopReason": "end_turn", "usage": tokens(800)}
-    if outcome.startswith("hold:"):
-        # Stays at work until FAKE_DIR/<name> exists, then approves (a verification still running
-        # while its target is reworked).
-        gate = os.path.join(DIR, outcome.split(":", 1)[1])
-        while not os.path.exists(gate):
-            if wait_cancel(0.2):
-                return {"stopReason": "cancelled"}
-        outcome = "approve"
     if outcome == "approve":
         checks = [{"passed": True, "method": "test", "evidence": "运行 cargo test 全部通过"}
                   for _ in CRITERIA.get(sid, [])]

@@ -536,7 +536,7 @@ async fn a_verification_of_an_old_result_checks_again_after_the_rework() {
     let h = harness(
         "collab-stale-verdict",
         &[("lead", false), ("m1", true), ("m2", false)],
-        json!({ "T1": ["write:a.txt", "write:a.txt"], "V1": ["hold:v1-go", "approve"] }),
+        json!({ "T1": ["write:a.txt", "write:a.txt"], "V1": ["hold:v1-go:reject", "reject", "approve"] }),
     );
     let run = start(
         &h,
@@ -550,7 +550,8 @@ async fn a_verification_of_an_old_result_checks_again_after_the_rework() {
     let (text, err) =
         tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new", "note": "再补一行" })).await;
     assert!(!err, "{text}");
-    // V1 approves what it saw, the first result, while T1 is being reworked.
+    // V1 rejects what it saw, the first result, while T1 is being reworked (and again in the turn
+    // the notice of the rework starts).
     std::fs::write(h.dir.join("fake/v1-go"), "").unwrap();
     wait_until(&h.app, &run, "V1 checks again after T1's rework", |evs| {
         let started =
@@ -574,6 +575,20 @@ async fn a_verification_of_an_old_result_checks_again_after_the_rework() {
             && e.data.as_ref().is_some_and(|d| d["reason"] == "target.reworked")),
         "the reopen is on record, so a restart rebuilds it"
     );
+    // The lead reads each event as it was: the rejection with its rework hint, though V1 has been
+    // reopened since, and then that V1 checks again.
+    let live = h.app.run(&run).unwrap();
+    let rejected =
+        evs.iter().find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("V1")).unwrap();
+    let entry = board_entry(&live, rejected).unwrap();
+    assert!(
+        entry.starts_with("- [验证未通过] V1") && entry.contains("判定「需要修改」") && entry.contains("from 填 V1"),
+        "{entry}"
+    );
+    let reopened =
+        evs.iter().find(|e| e.kind.as_str() == "subtask.reopened" && e.subtask.as_deref() == Some("V1")).unwrap();
+    let entry = board_entry(&live, reopened).unwrap();
+    assert!(entry.starts_with("- [重新验证] V1") && entry.contains("T1 的新结果上重新验证"), "{entry}");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
