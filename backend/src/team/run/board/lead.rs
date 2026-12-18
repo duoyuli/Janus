@@ -254,11 +254,30 @@ impl App {
         let lang = run.hub.lang;
         let limit = wait_limit(args);
         let until = tokio::time::Instant::now() + limit;
+        // The lead's session this call came from. A call left over from a session that broke off
+        // (its request not dropped yet) must not take what the reopened session is to read from
+        // where it left off (`lead_read_to`), so it ends once another session is the lead's.
+        let session = run.hub.st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| Arc::downgrade(&s.conn));
+        let ours = |st: &RunSt| {
+            session
+                .as_ref()
+                .is_none_or(|w| st.sessions.get(&SessionKey::Lead).is_some_and(|s| w.ptr_eq(&Arc::downgrade(&s.conn))))
+        };
         loop {
             let notified = run.board_wake.notified();
             tokio::pin!(notified);
             notified.as_mut().enable();
-            let cursor = run.hub.st.lock().unwrap().lead.cursor;
+            let cursor = {
+                let st = run.hub.st.lock().unwrap();
+                if !ours(&st) {
+                    return Err(tr!(
+                        lang,
+                        "负责人的会话已经结束，这次等待作废。",
+                        "The lead's session has ended; this wait no longer counts."
+                    ));
+                }
+                st.lead.cursor
+            };
             let events = self.db.events(&run.hub.id, cursor).map_err(|e| format!("{e:#}"))?;
             let last = events.last().map(|e| e.seq).unwrap_or(cursor);
             let mut entries = vec![];
@@ -276,16 +295,16 @@ impl App {
             let timed_out = tokio::time::Instant::now() >= until || cancelled;
             // The entries are this call's only if no other read of the board (a parallel `wait`,
             // a push) took them meanwhile; otherwise it reads again from where that one left off.
-            let take = |lead: &mut LeadState| {
-                let mine = lead.cursor == cursor;
+            let take = |st: &mut RunSt| {
+                let mine = st.lead.cursor == cursor && ours(st);
                 if mine {
-                    lead.cursor = last;
+                    st.lead.cursor = last;
                 }
                 mine
             };
             // Entries that only inform wait for one that needs the lead, or for the timeout.
             if !entries.is_empty() && (urgent || !open || timed_out) {
-                if !take(&mut run.hub.st.lock().unwrap().lead) {
+                if !take(&mut run.hub.st.lock().unwrap()) {
                     continue;
                 }
                 self.keep_lead_read(run, last);
@@ -298,7 +317,7 @@ impl App {
                 return Ok(text);
             }
             if entries.is_empty() {
-                if !take(&mut run.hub.st.lock().unwrap().lead) {
+                if !take(&mut run.hub.st.lock().unwrap()) {
                     continue;
                 }
                 if last != cursor {

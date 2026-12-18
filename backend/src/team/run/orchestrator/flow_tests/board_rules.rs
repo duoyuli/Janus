@@ -627,3 +627,51 @@ async fn parallel_waits_hand_over_each_message_once() {
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A `wait` left over from a lead session that broke off (its request not dropped yet) takes
+/// nothing once another session is the lead's: what came in stays for the reopened session, which
+/// reads on from where the lead left off.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_wait_from_a_session_gone_takes_nothing() {
+    let h = harness("wait-session-gone", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let r = h.app.run(&run).unwrap();
+    let conns = || {
+        let st = r.hub.st.lock().unwrap();
+        let conn = |k: &SessionKey| st.sessions.get(k).map(|s| s.conn.clone());
+        conn(&SessionKey::Lead).zip(conn(&SessionKey::subtask("T1")))
+    };
+    let mut both = None;
+    for _ in 0..100 {
+        both = conns();
+        if both.is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let (lead, other) = both.expect("the lead's and T1's sessions are open");
+    // Everything so far is read, so the stall below is the only news.
+    let (_, err) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(!err);
+    let stale = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 5 }));
+    let reopen = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        // Another connection is the lead's now, as when its session is opened again.
+        r.hub.st.lock().unwrap().sessions.get_mut(&SessionKey::Lead).unwrap().conn = other;
+        h.app.emit(
+            &r,
+            ev(EventKind::SubtaskStalled, Actor::Janus, "T1 可能卡住了")
+                .subtask("T1")
+                .data(json!({ "idleMs": 61_000 })),
+        );
+    };
+    let ((said, err), ()) = tokio::join!(stale, reopen);
+    assert!(err && !said.contains("[停滞]"), "{said}");
+    r.hub.st.lock().unwrap().sessions.get_mut(&SessionKey::Lead).unwrap().conn = lead;
+    let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(board.contains("[停滞]"), "the stall waits for the session that is the lead's: {board}");
+    std::fs::write(h.dir.join("fake/go"), "").unwrap();
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
