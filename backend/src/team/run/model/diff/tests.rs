@@ -183,3 +183,25 @@ fn line_counts_are_the_shortest_edit() {
         assert_eq!(edit(old, new).1, line_counts(old, new), "{old:?} → {new:?}");
     }
 }
+
+/// Inside a hunk a line belongs to it until the header's line counts are read, even when it looks
+/// like a file header: a removed SQL comment `-- note` is `--- note`, an added `++ x` is `+++ x`.
+#[test]
+fn hunk_lines_that_look_like_file_headers_stay_lines() {
+    let files = parse(
+        "diff --git a/m.sql b/m.sql\nindex 1111111..2222222 100644\n--- a/m.sql\n+++ b/m.sql\n@@ -1,3 +1,3 @@\n--- old note\n-select 1;\n+++ x\n+select 2;\n context\ndiff --git a/n.sql b/n.sql\n--- a/n.sql\n+++ b/n.sql\n@@ -5 +5 @@\n-a\n+b\n",
+    );
+    assert_eq!(files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["m.sql", "n.sql"]);
+    let m = &files[0];
+    use LineKind::*;
+    assert_eq!((m.added, m.removed), (2, 2));
+    assert_eq!(kinds(m), [Removed, Removed, Added, Added, Context]);
+    let l = &hunks(m)[0].lines;
+    assert_eq!(
+        l.iter().map(|l| l.text.as_str()).collect::<Vec<_>>(),
+        ["-- old note", "select 1;", "++ x", "select 2;", "context"]
+    );
+    assert_eq!((l[1].old, l[4].old, l[4].new), (Some(2), Some(3), Some(3)));
+    let n = &files[1];
+    assert_eq!((n.added, n.removed, hunks(n)[0].lines[0].old), (1, 1, Some(5)));
+}

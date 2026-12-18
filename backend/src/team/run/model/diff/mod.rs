@@ -79,8 +79,11 @@ const LINE_CHARS: usize = 1000;
 pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -> std::io::Result<Vec<File>> {
     let mut files: Vec<File> = vec![];
     let (mut old_n, mut new_n, mut line_id) = (0usize, 0usize, 0usize);
-    // Lines count only inside a hunk, as they did before files were cut short.
-    let (mut in_untracked, mut in_hunk) = (false, false);
+    // The lines of each side the current hunk header (`@@ -a,b +c,d @@`) says are still to come.
+    // Until both are read every line is the hunk's, even one that looks like a file header (a
+    // removed `-- comment` reads `--- comment`); lines count only inside a hunk.
+    let (mut old_left, mut new_left) = (0usize, 0usize);
+    let mut in_untracked = false;
     // A file is decided on once the next one starts, or the diff ends.
     let mut decide = |f: Option<&mut File>| {
         if let Some(f) = f.filter(|f| f.hunks.is_some())
@@ -125,64 +128,65 @@ pub fn read(mut r: impl std::io::BufRead, mut take: impl FnMut(&File) -> bool) -
         }
         if line.starts_with("diff --git ") {
             decide(files.last_mut());
-            in_hunk = false;
+            (old_left, new_left) = (0, 0);
             // "diff --git a/x b/x": the b side is the file as it is now.
             let path = line.rsplit(" b/").next().unwrap_or(line).to_string();
             files.push(File::new(files.len(), path));
             continue;
         }
         let Some(f) = files.last_mut() else { continue };
+        if old_left > 0 || new_left > 0 {
+            let (kind, old, new) = match line.chars().next() {
+                Some('+') if new_left > 0 => (LineKind::Added, None, Some(new_n)),
+                Some('-') if old_left > 0 => (LineKind::Removed, Some(old_n), None),
+                Some(' ') if old_left > 0 && new_left > 0 => (LineKind::Context, Some(old_n), Some(new_n)),
+                // "\\ No newline at end of file".
+                _ => continue,
+            };
+            line_id += 1;
+            if old.is_some() {
+                (old_n, old_left) = (old_n + 1, old_left - 1);
+            }
+            if new.is_some() {
+                (new_n, new_left) = (new_n + 1, new_left - 1);
+            }
+            match kind {
+                LineKind::Added => f.added += 1,
+                LineKind::Removed => f.removed += 1,
+                LineKind::Context => {}
+            }
+            f.lines += 1;
+            if f.lines > FILE_LINES {
+                f.cut += 1;
+                continue;
+            }
+            let Some(h) = f.hunks.as_mut().and_then(|h| h.last_mut()) else { continue };
+            h.lines.push(Line { id: line_id, kind, text: clipped(&line[1..]), old, new });
+            continue;
+        }
         if let Some(p) = line.strip_prefix("+++ ") {
             if p != "/dev/null" {
                 f.path = p.strip_prefix("b/").unwrap_or(p).to_string();
             }
             continue;
         }
-        const HEADERS: &[&str] =
-            &["--- ", "index ", "new file", "deleted file", "similarity", "rename ", "old mode", "new mode"];
-        if HEADERS.iter().any(|h| line.starts_with(h)) {
-            continue;
-        }
-        let full = f.lines >= FILE_LINES;
         if line.starts_with("@@") {
-            // @@ -a,b +c,d @@ context
+            // @@ -a,b +c,d @@ context; a side without ",b" has one line.
             let nums: Vec<&str> = line.split(' ').filter(|s| !s.is_empty()).take(3).collect();
-            let start = |s: Option<&&str>| -> usize {
-                s.and_then(|s| s.get(1..)).and_then(|s| s.split(',').next()).and_then(|n| n.parse().ok()).unwrap_or(0)
+            let side = |s: Option<&&str>| -> (usize, usize) {
+                let mut parts = s.and_then(|s| s.get(1..)).unwrap_or("").split(',');
+                let start = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+                (start, parts.next().map_or(1, |n| n.parse().unwrap_or(0)))
             };
-            old_n = start(nums.get(1));
-            new_n = start(nums.get(2));
-            in_hunk = true;
-            if !full && let Some(hunks) = f.hunks.as_mut() {
+            ((old_n, old_left), (new_n, new_left)) = (side(nums.get(1)), side(nums.get(2)));
+            if f.lines < FILE_LINES
+                && let Some(hunks) = f.hunks.as_mut()
+            {
                 hunks.push(Hunk { id: hunks.len(), header: line.to_string(), lines: vec![] });
             }
-            continue;
         }
-        let (kind, old, new) = match line.chars().next() {
-            Some('+') => (LineKind::Added, None, Some(new_n)),
-            Some('-') => (LineKind::Removed, Some(old_n), None),
-            Some(' ') => (LineKind::Context, Some(old_n), Some(new_n)),
-            // "\ No newline at end of file", a trailing blank line.
-            _ => continue,
-        };
-        if !in_hunk {
-            continue;
-        }
-        line_id += 1;
-        old_n += usize::from(old.is_some());
-        new_n += usize::from(new.is_some());
-        match kind {
-            LineKind::Added => f.added += 1,
-            LineKind::Removed => f.removed += 1,
-            LineKind::Context => {}
-        }
-        f.lines += 1;
-        if full {
-            f.cut += 1;
-            continue;
-        }
-        let Some(h) = f.hunks.as_mut().and_then(|h| h.last_mut()) else { continue };
-        h.lines.push(Line { id: line_id, kind, text: clipped(&line[1..]), old, new });
+        // Anything else outside a hunk: a file header ("--- ", "index ", "new file", a mode, a
+        // rename), "\\ No newline at end of file", a trailing blank line.
     }
     if !in_untracked {
         decide(files.last_mut());
