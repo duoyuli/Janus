@@ -184,18 +184,31 @@ impl Words {
         Pill { text: text.into(), tone }
     }
 
-    /// A subtask's status pill on the run as it stands. A pending subtask whose dependencies have
-    /// all succeeded, in a run at work and not paused, only waits its turn (the run's concurrency
-    /// cap, or its member finishing another subtask): it reads 「排队中」, not 「等上游」. In a paused
-    /// or finished run nothing starts it, so it keeps the scheduler's word.
+    /// A subtask's status pill on the run as it stands. A subtask that waits to start with nothing
+    /// holding it back (a pending one whose dependencies all succeeded, or one ready for its next
+    /// attempt) says what it waits for, not 「等上游」 (D6): in a run at work, its turn (the run's
+    /// concurrency cap, or its member finishing another subtask), 「排队中」; in a paused run, the
+    /// pause, 「已暂停」; in a run interrupted or failed, the person continuing it, 「等你继续」. In a
+    /// finished run nothing starts it, so it keeps the scheduler's word.
     pub fn subtask_pill_on(&self, st: &RunState, t: &super::SubtaskView) -> Pill {
         use super::SubtaskShown;
+        use crate::engine::record::status::RecordStatus;
+        let l = self.lang;
         let succeeded = |d: &String| st.subtasks.iter().any(|u| &u.id == d && u.status == SubtaskShown::Succeeded);
-        let at_work = st.run.status == Some(crate::engine::record::status::RecordStatus::Running) && !st.run.paused;
-        if t.status == SubtaskShown::Pending && at_work && t.deps.iter().all(succeeded) {
-            Pill { text: self.lang.pick("排队中", "Queued").into(), tone: Tone::Gray }
-        } else {
-            self.subtask_pill(t.status)
+        let waiting = match t.status {
+            SubtaskShown::Pending => t.deps.iter().all(succeeded),
+            SubtaskShown::Ready => true,
+            _ => false,
+        };
+        let pill = |text: &str| Pill { text: text.into(), tone: Tone::Gray };
+        match st.run.status {
+            _ if !waiting => self.subtask_pill(t.status),
+            Some(RecordStatus::Running) if st.run.paused => pill(l.pick("已暂停", "Paused")),
+            Some(RecordStatus::Running) if t.status == SubtaskShown::Pending => pill(l.pick("排队中", "Queued")),
+            Some(RecordStatus::Interrupted | RecordStatus::Failed) => {
+                pill(l.pick("等你继续", "Waiting for you to resume"))
+            }
+            _ => self.subtask_pill(t.status),
         }
     }
 

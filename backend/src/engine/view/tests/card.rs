@@ -159,10 +159,33 @@ fn a_pending_subtask_with_its_dependencies_done_is_queued() {
     ]})));
     let v = log.view();
     assert_eq!(v.evidence["T1"].verifications[0].label, "排队中");
-    // Nothing starts it while the run is paused, or once it is over.
+    // Nothing starts it while the run is paused, nor once it stopped short: it waits for that, not
+    // for upstream (D6). One with a dependency still open still waits on upstream.
     log.add(ev("run.paused").actor("user"));
-    assert_eq!(pill(&log, Lang::Zh, "T2"), (s("等上游"), Tone::Gray), "a paused run starts nothing");
-    assert_eq!(log.view().evidence["T1"].verifications[0].label, "等上游");
+    assert_eq!(pill(&log, Lang::Zh, "T2"), (s("已暂停"), Tone::Gray), "a paused run starts nothing");
+    assert_eq!(log.view().evidence["T1"].verifications[0].label, "已暂停");
+    log.add(ev("orchestration.accepted").actor("lead").data(json!({ "subtasks": [
+        { "id": "T4", "title": "收尾", "member": "idle", "deps": ["T3"], "accept": ["好"] },
+    ]})));
+    assert_eq!(pill(&log, Lang::Zh, "T4"), (s("等上游"), Tone::Gray));
     log.add(ev("run.interrupted"));
-    assert_ne!(pill(&log, Lang::Zh, "T3").0, "排队中", "an interrupted run starts nothing");
+    assert_eq!(pill(&log, Lang::Zh, "T3"), (s("等你继续"), Tone::Gray), "an interrupted run starts nothing");
+    assert_eq!(pill(&log, Lang::En, "T3"), (s("Waiting for you to resume"), Tone::Gray));
+}
+
+/// The subtask whose retry broke off again waits for the attempt Janus paused the run for: it
+/// reads 「已暂停」, not 「待开工」 (D6).
+#[test]
+fn a_subtask_janus_paused_the_run_for_reads_paused() {
+    let mut log = goal_run();
+    log.add(ev("run.paused").actor("janus").to("user").data(json!({
+        "reason": "no_progress", "subtask": "T1", "member": "researcher", "error": "429"
+    })));
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "error": "429", "next": "paused" })));
+    let v = log.view();
+    let t1 = v.state.subtasks.iter().find(|t| t.id == "T1").unwrap();
+    assert_eq!(t1.pill.as_ref().unwrap().text, "已暂停");
+    log.add(ev("run.resumed").actor("user"));
+    let v = log.view();
+    assert_eq!(v.state.subtasks.iter().find(|t| t.id == "T1").unwrap().pill.as_ref().unwrap().text, "待开工");
 }
