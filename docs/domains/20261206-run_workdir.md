@@ -42,7 +42,7 @@
 <a id="workdir_delete"></a>
 ### 删除 Run
 
-- **删除 Run**：移除 worktree，还没提交的改动先存成补丁 `<Janus home>/data/deleted-runs/<run>.patch`；补丁不含被忽略的文件（例如复制进来的 `.env`），以免凭据进补丁。暂存、读出改动、写补丁或移除 worktree 任何一步失败时，worktree 和 Run 都保留，删除返回失败原因，排除后再删一次（`worktrees::remove`）。原仓库被移动或删除、git 读不了这个 worktree 时，整个目录原样移到 `data/deleted-runs/<run>/`，Run 照样能删；这样的 Run 也不能再从中断处继续（重建 worktree 时说明仓库不在了）。停止的 Run 保留 worktree，可以查看，但不能从中断处继续；失败和中断的 Run 保留 worktree，可以从中断处继续。
+- **删除 Run**：移除 worktree，分支上还没有的改动先存成补丁 `<Janus home>/data/deleted-runs/<run>.patch`：从上次合并回去的结果（没合并过时从 Run 开始的提交）到 worktree 的全部差异，worktree 里已经提交、还没合并回去的提交（例如交付被扣在副本里时负责人按要求做的提交）也在内，删除后它们没有引用指向，只能从补丁找回；补丁不含被忽略的文件（例如复制进来的 `.env`），以免凭据进补丁。暂存、读出改动、写补丁或移除 worktree 任何一步失败时，worktree 和 Run 都保留，删除返回失败原因，排除后再删一次（`worktrees::remove`）。原仓库被移动或删除、git 读不了这个 worktree 时，整个目录原样移到 `data/deleted-runs/<run>/`，Run 照样能删；这样的 Run 也不能再从中断处继续（重建 worktree 时说明仓库不在了）。停止的 Run 保留 worktree，可以查看，但不能从中断处继续；失败和中断的 Run 保留 worktree，可以从中断处继续。
 
 <a id="workdir_commit"></a>
 ### 提交、推送和权限

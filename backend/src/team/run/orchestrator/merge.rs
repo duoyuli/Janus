@@ -363,7 +363,7 @@ impl App {
         }
     }
 
-    fn changes_from(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> String {
+    pub(super) fn changes_from(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> String {
         // Unreadable, the changes are counted from the run's start, and the log says why.
         let since =
             crate::base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))

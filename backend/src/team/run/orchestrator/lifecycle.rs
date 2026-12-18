@@ -561,15 +561,17 @@ impl App {
         Ok(Deleted { patch })
     }
 
-    /// A goal run being deleted takes its worktree with it; changes never committed are kept as
-    /// a patch first, whose path is returned. Nothing for a run without one.
+    /// A goal run being deleted takes its worktree with it; what the branch does not have of it
+    /// (`changes_from`: commits after its last merge-back, or since it started, and changes never
+    /// committed) is kept as a patch first, whose path is returned. Nothing for a run without one.
     pub(crate) fn remove_worktree_for_delete(&self, row: &RecordRow) -> Result<Option<PathBuf>, Refused> {
         let run_id = row.id.as_str();
         let snapshot = RecordSnapshot::of(&row.snapshot).map_err(Refused::Invalid)?;
-        let Some(w) = &snapshot.worktree else { return Ok(None) };
+        let Some(w) = WorktreeOf::of_snapshot(&snapshot) else { return Ok(None) };
         let kept = self.cfg.layout.deleted_runs();
+        let from = self.changes_from(run_id, &w, &snapshot.base_ref);
         let _writing = self.worktree_writes.take();
-        crate::worktrees::remove(&w.repo, &self.worktree_root(run_id), &kept, run_id).map_err(Refused::Invalid)
+        crate::worktrees::remove(&w.repo, &self.worktree_root(run_id), &kept, run_id, &from).map_err(Refused::Invalid)
     }
 
     /// A turn of a goal run's lead is watched for stalls until it ends (`lead_off_turn`). The

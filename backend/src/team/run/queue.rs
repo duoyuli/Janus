@@ -427,14 +427,24 @@ impl App {
                 // A start the service did not finish (it stopped) left its worktree: begin again
                 // from a clean one.
                 if path.exists() {
-                    crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)?;
+                    crate::worktrees::remove(
+                        &top,
+                        &self.worktree_root(id),
+                        &self.cfg.layout.deleted_runs(),
+                        id,
+                        "HEAD",
+                    )?;
                 }
                 let included = crate::worktrees::create(&top, &path, &base_ref, id)?;
                 let carried = if queued.carry {
                     crate::worktrees::carry(&top, &path).inspect_err(|_| {
-                        if let Err(err) =
-                            crate::worktrees::remove(&top, &self.worktree_root(id), &self.cfg.layout.deleted_runs(), id)
-                        {
+                        if let Err(err) = crate::worktrees::remove(
+                            &top,
+                            &self.worktree_root(id),
+                            &self.cfg.layout.deleted_runs(),
+                            id,
+                            "HEAD",
+                        ) {
                             crate::base::config::log(format!("could not take back the worktree of {id}: {err:#}"));
                         }
                     })?
@@ -456,7 +466,7 @@ impl App {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();
                 let _writing = self.worktree_writes.take();
-                if let Err(e) = crate::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id) {
+                if let Err(e) = crate::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id, "HEAD") {
                     crate::base::config::log(format!("could not take back the worktree of {id}: {e:#}"));
                 }
             }

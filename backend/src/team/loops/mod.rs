@@ -591,7 +591,7 @@ impl App {
             // Its team may be another repository now: its old worktree goes first.
             if path.exists() && crate::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top)) {
                 let old = crate::worktrees::repo_of(&path).unwrap_or_default();
-                crate::worktrees::remove(&old, &path, &self.cfg.layout.deleted_runs(), &def.solo)?;
+                crate::worktrees::remove(&old, &path, &self.cfg.layout.deleted_runs(), &def.solo, "HEAD")?;
             }
             if !crate::worktrees::ensure(&top, &path, &head, &def.solo)? && !talking {
                 crate::worktrees::move_to(&path, &head)?;
@@ -621,7 +621,7 @@ impl App {
             return Ok(());
         };
         let _writing = self.worktree_writes.take();
-        crate::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.solo)?;
+        crate::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.solo, "HEAD")?;
         Ok(())
     }
 

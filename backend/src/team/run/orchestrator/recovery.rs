@@ -299,7 +299,7 @@ impl App {
                 continue;
             }
             let kept = self.cfg.layout.deleted_runs();
-            if let Err(err) = crate::worktrees::remove(repo, &self.worktree_root(id), &kept, id) {
+            if let Err(err) = crate::worktrees::remove(repo, &self.worktree_root(id), &kept, id, "HEAD") {
                 crate::base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
             }
         }

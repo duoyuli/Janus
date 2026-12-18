@@ -18,19 +18,19 @@ use std::sync::Arc;
 /// What deleting a record kept for the person.
 #[derive(Debug, Default)]
 pub struct Deleted {
-    /// Where a goal's worktree changes that were never committed went
+    /// Where a goal's worktree changes its branch does not have went, committed or not
     /// (`data/deleted-runs/<run>.patch`).
     pub patch: Option<PathBuf>,
 }
 
 impl Deleted {
-    /// What the person is told once it is deleted: where their uncommitted changes are, if any
-    /// were kept.
+    /// What the person is told once it is deleted: where the changes its branch does not have
+    /// (committed in its worktree or not) are, if any were kept.
     pub fn note(&self, lang: Lang) -> Option<String> {
         let patch = self.patch.as_ref()?.display();
         Some(match lang {
-            Lang::Zh => format!("没提交的改动存成了补丁：{patch}"),
-            Lang::En => format!("Uncommitted changes were saved as a patch: {patch}"),
+            Lang::Zh => format!("还没合并回分支的改动存成了补丁：{patch}"),
+            Lang::En => format!("Changes not merged back to the branch were saved as a patch: {patch}"),
         })
     }
 }

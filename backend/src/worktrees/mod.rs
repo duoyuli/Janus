@@ -542,7 +542,7 @@ pub struct Accepted {
 pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str, remove: bool) -> Result<Accepted> {
     if !path.exists() {
         bail!(
-            "没有合并：这个任务的独立副本不在了，无法核对它的结果。删除任务时没提交的改动存在 Janus 目录下的 data/deleted-runs/。"
+            "没有合并：这个任务的独立副本不在了，无法核对它的结果。删除任务时还没合并回分支的改动存在 Janus 目录下的 data/deleted-runs/。"
         );
     }
     if let Some(stop) = unfinished(path) {
@@ -610,11 +610,13 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
     Ok(done(head, &tip, true, set_aside))
 }
 
-/// Remove a run's worktree because the run is deleted. Changes not committed yet are kept as a
-/// patch under `kept` first (ignored files, such as a copied `.env`, are not: a patch would carry
-/// credentials); returns its path. When the repository is gone (moved or deleted), git cannot
-/// read the worktree any more: its directory is moved under `kept` as it is.
-pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str) -> Result<Option<PathBuf>> {
+/// Remove a run's worktree because the run is deleted. Its changes from commit `from` (where
+/// the branch has its result: commits made after it are on no branch once the worktree goes)
+/// and those not committed yet are kept as a patch under `kept` first (ignored files, such as a
+/// copied `.env`, are not: a patch would carry credentials); returns its path. A `from` the
+/// worktree does not have counts from its `HEAD`. When the repository is gone (moved or
+/// deleted), git cannot read the worktree any more: its directory is moved under `kept` as it is.
+pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str, from: &str) -> Result<Option<PathBuf>> {
     if !repo.is_dir() || (path.exists() && read(path, &["rev-parse", "--git-dir"]).is_none()) {
         if !path.exists() {
             return Ok(None);
@@ -632,8 +634,9 @@ pub fn remove(repo: &Path, path: &Path, kept: &Path, run_id: &str) -> Result<Opt
     // Nothing goes before the changes are safe: a step that fails leaves the worktree in place.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_delete
     write(path, &["add", "-A"]).context("暂存副本里的改动失败，任务的副本保留，没有删除")?;
-    let patch = write(path, &["diff", "--cached", "--binary", "HEAD"])
-        .context("读取副本里没提交的改动失败，任务的副本保留，没有删除")?;
+    let from = if rev(path, from).is_some() { from } else { "HEAD" };
+    let patch = write(path, &["diff", "--cached", "--binary", from])
+        .context("读取副本里还没合并回分支的改动失败，任务的副本保留，没有删除")?;
     let mut saved = None;
     if !patch.trim().is_empty() {
         std::fs::create_dir_all(kept).context("创建补丁目录失败，任务的副本保留，没有删除")?;
@@ -1205,10 +1208,10 @@ mod tests {
         let git_dir = PathBuf::from(read(&w, &["rev-parse", "--absolute-git-dir"]).unwrap().trim());
         std::fs::write(git_dir.join("index.lock"), "").unwrap();
         let kept = dir.join("home/data/deleted-runs");
-        assert!(remove(&r, &w, &kept, "r4").is_err());
+        assert!(remove(&r, &w, &kept, "r4", "HEAD").is_err());
         assert!(w.join("only-here.txt").exists(), "the file is still there");
         std::fs::remove_file(git_dir.join("index.lock")).unwrap();
-        let patch = remove(&r, &w, &kept, "r4").unwrap().unwrap();
+        let patch = remove(&r, &w, &kept, "r4", "HEAD").unwrap().unwrap();
         assert!(std::fs::read_to_string(patch).unwrap().contains("work"));
         assert!(!w.exists());
         let _ = std::fs::remove_dir_all(&dir);
@@ -1225,7 +1228,7 @@ mod tests {
         assert!(!accept(&r, &w, &branch, &base, "r3", false).unwrap().brought);
         assert_eq!(head(&r), base);
         std::fs::write(w.join("more.txt"), "unfinished\n").unwrap();
-        let kept = remove(&r, &w, &dir.join("home/data/deleted-runs"), "r3").unwrap().unwrap();
+        let kept = remove(&r, &w, &dir.join("home/data/deleted-runs"), "r3", "HEAD").unwrap().unwrap();
         assert!(std::fs::read_to_string(kept).unwrap().contains("unfinished"));
         assert!(!w.exists());
         let _ = std::fs::remove_dir_all(&dir);
@@ -1247,7 +1250,7 @@ mod tests {
         assert!(ensure(&r, &w, &base, "h").unwrap(), "rebuilt although its entry was locked");
         assert_eq!(file(&w, "README.md").as_deref(), Some("tracked\n"));
         std::fs::remove_dir_all(&w).unwrap();
-        assert_eq!(remove(&r, &w, &dir.join("kept"), "h").unwrap(), None);
+        assert_eq!(remove(&r, &w, &dir.join("kept"), "h", "HEAD").unwrap(), None);
         assert!(!registered(&r, &w), "its entry went with it");
         assert!(registered(&r, &theirs), "the person's stale worktree is theirs to prune");
         create(&r, &w, &base, "h").unwrap();
@@ -1369,7 +1372,7 @@ mod tests {
         create(&r, &w, &head(&r), "o").unwrap();
         std::fs::write(w.join("work.txt"), "work\n").unwrap();
         std::fs::rename(&r, dir.join("moved")).unwrap();
-        let kept = remove(&r, &w, &dir.join("kept"), "o").unwrap().unwrap();
+        let kept = remove(&r, &w, &dir.join("kept"), "o", "HEAD").unwrap().unwrap();
         assert_eq!(file(&kept, "work.txt").as_deref(), Some("work\n"));
         assert!(!w.exists());
         assert!(ensure(&r, &w, "HEAD", "o").unwrap_err().to_string().contains("不在了"));

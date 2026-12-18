@@ -57,7 +57,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/src/engine/session/open.rs` | 为成员打开 ACP 会话：启动 Agent 并登记会话（`open_session`），会话结束时撤销登记、撤回它等待的决定并停止 Agent（`close_session`），以及会话打开时的参数（`opening`：成员的资源、看板和系统层）和数字员工要求的控制项。负责人和每个子任务的会话用 `SessionKey` 区分，子任务 id 可以取任何看板允许的值 |
 | `backend/src/engine/session/goal_settle.rs` | 负责人的 `/goal` 一直不自己结束时：会话安静一段时间后问负责人，确认完成后通过 `_session/goal` 清除目标 |
 | `backend/src/engine/session/router/mod.rs` | 资源库的 MCP 路由（`janus-tools`），属于会话层：每个 Run 一个端点，按成员快照提供资源库的 MCP 服务器，只给 Agent `find_tools`、`call_tool`、`run_code`；第一次调用时启动或连接，同一个 Run 共用一个进程。路由经 `Reach` 问使用者有哪些资源、服务器在哪里运行、调用怎样记录：会话是 `Seat`，管家（`steward/agent/library.rs`）是另一个使用者。`say.rs` 写 `instructions`，`find.rs` 找工具，`code.rs` 是代码模式 |
-| `backend/src/engine/session/delete.rs` | 删除记录时各种类共用的两步：停掉在内存里的持有者还在跑的一切（`stop_for_delete`），再去掉它的会话记录、目录和行（`remove_record`），说一声 `Happened::Gone`，由各监听者告诉其他客户端；删除留给用户的东西（`Deleted`：worktree 里没提交的改动存成的补丁）和告诉用户的话（`Deleted::note`） |
+| `backend/src/engine/session/delete.rs` | 删除记录时各种类共用的两步：停掉在内存里的持有者还在跑的一切（`stop_for_delete`），再去掉它的会话记录、目录和行（`remove_record`），说一声 `Happened::Gone`，由各监听者告诉其他客户端；删除留给用户的东西（`Deleted`：worktree 里还没合并回分支的改动存成的补丁）和告诉用户的话（`Deleted::note`） |
 
 <a id="files_records"></a>
 ## 记录、操作与持有者

@@ -3,7 +3,7 @@
 //! accepting brings what a delivery could not; a conflict goes to the lead; work after a delivery,
 //! committed or not, is delivered (and merged) again; a restart removes accepted worktrees
 //! (delivering one with work after its acceptance) and brings one back when work resumes, deleting
-//! keeps uncommitted work as a patch, and the person is reminded of uncommitted changes and of
+//! keeps work not merged back (committed or not) as a patch, and the person is reminded of uncommitted changes and of
 //! runs still working in a directory outside git.
 
 use super::*;
@@ -317,6 +317,29 @@ async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     assert!(deleted.note(Lang::Zh).unwrap().ends_with(&patch.display().to_string()));
     assert!(std::fs::read_to_string(patch).unwrap().contains("draft.md"));
     assert!(git_out(&h.repo, &["worktree", "list"]).lines().count() == 1, "git forgot the worktree");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A commit made in the worktree after its last merge-back (the lead committed at the person's
+/// request, its result held off the branch) is on no branch: deleting the run keeps it in the
+/// patch too, from where the branch has the run's result; what was merged back stays out.
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_a_run_keeps_commits_not_merged_back_in_its_patch() {
+    let h = harness("worktree-delete-commits", &[("lead", false), ("m1", true)], json!({ "T1": ["write:notes.md"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    delivered(&h, &run).await;
+    let cwd = cwd_of(&h, &run);
+    std::fs::write(cwd.join("committed.md"), "kept in a commit\n").unwrap();
+    git_out(&cwd, &["add", "committed.md"]);
+    git_out(&cwd, &["commit", "-q", "-m", "lead's own commit"]);
+    std::fs::write(cwd.join("draft.md"), "half done\n").unwrap();
+    let deleted = h.app.delete_record(&run).await.unwrap();
+    let patch = std::fs::read_to_string(deleted.patch.unwrap()).unwrap();
+    assert!(patch.contains("committed.md") && patch.contains("draft.md"), "{patch}");
+    assert!(!patch.contains("notes.md"), "already on the branch: {patch}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
