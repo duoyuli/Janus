@@ -242,10 +242,10 @@ impl App {
         struct WaitGuard<'a>(&'a Run);
         impl Drop for WaitGuard<'_> {
             fn drop(&mut self) {
-                self.0.hub.st.lock().unwrap().lead.waiting = false;
+                self.0.hub.st.lock().unwrap().lead.waits -= 1;
             }
         }
-        run.hub.st.lock().unwrap().lead.waiting = true;
+        run.hub.st.lock().unwrap().lead.waits += 1;
         let _guard = WaitGuard(run);
         self.board_wait_inner(run, args).await
     }
@@ -274,9 +274,20 @@ impl App {
                 (st.subtasks.iter().any(|t| !t.status().terminal()), st.cancelled())
             };
             let timed_out = tokio::time::Instant::now() >= until || cancelled;
+            // The entries are this call's only if no other read of the board (a parallel `wait`,
+            // a push) took them meanwhile; otherwise it reads again from where that one left off.
+            let take = |lead: &mut LeadState| {
+                let mine = lead.cursor == cursor;
+                if mine {
+                    lead.cursor = last;
+                }
+                mine
+            };
             // Entries that only inform wait for one that needs the lead, or for the timeout.
             if !entries.is_empty() && (urgent || !open || timed_out) {
-                run.hub.st.lock().unwrap().lead.cursor = last;
+                if !take(&mut run.hub.st.lock().unwrap().lead) {
+                    continue;
+                }
                 let entries = entries.join("\n");
                 let mut text = tr!(lang, "看板上的新消息：\n{entries}", "New on the board:\n{entries}");
                 let pulse = if open && !urgent { running_pulse(run, self.cfg.attempt_slots()) } else { String::new() };
@@ -285,8 +296,8 @@ impl App {
                 }
                 return Ok(text);
             }
-            if entries.is_empty() {
-                run.hub.st.lock().unwrap().lead.cursor = last;
+            if entries.is_empty() && !take(&mut run.hub.st.lock().unwrap().lead) {
+                continue;
             }
             if !open {
                 return Ok(tr!(

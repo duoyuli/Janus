@@ -540,3 +540,28 @@ async fn the_leads_retry_wins_over_a_pending_automatic_one() {
     finish_lead(&h);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// Two `wait` calls at once (an agent's parallel tool calls): while either is in progress the
+/// board is not pushed into the lead's session, and only one of them hands over what is new, the
+/// other reading on from where it left off, so no message reaches the lead twice (review C10).
+#[tokio::test(flavor = "multi_thread")]
+async fn parallel_waits_hand_over_each_message_once() {
+    let h = harness("parallel-waits", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let live = h.app.run(&run).unwrap();
+    let waits = || live.hub.st.lock().unwrap().lead.waits;
+    let slow = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 3 }));
+    let fast = async {
+        let said = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+        (said, waits())
+    };
+    let ((b, b_err), ((a, a_err), during)) = tokio::join!(slow, fast);
+    assert!(!a_err && !b_err, "{a}\n{b}");
+    assert_eq!(during, 1, "the slower wait is still in progress, so nothing is pushed meanwhile");
+    assert_eq!(format!("{a}\n{b}").matches("[开始] T1").count(), 1, "{a}\n---\n{b}");
+    assert_eq!(waits(), 0, "both waits are over");
+    std::fs::write(h.dir.join("fake/go"), "").unwrap();
+    finish_lead(&h);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

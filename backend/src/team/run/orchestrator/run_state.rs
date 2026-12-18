@@ -541,8 +541,9 @@ pub(crate) struct LeadState {
     phase: LeadPhase,
     /// The last event the lead has seen on the board, through `wait` or pushed into its session.
     pub(crate) cursor: i64,
-    /// The lead is inside `wait`, which hands it the board itself.
-    pub(crate) waiting: bool,
+    /// How many of the lead's `wait` calls are in progress (an agent may make parallel calls):
+    /// while any is, they hand it the board themselves and nothing is pushed.
+    pub(crate) waits: usize,
     /// Janus held the report waiting and told the lead what its round leaves unresolved
     /// (`App::deliver_unless_unresolved`); the turn that answers ends it (`ready`). Memory only:
     /// that the round was told comes from its event, so a restart does not tell it again.

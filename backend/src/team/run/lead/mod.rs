@@ -283,7 +283,7 @@ impl App {
         let (tx, cursor, sid) = {
             let st = run.hub.st.lock().unwrap();
             // After delivery, an idle lead hears about the board when the person writes to it.
-            if st.lead.waiting
+            if st.lead.waits > 0
                 || !st.lead_on_duty()
                 || !st.sessions.get(&SessionKey::Lead).is_some_and(OpenSession::steerable)
             {
@@ -308,7 +308,7 @@ impl App {
         let last = events.last().map(|e| e.seq).unwrap_or(cursor);
         {
             let mut st = run.hub.st.lock().unwrap();
-            if st.lead.waiting || st.lead.cursor != cursor {
+            if st.lead.waits > 0 || st.lead.cursor != cursor {
                 return;
             }
             st.lead.cursor = last;
