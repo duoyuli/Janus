@@ -122,6 +122,9 @@ impl App {
             let list = malformed.iter().map(|g| format!("- {g}")).collect::<Vec<_>>().join("\n");
             return Err(tr!(lang, "结果没有收下：\n{list}", "The result was not taken:\n{list}"));
         }
+        // The files its checks were made on, as they are now: a later turn of the same attempt (a
+        // queued message, the person's takeover) may change them before the result is handed in.
+        result.files = if run.git { crate::base::git::FilesState::of(&run.hub.workdir) } else { None };
         let mut st = run.hub.st.lock().unwrap();
         let before = st.handed.get(subtask).filter(|h| h.attempt() == attempt);
         let warned_before = matches!(before, Some(Handed::Result { warned: true, .. }));

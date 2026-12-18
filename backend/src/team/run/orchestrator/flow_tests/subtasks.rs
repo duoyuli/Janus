@@ -494,6 +494,29 @@ async fn a_result_handed_in_survives_a_turn_that_then_breaks_off() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A result records the files as they were when it was taken, which its checks were made on: work
+/// after it in the same attempt (here still in its turn) does not slip into that state, so a
+/// verifier hears the files changed since.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_result_records_the_files_it_was_taken_on() {
+    let h = harness("files-at-take", &[("lead", false), ("m1", true)], json!({ "T1": ["submit-hold:t1-go"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_logged(&h, "submit T1 taken").await;
+    let workdir = h.app.run(&run).unwrap().hub.workdir.clone();
+    std::fs::write(workdir.join("later.txt"), "after the result\n").unwrap();
+    std::fs::write(h.dir.join("fake").join("t1-go"), "").unwrap();
+    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    let evs = events(&h.app, &run);
+    let done =
+        evs.iter().find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).unwrap();
+    let files = &done.data.as_ref().unwrap()["files"];
+    assert!(files["files"].is_object(), "{files}");
+    assert!(files["files"].get("later.txt").is_none(), "taken before later.txt was written: {files}");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Janus failing to keep a taken result's diff (its disk is full, its folder unwritable) is Janus's
 /// own trouble: logged, and the attempt still ends as submitted, not as a failed one that uses up
 /// a retry.

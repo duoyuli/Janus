@@ -796,9 +796,10 @@ impl App {
         let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         let person_ended = matches!(ending, Ending::PersonEnded);
         let mut result = ending.into_result(run.hub.lang);
-        // The files its checks were made on: a verifier, the lead and a later check compare
-        // against this to know whether those checks still hold.
-        if run.git {
+        // The files its checks were made on, taken with the result (`board_submit`): a verifier, the
+        // lead and a later check compare against this to know whether those checks still hold.
+        // Ended by the person with nothing handed in, it is the files as they left them.
+        if run.git && person_ended {
             result.files = crate::base::git::FilesState::of(&run.hub.workdir);
         }
         let mut submitted_data = json!({
