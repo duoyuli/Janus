@@ -469,20 +469,17 @@ impl App {
                 self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
                 (format!("/goal {}", goal_condition(&run.goal)), None)
             };
-            // Back in the session the person had taken over before Janus stopped: it waits for
-            // them, and handing it back tells the lead what happened meanwhile.
+            // Back in the session the person had taken over before Janus stopped or the session
+            // broke off: it waits for them, and handing it back tells the lead what happened meanwhile.
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
             if loaded
+                && let Some(r) = &resume
                 && crate::engine::session::history::held_when_stopped(&events[since..], |e| {
                     e.subtask.is_none() && e.to() == Some(Actor::Lead)
                 })
             {
                 ctl.set_hold(run, Hold::Person);
-                self.emit(
-                    run,
-                    ev(EventKind::SessionTakenOver, Actor::Janus, "服务重启前你接管了负责人的会话，重启后仍等你的消息")
-                        .to(Actor::Lead),
-                );
+                self.emit(run, ev(EventKind::SessionTakenOver, Actor::Janus, still_held(&r.broke)).to(Actor::Lead));
                 let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
                 if let Some(next) = self.wait_for_person(run, &session, &mut ctl, &ctx, &prompt).await? {
                     prompt = next;

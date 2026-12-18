@@ -155,6 +155,20 @@ impl App {
         );
     }
 
+    /// The person hands the session back (`Steer::HandBack`, or a new goal while they hold it,
+    /// `new_goal`): the agent is in charge again, and on record, so a session reopened later is
+    /// not held for them (`history::held_when_stopped`).
+    pub(crate) fn hand_back<H: Holder + ?Sized>(&self, h: &H, ctl: &mut Control, ctx: &Ctx<'_>, new_goal: bool) {
+        ctl.set_hold(h, Hold::Agent);
+        let member = ctx.member;
+        let text = match (ctx.subtask.is_some_and(|t| !t.is_empty()), new_goal) {
+            (true, _) => format!("交还托管：{} 继续自主完成子任务", h.hub().member_name(member)),
+            (false, true) => "交还托管：负责人推进新目标".to_string(),
+            (false, false) => "交还托管：负责人继续推进目标".to_string(),
+        };
+        self.emit(h, ev(EventKind::SessionHandedBack, Actor::User, text).scope(ctx).to(Actor::of(member)));
+    }
+
     /// The person holds the session and the turn has ended: wait for them. Their message is the
     /// next prompt; handing back resumes the agent with `resume` (and what queued meanwhile);
     /// finishing ends the session with the result so far (`None`). Controls switch on the way.
@@ -171,8 +185,16 @@ impl App {
         loop {
             match ctl.rx.recv().await {
                 None => return Err(Cancelled.into()),
-                // The person's word (a new goal too) is the next prompt.
-                Some(Steer::Message(m) | Steer::Goal(m)) => {
+                // The person's word is the next prompt.
+                Some(Steer::Message(m)) => {
+                    self.route_message(h, member, subtask, n, &m.id, Delivery::Prompt);
+                    return Ok(Some(m.text));
+                }
+                // A new goal is the next prompt too, and hands the session back: the agent
+                // carries it on by itself. It takes the place of one still waiting, as in a turn.
+                Some(Steer::Goal(m)) => {
+                    self.hand_back(h, ctl, ctx, true);
+                    ctl.goal = None;
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Prompt);
                     return Ok(Some(m.text));
                 }
@@ -182,18 +204,12 @@ impl App {
                     ctl.queued.push(m);
                 }
                 Some(Steer::HandBack) => {
-                    ctl.set_hold(h, Hold::Agent);
                     // A new goal set while the person held the session goes first, on its own.
-                    if let Some(g) = ctl.goal.take() {
+                    let goal = ctl.goal.take();
+                    self.hand_back(h, ctl, ctx, goal.is_some());
+                    if let Some(g) = goal {
                         return Ok(Some(self.take_goal(h, ctx, g)));
                     }
-                    let name = h.hub().member_name(member);
-                    let text = if ctx.subtask.is_some() {
-                        format!("交还托管：{name} 继续自主完成子任务")
-                    } else {
-                        "交还托管：负责人继续推进目标".to_string()
-                    };
-                    self.emit(h, ev(EventKind::SessionHandedBack, Actor::User, text).scope(ctx).to(Actor::of(member)));
                     // The words handing it back go in with the messages queued meanwhile, after
                     // any slash command queued ahead of them has run as a turn of its own.
                     ctl.resume = Some(resume.to_string());

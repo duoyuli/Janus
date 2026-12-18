@@ -2,6 +2,7 @@
 //! acceptance too, into a long turn without waiting for it, and with pasted images.
 
 use super::*;
+use crate::engine::action::ActionReply;
 
 /// A message shows the moment it is sent (`pending`), then says how it went in: queued while
 /// the agent waits on a request, delivered by id when the turn ends; a note for an agent with
@@ -340,6 +341,8 @@ async fn a_leads_takeover_outlives_a_restart() {
     let held =
         |e: &Event| e.kind.as_str() == "session.taken_over" && e.actor == "janus" && e.to.as_deref() == Some("lead");
     wait_until(&app2, &run, "the lead held again", |e| e.iter().any(held)).await;
+    let said = events(&app2, &run).into_iter().find(held).unwrap().text;
+    assert!(said.starts_with("服务重启前你接管了负责人的会话"), "{said}");
     let to_lead_after = |evs: &[Event]| -> usize {
         let at = evs.iter().position(held).unwrap();
         evs[at..].iter().filter(|e| e.kind.as_str() == "session.prompt" && e.to.as_deref() == Some("lead")).count()
@@ -350,6 +353,88 @@ async fn a_leads_takeover_outlives_a_restart() {
     app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
     wait_until(&app2, &run, "the lead told after the hand-back", |e| to_lead_after(e) > 0).await;
     app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A new goal sent while the person holds the lead hands the session back: the lead carries the
+/// goal on by itself, and when its session breaks off and is opened again, or Janus restarts, it
+/// goes on with it instead of waiting for the person.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_goal_hands_a_held_lead_back() {
+    let h = harness_with("lead-held-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }), |c| {
+        c.retry_after = Duration::from_millis(300)
+    });
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "the lead's goal", |e| {
+        e.iter().any(|x| x.kind.as_str() == "session.prompt" && x.to.as_deref() == Some("lead"))
+    })
+    .await;
+    act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
+    wait_until(&h.app, &run, "the lead waiting for the person", |e| {
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("人工接管"))
+    })
+    .await;
+    // The lead's agent dies on the new goal, and Janus opens its session again.
+    std::fs::write(h.dir.join("fake/lead-exit"), "").unwrap();
+    let goal = json!({ "type": "goal", "text": "补上除法" });
+    assert!(matches!(h.app.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));
+    let resumed = |evs: &[Event]| {
+        evs.iter()
+            .filter(|x| {
+                x.kind.as_str() == "session.prompt"
+                    && x.to.as_deref() == Some("lead")
+                    && x.data.as_ref().is_some_and(|d| d["channel"] == "resume")
+            })
+            .count()
+    };
+    wait_until(&h.app, &run, "the lead goes on after its session broke off", |e| resumed(e) == 1).await;
+    let evs = events(&h.app, &run);
+    let new_goal = |e: &Event| {
+        e.kind.as_str() == "session.prompt"
+            && e.to.as_deref() == Some("lead")
+            && e.data.as_ref().is_some_and(|d| d["prompt"] == "/goal 补上除法")
+    };
+    let handed = evs.iter().position(|e| e.kind.as_str() == "session.handed_back" && e.to.as_deref() == Some("lead"));
+    assert!(
+        handed.is_some_and(|i| i < evs.iter().position(new_goal).unwrap()),
+        "the new goal hands the session back before it goes in"
+    );
+    let held = |e: &Event| e.kind.as_str() == "session.taken_over" && e.actor == "janus";
+    assert!(!evs.iter().any(held), "not held for the person when the session is opened again");
+
+    stop(&h.app).await;
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    app2.resume_run(&run).await.unwrap();
+    wait_until(&app2, &run, "the lead goes on after the restart", |e| resumed(e) == 2).await;
+    assert!(!events(&app2, &run).iter().any(held), "not held for the person after a restart");
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Taken over in the middle of its turn, the lead hands back the same way on a new goal: the turn
+/// on the old goal stops at once instead of running on until the person hands it back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_goal_hands_back_a_lead_taken_over_in_its_turn() {
+    let h = harness("lead-taken-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "the lead's goal", |e| {
+        e.iter().any(|x| x.kind.as_str() == "session.prompt" && x.to.as_deref() == Some("lead"))
+    })
+    .await;
+    act(&h, &run, json!({ "type": "takeOver", "member": "lead" }));
+    wait_until(&h.app, &run, "taken over", |e| has(e, "session.taken_over")).await;
+    let goal = json!({ "type": "goal", "text": "补上除法" });
+    assert!(matches!(h.app.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));
+    wait_until(&h.app, &run, "the new goal went in", |e| {
+        e.iter().any(|x| x.kind.as_str() == "message.delivered" && x.text.contains("新目标"))
+    })
+    .await;
+    let evs = events(&h.app, &run);
+    assert!(evs.iter().any(|e| e.kind.as_str() == "session.handed_back" && e.to.as_deref() == Some("lead")));
+    let routed = evs.iter().rfind(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead")).unwrap();
+    assert_eq!(routed.data.as_ref().unwrap()["delivery"], "interrupt", "the turn on the old goal stops");
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

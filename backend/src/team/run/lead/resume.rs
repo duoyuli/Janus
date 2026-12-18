@@ -186,6 +186,15 @@ pub(crate) fn broke_off(broke: &BrokeOff, lang: Lang) -> (String, &'static str) 
     }
 }
 
+/// What Janus says when the lead's session it goes back into is still the person's: they took it
+/// over before Janus restarted, or before the session broke off and was opened again.
+pub(crate) fn still_held(broke: &BrokeOff) -> &'static str {
+    match broke {
+        BrokeOff::Restart => "服务重启前你接管了负责人的会话，重启后仍等你的消息",
+        BrokeOff::Failure(_) => "负责人的会话断开前你接管着它，重新连上后仍等你的消息",
+    }
+}
+
 /// What a lead whose own session was loaded again is told first: it remembers its work, so only
 /// what broke it off, where the board stands and the messages left for it meanwhile.
 pub(crate) fn resume_prompt(board: &str, broke: &BrokeOff, notes: &str, lang: Lang) -> String {

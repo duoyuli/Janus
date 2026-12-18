@@ -10,7 +10,7 @@ from scenarios import same_actions, scenario
 
 @scenario("restart", own=True, budget=45)
 def restart(ctx, c):
-    """服务重启：进行中的 Run 记为中断后自动从中断处继续，暂停的 Run 等你继续，看板和痕迹恢复，负责人恢复原来的会话并收到重启时的看板；已交付的 Run 回放时会话只读，重启后还能继续对话，交付时留下的决定不在内存里也能回答、回答重新打开负责人会话，同时发来的两条消息只恢复一次会话；恢复的会话拿到和原来一样的系统层，不再注入历史和第二份指令；应用重新连上"""
+    """服务重启：进行中的 Run 记为中断后自动从中断处继续，暂停的 Run 等你继续，看板和痕迹恢复，负责人恢复原来的会话并收到重启时的看板，接管中换了目标的负责人重启后接着做；已交付的 Run 回放时会话只读，重启后还能继续对话，交付时留下的决定不在内存里也能回答、回答重新打开负责人会话，同时发来的两条消息只恢复一次会话；恢复的会话拿到和原来一样的系统层，不再注入历史和第二份指令；应用重新连上"""
     # A server of its own: this scenario stops and starts it.
     with ctx.private("restart") as ctx:
         t = ctx.team("restart", members=("m1", "m2", "m3"), script={"T1": ["write:a.txt"], "T2": ["slow", "ok"], "T3": ["ok"]})
@@ -36,6 +36,18 @@ def restart(ctx, c):
         paused.wait_status("running")
         paused.act("pause")
         paused.wait_event("run.paused")
+        # The person stopped the lead and gave it a new goal: that hands the session back, so the
+        # restart does not hold the lead for them.
+        g = ctx.team("restart-goal", members=("m1",))
+        regoal = g.run("接管中换了目标")
+        regoal.wait_event("session.prompt", to="lead")
+        regoal.act("interrupt", member="lead")
+        wait(lambda: any("人工接管" in e["text"] for e in regoal.has("member.status", actor="lead")), "负责人转为人工接管")
+        regoal.act("goal", text="接管后换的目标")
+        handed = regoal.wait_event("session.handed_back", to="lead")
+        g.fake.wait_call("goal 接管后换的目标")
+        c(handed["text"] == "交还托管：负责人推进新目标",
+          "接管中发新目标就是交还：记一条交还托管，负责人收到新目标")
         h = ctx.team("restart-chat", members=("m1",))
         chat = ctx.chat(h.member("m1"), "重启前说的话")
         # The person is looking at the working run when the server goes away.
@@ -102,6 +114,15 @@ def restart(ctx, c):
           "恢复的负责人会话没有再注入负责人说明和指令")
         c(run.id in ctx.api("GET", "/api/meta")["atWork"], "服务报告这个 Run 在干活（/api/meta 的 atWork），应用自动更新会等它")
         ctx.ui(c, run.id, lambda r, s: r["status"] == "running", "恢复后的负责人会话显示恢复提示", pages=("member:lead",))
+        # Handed back with its new goal, the lead goes on after the restart instead of waiting.
+        regoal.wait_event("run.recovered")
+        wait(lambda: [e for e in regoal.events() if e["type"] == "session.prompt" and e["data"].get("channel") == "resume"],
+             "换了目标的负责人在重启后接着做")
+        c(not regoal.has("session.taken_over", actor="janus"), "接管中换过目标的负责人，重启后不再等你的消息")
+        ctx.ui(c, regoal.id, lambda r, s: "交还托管：负责人推进新目标" in json.dumps(r, ensure_ascii=False)
+               and "仍等你的消息" not in json.dumps(r, ensure_ascii=False),
+               "负责人的会话写着交还托管、推进新目标，没有「仍等你的消息」", pages=("member:lead",))
+        regoal.finish("换了目标后完成")
         board = run.read_board(lambda b: "[完成] T3" in b, timeout=90)
         c("[完成] T2" in board, "中断的 T2 重新执行并完成，下游 T3 随后完成")
         c(not [e for e in run.has("attempt.started") if e.get("subtask") == "T1"][1:], "已完成的 T1 不重跑")

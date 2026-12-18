@@ -182,8 +182,12 @@ impl App {
                     c.queued.push(m);
                 }
             }
-            // A new goal: the turn on the old one stops, and the goal is the next prompt.
+            // A new goal: the turn on the old one stops, and the goal is the next prompt. Sent
+            // while the person holds the session, it hands the session back first.
             Steer::Goal(m) => {
+                if c.held_by_person() {
+                    self.hand_back(h, c, ctx, true);
+                }
                 self.cut_turn_for(h, conn, sid, c, &m.id, ctx).await?;
                 c.goal = Some(m);
             }
@@ -220,18 +224,7 @@ impl App {
             Steer::Control(control) => self.apply_control(h, conn, sid, control, ctx).await,
             Steer::HandBack => {
                 if c.held_by_person() {
-                    c.set_hold(h, Hold::Agent);
-                    self.emit(
-                        h,
-                        ev(
-                            EventKind::SessionHandedBack,
-                            Actor::User,
-                            format!("交还托管：{} 继续自主完成子任务", h.hub().member_name(member)),
-                        )
-                        .subtask(subtask)
-                        .attempt(n)
-                        .to(Actor::of(member)),
-                    );
+                    self.hand_back(h, c, ctx, false);
                 }
             }
         }
