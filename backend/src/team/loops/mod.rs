@@ -1163,9 +1163,11 @@ Decisions:
     }
 
     /// Where delivered run `run`'s last delivery left its result (`merge.state`); none for a run
-    /// that is not delivered, or once the person accepted it.
+    /// that is not delivered, or once the person accepted it. `status` is what the caller saw; the
+    /// record says whether it is still so (a wake may bring an end noted before an acceptance).
     fn delivered_merge(&self, run: &str, status: RecordStatus) -> Option<MergeState> {
-        if status != RecordStatus::Delivered {
+        let now = crate::base::config::logged(self.db.record(run), "reading a dispatched run").flatten();
+        if status != RecordStatus::Delivered || now.is_none_or(|r| r.status != RecordStatus::Delivered) {
             return None;
         }
         crate::base::config::logged(self.db.latest_event(run, EventKind::RunDelivered), "reading a delivery")
