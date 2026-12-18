@@ -104,8 +104,7 @@ impl App {
         why: impl FnOnce(usize) -> String,
     ) -> Batch {
         let command = ctl.queued.first().is_some_and(|m| crate::base::text::is_command(&m.text));
-        let n =
-            if command { 1 } else { ctl.queued.iter().take_while(|m| !crate::base::text::is_command(&m.text)).count() };
+        let n = first_batch(&ctl.queued);
         let msgs: Vec<Msg> = ctl.queued.drain(..n).collect();
         if !msgs.is_empty() {
             let ids: Vec<&str> = msgs.iter().map(|m| m.id.as_str()).collect();
@@ -259,33 +258,51 @@ impl App {
         notes_text(&notes, h.hub().lang)
     }
 
-    /// The notes left for an agent, without taking them: a session that has to know them before
-    /// it starts (Codex's system layer is in its environment) takes them once it is open.
-    pub(crate) fn peek_notes<H: Holder + ?Sized>(&self, h: &H, member: &str) -> (String, Vec<String>) {
-        let st = h.hub().st.lock().unwrap();
-        let notes: Vec<Msg> = st.notes.get(member).into_iter().flatten().map(|n| n.msg.clone()).collect();
-        (notes_text(&notes, h.hub().lang), notes.iter().map(|m| m.id.clone()).collect())
+    /// The notes left for the lead, without taking them: a session that has to know them before
+    /// it starts (Codex's system layer is in its environment) takes them once it is open. The
+    /// person's last new goal among them comes apart (`Peeked::goal`): it goes as a prompt of
+    /// its own, never inside the notes' text, and an earlier one is replaced by it, as in a turn.
+    pub(crate) fn peek_notes<H: Holder + ?Sized>(&self, h: &H, member: &str) -> Peeked {
+        let notes: Vec<Msg> = {
+            let st = h.hub().st.lock().unwrap();
+            st.notes.get(member).into_iter().flatten().map(|n| n.msg.clone()).collect()
+        };
+        let is_goal = |m: &Msg| m.from == Sender::User && super::goal_settle::starts_goal(&m.text);
+        let goal = notes.iter().rfind(|m| is_goal(m)).cloned();
+        let ids = notes.iter().filter(|m| goal.as_ref().is_none_or(|g| g.id != m.id)).map(|m| m.id.clone()).collect();
+        let words: Vec<Msg> = notes.into_iter().filter(|m| !is_goal(m)).collect();
+        Peeked { text: notes_text(&words, h.hub().lang), ids, goal }
     }
 
     /// Take the notes `peek_notes` saw; any left since stay for the next prompt.
     pub(crate) fn take_peeked_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, ids: &[String]) {
-        self.take_notes_where(h, member, |n| ids.contains(&n.msg.id));
+        let taken = self.pick_notes(h, member, |n| ids.contains(&n.msg.id));
+        self.notes_delivered(h, member, &taken);
+    }
+
+    /// Take a new goal left as a note back out, to go to the agent as a new goal does while its
+    /// session is open (`Steer::Goal`), recorded as delivered there. `None` once it is gone (taken back).
+    pub(crate) fn unleave_goal<H: Holder + ?Sized>(&self, h: &H, member: &str, id: &str) -> Option<Msg> {
+        self.pick_notes(h, member, |n| n.msg.id == id).pop()
     }
 
     /// Take the notes left for `agent` that `pick` chooses, the rest stay; recorded as delivered.
     fn take_notes_where<H: Holder + ?Sized>(&self, h: &H, member: &str, pick: impl Fn(&Note) -> bool) -> Vec<Msg> {
-        let taken: Vec<Msg> = {
-            let mut st = h.hub().st.lock().unwrap();
-            let Some(kept) = st.notes.get_mut(member) else { return vec![] };
-            let (taken, left): (Vec<Note>, Vec<Note>) = std::mem::take(kept).into_iter().partition(|n| pick(n));
-            *kept = left;
-            if kept.is_empty() {
-                st.notes.remove(member);
-            }
-            taken.into_iter().map(|n| n.msg).collect()
-        };
+        let taken = self.pick_notes(h, member, pick);
         self.notes_delivered(h, member, &taken);
         taken
+    }
+
+    /// Take the notes left for `agent` that `pick` chooses out of the queue; the rest stay.
+    fn pick_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, pick: impl Fn(&Note) -> bool) -> Vec<Msg> {
+        let mut st = h.hub().st.lock().unwrap();
+        let Some(kept) = st.notes.get_mut(member) else { return vec![] };
+        let (taken, left): (Vec<Note>, Vec<Note>) = std::mem::take(kept).into_iter().partition(|n| pick(n));
+        *kept = left;
+        if kept.is_empty() {
+            st.notes.remove(member);
+        }
+        taken.into_iter().map(|n| n.msg).collect()
     }
 
     fn notes_delivered<H: Holder + ?Sized>(&self, h: &H, member: &str, notes: &[Msg]) {
@@ -440,6 +457,25 @@ fn open_questions(questions: &[(String, String)], lang: crate::base::lang::Lang)
         "\n\n（你用 ask_user 交给用户、还在等回答的问题：{list}\n这条消息答到的，用 settle_questions 按 key 撤回。）",
         "\n\n(Questions you handed the user with ask_user that still wait for an answer:{list}\nWithdraw those this message answers with settle_questions, by key.)"
     )
+}
+
+/// How many of the messages waiting for an agent go in its next prompt: a slash command alone,
+/// as typed (the agent runs it only as a prompt of its own), otherwise the words up to the next one.
+pub(crate) fn first_batch(msgs: &[Msg]) -> usize {
+    match msgs.first() {
+        Some(m) if crate::base::text::is_command(&m.text) => 1,
+        _ => msgs.iter().take_while(|m| !crate::base::text::is_command(&m.text)).count(),
+    }
+}
+
+/// The notes left for the lead before its session opens (`App::peek_notes`).
+pub(crate) struct Peeked {
+    /// The notes but new goals, under a heading for each sender.
+    pub text: String,
+    /// The notes taken as delivered once the session is open: all but `goal`.
+    pub ids: Vec<String>,
+    /// The person's last new goal.
+    pub goal: Option<Msg>,
 }
 
 /// The notes an agent finds when its session starts, under a heading for each sender: only the

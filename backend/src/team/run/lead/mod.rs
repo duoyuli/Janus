@@ -18,6 +18,7 @@ use crate::engine::session::Msg;
 use crate::engine::session::OpenSession;
 use crate::engine::session::Owner;
 use crate::engine::session::PromptSession;
+use crate::engine::session::SendTo;
 use crate::engine::session::Sender;
 use crate::engine::session::SessionKey;
 use crate::engine::session::Steer;
@@ -34,6 +35,7 @@ use crate::engine::session::goal_settle::GoalState;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
 use crate::engine::session::mcp::random_token;
+use crate::engine::session::messages::Peeked;
 use crate::engine::session::status::MemberStatus;
 use crate::engine::session::status::StatusNote;
 use crate::engine::session::status_ev;
@@ -421,7 +423,7 @@ impl App {
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.
-        let (notes, note_ids) = self.peek_notes(run, "lead");
+        let Peeked { text: notes, ids: note_ids, goal } = self.peek_notes(run, "lead");
         let told = resume
             .as_ref()
             .map(|r| resume_collaboration(&r.board, &r.broke, &events, run.hub.lang))
@@ -450,6 +452,8 @@ impl App {
             .await?;
         let result = async {
             self.take_peeked_notes(run, "lead", &note_ids);
+            // A new goal the person set while the session was away: the agent's own `/goal`, alone.
+            let mut goal = goal.and_then(|g| self.unleave_goal(run, "lead", &g.id));
             let (sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
             let opened = match (resumed, loaded) {
                 (false, _) => StatusNote::GoalStarted,
@@ -476,7 +480,8 @@ impl App {
                 self.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
             }
             // A loaded session has its system layer already and got it again unchanged: nothing new
-            // went in. It is told what happened instead of being given the goal again.
+            // went in. It is told what happened instead of being given the goal again; a new goal
+            // set meanwhile follows as it would in a running turn: it stops this one and goes next.
             let (mut prompt, mut opening) = if let (true, Some(r)) = (loaded, &resume) {
                 (resume_prompt(&r.board, &r.broke, &notes, run.hub.lang), Some(PromptChannel::Resume))
             } else {
@@ -485,17 +490,24 @@ impl App {
                     self.record_about_you(&**run, &ctx, &sid, &channel, about);
                 }
                 self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
-                (format!("/goal {}", goal_condition(&run.goal)), None)
+                // A new session pursues the goal set last.
+                let first = match goal.take() {
+                    Some(g) => self.take_goal(&**run, &ctx, g),
+                    None => format!("/goal {}", goal_condition(&goal_now(run, &events))),
+                };
+                (first, None)
             };
             // Back in the session the person had taken over before Janus stopped or the session
-            // broke off: it waits for them, and handing it back tells the lead what happened meanwhile.
+            // broke off: it waits for them, and handing it back tells the lead what happened
+            // meanwhile. A new goal set meanwhile hands it back, as it does in a session that is open.
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
-            if loaded
-                && let Some(r) = &resume
+            let held = loaded
                 && crate::engine::session::history::held_when_stopped(&events[since..], |e| {
                     e.subtask.is_none() && e.to() == Some(Actor::Lead)
-                })
-            {
+                });
+            if held && goal.is_some() {
+                self.hand_back(&**run, &mut ctl, &ctx, true);
+            } else if held && let Some(r) = &resume {
                 ctl.set_hold(run, Hold::Person);
                 self.emit(run, ev(EventKind::SessionTakenOver, Actor::Janus, still_held(&r.broke)).to(Actor::Lead));
                 let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
@@ -503,6 +515,9 @@ impl App {
                     prompt = next;
                     opening = None;
                 }
+            }
+            if let Some(g) = goal {
+                self.send_steer(&**run, SendTo::LEAD, Steer::Goal(g))?;
             }
             // Back on its goal: what waited for it on the board meanwhile is pushed at once.
             if resumed {
@@ -664,6 +679,26 @@ pub(crate) fn goal_condition(goal: &str) -> String {
     goal.chars().take(3800).collect()
 }
 
+/// The goal the lead pursues now: the last new goal the person sent it (`/goal`, by the goal
+/// action or typed, not taken back), otherwise the run's first goal.
+// @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
+pub(crate) fn goal_now(run: &Run, events: &[Event]) -> String {
+    let taken = crate::engine::session::history::taken_back(events);
+    events
+        .iter()
+        .rev()
+        .filter(|e| {
+            e.kind() == EventKind::UserMessage
+                && e.actor() == Actor::User
+                && e.to() == Some(Actor::Lead)
+                && e.subtask.is_none()
+        })
+        .filter_map(|e| e.data.as_ref())
+        .filter(|d| d["id"].as_str().is_none_or(|id| !taken.contains(id)))
+        .find_map(|d| crate::engine::session::goal_settle::goal_set(d["text"].as_str()?).map(str::to_string))
+        .unwrap_or_else(|| run.goal.clone())
+}
+
 impl App {
     /// A turn of the lead's after a delivery ended. A new goal is a new result, and so is work on
     /// files after a delivery or a conflict resolved for one: deliver it like the first one. So is
@@ -753,7 +788,7 @@ pub(crate) fn conversation_collaboration(run: &Run, events: &[Event]) -> String 
     };
     let recent = recent_exchanges(events, Speakers::Lead, lang);
     let recent = if recent.is_empty() { lang.pick("（无）", "(none)").to_string() } else { recent };
-    let goal = &run.goal;
+    let goal = goal_now(run, events);
     tr!(
         lang,
         "

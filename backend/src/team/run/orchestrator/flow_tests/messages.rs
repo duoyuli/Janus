@@ -163,6 +163,35 @@ async fn a_historical_delivered_run_reopens_for_chat() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Messages that waited for a delivered run's lead to open again go in as they would have in a
+/// turn: a new goal among them is a prompt of its own, not words inside the others.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_left_for_a_reopened_conversation_goes_alone() {
+    let h = harness("converse-history-goal", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+
+    h.app.runs.remove(&run);
+    let reopened = h.app.resume_run(&run).await.expect("a delivered run reopens");
+    for text in ["先看一下现状", "/goal 补上除法"] {
+        h.app.action(&reopened, &action_of(json!({ "type": "message", "member": "lead", "text": text }))).unwrap();
+    }
+    let prompt = |channel: &str, text: &str| {
+        let (channel, text) = (channel.to_string(), text.to_string());
+        move |evs: &[Event]| {
+            evs.iter().any(|e| {
+                e.kind.as_str() == "session.prompt"
+                    && e.data.as_ref().is_some_and(|d| d["channel"] == channel.as_str() && d["prompt"] == text.as_str())
+            })
+        }
+    };
+    wait_until(&h.app, &run, "the words alone", prompt("followup", "先看一下现状")).await;
+    wait_until(&h.app, &run, "the goal alone", prompt("goal", "/goal 补上除法")).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A slash command after delivery sets the next goal in the same session.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_delivered_goal_takes_a_new_slash_command() {
@@ -396,6 +425,43 @@ async fn a_leads_takeover_outlives_a_restart() {
 
     app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
     wait_until(&app2, &run, "the lead told after the hand-back", |e| to_lead_after(e) > 0).await;
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A new goal sent to a run Janus stopped while the person held the lead hands the lead back as
+/// it opens again: no wait for the person, and the goal goes in as the agent's own `/goal`.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_goal_after_a_restart_hands_a_held_lead_back() {
+    let h = harness("lead-held-restart-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "the lead's goal", |e| {
+        e.iter().any(|x| x.kind.as_str() == "session.prompt" && x.to.as_deref() == Some("lead"))
+    })
+    .await;
+    act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
+    wait_until(&h.app, &run, "the lead waiting for the person", |e| {
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("人工接管"))
+    })
+    .await;
+
+    stop(&h.app).await;
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    let goal = json!({ "type": "goal", "text": "补上除法" });
+    assert!(matches!(app2.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));
+    let new_goal = |e: &Event| {
+        e.kind.as_str() == "session.prompt"
+            && e.to.as_deref() == Some("lead")
+            && e.data.as_ref().is_some_and(|d| d["prompt"] == "/goal 补上除法")
+    };
+    wait_until(&app2, &run, "the new goal in", |e| e.iter().any(new_goal)).await;
+    let evs = events(&app2, &run);
+    let at = evs.iter().position(new_goal).unwrap();
+    let handed = evs.iter().rposition(|e| e.kind.as_str() == "session.handed_back" && e.to.as_deref() == Some("lead"));
+    assert!(handed.is_some_and(|i| i < at), "handed back before the goal goes in");
+    let held = |e: &Event| e.kind.as_str() == "session.taken_over" && e.actor == "janus";
+    assert!(!evs.iter().any(held), "not held for the person");
     app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

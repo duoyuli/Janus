@@ -1092,8 +1092,8 @@ impl RunState {
         if let Some(id) = d["id"].as_str() {
             if e.actor() == Actor::User && e.to() == Some(Actor::Lead) && e.subtask.is_none() {
                 self.lead_asks.push((e.seq, visible_text(&text(&d["text"]))));
-                if let Some(goal) = text(&d["text"]).trim_start().strip_prefix("/goal ") {
-                    self.run.goal_now = Some(goal.trim().to_string());
+                if let Some(goal) = crate::engine::session::goal_settle::goal_set(&text(&d["text"])) {
+                    self.run.goal_now = Some(goal.to_string());
                 }
             }
             self.msgs.push(MsgView {

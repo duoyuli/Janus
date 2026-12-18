@@ -637,11 +637,15 @@ impl App {
                 }
                 self.record_system(&**h, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
             }
-            // The message that opened it was left as a note; otherwise wait for one.
+            // The message that opened it was left as a note; otherwise wait for one. A slash
+            // command among the notes (a new goal) goes as a prompt of its own, the rest queue
+            // after the first prompt as they would in a turn.
             let mut prompt = {
                 let mut st = h.hub().st.lock().unwrap();
                 st.notes.remove("lead").unwrap_or_default().into_iter().map(|n| n.msg).collect::<Vec<_>>()
             };
+            let later = prompt.split_off(crate::engine::session::messages::first_batch(&prompt));
+            ctl.queued.extend(later);
             if prompt.is_empty() {
                 h.waits_first(self);
                 match self.wait_for_message(&**h, &conn, &mut rx, &sid, &mut ctl, &ctx).await? {

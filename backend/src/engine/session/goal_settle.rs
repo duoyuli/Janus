@@ -88,7 +88,12 @@ pub fn confirmed(reply: &str) -> Option<String> {
 
 /// Whether a prompt to the lead is a `/goal` command, which starts a goal.
 pub(crate) fn starts_goal(prompt: &str) -> bool {
-    prompt.trim_start().starts_with("/goal ")
+    goal_set(prompt).is_some()
+}
+
+/// The goal a `/goal` command to the lead sets.
+pub(crate) fn goal_set(prompt: &str) -> Option<&str> {
+    prompt.trim_start().strip_prefix("/goal ").map(str::trim)
 }
 
 /// The agent turned `/goal` down instead of starting on it: the reply to a `/goal` prompt is one

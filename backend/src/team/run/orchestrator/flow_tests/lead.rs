@@ -789,3 +789,64 @@ async fn a_restarted_lead_reads_from_where_it_left_the_board() {
     app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// A new goal set while the lead's session is away (the run paused after it broke off) goes to it
+/// once it is back as its own `/goal`, alone: after the resume prompt in its own session, or as
+/// the new session's goal. It is never words in the resume prompt or in the collaboration text.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_goal_set_while_the_lead_is_away_goes_in_as_its_goal_command() {
+    for load in [true, false] {
+        let name = if load { "lead-away-goal-load" } else { "lead-away-goal-new" };
+        let h = harness_with(name, &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |c| {
+            c.retry_after = Duration::from_millis(300)
+        });
+        if !load {
+            std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
+        }
+        std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
+        let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+        wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+        act(&h, &run, json!({ "type": "goal", "text": "只加除法" }));
+        std::fs::remove_file(h.dir.join("fake/lead-dies")).unwrap();
+        act(&h, &run, json!({ "type": "resume" }));
+        let given = settle(&h.app, Duration::from_secs(30), || h.calls().lines().any(|l| l == "goal 只加除法")).await;
+        let prompts: Vec<String> = events(&h.app, &run)
+            .iter()
+            .filter(|e| e.kind.as_str() == "session.prompt" && e.to.as_deref() == Some("lead"))
+            .map(|e| e.data.as_ref().unwrap()["prompt"].to_string())
+            .collect();
+        assert!(given, "the new goal as the agent's own /goal (load: {load}): {prompts:#?}");
+        let log = h.calls();
+        assert!(!log.lines().any(|l| l.starts_with("lead resumed") && l.contains("/goal")), "{log}");
+        // Only the goal prompt itself carries it.
+        for e in events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "session.prompt") {
+            let d = e.data.as_ref().unwrap();
+            if d["prompt"].as_str().unwrap_or_default().contains("/goal 只加除法") {
+                assert_eq!(d["channel"], "goal", "{d}");
+            }
+        }
+        finish_lead(&h);
+        wait_delivered(&h.app, &run).await;
+        let _ = std::fs::remove_dir_all(&h.dir);
+    }
+}
+
+/// A lead that comes back in a new session after a restart pursues the goal the person set last,
+/// not the one the run started with.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_session_pursues_the_goal_set_last() {
+    let h = harness("lead-goal-new-session", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    assert!(settle(&h.app, Duration::from_secs(30), || h.calls().contains("goal 测试")).await, "{}", h.calls());
+    act(&h, &run, json!({ "type": "goal", "text": "只加除法" }));
+    let given = || h.calls().lines().filter(|l| *l == "goal 只加除法").count();
+    assert!(settle(&h.app, Duration::from_secs(30), || given() == 1).await, "{}", h.calls());
+    stop(&h.app).await;
+    std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
+    let app2 = served_app(&h.dir, |_| {});
+    app2.recover().unwrap();
+    app2.resume_run(&run).await.unwrap();
+    assert!(settle(&app2, Duration::from_secs(30), || given() == 2).await, "{}", h.calls());
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
