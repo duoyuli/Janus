@@ -179,6 +179,8 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     );
     let e = entries(&unfinished, RecordStatus::Delivered);
     assert!(e[0].title == "已交付，等你验收" && e[0].sub == "1 个子任务失败", "{:?}", e[0].sub);
+    assert_eq!(e[0].tone, Tone::Amber, "amber as the run card is, not green");
+    assert_eq!(entries(&first, RecordStatus::Delivered)[0].tone, Tone::Green);
     // Held off the branch for what was left unfinished: accepting is what brings it.
     let mut held_back = start();
     delivered(
@@ -189,12 +191,15 @@ fn the_inbox_asks_for_a_delivery_by_its_stage() {
     );
     let e = entries(&held_back, RecordStatus::Delivered);
     assert_eq!(e[0].sub, "1 个子任务失败，还没放进你的分支：看过后验收就放进去");
+    assert_eq!(e[0].tone, Tone::Amber);
     let mut asked = start();
     delivered(&mut asked, json!({ "headline": "回答了", "merge": { "state": "held", "note": "没有放进" } }));
     assert_eq!(entries(&asked, RecordStatus::Delivered)[0].sub, "有没完成的，还没放进你的分支：看过后验收就放进去");
+    assert_eq!(entries(&asked, RecordStatus::Delivered)[0].tone, Tone::Amber);
     let mut light = start();
     delivered(&mut light, json!({ "headline": "做完了", "leadEdits": ["a.rs"] }));
     assert_eq!(entries(&light, RecordStatus::Delivered)[0].sub, "需要你看的 1 件");
+    assert_eq!(entries(&light, RecordStatus::Delivered)[0].tone, Tone::Green, "light reminders colour nothing");
 }
 
 /// A plain choice is answered in the inbox: an approval's options in the app's words, and a

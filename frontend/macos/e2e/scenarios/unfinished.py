@@ -20,7 +20,7 @@ REPORT = "## 结论\n能做的都做了。\n\n## 风险\nT1 没做成"
 
 @scenario("unfinished")
 def unfinished(ctx, c):
-    """交付前核对和交付提醒的轻重：这一轮有失败的子任务时交付前告诉负责人一次再交付，状态胶囊变橙色「已交付 · 有没完成的」，收件箱写明几个失败；结果先不放进用户的分支，交付卡片的按钮是「放进分支并验收」，验收后才合并；只有「没有独立验证」这类提醒时照常「已交付 · 等你验收」，交付时就合并"""
+    """交付前核对和交付提醒的轻重：这一轮有失败的子任务时交付前告诉负责人一次再交付，状态胶囊、收件箱这一条和任务列表这一行都变橙色「已交付 · 有没完成的」，收件箱写明几个失败；结果先不放进用户的分支，交付卡片的按钮是「放进分支并验收」，验收后才合并；只有「没有独立验证」这类提醒时照常「已交付 · 等你验收」，交付时就合并"""
     t = ctx.team("unfinished", members=("m1", "m2"), script={"T1": ["fail", "work-fail"], "T2": ["write:notes.md"]})
     start = _head(t.repo)
     branch = subprocess.run(["git", "-C", t.repo, "branch", "--show-current"], capture_output=True, text=True).stdout.strip()
@@ -55,6 +55,9 @@ def unfinished(ctx, c):
     entry = next(e for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"] if e["run"] == run.id)
     c(entry["sub"] == "1 个子任务失败，还没放进你的分支：看过后验收就放进去",
       f"服务端：收件箱写明几个子任务失败、结果还没放进分支（{entry['sub']!r}）")
+    row = next(r for r in ctx.api("GET", "/api/runs?lang=zh")["runs"] if r["id"] == run.id)
+    c(entry["tone"] == "amber" and row["label"] == {"text": "已交付 · 有没完成的", "tone": "amber"},
+      f"服务端：收件箱这一条和任务列表里这一行也是橙色的「已交付 · 有没完成的」（{entry['tone']}，{row['label']}）")
     st = ctx.ui(c, run.id, lambda r, s: r["capsule"] == "已交付 · 有没完成的" and r["capsuleTone"] == "amber"
                 and [x["serious"] for x in r["review"]["signals"]] == [x["serious"] for x in review["signals"]]
                 and r["review"]["accept"] == "放进分支并验收" and r["review"]["mergeWaits"]

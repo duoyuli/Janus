@@ -16,6 +16,7 @@ use crate::app::Change;
 use crate::app::told::{Happened, Listener};
 use crate::engine::record::LogOwner;
 use crate::engine::record::RecordKind;
+use crate::engine::record::events::EventKind;
 use crate::engine::record::log::Ev;
 use crate::engine::record::ops::{RecordOp, Why};
 use crate::engine::record::status::RecordStatus;
@@ -160,9 +161,22 @@ impl App {
         }
     }
 
-    /// Record `row`'s state as the lists show it (`row_label`), paused or not.
+    /// Record `row`'s state as the lists show it (`row_label`), paused or not; a delivery that left
+    /// work unfinished says so as its card does (`delivered_unfinished`).
     pub(crate) fn row_label(&self, row: &RecordRow, lang: crate::base::lang::Lang) -> crate::base::pill::Pill {
-        crate::engine::view::row_label(row, self.paused(&row.id), lang)
+        match row.status == RecordStatus::Delivered && self.delivery_left_unfinished(&row.id) {
+            true => crate::engine::view::delivered_unfinished(lang),
+            false => crate::engine::view::row_label(row, self.paused(&row.id), lang),
+        }
+    }
+
+    /// Whether run `run_id`'s latest delivery left work unfinished or its result held off the
+    /// branch (`left_unfinished`). Unreadable, it does not.
+    fn delivery_left_unfinished(&self, run_id: &str) -> bool {
+        crate::base::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading a run's delivery")
+            .flatten()
+            .and_then(|e| e.data)
+            .is_some_and(|d| crate::engine::view::left_unfinished(&d))
     }
 
     /// What the action rule of its kind reads about the run or Solo `row` records, from the record.

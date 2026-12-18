@@ -3,6 +3,7 @@
 //! then does; a clean round is delivered without it.
 
 use super::*;
+use crate::base::lang::Lang;
 
 fn held(evs: &[Event]) -> Vec<&Event> {
     evs.iter().filter(|e| e.kind.as_str() == "run.delivery_held").collect()
@@ -171,6 +172,9 @@ async fn unfinished_work_stays_off_the_branch_until_accepted() {
     assert!(!has(&evs, "run.merged"), "nothing merged");
     assert_eq!(head(&h.repo), tip, "the branch did not move");
     assert!(!h.repo.join("notes.md").exists(), "the checkout did not change");
+    // Its row in the lists says so in amber, as its card does.
+    let row = &h.app.listed(vec![h.app.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap()[0];
+    assert_eq!((row.label.text.as_str(), row.label.tone), ("已交付 · 有没完成的", crate::base::pill::Tone::Amber));
 
     // A question answered: the work is still not on the branch, so the run is delivered again, and
     // the turn handed out nothing, yet nothing is brought back.

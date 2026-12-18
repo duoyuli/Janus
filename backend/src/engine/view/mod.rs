@@ -53,8 +53,8 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 pub use crate::engine::session::messages::visible_text;
 pub use crate::engine::session::requests::PermissionKind;
 pub use board::{BoardFacts, InputMode, PauseCause, PendingFact, PendingKind, QuickAction};
-pub use card::{pending, row_label, row_title};
-pub use review::{Review, ReviewStage, Unfinished};
+pub use card::{delivered_unfinished, pending, row_label, row_title};
+pub use review::{Review, ReviewStage, Unfinished, left_unfinished};
 pub use state::*;
 pub use words::{Words, said, unfinished};
 

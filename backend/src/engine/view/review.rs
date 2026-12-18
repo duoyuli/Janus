@@ -159,6 +159,13 @@ impl Unfinished {
     }
 }
 
+/// Whether delivery `d`, not accepted yet, left work unfinished or its result held off the
+/// branch: what turns a delivery waiting for acceptance amber (`Review::left_unfinished`), for a
+/// list that reads the delivery alone.
+pub fn left_unfinished(d: &serde_json::Value) -> bool {
+    Unfinished::of(d).any() || MergeState::parse(&text(&d["merge"]["state"])) == Some(MergeState::Held)
+}
+
 /// The accept button of a delivery under review, in the person's words (`words`).
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct AcceptButton {
@@ -208,6 +215,15 @@ pub struct Review {
     pub unfinished: Unfinished,
     /// What the person asked the lead for in this round; nothing for the first delivery.
     pub requests: Vec<Asked>,
+}
+
+impl Review {
+    /// It left work unfinished, or its result waits off the branch for that (`held`): while it
+    /// waits for acceptance the run card, the inbox entry and the run's row in the lists say so
+    /// in amber.
+    pub fn left_unfinished(&self) -> bool {
+        self.unfinished.any() || self.held
+    }
 }
 
 /// The review of the run's latest delivery; `None` before the first one, and for a chat, a Loop

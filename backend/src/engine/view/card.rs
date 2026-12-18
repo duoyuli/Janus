@@ -33,9 +33,7 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
     match review.map(|r| r.stage) {
         // What the delivery left unfinished colours it, and so does a result held off the branch
         // for what was left unfinished before it; the other reminders do not.
-        Some(ReviewStage::Awaiting) if review.is_some_and(|r| r.unfinished.any() || r.held) => {
-            return pill(l.pick("已交付 · 有没完成的", "Delivered · Some work unfinished"), Tone::Amber);
-        }
+        Some(ReviewStage::Awaiting) if review.is_some_and(Review::left_unfinished) => return delivered_unfinished(l),
         Some(ReviewStage::Awaiting) => {
             return pill(l.pick("已交付 · 等你验收", "Delivered · Awaiting acceptance"), Tone::Green);
         }
@@ -59,6 +57,12 @@ pub(super) fn capsule(st: &RunState, review: Option<&Review>, w: &Words) -> Pill
         return pending(st.inbox.len(), l);
     }
     pill(l.pick("团队干活中", "Team working"), Tone::Blue)
+}
+
+/// A delivery waiting for acceptance that left work unfinished (`Review::left_unfinished`), as the
+/// run card and the run's row in the lists say it.
+pub fn delivered_unfinished(l: Lang) -> Pill {
+    Pill { text: l.pick("已交付 · 有没完成的", "Delivered · Some work unfinished").into(), tone: Tone::Amber }
 }
 
 /// `n` things waiting on the person, as the run card and a run's row in the lists say it.

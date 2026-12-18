@@ -15,8 +15,11 @@ use serde::Serialize;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InboxKind {
     Pending(PendingKind),
-    /// A delivery waiting for acceptance.
-    Delivered,
+    /// A delivery waiting for acceptance; `unfinished` when it left work unfinished or its result
+    /// held off the branch (`Review::left_unfinished`).
+    Delivered {
+        unfinished: bool,
+    },
     /// A delivery whose result did not reach the person's branch.
     MergeBlocked,
     /// The person interrupted the lead; what the turn changed is not delivered yet.
@@ -32,7 +35,7 @@ impl InboxKind {
     pub fn as_str(self) -> &'static str {
         match self {
             InboxKind::Pending(k) => k.as_str(),
-            InboxKind::Delivered => "delivered",
+            InboxKind::Delivered { .. } => "delivered",
             InboxKind::MergeBlocked => "merge_blocked",
             InboxKind::Held => "held",
             InboxKind::Interrupted => "interrupted",
@@ -43,11 +46,12 @@ impl InboxKind {
     }
 
     /// Its colour in the inbox and on its team's row: red holds an agent up or is a run that
-    /// failed, amber can wait, green is a delivery to accept, gray a run that stopped.
+    /// failed, amber can wait (a delivery that left work unfinished too), green is a delivery to
+    /// accept, gray a run that stopped.
     pub fn tone(self, can_wait: bool) -> Tone {
         match self {
-            InboxKind::Delivered | InboxKind::Consolidated => Tone::Green,
-            InboxKind::MergeBlocked | InboxKind::Held => Tone::Amber,
+            InboxKind::Delivered { unfinished: false } | InboxKind::Consolidated => Tone::Green,
+            InboxKind::Delivered { unfinished: true } | InboxKind::MergeBlocked | InboxKind::Held => Tone::Amber,
             InboxKind::Interrupted => Tone::Gray,
             InboxKind::Failed | InboxKind::ConsolidationFailed => Tone::Red,
             InboxKind::Pending(_) if can_wait => Tone::Amber,
@@ -249,7 +253,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     };
                     let label = l.pick("等你验收", "Ready to Accept").into();
                     out.push(entry(
-                        InboxKind::Delivered,
+                        InboxKind::Delivered { unfinished: review.left_unfinished() },
                         &format!("delivered-{n}"),
                         label,
                         title,

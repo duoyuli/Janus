@@ -162,7 +162,7 @@
 ```
 
 - 条目来自需要关注的 Run（排队、进行中、已交付、中断、失败），排队、进行中和已交付的目标、开着的对话、值班和团队记忆的整理读事件，其余只看 Run 的状态；中断和失败的目标的 `text` 是最后一条 `run.interrupted` 或 `run.failed` 说的原因。排队太久（`queue_wait`）、等空位太久（`seat_wait`）和负责人没有动静（`lead_stall`）的 `canWait` 为真；Janus 自己暂停的 Run（`run_paused`）不能推迟，用户继续后消失。条目和 Run 页的「待处理」出自同一个[视图](#run_view)。`key` 是 `<run id>/<什么>`，请求关闭前不变。
-- 每个条目的 `tone` 是它的颜色（`InboxKind::tone`）：让 Agent 停着等的和失败的 Run 是 `red`，能等的是 `amber`，等你验收的交付和整理好的团队记忆是 `green`，中断的 Run 是 `gray`。
+- 每个条目的 `tone` 是它的颜色（`InboxKind::tone`）：让 Agent 停着等的和失败的 Run 是 `red`，能等的是 `amber`，等你验收的交付和整理好的团队记忆是 `green`（交付有没完成的或结果先没合并时是 `amber`，和 Run 卡片同一条规则 `Review::left_unfinished`；团队「等你处理」那一行的颜色随条目），中断的 Run 是 `gray`。
 - `pending` 按到达时间从新到旧；`later` 是推迟的，按回来的时间排；`nextWake` 是下一条推迟的回来的时刻，客户端到时再读一次，不用定时轮询。
 - 条目、`byTeam` 的行和 `alerts` 都带 `owner`（`run` 或 `solo`）：它是目标 Run 的还是 Solo（对话、值班、整理）的，客户端按它打开 `/api/runs/{id}` 或 `/api/solos/{id}`，不从别的字段推断。
 - `byTeam` 按团队 id 给出这个团队的「待处理」：`pending` 里属于它的目标（记录里的团队是它，没有记录团队的按工作目录对上它的目录）和它的值班的条目，每个 Run 一行，顺序和 `pending` 一致；每行带 `run`、`owner`、值班会话的 `loop`（值班 id）、`title`（目标或值班的名字）、`label`（只有一件时是它的徽标，多件时是「N 件事」）、`tone`（各条目的 `tone` 里最要紧的那个：红、黄、绿、灰依次）和按 `key` 列出的 `entries`。对话和团队记忆的整理不归任何团队。团队页、侧栏的数字和收件箱据此一致，客户端不自己分组。
