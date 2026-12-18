@@ -272,7 +272,7 @@ impl App {
         }
     }
 
-    /// The lead hears about questions, failures, stalls, blockers, conflicts and the person's
+    /// The lead hears about questions, failures, subtasks that cannot start, stalls, conflicts and the person's
     /// answers while it works on something else, instead of only on its next `wait`. Everything
     /// new on the board since it last looked goes in as one message steered into its turn, and
     /// counts as seen. Only for a lead whose agent takes steering: queued until its turn ends,
@@ -541,7 +541,7 @@ pub(crate) fn goal_collaboration(run: &Run, target: &str) -> String {
 派出之后：
 - 你只做管理：不再改工作目录里的文件（读和检查可以），资源库的工具和 Skill 只用来查看。你改的文件 Janus 会写到看板上，并在交付中列为风险。
 - 派出的工作绝不自己接手，哪怕只改一行：返工、换人、谁都做不了时问用户，或者取消并在交付里写明缺口。
-- 读看板跟进。需要你处理的消息（提问、失败、停滞、阻塞、冲突、用户的回答）Janus 也会直接推进你的会话，先处理会卡住别人的。
+- 读看板跟进。需要你处理的消息（提问、失败、无法开始、停滞、冲突、用户的回答）Janus 也会直接推进你的会话，先处理会卡住别人的。
 - 协作者提问后会等你回答；要改正在执行的子任务，直接告诉它。
 - 执行者交的结果有标准没达到时，Janus 会提醒它修好再交一次；仍然没达到的，由你决定接受、返工还是取消。执行者的证据是它自己的说法。
 
@@ -574,7 +574,7 @@ Handing out work:
 Once work is handed out:
 - You only manage: you no longer change files in the working directory (reading and checking are fine), and you use the resource library's tools and skills only to look. Janus reports every file you change on the board and lists it as a risk in the delivery.
 - Never take over delegated work, not even a one-line fix: send it back for rework, reassign it, ask the user when no one can do it, or cancel it and report the gap in the delivery.
-- Follow the board. Janus also pushes the messages that need you (questions, failures, stalls, blockers, conflicts, user answers) straight into your session; deal first with what blocks others.
+- Follow the board. Janus also pushes the messages that need you (questions, failures, subtasks that cannot start, stalls, conflicts, user answers) straight into your session; deal first with what blocks others.
 - A collaborator who asks a question waits for your answer; to change the work of a running subtask, tell it.
 - When an assignee hands in a result with a criterion unmet, Janus tells it once that it may fix it and hand in again; if it still falls short, you decide whether to accept, rework, or cancel. An assignee's evidence is its own account.
 
