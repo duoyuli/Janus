@@ -371,7 +371,6 @@ final class RunModel {
     var teamId: String { runJSON["snapshot"]["team"]["id"].str }
     /// Its place in the dispatch queue (1 is next), while it waits: an open queued run is read
     /// again whenever any run's status changes (`AppStore.loadRuns`), so it follows runs ahead of it.
-    var queuePosition: Int? { runJSON["queuePosition"].int }
     /// A conversation with one digital employee (`solos.kind` `chat`), shown as a chat page instead of the workbench.
     var isChat: Bool { kind == .chat }
     /// A Loop's session (`solos.kind` `loop`), shown as the Loop's page.

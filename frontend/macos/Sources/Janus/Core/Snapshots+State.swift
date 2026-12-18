@@ -446,7 +446,7 @@ extension Snapshots {
                     ] as JSON)
                 })),
                 "status": JSON(s.run.status.rawValue), "paused": JSON(s.run.paused), "delivered": JSON(s.latestDelivery != nil),
-                "goal": JSON(s.run.goal), "queuePosition": r.queuePosition.map { JSON($0) } ?? .null,
+                "goal": JSON(s.run.goal), "queueLabel": JSON(runLabel(r.runJSON).0),
                 "accepted": JSON(s.latestDelivery?.accepted != nil), "events": JSON(r.replay ?? r.lastSeq),
                 // The delivery under review as its card shows it (docs/architecture/20261206-macos_run_page.md#review).
                 "review": s.latestDelivery.map { res -> JSON in

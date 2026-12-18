@@ -120,7 +120,8 @@ struct QueuedView: View {
             VStack(alignment: .leading, spacing: 16) {
                 Card {
                     HStack {
-                        Pill(run.queuePosition.map { L.text("排队中 · 第 \($0) 位") } ?? L.text("排队中"), .gray)
+                        let (label, tone) = runLabel(run.runJSON)
+                        Pill(label, tone)
                         Spacer()
                     }
                     Text(run.state.title).font(.display(.title2)).selectable()

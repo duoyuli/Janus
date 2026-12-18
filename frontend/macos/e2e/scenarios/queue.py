@@ -24,10 +24,12 @@ def queue(ctx, c):
         c(second.status() == "queued" and third.status() == "queued", "位置满了，后两个目标排队")
         c([e["type"] for e in second.events()] == ["run.queued"], "排队的目标只有 run.queued，没有开始任何东西")
         c(second.detail()["run"].get("queuePosition") == 1 and third.detail()["run"].get("queuePosition") == 2, "详情按先后给出排位 1、2")
+        served = third.detail()["run"]["label"]["text"]
+        c(served in ("排队中 · 第 2 位", "Queued · #2"), f"详情带写好的排队胶囊（{served}）")
         listed = {r["id"]: r for r in ctx.api("GET", f"/api/runs?team={t.ws['id']}")["runs"]}
         c(listed[third.id].get("queuePosition") == 2, "列表里的行也带排位")
-        ctx.ui(c, third.id, lambda r, s: r["status"] == "queued" and r["queuePosition"] == 2 and r["goal"] == "排在第二位的目标",
-               "排队的任务显示目标和排位 2", pages=("workbench",))
+        ctx.ui(c, third.id, lambda r, s: r["status"] == "queued" and r["queueLabel"] == served and r["goal"] == "排在第二位的目标",
+               "排队的任务显示目标和服务端写好的排位 2", pages=("workbench",))
         if ctx.app:
             ctx.app.until(lambda s: rows(s).get(third.id, {}).get("label") in ("排队中 · 第 2 位", "Queued · #2"), "团队的任务记录写出排位",
                           "reload", f"open home:{t.ws['id']}")
@@ -48,7 +50,9 @@ def queue(ctx, c):
 
         fourth = t.run("不等位置的目标")
         c(fourth.status() == "queued", "两个目标在做时新目标排队")
-        ctx.ui(c, fourth.id, lambda r, s: r["status"] == "queued" and r["queuePosition"] == 1, "排队的任务排在第一位")
+        first_in_line = fourth.detail()["run"]["label"]["text"]
+        ctx.ui(c, fourth.id, lambda r, s: r["status"] == "queued" and r["queueLabel"] == first_in_line and "1" in first_in_line,
+               "排队的任务排在第一位")
         fourth.act("start")
         fourth.wait_status("running")
         c(True, "「马上开工」越过位置开始排队的目标")

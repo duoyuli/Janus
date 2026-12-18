@@ -177,7 +177,8 @@ pub(super) struct RecordQuery {
     events: Option<u8>,
 }
 
-/// One run or Solo (under `run`), the seq of its newest event and its events; with `after`, only the events past that
+/// One run or Solo (under `run`, with its `label` as the lists show it: a queued run's place in
+/// the queue), the seq of its newest event and its events; with `after`, only the events past that
 /// seq, so a client that already holds the rest (the app's inbox) reads just what is new; with
 /// `events=0`, none.
 // @project-doc docs/interfaces/20261206-http_api_runs.md#runs
@@ -185,11 +186,14 @@ pub(super) async fn get(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
     Params(q): Params<RecordQuery>,
+    Wording(lang): Wording,
 ) -> ApiResult {
     let record = stored_record(&app, &id)?;
     let seq = app.db.max_seq(&id)?;
     let events = if q.events == Some(0) { vec![] } else { app.db.events(&id, q.after.unwrap_or(0).max(0))? };
-    reply(json!({ "run": record, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
+    let mut run = json!(record);
+    run["label"] = json!(app.row_label(&record, lang));
+    reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
 }
 
 #[derive(Deserialize)]

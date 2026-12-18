@@ -83,7 +83,7 @@
 <a id="queued_run"></a>
 ### 排队中的任务
 
-排队中的任务（`queued`，见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)）还没有开始任何东西，打开后不是工作台，而是 `QueuedView`：排位胶囊（「排队中 · 第 N 位」，取自这个任务的详情 `queuePosition`）、目标、一句说明（前面的任务做完、停止或暂停后自动开始，开始时才建 worktree、按那时的团队和资源库），随目标粘贴的图片，以及「取消任务」和「马上开工」（不等名额）。`run.queued` 推导出 `queued` 状态和目标，`run.starting` 推导出 `starting`（正在准备，不再显示这两个按钮），`run.requeued` 回到 `queued`。不在运行的任务推导出的状态变成进行中时，`RunModel` 重新读取，准备好后换成实时的工作台。打开着的排队任务在全局事件流说有 Run 状态变化时重读自己的排位，所以即使它不在 Run 列表的第一页也跟得上。
+排队中的任务（`queued`，见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue)）还没有开始任何东西，打开后不是工作台，而是 `QueuedView`：排位胶囊（「排队中 · 第 N 位」，照这个任务的详情里服务端写好的 `run.label` 显示）、目标、一句说明（前面的任务做完、停止或暂停后自动开始，开始时才建 worktree、按那时的团队和资源库），随目标粘贴的图片，以及「取消任务」和「马上开工」（不等名额）。`run.queued` 推导出 `queued` 状态和目标，`run.starting` 推导出 `starting`（正在准备，不再显示这两个按钮），`run.requeued` 回到 `queued`。不在运行的任务推导出的状态变成进行中时，`RunModel` 重新读取，准备好后换成实时的工作台。打开着的排队任务在全局事件流说有 Run 状态变化时重读自己的排位，所以即使它不在 Run 列表的第一页也跟得上。
 
 <a id="inbox"></a>
 ## 收件箱
