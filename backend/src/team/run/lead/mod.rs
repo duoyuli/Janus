@@ -423,7 +423,7 @@ impl App {
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.
-        let Peeked { text: notes, ids: note_ids, goal } = self.peek_notes(run, "lead");
+        let Peeked { text: notes, ids: mut note_ids, goals } = self.peek_notes(run, "lead");
         let told = resume
             .as_ref()
             .map(|r| resume_collaboration(&r.board, &r.broke, &events, run.hub.lang))
@@ -451,9 +451,17 @@ impl App {
             )
             .await?;
         let result = async {
-            self.take_peeked_notes(run, "lead", &note_ids);
             // A new goal the person set while the session was away: the agent's own `/goal`, alone.
-            let mut goal = goal.and_then(|g| self.unleave_goal(run, "lead", &g.id));
+            // The last one still there (not taken back meanwhile) replaces the earlier ones.
+            let mut goal = None;
+            for g in goals.iter().rev() {
+                if goal.is_none() {
+                    goal = self.unleave_goal(run, "lead", &g.id);
+                } else {
+                    note_ids.push(g.id.clone());
+                }
+            }
+            self.take_peeked_notes(run, "lead", &note_ids);
             let (sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
             let opened = match (resumed, loaded) {
                 (false, _) => StatusNote::GoalStarted,

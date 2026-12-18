@@ -806,6 +806,8 @@ async fn a_goal_set_while_the_lead_is_away_goes_in_as_its_goal_command() {
         std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
         let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
         wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+        // The last goal replaces an earlier one.
+        act(&h, &run, json!({ "type": "goal", "text": "先做乘法" }));
         act(&h, &run, json!({ "type": "goal", "text": "只加除法" }));
         std::fs::remove_file(h.dir.join("fake/lead-dies")).unwrap();
         act(&h, &run, json!({ "type": "resume" }));
@@ -818,9 +820,13 @@ async fn a_goal_set_while_the_lead_is_away_goes_in_as_its_goal_command() {
         assert!(given, "the new goal as the agent's own /goal (load: {load}): {prompts:#?}");
         let log = h.calls();
         assert!(!log.lines().any(|l| l.starts_with("lead resumed") && l.contains("/goal")), "{log}");
+        assert!(!log.contains("先做乘法"), "{log}");
         // Only the goal prompt itself carries it.
         for e in events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "session.prompt") {
             let d = e.data.as_ref().unwrap();
+            if d["prompt"].as_str().unwrap_or_default().contains("/goal ") && d["channel"] != "goal" {
+                panic!("a goal inside other words: {d}");
+            }
             if d["prompt"].as_str().unwrap_or_default().contains("/goal 只加除法") {
                 assert_eq!(d["channel"], "goal", "{d}");
             }

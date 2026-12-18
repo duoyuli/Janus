@@ -260,18 +260,16 @@ impl App {
 
     /// The notes left for the lead, without taking them: a session that has to know them before
     /// it starts (Codex's system layer is in its environment) takes them once it is open. The
-    /// person's last new goal among them comes apart (`Peeked::goal`): it goes as a prompt of
-    /// its own, never inside the notes' text, and an earlier one is replaced by it, as in a turn.
+    /// person's new goals among them come apart (`Peeked::goals`): the last one still there goes
+    /// as a prompt of its own, never inside the notes' text, and replaces the earlier ones, as in a turn.
     pub(crate) fn peek_notes<H: Holder + ?Sized>(&self, h: &H, member: &str) -> Peeked {
         let notes: Vec<Msg> = {
             let st = h.hub().st.lock().unwrap();
             st.notes.get(member).into_iter().flatten().map(|n| n.msg.clone()).collect()
         };
         let is_goal = |m: &Msg| m.from == Sender::User && super::goal_settle::starts_goal(&m.text);
-        let goal = notes.iter().rfind(|m| is_goal(m)).cloned();
-        let ids = notes.iter().filter(|m| goal.as_ref().is_none_or(|g| g.id != m.id)).map(|m| m.id.clone()).collect();
-        let words: Vec<Msg> = notes.into_iter().filter(|m| !is_goal(m)).collect();
-        Peeked { text: notes_text(&words, h.hub().lang), ids, goal }
+        let (goals, words): (Vec<Msg>, Vec<Msg>) = notes.into_iter().partition(|m| is_goal(m));
+        Peeked { text: notes_text(&words, h.hub().lang), ids: words.iter().map(|m| m.id.clone()).collect(), goals }
     }
 
     /// Take the notes for an agent's session working on `subtask` into its queue, for a session
@@ -485,10 +483,10 @@ pub(crate) fn first_batch(msgs: &[Msg]) -> usize {
 pub(crate) struct Peeked {
     /// The notes but new goals, under a heading for each sender.
     pub text: String,
-    /// The notes taken as delivered once the session is open: all but `goal`.
+    /// The notes taken as delivered once the session is open: all but `goals`.
     pub ids: Vec<String>,
-    /// The person's last new goal.
-    pub goal: Option<Msg>,
+    /// The person's new goals, oldest first.
+    pub goals: Vec<Msg>,
 }
 
 /// The notes an agent finds when its session starts, under a heading for each sender: only the
