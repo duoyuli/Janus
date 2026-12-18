@@ -176,6 +176,13 @@ impl Traces {
         self.touched.get(subtask).cloned().unwrap_or_default()
     }
 
+    /// Files edited in the working directory by anyone but `subtask`: the other subtasks and the
+    /// lead.
+    pub fn edited_by_others(&self, subtask: &str) -> BTreeSet<String> {
+        let subtasks = self.touched.iter().filter(|(t, _)| t.as_str() != subtask).flat_map(|(_, f)| f.iter().cloned());
+        subtasks.chain(self.lead_touched.keys().cloned()).collect()
+    }
+
     /// Files `subtask` edited outside the working directory.
     pub fn outside_files(&self, subtask: &str) -> BTreeSet<String> {
         self.outside.get(subtask).cloned().unwrap_or_default()
@@ -232,11 +239,23 @@ pub fn stale_note(stale: &[(String, Actor)], lang: Lang) -> String {
 }
 
 /// The paths a subtask's diff is limited to: what it edited in the working directory and what it
-/// owns. Empty when there is no record of either; the diff then covers the whole working tree.
+/// owns. Empty when there is no record of either; the diff then covers what no one else claims
+/// (`unclaimed`).
 pub fn scope(def: &SubtaskDef, touched: &BTreeSet<String>) -> Vec<String> {
     let mut out: Vec<String> = def.owns.clone();
     out.extend(touched.iter().filter(|p| !def.owns.iter().any(|o| covers(o, p))).cloned());
     out
+}
+
+/// What a subtask with no record of its own files is taken to have changed: the working tree's
+/// changes (`changed`) no one else claims, that is, not edited by another subtask or the lead
+/// (`others_edited`) and not owned by another subtask that has started (`others_own`).
+pub fn unclaimed(changed: &BTreeSet<String>, others_edited: &BTreeSet<String>, others_own: &[String]) -> Vec<String> {
+    changed
+        .iter()
+        .filter(|p| !others_edited.contains(*p) && !others_own.iter().any(|o| covers(o, p)))
+        .cloned()
+        .collect()
 }
 
 /// `git diff --shortstat` and the count of new files in words: "2 个文件 · +10 −3 · 1 个新文件".
@@ -390,6 +409,21 @@ mod tests {
         assert!(g[0].starts_with("Owns src, but"), "{g:?}");
         // Nothing declared: nothing to hold it to.
         assert!(gaps_zh(&def(&[], None), &set(&["x"]), Some(&set(&[]))).is_empty());
+    }
+
+    /// A subtask with no record of its own files is given the changes no one else claims: not
+    /// another subtask's or the lead's edits, not what another started subtask owns (review B6).
+    #[test]
+    fn a_subtask_without_a_record_is_given_only_unclaimed_changes() {
+        let mut t = Traces::default();
+        t.record("T1", &["a.rs".into()], 10);
+        t.record("T3", &["mine.rs".into()], 11);
+        t.record_lead(&["notes.md".into()], 12);
+        assert_eq!(t.edited_by_others("T3"), set(&["a.rs", "notes.md"]));
+        let changed = set(&["a.rs", "notes.md", "src/b.rs", "mine.rs", "out.txt"]);
+        let others = t.edited_by_others("T2");
+        assert_eq!(unclaimed(&changed, &others, &["src".to_string()]), ["out.txt"]);
+        assert!(unclaimed(&set(&["a.rs"]), &others, &[]).is_empty(), "all of it someone else's");
     }
 
     #[test]

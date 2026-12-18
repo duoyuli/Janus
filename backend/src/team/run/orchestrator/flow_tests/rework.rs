@@ -602,6 +602,13 @@ async fn a_verification_of_an_old_result_checks_again_after_the_rework() {
         evs.iter().find(|e| e.kind.as_str() == "subtask.reopened" && e.subtask.as_deref() == Some("V1")).unwrap();
     let entry = board_entry(&live, reopened).unwrap();
     assert!(entry.starts_with("- [重新验证] V1") && entry.contains("T1 的新结果上重新验证"), "{entry}");
+    // T1's change is in the working tree while V1 checks it; V1 changed nothing, so it keeps no
+    // diff of T1's work as its own (review B6).
+    assert!(
+        !evs.iter()
+            .any(|e| e.kind.as_str() == "output.created" && e.text.contains("V1-a") && e.text.ends_with(".diff")),
+        "a verification without edits keeps no diff"
+    );
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);

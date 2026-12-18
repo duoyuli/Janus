@@ -4,27 +4,58 @@
 use super::*;
 
 impl App {
-    /// Working in place there is nothing to commit. In a Git directory, keep what the working
-    /// tree now differs from HEAD by whenever a subtask leaves it different, as that subtask's diff.
-    /// Subtasks running side by side share the directory, so the diff can include their changes too.
-    /// Keep what the attempt changed as a diff output. Subtasks share the working tree, so the diff
-    /// is limited to the files the subtask owns and edited (`traces::scope`); only without a record
-    /// of either does it cover the whole tree, and then nothing is saved when the tree is as the
-    /// last subtask left it.
+    /// Working in place there is nothing to commit. In a Git directory, keep what the attempt
+    /// changed as a diff output. Subtasks share the working tree, so the diff is limited to the
+    /// files the subtask owns and edited (`traces::scope`). Without a record of either (it wrote
+    /// with a shell), it covers the changes no one else claims (`traces::unclaimed`), and nothing
+    /// is saved when the tree is as the last subtask left it. A verification changes no files: with
+    /// no edits of its own on record it keeps no diff, which would only be someone else's work.
     // @project-doc docs/domains/20261031-goal_mode.md#traces
     pub(crate) fn record_changes(&self, run: &Run, id: &str, n: i64, member: &str, workdir: &Path) -> Result<()> {
         if !run.git {
             return Ok(());
         }
+        let whole = working_diff(workdir, "HEAD", &[]);
+        let unchanged = std::mem::replace(&mut run.hub.st.lock().unwrap().last_diff, whole.clone()) == whole;
+        enum Scope {
+            Own(Vec<String>),
+            Verification,
+            Unrecorded { others_edited: std::collections::BTreeSet<String>, others_own: Vec<String> },
+        }
         let scope = {
             let st = run.hub.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
-            crate::team::run::model::traces::scope(&t.def, &st.traces.files(id))
+            match crate::team::run::model::traces::scope(&t.def, &st.traces.files(id)) {
+                own if !own.is_empty() => Scope::Own(own),
+                _ if t.def.verifies.is_some() => Scope::Verification,
+                _ => Scope::Unrecorded {
+                    others_edited: st.traces.edited_by_others(id),
+                    others_own: st
+                        .subtasks
+                        .iter()
+                        .filter(|o| o.def.id != id && o.attempts > 0)
+                        .flat_map(|o| o.def.owns.iter().cloned())
+                        .collect(),
+                },
+            }
         };
-        let whole = working_diff(workdir, "HEAD", &[]);
-        let unchanged = std::mem::replace(&mut run.hub.st.lock().unwrap().last_diff, whole.clone()) == whole;
-        let diff = if scope.is_empty() { whole } else { working_diff(workdir, "HEAD", &scope) };
-        if diff.trim().is_empty() || (scope.is_empty() && unchanged) {
+        let (scope, own) = match scope {
+            Scope::Own(own) => (own, true),
+            Scope::Verification => return Ok(()),
+            Scope::Unrecorded { .. } if unchanged => return Ok(()),
+            Scope::Unrecorded { others_edited, others_own } => {
+                let changed = crate::team::run::model::traces::changed_files(
+                    &crate::base::git::output(workdir, &["diff-index", "--name-only", "HEAD"]),
+                    &crate::base::git::output(workdir, &["ls-files", "--others", "--exclude-standard"]),
+                );
+                (crate::team::run::model::traces::unclaimed(&changed, &others_edited, &others_own), false)
+            }
+        };
+        if scope.is_empty() {
+            return Ok(());
+        }
+        let diff = working_diff(workdir, "HEAD", &scope);
+        if diff.trim().is_empty() {
             return Ok(());
         }
         let stat = crate::base::git::scoped_output(workdir, &["diff-index", "--shortstat", "HEAD"], &scope);
@@ -34,10 +65,10 @@ impl App {
                 .count();
         let desc = [
             Some(crate::team::run::model::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
-            Some(if scope.is_empty() {
-                "工作目录相对 HEAD 的全部改动（没有它改了哪些文件的记录，可能含其他子任务的改动），未提交".to_string()
-            } else {
+            Some(if own {
                 format!("{id} 负责和改过的文件相对 HEAD 的改动，未提交")
+            } else {
+                "工作目录里不属于其他子任务和负责人的改动（没有它改了哪些文件的记录，可能含别人用命令写的文件），相对 HEAD，未提交".to_string()
             }),
         ]
         .into_iter()
