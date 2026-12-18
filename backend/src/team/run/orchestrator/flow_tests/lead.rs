@@ -641,6 +641,28 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A lead that only thinks before breaking off again, the same way every time, is reopened a few
+/// times and then the run pauses for the person, instead of reopening it forever.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_that_only_thinks_before_breaking_off_pauses_the_run() {
+    let h = harness_with("lead-thinks-dies", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.retry_after = Duration::from_millis(200)
+    });
+    std::fs::write(h.dir.join("fake/lead-thinks-dies"), "").unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
+    let evs = events(&h.app, &run);
+    let failed: Vec<&Event> = evs.iter().filter(|e| e.kind == "lead.failed").collect();
+    let next: Vec<&str> = failed.iter().map(|e| e.data.as_ref().unwrap()["next"].as_str().unwrap()).collect();
+    // Broken off on its goal, then three reopens that only thought.
+    assert_eq!(next, ["reopen", "reopen", "reopen", "pause"]);
+    assert!(failed[3].text.contains("连续 3 次只思考"), "{}", failed[3].text);
+    assert!(evs.iter().filter(|e| e.kind == "member.thought" && e.actor == "lead").count() >= 4);
+    assert_eq!(status(&h.app, &run), "running");
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A lead whose agent turns `/goal` away is not reopened: the run fails and waits for the person.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_that_refuses_the_goal_stops() {

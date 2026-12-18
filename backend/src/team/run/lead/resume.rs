@@ -14,11 +14,64 @@ use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::*;
 
 impl App {
-    /// Whether the lead did anything in run `run` after event `seq`: spoke, thought, planned,
-    /// called a tool, put subtasks on the board.
-    pub(crate) fn lead_worked_since(&self, run: &Run, seq: i64) -> bool {
-        crate::base::config::logged(self.db.events(&run.hub.id, seq), "reading what the lead did")
-            .is_some_and(|evs| evs.iter().any(|e| e.actor() == Actor::Lead && e.kind().is_agent_progress()))
+    /// What the lead did in run `run` after event `seq`.
+    pub(crate) fn lead_work_since(&self, run: &Run, seq: i64) -> LeadWork {
+        let evs = crate::base::config::logged(self.db.events(&run.hub.id, seq), "reading what the lead did")
+            .unwrap_or_default();
+        let kinds = || evs.iter().filter(|e| e.actor() == Actor::Lead).map(|e| e.kind());
+        if kinds().any(EventKind::is_agent_action) {
+            LeadWork::Acted
+        } else if kinds().any(EventKind::is_agent_progress) {
+            LeadWork::Thought
+        } else {
+            LeadWork::Nothing
+        }
+    }
+}
+
+/// What the lead did in a reopened session before it broke off again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LeadWork {
+    /// Nothing: its model never answered.
+    Nothing,
+    /// It only thought or wrote a plan.
+    Thought,
+    /// It spoke, called a tool or put subtasks on the board.
+    Acted,
+}
+
+/// Reopens in a row in which the lead only thought before breaking off again: the last of them
+/// counts as one without progress.
+pub(crate) const THOUGHT_ONLY_REOPENS: u32 = 3;
+
+/// The lead's reopens after its session broke off, in a row since it last acted. A model that
+/// thinks and then fails the same way every time is not reopened forever; one that acts is.
+// @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
+#[derive(Default)]
+pub(crate) struct ReopenStreak {
+    thought_only: u32,
+}
+
+impl ReopenStreak {
+    /// Whether the reopened session got anywhere before it broke off (`work`): it acted, or it
+    /// only thought fewer than `THOUGHT_ONLY_REOPENS` times in a row.
+    pub(crate) fn worked(&mut self, work: LeadWork) -> bool {
+        match work {
+            LeadWork::Acted => {
+                self.thought_only = 0;
+                true
+            }
+            LeadWork::Thought => {
+                self.thought_only += 1;
+                self.thought_only < THOUGHT_ONLY_REOPENS
+            }
+            LeadWork::Nothing => false,
+        }
+    }
+
+    /// The person continued the paused run: counting starts again.
+    pub(crate) fn reset(&mut self) {
+        self.thought_only = 0;
     }
 }
 
@@ -244,4 +297,32 @@ pub(crate) fn resume_after_hold(run: &Run, delivered: bool) -> String {
         ),
     };
     run.hub.lang.pick(text.0, text.1).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Reopens that only thought pause the run on the third in a row; acting starts counting
+    /// again, and so does the person continuing the run.
+    #[test]
+    fn only_thinking_gets_somewhere_a_few_times_in_a_row() {
+        let mut streak = ReopenStreak::default();
+        let worked: Vec<bool> =
+            [LeadWork::Thought, LeadWork::Thought, LeadWork::Thought].into_iter().map(|w| streak.worked(w)).collect();
+        assert_eq!(worked, [true, true, false]);
+        streak.reset();
+        let worked: Vec<bool> =
+            [LeadWork::Thought, LeadWork::Thought, LeadWork::Acted, LeadWork::Thought, LeadWork::Thought]
+                .into_iter()
+                .map(|w| streak.worked(w))
+                .collect();
+        assert_eq!(worked, [true, true, true, true, true], "acting starts counting again");
+        assert!(!streak.worked(LeadWork::Thought));
+        assert!(!ReopenStreak::default().worked(LeadWork::Nothing), "nothing at all pauses at once");
+        assert!(
+            (0..10).all(|_| streak.worked(LeadWork::Acted)),
+            "a lead that acts is reopened as often as it breaks off"
+        );
+    }
 }

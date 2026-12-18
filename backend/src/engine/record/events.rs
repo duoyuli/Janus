@@ -209,6 +209,12 @@ impl EventKind {
                 | EventKind::SubtaskSucceeded
         )
     }
+
+    /// Progress that acts, not only thinking or a plan: a message, a tool call, a result or
+    /// subtasks on the board.
+    pub fn is_agent_action(self) -> bool {
+        self.is_agent_progress() && !matches!(self, EventKind::MemberThought | EventKind::MemberPlan)
+    }
 }
 
 #[cfg(test)]

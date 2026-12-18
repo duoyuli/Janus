@@ -98,12 +98,16 @@ impl App {
             // on its own: Janus pauses the run for the person (a quota, credentials, a gateway), and
             // the lead goes back once they continue it. An agent that refused `/goal` stops.
             // @project-doc docs/domains/20261031-goal_mode.md#failures_in_goal_mode
+            // Only thinking before breaking off again counts as getting somewhere a few times in
+            // a row, not forever (`ReopenStreak`).
             let mut since = None;
+            let mut streak = ReopenStreak::default();
             while let Err(err) = &outcome {
                 if r.hub.st.lock().unwrap().cancelled() || err.downcast_ref::<Cancelled>().is_some() {
                     return;
                 }
-                let worked = since.is_none_or(|seq| app.lead_worked_since(&r, seq));
+                let work = since.map(|seq| app.lead_work_since(&r, seq));
+                let worked = work.is_none_or(|w| streak.worked(w));
                 let next = {
                     let st = r.hub.st.lock().unwrap();
                     if err.downcast_ref::<GoalRefused>().is_some() || st.lead.phase().ended() {
@@ -122,6 +126,10 @@ impl App {
                         "负责人的会话异常结束：{}。{} 秒后回到它的会话继续推进目标",
                         clip(&error, 120),
                         app.cfg.retry_after.as_secs()
+                    ),
+                    LeadNext::Pause if work == Some(LeadWork::Thought) => format!(
+                        "负责人重新打开会话后连续 {THOUGHT_ONLY_REOPENS} 次只思考、没有动手就断了：{}。任务暂停，你点「继续」后它回到原来的会话",
+                        clip(&error, 120)
                     ),
                     LeadNext::Pause => format!(
                         "负责人重新打开会话后没有任何进展又断了：{}。任务暂停，你点「继续」后它回到原来的会话",
@@ -145,6 +153,7 @@ impl App {
                         if !app.until_continued(&r).await {
                             return;
                         }
+                        streak.reset();
                     }
                 }
                 if r.hub.st.lock().unwrap().cancelled() {

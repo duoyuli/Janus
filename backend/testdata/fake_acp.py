@@ -40,7 +40,8 @@ reports the goal complete and ends with that file's text.
 Janus's word before delivery about what the round leaves unresolved ("[Janus] 交付前核对…") is logged ("delivery check") and
 answered with a report at once, or with FAKE_DIR/check-go's text once it exists when a `check-hold` file does.
 With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the file is removed), as an agent that dies mid-goal;
-with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt; with a `goal-refuse` file it turns its
+with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt; with a `lead-thinks-dies` file it
+thinks and then fails each of them; with a `goal-refuse` file it turns its
 "/goal" away once, as Claude Code in an untrusted folder ("only available in trusted workspaces"), and the file is removed.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
 With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's runtime does: right after the
@@ -655,6 +656,12 @@ def prompt(msg):
         os.remove(refuse)
         say(sid, "/goal is only available in trusted workspaces.")
         return {"stopReason": "end_turn"}
+    if os.path.exists(os.path.join(DIR, "lead-thinks-dies")) and (text.startswith("/goal ") or text.startswith("[Janus] ")):
+        # A lead whose model thinks and then fails the same way on every prompt it starts on.
+        log("lead thinks and dies")
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "先想一想从哪里入手。"}}}})
+        raise RuntimeError("scripted failure")
     if os.path.exists(os.path.join(DIR, "lead-dies")) and (text.startswith("/goal ") or text.startswith("[Janus] ")):
         # A lead whose agent dies whenever it starts on its goal.
         log("lead dies")
