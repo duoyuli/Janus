@@ -87,8 +87,9 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(LoopAction.allCases.map(\.rawValue)) == (try backendEnum("LoopAction")))
     let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../backend/src").standardizedFileURL
     // An entry's own kinds are written in `InboxKind::as_str`, the rest are what an item waits on.
+    // A kind with fields is matched as `InboxKind::Delivered { .. }`.
     let entries = try String(contentsOf: src.appendingPathComponent("inbox/entries.rs"), encoding: .utf8)
-    let own = Set(entries.matches(of: try Regex(#"InboxKind::\w+ => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
+    let own = Set(entries.matches(of: try Regex(#"InboxKind::\w+(?: \{ \.\. \})? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(InboxKind.allCases.map(\.rawValue)) == (try backendEnum("PendingKind")).union(own))
     #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
 }
