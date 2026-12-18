@@ -156,11 +156,18 @@ pub(crate) fn delivery_text(d: &Value) -> String {
 
 impl App {
     /// The run's last delivery as one text (`delivery_text`); nothing before it was delivered.
+    /// Accepted since, the acceptance says where the result is, not the delivery's merge note (one
+    /// held off the branch is on it now).
     pub(crate) fn last_delivery_text(&self, run_id: &str) -> Option<String> {
-        crate::base::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading the last delivery")
-            .flatten()
-            .and_then(|e| e.data)
-            .map(|d| delivery_text(&d))
+        let latest = |kind| {
+            crate::base::config::logged(self.db.latest_event(run_id, kind), "reading the last delivery").flatten()
+        };
+        let delivery = latest(EventKind::RunDelivered)?;
+        let mut d = delivery.data?;
+        if let Some(accepted) = latest(EventKind::RunAccepted).filter(|a| a.seq > delivery.seq) {
+            d["merge"]["note"] = serde_json::json!(accepted.text);
+        }
+        Some(delivery_text(&d))
     }
 }
 

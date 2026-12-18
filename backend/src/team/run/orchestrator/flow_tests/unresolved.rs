@@ -197,6 +197,9 @@ async fn unfinished_work_stays_off_the_branch_until_accepted() {
     assert_eq!(status(&h.app, &run), "accepted");
     let accepted = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.accepted").unwrap();
     assert!(accepted.text.contains("结果已合并到"), "{}", accepted.text);
+    // What a Loop or the memory reads of the run says where the result is now.
+    let told = h.app.last_delivery_text(&run).unwrap();
+    assert!(told.contains("结果已合并到") && !told.contains("没有放进"), "{told}");
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n", "on the branch now");
     assert_ne!(head(&h.repo), tip);
     let _ = std::fs::remove_dir_all(&h.dir);

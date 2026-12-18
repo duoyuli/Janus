@@ -190,10 +190,12 @@ pub struct Review {
     /// on (`blocked`, `held`), gray at the other stages.
     pub tone: Tone,
     /// The merge did not bring the result to the person's branch and the person decides what
-    /// happens next (`conflict`, `blocked`, `held`): the merge note is drawn as a warning.
+    /// happens next (`conflict`, `blocked`, `held`), and has not accepted it since: the merge note
+    /// is drawn as a warning.
     pub merge_waits: bool,
     /// The result waits in the run's worktree because the work since the last merge-back left
-    /// something unfinished (`MergeState::Held`): accepting brings it to the branch.
+    /// something unfinished (`MergeState::Held`), and the person has not accepted it yet
+    /// (`held_off_branch`): accepting brings it to the branch.
     pub held: bool,
     /// The accept button in the person's words (`words`): what accepting does at this stage.
     pub accept: AcceptButton,
@@ -216,15 +218,18 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
     let (stage, conflict) = stage(s, r, live);
     let requests = s.round_requests(r).into_iter().map(|(seq, text)| Asked { seq, text }).collect();
     let unfinished = Unfinished::of(&r.d);
-    let merge = MergeState::parse(&text(&r.d["merge"]["state"]));
-    let held = merge == Some(MergeState::Held);
+    let held = held_off_branch(r);
     let tone = match stage {
         ReviewStage::Awaiting if unfinished.any() || held => Tone::Amber,
         ReviewStage::Awaiting => Tone::Green,
         ReviewStage::Blocked | ReviewStage::Held => Tone::Amber,
         _ => Tone::Gray,
     };
-    let merge_waits = matches!(merge, Some(MergeState::Conflict | MergeState::Blocked | MergeState::Held));
+    let merge_waits = r.accepted.is_none()
+        && matches!(
+            MergeState::parse(&text(&r.d["merge"]["state"])),
+            Some(MergeState::Conflict | MergeState::Blocked | MergeState::Held)
+        );
     Some(Review {
         stage,
         conflict,
@@ -237,6 +242,13 @@ pub fn review(s: &RunState, live: bool) -> Option<Review> {
         unfinished,
         requests,
     })
+}
+
+/// Delivery `r`'s result waits in the worktree for what was left unfinished
+/// (`MergeState::Held`), and the person has not accepted it since: accepting brought it back,
+/// whatever the run does after. The one rule for the review, the run page and its Git line.
+pub(super) fn held_off_branch(r: &DeliveryView) -> bool {
+    r.accepted.is_none() && MergeState::parse(&text(&r.d["merge"]["state"])) == Some(MergeState::Held)
 }
 
 fn stage(s: &RunState, r: &DeliveryView, live: bool) -> (ReviewStage, bool) {

@@ -17,7 +17,6 @@ use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db::Event;
 use crate::team::run::model::event_data::OutputKind;
-use crate::team::run::model::status::MergeState;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -692,13 +691,9 @@ fn subtask_page(
     }
 }
 
-/// The latest delivery's result waits in the worktree for what was left unfinished
-/// (`MergeState::Held`), and the person has not accepted it since: accepting brought it back,
-/// whatever the run does after.
+/// The latest delivery's result waits in the worktree, not accepted yet (`held_off_branch`).
 fn held(st: &RunState) -> bool {
-    st.result().is_some_and(|r| {
-        r.accepted.is_none() && MergeState::parse(&text(&r.d["merge"]["state"])) == Some(MergeState::Held)
-    })
+    st.result().is_some_and(super::review::held_off_branch)
 }
 
 fn git_place(r: &super::RunInfo, held: bool, w: &Words) -> GitPlace {

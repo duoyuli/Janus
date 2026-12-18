@@ -119,6 +119,14 @@ fn a_result_held_off_the_branch_says_accepting_brings_it() {
     assert_eq!((v.capsule.text.as_str(), v.capsule.tone), ("已交付 · 有没完成的", Tone::Amber));
     let en = log.view_in(Lang::En, true, &json!({})).review.unwrap();
     assert_eq!(en.accept.label, "Put on Branch and Accept");
+    // Accepted, it is on the branch: nothing about it waits, and its card is no warning.
+    let mut accepted = log.clone();
+    accepted.add(
+        ev("run.accepted").actor("user").data(json!({ "branch": "main", "commit": "e3ec3842", "result": "e3ec3842" })),
+    );
+    let review = accepted.view().review.unwrap();
+    assert_eq!(review.stage, ReviewStage::Accepted);
+    assert!(!review.held && !review.merge_waits, "{review:?}");
     // Without a hold the button is the plain one, and after a look at the findings it says so.
     let mut plain = start();
     delivered(&mut plain, done());
