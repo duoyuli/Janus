@@ -448,8 +448,9 @@ fn restored_subtask(
     let blocked =
         events.iter().rfind(|e| e.subtask.as_deref() == Some(id.as_str()) && e.kind() == EventKind::SubtaskBlocked);
     let blocked_by = blocked.and_then(|e| e.data.as_ref()?["dependency"].as_str()).map(str::to_owned);
-    // Only an attempt still open when Janus stopped goes back into its session, held by the person
-    // when they had taken it over (or stopped its turn to) and not handed it back nor finished it.
+    // An attempt still open when Janus stopped, or one that failed and waits for its retry, goes
+    // back into its session held by the person when they had taken it over (or stopped its turn
+    // to) and not handed it back nor finished it.
     let held = events
         .iter()
         .rposition(|e| e.kind() == EventKind::AttemptStarted && e.subtask.as_deref() == Some(id.as_str()))
@@ -482,7 +483,7 @@ fn restored_subtask(
     let reload = last_session
         .filter(|_| status == SubtaskStatus::Pending && reopen.is_none())
         .zip(broke)
-        .map(|(session, broke)| Reload { session, broke, held: held && interrupted_attempt });
+        .map(|(session, broke)| Reload { session, broke, held });
     // A recorded negative gate is evidence of ordering even in logs written before plannedSeq.
     let planned = planned.unwrap_or_else(|| {
         let mut before = accepted_seq - 1;

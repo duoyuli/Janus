@@ -308,10 +308,54 @@ async fn a_takeover_outlives_a_restart() {
     let started = evs.iter().rfind(|e| subtask_event(std::slice::from_ref(e), "attempt.started", "T1")).unwrap();
     assert!(started.data.as_ref().unwrap()["prompt"].is_null(), "nothing goes in until the person writes");
     assert!(!subtask_event(&evs, "subtask.succeeded", "T1"), "the agent does not carry on alone");
+    assert!(watched_as_held(&app2, &run, "T1"), "the watchdog knows it waits for the person");
 
     app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "subtask": "T1" }))).unwrap();
     wait_until(&app2, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Whether the watchdog counts `subtask`'s session as waiting for the person (`Watch::human`).
+fn watched_as_held(app: &App, run: &str, subtask: &str) -> bool {
+    let run = app.run(run).unwrap();
+    let watch = run.hub.watch.lock().unwrap();
+    watch.get(&SessionKey::Subtask(subtask.into())).is_some_and(|w| w.human)
+}
+
+/// A session the person holds whose turn breaks off stays theirs: the next attempt goes back into
+/// it and waits for them, as after a restart, instead of the agent carrying on alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_takeover_outlives_a_failed_turn() {
+    let h = harness_with("held-fail", &[("lead", false), ("m1", true)], json!({ "T1": ["slow", "fail", "ok"] }), |c| {
+        c.retry_after = Duration::from_millis(300)
+    });
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    act(&h, &run, json!({ "type": "interrupt", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 taken over", |e| subtask_event(e, "session.interrupted", "T1")).await;
+    // The person's own turn breaks off.
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先改这一处" }));
+    let held =
+        |e: &Event| e.kind.as_str() == "session.taken_over" && e.actor == "janus" && e.subtask.as_deref() == Some("T1");
+    wait_until(&h.app, &run, "T1 held again", |e| e.iter().any(held)).await;
+    let evs = events(&h.app, &run);
+    assert!(subtask_event(&evs, "attempt.failed", "T1"));
+    let said = evs.iter().find(|e| held(e)).unwrap().text.clone();
+    assert!(said.contains("会话断开前你接管着它"), "{said}");
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    let evs = events(&h.app, &run);
+    let started = evs.iter().rfind(|e| subtask_event(std::slice::from_ref(e), "attempt.started", "T1")).unwrap();
+    assert_eq!(started.attempt, Some(2));
+    assert!(started.data.as_ref().unwrap()["prompt"].is_null(), "nothing goes in until the person writes");
+    assert!(!subtask_event(&evs, "subtask.succeeded", "T1"), "the agent does not carry on alone");
+    assert!(watched_as_held(&h.app, &run, "T1"));
+
+    act(&h, &run, json!({ "type": "handBack", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

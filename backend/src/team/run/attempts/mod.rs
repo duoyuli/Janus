@@ -119,6 +119,8 @@ impl App {
         // cause will not go away by itself (a quota, credentials, a gateway), so the person hears
         // of it instead of the subtask using up its attempts.
         let stuck = again && self.retried_without_progress(run, id, n);
+        // A session the person held stays theirs in the next attempt, as after a restart.
+        let held = again && self.held_by_person(run, id);
         // Decide under one lock whether this attempt still owns its subtask, and settle the subtask
         // in the same step: a cancel or retry by the lead in between must not be overwritten. A
         // retry is recorded now and waits in the scheduler (`retry_at`): the board shows the
@@ -167,7 +169,7 @@ impl App {
                         && t.reopen.is_none()
                         && let Some(session) = self.last_subtask_session(&run.hub.id, id)
                     {
-                        t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()), held: false });
+                        t.reload = Some(Reload { session, broke: BrokeOff::Failure(msg.clone()), held });
                     }
                     if matches!(next, AfterFailure::Paused) {
                         paused_by = Some(member);
@@ -285,6 +287,24 @@ impl App {
         crate::base::config::logged(read(), "reading what a retried attempt did").unwrap_or(false)
     }
 
+    /// Whether the person holds `id`'s session: since its last attempt opened one, they took it
+    /// over or stopped its turn and did not hand it back (`held_when_stopped`, as a restart reads it).
+    fn held_by_person(&self, run: &Run, id: &str) -> bool {
+        let read = || -> Result<bool> {
+            let Some(opened) = self
+                .db
+                .events_of(&run.hub.id, EventKind::AttemptStarted, 0)?
+                .into_iter()
+                .rfind(|e| e.subtask.as_deref() == Some(id))
+            else {
+                return Ok(false);
+            };
+            let since = self.db.events(&run.hub.id, opened.seq)?;
+            Ok(crate::engine::session::history::held_when_stopped(&since, |e| e.subtask.as_deref() == Some(id)))
+        };
+        crate::base::config::logged(read(), "reading whether the person holds a session").unwrap_or(false)
+    }
+
     /// Store how attempt `n` of `id` ended. The events are the record: a failed write here is
     /// logged, never turned into another outcome.
     fn store_attempt_end(&self, run: &Run, id: &str, n: i64, status: AttemptStatus, error: Option<&str>) {
@@ -347,7 +367,9 @@ impl App {
             let (Opened { session, resumed, followup_from, continuation }, applied) = opened;
             let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
             let notes = self.take_notes(run, member_id, Some(id));
-            // Taken over before a restart: nothing goes in until the person writes.
+            // Taken over before a restart or the failure, and back in that session: nothing goes in
+            // until the person writes. A new session has nothing of the subtask yet and starts on it.
+            let held = held && resumed.is_some();
             let prompt =
                 (!held).then(|| first_prompt(run, id, n, &start, resumed.as_ref(), followup_from.as_deref(), &notes));
             self.db.update_attempt(
@@ -382,14 +404,21 @@ impl App {
                     .to(Actor::of(member_id))
                     .data(started_data),
             );
+            // Watched before it is held, so the watchdog knows it waits for the person (A3).
+            self.watch_session(run, &owner.session, n);
             if held {
                 ctl.set_hold(run, Hold::Person);
+                let name = run.hub.member_name(member_id);
+                let said = match &resumed {
+                    Some(BrokeOff::Failure(_)) => format!("{name} 的会话断开前你接管着它，重新连上后仍等你的消息"),
+                    _ => format!("服务重启前你接管了 {name} 的会话，重启后仍等你的消息"),
+                };
                 self.emit(
                     run,
                     ev(
                         EventKind::SessionTakenOver,
                         Actor::Janus,
-                        format!("服务重启前你接管了 {} 的会话，重启后仍等你的消息", run.hub.member_name(member_id)),
+                        said,
                     )
                     .subtask(id)
                     .attempt(n)
@@ -410,7 +439,6 @@ impl App {
                 }
                 self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
             }
-            self.watch_session(run, &owner.session, n);
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
             let ending = self.work_until_result(run, &mut session, &mut ctl, &ctx, attempt_id, prompt).await?;
             // An abort that arrived between turns (or a cancel) must not end up as a success.
