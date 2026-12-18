@@ -452,7 +452,12 @@ impl App {
         self.close_session(run, &owner, Some(&conn), &format!("{id} 的这次尝试已经结束，撤回待处理的请求")).await;
         let finished = outcome?;
         self.check_aborted(run, id, &mut ctl)?;
-        self.record_changes(run, id, n, member_id, &workdir)?;
+        // The result is taken (`result.submitted`, its check passed): Janus failing to keep its diff
+        // is Janus's, logged, and does not turn the attempt into a failed one (#32).
+        crate::base::config::logged(
+            self.record_changes(run, id, n, member_id, &workdir),
+            "saving what a finished attempt changed",
+        );
         self.attempt_succeeded(run, &ctx, attempt_id, &start.def, finished, started_ms);
         Ok(())
     }
@@ -1012,17 +1017,25 @@ impl App {
         // The numbers and the weaker evidence that only warrants a reminder, recorded with the
         // verdict so the app and a resumed run do not have to rebuild them differently.
         let summary = Summary::of(&def.accept, &result.checks);
+        // The events are the record: a failed write of the verification row is logged, never turned
+        // into another outcome.
+        let store = |status: &str, details: Value| {
+            crate::base::config::logged(
+                self.db.insert_verification(&VerificationRow {
+                    run_id: &run.hub.id,
+                    subtask: id,
+                    attempt: n,
+                    attempt_id,
+                    status,
+                    details: &details,
+                    created_at: now_ms(),
+                }),
+                "storing a result check",
+            );
+        };
         if !failures.is_empty() {
             let message = failures.join("；");
-            self.db.insert_verification(&VerificationRow {
-                run_id: &run.hub.id,
-                subtask: id,
-                attempt: n,
-                attempt_id,
-                status: "failed",
-                details: &json!({ "attemptId": attempt_id, "failures": failures }),
-                created_at: now_ms(),
-            })?;
+            store("failed", json!({ "attemptId": attempt_id, "failures": failures }));
             self.emit(
                 run,
                 ev(EventKind::VerificationFailed, Actor::Janus, format!("{id} 没有通过验收核对：{}", clip(&message, 120)))
@@ -1032,15 +1045,7 @@ impl App {
             );
             return Err(VerificationFailed(failures).into());
         }
-        self.db.insert_verification(&VerificationRow {
-            run_id: &run.hub.id,
-            subtask: id,
-            attempt: n,
-            attempt_id,
-            status: "passed",
-            details: &json!({ "attemptId": attempt_id, "checks": result.checks }),
-            created_at: now_ms(),
-        })?;
+        store("passed", json!({ "attemptId": attempt_id, "checks": result.checks }));
         self.emit(
             run,
             ev(EventKind::VerificationPassed, Actor::Janus, format!("{id} 通过验收核对"))

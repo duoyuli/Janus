@@ -494,6 +494,36 @@ async fn a_result_handed_in_survives_a_turn_that_then_breaks_off() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// Janus failing to keep a taken result's diff (its disk is full, its folder unwritable) is Janus's
+/// own trouble: logged, and the attempt still ends as submitted, not as a failed one that uses up
+/// a retry.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_taken_result_survives_janus_failing_to_keep_its_diff() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = harness(
+        "taken-then-bookkeeping",
+        &[("lead", false), ("m1", true)],
+        json!({ "T0": ["submit-hold:t0-go"], "T1": ["write:a.txt", "ok"] }),
+    );
+    let run = start(&h, json!([subtask("T0", "m1", json!({})), subtask("T1", "m1", json!({ "deps": ["T0"] }))])).await;
+    wait_logged(&h, "submit T0 taken").await;
+    let outputs = h.app.dirs(&*h.app.run(&run).unwrap()).outputs("T1");
+    std::fs::create_dir_all(&outputs).unwrap();
+    std::fs::set_permissions(&outputs, std::fs::Permissions::from_mode(0o555)).unwrap();
+    std::fs::write(h.dir.join("fake").join("t0-go"), "").unwrap();
+    wait_until(&h.app, &run, "T1 settled", |e| {
+        subtask_event(e, "subtask.succeeded", "T1") || subtask_event(e, "attempt.failed", "T1")
+    })
+    .await;
+    std::fs::set_permissions(&outputs, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let evs = events(&h.app, &run);
+    assert!(!subtask_event(&evs, "attempt.failed", "T1"), "the attempt is not failed");
+    assert!(subtask_event(&evs, "subtask.succeeded", "T1"));
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A turn that breaks off keeps only a result it handed in for good: not one Janus asked it to fix
 /// and hand in again (T3, a criterion reported unmet), nor one from an earlier turn before the
 /// person's queued message started this one (T4). Both are tried again, as a turn that handed
