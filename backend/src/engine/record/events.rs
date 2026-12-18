@@ -194,12 +194,15 @@ impl EventKind {
         }
     }
 
-    /// An agent did something in the run: spoke, called a tool, handed in a result or put
-    /// subtasks on the board. Opening a session, Janus's own notes and usage readings are not work.
+    /// An agent did something in the run: spoke, thought, wrote a plan, called a tool, handed in
+    /// a result or put subtasks on the board. Its model answered, so what stops it is no quota or
+    /// credential. Opening a session, Janus's own notes and usage readings are not work.
     pub fn is_agent_progress(self) -> bool {
         matches!(
             self,
             EventKind::MemberMessage
+                | EventKind::MemberThought
+                | EventKind::MemberPlan
                 | EventKind::ToolCall
                 | EventKind::ResultSubmitted
                 | EventKind::OrchestrationAccepted

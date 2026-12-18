@@ -256,7 +256,8 @@ impl App {
 
     /// Whether attempt `n` of `id` was a retry Janus started itself after the attempt before it
     /// broke off (not the lead's `retry`, not after a restart cut it off), and its agent did
-    /// nothing in it: spoke, called a tool or handed in a result (`EventKind::is_agent_progress`).
+    /// nothing in it: spoke, thought, planned, called a tool or handed in a result
+    /// (`EventKind::is_agent_progress`).
     /// Read from the log, so a restart in between changes nothing.
     fn retried_without_progress(&self, run: &Run, id: &str, n: i64) -> bool {
         let read = || -> Result<bool> {

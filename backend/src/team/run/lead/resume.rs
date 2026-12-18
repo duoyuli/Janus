@@ -14,8 +14,8 @@ use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::*;
 
 impl App {
-    /// Whether the lead did anything in run `run` after event `seq`: spoke, called a tool, put
-    /// subtasks on the board.
+    /// Whether the lead did anything in run `run` after event `seq`: spoke, thought, planned,
+    /// called a tool, put subtasks on the board.
     pub(crate) fn lead_worked_since(&self, run: &Run, seq: i64) -> bool {
         crate::base::config::logged(self.db.events(&run.hub.id, seq), "reading what the lead did")
             .is_some_and(|evs| evs.iter().any(|e| e.actor() == Actor::Lead && e.kind().is_agent_progress()))

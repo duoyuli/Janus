@@ -2,7 +2,7 @@
 """A scripted ACP agent for orchestrator tests.
 
 FAKE_DIR holds script.json, which maps a subtask id to the outcome of each successive prompt for it:
-"ok", "fail", "work-fail" (makes a tool call, then fails as "fail" does), "say-fail" (says a sentence, then fails at once), "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "unmet-fail" (hands in a result with its first criterion unmet, then fails the prompt with the 429 while it would fix it), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
+"ok", "fail", "work-fail" (makes a tool call, then fails as "fail" does), "say-fail" (says a sentence, then fails at once), "think-fail" (thinks, then fails at once), "plan-fail" (writes a plan, then fails at once), "auth" (fails as an agent signed out does: "Authentication required"), "slow", "write:<file>", "submit-fail" (hands in its result, then fails the prompt with "429 Too Many Requests"), "submit-crash" (hands in its result, then exits), "unmet-fail" (hands in a result with its first criterion unmet, then fails the prompt with the 429 while it would fix it), "submit-hold:<file>" (hands in its result, then stays at work until FAKE_DIR/<file> exists), "many:<n>" (writes a generated tree: gen/a-big.txt of 2500 lines and n files
 of ten lines, gen/f00000.txt on), "edit:<file>" (reports an edit of the file with ACP
 `locations`; "edit:<file>,<file>" one edit of each, an absolute path outside the working directory too; then stays busy for two seconds so subtasks overlap), "unmet" (reports its first acceptance criterion
 unmet), "methods" (reports every criterion with the next evidence method in test, command, inspection,
@@ -822,6 +822,16 @@ def prompt(msg):
     if outcome == "say-fail":
         # Says what it is about to do, then breaks off at once, before the words are shown.
         say(sid, "先读一下 README")
+        raise RuntimeError("scripted failure")
+    if outcome == "think-fail":
+        # Thinks a while, then breaks off: the model answered, so it is no quota or credential.
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "先想一想从哪里改起。"}}}})
+        raise RuntimeError("scripted failure")
+    if outcome == "plan-fail":
+        # Writes its plan, then breaks off.
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+            "sessionUpdate": "plan", "entries": [{"content": "读 README", "priority": "medium", "status": "pending"}]}}})
         raise RuntimeError("scripted failure")
     if outcome == "submit-fail":
         # The result goes in, then the request that would close the turn is turned away, as a

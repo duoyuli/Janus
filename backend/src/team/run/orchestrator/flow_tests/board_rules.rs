@@ -417,11 +417,17 @@ async fn a_second_session_breaking_off_adds_to_the_pause() {
 }
 
 /// A retry that made progress before it broke off counts as before: the subtask fails once its
-/// attempts are used up and the lead decides; the run is not paused.
+/// attempts are used up and the lead decides; the run is not paused. Thinking and a plan count: the
+/// model answered, so the cause is no quota or credential.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_retry_with_progress_still_counts() {
     // A tool call, or words not yet shown, right before the failed reply: both are kept.
-    for (name, retry) in [("retry-worked", "work-fail"), ("retry-said", "say-fail")] {
+    for (name, retry) in [
+        ("retry-worked", "work-fail"),
+        ("retry-said", "say-fail"),
+        ("retry-thought", "think-fail"),
+        ("retry-planned", "plan-fail"),
+    ] {
         let h = harness_with(name, &[("lead", false), ("m1", true)], json!({ "T1": ["fail", retry] }), |c| {
             c.retry_after = Duration::from_millis(300)
         });
