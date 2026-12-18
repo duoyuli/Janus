@@ -16,9 +16,9 @@ pub(crate) enum Happened<'a> {
     Status { id: &'a str, owner: LogOwner, status: RecordStatus },
     /// Record `row` was deleted, with everything Janus kept for it.
     Gone(&'a RecordRow),
-    /// Record `id` shows differently in the lists while its status stays: it was just made, or it
+    /// Record `id` shows differently in the lists while its status stays: it was just made, it
     /// got another title (a chat's first message, or none again once that is taken back; a Loop's
-    /// name).
+    /// name), or a goal run was paused or continued.
     Relisted(&'a str),
     /// Consolidation `id` was undone: what it changed in the team's memory went back.
     ConsolidationUndone(&'a str),

@@ -232,8 +232,9 @@ impl crate::app::App {
 }
 
 /// A run's state as its row in the lists shows it: a chat is in session or ended; a queued run
-/// says where it is in the queue.
-pub fn row_label(row: &RecordRow, lang: Lang) -> Pill {
+/// says where it is in the queue; a run at work that is `paused` (the service's memory,
+/// `App::row_label`) says so, as its run card does (D1).
+pub fn row_label(row: &RecordRow, paused: bool, lang: Lang) -> Pill {
     let l = lang;
     let pill = |text: &str, tone| Pill { text: text.into(), tone };
     if row.kind == RecordKind::Solo(SoloKind::Chat) {
@@ -242,6 +243,9 @@ pub fn row_label(row: &RecordRow, lang: Lang) -> Pill {
         } else {
             pill(l.pick("已结束", "Ended"), Tone::Gray)
         };
+    }
+    if paused && row.status.holds_pause() {
+        return pill(l.pick("已暂停", "Paused"), Tone::Gray);
     }
     match row.status {
         RecordStatus::Queued => match row.queue_position {

@@ -12,7 +12,7 @@ use crate::base::lang::{Lang, tr};
 use crate::base::text::Clock;
 use crate::base::util::{new_id, now_ms};
 use crate::engine::record::status::RecordStatus;
-use crate::engine::view::{goal_title, row_label};
+use crate::engine::view::goal_title;
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
@@ -706,7 +706,7 @@ impl App {
         let chat = sent.to == DispatchTarget::Chat;
         Ok(json!({
             "to": to.words(l),
-            "line": row_label(row, l).text,
+            "line": self.row_label(row, l).text,
             "run": (!chat).then_some(&sent.run),
             "solo": chat.then_some(&sent.run),
             "open": match chat {

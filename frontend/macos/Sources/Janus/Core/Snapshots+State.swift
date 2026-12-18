@@ -42,6 +42,8 @@ extension Snapshots {
             "phoneAccess": store.phoneAccess.value ?? .null, "devices": JSON.array(store.devices),
             "hostTry": store.hostTry ?? .null, "permissionsReview": JSON(model.permissions.reviewPresented),
             "pending": entries(store.inbox.pending), "later": entries(store.inbox.later),
+            // The inbox's 「干活中」 group, by run id.
+            "working": JSON.array(store.goalsAtWork.map { $0["id"] }),
             "dock": JSON(NSApp.activationPolicy() == .regular),
             // Windows with a sheet on them (`close-sheet` waits for none).
             "sheets": JSON(sheets),

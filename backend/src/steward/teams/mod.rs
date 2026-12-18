@@ -32,7 +32,7 @@ use crate::engine::record::RecordKind;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::session::InputAction;
-use crate::engine::view::{goal_title, row_label, row_title};
+use crate::engine::view::{goal_title, row_title};
 use crate::steward::agent::tools::{Tool, log, log_by, tool};
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
@@ -48,7 +48,7 @@ use crate::team::Team;
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, anyhow, bail};
 use drafts::{DispatchAsk, goal_text, quoted, via_name};
-use runs::{Reply, state_line};
+use runs::Reply;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -364,7 +364,7 @@ impl App {
                 .records_page(&page)?
                 .0
                 .iter()
-                .map(|r| format!("  - {} · {} · {}", r.id, row_title(r, l), state_line(r, l)))
+                .map(|r| format!("  - {} · {} · {}", r.id, row_title(r, l), self.state_line(r, l)))
                 .collect();
             let shared_context = clip(team.shared_context.trim(), SHARED_CONTEXT_MAX);
             let none = tr!(l, "  （没有）", "  (none)");
@@ -474,7 +474,12 @@ impl App {
                     if matches!(row.status, Accepted | Cancelled | Failed) || !self.target_open(&d, s) {
                         continue;
                     }
-                    lines.push(format!("- {} · {to} · {} · {}{from}", row.id, row_title(&row, l), state_line(&row, l)));
+                    lines.push(format!(
+                        "- {} · {to} · {} · {}{from}",
+                        row.id,
+                        row_title(&row, l),
+                        self.state_line(&row, l)
+                    ));
                 }
                 DispatchTo::Chat { .. } => {
                     if matches!(row.status, Cancelled | Failed) || now - d.created_at > CHAT_LISTED {
@@ -488,7 +493,7 @@ impl App {
                         "- {} · {to} · {} · {}{theirs}{from}",
                         row.id,
                         row_title(&row, l),
-                        state_line(&row, l)
+                        self.state_line(&row, l)
                     ));
                 }
             }

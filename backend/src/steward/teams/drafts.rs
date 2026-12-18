@@ -208,7 +208,7 @@ impl App {
         };
         Ok(match (d.state, &d.run, d.code) {
             (DispatchState::Sending | DispatchState::Dispatched, Some(run), _) => {
-                let state = self.db.record(run)?.map(|r| state_line(&r, l)).unwrap_or_default();
+                let state = self.db.record(run)?.map(|r| self.state_line(&r, l)).unwrap_or_default();
                 match d.to {
                     DispatchTo::Team(_) => tr!(
                         l,
@@ -265,7 +265,7 @@ impl App {
     pub(super) fn went_to(&self, d: &Dispatch, run: &str, l: Lang) -> Result<String> {
         let to = self.passed(d).words(l);
         let state = match self.db.record(run)? {
-            Some(r) => state_line(&r, l),
+            Some(r) => self.state_line(&r, l),
             None => tr!(l, "已经删了", "deleted since"),
         };
         Ok(match d.to {

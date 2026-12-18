@@ -116,7 +116,13 @@ def stuck_retry(ctx, c):
       f"任务视图的暂停原因写出谁断了、原始错误，第一个按钮是「继续」（{note.get('title')}）")
     served = [e for e in ctx.api("GET", "/api/inbox?lang=zh")["pending"] if e["run"] == run.id and e["kind"] == "run_paused"]
     c(len(served) == 1 and served[0]["title"] == note.get("title"), f"收件箱有一条「Janus 暂停了任务」，标题和暂停原因一致（{[e['title'] for e in served]}）")
+    row = next(r for r in ctx.api("GET", "/api/runs?attention=1&lang=zh")["runs"] if r["id"] == run.id)
+    c(row["label"]["text"] == "已暂停" and row["atWork"] is False,
+      f"任务列表把暂停的任务写成「已暂停」，不算在干活（{row['label']}，{row['atWork']}）")
     if ctx.app:
+        st = ctx.app.until(lambda s: any(r["id"] == run.id and r["label"] == "已暂停" for r in s["runs"]) and run.id not in s["working"],
+                           "应用的任务列表写「已暂停」，收件箱「干活中」一组里没有它", timeout=30)
+        c(True, "应用：任务列表写「已暂停」，收件箱「干活中」一组里没有它")
         st = ctx.app.until(lambda s: any(e["run"] == run.id and e["kind"] == "run_paused" for e in s["pending"]),
                            "应用的收件箱列出 Janus 的暂停", "open inbox", timeout=30)
         shown = next(e for e in st["pending"] if e["run"] == run.id and e["kind"] == "run_paused")

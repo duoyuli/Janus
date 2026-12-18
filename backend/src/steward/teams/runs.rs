@@ -121,11 +121,6 @@ fn letter_alone(text: &str, c: char) -> bool {
     chars.iter().enumerate().any(|(i, &ch)| ch == c && !word(i.checked_sub(1)) && !word(Some(i + 1)))
 }
 
-/// A run's state in words, with where it waits in the queue.
-pub(super) fn state_line(row: &RecordRow, l: Lang) -> String {
-    row_label(row, l).text
-}
-
 /// A run or a chat the steward looks at, with whose it is.
 pub(super) struct Held {
     pub(super) row: RecordRow,
@@ -145,6 +140,11 @@ pub(super) enum Whose {
 }
 
 impl App {
+    /// A run's state in words, with where it waits in the queue, or that it is paused.
+    pub(super) fn state_line(&self, row: &RecordRow, l: Lang) -> String {
+        self.row_label(row, l).text
+    }
+
     /// Run or chat `run`, whoever started it, with whose it is: every team's runs are seen.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub(super) fn held(&self, s: &Settings, run: &str) -> Result<Held> {
@@ -222,7 +222,7 @@ impl App {
                 tr!(l, "（只能看，不能在里面说话）", " (seen only; not yours to speak in)"),
             ),
         };
-        let mut out = vec![format!("{to} · {} · {}{only_seen}", row_title(row, l), state_line(row, l))];
+        let mut out = vec![format!("{to} · {} · {}{only_seen}", row_title(row, l), self.state_line(row, l))];
         if let Whose::PersonChat = h.whose {
             if let Some(said) = self.chat_last_words(&row.id, i64::MAX)? {
                 out.push(tr!(l, "最后说的：{}", "Said last: {}", clip(&said, 1500)));
@@ -511,10 +511,16 @@ impl App {
         use RecordStatus::*;
         let l = self.language();
         match to {
-            DispatchTarget::Team => (!matches!(row.status, Queued | Starting | Running | Interrupted))
-                .then(|| tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", state_line(row, l))),
+            DispatchTarget::Team => (!matches!(row.status, Queued | Starting | Running | Interrupted)).then(|| {
+                tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", self.state_line(row, l))
+            }),
             DispatchTarget::Chat => (!matches!(row.status, Starting | Running)).then(|| {
-                tr!(l, "这个对话{}，没有在做的一轮可以停下", "This chat {}, with no turn to stop", state_line(row, l))
+                tr!(
+                    l,
+                    "这个对话{}，没有在做的一轮可以停下",
+                    "This chat {}, with no turn to stop",
+                    self.state_line(row, l)
+                )
             }),
         }
     }
@@ -560,7 +566,7 @@ impl App {
         let held = self.acting_on(s, run)?;
         let row = &held.row;
         if !matches!(row.status, Failed | Interrupted) {
-            bail!("这个任务{}，不用重试：只有失败或中断的能从中断处继续", state_line(row, l));
+            bail!("这个任务{}，不用重试：只有失败或中断的能从中断处继续", self.state_line(row, l));
         }
         let req = ActionRequest { command_id: None, expected_sequence: None, action: RecordAction::ResumeRun };
         self.request_action(&row.id, &req).await.map_err(refused)?;

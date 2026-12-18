@@ -264,6 +264,8 @@ impl App {
         self.ensure_driver(run);
         run.wake.notify_one();
         run.unpaused.notify_waiters();
+        // The lists show it paused or at work again while its status stays (D1).
+        self.tell(Happened::Relisted(&run.hub.id));
         // A paused run gives its slot to the queue; resuming takes one again.
         self.pump();
         Ok(())
@@ -313,10 +315,11 @@ impl App {
         true
     }
 
-    /// After `janus_pause`, without the run's lock: the driver looks again, and the slot goes to
-    /// the queue meanwhile, as with the person's pause.
+    /// After `janus_pause`, without the run's lock: the driver looks again, the lists show it
+    /// paused, and the slot goes to the queue meanwhile, as with the person's pause.
     pub(crate) fn after_janus_pause(&self, run: &Run) {
         run.wake.notify_one();
+        self.tell(Happened::Relisted(&run.hub.id));
         self.pump();
     }
 

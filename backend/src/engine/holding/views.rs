@@ -11,7 +11,7 @@ use crate::engine::record::ops::{self, OpAnswer, RecordOp};
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{LogOwner, RecordKind, SoloKind};
 use crate::engine::session::RecordSnapshot;
-use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_label, row_title};
+use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_title};
 use crate::engine::view::{resources, suggest};
 use crate::store::db::{Event, RecordRow, RecordsPage};
 use anyhow::Result;
@@ -104,8 +104,9 @@ impl App {
                     let now = teams.iter().find(|team| &team.id == id).map(|team| team.name.clone());
                     now.unwrap_or_else(|| RecordSnapshot::team_in(&row.snapshot).map(|t| t.name).unwrap_or_default())
                 });
-                let at_work = row.status.is_active();
-                let (title, label) = (row_title(&row, lang), row_label(&row, lang));
+                // A paused run is not at work: nothing starts in it until the person continues it.
+                let at_work = row.status.is_active() && !self.paused(&row.id);
+                let (title, label) = (row_title(&row, lang), self.row_label(&row, lang));
                 let project = chat_project(&row);
                 let row = RecordRow { snapshot: listed_snapshot(&row.snapshot), ..row };
                 ListedRun { owner: row.kind.owner(), title, label, row, delete, at_work, team, team_name, project }
@@ -115,7 +116,7 @@ impl App {
     }
 
     /// The teams with something at work now: a goal of theirs (`team_of`) that is queued,
-    /// starting or running, or one of their Loops awake. The sidebar marks them.
+    /// starting or running and not paused, or one of their Loops awake. The sidebar marks them.
     // @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
     pub fn working_teams(&self) -> Result<Vec<String>> {
         use RecordStatus::*;
@@ -128,7 +129,14 @@ impl App {
             limit: 500,
         };
         let teams = self.teams()?;
-        let mut out: Vec<String> = self.db.records_page(&page)?.0.iter().filter_map(|r| team_of(r, &teams)).collect();
+        let mut out: Vec<String> = self
+            .db
+            .records_page(&page)?
+            .0
+            .iter()
+            .filter(|r| !self.paused(&r.id))
+            .filter_map(|r| team_of(r, &teams))
+            .collect();
         for l in self.loops(None)? {
             if l["status"]["phase"] == "awake" {
                 out.push(crate::engine::view::text(&l["team"]));
