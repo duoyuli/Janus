@@ -432,7 +432,7 @@ pub(super) mod agent {
                 "Usage: {tokens} · {cost} · time {took}{waited}"
             )];
             out.extend(breakdown_text(&scope.tokens, lang));
-            out.extend(context_text(&scope.context, lang));
+            out.extend(self.latest_context(subtask).and_then(|c| context_text(c, lang)));
             for a in self.attempts.iter().filter(|a| a.subtask == subtask) {
                 let (n, actor, state) = (a.n, who(&a.actor, names, lang), a.state.label_in(lang));
                 let tokens = tokens_text(&a.tokens, a.completeness, lang);
@@ -533,9 +533,13 @@ pub(super) mod agent {
                     num(size),
                     context.ratio().map(percent).unwrap_or_else(|| lang.pick("没有比例", "no ratio").into()),
                 );
-                tr!(lang, "上下文 {used} / {size}（{ratio}）", "Context {used} / {size} ({ratio})")
+                tr!(
+                    lang,
+                    "最近一次会话的上下文 {used} / {size}（{ratio}）",
+                    "Latest session's context {used} / {size} ({ratio})"
+                )
             }
-            None => tr!(lang, "上下文 {used}", "Context {used}"),
+            None => tr!(lang, "最近一次会话的上下文 {used}", "Latest session's context {used}"),
         };
         if let (Some(peak), Some(used)) = (context.peak, context.used)
             && peak > used

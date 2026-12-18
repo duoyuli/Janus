@@ -860,8 +860,12 @@ impl App {
         // What the attempt cost in time and how full its session is: the lead weighs a rework in
         // the same session against starting afresh, and sees where the run's time goes.
         succeeded_data["durationMs"] = json!(now_ms().saturating_sub(started_ms));
-        if let Some(ratio) = self.session_context_ratio(run, &sid) {
+        if let Some(c) = self.session_context(run, &sid)
+            && let Some(ratio) = c.ratio()
+        {
             succeeded_data["contextRatio"] = json!(ratio);
+            succeeded_data["contextUsed"] = json!(c.used);
+            succeeded_data["contextSize"] = json!(c.size);
         }
         // A verification's result is taken only with a verdict (`gaps_for`).
         if let Some(vd) = result.verdict.as_ref().and_then(SaidVerdict::known).filter(|_| def.verifies.is_some()) {

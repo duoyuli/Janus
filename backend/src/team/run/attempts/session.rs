@@ -9,6 +9,7 @@ use crate::engine::acp::client::Incoming;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::open::*;
 use crate::team::run::orchestrator::*;
+use crate::usage::Context;
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::Value;
@@ -204,14 +205,15 @@ impl App {
         .find_map(|e| e.data?["session"].as_str().filter(|s| !s.is_empty()).map(str::to_owned))
     }
 
-    /// Latest `used / size` context ratio reported for ACP session `sid` in the run, if any.
-    pub(crate) fn session_context_ratio(&self, run: &Run, sid: &str) -> Option<f64> {
-        self.usage(run).sessions_of(sid).rev().find_map(|s| s.context.ratio())
+    /// The latest context snapshot of ACP session `sid` in the run that gives both the used tokens
+    /// and the window, if any.
+    pub(crate) fn session_context(&self, run: &Run, sid: &str) -> Option<Context> {
+        self.usage(run).sessions_of(sid).rev().map(|s| s.context).find(|c| c.ratio().is_some())
     }
 
     /// The context ratio of session `sid` when it is too full to continue in (over
     /// `CONTINUE_CONTEXT_LIMIT`): a follow-up there would start with little room left.
     pub(crate) fn session_too_full(&self, run: &Run, sid: &str) -> Option<f64> {
-        self.session_context_ratio(run, sid).filter(|r| *r > CONTINUE_CONTEXT_LIMIT)
+        self.session_context(run, sid).and_then(|c| c.ratio()).filter(|r| *r > CONTINUE_CONTEXT_LIMIT)
     }
 }

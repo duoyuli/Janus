@@ -32,7 +32,11 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
     // The lead reads each finished subtask's time and how full its session got.
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     let t1 = board.split("[完成] T1").nth(1).expect("T1 on the board");
-    assert!(t1.contains("\n  用时：") && t1.contains("会话上下文 30%"), "{board}");
+    // The context is a number and its share of the window, written as the session card writes it.
+    assert!(t1.contains("\n  用时：") && t1.contains("会话上下文 61K / 200K（30%）"), "{board}");
+    // T3's agent never reported its context: the line says nothing about it rather than a wrong number.
+    let t3 = board.split("[完成] T3").nth(1).expect("T3 on the board").split("\n- ").next().unwrap();
+    assert!(t3.contains("\n  用时：") && !t3.contains("上下文"), "{board}");
 
     use crate::usage::Completeness;
     let l = crate::usage::ledger(&events(&h.app, &run));
@@ -66,7 +70,9 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
     assert!(!err && !text.contains("tokens") && !text.contains("用量"), "{text}");
     let (text, err) = tool(&h.app, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(
-        !err && text.contains("2,000 tokens") && text.contains("0.25 USD") && text.contains("上下文 61,000 / 200,000"),
+        !err && text.contains("2,000 tokens")
+            && text.contains("0.25 USD")
+            && text.contains("最近一次会话的上下文 61,000 / 200,000"),
         "{text}"
     );
     let (text, err) = tool(&h.app, &run, "lead", "board", json!({ "subtask": "T2" })).await;

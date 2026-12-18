@@ -645,6 +645,12 @@ impl Ledger {
         self.subtasks.iter().find(|t| t.id == id)
     }
 
+    /// The context of subtask `id`'s latest session, when that session reported one: an earlier
+    /// session's snapshot never stands in for it.
+    pub fn latest_context(&self, id: &str) -> Option<&Context> {
+        self.sessions.iter().rfind(|s| s.subtask.as_deref() == Some(id)).map(|s| &s.context).filter(|c| c.reports > 0)
+    }
+
     /// A subtask's usage: each member that worked on it, with its tokens by model and its cost, most
     /// tokens first. A member whose sessions reported nothing is listed with no models.
     pub fn subtask_usage(&self, subtask: &str, names: &Names, lang: Lang) -> Vec<UsageGroup> {

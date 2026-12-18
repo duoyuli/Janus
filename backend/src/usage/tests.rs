@@ -209,6 +209,28 @@ fn context_snapshots_never_become_tokens_even_when_repeated() {
     assert!(line.contains("上下文 52,000 / 200,000（26%） · 峰值 61,000"), "{line}");
 }
 
+/// A subtask's detail shows the context of its latest session alone: an earlier session's
+/// snapshot or peak never stands in for a latest session that reported none.
+#[test]
+fn a_subtasks_context_is_its_latest_sessions() {
+    let mut e = vec![];
+    created(&mut e);
+    started(&mut e, 2, 2_000, "m1", "T1", 1, "s1");
+    usage(&mut e, 3, 3_000, "m1", Some("T1"), Some(1), json!({ "used": 61000, "size": 200000 }));
+    usage(&mut e, 4, 4_000, "m1", Some("T1"), Some(1), json!({ "used": 52000, "size": 200000 }));
+    started(&mut e, 5, 5_000, "m1", "T1", 2, "s2");
+    usage(&mut e, 6, 6_000, "m1", Some("T1"), Some(2), json!({ "totalTokens": 900 }));
+    let lines = ledger(&e).subtask_lines("T1", &Names::new(), Lang::Zh).join("\n");
+    assert!(!lines.contains("上下文") && !lines.contains("52,000") && !lines.contains("61,000"), "{lines}");
+
+    usage(&mut e, 7, 7_000, "m1", Some("T1"), Some(2), json!({ "used": 30000, "size": 1000000 }));
+    let lines = ledger(&e).subtask_lines("T1", &Names::new(), Lang::Zh).join("\n");
+    assert!(lines.contains("\n最近一次会话的上下文 30,000 / 1,000,000（3%）\n"), "{lines}");
+    assert!(!lines.contains("峰值"), "the peak is the latest session's own: {lines}");
+    let lines = ledger(&e).subtask_lines("T1", &Names::new(), Lang::En).join("\n");
+    assert!(lines.contains("\nLatest session's context 30,000 / 1,000,000 (3%)\n"), "{lines}");
+}
+
 #[test]
 fn missing_usage_is_reported_as_missing_never_as_zero() {
     let mut e = vec![];

@@ -2,8 +2,8 @@
 //! one entry in the lead's words.
 
 use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
 use crate::base::text::span;
+use crate::base::text::{clip, compact};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::LOOP_REPEAT;
@@ -448,13 +448,14 @@ fn succeeded_entry(
         _ => tr!(lang, "- [完成] {it}· {name}：{summary}", "- [Done] {it} · {name}: {summary}"),
     };
     if let Some(ms) = d["durationMs"].as_i64() {
-        let context = d["contextRatio"]
-            .as_f64()
-            .map(|r| {
-                let pct = format!("{:.0}%", r * 100.0);
-                tr!(lang, " · 会话上下文 {pct}", " · session context {pct}")
-            })
-            .unwrap_or_default();
+        // The tokens the session carries into a follow-up, and their share of the window.
+        let context = match (d["contextUsed"].as_i64(), d["contextSize"].as_i64(), d["contextRatio"].as_f64()) {
+            (Some(used), Some(size), Some(r)) => {
+                let (used, size, pct) = (compact(used), compact(size), format!("{:.0}%", r * 100.0));
+                tr!(lang, " · 会话上下文 {used} / {size}（{pct}）", " · session context {used} / {size} ({pct})")
+            }
+            _ => String::new(),
+        };
         let took = crate::base::text::duration(ms, lang);
         msg.push_str(&tr!(lang, "\n  用时：{took}{context}", "\n  Time: {took}{context}"));
     }
