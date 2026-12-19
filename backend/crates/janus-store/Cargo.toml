@@ -1,0 +1,20 @@
+[package]
+name = "janus-store"
+description = "The SQLite database Janus keeps, without what its rows mean: opening it, a connection, reading rows, the setup objects of `configs`, their registered shapes and the database a test starts from."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+janus-base.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true

@@ -48,6 +48,7 @@ macro_rules! on_holding {
         }
     };
 }
+use crate::store::db::RecordsDb;
 pub(crate) use on_holding;
 
 /// What the action rule reads about a record, for the rule of its kind.

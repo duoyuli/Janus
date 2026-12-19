@@ -7,6 +7,8 @@
 use super::steward::{lead_ready, steward, wait_note};
 use super::*;
 use crate::steward::store::MessageKind;
+use crate::steward::store::StewardDb;
+use crate::steward::store::teams::StewardTeamsDb;
 use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::tests::typed;
 use janus_base::lang::Lang;

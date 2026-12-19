@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::engine::session::Deleted;
+use crate::store::db::RecordsDb;
 use janus_base::tr;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::status::MergeState;

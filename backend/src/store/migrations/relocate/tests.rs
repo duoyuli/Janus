@@ -118,7 +118,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     // The app starts before the service upgrades the home, and records its guidance in the new place.
     write(&layout.app_state().join("permissions.json"), "{\"new\":true}");
     adopt_db(&layout).unwrap();
-    let (db, report14) = crate::store::db::Db::open(&layout).unwrap();
+    let (db, report14) = crate::store::migrations::open(&layout).unwrap();
     assert_eq!((report14.from, report14.to), (13, crate::store::migrations::latest()));
     assert!(report14.backup.is_some_and(|b| b.starts_with(layout.backups())));
 

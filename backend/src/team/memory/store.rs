@@ -2,12 +2,12 @@
 //! each with where it came from, and the versions each memory had before (`memory_revisions`). The
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 
-use crate::store::db::Db;
 use anyhow::{Result, bail};
 use janus_base::wire_enum;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
+use janus_store::Db;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -200,19 +200,85 @@ fn keep_version(tx: &Transaction<'_>, id: &str, by: &ChangeBy<'_>, now: i64) -> 
     Ok(n > 0)
 }
 
-impl Db {
+/// The queries of the team memory's tables.
+pub trait MemoryDb {
     /// A team's memories, the most recently changed first.
-    pub fn memories(&self, team: &str) -> Result<Vec<Memory>> {
+    fn memories(&self, team: &str) -> Result<Vec<Memory>>;
+
+    fn memory(&self, id: &str) -> Result<Option<Memory>>;
+
+    fn insert_memory(&self, id: &str, team: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()>;
+
+    /// Rewrite a memory: the version it had is kept as a revision ended by `by`, and this write's
+    /// writer is who the memory is from now.
+    fn update_memory(&self, id: &str, w: &MemoryWrite<'_>, by: &ChangeBy<'_>, now: i64) -> Result<()>;
+
+    /// Mark a memory as written after reading outside content, without a new version: a memory merged
+    /// into it had been.
+    fn mark_memory_external(&self, id: &str) -> Result<()>;
+
+    /// Take a memory out, keeping it as its last revision (merged or removed by a consolidation), so
+    /// it can be brought back.
+    fn take_out_memory(&self, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<()>;
+
+    /// Put version `from` of a memory back as the memory: over the memory as it is now (kept as a
+    /// revision ended by `by`), or as the memory again when it was taken out. It keeps the writer it
+    /// had and is dated `now`.
+    fn restore_memory(&self, from: &MemoryRevision, by: &ChangeBy<'_>, now: i64) -> Result<()>;
+
+    /// The person deletes a memory: it goes with every version it had, leaving only its title for
+    /// the next consolidation (so it does not write it back).
+    fn delete_memory(&self, id: &str, now: i64) -> Result<()>;
+
+    /// The earlier versions of a memory, oldest first.
+    fn memory_revisions(&self, id: &str) -> Result<Vec<MemoryRevision>>;
+
+    /// The first version of each memory of a team that has been changed since: who wrote it first.
+    fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>>;
+
+    /// The versions run `run` ended, oldest first: what a consolidation changed.
+    fn memory_revisions_changed_in(&self, run: &str) -> Result<Vec<MemoryRevision>>;
+
+    /// The versions run `run` wrote that a later change ended, oldest first.
+    fn memory_revisions_written_in(&self, run: &str) -> Result<Vec<MemoryRevision>>;
+
+    /// The memories of a team a consolidation took out and nobody brought back, each as its
+    /// last version, the most recently taken out first.
+    fn taken_out_memories(&self, team: &str) -> Result<Vec<MemoryRevision>>;
+
+    /// How many memories still taken out were merged into each memory of a team.
+    fn merged_into(&self, team: &str) -> Result<HashMap<String, usize>>;
+
+    /// The titles of the memories of a team the person deleted since its last consolidation.
+    fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>>;
+
+    /// A consolidation was told what the person deleted: the titles go.
+    fn forget_user_deleted_memories(&self, team: &str) -> Result<()>;
+
+    /// Drop the memories taken out before `before` that nobody brought back, with their versions.
+    fn purge_taken_out_memories(&self, before: i64) -> Result<usize>;
+
+    /// How often each memory of team `team` was handed to a working session by `janus.recall`, and
+    /// when last, from the `memory.recalled` events of the team's runs and Solos (found by the event
+    /// type's index, then kept to the team's records).
+    fn memory_recalls(&self, team: &str) -> Result<HashMap<String, (usize, i64)>>;
+
+    /// A deleted team takes its memories and their versions with it.
+    fn delete_team_memories(&self, team: &str) -> Result<()>;
+}
+
+impl MemoryDb for Db {
+    fn memories(&self, team: &str) -> Result<Vec<Memory>> {
         self.rows(&format!("{SELECT} WHERE m.team = ?1 ORDER BY m.updated_at DESC, m.id"), params![team], memory_row)
     }
 
-    pub fn memory(&self, id: &str) -> Result<Option<Memory>> {
-        let conn = self.0.lock().unwrap();
+    fn memory(&self, id: &str) -> Result<Option<Memory>> {
+        let conn = self.conn();
         Ok(conn.query_row(&format!("{SELECT} WHERE m.id = ?1"), params![id], memory_row).optional()?)
     }
 
-    pub fn insert_memory(&self, id: &str, team: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn insert_memory(&self, id: &str, team: &str, w: &MemoryWrite<'_>, now: i64) -> Result<()> {
+        self.conn().execute(
             "INSERT INTO memories (id, team, kind, title, hook, body, refs, external, record_id, who, author, created_at,
                                    updated_at, basis)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?12, ?13)",
@@ -235,10 +301,8 @@ impl Db {
         Ok(())
     }
 
-    /// Rewrite a memory: the version it had is kept as a revision ended by `by`, and this write's
-    /// writer is who the memory is from now.
-    pub fn update_memory(&self, id: &str, w: &MemoryWrite<'_>, by: &ChangeBy<'_>, now: i64) -> Result<()> {
-        self.after_keeping_version(id, by, now, |tx| {
+    fn update_memory(&self, id: &str, w: &MemoryWrite<'_>, by: &ChangeBy<'_>, now: i64) -> Result<()> {
+        after_keeping_version(self, id, by, now, |tx| {
             tx.execute(
             "UPDATE memories SET kind = ?2, title = ?3, hook = ?4, body = ?5, refs = ?6, external = ?7, record_id = ?8,
                     who = ?9, author = ?10, updated_at = ?11, basis = ?12
@@ -262,46 +326,21 @@ impl Db {
         })
     }
 
-    /// Keep memory `id`'s version as a revision ended by `by`, then `change` it, in one transaction.
-    fn after_keeping_version(
-        &self,
-        id: &str,
-        by: &ChangeBy<'_>,
-        now: i64,
-        change: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<()>,
-    ) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
-        let tx = conn.transaction()?;
-        if !keep_version(&tx, id, by, now)? {
-            bail!("记忆 {id} 不存在");
-        }
-        change(&tx)?;
-        tx.commit()?;
+    fn mark_memory_external(&self, id: &str) -> Result<()> {
+        self.conn().execute("UPDATE memories SET external = 1 WHERE id = ?1", params![id])?;
         Ok(())
     }
 
-    /// Mark a memory as written after reading outside content, without a new version: a memory merged
-    /// into it had been.
-    pub fn mark_memory_external(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE memories SET external = 1 WHERE id = ?1", params![id])?;
-        Ok(())
-    }
-
-    /// Take a memory out, keeping it as its last revision (merged or removed by a consolidation), so
-    /// it can be brought back.
-    pub fn take_out_memory(&self, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<()> {
-        self.after_keeping_version(id, by, now, |tx| {
+    fn take_out_memory(&self, id: &str, by: &ChangeBy<'_>, now: i64) -> Result<()> {
+        after_keeping_version(self, id, by, now, |tx| {
             tx.execute("DELETE FROM memories WHERE id = ?1", params![id])?;
             Ok(())
         })
     }
 
-    /// Put version `from` of a memory back as the memory: over the memory as it is now (kept as a
-    /// revision ended by `by`), or as the memory again when it was taken out. It keeps the writer it
-    /// had and is dated `now`.
-    pub fn restore_memory(&self, from: &MemoryRevision, by: &ChangeBy<'_>, now: i64) -> Result<()> {
+    fn restore_memory(&self, from: &MemoryRevision, by: &ChangeBy<'_>, now: i64) -> Result<()> {
         let m = &from.memory;
-        let mut conn = self.0.lock().unwrap();
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         keep_version(&tx, &m.id, by, now)?;
         tx.execute(
@@ -332,10 +371,8 @@ impl Db {
         Ok(())
     }
 
-    /// The person deletes a memory: it goes with every version it had, leaving only its title for
-    /// the next consolidation (so it does not write it back).
-    pub fn delete_memory(&self, id: &str, now: i64) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn delete_memory(&self, id: &str, now: i64) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM memory_revisions WHERE memory_id = ?1", params![id])?;
         tx.execute(
@@ -350,13 +387,11 @@ impl Db {
         Ok(())
     }
 
-    /// The earlier versions of a memory, oldest first.
-    pub fn memory_revisions(&self, id: &str) -> Result<Vec<MemoryRevision>> {
+    fn memory_revisions(&self, id: &str) -> Result<Vec<MemoryRevision>> {
         self.rows(&format!("{SELECT_REVISION} WHERE m.memory_id = ?1 ORDER BY m.seq"), params![id], revision_row)
     }
 
-    /// The first version of each memory of a team that has been changed since: who wrote it first.
-    pub fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>> {
+    fn first_memory_versions(&self, team: &str) -> Result<HashMap<String, MemoryRevision>> {
         self.rows(
             &format!(
                 "{SELECT_REVISION} WHERE m.team = ?1 AND m.change != ?2
@@ -367,19 +402,15 @@ impl Db {
         )
     }
 
-    /// The versions run `run` ended, oldest first: what a consolidation changed.
-    pub fn memory_revisions_changed_in(&self, run: &str) -> Result<Vec<MemoryRevision>> {
+    fn memory_revisions_changed_in(&self, run: &str) -> Result<Vec<MemoryRevision>> {
         self.rows(&format!("{SELECT_REVISION} WHERE m.changed_in = ?1 ORDER BY m.seq"), params![run], revision_row)
     }
 
-    /// The versions run `run` wrote that a later change ended, oldest first.
-    pub fn memory_revisions_written_in(&self, run: &str) -> Result<Vec<MemoryRevision>> {
+    fn memory_revisions_written_in(&self, run: &str) -> Result<Vec<MemoryRevision>> {
         self.rows(&format!("{SELECT_REVISION} WHERE m.record_id = ?1 ORDER BY m.seq"), params![run], revision_row)
     }
 
-    /// The memories of a team a consolidation took out and nobody brought back, each as its
-    /// last version, the most recently taken out first.
-    pub fn taken_out_memories(&self, team: &str) -> Result<Vec<MemoryRevision>> {
+    fn taken_out_memories(&self, team: &str) -> Result<Vec<MemoryRevision>> {
         self.rows(
             &format!(
                 "{SELECT_REVISION}
@@ -393,8 +424,7 @@ impl Db {
         )
     }
 
-    /// How many memories still taken out were merged into each memory of a team.
-    pub fn merged_into(&self, team: &str) -> Result<HashMap<String, usize>> {
+    fn merged_into(&self, team: &str) -> Result<HashMap<String, usize>> {
         Ok(self
             .taken_out_memories(team)?
             .into_iter()
@@ -406,8 +436,7 @@ impl Db {
             }))
     }
 
-    /// The titles of the memories of a team the person deleted since its last consolidation.
-    pub fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>> {
+    fn user_deleted_memories(&self, team: &str) -> Result<Vec<String>> {
         self.rows(
             "SELECT title FROM memory_revisions WHERE team = ?1 AND change = ?2 ORDER BY changed_at",
             params![team, MemoryChange::UserDeleted.as_str()],
@@ -415,18 +444,16 @@ impl Db {
         )
     }
 
-    /// A consolidation was told what the person deleted: the titles go.
-    pub fn forget_user_deleted_memories(&self, team: &str) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn forget_user_deleted_memories(&self, team: &str) -> Result<()> {
+        self.conn().execute(
             "DELETE FROM memory_revisions WHERE team = ?1 AND change = ?2",
             params![team, MemoryChange::UserDeleted.as_str()],
         )?;
         Ok(())
     }
 
-    /// Drop the memories taken out before `before` that nobody brought back, with their versions.
-    pub fn purge_taken_out_memories(&self, before: i64) -> Result<usize> {
-        Ok(self.0.lock().unwrap().execute(
+    fn purge_taken_out_memories(&self, before: i64) -> Result<usize> {
+        Ok(self.conn().execute(
             "DELETE FROM memory_revisions WHERE memory_id IN (
                SELECT m.memory_id FROM memory_revisions m
                 WHERE m.change IN (?2, ?3) AND m.changed_at < ?1
@@ -436,10 +463,7 @@ impl Db {
         )?)
     }
 
-    /// How often each memory of team `team` was handed to a working session by `janus.recall`, and
-    /// when last, from the `memory.recalled` events of the team's runs and Solos (found by the event
-    /// type's index, then kept to the team's records).
-    pub fn memory_recalls(&self, team: &str) -> Result<HashMap<String, (usize, i64)>> {
+    fn memory_recalls(&self, team: &str) -> Result<HashMap<String, (usize, i64)>> {
         self.rows(
             "SELECT j.value, COUNT(*), MAX(e.ts) FROM events e, json_each(e.data, '$.ids') j
               WHERE e.type = ?1 AND e.record_id IN (
@@ -451,9 +475,8 @@ impl Db {
         )
     }
 
-    /// A deleted team takes its memories and their versions with it.
-    pub fn delete_team_memories(&self, team: &str) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn delete_team_memories(&self, team: &str) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM memories WHERE team = ?1", params![team])?;
         tx.execute("DELETE FROM memory_revisions WHERE team = ?1", params![team])?;
@@ -462,9 +485,28 @@ impl Db {
     }
 }
 
+/// Keep memory `id`'s version as a revision ended by `by`, then `change` it, in one transaction.
+fn after_keeping_version(
+    db: &Db,
+    id: &str,
+    by: &ChangeBy<'_>,
+    now: i64,
+    change: impl FnOnce(&rusqlite::Transaction<'_>) -> Result<()>,
+) -> Result<()> {
+    let mut conn = db.conn();
+    let tx = conn.transaction()?;
+    if !keep_version(&tx, id, by, now)? {
+        bail!("记忆 {id} 不存在");
+    }
+    change(&tx)?;
+    tx.commit()?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::db::RecordsDb;
 
     /// A rewrite keeps the version it replaces as a revision, and taking a memory out keeps its last
     /// version, so either can be brought back; a memory that is not there is neither rewritten nor
@@ -472,7 +514,7 @@ mod tests {
     #[test]
     fn a_memory_keeps_each_version_it_leaves() {
         let home = janus_base::testkit::scratch::dir("db-memory-versions");
-        let db = Db::open_for_test(&janus_base::layout::Layout::new(&home));
+        let db = crate::app::testkit::db(&janus_base::layout::Layout::new(&home));
         let write = |title| MemoryWrite {
             kind: MemoryKind::Fact,
             title,
@@ -518,7 +560,7 @@ mod tests {
         use janus_model::record::log::Event;
         use janus_model::record::{LogOwner, RecordKind, SoloKind};
         let home = janus_base::testkit::scratch::dir("db-memory-recalls");
-        let db = Db::open_for_test(&janus_base::layout::Layout::new(&home));
+        let db = crate::app::testkit::db(&janus_base::layout::Layout::new(&home));
         let in_team = |id: &str| serde_json::json!({ "team": { "id": id, "name": id, "path": "/tmp/x" } });
         db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &in_team("w1"), 1).unwrap();
         db.insert_record("l1", RecordKind::Solo(SoloKind::Loop), "l", "/tmp", &in_team("w1"), 1).unwrap();

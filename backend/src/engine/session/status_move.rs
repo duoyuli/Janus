@@ -5,6 +5,8 @@
 use super::{Holder, HubState, Own};
 use crate::app::App;
 use crate::app::told::Happened;
+use crate::store::db::RecordsDb;
+use crate::store::db::solos::SolosDb;
 use anyhow::{Context, Result};
 use janus_model::record::LogOwner;
 use janus_model::record::status::RecordStatus;

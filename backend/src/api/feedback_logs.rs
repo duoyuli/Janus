@@ -4,6 +4,7 @@
 //! person reads them there before submitting, and nothing leaves the Mac without that.
 
 use crate::app::App;
+use crate::store::db::RecordsDb;
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
 use janus_base::problem::Logs;

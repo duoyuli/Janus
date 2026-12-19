@@ -22,6 +22,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use serde_json::json;
 
 use crate::engine::view::testkit::*;
+use crate::store::db::RecordsDb;
 
 fn status(s: &RunState, subtask: &str) -> SubtaskShown {
     s.subtask(subtask).unwrap().status

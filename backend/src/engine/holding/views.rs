@@ -6,6 +6,7 @@ use crate::app::App;
 use crate::engine::session::RecordSnapshot;
 use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_title};
 use crate::engine::view::{resources, suggest};
+use crate::store::db::RecordsDb;
 use crate::store::db::{RecordRow, RecordsPage};
 use anyhow::Result;
 use janus_base::lang::Lang;

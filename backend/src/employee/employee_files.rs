@@ -2,6 +2,7 @@
 //! from files or from a chat's proposal (`new_employees`, `put_employees`), and the groups they are listed under.
 
 use crate::app::App;
+use crate::employee::history::store::EmployeeHistoryDb;
 use crate::employee::history::{Edit, Editor};
 use crate::employee::{Employee, EmployeeInput};
 use anyhow::Result;
@@ -250,7 +251,7 @@ fn on_agent(employee: &Employee, agent: &str) -> EmployeeInput {
 mod tests {
     use super::*;
     use crate::app::test_app;
-    use crate::store::db::ConfigKind;
+    use janus_store::ConfigKind;
     use std::path::PathBuf;
 
     fn dir(name: &str) -> PathBuf {

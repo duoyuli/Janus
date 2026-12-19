@@ -6,6 +6,9 @@
 
 use super::memory::{layer, remember, write_memory};
 use super::*;
+use crate::store::db::RecordsDb;
+use crate::store::db::solos::SolosDb;
+use crate::team::memory::store::MemoryDb;
 use janus_base::lang::Lang;
 use janus_model::record::log::ev;
 use janus_model::record::{Actor, RecordKind, SoloKind};
@@ -269,7 +272,7 @@ async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commit
     sh(&h.repo, &["checkout", "-q", "old"]);
     brought_back(&h, "r-old", "ws", 200, &onto, &run);
     let long_ago = now_ms() - 199 * 24 * 3600 * 1000;
-    h.app.db.exec_for_test(&format!("UPDATE events SET ts = {long_ago} WHERE record_id = 'r-old'")).unwrap();
+    h.app.db.conn().execute_batch(&format!("UPDATE events SET ts = {long_ago} WHERE record_id = 'r-old'")).unwrap();
     let at = format!("@{}", now_ms() / 1000 - 150 * 24 * 3600);
     janus_base::testkit::git_as(&h.repo, &["cherry-pick", &run], &[("GIT_COMMITTER_DATE", &at)]);
     assert!(head(&h.repo) != run);

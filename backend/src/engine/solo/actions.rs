@@ -9,6 +9,8 @@ use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::action::{RecordAction, Refused, Said, SessionAction};
 use crate::store::db::RecordRow;
+use crate::store::db::RecordsDb;
+use crate::store::db::solos::SolosDb;
 use anyhow::{Result, anyhow, bail};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;

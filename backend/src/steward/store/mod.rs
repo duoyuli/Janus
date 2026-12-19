@@ -11,10 +11,11 @@ pub(crate) mod wechat;
 pub(crate) mod wiki;
 
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, activity_of};
-use crate::store::db::{Db, wire};
 use anyhow::Result;
 use janus_base::wire_enum;
 use janus_model::record::{Actor, RecordKind};
+use janus_store::Db;
+use janus_store::wire;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -247,11 +248,160 @@ pub struct PersonWords {
 }
 
 // @project-doc docs/domains/20261206-steward_storage.md#storage
-impl Db {
+/// The queries of the steward's tables.
+pub trait StewardDb {
     /// What the person said in the newest `limit` runs of `kind`, newest run first.
-    pub fn person_words(&self, kind: RecordKind, limit: usize) -> Result<Vec<PersonWords>> {
+    fn person_words(&self, kind: RecordKind, limit: usize) -> Result<Vec<PersonWords>>;
+
+    /// Keep a source's `items` from one collection and note what a connector's rules left aside
+    /// (`skipped`), all or nothing, unless the source was removed meanwhile; how many
+    /// items are new or changed. An unchanged item is left alone.
+    fn keep_items(&self, source: &str, items: &[Item], skipped: &[Skipped]) -> Result<usize>;
+
+    /// What a source left aside since `since`, newest first, at most `limit`.
+    fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>>;
+
+    /// Forget one thing source `source` left aside: the person asked for its kind.
+    fn forget_skipped(&self, source: &str, key: &str) -> Result<()>;
+
+    /// Forget what was left aside before `before`, or a key a source has since kept.
+    fn expire_skipped(&self, before: i64) -> Result<()>;
+
+    /// A source's newest items, by when they happened.
+    fn latest_items(&self, source: &str, limit: usize) -> Result<Vec<Item>>;
+
+    /// The keys a source's items have, with when each happened.
+    fn item_keys(&self, source: &str) -> Result<std::collections::HashMap<String, i64>>;
+
+    /// Drop a sessions source's items from the places it no longer reads: Janus conversations
+    /// but `janus`, record directories but `records`.
+    fn drop_items_unread(
+        &self,
+        source: &str,
+        janus: &[crate::steward::JanusRecords],
+        records: &[crate::steward::Records],
+    ) -> Result<usize>;
+
+    /// Drop a source's items under `keys` (files gone from its folder).
+    fn drop_items(&self, source: &str, keys: &[String]) -> Result<()>;
+
+    /// How many items of each source came in or changed between `from` and `to`, by source id.
+    fn item_counts(&self, from: i64, to: i64) -> Result<std::collections::BTreeMap<String, i64>>;
+
+    /// The latest time a source's items happened at, for collecting only what is newer.
+    fn latest_item_at(&self, source: &str) -> Result<Option<i64>>;
+
+    fn item(&self, id: &str) -> Result<Option<Item>>;
+
+    /// What a look reads: the items collected or changed after `since` (by when they came in,
+    /// not when they happened: a file copied with its old date, a notification read late), oldest
+    /// first, about `max` of them. When more came in, `until` is when the last of them came in
+    /// (those that came in at that same moment read with it) and `more` how many wait.
+    fn items_to_look(&self, since: i64, max: usize) -> Result<Look>;
+
+    /// The latest activity row of `kind`.
+    fn latest_activity(&self, kind: ActivityKind) -> Result<Option<Activity>>;
+
+    /// Items that match `words` (`janus_base::search`), best first: a term in an item's title counts
+    /// most, then in its summary, then in its text; among equals, the newest. With no words, the
+    /// newest items. `since` keeps only those that happened after it.
+    // @project-doc docs/architecture/20261214-search.md#item_index
+    fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>>;
+
+    fn add_message(&self, m: &Message) -> Result<()>;
+
+    /// Whether message `id` is still in the conversation.
+    fn has_message(&self, id: &str) -> Result<bool>;
+
+    /// Keep reply `m` to message `said`, unless the conversation was cleared since (`said` is
+    /// gone): whether it was kept. It answers the messages `with` too (put in while the agent
+    /// answered, and answered together). A reply to a WeChat message is noted as its answer, from
+    /// then on to go back (`Sending`), unless what became of the message was settled meanwhile.
+    fn add_reply(&self, said: &str, with: &[String], m: &Message) -> Result<bool>;
+
+    /// The conversation's messages since `since`, oldest first.
+    fn messages(&self, since: i64) -> Result<Vec<Message>>;
+
+    /// Message `id`, if it is still there.
+    fn message(&self, id: &str) -> Result<Option<Message>>;
+
+    /// Keep the pictures of message `id` (its words followed by `note` when one is given), and
+    /// it as it now is; none when it is gone (the conversation was cleared meanwhile).
+    fn set_message_pictures(&self, id: &str, images: &[Picture], note: Option<&str>) -> Result<Option<Message>>;
+
+    /// Where the conversation begins and what of it is summarized.
+    fn conversation(&self) -> Result<Conversation>;
+
+    /// Let the conversation begin at `since`, as an upgraded one does: a test of one days long.
+    #[cfg(test)]
+    fn begin_conversation_at(&self, since: i64);
+
+    /// The messages of conversation `c` not in its summary, briefs among them, oldest first.
+    fn conversation_messages(&self, c: &Conversation) -> Result<Vec<Message>>;
+
+    /// Keep `text` as the conversation's summary, written at `at`, reaching message `through`:
+    /// never back from where the one before reached. None when `through` is gone (the
+    /// conversation was cleared meanwhile). Without `through` (no message of the conversation went
+    /// into it), only a summary already there is replaced, reaching as far as before. Whether it was
+    /// kept.
+    fn keep_summary(&self, text: &str, through: Option<&str>, at: i64) -> Result<bool>;
+
+    /// The latest brief written before `at`, if any.
+    fn brief_before(&self, at: i64) -> Result<Option<Message>>;
+
+    /// Delete the briefs written from `at` on, with their activity rows and what was to take them to
+    /// WeChat: a day has one brief, and the one written again takes the place of the earlier.
+    fn drop_briefs_since(&self, at: i64) -> Result<()>;
+
+    /// Delete one brief; whether there was one.
+    fn drop_brief(&self, id: &str) -> Result<bool>;
+
+    /// Delete the conversation, not the briefs: the person's messages, the replies (with what
+    /// became of the WeChat ones), the teams' notes and the follow-ups said due. Which WeChat
+    /// messages were seen stays (a replay stays out); so do the teams' notes' rows, without their
+    /// messages and, like the follow-ups said due, no longer to go to WeChat, so a run's event is not noted again and their numbers go on. The
+    /// conversation begins now, without its summary: the briefs from before are no longer part
+    /// of it.
+    fn clear_conversation(&self) -> Result<()>;
+
+    /// Every brief, newest first, until the person deletes it.
+    fn briefs(&self) -> Result<Vec<Message>>;
+
+    fn add_activity(&self, e: &Activity) -> Result<()>;
+
+    fn activity_entry(&self, id: &str) -> Result<Option<Activity>>;
+
+    /// Claim row `id` to undo it, at `at`: whether it was not undone (or claimed) already.
+    fn claim_undo(&self, id: &str, at: i64) -> Result<bool>;
+
+    /// Row `e` was not undone, or only in part: it is as `e` says, its undo to be tried again.
+    fn release_undo(&self, e: &Activity) -> Result<()>;
+
+    /// Write row `e` again as it is now: what it holds changed (a plan run, change by change).
+    fn put_activity(&self, e: &Activity) -> Result<()>;
+
+    /// Remove row `id`: what it was to record never happened.
+    fn remove_activity(&self, id: &str) -> Result<()>;
+
+    /// Every change of the wiki logged for commit `sha` is undone: putting its pages back undid
+    /// all of them.
+    fn set_wiki_commit_undone(&self, sha: &str, at: i64) -> Result<()>;
+
+    /// The newest activity rows, newest first, without the looks over what came in: those come
+    /// every interval, and would push out what the steward and the person did.
+    fn activity(&self, limit: usize) -> Result<Vec<Activity>>;
+
+    /// The activity rows from `from` until before `to`, oldest first.
+    fn activity_between(&self, from: i64, to: i64) -> Result<Vec<Activity>>;
+
+    /// Remove everything the steward keeps in the database's own tables.
+    fn forget_steward(&self) -> Result<()>;
+}
+
+impl StewardDb for Db {
+    fn person_words(&self, kind: RecordKind, limit: usize) -> Result<Vec<PersonWords>> {
         use janus_model::record::events::EventKind;
-        let conn = self.0.lock().unwrap();
+        let conn = self.conn();
         let newest = match kind {
             // A run is always a goal: ?1 is named only so both take the same parameters.
             RecordKind::Goal => {
@@ -304,11 +454,8 @@ impl Db {
         Ok(out)
     }
 
-    /// Keep a source's `items` from one collection and note what a connector's rules left aside
-    /// (`skipped`), all or nothing, unless the source was removed meanwhile; how many
-    /// items are new or changed. An unchanged item is left alone.
-    pub fn keep_items(&self, source: &str, items: &[Item], skipped: &[Skipped]) -> Result<usize> {
-        let mut conn = self.0.lock().unwrap();
+    fn keep_items(&self, source: &str, items: &[Item], skipped: &[Skipped]) -> Result<usize> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         if !source_kept(&tx, source)? {
             return Ok(0);
@@ -322,8 +469,7 @@ impl Db {
         Ok(new)
     }
 
-    /// What a source left aside since `since`, newest first, at most `limit`.
-    pub fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>> {
+    fn skipped(&self, source: &str, since: i64, limit: usize) -> Result<Vec<Skipped>> {
         self.rows(
             "SELECT key, title, reason, at FROM steward_skips WHERE source = ?1 AND at >= ?2
              ORDER BY at DESC, key LIMIT ?3",
@@ -332,16 +478,14 @@ impl Db {
         )
     }
 
-    /// Forget one thing source `source` left aside: the person asked for its kind.
-    pub fn forget_skipped(&self, source: &str, key: &str) -> Result<()> {
-        let conn = self.0.lock().unwrap();
+    fn forget_skipped(&self, source: &str, key: &str) -> Result<()> {
+        let conn = self.conn();
         conn.execute("DELETE FROM steward_skips WHERE source = ?1 AND key = ?2", params![source, key])?;
         Ok(())
     }
 
-    /// Forget what was left aside before `before`, or a key a source has since kept.
-    pub fn expire_skipped(&self, before: i64) -> Result<()> {
-        let conn = self.0.lock().unwrap();
+    fn expire_skipped(&self, before: i64) -> Result<()> {
+        let conn = self.conn();
         conn.execute("DELETE FROM steward_skips WHERE at < ?1", params![before])?;
         conn.execute(
             "DELETE FROM steward_skips WHERE EXISTS
@@ -351,8 +495,7 @@ impl Db {
         Ok(())
     }
 
-    /// A source's newest items, by when they happened.
-    pub fn latest_items(&self, source: &str, limit: usize) -> Result<Vec<Item>> {
+    fn latest_items(&self, source: &str, limit: usize) -> Result<Vec<Item>> {
         self.rows(
             &format!("{ITEM} WHERE source = ?1 ORDER BY at DESC, id LIMIT ?2"),
             params![source, limit as i64],
@@ -360,22 +503,19 @@ impl Db {
         )
     }
 
-    /// The keys a source's items have, with when each happened.
-    pub fn item_keys(&self, source: &str) -> Result<std::collections::HashMap<String, i64>> {
+    fn item_keys(&self, source: &str) -> Result<std::collections::HashMap<String, i64>> {
         self.rows("SELECT key, at FROM steward_items WHERE source = ?1", params![source], |r| {
             Ok((r.get(0)?, r.get(1)?))
         })
     }
 
-    /// Drop a sessions source's items from the places it no longer reads: Janus conversations
-    /// but `janus`, record directories but `records`.
-    pub fn drop_items_unread(
+    fn drop_items_unread(
         &self,
         source: &str,
         janus: &[crate::steward::JanusRecords],
         records: &[crate::steward::Records],
     ) -> Result<usize> {
-        let conn = self.0.lock().unwrap();
+        let conn = self.conn();
         let kept: Vec<Place> = janus
             .iter()
             .map(|&r| Place::Janus(r))
@@ -393,17 +533,15 @@ impl Db {
         Ok(gone)
     }
 
-    /// Drop a source's items under `keys` (files gone from its folder).
-    pub fn drop_items(&self, source: &str, keys: &[String]) -> Result<()> {
-        let conn = self.0.lock().unwrap();
+    fn drop_items(&self, source: &str, keys: &[String]) -> Result<()> {
+        let conn = self.conn();
         for k in keys {
             conn.execute("DELETE FROM steward_items WHERE source = ?1 AND key = ?2", params![source, k])?;
         }
         Ok(())
     }
 
-    /// How many items of each source came in or changed between `from` and `to`, by source id.
-    pub fn item_counts(&self, from: i64, to: i64) -> Result<std::collections::BTreeMap<String, i64>> {
+    fn item_counts(&self, from: i64, to: i64) -> Result<std::collections::BTreeMap<String, i64>> {
         self.rows(
             "SELECT source, COUNT(*) FROM steward_items WHERE seen_at >= ?1 AND seen_at < ?2 GROUP BY source",
             params![from, to],
@@ -411,23 +549,18 @@ impl Db {
         )
     }
 
-    /// The latest time a source's items happened at, for collecting only what is newer.
-    pub fn latest_item_at(&self, source: &str) -> Result<Option<i64>> {
-        let conn = self.0.lock().unwrap();
+    fn latest_item_at(&self, source: &str) -> Result<Option<i64>> {
+        let conn = self.conn();
         Ok(conn.query_row("SELECT MAX(at) FROM steward_items WHERE source = ?1", params![source], |r| r.get(0))?)
     }
 
-    pub fn item(&self, id: &str) -> Result<Option<Item>> {
-        let conn = self.0.lock().unwrap();
+    fn item(&self, id: &str) -> Result<Option<Item>> {
+        let conn = self.conn();
         Ok(conn.query_row(&format!("{ITEM} WHERE id = ?1"), params![id], item_of).optional()?)
     }
 
-    /// What a look reads: the items collected or changed after `since` (by when they came in,
-    /// not when they happened: a file copied with its old date, a notification read late), oldest
-    /// first, about `max` of them. When more came in, `until` is when the last of them came in
-    /// (those that came in at that same moment read with it) and `more` how many wait.
-    pub fn items_to_look(&self, since: i64, max: usize) -> Result<Look> {
-        let conn = self.0.lock().unwrap();
+    fn items_to_look(&self, since: i64, max: usize) -> Result<Look> {
+        let conn = self.conn();
         let cut: Option<i64> = conn
             .query_row(
                 "SELECT seen_at FROM steward_items WHERE seen_at > ?1 ORDER BY seen_at LIMIT 1 OFFSET ?2",
@@ -448,9 +581,8 @@ impl Db {
         Ok(Look { items, until, more: more as usize })
     }
 
-    /// The latest activity row of `kind`.
-    pub fn latest_activity(&self, kind: ActivityKind) -> Result<Option<Activity>> {
-        let conn = self.0.lock().unwrap();
+    fn latest_activity(&self, kind: ActivityKind) -> Result<Option<Activity>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind = ?1 ORDER BY at DESC, id DESC LIMIT 1",
@@ -460,12 +592,8 @@ impl Db {
             .optional()?)
     }
 
-    /// Items that match `words` (`janus_base::search`), best first: a term in an item's title counts
-    /// most, then in its summary, then in its text; among equals, the newest. With no words, the
-    /// newest items. `since` keeps only those that happened after it.
-    // @project-doc docs/architecture/20261214-search.md#item_index
-    pub fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
-        let mut conn = self.0.lock().unwrap();
+    fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
+        let mut conn = self.conn();
         let since = since.unwrap_or(0);
         let Some(query) = janus_base::search::fts_query(words) else {
             let sql = format!("{ITEM} WHERE at >= ?1 ORDER BY at DESC LIMIT {limit}");
@@ -486,25 +614,20 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn add_message(&self, m: &Message) -> Result<()> {
-        add_message_in(&self.0.lock().unwrap(), m)
+    fn add_message(&self, m: &Message) -> Result<()> {
+        add_message_in(&self.conn(), m)
     }
 
-    /// Whether message `id` is still in the conversation.
-    pub fn has_message(&self, id: &str) -> Result<bool> {
-        let conn = self.0.lock().unwrap();
+    fn has_message(&self, id: &str) -> Result<bool> {
+        let conn = self.conn();
         Ok(conn
             .query_row("SELECT 1 FROM steward_messages WHERE id = ?1", params![id], |_| Ok(()))
             .optional()?
             .is_some())
     }
 
-    /// Keep reply `m` to message `said`, unless the conversation was cleared since (`said` is
-    /// gone): whether it was kept. It answers the messages `with` too (put in while the agent
-    /// answered, and answered together). A reply to a WeChat message is noted as its answer, from
-    /// then on to go back (`Sending`), unless what became of the message was settled meanwhile.
-    pub fn add_reply(&self, said: &str, with: &[String], m: &Message) -> Result<bool> {
-        let mut conn = self.0.lock().unwrap();
+    fn add_reply(&self, said: &str, with: &[String], m: &Message) -> Result<bool> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         let n = tx.execute(
             "INSERT INTO steward_messages (id, kind, text, at, via, images, looked, pages)
@@ -538,8 +661,7 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// The conversation's messages since `since`, oldest first.
-    pub fn messages(&self, since: i64) -> Result<Vec<Message>> {
+    fn messages(&self, since: i64) -> Result<Vec<Message>> {
         self.rows(
             "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages WHERE at >= ?1 ORDER BY at, id",
             params![since],
@@ -547,9 +669,8 @@ impl Db {
         )
     }
 
-    /// Message `id`, if it is still there.
-    pub fn message(&self, id: &str) -> Result<Option<Message>> {
-        let conn = self.0.lock().unwrap();
+    fn message(&self, id: &str) -> Result<Option<Message>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages WHERE id = ?1",
@@ -559,10 +680,8 @@ impl Db {
             .optional()?)
     }
 
-    /// Keep the pictures of message `id` (its words followed by `note` when one is given), and
-    /// it as it now is; none when it is gone (the conversation was cleared meanwhile).
-    pub fn set_message_pictures(&self, id: &str, images: &[Picture], note: Option<&str>) -> Result<Option<Message>> {
-        let conn = self.0.lock().unwrap();
+    fn set_message_pictures(&self, id: &str, images: &[Picture], note: Option<&str>) -> Result<Option<Message>> {
+        let conn = self.conn();
         conn.execute(
             "UPDATE steward_messages SET images = ?2,
                  text = CASE WHEN ?3 IS NULL THEN text WHEN text = '' THEN ?3 ELSE text || char(10) || ?3 END
@@ -573,9 +692,8 @@ impl Db {
         self.message(id)
     }
 
-    /// Where the conversation begins and what of it is summarized.
-    pub fn conversation(&self) -> Result<Conversation> {
-        let conn = self.0.lock().unwrap();
+    fn conversation(&self) -> Result<Conversation> {
+        let conn = self.conn();
         let row = conn
             .query_row(
                 "SELECT since, summary, upto_at, upto_id, summarized_at FROM steward_conversation WHERE id = 1",
@@ -594,16 +712,14 @@ impl Db {
         Ok(row.unwrap_or_default())
     }
 
-    /// Let the conversation begin at `since`, as an upgraded one does: a test of one days long.
     #[cfg(test)]
-    pub fn begin_conversation_at(&self, since: i64) {
-        let conn = self.0.lock().unwrap();
+    fn begin_conversation_at(&self, since: i64) {
+        let conn = self.conn();
         conn.execute("UPDATE steward_conversation SET since = ?1 WHERE id = 1", params![since]).unwrap();
     }
 
-    /// The messages of conversation `c` not in its summary, briefs among them, oldest first.
-    pub fn conversation_messages(&self, c: &Conversation) -> Result<Vec<Message>> {
-        let conn = self.0.lock().unwrap();
+    fn conversation_messages(&self, c: &Conversation) -> Result<Vec<Message>> {
+        let conn = self.conn();
         let (upto_at, upto_id) = c.summary.as_ref().map_or((i64::MIN, ""), |s| (s.upto_at, s.upto_id.as_str()));
         let mut stmt = conn.prepare(
             "SELECT id, kind, text, at, via, images, looked, pages FROM steward_messages
@@ -613,13 +729,8 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Keep `text` as the conversation's summary, written at `at`, reaching message `through`:
-    /// never back from where the one before reached. None when `through` is gone (the
-    /// conversation was cleared meanwhile). Without `through` (no message of the conversation went
-    /// into it), only a summary already there is replaced, reaching as far as before. Whether it was
-    /// kept.
-    pub fn keep_summary(&self, text: &str, through: Option<&str>, at: i64) -> Result<bool> {
-        let conn = self.0.lock().unwrap();
+    fn keep_summary(&self, text: &str, through: Option<&str>, at: i64) -> Result<bool> {
+        let conn = self.conn();
         let Some(through) = through else {
             let n = conn.execute(
                 "UPDATE steward_conversation SET summary = ?1, summarized_at = ?2 WHERE id = 1 AND summary IS NOT NULL",
@@ -640,9 +751,8 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// The latest brief written before `at`, if any.
-    pub fn brief_before(&self, at: i64) -> Result<Option<Message>> {
-        let conn = self.0.lock().unwrap();
+    fn brief_before(&self, at: i64) -> Result<Option<Message>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 "SELECT id, text, at FROM steward_messages WHERE kind = ?2 AND at < ?1 ORDER BY at DESC LIMIT 1",
@@ -663,10 +773,8 @@ impl Db {
             .optional()?)
     }
 
-    /// Delete the briefs written from `at` on, with their activity rows and what was to take them to
-    /// WeChat: a day has one brief, and the one written again takes the place of the earlier.
-    pub fn drop_briefs_since(&self, at: i64) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn drop_briefs_since(&self, at: i64) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute(
             "DELETE FROM steward_wechat_outbox WHERE message IN
@@ -685,24 +793,17 @@ impl Db {
         Ok(())
     }
 
-    /// Delete one brief; whether there was one.
-    pub fn drop_brief(&self, id: &str) -> Result<bool> {
-        let n = self.0.lock().unwrap().execute(
+    fn drop_brief(&self, id: &str) -> Result<bool> {
+        let n = self.conn().execute(
             "DELETE FROM steward_messages WHERE id = ?1 AND kind = ?2",
             params![id, MessageKind::Brief.as_str()],
         )?;
-        self.0.lock().unwrap().execute("DELETE FROM steward_wechat_outbox WHERE message = ?1", params![id])?;
+        self.conn().execute("DELETE FROM steward_wechat_outbox WHERE message = ?1", params![id])?;
         Ok(n > 0)
     }
 
-    /// Delete the conversation, not the briefs: the person's messages, the replies (with what
-    /// became of the WeChat ones), the teams' notes and the follow-ups said due. Which WeChat
-    /// messages were seen stays (a replay stays out); so do the teams' notes' rows, without their
-    /// messages and, like the follow-ups said due, no longer to go to WeChat, so a run's event is not noted again and their numbers go on. The
-    /// conversation begins now, without its summary: the briefs from before are no longer part
-    /// of it.
-    pub fn clear_conversation(&self) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn clear_conversation(&self) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         // The conversation begins anew: nothing before, its summary included, is given again.
         tx.execute(
@@ -729,8 +830,7 @@ impl Db {
         Ok(())
     }
 
-    /// Every brief, newest first, until the person deletes it.
-    pub fn briefs(&self) -> Result<Vec<Message>> {
+    fn briefs(&self) -> Result<Vec<Message>> {
         self.rows(
             "SELECT id, text, at FROM steward_messages WHERE kind = ?1 ORDER BY at DESC, id DESC",
             params![MessageKind::Brief.as_str()],
@@ -749,12 +849,12 @@ impl Db {
         )
     }
 
-    pub fn add_activity(&self, e: &Activity) -> Result<()> {
-        add_activity_in(&self.0.lock().unwrap(), e)
+    fn add_activity(&self, e: &Activity) -> Result<()> {
+        add_activity_in(&self.conn(), e)
     }
 
-    pub fn activity_entry(&self, id: &str) -> Result<Option<Activity>> {
-        let conn = self.0.lock().unwrap();
+    fn activity_entry(&self, id: &str) -> Result<Option<Activity>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE id = ?1",
@@ -764,39 +864,33 @@ impl Db {
             .optional()?)
     }
 
-    /// Claim row `id` to undo it, at `at`: whether it was not undone (or claimed) already.
-    pub fn claim_undo(&self, id: &str, at: i64) -> Result<bool> {
-        let n = self.0.lock().unwrap().execute(
+    fn claim_undo(&self, id: &str, at: i64) -> Result<bool> {
+        let n = self.conn().execute(
             "UPDATE steward_activity SET undone_at = ?2 WHERE id = ?1 AND undone_at IS NULL",
             params![id, at],
         )?;
         Ok(n > 0)
     }
 
-    /// Row `e` was not undone, or only in part: it is as `e` says, its undo to be tried again.
-    pub fn release_undo(&self, e: &Activity) -> Result<()> {
+    fn release_undo(&self, e: &Activity) -> Result<()> {
         self.put_activity(&Activity { undone_at: None, ..e.clone() })
     }
 
-    /// Write row `e` again as it is now: what it holds changed (a plan run, change by change).
-    pub fn put_activity(&self, e: &Activity) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn put_activity(&self, e: &Activity) -> Result<()> {
+        self.conn().execute(
             "UPDATE steward_activity SET data = ?2, undone_at = ?3 WHERE id = ?1",
             params![e.id, e.stored()?, e.undone_at],
         )?;
         Ok(())
     }
 
-    /// Remove row `id`: what it was to record never happened.
-    pub fn remove_activity(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM steward_activity WHERE id = ?1", params![id])?;
+    fn remove_activity(&self, id: &str) -> Result<()> {
+        self.conn().execute("DELETE FROM steward_activity WHERE id = ?1", params![id])?;
         Ok(())
     }
 
-    /// Every change of the wiki logged for commit `sha` is undone: putting its pages back undid
-    /// all of them.
-    pub fn set_wiki_commit_undone(&self, sha: &str, at: i64) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn set_wiki_commit_undone(&self, sha: &str, at: i64) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         let rows: Vec<Activity> = tx
             .prepare(
@@ -811,9 +905,7 @@ impl Db {
         Ok(())
     }
 
-    /// The newest activity rows, newest first, without the looks over what came in: those come
-    /// every interval, and would push out what the steward and the person did.
-    pub fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
+    fn activity(&self, limit: usize) -> Result<Vec<Activity>> {
         self.rows(
             "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE kind != ?1 ORDER BY at DESC, id DESC LIMIT ?2",
             params![ActivityKind::Organized.as_str(), limit as i64],
@@ -821,8 +913,7 @@ impl Db {
         )
     }
 
-    /// The activity rows from `from` until before `to`, oldest first.
-    pub fn activity_between(&self, from: i64, to: i64) -> Result<Vec<Activity>> {
+    fn activity_between(&self, from: i64, to: i64) -> Result<Vec<Activity>> {
         self.rows(
             "SELECT id, kind, data, at, undone_at FROM steward_activity WHERE at >= ?1 AND at < ?2 ORDER BY at, id",
             params![from, to],
@@ -830,16 +921,12 @@ impl Db {
         )
     }
 
-    /// Remove everything the steward keeps in the database's own tables.
-    pub fn forget_steward(&self) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn forget_steward(&self) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute(
             "DELETE FROM configs WHERE kind IN (?1, ?2)",
-            params![
-                crate::store::db::ConfigKind::Steward.as_str(),
-                crate::store::db::ConfigKind::StewardSource.as_str()
-            ],
+            params![janus_store::ConfigKind::Steward.as_str(), janus_store::ConfigKind::StewardSource.as_str()],
         )?;
         tx.execute_batch(
             "DELETE FROM steward_items;
@@ -860,7 +947,7 @@ pub(crate) fn source_kept(conn: &rusqlite::Connection, source: &str) -> Result<b
     Ok(conn
         .query_row(
             "SELECT 1 FROM configs WHERE kind = ?1 AND id = ?2",
-            params![crate::store::db::ConfigKind::StewardSource.as_str(), source],
+            params![janus_store::ConfigKind::StewardSource.as_str(), source],
             |_| Ok(()),
         )
         .optional()?

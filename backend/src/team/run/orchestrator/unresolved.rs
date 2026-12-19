@@ -4,6 +4,7 @@
 
 use super::lifecycle::round_subtasks;
 use super::*;
+use crate::store::db::RecordsDb;
 use janus_base::tr;
 
 /// What a subtask of the round leaves unresolved.

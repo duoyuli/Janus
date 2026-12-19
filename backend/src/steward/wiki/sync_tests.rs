@@ -7,6 +7,7 @@
 use super::remote::{AnswerAsk, RemoteAsk};
 use super::store::Author;
 use crate::app::App;
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::ActivityData;
 use crate::steward::tests::{ready, typed};
 use serde_json::{Value, json};

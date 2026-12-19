@@ -6,6 +6,7 @@
 use crate::app::{App, test_app_with};
 use crate::steward::connectors::{ConnectAsk, ConnectChoice};
 use crate::steward::sources::Pace;
+use crate::steward::store::StewardDb;
 use crate::steward::tests::typed;
 use janus_base::testkit::until;
 use serde_json::{Value, json};

@@ -3,7 +3,6 @@
 
 use super::{App, Config};
 use crate::engine::session::STEER_TIMEOUT;
-use crate::store::db::Db;
 use crate::team::run::orchestrator::{IDLE_AFTER, STALL_AFTER};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -87,7 +86,13 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         wiki_local_remotes: true,
     };
     set(&mut cfg);
-    App::new(Db::open_for_test(&cfg.layout), cfg)
+    App::new(db(&cfg.layout), cfg)
+}
+
+/// The database of `layout` for a test (`janus_store::testkit::db`), checking every setup object
+/// written against the shapes the service registers (`app::data_shape::check`).
+pub(crate) fn db(layout: &janus_base::layout::Layout) -> janus_store::Db {
+    janus_store::testkit::db(layout, crate::app::data_shape::check)
 }
 
 /// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `app`.

@@ -3,9 +3,9 @@
 //! the run itself changes. Each mark names the run its entry belongs to, so the marks of a run
 //! are found, and forgotten, by that field.
 
-use super::Db;
 use anyhow::{Result, anyhow};
 use janus_base::wire_enum;
+use janus_store::Db;
 use rusqlite::params;
 use std::collections::HashMap;
 
@@ -25,9 +25,26 @@ wire_enum! {
     }
 }
 
-impl Db {
+/// The queries of the inbox's marks (`inbox_marks`).
+pub trait InboxMarksDb {
     /// Every entry's mark, by its key.
-    pub fn inbox_marks(&self) -> Result<HashMap<String, InboxMark>> {
+    fn inbox_marks(&self) -> Result<HashMap<String, InboxMark>>;
+
+    /// Mark entry `key` of run `run`.
+    fn set_inbox_mark(&self, key: &str, run: &str, mark: InboxMark) -> Result<()>;
+
+    /// Bring entry `key` back: its mark goes.
+    fn clear_inbox_mark(&self, key: &str) -> Result<()>;
+
+    /// The keys of the marks, by the run each belongs to: `run`'s only, or every run's.
+    fn inbox_marks_by_run(&self, run: Option<&str>) -> Result<HashMap<String, Vec<String>>>;
+
+    /// Forget the marks `keys`: their entries are gone.
+    fn forget_inbox_marks(&self, keys: &[String]) -> Result<()>;
+}
+
+impl InboxMarksDb for Db {
+    fn inbox_marks(&self) -> Result<HashMap<String, InboxMark>> {
         let rows: Vec<(String, String, Option<i64>)> =
             self.rows("SELECT key, state, snoozed_until FROM inbox_marks", [], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?))
@@ -44,13 +61,12 @@ impl Db {
             .collect()
     }
 
-    /// Mark entry `key` of run `run`.
-    pub fn set_inbox_mark(&self, key: &str, run: &str, mark: InboxMark) -> Result<()> {
+    fn set_inbox_mark(&self, key: &str, run: &str, mark: InboxMark) -> Result<()> {
         let (state, until) = match mark {
             InboxMark::Snoozed { until } => (MarkState::Snoozed, Some(until)),
             InboxMark::Ignored => (MarkState::Ignored, None),
         };
-        self.0.lock().unwrap().execute(
+        self.conn().execute(
             "INSERT INTO inbox_marks (key, run, state, snoozed_until) VALUES (?1, ?2, ?3, ?4)
              ON CONFLICT(key) DO UPDATE SET run = ?2, state = ?3, snoozed_until = ?4",
             params![key, run, state.as_str(), until],
@@ -58,14 +74,12 @@ impl Db {
         Ok(())
     }
 
-    /// Bring entry `key` back: its mark goes.
-    pub fn clear_inbox_mark(&self, key: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM inbox_marks WHERE key = ?1", params![key])?;
+    fn clear_inbox_mark(&self, key: &str) -> Result<()> {
+        self.conn().execute("DELETE FROM inbox_marks WHERE key = ?1", params![key])?;
         Ok(())
     }
 
-    /// The keys of the marks, by the run each belongs to: `run`'s only, or every run's.
-    pub fn inbox_marks_by_run(&self, run: Option<&str>) -> Result<HashMap<String, Vec<String>>> {
+    fn inbox_marks_by_run(&self, run: Option<&str>) -> Result<HashMap<String, Vec<String>>> {
         let rows: Vec<(String, String)> = match run {
             Some(run) => self.rows("SELECT run, key FROM inbox_marks WHERE run = ?1", params![run], |r| {
                 Ok((r.get(0)?, r.get(1)?))
@@ -79,9 +93,8 @@ impl Db {
         Ok(out)
     }
 
-    /// Forget the marks `keys`: their entries are gone.
-    pub fn forget_inbox_marks(&self, keys: &[String]) -> Result<()> {
-        let conn = self.0.lock().unwrap();
+    fn forget_inbox_marks(&self, keys: &[String]) -> Result<()> {
+        let conn = self.conn();
         for k in keys {
             conn.execute("DELETE FROM inbox_marks WHERE key = ?1", params![k])?;
         }

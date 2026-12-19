@@ -12,6 +12,7 @@ use crate::engine::action::Refused;
 use crate::engine::action::SessionTarget;
 use crate::engine::session::Holder;
 use crate::library::artifacts::{self as store, NewFile, Publish, Version};
+use crate::store::db::RecordsDb;
 use anyhow::Result;
 use anyhow::anyhow;
 use base64::Engine;

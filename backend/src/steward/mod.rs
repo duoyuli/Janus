@@ -22,13 +22,15 @@
 
 use crate::app::told::{Happened, Listener};
 use crate::app::{App, Change};
-use crate::store::db::{AppSetting, ConfigKind, Setting};
 use anyhow::{Context, Result, bail};
 use janus_base::util::{new_id, now_ms};
 use janus_base::wire_enum;
 use janus_model::record::LogOwner;
 use janus_model::record::status::{RecordStatus, RunOrigin};
 use janus_model::record::{RecordKind, SoloKind};
+use janus_store::AppSetting;
+use janus_store::ConfigKind;
+use janus_store::Setting;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -53,6 +55,10 @@ mod undo;
 mod view;
 pub mod wechat;
 pub mod wiki;
+use crate::steward::store::StewardDb;
+use crate::steward::store::teams::StewardTeamsDb;
+use crate::steward::store::wechat::WechatDb;
+use crate::store::db::RecordsDb;
 pub use agent::work::MessageAsk;
 pub use wiki::{AnswerAsk, PageRestore, PageSave, RemoteAsk};
 

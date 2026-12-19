@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::engine::view::Layout;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 
 async fn new_run(app: &Arc<App>, goal: &str) -> String {
@@ -148,7 +149,8 @@ async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
     let restarted = served_app(&h.dir, |c| c.max_running_runs = 2);
     restarted
         .db
-        .exec_for_test(&format!(
+        .conn()
+        .execute_batch(&format!(
             "CREATE TRIGGER no_events BEFORE INSERT ON events WHEN NEW.record_id = '{first}'
              BEGIN SELECT RAISE(ABORT, 'disk full'); END;"
         ))
@@ -164,7 +166,7 @@ async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
     // The next start recovers it.
     stop(&restarted).await;
     let again = served_app(&h.dir, |c| c.max_running_runs = 2);
-    again.db.exec_for_test("DROP TRIGGER no_events;").unwrap();
+    again.db.conn().execute_batch("DROP TRIGGER no_events;").unwrap();
     again.recover().unwrap();
     assert_eq!(status(&again, &first), "interrupted");
     let _ = std::fs::remove_dir_all(&h.dir);

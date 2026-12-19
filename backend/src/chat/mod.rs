@@ -18,6 +18,7 @@ use crate::engine::action::RecordAction;
 use crate::engine::action::SessionTarget;
 use crate::engine::solo::Solo;
 use crate::engine::solo::create::created_data;
+use crate::store::db::RecordsDb;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;

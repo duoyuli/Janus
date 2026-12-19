@@ -7,10 +7,11 @@
 //! conversations around them.
 //! See `docs/interfaces/20261213-usage.md#period_usage`.
 
-use crate::store::db::Db;
+use crate::store::db::RecordsDb;
 use crate::usage::prices::{Estimate, Table};
 use crate::usage::{self, Cost, Tokens, UsageGroup};
 use anyhow::Result;
+use janus_store::Db;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
@@ -134,7 +135,7 @@ mod tests {
     #[test]
     fn period_usage_counts_only_its_turns_and_its_part_of_the_cost() {
         let path = janus_base::testkit::scratch::dir("period-usage");
-        let db = Db::open_for_test(&janus_base::layout::Layout::new(&path));
+        let db = crate::app::testkit::db(&janus_base::layout::Layout::new(&path));
         let day = DAY_MS;
         db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
         let events = [
@@ -259,7 +260,7 @@ mod tests {
     #[test]
     fn a_session_that_reported_nothing_counts_as_not_reported() {
         let path = janus_base::testkit::scratch::dir("period-usage-silent");
-        let db = Db::open_for_test(&janus_base::layout::Layout::new(&path));
+        let db = crate::app::testkit::db(&janus_base::layout::Layout::new(&path));
         db.insert_record("r1", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &snapshot(), 0).unwrap();
         let t = 10 * DAY_MS;
         for e in [

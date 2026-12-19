@@ -33,6 +33,7 @@ mod records;
 mod setup;
 mod steward;
 mod streams;
+use crate::store::db::RecordsDb;
 pub(crate) use streams::{AgentNotice, StreamEvent};
 mod usage;
 mod views;

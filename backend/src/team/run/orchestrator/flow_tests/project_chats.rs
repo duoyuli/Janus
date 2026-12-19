@@ -4,6 +4,7 @@
 use super::chats::{chat, replied, with_library_server};
 use super::*;
 use crate::chat::NewChat;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 use janus_model::record::{RecordKind, SoloKind};
 

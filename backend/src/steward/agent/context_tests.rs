@@ -5,6 +5,7 @@
 
 use crate::app::App;
 use crate::steward::agent::work::Job;
+use crate::steward::store::StewardDb;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::tests::{ready, say, started, typed};
 use janus_base::lang::Lang;

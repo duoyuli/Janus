@@ -17,7 +17,8 @@ use crate::engine::session::converse::Next;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::engine::view::PauseCause;
-use crate::store::db::ConfigKind;
+use crate::store::db::RecordsDb;
+use crate::store::db::solos::SolosDb;
 use crate::team::run::lead::*;
 use crate::team::run::queue::Origin;
 use anyhow::Context;
@@ -41,6 +42,7 @@ use janus_model::session::AboutYou;
 use janus_model::session::SessionKey;
 use janus_model::tools::MemoryAccess;
 use janus_model::tools::{act_hints, ask_user_schema, settle_questions_definition};
+use janus_store::ConfigKind;
 use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde::Serialize;
@@ -132,7 +134,7 @@ pub struct LoopDef {
     pub solo: String,
 }
 
-impl crate::store::db::Setting for LoopDef {
+impl janus_store::Setting for LoopDef {
     const KIND: ConfigKind = ConfigKind::Loop;
     fn id(&self) -> &str {
         &self.id

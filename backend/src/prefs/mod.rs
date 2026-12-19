@@ -7,11 +7,13 @@
 
 use crate::app::told::Happened;
 use crate::app::{App, Change};
-use crate::store::db::{AppSetting, ConfigKind};
+use crate::store::db::RecordsDb;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
 use janus_base::tr;
+use janus_store::AppSetting;
+use janus_store::ConfigKind;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};

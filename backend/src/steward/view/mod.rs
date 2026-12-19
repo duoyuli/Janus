@@ -10,7 +10,9 @@ pub(in crate::steward) use wechat::brief_delivery;
 use crate::app::App;
 use crate::steward::agent::work::Job;
 use crate::steward::sidecar::Install;
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind};
+use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{MessageKind, Via};
 use crate::steward::wiki::store::Author;
@@ -583,7 +585,6 @@ mod tests {
         use crate::steward::store::activity::TidiedLog;
         use crate::steward::store::activity::TidyLookedLog;
         use crate::steward::store::activity::WikiLog;
-        use crate::store::db::*;
         let row = |data: ActivityData| {
             activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
         };

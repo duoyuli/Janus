@@ -2,6 +2,7 @@
 //! instructions.
 
 use crate::app::App;
+use crate::store::db::RecordsDb;
 use anyhow::Result;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;

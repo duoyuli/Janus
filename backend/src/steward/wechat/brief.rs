@@ -11,6 +11,8 @@ use super::REPLY_WINDOW;
 use super::receive::{Conn, Reply};
 use crate::app::App;
 use crate::steward::store::Message;
+use crate::steward::store::teams::StewardTeamsDb;
+use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wechat::{OutboxKind, WechatDelivery};
 use anyhow::{Context, Result};
 use janus_base::tr;

@@ -7,6 +7,7 @@ use super::*;
 use crate::agents::Agent;
 use crate::chat::ChatStart;
 use crate::employee::Employee;
+use crate::store::db::RecordsDb;
 use janus_model::chat::ChatWith;
 use janus_model::record::Actor;
 use janus_model::record::log::Event;

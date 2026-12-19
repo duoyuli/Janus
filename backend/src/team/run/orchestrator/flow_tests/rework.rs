@@ -3,6 +3,7 @@
 //! boundary on recovery, a rework across a restart and what it names downstream.
 
 use super::*;
+use crate::store::db::RecordsDb;
 use janus_model::record::RecordKind;
 
 #[tokio::test(flavor = "multi_thread")]

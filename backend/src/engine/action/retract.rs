@@ -8,6 +8,8 @@ use crate::engine::session::messages::{Taken, retracted_event};
 use crate::engine::session::registry::Registry;
 use crate::engine::session::{Holder, SendTo, Steer};
 use crate::engine::view::{MsgView, Retraction};
+use crate::store::db::RecordsDb;
+use crate::store::db::solos::SolosDb;
 use anyhow::{Result, anyhow, bail};
 use janus_model::record::Actor;
 

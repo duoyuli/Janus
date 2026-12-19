@@ -27,7 +27,9 @@ use store::{Author, Commit, Page, Store, title};
 
 use crate::app::App;
 use crate::steward::agent::work::Job;
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{ActivityData, WikiLog};
+use crate::steward::store::wiki::WikiDb;
 use crate::steward::store::wiki::{Suggestion, SuggestionAction, SuggestionState};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;

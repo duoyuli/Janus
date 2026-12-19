@@ -1,7 +1,7 @@
 //! Version 68: an agent's kind is its base runtime, so the record keeps `base` alone.
 
 use super::*;
-use crate::store::db::ConfigKind;
+use janus_store::ConfigKind;
 
 /// A connection saved with `kind` beside `base` loses `kind` and nothing else, reads as the
 /// latest shape, and a second run changes nothing.

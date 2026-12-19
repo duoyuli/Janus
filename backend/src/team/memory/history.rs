@@ -4,6 +4,8 @@
 //! 30 days, can be put back.
 
 use super::*;
+use crate::store::db::RecordsDb;
+use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 use janus_model::record::{RecordKind, SoloKind};
 

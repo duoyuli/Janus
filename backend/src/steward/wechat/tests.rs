@@ -4,8 +4,13 @@
 //! token, and disconnecting from every way it ends.
 
 use crate::app::{App, test_app_with};
+use crate::steward::store::StewardDb;
+use crate::steward::store::teams::StewardTeamsDb;
+use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wechat::{Lapse, Lapsed};
+use crate::steward::store::wiki::WikiDb;
 use crate::steward::tests::typed;
+use crate::store::db::RecordsDb;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
@@ -475,11 +480,11 @@ async fn a_lapse_is_read_with_its_time_or_not_at_all() {
     app.db.set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: 7 })).unwrap();
     assert_eq!(app.db.wechat_link().unwrap().unwrap().lapse, Some(Lapsed { how: Lapse::Paused, at: 7 }));
     app.db.set_wechat_lapse(&id, None).unwrap();
-    let raw = |sql: &str| app.db.0.lock().unwrap().query_row(sql, [], |r| r.get::<_, Option<i64>>(0)).unwrap();
+    let raw = |sql: &str| app.db.conn().query_row(sql, [], |r| r.get::<_, Option<i64>>(0)).unwrap();
     assert_eq!(raw("SELECT lapsed_at FROM steward_wechat"), None, "no time left behind");
-    app.db.0.lock().unwrap().execute("UPDATE steward_wechat SET lapse = 'paused'", []).unwrap();
+    app.db.conn().execute("UPDATE steward_wechat SET lapse = 'paused'", []).unwrap();
     assert!(app.db.wechat_link().is_err());
-    app.db.0.lock().unwrap().execute("UPDATE steward_wechat SET lapse = 'gone', lapsed_at = 1", []).unwrap();
+    app.db.conn().execute("UPDATE steward_wechat SET lapse = 'gone', lapsed_at = 1", []).unwrap();
     assert!(app.db.wechat_link().is_err());
 }
 

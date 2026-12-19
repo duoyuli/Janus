@@ -6,9 +6,13 @@
 
 use super::*;
 use crate::steward::store::MessageKind;
+use crate::steward::store::StewardDb;
+use crate::steward::store::teams::StewardTeamsDb;
 use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::store::wiki::FollowUpState;
+use crate::steward::store::wiki::WikiDb;
 use crate::steward::tests::typed;
+use crate::store::db::RecordsDb;
 use janus_model::record::RecordKind;
 
 /// Set up the steward of `h`'s app with the team of its team at `access`, and note what
@@ -508,23 +512,25 @@ async fn a_follow_up_is_queued_once_whatever_fails_around_it() {
 
     h.app
         .db
-        .exec_for_test(
+        .conn()
+        .execute_batch(
             "CREATE TRIGGER no_note BEFORE UPDATE OF run_id ON steward_follow_ups
              BEGIN SELECT RAISE(ABORT, 'disk full'); END",
         )
         .unwrap();
     assert!(send().is_err());
     assert_eq!(runs(&h.app), 0, "nothing queued before the follow-up names its run");
-    h.app.db.exec_for_test("DROP TRIGGER no_note").unwrap();
+    h.app.db.conn().execute_batch("DROP TRIGGER no_note").unwrap();
 
     h.app
         .db
-        .exec_for_test(
+        .conn()
+        .execute_batch(
             "CREATE TRIGGER no_log BEFORE INSERT ON steward_activity BEGIN SELECT RAISE(ABORT, 'disk full'); END",
         )
         .unwrap();
     assert!(send().is_err(), "what follows the run failed");
-    h.app.db.exec_for_test("DROP TRIGGER no_log").unwrap();
+    h.app.db.conn().execute_batch("DROP TRIGGER no_log").unwrap();
     let run = h.app.db.follow_up(&id).unwrap().unwrap().sent.expect("out with its run").run;
     assert!(h.app.db.record(&run).unwrap().is_some());
     let again = send().unwrap_err().to_string();

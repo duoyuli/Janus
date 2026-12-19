@@ -11,6 +11,8 @@ use super::REPLY_WINDOW;
 use super::ilink::{Ilink, LONG_POLL, Media, STALE_TOKEN, TEXT_MAX, Updates};
 use crate::app::App;
 use crate::steward::agent::conversation::Asked;
+use crate::steward::store::StewardDb;
+use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wechat::{Lapse, Lapsed, WechatDelivery, WechatIn, WechatLink};
 use crate::steward::store::{Message, Via};
 use anyhow::Result;

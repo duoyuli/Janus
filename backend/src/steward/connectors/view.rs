@@ -6,6 +6,7 @@
 use super::{CollectEvery, Connector, Fault, Preset, Use};
 use crate::app::App;
 use crate::steward::sources::Collected;
+use crate::steward::store::StewardDb;
 use crate::steward::store::{Item, Skipped};
 use crate::steward::{Settings, Source};
 use anyhow::{Context, Result, bail};

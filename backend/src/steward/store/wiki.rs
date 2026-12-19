@@ -3,9 +3,11 @@
 //! the person wrote, the follow-ups noted for the person, and when it last changed each page
 //! and the person last opened it (the pages it changed that they have not seen).
 
-use crate::store::db::{Db, wire};
+use janus_store::Db;
+
 use anyhow::Result;
 use janus_base::wire_enum;
+use janus_store::wire;
 use rusqlite::{OptionalExtension, params};
 
 /// What a wiki footnote cites: an item's words as they were when the steward cited them.
@@ -303,9 +305,93 @@ fn follow_up_of(r: &rusqlite::Row) -> rusqlite::Result<FollowUp> {
 }
 
 // @project-doc docs/domains/20261206-steward_storage.md#storage_tables
-impl Db {
-    pub fn put_citation(&self, c: &Citation) -> Result<()> {
-        self.0.lock().unwrap().execute(
+/// The queries of the steward's wiki.
+pub trait WikiDb {
+    fn put_citation(&self, c: &Citation) -> Result<()>;
+
+    fn citation(&self, id: &str) -> Result<Option<Citation>>;
+
+    /// Keep suggestion `s`; an open one for the same page and item gives way to it.
+    fn put_suggestion(&self, s: &Suggestion) -> Result<()>;
+
+    fn suggestion(&self, id: &str) -> Result<Option<Suggestion>>;
+
+    /// Whether the person already turned down this very suggestion: the same change to the same
+    /// words of theirs.
+    fn suggestion_dismissed(&self, s: &Suggestion) -> Result<bool>;
+
+    /// Page `page` (its path) went: its open suggestions become void, its mark goes, and a
+    /// follow-up naming it by `title` (when no page of that name is left) names none.
+    fn wiki_page_gone(&self, page: &str, title: Option<&str>, at: i64) -> Result<()>;
+
+    /// The suggestions waiting for the person, oldest first.
+    fn open_suggestions(&self) -> Result<Vec<Suggestion>>;
+
+    /// Keep follow-up `f`, newly noted: whether it was, none from the same consolidation being
+    /// kept already.
+    fn add_follow_up(&self, f: &FollowUp) -> Result<bool>;
+
+    /// The follow-up Janus noted from consolidation `consolidation`, if it did.
+    fn follow_up_of_consolidation(&self, consolidation: &str) -> Result<Option<FollowUp>>;
+
+    /// Drop follow-up `id` for good while it is open: whether it was.
+    fn drop_open_follow_up(&self, id: &str) -> Result<bool>;
+
+    /// Put follow-up `id` in `to`, while it is still in state `from`: whether it was (none
+    /// changed it meanwhile).
+    fn settle_follow_up(&self, id: &str, from: FollowUpState, to: &Standing) -> Result<bool>;
+
+    /// Change the words and due time of open follow-up `id`, while they are still `was`: whether
+    /// they were.
+    fn reword_follow_up(&self, id: &str, now: (&str, Option<i64>), was: (&str, Option<i64>)) -> Result<bool>;
+
+    /// Follow-ups open, and those closed since `closed_since` but not deleted: the open ones
+    /// first, by due time, then the closed ones, latest first.
+    fn follow_ups(&self, closed_since: i64) -> Result<Vec<FollowUp>>;
+
+    /// Every follow-up no longer open, deleted ones too, closed since `since`, latest first.
+    fn closed_follow_ups(&self, since: i64) -> Result<Vec<FollowUp>>;
+
+    /// The follow-ups a new one must not repeat: the open ones, those the person took back or
+    /// deleted, and the rest closed since `closed_since`.
+    fn follow_ups_not_to_repeat(&self, closed_since: i64) -> Result<Vec<FollowUp>>;
+
+    /// The open follow-ups whose due time has come by `now` and was not yet told the person of,
+    /// due after `after`, oldest due first.
+    fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>>;
+
+    /// Write `m`, telling the person follow-up `id` is due at `due`, into the conversation (and
+    /// the WeChat outbox as `wechat`), once for that due time: whether it was written.
+    fn add_due_note(
+        &self,
+        m: &super::Message,
+        id: &str,
+        due: i64,
+        wechat: Option<crate::steward::store::wechat::WechatDelivery>,
+    ) -> Result<bool>;
+
+    fn follow_up(&self, id: &str) -> Result<Option<FollowUp>>;
+
+    /// Note that follow-up `id` goes to `sent`, a goal run of team `team` or a chat (or back to
+    /// where it went before and the team it had), while it still goes to run or chat `was` (none:
+    /// never sent; else the one that stopped, failed or was deleted, or the one it was about to go
+    /// to): whether it was.
+    fn follow_up_sent(&self, id: &str, to: (Option<&str>, Option<&Sent>), was: Option<&str>) -> Result<bool>;
+
+    /// The steward changed page `page` (its path) at `at`.
+    fn wiki_changed(&self, page: &str, at: i64) -> Result<()>;
+
+    /// The person opened page `page` at `at`: whether the steward had changed it since they last
+    /// did.
+    fn wiki_seen(&self, page: &str, at: i64) -> Result<bool>;
+
+    /// The pages the steward changed since the person last opened them.
+    fn wiki_unseen(&self) -> Result<std::collections::HashSet<String>>;
+}
+
+impl WikiDb for Db {
+    fn put_citation(&self, c: &Citation) -> Result<()> {
+        self.conn().execute(
             "INSERT INTO steward_citations (id, item, source, title, quote, body, at, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![c.id, c.item, c.source, c.title, c.quote, c.body, c.at, c.created_at],
@@ -313,14 +399,13 @@ impl Db {
         Ok(())
     }
 
-    pub fn citation(&self, id: &str) -> Result<Option<Citation>> {
-        let conn = self.0.lock().unwrap();
+    fn citation(&self, id: &str) -> Result<Option<Citation>> {
+        let conn = self.conn();
         Ok(conn.query_row(&format!("{CITATION} WHERE id = ?1"), params![id], citation_of).optional()?)
     }
 
-    /// Keep suggestion `s`; an open one for the same page and item gives way to it.
-    pub fn put_suggestion(&self, s: &Suggestion) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn put_suggestion(&self, s: &Suggestion) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute(
             "UPDATE steward_suggestions SET state = ?5, decided_at = ?3
@@ -356,15 +441,13 @@ impl Db {
         Ok(())
     }
 
-    pub fn suggestion(&self, id: &str) -> Result<Option<Suggestion>> {
-        let conn = self.0.lock().unwrap();
+    fn suggestion(&self, id: &str) -> Result<Option<Suggestion>> {
+        let conn = self.conn();
         Ok(conn.query_row(&format!("{SUGGESTION} WHERE id = ?1"), params![id], suggestion_of).optional()?)
     }
 
-    /// Whether the person already turned down this very suggestion: the same change to the same
-    /// words of theirs.
-    pub fn suggestion_dismissed(&self, s: &Suggestion) -> Result<bool> {
-        let conn = self.0.lock().unwrap();
+    fn suggestion_dismissed(&self, s: &Suggestion) -> Result<bool> {
+        let conn = self.conn();
         Ok(conn.query_row(
             "SELECT COUNT(*) > 0 FROM steward_suggestions
              WHERE state = ?6 AND page = ?1 AND item IS ?2 AND action = ?3 AND was = ?4 AND text = ?5",
@@ -373,10 +456,8 @@ impl Db {
         )?)
     }
 
-    /// Page `page` (its path) went: its open suggestions become void, its mark goes, and a
-    /// follow-up naming it by `title` (when no page of that name is left) names none.
-    pub fn wiki_page_gone(&self, page: &str, title: Option<&str>, at: i64) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn wiki_page_gone(&self, page: &str, title: Option<&str>, at: i64) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute(
             "UPDATE steward_suggestions SET state = ?3, decided_at = ?2 WHERE page = ?1 AND state = ?4",
@@ -390,8 +471,7 @@ impl Db {
         Ok(())
     }
 
-    /// The suggestions waiting for the person, oldest first.
-    pub fn open_suggestions(&self) -> Result<Vec<Suggestion>> {
+    fn open_suggestions(&self) -> Result<Vec<Suggestion>> {
         self.rows(
             &format!("{SUGGESTION} WHERE state = ?1 ORDER BY created_at, id"),
             params![SuggestionState::Open.as_str()],
@@ -399,15 +479,13 @@ impl Db {
         )
     }
 
-    /// Keep follow-up `f`, newly noted: whether it was, none from the same consolidation being
-    /// kept already.
-    pub fn add_follow_up(&self, f: &FollowUp) -> Result<bool> {
+    fn add_follow_up(&self, f: &FollowUp) -> Result<bool> {
         let s = &f.standing;
         let (consolidation, detail) = match &f.by {
             NotedBy::Steward => (None, ""),
             NotedBy::Consolidation { consolidation, detail } => (Some(consolidation), detail.as_str()),
         };
-        let n = self.0.lock().unwrap().execute(
+        let n = self.conn().execute(
             "INSERT INTO steward_follow_ups (id, text, due, state, closed_at, created_at, team, page, run_id, closed_why,
                  source, sent_to, consolidation, detail)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
@@ -432,42 +510,31 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// The follow-up Janus noted from consolidation `consolidation`, if it did.
-    pub fn follow_up_of_consolidation(&self, consolidation: &str) -> Result<Option<FollowUp>> {
-        let conn = self.0.lock().unwrap();
+    fn follow_up_of_consolidation(&self, consolidation: &str) -> Result<Option<FollowUp>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(&format!("{FOLLOW_UP} WHERE consolidation = ?1"), params![consolidation], follow_up_of)
             .optional()?)
     }
 
-    /// Drop follow-up `id` for good while it is open: whether it was.
-    pub fn drop_open_follow_up(&self, id: &str) -> Result<bool> {
-        let n = self.0.lock().unwrap().execute(
+    fn drop_open_follow_up(&self, id: &str) -> Result<bool> {
+        let n = self.conn().execute(
             "DELETE FROM steward_follow_ups WHERE id = ?1 AND state = ?2",
             params![id, FollowUpState::Open.as_str()],
         )?;
         Ok(n > 0)
     }
 
-    /// Put follow-up `id` in `to`, while it is still in state `from`: whether it was (none
-    /// changed it meanwhile).
-    pub fn settle_follow_up(&self, id: &str, from: FollowUpState, to: &Standing) -> Result<bool> {
-        let n = self.0.lock().unwrap().execute(
+    fn settle_follow_up(&self, id: &str, from: FollowUpState, to: &Standing) -> Result<bool> {
+        let n = self.conn().execute(
             "UPDATE steward_follow_ups SET state = ?3, closed_at = ?4, closed_why = ?5 WHERE id = ?1 AND state = ?2",
             params![id, from.as_str(), to.state().as_str(), to.closed_at(), to.why()],
         )?;
         Ok(n > 0)
     }
 
-    /// Change the words and due time of open follow-up `id`, while they are still `was`: whether
-    /// they were.
-    pub fn reword_follow_up(
-        &self,
-        id: &str,
-        (text, due): (&str, Option<i64>),
-        was: (&str, Option<i64>),
-    ) -> Result<bool> {
-        let n = self.0.lock().unwrap().execute(
+    fn reword_follow_up(&self, id: &str, (text, due): (&str, Option<i64>), was: (&str, Option<i64>)) -> Result<bool> {
+        let n = self.conn().execute(
             "UPDATE steward_follow_ups SET text = ?2, due = ?3
              WHERE id = ?1 AND state = ?6 AND text = ?4 AND due IS ?5",
             params![id, text, due, was.0, was.1, FollowUpState::Open.as_str()],
@@ -475,9 +542,7 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// Follow-ups open, and those closed since `closed_since` but not deleted: the open ones
-    /// first, by due time, then the closed ones, latest first.
-    pub fn follow_ups(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
+    fn follow_ups(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
         self.rows(
             &format!(
                 "{FOLLOW_UP} WHERE state = ?2 OR (state <> ?3 AND closed_at >= ?1)
@@ -488,8 +553,7 @@ impl Db {
         )
     }
 
-    /// Every follow-up no longer open, deleted ones too, closed since `since`, latest first.
-    pub fn closed_follow_ups(&self, since: i64) -> Result<Vec<FollowUp>> {
+    fn closed_follow_ups(&self, since: i64) -> Result<Vec<FollowUp>> {
         self.rows(
             &format!("{FOLLOW_UP} WHERE state <> ?2 AND closed_at >= ?1 ORDER BY closed_at DESC"),
             params![since, FollowUpState::Open.as_str()],
@@ -497,9 +561,7 @@ impl Db {
         )
     }
 
-    /// The follow-ups a new one must not repeat: the open ones, those the person took back or
-    /// deleted, and the rest closed since `closed_since`.
-    pub fn follow_ups_not_to_repeat(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
+    fn follow_ups_not_to_repeat(&self, closed_since: i64) -> Result<Vec<FollowUp>> {
         self.rows(
             &format!("{FOLLOW_UP} WHERE state IN (?2, ?3, ?4) OR closed_at >= ?1"),
             params![
@@ -512,9 +574,7 @@ impl Db {
         )
     }
 
-    /// The open follow-ups whose due time has come by `now` and was not yet told the person of,
-    /// due after `after`, oldest due first.
-    pub fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>> {
+    fn follow_ups_due(&self, now: i64, after: i64) -> Result<Vec<FollowUp>> {
         self.rows(
             &format!(
                 "{FOLLOW_UP} WHERE state = ?3 AND due <= ?1 AND due > ?2 AND reminded_due IS NOT due ORDER BY due"
@@ -524,16 +584,14 @@ impl Db {
         )
     }
 
-    /// Write `m`, telling the person follow-up `id` is due at `due`, into the conversation (and
-    /// the WeChat outbox as `wechat`), once for that due time: whether it was written.
-    pub fn add_due_note(
+    fn add_due_note(
         &self,
         m: &super::Message,
         id: &str,
         due: i64,
         wechat: Option<crate::steward::store::wechat::WechatDelivery>,
     ) -> Result<bool> {
-        let mut conn = self.0.lock().unwrap();
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         let n = tx.execute(
             "UPDATE steward_follow_ups SET reminded_due = ?2 WHERE id = ?1 AND state = ?3 AND reminded_due IS NOT ?2",
@@ -549,31 +607,21 @@ impl Db {
         Ok(n > 0)
     }
 
-    pub fn follow_up(&self, id: &str) -> Result<Option<FollowUp>> {
-        let conn = self.0.lock().unwrap();
+    fn follow_up(&self, id: &str) -> Result<Option<FollowUp>> {
+        let conn = self.conn();
         Ok(conn.query_row(&format!("{FOLLOW_UP} WHERE id = ?1"), params![id], follow_up_of).optional()?)
     }
 
-    /// Note that follow-up `id` goes to `sent`, a goal run of team `team` or a chat (or back to
-    /// where it went before and the team it had), while it still goes to run or chat `was` (none:
-    /// never sent; else the one that stopped, failed or was deleted, or the one it was about to go
-    /// to): whether it was.
-    pub fn follow_up_sent(
-        &self,
-        id: &str,
-        (team, sent): (Option<&str>, Option<&Sent>),
-        was: Option<&str>,
-    ) -> Result<bool> {
-        let n = self.0.lock().unwrap().execute(
+    fn follow_up_sent(&self, id: &str, (team, sent): (Option<&str>, Option<&Sent>), was: Option<&str>) -> Result<bool> {
+        let n = self.conn().execute(
             "UPDATE steward_follow_ups SET run_id = ?2, sent_to = ?5, team = ?3 WHERE id = ?1 AND run_id IS ?4",
             params![id, sent.map(|t| &t.run), team, was, sent.map(|t| t.to.as_str())],
         )?;
         Ok(n > 0)
     }
 
-    /// The steward changed page `page` (its path) at `at`.
-    pub fn wiki_changed(&self, page: &str, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn wiki_changed(&self, page: &str, at: i64) -> Result<()> {
+        self.conn().execute(
             "INSERT INTO steward_wiki_marks (page, changed_at) VALUES (?1, ?2)
              ON CONFLICT(page) DO UPDATE SET changed_at = ?2",
             params![page, at],
@@ -581,18 +629,15 @@ impl Db {
         Ok(())
     }
 
-    /// The person opened page `page` at `at`: whether the steward had changed it since they last
-    /// did.
-    pub fn wiki_seen(&self, page: &str, at: i64) -> Result<bool> {
-        let n = self.0.lock().unwrap().execute(
+    fn wiki_seen(&self, page: &str, at: i64) -> Result<bool> {
+        let n = self.conn().execute(
             "UPDATE steward_wiki_marks SET seen_at = ?2 WHERE page = ?1 AND changed_at > COALESCE(seen_at, 0)",
             params![page, at],
         )?;
         Ok(n > 0)
     }
 
-    /// The pages the steward changed since the person last opened them.
-    pub fn wiki_unseen(&self) -> Result<std::collections::HashSet<String>> {
+    fn wiki_unseen(&self) -> Result<std::collections::HashSet<String>> {
         self.rows("SELECT page FROM steward_wiki_marks WHERE changed_at > COALESCE(seen_at, 0)", [], |r| r.get(0))
     }
 }

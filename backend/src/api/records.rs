@@ -7,6 +7,7 @@ use crate::app::App;
 use crate::chat::NewChat;
 use crate::engine::action::{ActionReply, ActionRequest};
 use crate::store::db;
+use crate::store::db::RecordsDb;
 use crate::team::run::orchestrator::NewRun;
 use crate::usage;
 use axum::extract::{Path as UrlPath, State};

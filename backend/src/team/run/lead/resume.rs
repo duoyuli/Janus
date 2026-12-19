@@ -5,6 +5,7 @@
 use crate::app::App;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
+use crate::store::db::RecordsDb;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;

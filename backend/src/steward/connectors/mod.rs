@@ -39,6 +39,7 @@ mod mail;
 mod oauth;
 mod view;
 
+use crate::steward::store::StewardDb;
 pub use flow::{ConnectAsk, ConnectChoice};
 pub(crate) use oauth::callback_page;
 pub use view::{CollectKindAsk, PrivacyAsk};

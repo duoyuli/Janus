@@ -5,6 +5,7 @@ use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::agents::kinds::AgentKind;
 use crate::app::App;
+use crate::store::db::RecordsDb;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;

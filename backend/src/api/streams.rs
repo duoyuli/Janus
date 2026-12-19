@@ -7,6 +7,7 @@ use super::records::After;
 use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::app::{App, Change};
 use crate::engine::view::preview::Previews;
+use crate::store::db::RecordsDb;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;

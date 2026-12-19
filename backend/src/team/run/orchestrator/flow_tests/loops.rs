@@ -3,8 +3,10 @@
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
 use super::*;
+use crate::store::db::RecordsDb;
 use crate::team::loops::LoopTool;
 use crate::team::loops::WakeReason;
+use crate::team::memory::store::MemoryDb;
 use janus_model::record::RecordKind;
 use janus_model::record::SoloKind;
 use janus_model::record::status::RunOrigin;
@@ -727,7 +729,7 @@ async fn a_loop_whose_team_is_gone_goes_at_the_next_start() {
     let (id, solo) = new_loop(&h, "看看有什么新 issue", Value::Null, false).await;
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
-    restarted.db.delete_config(crate::store::db::ConfigKind::Team, "ws").unwrap();
+    restarted.db.delete_config(janus_store::ConfigKind::Team, "ws").unwrap();
     restarted.recover().unwrap();
     assert!(restarted.loop_def(&id).is_ok(), "it outlived its team");
     restarted.start_loops().unwrap();

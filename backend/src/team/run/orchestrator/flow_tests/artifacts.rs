@@ -5,6 +5,7 @@ use super::chats::{replied, tool_chat};
 use super::*;
 use crate::engine::action::{By, RecordAction};
 use crate::library::artifacts::tool::PageComment;
+use crate::store::db::RecordsDb;
 
 /// A chat publishes a page with a stylesheet, then a new version giving only the page, then one
 /// made by an edit; each is on record in its conversation (`artifact.published`), listed and

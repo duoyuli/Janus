@@ -66,9 +66,10 @@ video *args:
 tour *args:
     python3 -I frontend/macos/e2e/tour.py {{args}}
 
-# 改了存储的数据结构并加了迁移后，更新 backend/testdata/data_shape.json
+# 加了迁移后，更新 backend/testdata/data_shape.json（数据结构快照）和 backend/testdata/schema.sql（测试数据库的模板）
 data-shape:
     cd backend && cargo run -q --bin janus -- migrate --shape > testdata/data_shape.json
+    cd backend && cargo run -q --bin janus -- migrate --schema > testdata/schema.sql
 
 # 按 backend/rustfmt.toml 格式化 Rust 代码
 fmt:

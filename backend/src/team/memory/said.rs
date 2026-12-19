@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::engine::session::RecordSnapshot;
+use crate::store::db::RecordsDb;
 use janus_model::record::log::Event;
 
 /// How much of what was said in one run is told, and of one thing said, in characters.

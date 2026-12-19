@@ -11,11 +11,11 @@ pub(crate) mod told;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
-use crate::store::db::Db;
 use crate::team::run::orchestrator::Run;
 use janus_model::record::LogOwner;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
+use janus_store::Db;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;

@@ -9,6 +9,7 @@ use crate::engine::session::SendTo;
 use crate::engine::session::converse::{Conversant, Next};
 use crate::engine::session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
 use crate::engine::session::{Ask, Cancelled, Member, Msg, Owner, Parked, Steer, status_ev};
+use crate::store::db::RecordsDb;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;

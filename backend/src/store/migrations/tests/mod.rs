@@ -36,8 +36,8 @@ pub(super) fn home_of(db: &Path) -> &Path {
 }
 
 /// Open the database the way the service does, upgrading it.
-pub(super) fn open(db: &Path) -> Result<(crate::store::db::Db, Report)> {
-    crate::store::db::Db::open(&Layout::new(home_of(db)))
+pub(super) fn open(db: &Path) -> Result<(janus_store::Db, Report)> {
+    super::open(&Layout::new(home_of(db)))
 }
 
 /// A database as Janus 2026.11.18 left it (`testdata/upgrade/v0.sql`, written by that release).
@@ -769,6 +769,62 @@ fn field_steps_apply_once() {
     tx.commit().unwrap();
     let data: String = conn.query_row("SELECT data FROM configs WHERE id = 'w'", [], |r| r.get(0)).unwrap();
     assert_eq!(serde_json::from_str::<Value>(&data).unwrap(), json!({ "id": "w", "keep": true, "limit": 4 }));
+}
+
+/// A fresh home opened the way the service opens it holds only the database, which names no path
+/// in its home and is the one `testdata/schema.sql` writes out: the template a test's database is
+/// copied from (`janus_store::testkit::db`). A new migration changes it: refresh the file with
+/// `just data-shape`. The few rows a migration writes on a fresh database carry the time it ran,
+/// which is not compared (`without_times`).
+#[test]
+fn a_fresh_database_is_the_written_out_schema() {
+    let home = janus_base::testkit::scratch::dir("migrate-schema");
+    let layout = Layout::new(&home);
+    let (db, _) = super::open(&layout).unwrap();
+    let dumped = janus_store::dump::dump(&db.conn()).unwrap();
+    drop(db);
+    assert_eq!(files(&home, &home), ["data/janus.db"], "opening a new database leaves only the database");
+    let bytes = std::fs::read(layout.db()).unwrap();
+    let home_path = home.to_string_lossy();
+    assert!(
+        !bytes.windows(home_path.len()).any(|w| w == home_path.as_bytes()),
+        "a new database names no path in its home"
+    );
+    let dumped = without_times(&dumped);
+    assert_eq!(dumped, without_times(&schema().unwrap()), "a database in a home and one in memory end up alike");
+    let recorded = std::fs::read_to_string(janus_store::testkit::schema_path()).unwrap();
+    assert!(dumped == without_times(&recorded), "新数据库的结构变了：运行 just data-shape 更新 testdata/schema.sql。");
+}
+
+/// `sql` with every time in milliseconds (a number of 13 digits) written `<ms>`.
+fn without_times(sql: &str) -> String {
+    let (mut out, mut digits) = (String::new(), String::new());
+    for c in sql.chars().chain(['\n']) {
+        if c.is_ascii_digit() {
+            digits.push(c);
+            continue;
+        }
+        out.push_str(if digits.len() == 13 { "<ms>" } else { &digits });
+        digits.clear();
+        out.push(c);
+    }
+    out.pop();
+    out
+}
+
+/// Every file under `dir`, as a path relative to `root`.
+fn files(root: &Path, dir: &Path) -> Vec<String> {
+    let mut out = vec![];
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(files(root, &path));
+        } else {
+            out.push(path.strip_prefix(root).unwrap().to_string_lossy().into_owned());
+        }
+    }
+    out.sort();
+    out
 }
 
 /// The registered shapes and the tables match `testdata/data_shape.json`. A change to either is a

@@ -4,6 +4,7 @@ use super::*;
 use crate::engine::view::fold;
 use crate::engine::view::testkit::*;
 use crate::store::db::InboxMark;
+use crate::store::db::RecordsDb;
 use janus_base::pill::Tone;
 use janus_model::record::log::Event;
 use serde_json::{Value, json};
@@ -458,7 +459,7 @@ fn marks_outlive_the_inbox_page_and_a_broken_record_leaves_only_itself_out() {
     for e in &start().events {
         db.insert_event(&Event { record_id: "old".into(), ..e.clone() }).unwrap();
     }
-    db.exec_for_test("UPDATE events SET owner = 'nobody' WHERE record_id = 'old'").unwrap();
+    db.conn().execute_batch("UPDATE events SET owner = 'nobody' WHERE record_id = 'old'").unwrap();
     assert!(app.run_asks(&db.record("old").unwrap().unwrap(), Lang::Zh).is_err(), "its events cannot be read");
     let inbox = app.inbox(Lang::Zh, 0).unwrap();
     assert!(inbox.pending.iter().any(|e| e.run == "n500"), "the other runs are still listed");

@@ -34,6 +34,7 @@
 use crate::app::App;
 use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::Item;
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{Activity, ActivityData};
 use crate::steward::{Source, SourceKind, teams};
 use anyhow::{Context, Result, bail};

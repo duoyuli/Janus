@@ -15,6 +15,7 @@ use crate::steward::agent::prompts;
 use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::held::{Flag, Raised};
 use crate::steward::sidecar::{Ended, Process, Talk};
+use crate::steward::store::StewardDb;
 use crate::steward::store::{Message, MessageKind};
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;

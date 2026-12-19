@@ -788,6 +788,15 @@ pub fn latest() -> u32 {
     MIGRATIONS.last().map_or(0, |m| m.version)
 }
 
+/// The database a fresh Janus ends up with, written out as SQL (`janus_store::dump`): what
+/// `testdata/schema.sql` holds, from which a test's database is made without migrating.
+// @project-doc docs/operations/20261031-testing.md#test_db_template
+pub fn schema() -> Result<String> {
+    let mut conn = Connection::open_in_memory()?;
+    upgrade(&mut conn, None)?;
+    janus_store::dump::dump(&conn)
+}
+
 /// The tables as data version 0 has them, the first release with migrations. Never edit this:
 /// a schema change is a `Step::Sql` in a new migration, so old and new databases end up alike.
 pub const BASELINE: &str = "
@@ -885,6 +894,12 @@ pub struct Report {
 
 /// Backups kept in `<home>/backups`; older ones are removed.
 const KEEP_BACKUPS: usize = 5;
+
+/// Opens the database of `layout` and brings it up to this build's data version, saying what the
+/// upgrade did: how the service opens its database.
+pub fn open(layout: &Layout) -> Result<(janus_store::Db, Report)> {
+    janus_store::Db::open_with(layout, |conn, layout| upgrade(conn, Some(layout)))
+}
 
 /// Bring a database to `latest()`. A database with data is copied to `backups/` of its home first;
 /// each migration runs in its own transaction with its version. A database from a newer Janus is

@@ -5,6 +5,7 @@ use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{RunState, SubtaskShown, goal_title};
 use crate::store::db::RecordRow;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::tr;

@@ -2,6 +2,9 @@
 
 use super::tests::{changed, temp_path};
 use super::*;
+use crate::steward::store::StewardDb;
+use crate::steward::store::teams::StewardTeamsDb;
+use crate::steward::store::wiki::WikiDb;
 use serde_json::json;
 
 /// The rows of `steward_items`, by id, with their keys.

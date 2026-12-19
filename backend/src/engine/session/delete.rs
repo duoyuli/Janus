@@ -9,6 +9,7 @@ use crate::app::App;
 use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
 use crate::store::db::RecordRow;
+use crate::store::db::RecordsDb;
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
 use std::collections::HashSet;

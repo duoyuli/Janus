@@ -1,32 +1,43 @@
 //! The rows of `solos`: what changes on a Solo besides its events. It is inserted, read and
 //! deleted with the runs (`insert_record`, `record`, `delete_record`).
 
-use super::Db;
 use anyhow::Result;
 use janus_model::record::status::RecordStatus;
+use janus_store::Db;
 use rusqlite::params;
 
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables
-impl Db {
-    pub fn set_solo_status(&self, id: &str, status: RecordStatus) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE solos SET status = ?2 WHERE id = ?1", params![id, status.as_str()])?;
-        Ok(())
-    }
+/// The queries of a Solo's own columns.
+pub trait SolosDb {
+    fn set_solo_status(&self, id: &str, status: RecordStatus) -> Result<()>;
 
     /// What the lists call it: a chat's first message, a Loop's name.
-    pub fn set_solo_title(&self, id: &str, title: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE solos SET title = ?2 WHERE id = ?1", params![id, title])?;
-        Ok(())
-    }
+    fn set_solo_title(&self, id: &str, title: &str) -> Result<()>;
 
     /// Its directory changed (a Loop's session follows its team).
-    pub fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("UPDATE solos SET workdir = ?2 WHERE id = ?1", params![id, workdir])?;
+    fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()>;
+
+    /// Solos a previous process left open: their sessions ended with it.
+    fn unfinished_solos(&self) -> Result<Vec<String>>;
+}
+
+impl SolosDb for Db {
+    fn set_solo_status(&self, id: &str, status: RecordStatus) -> Result<()> {
+        self.conn().execute("UPDATE solos SET status = ?2 WHERE id = ?1", params![id, status.as_str()])?;
         Ok(())
     }
 
-    /// Solos a previous process left open: their sessions ended with it.
-    pub fn unfinished_solos(&self) -> Result<Vec<String>> {
+    fn set_solo_title(&self, id: &str, title: &str) -> Result<()> {
+        self.conn().execute("UPDATE solos SET title = ?2 WHERE id = ?1", params![id, title])?;
+        Ok(())
+    }
+
+    fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()> {
+        self.conn().execute("UPDATE solos SET workdir = ?2 WHERE id = ?1", params![id, workdir])?;
+        Ok(())
+    }
+
+    fn unfinished_solos(&self) -> Result<Vec<String>> {
         self.rows(
             &format!("SELECT id FROM solos WHERE status IN {}", super::sql_statuses(RecordStatus::is_active)),
             [],

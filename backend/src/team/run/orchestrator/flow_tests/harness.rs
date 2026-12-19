@@ -6,6 +6,7 @@ use crate::app::Config;
 use crate::engine::action::ActionRequest;
 use crate::engine::holding::Holding;
 use crate::engine::holding::on_holding;
+use crate::store::db::RecordsDb;
 
 pub(super) struct Harness {
     pub(super) app: Arc<App>,
@@ -71,7 +72,7 @@ pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<App> 
 /// and it reads and writes the database no more. The real service's home lock lets a new one start
 /// only then, so a restart in these tests stops the old `App` before making the new one.
 pub(super) async fn stop(app: &App) {
-    app.db.detach();
+    janus_store::testkit::detach(&app.db);
     for run in app.runs.drain() {
         stop_hub(&run.hub).await;
     }

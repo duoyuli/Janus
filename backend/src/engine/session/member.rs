@@ -6,6 +6,8 @@ use crate::agents::kinds::AgentKind;
 use crate::agents::session_options::{member_session, session_label};
 use crate::app::App;
 use crate::employee::Employee;
+use crate::employee::history::store::EmployeeHistoryDb;
+use crate::store::db::RecordsDb;
 use anyhow::{Result, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

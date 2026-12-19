@@ -4,7 +4,9 @@
 //! the versions of a memory and bringing them back are in `memory_history`.
 
 use super::*;
+use crate::store::db::RecordsDb;
 use crate::team::memory::MemoryTool;
+use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{MemoryBasis, MemoryKind, MemoryWrite};
 use janus_base::lang::Lang;
 use janus_model::record::RecordKind;

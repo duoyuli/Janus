@@ -5,6 +5,7 @@ use crate::app::App;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::acp::client::Incoming;
 use crate::engine::session::open::*;
+use crate::store::db::RecordsDb;
 use crate::team::run::orchestrator::*;
 use crate::usage::Context;
 use anyhow::Result;

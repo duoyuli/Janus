@@ -5,6 +5,8 @@
 //! a Loop woken.
 
 use super::*;
+use crate::steward::store::teams::StewardTeamsDb;
+use crate::store::db::RecordsDb;
 
 /// A refusal of a run's action, as the steward reads it.
 pub(super) fn refused(r: Refused) -> anyhow::Error {

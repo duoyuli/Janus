@@ -2,6 +2,7 @@
 //! and a collaborator's view of the others (`board`).
 
 use crate::app::App;
+use crate::store::db::RecordsDb;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
 use crate::team::run::orchestrator::*;

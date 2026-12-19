@@ -22,6 +22,7 @@ use crate::engine::session::converse::system_layer;
 use crate::engine::session::messages::{HandingBack, Taken};
 use crate::engine::session::open::*;
 use crate::store::db::AttemptUpdate;
+use crate::store::db::RecordsDb;
 use crate::store::db::VerificationRow;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::member::{Handed, Question};

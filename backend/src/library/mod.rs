@@ -20,11 +20,12 @@ pub use sources::{CHECK_EVERY, Source};
 
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::store::db::ConfigKind;
+use crate::store::db::RecordsDb;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::new_id;
 use janus_base::util::str_of;
 use janus_base::util::{expand_home, now_ms};
+use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -162,7 +163,7 @@ impl Default for CodeMode {
     }
 }
 
-impl crate::store::db::AppSetting for CodeMode {
+impl janus_store::AppSetting for CodeMode {
     const KIND: ConfigKind = ConfigKind::CodeMode;
 }
 

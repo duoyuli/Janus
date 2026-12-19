@@ -5,9 +5,10 @@
 
 use super::wechat::WechatDelivery;
 use crate::steward::store::{Message, Via, add_message_in, wire_or_none};
-use crate::store::db::{Db, wire};
 use anyhow::Result;
 use janus_base::wire_enum;
+use janus_store::Db;
+use janus_store::wire;
 use rusqlite::{OptionalExtension, params};
 
 wire_enum! {
@@ -236,8 +237,96 @@ fn team_message_of(r: &rusqlite::Row) -> rusqlite::Result<TeamMessage> {
 /// A going draft's run or chat (`run_id`) is not there: neither a goal run nor a Solo.
 const NOT_STARTED: &str = "run_id NOT IN (SELECT id FROM runs UNION ALL SELECT id FROM solos)";
 
-impl Db {
-    pub fn put_dispatch(&self, d: &Dispatch) -> Result<()> {
+/// The queries of the teams the steward looks after.
+pub trait StewardTeamsDb {
+    fn put_dispatch(&self, d: &Dispatch) -> Result<()>;
+
+    /// Take away dispatch `id`: the chat a follow-up was to become never started.
+    fn drop_dispatch(&self, id: &str) -> Result<()>;
+
+    fn dispatch(&self, id: &str) -> Result<Option<Dispatch>>;
+
+    /// The goal that became run `run`, when the steward passed it on.
+    fn dispatch_of_run(&self, run: &str) -> Result<Option<Dispatch>>;
+
+    /// What the steward wrote from message `said` for team `team`, or for a chat when `team` is
+    /// none, drafted or sent: a message goes to a team once, and to one chat.
+    fn dispatch_for(&self, said: &str, team: Option<&str>) -> Result<Option<Dispatch>>;
+
+    /// Every goal written since `since`, oldest first.
+    fn dispatches(&self, since: i64) -> Result<Vec<Dispatch>>;
+
+    /// The drafts not yet decided on, oldest first; whether each still may go is the caller's.
+    fn drafts(&self) -> Result<Vec<Dispatch>>;
+
+    /// The drafts for team `team` do not go: the person turned the team off. How many. They keep
+    /// their numbers, so 「派N」 for one is told what became of it.
+    fn decline_drafts_of(&self, team: &str, at: i64) -> Result<usize>;
+
+    /// Draft `d` goes, as it now reads (its goal, folder and who it is with), as run or chat
+    /// `run`: claimed under that id before it is started, so it is started once however that
+    /// goes. Whether it was still waiting.
+    fn claim_draft(&self, d: &Dispatch, run: &str, at: i64) -> Result<bool>;
+
+    /// Draft `id`, claimed, has its run or chat: it is dispatched.
+    fn draft_went(&self, id: &str) -> Result<()>;
+
+    /// Draft `id`, claimed, could not be started: it waits again, as it was. Not when its run or
+    /// chat is there after all.
+    fn reopen_draft(&self, id: &str) -> Result<()>;
+
+    /// Settle every draft left going (Janus stopped while sending it, or could not write down how
+    /// it went): dispatched when its run or chat is there, so it is never started twice; waiting
+    /// again when it is not. Only while no draft is being sent. How many waited again.
+    fn settle_sending_drafts(&self) -> Result<usize>;
+
+    /// Draft `d` does not go: whether it was still waiting.
+    fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool>;
+
+    /// The steward puts one more message into the chat dispatch `id` became (`-1`: one it meant
+    /// to that did not go).
+    fn add_chat_send(&self, id: &str, n: i64) -> Result<()>;
+
+    /// Keep message `m` and the team messages `ts` it tells of: one, or several caught up at once
+    /// (「期间有 N 件事」). Each is a run's event, so the same event seen twice is noted once; the
+    /// message is kept only when one of them is new. Whether one was.
+    fn add_team_messages(&self, m: &Message, ts: &[TeamMessage]) -> Result<bool>;
+
+    /// Up to when the runs' events were read for the conversation (`steward_team_watch`): none
+    /// before Janus first listened.
+    fn team_events_read_to(&self) -> Result<Option<i64>>;
+
+    /// The runs' events were read for the conversation up to `at`.
+    fn set_team_events_read_to(&self, at: i64) -> Result<()>;
+
+    /// Whether event `seq` of run `run` was noted already: a team message is written once.
+    fn team_message_noted(&self, run: &str, seq: i64) -> Result<bool>;
+
+    /// The number of the next team message: one past the highest in the conversation.
+    fn next_team_message(&self) -> Result<i64>;
+
+    /// The team messages of messages `ids`, by message, in one read.
+    fn team_messages_of(&self, ids: &[&str]) -> Result<Vec<TeamMessage>>;
+
+    /// What the steward wrote for each of runs or chats `runs` that it started, in one read.
+    fn dispatches_of_runs(&self, runs: &[&str]) -> Result<Vec<Dispatch>>;
+
+    /// The team message of message `message`, the first when it tells of several (the
+    /// conversation's view reads them all at once).
+    #[cfg(test)]
+    fn team_message(&self, message: &str) -> Result<Option<TeamMessage>>;
+
+    /// The number of the newest team message still in the conversation about request `key` (its
+    /// decision) of run `run`.
+    fn team_message_about(&self, run: &str, key: &str) -> Result<Option<i64>>;
+
+    /// The team message numbered `n` still in the conversation, with when its message was written and
+    /// when what became of it in WeChat was last noted.
+    fn team_message_numbered(&self, n: i64) -> Result<Option<(TeamMessage, i64, Option<i64>)>>;
+}
+
+impl StewardTeamsDb for Db {
+    fn put_dispatch(&self, d: &Dispatch) -> Result<()> {
         let (team, project, employee, agent) = match &d.to {
             DispatchTo::Team(team) => (team.as_str(), "", "", ""),
             DispatchTo::Chat { project, with: ChatWho::Employee(e) } => ("", project.as_str(), e.as_str(), ""),
@@ -252,7 +341,7 @@ impl Db {
                 id.as_str(),
             ),
         };
-        self.0.lock().unwrap().execute(
+        self.conn().execute(
             "INSERT INTO steward_dispatches (id, said, via, said_at, words, team, goal, context, state,
                  code, run_id, created_at, decided_at, target, project, employee, agent, chat_sends, source, follow_up)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)",
@@ -282,27 +371,23 @@ impl Db {
         Ok(())
     }
 
-    /// Take away dispatch `id`: the chat a follow-up was to become never started.
-    pub fn drop_dispatch(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM steward_dispatches WHERE id = ?1", params![id])?;
+    fn drop_dispatch(&self, id: &str) -> Result<()> {
+        self.conn().execute("DELETE FROM steward_dispatches WHERE id = ?1", params![id])?;
         Ok(())
     }
 
-    pub fn dispatch(&self, id: &str) -> Result<Option<Dispatch>> {
-        let conn = self.0.lock().unwrap();
+    fn dispatch(&self, id: &str) -> Result<Option<Dispatch>> {
+        let conn = self.conn();
         Ok(conn.query_row(&format!("{DISPATCH} WHERE id = ?1"), params![id], dispatch_of).optional()?)
     }
 
-    /// The goal that became run `run`, when the steward passed it on.
-    pub fn dispatch_of_run(&self, run: &str) -> Result<Option<Dispatch>> {
-        let conn = self.0.lock().unwrap();
+    fn dispatch_of_run(&self, run: &str) -> Result<Option<Dispatch>> {
+        let conn = self.conn();
         Ok(conn.query_row(&format!("{DISPATCH} WHERE run_id = ?1"), params![run], dispatch_of).optional()?)
     }
 
-    /// What the steward wrote from message `said` for team `team`, or for a chat when `team` is
-    /// none, drafted or sent: a message goes to a team once, and to one chat.
-    pub fn dispatch_for(&self, said: &str, team: Option<&str>) -> Result<Option<Dispatch>> {
-        let conn = self.0.lock().unwrap();
+    fn dispatch_for(&self, said: &str, team: Option<&str>) -> Result<Option<Dispatch>> {
+        let conn = self.conn();
         let (target, team) = match team {
             Some(team) => (DispatchTarget::Team, team),
             None => (DispatchTarget::Chat, ""),
@@ -322,13 +407,11 @@ impl Db {
             .optional()?)
     }
 
-    /// Every goal written since `since`, oldest first.
-    pub fn dispatches(&self, since: i64) -> Result<Vec<Dispatch>> {
+    fn dispatches(&self, since: i64) -> Result<Vec<Dispatch>> {
         self.rows(&format!("{DISPATCH} WHERE created_at >= ?1 ORDER BY created_at, id"), params![since], dispatch_of)
     }
 
-    /// The drafts not yet decided on, oldest first; whether each still may go is the caller's.
-    pub fn drafts(&self) -> Result<Vec<Dispatch>> {
+    fn drafts(&self) -> Result<Vec<Dispatch>> {
         self.rows(
             &format!("{DISPATCH} WHERE state = ?1 ORDER BY created_at, id"),
             params![DispatchState::Draft.as_str()],
@@ -336,10 +419,8 @@ impl Db {
         )
     }
 
-    /// The drafts for team `team` do not go: the person turned the team off. How many. They keep
-    /// their numbers, so 「派N」 for one is told what became of it.
-    pub fn decline_drafts_of(&self, team: &str, at: i64) -> Result<usize> {
-        Ok(self.0.lock().unwrap().execute(
+    fn decline_drafts_of(&self, team: &str, at: i64) -> Result<usize> {
+        Ok(self.conn().execute(
             "UPDATE steward_dispatches SET state = ?3, decided_at = ?2
              WHERE target = ?4 AND team = ?1 AND state = ?5",
             params![
@@ -352,17 +433,14 @@ impl Db {
         )?)
     }
 
-    /// Draft `d` goes, as it now reads (its goal, folder and who it is with), as run or chat
-    /// `run`: claimed under that id before it is started, so it is started once however that
-    /// goes. Whether it was still waiting.
-    pub fn claim_draft(&self, d: &Dispatch, run: &str, at: i64) -> Result<bool> {
+    fn claim_draft(&self, d: &Dispatch, run: &str, at: i64) -> Result<bool> {
         let (project, employee, agent) = match &d.to {
             DispatchTo::Team(_) => ("", "", ""),
             DispatchTo::Chat { project, with: ChatWho::Employee(e) } => (project.as_str(), e.as_str(), ""),
             DispatchTo::Chat { project, with: ChatWho::Agent(a) } => (project.as_str(), "", a.as_str()),
         };
         let sends = i64::from(d.to.target() == DispatchTarget::Chat);
-        let n = self.0.lock().unwrap().execute(
+        let n = self.conn().execute(
             "UPDATE steward_dispatches SET state = ?8, run_id = ?10, goal = ?2, decided_at = ?3,
                  project = ?4, employee = ?5, agent = ?6, chat_sends = ?7
              WHERE id = ?1 AND state = ?9",
@@ -382,19 +460,16 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// Draft `id`, claimed, has its run or chat: it is dispatched.
-    pub fn draft_went(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn draft_went(&self, id: &str) -> Result<()> {
+        self.conn().execute(
             "UPDATE steward_dispatches SET state = ?2 WHERE id = ?1 AND state = ?3",
             params![id, DispatchState::Dispatched.as_str(), DispatchState::Sending.as_str()],
         )?;
         Ok(())
     }
 
-    /// Draft `id`, claimed, could not be started: it waits again, as it was. Not when its run or
-    /// chat is there after all.
-    pub fn reopen_draft(&self, id: &str) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn reopen_draft(&self, id: &str) -> Result<()> {
+        self.conn().execute(
             &format!(
                 "UPDATE steward_dispatches SET state = ?2, run_id = NULL, decided_at = NULL, chat_sends = 0
                  WHERE id = ?1 AND state = ?3 AND {NOT_STARTED}"
@@ -404,11 +479,8 @@ impl Db {
         Ok(())
     }
 
-    /// Settle every draft left going (Janus stopped while sending it, or could not write down how
-    /// it went): dispatched when its run or chat is there, so it is never started twice; waiting
-    /// again when it is not. Only while no draft is being sent. How many waited again.
-    pub fn settle_sending_drafts(&self) -> Result<usize> {
-        let mut conn = self.0.lock().unwrap();
+    fn settle_sending_drafts(&self) -> Result<usize> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute(
             &format!("UPDATE steward_dispatches SET state = ?1 WHERE state = ?2 AND NOT ({NOT_STARTED})"),
@@ -423,30 +495,24 @@ impl Db {
         Ok(reopened)
     }
 
-    /// Draft `d` does not go: whether it was still waiting.
-    pub fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool> {
-        let n = self.0.lock().unwrap().execute(
+    fn decline_draft(&self, d: &Dispatch, at: i64) -> Result<bool> {
+        let n = self.conn().execute(
             "UPDATE steward_dispatches SET state = ?3, decided_at = ?2 WHERE id = ?1 AND state = ?4",
             params![d.id, at, DispatchState::Declined.as_str(), DispatchState::Draft.as_str()],
         )?;
         Ok(n > 0)
     }
 
-    /// The steward puts one more message into the chat dispatch `id` became (`-1`: one it meant
-    /// to that did not go).
-    pub fn add_chat_send(&self, id: &str, n: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn add_chat_send(&self, id: &str, n: i64) -> Result<()> {
+        self.conn().execute(
             "UPDATE steward_dispatches SET chat_sends = MAX(chat_sends + ?2, 0) WHERE id = ?1",
             params![id, n],
         )?;
         Ok(())
     }
 
-    /// Keep message `m` and the team messages `ts` it tells of: one, or several caught up at once
-    /// (「期间有 N 件事」). Each is a run's event, so the same event seen twice is noted once; the
-    /// message is kept only when one of them is new. Whether one was.
-    pub fn add_team_messages(&self, m: &Message, ts: &[TeamMessage]) -> Result<bool> {
-        let mut conn = self.0.lock().unwrap();
+    fn add_team_messages(&self, m: &Message, ts: &[TeamMessage]) -> Result<bool> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         let mut n = 0;
         for t in ts {
@@ -465,16 +531,13 @@ impl Db {
         Ok(n > 0)
     }
 
-    /// Up to when the runs' events were read for the conversation (`steward_team_watch`): none
-    /// before Janus first listened.
-    pub fn team_events_read_to(&self) -> Result<Option<i64>> {
-        let conn = self.0.lock().unwrap();
+    fn team_events_read_to(&self) -> Result<Option<i64>> {
+        let conn = self.conn();
         Ok(conn.query_row("SELECT read_to FROM steward_team_watch WHERE id = 1", [], |r| r.get(0)).optional()?)
     }
 
-    /// The runs' events were read for the conversation up to `at`.
-    pub fn set_team_events_read_to(&self, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn set_team_events_read_to(&self, at: i64) -> Result<()> {
+        self.conn().execute(
             "INSERT INTO steward_team_watch (id, read_to) VALUES (1, ?1)
              ON CONFLICT (id) DO UPDATE SET read_to = excluded.read_to",
             params![at],
@@ -482,9 +545,8 @@ impl Db {
         Ok(())
     }
 
-    /// Whether event `seq` of run `run` was noted already: a team message is written once.
-    pub fn team_message_noted(&self, run: &str, seq: i64) -> Result<bool> {
-        let conn = self.0.lock().unwrap();
+    fn team_message_noted(&self, run: &str, seq: i64) -> Result<bool> {
+        let conn = self.conn();
         Ok(conn
             .query_row("SELECT 1 FROM steward_team_messages WHERE run_id = ?1 AND seq = ?2", params![run, seq], |_| {
                 Ok(())
@@ -493,15 +555,13 @@ impl Db {
             .is_some())
     }
 
-    /// The number of the next team message: one past the highest in the conversation.
-    pub fn next_team_message(&self) -> Result<i64> {
-        let conn = self.0.lock().unwrap();
+    fn next_team_message(&self) -> Result<i64> {
+        let conn = self.conn();
         let top: Option<i64> = conn.query_row("SELECT MAX(n) FROM steward_team_messages", [], |r| r.get(0))?;
         Ok(top.unwrap_or(0) + 1)
     }
 
-    /// The team messages of messages `ids`, by message, in one read.
-    pub fn team_messages_of(&self, ids: &[&str]) -> Result<Vec<TeamMessage>> {
+    fn team_messages_of(&self, ids: &[&str]) -> Result<Vec<TeamMessage>> {
         if ids.is_empty() {
             return Ok(vec![]);
         }
@@ -513,8 +573,7 @@ impl Db {
         )
     }
 
-    /// What the steward wrote for each of runs or chats `runs` that it started, in one read.
-    pub fn dispatches_of_runs(&self, runs: &[&str]) -> Result<Vec<Dispatch>> {
+    fn dispatches_of_runs(&self, runs: &[&str]) -> Result<Vec<Dispatch>> {
         if runs.is_empty() {
             return Ok(vec![]);
         }
@@ -522,11 +581,9 @@ impl Db {
         self.rows(&format!("{DISPATCH} WHERE run_id IN (SELECT value FROM json_each(?1))"), params![runs], dispatch_of)
     }
 
-    /// The team message of message `message`, the first when it tells of several (the
-    /// conversation's view reads them all at once).
     #[cfg(test)]
-    pub fn team_message(&self, message: &str) -> Result<Option<TeamMessage>> {
-        let conn = self.0.lock().unwrap();
+    fn team_message(&self, message: &str) -> Result<Option<TeamMessage>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 &format!("{TEAM_MESSAGE} WHERE t.message = ?1 ORDER BY t.n LIMIT 1"),
@@ -536,10 +593,8 @@ impl Db {
             .optional()?)
     }
 
-    /// The number of the newest team message still in the conversation about request `key` (its
-    /// decision) of run `run`.
-    pub fn team_message_about(&self, run: &str, key: &str) -> Result<Option<i64>> {
-        let conn = self.0.lock().unwrap();
+    fn team_message_about(&self, run: &str, key: &str) -> Result<Option<i64>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 "SELECT t.n FROM steward_team_messages t JOIN steward_messages m ON m.id = t.message
@@ -550,10 +605,8 @@ impl Db {
             .optional()?)
     }
 
-    /// The team message numbered `n` still in the conversation, with when its message was written and
-    /// when what became of it in WeChat was last noted.
-    pub fn team_message_numbered(&self, n: i64) -> Result<Option<(TeamMessage, i64, Option<i64>)>> {
-        let conn = self.0.lock().unwrap();
+    fn team_message_numbered(&self, n: i64) -> Result<Option<(TeamMessage, i64, Option<i64>)>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 "SELECT t.message, t.run_id, t.seq, t.kind, t.n, t.key, o.outcome, m.at, o.at

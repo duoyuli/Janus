@@ -21,6 +21,7 @@ use crate::steward::agent::prompts;
 use crate::steward::agent::tools::tool;
 use crate::steward::agent::work::{Task, Wake};
 use crate::steward::sources::Pace;
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{Activity, ActivityData, CollectedLog};
 use crate::steward::store::{Item, Skipped};
 use anyhow::{Context, Result, bail};

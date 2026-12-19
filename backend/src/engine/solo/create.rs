@@ -7,6 +7,7 @@ use crate::app::App;
 use crate::app::told::Happened;
 use crate::employee::Employee;
 use crate::engine::session::Member;
+use crate::store::db::RecordsDb;
 use anyhow::{Context, Result};
 use janus_base::util::now_ms;
 use janus_model::record::RecordKind;

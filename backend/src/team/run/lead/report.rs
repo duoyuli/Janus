@@ -5,6 +5,7 @@
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
 
 use crate::app::App;
+use crate::store::db::RecordsDb;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_model::record::Actor;

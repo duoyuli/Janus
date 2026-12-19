@@ -10,6 +10,7 @@ use crate::engine::session::messages::{Batch, HandingBack};
 use crate::engine::session::open::*;
 use crate::engine::session::requests::*;
 use crate::engine::session::*;
+use crate::store::db::RecordsDb;
 use anyhow::{Result, anyhow, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;

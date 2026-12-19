@@ -7,11 +7,11 @@
 //! one list they edit in the settings; Janus home is always hidden.
 
 use crate::app::App;
-use crate::store::db::ConfigKind;
 use anyhow::{Result, bail};
 use janus_base::layout::Sandbox;
 use janus_base::turn::Turns;
 use janus_base::util::now_ms;
+use janus_store::ConfigKind;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};

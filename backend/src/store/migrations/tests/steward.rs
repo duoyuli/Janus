@@ -1,6 +1,10 @@
 //! Upgrades of the steward (the assistant before it): its settings, briefs, messages, wiki, follow-ups and sources.
 
 use super::*;
+use crate::steward::store::StewardDb;
+use crate::steward::store::teams::StewardTeamsDb;
+use crate::steward::store::wechat::WechatDb;
+use crate::steward::store::wiki::WikiDb;
 
 /// Version 37: the assistant's settings get a name, empty (Janus) for the ones saved before it.
 #[test]

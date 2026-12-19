@@ -14,8 +14,11 @@
 use crate::app::App;
 use crate::steward::agent::conversation::Asked;
 use crate::steward::agent::work::Job;
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount};
+use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wiki::FollowUpState;
+use crate::steward::store::wiki::WikiDb;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::view::joined;
 use anyhow::{Result, bail};

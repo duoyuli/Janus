@@ -14,6 +14,7 @@ use crate::app::App;
 use crate::steward::agent::{prompts, tools};
 use crate::steward::sidecar::NeededBy;
 use crate::steward::sources::Pace;
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, OrganizedLog, RevisitedLog};
 use crate::steward::store::{Message, MessageKind, Picture, Via};
 use crate::steward::{Source, SourceKind};

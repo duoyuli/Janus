@@ -6,6 +6,7 @@
 //! is reached by Janus with the values saved on it.
 
 use super::*;
+use crate::store::db::RecordsDb;
 use janus_model::record::RecordKind;
 
 /// Where a session reaches the router, as its URL says: owner, id, token, seat.

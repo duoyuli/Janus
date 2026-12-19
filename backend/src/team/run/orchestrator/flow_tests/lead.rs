@@ -3,6 +3,7 @@
 //! lead that falls silent.
 
 use super::*;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 
 /// Goal mode end to end: the lead (a fake Codex) gets the collaboration text and `/goal`; it orchestrates

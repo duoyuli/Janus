@@ -4,6 +4,7 @@
 
 use super::{Fold, fold};
 use crate::app::App;
+use crate::store::db::RecordsDb;
 use anyhow::Result;
 
 impl App {

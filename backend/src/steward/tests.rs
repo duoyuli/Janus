@@ -3,7 +3,9 @@
 
 use crate::app::{App, test_app};
 use crate::steward::store::wiki::FollowUpState;
+use crate::steward::store::wiki::WikiDb;
 use crate::steward::*;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 use janus_model::record::{RecordKind, SoloKind};
 use std::path::{Path, PathBuf};
@@ -188,7 +190,10 @@ fn settings_that_cannot_be_read_are_not_taken_for_the_defaults() {
     assert_eq!(app.steward_settings().unwrap().name, "", "the defaults before any save");
     app.save_steward_settings(typed(json!({ "name": "小管" }))).unwrap();
     assert_eq!(app.steward_settings().unwrap().name, "小管");
-    app.db.exec_for_test("UPDATE configs SET data = json_set(data, '$.name', 1) WHERE kind = 'steward'").unwrap();
+    app.db
+        .conn()
+        .execute_batch("UPDATE configs SET data = json_set(data, '$.name', 1) WHERE kind = 'steward'")
+        .unwrap();
     assert!(app.steward_settings().is_err());
 }
 
@@ -219,7 +224,7 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
 
     let view = app.steward_view(Lang::Zh, None).unwrap().to_string();
     assert!(!view.contains("sk-very-secret-value"), "the view never carries the key");
-    let row = app.db.get_config(crate::store::db::ConfigKind::Steward, "app").unwrap().unwrap();
+    let row = app.db.get_config(janus_store::ConfigKind::Steward, "app").unwrap().unwrap();
     assert!(!row.to_string().contains("sk-very-secret-value"), "nor does the database");
     use std::os::unix::fs::PermissionsExt;
     let mode = std::fs::metadata(app.cfg.layout.steward_key()).unwrap().permissions().mode();
@@ -702,9 +707,7 @@ async fn what_the_person_settles_stays_settled() {
     let now = janus_base::util::now_ms();
     for f in [&done, &dismissed, &deleted] {
         app.db
-            .0
-            .lock()
-            .unwrap()
+            .conn()
             .execute(
                 "UPDATE steward_follow_ups SET created_at = ?2, due = ?3 WHERE id = ?1",
                 rusqlite::params![f, now - 7_200_000, now - 3_600_000],

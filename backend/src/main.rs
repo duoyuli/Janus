@@ -107,8 +107,9 @@ async fn main() -> Result<()> {
                 Some("--shape") => {
                     println!("{}", serde_json::to_string_pretty(&crate::app::data_shape::snapshot()?)?)
                 }
+                Some("--schema") => print!("{}", crate::store::migrations::schema()?),
                 _ => anyhow::bail!(
-                    "janus migrate --dry-run 预览这份数据升级到数据版本 {} 会改什么（不修改数据）；janus migrate --shape 输出当前的数据结构快照。升级本身在服务启动时自动执行。",
+                    "janus migrate --dry-run 预览这份数据升级到数据版本 {} 会改什么（不修改数据）；janus migrate --shape 输出当前的数据结构快照，janus migrate --schema 输出新数据库的建表语句。升级本身在服务启动时自动执行。",
                     crate::store::migrations::latest()
                 ),
             }
@@ -131,7 +132,7 @@ async fn main() -> Result<()> {
     // Nothing runs yet that could be using the scratch of the last run.
     let _ = std::fs::remove_dir_all(layout.tmp());
     crate::store::migrations::adopt_db(&layout)?;
-    let (db, upgrade) = crate::store::db::Db::open(&layout)?;
+    let (db, upgrade) = crate::store::migrations::open(&layout)?;
     // A data upgrade may rename a setting in `config.toml` (version 95): read them again after one.
     let settings = if upgrade.applied.is_empty() { settings } else { janus_base::config::read() };
     if !upgrade.applied.is_empty() {

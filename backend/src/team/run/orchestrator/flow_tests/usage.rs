@@ -2,6 +2,7 @@
 //! (docs/interfaces/20261213-usage.md#usage_accounting).
 
 use super::*;
+use crate::store::db::RecordsDb;
 
 /// The usage ledger over a real run. T1's agent reports tokens with a subagent in its quota rows, a
 /// cost and three context snapshots; T2's reports context only; T3's reports two turns that grow,

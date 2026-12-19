@@ -4,9 +4,12 @@
 //! became of it. The bot token is not here: it is in `data/secrets/steward/wechat.json`
 //! (`Layout::steward_wechat`).
 
-use crate::store::db::{Db, wire};
+use janus_store::Db;
+
+use crate::steward::store::StewardDb;
 use anyhow::Result;
 use janus_base::wire_enum;
+use janus_store::wire;
 use rusqlite::{Connection, OptionalExtension, params};
 
 wire_enum! {
@@ -151,10 +154,80 @@ fn link_of(r: &rusqlite::Row) -> rusqlite::Result<WechatLink> {
     })
 }
 
-impl Db {
+/// The queries of the steward's WeChat.
+pub trait WechatDb {
     /// The ClawBot the steward is bound to, if any.
-    pub fn wechat_link(&self) -> Result<Option<WechatLink>> {
-        let conn = self.0.lock().unwrap();
+    fn wechat_link(&self) -> Result<Option<WechatLink>>;
+
+    /// Bind the steward to `l`, in place of any earlier connection.
+    fn put_wechat_link(&self, l: &WechatLink) -> Result<()>;
+
+    /// A batch received, kept at once with where receiving stands: the person's messages in it
+    /// that were not seen before (their words kept in the conversation, each waiting for its
+    /// answer), the cursor after it (an empty one keeps the last) and when the person's latest
+    /// message was sent (`last_in`). Whether each was new, in order; none, and nothing kept,
+    /// when connection `link` is no longer the one (disconnected or replaced meanwhile). A
+    /// message without a key is always new.
+    fn wechat_received(
+        &self,
+        link: &str,
+        batch: &[WechatIn],
+        cursor: &str,
+        last_in: Option<i64>,
+        now: i64,
+    ) -> Result<Option<Vec<bool>>>;
+
+    /// Connection `link` lapsed (`Some`), or receives again (`None`); nothing when it is no
+    /// longer the one.
+    fn set_wechat_lapse(&self, link: &str, lapse: Option<Lapsed>) -> Result<()>;
+
+    /// Forget the ClawBot: the conversation and what went back to WeChat stay.
+    fn drop_wechat_link(&self) -> Result<()>;
+
+    /// Put message `message` in the outbox as `kind`, its outcome so far `outcome` (a brief when
+    /// it is written; again, its outcome since).
+    fn put_outbox(&self, message: &str, kind: OutboxKind, outcome: WechatDelivery, at: i64) -> Result<()>;
+
+    /// What became of message `message` in the outbox, from now on `outcome`; nothing when it is
+    /// no longer there (the conversation was cleared, the brief deleted or no longer to go).
+    fn set_outbox(&self, message: &str, outcome: WechatDelivery, at: i64) -> Result<()>;
+
+    /// What became of message `message` in WeChat, and when that was noted; none when it was
+    /// never to go there.
+    fn outbox(&self, message: &str) -> Result<Option<(WechatDelivery, i64)>>;
+
+    /// The person's WeChat messages still waiting for their answer, oldest first.
+    fn wechat_pending(&self) -> Result<Vec<super::Message>>;
+
+    /// Everything of `kinds` still waiting in the outbox (for its answer, or to go) will not go,
+    /// for `outcome`.
+    fn outbox_not_sent(&self, kinds: &[OutboxKind], outcome: WechatDelivery, at: i64) -> Result<()>;
+
+    /// The person's WeChat messages whose answers are kept and still to go back, oldest first.
+    fn wechat_answers_to_go(&self) -> Result<Vec<String>>;
+
+    /// What the outbox row of message `message` sends while it still waits to go, and its kind: a
+    /// brief or a team's note waiting (`Pending`) sends itself, a message whose answer is kept
+    /// (`Sending`) sends that answer. None when nothing of it is to go (sent or settled already,
+    /// not answered yet, gone).
+    fn outbox_to_go(&self, message: &str) -> Result<Option<(OutboxKind, super::Message)>>;
+
+    /// What became of each WeChat message written since `since`: by the message's id, its
+    /// answer's id (if one was kept) and the outcome.
+    fn wechat_outcomes(&self, since: i64) -> Result<Vec<(String, Option<String>, WechatDelivery)>>;
+
+    /// What of `kind` is still to go to WeChat, oldest first: what was written at `since` or
+    /// later, only the latest of it when `latest_only`. Every other one of `kind` waiting will
+    /// not go any more: too old (`Expired`).
+    fn outbox_waiting(&self, kind: OutboxKind, since: i64, now: i64, latest_only: bool) -> Result<Vec<String>>;
+
+    /// The person no longer wants briefs in WeChat: those waiting to go are as if never meant to.
+    fn forget_unsent_wechat_briefs(&self) -> Result<()>;
+}
+
+impl WechatDb for Db {
+    fn wechat_link(&self) -> Result<Option<WechatLink>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 "SELECT id, bot_id, user_id, base_url, protocol, consented_at, connected_at, cursor, last_in, lapse, lapsed_at
@@ -165,9 +238,8 @@ impl Db {
             .optional()?)
     }
 
-    /// Bind the steward to `l`, in place of any earlier connection.
-    pub fn put_wechat_link(&self, l: &WechatLink) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn put_wechat_link(&self, l: &WechatLink) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM steward_wechat", [])?;
         tx.execute(
@@ -192,13 +264,7 @@ impl Db {
         Ok(())
     }
 
-    /// A batch received, kept at once with where receiving stands: the person's messages in it
-    /// that were not seen before (their words kept in the conversation, each waiting for its
-    /// answer), the cursor after it (an empty one keeps the last) and when the person's latest
-    /// message was sent (`last_in`). Whether each was new, in order; none, and nothing kept,
-    /// when connection `link` is no longer the one (disconnected or replaced meanwhile). A
-    /// message without a key is always new.
-    pub fn wechat_received(
+    fn wechat_received(
         &self,
         link: &str,
         batch: &[WechatIn],
@@ -206,7 +272,7 @@ impl Db {
         last_in: Option<i64>,
         now: i64,
     ) -> Result<Option<Vec<bool>>> {
-        let mut conn = self.0.lock().unwrap();
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         if tx.query_row("SELECT 1 FROM steward_wechat WHERE id = ?1", params![link], |_| Ok(())).optional()?.is_none() {
             return Ok(None);
@@ -237,43 +303,34 @@ impl Db {
         Ok(Some(new))
     }
 
-    /// Connection `link` lapsed (`Some`), or receives again (`None`); nothing when it is no
-    /// longer the one.
-    pub fn set_wechat_lapse(&self, link: &str, lapse: Option<Lapsed>) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn set_wechat_lapse(&self, link: &str, lapse: Option<Lapsed>) -> Result<()> {
+        self.conn().execute(
             "UPDATE steward_wechat SET lapse = ?1, lapsed_at = ?2 WHERE id = ?3",
             params![lapse.map(|x| x.how.as_str()), lapse.map(|x| x.at), link],
         )?;
         Ok(())
     }
 
-    /// Forget the ClawBot: the conversation and what went back to WeChat stay.
-    pub fn drop_wechat_link(&self) -> Result<()> {
-        self.0.lock().unwrap().execute("DELETE FROM steward_wechat", [])?;
+    fn drop_wechat_link(&self) -> Result<()> {
+        self.conn().execute("DELETE FROM steward_wechat", [])?;
         Ok(())
     }
 
-    /// Put message `message` in the outbox as `kind`, its outcome so far `outcome` (a brief when
-    /// it is written; again, its outcome since).
-    pub fn put_outbox(&self, message: &str, kind: OutboxKind, outcome: WechatDelivery, at: i64) -> Result<()> {
-        put_outbox_in(&self.0.lock().unwrap(), message, kind, outcome, at)?;
+    fn put_outbox(&self, message: &str, kind: OutboxKind, outcome: WechatDelivery, at: i64) -> Result<()> {
+        put_outbox_in(&self.conn(), message, kind, outcome, at)?;
         Ok(())
     }
 
-    /// What became of message `message` in the outbox, from now on `outcome`; nothing when it is
-    /// no longer there (the conversation was cleared, the brief deleted or no longer to go).
-    pub fn set_outbox(&self, message: &str, outcome: WechatDelivery, at: i64) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn set_outbox(&self, message: &str, outcome: WechatDelivery, at: i64) -> Result<()> {
+        self.conn().execute(
             "UPDATE steward_wechat_outbox SET outcome = ?2, at = ?3 WHERE message = ?1",
             params![message, outcome.as_str(), at],
         )?;
         Ok(())
     }
 
-    /// What became of message `message` in WeChat, and when that was noted; none when it was
-    /// never to go there.
-    pub fn outbox(&self, message: &str) -> Result<Option<(WechatDelivery, i64)>> {
-        let conn = self.0.lock().unwrap();
+    fn outbox(&self, message: &str) -> Result<Option<(WechatDelivery, i64)>> {
+        let conn = self.conn();
         Ok(conn
             .query_row("SELECT outcome, at FROM steward_wechat_outbox WHERE message = ?1", params![message], |r| {
                 Ok((wire(r, 0, WechatDelivery::parse)?, r.get(1)?))
@@ -281,8 +338,7 @@ impl Db {
             .optional()?)
     }
 
-    /// The person's WeChat messages still waiting for their answer, oldest first.
-    pub fn wechat_pending(&self) -> Result<Vec<super::Message>> {
+    fn wechat_pending(&self) -> Result<Vec<super::Message>> {
         self.rows(
             "SELECT m.id, m.kind, m.text, m.at, m.via, m.images, m.looked, m.pages FROM steward_wechat_outbox o
              JOIN steward_messages m ON m.id = o.message
@@ -292,10 +348,8 @@ impl Db {
         )
     }
 
-    /// Everything of `kinds` still waiting in the outbox (for its answer, or to go) will not go,
-    /// for `outcome`.
-    pub fn outbox_not_sent(&self, kinds: &[OutboxKind], outcome: WechatDelivery, at: i64) -> Result<()> {
-        let conn = self.0.lock().unwrap();
+    fn outbox_not_sent(&self, kinds: &[OutboxKind], outcome: WechatDelivery, at: i64) -> Result<()> {
+        let conn = self.conn();
         for kind in kinds {
             conn.execute(
                 "UPDATE steward_wechat_outbox SET outcome = ?1, at = ?2 WHERE kind = ?3 AND outcome IN (?4, ?5)",
@@ -311,8 +365,7 @@ impl Db {
         Ok(())
     }
 
-    /// The person's WeChat messages whose answers are kept and still to go back, oldest first.
-    pub fn wechat_answers_to_go(&self) -> Result<Vec<String>> {
+    fn wechat_answers_to_go(&self) -> Result<Vec<String>> {
         self.rows(
             "SELECT o.message FROM steward_wechat_outbox o JOIN steward_messages m ON m.id = o.message
              WHERE o.kind = ?1 AND o.outcome = ?2 ORDER BY m.at, m.id",
@@ -321,12 +374,8 @@ impl Db {
         )
     }
 
-    /// What the outbox row of message `message` sends while it still waits to go, and its kind: a
-    /// brief or a team's note waiting (`Pending`) sends itself, a message whose answer is kept
-    /// (`Sending`) sends that answer. None when nothing of it is to go (sent or settled already,
-    /// not answered yet, gone).
-    pub fn outbox_to_go(&self, message: &str) -> Result<Option<(OutboxKind, super::Message)>> {
-        let conn = self.0.lock().unwrap();
+    fn outbox_to_go(&self, message: &str) -> Result<Option<(OutboxKind, super::Message)>> {
+        let conn = self.conn();
         let row: Option<(OutboxKind, WechatDelivery, Option<String>)> = conn
             .query_row(
                 "SELECT kind, outcome, reply FROM steward_wechat_outbox WHERE message = ?1",
@@ -347,10 +396,8 @@ impl Db {
         Ok(self.message(&id)?.map(|m| (kind, m)))
     }
 
-    /// What became of each WeChat message written since `since`: by the message's id, its
-    /// answer's id (if one was kept) and the outcome.
-    pub fn wechat_outcomes(&self, since: i64) -> Result<Vec<(String, Option<String>, WechatDelivery)>> {
-        let conn = self.0.lock().unwrap();
+    fn wechat_outcomes(&self, since: i64) -> Result<Vec<(String, Option<String>, WechatDelivery)>> {
+        let conn = self.conn();
         let mut stmt = conn.prepare(
             "SELECT o.message, o.reply, o.outcome FROM steward_wechat_outbox o
              JOIN steward_messages m ON m.id = o.message WHERE o.kind = ?1 AND m.at >= ?2",
@@ -361,11 +408,8 @@ impl Db {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// What of `kind` is still to go to WeChat, oldest first: what was written at `since` or
-    /// later, only the latest of it when `latest_only`. Every other one of `kind` waiting will
-    /// not go any more: too old (`Expired`).
-    pub fn outbox_waiting(&self, kind: OutboxKind, since: i64, now: i64, latest_only: bool) -> Result<Vec<String>> {
-        let mut conn = self.0.lock().unwrap();
+    fn outbox_waiting(&self, kind: OutboxKind, since: i64, now: i64, latest_only: bool) -> Result<Vec<String>> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         let mut ids: Vec<String> = {
             let mut stmt = tx.prepare(
@@ -390,9 +434,8 @@ impl Db {
         Ok(ids)
     }
 
-    /// The person no longer wants briefs in WeChat: those waiting to go are as if never meant to.
-    pub fn forget_unsent_wechat_briefs(&self) -> Result<()> {
-        self.0.lock().unwrap().execute(
+    fn forget_unsent_wechat_briefs(&self) -> Result<()> {
+        self.conn().execute(
             "DELETE FROM steward_wechat_outbox WHERE kind = ?1 AND outcome = ?2",
             params![OutboxKind::Brief.as_str(), WechatDelivery::Pending.as_str()],
         )?;

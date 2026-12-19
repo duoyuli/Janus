@@ -7,6 +7,7 @@
 //! runs still working in a directory outside git.
 
 use super::*;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 use janus_model::record::RecordKind;
 

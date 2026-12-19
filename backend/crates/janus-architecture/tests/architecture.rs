@@ -1153,7 +1153,8 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-code-mode", &[]),
     ("janus-base", &[]),
     ("janus-model", &["janus-base"]),
-    ("janus", &["janus-base", "janus-code-mode", "janus-model"]),
+    ("janus-store", &["janus-base"]),
+    ("janus", &["janus-base", "janus-code-mode", "janus-model", "janus-store"]),
 ];
 
 /// The packages of Janus that the manifest at `path` depends on.
@@ -1208,9 +1209,7 @@ fn testkit_is_used_only_by_tests() {
         for (i, line) in production(&path, &text).lines().enumerate() {
             let code = line.split("//").next().unwrap_or_default().trim();
             let declared = ["pub mod testkit", "mod testkit"].iter().any(|d| code.starts_with(d));
-            // The test database's template, a module declared under #[cfg(test)].
-            let template = rel(&path) == "backend/src/store/db/template.rs";
-            if code.contains("testkit") && !declared && !template {
+            if code.contains("testkit") && !declared {
                 found.push(format!("{}:{}: {code}", rel(&path), i + 1));
             }
         }
@@ -1253,8 +1252,6 @@ fn running_state_is_held_by_app() {
         ("backend/crates/janus-base/src/util.rs", "LAST"),
         // Janus's own log file, named once when the server starts; lines are logged without an `App`.
         ("backend/crates/janus-base/src/config.rs", "LOG_FILE"),
-        // The tests' template database: built once per test process, then only copied.
-        ("backend/src/store/db/template.rs", "TEMPLATE"),
     ];
     let mutable = ["Mutex<", "RwLock<", "Atomic", "OnceLock<", "OnceCell<", "RefCell<", "Cell<"];
     let mut found = Vec::new();

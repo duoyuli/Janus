@@ -5,6 +5,7 @@
 //! targeted context, warm session continuation) are in `rework.rs`.
 
 use super::*;
+use crate::store::db::RecordsDb;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wait_wakes_immediately_on_board_event_and_reports_live_pulse_on_timeout() {

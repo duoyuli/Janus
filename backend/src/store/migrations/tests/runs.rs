@@ -1,7 +1,7 @@
 //! Upgrades of runs and Loops: worktrees, budgets, who a run is for, schedules, chats and notes.
 
 use super::*;
-use crate::store::db::ConfigKind;
+use janus_store::ConfigKind;
 
 /// Version 30: a Loop's own session no longer names its Loop in `runs.loop_id`; a run the Loop
 /// dispatched still does.

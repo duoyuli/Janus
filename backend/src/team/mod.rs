@@ -9,8 +9,6 @@ use crate::app::App;
 use crate::app::told::Happened;
 use crate::employee::Employee;
 use crate::engine::session::Member;
-use crate::store::db::ConfigKind;
-use crate::store::db::Setting;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
@@ -19,6 +17,8 @@ use janus_base::util::expand_home;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
+use janus_store::ConfigKind;
+use janus_store::Setting;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 

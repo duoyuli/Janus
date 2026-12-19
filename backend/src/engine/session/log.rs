@@ -4,6 +4,7 @@
 use crate::app::App;
 use crate::engine::session::Holder;
 use crate::engine::session::registry::Registry;
+use crate::store::db::RecordsDb;
 use anyhow::{Context, Result};
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;

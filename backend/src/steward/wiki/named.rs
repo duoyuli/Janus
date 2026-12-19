@@ -9,6 +9,7 @@ use super::page::{self, PageKind};
 use super::store::{Page, title};
 use crate::app::App;
 use crate::steward::store::wiki::FollowUp;
+use crate::steward::store::wiki::WikiDb;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::tr;

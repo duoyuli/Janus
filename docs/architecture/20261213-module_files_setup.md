@@ -40,7 +40,7 @@
 | `backend/crates/janus-base/src/lang.rs` | 给 Agent 的文字用的语言：`Lang`（中文或英文）和两版文字里选一版的 `tr!`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)；用哪种语言是 `prefs.rs` 里的设置 |
 | `backend/crates/janus-base/src/search.rs` | 团队记忆、Wiki 和信息源条目共用的检索：切词 `terms`、BM25 排序 `rank`（标题、摘要、正文的权重）、给 FTS5 的 `indexed` 和 `fts_query`，见[检索](20261214-search.md) |
 | `backend/crates/janus-base/src/testkit/scratch.rs` | 只有测试用：测试的文件夹（`dir`），都在 `<系统临时目录>/janus-tests-<进程号>/` 下，下一次运行删掉已结束的进程留下的；同一个名字在一个进程里只能取一次 |
-| `backend/crates/janus-base/src/testkit/mod.rs` | 一直编译、只有测试用（`testkit_is_used_only_by_tests`）：各包测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、连同文件夹写文件（`write`）、以测试身份运行 `git`、等条件成立（`until`）；建 `App` 的 `test_app` 和装好替身 sidecar 的管家（`stand_in_steward`、`set_up_steward`）在 `app/testkit.rs` |
+| `backend/crates/janus-base/src/testkit/mod.rs` | 一直编译、只有测试用（`testkit_is_used_only_by_tests`）：各包测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、连同文件夹写文件（`write`）、以测试身份运行 `git`、等条件成立（`until`）；建 `App` 的 `test_app`、带数据结构检查的测试数据库 `db` 和装好替身 sidecar 的管家（`stand_in_steward`、`set_up_steward`）在 `app/testkit.rs` |
 | `backend/crates/janus-base/src/process.rs` | 结束 Janus 启动的进程组（`stop_group`：先 TERM，`STOP_GRACE` 后 KILL，组长先退出也不放过它启动的进程）：ACP 运行组件和它启动的 Agent、命令方式的 MCP 服务器都用 |
 | `backend/crates/janus-base/src/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `App.cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `janus-model` 的 `record`），见[目录规范](../operations/20261031-deployment.md#layout) |
 
@@ -92,7 +92,11 @@
 | `backend/src/usage/mod.rs` | Run 级用量账本：从事件日志实时派生的只读汇总，覆盖 Run、子任务、成员、尝试和单个会话；有会话记录的会话按读数的增量计 token，其余每轮的 token 相加，都按模型归集，上下文快照不计入，缺失如实标注，不改调度和交付；`usage/words.rs` 写出任务页读到的用量文字，和看板给 Agent 的一个子任务的用量（`subtask_lines`） |
 | `backend/src/usage/period_usage.rs` | 按时间段的用量：跨 Run 按 Agent 和模型汇总区间里的 token 和上报的费用 |
 | `backend/src/usage/prices.rs` | 模型价格：每天从 models.dev 同步，每个模型取厂商的 API 价格，给时间段用量估算花费。正在用的价格表（`PriceBook`）由 `App` 持有 |
-| `backend/src/store/db/mod.rs` | SQLite 表结构与读写，`runs` 的一行是 `RunRow`，按结构体存的设置实现 `Setting`；子模块 `inbox_marks.rs` 是收件箱的推迟和忽略（`inbox_marks` 表）。各领域自己的表跟着领域放：团队记忆的 `memories` 表和记忆的类型（`MemoryKind`）在 `team/memory/store.rs`，管家的表在 `steward/store/` |
+| `backend/crates/janus-store/src/lib.rs` | 不认识行的含义的数据库（`Db`）：用调用方给的升级打开（`open_with`，服务给的是迁移）、连接（`conn`，事务也从它开）、读行（`rows`）、存下的词（`sql_status`、`wire`），以及 `configs` 里的设置对象：按结构体存的设置实现 `Setting`，只有一行的实现 `AppSetting`，种类是 `ConfigKind`。测试的库带一个检查函数（`Check`），写设置对象时按它检查 |
+| `backend/crates/janus-store/src/shape.rs` | 按普通 JSON 存的设置对象登记的字段（`SHAPES`）；按结构体存的种类和 Agent 种类多出的字段由 `app/data_shape.rs` 检查 |
+| `backend/crates/janus-store/src/dump.rs` | 把一个数据库写成重建它的 SQL（`dump`）：`testdata/schema.sql` 就是这样写出的 |
+| `backend/crates/janus-store/src/testkit.rs` | 一直编译、只有测试用：测试的数据库（`db`，从 `schema.sql` 建的模板复制，见[测试数据库](../operations/20261031-testing.md#test_db_template)），让一个库失效（`detach`） |
+| `backend/src/store/db/mod.rs` | 记录的查询（`RecordsDb`）：`runs`、`solos` 的一行是 `RecordRow`，事件、尝试、输出、验证和命令；子模块 `inbox_marks.rs` 是收件箱的推迟和忽略（`inbox_marks` 表）、`merge_backs.rs` 是合并回分支的记录、`solos.rs` 是 Solo 自己的列。各领域自己的表跟着领域放：团队记忆的 `memories` 表和记忆的类型（`MemoryKind`）在 `team/memory/store.rs`，管家的表在 `steward/store/`。`Db` 在 `janus-store`，Rust 不让别的包给它加方法，所以每处的查询是一个 trait（`RecordsDb`、`MemoryDb`、`StewardDb` 这类），用的地方 `use` 它 |
 
 <a id="files_tests_app"></a>
 ## 测试替身与 macOS 应用

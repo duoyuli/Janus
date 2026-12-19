@@ -12,7 +12,9 @@
 use crate::app::App;
 use crate::steward::sources::notifications::{self, Mark, Notification};
 use crate::steward::store::Item;
+use crate::steward::store::StewardDb;
 use crate::steward::store::notifications::NotificationCursor;
+use crate::steward::store::notifications::NotificationsDb;
 use crate::steward::{Source, SourceKind};
 use anyhow::Result;
 use janus_base::util::{new_id, now_ms};

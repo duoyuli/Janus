@@ -12,7 +12,7 @@
 
 `janus.db` 的数据版本记在 `PRAGMA user_version`，当前版本是 `migrations::latest()`。设计取舍见 [ADR：数据随版本自动升级](../decisions/20261118-data_migrations.md)。
 
-- **执行时机**：服务启动时 `Db::open` 对数据版本 0 的库（新库或有迁移之前的库）先建出版本 0 的表（`BASELINE`），再按顺序执行版本号大于当前版本的迁移（`migrations::upgrade`）。版本 0 以后的库不再执行 `BASELINE`，否则迁移删掉的表会被重新建出来。每条迁移在一个事务中执行并写入自己的版本号，失败时回滚，服务不启动。新数据库同样从 0 执行到最新，不需要备份。
+- **执行时机**：服务启动时 `migrations::open`（经 `janus_store::Db::open_with`）对数据版本 0 的库（新库或有迁移之前的库）先建出版本 0 的表（`BASELINE`），再按顺序执行版本号大于当前版本的迁移（`migrations::upgrade`）。版本 0 以后的库不再执行 `BASELINE`，否则迁移删掉的表会被重新建出来。每条迁移在一个事务中执行并写入自己的版本号，失败时回滚，服务不启动。新数据库同样从 0 执行到最新，不需要备份。
 - **备份**：库里已有数据时，升级前用 `VACUUM INTO` 复制到 `<Janus home>/backups/janus-v<旧版本>-<毫秒时间>.db`，只保留最近 5 份。日志写明从哪个版本升到哪个版本、每条迁移改了几处和备份位置。
 - **更新的数据**：数据版本高于当前版本时拒绝打开，提示升级 Janus 或从 `backups/` 恢复。
 - **迁移的写法**：`MIGRATIONS` 中每条是一个版本号、一句说明和若干步骤。`Sql` 改表结构；`Add` 加字段，旧对象取给定的默认值（已有这个字段的不变）；`Drop` 删字段；其他情况（改名、由其他字段算出的默认值、改类型）用 `Custom` 函数；`Sql` 的语句和 `Custom` 函数都写在 `backend/src/store/migrations/steps/` 中它所改的那部分的文件里（`employees`、`agents`、`library`、`memories`、`runs`、`settings`、`steward`、`teams`），业务模块只保留当前的逻辑。步骤要用到的旧格式和旧规则（页放在哪、提交怎样写）抄进步骤自己的文件，不调用业务模块：业务代码以后改了，已有的迁移做的事也不变；也要改 Janus home 中文件的（凭据、移动目录）用 `Home`，它拿到那个数据版本时的 Janus home，`--dry-run` 时拿不到、不改文件；一个版本做的事被后来的版本整个撤销、中间也没有迁移读它时，步骤改为 `UndoneBy(后来的版本)`，编号和说明保留。字段步骤的目标是某类设置对象（`Target::Config(kind)`）或 Run 快照中的每个成员（`Target::RunMember`），重复执行不会再改动。事件记录发生了什么，迁移只给它改名：移动目录时把事件里的旧路径改成新路径（`backend/src/store/migrations/relocate/mod.rs` 的 `Relocation`，以及版本 77），事件类型、字段或取值改名时跟着改（版本 53 的管家、版本 77 的 `output.created`），读取代码只认现在的名字。

@@ -2,9 +2,11 @@
 //! source, waiting for the person to run it or set it aside. What running one did is in the log
 //! (`Tidied`), so it can be undone.
 
-use crate::store::db::{Db, wire};
+use janus_store::Db;
+
 use anyhow::Result;
 use janus_base::wire_enum;
+use janus_store::wire;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -90,11 +92,25 @@ fn plan_of(r: &rusqlite::Row) -> rusqlite::Result<TidyPlan> {
     })
 }
 
-impl Db {
+/// The queries of the steward's tidying of folders.
+pub trait TidyDb {
     /// Keep a new plan; the one still open for its folder, if any, is replaced by it. Both in one
     /// transaction: a folder never has two open.
-    pub fn add_tidy_plan(&self, p: &TidyPlan) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn add_tidy_plan(&self, p: &TidyPlan) -> Result<()>;
+
+    fn tidy_plan(&self, id: &str) -> Result<Option<TidyPlan>>;
+
+    /// The plans waiting for the person, oldest first.
+    fn open_tidy_plans(&self) -> Result<Vec<TidyPlan>>;
+
+    /// Decide open plan `id` (`Done` or `Dismissed`) at `at`: whether it was still open, so a plan
+    /// run twice at once is run once.
+    fn decide_tidy_plan(&self, id: &str, state: PlanState, at: i64) -> Result<bool>;
+}
+
+impl TidyDb for Db {
+    fn add_tidy_plan(&self, p: &TidyPlan) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute(
             "UPDATE steward_tidy_plans SET state = ?3, decided_at = ?2 WHERE source = ?1 AND state = ?4",
@@ -119,13 +135,12 @@ impl Db {
         Ok(())
     }
 
-    pub fn tidy_plan(&self, id: &str) -> Result<Option<TidyPlan>> {
-        let conn = self.0.lock().unwrap();
+    fn tidy_plan(&self, id: &str) -> Result<Option<TidyPlan>> {
+        let conn = self.conn();
         Ok(conn.query_row(&format!("{PLAN} WHERE id = ?1"), params![id], plan_of).optional()?)
     }
 
-    /// The plans waiting for the person, oldest first.
-    pub fn open_tidy_plans(&self) -> Result<Vec<TidyPlan>> {
+    fn open_tidy_plans(&self) -> Result<Vec<TidyPlan>> {
         self.rows(
             &format!("{PLAN} WHERE state = ?1 ORDER BY created_at, id"),
             params![PlanState::Open.as_str()],
@@ -133,10 +148,8 @@ impl Db {
         )
     }
 
-    /// Decide open plan `id` (`Done` or `Dismissed`) at `at`: whether it was still open, so a plan
-    /// run twice at once is run once.
-    pub fn decide_tidy_plan(&self, id: &str, state: PlanState, at: i64) -> Result<bool> {
-        let conn = self.0.lock().unwrap();
+    fn decide_tidy_plan(&self, id: &str, state: PlanState, at: i64) -> Result<bool> {
+        let conn = self.conn();
         let n = conn.execute(
             "UPDATE steward_tidy_plans SET state = ?2, decided_at = ?3 WHERE id = ?1 AND state = ?4",
             params![id, state.as_str(), at, PlanState::Open.as_str()],

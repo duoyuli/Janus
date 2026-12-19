@@ -2,8 +2,10 @@
 //! saved with something changed, written in the same transaction as the employee itself.
 
 use crate::employee::Employee;
-use crate::store::db::{ConfigKind, Db, put_config_in};
+
 use anyhow::Result;
+use janus_store::ConfigKind;
+use janus_store::Db;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -118,25 +120,42 @@ fn keep_version(tx: &Transaction<'_>, employee: &Employee, edit: &Edit, now: i64
     Ok(Some(version))
 }
 
-impl Db {
+/// The queries of a digital employee's versions.
+pub trait EmployeeHistoryDb {
     /// Save digital employee `employee` and, when something changed, keep it as its next version,
     /// together: the version it made, if any.
-    pub fn put_employee(&self, employee: &Employee, edit: &Edit, now: i64) -> Result<Option<i64>> {
-        let mut conn = self.0.lock().unwrap();
-        let tx = conn.transaction()?;
-        put_config_in(&tx, ConfigKind::Employee, &employee.id, &serde_json::to_value(employee)?, now)?;
-        let version = keep_version(&tx, employee, edit, now)?;
-        tx.commit()?;
-        Ok(version)
-    }
+    fn put_employee(&self, employee: &Employee, edit: &Edit, now: i64) -> Result<Option<i64>>;
 
     /// Take back a save that made version `version`: the employee is `before` again and that
     /// version goes, as if the save never happened. A save made since stands, with its version:
     /// putting `before` back over it would leave its version current on an employee it no longer
     /// describes. Whether one was made: the latest version is not the one taken back (or, for a
     /// save that kept none, no longer what `before` holds).
-    pub fn take_back_employee(&self, before: &Employee, version: Option<i64>, now: i64) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn take_back_employee(&self, before: &Employee, version: Option<i64>, now: i64) -> Result<()>;
+
+    /// Digital employee `id`'s versions, the oldest first.
+    fn employee_revisions(&self, id: &str) -> Result<Vec<Revision>>;
+
+    /// Its latest version's number: what it is now, as a run's member records it.
+    fn employee_version(&self, id: &str) -> Result<Option<i64>>;
+
+    /// Delete digital employee `id` with its versions: its id may be given to someone new, who
+    /// starts a history of their own.
+    fn delete_employee(&self, id: &str) -> Result<()>;
+}
+
+impl EmployeeHistoryDb for Db {
+    fn put_employee(&self, employee: &Employee, edit: &Edit, now: i64) -> Result<Option<i64>> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        self.put_config_in(&tx, ConfigKind::Employee, &employee.id, &serde_json::to_value(employee)?, now)?;
+        let version = keep_version(&tx, employee, edit, now)?;
+        tx.commit()?;
+        Ok(version)
+    }
+
+    fn take_back_employee(&self, before: &Employee, version: Option<i64>, now: i64) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         let latest: Option<(i64, String)> = tx
             .query_row(
@@ -154,7 +173,7 @@ impl Db {
         if !ours {
             return Ok(());
         }
-        put_config_in(&tx, ConfigKind::Employee, &before.id, &serde_json::to_value(before)?, now)?;
+        self.put_config_in(&tx, ConfigKind::Employee, &before.id, &serde_json::to_value(before)?, now)?;
         if let Some(version) = version {
             tx.execute(
                 "DELETE FROM employee_revisions WHERE employee_id = ?1 AND version = ?2",
@@ -165,24 +184,20 @@ impl Db {
         Ok(())
     }
 
-    /// Digital employee `id`'s versions, the oldest first.
-    pub fn employee_revisions(&self, id: &str) -> Result<Vec<Revision>> {
+    fn employee_revisions(&self, id: &str) -> Result<Vec<Revision>> {
         self.rows(&format!("{SELECT} WHERE employee_id = ?1 ORDER BY version"), params![id], revision_row)
     }
 
-    /// Its latest version's number: what it is now, as a run's member records it.
-    pub fn employee_version(&self, id: &str) -> Result<Option<i64>> {
-        let conn = self.0.lock().unwrap();
+    fn employee_version(&self, id: &str) -> Result<Option<i64>> {
+        let conn = self.conn();
         Ok(conn
             .query_row("SELECT MAX(version) FROM employee_revisions WHERE employee_id = ?1", params![id], |r| r.get(0))
             .optional()?
             .flatten())
     }
 
-    /// Delete digital employee `id` with its versions: its id may be given to someone new, who
-    /// starts a history of their own.
-    pub fn delete_employee(&self, id: &str) -> Result<()> {
-        let mut conn = self.0.lock().unwrap();
+    fn delete_employee(&self, id: &str) -> Result<()> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         tx.execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", params![ConfigKind::Employee.as_str(), id])?;
         tx.execute("DELETE FROM employee_revisions WHERE employee_id = ?1", params![id])?;

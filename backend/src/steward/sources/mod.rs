@@ -20,6 +20,8 @@ pub(in crate::steward) mod notifications;
 use crate::agents::kinds::{AgentKind, Fit};
 use crate::app::App;
 use crate::steward::connectors::{CollectEvery, Preset, Use, Way};
+use crate::steward::store::StewardDb;
+use crate::steward::store::notifications::NotificationsDb;
 use crate::steward::store::{Item, Place};
 use crate::steward::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};

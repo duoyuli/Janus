@@ -4,6 +4,7 @@
 
 use crate::steward::agent::work::{Task, Wake};
 use crate::steward::store::activity::ActivityData;
+use crate::steward::store::tidy::TidyDb;
 use crate::steward::store::tidy::{PlanState, TidyOp};
 use crate::steward::tests::{folder, ready, say, typed};
 use crate::steward::tidy::ops;

@@ -3,6 +3,7 @@
 //! pause before a failed attempt is tried again (`docs/review/20261120-agent_team_collaboration.md`).
 
 use super::*;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 use janus_model::run::status::SubtaskStatus;
 

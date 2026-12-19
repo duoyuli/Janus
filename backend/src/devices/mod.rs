@@ -6,12 +6,13 @@
 //! it holds anything a request could be made with.
 
 use crate::app::{App, Change};
-use crate::store::db::{AppSetting, ConfigKind};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::tr;
 use janus_base::util::{hex, now_ms, random_bytes};
+use janus_store::AppSetting;
+use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};

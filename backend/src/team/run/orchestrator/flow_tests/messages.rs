@@ -4,6 +4,7 @@
 use super::*;
 use crate::engine::action::ActionReply;
 use crate::engine::session::SendTo;
+use crate::store::db::RecordsDb;
 
 /// A message shows the moment it is sent (`pending`), then says how it went in: queued while
 /// the agent waits on a request, delivered by id when the turn ends; a note for an agent with

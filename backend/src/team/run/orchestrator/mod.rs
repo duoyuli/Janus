@@ -17,8 +17,6 @@ use crate::app::told::Happened;
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
 use crate::engine::acp::client::AcpConn;
-#[cfg(test)]
-use crate::store::db::ConfigKind;
 use crate::store::db::{AttemptUpdate, OutputRow, RecordRow};
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::text::{clip, short_sha};
@@ -38,6 +36,8 @@ use janus_model::run::subtasks::SubtaskDef;
 use janus_model::run::traces::Overlap;
 use janus_model::seats::Asker;
 use janus_model::session::status::StatusNote;
+#[cfg(test)]
+use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -84,6 +84,7 @@ use crate::engine::session::RecordSnapshot;
 use crate::engine::session::converse::*;
 use crate::engine::session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
 use crate::engine::session::{Cancelled, Msg, Sender, Steer};
+use crate::store::db::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;

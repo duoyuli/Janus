@@ -4,7 +4,9 @@
 use super::*;
 use crate::chat::NewChat;
 use crate::employee::history::Editor;
+use crate::employee::history::store::EmployeeHistoryDb;
 use crate::engine::action::ActionReply;
+use crate::store::db::RecordsDb;
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::{RecordKind, SoloKind};
 
@@ -269,7 +271,8 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let fifth = h.app.open_proposal(&id).unwrap().unwrap().proposal;
     h.app
         .db
-        .exec_for_test(
+        .conn()
+        .execute_batch(
             "CREATE TRIGGER no_created BEFORE INSERT ON events WHEN NEW.type = 'employees.created'
              BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
         )
@@ -282,7 +285,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     );
     assert!(h.app.db.employee_revisions("counsel").unwrap().is_empty(), "with the history it began");
     assert_eq!(h.app.open_proposal(&id).unwrap().map(|p| p.proposal), Some(fifth), "still open");
-    h.app.db.exec_for_test("DROP TRIGGER no_created;").unwrap();
+    h.app.db.conn().execute_batch("DROP TRIGGER no_created;").unwrap();
     let made = h.app.create_proposed(&id, fifth, &picks, &none, "fake").unwrap();
     let ids: Vec<&str> = made.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["counsel", "clerk"], "made once");

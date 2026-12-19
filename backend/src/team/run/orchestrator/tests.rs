@@ -8,6 +8,7 @@ use crate::engine::session::requests::cancelled_reply;
 use crate::engine::session::requests::is_user_request;
 use crate::engine::session::state::MainSession;
 use crate::engine::session::turn::edited_paths;
+use crate::store::db::RecordsDb;
 use crate::team::run::board::lead::wait_limit;
 use crate::team::run::board::tools::LeadTool;
 use janus_base::lang::Lang;
@@ -668,7 +669,7 @@ fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast(
     let heard: Vec<(i64, String)> = std::iter::from_fn(|| rx.try_recv().ok()).map(|e| (e.seq, e.text)).collect();
     assert_eq!(heard, [(1, "first".to_string()), (3, "third".to_string())]);
     // The database is gone: nothing is written, and nobody hears of it.
-    app.db.detach();
+    janus_store::testkit::detach(&app.db);
     assert!(app.store(event("refused")).is_none());
     assert!(rx.try_recv().is_err(), "a refused event is not broadcast");
     let _ = std::fs::remove_dir_all(&dir);

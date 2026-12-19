@@ -9,7 +9,11 @@ use super::steward::{say, steward};
 use super::*;
 use crate::steward::DraftSend;
 use crate::steward::store::MessageKind;
+use crate::steward::store::StewardDb;
+use crate::steward::store::teams::StewardTeamsDb;
 use crate::steward::store::teams::TeamMessageKind;
+use crate::steward::store::wiki::WikiDb;
+use crate::store::db::RecordsDb;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{RecordKind, SoloKind};
 
@@ -168,7 +172,8 @@ async fn a_chat_started_for_a_draft_is_never_started_again() {
     let draft = h.app.db.drafts().unwrap()[0].id.clone();
     h.app
         .db
-        .exec_for_test(
+        .conn()
+        .execute_batch(
             "CREATE TRIGGER no_went BEFORE UPDATE OF state ON steward_dispatches WHEN NEW.state = 'dispatched'
              BEGIN SELECT RAISE(ABORT, 'disk full'); END",
         )
@@ -180,7 +185,7 @@ async fn a_chat_started_for_a_draft_is_never_started_again() {
     assert_eq!((d.state, d.run.as_deref()), (DispatchState::Sending, Some(started[0].id.as_str())));
     assert!(h.app.db.drafts().unwrap().is_empty(), "not a draft to send again");
     assert!(h.app.send_steward_draft(&draft, DraftSend::default()).is_err());
-    h.app.db.exec_for_test("DROP TRIGGER no_went").unwrap();
+    h.app.db.conn().execute_batch("DROP TRIGGER no_went").unwrap();
 
     h.app.settle_sending_drafts().unwrap();
     let d = h.app.db.dispatch(&draft).unwrap().unwrap();
@@ -213,10 +218,11 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     // A chat that cannot start: the follow-up is as it was, and no dispatch is left.
     h.app
         .db
-        .exec_for_test("CREATE TRIGGER no_chat BEFORE INSERT ON solos BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+        .conn()
+        .execute_batch("CREATE TRIGGER no_chat BEFORE INSERT ON solos BEGIN SELECT RAISE(ABORT, 'disk full'); END")
         .unwrap();
     assert!(send(json!({ "to": "employee", "employee": "m1", "goal": "整理发布说明" })).is_err());
-    h.app.db.exec_for_test("DROP TRIGGER no_chat").unwrap();
+    h.app.db.conn().execute_batch("DROP TRIGGER no_chat").unwrap();
     assert!(h.app.db.follow_up(&id).unwrap().unwrap().sent.is_none(), "put back");
     assert!(h.app.db.dispatches(0).unwrap().is_empty(), "no dispatch left");
 

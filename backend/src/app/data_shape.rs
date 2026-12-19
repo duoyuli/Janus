@@ -1,83 +1,16 @@
-//! The registered shape of every object Janus stores, at the latest data version. A change to a
-//! shape is a change of data: it comes with a migration (`migrations.rs`) and a new
-//! `testdata/data_shape.json`. In tests every `put_config` is checked against these shapes, and
-//! the upgrade tests check every object a migrated database holds.
+//! Checking every object Janus stores against its shape at the latest data version: the plain
+//! JSON kinds by their registered fields (`janus_store::shape::SHAPES`) plus what an agent's kind
+//! adds, the kinds kept as typed structs by reading and writing them back. A change to a shape is
+//! a change of data: it comes with a migration and a new `testdata/data_shape.json`. A test's
+//! database checks every write with `check` (`app::testkit::db`), and the upgrade tests check every
+//! object a migrated database holds.
 
-use crate::store::db::ConfigKind;
 use anyhow::Result;
+use janus_store::ConfigKind;
+use janus_store::shape::{SHAPES, fields};
 use rusqlite::Connection;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-
-/// A setup object stored as plain JSON: the fields it always has and the ones it may have.
-pub struct Shape {
-    pub kind: ConfigKind,
-    pub required: &'static [&'static str],
-    pub optional: &'static [&'static str],
-}
-
-// @project-doc docs/architecture/20261213-data_migrations.md#migrations
-pub const SHAPES: &[Shape] = &[
-    Shape {
-        kind: ConfigKind::Employee,
-        required: &[
-            "id",
-            "name",
-            "duty", // The group it is listed under; empty for none.
-            "group",
-            "prompt",
-            "agent",
-            "model",
-            "effort",
-            "session",
-            "lead",
-            // Whether it proposes digital employees in a chat (`propose_employees`).
-            "proposeEmployees",
-            "color",
-            "initials",
-            // The hash of its picture (`data/employees/<id>/avatar.png`); empty shows the initials.
-            "avatar",
-        ],
-        // Default employees remember which default they came from (see `agents::sync_seeds`).
-        optional: &["seed"],
-    },
-    Shape {
-        kind: ConfigKind::Team,
-        required: &["id", "name", "path", "lead", "members", "sharedContext", "aboutYou", "readCommits"],
-        optional: &[],
-    },
-    // The paths of the person's home hidden from agents (`host_env`), one row; none means the defaults.
-    Shape { kind: ConfigKind::HostEnv, required: &["paths"], optional: &[] },
-    // The language the app is used in (`lang`), one row; none means Chinese.
-    Shape { kind: ConfigKind::Language, required: &["language"], optional: &[] },
-    // The time zone Janus keeps time in (`zone`, empty for the system's), one row; none follows the system.
-    Shape { kind: ConfigKind::TimeZone, required: &["zone"], optional: &[] },
-    // Code mode: whether the MCP router gives `run_code` (`enabled`), one row; none means on.
-    Shape { kind: ConfigKind::CodeMode, required: &["enabled"], optional: &[] },
-    // Whether a Git source with news is updated on its own, one row; none means on.
-    Shape { kind: ConfigKind::LibrarySettings, required: &["autoUpdate"], optional: &[] },
-    // Phone access: whether phones on the local network may reach Janus (`devices`), one row; none
-    // means off.
-    Shape { kind: ConfigKind::PhoneAccess, required: &["enabled"], optional: &[] },
-    Shape {
-        kind: ConfigKind::Agent,
-        required: &["id", "kind", "name", "auth", "commandPath", "prompt", "env", "status", "createdAt"],
-        // Plus the plain (non-secret) fields of the kind's sign-in methods; see `agent_fields`.
-        optional: &[
-            "importedEnv",
-            "checkStartedAt",
-            "check",
-            "checkedAt",
-            "elapsedMs",
-            "error",
-            "errorLog",
-            "agentInfo",
-            "options",
-            "reply",
-            "login",
-        ],
-    },
-];
 
 /// Fields of a team's member entries.
 const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
@@ -150,18 +83,6 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
 /// What is wrong with one member of a run's snapshot.
 pub fn check_member(data: &Value) -> Vec<String> {
     round_trip::<crate::engine::session::Member>(data)
-}
-
-fn fields(data: &Value, required: &[&str], optional: &[&str]) -> Vec<String> {
-    let Some(o) = data.as_object() else { return vec!["不是 JSON 对象".into()] };
-    let mut problems: Vec<String> =
-        required.iter().filter(|k| !o.contains_key(**k)).map(|k| format!("缺少字段 {k}")).collect();
-    problems.extend(
-        o.keys()
-            .filter(|k| !required.contains(&k.as_str()) && !optional.contains(&k.as_str()))
-            .map(|k| format!("多出字段 {k}")),
-    );
-    problems
 }
 
 /// A struct-backed object has the latest shape when reading and writing it gives it back

@@ -4,6 +4,7 @@
 
 use crate::steward::sources::notification_items::{AGAIN_MS, KEEP_MS};
 use crate::steward::sources::notifications::{self, Fake, JANUS_APP, Mark};
+use crate::steward::store::notifications::NotificationsDb;
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;
 use crate::steward::*;

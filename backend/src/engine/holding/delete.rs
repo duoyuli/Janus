@@ -5,6 +5,7 @@
 use crate::app::App;
 use crate::engine::action::Refused;
 use crate::engine::session::{Deleted, Member};
+use crate::store::db::RecordsDb;
 use janus_model::record::RecordKind;
 use std::sync::Arc;
 

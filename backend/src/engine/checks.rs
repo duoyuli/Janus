@@ -443,8 +443,8 @@ mod tests {
     use super::*;
     use crate::agents::AgentPhase;
     use crate::app::test_app;
-    use crate::store::db::ConfigKind;
     use janus_base::testkit::input;
+    use janus_store::ConfigKind;
 
     /// Before a trial run, each sign-in method says whether what it needs is there: a key or a
     /// token saved, a ChatGPT login, a Pi endpoint, files or variables copied. A secrets file Janus

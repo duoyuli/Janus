@@ -2,8 +2,9 @@
 //! together, page by page.
 
 use crate::steward::store::{Item, put_item_in, source_kept};
-use crate::store::db::{ConfigKind, Db};
 use anyhow::Result;
+use janus_store::ConfigKind;
+use janus_store::Db;
 use rusqlite::{OptionalExtension, params};
 
 /// Where the reading of a source's database got to: the last row read (its delivery time as
@@ -15,9 +16,29 @@ pub struct NotificationCursor {
     pub file: i64,
 }
 
-impl Db {
-    pub fn notification_cursor(&self, source: &str) -> Result<Option<NotificationCursor>> {
-        let conn = self.0.lock().unwrap();
+/// The queries of the steward's notifications.
+pub trait NotificationsDb {
+    fn notification_cursor(&self, source: &str) -> Result<Option<NotificationCursor>>;
+
+    /// Keep what one page of a source's notifications held, all or nothing: the items
+    /// (`put_item`), then where reading got to. Reading the same rows again changes nothing; a
+    /// source removed meanwhile (or all the steward's data) gets nothing. How many items are new
+    /// or changed comes back.
+    // @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
+    fn keep_notifications(&self, source: &str, items: &[Item], cursor: Option<&NotificationCursor>) -> Result<usize>;
+
+    /// Remove the items of the notifications of `sources` delivered before `before`. How many went
+    /// comes back.
+    fn expire_notifications(&self, sources: &[String], before: i64) -> Result<usize>;
+
+    /// Remove a source, all at once: its settings, its items, what it left aside, its plans to
+    /// tidy and where its reading got to. Whether there was one comes back.
+    fn remove_source(&self, source: &str) -> Result<bool>;
+}
+
+impl NotificationsDb for Db {
+    fn notification_cursor(&self, source: &str) -> Result<Option<NotificationCursor>> {
+        let conn = self.conn();
         Ok(conn
             .query_row(
                 "SELECT delivered, rec_id, file FROM steward_notification_cursors WHERE source = ?1",
@@ -27,18 +48,8 @@ impl Db {
             .optional()?)
     }
 
-    /// Keep what one page of a source's notifications held, all or nothing: the items
-    /// (`put_item`), then where reading got to. Reading the same rows again changes nothing; a
-    /// source removed meanwhile (or all the steward's data) gets nothing. How many items are new
-    /// or changed comes back.
-    // @project-doc docs/domains/20261206-steward_sources.md#reading_notifications
-    pub fn keep_notifications(
-        &self,
-        source: &str,
-        items: &[Item],
-        cursor: Option<&NotificationCursor>,
-    ) -> Result<usize> {
-        let mut conn = self.0.lock().unwrap();
+    fn keep_notifications(&self, source: &str, items: &[Item], cursor: Option<&NotificationCursor>) -> Result<usize> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         if !source_kept(&tx, source)? {
             return Ok(0);
@@ -58,10 +69,8 @@ impl Db {
         Ok(changed)
     }
 
-    /// Remove the items of the notifications of `sources` delivered before `before`. How many went
-    /// comes back.
-    pub fn expire_notifications(&self, sources: &[String], before: i64) -> Result<usize> {
-        let mut conn = self.0.lock().unwrap();
+    fn expire_notifications(&self, sources: &[String], before: i64) -> Result<usize> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         let mut gone = 0;
         for source in sources {
@@ -71,10 +80,8 @@ impl Db {
         Ok(gone)
     }
 
-    /// Remove a source, all at once: its settings, its items, what it left aside, its plans to
-    /// tidy and where its reading got to. Whether there was one comes back.
-    pub fn remove_source(&self, source: &str) -> Result<bool> {
-        let mut conn = self.0.lock().unwrap();
+    fn remove_source(&self, source: &str) -> Result<bool> {
+        let mut conn = self.conn();
         let tx = conn.transaction()?;
         let had = tx.execute(
             "DELETE FROM configs WHERE kind = ?1 AND id = ?2",

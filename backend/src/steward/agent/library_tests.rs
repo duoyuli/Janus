@@ -3,6 +3,7 @@
 //! reply; a skill is read from the library, never a file outside it.
 
 use crate::steward::agent::work::{Job, Task, Wake};
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{ActivityData, UsedTool};
 use crate::steward::tests::{ready, typed};
 use janus_base::lang::Lang;

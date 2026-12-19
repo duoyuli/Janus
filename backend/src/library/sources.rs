@@ -8,9 +8,9 @@ use super::offers::{self, Offer};
 use crate::app::App;
 use crate::library::skill::store;
 use crate::library::{Origin, Resource, ResourceKind, imported_offer, skill};
-use crate::store::db::ConfigKind;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::now_ms;
+use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -79,7 +79,7 @@ impl Default for LibrarySettings {
     }
 }
 
-impl crate::store::db::AppSetting for LibrarySettings {
+impl janus_store::AppSetting for LibrarySettings {
     const KIND: ConfigKind = ConfigKind::LibrarySettings;
 }
 

@@ -4,6 +4,7 @@
 
 use crate::api::{Via, router};
 use crate::app::{App, test_app};
+use crate::employee::history::store::EmployeeHistoryDb;
 use reqwest::{Client as Http, StatusCode};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -382,7 +383,7 @@ async fn paired_devices_read_the_editors_credentials() {
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
     let agent = crate::agents::test_agent("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
-    app.db.put_config(crate::store::db::ConfigKind::Agent, "c1", &agent, 1).unwrap();
+    app.db.put_config(janus_store::ConfigKind::Agent, "c1", &agent, 1).unwrap();
     let env = "/api/agents/c1/env";
     let values = "/api/library/mcp/nope/draft";
     assert_eq!(

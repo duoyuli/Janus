@@ -3,6 +3,7 @@
 //! output, and stops at its time limit, when the shell is turned off or the conversation ends.
 
 use crate::steward::agent::work::{Job, Task, Wake};
+use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{ActivityData, RanEnd, RanLog};
 use crate::steward::tests::{ready, typed};
 use janus_base::lang::Lang;

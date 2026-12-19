@@ -37,6 +37,7 @@ use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, Disp
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::{Settings, TeamAccess};
+use crate::store::db::RecordsDb;
 use crate::store::db::{RecordRow, RecordsPage};
 use crate::team::Team;
 use crate::team::run::queue::Origin;
@@ -529,6 +530,8 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::drafts::{draft_meant, draft_words};
+    use crate::steward::store::StewardDb;
+    use crate::steward::store::teams::StewardTeamsDb;
     use crate::steward::store::teams::{Dispatch, DispatchState, DispatchTo};
     use crate::steward::store::{Message, MessageKind, Via};
 
@@ -628,7 +631,7 @@ mod tests {
     /// stopped sending (its chat not there) waits again, and one that went stays sent.
     #[test]
     fn a_draft_is_started_once_and_one_that_failed_waits_again() {
-        use crate::steward::store::teams::{ChatWho, DispatchTo};
+        use crate::steward::store::teams::{ChatWho, DispatchTo, StewardTeamsDb};
         let (app, _) = crate::steward::tests::ready("steward-draft-once");
         let draft = Dispatch {
             to: DispatchTo::Chat { project: String::new(), with: ChatWho::Employee("gone".into()) },
@@ -668,7 +671,7 @@ mod tests {
         app.db.add_message(&said(2)).unwrap();
         assert_eq!(app.db.drafts().unwrap().len(), 1);
         assert_eq!(app.db.messages(0).unwrap().len(), 1);
-        let poke = |sql: &str| app.db.0.lock().unwrap().execute(sql, []).unwrap();
+        let poke = |sql: &str| app.db.conn().execute(sql, []).unwrap();
         poke("UPDATE steward_dispatches SET via = 'fax'");
         assert!(app.db.dispatch("d1").is_err());
         poke("UPDATE steward_dispatches SET via = 'app', state = 'later'");
@@ -689,7 +692,7 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("steward-list-teams");
         let app = crate::app::test_app(&dir);
         let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
-        app.db.put_config(crate::store::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
+        app.db.put_config(janus_store::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });
             app.save_employee(&janus_base::testkit::input(body)).unwrap();
@@ -745,7 +748,7 @@ mod tests {
         let mut settings = super::Settings::default();
         settings.teams.insert(seen.id.clone(), super::TeamAccess::Ask);
         settings.teams.insert(hidden.id.clone(), super::TeamAccess::Off);
-        app.db.delete_config(crate::store::db::ConfigKind::Employee, "bob").unwrap();
+        app.db.delete_config(janus_store::ConfigKind::Employee, "bob").unwrap();
         let listed = app.list_teams(&settings, Lang::En).unwrap();
         assert_eq!(
             listed,

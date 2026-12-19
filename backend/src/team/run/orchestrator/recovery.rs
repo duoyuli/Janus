@@ -9,6 +9,8 @@ use super::actions::never_started;
 use super::*;
 use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 use crate::engine::view::PauseCause;
+use crate::store::db::RecordsDb;
+use crate::store::db::solos::SolosDb;
 use janus_base::lang::Lang;
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;

@@ -5,6 +5,7 @@
 use crate::app::App;
 use crate::engine::action::{ActionReply, ActionRequest, Refused, Settled};
 use crate::store::db::RecordRow;
+use crate::store::db::RecordsDb;
 use anyhow::anyhow;
 use janus_base::util::now_ms;
 use janus_model::record::LogOwner;

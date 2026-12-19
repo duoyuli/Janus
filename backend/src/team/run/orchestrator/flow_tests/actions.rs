@@ -7,6 +7,7 @@ use crate::chat::NewChat;
 use crate::engine::action::ActionReply;
 use crate::engine::action::ActionRequest;
 use crate::engine::action::Settled;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 
 /// One `commandId` acts once even when two requests carry it at the same time, a repeat after it
@@ -280,7 +281,8 @@ async fn a_cancel_that_cannot_be_stored_changes_nothing() {
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     h.app
         .db
-        .exec_for_test(
+        .conn()
+        .execute_batch(
             "CREATE TRIGGER no_cancel BEFORE UPDATE OF status ON runs WHEN NEW.status = 'cancelled'
              BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
         )
@@ -293,7 +295,7 @@ async fn a_cancel_that_cannot_be_stored_changes_nothing() {
     assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Running);
     let events = h.app.db.events(&run, 0).unwrap();
     assert!(!events.iter().any(|e| e.kind == "run.cancelled"), "no cancel on record");
-    h.app.db.exec_for_test("DROP TRIGGER no_cancel;").unwrap();
+    h.app.db.conn().execute_batch("DROP TRIGGER no_cancel;").unwrap();
     act(&h, &run, json!({ "type": "cancel" }));
     assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Cancelled);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -324,7 +326,8 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     h.app
         .db
-        .exec_for_test(
+        .conn()
+        .execute_batch(
             "CREATE TRIGGER fail_orchestration BEFORE INSERT ON events WHEN NEW.type = 'orchestration.accepted'
              BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
         )
@@ -335,7 +338,7 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!subtask_event(&events(&h.app, &run), "attempt.started", "T1"), "nothing started");
 
-    h.app.db.exec_for_test("DROP TRIGGER fail_orchestration;").unwrap();
+    h.app.db.conn().execute_batch("DROP TRIGGER fail_orchestration;").unwrap();
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;

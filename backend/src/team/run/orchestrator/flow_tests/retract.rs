@@ -7,6 +7,7 @@ use crate::engine::action::ActionReply;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
 use crate::engine::view::Layout;
+use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 
 /// What the conversation `key` offers to take back, as the app reads it.

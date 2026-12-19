@@ -35,6 +35,7 @@ mod receive;
 #[cfg(test)]
 mod tests;
 
+use crate::steward::store::wechat::WechatDb;
 use ilink::Ilink;
 pub use ilink::PROTOCOL;
 
