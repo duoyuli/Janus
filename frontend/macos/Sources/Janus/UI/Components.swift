@@ -44,6 +44,17 @@ extension Color {
     static let memory = Color(light: "#0b7285", dark: "#56b6c2")
     /// WeChat's own green, on what came from or went to the person's WeChat.
     static let wechat = Color(light: "#07a35a", dark: "#3ad37f")
+    /// What an agent says along the way, under the reply that ends its turn (`NSColor.aside`).
+    static let aside = Color(nsColor: .aside)
+}
+
+extension NSColor {
+    /// See `Color.aside`. In light it is the system's secondary label. In dark that one (white at
+    /// 55%) stands on a card almost as bright as the reply, so it is One Dark's muted text, which
+    /// keeps the contrast the secondary label has in light (about 4:1 on the card).
+    static let aside = NSColor(name: nil) { a in
+        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(Color(hex: "#838994")) : .secondaryLabelColor
+    }
 }
 
 /// The corner radii, small and few (docs/architecture/20261206-macos_ui_conventions.md#design_tokens).

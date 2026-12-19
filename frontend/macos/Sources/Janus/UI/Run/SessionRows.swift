@@ -311,7 +311,7 @@ struct TextRow: View {
         if !words.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 MarkdownText(text: words)
-                    .foregroundStyle(reply ? Color.primary : Color.secondary)
+                    .foregroundStyle(reply ? Color.primary : Color.aside)
                 if let folded { WholeToggle(open: folded.open, action: toggle) }
             }
             .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
