@@ -58,6 +58,53 @@ async fn a_long_wait_ends_when_the_person_writes_to_the_lead() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A message steered into the lead's turn after its last call ended, just before it calls
+/// `wait`, reaches the agent only once that call returns: the wait ends at once for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_steered_in_before_the_wait_ends_it() {
+    let h = harness("collab-wait-steered", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    std::fs::write(h.dir.join("fake/steer"), "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    holding_lead(&h, &run);
+    // The lead's last call ended here.
+    let ended = events(&h.app, &run).last().unwrap().seq;
+    h.app.run(&run).unwrap().hub.st.lock().unwrap().lead.called_at = ended;
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "顺便把 README 也改了" }));
+    wait_until(&h.app, &run, "steered in", |evs| {
+        evs.iter().any(|e| e.kind == "message.routed" && e.data.as_ref().is_some_and(|d| d["delivery"] == "steer"))
+    })
+    .await;
+    let began = tokio::time::Instant::now();
+    let (woke, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    assert!(began.elapsed() < Duration::from_secs(5), "took {:?}", began.elapsed());
+    assert!(woke.contains("有发给你的消息"), "{woke}");
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The person stopping the lead's turn ends the `wait` it was in without taking the board's
+/// entries: nobody would read them, so the next `wait` brings them.
+#[tokio::test(flavor = "multi_thread")]
+async fn interrupting_the_lead_voids_its_wait() {
+    let h = harness("collab-wait-interrupt", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    holding_lead(&h, &run);
+    let (app, id) = (h.app.clone(), run.clone());
+    let began = tokio::time::Instant::now();
+    let waiting = tokio::spawn(async move { tool(&app, &id, "lead", "wait", json!({ "timeout_sec": 120 })).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
+    let (void, err) = waiting.await.unwrap();
+    assert!(began.elapsed() < Duration::from_secs(10), "took {:?}", began.elapsed());
+    assert!(err && void.contains("打断"), "{void}");
+    let (later, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(later.contains("[开始] T1"), "the entries stayed unread: {later}");
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Entries that only inform ride along with the next one the lead has to see: a start does not
 /// cost the lead a turn of its own, a finished subtask or a question still ends the wait at once.
 #[tokio::test(flavor = "multi_thread")]

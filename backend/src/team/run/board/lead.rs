@@ -267,8 +267,13 @@ impl App {
                 .as_ref()
                 .is_none_or(|w| st.sessions.get(&SessionKey::Lead).is_some_and(|s| w.ptr_eq(&Arc::downgrade(&s.conn))))
         };
+        // A message steered in after the lead's last call ended reaches the agent only when this
+        // call returns, like one steered in while it waits.
+        let from = run.hub.st.lock().unwrap().lead.called_at;
+        let steered =
+            from > 0 && self.db.events(&run.hub.id, from).map_err(|e| format!("{e:#}"))?.iter().any(steered_to_lead);
         // Where the board stood when the call began: a message routed before it went into the
-        // lead's turn already.
+        // lead's turn already, or waits for the turn to end.
         let mut began: Option<i64> = None;
         loop {
             let notified = run.board_wake.notified();
@@ -292,7 +297,15 @@ impl App {
             // A message for the lead, or the person taking its session over: the agent reads the
             // message, or ends its turn for the person, only once this call returns.
             let since = *began.get_or_insert(last);
-            let called = events.iter().any(|e| e.seq > since && calls_lead(e));
+            if events.iter().any(|e| e.seq > since && voids_board_wait(e)) {
+                // The agent dropped this call with its turn: what the board holds stays unread.
+                return Err(tr!(
+                    lang,
+                    "你的这一轮被用户打断，这次等待作废。",
+                    "The person stopped your turn; this wait no longer counts."
+                ));
+            }
+            let called = steered || events.iter().any(|e| e.seq > since && calls_lead(e));
             for e in &events {
                 if let Some(entry) = board_entry(run, e) {
                     entries.push(entry);

@@ -1196,7 +1196,8 @@ def start_monitor(sid):
     """Claude Code's Monitor on the command in FAKE_DIR/monitor-go (`tail -n +<n> -F '<file>'`): the call is reported
     and the turn ends with the goal still active. Each batch of new lines in the file then starts a turn of the agent's
     own, sent only as session updates ("monitor woke <first line>" is logged, and said); once FAKE_DIR/lead-go exists
-    it says that file's report and clears its goal."""
+    it says that file's report and clears its goal. Once FAKE_DIR/monitor-stop exists the agent stops the Monitor with
+    TaskStop ("monitor stopped" is logged)."""
     import time
     go = os.path.join(DIR, "monitor-go")
     cmd = open(go).read().strip()
@@ -1222,6 +1223,18 @@ def start_monitor(sid):
                 log("monitor woke " + lines[seen])
                 say(sid, "看板来了：" + lines[seen])
                 seen = len(lines)
+            stop = os.path.join(DIR, "monitor-stop")
+            if os.path.exists(stop):
+                os.remove(stop)
+                end = {"toolCallId": "stop-" + call["toolCallId"], "title": "TaskStop", "kind": "other",
+                       "_meta": {"claudeCode": {"toolName": "TaskStop"}}, "rawInput": {"task_id": call["toolCallId"]}}
+                send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": dict(
+                    end, sessionUpdate="tool_call", status="pending")}})
+                send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+                    "sessionUpdate": "tool_call_update", "toolCallId": end["toolCallId"], "status": "completed",
+                    "_meta": end["_meta"]}}})
+                log("monitor stopped")
+                return
             go = os.path.join(DIR, "lead-go")
             if os.path.exists(go):
                 say(sid, open(go).read())

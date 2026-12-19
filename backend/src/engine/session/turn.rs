@@ -483,6 +483,7 @@ impl App {
                         h.hub().with_watch(&key, n, |w| {
                             w.phase = MemberStatus::Thinking;
                             w.last_tool = clip(&title, 60);
+                            w.in_call = false;
                         });
                     }
                     let ms = turn.started.remove(&id).map(|at| now_ms() - at);
@@ -496,6 +497,7 @@ impl App {
                     h.hub().with_watch(&key, n, |w| {
                         w.phase = phase;
                         w.last_tool = clip(&title, 60);
+                        w.in_call = true;
                     });
                     if now_ms() - turn.last_status > 1500 {
                         turn.last_status = now_ms();
@@ -555,6 +557,7 @@ impl App {
             let ms = turn.started.remove(&id).map(|at| now_ms() - at);
             self.record_call(h, &id, &call, CallEnd::Cancelled, ms, ctx);
         }
+        h.hub().with_watch(&ctx.session(), ctx.attempt.unwrap_or(0), |w| w.in_call = false);
     }
 
     /// Record the commands a session offers (`acp_view::commands`) when they changed since it last

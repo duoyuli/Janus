@@ -180,3 +180,82 @@ async fn a_monitor_on_another_file_is_not_a_wait() {
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
+
+/// The Monitor command `wait` gives a Claude Code lead, once its Monitor is seen watching.
+async fn arm_monitor(h: &Harness, run: &str) -> Arc<Run> {
+    let (told, _) = tool(&h.app, run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    let cmd = told.split('`').nth(1).unwrap_or_default().to_string();
+    assert!(cmd.contains("lead-events"), "{told}");
+    release(h, "monitor-go", &cmd);
+    let r = h.app.run(run).unwrap();
+    for _ in 0..100 {
+        if r.lead_monitors() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(r.lead_monitors(), "the Monitor call was seen: {}", h.calls());
+    r
+}
+
+/// A subtask that finishes while a Claude Code lead sets its Monitor up (it loads the tool
+/// first, so it is neither told to rest any more nor watching yet) is written to the file as soon
+/// as the Monitor starts, instead of waiting for the Monitor to expire.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_finish_while_the_monitor_is_set_up_reaches_the_file() {
+    let h = harness("native-setup", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    std::fs::write(h.dir.join("fake/monitor"), "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let (told, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    let cmd = told.split('`').nth(1).unwrap_or_default().to_string();
+    assert!(cmd.contains("lead-events"), "{told}");
+
+    // ToolSearch loading Monitor: a call that is not `wait`.
+    let r = h.app.run(&run).unwrap();
+    r.tell_lead_rests(false);
+    release(&h, "t1-go", "");
+    wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(pushes(&h.app, &run).is_empty(), "a lead at work is not pushed it: {:?}", pushes(&h.app, &run));
+
+    release(&h, "monitor-go", &cmd);
+    wait_until(&h.app, &run, "the finish written", |_| h.calls().contains("monitor woke [Janus 看板推送]")).await;
+    let file = std::fs::read_to_string(h.app.dirs(&r).lead_events()).unwrap();
+    assert!(file.contains("[完成] T1"), "{file}");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A Claude Code lead whose Monitor watches rests only while it has no call running: a call that
+/// hangs is reported as any lead's silence. Once it stops the Monitor, pushes go into its
+/// session again and `wait` says how to start another.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_lead_at_work_or_without_its_monitor_does_not_rest() {
+    let h = harness("native-stop", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    std::fs::write(h.dir.join("fake/monitor"), "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let r = arm_monitor(&h, &run).await;
+
+    r.hub.with_watch(&SessionKey::Lead, 0, |w| w.in_call = true);
+    quiet_long(&r);
+    h.app.watchdog(&*r);
+    assert!(has(&events(&h.app, &run), "lead.stalled"), "a call that hangs under the Monitor is reported");
+    r.hub.with_watch(&SessionKey::Lead, 0, |w| w.in_call = false);
+
+    std::fs::write(h.dir.join("fake/monitor-stop"), "").unwrap();
+    wait_until(&h.app, &run, "the Monitor stopped", |_| h.calls().contains("monitor stopped")).await;
+    for _ in 0..100 {
+        if !r.lead_monitors() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!r.lead_monitors(), "TaskStop ends the Monitor's watch");
+    let (again, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    assert!(again.contains("tail -n +") && !again.contains("Monitor 还在"), "{again}");
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}

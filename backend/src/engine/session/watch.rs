@@ -48,6 +48,9 @@ pub(crate) struct Watch {
     /// A goal's lead watches its events file with Claude Code's Monitor until then (0: it does
     /// not): it has no turn of its own until a line there wakes it.
     pub(crate) monitor_until_ms: i64,
+    /// A tool call of the session is running: a lead whose Monitor watches is at work, not
+    /// waiting, and its silence counts.
+    pub(crate) in_call: bool,
 }
 
 /// While alive, the session waits on a person and the watchdog leaves it alone; dropping it
@@ -234,7 +237,7 @@ impl App {
             .unwrap()
             .iter_mut()
             .filter_map(|(session, w)| {
-                if w.human || w.waits > 0 || w.told_to_wait || w.monitor_until_ms > now {
+                if w.human || w.waits > 0 || w.told_to_wait || (w.monitor_until_ms > now && !w.in_call) {
                     // Waiting on a person, or a lead waiting for its board, is not the agent's
                     // silence; the clock starts once they are done.
                     w.last_ms = now;

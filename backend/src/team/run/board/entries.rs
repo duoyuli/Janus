@@ -7,6 +7,7 @@ use crate::base::text::{clip, compact};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::LOOP_REPEAT;
+use crate::engine::session::delivery::Delivery;
 use crate::engine::session::watch::StallReason;
 use crate::store::db::Event;
 use crate::team::run::attempts::session::*;
@@ -25,7 +26,21 @@ use serde_json::Value;
 /// polls in a sleep loop: those that end it (`ends_board_wait`), and a subtask dropped by a cancel,
 /// which may leave nothing open on the board.
 pub(crate) fn wakes_board_wait(e: &Event) -> bool {
-    ends_board_wait(e) || calls_lead(e) || e.kind() == EventKind::SubtaskSkippedByDecision
+    ends_board_wait(e) || calls_lead(e) || voids_board_wait(e) || e.kind() == EventKind::SubtaskSkippedByDecision
+}
+
+/// The person stopped the lead's turn: the `wait` it was in has nobody to return to, so it ends
+/// without taking what the board holds.
+pub(crate) fn voids_board_wait(e: &Event) -> bool {
+    e.subtask.is_none() && e.to() == Some(Actor::Lead) && e.kind() == EventKind::SessionInterrupted
+}
+
+/// A message steered into the lead's turn: the agent reads it at its next call's end.
+pub(crate) fn steered_to_lead(e: &Event) -> bool {
+    e.subtask.is_none()
+        && e.to() == Some(Actor::Lead)
+        && e.kind() == EventKind::MessageRouted
+        && e.data.as_ref().and_then(|d| d["delivery"].as_str()).and_then(Delivery::parse) == Some(Delivery::Steer)
 }
 
 /// Events that end a `wait` at once without being board entries: a message for the lead, steered

@@ -564,6 +564,9 @@ pub(crate) struct LeadState {
     phase: LeadPhase,
     /// The last event the lead has seen on the board, through `wait` or pushed into its session.
     pub(crate) cursor: i64,
+    /// Where the lead's last tool call ended on the board: a message steered in after it has not
+    /// reached the agent yet (`board_wait`).
+    pub(crate) called_at: i64,
     /// How many of the lead's `wait` calls are in progress (an agent may make parallel calls):
     /// while any is, they hand it the board themselves and nothing is pushed.
     pub(crate) waits: usize,
@@ -885,15 +888,23 @@ impl Holder for Run {
     /// only its calls other than Janus's own tools count), and the files a call edited join the
     /// run's traces.
     /// The lead doing anything but `wait` is no longer waiting as it was told; a Monitor it
-    /// started on its events file watches for the board from now on.
+    /// started on its events file watches for the board from now on, and hears at once what
+    /// finished while it set it up. Stopping a background task may stop that Monitor: pushes go
+    /// into its session again, and the next `wait` says how to start another.
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         if ctx.subtask.is_some() || !crate::engine::session::calls::janus_own(entry) {
             app.watch_call(self, &ctx.session(), entry);
+        }
+        if ctx.subtask.is_none() {
+            self.hub.st.lock().unwrap().lead.called_at = seq;
         }
         if ctx.subtask.is_none() && !crate::engine::session::calls::board_wait(entry) {
             self.tell_lead_rests(false);
             if let Some(until) = self.monitor_until(app, entry) {
                 self.hub.with_watch(&SessionKey::Lead, 0, |w| w.monitor_until_ms = until);
+                self.lead_nudge.notify_one();
+            } else if stops_task(entry) {
+                self.hub.with_watch(&SessionKey::Lead, 0, |w| w.monitor_until_ms = 0);
             }
         }
         if !edited.is_empty() {
@@ -947,6 +958,11 @@ impl Holder for Run {
         let st = self.hub.st.lock().unwrap();
         st.subtasks.iter().any(|t| !t.status().terminal() || t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor))
     }
+}
+
+/// Claude Code's call `entry` stopped one of its background tasks, a Monitor among them.
+fn stops_task(entry: &Value) -> bool {
+    matches!(entry["_meta"]["claudeCode"]["toolName"].as_str(), Some("TaskStop" | "KillShell" | "KillBash"))
 }
 
 impl Own for RunState {
