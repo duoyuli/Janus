@@ -45,6 +45,9 @@ struct SessionInfo {
     var composer: SessionComposer
     /// Its newest turn runs: the session works on its own or on the person's message.
     var busy: Bool
+    /// The line under the conversation that the agent is at it, with its thinking (`WorkingLine`):
+    /// the detail level's while the turn runs, as the server says.
+    var working: Bool
     /// The rows as served (`Conversation.rows` applies the person's clicks).
     var rows: JSON
     var plan: [Conversation.Step]
@@ -75,6 +78,7 @@ struct SessionInfo {
         chat = j["chat"].bool ?? false
         composer = SessionComposer(served: j["composer"].str, idle: idle)
         busy = j["busy"].bool ?? false
+        working = j["working"].bool ?? false
         rows = j["rows"]
         plan = j["plan"].array.map { Conversation.Step(content: $0["content"].str, status: PlanStepStatus(rawValue: $0["status"].str)) }
         controls = j["controls"].array.map(Conversation.Control.init)
@@ -172,7 +176,7 @@ struct SessionCard: View {
                 Divider()
             }
             PlanStrip(steps: info.plan)
-            SessionScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, busy: info.busy, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
+            SessionScroll(run: run, st: st, rows: Self.rows(run: run, st: st, info: info, target: target), target: target, empty: info.evs.isEmpty, working: info.working, last: info.evs.last?.seq ?? 0, sent: sent, density: density, docked: run.canAct, jump: run.jump.flatMap { $0.target == target ? $0 : nil }) { id, open in
                 run.sessionOpen[target, default: [:]][id] = open
             }
                 // Each conversation keeps its own place; another subtask's session opens at its newest.

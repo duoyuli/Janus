@@ -41,6 +41,9 @@ enum Conversation {
         let stats: String
         /// A finished turn's line: how long it worked and what it did.
         let summary: String
+        /// In the summary, the step a running turn is on: its newest call, worded by that call's
+        /// line (`TurnHead`).
+        let step: Int?
     }
 
     /// A long reply or a result the summary shows in brief: the opening the server cut (`text`;
@@ -89,8 +92,7 @@ enum Conversation {
 
     /// The rows the server laid out (`rows` of a conversation), with the person's own clicks
     /// (`open`, by row id) applied: a folded turn leaves out what folds with it, an opened group of
-    /// calls shows open, and the running turn's group split off at the step the agent is on shows
-    /// whole once clicked. `events` finds an event by its seq.
+    /// calls shows open. `events` finds an event by its seq.
     static func rows(_ served: JSON, events: @escaping (Int) -> Event?, open: [Int: Bool]) -> [Row] {
         let all = served.array
         let evs = { (j: JSON) in j.array.compactMap { $0.int.flatMap(events) } }
@@ -117,21 +119,12 @@ enum Conversation {
                 out.append(.item(e, gap: gap))
             case .head:
                 let h = Head(turn: r["turn"].int ?? 0, member: r["member"].str, running: r["running"].bool ?? false,
-                             start: r["start"].double ?? 0, end: r["end"].double ?? 0, stats: r["stats"].str, summary: r["summary"].str)
+                             start: r["start"].double ?? 0, end: r["end"].double ?? 0, stats: r["stats"].str, summary: r["summary"].str,
+                             step: r["step"].int)
                 out.append(.head(id: id, h, open: r["open"].bool.map { open[id] ?? $0 }, gap: gap))
             case .activity:
-                // The step the agent is on, split off its group: the group shows whole once clicked.
-                if let whole = r["partOf"].int, open[whole] != nil { continue }
-                var shown = evs(r["events"])
-                var state = r["open"].bool
-                if let clicked = open[id] {
-                    if r["whole"].exists {
-                        shown = evs(r["whole"])
-                        state = r["sole"].bool == true ? nil : clicked
-                    } else if state != nil {
-                        state = clicked
-                    }
-                }
+                let shown = evs(r["events"])
+                let state = r["open"].bool.map { open[id] ?? $0 }
                 // A folded group shows its own line without its calls, which the view brings once
                 // the group is opened (`RunModel.viewPath`); meanwhile it is drawn without them.
                 guard !shown.isEmpty || !r["events"].array.isEmpty else { continue }

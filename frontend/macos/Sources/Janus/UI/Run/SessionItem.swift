@@ -113,6 +113,19 @@ struct ToolRow: View {
     let st: RunState
     let e: Event
 
+    /// A call still running shows its newest frame: a title the agent filled in later, its output so far.
+    static func live(_ run: RunModel, _ t: ServedLine.Tool, _ e: Event) -> LivePreview.Tool? {
+        t.preview.isEmpty ? nil : run.preview[t.preview]?.tools[e.data["callId"].str]
+    }
+
+    /// The call in a few words, as its newest frame or its record has it: `正在运行 git log`; a
+    /// board call by what it did.
+    static func words(_ run: RunModel, _ t: ServedLine.Tool, _ e: Event) -> String {
+        if t.board { return t.what }
+        let (verb, what) = live(run, t, e).map { ($0.verb, $0.what) } ?? (t.verb, t.what)
+        return [verb, what].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     var body: some View {
         guard case .tool(let t)? = st.lines[e.seq] else { return AnyView(EmptyView()) }
         if t.state == .failed {
@@ -123,8 +136,7 @@ struct ToolRow: View {
 
     @ViewBuilder private func rows(_ t: ServedLine.Tool) -> some View {
         let d = e.data
-        // A call still running shows its newest frame: a title the agent filled in later, its output so far.
-        let live = t.preview.isEmpty ? nil : run.preview[t.preview]?.tools[d["callId"].str]
+        let live = Self.live(run, t, e)
         let input = live.map { $0.input.isEmpty ? $0.title : $0.input } ?? (d["input"].truthy ? d["input"].str : e.text)
         let (verb, what, mono) = live.map { ($0.verb, $0.what, $0.mono) } ?? (t.verb, t.what, t.mono)
         let failed = t.state == .failed
@@ -142,7 +154,7 @@ struct ToolRow: View {
                         Text(t.tag).font(.system(size: 11, design: .monospaced)).chip(.accent)
                         Text(t.what).font(.callout).lineLimit(1).truncationMode(.tail)
                     } else if t.state.running {
-                        Shimmer(text: [verb, what].filter { !$0.isEmpty }.joined(separator: " "))
+                        Shimmer(text: Self.words(run, t, e))
                     } else {
                         if !verb.isEmpty { Text(verb).font(.callout).foregroundStyle(failed ? Tone.red.color : .secondary) }
                         Text(verbatim: what).font(mono ? .system(.callout, design: .monospaced) : .callout)

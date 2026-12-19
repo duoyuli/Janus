@@ -659,7 +659,7 @@
 "试运行" = "Trial Run";
 "详情" = "Details";
 "详细" = "Detailed";
-"详细：每次工具调用都显示；摘要：只看对话、请求和结果" = "Detailed: every tool call. Summary: only messages, requests and results.";
+"摘要：只看结果，你说的话、Agent 的回复、改了的文件和等你处理的事，进行中的一轮只占一行；详细：看全部过程，每次工具调用、思考和过程中说的话" = "Summary: only the results: your messages, the Agent's replies, changed files and what needs you; a running turn takes one line. Detailed: the whole of the work: every tool call, thought and remark along the way.";
 "想要什么结果？" = "What result do you want?";
 "可以 ⌘V 贴截图" = "Paste a screenshot with ⌘V";
 "%lld 字" = "%lld characters";

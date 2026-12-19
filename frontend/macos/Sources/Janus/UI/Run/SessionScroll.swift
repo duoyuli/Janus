@@ -1,24 +1,25 @@
 import SwiftUI
 
-/// How much of an agent's work a conversation shows: every tool call, or only what was said,
-/// asked and delivered. One choice for all conversations, remembered on this Mac; the server lays
-/// the conversations out at it.
+/// How much of an agent's work a conversation shows: only what was said, asked and delivered, a
+/// running turn as one line (the summary); or all of it, every call, thought and remark (the
+/// detail). One choice for all conversations, remembered on this Mac; the server lays the
+/// conversations out at it.
 enum SessionDensity: String {
     case detail, summary
     static let key = "janus.sessionDensity"
     static var current: SessionDensity { UserDefaults.janus.string(forKey: key).flatMap(SessionDensity.init(rawValue:)) ?? .summary }
 }
 
-/// How much of a conversation shows: every tool call, or the talk, the requests and the results.
+/// How much of a conversation shows: the results, or the whole of the work.
 struct DensityPicker: View {
     @Binding var density: SessionDensity
     var body: some View {
         Picker(L.text("显示"), selection: $density) {
-            Text(L.text("详细")).tag(SessionDensity.detail)
             Text(L.text("摘要")).tag(SessionDensity.summary)
+            Text(L.text("详细")).tag(SessionDensity.detail)
         }
         .pickerStyle(.segmented).labelsHidden().controlSize(.small).fixedSize()
-        .help(L.text("详细：每次工具调用都显示；摘要：只看对话、请求和结果"))
+        .help(L.text("摘要：只看结果，你说的话、Agent 的回复、改了的文件和等你处理的事，进行中的一轮只占一行；详细：看全部过程，每次工具调用、思考和过程中说的话"))
     }
 }
 
@@ -32,8 +33,8 @@ struct SessionScroll: View {
     let rows: [Conversation.Row]
     let target: SessionTarget
     let empty: Bool
-    /// The session's turn runs.
-    let busy: Bool
+    /// The session's turn runs and the line that the agent is at it shows (`SessionInfo.working`).
+    let working: Bool
     /// The session's last event: it changes whenever anything arrives.
     let last: Int
     /// Bumped when the person sends a message, which brings them to the newest.
@@ -237,7 +238,7 @@ struct SessionScroll: View {
             let gap: CGFloat = l.index == 0 ? 0 : Self.points(r.gap)
             row(r).padding(.top, gap).modifier(SessionProbe.Row(id: r.id, order: l.index))
         } else {
-            LiveRow(run: run, target: target, busy: busy)
+            LiveRow(run: run, target: target, working: working)
         }
     }
 
@@ -263,7 +264,7 @@ struct SessionScroll: View {
                 ForEach(injected) { SessionItem(run: run, st: st, e: $0, docked: docked) }
             }
         case .item(let e, _): SessionItem(run: run, st: st, e: e, docked: docked)
-        case .head(_, let t, let open, _): TurnHead(run: run, turn: t, open: open) { toggle(r.id, !(open ?? false)) }
+        case .head(_, let t, let open, _): TurnHead(run: run, st: st, turn: t, open: open) { toggle(r.id, !(open ?? false)) }
         case .activity(_, let es, let open, let summary, _): ActivityRow(run: run, events: es, open: open, summary: summary, st: st) { toggle(r.id, !(open ?? true)) }
         case .text(_, let es, let reply, let folded, _):
             TextRow(events: es, reply: reply, folded: folded) { toggle(r.id, !(folded?.open ?? true)) }
@@ -362,20 +363,20 @@ enum SessionWindow {
 }
 
 /// The newest row of a conversation: the reply its session is writing right now, and while its
-/// turn runs, a line that it is at work (`WorkingLine`). Reads the run's live previews itself, so
-/// a frame redraws this row and nothing else.
+/// turn runs at the detail level, a line that it is at work (`WorkingLine`). Reads the run's live
+/// previews itself, so a frame redraws this row and nothing else.
 // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 struct LiveRow: View {
     let run: RunModel
     let target: SessionTarget
-    /// The session's turn runs.
-    let busy: Bool
+    /// The session's turn runs and the line that it is at work shows (`SessionInfo.working`).
+    let working: Bool
 
     var body: some View {
         let live = !run.isReplaying
         let s = live ? run.preview[target.label] : nil
         let text = s?.text ?? ""
-        let working = live && busy
+        let atWork = live && working
         VStack(alignment: .leading, spacing: 0) {
             if !text.isEmpty {
                 // The space the server puts above text written while a turn runs, so the record
@@ -384,10 +385,10 @@ struct LiveRow: View {
                     .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
                     .padding(.top, SessionScroll.points(.loose))
             }
-            if working {
+            if atWork {
                 WorkingLine(thought: text.isEmpty ? s?.thought ?? "" : "").padding(.top, SessionRhythm.block)
             }
-            if text.isEmpty && !working { Color.clear.frame(height: 1) }
+            if text.isEmpty && !atWork { Color.clear.frame(height: 1) }
         }
     }
 }

@@ -17,9 +17,11 @@ enum SessionRhythm {
 }
 
 /// The agent's line at the top of its turn: who, and what the turn did. A turn with work folds
-/// and opens here; while it runs, the line says what the agent is at.
+/// and opens here; while it runs, the line says what the agent is at, and in the summary the step
+/// it is on (`Head.step`), as that call's line words it.
 struct TurnHead: View {
     let run: RunModel
+    let st: RunState
     let turn: Conversation.Head
     /// Nil when the turn has no work to fold, only its reply.
     let open: Bool?
@@ -35,26 +37,40 @@ struct TurnHead: View {
         }
         if let open {
             FoldButton(open: open, action: toggle) {
-                if turn.running {
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Shimmer(text: summary(now: ctx.date.timeIntervalSince1970 * 1000))
-                    }
-                } else {
-                    Text(verbatim: summary(now: 0)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                }
+                line
                 Spacer(minLength: 0)
             }
             .accessibilityLabel(open ? L.text("收起这一轮的工作过程") : L.text("展开这一轮的工作过程"))
             .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+        } else if turn.running {
+            // Just sent, nothing to fold yet: the line still says the agent is at it.
+            HStack(spacing: 0) { line; Spacer(minLength: 0) }
         }
         }
     }
 
+    @ViewBuilder private var line: some View {
+        if turn.running {
+            TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                Shimmer(text: summary(now: ctx.date.timeIntervalSince1970 * 1000))
+            }
+        } else {
+            Text(verbatim: summary(now: 0)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
     /// `工作了 2 分 13 秒 · 运行 3 条命令 · 改 1 个文件` as the server wrote it, or
-    /// `正在工作 · 35 秒 · …` with the clock running while it runs.
+    /// `正在工作 · 35 秒 · 运行 2 条命令 · 正在运行 git log` with the clock running while it runs.
     private func summary(now: Double) -> String {
         guard turn.running else { return turn.summary }
-        return ([L.text("正在工作 · \(L.dur(max(0, now - turn.start)))")] + (turn.stats.isEmpty ? [] : [turn.stats])).joined(separator: " · ")
+        let step = Self.step(run, st, turn)
+        return ([L.text("正在工作 · \(L.dur(max(0, now - turn.start)))"), turn.stats, step].filter { !$0.isEmpty }).joined(separator: " · ")
+    }
+
+    /// The step a running turn's line names, as its call's line (or newest frame) words it.
+    static func step(_ run: RunModel, _ st: RunState, _ turn: Conversation.Head) -> String {
+        guard let seq = turn.step, let e = st.event(seq), case .tool(let t)? = st.lines[seq] else { return "" }
+        return ToolRow.words(run, t, e)
     }
 }
 

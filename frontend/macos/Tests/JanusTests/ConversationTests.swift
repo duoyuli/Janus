@@ -16,15 +16,14 @@ private let events = [
     event(4, "tool.call"), event(5, "member.message", data: ["text": "好了"]), event(6, "tool.started"),
 ]
 
-/// A turn the server laid out folded at the summary level, with its running group split off at
-/// the step the agent is on.
+/// A running turn the server laid out folded at the summary level, its line naming the step the
+/// agent is on.
 private let served: JSON = [
     ["kind": "section", "id": 1, "seq": 1, "injected": [2], "gap": "none"],
     ["kind": "head", "id": -25, "turn": 3, "member": "m1", "running": true, "open": false, "start": 3000, "end": 6000,
-     "stats": "运行 1 条命令", "summary": "", "gap": "block"],
-    ["kind": "activity", "id": -26, "events": [3, 4], "open": false, "summary": "思考", "turn": 3, "fold": true,
-     "whole": [3, 4, 6], "sole": false, "gap": "line"],
-    ["kind": "activity", "id": -50, "events": [6], "open": .null, "summary": "", "turn": 3, "fold": true, "partOf": -26, "sole": false, "gap": "line"],
+     "stats": "运行 1 条命令", "summary": "", "step": 6, "gap": "block"],
+    ["kind": "activity", "id": -26, "events": [3, 4], "open": false, "summary": "思考", "turn": 3, "fold": true, "gap": "line"],
+    ["kind": "activity", "id": -50, "events": [6], "open": true, "summary": "", "turn": 3, "fold": true, "gap": "line"],
     ["kind": "text", "id": 5, "events": [5], "reply": true, "turn": 3, "fold": false, "gap": "block"],
     ["kind": "edits", "id": -27, "turn": 3, "files": [["path": "/w/a.js", "added": 2, "removed": 1, "changes": [["seq": 4, "index": 0]]]], "gap": "block"],
 ]
@@ -53,7 +52,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     let rows: JSON = [
         ["kind": "head", "id": -9, "turn": 1, "member": "lead", "running": false, "open": false, "start": 0, "end": 0, "stats": "", "summary": "工作了 1 分", "gap": "none"],
         ["kind": "post", "id": -20, "post": post, "gap": "round"],
-        ["kind": "activity", "id": -26, "events": [3, 4], "open": .null, "summary": "", "turn": 1, "fold": true, "sole": false, "gap": "block"],
+        ["kind": "activity", "id": -26, "events": [3, 4], "open": .null, "summary": "", "turn": 1, "fold": true, "gap": "block"],
         ["kind": "post", "id": -44, "post": ask, "gap": "round"],
     ]
     let shown = Conversation.rows(rows, events: { s in events.first { $0.seq == s } }, open: [:])
@@ -65,23 +64,23 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(feed.mentions == [-44])
 }
 
-/// A folded turn leaves out what folds with it; opening it shows its work; a click on the group
-/// split off at the running step shows it whole.
+/// A folded turn leaves out what folds with it; opening it shows its work, a group as it starts or
+/// as the person left it.
 @Test func thePersonsClicksApplyToTheServedRows() {
     let find = { (seq: Int) in events.first { $0.seq == seq } }
     #expect(kinds(Conversation.rows(served, events: find, open: [:])) == ["section:1+1", "head:folded", "text:1:reply", "edits:1"])
-    #expect(kinds(Conversation.rows(served, events: find, open: [-25: true])) == ["section:1+1", "head:open", "activity:2:folded", "activity:1:-", "text:1:reply", "edits:1"])
-    #expect(kinds(Conversation.rows(served, events: find, open: [-25: true, -26: true])) == ["section:1+1", "head:open", "activity:3:open", "text:1:reply", "edits:1"])
+    #expect(kinds(Conversation.rows(served, events: find, open: [-25: true])) == ["section:1+1", "head:open", "activity:2:folded", "activity:1:open", "text:1:reply", "edits:1"])
+    #expect(kinds(Conversation.rows(served, events: find, open: [-25: true, -26: true, -50: false])) == ["section:1+1", "head:open", "activity:2:open", "activity:1:folded", "text:1:reply", "edits:1"])
     let rows = Conversation.rows(served, events: find, open: [:])
     #expect(rows.map(\.gap) == [.none, .block, .block, .block])
     guard case .head(_, let head, _, _) = rows[1], case .edits(_, let files, _) = rows[3] else { Issue.record("rows"); return }
-    #expect(head.running && head.stats == "运行 1 条命令")
+    #expect(head.running && head.stats == "运行 1 条命令" && head.step == 6)
     #expect(files[0].changes == [.init(seq: 4, index: 0)])
 }
 
 /// What sits beside a conversation reads back as served.
 @Test func whatSitsBesideAConversationReadsBack() throws {
-    let j: JSON = ["events": [1, 5], "composer": "managed", "open": true, "busy": true,
+    let j: JSON = ["events": [1, 5], "composer": "managed", "open": true, "busy": true, "working": true,
                    "plan": [["content": "读", "status": "completed"]],
                    "controls": [["id": "mode", "name": "模式", "via": "mode", "current": "full", "label": "模式：full", "options": [["value": "ask", "name": "ask"], ["value": "full", "name": "full"]]]],
                    "usage": ["percent": 25, "meter": "25%", "labels": "本会话 上下文 25%", "help": "h"],
@@ -89,7 +88,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
                    "pending": [["id": "m1", "text": "先别改", "delivery": "queued", "label": "排队"]], "requests": [["key": "a-1", "row": 5], ["key": "i-1"]], "rows": served]
     // Picked out of the run's events in one pass, as the state does for every session.
     let s = try #require(RunState.infos(["member:lead": j], events: events)["member:lead"])
-    #expect(s.evs.map(\.seq) == [1, 5] && s.busy && s.composer == .managed)
+    #expect(s.evs.map(\.seq) == [1, 5] && s.busy && s.working && s.composer == .managed)
     #expect(s.plan.map(\.content) == ["读"] && s.controls[0].label == "模式：full" && s.controls[0].options.count == 2)
     #expect(s.usage?.meter == "25%" && s.git == "Git 仓库 /a" && s.notes[1]?.note == " · 接上原会话")
     #expect(s.pending.map(\.delivery) == [.queued] && s.requests.map(\.key) == ["a-1", "i-1"])

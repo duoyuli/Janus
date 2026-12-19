@@ -406,7 +406,9 @@ extension Snapshots {
                     // What the server offered for this very draft (an answer for an earlier one is stale).
                     let offered = r.suggestions[target].flatMap { $0.draft == draft ? $0 : nil }
                     return (target.label, [
-                        "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map(Self.row)),
+                        "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map { Self.row($0, run: r, st: s) }),
+                        // The line under the conversation that the agent is at it (`WorkingLine`).
+                        "working": JSON(info.working),
                         // The requests waiting above the composer, each with the row of the step it is about,
                         // and the tool calls that say they wait for the person's approval.
                         "requests": JSON.array(info.requests.map { ["key": JSON($0.key), "row": $0.row.map { JSON($0) } ?? .null] }),
@@ -528,12 +530,13 @@ extension Snapshots {
     }
 
     /// One conversation row as the test reads it: its kind, and what it shows in words.
-    static func row(_ r: Conversation.Row) -> JSON {
+    static func row(_ r: Conversation.Row, run: RunModel, st: RunState) -> JSON {
         switch r {
         case .section(let e, let injected, _): return ["kind": "section", "type": JSON(e.type.rawValue), "injected": JSON.array(injected.map { JSON($0.data["channel"].string ?? $0.type.rawValue) })]
         case .item(let e, _): return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq)]
         case .head(let id, let t, let open, _):
-            return ["kind": "head", "id": JSON(id), "member": JSON(t.member), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats)]
+            return ["kind": "head", "id": JSON(id), "member": JSON(t.member), "open": open.map { JSON.bool($0) } ?? .null, "running": JSON(t.running), "stats": JSON(t.stats),
+                    "summary": JSON(t.summary), "step": JSON(TurnHead.step(run, st, t))]
         case .activity(let id, let es, let open, _, _): return ["kind": "activity", "id": JSON(id), "calls": JSON(es.count), "open": open.map { JSON.bool($0) } ?? .null]
         case .text(let id, let es, let reply, let folded, _):
             return ["kind": reply ? "reply" : "text", "id": JSON(id), "text": JSON(es.map { $0.data["text"].str }.joined()), "folded": Self.folded(folded)]
