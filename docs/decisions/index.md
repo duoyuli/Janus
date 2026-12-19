@@ -17,6 +17,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [交付前把没处理的失败和否决告诉负责人一次](20261217-tell_lead_unresolved_before_delivery.md)（第 2 条的消息内容见[先不放进分支](20261217-hold_unfinished_off_branch.md)）：修改交付前的核对、想硬拦截带风险的交付或加「接受风险」工具之前。
 - [通过 MCP 看板协作](20261031-board_over_mcp.md)：修改看板工具、编排校验或两者间的信息流之前。
 - [需要负责人处理的看板消息推送进负责人的会话](20261102-board_push.md)：修改看板推送、插话或负责人读看板的方式之前。
+- [负责人把等待交给 Agent 自带的机制，由事件叫醒](20261219-lead_waits_natively.md)：修改负责人怎样等看板、`wait` 的上限，或给负责人进程单独的环境之前。
 - [协作者认领文件，Janus 读回工作目录里的痕迹](20261113-claims_and_traces.md)（部分被取代：第 2 条认领见[精简工具](20261125-fewer_agent_tools.md)）：修改越界检测、对账或 diff 范围之前。
 - [多 Agent 协作的分工：负责人派出子任务后只做管理](20261119-lead_manages_after_delegating.md)：修改负责人说明、交付的验证，或想让协作者直接沟通之前。
 - [按验收标准自行验证](20261101-criteria_over_commands.md)（部分被取代：第 5 条见[只注入协作规则](20261125-collaboration_only_injection.md)）：想让 Janus 执行验证命令之前。

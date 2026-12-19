@@ -4,6 +4,7 @@
 //! `library::artifacts`).
 
 use super::{Holding, on_holding};
+use crate::agents::kinds::BoardWait;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
@@ -28,10 +29,10 @@ use std::sync::Arc;
 
 impl Toolset {
     /// The set's tools, described in `lang`; `attempts` is how many subtasks a run works on at
-    /// once, which the lead's `orchestrate` states.
-    fn definitions(self, lang: Lang, attempts: usize) -> Vec<Value> {
+    /// once, which the lead's `orchestrate` states, and `wait` how its lead waits for the board.
+    fn definitions(self, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
         match self {
-            Toolset::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang, attempts)).collect(),
+            Toolset::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang, attempts, wait)).collect(),
             Toolset::Member => MemberTool::ALL.iter().map(|t| t.definition(lang)).collect(),
             Toolset::Loop => LoopTool::ALL.iter().map(|t| t.definition(lang)).collect(),
             Toolset::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
@@ -53,9 +54,9 @@ impl Tools {
     /// Every tool the session has (`tools/list`), described in the run's language: its own, then
     /// the memory tools it may use, then the artifacts. The lead's memory tools suggest what to
     /// keep for the team. `attempts` is how many subtasks a run works on at once
-    /// (`max_concurrent_attempts`).
-    pub(crate) fn list(self, lang: Lang, attempts: usize) -> Vec<Value> {
-        let own = self.own.map(|set| set.definitions(lang, attempts)).unwrap_or_default();
+    /// (`max_concurrent_attempts`), and `wait` how a goal's lead waits for its board.
+    pub(crate) fn list(self, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
+        let own = self.own.map(|set| set.definitions(lang, attempts, wait)).unwrap_or_default();
         let lead = self.own == Some(Toolset::Lead);
         let memory = MemoryTool::ALL
             .iter()
@@ -109,7 +110,7 @@ impl App {
         let result = match req["method"].as_str().unwrap_or("") {
             "initialize" => initialize(&req, "janus", &tools.instructions(lang)),
             "ping" => json!({}),
-            "tools/list" => json!({ "tools": tools.list(lang, self.cfg.attempt_slots()) }),
+            "tools/list" => json!({ "tools": tools.list(lang, self.cfg.attempt_slots(), holding.board_wait()) }),
             "tools/call" => {
                 let name = req["params"]["name"].as_str().unwrap_or("");
                 self.janus_tool_call(&holding, seat, tools, name, &req["params"]["arguments"], &id.to_string()).await
@@ -247,6 +248,14 @@ impl Holding {
         match self {
             Holding::Run(_) => crate::team::run::tools(seat),
             Holding::Solo(solo) => solo.kind.tools(&solo.hub.members[0]),
+        }
+    }
+
+    /// How a goal's lead waits for its board; a Solo has no board.
+    pub(crate) fn board_wait(&self) -> &'static BoardWait {
+        match self {
+            Holding::Run(run) => run.board_wait(),
+            Holding::Solo(_) => &BoardWait::SHORT,
         }
     }
 }

@@ -25,7 +25,16 @@ use serde_json::Value;
 /// polls in a sleep loop: those that end it (`ends_board_wait`), and a subtask dropped by a cancel,
 /// which may leave nothing open on the board.
 pub(crate) fn wakes_board_wait(e: &Event) -> bool {
-    ends_board_wait(e) || e.kind() == EventKind::SubtaskSkippedByDecision
+    ends_board_wait(e) || calls_lead(e) || e.kind() == EventKind::SubtaskSkippedByDecision
+}
+
+/// Events that end a `wait` at once without being board entries: a message for the lead, steered
+/// into its turn or waiting for it to end, and the person taking its session over. An agent reads
+/// a steered message, or ends its turn for the person, only once the call returns.
+pub(crate) fn calls_lead(e: &Event) -> bool {
+    e.subtask.is_none()
+        && e.to() == Some(Actor::Lead)
+        && matches!(e.kind(), EventKind::MessageRouted | EventKind::SessionTakenOver)
 }
 
 /// Board events that end an active `janus.wait` at once: what the lead has to act on

@@ -3,6 +3,7 @@
 //! `App` and its core stay in `orchestrator.rs`; this is what it holds per run.
 
 use super::*;
+use crate::agents::kinds::BoardWait;
 use crate::engine::record::RecordKind;
 use crate::team::run::board::member;
 
@@ -801,6 +802,12 @@ impl Run {
     pub fn holds_agents(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
         st.status.is_active() || !st.sessions.is_empty()
+    }
+
+    /// How the run's lead waits for its board, by its agent's kind.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#wait
+    pub(crate) fn board_wait(&self) -> &'static BoardWait {
+        self.hub.lead().ok().and_then(|m| m.kind.profile().goal.as_ref()).map_or(&BoardWait::SHORT, |g| &g.board_wait)
     }
 
     pub(crate) fn subtask_mut<'a>(st: &'a mut RunState, id: &str) -> Option<&'a mut Subtask> {

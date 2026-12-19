@@ -59,15 +59,11 @@ pub(crate) struct Takers {
     done: Vec<String>,
 }
 
-/// The longest `wait` holds its call. Claude Code and Codex give an MCP tool call 60 seconds and
-/// then fail it ("The operation timed out."), so a longer wait never returns: the lead gets an
-/// error instead of what the board holds and the live progress of its subtasks.
+/// How long one `wait` call may hold: what it asks for, at most `max` seconds, the longest its
+/// lead's agent lets an MCP call last (`BoardWait::limit_secs`).
 // @project-doc docs/interfaces/20261031-board_mcp.md#wait
-pub(crate) const WAIT_MAX_SECS: u64 = 50;
-
-/// How long one `wait` call may hold: what it asks for, at most `WAIT_MAX_SECS`.
-pub(crate) fn wait_limit(args: &Value) -> Duration {
-    Duration::from_secs(args["timeout_sec"].as_u64().unwrap_or(WAIT_MAX_SECS).clamp(1, WAIT_MAX_SECS))
+pub(crate) fn wait_limit(args: &Value, max: u64) -> Duration {
+    Duration::from_secs(args["timeout_sec"].as_u64().unwrap_or(max).clamp(1, max))
 }
 
 impl Takers {
@@ -238,6 +234,7 @@ impl App {
     }
 
     /// Board entries for the lead since it last looked, waiting up to the given time for some.
+    /// The watchdog does not count the wait as the lead's silence.
     pub(crate) async fn board_wait(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
         struct WaitGuard<'a>(&'a Run);
         impl Drop for WaitGuard<'_> {
@@ -247,12 +244,13 @@ impl App {
         }
         run.hub.st.lock().unwrap().lead.waits += 1;
         let _guard = WaitGuard(run);
+        let _held = run.hub.held(&SessionKey::Lead, 0);
         self.board_wait_inner(run, args).await
     }
 
     async fn board_wait_inner(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        let limit = wait_limit(args);
+        let limit = wait_limit(args, run.board_wait().limit_secs);
         let until = tokio::time::Instant::now() + limit;
         // The lead's session this call came from. A call left over from a session that broke off
         // (its request not dropped yet) must not take what the reopened session is to read from
@@ -263,6 +261,9 @@ impl App {
                 .as_ref()
                 .is_none_or(|w| st.sessions.get(&SessionKey::Lead).is_some_and(|s| w.ptr_eq(&Arc::downgrade(&s.conn))))
         };
+        // Where the board stood when the call began: a message routed before it went into the
+        // lead's turn already.
+        let mut began: Option<i64> = None;
         loop {
             let notified = run.board_wake.notified();
             tokio::pin!(notified);
@@ -282,6 +283,10 @@ impl App {
             let last = events.last().map(|e| e.seq).unwrap_or(cursor);
             let mut entries = vec![];
             let mut urgent = false;
+            // A message for the lead, or the person taking its session over: the agent reads the
+            // message, or ends its turn for the person, only once this call returns.
+            let since = *began.get_or_insert(last);
+            let called = events.iter().any(|e| e.seq > since && calls_lead(e));
             for e in &events {
                 if let Some(entry) = board_entry(run, e) {
                     entries.push(entry);
@@ -303,16 +308,33 @@ impl App {
                 mine
             };
             // Entries that only inform wait for one that needs the lead, or for the timeout.
-            if !entries.is_empty() && (urgent || !open || timed_out) {
+            if called || (!entries.is_empty() && (urgent || !open || timed_out)) {
                 if !take(&mut run.hub.st.lock().unwrap()) {
                     continue;
                 }
                 self.keep_lead_read(run, last);
-                let entries = entries.join("\n");
-                let mut text = tr!(lang, "看板上的新消息：\n{entries}", "New on the board:\n{entries}");
-                let pulse = if open && !urgent { running_pulse(run, self.cfg.attempt_slots()) } else { String::new() };
+                let mut text = if entries.is_empty() {
+                    String::new()
+                } else {
+                    let entries = entries.join("\n");
+                    tr!(lang, "看板上的新消息：\n{entries}", "New on the board:\n{entries}")
+                };
+                let pulse = if open && !urgent && !called {
+                    running_pulse(run, self.cfg.attempt_slots())
+                } else {
+                    String::new()
+                };
                 if !pulse.is_empty() {
                     text.push_str(&tr!(lang, "\n子任务实时进展：\n{pulse}", "\nLive progress of subtasks:\n{pulse}"));
+                }
+                if called {
+                    if !text.is_empty() {
+                        text.push('\n');
+                    }
+                    text.push_str(lang.pick(
+                        "有发给你的消息，这次调用返回后就会读到。",
+                        "There is a message for you; you read it once this call returns.",
+                    ));
                 }
                 return Ok(text);
             }

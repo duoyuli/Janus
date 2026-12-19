@@ -1,0 +1,44 @@
+# ADR：负责人把等待交给 Agent 自带的机制，由事件叫醒
+
+- 状态：已采纳（accepted），记录于 2026-12-19。补充 [ADR：需要负责人处理的看板消息推送进负责人的会话](20261102-board_push.md)，不取代它。
+- 相关文档：[看板 MCP 工具](../interfaces/20261031-board_mcp.md#wait)、[目标模式与共享看板](../domains/20261031-goal_mode.md#board_push)、[Run 生命周期](../domains/20261031-run_lifecycle.md#watchdog)、[ACP 集成](../interfaces/20261031-acp_integration.md#background_tasks)。
+
+## 背景
+
+负责人派完子任务后没事可做，只能反复调用 `janus.wait`，每次最多 50 秒。协作者跑 10 分钟，负责人就空转十几次：每次返回「没有新消息」都要调用一次模型。本机统计到 593 次这样的空转，约 8650 万 token，占负责人 token 的 57%。
+
+用户要求参考 Claude Code 的 Monitor，等待时不调用模型，有事再由事件叫醒；同时明确要求 Janus 不暂停、不清除、不重设任何 Agent 的目标，目标状态只由 Agent 自己推进。
+
+## 决策
+
+1. 每种 Agent 用自己能做到的、等待期间不调用模型的方式：
+
+   | Agent | 方式 | `wait` 的上限 |
+   | --- | --- | --- |
+   | Claude Code | 用 Monitor 盯本次 Run 的事件文件（`goals/<run>/lead-events`）后结束这一轮，Janus 把看板推送写进文件，Claude Code 读到后自己开一轮 | 30 分钟 |
+   | Codex | 用自带的 `sleep`，Janus 插话叫醒 | 280 秒 |
+   | OpenCode | 一次 `wait` 长挂到有事 | 60 分钟 |
+   | Grok | 不变，反复 `wait` | 50 秒 |
+
+2. `wait` 的上限按 Agent 给出，低于这个 Agent 等一次 MCP 调用的时间。Claude Code 的 30 分钟要靠三项环境变量（`MCP_TOOL_TIMEOUT`、`CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT=0`、`BUN_CONFIG_HTTP_IDLE_TIMEOUT`），只给负责人进程设，协作者和对话不变。
+3. 有人给负责人发消息或接管它的会话时，`wait` 立即返回：四种 Agent 都要等工具返回才读插话、才把这一轮交给用户。
+4. 负责人在等看板时，不问目标是否完成（`goal_settle`），不报没有动静，`sleep` 不算原地打转。「在等」由已有状态推出，不另存。
+5. Codex 负责人的进程打开 `sleep` 工具（`features.sleep_tool`），协作者不开。
+
+## 取舍
+
+- **不动目标**：暂停目标再在有事时恢复，可以让所有 Agent 都不空转，但用户明确不要。所以只用不改变目标状态的等待：工具挂起、Agent 自己的睡眠和后台通知。
+- **Claude Code 用 Monitor 而不是长挂**：长挂也不调用模型，但这一轮一直开着，人在会话里发的话要等 `wait` 返回；Monitor 下这一轮已经结束，Janus 可以立即开新的一轮。Monitor 每 30 分钟到期一次，负责人重新挂上，是唯一的周期开销。按文档，有后台任务在跑时 `/goal` 跳过这一轮的评估，探针确认挂着 Monitor 时目标仍是 `active`。
+- **事件文件写完整的推送文字**：负责人醒来就看到消息，不用再调一次 `wait`。探针里一次写入 50 行也全部送达，没有被压掉，所以不改成只写一行信号。
+- **OpenCode 不用后台 shell**：OpenCode 给 `wait` 的目标设了 30 分钟计时器，到点会自己把目标设成 paused，Janus 按约束不能恢复。shell 的输出不重置计时器，后台 shell 也躲不开；长挂一次 `wait` 时评审不运行，默认允许 12 小时。
+- **Codex 上限 280 秒**：codex-acp 等一次 MCP 调用 300 秒，310 秒的调用在 300.0 秒失败。改它的配置要改令牌的存法，不值得；Codex 平时用 `sleep`，`wait` 只在它没照说明做时接住。
+- **Grok 先不动**：没有能登录的账号实测它的超时和阻塞方式，保持 50 秒。
+
+## 后果
+
+- 2026-12-19 的真实 Agent 探针：
+  - Claude Code（claude-agent-acp 0.118.1）：不设变量时 90 秒的 MCP 调用在 60.4 秒失败；挂着 Monitor 静默 10 分钟没有模型调用；写 3 行、一次写 50 行都由 Claude Code 自己开一轮，只经 `session/update` 推送，没有 prompt 响应。
+  - Codex：模型自己调用 `sleep`，插话后醒来读到内容，睡眠期间没有模型调用；codex-acp 不把 `sleep` 报给 ACP 客户端，所以 Janus 从「`wait` 叫它睡」推出它在睡。
+  - Codex 的 `wait` 280 秒成功，310 秒失败。
+- 等待期间推送扩大到 `ends_board_wait`（子任务完成也叫醒），只在负责人在等时；它在干活时照旧只推需要它处理的消息。
+- 新增 Agent 种类时，同时决定它的负责人怎样等看板（`Goal::board_wait`）。

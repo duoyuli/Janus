@@ -163,6 +163,10 @@ impl Conversant for Solo {
 
     fn turn_starting(&self, _app: &App) {}
 
+    fn leads_board(&self) -> bool {
+        false
+    }
+
     fn turn_streamed(&self, _app: &App) {}
 
     /// A `/goal` its agent refused is said on record; a Solo has no goal to fail.

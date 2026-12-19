@@ -6,7 +6,9 @@
 //! its MCP servers in `session/new` as for any agent. Grok declares no permission mode over ACP,
 //! so its sessions open in its own unrestricted mode (`yoloMode`).
 
-use super::{ApiCheck, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Profile};
+use super::{
+    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Profile,
+};
 use crate::agents::catalog::{API_KEY, Auth, Kind};
 use crate::agents::local_config::rewrite;
 use crate::agents::runtimes::{Packed, RuntimeDef, Source};
@@ -77,6 +79,8 @@ pub(super) static PROFILE: Profile = Profile {
         report: GoalReport::Notification { method: "_x.ai/session_notification", update: "goal_updated" },
         after_turn: false,
         clear: GoalClear::Command("/goal clear"),
+        // Not measured yet: what it gives an MCP call, and whether a message ends its own wait.
+        board_wait: BoardWait::SHORT,
     }),
     instructions: InstructionChannel::System,
     launch_opening: None,

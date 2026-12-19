@@ -41,10 +41,16 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     );
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert_eq!(d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md", "免费版限 3 个项目"]));
-    let lead = crate::team::run::tools(&SessionKey::Lead)
-        .list(crate::base::lang::Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
-    let member = crate::team::run::tools(&SessionKey::Subtask("T1".into()))
-        .list(crate::base::lang::Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
+    let lead = crate::team::run::tools(&SessionKey::Lead).list(
+        crate::base::lang::Lang::Zh,
+        crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+        &crate::agents::kinds::BoardWait::SHORT,
+    );
+    let member = crate::team::run::tools(&SessionKey::Subtask("T1".into())).list(
+        crate::base::lang::Lang::Zh,
+        crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+        &crate::agents::kinds::BoardWait::SHORT,
+    );
     let suggests = |tools: &[Value]| {
         tools
             .iter()

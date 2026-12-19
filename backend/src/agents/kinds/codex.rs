@@ -1,8 +1,8 @@
 //! Codex, started through its official ACP runtime (`codex-acp`).
 
 use super::{
-    AccountLogin, ApiCheck, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Profile,
-    RecordLayout, RecordLine, Records,
+    AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
+    Profile, RecordLayout, RecordLine, Records,
 };
 use crate::agents::agent_records::{UsageRecords, counts, find, of_session};
 use crate::agents::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -75,7 +75,13 @@ pub(super) static PROFILE: Profile = Profile {
         ("agent-full-access", &[("approval_policy", "never"), ("sandbox_mode", "danger-full-access")]),
     ],
     // Under the AIR metadata of the official runtimes, sent to a client that declares AIR.
-    goal: Some(Goal { report: AIR_GOAL, after_turn: false, clear: GoalClear::Method }),
+    goal: Some(Goal {
+        report: AIR_GOAL,
+        after_turn: false,
+        clear: GoalClear::Method,
+        // Its MCP client gives a call 300 seconds.
+        board_wait: BoardWait { limit_secs: 280, env: &[], config: &[] },
+    }),
     instructions: InstructionChannel::Developer,
     launch_opening: None,
     trusts_workspaces: false,

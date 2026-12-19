@@ -6,7 +6,9 @@
 //! when its process starts, in its inline config (`OPENCODE_CONFIG_CONTENT`); its MCP servers go
 //! in `session/new` as for any agent.
 
-use super::{ApiCheck, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Profile};
+use super::{
+    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Profile,
+};
 use crate::agents::catalog::{Auth, Kind};
 use crate::agents::local_config::{keep_json, rewrite};
 use crate::agents::runtimes::{RuntimeDef, Source};
@@ -71,6 +73,9 @@ pub(super) static PROFILE: Profile = Profile {
         report: GoalReport::SessionInfo(&["opencode/goal"]),
         after_turn: true,
         clear: GoalClear::Command("/goal clear"),
+        // It gives an MCP server Janus hands it 12 hours. Its own way of waiting, a command in the
+        // background, ends the turn, and its goal pauses itself 30 minutes into such a wait.
+        board_wait: BoardWait { limit_secs: 60 * 60, env: &[], config: &[] },
     }),
     instructions: InstructionChannel::System,
     // @project-doc docs/interfaces/20261031-acp_integration.md#opencode_launch

@@ -63,6 +63,9 @@ pub(crate) trait Conversant: Holder + Send + Sync + 'static {
     /// A turn of the main session starts (a goal's lead is watched for stalls through it).
     fn turn_starting(&self, app: &App);
 
+    /// Its main session is a goal's lead, which waits for a board (`BoardWait`).
+    fn leads_board(&self) -> bool;
+
     /// The turn's reply is in (a goal saves what the run changed).
     fn turn_streamed(&self, app: &App);
 
@@ -252,24 +255,35 @@ pub(crate) fn system_layer(parts: &[&str]) -> String {
 
 /// How the runtime starts for `member`'s session: with the system layer when its agent takes it
 /// from the environment (Codex's developer instructions; Claude Code takes it in `session/new`),
-/// and with the settings its permission mode needs from the start (`AgentKind::mode_settings`).
+/// with the settings its permission mode needs from the start (`AgentKind::mode_settings`), and,
+/// for a goal's lead (`lead`), with what its kind needs to wait for the board (`BoardWait`).
 pub(crate) fn member_spec(
-    spec: crate::engine::acp::client::AgentSpec,
+    mut spec: crate::engine::acp::client::AgentSpec,
     member: &Member,
     system: &str,
+    lead: bool,
 ) -> crate::engine::acp::client::AgentSpec {
+    let profile = member.kind.profile();
     let mut settings: Vec<(&str, Value)> = vec![];
-    if member.kind.profile().instructions == InstructionChannel::Developer && !system.is_empty() {
+    if profile.instructions == InstructionChannel::Developer && !system.is_empty() {
         settings.push(("developer_instructions", json!(system)));
     }
     let mode = member.session["mode"].as_str().unwrap_or_default();
-    settings.extend(member.kind.profile().mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
+    settings.extend(profile.mode_settings(mode).iter().map(|(k, v)| (*k, json!(v))));
+    // @project-doc docs/interfaces/20261031-acp_integration.md#background_tasks
+    if let Some(wait) = profile.goal.as_ref().map(|g| &g.board_wait).filter(|_| lead) {
+        settings.extend(wait.config.iter().map(|(k, v)| (*k, json!(v))));
+        for (k, v) in wait.env {
+            spec.env.retain(|(key, _)| key != k);
+            spec.env.push((k.to_string(), v.to_string()));
+        }
+    }
     with_codex_config(spec, &settings)
 }
 
 /// Codex takes developer instructions, and its thread's approval and sandbox settings, only from
-/// its config: merge `settings` into the one this runtime process starts with. Janus starts a
-/// process per session, so each member gets its own.
+/// its config: merge `settings` into the one this runtime process starts with, a dotted key into
+/// the tables it names. Janus starts a process per session, so each member gets its own.
 fn with_codex_config(
     mut spec: crate::engine::acp::client::AgentSpec,
     settings: &[(&str, Value)],
@@ -281,7 +295,18 @@ fn with_codex_config(
     let mut cfg: Value =
         i.and_then(|i| serde_json::from_str(&spec.env[i].1).ok()).filter(Value::is_object).unwrap_or_else(|| json!({}));
     for (k, v) in settings {
-        cfg[*k] = v.clone();
+        let mut at = &mut cfg;
+        let mut keys = k.split('.').peekable();
+        while let Some(key) = keys.next() {
+            if keys.peek().is_none() {
+                at[key] = v.clone();
+                break;
+            }
+            if !at[key].is_object() {
+                at[key] = json!({});
+            }
+            at = &mut at[key];
+        }
     }
     let v = cfg.to_string();
     match i {
@@ -411,7 +436,7 @@ impl App {
         system: &str,
         log: &str,
     ) -> Result<(Arc<AcpConn>, mpsc::UnboundedReceiver<Incoming>, Control)> {
-        let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system);
+        let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system, h.leads_board());
         if lead.kind.profile().trusts_workspaces {
             // Claude Code only runs /goal in a workspace it trusts, in a chat too.
             self.trust_claude_workspace(&lead.agent, &h.hub().workdir)?;

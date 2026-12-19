@@ -157,6 +157,27 @@ pub struct Goal {
     pub after_turn: bool,
     /// How Janus ends it once the lead confirms it is done.
     pub clear: GoalClear,
+    /// How its lead waits for the board.
+    // @project-doc docs/interfaces/20261031-board_mcp.md#wait
+    pub board_wait: BoardWait,
+}
+
+/// How a kind's lead waits for its board between subtasks: no turn of its own until something
+/// happens. Only a lead's process gets what this needs; its collaborators and chats start as before.
+pub struct BoardWait {
+    /// The longest one `janus.wait` call holds, within what the agent lets an MCP call last.
+    pub limit_secs: u64,
+    /// Variables only a lead's process starts with: what lets an MCP call last `limit_secs`.
+    pub env: &'static [(&'static str, &'static str)],
+    /// Settings only a lead's process starts with in its config (`CODEX_CONFIG`), a dotted key
+    /// naming a nested one.
+    pub config: &'static [(&'static str, &'static str)],
+}
+
+impl BoardWait {
+    /// A `wait` that holds 50 seconds: within the 60 seconds an agent whose limit Janus has not
+    /// measured may give an MCP call.
+    pub const SHORT: BoardWait = BoardWait { limit_secs: 50, env: &[], config: &[] };
 }
 
 /// Where a kind reports the state of its `/goal`, `{ objective, status }` or null once cleared.

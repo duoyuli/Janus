@@ -36,6 +36,27 @@ async fn wait_wakes_immediately_on_board_event_and_reports_live_pulse_on_timeout
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A wait held long while a collaborator works ends as soon as the person writes to the lead,
+/// or takes its session over: the agent reads a steered message, or gives its turn to the person,
+/// only once the call returns.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_wait_ends_when_the_person_writes_to_the_lead() {
+    let h = harness("collab-wait-person", &[("lead", false), ("m1", true)], json!({ "T1": ["slow", "ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let (app, id) = (h.app.clone(), run.clone());
+    let began = tokio::time::Instant::now();
+    let waiting = tokio::spawn(async move { tool(&app, &id, "lead", "wait", json!({ "timeout_sec": 120 })).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "顺便把 README 也改了" }));
+    let (woke, _) = waiting.await.unwrap();
+    assert!(began.elapsed() < Duration::from_secs(10), "took {:?}", began.elapsed());
+    assert!(woke.contains("有发给你的消息"), "{woke}");
+    assert!(!woke.contains("子任务实时进展"), "{woke}");
+    act(&h, &run, json!({ "type": "cancel" }));
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Entries that only inform ride along with the next one the lead has to see: a start does not
 /// cost the lead a turn of its own, a finished subtask or a question still ends the wait at once.
 #[tokio::test(flavor = "multi_thread")]

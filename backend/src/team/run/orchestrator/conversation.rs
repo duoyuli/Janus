@@ -110,6 +110,10 @@ impl Conversant for Run {
         app.watch_lead_turn(self);
     }
 
+    fn leads_board(&self) -> bool {
+        true
+    }
+
     fn turn_streamed(&self, app: &App) {
         app.run_changes_after_turn(self);
     }

@@ -1,8 +1,8 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
 use super::{
-    ApiCheck, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, Profile, RecordLayout, RecordLine,
-    Records,
+    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, Profile, RecordLayout,
+    RecordLine, Records,
 };
 use crate::agents::agent_records::{UsageRecords, counts, find};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind};
@@ -77,7 +77,22 @@ pub(super) static PROFILE: Profile = Profile {
     api_check: ApiCheck::Env,
     default_mode: "bypassPermissions",
     mode_settings: &[],
-    goal: Some(Goal { report: super::codex::AIR_GOAL, after_turn: false, clear: GoalClear::Method }),
+    goal: Some(Goal {
+        report: super::codex::AIR_GOAL,
+        after_turn: false,
+        clear: GoalClear::Method,
+        // Its MCP client gives an HTTP request 60 seconds and a call that sends nothing 5 minutes;
+        // these lift both past the longest `wait`.
+        board_wait: BoardWait {
+            limit_secs: 30 * 60,
+            env: &[
+                ("MCP_TOOL_TIMEOUT", "2400000"),
+                ("CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT", "0"),
+                ("BUN_CONFIG_HTTP_IDLE_TIMEOUT", "2400"),
+            ],
+            config: &[],
+        },
+    }),
     instructions: InstructionChannel::System,
     launch_opening: None,
     trusts_workspaces: true,

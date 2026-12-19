@@ -23,8 +23,8 @@ use std::path::Path;
 #[cfg(test)]
 pub(crate) use pi::PI_PROVIDER_VAR;
 pub use profile::{
-    AccountLogin, ApiCheck, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Profile,
-    RecordLayout, RecordLine, Records,
+    AccountLogin, ApiCheck, BoardWait, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
+    Profile, RecordLayout, RecordLine, Records,
 };
 
 wire_enum! {

@@ -1,7 +1,7 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
-use crate::agents::kinds::{AgentKind, InstructionChannel};
+use crate::agents::kinds::{AgentKind, BoardWait, InstructionChannel};
 use crate::base::lang::Lang;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Control;
@@ -179,7 +179,7 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
     };
     let gw = r#"{"model_provider":"janus"}"#.to_string();
     let codex = with_mode(AgentKind::Codex, "agent-full-access");
-    let out = member_spec(spec(AgentKind::Codex, vec![("CODEX_CONFIG".into(), gw)]), &codex, "规则");
+    let out = member_spec(spec(AgentKind::Codex, vec![("CODEX_CONFIG".into(), gw)]), &codex, "规则", false);
     let cfg: Value = serde_json::from_str(&out.env[0].1).unwrap();
     assert_eq!(cfg["model_provider"], "janus", "the gateway config stays");
     assert_eq!(cfg["developer_instructions"], "规则");
@@ -188,7 +188,7 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
         (Some("never"), Some("danger-full-access"))
     );
     let cfg: Value = serde_json::from_str(
-        &member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "read-only"), "").env[0].1,
+        &member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "read-only"), "", false).env[0].1,
     )
     .unwrap();
     assert_eq!(
@@ -197,20 +197,49 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
         "no instructions, still the mode"
     );
     let cfg: Value = serde_json::from_str(
-        &member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "agent"), "").env[0].1,
+        &member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "agent"), "", false).env[0].1,
     )
     .unwrap();
     assert_eq!(cfg["approvals_reviewer"], "auto_review");
     // A mode Janus does not know (a permission profile), or none: the agent's own config decides.
     assert!(
-        member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "permission-profile:x"), "")
+        member_spec(spec(AgentKind::Codex, vec![]), &with_mode(AgentKind::Codex, "permission-profile:x"), "", false)
             .env
             .is_empty()
     );
-    assert!(member_spec(spec(AgentKind::Codex, vec![]), &member_with(AgentKind::Codex, "", ""), "").env.is_empty());
+    assert!(
+        member_spec(spec(AgentKind::Codex, vec![]), &member_with(AgentKind::Codex, "", ""), "", false).env.is_empty()
+    );
     // Claude Code applies its mode to the whole session and takes its system layer in session/new.
     let claude = with_mode(AgentKind::Claude, "bypassPermissions");
-    assert!(member_spec(spec(AgentKind::Claude, vec![]), &claude, "规则").env.is_empty());
+    assert!(member_spec(spec(AgentKind::Claude, vec![]), &claude, "规则", false).env.is_empty());
+}
+
+/// Only a goal's lead starts with what lets it wait for its board: Claude Code's MCP timeouts
+/// lifted past the longest `wait`, replacing the agent's own. A collaborator's process, and a chat's,
+/// keep the agent's settings.
+#[test]
+fn only_a_lead_process_gets_what_its_wait_needs() {
+    let spec = |kind: AgentKind, env: Vec<(String, String)>| crate::engine::acp::client::AgentSpec {
+        id: "a".into(),
+        kind,
+        name: "A".into(),
+        program: "node".into(),
+        args: vec![],
+        env,
+        pin: None,
+    };
+    let claude = member_with(AgentKind::Claude, "", "");
+    let own = vec![("MCP_TOOL_TIMEOUT".to_string(), "1000".to_string())];
+    let lead = member_spec(spec(AgentKind::Claude, own.clone()), &claude, "", true).env;
+    let var = |env: &[(String, String)], k: &str| {
+        env.iter().filter(|(key, _)| key == k).map(|(_, v)| v.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(var(&lead, "MCP_TOOL_TIMEOUT"), ["2400000"], "the lead's replaces the agent's own: {lead:?}");
+    assert_eq!(var(&lead, "CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"), ["0"]);
+    assert_eq!(var(&lead, "BUN_CONFIG_HTTP_IDLE_TIMEOUT"), ["2400"]);
+    let member = member_spec(spec(AgentKind::Claude, own.clone()), &claude, "", false).env;
+    assert_eq!(member, own, "a collaborator keeps the agent's own");
 }
 
 /// Janus's rules for a collaborator lead its system layer, the person's standing rules follow,
@@ -249,11 +278,11 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
         env: vec![],
         pin: None,
     };
-    let codex = member_spec(spec(), &member_with(AgentKind::Codex, "", ""), &text);
+    let codex = member_spec(spec(), &member_with(AgentKind::Codex, "", ""), &text, false);
     let cfg: Value = serde_json::from_str(&codex.env[0].1).unwrap();
     assert_eq!(cfg["developer_instructions"], text);
     assert!(
-        member_spec(spec(), &member_with(AgentKind::Claude, "", ""), &text).env.is_empty(),
+        member_spec(spec(), &member_with(AgentKind::Claude, "", ""), &text, false).env.is_empty(),
         "Claude Code takes it in session/new"
     );
 
@@ -791,7 +820,7 @@ fn the_instructions_name_every_listed_tool() {
         let tools = tools_of(kind, &seat, proposes);
         for lang in [Lang::Zh, Lang::En] {
             let say = tools.instructions(lang);
-            for tool in tools.list(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS) {
+            for tool in tools.list(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT) {
                 let name = tool["name"].as_str().unwrap();
                 assert!(say.contains(name), "{kind:?} {seat:?} {lang:?}: {name} is not in\n{say}");
             }
@@ -802,7 +831,7 @@ fn the_instructions_name_every_listed_tool() {
 #[test]
 fn each_caller_lists_its_own_tools_once() {
     let names = |c: Tools| -> Vec<String> {
-        c.list(crate::base::lang::Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS)
+        c.list(crate::base::lang::Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect::<Vec<_>>()
@@ -848,20 +877,31 @@ fn each_caller_lists_its_own_tools_once() {
     );
 }
 
-/// Claude Code and Codex fail an MCP tool call after 60 seconds, so `wait` never holds that
-/// long, whatever it is asked, and says so: a longer one only ever came back as an error.
+/// `wait` never holds longer than the lead's agent lets an MCP call last, whatever it is asked,
+/// and says so: a longer one only ever came back as an error (L-44). Claude Code's lead is
+/// started with its MCP timeouts lifted (`BoardWait::env`); Codex gives a call 300 seconds,
+/// OpenCode 12 hours; Grok is not measured yet and keeps under the common 60 seconds.
 #[test]
 fn wait_returns_before_the_agent_gives_up_on_it() {
     use crate::base::lang::Lang;
-    for asked in [json!({}), json!({ "timeout_sec": 180 }), json!({ "timeout_sec": 120 })] {
-        assert!(wait_limit(&asked) < Duration::from_secs(60), "{asked}");
-    }
-    assert_eq!(wait_limit(&json!({ "timeout_sec": 10 })), Duration::from_secs(10), "a shorter wait as asked");
-    assert_eq!(wait_limit(&json!({ "timeout_sec": 0 })), Duration::from_secs(1));
-    for lang in [Lang::Zh, Lang::En] {
-        let d = LeadTool::Wait.definition(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
-        assert!(d["inputSchema"]["properties"]["timeout_sec"]["maximum"].as_u64().unwrap() < 60);
-        assert!(d["description"].as_str().unwrap().contains("50"), "{lang:?}");
+    let limit = |kind: AgentKind| kind.profile().goal.as_ref().unwrap().board_wait.limit_secs;
+    assert_eq!(limit(AgentKind::Claude), 30 * 60);
+    assert!(limit(AgentKind::Codex) < 300);
+    assert_eq!(limit(AgentKind::Opencode), 60 * 60);
+    assert!(limit(AgentKind::Grok) < 60);
+    for kind in [AgentKind::Claude, AgentKind::Codex, AgentKind::Opencode, AgentKind::Grok] {
+        let max = limit(kind);
+        for asked in [json!({}), json!({ "timeout_sec": max + 1 }), json!({ "timeout_sec": 99_999 })] {
+            assert_eq!(wait_limit(&asked, max), Duration::from_secs(max), "{kind:?} {asked}");
+        }
+        assert_eq!(wait_limit(&json!({ "timeout_sec": 10 }), max), Duration::from_secs(10), "a shorter wait as asked");
+        assert_eq!(wait_limit(&json!({ "timeout_sec": 0 }), max), Duration::from_secs(1));
+        let wait = &kind.profile().goal.as_ref().unwrap().board_wait;
+        for lang in [Lang::Zh, Lang::En] {
+            let d = LeadTool::Wait.definition(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, wait);
+            assert_eq!(d["inputSchema"]["properties"]["timeout_sec"]["maximum"], max, "{kind:?}");
+            assert!(d["description"].as_str().unwrap().contains(&max.to_string()), "{kind:?} {lang:?}");
+        }
     }
 }
 
@@ -876,7 +916,11 @@ fn orchestrate_says_to_keep_one_call_within_one_reply() {
         (Lang::Zh, "分几次提交", "写路径，不要整段抄进来"),
         (Lang::En, "submit them over several calls", "by its path instead of copying it in"),
     ] {
-        let d = LeadTool::Orchestrate.definition(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
+        let d = LeadTool::Orchestrate.definition(
+            lang,
+            crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+            &BoardWait::SHORT,
+        );
         assert!(d["description"].as_str().unwrap().contains(split), "{lang:?}");
         let description =
             &d["inputSchema"]["properties"]["subtasks"]["items"]["properties"]["description"]["description"];
@@ -913,17 +957,22 @@ fn the_board_speaks_the_runs_language() {
         let caller = tools_of(kind, &seat, proposes);
         for (lang, chinese) in [(Lang::Zh, true), (Lang::En, false)] {
             let mut all = vec![];
-            texts(&json!(caller.list(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS)), &mut all);
+            texts(
+                &json!(caller.list(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)),
+                &mut all,
+            );
             assert!(!all.is_empty());
             for d in all.iter().filter(|d| !d.is_empty()) {
                 assert_eq!(cjk(d), chinese, "{caller:?} {lang:?}: {d}");
             }
         }
     }
-    let wait = LeadTool::Wait.definition(Lang::En, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
+    let wait =
+        LeadTool::Wait.definition(Lang::En, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT);
     let about = wait["description"].as_str().unwrap();
     assert!(about.contains("which is also the most") && about.contains("pushed into your session"), "{about}");
-    let amend = LeadTool::Amend.definition(Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS);
+    let amend =
+        LeadTool::Amend.definition(Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT);
     assert!(amend["description"].as_str().unwrap().contains("独立验证子任务的判定和结论不能用它改"), "{amend}");
 
     let mut run = test_run(2);

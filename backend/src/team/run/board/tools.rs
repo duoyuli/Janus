@@ -1,10 +1,10 @@
 //! What the board offers: the tool schemas and the orchestration check. What it says to the lead is
 //! in `entries`.
 
+use crate::agents::kinds::BoardWait;
 use crate::base::lang::{Lang, tr};
 use crate::base::wire::wire_enum;
 use crate::engine::tools::{act_hints, ask_user_schema, read_hints, settle_questions_definition};
-use crate::team::run::board::lead::WAIT_MAX_SECS;
 use crate::team::run::model::event_data::BoardPostKind;
 use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::model::subtasks::MAX_ATTEMPTS;
@@ -66,9 +66,10 @@ impl LeadTool {
 
     /// What `tools/list` says about the tool, in the run's language; its name is the enum's. Each
     /// description carries how the tool is used and its limits, `attempts` being how many subtasks
-    /// a run works on at once (`max_concurrent_attempts`): no collaboration text explains the tools.
+    /// a run works on at once (`max_concurrent_attempts`) and `wait` how the lead's agent waits for
+    /// the board: no collaboration text explains the tools.
     // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
-    pub(crate) fn definition(self, lang: Lang, attempts: usize) -> Value {
+    pub(crate) fn definition(self, lang: Lang, attempts: usize, wait: &BoardWait) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
             LeadTool::Board => json!({
@@ -134,11 +135,8 @@ impl LeadTool {
                 "annotations": act_hints()
             }),
             LeadTool::Wait => json!({
-                "description": t(
-                    "从共享看板取回发给你的新消息：子任务开始、完成（摘要、证据、风险、输出）、失败，协作者写回的进展、备注和拆分提议，协作者的提问和用户的回答。有子任务完成或需要你处理的消息时立即返回，连同之前攒下的开始、进展等消息；否则最多等 timeout_sec 秒（默认也是最大值 50），超时返回攒下的消息和运行中子任务的实时进展。Janus 已经推送进你会话的看板消息算作读过，不会再出现在这里。",
-                    "Fetch the new board messages for you: subtasks started, finished (summary, evidence, risks, outputs) or failed, progress, notes and split proposals from collaborators, their questions and the user's answers. Returns as soon as a subtask finishes or something needs you, together with the starts, progress and other messages held so far; otherwise waits up to timeout_sec seconds (50 by default, which is also the most) and then returns what it holds plus the live progress of running subtasks. Board messages Janus already pushed into your session count as read and do not come back here."
-                ),
-                "inputSchema": { "type": "object", "properties": { "timeout_sec": { "type": "integer", "minimum": 1, "maximum": WAIT_MAX_SECS } } },
+                "description": wait_description(lang, wait),
+                "inputSchema": { "type": "object", "properties": { "timeout_sec": { "type": "integer", "minimum": 1, "maximum": wait.limit_secs } } },
                 "annotations": read_hints()
             }),
             LeadTool::Reply => json!({
@@ -237,6 +235,17 @@ impl LeadTool {
         d["name"] = json!(self.as_str());
         d
     }
+}
+
+/// What `wait` does: how long a call holds, at most what the lead's agent allows.
+// @project-doc docs/interfaces/20261031-board_mcp.md#wait
+fn wait_description(lang: Lang, wait: &BoardWait) -> String {
+    let max = wait.limit_secs;
+    tr!(
+        lang,
+        "从共享看板取回发给你的新消息：子任务开始、完成（摘要、证据、风险、输出）、失败，协作者写回的进展、备注和拆分提议，协作者的提问和用户的回答。有子任务完成、需要你处理的消息或发给你的消息时立即返回，连同之前攒下的开始、进展等消息；否则最多等 timeout_sec 秒（默认也是最大值 {max}），超时返回攒下的消息和运行中子任务的实时进展。Janus 已经推送进你会话的看板消息算作读过，不会再出现在这里。",
+        "Fetch the new board messages for you: subtasks started, finished (summary, evidence, risks, outputs) or failed, progress, notes and split proposals from collaborators, their questions and the user's answers. Returns as soon as a subtask finishes, something needs you or a message for you arrives, together with the starts, progress and other messages held so far; otherwise waits up to timeout_sec seconds ({max} by default, which is also the most) and then returns what it holds plus the live progress of running subtasks. Board messages Janus already pushed into your session count as read and do not come back here."
+    )
 }
 
 /// The strings of a tool's array argument, trimmed, without the empty ones; none when it is not
