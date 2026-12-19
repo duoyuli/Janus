@@ -268,6 +268,9 @@ final class ZoomScrollView: NSScrollView {
         return NSApp.windows.filter(\.isVisible).lazy.compactMap { $0.contentView.flatMap(find) }.first
     }
 
+    /// Where the zoom under way is going; nil once it got there (or none was under way).
+    var zooming: CGFloat? { going }
+
     /// One ⌘+, one ⌘-, or ⌘0 back to the whole picture.
     enum Step { case zoomIn, zoomOut, whole }
 
@@ -306,9 +309,11 @@ final class ZoomScrollView: NSScrollView {
     /// The trackpad's two-finger double-tap: the same as a double-click there.
     override func smartMagnify(with event: NSEvent) { toggle(at: event.locationInWindow) }
 
-    /// Between the whole picture and zoomed in on the point clicked (in window coordinates).
+    /// Between the whole picture and zoomed in on the point clicked (in window coordinates). From
+    /// where the zoom under way is going, as the keys step: a double-click while ⌘+ was still on its
+    /// way from the whole picture zoomed in further instead of back out.
     func toggle(at point: NSPoint) {
-        zoom(to: zoom.toggled(magnification), at: contentView.convert(point, from: nil))
+        zoom(to: zoom.toggled(going ?? magnification), at: contentView.convert(point, from: nil))
     }
 
     /// To `m`, keeping `point` (in the clip view's coordinates; the middle of what shows when not

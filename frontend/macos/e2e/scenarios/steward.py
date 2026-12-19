@@ -531,10 +531,14 @@ def run(ctx, c):
       f"输入框上方那张 1600×1000 的附图点开是整张图，按 720 宽缩小（{z}）")
 
     def zoom(what, want, *lines):
-        """Runs `lines` once (a zoom animates: run again before it ends, it would go on), then waits."""
+        """Runs `lines` once (a zoom animates: run again before it ends, it would go on), then waits
+        until it got there and its animation is over (`zooming`): the magnification nears the end
+        before its last frames, and the next command starts from the picture as it settles. On
+        timing out, the picture's state is written ahead of the cut state."""
         if lines:
             app.do(*lines)
-        return app.until(lambda s: near((s["largeImage"] or {}).get("magnification"), want), what)
+        return app.until(lambda s: near((s["largeImage"] or {}).get("magnification"), want) and s["largeImage"].get("zooming") is None,
+                         what, show=lambda s: s["largeImage"])
     middle = lambda st: all(abs(v - 0.5) < 0.01 for v in (st["largeImage"] or {}).get("middle") or [9])  # noqa: E731
     if screen_locked():
         # The keys, the menu and a double-click zoom with an animation, which a locked screen never

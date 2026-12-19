@@ -140,7 +140,9 @@ extension Snapshots {
             "largeImage": ZoomScrollView.shown.map { v -> JSON in
                 let seen = v.contentView.bounds, size = v.documentView?.frame.size ?? .zero
                 let middle = size.width > 0 && size.height > 0 ? JSON.array([.number(Double(seen.midX / size.width)), .number(Double(seen.midY / size.height))]) : .null
-                return ["magnification": .number(Double(v.magnification)), "fit": .number(Double(v.zoom.fit)), "most": .number(Double(v.zoom.most)), "middle": middle]
+                // `zooming`: a zoom is still on its way (where it is going), null once it got there.
+                return ["magnification": .number(Double(v.magnification)), "fit": .number(Double(v.zoom.fit)), "most": .number(Double(v.zoom.most)), "middle": middle,
+                        "zooming": v.zooming.map { .number(Double($0)) } ?? .null]
             } ?? .null,
             // Whether the 「显示」 menu's zoom commands are on, as the menu shows them.
             "zoomMenu": .object(Dictionary(uniqueKeysWithValues: ["放大图片", "缩小图片", "显示整张图片"].map { title in

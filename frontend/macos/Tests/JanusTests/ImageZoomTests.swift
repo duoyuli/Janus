@@ -132,3 +132,16 @@ func commandAndTheWheelZoomAboutThePointer(scrollBars: NSScroller.Style) throws 
     try wheel(2, [])
     #expect(view.magnification == m)
 }
+
+/// A double-click while a zoom is on its way goes from where it is going, as the keys step: ⌘+ from
+/// the whole picture, then a double-click before the zoom got there, goes back to the whole picture
+/// (it went on in, as from the whole picture, when it read the magnification of the moment).
+@MainActor @Test func aDoubleClickDuringAZoomGoesFromWhereItIsGoing() throws {
+    let image = try #require(LargePicture.decode(picture(2880, 1800, dpi: 144)))
+    let zoom = ImageZoom(image)
+    let view = ZoomScrollView(image: image.image, zoom: zoom)
+    view.step(.zoomIn)
+    #expect(view.zooming == zoom.zoomIn(zoom.fit))
+    view.toggle(at: NSPoint(x: view.bounds.midX, y: view.bounds.midY))
+    #expect(view.zooming == zoom.fit)
+}
