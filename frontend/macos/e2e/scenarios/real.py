@@ -22,15 +22,16 @@ ADDR = free_addr()
 # The goal is small enough for the lead alone, which would then do it itself; this smoke test is
 # about a real lead working with real collaborators, so the goal asks for delegation.
 GOAL = ("给 calc.py 增加 mod(a, b)：返回 a 除以 b 的余数，b 为 0 时抛出 ZeroDivisionError；"
-        "在 test_calc.py 补上对应测试，并运行 python3 -m unittest 确认全部通过。"
+        "在 test_calc.py 补上对应测试，并运行 python3 -m unittest 确认全部通过；写测试之前先在 janus-skills 里找这个项目的测试约定，照着写。"
         "这是一次团队协作演练：请把实现交给研发协作者，再请质量协作者独立验证，你自己不要改文件。"
         "质量协作者开始验证前，先调用 janus-tools 里的 probe__echo 工具，text 写「开始验证」。"
         "派出子任务之前，你（负责人）先运行一次 `touch {mark}`（项目目录之外的一个标记文件，不算改项目文件）。")
 # Several skills, all of which reach the agents through the janus-skills router.
 ROUTED_SKILLS = [f"e2e-skill-{i}" for i in range(11)]
-# A skill the goal needs without naming it or echoing its description: the agents have to find it
-# in janus-skills' catalog (a trigger check on wording that does not repeat the description, which
-# would overstate how well routing works). Following it leaves a mark the test can see.
+# A skill the goal needs without naming it or echoing its description: the goal says to look in
+# janus-skills, and the agents have to find this one in its catalog among the others. Whether an
+# agent looks there unasked is the model's choice (a real one once did not), not Janus's: the goal
+# asks, so the check is of the catalog and the read. Following it leaves a mark the test can see.
 CONVENTIONS = {
     "name": "calc-test-conventions",
     "description": "calc 项目的测试写法：每个测试方法以 test_<被测函数名>_ 开头，并单独覆盖异常情况。"
