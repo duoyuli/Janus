@@ -130,17 +130,20 @@ final class ShimmerView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
 
-    /// The text in the two colors of the appearance it shows in, at the screen's scale.
+    /// The text in the two colors of the appearance it shows in, at the screen's scale. The colors
+    /// are resolved here, in that appearance: a system color left dynamic resolves when the layer
+    /// draws, in the default light appearance, and drew the text black on a dark window.
     private func paint() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let font = NSFont.preferredFont(forTextStyle: .callout)
         let scale = window?.backingScaleFactor ?? 2
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            for (t, color) in [(base, NSColor.secondaryLabelColor), (lit, NSColor.labelColor)] {
-                t.string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
-                t.contentsScale = scale
-            }
+        for (t, color) in [(base, NSColor.secondaryLabelColor), (lit, NSColor.labelColor)] {
+            var resolved = color.cgColor
+            effectiveAppearance.performAsCurrentDrawingAppearance { resolved = color.cgColor }
+            let fixed = NSColor(cgColor: resolved) ?? color
+            t.string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: fixed])
+            t.contentsScale = scale
         }
         CATransaction.commit()
     }
