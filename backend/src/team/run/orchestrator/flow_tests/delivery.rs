@@ -528,6 +528,47 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// The lead's agent exits after delivery while a round's subtask still runs: the run stays in
+/// memory until the scheduler is done with it, then leaves, and the global stream tells of it then,
+/// so the clients read it as no longer live.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
+    let h = harness(
+        "deliver-left",
+        &[("lead", false), ("m1", true)],
+        json!({ "T1": ["ok"], "T2": ["hold:t2-go"], "unknown": ["hold:round-go"] }),
+    );
+    let run = delivered(&h).await;
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "再做一件事" }));
+    wait_until(&h.app, &run, "the follow-up prompt", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["prompt"] == "再做一件事")
+        })
+    })
+    .await;
+    let (text, err) =
+        tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
+    assert!(!err, "{text}");
+    wait_logged(&h, "T2 hold:t2-go").await;
+    let mut notices = Notices::new(&h.app);
+    let r = h.app.run(&run).unwrap();
+    let conn = r.hub.st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone()).unwrap();
+    conn.kill().await;
+    wait_until(&h.app, &run, "the lead's session over", |e| has(e, "lead.failed")).await;
+    assert!(h.app.run(&run).is_some() && r.hub.driving.active(), "it stays while T2 runs");
+    assert_eq!(notices.of(&run), 0);
+    std::fs::write(h.dir.join("fake/t2-go"), "").unwrap();
+    // The round is delivered as T2 ends, while the run is still in memory; it leaves once the
+    // scheduler is done, and is told of again then.
+    told(&h.app, &mut notices, &run, 2, "the run out of memory").await;
+    assert_eq!(status(&h.app, &run), "delivered");
+    assert!(h.app.run(&run).is_none(), "told once it left");
+    let view = h.app.record_view(&run, None, crate::base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
+    assert!(!serde_json::to_value(view).unwrap()["live"].as_bool().unwrap_or(true), "read as no longer live");
+    std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// Four decisions the lead hands the person one after another, each going on without the answer
 /// (issue #31): the inbox, the run's count and the team's count drop with each answer, the last two
 /// answered after delivery.

@@ -2,8 +2,10 @@
 //! docs/domains/20261031-run_lifecycle.md#agent_seats).
 
 use super::*;
+use crate::base::lang::Lang;
 use crate::chat::NewChat;
 use crate::engine::action::ActionReply;
+use crate::engine::view::Layout;
 
 fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
@@ -139,6 +141,46 @@ async fn only_a_chat_that_can_go_on_opens() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(h.app.holding(&id).is_none() && status(&h.app, &id) == "cancelled", "a stopped chat stays stopped");
     assert_eq!(events(&h.app, &id).len(), before, "nothing happened to it");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// What chat `id`'s page reads: whether its conversation takes a message, and whether it can be
+/// continued.
+fn page(h: &Harness, id: &str) -> (bool, bool) {
+    let view = h.app.record_view(id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = serde_json::to_value(view).unwrap();
+    (view["sessions"]["member:lead"]["mode"]["enabled"] == true, view["actions"]["resumeRun"]["ok"] == true)
+}
+
+/// A chat that stopped, closed for a seat or cancelled, stays in memory from its last event and
+/// status until its agent has exited; the global stream tells of it again once it left, so the
+/// clients read it as it is then: a closed chat can be continued only from then on. A cancelled
+/// one takes no message from the moment it is cancelled.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stopped_chat_is_told_again_once_it_leaves_memory() {
+    let h = harness_with("seats-relisted", &[("lead", false), ("m1", true)], json!({}), |c| {
+        c.max_open_chats = 1;
+    });
+    let a = chat(&h, "一").await;
+    let mut notices = Notices::new(&h.app);
+    hold_exit(&h, true);
+    let b = chat(&h, "二").await;
+    told(&h.app, &mut notices, &a, 1, "a closed for b").await;
+    assert!(parked(&events(&h.app, &a), "chats") && status(&h.app, &a) == "interrupted");
+    assert!(h.app.holding(&a).is_some() && !page(&h, &a).1, "its agent still exiting, a cannot be continued yet");
+    hold_exit(&h, false);
+    told(&h.app, &mut notices, &a, 2, "a out of memory").await;
+    assert!(h.app.holding(&a).is_none() && page(&h, &a).1, "told once it left: a can be continued");
+
+    let before = notices.of(&b);
+    hold_exit(&h, true);
+    act(&h, &b, json!({ "type": "cancel" }));
+    told(&h.app, &mut notices, &b, before + 1, "b cancelled").await;
+    assert_eq!(status(&h.app, &b), "cancelled");
+    assert!(h.app.holding(&b).is_some() && page(&h, &b) == (false, false), "its agent still exiting, b is stopped");
+    hold_exit(&h, false);
+    told(&h.app, &mut notices, &b, before + 2, "b out of memory").await;
+    assert!(h.app.holding(&b).is_none() && page(&h, &b) == (false, false), "told once it left: b stays stopped");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

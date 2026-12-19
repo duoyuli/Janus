@@ -203,6 +203,47 @@ pub(super) async fn wait_logged(h: &Harness, line: &str) {
     panic!("not logged: {line}\n{}", h.calls());
 }
 
+/// The global stream's `run` notices, as a client hears them: how many it has had of each record
+/// since `Notices::new`.
+pub(super) struct Notices {
+    rx: tokio::sync::broadcast::Receiver<crate::app::Change>,
+    heard: HashMap<String, usize>,
+}
+
+impl Notices {
+    pub(super) fn new(app: &App) -> Self {
+        Notices { rx: app.changes.subscribe(), heard: HashMap::new() }
+    }
+
+    /// How many notices of record `id` have come so far.
+    pub(super) fn of(&mut self, id: &str) -> usize {
+        while let Ok(c) = self.rx.try_recv() {
+            if let crate::app::Change::Run { run, .. } = c {
+                *self.heard.entry(run).or_default() += 1;
+            }
+        }
+        self.heard.get(id).copied().unwrap_or_default()
+    }
+}
+
+/// Wait until the global stream has told of record `id` `n` times since `notices` began.
+pub(super) async fn told(app: &App, notices: &mut Notices, id: &str, n: usize, what: &str) {
+    if settle(app, Duration::from_secs(60), || notices.of(id) >= n).await {
+        return;
+    }
+    panic!("the global stream told of {id} {} times, waiting for {what}", notices.of(id));
+}
+
+/// While it is there, the scripted agents asked to stop (TERM) wait before they exit, as an agent
+/// slow to stop: what the service shows between its last event and leaving memory holds still.
+pub(super) fn hold_exit(h: &Harness, on: bool) {
+    let gate = h.dir.join("fake/exit-hold");
+    match on {
+        true => std::fs::write(gate, "").unwrap(),
+        false => std::fs::remove_file(gate).unwrap(),
+    }
+}
+
 pub(super) fn has(evs: &[Event], kind: &str) -> bool {
     evs.iter().any(|e| e.kind == kind)
 }

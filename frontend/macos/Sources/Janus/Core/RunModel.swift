@@ -142,6 +142,9 @@ final class RunModel {
             // The server holds the run now but this page read it when it did not (a run that left
             // the queue, a chat or a Loop whose session opened): read it again to follow it live.
             if !self.live, j["live"].bool == true { await self.read(); return }
+            // The run left the server's memory (its session ended after its last event): the page
+            // no longer acts on it as live.
+            if self.live, j["live"].bool == false { self.load = .loaded(live: false) }
             // A view asked for beside the run's record covers another position than the record's
             // newest event (events were written between the two answers): once more, at that one.
             if asked != nil, self.state.seq != last { self.again = true }
@@ -599,6 +602,13 @@ final class RunModel {
             if preview[key] != next.preview { preview[key] = next.preview }
             nextPreview[key] = nil
         }
+    }
+
+    /// The global stream says the lists show this run differently (`run`): it may have changed
+    /// with no event of its own (it left the server's memory after its last event), so the page
+    /// reads its view again.
+    func relisted() {
+        scheduleLoad()
     }
 
     /// Read the whole run again from outside the stream task: `read` cancels `streamTask`, so

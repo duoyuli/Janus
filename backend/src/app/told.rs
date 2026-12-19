@@ -18,7 +18,8 @@ pub(crate) enum Happened<'a> {
     Gone(&'a RecordRow),
     /// Record `id` shows differently in the lists while its status stays: it was just made, it
     /// got another title (a chat's first message, or none again once that is taken back; a Loop's
-    /// name), or a goal run was paused or continued.
+    /// name), a goal run was paused or continued, or it left memory after its last event (its
+    /// session ended: stopped, closed for a seat, its agent gone).
     Relisted(&'a str),
     /// Consolidation `id` was undone: what it changed in the team's memory went back.
     ConsolidationUndone(&'a str),

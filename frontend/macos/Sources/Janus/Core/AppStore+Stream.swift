@@ -6,9 +6,9 @@ extension AppStore {
     /// Follows every run through the server's global stream (`GET /api/stream`) instead of polling:
     /// news of any run reads the inbox again (the server brings only that run up to date), and the
     /// lists are read again when the server says they changed (`run`: a record made, deleted, given
-    /// another status or title). When the stream opens, lags or ends, everything is read once; then
-    /// it reconnects. The inbox asks again when the next entry put off comes back
-    /// (`InboxModel.refresh`).
+    /// another status or title, or out of the server's memory), and so is the open run's view.
+    /// When the stream opens, lags or ends, everything is read once; then it reconnects. The inbox
+    /// asks again when the next entry put off comes back (`InboxModel.refresh`).
     // @project-doc docs/architecture/20261031-frontend.md#server_sync
     func followEvents() {
         polls["events"]?.cancel()
@@ -32,6 +32,9 @@ extension AppStore {
                         case .named("run", let c):
                             Updater.shared.runNews()
                             self.note(lists: true)
+                            // The open run's page reads its view again: it may have left the
+                            // server's memory with no event of its own.
+                            if let r = self.run, r.id == c["run"].str { r.relisted() }
                             // A run a Loop dispatched changed: that Loop's counts and list did too.
                             if let loop = c["loop"].string, !loop.isEmpty { await self.loadLoops() }
                         case .named("loop", _): await self.loadLoops()

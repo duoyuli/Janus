@@ -4,6 +4,7 @@
 
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
+use crate::app::told::Happened;
 use crate::base::lang::{Lang, tr};
 use crate::engine::acp::seats::Asker;
 use crate::engine::record::Actor;
@@ -143,8 +144,13 @@ impl Conversant for Solo {
         app.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::SessionOpen, 0));
     }
 
+    /// Its last event and status went out while it was still in memory, so the clients still read
+    /// it as live: they hear of it again once it left, and read it as it is.
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     fn leave(self: &Arc<Self>, app: &Arc<App>, _opened: bool) {
-        app.solos.remove(&self.hub.id);
+        if app.solos.remove(&self.hub.id).is_some() {
+            app.tell(Happened::Relisted(&self.hub.id));
+        }
     }
 
     fn speaker(&self, lead: &Member) -> String {

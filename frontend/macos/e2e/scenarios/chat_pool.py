@@ -8,7 +8,7 @@ from scenarios import scenario
 
 @scenario("chat-pool", own=True)
 def chat_pool(ctx, c):
-    """对话池：同时开着的对话超过上限时，最久没用的对话关掉 Agent 进程；在应用里点开它就重新打开会话，不用先发消息，输入框下的模型、模式等控件和服务端一致；关着的对话控件按上次的值显示、不能改；侧栏对话行尾没有表示会话开着的绿点"""
+    """对话池：同时开着的对话超过上限时，最久没用的对话关掉 Agent 进程；在应用里点开它就重新打开会话，不用先发消息，输入框下的模型、模式等控件和服务端一致；关着的对话控件按上次的值显示、不能改；打开着的对话被关掉、离开服务端的内存后，页面跟着读作已关闭、可以继续；侧栏对话行尾没有表示会话开着的绿点"""
     # A server of its own that keeps one chat open at a time.
     with ctx.private("chat-pool", JANUS_MAX_OPEN_CHATS="1") as ctx:
         t = ctx.team("chat-pool", members=("m1",))
@@ -54,5 +54,18 @@ def chat_pool(ctx, c):
                            "点开另一个对话也看得到控件", f"open {ctx.owner(second)}:{second}", timeout=90)
         c(conv(st)["controls"] == [x["label"] for x in lead(second)["controls"]], f"应用：另一个对话的控件和服务端一致：{conv(st)['controls']}")
         wait(lambda: run(second)["run"]["status"] == "running", "另一个对话也重新打开", 60)
-        for r in (first, second):
+
+        # The one on screen closes for a new chat: until its agent has exited it is still in the
+        # server's memory, and it leaves with no event of its own. The app follows the global
+        # stream's notice then: the page no longer treats it as live, and it can be continued.
+        before = len(parked(second))
+        t.fake.touch("exit-hold")
+        third = ctx.open_chat(employee, opened=False).id
+        wait(lambda: len(parked(second)) == before + 1 and run(second)["run"]["status"] == "interrupted", "新对话占了位置，打开着的对话关掉", 30)
+        c(run(second)["live"], "Agent 进程还没退出，对话仍在服务端的内存里")
+        t.fake.remove("exit-hold")
+        st = ctx.app.until(lambda s: (s.get("run") or {}).get("id") == second and not s["run"]["live"] and s["run"]["allowed"].get("resumeRun"),
+                           "对话离开服务端的内存后，打开着的页面不再当它在运行、可以继续", timeout=60)
+        c(not run(second)["live"] and st["run"]["status"] == "interrupted", f"应用：关掉的对话读作已关闭（{st['run']['status']}）")
+        for r in (first, second, third):
             ctx.api("DELETE", ctx.at(r))

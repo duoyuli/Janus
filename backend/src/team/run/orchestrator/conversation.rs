@@ -24,7 +24,16 @@ impl App {
     /// next message reopens it.
     pub(crate) async fn forget_once_idle(&self, run: &Run) {
         run.hub.driving.idle().await;
-        self.runs.remove(&run.hub.id);
+        self.forget_run(run);
+    }
+
+    /// `run` leaves memory. Its last event and status went out while it was still there, so the
+    /// clients still read it as live: they hear of it again now and read it as it is.
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
+    fn forget_run(&self, run: &Run) {
+        if self.runs.remove(&run.hub.id).is_some() {
+            self.tell(Happened::Relisted(&run.hub.id));
+        }
     }
 }
 
@@ -84,7 +93,7 @@ impl Conversant for Run {
             let (app, run) = (app.clone(), self.clone());
             tokio::spawn(async move { app.forget_once_idle(&run).await });
         } else {
-            app.runs.remove(&self.hub.id);
+            app.forget_run(self);
         }
     }
 

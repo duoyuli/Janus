@@ -46,6 +46,7 @@ thinks and then fails each of them; with a `goal-refuse` file it turns its
 "/goal" away once, as Claude Code in an untrusted folder ("only available in trusted workspaces"), and the file is removed.
 With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup; with a
 `start-hold` file it answers only once the file is gone, like an agent slow to start (logged "start held").
+While an `exit-hold` file exists, a TERM waits for it to be removed before the process exits, as an agent slow to stop.
 With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's runtime does: right after the
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
 reply, then announces "after-load" too), and half a second after each prompt response, between turns
@@ -103,8 +104,10 @@ import json
 import os
 import re
 import select
+import signal
 import sys
 import threading
+import time
 
 # @project-doc docs/operations/20261031-testing.md#fake_acp
 DIR = os.environ["FAKE_DIR"]
@@ -387,6 +390,17 @@ class Stdin:
 
 
 STDIN = Stdin()
+
+
+def on_term(signum, _frame):
+    """Stop as asked, once FAKE_DIR/exit-hold is gone (an agent slow to stop)."""
+    while os.path.exists(os.path.join(DIR, "exit-hold")):
+        time.sleep(0.02)
+    signal.signal(signum, signal.SIG_DFL)
+    os.kill(os.getpid(), signum)
+
+
+signal.signal(signal.SIGTERM, on_term)
 
 
 def ask_client(method, params):
