@@ -121,6 +121,22 @@ fn a_chats_controls_stay_and_grey_while_its_session_opens() {
     assert_eq!(sessions(&goal, false, false)["member:lead"].controls_state, ControlsState::Hidden, "not a chat");
 }
 
+/// A stopped chat takes no message, from the moment it is stopped: still in memory while its agent
+/// exits, and after; a closed one reopens on the next message.
+#[test]
+fn a_stopped_chat_takes_no_message() {
+    let mut log = chat_opened();
+    log.add(ev("run.interrupted").text("关掉 Agent 进程"));
+    let closed = session(&log, "member:lead", false, false);
+    assert!(closed.converse && closed.mode.enabled, "a closed chat reopens on the next message");
+    log.add(ev("run.cancelled").actor("user").text("停止对话"));
+    for live in [true, false] {
+        let s = session(&log, "member:lead", live, false);
+        assert!(!s.converse && !s.mode.enabled, "live: {live}");
+        assert_eq!(s.composer, Composer::Ended, "live: {live}");
+    }
+}
+
 /// A goal's lead conversation keeps its own composer: an open lead session is still managed.
 #[test]
 fn a_goal_lead_is_not_a_chat() {

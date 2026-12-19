@@ -390,7 +390,8 @@ fn member_facts(st: &RunState, a: &str, live: bool) -> Facts {
             human: false,
             resume: false,
             leave: false,
-            converse: true,
+            // A stopped one does not go on: nothing reopens it, in memory or not.
+            converse: status != Some(RecordStatus::Cancelled),
             chat: true,
         }
     } else {
