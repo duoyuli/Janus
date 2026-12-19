@@ -810,6 +810,18 @@ impl Run {
         self.hub.lead().ok().and_then(|m| m.kind.profile().goal.as_ref()).map_or(&BoardWait::SHORT, |g| &g.board_wait)
     }
 
+    /// The lead waits for the board in its own way (`NativeWait`), as `wait` told it to, and has
+    /// done nothing since: what it would hear on its next `wait` is pushed to wake it.
+    // @project-doc docs/domains/20261031-goal_mode.md#board_push
+    pub(crate) fn lead_rests(&self) -> bool {
+        self.hub.with_watch(&SessionKey::Lead, 0, |w| w.told_to_wait).unwrap_or(false)
+    }
+
+    /// `wait` told the lead to wait in its own way (`told`), or the lead moved again.
+    pub(crate) fn tell_lead_rests(&self, told: bool) {
+        self.hub.with_watch(&SessionKey::Lead, 0, |w| w.told_to_wait = told);
+    }
+
     pub(crate) fn subtask_mut<'a>(st: &'a mut RunState, id: &str) -> Option<&'a mut Subtask> {
         st.subtasks.iter_mut().find(|t| t.def.id == id)
     }
@@ -822,12 +834,13 @@ impl Holder for Run {
         &self.hub
     }
 
-    /// What the board waits on and what the lead has to hear about wake them.
+    /// What the board waits on and what the lead has to hear about wake them; a lead that waits
+    /// in its own way also hears of a finished subtask (`push_board`).
     fn written(&self, e: &Event) {
         if wakes_board_wait(e) {
             self.board_wake.notify_waiters();
         }
-        if needs_lead(e) {
+        if needs_lead(e) || ends_board_wait(e) {
             self.lead_nudge.notify_one();
         }
     }
@@ -847,9 +860,13 @@ impl Holder for Run {
     /// The watchdog looks for calls going in circles (the lead polls the board on purpose, so
     /// only its calls other than Janus's own tools count), and the files a call edited join the
     /// run's traces.
+    /// The lead doing anything but `wait` is no longer waiting in its own way.
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         if ctx.subtask.is_some() || !crate::engine::session::calls::janus_own(entry) {
             app.watch_call(self, &ctx.session(), entry);
+        }
+        if ctx.subtask.is_none() && !crate::engine::session::calls::board_wait(entry) {
+            self.tell_lead_rests(false);
         }
         if !edited.is_empty() {
             match ctx.subtask {

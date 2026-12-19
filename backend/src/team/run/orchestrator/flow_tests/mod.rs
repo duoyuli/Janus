@@ -26,6 +26,7 @@ mod memory_commits;
 mod memory_follow_up;
 mod memory_history;
 mod messages;
+mod native_wait;
 mod own_programs;
 mod owners;
 mod pi;

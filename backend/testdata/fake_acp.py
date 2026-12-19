@@ -1193,9 +1193,8 @@ def log_layer(method, sid, params):
 
 
 def lead_session(params):
-    """Whether the session opening is a lead's: its collaboration text is in the system layer, Claude Code's
-    `_meta.systemPrompt.append`."""
-    system = ((params.get("_meta") or {}).get("systemPrompt") or {}).get("append", "")
+    """Whether the session opening is a lead's: its collaboration text is in the system layer (`system_layer`)."""
+    system = system_layer(params)
     return "你是 Janus 团队的负责人" in system or "You are the lead of the Janus team" in system
 
 

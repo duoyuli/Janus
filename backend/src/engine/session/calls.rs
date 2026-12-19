@@ -224,6 +224,11 @@ pub(crate) fn janus_own(call: &Value) -> bool {
     })
 }
 
+/// A call to the board's `wait`.
+pub(crate) fn board_wait(call: &Value) -> bool {
+    mcp(call).is_some_and(|m| m["server"] == "janus" && m["tool"] == "wait" && m.get("via").is_none())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

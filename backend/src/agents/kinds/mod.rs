@@ -24,7 +24,7 @@ use std::path::Path;
 pub(crate) use pi::PI_PROVIDER_VAR;
 pub use profile::{
     AccountLogin, ApiCheck, BoardWait, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
-    Profile, RecordLayout, RecordLine, Records,
+    NativeWait, Profile, RecordLayout, RecordLine, Records,
 };
 
 wire_enum! {

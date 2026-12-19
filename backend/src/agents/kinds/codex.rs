@@ -2,7 +2,7 @@
 
 use super::{
     AccountLogin, ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
-    Profile, RecordLayout, RecordLine, Records,
+    NativeWait, Profile, RecordLayout, RecordLine, Records,
 };
 use crate::agents::agent_records::{UsageRecords, counts, find, of_session};
 use crate::agents::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
@@ -79,8 +79,14 @@ pub(super) static PROFILE: Profile = Profile {
         report: AIR_GOAL,
         after_turn: false,
         clear: GoalClear::Method,
-        // Its MCP client gives a call 300 seconds.
-        board_wait: BoardWait { limit_secs: 280, env: &[], config: &[] },
+        // Its MCP client gives a call 300 seconds. Its `sleep` tool is on for a lead whatever
+        // the model; a steered message ends it.
+        board_wait: BoardWait {
+            limit_secs: 280,
+            env: &[],
+            config: &[("features.sleep_tool.mode", "always_on")],
+            native: NativeWait::Sleep,
+        },
     }),
     instructions: InstructionChannel::Developer,
     launch_opening: None,

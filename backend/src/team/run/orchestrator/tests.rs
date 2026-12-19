@@ -240,6 +240,19 @@ fn only_a_lead_process_gets_what_its_wait_needs() {
     assert_eq!(var(&lead, "BUN_CONFIG_HTTP_IDLE_TIMEOUT"), ["2400"]);
     let member = member_spec(spec(AgentKind::Claude, own.clone()), &claude, "", false).env;
     assert_eq!(member, own, "a collaborator keeps the agent's own");
+
+    // Codex's lead gets its `sleep` tool on, in the config it starts with, next to the rest.
+    let codex = member_with(AgentKind::Codex, "", "");
+    let config = |lead: bool| -> Value {
+        let env = member_spec(spec(AgentKind::Codex, vec![]), &codex, "规则", lead).env;
+        serde_json::from_str(&var(&env, "CODEX_CONFIG")[0]).unwrap()
+    };
+    let lead = config(true);
+    assert_eq!(lead["features"]["sleep_tool"]["mode"], "always_on", "{lead}");
+    assert_eq!(lead["developer_instructions"], "规则");
+    let member = config(false);
+    assert!(member.get("features").is_none(), "a collaborator's has no sleep tool: {member}");
+    assert!(var(&member_spec(spec(AgentKind::Codex, vec![]), &codex, "", false).env, "MCP_TOOL_TIMEOUT").is_empty());
 }
 
 /// Janus's rules for a collaborator lead its system layer, the person's standing rules follow,

@@ -321,6 +321,11 @@ Janus 还设置 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`：Claude Code 的 auto memor
 
 官方 Claude Code 运行组件不提供 `dontAsk` 权限模式。选了这个模式的数字员工会以 Agent 当前的模式运行（实际生效的模式记在 `member.status` 的 `data.config` 中），需要在数字员工设置中重新选择。
 
+<a id="codex_sleep"></a>
+## Codex 负责人的 `sleep`
+
+Codex 负责人的进程在 `CODEX_CONFIG` 里打开 `features.sleep_tool.mode = "always_on"`，不管用的是哪个模型，工具清单里都有 `sleep`；协作者和对话不开。`sleep` 睡到时长用完或有插话进来（「Sleep interrupted by new input」），期间不调用模型，`/goal` 的这一轮也不返回。codex-acp 不把 `sleep` 报给客户端，Janus 看不到它，所以从 `wait` 叫它睡、它之后没再调用别的工具，推出它在睡（`Watch::told_to_wait`），看板有事时插话叫醒它，见[看板推送](../domains/20261031-goal_mode.md#board_push)。
+
 <a id="request_timeout"></a>
 ### 模型请求的超时
 

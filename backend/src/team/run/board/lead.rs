@@ -2,6 +2,7 @@
 //! sending work back, correcting or accepting results, cancelling, and handing decisions to the
 //! person. Each tool's usage is in its description (`LeadTool::definition`).
 
+use crate::agents::kinds::NativeWait;
 use crate::app::App;
 use crate::base::lang::{Lang, tr};
 use crate::base::text::clip;
@@ -64,6 +65,17 @@ pub(crate) struct Takers {
 // @project-doc docs/interfaces/20261031-board_mcp.md#wait
 pub(crate) fn wait_limit(args: &Value, max: u64) -> Duration {
     Duration::from_secs(args["timeout_sec"].as_u64().unwrap_or(max).clamp(1, max))
+}
+
+/// What `wait` tells a lead that waits in its own way, after what the board holds.
+fn native_wait(lang: Lang, native: NativeWait) -> &'static str {
+    match native {
+        NativeWait::Hold => "",
+        NativeWait::Sleep => lang.pick(
+            "现在没有要你处理的事。用你的 sleep 工具睡一段长时间（例如 12 小时），不要再调用 wait：有子任务完成、需要你处理的消息或有人找你时，Janus 会把消息发进你的会话叫醒你。",
+            "Nothing needs you now. Use your sleep tool for a long time (12 hours, say) instead of calling wait again: when a subtask finishes, something needs you or someone writes to you, Janus sends it into your session and wakes you.",
+        ),
+    }
 }
 
 impl Takers {
@@ -250,8 +262,13 @@ impl App {
 
     async fn board_wait_inner(&self, run: &Run, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        let limit = wait_limit(args, run.board_wait().limit_secs);
+        let wait = run.board_wait();
+        let limit = wait_limit(args, wait.limit_secs);
         let until = tokio::time::Instant::now() + limit;
+        // A lead that waits in its own way is told how instead of being held; one told already
+        // that calls again has not, and is held (`NativeWait`).
+        let told = run.lead_rests();
+        let tell = wait.native != NativeWait::Hold && !told;
         // The lead's session this call came from. A call left over from a session that broke off
         // (its request not dropped yet) must not take what the reopened session is to read from
         // where it left off (`lead_read_to`), so it ends once another session is the lead's.
@@ -297,7 +314,7 @@ impl App {
                 let st = run.hub.st.lock().unwrap();
                 (st.subtasks.iter().any(|t| !t.status().terminal()), st.cancelled())
             };
-            let timed_out = tokio::time::Instant::now() >= until || cancelled;
+            let timed_out = tell || tokio::time::Instant::now() >= until || cancelled;
             // The entries are this call's only if no other read of the board (a parallel `wait`,
             // a push) took them meanwhile; otherwise it reads again from where that one left off.
             let take = |st: &mut RunSt| {
@@ -336,6 +353,13 @@ impl App {
                         "There is a message for you; you read it once this call returns.",
                     ));
                 }
+                // Something to act on wakes the lead; only the start of a wait tells it to rest.
+                let rests = open && !urgent && !called && (tell || told);
+                if rests {
+                    text.push('\n');
+                    text.push_str(native_wait(lang, wait.native));
+                }
+                run.tell_lead_rests(rests);
                 return Ok(text);
             }
             if entries.is_empty() {
@@ -347,11 +371,33 @@ impl App {
                 }
             }
             if !open {
+                run.tell_lead_rests(false);
                 return Ok(tr!(
                     lang,
                     "看板上没有新消息，也没有在执行或等待的子任务。",
                     "Nothing new on the board, and no subtask running or waiting."
                 ));
+            }
+            if timed_out && (tell || told) {
+                // Told now, or told again after holding it: the lead rests until the board wakes it.
+                let pulse = running_pulse(run, self.cfg.attempt_slots());
+                let mut text = if pulse.is_empty() {
+                    tr!(
+                        lang,
+                        "看板上没有新消息，子任务仍在进行。",
+                        "Nothing new on the board; subtasks are still going."
+                    )
+                } else {
+                    tr!(
+                        lang,
+                        "看板上没有新消息。子任务实时进展：\n{pulse}",
+                        "Nothing new on the board. Live progress of subtasks:\n{pulse}"
+                    )
+                };
+                text.push('\n');
+                text.push_str(native_wait(lang, wait.native));
+                run.tell_lead_rests(true);
+                return Ok(text);
             }
             if timed_out {
                 let (secs, pulse) = (limit.as_secs(), running_pulse(run, self.cfg.attempt_slots()));

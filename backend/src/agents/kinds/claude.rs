@@ -1,8 +1,8 @@
 //! Claude Code, started through its official ACP runtime (`claude-agent-acp`).
 
 use super::{
-    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, Profile, RecordLayout,
-    RecordLine, Records,
+    ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, HttpMcp, InstructionChannel, NativeWait, Profile,
+    RecordLayout, RecordLine, Records,
 };
 use crate::agents::agent_records::{UsageRecords, counts, find};
 use crate::agents::catalog::{Auth, Field, FieldKey, FieldType, Kind};
@@ -91,6 +91,7 @@ pub(super) static PROFILE: Profile = Profile {
                 ("BUN_CONFIG_HTTP_IDLE_TIMEOUT", "2400"),
             ],
             config: &[],
+            native: NativeWait::Hold,
         },
     }),
     instructions: InstructionChannel::System,

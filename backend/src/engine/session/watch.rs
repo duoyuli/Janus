@@ -42,6 +42,9 @@ pub(crate) struct Watch {
     pub(crate) last_tool: String,
     /// Recent finished tool calls, for loop detection.
     pub(crate) calls: CallLoop,
+    /// A goal's lead was told by `janus.wait` to wait in its own way (`NativeWait`) and has done
+    /// nothing since: its silence is the wait's, and the board wakes it.
+    pub(crate) told_to_wait: bool,
 }
 
 /// While alive, the session waits on a person and the watchdog leaves it alone; dropping it
@@ -228,8 +231,9 @@ impl App {
             .unwrap()
             .iter_mut()
             .filter_map(|(session, w)| {
-                if w.human || w.waits > 0 {
-                    // Waiting on a person is not the agent's silence; the clock starts once they are done.
+                if w.human || w.waits > 0 || w.told_to_wait {
+                    // Waiting on a person, or a lead waiting for its board, is not the agent's
+                    // silence; the clock starts once they are done.
                     w.last_ms = now;
                     return None;
                 }

@@ -32,3 +32,4 @@ Janus 的负责人只有调用 `janus.wait` 时才读看板。负责人允许自
 - 新增或修改需要负责人处理的事件类型时，同时决定它是否触发推送（`needs_lead`）。
 - 2026-11-02 用真实的 Codex 负责人和 DeepSeek over Claude Code 协作者验证：协作者写回阻塞 2 秒后推送进正在执行 `sleep 90` 的负责人会话；用户插话 Codex 立即读到，Claude Code 在当前工具调用结束后约 4 秒读到。
 - 2026-11-15：适配器改为官方 npm 包，插话改用 `_session/steering`，见 [ADR：使用官方 ACP 适配器](20261115-official_acp_adapters.md)。本决策的推送规则不变。
+- 2026-12-19：负责人照 `wait` 的说明在 Agent 自带的机制里等时，推送扩大到子任务完成，用来叫醒它；`wait` 仍然保留，上限改为按 Agent，见 [ADR：负责人把等待交给 Agent 自带的机制](20261219-lead_waits_natively.md)。

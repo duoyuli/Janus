@@ -172,12 +172,25 @@ pub struct BoardWait {
     /// Settings only a lead's process starts with in its config (`CODEX_CONFIG`), a dotted key
     /// naming a nested one.
     pub config: &'static [(&'static str, &'static str)],
+    /// What its lead does instead of holding a `wait` call while nothing needs it.
+    pub native: NativeWait,
 }
 
 impl BoardWait {
     /// A `wait` that holds 50 seconds: within the 60 seconds an agent whose limit Janus has not
     /// measured may give an MCP call.
-    pub const SHORT: BoardWait = BoardWait { limit_secs: 50, env: &[], config: &[] };
+    pub const SHORT: BoardWait = BoardWait { limit_secs: 50, env: &[], config: &[], native: NativeWait::Hold };
+}
+
+/// How a lead waits for its board without a turn: `wait` tells it how once, and holds the call
+/// when it is called again before the lead did anything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeWait {
+    /// It holds the `wait` call (OpenCode, Grok).
+    Hold,
+    /// Its own `sleep` tool, which a steered message ends (Codex). Its runtime does not report
+    /// the call, so Janus takes the lead as asleep from having told it to sleep.
+    Sleep,
 }
 
 /// Where a kind reports the state of its `/goal`, `{ objective, status }` or null once cleared.
