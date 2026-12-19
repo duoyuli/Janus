@@ -24,10 +24,30 @@ impl App {
     /// Open run `run_id` again, its agents waiting for seats as `asker` (a Loop's timer as a
     /// schedule, the person's message first).
     pub async fn resume_run_by(self: &Arc<Self>, run_id: &str, asker: Asker) -> Result<Arc<Run>> {
+        self.reopen_run(run_id, asker, |_| Ok(())).await
+    }
+
+    /// Open run `run_id` again for the person with `first` done before any of its agents starts,
+    /// or done to it as it is when it is live already. A new goal is then left for the lead as it
+    /// opens, which goes on with it instead of first holding a session the person had taken over.
+    pub(crate) async fn resume_run_with(
+        self: &Arc<Self>,
+        run_id: &str,
+        first: impl FnOnce(&Arc<Run>) -> Result<()>,
+    ) -> Result<Arc<Run>> {
+        self.reopen_run(run_id, Asker::Person, first).await
+    }
+
+    async fn reopen_run(
+        self: &Arc<Self>,
+        run_id: &str,
+        asker: Asker,
+        first: impl FnOnce(&Arc<Run>) -> Result<()>,
+    ) -> Result<Arc<Run>> {
         self.runs.parked_gone(run_id).await?;
         let _turn = self.runs.revival().await;
         if let Some(run) = self.run(run_id) {
-            return Ok(run);
+            return first(&run).map(|()| run);
         }
         let row = self.db.record(run_id)?.context("run not found")?;
         if row.kind != RecordKind::Goal {
@@ -124,8 +144,9 @@ impl App {
         if conversation {
             // No scheduler and no automatic goal: the lead session comes back for a regular
             // conversation, and the message that asked for it is queued as a note.
+            let done = first(&run);
             self.spawn_conversation(run.clone());
-            return Ok(run);
+            return done.map(|()| run);
         }
         self.set_status(&run, RecordStatus::Running)?;
         // What each subtask came back as, so the app rebuilds the same state.
@@ -150,8 +171,9 @@ impl App {
             )
             .data(json!({ "status": "running", "done": done, "open": open, "subtasks": restored, "auto": auto })),
         );
+        let done = first(&run);
         self.launch(run.clone(), Phase::Goal { resumed: true });
-        Ok(run)
+        done.map(|()| run)
     }
 
     /// What happens to unfinished run `run_id` once the restarted service listens. A goal goes on

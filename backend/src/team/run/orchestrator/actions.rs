@@ -143,7 +143,13 @@ impl App {
                             // Talking to an agent brings an interrupted run back first, and so does
                             // answering the lead's question, the one kind of card that outlives the
                             // session that asked (`Pending::outlives_session`).
-                            RecordAction::Message { .. } | RecordAction::Goal { .. } | RecordAction::Answer { .. } => {
+                            // A new goal is on record before the lead's session opens again, so
+                            // the lead takes it up instead of waiting for the person who held it.
+                            RecordAction::Goal { .. } => {
+                                self.resume_run_with(run_id, |run| self.action(run, action)).await?;
+                                return Ok(());
+                            }
+                            RecordAction::Message { .. } | RecordAction::Answer { .. } => {
                                 self.resume_run(run_id).await?
                             }
                             _ => return Err(Why::from(Common::not_going(facts.status)).into()),
