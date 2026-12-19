@@ -269,12 +269,15 @@ pub(super) async fn wait_status(app: &App, run: &str, want: &str) {
 
 /// Start a run and play its lead: submit `subtasks` as one orchestration through the board.
 /// The scripted lead keeps working until `finish_lead`.
+/// A real lead submits from its open session, so its agent already holds a seat when the
+/// subtasks ask for theirs: the orchestration waits for that, not just for the lead's token.
 pub(super) async fn start(h: &Harness, subtasks: Value) -> String {
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
-    settle(&h.app, Duration::from_secs(10), || {
-        h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty())
+    let open = settle(&h.app, Duration::from_secs(60), || {
+        h.app.run(&run).is_some_and(|r| r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead))
     })
     .await;
+    assert!(open, "the lead's session of {run} never opened");
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
     assert!(!err, "{text}");
     run
