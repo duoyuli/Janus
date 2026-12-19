@@ -216,8 +216,12 @@ impl Skipped {
     }
 }
 
+/// What separates names a model wrote in one element of `skip_page`'s `pages`.
+const NAME_SEPARATORS: [char; 5] = [',', '，', '、', ';', '；'];
+
 /// The `skip_page` tool: pages `wake` did not make, and why, for the look's log; pages let be for
 /// the same reason before in this wake share its line, so a class of senders costs one line.
+/// Several names written in one element are taken apart, so a name counts once however it came.
 pub(in crate::steward) fn skip_page(args: &Value, wake: &mut Wake, l: Lang) -> Result<String> {
     let why = args["why"].as_str().unwrap_or_default().trim();
     let pages: Vec<&str> = args["pages"]
@@ -225,7 +229,10 @@ pub(in crate::steward) fn skip_page(args: &Value, wake: &mut Wake, l: Lang) -> R
         .map(Vec::as_slice)
         .unwrap_or_default()
         .iter()
-        .filter_map(|p| p.as_str().map(str::trim).filter(|p| !p.is_empty()))
+        .filter_map(Value::as_str)
+        .flat_map(|p| p.split(NAME_SEPARATORS))
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
         .collect();
     if pages.is_empty() || why.is_empty() {
         bail!("pages 和 why 都要写：pages 列出不建的名字，why 写原因");

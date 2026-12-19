@@ -837,6 +837,28 @@ async fn pages_let_be_for_one_reason_share_a_line() {
     assert_eq!(w.wiki_log(Lang::Zh).len(), 3);
 }
 
+/// A model sometimes writes several names in one element of `pages`; they are taken apart at
+/// commas, enumeration commas and semicolons, so a name counts once whether it came alone or in
+/// such a list.
+#[tokio::test]
+async fn names_written_together_are_taken_apart() {
+    let (app, _d) = ready("wiki-skipped-together");
+    let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
+    let mass = "群发和自动发来的消息";
+    tool(&app, &mut w, Job::Organize, "skip_page", json!({ "pages": ["95588"], "why": mass })).await;
+    let together =
+        json!({ "pages": ["95588, 招商银行信用卡，GitHub Actions", "京东、 ;美团；95588", " , "], "why": mass });
+    tool(&app, &mut w, Job::Organize, "skip_page", together).await;
+    assert_eq!(
+        w.wiki_log(Lang::Zh),
+        ["没建「95588」「招商银行信用卡」「GitHub Actions」「京东」「美团」：群发和自动发来的消息"]
+    );
+
+    let (text, error) =
+        tool(&app, &mut w, Job::Organize, "skip_page", json!({ "pages": ["，、;"], "why": mass })).await;
+    assert!(error && text.contains("pages 和 why 都要写"), "{text}");
+}
+
 /// A look over what came in writes the pages, appends what it did and let be to `log.md`, and
 /// says when it looked; the first look marks nothing new.
 #[tokio::test]
