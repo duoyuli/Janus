@@ -3,13 +3,13 @@
 
 use super::*;
 use crate::engine::action::{Said, SessionTarget};
-use crate::engine::record::RecordKind;
 use crate::engine::session::{SendTo, Withdrawal};
 use crate::team::run::lead;
-use crate::team::run::model::event_data::PauseReason;
+use janus_model::record::RecordKind;
+use janus_model::run::event_data::PauseReason;
 
 impl App {
-    /// Accepting stopped on something that takes judgement (`crate::worktrees::Stop`). Nothing
+    /// Accepting stopped on something that takes judgement (`janus_model::worktrees::Stop`). Nothing
     /// changed on the person's side, so the run stays delivered and its lead deals with it
     /// (`hand_merge_to_lead`), as often as the person accepts.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_handback
@@ -34,7 +34,7 @@ impl App {
     }
 
     /// What stopped bringing the result back that the lead was handed and no delivery has merged
-    /// since (`crate::worktrees::Stop::key`). Until a delivery merges, each of the lead's turns
+    /// since (`janus_model::worktrees::Stop::key`). Until a delivery merges, each of the lead's turns
     /// delivers the run again, and a delivery that stops on the same thing is not handed over once
     /// more: the lead's turn left it as it was, so the person says what to do instead of the lead
     /// going round in circles. Read from the events, so a parked or restarted run keeps it.
@@ -54,7 +54,7 @@ impl App {
     /// back (`run.merged`, `run.accepted`) or a delivery found nothing new, oldest first, with
     /// where each stopped.
     fn handed_back_since_merge(&self, run_id: &str) -> Vec<(String, MergeAt)> {
-        use crate::team::run::model::status::MergeState;
+        use janus_model::run::status::MergeState;
         let kinds =
             [EventKind::RunMergeHandedBack, EventKind::RunDelivered, EventKind::RunMerged, EventKind::RunAccepted];
         let Some(events) =
@@ -478,7 +478,7 @@ fn facts_in(st: &RunSt, on_branch: bool) -> GoalFacts {
 fn goal_for_lead(to: &SessionTarget, text: &str) -> bool {
     to.subtask.is_empty()
         && Actor::of(&to.member) == Actor::Lead
-        && crate::engine::session::goal_settle::starts_goal(text)
+        && janus_model::session::goal_settle::starts_goal(text)
 }
 
 #[cfg(test)]

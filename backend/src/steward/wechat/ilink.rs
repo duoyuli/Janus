@@ -179,7 +179,7 @@ impl Incoming {
             .iter()
             .filter(|it| it["type"].as_i64() == Some(2))
             .filter_map(|it| Media::of(&it["image_item"]))
-            .take(crate::attachments::MAX_IMAGES)
+            .take(janus_model::attachments::MAX_IMAGES)
             .collect();
         Incoming {
             key,
@@ -237,7 +237,7 @@ impl Ilink {
         if !picture_ok(&m.url, &self.start) {
             bail!("地址不是微信的");
         }
-        let max = crate::attachments::MAX_IMAGE_BYTES + 16;
+        let max = janus_model::attachments::MAX_IMAGE_BYTES + 16;
         let fetch = async {
             let mut res =
                 self.http.get(&m.url).send().await.ok().filter(|r| r.status().is_success()).context("下载失败")?;

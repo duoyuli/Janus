@@ -61,7 +61,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         node: "python3".into(),
         stall_after: STALL_AFTER,
         wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
-        goal_settle: crate::engine::session::goal_settle::SETTLE,
+        goal_settle: janus_model::session::goal_settle::SETTLE,
         steer_timeout: STEER_TIMEOUT,
         // Tests retry at once; the one about the pause sets it.
         retry_after: Duration::ZERO,

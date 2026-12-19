@@ -2,7 +2,6 @@
 //! employees a first start creates.
 
 pub(crate) mod employee_files;
-pub(crate) mod file;
 pub(crate) mod history;
 pub(crate) mod seeds;
 pub(crate) mod stats;
@@ -10,9 +9,8 @@ pub(crate) mod stats;
 use crate::agents::session_options::employee_session;
 use crate::app::App;
 use crate::app::told::{Happened, Listener};
-use crate::employee::file::EmployeeFile;
 use crate::employee::history::{Edit, Editor};
-use crate::employee::seeds::{EmployeeSeed, SEEDS};
+use crate::employee::seeds::SEEDS;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
 use anyhow::Context;
@@ -22,6 +20,8 @@ use anyhow::bail;
 use janus_base::util::check_id;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
+use janus_model::employee::file::EmployeeFile;
+use janus_model::employee::seeds::EmployeeSeed;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::json;
@@ -303,7 +303,7 @@ impl App {
             id: id.clone(),
             name: name.to_string(),
             duty: input.duty.clone(),
-            group: crate::employee::file::group_name(&input.group)?,
+            group: janus_model::employee::file::group_name(&input.group)?,
             prompt: input.prompt.trim().to_string(),
             agent: input.agent.clone(),
             model: input.model.clone(),

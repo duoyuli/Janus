@@ -5,9 +5,9 @@
 use super::page::{ME_NAMES, PageKind};
 use super::store::{Author, Page};
 use crate::app::App;
-use crate::engine::session::converse::AboutYou;
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_model::session::AboutYou;
 
 /// The most tokens it takes, its heading included (`janus_base::text::tokens`).
 pub(crate) const ABOUT_YOU_TOKENS: usize = 2000;

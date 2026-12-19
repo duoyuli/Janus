@@ -2,17 +2,17 @@
 //! in `entries`.
 
 use crate::agents::kinds::BoardWait;
-use crate::engine::tools::{act_hints, ask_user_schema, read_hints, settle_questions_definition};
-use crate::team::run::model::event_data::BoardPostKind;
-use crate::team::run::model::status::SubtaskStatus;
-use crate::team::run::model::subtasks::MAX_ATTEMPTS;
-use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_model::run::event_data::BoardPostKind;
+use janus_model::run::status::SubtaskStatus;
+use janus_model::run::subtasks::MAX_ATTEMPTS;
+use janus_model::run::subtasks::SubtaskDef;
+use janus_model::tools::{act_hints, ask_user_schema, read_hints, settle_questions_definition};
 use serde_json::Value;
 use serde_json::json;
 
@@ -487,7 +487,7 @@ pub(crate) fn validate_orchestration(
         if accept.is_empty() {
             errors.push(tr!(lang, "{label}：缺少 accept", "{label}: accept is missing"));
         }
-        let owns = crate::team::run::model::subtasks::read_owns(&t["owns"], &label, &mut errors, lang);
+        let owns = janus_model::run::subtasks::read_owns(&t["owns"], &label, &mut errors, lang);
         let verifies = t["verifies"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         let continues = t["continues"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
         ids.push(id.clone());
@@ -525,7 +525,7 @@ pub(crate) fn validate_orchestration(
         }
     }
     if errors.is_empty() {
-        crate::team::run::model::subtasks::check(&mut defs, board, &mut errors, lang);
+        janus_model::run::subtasks::check(&mut defs, board, &mut errors, lang);
     }
     if errors.is_empty() { Ok(defs) } else { Err(errors) }
 }

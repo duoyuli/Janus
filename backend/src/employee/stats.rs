@@ -2,10 +2,10 @@
 //! instructions.
 
 use crate::app::App;
-use crate::engine::record::RecordKind;
-use crate::engine::record::events::EventKind;
-use crate::store::db::Event;
 use anyhow::Result;
+use janus_model::record::RecordKind;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;

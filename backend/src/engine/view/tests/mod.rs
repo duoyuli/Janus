@@ -16,9 +16,9 @@ mod sessions;
 mod turns;
 
 use super::*;
-use crate::engine::record::{RecordKind, SoloKind};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
+use janus_model::record::{RecordKind, SoloKind};
 use serde_json::json;
 
 use crate::engine::view::testkit::*;

@@ -2,31 +2,31 @@
 //! from files or from a chat's proposal (`new_employees`, `put_employees`), and the groups they are listed under.
 
 use crate::app::App;
-use crate::employee::file::{EmployeeFile, group_name};
 use crate::employee::history::{Edit, Editor};
 use crate::employee::{Employee, EmployeeInput};
-use crate::engine::record::Actor;
 use anyhow::Result;
 use anyhow::bail;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
+use janus_model::employee::file::{EmployeeFile, group_name};
+use janus_model::record::Actor;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 
-impl EmployeeFile {
-    /// The file for a saved digital employee; `parse` reads it back the same.
+impl Employee {
+    /// Its file; `EmployeeFile::parse` reads it back the same.
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_files
-    pub fn of(employee: &Employee) -> EmployeeFile {
+    pub fn file(&self) -> EmployeeFile {
         EmployeeFile {
-            id: employee.id.clone(),
-            name: employee.name.clone(),
-            duty: employee.duty.clone(),
-            group: employee.group.clone(),
-            color: employee.color.clone(),
-            initials: employee.initials.clone(),
-            lead: employee.lead,
-            prompt: employee.prompt.clone(),
+            id: self.id.clone(),
+            name: self.name.clone(),
+            duty: self.duty.clone(),
+            group: self.group.clone(),
+            color: self.color.clone(),
+            initials: self.initials.clone(),
+            lead: self.lead,
+            prompt: self.prompt.clone(),
         }
     }
 }
@@ -125,7 +125,7 @@ impl App {
 
     /// The file for digital employee `id` (`<id>.md`), as export writes it.
     pub fn employee_file(&self, id: &str) -> Result<String> {
-        Ok(EmployeeFile::of(&self.employee(id)?).render())
+        Ok(self.employee(id)?.file().render())
     }
 
     /// Give every digital employee of group `from` the name `to`. Returns how many moved.

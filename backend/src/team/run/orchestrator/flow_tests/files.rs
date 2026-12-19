@@ -146,7 +146,7 @@ async fn the_stream_sends_each_conversations_preview() {
     // The stream is open once its first keep-alive or event could come; give it a moment.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let frame = json!({ "kind": "say", "actor": "m1", "subtask": "T1", "attempt": 1, "seq": last, "text": "正在写", "thought": "" });
-    h.app.live.send(crate::engine::session::live::Live { run: run.clone(), data: frame }).unwrap();
+    h.app.live.send(janus_model::session::Live { run: run.clone(), data: frame }).unwrap();
     let mut seen = String::new();
     while !seen.contains("正在写") {
         let chunk = tokio::time::timeout(Duration::from_secs(5), stream.chunk()).await.unwrap().unwrap().unwrap();

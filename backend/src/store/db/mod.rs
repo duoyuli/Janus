@@ -1,13 +1,14 @@
 //! SQLite fact store. Events are the source of truth; `runs`, `solos`, `attempts` and `outputs`
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
-use crate::chat::model::{ChatDir, ChatWith};
-use crate::engine::record::events::EventKind;
-use crate::engine::record::status::{AttemptStatus, RunOrigin};
-use crate::engine::record::status::{CommandState, RecordStatus};
-use crate::engine::record::{Actor, LogOwner, RecordKind, SoloKind};
 use anyhow::{Context, Result};
 use janus_base::wire_enum;
+use janus_model::chat::{ChatDir, ChatWith};
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::status::{AttemptStatus, RunOrigin};
+use janus_model::record::status::{CommandState, RecordStatus};
+use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -21,50 +22,6 @@ mod template;
 #[cfg(test)]
 pub use crate::steward::store::activity::{Activity, ActivityData};
 pub use inbox_marks::InboxMark;
-
-#[derive(Serialize, Clone, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct Event {
-    /// The id of the run or Solo whose log it is in; `owner` says which.
-    pub record_id: String,
-    pub owner: LogOwner,
-    pub seq: i64,
-    pub ts: i64,
-    #[serde(rename = "type")]
-    pub kind: String,
-    pub actor: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub to: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub subtask: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub attempt: Option<i64>,
-    pub text: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<Value>,
-}
-
-impl Event {
-    /// What happened; `Unknown` for a kind an earlier Janus wrote and this one no longer does.
-    pub fn kind(&self) -> EventKind {
-        EventKind::parse(&self.kind).unwrap_or(EventKind::Unknown)
-    }
-
-    /// Who did it (`actor`).
-    pub fn actor(&self) -> Actor {
-        Actor::of(&self.actor)
-    }
-
-    /// Whom it was for (`to`), if anyone.
-    pub fn to(&self) -> Option<Actor> {
-        self.to.as_deref().map(Actor::of)
-    }
-
-    /// Part of the lead's own session: the lead's step, or what reached it, outside any subtask.
-    pub fn in_lead_session(&self) -> bool {
-        self.subtask.is_none() && (self.actor() == Actor::Lead || self.to() == Some(Actor::Lead))
-    }
-}
 
 /// A setting stored as one row of `configs`: its kind and its id.
 pub trait Setting: Serialize + serde::de::DeserializeOwned {
@@ -393,7 +350,7 @@ fn with_data(mut e: Event, data: Option<String>) -> Event {
 
 /// Who a goal run is for, as `runs` records it: the person's own, or a Loop's dispatch.
 pub struct OriginRow<'a> {
-    pub origin: crate::engine::record::status::RunOrigin,
+    pub origin: janus_model::record::status::RunOrigin,
     pub loop_id: Option<&'a str>,
     pub key: Option<&'a str>,
     pub source: Option<&'a str>,
@@ -1453,7 +1410,7 @@ mod tests {
         for (i, kind) in kinds.iter().enumerate() {
             for run in ["r1", "r2"] {
                 let e = Event {
-                    owner: crate::engine::record::LogOwner::Run,
+                    owner: janus_model::record::LogOwner::Run,
                     record_id: run.into(),
                     seq: 0,
                     ts: i as i64,
@@ -1503,7 +1460,7 @@ mod tests {
         for (id, created) in [("r1", 1), ("r2", 2)] {
             db.insert_record(id, RecordKind::Goal, "g", "/tmp", &json!({}), created).unwrap();
             db.insert_event(&Event {
-                owner: crate::engine::record::LogOwner::Run,
+                owner: janus_model::record::LogOwner::Run,
                 record_id: id.into(),
                 seq: 1,
                 ts: created,

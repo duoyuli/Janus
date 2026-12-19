@@ -5,20 +5,22 @@
 use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
 use crate::engine::acp::client::{AcpConn, Incoming};
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::session::delivery::{Delivery, PromptChannel};
 use crate::engine::session::mcp::random_token;
 use crate::engine::session::messages::{Batch, HandingBack};
 use crate::engine::session::open::*;
 use crate::engine::session::requests::*;
-use crate::engine::session::status::{MemberStatus, StatusNote};
 use crate::engine::session::*;
-use crate::store::db::Event;
 use anyhow::{Result, anyhow, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::log::ev;
+use janus_model::session::AboutYou;
+use janus_model::session::SessionKey;
+use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::session::status::{MemberStatus, StatusNote};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tokio::sync::mpsc;
@@ -132,21 +134,6 @@ pub(crate) enum SystemPart {
     History,
     /// The digital employee's own standing instructions.
     Instructions,
-}
-
-/// 「关于你」 as one session starts with it: the section of its system layer (after Janus's
-/// collaboration text and the shared context, before what was said and the standing
-/// instructions), and what it was made of, for the record.
-// @project-doc docs/domains/20261206-steward_wiki.md#about_you
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct AboutYou {
-    /// The section, its heading saying whose it is and what comes first.
-    pub(crate) text: String,
-    /// The commit of the person's page it was read at; empty when the page was never committed.
-    pub(crate) commit: String,
-    /// How many items it holds, and how many did not fit.
-    pub(crate) items: usize,
-    pub(crate) left_out: usize,
 }
 
 impl SystemPart {
@@ -333,7 +320,7 @@ impl App {
         let goal_turn = {
             let mut st = h.hub().st.lock().unwrap();
             st.main.set_in_turn(true);
-            crate::engine::session::goal_settle::starts_goal(prompt) || st.main.goal_active()
+            janus_model::session::goal_settle::starts_goal(prompt) || st.main.goal_active()
         };
         // A goal's lead is watched for stalls through each turn.
         h.turn_starting(self);
@@ -564,7 +551,7 @@ impl App {
             h,
             ev(EventKind::SessionPrompt, Actor::Janus, label)
                 .to(Actor::of(ctx.member))
-                .scope(ctx)
+                .scope(ctx.subtask, ctx.attempt)
                 .data(json!({ "channel": part.channel(), "via": via, "session": sid, "prompt": text })),
         );
     }
@@ -583,7 +570,7 @@ impl App {
             h,
             ev(EventKind::SessionPrompt, Actor::Janus, "向 Agent 注入「关于你」")
                 .to(Actor::of(ctx.member))
-                .scope(ctx)
+                .scope(ctx.subtask, ctx.attempt)
                 .data(json!({
                     "channel": PromptChannel::AboutYou, "via": channel.as_str(), "session": sid, "prompt": about.text,
                     "commit": about.commit, "items": about.items, "leftOut": about.left_out,

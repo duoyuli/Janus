@@ -3,11 +3,11 @@
 //! kind's title in the person's language.
 
 use super::{Request, RequestKind, RunState, SubtaskShown, data, text, texts, truthy};
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::status::RecordStatus;
-use crate::store::db::Event;
-use crate::team::run::model::event_data::{AfterAttempt, LeadNext};
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::status::RecordStatus;
+use janus_model::run::event_data::{AfterAttempt, LeadNext};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};

@@ -8,13 +8,13 @@ use crate::app::App;
 use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::action::{RecordAction, Refused, Said, SessionAction};
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::record::ops::{Common, RecordOp, Why};
-use crate::engine::record::status::RecordStatus;
 use crate::store::db::RecordRow;
 use anyhow::{Result, anyhow, bail};
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::record::ops::{Common, RecordOp, Why};
+use janus_model::record::status::RecordStatus;
 use std::sync::Arc;
 
 impl App {

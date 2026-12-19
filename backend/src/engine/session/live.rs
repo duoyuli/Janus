@@ -8,15 +8,9 @@ use crate::app::App;
 use crate::engine::session::*;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
+use janus_model::session::Live;
 use serde_json::{Value, json};
 use std::time::Duration;
-
-/// A preview of one session's output not yet on record.
-#[derive(Clone, Debug)]
-pub struct Live {
-    pub run: String,
-    pub data: Value,
-}
 
 /// How often a session's preview is sent while it streams.
 pub(crate) const LIVE_EVERY: Duration = Duration::from_millis(100);

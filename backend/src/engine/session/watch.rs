@@ -3,16 +3,16 @@
 //! give away a session going in circles. The session layer keeps it; a goal run's watchdog reads it.
 
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
 use crate::engine::session::Holder;
-use crate::engine::session::SessionKey;
-use crate::engine::session::status::MemberStatus;
 use janus_base::text::clip;
 use janus_base::text::span;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::session::SessionKey;
+use janus_model::session::status::MemberStatus;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Mutex;

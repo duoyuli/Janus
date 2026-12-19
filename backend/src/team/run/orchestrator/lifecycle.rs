@@ -1,10 +1,10 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
-use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Deleted;
-use crate::team::run::model::status::MergeState;
 use janus_base::tr;
+use janus_model::record::{RecordKind, SoloKind};
+use janus_model::run::status::MergeState;
 
 impl App {
     /// What the person is reminded of before a run starts in `team`; they may go ahead
@@ -17,7 +17,7 @@ impl App {
         let team = self.team(team)?;
         let (cwd, _) = self.members_for(&team)?;
         if janus_base::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
-            let uncommitted = crate::worktrees::uncommitted(&cwd);
+            let uncommitted = janus_model::worktrees::uncommitted(&cwd);
             if uncommitted.is_empty() {
                 return Ok(Preflight::default());
             }
@@ -86,7 +86,7 @@ impl App {
                 if st.cancelled() {
                     return;
                 }
-                self.emit(run, crate::engine::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
+                self.emit(run, janus_model::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
                 self.move_status(run, &mut st, RecordStatus::Failed)
             };
             self.runs.remove(&run.hub.id);
@@ -108,7 +108,7 @@ impl App {
         }
     }
 
-    /// Where a run's worktree lives (see `crate::worktrees`): its `work` directory.
+    /// Where a run's worktree lives (see `janus_model::worktrees`): its `work` directory.
     pub(crate) fn worktree_dir(&self, run_id: &str) -> PathBuf {
         RecordKind::Goal.dirs(&self.cfg.layout, run_id).work
     }
@@ -571,7 +571,8 @@ impl App {
         let kept = self.cfg.layout.deleted_runs();
         let from = self.changes_from(run_id, &w, &snapshot.base_ref);
         let _writing = self.worktree_writes.take();
-        crate::worktrees::remove(&w.repo, &self.worktree_root(run_id), &kept, run_id, &from).map_err(Refused::Invalid)
+        janus_model::worktrees::remove(&w.repo, &self.worktree_root(run_id), &kept, run_id, &from)
+            .map_err(Refused::Invalid)
     }
 
     /// A turn of a goal run's lead is watched for stalls until it ends (`lead_off_turn`). The

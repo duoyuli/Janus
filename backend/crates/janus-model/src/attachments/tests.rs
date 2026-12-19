@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::record::{RecordKind, SoloKind};
+use crate::record::{RecordKind, SoloKind};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 

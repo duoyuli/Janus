@@ -1,7 +1,6 @@
 mod agents;
 mod api;
 mod app;
-mod attachments;
 mod chat;
 mod cli;
 mod devices;
@@ -15,7 +14,6 @@ mod steward;
 mod store;
 mod team;
 mod usage;
-mod worktrees;
 
 use crate::app::{App, Config};
 use anyhow::Result;
@@ -156,7 +154,7 @@ async fn main() -> Result<()> {
         node: settings.node.clone(),
         stall_after: crate::team::run::orchestrator::STALL_AFTER,
         wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
-        goal_settle: crate::engine::session::goal_settle::SETTLE,
+        goal_settle: janus_model::session::goal_settle::SETTLE,
         steer_timeout: crate::engine::session::STEER_TIMEOUT,
         retry_after: crate::team::run::orchestrator::RETRY_AFTER,
         runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER,

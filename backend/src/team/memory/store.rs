@@ -2,12 +2,12 @@
 //! each with where it came from, and the versions each memory had before (`memory_revisions`). The
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::status::RecordStatus;
 use crate::store::db::Db;
 use anyhow::{Result, bail};
 use janus_base::wire_enum;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::status::RecordStatus;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -515,8 +515,8 @@ mod tests {
     /// Solos only: another team's events, and other kinds of events, are not read.
     #[test]
     fn recalls_count_the_teams_own_runs() {
-        use crate::engine::record::{LogOwner, RecordKind, SoloKind};
-        use crate::store::db::Event;
+        use janus_model::record::log::Event;
+        use janus_model::record::{LogOwner, RecordKind, SoloKind};
         let home = janus_base::testkit::scratch::dir("db-memory-recalls");
         let db = Db::open_for_test(&janus_base::layout::Layout::new(&home));
         let in_team = |id: &str| serde_json::json!({ "team": { "id": id, "name": id, "path": "/tmp/x" } });

@@ -3,18 +3,19 @@
 //! of the person now (`run_asks`, which the inbox and the steward read).
 
 use crate::app::App;
-use crate::chat::model::{ChatDir, ChatPlace};
-use crate::engine::record::events::EventKind;
-use crate::engine::record::ops::{self, OpAnswer, RecordOp};
-use crate::engine::record::status::RecordStatus;
-use crate::engine::record::{LogOwner, RecordKind, SoloKind};
 use crate::engine::session::RecordSnapshot;
 use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_title};
 use crate::engine::view::{resources, suggest};
-use crate::store::db::{Event, RecordRow, RecordsPage};
+use crate::store::db::{RecordRow, RecordsPage};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
+use janus_model::chat::{ChatDir, ChatPlace};
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::ops::{self, OpAnswer, RecordOp};
+use janus_model::record::status::RecordStatus;
+use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;

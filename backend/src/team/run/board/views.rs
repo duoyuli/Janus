@@ -2,17 +2,17 @@
 //! and a collaborator's view of the others (`board`).
 
 use crate::app::App;
-use crate::engine::record::events::EventKind;
-use crate::store::db::Event;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
-use crate::team::run::model::event_data::BoardPostKind;
-use crate::team::run::model::evidence::Summary;
-use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::run::event_data::BoardPostKind;
+use janus_model::run::evidence::Summary;
+use janus_model::run::status::SubtaskStatus;
 use serde_json::Value;
 use serde_json::json;
 
@@ -112,7 +112,7 @@ impl App {
             out.push(tr!(lang, "改过的文件：{files}", "Files changed: {files}"));
         }
         if let Some(s) = t.success_seq() {
-            let note = crate::team::run::model::traces::stale_note(&st.traces.edited_after(subtask, s), lang);
+            let note = janus_model::run::traces::stale_note(&st.traces.edited_after(subtask, s), lang);
             if !note.is_empty() {
                 out.push(note);
             }
@@ -383,11 +383,11 @@ fn verification_output(events: &[Event], subtask: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::team::run::model::subtasks::SubtaskDef;
+    use janus_model::run::subtasks::SubtaskDef;
 
     fn event(kind: &str, subtask: &str, data: Value) -> Event {
         Event {
-            owner: crate::engine::record::LogOwner::Run,
+            owner: janus_model::record::LogOwner::Run,
             record_id: "r".into(),
             seq: 1,
             ts: 1,
@@ -415,7 +415,7 @@ mod tests {
             handoff: Some("See NOTES.md".into()),
             evidence: vec!["cargo test".into()],
             risks: vec!["slow".into(), "untested on Linux".into()],
-            checks: vec![crate::team::run::model::evidence::Check::from_json(&json!({
+            checks: vec![janus_model::run::evidence::Check::from_json(&json!({
                 "criterion": "tests pass", "passed": true, "evidence": "cargo test", "method": "test",
             }))],
             ..Default::default()
@@ -476,8 +476,8 @@ mod tests {
         approved.result = Some(SubtaskResult {
             summary: "Reproduced it".into(),
             evidence: vec!["python3 calc.py".into()],
-            verdict: Some(crate::team::run::model::evidence::SaidVerdict::Known(
-                crate::team::run::model::evidence::Verdict::Approved,
+            verdict: Some(janus_model::run::evidence::SaidVerdict::Known(
+                janus_model::run::evidence::Verdict::Approved,
             )),
             ..Default::default()
         });

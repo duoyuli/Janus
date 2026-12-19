@@ -10,7 +10,7 @@
 //! cancels obsolete downstream work on the record. None of this adds subtask states or
 //! event types; it is the orchestration's own data, checked when it is submitted.
 
-use crate::team::run::model::status::SubtaskStatus;
+use crate::run::status::SubtaskStatus;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use serde::{Deserialize, Serialize};
@@ -241,7 +241,7 @@ pub fn owns_clashes<'a>(
 }
 
 /// Every subtask upstream of `id`, following dependencies transitively.
-pub(crate) fn upstream_of(id: &str, deps: &HashMap<&str, &[String]>) -> HashSet<String> {
+pub fn upstream_of(id: &str, deps: &HashMap<&str, &[String]>) -> HashSet<String> {
     let mut seen = HashSet::new();
     let mut todo = vec![id.to_string()];
     while let Some(x) = todo.pop() {

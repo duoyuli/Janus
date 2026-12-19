@@ -5,7 +5,6 @@
 //! restart) is the same as in the lead's conversation; only takeover is not: stopping a chat's turn
 //! leaves it waiting for the next message.
 
-pub(crate) mod model;
 mod projects;
 mod propose;
 
@@ -14,23 +13,24 @@ pub use propose::*;
 
 use crate::app::App;
 use crate::employee::Employee;
-use crate::employee::file::EmployeeFile;
 use crate::engine::action::By;
 use crate::engine::action::RecordAction;
 use crate::engine::action::SessionTarget;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::record::status::RunOrigin;
+use crate::engine::solo::Solo;
 use crate::engine::solo::create::created_data;
-use crate::engine::solo::{Solo, SoloKind};
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
-use model::{ChatDir, ChatPlace, ChatWith};
+use janus_model::chat::{ChatDir, ChatPlace, ChatWith};
+use janus_model::employee::file::EmployeeFile;
+use janus_model::record::Actor;
+use janus_model::record::SoloKind;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::record::status::RunOrigin;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -198,7 +198,7 @@ impl App {
 
 /// What the chat says when its first message could not be sent (`start_chat`): a warning in the
 /// chat, in `lang`, with why and what the message said, so the person can send it again.
-fn unsent_first_message(lang: Lang, err: &str, text: &str) -> crate::engine::record::log::Ev {
+fn unsent_first_message(lang: Lang, err: &str, text: &str) -> janus_model::record::log::Ev {
     let title = lang.pick("第一条消息没有发出，请再发一次", "The first message was not sent; please send it again");
     let description = match text.trim() {
         "" => err.to_string(),

@@ -53,15 +53,11 @@ impl PromptChannel {
 
 impl PromptChannel {
     /// A prompt in the lead's session: a slash command starts a goal, anything else follows up.
-    pub(crate) fn of_lead_prompt(prompt: &str) -> PromptChannel {
-        if crate::engine::session::goal_settle::starts_goal(prompt) {
-            PromptChannel::Goal
-        } else {
-            PromptChannel::Followup
-        }
+    pub fn of_lead_prompt(prompt: &str) -> PromptChannel {
+        if crate::session::goal_settle::starts_goal(prompt) { PromptChannel::Goal } else { PromptChannel::Followup }
     }
 
-    pub(crate) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             PromptChannel::Goal => "向负责人发送目标提示",
             PromptChannel::Followup => "向负责人发送继续提示",
@@ -94,5 +90,25 @@ wire_enum! {
         Prompt = "prompt",
         /// Left for the agent's next session.
         Next = "next",
+    }
+}
+
+impl Delivery {
+    /// How it went in, in words, for the record.
+    pub fn label(self) -> &'static str {
+        match self {
+            Delivery::Pending => "发出，还没有会话接手",
+            Delivery::Steer => "插入到正在进行的这一轮",
+            Delivery::Queued => "排队：这一轮结束后发送",
+            Delivery::Interrupt => "打断正在进行的这一轮，立即发送",
+            Delivery::Prompt => "作为新的一轮发送",
+            Delivery::Next => "留言：下次会话开始时带给它",
+        }
+    }
+
+    /// Whether a message that went in this way reached the agent in that turn, so a resumed run
+    /// does not send it again.
+    pub fn reached_turn(self) -> bool {
+        matches!(self, Delivery::Steer | Delivery::Prompt)
     }
 }

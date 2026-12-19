@@ -43,7 +43,7 @@ async fn an_idle_chat_stays_open() {
     tokio::time::sleep(Duration::from_millis(1200)).await;
     assert!(!has(&events(&h.app, &id), "session.parked"), "past the idle time, the chat is still open");
     assert_eq!(status(&h.app, &id), "running");
-    assert_eq!(h.app.seats.open(), 1);
+    assert_eq!(janus_model::testkit::seats_taken(&h.app.seats), 1);
 }
 
 async fn open(h: &Harness, id: &str) -> Result<ActionReply, Refused> {
@@ -116,7 +116,7 @@ async fn a_busy_chat_stays_open_over_the_limit() {
     let other = chat(&h, "二").await;
     assert_eq!(parks(&h, &busy, "chats"), 0, "a chat at work is never closed for the limit");
     assert_eq!(parks(&h, &other, "chats"), 0, "nor the one just opened: both stay, over the limit");
-    assert_eq!(h.app.seats.open(), 2);
+    assert_eq!(janus_model::testkit::seats_taken(&h.app.seats), 2);
 
     act(&h, &busy, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &other, "the idle one closed once the busy one was done", |e| parked(e, "chats")).await;
@@ -196,7 +196,7 @@ async fn a_full_house_parks_the_idlest_session() {
     assert_eq!(h.app.seats.cap(), 2);
     let first = chat(&h, "一").await;
     let second = chat(&h, "二").await;
-    assert_eq!(h.app.seats.open(), 2);
+    assert_eq!(janus_model::testkit::seats_taken(&h.app.seats), 2);
     let third = chat(&h, "三").await;
     assert!(parked(&events(&h.app, &first), "full"), "the idlest gave its seat up");
     assert!(!has(&events(&h.app, &second), "session.parked"), "only as many as needed");
@@ -206,7 +206,7 @@ async fn a_full_house_parks_the_idlest_session() {
         "the waiting session says it waits for a seat"
     );
     gone(&h, &first).await;
-    assert_eq!(h.app.seats.open(), 2);
+    assert_eq!(janus_model::testkit::seats_taken(&h.app.seats), 2);
 }
 
 /// Never fewer seats than working goal runs plus one, so working leads cannot hold every seat

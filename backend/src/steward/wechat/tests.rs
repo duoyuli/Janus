@@ -4,7 +4,6 @@
 //! token, and disconnecting from every way it ends.
 
 use crate::app::{App, test_app_with};
-use crate::engine::record::RecordKind;
 use crate::steward::store::wechat::{Lapse, Lapsed};
 use crate::steward::tests::typed;
 use axum::extract::{RawQuery, State};
@@ -12,6 +11,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use janus_base::lang::Lang;
 use janus_base::testkit::until;
+use janus_model::record::RecordKind;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -1278,7 +1278,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     use crate::steward::store::Via;
     use crate::steward::store::teams::{Dispatch, DispatchState, TeamMessageKind};
     use crate::steward::store::wechat::WechatDelivery;
-    use crate::store::db::Event;
+    use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-notes", &url);
     // The team is one the steward may see: notes of a team turned off are not written.
@@ -1314,7 +1314,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         app.db.put_dispatch(&d).unwrap();
     };
     let delivered = |run: &str, seq: i64| Event {
-        owner: crate::engine::record::LogOwner::Run,
+        owner: janus_model::record::LogOwner::Run,
         record_id: run.into(),
         seq,
         ts: 1,
@@ -1395,7 +1395,7 @@ async fn a_note_waits_out_a_paused_token() {
     use crate::steward::store::Via;
     use crate::steward::store::teams::{Dispatch, DispatchState, TeamMessageKind};
     use crate::steward::store::wechat::WechatDelivery;
-    use crate::store::db::Event;
+    use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("paused-note", &url);
     let mut settings = app.steward_settings().unwrap();
@@ -1431,7 +1431,7 @@ async fn a_note_waits_out_a_paused_token() {
     };
     app.db.put_dispatch(&d).unwrap();
     let e = Event {
-        owner: crate::engine::record::LogOwner::Run,
+        owner: janus_model::record::LogOwner::Run,
         record_id: "r-p".into(),
         seq: 5,
         ts: 1,
@@ -1476,7 +1476,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     use crate::steward::store::teams::{Dispatch, DispatchState, TeamMessage, TeamMessageKind};
     use crate::steward::store::wechat::WechatDelivery;
     use crate::steward::store::{Message, MessageKind, Via};
-    use crate::store::db::Event;
+    use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-digest", &url);
     let mut settings = app.steward_settings().unwrap();
@@ -1511,7 +1511,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         };
         app.db.put_dispatch(&d).unwrap();
         let e = Event {
-            owner: crate::engine::record::LogOwner::Run,
+            owner: janus_model::record::LogOwner::Run,
             record_id: run.into(),
             seq: 5,
             ts: 1,
@@ -1584,7 +1584,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     use crate::steward::store::teams::{Asked, Dispatch, DispatchState, DispatchTo, Said};
     use crate::steward::store::wechat::WechatDelivery;
     use crate::steward::store::{MessageKind, Via};
-    use crate::store::db::Event;
+    use janus_model::record::log::Event;
     let (url, s) = stand_in().await;
     let app = ready("team-catch-up", &url);
     let mut settings = app.steward_settings().unwrap();
@@ -1598,7 +1598,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     context_aged(&app, 30);
     let failed = |run: &str, ts: i64| Event {
-        owner: crate::engine::record::LogOwner::Run,
+        owner: janus_model::record::LogOwner::Run,
         record_id: run.into(),
         seq: 5,
         ts,

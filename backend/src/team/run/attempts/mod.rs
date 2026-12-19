@@ -5,10 +5,6 @@ pub(crate) mod session;
 
 use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::record::status::AttemptStatus;
 use crate::engine::session::Ask;
 use crate::engine::session::Cancelled;
 use crate::engine::session::Control;
@@ -18,29 +14,17 @@ use crate::engine::session::Hold;
 use crate::engine::session::Note;
 use crate::engine::session::Owner;
 use crate::engine::session::PromptSession;
-use crate::engine::session::SessionKey;
 use crate::engine::session::Steer;
 use crate::engine::session::converse::SystemPart;
 use crate::engine::session::converse::member_spec;
 use crate::engine::session::converse::standing_instructions;
 use crate::engine::session::converse::system_layer;
-use crate::engine::session::delivery::Delivery;
-use crate::engine::session::delivery::PromptChannel;
 use crate::engine::session::messages::{HandingBack, Taken};
 use crate::engine::session::open::*;
-use crate::engine::tools::MemoryAccess;
 use crate::store::db::AttemptUpdate;
-use crate::store::db::Event;
 use crate::store::db::VerificationRow;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::member::{Handed, Question};
-use crate::team::run::model::event_data::AfterAttempt;
-use crate::team::run::model::event_data::FailReason;
-use crate::team::run::model::event_data::OutputKind;
-use crate::team::run::model::evidence::SaidVerdict;
-use crate::team::run::model::evidence::Summary;
-use crate::team::run::model::status::SubtaskStatus;
-use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::run_state::NoResult;
 use crate::team::run::orchestrator::*;
@@ -52,6 +36,22 @@ use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::log::ev;
+use janus_model::record::status::AttemptStatus;
+use janus_model::run::event_data::AfterAttempt;
+use janus_model::run::event_data::FailReason;
+use janus_model::run::event_data::OutputKind;
+use janus_model::run::evidence::SaidVerdict;
+use janus_model::run::evidence::Summary;
+use janus_model::run::status::SubtaskStatus;
+use janus_model::run::subtasks::SubtaskDef;
+use janus_model::session::SessionKey;
+use janus_model::session::delivery::Delivery;
+use janus_model::session::delivery::PromptChannel;
+use janus_model::tools::MemoryAccess;
 use serde_json::Value;
 use serde_json::json;
 use std::sync::Arc;
@@ -668,7 +668,7 @@ impl App {
         self.emit(
             run,
             ev(EventKind::SessionNotice, Actor::Janus, title)
-                .scope(ctx)
+                .scope(ctx.subtask, ctx.attempt)
                 .data(json!({ "severity": "warning", "title": title, "description": format!("{err:#}") })),
         );
         Ok(if ctl.finishing() { Ending::by_person(Some(result), lang) } else { Ending::Submitted(result) })
@@ -842,7 +842,7 @@ impl App {
                 "You ended this subtask in its session before the agent handed in a result; the lead decides whether to accept it (amend) or send it back (retry)",
             ).to_string()]
         } else {
-            crate::team::run::model::evidence::gaps_for(
+            janus_model::run::evidence::gaps_for(
                 &def.accept,
                 &result.summary,
                 &result.checks,
@@ -872,7 +872,7 @@ impl App {
         // differ, and what else is worth knowing (files outside it) as notes that need nothing.
         let (gaps, notes) = {
             let changed = run.git.then(|| {
-                crate::team::run::model::traces::changed_files(
+                janus_model::run::traces::changed_files(
                     &janus_base::git::output(&run.hub.workdir, &["diff-index", "--name-only", "HEAD"]),
                     &janus_base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"]),
                 )
@@ -882,13 +882,9 @@ impl App {
                 .iter()
                 .find(|t| t.def.id == id)
                 .map(|t| {
-                    let traces = crate::team::run::model::traces::gaps(
-                        &t.def,
-                        &st.traces.files(id),
-                        changed.as_ref(),
-                        run.hub.lang,
-                    );
-                    (traces, crate::team::run::model::traces::notes(&st.traces.outside_files(id), run.hub.lang))
+                    let traces =
+                        janus_model::run::traces::gaps(&t.def, &st.traces.files(id), changed.as_ref(), run.hub.lang);
+                    (traces, janus_model::run::traces::notes(&st.traces.outside_files(id), run.hub.lang))
                 })
                 .unwrap_or_default()
         };
@@ -1079,7 +1075,7 @@ impl App {
         let target = target.as_str();
         match (earlier, run.git.then(|| janus_base::git::FilesState::of(&run.hub.workdir)).flatten()) {
             (Some(earlier), Some(now)) => {
-                crate::team::run::model::subtasks::FilesSince::of(&earlier, &now).for_verifier(target, run.hub.lang)
+                janus_model::run::subtasks::FilesSince::of(&earlier, &now).for_verifier(target, run.hub.lang)
             }
             _ => String::new(),
         }
@@ -1111,7 +1107,7 @@ fn subtask_collaboration(st: &RunState, t: &Subtask, lang: Lang, files_since: &s
             let vr = vt.result.as_ref();
             let weak_checks = vr.map(|r| Summary::of_in(&vt.def.accept, &r.checks, lang).reminders).unwrap_or_default();
             let risks = vr.map(|r| r.risks.as_slice()).unwrap_or(&[]);
-            let vc = crate::team::run::model::subtasks::VerifiedContext {
+            let vc = janus_model::run::subtasks::VerifiedContext {
                 def: &vt.def,
                 diff_path,
                 edited_files: &edited_files,
@@ -1121,9 +1117,9 @@ fn subtask_collaboration(st: &RunState, t: &Subtask, lang: Lang, files_since: &s
                 risks,
                 files_since,
             };
-            crate::team::run::model::subtasks::subtask_section(&t.def, Some(&vc), lang)
+            janus_model::run::subtasks::subtask_section(&t.def, Some(&vc), lang)
         }
-        None => crate::team::run::model::subtasks::subtask_section(&t.def, None, lang),
+        None => janus_model::run::subtasks::subtask_section(&t.def, None, lang),
     }
 }
 
@@ -1172,7 +1168,7 @@ fn upstream_entry(st: &RunState, u: &Subtask, lang: Lang) -> (String, Value) {
         if stale.is_empty() {
             String::new()
         } else {
-            format!("\n  {}", crate::team::run::model::traces::stale_note(&stale, lang))
+            format!("\n  {}", janus_model::run::traces::stale_note(&stale, lang))
         }
     );
     let verdict = u.last_verdict();

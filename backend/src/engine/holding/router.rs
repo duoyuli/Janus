@@ -4,9 +4,9 @@
 
 use super::Holding;
 use crate::app::App;
-use crate::engine::record::LogOwner;
-use crate::engine::session::SessionKey;
 use anyhow::Result;
+use janus_model::record::LogOwner;
+use janus_model::session::SessionKey;
 use serde_json::Value;
 use std::sync::Arc;
 

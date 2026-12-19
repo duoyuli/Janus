@@ -3,9 +3,9 @@
 
 use crate::agents::Agent;
 use crate::agents::kinds::AgentKind;
-use crate::engine::record::events::EventKind;
-use crate::store::db::Event;
 use janus_base::util::str_of;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
 use serde_json::Value;
 use serde_json::json;
 

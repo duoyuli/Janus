@@ -400,10 +400,10 @@ fn percent(ratio: f64) -> String {
 pub(super) mod agent {
     use super::super::{Completeness, Context, Cost, Ledger, Names, Tokens};
     use super::percent;
-    use crate::engine::record::Actor;
     use janus_base::lang::Lang;
     use janus_base::text::{money, num};
     use janus_base::tr;
+    use janus_model::record::Actor;
 
     impl Ledger {
         /// The usage part of `janus.board` on one subtask: the subtask, its makeup and context, each attempt and the

@@ -4,12 +4,12 @@
 use super::SessionTarget;
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::engine::record::Actor;
 use crate::engine::session::messages::{Taken, retracted_event};
 use crate::engine::session::registry::Registry;
 use crate::engine::session::{Holder, SendTo, Steer};
 use crate::engine::view::{MsgView, Retraction};
 use anyhow::{Result, anyhow, bail};
+use janus_model::record::Actor;
 
 impl App {
     /// The person takes back their newest message to a session (`aside::retractable` says which,

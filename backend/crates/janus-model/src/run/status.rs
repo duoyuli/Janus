@@ -1,6 +1,6 @@
 //! The states a goal run's parts move through (its subtasks and how its result reached the
 //! branch), as types instead of strings. Where a whole record stands, who asked for a run and
-//! where one attempt stands are the stored columns' types, in `engine::record::status`.
+//! where one attempt stands are the stored columns' types, in `crate::record::status`.
 //!
 //! Every value here is stored and sent as the same snake_case string the database, the events
 //! and the app already use (`SubtaskStatus::Running.as_str() == "running"`), written once in its
@@ -8,7 +8,7 @@
 //! allowed moves are stated once, in `can_transition_to`; a call that does not fit is a bug in the
 //! caller.
 
-use crate::engine::record::events::EventKind;
+use crate::record::events::EventKind;
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
 
@@ -136,7 +136,7 @@ wire_enum! {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::session::status::MemberStatus;
+    use crate::session::status::MemberStatus;
 
     /// An agent can tell every phase and every subtask status apart by its words, in either
     /// language.

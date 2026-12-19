@@ -21,12 +21,12 @@ pub enum Asker {
 // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
 pub struct Seats {
     cap: usize,
-    st: Mutex<State>,
+    pub(crate) st: Mutex<State>,
 }
 
 #[derive(Default)]
-struct State {
-    open: usize,
+pub(crate) struct State {
+    pub(crate) open: usize,
     /// Who waits for a seat, in the order they asked.
     waiting: Vec<(Asker, u64, oneshot::Sender<Seat>)>,
     asked: u64,
@@ -44,12 +44,6 @@ impl Seats {
 
     pub fn cap(&self) -> usize {
         self.cap
-    }
-
-    /// Seats taken now.
-    #[cfg(test)]
-    pub fn open(&self) -> usize {
-        self.st.lock().unwrap().open
     }
 
     /// A seat now if one is free, else a place in line: the seat arrives when one is given back
@@ -101,7 +95,7 @@ mod tests {
         let seats = Seats::new(2);
         let a = seats.take(Asker::Collaborator).ok().unwrap();
         let b = seats.take(Asker::Collaborator).ok().unwrap();
-        assert_eq!(seats.open(), 2);
+        assert_eq!(crate::testkit::seats_taken(&seats), 2);
         let mut collaborator = seats.take(Asker::Collaborator).err().unwrap();
         let mut schedule = seats.take(Asker::Schedule).err().unwrap();
         let gone = seats.take(Asker::Person).err().unwrap();
@@ -115,10 +109,10 @@ mod tests {
         let s = schedule.try_recv().expect("then a schedule");
         drop(p);
         let t = collaborator.try_recv().expect("then the collaborator");
-        assert_eq!(seats.open(), 2, "seats handed on are not counted again");
+        assert_eq!(crate::testkit::seats_taken(&seats), 2, "seats handed on are not counted again");
         drop(s);
         drop(t);
-        assert_eq!(seats.open(), 0);
+        assert_eq!(crate::testkit::seats_taken(&seats), 0);
         let _again = seats.take(Asker::Collaborator).ok().expect("free again");
     }
 }

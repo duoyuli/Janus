@@ -11,10 +11,11 @@ pub(crate) mod told;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
-use crate::engine::record::LogOwner;
-use crate::engine::record::status::RecordStatus;
-use crate::store::db::{Db, Event};
+use crate::store::db::Db;
 use crate::team::run::orchestrator::Run;
+use janus_model::record::LogOwner;
+use janus_model::record::log::Event;
+use janus_model::record::status::RecordStatus;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -113,7 +114,7 @@ pub struct App {
     /// team memory), so its lists follow without polling.
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record (`live`).
-    pub live: broadcast::Sender<crate::engine::session::live::Live>,
+    pub live: broadcast::Sender<janus_model::session::Live>,
     /// The `Arc` this `App` lives in, for work a status change starts in the background (the next
     /// queued run, a Loop's wake).
     pub(crate) me: std::sync::Weak<App>,
@@ -130,9 +131,9 @@ pub struct App {
     /// Goal runs' turns at the slots (`queue`).
     pub(crate) queue: crate::team::run::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).
-    pub(crate) worktree_writes: crate::worktrees::WorktreeWrites,
+    pub(crate) worktree_writes: janus_model::worktrees::WorktreeWrites,
     /// The places for agent processes (`seats`): every ACP session holds one while it is open.
-    pub seats: Arc<crate::engine::acp::seats::Seats>,
+    pub seats: Arc<janus_model::seats::Seats>,
     /// The working directories' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
     pub files: crate::engine::acp::updates::FileIndex,
 
@@ -204,7 +205,7 @@ impl App {
         let (changes, _) = broadcast::channel(1024);
         let (live, _) = broadcast::channel(1024);
         // Working leads hold their seats while their collaborators need some: never all of them.
-        let seats = crate::engine::acp::seats::Seats::new(cfg.max_agent_sessions.max(cfg.max_running_runs + 1));
+        let seats = janus_model::seats::Seats::new(cfg.max_agent_sessions.max(cfg.max_running_runs + 1));
         Arc::new_cyclic(|me| App {
             db,
             cfg,

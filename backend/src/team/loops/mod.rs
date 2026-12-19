@@ -9,27 +9,16 @@ use crate::app::App;
 use crate::app::Change;
 use crate::app::told::{Happened, Listener};
 use crate::employee::Employee;
-use crate::engine::acp::seats::Asker;
 use crate::engine::action::Refused;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::{Ev, ev};
-use crate::engine::record::status::{RecordStatus, RunOrigin};
-use crate::engine::record::{LogOwner, RecordKind};
 use crate::engine::session::SendTo;
 use crate::engine::session::Sender;
-use crate::engine::session::SessionKey;
 use crate::engine::session::Steer;
-use crate::engine::session::converse::{AboutYou, Next};
+use crate::engine::session::converse::Next;
+use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
-use crate::engine::solo::{Solo, SoloKind};
-use crate::engine::tools::MemoryAccess;
-use crate::engine::tools::{act_hints, ask_user_schema, settle_questions_definition};
 use crate::engine::view::PauseCause;
 use crate::store::db::ConfigKind;
-use crate::team::loops::model::schedule::Schedule;
 use crate::team::run::lead::*;
-use crate::team::run::model::status::MergeState;
 use crate::team::run::queue::Origin;
 use anyhow::Context;
 use anyhow::Result;
@@ -39,6 +28,19 @@ use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_model::record::Actor;
+use janus_model::record::SoloKind;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::{Ev, ev};
+use janus_model::record::status::{RecordStatus, RunOrigin};
+use janus_model::record::{LogOwner, RecordKind};
+use janus_model::run::status::MergeState;
+use janus_model::schedule::Schedule;
+use janus_model::seats::Asker;
+use janus_model::session::AboutYou;
+use janus_model::session::SessionKey;
+use janus_model::tools::MemoryAccess;
+use janus_model::tools::{act_hints, ask_user_schema, settle_questions_definition};
 use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde::Serialize;
@@ -53,7 +55,6 @@ use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-pub(crate) mod model;
 pub mod words;
 
 /// What `next_wake` may ask for, in seconds.
@@ -527,7 +528,7 @@ impl App {
             };
             let dirty: Option<HashSet<String>> = base
                 .as_ref()
-                .and_then(|b| crate::worktrees::changed_since(&seen_at, b))
+                .and_then(|b| janus_model::worktrees::changed_since(&seen_at, b))
                 .map(|f| f.into_iter().collect());
             let woke = self.db.latest_event(&def.solo, EventKind::LoopWoke)?;
             let n = woke.as_ref().and_then(|e| e.data.as_ref()?["n"].as_i64()).unwrap_or(0) + 1;
@@ -581,7 +582,7 @@ impl App {
     /// in that folder of the worktree. Outside git: the team's directory itself.
     // @project-doc docs/domains/20261121-loops.md#loop_worktree
     async fn loop_place(&self, def: &LoopDef, team: &Path) -> Result<LoopPlace> {
-        let Some(checkout) = crate::worktrees::Checkout::of(team).await?.filter(|c| !c.head.is_empty()) else {
+        let Some(checkout) = janus_model::worktrees::Checkout::of(team).await?.filter(|c| !c.head.is_empty()) else {
             return Ok(LoopPlace { workdir: team.to_path_buf(), copy: None });
         };
         let (top, head) = (checkout.top.clone(), checkout.head.clone());
@@ -590,19 +591,19 @@ impl App {
         {
             let _writing = self.worktree_writes.take();
             // Its team may be another repository now: its old worktree goes first.
-            if path.exists() && crate::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top)) {
-                let old = crate::worktrees::repo_of(&path).unwrap_or_default();
-                crate::worktrees::remove(&old, &path, &self.cfg.layout.deleted_runs(), &def.solo, "HEAD")?;
+            if path.exists() && janus_model::worktrees::repo_of(&path).is_none_or(|r| !same_dir(&r, &top)) {
+                let old = janus_model::worktrees::repo_of(&path).unwrap_or_default();
+                janus_model::worktrees::remove(&old, &path, &self.cfg.layout.deleted_runs(), &def.solo, "HEAD")?;
             }
-            if !crate::worktrees::ensure(&top, &path, &head, &def.solo)? && !talking {
-                crate::worktrees::move_to(&path, &head)?;
+            if !janus_model::worktrees::ensure(&top, &path, &head, &def.solo)? && !talking {
+                janus_model::worktrees::move_to(&path, &head)?;
             }
         }
         let root = path.canonicalize().unwrap_or(path);
         // Where it is now: `head`, or where it stayed while the person talks to it.
-        let at = crate::worktrees::head_of(&root).unwrap_or(head);
+        let at = janus_model::worktrees::head_of(&root).unwrap_or(head);
         let workdir = checkout.start_in(root.clone());
-        Ok(LoopPlace { workdir, copy: Some((root, top.clone(), at, crate::worktrees::current_branch(&top))) })
+        Ok(LoopPlace { workdir, copy: Some((root, top.clone(), at, janus_model::worktrees::current_branch(&top))) })
     }
 
     /// Remove a Loop's worktree and its entry in the repository (its team's, or the one the
@@ -617,12 +618,12 @@ impl App {
                 .map(|t| PathBuf::from(t.trim())),
             None => None,
         };
-        let Some(repo) = crate::worktrees::repo_of(&path).or(top) else {
+        let Some(repo) = janus_model::worktrees::repo_of(&path).or(top) else {
             // Neither names a repository: nothing of git to clean, the directory goes with the run.
             return Ok(());
         };
         let _writing = self.worktree_writes.take();
-        crate::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.solo, "HEAD")?;
+        janus_model::worktrees::remove(&repo, &path, &self.cfg.layout.deleted_runs(), &def.solo, "HEAD")?;
         Ok(())
     }
 
@@ -803,7 +804,7 @@ impl App {
         run.hub.watch.lock().unwrap().remove(&SessionKey::Lead);
         // In its own worktree every change is the Loop's: nobody else works there.
         if let (Some(before), Some(base)) = (&wake.dirty_before, &wake.base) {
-            let touched: Vec<String> = crate::worktrees::changed_since(&wake.workdir, base)
+            let touched: Vec<String> = janus_model::worktrees::changed_since(&wake.workdir, base)
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|f| !before.contains(f))
@@ -1002,7 +1003,7 @@ Decisions:
                     if let Some((at, WakeReason::Timer)) =
                         def.next_wake(now, Some(now + secs * 1000), &self.time_zone())
                     {
-                        let at = crate::team::loops::model::schedule::local(at, &self.time_zone());
+                        let at = janus_model::schedule::local(at, &self.time_zone());
                         return Ok(tr!(
                             lang,
                             "不用约：按时间表你在 {at} 就会醒，比这更早。",
@@ -1035,7 +1036,7 @@ Decisions:
         if goal.is_empty() || key.is_empty() {
             bail!(tr!(lang, "goal 和 key 都不能为空", "goal and key must both be given"));
         }
-        if let Some((id, _)) = self.db.dispatched(&def.team, crate::engine::record::status::RunOrigin::Loop, key)? {
+        if let Some((id, _)) = self.db.dispatched(&def.team, janus_model::record::status::RunOrigin::Loop, key)? {
             return self.dispatched_again(def, &id, key, goal, lang);
         }
         let source = args["source_url"].as_str().map(str::trim).filter(|s| !s.is_empty());
@@ -1043,7 +1044,7 @@ Decisions:
         let origin = Origin::Loop { id: def.id.clone(), key: key.to_string(), source: source.map(str::to_owned) };
         let id = match app.enqueue(&def.team, goal, &[], None, false, origin).await {
             Ok(id) => id,
-            Err(err) => match self.db.dispatched(&def.team, crate::engine::record::status::RunOrigin::Loop, key)? {
+            Err(err) => match self.db.dispatched(&def.team, janus_model::record::status::RunOrigin::Loop, key)? {
                 Some((id, _)) => return self.dispatched_again(def, &id, key, goal, lang),
                 None => return Err(err),
             },

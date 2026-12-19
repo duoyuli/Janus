@@ -3,14 +3,14 @@
 
 use crate::app::App;
 use crate::engine::acp::client::AcpConn;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::session::delivery::Delivery;
 use crate::engine::session::messages::Taken;
 use crate::engine::session::*;
 use anyhow::Result;
 use janus_base::text::clip;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::session::delivery::Delivery;
 use serde_json::json;
 
 impl App {
@@ -54,7 +54,7 @@ impl App {
             h,
             ev(EventKind::MessageDelivered, Actor::Janus, format!("{} 已经读到插入的消息", ctx.member))
                 .to(Actor::of(ctx.member))
-                .scope(ctx)
+                .scope(ctx.subtask, ctx.attempt)
                 .data(json!({ "ids": [id], "applied": true })),
         );
     }

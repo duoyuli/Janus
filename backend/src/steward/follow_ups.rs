@@ -8,7 +8,6 @@
 //! settled stays settled: it is not noted again, reminded of or brought up in a brief.
 
 use crate::app::App;
-use crate::engine::record::status::RecordStatus;
 use crate::engine::view::goal_title;
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
@@ -23,6 +22,7 @@ use janus_base::lang::Lang;
 use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_model::record::status::RecordStatus;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -519,7 +519,7 @@ impl App {
             None => format!("follow-up:{}", f.id),
             Some(was) => format!("follow-up:{}:{was}", f.id),
         };
-        if self.db.dispatched(&team.id, crate::engine::record::status::RunOrigin::Steward, &key)?.is_some() {
+        if self.db.dispatched(&team.id, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
             bail!("这条跟进已经派给这个团队了");
         }
         let sent = Sent { to: DispatchTarget::Team, run: new_id("r") };

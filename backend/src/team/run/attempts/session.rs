@@ -4,13 +4,13 @@
 use crate::app::App;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::acp::client::Incoming;
-use crate::engine::record::events::EventKind;
 use crate::engine::session::open::*;
 use crate::team::run::orchestrator::*;
 use crate::usage::Context;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
+use janus_model::record::events::EventKind;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc;

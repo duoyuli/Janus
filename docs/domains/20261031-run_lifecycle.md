@@ -5,7 +5,7 @@
 ## 导航
 
 - [创建 Run](#create_run)、[派发队列](#dispatch_queue)：修改 `create_run`、快照内容，或同时在做的 Run 数和排队规则时阅读。
-- [图片附件](#attachments)：修改 `backend/src/attachments/`、目标或消息的图片、提示中的图片块时阅读。
+- [图片附件](#attachments)：修改 `backend/crates/janus-model/src/attachments/`、目标或消息的图片、提示中的图片块时阅读。
 - [工作目录](20261206-run_workdir.md#workdir_model)：涉及任务在哪里读写、diff 和 Git 时阅读。
 - [子任务调度](#scheduling)、[一次尝试](#attempt)、[验证](#verification)、[重试、返工与失败](#retry)：修改调度循环、尝试流程或 `retry` 时阅读。
 - [停滞检测](#watchdog)：修改 `watchdog`、`watch_call`，或调整什么算「没有进展」时阅读。
@@ -63,7 +63,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 <a id="attachments"></a>
 ## 图片附件
 
-用户可以在目标和发给会话的消息里粘贴图片。实现在 `backend/src/attachments/`，接口见 [HTTP API](../interfaces/20261206-http_api_runs.md#images)。
+用户可以在目标和发给会话的消息里粘贴图片。实现在 `backend/crates/janus-model/src/attachments/`，接口见 [HTTP API](../interfaces/20261206-http_api_runs.md#images)。
 
 - **保存**：图片随请求以 base64 上传，按文件头识别类型（PNG、JPEG、GIF、WebP，声明的类型不作数），每张最多 10 MB，一次最多 10 张；任何一张不合格时整条请求拒绝，不保存任何文件。文件写入 `~/.janus/data/goals/<run>/attachments/`（对话在 `data/chats/<run>/attachments/`），和这个 Run 的 Skill 快照放在一起。
 - **点名**：Agent 收到的文字中，每张图片单独占一行 `[Image N] <路径>`。只有图片的消息会带英文查看提示。目标的图片写进负责人说明，并提示负责人把路径写进子任务描述，方便协作者参考。
@@ -87,7 +87,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 | `cancelled` | Run 被取消时正在执行 | 是 |
 | `skipped_by_decision` | 被负责人取消（`cancel`）；连带取消的子任务随上游的 `retry` 回到 `pending` | 是 |
 
-这 7 个是调度器写出的状态（`SubtaskStatus`，`backend/src/team/run/model/status.rs`），合法转移集中在 `SubtaskStatus::can_transition_to`。调度器内部用 `SubtaskPhase` 记录子任务状态，只在某个状态下才有的数据放在这个状态里：`running` 带它当前的尝试，`blocked` 带它在等的失败依赖，`succeeded` 带这次完成的 `subtask.succeeded` 的序号（从定下完成到事件写入之间为空），`skipped_by_decision` 带连带取消它的上游子任务。离开一个状态时这些数据随之消失，不会残留到别的状态。子任务最近一次完成的位置（`last_success_seq`）是历史，返工后仍保留，用来判断下游拿到的是不是旧结果；「现在是否已完成、在哪里完成」只看状态。服务端的视图另外从事件推出几个只用于显示的状态（`SubtaskShown`，`backend/src/engine/view/state.rs`），它们不参与调度：`ready`（`subtask.ready`）、`assigned`（`subtask.assigned`）、`verifying`（`verification.started`）、`verification_failed`（`verification.failed`）、`waiting_for_input`（`question.asked` / `input.requested`）、`waiting_for_approval`（`approval.requested`）；每个子任务连同写好的字和色调（`pill`）发给客户端。等着开工、没有什么挡着它的子任务（依赖都已 `succeeded` 的 `pending`，或等下一次尝试的 `ready`）写它在等什么（看板和验证一行都这样写，`Words::subtask_pill_on`）：任务在做、没暂停时，`pending` 的只在等并发上限或执行者空闲，写「排队中」；任务暂停时写「已暂停」；任务中断或失败时写「等你继续」。依赖没完成的 `pending` 写「等上游」，结束的任务里照调度器的状态写。改变调度器状态的事件（`subtask.succeeded`、`subtask.failed`、`subtask.blocked`、`subtask.unblocked`、`subtask.skipped_by_decision`、`subtask.reopened`）由 `SubtaskStatus::after` 一处换算，重启恢复和视图都用它，所以回放到任一事件时视图和当时调度器的状态一致，只在这之上叠加显示用的状态。应用只读这 13 个值（`SubtaskStatus`，`frontend/macos/Sources/Janus/Core/Status.swift`），Run 的状态是 `RecordStatus`；一个状态下能做什么、Run 是否在做都由服务端给出（视图的 `actions`、`active`），应用不自己判断。
+这 7 个是调度器写出的状态（`SubtaskStatus`，`backend/crates/janus-model/src/run/status.rs`），合法转移集中在 `SubtaskStatus::can_transition_to`。调度器内部用 `SubtaskPhase` 记录子任务状态，只在某个状态下才有的数据放在这个状态里：`running` 带它当前的尝试，`blocked` 带它在等的失败依赖，`succeeded` 带这次完成的 `subtask.succeeded` 的序号（从定下完成到事件写入之间为空），`skipped_by_decision` 带连带取消它的上游子任务。离开一个状态时这些数据随之消失，不会残留到别的状态。子任务最近一次完成的位置（`last_success_seq`）是历史，返工后仍保留，用来判断下游拿到的是不是旧结果；「现在是否已完成、在哪里完成」只看状态。服务端的视图另外从事件推出几个只用于显示的状态（`SubtaskShown`，`backend/src/engine/view/state.rs`），它们不参与调度：`ready`（`subtask.ready`）、`assigned`（`subtask.assigned`）、`verifying`（`verification.started`）、`verification_failed`（`verification.failed`）、`waiting_for_input`（`question.asked` / `input.requested`）、`waiting_for_approval`（`approval.requested`）；每个子任务连同写好的字和色调（`pill`）发给客户端。等着开工、没有什么挡着它的子任务（依赖都已 `succeeded` 的 `pending`，或等下一次尝试的 `ready`）写它在等什么（看板和验证一行都这样写，`Words::subtask_pill_on`）：任务在做、没暂停时，`pending` 的只在等并发上限或执行者空闲，写「排队中」；任务暂停时写「已暂停」；任务中断或失败时写「等你继续」。依赖没完成的 `pending` 写「等上游」，结束的任务里照调度器的状态写。改变调度器状态的事件（`subtask.succeeded`、`subtask.failed`、`subtask.blocked`、`subtask.unblocked`、`subtask.skipped_by_decision`、`subtask.reopened`）由 `SubtaskStatus::after` 一处换算，重启恢复和视图都用它，所以回放到任一事件时视图和当时调度器的状态一致，只在这之上叠加显示用的状态。应用只读这 13 个值（`SubtaskStatus`，`frontend/macos/Sources/Janus/Core/Status.swift`），Run 的状态是 `RecordStatus`；一个状态下能做什么、Run 是否在做都由服务端给出（视图的 `actions`、`active`），应用不自己判断。
 
 ### 启动条件
 
@@ -140,7 +140,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 
   - `handoff` 可选（最长 1200 个字符，超过时不收下），供上游执行者写给下游的接口签名、边界约定和注意事项，与给负责人扫读的一句话 `summary` 分离。
   - `verdict` 只由独立验证子任务（带 `verifies`）填写：`approved`（达标）、`rejected`（存在阻断问题，需原执行者修改）或 `inconclusive`（当前环境证据不足），验证子任务必填：`checks` 推不出 `inconclusive`，所以不填的结果不收下，Janus 不替它判。
-  - `checks` 按验收标准的顺序逐条给出，验证方式由 Agent 自己决定；每项对应哪条标准按位置定，收下时 Janus 把标准原文写进它的 `criterion`，Agent 不复述。`evidence` 是不属于某条标准的其他证据，不填就是没有，Janus 不拿最终回复的文件名替它补。`method` 可选，说明这条依据的类型：`test`、`command`、`inspection`、`reasoning`、`unverified`，含义见[证据方法](../interfaces/20261031-events.md#evidence_methods)；省略时按「未说明」处理，不当作 `reasoning`，也不因此判失败。证据方法由 `backend/src/team/run/model/evidence.rs` 解析和汇总，工具参数和事件里记录的结果用同一个读取函数（`result_from_json`）。
+  - `checks` 按验收标准的顺序逐条给出，验证方式由 Agent 自己决定；每项对应哪条标准按位置定，收下时 Janus 把标准原文写进它的 `criterion`，Agent 不复述。`evidence` 是不属于某条标准的其他证据，不填就是没有，Janus 不拿最终回复的文件名替它补。`method` 可选，说明这条依据的类型：`test`、`command`、`inspection`、`reasoning`、`unverified`，含义见[证据方法](../interfaces/20261031-events.md#evidence_methods)；省略时按「未说明」处理，不当作 `reasoning`，也不因此判失败。证据方法由 `backend/crates/janus-model/src/run/evidence.rs` 解析和汇总，工具参数和事件里记录的结果用同一个读取函数（`result_from_json`）。
   - **当场核对格式**：`summary` 为空、漏了某条标准、某条没有证据、`method` 不是允许值、验证子任务没有 `verdict`、`verdict` 不是允许值或和 `checks` 矛盾、`handoff` 超长时，工具不收下，返回全部问题（`evidence::gaps_for`），Agent 在同一轮里改好再交。
   - **没达到的标准多给一次机会**：收下的结果里有标准写了 `passed: false` 时，第一次交会提醒它可以修好后再交一次，做不到就结束这一轮；同一次尝试里再交就照收。
   - 收下后，这一轮结束时这份结果才算交上；同一轮里再交会替换上一份。
@@ -254,7 +254,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 | `failed` | Run 失败，例如负责人会话异常结束 |
 | `interrupted` | 编排器重启时 Run 还未结束 |
 
-状态是 `RecordStatus`（`backend/src/engine/record/status.rs`，Solo 也用它），合法转移集中在 `RecordStatus::can_transition_to`。目标 Run 的状态写进数据库时，`Db::set_run_status` 也按这条规则只从能转过去的状态改，不合法的写入失败、状态不变，重新排队、重启时标成中断这类不经 `set_status` 的写入也一样。`paused` 不是独立状态：暂停时状态保持 `running`，只有 `starting` 和 `running` 可以暂停和继续，已暂停的不能再暂停，没暂停的不能继续；Run 离开这两个状态（交付、失败、取消、中断）时暂停随之结束，之后再回到 `running`（交付后继续对话、从中断处继续）不是暂停的。服务内存（`Own::take_status`）、Run 的视图（事件回放）和重启后的判断（`goes_on_after_restart` 读视图）都按 `RecordStatus::holds_pause` 这一条规则；只有 `delivered` 可以验收；交付过的（包括之后又回到运行中的）、已验收、已取消的 Run 不能再停止；已验收的 Run 在会话里继续工作或再次交付时重新打开；取消直接由 `status == RecordStatus::Cancelled` 表示，不另存布尔标记。
+状态是 `RecordStatus`（`backend/crates/janus-model/src/record/status.rs`，Solo 也用它），合法转移集中在 `RecordStatus::can_transition_to`。目标 Run 的状态写进数据库时，`Db::set_run_status` 也按这条规则只从能转过去的状态改，不合法的写入失败、状态不变，重新排队、重启时标成中断这类不经 `set_status` 的写入也一样。`paused` 不是独立状态：暂停时状态保持 `running`，只有 `starting` 和 `running` 可以暂停和继续，已暂停的不能再暂停，没暂停的不能继续；Run 离开这两个状态（交付、失败、取消、中断）时暂停随之结束，之后再回到 `running`（交付后继续对话、从中断处继续）不是暂停的。服务内存（`Own::take_status`）、Run 的视图（事件回放）和重启后的判断（`goes_on_after_restart` 读视图）都按 `RecordStatus::holds_pause` 这一条规则；只有 `delivered` 可以验收；交付过的（包括之后又回到运行中的）、已验收、已取消的 Run 不能再停止；已验收的 Run 在会话里继续工作或再次交付时重新打开；取消直接由 `status == RecordStatus::Cancelled` 表示，不另存布尔标记。
 
 Run 和 Solo 的状态只经 `App::set_status`（`backend/src/engine/session/status_move.rs`）改变，两者走同一个流程：先按 `can_transition_to` 检查，不合法的转移是调用方的错误，记日志并丢弃，不生效；再写库，写成功了才改内存，写失败时内存和库都停在原来的状态，错误交给调用方。所以用户的停止没写进库时，操作直接报错，会话不会被停掉，重启后也不会把用户以为已停止的 Run 接着跑。已取消的 Run 不再改变状态：调度循环、交付、失败处理在放开锁之后才改状态，用户的取消落在这中间时，这些晚到的改动在 `set_status` 里被丢弃，取消保持有效；它们可能已经写下的 `run.failed`、`run.delivered`、`run.interrupted` 事件，在事件折叠（`RunState::apply`）里同样不改变已取消的状态。用户的停止反过来也不会落在驱动方的改动中间：`cancel` 在同一次持有 Run 状态锁时按规则（`GoalFacts::allowed`）检查、写 `run.cancelled` 并改状态，驱动方先改成失败、中断或交付的，规则看到后拒绝停止。
 

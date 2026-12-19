@@ -5,11 +5,11 @@
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
 
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::store::db::Event;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
 use serde_json::Value;
 
 impl App {
@@ -23,7 +23,7 @@ impl App {
         let events = janus_base::config::logged(self.db.events(&run.hub.id, 0), "reading the lead's last reply");
         let mut replies = events.as_deref().map(replies_from_last).unwrap_or_default().into_iter();
         let Some(last) = replies.next() else { return text.to_string() };
-        match crate::engine::session::goal_settle::confirmed(&last) {
+        match janus_model::session::goal_settle::confirmed(&last) {
             Some(rest) if !rest.is_empty() => rest,
             Some(_) => replies.next().unwrap_or(last),
             None => last,

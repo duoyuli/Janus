@@ -10,7 +10,7 @@ wire_enum! {
     /// The `janus` tools whose recorded calls the view reads for what they mean: the lead waiting
     /// on or coordinating its collaborators, the board read, the artifacts. Each is spelled as its
     /// own set names it (`LeadTool`, `ArtifactTool`), which their tests hold to.
-    pub(crate) enum JanusTool {
+    pub enum JanusTool {
         Board = "board",
         Wait = "wait",
         Reply = "reply",
@@ -25,7 +25,7 @@ wire_enum! {
 /// went to: one of the `janus` server's, which Janus records as `janus.<name>` (`None` for one
 /// the view does not tell apart), or one of the agent's own.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum CalledTool {
+pub enum CalledTool {
     Janus(Option<JanusTool>),
     Agent,
 }
@@ -34,7 +34,7 @@ impl CalledTool {
     const JANUS: &str = "janus.";
 
     /// What a recorded call's `data.tool` names.
-    pub(crate) fn of(tool: &str) -> CalledTool {
+    pub fn of(tool: &str) -> CalledTool {
         match tool.strip_prefix(Self::JANUS) {
             Some(name) => CalledTool::Janus(JanusTool::parse(name)),
             None => CalledTool::Agent,
@@ -42,16 +42,16 @@ impl CalledTool {
     }
 
     /// The name a call of the `janus` server's tool `name` is recorded under.
-    pub(crate) fn janus_name(name: &str) -> String {
+    pub fn janus_name(name: &str) -> String {
         format!("{}{name}", Self::JANUS)
     }
 
     /// The tool's own name, for one of the `janus` server's.
-    pub(crate) fn janus_call(tool: &str) -> Option<&str> {
+    pub fn janus_call(tool: &str) -> Option<&str> {
         tool.strip_prefix(Self::JANUS)
     }
 
-    pub(crate) fn is(self, tool: JanusTool) -> bool {
+    pub fn is(self, tool: JanusTool) -> bool {
         self == CalledTool::Janus(Some(tool))
     }
 }
@@ -62,21 +62,21 @@ impl CalledTool {
 /// so a session is never offered a tool it cannot call.
 // @project-doc docs/interfaces/20261031-board_mcp.md#transport
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct Tools {
+pub struct Tools {
     /// The tools of its own, if any.
-    pub(crate) own: Option<Toolset>,
+    pub own: Option<Toolset>,
     /// What it may do with its team's memories; nothing without a team.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
-    pub(crate) memory: Option<MemoryAccess>,
+    pub memory: Option<MemoryAccess>,
     /// Whether it publishes artifacts.
     // @project-doc docs/interfaces/20261031-board_mcp.md#artifact_tools
-    pub(crate) artifacts: bool,
+    pub artifacts: bool,
 }
 
 /// A session's own set of `janus` tools. Each set's tools, their descriptions and the lines the
 /// server's `instructions` give them are in its own module; this names the sets and calls them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Toolset {
+pub enum Toolset {
     /// A goal run's lead: the board.
     Lead,
     /// A collaborator in one of a goal run's subtasks.
@@ -93,7 +93,7 @@ pub(crate) enum Toolset {
 /// the team's folder), read and write them (every member of a goal run, a Loop), or also remove
 /// them (the consolidation).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum MemoryAccess {
+pub enum MemoryAccess {
     Read,
     Write,
     Consolidate,
@@ -102,22 +102,22 @@ pub(crate) enum MemoryAccess {
 /// The `janus` tools touch nothing but Janus: no files, nothing outside this machine. Tools that
 /// only read or post are marked read-only so agents do not stop to ask the person about them; the
 /// ones that start or steer work are left to the agent's own permission mode.
-pub(crate) fn read_hints() -> Value {
+pub fn read_hints() -> Value {
     json!({ "readOnlyHint": true, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
 }
 
 /// A tool that starts or steers work.
-pub(crate) fn act_hints() -> Value {
+pub fn act_hints() -> Value {
     json!({ "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false })
 }
 
 /// A tool that removes something for good.
-pub(crate) fn remove_hints() -> Value {
+pub fn remove_hints() -> Value {
     json!({ "readOnlyHint": false, "destructiveHint": true, "idempotentHint": false, "openWorldHint": false })
 }
 
 /// `settle_questions`, the lead's and a Loop's alike, described in `lang`; its name is the caller's.
-pub(crate) fn settle_questions_definition(lang: Lang) -> Value {
+pub fn settle_questions_definition(lang: Lang) -> Value {
     let t = |zh: &str, en: &str| lang.pick(zh, en).to_string();
     json!({
         "description": t(
@@ -139,7 +139,7 @@ pub(crate) fn settle_questions_definition(lang: Lang) -> Value {
 }
 
 /// What `ask_user` takes, from the lead and from a Loop alike.
-pub(crate) fn ask_user_schema(lang: Lang) -> Value {
+pub fn ask_user_schema(lang: Lang) -> Value {
     let t = |zh: &str, en: &str| lang.pick(zh, en).to_string();
     json!({
         "type": "object",
@@ -154,4 +154,25 @@ pub(crate) fn ask_user_schema(lang: Lang) -> Value {
             "recommend": { "type": "string", "description": t("你建议的选项", "The option you recommend") }
         }
     })
+}
+
+impl MemoryAccess {
+    /// How the `janus` server's instructions name the memory tools a session with this access has.
+    pub fn lines(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            MemoryAccess::Read => &[(
+                "recall：这个文件夹是一个团队的，它的任务给后来的任务留下了记忆；要了解这里的做法、坑和原因时查一下。",
+                "recall: this folder is a team's, whose runs kept memories for the runs after them; search them for how things are done here, traps and reasons.",
+            )],
+            MemoryAccess::Write => &[(
+                "recall、remember：开工前和卡住时（反复失败、行为奇怪）查团队记忆；记下之后的任务还用得上的事。",
+                "recall, remember: search the team memory before you start and when stuck (repeated failures, odd behaviour); keep what later runs will need.",
+            )],
+            MemoryAccess::Consolidate => &[
+                ("recall：搜记忆，读全文。", "recall: search the memories and read them in full."),
+                ("remember：写一条记忆，或改写已有的一条。", "remember: write a memory, or rewrite one."),
+                ("forget：删一条记忆，或把它并进另一条。", "forget: remove a memory, or merge it into another."),
+            ],
+        }
+    }
 }

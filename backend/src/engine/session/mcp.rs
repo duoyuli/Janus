@@ -3,8 +3,9 @@
 //! them only as itself.
 
 use crate::app::App;
-use crate::engine::session::{Holder, SessionKey};
+use crate::engine::session::Holder;
 use anyhow::{Context, Result};
+use janus_model::session::SessionKey;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 

@@ -2,10 +2,10 @@
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use crate::app::{App, test_app};
-use crate::engine::record::{RecordKind, SoloKind};
 use crate::steward::store::wiki::FollowUpState;
 use crate::steward::*;
 use janus_base::lang::Lang;
+use janus_model::record::{RecordKind, SoloKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -1381,11 +1381,11 @@ async fn a_wake_looks_as_much_as_it_needs_and_only_going_round_in_circles_ends_i
 /// what they took back. Leaving one out takes its items with it.
 #[tokio::test]
 async fn janus_chats_and_teams_are_read_from_janus_records() {
-    use crate::store::db::Event;
+    use janus_model::record::log::Event;
     let (app, _d) = ready("janus-records");
     let said = |run: &str, seq: i64, actor: &str, kind: &str, data: Value| {
         let e = Event {
-            owner: crate::engine::record::LogOwner::Run,
+            owner: janus_model::record::LogOwner::Run,
             record_id: run.into(),
             seq,
             ts: 1_000 + seq,
@@ -1467,8 +1467,8 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
 async fn janus_chats_left_out_during_a_collection_stay_out() {
     let (app, _d) = ready("janus-left-out");
     app.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
-    let e = crate::store::db::Event {
-        owner: crate::engine::record::LogOwner::Run,
+    let e = janus_model::record::log::Event {
+        owner: janus_model::record::LogOwner::Run,
         record_id: "c1".into(),
         seq: 1,
         ts: 1_001,
@@ -1605,8 +1605,8 @@ async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversati
 #[tokio::test]
 async fn the_runs_it_dispatched_change_its_view() {
     use crate::app::told::Happened;
-    use crate::engine::record::LogOwner;
-    use crate::engine::record::status::{RecordStatus, RunOrigin};
+    use janus_model::record::LogOwner;
+    use janus_model::record::status::{RecordStatus, RunOrigin};
     let dir = janus_base::testkit::scratch::dir("steward-sent");
     let app = test_app(&dir);
     for (id, origin) in [("sent", RunOrigin::Steward), ("own", RunOrigin::User)] {

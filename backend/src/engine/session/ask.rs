@@ -4,52 +4,19 @@
 use super::holder::Cancelled;
 use super::{Holder, Own};
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::{Ev, ev};
 use anyhow::{Result, anyhow, bail};
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::{Ev, ev};
+use janus_model::session::SessionKey;
 use serde_json::Value;
 use serde_json::json;
 use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use tokio::sync::oneshot;
-
-/// Whose session something belongs to: the run's main session (its lead, a chat's, a Loop's or a
-/// consolidation's agent) or one subtask's. The two never share a namespace, so a subtask may be
-/// called anything the board allows, `lead` included. The MCP URLs say which (`…/lead`,
-/// `…/subtask/<id>`), so such a subtask still gets a subtask's tools and its own token.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum SessionKey {
-    Lead,
-    Subtask(String),
-}
-
-impl SessionKey {
-    pub(crate) fn subtask(id: &str) -> SessionKey {
-        SessionKey::Subtask(id.to_string())
-    }
-
-    /// The session's name inside the run, as events and the board show it: `lead`, or the
-    /// subtask's id. Only for showing and recording; code that decides by session matches on the
-    /// key, because a subtask may be called `lead`.
-    pub(crate) fn who(&self) -> &str {
-        match self {
-            SessionKey::Lead => "lead",
-            SessionKey::Subtask(id) => id,
-        }
-    }
-
-    /// Its part of an MCP URL, after the token.
-    pub(crate) fn path(&self) -> String {
-        match self {
-            SessionKey::Lead => "lead".into(),
-            SessionKey::Subtask(id) => format!("subtask/{id}"),
-        }
-    }
-}
 
 /// The session a pending decision came from, and for a subtask's session its attempt (the lead's is 0).
 #[derive(Clone, Debug, PartialEq, Eq)]

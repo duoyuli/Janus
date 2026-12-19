@@ -25,7 +25,7 @@ pub struct EmployeeFile {
 }
 
 /// The longest group name: it heads a list and names an export's folder.
-pub const MAX_GROUP: usize = 40;
+pub(crate) const MAX_GROUP: usize = 40;
 
 impl EmployeeFile {
     /// Read an employee file: `---`, `key: value` lines (`name` and the instructions after the closing

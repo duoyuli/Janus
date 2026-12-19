@@ -3,12 +3,12 @@
 //! agent to use it.
 
 use super::*;
-use crate::engine::record::Actor;
-use crate::engine::record::log::ev;
 use crate::engine::session::Holder;
-use crate::engine::session::SessionKey;
-use crate::engine::tools::{act_hints, read_hints, remove_hints};
 use crate::team::memory::store::{ChangeBy, MemoryBasis, MemoryChange, MemoryRef, MemoryWrite};
+use janus_model::record::Actor;
+use janus_model::record::log::ev;
+use janus_model::session::SessionKey;
+use janus_model::tools::{act_hints, read_hints, remove_hints};
 
 /// How many memories on the same topic a new memory is pointed at.
 const ALIKE_MAX: usize = 3;
@@ -81,7 +81,7 @@ impl App {
         if self.told_commits(&h.hub().id) > 0 {
             return true;
         }
-        let mine = |e: &crate::store::db::Event| match seat {
+        let mine = |e: &janus_model::record::log::Event| match seat {
             SessionKey::Lead => e.subtask.is_none(),
             SessionKey::Subtask(id) => e.subtask.as_deref() == Some(id.as_str()),
         };

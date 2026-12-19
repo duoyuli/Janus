@@ -23,11 +23,11 @@
 //!   historic run give the same numbers. It never changes scheduling, budgets, states or delivery,
 //!   and its reminders change nothing.
 
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::store::db::Event;
-use crate::team::run::model::event_data::ReopenReason;
 use janus_base::lang::Lang;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::run::event_data::ReopenReason;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -837,8 +837,7 @@ impl Scan {
                     if let Some(a) = self.attempts.get_mut(&(subtask.clone(), n)) {
                         a.sent_back = data["reopen"]["reason"].as_str().and_then(ReopenReason::parse)
                             == Some(ReopenReason::LeadRetry);
-                        a.restarted =
-                            data["brokeOff"] == crate::team::run::model::event_data::BrokeOffKind::Restart.as_str();
+                        a.restarted = data["brokeOff"] == janus_model::run::event_data::BrokeOffKind::Restart.as_str();
                     }
                 }
             }
@@ -871,15 +870,14 @@ impl Scan {
             }
             EventKind::SubtaskSucceeded => self.attempt_ended(e, AttemptState::Succeeded, None),
             EventKind::SubtaskFailed => {
-                let note =
-                    data["reason"].as_str().and_then(crate::team::run::model::event_data::FailReason::parse).map(|r| {
-                        match r {
-                            crate::team::run::model::event_data::FailReason::Verification => "验收没通过",
-                            crate::team::run::model::event_data::FailReason::NoResult => "没交结果",
-                            crate::team::run::model::event_data::FailReason::Attempts => "用完尝试次数",
-                        }
-                        .to_string()
-                    });
+                let note = data["reason"].as_str().and_then(janus_model::run::event_data::FailReason::parse).map(|r| {
+                    match r {
+                        janus_model::run::event_data::FailReason::Verification => "验收没通过",
+                        janus_model::run::event_data::FailReason::NoResult => "没交结果",
+                        janus_model::run::event_data::FailReason::Attempts => "用完尝试次数",
+                    }
+                    .to_string()
+                });
                 self.attempt_ended(e, AttemptState::Failed, note);
             }
             // The lead cancelled one subtask; Janus writes no attempt event for it (see `finish`).
@@ -1277,7 +1275,7 @@ pub fn event_from_json(run: &str, v: &Value) -> Event {
         attempt: v["attempt"].as_i64(),
         text: String::new(),
         data: v.get("data").cloned(),
-        owner: crate::engine::record::LogOwner::Run,
+        owner: janus_model::record::LogOwner::Run,
     }
 }
 

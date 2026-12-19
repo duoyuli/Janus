@@ -17,26 +17,27 @@ use crate::app::told::Happened;
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
 use crate::engine::acp::client::AcpConn;
-use crate::engine::acp::seats::Asker;
-use crate::engine::record::LogOwner;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::ops::{Common, RecordOp, Why};
-use crate::engine::record::status::AttemptStatus;
-use crate::engine::record::status::RecordStatus;
-use crate::engine::session::status::StatusNote;
 #[cfg(test)]
 use crate::store::db::ConfigKind;
-use crate::store::db::{AttemptUpdate, Event, OutputRow, RecordRow};
-use crate::team::run::model::event_data::{MergeAt, OutputKind, ReopenReason};
-use crate::team::run::model::evidence::{Check, SaidVerdict, SubtaskAcceptance, Summary, Verdict, Verification};
-use crate::team::run::model::ops::GoalFacts;
-use crate::team::run::model::status::SubtaskStatus;
-use crate::team::run::model::subtasks::SubtaskDef;
-use crate::team::run::model::traces::Overlap;
+use crate::store::db::{AttemptUpdate, OutputRow, RecordRow};
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::text::{clip, short_sha};
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_model::record::LogOwner;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::ops::{Common, RecordOp, Why};
+use janus_model::record::status::AttemptStatus;
+use janus_model::record::status::RecordStatus;
+use janus_model::run::event_data::{MergeAt, OutputKind, ReopenReason};
+use janus_model::run::evidence::{Check, SaidVerdict, SubtaskAcceptance, Summary, Verdict, Verification};
+use janus_model::run::ops::GoalFacts;
+use janus_model::run::status::SubtaskStatus;
+use janus_model::run::subtasks::SubtaskDef;
+use janus_model::run::traces::Overlap;
+use janus_model::seats::Asker;
+use janus_model::session::status::StatusNote;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -66,8 +67,6 @@ mod tests;
 use crate::engine::action::{RecordAction, Refused, SessionAction};
 #[cfg(test)]
 use crate::engine::session::mcp::session_token;
-#[cfg(test)]
-use crate::engine::tools::{Tools, Toolset};
 use crate::team::run::board::entries::*;
 #[cfg(test)]
 pub(crate) use crate::team::run::lead::report::delivery_text;
@@ -75,16 +74,19 @@ use crate::team::run::lead::report::*;
 use crate::team::run::lead::*;
 #[cfg(test)]
 use changes::*;
+#[cfg(test)]
+use janus_model::tools::{Tools, Toolset};
 use prompts::*;
 
 pub use run_state::*;
 
-use crate::engine::record::Actor;
-use crate::engine::record::log::ev;
 use crate::engine::session::RecordSnapshot;
 use crate::engine::session::converse::*;
 use crate::engine::session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
-use crate::engine::session::{Cancelled, Msg, Sender, SessionKey, Steer};
+use crate::engine::session::{Cancelled, Msg, Sender, Steer};
+use janus_model::record::Actor;
+use janus_model::record::log::ev;
+use janus_model::session::SessionKey;
 
 /// A file an attempt produced, saved under the run's outputs (`save_output`).
 pub(crate) struct NewOutput<'a> {

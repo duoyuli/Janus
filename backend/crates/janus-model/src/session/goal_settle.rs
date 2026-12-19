@@ -56,7 +56,7 @@ pub const SETTLE: Duration = Duration::from_secs(90);
 /// How many times Janus asks in one stretch of following.
 pub const ASKS: u8 = 3;
 /// The word a lead starts its reply with to confirm the goal is done.
-pub const DONE: &str = "GOAL_DONE";
+pub(crate) const DONE: &str = "GOAL_DONE";
 
 pub fn ask(lang: janus_base::lang::Lang) -> String {
     janus_base::tr!(
@@ -83,12 +83,12 @@ pub fn confirmed(reply: &str) -> Option<String> {
 }
 
 /// Whether a prompt to the lead is a `/goal` command, which starts a goal.
-pub(crate) fn starts_goal(prompt: &str) -> bool {
+pub fn starts_goal(prompt: &str) -> bool {
     goal_set(prompt).is_some()
 }
 
 /// The goal a `/goal` command to the lead sets.
-pub(crate) fn goal_set(prompt: &str) -> Option<&str> {
+pub fn goal_set(prompt: &str) -> Option<&str> {
     prompt.trim_start().strip_prefix("/goal ").map(str::trim)
 }
 
@@ -96,7 +96,7 @@ pub(crate) fn goal_set(prompt: &str) -> Option<&str> {
 /// of the agent's own refusals. Neither runtime gives an error code or a stop reason for it, only
 /// the CLI's words, so they are matched; any other turn's reply may quote them freely (TA-25).
 // @project-doc docs/domains/20261031-goal_mode.md#goal_refused
-pub(crate) fn goal_refused(prompt: &str, text: &str) -> Option<String> {
+pub fn goal_refused(prompt: &str, text: &str) -> Option<String> {
     if !starts_goal(prompt) {
         return None;
     }

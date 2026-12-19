@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::agents::kinds::{AgentKind, BoardWait, InstructionChannel};
-use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Control;
 use crate::engine::session::hub::Driving;
 use crate::engine::session::requests::cancelled_reply;
@@ -12,6 +11,7 @@ use crate::engine::session::turn::edited_paths;
 use crate::team::run::board::lead::wait_limit;
 use crate::team::run::board::tools::LeadTool;
 use janus_base::lang::Lang;
+use janus_model::record::{RecordKind, SoloKind};
 use tokio::sync::mpsc;
 
 fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
@@ -269,7 +269,10 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
             && !rules.contains("janus-skills"),
         "{rules}"
     );
-    let say = tools_of(RecordKind::Goal, &SessionKey::Subtask("T1".into()), false).instructions(Lang::En);
+    let say = crate::engine::holding::janus::tool_instructions(
+        tools_of(RecordKind::Goal, &SessionKey::Subtask("T1".into()), false),
+        Lang::En,
+    );
     assert!(say.contains("- submit: ") && say.contains("- board_post: ") && say.is_ascii(), "{say}");
     assert!(rules.is_ascii(), "{rules}");
     let zh = collaborator_rules(Lang::Zh);
@@ -323,7 +326,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
 #[test]
 fn the_lead_summary_joins_the_last_reply_back_together() {
     let e = |seq: i64, kind: &str, text: &str| Event {
-        owner: crate::engine::record::LogOwner::Run,
+        owner: janus_model::record::LogOwner::Run,
         record_id: "r".into(),
         seq,
         ts: 0,
@@ -645,7 +648,7 @@ fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast(
     app.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
     let event = |text: &str| Event {
-        owner: crate::engine::record::LogOwner::Run,
+        owner: janus_model::record::LogOwner::Run,
         record_id: "r1".into(),
         seq: 0,
         ts: 1,
@@ -809,10 +812,8 @@ fn a_goal_with_an_unknown_field_is_refused() {
 /// The tools a run or a Solo of `kind` gives `seat` (`Holding::tools`), a Solo's one member
 /// proposing digital employees or not.
 fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
-    let mut m = test_run(1).hub.members.remove(0);
-    m.propose_employees = proposes;
     match kind.solo() {
-        Some(solo) => solo.tools(&m),
+        Some(solo) => solo.tools(proposes),
         None => crate::team::run::tools(seat),
     }
 }
@@ -832,8 +833,13 @@ fn the_instructions_name_every_listed_tool() {
     for (kind, seat, proposes) in seats {
         let tools = tools_of(kind, &seat, proposes);
         for lang in [Lang::Zh, Lang::En] {
-            let say = tools.instructions(lang);
-            for tool in tools.list(lang, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT) {
+            let say = crate::engine::holding::janus::tool_instructions(tools, lang);
+            for tool in crate::engine::holding::janus::tool_list(
+                tools,
+                lang,
+                janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+                &BoardWait::SHORT,
+            ) {
                 let name = tool["name"].as_str().unwrap();
                 assert!(say.contains(name), "{kind:?} {seat:?} {lang:?}: {name} is not in\n{say}");
             }
@@ -844,10 +850,15 @@ fn the_instructions_name_every_listed_tool() {
 #[test]
 fn each_caller_lists_its_own_tools_once() {
     let names = |c: Tools| -> Vec<String> {
-        c.list(janus_base::lang::Lang::Zh, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)
-            .iter()
-            .map(|t| t["name"].as_str().unwrap().to_string())
-            .collect::<Vec<_>>()
+        crate::engine::holding::janus::tool_list(
+            c,
+            janus_base::lang::Lang::Zh,
+            janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+            &BoardWait::SHORT,
+        )
+        .iter()
+        .map(|t| t["name"].as_str().unwrap().to_string())
+        .collect::<Vec<_>>()
     };
     let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
     for (kind, seat) in [
@@ -971,7 +982,12 @@ fn the_board_speaks_the_runs_language() {
         for (lang, chinese) in [(Lang::Zh, true), (Lang::En, false)] {
             let mut all = vec![];
             texts(
-                &json!(caller.list(lang, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)),
+                &json!(crate::engine::holding::janus::tool_list(
+                    caller,
+                    lang,
+                    janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+                    &BoardWait::SHORT
+                )),
                 &mut all,
             );
             assert!(!all.is_empty());
@@ -1003,8 +1019,8 @@ fn the_board_speaks_the_runs_language() {
         continues: None,
     };
     run.hub.st.lock().unwrap().subtasks.push(Subtask::new(def, "m1".into(), 0));
-    let asked = crate::store::db::Event {
-        owner: crate::engine::record::LogOwner::Run,
+    let asked = janus_model::record::log::Event {
+        owner: janus_model::record::LogOwner::Run,
         record_id: run.hub.id.clone(),
         seq: 5,
         ts: 0,
@@ -1025,7 +1041,7 @@ fn the_board_speaks_the_runs_language() {
             .starts_with("- [提问] T1「Parser」· 成员1 等你回答：Which name?（选项：a / b）")
     );
     // The person's answer on the card reaches the lead with the note they added to the option.
-    let answered = crate::store::db::Event {
+    let answered = janus_model::record::log::Event {
         seq: 6,
         kind: EventKind::QuestionAnswered.as_str().into(),
         actor: "user".into(),
@@ -1104,7 +1120,7 @@ fn settings_shorten_only_the_waits_they_name() {
 #[test]
 fn a_reloaded_goal_is_followed_as_it_last_stood() {
     let e = |seq: i64, kind: &str, data: Value| Event {
-        owner: crate::engine::record::LogOwner::Run,
+        owner: janus_model::record::LogOwner::Run,
         record_id: "r".into(),
         seq,
         ts: 0,
@@ -1154,7 +1170,7 @@ fn the_leads_session_is_in_one_state() {
 #[test]
 fn only_a_goal_prompt_can_be_refused() {
     let refusal = "/goal is only available in trusted workspaces";
-    assert!(crate::engine::session::goal_settle::goal_refused("/goal 加上 divide", refusal).is_some());
-    assert!(crate::engine::session::goal_settle::goal_refused("帮我看看这句报错", refusal).is_none());
-    assert!(crate::engine::session::goal_settle::goal_refused("/goal 加上 divide", "好的，开始做").is_none());
+    assert!(janus_model::session::goal_settle::goal_refused("/goal 加上 divide", refusal).is_some());
+    assert!(janus_model::session::goal_settle::goal_refused("帮我看看这句报错", refusal).is_none());
+    assert!(janus_model::session::goal_settle::goal_refused("/goal 加上 divide", "好的，开始做").is_none());
 }

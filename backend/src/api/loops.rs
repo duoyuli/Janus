@@ -4,10 +4,10 @@
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
-use crate::team::loops::model::schedule::Schedule;
 use crate::team::loops::words;
 use axum::extract::{Path as UrlPath, State};
 use janus_base::wire_enum;
+use janus_model::schedule::Schedule;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;

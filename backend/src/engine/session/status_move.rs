@@ -5,9 +5,9 @@
 use super::{Holder, HubState, Own};
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::engine::record::LogOwner;
-use crate::engine::record::status::RecordStatus;
 use anyhow::{Context, Result};
+use janus_model::record::LogOwner;
+use janus_model::record::status::RecordStatus;
 
 /// What a status move came to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

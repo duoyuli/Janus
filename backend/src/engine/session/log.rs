@@ -2,16 +2,15 @@
 //! only then broadcast, so the app never shows what a reload would not find.
 
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::LogOwner;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::{Ev, ev};
+use crate::engine::session::Holder;
 use crate::engine::session::registry::Registry;
-use crate::engine::session::status::{MemberStatus, StatusNote};
-use crate::engine::session::{Ctx, Holder, SessionKey};
-use crate::store::db::Event;
 use anyhow::{Context, Result};
-use janus_base::util::now_ms;
+use janus_model::record::Actor;
+use janus_model::record::LogOwner;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::log::{Ev, ev};
+use janus_model::session::status::{MemberStatus, StatusNote};
 use serde_json::json;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -87,26 +86,6 @@ impl App {
     }
 }
 
-impl Ev {
-    /// The event for the log of `id`, whose `owner` it is, stamped now; the database gives it its
-    /// seq when it is stored.
-    pub(crate) fn into_event(self, id: &str, owner: LogOwner) -> Event {
-        Event {
-            record_id: id.into(),
-            owner,
-            seq: 0,
-            ts: now_ms(),
-            kind: self.kind.as_str().into(),
-            actor: self.actor.to_string(),
-            to: self.to.map(|to| to.to_string()),
-            subtask: self.subtask,
-            attempt: self.attempt,
-            text: self.text,
-            data: self.data,
-        }
-    }
-}
-
 /// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.
 pub(crate) fn status_ev(member: &str, status: MemberStatus, note: StatusNote, seats: u64) -> Ev {
@@ -143,24 +122,6 @@ impl App {
         match held.get(id) {
             Some(h) => self.emit_kept(&*h, e).context("事件没有写入"),
             None => self.record(id, e),
-        }
-    }
-}
-
-impl Ev {
-    /// The event happens in the session `ctx` speaks in: its subtask and attempt, if it has them.
-    pub(crate) fn scope(mut self, ctx: &Ctx<'_>) -> Ev {
-        self.subtask = ctx.subtask.filter(|t| !t.is_empty()).map(str::to_owned);
-        self.attempt = ctx.attempt.filter(|n| *n > 0);
-        self
-    }
-
-    /// The event happens in the session in `seat`: a collaborator's is its subtask's, the lead's
-    /// belongs to no subtask.
-    pub(crate) fn in_session(self, seat: &SessionKey) -> Ev {
-        match seat {
-            SessionKey::Lead => self,
-            SessionKey::Subtask(id) => self.subtask(id),
         }
     }
 }

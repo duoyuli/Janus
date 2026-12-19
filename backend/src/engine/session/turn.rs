@@ -4,18 +4,18 @@
 use crate::agents::kinds::GoalClear;
 use crate::app::App;
 use crate::engine::acp::client::{AcpConn, Incoming};
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
 use crate::engine::session::calls::CallEnd;
-use crate::engine::session::delivery::PromptChannel;
-use crate::engine::session::goal_settle::GoalState;
-use crate::engine::session::status::*;
 use crate::engine::session::*;
 use crate::engine::session::{open::*, requests::*};
 use anyhow::{Result, bail};
 use janus_base::text::clip;
 use janus_base::util::now_ms;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::session::delivery::PromptChannel;
+use janus_model::session::goal_settle::GoalState;
+use janus_model::session::status::*;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;
@@ -103,7 +103,7 @@ impl App {
             heard: tokio::time::Instant::now(),
             asks: 0,
             asked_at: None,
-            sets_goal: crate::engine::session::goal_settle::starts_goal(text),
+            sets_goal: janus_model::session::goal_settle::starts_goal(text),
         };
         // However the turn ends, the app drops what it previewed of it.
         let _live_end = LiveEnd { app: self, h, ctx };
@@ -119,7 +119,7 @@ impl App {
             // A lead waiting for its board in its own way is quiet on purpose.
             let settle_wait = s.following
                 && s.turn.tools.is_empty()
-                && s.asks < crate::engine::session::goal_settle::ASKS
+                && s.asks < janus_model::session::goal_settle::ASKS
                 && !(ctx.subtask.is_none() && h.waits_for_board());
             let settle = until(settle_wait.then_some(s.heard + self.cfg.goal_settle));
             let live_tick = until(crate::engine::session::live::live_due(s.turn));
@@ -153,7 +153,7 @@ impl App {
                 Next::Send(text) => {
                     prompt = send(&text);
                     s.following = false;
-                    s.sets_goal = crate::engine::session::goal_settle::starts_goal(&text);
+                    s.sets_goal = janus_model::session::goal_settle::starts_goal(&text);
                 }
                 Next::Follow => s.following = true,
                 Next::Done(out) => return Ok(out),
@@ -235,13 +235,13 @@ impl App {
             && goal.after_turn
             && !interrupted
         {
-            let text = crate::engine::session::goal_settle::carry_on(h.hub().lang);
+            let text = janus_model::session::goal_settle::carry_on(h.hub().lang);
             self.record_session_prompt(h, ctx, sid, PromptChannel::Followup, &text);
             return Ok(Next::Send(text));
         }
         // The lead answered Janus's ask: a confirmation ends the goal here.
         if let Some(from) = s.asked_at.take()
-            && let Some(summary) = crate::engine::session::goal_settle::confirmed(&s.out[from..])
+            && let Some(summary) = janus_model::session::goal_settle::confirmed(&s.out[from..])
             && let Some(goal) = ctx.goal
         {
             let _ = match goal.clear {
@@ -290,7 +290,7 @@ impl App {
         s: &mut Streaming<'_>,
     ) -> Next {
         s.asks += 1;
-        let text = crate::engine::session::goal_settle::ask(h.hub().lang);
+        let text = janus_model::session::goal_settle::ask(h.hub().lang);
         self.record_session_prompt(h, ctx, sid, PromptChannel::GoalCheck, &text);
         self.flush_said(h, s, ctx);
         s.asked_at = Some(s.out.len());
@@ -385,7 +385,7 @@ impl App {
         }
         let e = ev(EventKind::MemberMessage, Actor::of(ctx.member), clip(raw.trim(), 80))
             .data(json!({ "text": raw }))
-            .scope(ctx);
+            .scope(ctx.subtask, ctx.attempt);
         self.emit(h, e);
     }
 
@@ -473,7 +473,9 @@ impl App {
                         entry,
                         &summarize_input(&entry["rawInput"], &title),
                     );
-                    let e = ev(EventKind::ToolStarted, Actor::of(ctx.member), clip(&title, 80)).data(data).scope(ctx);
+                    let e = ev(EventKind::ToolStarted, Actor::of(ctx.member), clip(&title, 80))
+                        .data(data)
+                        .scope(ctx.subtask, ctx.attempt);
                     self.emit(h, e);
                 }
                 if let Some(status) = ended {
@@ -504,7 +506,7 @@ impl App {
                         self.emit(
                             h,
                             ev(EventKind::MemberStatus, Actor::of(ctx.member), clip(&title, 80))
-                                .scope(ctx)
+                                .scope(ctx.subtask, ctx.attempt)
                                 .data(json!({ "status": phase })),
                         );
                     }
@@ -540,7 +542,15 @@ impl App {
             data["diffs"] = json!(diffs);
         }
         let title = call["title"].as_str().unwrap_or("工具调用");
-        (self.emit(h, ev(EventKind::ToolCall, Actor::of(ctx.member), clip(title, 80)).data(data).scope(ctx)), edited)
+        (
+            self.emit(
+                h,
+                ev(EventKind::ToolCall, Actor::of(ctx.member), clip(title, 80))
+                    .data(data)
+                    .scope(ctx.subtask, ctx.attempt),
+            ),
+            edited,
+        )
     }
 
     /// The turn is over, however it ended: a call still not back never will be, and is recorded
@@ -598,7 +608,7 @@ impl App {
             if seen.insert(name.clone()) {
                 let e = ev(EventKind::SkillUsed, Actor::of(ctx.member), format!("读了资源库的 Skill {name}"))
                     .data(json!({ "skill": name, "item": item.id, "revision": item.revision }))
-                    .scope(ctx);
+                    .scope(ctx.subtask, ctx.attempt);
                 self.emit(h, e);
             }
         }
@@ -615,7 +625,7 @@ impl App {
         if !self.follow_mode(h, kind, &data, ctx) {
             return;
         }
-        let e = ev(kind, Actor::of(ctx.member), text).data(data).scope(ctx);
+        let e = ev(kind, Actor::of(ctx.member), text).data(data).scope(ctx.subtask, ctx.attempt);
         self.emit(h, e);
     }
 
@@ -636,7 +646,12 @@ impl App {
 
     /// A loaded session that returned no options keeps the ones on record, and runs in the mode
     /// they and the switches after them leave it in.
-    pub(crate) fn mode_on_record<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, events: &[crate::store::db::Event]) {
+    pub(crate) fn mode_on_record<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        ctx: &Ctx<'_>,
+        events: &[janus_model::record::log::Event],
+    ) {
         let mode = crate::agents::session_options::ModeTrack::on_record(events, ctx.member, ctx.subtask);
         if let Some(s) = h.hub().st.lock().unwrap().sessions.get_mut(&ctx.session()) {
             s.mode = mode;
@@ -662,7 +677,7 @@ impl App {
     /// A message's ACP prompt: its text, the images pasted with it, and the working-directory files it
     /// mentions as `@path` (`acp_view::resource_links`).
     pub(crate) fn prompt_blocks<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, text: &str) -> Vec<Value> {
-        let mut blocks = crate::attachments::prompt_blocks(&self.cfg.layout, text, takes_images(conn));
+        let mut blocks = janus_model::attachments::prompt_blocks(&self.cfg.layout, text, takes_images(conn));
         blocks.extend(crate::engine::acp::updates::resource_links(text, &h.hub().workdir));
         blocks
     }

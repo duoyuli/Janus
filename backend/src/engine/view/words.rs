@@ -6,17 +6,17 @@
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind, Unfinished};
 use super::{PermissionKind, RunState, text, truthy};
-use crate::engine::record::events::EventKind;
-use crate::engine::record::status::{AfterRestart, RecordFailure};
 use crate::engine::session::Withdrawal;
-use crate::engine::session::status::MemberStatus;
 use crate::engine::session::watch::StallReason;
-use crate::store::db::Event;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
 use janus_base::text::{clip, show_hidden, span};
 use janus_base::tr;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::status::{AfterRestart, RecordFailure};
+use janus_model::session::status::MemberStatus;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -193,7 +193,7 @@ impl Words {
     /// finished run nothing starts it, so it keeps the scheduler's word.
     pub fn subtask_pill_on(&self, st: &RunState, t: &super::SubtaskView) -> Pill {
         use super::SubtaskShown;
-        use crate::engine::record::status::RecordStatus;
+        use janus_model::record::status::RecordStatus;
         let l = self.lang;
         let succeeded = |d: &String| st.subtasks.iter().any(|u| &u.id == d && u.status == SubtaskShown::Succeeded);
         let waiting = match t.status {
@@ -228,7 +228,7 @@ impl Words {
     /// read from the failure's own words (`problem::agent`, then git or the network).
     pub fn problems(&self, st: &mut RunState) {
         let lead = self.lang.pick("负责人", "The lead");
-        if st.run.status == Some(crate::engine::record::status::RecordStatus::Failed) && !st.run.error.is_empty() {
+        if st.run.status == Some(janus_model::record::status::RecordStatus::Failed) && !st.run.error.is_empty() {
             st.run.problem = Some(self.failure(&st.run.error, lead));
         }
         for t in &mut st.subtasks {
@@ -812,7 +812,7 @@ pub fn said(e: &Event, l: Lang) -> String {
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
         // Janus's own pause: who broke off again; the person's own reads as written.
-        EventKind::RunPaused if e.actor() == crate::engine::record::Actor::Janus => {
+        EventKind::RunPaused if e.actor() == janus_model::record::Actor::Janus => {
             let raw = clip(&text(&d["error"]), 120);
             match text(&d["subtask"]) {
                 s if s.is_empty() => tr!(

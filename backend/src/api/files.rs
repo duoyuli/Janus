@@ -35,9 +35,9 @@ fn inside(real: &Path, dir: &Path) -> bool {
 fn stored_for(app: &App, row: &RecordRow, real: &Path, attachment: bool) -> bool {
     let layout = &app.cfg.layout;
     let ok = if attachment {
-        crate::engine::record::is_attachment(layout, real)
+        janus_model::record::is_attachment(layout, real)
     } else {
-        crate::engine::record::is_output(layout, real)
+        janus_model::record::is_output(layout, real)
     };
     ok && inside(real, &row.kind.dirs(layout, &row.id).data)
 }
@@ -214,7 +214,7 @@ pub(super) async fn image(
         return Err(ApiError::forbidden("只能读取这个任务里贴的图片"));
     }
     let bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
-    let mime = crate::attachments::sniff(&bytes).map_or("application/octet-stream", |(m, _)| m);
+    let mime = janus_model::attachments::sniff(&bytes).map_or("application/octet-stream", |(m, _)| m);
     Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response())
 }
 
@@ -279,10 +279,10 @@ pub(super) async fn diff(
 /// The run's diff at `real`, read file by file (`diff::read`).
 fn read_diff(
     real: &Path,
-    take: impl FnMut(&crate::team::run::model::diff::File) -> bool,
-) -> Result<Vec<crate::team::run::model::diff::File>, ApiError> {
+    take: impl FnMut(&janus_model::run::diff::File) -> bool,
+) -> Result<Vec<janus_model::run::diff::File>, ApiError> {
     let file = std::fs::File::open(real).map_err(anyhow::Error::from)?;
-    Ok(crate::team::run::model::diff::read(std::io::BufReader::new(file), take).map_err(anyhow::Error::from)?)
+    Ok(janus_model::run::diff::read(std::io::BufReader::new(file), take).map_err(anyhow::Error::from)?)
 }
 
 #[derive(Deserialize)]
@@ -291,7 +291,7 @@ pub(super) struct ReviewBody {
     #[serde(default)]
     summary: String,
     #[serde(default)]
-    comments: Vec<crate::team::run::model::diff::Comment>,
+    comments: Vec<janus_model::run::diff::Comment>,
 }
 
 /// The comments of a review of one of the run's diffs, written as one message to an agent in the
@@ -316,7 +316,7 @@ pub(super) async fn review_message(
         let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
         let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
         let subject = (!output.subtask.is_empty()).then_some(output.subtask.as_str());
-        Ok(crate::team::run::model::diff::message(lang, subject, &output.name, &files, &b.comments, &b.summary))
+        Ok(janus_model::run::diff::message(lang, subject, &output.name, &files, &b.comments, &b.summary))
     })
     .await?;
     reply(json!({ "text": text }))

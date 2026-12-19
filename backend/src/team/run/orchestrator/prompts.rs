@@ -402,7 +402,7 @@ pub(crate) fn result_from_json(d: &Value) -> SubtaskResult {
 pub(crate) struct HandBack {
     /// What the lead is told.
     pub(super) prompt: String,
-    /// What tells this stop from the next (`crate::worktrees::Stop::key`).
+    /// What tells this stop from the next (`janus_model::worktrees::Stop::key`).
     pub(super) key: String,
     /// What stopped it, for the person.
     pub(super) why: String,
@@ -411,12 +411,12 @@ pub(crate) struct HandBack {
 }
 
 /// What the lead is told when bringing the result back stopped on something that takes judgement
-/// (`crate::worktrees::Stop`): what happened, what to run in the worktree, and that a choice that
+/// (`janus_model::worktrees::Stop`): what happened, what to run in the worktree, and that a choice that
 /// is the person's goes to them with `ask_user`. `None` for any other failure (the worktree or the
 /// repository gone, git failing), which nobody in the run can deal with.
 // @project-doc docs/domains/20261206-run_workdir.md#workdir_handback
 pub(super) fn merge_handback(err: &anyhow::Error, at: MergeAt, lang: Lang) -> Option<HandBack> {
-    use crate::worktrees::Stop;
+    use janus_model::worktrees::Stop;
     let stop = err.downcast_ref::<Stop>()?;
     let opening = match at {
         MergeAt::Delivery => lang.pick(
@@ -585,7 +585,7 @@ In this worktree:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::worktrees::{GitOp, Stop};
+    use janus_model::worktrees::{GitOp, Stop};
     use std::path::PathBuf;
 
     /// Each stop that takes judgement hands the lead what happened, the git command to run in the

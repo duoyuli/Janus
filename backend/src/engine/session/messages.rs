@@ -2,34 +2,16 @@
 //! queueing.
 
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::{Ev, ev};
-use crate::engine::session::delivery::Delivery;
-use crate::engine::session::status::*;
 use crate::engine::session::*;
 use anyhow::Result;
 use janus_base::text::clip;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::{Ev, ev};
+use janus_model::session::SessionKey;
+use janus_model::session::delivery::Delivery;
+use janus_model::session::status::*;
 use serde_json::{Value, json};
-
-impl Delivery {
-    fn label(self) -> &'static str {
-        match self {
-            Delivery::Pending => "发出，还没有会话接手",
-            Delivery::Steer => "插入到正在进行的这一轮",
-            Delivery::Queued => "排队：这一轮结束后发送",
-            Delivery::Interrupt => "打断正在进行的这一轮，立即发送",
-            Delivery::Prompt => "作为新的一轮发送",
-            Delivery::Next => "留言：下次会话开始时带给它",
-        }
-    }
-
-    /// Whether a message that went in this way reached the agent in that turn, so a resumed run
-    /// does not send it again.
-    pub(crate) fn reached_turn(self) -> bool {
-        matches!(self, Delivery::Steer | Delivery::Prompt)
-    }
-}
 
 impl App {
     /// Record a message the moment it is sent, before any session has picked it up.
@@ -112,7 +94,7 @@ impl App {
                 h,
                 ev(EventKind::MessageDelivered, Actor::Janus, why(msgs.len()))
                     .to(Actor::of(ctx.member))
-                    .scope(ctx)
+                    .scope(ctx.subtask, ctx.attempt)
                     .data(json!({ "ids": ids })),
             );
         }
@@ -134,7 +116,7 @@ impl App {
             h,
             ev(EventKind::MessageDelivered, Actor::Janus, format!("把新目标发给 {}", ctx.member))
                 .to(Actor::of(ctx.member))
-                .scope(ctx)
+                .scope(ctx.subtask, ctx.attempt)
                 .data(json!({ "ids": [goal.id] })),
         );
         goal.text
@@ -148,7 +130,7 @@ impl App {
         self.emit(
             h,
             ev(EventKind::SessionInterrupted, Actor::User, format!("以当前结果完成 {name} 的子任务"))
-                .scope(ctx)
+                .scope(ctx.subtask, ctx.attempt)
                 .to(Actor::of(ctx.member))
                 .data(json!({ "finish": true })),
         );
@@ -167,7 +149,10 @@ impl App {
             (false, true) => "交还托管：负责人推进新目标".to_string(),
             (false, false) => "交还托管：负责人继续推进目标".to_string(),
         };
-        self.emit(h, ev(EventKind::SessionHandedBack, Actor::User, text).scope(ctx).to(Actor::of(member)));
+        self.emit(
+            h,
+            ev(EventKind::SessionHandedBack, Actor::User, text).scope(ctx.subtask, ctx.attempt).to(Actor::of(member)),
+        );
     }
 
     /// The person holds the session and the turn has ended: wait for them. Their message is the
@@ -192,13 +177,17 @@ impl App {
                 h,
                 ev(EventKind::MessageDelivered, Actor::Janus, format!("这一轮结束，把你接管时写的消息发给 {member}"))
                     .to(Actor::of(member))
-                    .scope(ctx)
+                    .scope(ctx.subtask, ctx.attempt)
                     .data(json!({ "ids": ids })),
             );
             let text = msgs.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
             return Ok(Some(resume.with(text)));
         }
-        self.emit(h, status_ev(member, MemberStatus::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
+        self.emit(
+            h,
+            status_ev(member, MemberStatus::WaitingForInput, StatusNote::TurnOverTakenOver, 0)
+                .scope(ctx.subtask, ctx.attempt),
+        );
         loop {
             match ctl.rx.recv().await {
                 None => return Err(Cancelled.into()),
@@ -295,7 +284,7 @@ impl App {
             let st = h.hub().st.lock().unwrap();
             st.notes.get(member).into_iter().flatten().map(|n| n.msg.clone()).collect()
         };
-        let is_goal = |m: &Msg| m.from == Sender::User && super::goal_settle::starts_goal(&m.text);
+        let is_goal = |m: &Msg| m.from == Sender::User && janus_model::session::goal_settle::starts_goal(&m.text);
         let (goals, words): (Vec<Msg>, Vec<Msg>) = notes.into_iter().partition(|m| is_goal(m));
         Peeked { text: notes_text(&words, h.hub().lang), ids: words.iter().map(|m| m.id.clone()).collect(), goals }
     }
@@ -327,7 +316,7 @@ impl App {
         let mut st = h.hub().st.lock().unwrap();
         let Some(tx) = st.sessions.get(key).map(|s| s.steer.clone()) else { return };
         for n in st.notes.remove(member).unwrap_or_default() {
-            let goal = n.msg.from == Sender::User && super::goal_settle::starts_goal(&n.msg.text);
+            let goal = n.msg.from == Sender::User && janus_model::session::goal_settle::starts_goal(&n.msg.text);
             let _ = tx.send(if goal { Steer::Goal(n.msg) } else { Steer::Message(n.msg) });
         }
     }

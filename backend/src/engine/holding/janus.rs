@@ -7,14 +7,8 @@ use super::{Holding, on_holding};
 use crate::agents::kinds::BoardWait;
 use crate::app::App;
 use crate::chat::ChatTool;
-use crate::engine::record::Actor;
-use crate::engine::record::LogOwner;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::session::SessionKey;
 use crate::engine::session::calls::CallEnd;
 use crate::engine::session::turn::summarize_input;
-use crate::engine::tools::{MemoryAccess, Tools, Toolset};
 use crate::library::artifacts::tool::ArtifactTool;
 use crate::library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
 use crate::team::loops::LoopTool;
@@ -25,65 +19,67 @@ use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_code_mode::tool_text;
+use janus_model::record::Actor;
+use janus_model::record::LogOwner;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::session::SessionKey;
+use janus_model::tools::{MemoryAccess, Tools, Toolset};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
-impl Toolset {
-    /// The set's tools, described in `lang`; `attempts` is how many subtasks a run works on at
-    /// once, which the lead's `orchestrate` states, and `wait` how its lead waits for the board.
-    fn definitions(self, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
-        match self {
-            Toolset::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang, attempts, wait)).collect(),
-            Toolset::Member => MemberTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-            Toolset::Loop => LoopTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-            Toolset::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-        }
-    }
-
-    /// What `initialize` says of the set's tools, one line each.
-    fn lines(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Toolset::Lead => LeadTool::LINES,
-            Toolset::Member => MemberTool::LINES,
-            Toolset::Loop => LoopTool::LINES,
-            Toolset::Proposer => ChatTool::LINES,
-        }
+/// The tools of `set`, described in `lang`; `attempts` is how many subtasks a run works on at
+/// once, which the lead's `orchestrate` states, and `wait` how its lead waits for the board.
+fn definitions(set: Toolset, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
+    match set {
+        Toolset::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang, attempts, wait)).collect(),
+        Toolset::Member => MemberTool::ALL.iter().map(|t| t.definition(lang)).collect(),
+        Toolset::Loop => LoopTool::ALL.iter().map(|t| t.definition(lang)).collect(),
+        Toolset::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
     }
 }
 
-impl Tools {
-    /// Every tool the session has (`tools/list`), described in the run's language: its own, then
-    /// the memory tools it may use, then the artifacts. The lead's memory tools suggest what to
-    /// keep for the team. `attempts` is how many subtasks a run works on at once
-    /// (`max_concurrent_attempts`), and `wait` how a goal's lead waits for its board.
-    pub(crate) fn list(self, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
-        let own = self.own.map(|set| set.definitions(lang, attempts, wait)).unwrap_or_default();
-        let lead = self.own == Some(Toolset::Lead);
-        let memory = MemoryTool::ALL
-            .iter()
-            .filter(|t| self.memory.is_some_and(|access| t.allowed(access)))
-            .map(|t| t.definition(lang, lead));
-        let artifacts = ArtifactTool::ALL.iter().filter(|_| self.artifacts).map(|t| t.definition(lang));
-        own.into_iter().chain(memory).chain(artifacts).collect()
+/// What `initialize` says of the tools of `set`, one line each.
+fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
+    match set {
+        Toolset::Lead => LeadTool::LINES,
+        Toolset::Member => MemberTool::LINES,
+        Toolset::Loop => LoopTool::LINES,
+        Toolset::Proposer => ChatTool::LINES,
     }
+}
 
-    /// What `initialize` says of the server to this session: its tools, one line each, saying only
-    /// what each is for. Agents load MCP tools on demand (Claude Code starts with their names and
-    /// each server's instructions, Codex with each server's namespace and these words), so this is
-    /// how a session learns which tools it has; their usage and limits are in their descriptions.
-    pub(crate) fn instructions(self, lang: Lang) -> String {
-        let head = tr!(
-            lang,
-            "Janus 的协作工具。每个工具的详细用法和限制写在它自己的说明里，用到时再看：",
-            "Janus's collaboration tools. Each tool's own description has its full usage and limits; read it when you need the tool:"
-        );
-        let own = self.own.map_or(&[][..], Toolset::lines);
-        let memory = self.memory.map_or(&[][..], MemoryAccess::lines);
-        let artifacts = if self.artifacts { ArtifactTool::LINES } else { &[] };
-        let lines: Vec<String> =
-            own.iter().chain(memory).chain(artifacts).map(|(zh, en)| format!("- {}", lang.pick(zh, en))).collect();
-        format!("{head}\n{}", lines.join("\n"))
-    }
+/// Every tool a session with `tools` has (`tools/list`), described in the run's language: its own,
+/// then the memory tools it may use, then the artifacts. The lead's memory tools suggest what to
+/// keep for the team. `attempts` is how many subtasks a run works on at once
+/// (`max_concurrent_attempts`), and `wait` how a goal's lead waits for its board.
+pub(crate) fn tool_list(tools: Tools, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
+    let own = tools.own.map(|set| definitions(set, lang, attempts, wait)).unwrap_or_default();
+    let lead = tools.own == Some(Toolset::Lead);
+    let memory = MemoryTool::ALL
+        .iter()
+        .filter(|t| tools.memory.is_some_and(|access| t.allowed(access)))
+        .map(|t| t.definition(lang, lead));
+    let artifacts = ArtifactTool::ALL.iter().filter(|_| tools.artifacts).map(|t| t.definition(lang));
+    own.into_iter().chain(memory).chain(artifacts).collect()
+}
+
+/// What `initialize` says of the server to a session with `tools`: its tools, one line each, saying
+/// only what each is for. Agents load MCP tools on demand (Claude Code starts with their names and
+/// each server's instructions, Codex with each server's namespace and these words), so this is how
+/// a session learns which tools it has; their usage and limits are in their descriptions.
+pub(crate) fn tool_instructions(tools: Tools, lang: Lang) -> String {
+    let head = tr!(
+        lang,
+        "Janus 的协作工具。每个工具的详细用法和限制写在它自己的说明里，用到时再看：",
+        "Janus's collaboration tools. Each tool's own description has its full usage and limits; read it when you need the tool:"
+    );
+    let own = tools.own.map_or(&[][..], lines);
+    let memory = tools.memory.map_or(&[][..], MemoryAccess::lines);
+    let artifacts = if tools.artifacts { ArtifactTool::LINES } else { &[] };
+    let lines: Vec<String> =
+        own.iter().chain(memory).chain(artifacts).map(|(zh, en)| format!("- {}", lang.pick(zh, en))).collect();
+    format!("{head}\n{}", lines.join("\n"))
 }
 
 impl App {
@@ -109,9 +105,9 @@ impl App {
             return Ok(None);
         };
         let result = match req["method"].as_str().unwrap_or("") {
-            "initialize" => initialize(&req, "janus", &tools.instructions(lang)),
+            "initialize" => initialize(&req, "janus", &tool_instructions(tools, lang)),
             "ping" => json!({}),
-            "tools/list" => json!({ "tools": tools.list(lang, self.cfg.attempt_slots(), holding.board_wait()) }),
+            "tools/list" => json!({ "tools": tool_list(tools, lang, self.cfg.attempt_slots(), holding.board_wait()) }),
             "tools/call" => {
                 let name = req["params"]["name"].as_str().unwrap_or("");
                 self.janus_tool_call(&holding, seat, tools, name, &req["params"]["arguments"], &id.to_string()).await
@@ -135,7 +131,7 @@ impl App {
         call_id: &str,
     ) -> Value {
         let who = seat.who();
-        let tool = crate::engine::tools::CalledTool::janus_name(if name.is_empty() { "工具" } else { name });
+        let tool = janus_model::tools::CalledTool::janus_name(if name.is_empty() { "工具" } else { name });
         let input = summarize_input(args, name);
         let started = ev(EventKind::ToolStarted, Actor::of(who), format!("调用 {tool}，等待返回")).data(json!({
             "callId": call_id, "tool": tool, "input": input, "args": args, "status": "pending"
@@ -233,7 +229,7 @@ impl App {
     fn session_tools(&self, holding: &Holding, seat: &SessionKey) -> Tools {
         let mut tools = holding.tools(seat);
         if let Holding::Solo(solo) = holding
-            && solo.kind == crate::engine::solo::SoloKind::Chat
+            && solo.kind == janus_model::record::SoloKind::Chat
             && self.team_at(&solo.hub.workdir).is_some()
         {
             tools.memory = Some(MemoryAccess::Read);
@@ -248,7 +244,7 @@ impl Holding {
     pub(crate) fn tools(&self, seat: &SessionKey) -> Tools {
         match self {
             Holding::Run(_) => crate::team::run::tools(seat),
-            Holding::Solo(solo) => solo.kind.tools(&solo.hub.members[0]),
+            Holding::Solo(solo) => solo.kind.tools(solo.hub.members[0].propose_employees),
         }
     }
 
@@ -264,7 +260,7 @@ impl Holding {
 #[cfg(test)]
 mod spelling_tests {
     use super::*;
-    use crate::engine::tools::{CalledTool, JanusTool};
+    use janus_model::tools::{CalledTool, JanusTool};
 
     /// The view reads a `janus` tool's recorded calls by the names its own set gives them: a
     /// name changed there changes here, or this fails.

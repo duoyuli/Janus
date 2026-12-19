@@ -2,8 +2,8 @@
 //! and once more when it ends, however it ends, and recorded as `session.usage` readings.
 
 use crate::app::App;
-use crate::engine::record::events::EventKind;
 use crate::engine::session::*;
+use janus_model::record::events::EventKind;
 
 /// One turn's reading of its session's records. Dropping it takes the last reading and keeps the
 /// reader for the session's next turn.

@@ -14,11 +14,7 @@ use crate::app::App;
 use crate::app::Change;
 use crate::app::told::{Happened, Listener};
 use crate::employee::Employee;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::status::RecordStatus;
-use crate::engine::record::{Actor, RecordKind, SoloKind};
 use crate::engine::session::Holder;
-use crate::engine::tools::MemoryAccess;
 use crate::team::memory::store::{Memory, MemoryBasis, MemoryKind, MemoryRevision};
 use anyhow::Result;
 use anyhow::anyhow;
@@ -29,6 +25,10 @@ use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_model::record::events::EventKind;
+use janus_model::record::status::RecordStatus;
+use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_model::tools::MemoryAccess;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -519,27 +519,6 @@ wire_enum! {
         Recall = "recall",
         Remember = "remember",
         Forget = "forget",
-    }
-}
-
-impl MemoryAccess {
-    /// How the `janus` server's instructions name the memory tools a session with this access has.
-    pub(crate) fn lines(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            MemoryAccess::Read => &[(
-                "recall：这个文件夹是一个团队的，它的任务给后来的任务留下了记忆；要了解这里的做法、坑和原因时查一下。",
-                "recall: this folder is a team's, whose runs kept memories for the runs after them; search them for how things are done here, traps and reasons.",
-            )],
-            MemoryAccess::Write => &[(
-                "recall、remember：开工前和卡住时（反复失败、行为奇怪）查团队记忆；记下之后的任务还用得上的事。",
-                "recall, remember: search the team memory before you start and when stuck (repeated failures, odd behaviour); keep what later runs will need.",
-            )],
-            MemoryAccess::Consolidate => &[
-                ("recall：搜记忆，读全文。", "recall: search the memories and read them in full."),
-                ("remember：写一条记忆，或改写已有的一条。", "remember: write a memory, or rewrite one."),
-                ("forget：删一条记忆，或把它并进另一条。", "forget: remove a memory, or merge it into another."),
-            ],
-        }
     }
 }
 

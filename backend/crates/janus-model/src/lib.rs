@@ -1,0 +1,19 @@
+//! `janus-model`: the types and rules of Janus's data that need neither `App` nor the database: a
+//! record (a goal run or a Solo), its status, the operations on it and its event log (`record`); a
+//! goal run's parts, evidence, subtasks and traces (`run`); what a session gives the rest as data
+//! (`session`); the tools a session has on the `janus` server (`tools`); a chat's records (`chat`);
+//! a digital employee's file (`employee`); image attachments (`attachments`); worktrees on the
+//! person's repository (`worktrees`); a Loop's schedule (`schedule`); and the seats agents take
+//! (`seats`). It stands on `janus-base` alone (docs/architecture/20261116-modules.md#packages).
+
+pub mod attachments;
+pub mod chat;
+pub mod employee;
+pub mod record;
+pub mod run;
+pub mod schedule;
+pub mod seats;
+pub mod session;
+pub mod testkit;
+pub mod tools;
+pub mod worktrees;

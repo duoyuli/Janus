@@ -13,6 +13,7 @@ license = "MIT"
 
 [workspace.dependencies]
 anyhow = "1"
+base64 = "0.23"
 jiff = "1.1.0"
 # Signalling a process group through the system call (`janus_base::process::stop_group`), and a
 # thread's CPU time for a performance test (`usage::tests`); already in the tree.
@@ -29,6 +30,7 @@ toml = "1.2"
 # tree through rmcp.
 unicode-normalization = "0.1"
 janus-base = { path = "crates/janus-base" }
+janus-model = { path = "crates/janus-model" }
 
 # Every package takes its lints from here (`lints.workspace = true`), so they are set once.
 [workspace.lints.rust]
@@ -53,12 +55,13 @@ rusqlite = { version = "0.44", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 janus-base.workspace = true
+janus-model.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
 toml.workspace = true
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["compat"] }
-base64 = "0.23"
+base64.workspace = true
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "system-proxy"] }
 jiff.workspace = true
 rustix.workspace = true

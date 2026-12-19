@@ -3,8 +3,9 @@
 use super::*;
 use crate::engine::view::fold;
 use crate::engine::view::testkit::*;
-use crate::store::db::{Event, InboxMark};
+use crate::store::db::InboxMark;
 use janus_base::pill::Tone;
+use janus_model::record::log::Event;
 use serde_json::{Value, json};
 
 fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {
@@ -368,7 +369,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     app.forget_gone_inbox_marks(None).unwrap();
     assert_eq!(db.inbox_marks().unwrap()["r2/interrupted"], InboxMark::Ignored, "an entry still there keeps its mark");
     // The run is deleted: its marks go with it.
-    db.delete_record("r2", crate::engine::record::LogOwner::Run).unwrap();
+    db.delete_record("r2", janus_model::record::LogOwner::Run).unwrap();
     assert!(!db.inbox_marks().unwrap().contains_key("r2/interrupted"));
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -23,10 +23,10 @@ use std::sync::MutexGuard;
 /// written (two runs created together failed with `failed to read
 /// .git/worktrees/<run>/commondir`); two acceptances into one branch would race for its tip.
 #[derive(Default)]
-pub(crate) struct WorktreeWrites(Turns);
+pub struct WorktreeWrites(Turns);
 
 impl WorktreeWrites {
-    pub(crate) fn take(&self) -> MutexGuard<'_, ()> {
+    pub fn take(&self) -> MutexGuard<'_, ()> {
         self.0.take()
     }
 }

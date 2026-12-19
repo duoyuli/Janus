@@ -14,7 +14,7 @@
 <a id="workdir_worktree"></a>
 ### Git 仓库上的 worktree
 
-- **Git 仓库（有提交）**：每个 Run 在自己的 worktree 中运行（`crate::worktrees`），位置是 `<Janus home>/work/goals/<run>`，从创建时的 `HEAD` 开始、处于 detached HEAD、用 `git worktree lock` 锁住。Run 的负责人和所有子任务共用这个 worktree，改动彼此立即可见；同一个仓库上的其他 Run 和用户自己的目录都不受影响。`runs.workdir` 是 worktree 的路径（规范化后的真实路径，和 Agent 自己的工具报告的路径一致），`runs.snapshot.worktree.repo` 是原仓库，`runs.snapshot.worktree.branch` 是创建时检出的分支（处于 detached HEAD 时为 `null`）。
+- **Git 仓库（有提交）**：每个 Run 在自己的 worktree 中运行（`janus_model::worktrees`），位置是 `<Janus home>/work/goals/<run>`，从创建时的 `HEAD` 开始、处于 detached HEAD、用 `git worktree lock` 锁住。Run 的负责人和所有子任务共用这个 worktree，改动彼此立即可见；同一个仓库上的其他 Run 和用户自己的目录都不受影响。`runs.workdir` 是 worktree 的路径（规范化后的真实路径，和 Agent 自己的工具报告的路径一致），`runs.snapshot.worktree.repo` 是原仓库，`runs.snapshot.worktree.branch` 是创建时检出的分支（处于 detached HEAD 时为 `null`）。
 - **worktree 里有什么**：仓库跟踪的文件，加上原仓库根目录 `.worktreeinclude`（`.gitignore` 语法，用户自己维护）列出、并且被忽略的文件，创建时复制过去（跳过符号链接，不覆盖已有文件；文件名不限于 ASCII），复制了哪些记在 `run.created` 的 `data.worktree.included`。用户目录里没提交的改动默认不带过去，创建前提醒，用户可以选择带上（[创建前的提醒](../interfaces/20261206-http_api_runs.md#run_preflight)，`carry`）：Janus 用 `git stash create` 把跟踪文件的改动做成一个提交（不改用户的文件）在 worktree 里应用，再复制没纳入版本、没被忽略的新文件（只复制普通文件），带上了哪些记在 `run.created` 的 `data.worktree.carried`（`worktrees::carry`）。交付时用户目录里同样的改动和结果合并是干净的，合并后这些文件就是结果。依赖、构建产物等不复制，负责人说明和子任务提示告诉 Agent 按项目自己的方式在 worktree 里准备环境、改了依赖就重新安装。
 - **团队目录是仓库中的一个目录**（例如 `apps/client`）：worktree 仍是整个仓库的，会话从 worktree 里对应的目录开始（`runs.workdir` 是这个目录，worktree 的根是 `<Janus home>/work/goals/<run>`），所以团队目录里的相对路径在任务中指向同一个文件。合并、删除和重建都按整个 worktree 进行。
 - **依次写入**：`git worktree add` 会读同一仓库所有 worktree 的元数据，另一个正在建的还没写完时会失败；两个任务同时合并进同一个分支会争它的提交。所以 Janus 里对 worktree 和原仓库的写操作（新建、重建、合并、移除、修复）都依次进行（`WorktreeWrites`）。

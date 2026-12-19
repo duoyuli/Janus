@@ -5,21 +5,23 @@
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::engine::acp::seats::Asker;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::record::status::{RecordFailure, RecordStatus};
 use crate::engine::session::SendTo;
-use crate::engine::session::converse::{AboutYou, Conversant, Next};
-use crate::engine::session::delivery::Delivery;
+use crate::engine::session::converse::{Conversant, Next};
 use crate::engine::session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
-use crate::engine::session::status::{MemberStatus, StatusNote};
-use crate::engine::session::{Ask, Cancelled, Member, Msg, Owner, Parked, SessionKey, Steer, status_ev};
-use crate::store::db::Event;
+use crate::engine::session::{Ask, Cancelled, Member, Msg, Owner, Parked, Steer, status_ev};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::log::ev;
+use janus_model::record::status::{RecordFailure, RecordStatus};
+use janus_model::seats::Asker;
+use janus_model::session::AboutYou;
+use janus_model::session::SessionKey;
+use janus_model::session::delivery::Delivery;
+use janus_model::session::status::{MemberStatus, StatusNote};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -175,7 +177,7 @@ impl Conversant for Solo {
         if app.solo_kinds.of(self.kind).turn_ended(app, self, text)? == Next::Stop {
             return Ok(Next::Stop);
         }
-        if let Some(reason) = crate::engine::session::goal_settle::goal_refused(prompt, text) {
+        if let Some(reason) = janus_model::session::goal_settle::goal_refused(prompt, text) {
             app.emit(
                 self,
                 ev(EventKind::SessionPrompt, Actor::Janus, format!("负责人没有把它当作新的目标：{reason}"))

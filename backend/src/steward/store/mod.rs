@@ -10,11 +10,11 @@ pub(crate) mod tidy;
 pub(crate) mod wechat;
 pub(crate) mod wiki;
 
-use crate::engine::record::{Actor, RecordKind};
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, activity_of};
 use crate::store::db::{Db, wire};
 use anyhow::Result;
 use janus_base::wire_enum;
+use janus_model::record::{Actor, RecordKind};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -250,7 +250,7 @@ pub struct PersonWords {
 impl Db {
     /// What the person said in the newest `limit` runs of `kind`, newest run first.
     pub fn person_words(&self, kind: RecordKind, limit: usize) -> Result<Vec<PersonWords>> {
-        use crate::engine::record::events::EventKind;
+        use janus_model::record::events::EventKind;
         let conn = self.0.lock().unwrap();
         let newest = match kind {
             // A run is always a goal: ?1 is named only so both take the same parameters.

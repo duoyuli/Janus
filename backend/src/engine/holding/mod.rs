@@ -14,21 +14,21 @@ pub(crate) mod views;
 use crate::app::App;
 use crate::app::Change;
 use crate::app::told::{Happened, Listener};
-use crate::engine::record::LogOwner;
-use crate::engine::record::RecordKind;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::Ev;
-use crate::engine::record::ops::{RecordOp, Why};
-use crate::engine::record::status::RecordStatus;
-use crate::engine::session::SessionKey;
 use crate::engine::session::mcp::session_token;
 use crate::engine::solo::Solo;
 use crate::engine::solo::ops::SoloFacts;
 use crate::store::db::RecordRow;
-use crate::team::run::model::ops::GoalFacts;
-use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::Run;
 use anyhow::{Context, Result, bail};
+use janus_model::record::LogOwner;
+use janus_model::record::RecordKind;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Ev;
+use janus_model::record::ops::{RecordOp, Why};
+use janus_model::record::status::RecordStatus;
+use janus_model::run::ops::GoalFacts;
+use janus_model::run::status::SubtaskStatus;
+use janus_model::session::SessionKey;
 use std::sync::Arc;
 
 /// A live holder of sessions.
@@ -216,11 +216,11 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::record::ops::{Common, Reason, RecordOp};
-    use crate::engine::record::status::RecordStatus;
     use crate::engine::solo::ops::SoloWhy;
-    use crate::team::run::model::ops::GoalWhy;
     use janus_base::lang::Lang;
+    use janus_model::record::ops::{Common, Reason, RecordOp};
+    use janus_model::record::status::RecordStatus;
+    use janus_model::run::ops::GoalWhy;
 
     /// Each refusal, of either kind's rule, says its own reason in both languages.
     #[test]

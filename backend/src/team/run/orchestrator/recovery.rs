@@ -7,12 +7,12 @@
 
 use super::actions::never_started;
 use super::*;
-use crate::engine::record::RecordKind;
-use crate::engine::record::status::AfterRestart;
 use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 use crate::engine::view::PauseCause;
-use crate::team::run::model::event_data::AfterAttempt;
 use janus_base::lang::Lang;
+use janus_model::record::RecordKind;
+use janus_model::record::status::AfterRestart;
+use janus_model::run::event_data::AfterAttempt;
 
 impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -57,7 +57,7 @@ impl App {
         // Delivered and accepted runs reopen as a conversation; interrupted and failed runs
         // rebuild the board and continue the goal.
         let conversation = matches!(previous, RecordStatus::Delivered | RecordStatus::Accepted);
-        crate::team::run::model::ops::resumes_after(previous)?;
+        janus_model::run::ops::resumes_after(previous)?;
         let events = self.db.events(run_id, 0)?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
         let mut members = snapshot.members.clone().context("这个任务还没有准备好团队")?;
@@ -77,7 +77,7 @@ impl App {
         if let Some(w) = &worktree {
             let merged = self.last_merged(run_id)?;
             let _writing = self.worktree_writes.take();
-            crate::worktrees::ensure(
+            janus_model::worktrees::ensure(
                 &w.repo,
                 &self.worktree_root(run_id),
                 merged.as_deref().unwrap_or(&base_ref),
@@ -321,7 +321,7 @@ impl App {
                 continue;
             }
             let kept = self.cfg.layout.deleted_runs();
-            if let Err(err) = crate::worktrees::remove(repo, &self.worktree_root(id), &kept, id, "HEAD") {
+            if let Err(err) = janus_model::worktrees::remove(repo, &self.worktree_root(id), &kept, id, "HEAD") {
                 janus_base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
             }
         }
@@ -581,8 +581,8 @@ fn restore_traces(st: &mut RunState, events: &[Event]) {
                     for p in &paths {
                         st.traces.first_actor_report(
                             kind,
-                            crate::team::run::model::traces::Actor::Lead,
-                            crate::team::run::model::traces::Actor::subtask(subtask),
+                            janus_model::run::traces::Actor::Lead,
+                            janus_model::run::traces::Actor::subtask(subtask),
                             p,
                         );
                     }

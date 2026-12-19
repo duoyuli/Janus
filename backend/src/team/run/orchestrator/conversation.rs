@@ -51,7 +51,7 @@ impl Conversant for Run {
         Ok((crate::team::run::collaboration(app, self, events)?, String::new()))
     }
 
-    fn about_you(&self, app: &App) -> Option<crate::engine::session::converse::AboutYou> {
+    fn about_you(&self, app: &App) -> Option<janus_model::session::AboutYou> {
         app.about_you(app.run_team(&self.hub.id).as_deref(), self.hub.lang)
     }
 
@@ -119,7 +119,7 @@ impl Conversant for Run {
     }
 
     fn turn_ended(&self, app: &App, prompt: &str, text: &str) -> Result<Next> {
-        if let Some(reason) = crate::engine::session::goal_settle::goal_refused(prompt, text) {
+        if let Some(reason) = janus_model::session::goal_settle::goal_refused(prompt, text) {
             if self.pursuing() {
                 let name = &self.hub.lead()?.agent_name;
                 return Err(crate::team::run::lead::GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());

@@ -263,7 +263,7 @@ impl App {
         let words = !said.text.trim().is_empty();
         let (mut kept, mut notes) = (vec![], vec![]);
         for (i, m) in pictures.iter().enumerate() {
-            match conn.ilink.picture(m).await.and_then(|b| crate::attachments::check(b, i + 1)) {
+            match conn.ilink.picture(m).await.and_then(|b| janus_model::attachments::check(b, i + 1)) {
                 Ok(c) => kept.push(c),
                 Err(e) => notes.push(tr!(l, "（一张图片没收下来：{e}）", "(A picture did not come through: {e})")),
             }

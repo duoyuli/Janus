@@ -9,16 +9,17 @@ pub(crate) mod create;
 pub(crate) mod kind;
 pub(crate) mod ops;
 
-pub(crate) use kind::SoloKind;
+use janus_model::record::SoloKind;
 
 use crate::app::App;
-use crate::engine::acp::seats::Asker;
-use crate::engine::record::status::RecordStatus;
-use crate::engine::record::{LogOwner, RecordKind};
-use crate::engine::session::{Ctx, Holder, Hub, HubState, Log, Member, Own, SessionKey};
-use crate::store::db::Event;
+use crate::engine::session::{Ctx, Holder, Hub, HubState, Log, Member, Own};
 use janus_base::lang::Lang;
 use janus_base::layout::{Layout, RecordDirs};
+use janus_model::record::log::Event;
+use janus_model::record::status::RecordStatus;
+use janus_model::record::{LogOwner, RecordKind};
+use janus_model::seats::Asker;
+use janus_model::session::SessionKey;
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;

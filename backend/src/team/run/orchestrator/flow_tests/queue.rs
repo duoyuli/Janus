@@ -368,7 +368,7 @@ async fn a_long_wait_on_the_queue_is_told_once() {
 /// put back on the queue since is timed from then.
 #[test]
 fn a_wait_on_the_queue_is_timed_by_its_events() {
-    use crate::engine::record::status::RunOrigin;
+    use janus_model::record::status::RunOrigin;
     let dir = janus_base::testkit::scratch::dir("a_wait_on_the_queue_is_timed_by_its_events");
     let app = test_app_with(&dir, |_| {});
     assert_eq!(app.cfg.wait_notice_after, Duration::from_secs(30 * 60), "half an hour unless a test shortens it");

@@ -29,7 +29,7 @@ impl App {
         let scope = {
             let st = run.hub.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == id).context("subtask missing")?;
-            match crate::team::run::model::traces::scope(&t.def, &st.traces.files(id)) {
+            match janus_model::run::traces::scope(&t.def, &st.traces.files(id)) {
                 own if !own.is_empty() => Scope::Own(own),
                 _ if t.def.verifies.is_some() => Scope::Verification,
                 _ => Scope::Unrecorded {
@@ -59,11 +59,11 @@ impl App {
                 // Names as they are (not quoted and escaped), so they work as literal pathspecs.
                 let list =
                     |args: &[&str]| janus_base::git::output(workdir, &[&["-c", "core.quotePath=false"], args].concat());
-                let changed = crate::team::run::model::traces::changed_files(
+                let changed = janus_model::run::traces::changed_files(
                     &list(&["diff-index", "--name-only", "HEAD"]),
                     &list(&["ls-files", "--others", "--exclude-standard"]),
                 );
-                let unclaimed = crate::team::run::model::traces::unclaimed(&changed, &others_edited, &others_own);
+                let unclaimed = janus_model::run::traces::unclaimed(&changed, &others_edited, &others_own);
                 match unclaimed.len() {
                     0 => return Ok(()),
                     // No one else claims any of it: the whole tree's diff is the same.
@@ -83,7 +83,7 @@ impl App {
                 .lines()
                 .count();
         let desc = [
-            Some(crate::team::run::model::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
+            Some(janus_model::run::traces::diff_summary(&stat, new_files)).filter(|s| !s.is_empty()),
             Some(match covers {
                 Covers::Own => format!("{id} 负责和改过的文件相对 HEAD 的改动，未提交"),
                 Covers::Unclaimed => "工作目录里不属于其他子任务和负责人的改动（没有它改了哪些文件的记录，可能含别人用命令写的文件），相对 HEAD，未提交".to_string(),
@@ -149,7 +149,7 @@ impl App {
             .filter(|l| !l.is_empty())
             .count();
         let desc = [
-            crate::team::run::model::traces::diff_summary(&stat, new_files),
+            janus_model::run::traces::diff_summary(&stat, new_files),
             "这个任务上次合并之后的改动，合并回分支的就是这些".into(),
         ]
         .into_iter()

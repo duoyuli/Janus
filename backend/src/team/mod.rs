@@ -8,7 +8,6 @@ pub(crate) mod run;
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::employee::Employee;
-use crate::engine::record::Actor;
 use crate::engine::session::Member;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
@@ -19,6 +18,7 @@ use janus_base::util::check_id;
 use janus_base::util::expand_home;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
+use janus_model::record::Actor;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -506,7 +506,7 @@ mod team_tests {
         // A new digital employee from a name that is one of those words gets another id.
         let made = app
             .new_employees(
-                [crate::employee::file::EmployeeFile {
+                [janus_model::employee::file::EmployeeFile {
                     name: "User".into(),
                     prompt: "你是用户研究员。".into(),
                     ..Default::default()

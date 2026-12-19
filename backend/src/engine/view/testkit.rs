@@ -2,8 +2,8 @@
 //! the view does: the view's own tests and the inbox's use it.
 
 use super::{Layout, RecordView, RunState, Words, fold};
-use crate::store::db::Event;
 use janus_base::lang::Lang;
+use janus_model::record::log::Event;
 use serde_json::{Value, json};
 
 /// An event under construction, as the orchestrator records one; `Janus` speaks unless `actor`.
@@ -11,7 +11,7 @@ pub(crate) struct E(pub(crate) Event);
 
 pub(crate) fn ev(kind: &str) -> E {
     E(Event {
-        owner: crate::engine::record::LogOwner::Run,
+        owner: janus_model::record::LogOwner::Run,
         record_id: "r1".into(),
         seq: 0,
         ts: 0,

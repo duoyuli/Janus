@@ -1,4 +1,4 @@
-//! Bringing a run's result back (`crate::worktrees::accept`): each time the run is delivered, so
+//! Bringing a run's result back (`janus_model::worktrees::accept`): each time the run is delivered, so
 //! what the run did is on the person's branch when they look at it, the way it would be without a
 //! worktree; and when the person accepts a delivery that could not bring it. Each records the
 //! commit it left (`data.result` of `run.merged` or `run.accepted`, with the branch), where the
@@ -12,7 +12,7 @@ struct MergedBack {
     /// Where it started: the run's start, or the result the one before left on this branch.
     since: String,
     branch: String,
-    accepted: crate::worktrees::Accepted,
+    accepted: janus_model::worktrees::Accepted,
 }
 
 /// What bringing the result back at a delivery came to.
@@ -22,7 +22,7 @@ pub(crate) enum DeliveryMerge {
     /// The result is on the branch now: what `run.merged` records. `set_aside` says where the
     /// person's uncommitted changes are when they could not go back after it.
     Merged { text: String, data: Value, set_aside: Option<String> },
-    /// Stopped on something that takes judgement (`crate::worktrees::Stop`): the lead deals with it
+    /// Stopped on something that takes judgement (`janus_model::worktrees::Stop`): the lead deals with it
     /// in the worktree, asking the person where the choice is theirs; nothing changed on the
     /// person's side.
     HandBack(HandBack),
@@ -52,9 +52,9 @@ impl DeliveryMerge {
 use super::lifecycle::round_subtasks;
 use crate::engine::session::SendTo;
 use crate::engine::view::Unfinished;
-use crate::team::run::model::status::MergeState;
-use crate::worktrees::own_branch;
 use janus_base::tr;
+use janus_model::run::status::MergeState;
+use janus_model::worktrees::own_branch;
 
 /// A branch of the repository, as the person reads it in a message.
 fn on_branch(w: &WorktreeOf, branch: &str) -> String {
@@ -134,7 +134,7 @@ impl App {
         let _writing = self.worktree_writes.take();
         let mut branch = self.merge_target(run_id, w)?;
         let own = own_branch(run_id);
-        if branch != own && !crate::worktrees::has_branch(&w.repo, &branch) {
+        if branch != own && !janus_model::worktrees::has_branch(&w.repo, &branch) {
             let text = format!("分支 {branch} 已经不存在，结果改放到新分支 {own}");
             self.note(
                 &self.runs,
@@ -147,7 +147,7 @@ impl App {
         // it, or have moved on from there.
         let since = self.last_merged_to(run_id, &branch)?.unwrap_or_else(|| base_ref.to_string());
         let accepted =
-            crate::worktrees::accept(&w.repo, &self.worktree_root(run_id), &branch, &since, message, remove)?;
+            janus_model::worktrees::accept(&w.repo, &self.worktree_root(run_id), &branch, &since, message, remove)?;
         Ok(MergedBack { since, branch, accepted })
     }
 
@@ -321,7 +321,7 @@ impl App {
 
     /// The person accepts a run: what a delivery could not bring back is committed and brought
     /// back now, and with `remove` (no session works there) the worktree goes (see
-    /// `crate::worktrees::accept`). The acceptance's text and data.
+    /// `janus_model::worktrees::accept`). The acceptance's text and data.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_accept
     pub(super) fn accept_worktree(
         &self,
@@ -351,12 +351,12 @@ impl App {
     }
 
     /// Whether the worktree of run `run_id` has work its last merge-back (or, before any, the
-    /// run's start `base_ref`) does not (`crate::worktrees::moved_on`): files changed, or commits
+    /// run's start `base_ref`) does not (`janus_model::worktrees::moved_on`): files changed, or commits
     /// made after it.
     pub(crate) fn moved_on_since_merge(&self, run_id: &str, base_ref: &str) -> bool {
         let last = janus_base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
             .flatten();
-        crate::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
+        janus_model::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
     }
 
     /// Whether a delivery or the person's acceptance put run `run_id`'s result on their branch or
@@ -384,7 +384,7 @@ impl App {
 
     /// Where the run's own changes in its worktree start, for the diff of the whole run: past the
     /// last merge-back, and past the commits of the branch the worktree took in
-    /// (`crate::worktrees::fork_point`). Outside a worktree, the run's start.
+    /// (`janus_model::worktrees::fork_point`). Outside a worktree, the run's start.
     pub(super) fn run_changes_from(&self, run: &Run) -> String {
         match &run.worktree {
             Some(w) => self.changes_from(&run.hub.id, w, &run.base_ref),
@@ -402,7 +402,7 @@ impl App {
         else {
             return since;
         };
-        crate::worktrees::fork_point(&self.worktree_root(run_id), &target, &since)
+        janus_model::worktrees::fork_point(&self.worktree_root(run_id), &target, &since)
     }
 
     /// The files the run in worktree `w` changed that are not back on its source yet, committed or
@@ -410,7 +410,7 @@ impl App {
     pub(super) fn unmerged_files(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> Vec<String> {
         let dir = self.worktree_root(run_id);
         let from = self.changes_from(run_id, w, base_ref);
-        crate::team::run::model::traces::changed_files(
+        janus_model::run::traces::changed_files(
             &janus_base::git::output(&dir, &["diff-index", "--name-only", &from]),
             &janus_base::git::output(&dir, &["ls-files", "--others", "--exclude-standard"]),
         )
@@ -468,7 +468,7 @@ impl App {
 }
 
 /// A merge-back's text goes on with what the person hears when their uncommitted changes, set
-/// aside for it, could not go back (`crate::worktrees::SetAside`).
+/// aside for it, could not go back (`janus_model::worktrees::SetAside`).
 fn after(set_aside: &Option<String>) -> String {
     set_aside.as_ref().map(|s| format!("。{s}")).unwrap_or_default()
 }
@@ -497,7 +497,7 @@ pub(crate) fn runs_named(message: &str) -> Vec<&str> {
 
 /// What a merge-back records: where it went, what it brought (`commit`, `null` when the source had
 /// it already), the commit holding the result (`result`) and where the run's commits on the branch
-/// start (`onto`, see `crate::worktrees::Accepted`).
+/// start (`onto`, see `janus_model::worktrees::Accepted`).
 fn merged_data(w: &WorktreeOf, m: &MergedBack) -> Value {
     let a = &m.accepted;
     json!({ "repo": w.repo, "branch": m.branch, "commit": a.brought.then_some(&a.result), "result": a.result, "onto": a.onto })

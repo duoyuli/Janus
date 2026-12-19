@@ -6,10 +6,10 @@
 use super::*;
 use crate::agents::Agent;
 use crate::chat::ChatStart;
-use crate::chat::model::ChatWith;
 use crate::employee::Employee;
-use crate::engine::record::Actor;
-use crate::store::db::Event;
+use janus_model::chat::ChatWith;
+use janus_model::record::Actor;
+use janus_model::record::log::Event;
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -138,7 +138,7 @@ impl App {
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
         let text = goal_text(d, &self.clock(), self.language());
         let start = ChatStart { id: run.to_string(), with, employee, project: project.clone(), text, images };
-        self.start_chat(start, crate::engine::record::status::RunOrigin::Steward)?;
+        self.start_chat(start, janus_model::record::status::RunOrigin::Steward)?;
         Ok(())
     }
 

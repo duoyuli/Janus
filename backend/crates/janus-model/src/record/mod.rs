@@ -3,15 +3,17 @@
 //! across both. What a Solo's kind does lives with the Solo (`engine::solo::kind`); here is only
 //! what storage, the layout and the views read about a record: its kind, where it stands
 //! (`status`) and what the person may do to it now (`ops`). What a chat's record keeps is the
-//! chat's (`chat::model`).
+//! chat's (`crate::chat`).
 
-pub(crate) mod actor;
-pub(crate) mod events;
-pub(crate) mod log;
-pub(crate) mod ops;
-pub(crate) mod status;
+pub mod actor;
+pub mod events;
+pub mod log;
+pub mod ops;
+pub mod status;
 
-pub(crate) use actor::Actor;
+use crate::session::status::StatusNote;
+use crate::tools::{MemoryAccess, Tools, Toolset};
+pub use actor::Actor;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_base::wire_enum;
 use std::path::Path;
@@ -138,6 +140,73 @@ pub fn is_output(layout: &Layout, path: &Path) -> bool {
 pub fn is_attachment(layout: &Layout, path: &Path) -> bool {
     let groups: Vec<&str> = RecordKind::ALL.iter().filter(|k| k.takes_images()).map(|k| k.dir()).collect();
     layout.stored(path, &groups, "attachments", 2)
+}
+
+/// What differs between the kinds of Solo that needs nothing above the record: each a `match`
+/// over the three. What only a kind's own module knows is its `KindHooks` (`engine::solo::kind`).
+// @project-doc docs/domains/20261120-chats.md#chat_session
+impl SoloKind {
+    /// The log of its agent process.
+    pub fn conversation_log(self) -> &'static str {
+        match self {
+            SoloKind::Chat => "chat.log",
+            SoloKind::Loop => "loop.log",
+            SoloKind::Consolidation => "consolidation.log",
+        }
+    }
+
+    /// How the record names what Janus tells its session about working with it (`None`: a chat
+    /// is told nothing of the kind).
+    pub fn collaboration_label(self) -> Option<&'static str> {
+        match self {
+            SoloKind::Chat => None,
+            SoloKind::Loop => Some("向值班注入值班的工作方式"),
+            SoloKind::Consolidation => Some("向负责人注入整理团队记忆的做法"),
+        }
+    }
+
+    /// Whether its session's agent closes after `idle_after` with nothing to do. A chat's stays
+    /// open while the person may be looking at it: chats are limited by how many are open
+    /// (`max_open_chats`) and by the seats instead.
+    pub fn closes_when_idle(self) -> bool {
+        match self {
+            SoloKind::Chat => false,
+            SoloKind::Loop | SoloKind::Consolidation => true,
+        }
+    }
+
+    /// How its session's opening reads: the old session `loaded`, or a new one after `before`, an
+    /// earlier session on record.
+    pub fn opened_note(self, loaded: bool, before: bool) -> StatusNote {
+        match (loaded, before) {
+            (true, _) => StatusNote::ChatResumed,
+            (false, true) => StatusNote::ChatReopened,
+            (false, false) => StatusNote::ChatStarted,
+        }
+    }
+
+    /// Its session's `janus` tools, given whether its member's digital employee proposes
+    /// digital employees (`Member::propose_employees`).
+    pub fn tools(self, propose_employees: bool) -> Tools {
+        match self {
+            // The artifacts, and proposing digital employees when its employee does. A chat
+            // belongs to no team, so it has no team memory.
+            SoloKind::Chat => {
+                Tools { own: propose_employees.then_some(Toolset::Proposer), memory: None, artifacts: true }
+            }
+            SoloKind::Loop => Tools { own: Some(Toolset::Loop), memory: Some(MemoryAccess::Write), artifacts: true },
+            // The memory tools alone.
+            SoloKind::Consolidation => Tools { own: None, memory: Some(MemoryAccess::Consolidate), artifacts: false },
+        }
+    }
+
+    /// Whether the first message the person sends names it in the lists.
+    pub fn titled_by_first_message(self) -> bool {
+        match self {
+            SoloKind::Chat => true,
+            SoloKind::Loop | SoloKind::Consolidation => false,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -44,12 +44,18 @@ fn sources(dir: &str, exts: &[&str]) -> Vec<PathBuf> {
 /// `backend/crates/`. The rules on service code in general read these; the ones on `janus`'s modules
 /// read `backend/src`.
 fn service_sources() -> Vec<PathBuf> {
-    let mut out = sources("backend/src", &["rs"]);
+    service_files(&["rs"])
+}
+
+/// The service's files whose extension is one of `exts`: under `backend/src` and the `src/` of each
+/// package under `backend/crates/`.
+fn service_files(exts: &[&str]) -> Vec<PathBuf> {
+    let mut out = sources("backend/src", exts);
     let mut packages: Vec<PathBuf> =
         fs::read_dir(root().join("backend/crates")).into_iter().flatten().flatten().map(|e| e.path()).collect();
     packages.sort();
     for package in packages {
-        out.extend(sources(&rel(&package.join("src")), &["rs"]));
+        out.extend(sources(&rel(&package.join("src")), exts));
     }
     out
 }
@@ -164,7 +170,7 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
 #[test]
 fn conversation_keys_are_made_in_one_place() {
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if rel(&path) == "backend/src/engine/view/sessions.rs" {
             continue;
         }
@@ -290,7 +296,7 @@ fn the_route_table_lists_every_route() {
 fn no_database_write_is_thrown_away() {
     let writes = [".db.", ".record(", ".note(", ".put_", ".save_"];
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             let t = line.trim();
@@ -306,7 +312,7 @@ fn no_database_write_is_thrown_away() {
 /// person, Janus, the steward, the lead) and a goal run's kind (`RecordKind::Goal`).
 fn stored_words() -> Vec<String> {
     let mut words: Vec<String> = ["user", "janus", "steward", "lead", "goal"].map(String::from).to_vec();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         let text = fs::read_to_string(&path).unwrap();
         for (at, _) in text.match_indices("wire_enum! {") {
             let mut depth = 0i64;
@@ -344,7 +350,7 @@ fn queries_name_stored_words_through_their_enum() {
     );
     let not_janus = ["backend/src/api/artifacts.rs", "backend/src/steward/sources/notifications.rs"];
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if rel(&path).contains("store/migrations") || not_janus.contains(&rel(&path).as_str()) {
             continue;
         }
@@ -484,7 +490,7 @@ fn only_text_rs_writes_numbers_for_people() {
 /// history and name the kinds of their time.
 #[test]
 fn event_kinds_are_matched_as_eventkind() {
-    let declared = fs::read_to_string(root().join("backend/src/engine/record/events.rs")).unwrap();
+    let declared = fs::read_to_string(root().join("backend/crates/janus-model/src/record/events.rs")).unwrap();
     let kinds: Vec<String> = declared
         .lines()
         .filter_map(|l| l.split_once(" = \"").and_then(|(_, r)| r.split_once('"')).map(|(k, _)| format!("\"{k}\"")))
@@ -492,8 +498,9 @@ fn event_kinds_are_matched_as_eventkind() {
         .collect();
     assert!(kinds.len() > 50, "read the kinds from events.rs: {kinds:?}");
     let mut strings = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
-        if rel(&path) == "backend/src/engine/record/events.rs" || rel(&path).starts_with("backend/src/store/migrations")
+    for path in service_sources() {
+        if rel(&path) == "backend/crates/janus-model/src/record/events.rs"
+            || rel(&path).starts_with("backend/src/store/migrations")
         {
             continue;
         }
@@ -506,7 +513,7 @@ fn event_kinds_are_matched_as_eventkind() {
     }
     assert!(
         strings.is_empty(),
-        "match crate::engine::record::events::EventKind, not its string:\n{}",
+        "match janus_model::record::events::EventKind, not its string:\n{}",
         strings.join("\n")
     );
 }
@@ -522,7 +529,7 @@ fn a_failed_read_of_the_event_log_is_not_taken_for_nothing() {
         [".events(", ".events_of(", ".events_until(", ".events_of_kinds(", ".latest_event(", ".last_merged("];
     const SWALLOW: [&str; 6] = ["ok", "unwrap_or_default", "unwrap_or", "unwrap_or_else", "is_ok_and", "map_or"];
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         let text = fs::read_to_string(&path).unwrap();
         let code = production(&path, &text);
         for read in READS {
@@ -605,7 +612,7 @@ fn every_place_names_one_node_floor() {
         .iter()
         .map(|f| root().join(f))
         .collect();
-    files.extend(sources("backend/src", &["rs"]));
+    files.extend(service_sources());
     files.extend(sources("backend/e2e", &["py"]));
     files.extend(sources("frontend/macos/scripts", &["sh"]));
     files.extend(
@@ -635,54 +642,6 @@ fn every_place_names_one_node_floor() {
     assert_eq!(floors.len(), 1, "name the Node.js floor once, as runtimes::check_node does: {floors:#?}");
 }
 
-/// The foundation: modules that know nothing of `App`, the database or the orchestrator, so each
-/// can be read and tested alone and the rest of the service builds on them. A foundation module
-/// uses only other foundation modules; something that needs `App` (a setting the person keeps, a
-/// route) lives in a module above, as the language setting does in `prefs.rs`.
-const FOUNDATION: &[&str] = &[
-    "engine::acp::seats",
-    "engine::record",
-    "team::run::model::diff",
-    "team::run::model::event_data",
-    "team::run::model::evidence",
-    "team::run::model::status",
-    "team::run::model::subtasks",
-    "team::run::model::traces",
-    "worktrees",
-    "engine::session::delivery",
-    "engine::session::goal_settle",
-    "engine::session::status",
-    "engine::tools",
-    "chat::model",
-    "team::loops::model::schedule",
-];
-
-/// The foundation module a path named through `crate::` (without the `crate::`) is in, if any.
-fn in_foundation(path: &str) -> Option<&'static str> {
-    FOUNDATION.iter().copied().find(|m| path == *m || path.starts_with(&format!("{m}::")))
-}
-
-#[test]
-fn the_foundation_does_not_reach_above_itself() {
-    let mut up = Vec::new();
-    for module in FOUNDATION {
-        let dir = module.replace("::", "/");
-        let mut files = sources(&format!("backend/src/{dir}"), &["rs"]);
-        files.push(root().join(format!("backend/src/{dir}.rs")));
-        for path in files.into_iter().filter(|p| p.exists()) {
-            let text = fs::read_to_string(&path).unwrap();
-            for used in crate_paths(&production(&path, &text)) {
-                if in_foundation(&used).is_none() {
-                    up.push(format!("{} uses crate::{used}", rel(&path)));
-                }
-            }
-        }
-    }
-    up.sort();
-    up.dedup();
-    assert!(up.is_empty(), "a foundation module uses a module above it:\n{}", up.join("\n"));
-}
-
 /// What the session layer must not name: its holders (goal runs and Solos) and the domains that
 /// build them. It is asked upward only through `Holder`; the resources and controls a session
 /// applies (`library`, `employee`) it does use (ADR 20261210-solos_and_session_layer).
@@ -705,7 +664,7 @@ fn the_session_layer_knows_no_holder() {
 }
 
 /// A goal run and a Solo stand side by side on the session layer, and neither names the other:
-/// what both use is below them (`engine::session`, `engine::record`, `engine::action`,
+/// what both use is below them (`engine::session`, `janus_model::record`, `engine::action`,
 /// `engine::view`), and where the two meet (an action's dispatch, the `janus` MCP server, the
 /// lists and the inbox, deleting, closing idle sessions) is `engine::holding`, above both
 /// (ADR 20261210-solos_and_session_layer).
@@ -746,13 +705,8 @@ fn a_run_and_a_solo_do_not_name_each_other() {
 /// What a goal run and a Solo both stand on, below `engine::holding`: none of it names where the
 /// two meet. Something that has to tell a run from a Solo is `engine::holding`'s, or is handed what
 /// it needs by the holder that calls it (ADR 20261210-solos_and_session_layer).
-const BELOW_HOLDING: &[&str] = &[
-    "backend/src/engine/acp",
-    "backend/src/engine/session",
-    "backend/src/engine/record",
-    "backend/src/engine/view",
-    "backend/src/engine/action",
-];
+const BELOW_HOLDING: &[&str] =
+    &["backend/src/engine/acp", "backend/src/engine/session", "backend/src/engine/view", "backend/src/engine/action"];
 
 #[test]
 fn what_runs_and_solos_stand_on_does_not_name_holding() {
@@ -779,31 +733,24 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
 const PARTS: &[&str] = &[
     "store",
     "prefs",
-    "employee::file",
     "employee::seeds",
     "agents",
     "engine::launch",
     "engine::checks",
     "team",
     "engine::acp",
-    "engine::record",
-    "engine::tools",
     "engine::session",
     "engine::view",
     "engine::action",
-    "team::run::model",
     "team::run",
     "engine::solo",
     "engine::holding",
-    "chat::model",
     "chat",
     "team::loops",
     "team::memory::consolidation",
     "team::memory",
-    "worktrees",
     "library::artifacts::tool",
     "library",
-    "attachments",
     "devices",
     "employee",
     "setup",
@@ -1009,8 +956,7 @@ fn the_parts_name_each_other_in_one_direction() {
 /// (docs/architecture/20261116-modules.md#agent_parts): a part names only parts on a level below
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
-    &["chat::model", "employee::file", "engine::record", "engine::tools", "worktrees"],
-    &["attachments", "employee::seeds", "team::run::model"],
+    &["employee::seeds"],
     &["store"],
     &["devices", "prefs", "usage"],
     &["agents"],
@@ -1085,7 +1031,11 @@ const STEPS_MAY_USE: &[(&str, &str)] = &[
 
 /// Business code a step names on purpose: `(file under steps/, path, reason)`.
 const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[
-    ("employees.rs", "employee::seeds::EmployeeSeed", "older versions give a default today's text (`seed_once_named`)"),
+    (
+        "employees.rs",
+        "janus_model::employee::seeds::EmployeeSeed",
+        "older versions give a default today's text (`seed_once_named`)",
+    ),
     ("employees.rs", "employee::seeds::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
 ];
 
@@ -1202,7 +1152,8 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-architecture", &[]),
     ("janus-code-mode", &[]),
     ("janus-base", &[]),
-    ("janus", &["janus-base", "janus-code-mode"]),
+    ("janus-model", &["janus-base"]),
+    ("janus", &["janus-base", "janus-code-mode", "janus-model"]),
 ];
 
 /// The packages of Janus that the manifest at `path` depends on.
@@ -1345,7 +1296,7 @@ fn app_holds_each_parts_state_in_its_own_type() {
 #[test]
 fn only_the_drivers_name_a_kind_of_agent() {
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         let r = rel(&path);
         if r.starts_with("backend/src/agents/kinds/") {
             continue;
@@ -1380,7 +1331,7 @@ fn the_service_does_not_list_the_kinds_by_hand() {
     const NAMES: &[&str] = &["Codex", "Claude Code", "Pi", "OpenCode", "Antigravity", "Grok"];
     const JOINS: &[&str] = &["、", ", ", " 和 ", " 或 ", " and ", " or "];
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs", "md"]) {
+    for path in service_files(&["rs", "md"]) {
         let r = rel(&path);
         if r.starts_with("backend/src/agents/kinds/") || r.starts_with("backend/src/store/migrations/") {
             continue;

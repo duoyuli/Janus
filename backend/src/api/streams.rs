@@ -6,15 +6,14 @@ use super::Wording;
 use super::records::After;
 use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::app::{App, Change};
-use crate::engine::record::LogOwner;
-use crate::engine::session::SessionKey;
 use crate::engine::view::preview::Previews;
-use crate::store::db;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use janus_base::lang::Lang;
+use janus_model::record::LogOwner;
+use janus_model::session::SessionKey;
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -100,7 +99,8 @@ fn run_events(
     let (out, rx) = tokio::sync::mpsc::channel::<Result<SseEvent, Infallible>>(256);
     tokio::spawn(async move {
         use tokio::sync::broadcast::error::RecvError;
-        let to_sse = |e: &db::Event| Ok(SseEvent::default().data(serde_json::to_string(e).unwrap()));
+        let to_sse =
+            |e: &janus_model::record::log::Event| Ok(SseEvent::default().data(serde_json::to_string(e).unwrap()));
         let live = |f: Value| message(StreamEvent::Live, f.to_string());
         let mut previews = Previews::new(lang, workdir);
         for e in &backlog {
@@ -151,9 +151,9 @@ fn run_events(
 
 /// The global stream's notice of a run's new event: which run, which event, what kind; a
 /// published artifact names itself and its version too, for the app to open it.
-fn event_notice(e: &db::Event) -> Value {
+fn event_notice(e: &janus_model::record::log::Event) -> Value {
     let mut notice = json!({ "run": e.record_id, "owner": e.owner, "seq": e.seq, "type": e.kind });
-    if e.kind() == crate::engine::record::events::EventKind::ArtifactPublished
+    if e.kind() == janus_model::record::events::EventKind::ArtifactPublished
         && let Some(d) = &e.data
     {
         notice["artifact"] = d["artifact"].clone();

@@ -4,10 +4,10 @@
 use super::*;
 use crate::employee::employee_files::Saving;
 use crate::employee::history::{Edit, Editor};
-use crate::engine::record::Actor;
-use crate::engine::record::log::ev;
-use crate::engine::tools::{act_hints, read_hints};
 use janus_base::turn::Turns;
+use janus_model::record::Actor;
+use janus_model::record::log::ev;
+use janus_model::tools::{act_hints, read_hints};
 
 /// The most digital employees one proposal holds.
 const MAX_PROPOSED: usize = 20;
@@ -143,7 +143,7 @@ impl EmployeeField {
 
 /// A saved digital employee as a proposal reads it: its fields, without its id.
 fn as_proposed(employee: &Employee) -> EmployeeFile {
-    EmployeeFile { id: String::new(), ..EmployeeFile::of(employee) }
+    EmployeeFile { id: String::new(), ..employee.file() }
 }
 
 /// Held while a chat's proposal is acted on: checking it is still open, making its digital

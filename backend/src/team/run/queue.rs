@@ -5,16 +5,7 @@
 
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::engine::acp::seats::Asker;
 use crate::engine::action::Refused;
-use crate::engine::record::Actor;
-use crate::engine::record::LogOwner;
-use crate::engine::record::RecordKind;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::Ev;
-use crate::engine::record::log::ev;
-use crate::engine::record::status::RecordStatus;
-use crate::engine::record::status::RunOrigin;
 use crate::engine::session::Member;
 use crate::engine::session::RecordSnapshot;
 use crate::team::Team;
@@ -23,6 +14,15 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
 use janus_base::turn::Turns;
+use janus_model::record::Actor;
+use janus_model::record::LogOwner;
+use janus_model::record::RecordKind;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Ev;
+use janus_model::record::log::ev;
+use janus_model::record::status::RecordStatus;
+use janus_model::record::status::RunOrigin;
+use janus_model::seats::Asker;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
@@ -198,7 +198,7 @@ impl App {
         let team = self.team(team)?;
         let (workdir, _) = self.startable_members(&team)?;
         let dirs = RecordKind::Goal.dirs(&self.cfg.layout, id);
-        let goal_images = crate::attachments::save(&dirs, images).inspect_err(|_| {
+        let goal_images = janus_model::attachments::save(&dirs, images).inspect_err(|_| {
             janus_base::layout::remove(&dirs.data);
         })?;
         let reference = token_reference.filter(|&n| n > 0).or(self.cfg.run_token_reference).unwrap_or(0);
@@ -394,7 +394,7 @@ impl App {
     async fn start_queued(self: &Arc<Self>, id: &str) {
         if let Err(err) = self.start_run(id).await {
             janus_base::config::logged(
-                self.record(id, crate::engine::record::status::RecordFailure::NotStarted.event(&format!("{err:#}"))),
+                self.record(id, janus_model::record::status::RecordFailure::NotStarted.event(&format!("{err:#}"))),
                 "recording that a run could not start",
             );
             if let Err(err) = self.set_stored_status(id, RecordStatus::Failed) {
@@ -411,7 +411,7 @@ impl App {
         let queued = RecordSnapshot::of(&row.snapshot)?;
         let team = self.team(queued.team_id().unwrap_or_default())?;
         let (workdir, members) = self.startable_members(&team)?;
-        let checkout = crate::worktrees::Checkout::of(&workdir).await?;
+        let checkout = janus_model::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();
         let base_ref = checkout.as_ref().map(|c| c.head.clone()).unwrap_or_default();
         // A run on a git repository works in its own worktree, so runs on one repository do not
@@ -421,13 +421,13 @@ impl App {
         let (workdir, worktree) = if let Some(checkout) = checkout.filter(|c| !c.head.is_empty()) {
             let top = checkout.top.clone();
             let path = self.worktree_dir(id);
-            let branch = crate::worktrees::current_branch(&top);
+            let branch = janus_model::worktrees::current_branch(&top);
             let (included, carried) = {
                 let _writing = self.worktree_writes.take();
                 // A start the service did not finish (it stopped) left its worktree: begin again
                 // from a clean one.
                 if path.exists() {
-                    crate::worktrees::remove(
+                    janus_model::worktrees::remove(
                         &top,
                         &self.worktree_root(id),
                         &self.cfg.layout.deleted_runs(),
@@ -435,10 +435,10 @@ impl App {
                         "HEAD",
                     )?;
                 }
-                let included = crate::worktrees::create(&top, &path, &base_ref, id)?;
+                let included = janus_model::worktrees::create(&top, &path, &base_ref, id)?;
                 let carried = if queued.carry {
-                    crate::worktrees::carry(&top, &path).inspect_err(|_| {
-                        if let Err(err) = crate::worktrees::remove(
+                    janus_model::worktrees::carry(&top, &path).inspect_err(|_| {
+                        if let Err(err) = janus_model::worktrees::remove(
                             &top,
                             &self.worktree_root(id),
                             &self.cfg.layout.deleted_runs(),
@@ -466,7 +466,7 @@ impl App {
             if let Some(w) = &worktree {
                 let kept = self.cfg.layout.deleted_runs();
                 let _writing = self.worktree_writes.take();
-                if let Err(e) = crate::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id, "HEAD") {
+                if let Err(e) = janus_model::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id, "HEAD") {
                     janus_base::config::log(format!("could not take back the worktree of {id}: {e:#}"));
                 }
             }

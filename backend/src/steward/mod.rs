@@ -22,13 +22,13 @@
 
 use crate::app::told::{Happened, Listener};
 use crate::app::{App, Change};
-use crate::engine::record::LogOwner;
-use crate::engine::record::status::{RecordStatus, RunOrigin};
-use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db::{AppSetting, ConfigKind, Setting};
 use anyhow::{Context, Result, bail};
 use janus_base::util::{new_id, now_ms};
 use janus_base::wire_enum;
+use janus_model::record::LogOwner;
+use janus_model::record::status::{RecordStatus, RunOrigin};
+use janus_model::record::{RecordKind, SoloKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;

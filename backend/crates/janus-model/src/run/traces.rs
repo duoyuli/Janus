@@ -7,7 +7,7 @@
 //! a result is checked against the files the subtask owns and edited (`gaps`). The board carries
 //! intent and decisions; facts the working directory already holds are read from it.
 
-use crate::team::run::model::subtasks::{SubtaskDef, covers};
+use crate::run::subtasks::{SubtaskDef, covers};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

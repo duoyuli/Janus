@@ -7,7 +7,7 @@
 - [入口、接口与组合根](#files_entry)：找 `main.rs`、`cli/`、`api/`、`backend/build.rs` 和 `app/` 下某项职责在哪个文件时阅读。
 - [基础机制](#files_base)：找 `janus-base` 包里某项职责在哪个文件时阅读。
 - [Agent、设置与设备](#files_agents)：找 `agents/`、`engine/checks.rs`、`engine/launch.rs`、`devices/`、`prefs/` 和 `setup/` 下某项职责在哪个文件时阅读。
-- [数字员工、团队、资源库与存储](#files_resources)：找 `employee/`、`team/mod.rs`、`library/`、`usage/`、`store/`、`attachments/` 和 `worktrees/` 下某项职责在哪个文件时阅读。
+- [数字员工、团队、资源库与存储](#files_resources)：找 `employee/`、`team/mod.rs`、`library/`、`usage/`、`store/` 和 `janus-model` 的 `attachments/`、`worktrees/` 下某项职责在哪个文件时阅读。
 - [测试替身与 macOS 应用](#files_tests_app)：找 `backend/testdata/` 和 `frontend/macos/` 下某项职责在哪个文件时阅读。
 
 <a id="files_entry"></a>
@@ -42,7 +42,7 @@
 | `backend/crates/janus-base/src/testkit/scratch.rs` | 只有测试用：测试的文件夹（`dir`），都在 `<系统临时目录>/janus-tests-<进程号>/` 下，下一次运行删掉已结束的进程留下的；同一个名字在一个进程里只能取一次 |
 | `backend/crates/janus-base/src/testkit/mod.rs` | 一直编译、只有测试用（`testkit_is_used_only_by_tests`）：各包测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、连同文件夹写文件（`write`）、以测试身份运行 `git`、等条件成立（`until`）；建 `App` 的 `test_app` 和装好替身 sidecar 的管家（`stand_in_steward`、`set_up_steward`）在 `app/testkit.rs` |
 | `backend/crates/janus-base/src/process.rs` | 结束 Janus 启动的进程组（`stop_group`：先 TERM，`STOP_GRACE` 后 KILL，组长先退出也不放过它启动的进程）：ACP 运行组件和它启动的 Agent、命令方式的 MCP 服务器都用 |
-| `backend/crates/janus-base/src/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `App.cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `engine/record`），见[目录规范](../operations/20261031-deployment.md#layout) |
+| `backend/crates/janus-base/src/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `App.cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `janus-model` 的 `record`），见[目录规范](../operations/20261031-deployment.md#layout) |
 
 <a id="files_agents"></a>
 ## Agent、设置与设备
@@ -77,10 +77,10 @@
 | --- | --- |
 | `backend/src/store/migrations/mod.rs` | 数据升级：数据版本 0 的表、迁移列表和执行、升级前备份、`janus migrate --dry-run` 的预览，见[数据升级](20261213-data_migrations.md#migrations)。子模块 `steps/` 是各数据版本的 `Sql`、`Custom` 和 `Home` 步骤（`Sql` 是 SQL 常量），按所改的部分分文件（`agents`、`employees`、`library`、`memories`、`runs`、`settings`、`steward`），只为把旧数据带到当前的结构而存在；`relocate/` 是移动 Janus home 布局的机制（`Relocation`，数据版本 14 用它，启动时先把顶层的数据库移进 `data/` 的 `adopt_db` 也在这里） |
 | `backend/crates/janus-code-mode/src/lib.rs`（包 `janus-code-mode`） | MCP 路由代码模式（`run_code`）的脚本运行器：服务一侧（`run`，启动服务旁边的 `janus-code-mode`、按 JSON 行转发工具调用、限制并发和时间）、带代码的 Skill（`skill_source`）、结果的格式和辅助进程的入口（`helper`）；`script.rs` 是辅助进程里的 QuickJS 事件循环，`prelude.js` 在脚本前运行，提供 `tools`、`skills`、`args`、`console`；`main.rs` 是程序 `janus-code-mode`。见 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)和 [ADR：单独的程序](../decisions/20261219-code_mode_helper.md) |
-| `backend/src/worktrees/mod.rs` | 用户 Git 仓库上的 worktree，目标 Run 和团队值班都用：Run 各自的 worktree、值班的副本对齐到团队目录的提交（`move_to`）；创建、重建和移除，交付或验收时把结果带回开始时的分支（`accept`），读出目录在 Git 中的位置（`Checkout`），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
+| `backend/crates/janus-model/src/worktrees/mod.rs` | 用户 Git 仓库上的 worktree，目标 Run 和团队值班都用：Run 各自的 worktree、值班的副本对齐到团队目录的提交（`move_to`）；创建、重建和移除，交付或验收时把结果带回开始时的分支（`accept`），读出目录在 Git 中的位置（`Checkout`），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `backend/src/employee/mod.rs` | 数字员工（`Employee`，编辑器送来的是 `EmployeeInput`）、默认数字员工的写入和随版本更新（`sync_seeds`）；数字员工的头像（`set_employee_avatar`）；听到 Agent 删了（`EmployeeListener`）时把绑定它的数字员工改为未绑定 |
-| `backend/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `janus-base`，迁移也可以用 |
-| `backend/src/employee/seeds.rs` | 默认数字员工（`SEEDS`）：读自 `backend/src/assets/employees/` 中的 Markdown 文件和头像（`EMPLOYEE_FILES`，编译时打进二进制）；只用 `janus-base` 和 `employee/file.rs`，是放在 `store` 之下的数据 |
+| `backend/crates/janus-model/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `janus-base`，迁移也可以用 |
+| `backend/src/employee/seeds.rs` | 默认数字员工（`SEEDS`）：读自 `backend/src/assets/employees/` 中的 Markdown 文件和头像（`EMPLOYEE_FILES`，编译时打进二进制）；格式和解析是 `janus-model` 的 `EmployeeSeed`，这里只有文件本身；是放在 `store` 之下的数据 |
 | `backend/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
 | `backend/src/team/mod.rs` | 团队（`Team`，编辑器送来的是 `TeamInput`）和由它展开的 Run 成员，删除团队连同它的值班和团队记忆；团队里还有某个数字员工时不能删它（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`）；数字员工到成员快照的转换在会话层（`engine/session/member.rs`） |
 | `backend/src/library/mod.rs` | `App` 的资源库部分：资源（Skill、MCP 服务器）的类型、新建、编辑、导入、删除和应用读到的列表。子模块 `offers` 扫描本机目录和 Git 来源可导入的资源，`store` 和 `skill` 管理 Skill 内容，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`skill_list` 决定 Skill 页签的顺序和按来源的分组，`deliver` 生成资源包和会话参数，`skill_router` 生成唯一交给 Agent 的 `janus-skills` 和它的目录，`quality` 给出 Skill 描述好不好找的提示。见[资源库](../domains/20261116-resource_library.md) |
@@ -88,7 +88,7 @@
 | `backend/src/library/mcp/client.rs` | 连到一个 MCP 服务器的连接（资源库路由和管家的连接器都用），不管传输方式（stdio 命令、Streamable HTTP、旧的 SSE）：回答服务器自己的请求，停止等待的请求在服务器上取消 |
 | `backend/src/library/mcp/cards.rs` | 不经 Run 就知道的 MCP 服务器情况：它说的自己和列出的工具（名片 `Card`），按版本存在磁盘上；预先准备（`App::warm_mcp`）写下第一张名片，资源库列出工具（`App::mcp_tools_listed`）读它，各 Run 的路由读和更新同一张 |
 | `backend/src/employee/stats.rs` | 数字员工统计（`employee_stats`）：最近的 Run 里每个数字员工的子任务完成、一次通过、验证没通过的次数和用时 |
-| `backend/src/attachments/mod.rs` | 用户随目标或消息粘贴的图片：按文件头识别类型并保存到 Run 或对话的 `attachments/`（`RecordDirs::attachments`），在文字中用 `[Image N] <路径>` 点名，发出提示时在 Agent 支持图片的情况下附上 ACP 图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
+| `backend/crates/janus-model/src/attachments/mod.rs` | 用户随目标或消息粘贴的图片：按文件头识别类型并保存到 Run 或对话的 `attachments/`（`RecordDirs::attachments`），在文字中用 `[Image N] <路径>` 点名，发出提示时在 Agent 支持图片的情况下附上 ACP 图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
 | `backend/src/usage/mod.rs` | Run 级用量账本：从事件日志实时派生的只读汇总，覆盖 Run、子任务、成员、尝试和单个会话；有会话记录的会话按读数的增量计 token，其余每轮的 token 相加，都按模型归集，上下文快照不计入，缺失如实标注，不改调度和交付；`usage/words.rs` 写出任务页读到的用量文字，和看板给 Agent 的一个子任务的用量（`subtask_lines`） |
 | `backend/src/usage/period_usage.rs` | 按时间段的用量：跨 Run 按 Agent 和模型汇总区间里的 token 和上报的费用 |
 | `backend/src/usage/prices.rs` | 模型价格：每天从 models.dev 同步，每个模型取厂商的 API 价格，给时间段用量估算花费。正在用的价格表（`PriceBook`）由 `App` 持有 |

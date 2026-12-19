@@ -2,10 +2,10 @@
 //! parts, what its events carry, diffs as the person reads them, subtasks, acceptance evidence and
 //! what the work left in the working directory, and what the person may do to it now.
 
-pub(crate) mod diff;
-pub(crate) mod event_data;
-pub(crate) mod evidence;
-pub(crate) mod ops;
-pub(crate) mod status;
-pub(crate) mod subtasks;
-pub(crate) mod traces;
+pub mod diff;
+pub mod event_data;
+pub mod evidence;
+pub mod ops;
+pub mod status;
+pub mod subtasks;
+pub mod traces;

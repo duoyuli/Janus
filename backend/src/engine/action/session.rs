@@ -4,13 +4,13 @@
 
 use super::{By, SessionAction, SessionTarget};
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::{Ev, ev};
-use crate::engine::session::delivery::Delivery;
 use crate::engine::session::messages::ReadWith;
 use crate::engine::session::{ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer};
 use anyhow::{Result, anyhow, bail};
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::{Ev, ev};
+use janus_model::session::delivery::Delivery;
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -126,8 +126,8 @@ impl App {
         }
         // Pasted images are stored with the holder; the text names each one. A message refused
         // here (an image that is not one) does not title a chat.
-        let images = crate::attachments::save(&self.dirs(h), images)?;
-        let text = crate::attachments::with_lines(said, &images);
+        let images = janus_model::attachments::save(&self.dirs(h), images)?;
+        let text = janus_model::attachments::with_lines(said, &images);
         // After taking back a message the agent read, this one says to go by it instead; a
         // slash command runs on its own, as typed.
         let command = janus_base::text::is_command(&text);

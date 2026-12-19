@@ -5,10 +5,6 @@ pub(crate) mod report;
 pub(crate) mod resume;
 
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::record::status::RecordStatus;
 use crate::engine::session::Cancelled;
 use crate::engine::session::Ctx;
 use crate::engine::session::Hold;
@@ -18,7 +14,6 @@ use crate::engine::session::Owner;
 use crate::engine::session::PromptSession;
 use crate::engine::session::SendTo;
 use crate::engine::session::Sender;
-use crate::engine::session::SessionKey;
 use crate::engine::session::Steer;
 use crate::engine::session::converse::Conversation;
 use crate::engine::session::converse::SystemPart;
@@ -28,23 +23,15 @@ use crate::engine::session::converse::main_session_ready;
 use crate::engine::session::converse::previous_system;
 use crate::engine::session::converse::standing_instructions;
 use crate::engine::session::converse::system_layer;
-use crate::engine::session::delivery::PromptChannel;
-use crate::engine::session::goal_settle::GoalState;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
 use crate::engine::session::mcp::random_token;
 use crate::engine::session::messages::HandingBack;
 use crate::engine::session::messages::Peeked;
-use crate::engine::session::status::MemberStatus;
-use crate::engine::session::status::StatusNote;
 use crate::engine::session::status_ev;
-use crate::engine::tools::MemoryAccess;
-use crate::store::db::Event;
 use crate::team::run::board::entries::*;
 use crate::team::run::lead::report::*;
 use crate::team::run::lead::resume::*;
-use crate::team::run::model::event_data::LeadNext;
-use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::changes::*;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
@@ -52,6 +39,19 @@ use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::log::ev;
+use janus_model::record::status::RecordStatus;
+use janus_model::run::event_data::LeadNext;
+use janus_model::run::status::SubtaskStatus;
+use janus_model::session::SessionKey;
+use janus_model::session::delivery::PromptChannel;
+use janus_model::session::goal_settle::GoalState;
+use janus_model::session::status::MemberStatus;
+use janus_model::session::status::StatusNote;
+use janus_model::tools::MemoryAccess;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
@@ -670,7 +670,7 @@ Decisions:
 - When different readings would lead to materially different results, when you need the user's account, credentials, spending, or outside resources, or when an action is irreversible or reaches outside the working directory, leave the decision to the user, giving options and a recommendation; carry on with work that does not depend on it. Follow answers the user has already given.{shared_context}"
     );
     if !run.goal_images.is_empty() {
-        let images = crate::attachments::lines(&run.goal_images);
+        let images = janus_model::attachments::lines(&run.goal_images);
         p.push_str(&tr!(
             lang,
             "\n\n用户给目标附了图片。开始前用读图的工具看一遍：\n{images}\n需要这些图片的协作者，在子任务描述里写上路径。",
@@ -737,7 +737,7 @@ pub(crate) fn goal_now(run: &Run, events: &[Event]) -> String {
         })
         .filter_map(|e| e.data.as_ref())
         .filter(|d| d["id"].as_str().is_none_or(|id| !taken.contains(id)))
-        .find_map(|d| crate::engine::session::goal_settle::goal_set(d["text"].as_str()?).map(str::to_string))
+        .find_map(|d| janus_model::session::goal_settle::goal_set(d["text"].as_str()?).map(str::to_string))
         .unwrap_or_else(|| run.goal.clone())
 }
 

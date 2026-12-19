@@ -2,13 +2,13 @@
 //! its record view's facts (`Asks`), and what its own record asks of them (a run that stopped, a
 //! consolidation to look at).
 
-use crate::engine::record::status::RecordStatus;
-use crate::engine::record::{LogOwner, RecordKind, SoloKind};
 use crate::engine::view::{Asks, PendingKind, QuickAction, ReviewStage, Words};
 use crate::store::db::RecordRow;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::tr;
+use janus_model::record::status::RecordStatus;
+use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use serde::Serialize;
 
 /// What an inbox entry is about: one of the run's open items, a delivery's stage, or what the

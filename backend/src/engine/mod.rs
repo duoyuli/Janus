@@ -10,8 +10,6 @@ pub(crate) mod action;
 pub(crate) mod checks;
 pub(crate) mod holding;
 pub(crate) mod launch;
-pub(crate) mod record;
 pub(crate) mod session;
 pub(crate) mod solo;
-pub(crate) mod tools;
 pub mod view;

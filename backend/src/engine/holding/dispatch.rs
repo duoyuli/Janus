@@ -4,12 +4,12 @@
 
 use crate::app::App;
 use crate::engine::action::{ActionReply, ActionRequest, Refused, Settled};
-use crate::engine::record::LogOwner;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::status::CommandState;
 use crate::store::db::RecordRow;
 use anyhow::anyhow;
 use janus_base::util::now_ms;
+use janus_model::record::LogOwner;
+use janus_model::record::events::EventKind;
+use janus_model::record::status::CommandState;
 use serde_json::json;
 use std::sync::Arc;
 

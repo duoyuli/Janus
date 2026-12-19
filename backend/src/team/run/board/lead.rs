@@ -5,30 +5,19 @@
 use crate::agents::kinds::NativeWait;
 use crate::app::App;
 use crate::engine::acp::client::AcpConn;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
 use crate::engine::session::Ask;
 use crate::engine::session::Decision;
 use crate::engine::session::Holder;
 use crate::engine::session::Note;
 use crate::engine::session::Owner;
 use crate::engine::session::Sender;
-use crate::engine::session::SessionKey;
 use crate::engine::session::Steer;
 use crate::engine::session::Withdrawal;
-use crate::engine::session::delivery::Delivery;
-use crate::engine::session::status::MemberStatus;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
 use crate::team::run::board::tools::*;
 use crate::team::run::lead::*;
-use crate::team::run::model::event_data::FailReason;
-use crate::team::run::model::event_data::ReopenReason;
-use crate::team::run::model::evidence::Verdict;
-use crate::team::run::model::status::SubtaskStatus;
-use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
@@ -36,6 +25,17 @@ use janus_base::text::clip;
 use janus_base::text::span;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::run::event_data::FailReason;
+use janus_model::run::event_data::ReopenReason;
+use janus_model::run::evidence::Verdict;
+use janus_model::run::status::SubtaskStatus;
+use janus_model::run::subtasks::SubtaskDef;
+use janus_model::session::SessionKey;
+use janus_model::session::delivery::Delivery;
+use janus_model::session::status::MemberStatus;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -596,7 +596,7 @@ impl App {
                 // `from` checks the reworked result after it, so `subtask` must not wait on `from`.
                 let deps: HashMap<&str, &[String]> =
                     st.subtasks.iter().map(|x| (x.def.id.as_str(), x.def.deps.as_slice())).collect();
-                if crate::team::run::model::subtasks::upstream_of(subtask, &deps).contains(v) {
+                if janus_model::run::subtasks::upstream_of(subtask, &deps).contains(v) {
                     return Err(tr!(
                         lang,
                         "{subtask} 依赖 {v}，{v} 不能在 {subtask} 返工之后再复审它；去掉 from，或返工 {v} 验证的子任务",
@@ -628,7 +628,7 @@ impl App {
             let deps: HashMap<&str, &[String]> =
                 st.subtasks.iter().map(|x| (x.def.id.as_str(), x.def.deps.as_slice())).collect();
             if let Some((x, y, shared)) =
-                crate::team::run::model::subtasks::owns_clashes(&open, &returning, &deps).into_iter().next()
+                janus_model::run::subtasks::owns_clashes(&open, &returning, &deps).into_iter().next()
             {
                 let (back, other) = if returning.contains(x) { (x, y) } else { (y, x) };
                 let files = shared.join(lang.pick("、", ", "));
@@ -935,7 +935,7 @@ impl App {
         let (status, refused) = {
             let st = run.hub.st.lock().unwrap();
             let t = st.subtasks.iter().find(|t| t.def.id == subtask);
-            (t.map(|t| t.status()), t.and_then(|t| crate::team::run::model::subtasks::amend_refused(&t.def, lang)))
+            (t.map(|t| t.status()), t.and_then(|t| janus_model::run::subtasks::amend_refused(&t.def, lang)))
         };
         if let Some(why) = refused {
             return Err(why);

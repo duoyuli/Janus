@@ -3,16 +3,16 @@
 //! session loaded again).
 
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
-use crate::store::db::Event;
-use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::run::status::SubtaskStatus;
 
 impl App {
     /// What the lead did in run `run` after event `seq`.

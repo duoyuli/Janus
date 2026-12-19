@@ -19,10 +19,10 @@
 | `backend/src/main.rs` 的 `lock_tests` | 同一个 Janus home 的第二个实例被拒绝且不改写 `janus.pid`，锁随持有者释放 |
 | `backend/crates/janus-base/src/wire.rs` 的 `tests` | 每个值的字符串在 `as_str`、`parse`、`Display` 和 serde 中一致，不认识的字符串解析不出值 |
 | `backend/crates/janus-base/src/util.rs` 的 `tests` | 同时生成的 id 互不相同；`write_whole`、`write_private` 写出的文件只有所有者能读写（`0600`，`write_private` 的目录是 `0700`） |
-| `backend/src/attachments/tests.rs` | 图片保存、在文字中点名，并且只从 Run 或对话的附件目录读取后发送 |
+| `backend/crates/janus-model/src/attachments/tests.rs` | 图片保存、在文字中点名，并且只从 Run 或对话的附件目录读取后发送 |
 | `backend/crates/janus-base/src/layout/mod.rs` 的 `tests` | 顶层不是 Janus 的东西被认出 |
-| `backend/src/engine/record/tests.rs` | 认得出 Run 的输出、只有存下的附件能发出 |
-| `backend/src/worktrees/mod.rs` 的 `tests` | worktree 只有跟踪的文件和 `.worktreeinclude` 列出的被忽略文件、从 `HEAD` 开始不带未提交的改动；验收把结果作为一个提交快进到用户检出的分支和目录，用户其他文件的改动保留，仓库的钩子一个都不运行；再验收只带回新提交，从带回的提交重建 worktree；源分支有新提交时变基到上面（没有合并提交），冲突时分支、用户目录都不变、结果留在 worktree，停止点（`Stop`）带上分支现在的提交和冲突的文件；未提交的改动和结果冲突时停下并列出文件、什么都不暂存，干净时暂存、快进、放回（两边的改动都在、暂存区原样、stash 列表里不留东西），内容相同的未纳入版本的同名文件随结果合并；分支没有检出时只移动分支；不存在的分支（任务自己的 `janus/<run>`）建在结果上，没有改动时不建，用户的检出不动；删除时把未提交的改动存成补丁；没有改动时什么都不带回；目录被手动删掉的 worktree（仓库里还留着加锁的记录）能重建、能删干净、同一路径能再建，用户自己的过期 worktree 记录不动；建 worktree 中途失败（`.worktreeinclude` 的文件读不了）不留目录和记录；分支被回退到任务开始之前时停下，删掉的历史不回来，任务的提交接到分支现在的提交上之后才快进；用户目录里有被忽略的同名文件时拒绝验收，文件不被覆盖；结果已经在分支上时记下结果所在的提交、从它重建；另一个检出这个分支的 worktree 目录被手动删掉时只移动分支；原仓库被移走时删除 Run 把 worktree 目录原样留下、重建说明仓库不在了；`.worktreeinclude` 里非 ASCII 的文件名照常复制，改名算两个文件都改了 |
+| `backend/crates/janus-model/src/record/tests.rs` | 认得出 Run 的输出、只有存下的附件能发出 |
+| `backend/crates/janus-model/src/worktrees/mod.rs` 的 `tests` | worktree 只有跟踪的文件和 `.worktreeinclude` 列出的被忽略文件、从 `HEAD` 开始不带未提交的改动；验收把结果作为一个提交快进到用户检出的分支和目录，用户其他文件的改动保留，仓库的钩子一个都不运行；再验收只带回新提交，从带回的提交重建 worktree；源分支有新提交时变基到上面（没有合并提交），冲突时分支、用户目录都不变、结果留在 worktree，停止点（`Stop`）带上分支现在的提交和冲突的文件；未提交的改动和结果冲突时停下并列出文件、什么都不暂存，干净时暂存、快进、放回（两边的改动都在、暂存区原样、stash 列表里不留东西），内容相同的未纳入版本的同名文件随结果合并；分支没有检出时只移动分支；不存在的分支（任务自己的 `janus/<run>`）建在结果上，没有改动时不建，用户的检出不动；删除时把未提交的改动存成补丁；没有改动时什么都不带回；目录被手动删掉的 worktree（仓库里还留着加锁的记录）能重建、能删干净、同一路径能再建，用户自己的过期 worktree 记录不动；建 worktree 中途失败（`.worktreeinclude` 的文件读不了）不留目录和记录；分支被回退到任务开始之前时停下，删掉的历史不回来，任务的提交接到分支现在的提交上之后才快进；用户目录里有被忽略的同名文件时拒绝验收，文件不被覆盖；结果已经在分支上时记下结果所在的提交、从它重建；另一个检出这个分支的 worktree 目录被手动删掉时只移动分支；原仓库被移走时删除 Run 把 worktree 目录原样留下、重建说明仓库不在了；`.worktreeinclude` 里非 ASCII 的文件名照常复制，改名算两个文件都改了 |
 | `backend/crates/janus-base/src/git/mod.rs`、`git/new_files.rs` 的 `tests` | 只读 Git 探测不刷新索引，输出与普通 `git status` 一致；记录 diff 用的 `diff-index` 不改写索引、输出与 `git diff HEAD` 一致，而 `git diff` 即使经过只读入口也会改写索引；`git` 不继承 Janus 启动环境里指向别处的变量；新文件的 diff 和 `git` 打印的一样（有无结尾换行、空文件、二进制、可执行、名字带空格、引号、制表符或中文、符号链接） |
 | `backend/crates/janus-base/src/config.rs` 的 `tests` | 日志时间格式；局域网监听地址是一个地址或所有接口；并发和 token 的设置按范围收紧，忽略非正数 |
 | `backend/crates/janus-base/src/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
@@ -74,11 +74,11 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `backend/src/engine/record/status.rs` 的 `tests` | 每个记录状态的线上名字不变，只按生命周期允许的方向转移；失败按原因写成文字 |
-| `backend/src/engine/record/events.rs` 的 `tests` | 每种事件在审计日志里仍归在原来的筛选类别下 |
-| `backend/src/engine/acp/seats.rs` 的 `tests` | Agent 进程的座位满时，空出的座位依次给用户、时间表、团队，不再等的跳过，交出的座位不重复计数 |
+| `backend/crates/janus-model/src/record/status.rs` 的 `tests` | 每个记录状态的线上名字不变，只按生命周期允许的方向转移；失败按原因写成文字 |
+| `backend/crates/janus-model/src/record/events.rs` 的 `tests` | 每种事件在审计日志里仍归在原来的筛选类别下 |
+| `backend/crates/janus-model/src/seats.rs` 的 `tests` | Agent 进程的座位满时，空出的座位依次给用户、时间表、团队，不再等的跳过，交出的座位不重复计数 |
 | `backend/src/engine/solo/ops.rs` 的 `tests` | Solo 能做的操作和原因：只有目标 Run 能暂停和验收；值班的会话在值班页停止；对话停止后不能继续，整理只有一轮；对话在说话时也能删 |
-| `backend/src/engine/record/ops.rs` 的 `tests` | 回放的位置什么都不能做，并用客户端的语言写明原因；拒绝的原因说出被拒的操作。两种规则的每条原因说法互不相同在 `backend/src/engine/holding/mod.rs` 的 `tests` |
+| `backend/crates/janus-model/src/record/ops.rs` 的 `tests` | 回放的位置什么都不能做，并用客户端的语言写明原因；拒绝的原因说出被拒的操作。两种规则的每条原因说法互不相同在 `backend/src/engine/holding/mod.rs` 的 `tests` |
 | `backend/src/engine/session/watch.rs` 的 `loop_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次 |
 | `backend/src/engine/holding/delete.rs` 的 `delete_tests` | 还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
 | `backend/src/engine/session/live.rs` 的 `tests` | 工具调用的实时预览保留最后几行，一帧要等到间隔才发出 |
@@ -89,25 +89,25 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `backend/src/team/run/model/status.rs` 的 `tests` | 子任务状态的线上名字不变，只按调度器允许的方向转移 |
-| `backend/src/team/run/model/ops.rs` 的 `tests` | 各状态下目标 Run 能做的操作和原因：排队的 Run 只能马上开始、取消或删除；不在运行的已结束目标按服务允许的方式继续；在运行的 Run 只在第一次交付前能停止、空闲时才能验收；暂停的只能继续；在做的目标先停再删 |
-| `backend/src/team/run/model/subtasks.rs` 的 `tests` | `owns` 的路径规则、可能同时执行的子任务不能负责同一批文件、验证者的规则、谁负责某个文件（上下游和已结束的子任务不算）、`amend` 对验证子任务被拒绝、子任务提示中的段落 |
-| `backend/src/engine/session/goal_settle.rs` 的 `tests` | 只有第一行以 `GOAL_DONE` 开头的回复算负责人确认目标完成，摘要去掉标记 |
-| `backend/src/team/run/model/traces.rs` 的 `tests` | 结果与痕迹对账（只改负责的文件、用命令改的、负责的文件没有改动、改了范围以外的文件、不是 Git 仓库、验证者改了文件、没有 `owns`）、工作目录之外的文件另记（不进 diff 范围、不算冲突，单独记成一条提醒、不进对账，验证者也一样）、完成后又被别人改过的文件、diff 的范围 |
-| `backend/src/team/run/model/evidence.rs` 的 `tests` | 五种证据方法的读取与原样记录、没有方法的结果显示「未说明」且不算缺口、不合法的方法原样保留并让核对失败、缺 check / 缺证据 / 自认未达到仍被核对出来、推理判断和未核实只提醒 |
+| `backend/crates/janus-model/src/run/status.rs` 的 `tests` | 子任务状态的线上名字不变，只按调度器允许的方向转移 |
+| `backend/crates/janus-model/src/run/ops.rs` 的 `tests` | 各状态下目标 Run 能做的操作和原因：排队的 Run 只能马上开始、取消或删除；不在运行的已结束目标按服务允许的方式继续；在运行的 Run 只在第一次交付前能停止、空闲时才能验收；暂停的只能继续；在做的目标先停再删 |
+| `backend/crates/janus-model/src/run/subtasks.rs` 的 `tests` | `owns` 的路径规则、可能同时执行的子任务不能负责同一批文件、验证者的规则、谁负责某个文件（上下游和已结束的子任务不算）、`amend` 对验证子任务被拒绝、子任务提示中的段落 |
+| `backend/crates/janus-model/src/session/goal_settle.rs` 的 `tests` | 只有第一行以 `GOAL_DONE` 开头的回复算负责人确认目标完成，摘要去掉标记 |
+| `backend/crates/janus-model/src/run/traces.rs` 的 `tests` | 结果与痕迹对账（只改负责的文件、用命令改的、负责的文件没有改动、改了范围以外的文件、不是 Git 仓库、验证者改了文件、没有 `owns`）、工作目录之外的文件另记（不进 diff 范围、不算冲突，单独记成一条提醒、不进对账，验证者也一样）、完成后又被别人改过的文件、diff 的范围 |
+| `backend/crates/janus-model/src/run/evidence.rs` 的 `tests` | 五种证据方法的读取与原样记录、没有方法的结果显示「未说明」且不算缺口、不合法的方法原样保留并让核对失败、缺 check / 缺证据 / 自认未达到仍被核对出来、推理判断和未核实只提醒 |
 | `backend/src/usage/tests.rs`、`usage/words.rs` 的 `tests` | 用量账本：用例（`backend/testdata/usage_cases.json`）、每一轮都相加（单轮数字上涨时也不当成累计）、按模型的上报替换主循环用量、没有 total 时按各部分相加、重复的上下文快照不进 token、缺失与 0 区分、费用取会话最新读数且重置前的保留、出错的 0 读数忽略、不跨币种相加、负责人单列、失败与过期尝试的用量计入、取消 Run 或子任务后尝试的结局和备注、等待时间与墙钟分开、回放前缀与全量一致、提醒只读且不完整时带前缀、数字与时长的写法和应用一致、大日志线性；Run 卡片按上报的顺序列出数字、不写没上报的，空账本写明缺什么并仍有用时 |
 | `backend/src/usage/period_usage.rs` 的 `tests` | 按时间段的用量：只计区间里的轮次、按 Agent 和模型归集、费用取区间结束与开始时累计之差、没有上报 token 的会话计数、缓存命中率、按时区算活跃天数、区间里没有用量的 Run 不读取、有价格时按模型估算并列出没有价格的部分 |
 | `backend/src/usage/prices.rs` 的 `tests` | 按 models.dev 的列表选价：模型系列的厂商优先、主机商的免费列表不算、厂商没有时取多数提供方的价格、无效价格跳过、模型名的查找规则；按百万 token 计价、缓存价格缺失时按输入价、只有总量时不计价、没有价格的轮数和模型。不访问网络 |
 | `backend/src/engine/view/tests/mod.rs` 及 `tests/` 下的 `board.rs`、`review.rs`、`sessions.rs`、`turns.rs`、`aside.rs`、`card.rs`、`feed.rs`、`lines.rs`、`page.rs`、`evidence.rs`、`audit.rs` | 给客户端的记录视图（`App::record_view`）：子任务、尝试、Agent 阶段、请求进出待处理、消息送达、交付和验收、返工清掉修订、恢复后的状态、对话和值班的状态；逐条增量折叠和一次折叠全部得出同一份视图；看板事实（可能卡住、负责人可能卡住、冲突与越界和覆盖、结果对不上、拆分提议、值班改了文件或没能开工、待处理事项的 key 不重复、排序）；交付审阅的各个阶段、这一轮的要求、中英文的信号；每个会话的事件、开着与否、接管、对话和输入框模式（回放、托管、接管、从中断处继续、对话、留言）；值得通知的事（开着的条目，加上对话里等你接话的回复，接上之后撤下）；`App::inbox` 和 `App::mark_inbox`（推迟后进「稍后」并给出 `nextWake`、到时回来、忽略后消失、条目消失时记录一并删掉、不能等的审批推迟了也仍在「待处理」）；会话按轮排行（结束的一轮收到回复、进行中保持展开、收起时仍显示的内容、只有调用时不另起组头、消息下面的提示归这一轮、状态行不算工作、两个档位在进行中一轮的差别和点开拆出的那一组、间距、看板工具回显和插进来的消息只显示一次）；会话旁边的计划、控制项（中英文标签）、命令、用量（标签、圆环和提示）、尝试的说明和 Git 信息、待发送的消息和等你处理的请求；输入框建议的六档排序、分组、补全和参数提示；实时预览让位给记录；文档清单的三个来源、存在的才列出、worktree 移除后到仓库里找、从文字里找路径；Run 卡片（目标按第一行起标题、去掉 Markdown，写第一个适用的状态，每个成员在做什么、做得怎样，负责人一行的 Janus 说明按读者的语言，子任务、尝试和成员带状态标签，`card.rs`）；工作台的团队动态（负责人的会话里按位置放进帖子，提问留在话题里直到负责人转出，审批、结果、交接、返工、冲突和每次交付都是帖子，等你验收的那次 @你，只看一个会话时只排这个会话，`feed.rs`）；会话行的文字（工具调用写成动词加对象、消息怎样送进去、等你处理的请求卡片和表单字段、输入框能做什么、值班每次开工和收工的标记、Janus 的状态和会话切换按读者的语言，`lines.rs`）；任务页和检查器（子任务的痕迹、下游和设置，每个子任务最新的 diff 和整个 Run 的 diff 在前，只在 Git 以外列出写出的文档，用户写过之后交付收成一行、能复制成文字，原地工作的 Run 没有自己的分支，团队页写代码从哪里来、合到哪里，`page.rs`）；验收证据和交付行（检查和验收标准配对、验证者单独下结论，交付行写需要你看的，只有 Janus 查出的才开一行，没有子任务的交付写明是负责人自己做的，`evidence.rs`）；审计（干净的日志保留每条规则并写明数了什么，每条被违反的规则都报出来，`audit.rs`） |
 | `backend/src/inbox/tests.rs` | 收件箱条目（进行中、已结束、休息中的值班和对话、每次交付一条、选择题的快捷回答和中英文按钮、团队记忆的整理），收件箱只读的那一部分和 Run 页的「待处理」逐项一致 |
-| `backend/src/team/run/model/diff/mod.rs` 的 `tests.rs` | diff 输出的解析（行号、未跟踪的新文件、删掉的文件）、一次编辑的改动行和前后 3 行、增删行数、审阅意见按文件和行合成中英文消息 |
+| `backend/crates/janus-model/src/run/diff/mod.rs` 的 `tests.rs` | diff 输出的解析（行号、未跟踪的新文件、删掉的文件）、一次编辑的改动行和前后 3 行、增删行数、审阅意见按文件和行合成中英文消息 |
 
 <a id="tests_team_steward"></a>
 ### 值班、团队记忆与管家
 
 | 位置 | 内容 |
 | --- | --- |
-| `backend/src/team/loops/model/schedule.rs` 的 `tests` | 时间表按所在时区的钟点到点，夏令时前后钟点不变，不是时间表的写法被拒 |
+| `backend/crates/janus-model/src/schedule.rs` 的 `tests` | 时间表按所在时区的钟点到点，夏令时前后钟点不变，不是时间表的写法被拒 |
 | `backend/src/team/loops/mod.rs`、`loops/words.rs` 的 `tests` | 值班自己约的醒来时刻只在时间表的下一次之前才算；醒来的提示用 Run 的语言；值班列表把需要用户处理的排在前面；时间表按表单的样子读出，值班写明自己的状态和下次醒来的时刻 |
 | `backend/src/team/memory/mod.rs`、`memory/consolidation.rs`、`memory/refs.rs` 的 `tests` | 团队记忆：查询标题命中的排前面，每种记忆类型有自己的颜色，像凭据的内容不存，和旧记忆相近的新记忆被指向旧的那条，Janus 在记忆旁写的说明；整理时告诉它上次整理以来的 Run，只给最新的几个；记忆依据工作目录里的文件，并能看出它们变了 |
 | `backend/src/steward/tests.rs` | [管家](../domains/20261202-steward.md)：设置先选模型、再同意读取，密钥不外露；同意之前什么都不读、不发；文件夹逐个文件收集并跟随变化，会话只留用户说的话，会话目录可以是别的配置，选的目录认得出是哪种 Agent 的会话，移除后它的条目一起删；消息唤醒 Agent，只带模型、历史和它自己的工具；跟进和每次改动都能撤回；文件夹的改动等批准、只做批准的，不出文件夹、不删除、不覆盖；简报每天到点写一次，按选的间隔归纳新内容；清空对话保留记下的、不再发历史；忘掉管家时删掉它存的一切；试连写明用时；没起名字时叫 Janus；Janus 自己的对话和任务从 Janus 的记录读；撤回同意后保存设置不会恢复它，之后的工具调用什么都不留；图片只随它自己的消息发出，清空对话前一直保留 |

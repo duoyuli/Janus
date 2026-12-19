@@ -2,12 +2,13 @@
 //! whether they were stopped, and what to do once an event is written. Only the two holders
 //! implement it; it is here so the session layer does not depend on them.
 
+use super::Hub;
 use super::ctx::Ctx;
-use super::{Hub, SessionKey};
 use crate::app::App;
-use crate::engine::record::status::RecordStatus;
-use crate::store::db::Event;
 use janus_base::layout::{Layout, RecordDirs};
+use janus_model::record::log::Event;
+use janus_model::record::status::RecordStatus;
+use janus_model::session::SessionKey;
 use serde_json::Value;
 use std::sync::Arc;
 

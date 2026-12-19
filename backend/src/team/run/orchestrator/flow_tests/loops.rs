@@ -3,11 +3,11 @@
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
 use super::*;
-use crate::engine::record::RecordKind;
-use crate::engine::record::status::RunOrigin;
-use crate::engine::solo::SoloKind;
 use crate::team::loops::LoopTool;
 use crate::team::loops::WakeReason;
+use janus_model::record::RecordKind;
+use janus_model::record::SoloKind;
+use janus_model::record::status::RunOrigin;
 
 fn count(evs: &[Event], kind: &str) -> usize {
     evs.iter().filter(|e| e.kind == kind).count()
@@ -63,7 +63,10 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(layer.starts_with("你是团队「") && !layer.contains("看看有什么新 issue"), "{layer}");
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
-    let say = SoloKind::Loop.tools(&h.app.solo(&run).unwrap().hub.members[0]).instructions(janus_base::lang::Lang::Zh);
+    let say = crate::engine::holding::janus::tool_instructions(
+        SoloKind::Loop.tools(h.app.solo(&run).unwrap().hub.members[0].propose_employees),
+        janus_base::lang::Lang::Zh,
+    );
     for tool in ["- dispatch：", "- ask_user：", "- next_wake："] {
         assert_eq!(say.matches(tool).count(), 1, "{tool}: {say}");
         assert!(!layer.contains(&format!("janus.{}", &tool[2..])), "{tool}: {layer}");
@@ -675,9 +678,16 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     assert_eq!(live.hub.lang, janus_base::lang::Lang::En);
     let layer = h.app.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
-    assert!(SoloKind::Loop.tools(&live.hub.members[0]).instructions(live.hub.lang).contains("- next_wake: "));
+    assert!(
+        crate::engine::holding::janus::tool_instructions(
+            SoloKind::Loop.tools(live.hub.members[0].propose_employees),
+            live.hub.lang
+        )
+        .contains("- next_wake: ")
+    );
     assert!(!layer.contains("值班"), "{layer}");
-    let tools = SoloKind::Loop.tools(&live.hub.members[0]).list(
+    let tools = crate::engine::holding::janus::tool_list(
+        SoloKind::Loop.tools(live.hub.members[0].propose_employees),
         live.hub.lang,
         janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         &crate::agents::kinds::BoardWait::SHORT,

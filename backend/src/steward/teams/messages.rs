@@ -12,20 +12,20 @@
 //! one message (「期间有 N 件事」).
 
 use crate::app::App;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::{Actor, RecordKind, SoloKind};
-use crate::engine::session::status::StatusNote;
 use crate::engine::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
 use crate::steward::store::activity::PassedTo;
 use crate::steward::store::teams::{Dispatch, DispatchTo, TeamMessage, TeamMessageKind};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
-use crate::store::db::Event;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::{clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_model::session::status::StatusNote;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -674,9 +674,9 @@ mod tests {
     use super::*;
 
     fn event(kind: EventKind, data: Value) -> Event {
-        let mut e = crate::engine::record::log::ev(kind, crate::engine::record::Actor::Janus, "")
+        let mut e = janus_model::record::log::ev(kind, janus_model::record::Actor::Janus, "")
             .data(data)
-            .into_event("r1", crate::engine::record::LogOwner::Run);
+            .into_event("r1", janus_model::record::LogOwner::Run);
         e.seq = 3;
         e
     }
@@ -693,8 +693,8 @@ mod tests {
         assert_eq!(kind(EventKind::MemberSeatWaited, json!({ "member": "m1", "resolved": true })), None);
         // Janus pausing the run is told; the person's own pause is not.
         assert_eq!(kind(EventKind::RunPaused, json!({ "reason": "no_progress" })), Some(TeamMessageKind::Paused));
-        let mine = crate::engine::record::log::ev(EventKind::RunPaused, Actor::User, "")
-            .into_event("r1", crate::engine::record::LogOwner::Run);
+        let mine = janus_model::record::log::ev(EventKind::RunPaused, Actor::User, "")
+            .into_event("r1", janus_model::record::LogOwner::Run);
         assert_eq!(message_kind(&mine), None);
         // Told of any goal run while the person wants to hear of the others.
         for k in [TeamMessageKind::Quiet, TeamMessageKind::Queued, TeamMessageKind::SeatWait, TeamMessageKind::Paused] {

@@ -101,15 +101,15 @@ fn agent_of(config: &Value, actor: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::record::{RecordKind, SoloKind};
+    use janus_model::record::{RecordKind, SoloKind};
 
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;
-    use crate::store::db::Event;
+    use janus_model::record::log::Event;
     use serde_json::json;
 
     fn ev(seq: i64, ts: i64, kind: &str, actor: &str, to: Option<&str>, subtask: Option<&str>, data: Value) -> Event {
         Event {
-            owner: crate::engine::record::LogOwner::Run,
+            owner: janus_model::record::LogOwner::Run,
             record_id: "r1".into(),
             seq,
             ts,

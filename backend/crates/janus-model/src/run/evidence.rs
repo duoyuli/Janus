@@ -327,7 +327,7 @@ impl SaidVerdict {
 #[derive(Clone, Debug, Serialize)]
 pub struct Verification {
     pub subtask: String,
-    pub status: crate::team::run::model::status::SubtaskStatus,
+    pub status: crate::run::status::SubtaskStatus,
     pub label: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verdict: Option<Verdict>,
@@ -346,7 +346,7 @@ pub struct Verification {
 pub struct SubtaskAcceptance {
     pub subtask: String,
     pub title: String,
-    pub status: crate::team::run::model::status::SubtaskStatus,
+    pub status: crate::run::status::SubtaskStatus,
     pub label: &'static str,
     #[serde(flatten)]
     pub summary: Summary,

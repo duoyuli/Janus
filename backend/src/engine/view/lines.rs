@@ -6,19 +6,19 @@
 
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
-use crate::chat::model::{ChatDir, ChatPlace, ChatWith};
 use crate::engine::acp::updates::StopReason;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::{RecordKind, SoloKind};
-use crate::engine::session::delivery::{Delivery, PromptChannel};
-use crate::engine::session::status::StatusNote;
-use crate::engine::tools::CalledTool;
-use crate::store::db::Event;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{Clock, clip, duration};
 use janus_base::tr;
+use janus_model::chat::{ChatDir, ChatPlace, ChatWith};
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::{RecordKind, SoloKind};
+use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::session::status::StatusNote;
+use janus_model::tools::CalledTool;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -575,9 +575,9 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             )
         }
         EventKind::BoardPosted => {
-            let m = match crate::team::run::model::event_data::BoardPostKind::of(d) {
-                crate::team::run::model::event_data::BoardPostKind::Note => "·",
-                crate::team::run::model::event_data::BoardPostKind::Progress => "↗",
+            let m = match janus_model::run::event_data::BoardPostKind::of(d) {
+                janus_model::run::event_data::BoardPostKind::Note => "·",
+                janus_model::run::event_data::BoardPostKind::Progress => "↗",
             };
             let t = if d["text"].is_string() { text(&d["text"]) } else { e.text.clone() };
             note(tr!(l, "{m} 协作者写回看板：{t}", "{m} Collaborator posted to the board: {t}"), None)

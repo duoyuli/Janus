@@ -5,16 +5,17 @@ use crate::agents::kinds::AgentKind;
 use crate::app::App;
 use crate::app::told::Happened;
 use crate::engine::acp::client::{AcpConn, Incoming};
-use crate::engine::acp::seats::Asker;
-use crate::engine::acp::seats::Seat;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
-use crate::engine::session::delivery::PromptChannel;
-use crate::engine::session::status::*;
 use crate::engine::session::*;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::now_ms;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::seats::Asker;
+use janus_model::seats::Seat;
+use janus_model::session::SessionKey;
+use janus_model::session::delivery::PromptChannel;
+use janus_model::session::status::*;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -451,7 +452,7 @@ impl App {
             h,
             ev(EventKind::SessionPrompt, Actor::Janus, channel.label())
                 .to(Actor::of(ctx.member))
-                .scope(ctx)
+                .scope(ctx.subtask, ctx.attempt)
                 .data(json!({ "channel": channel, "session": sid, "prompt": prompt })),
         );
     }

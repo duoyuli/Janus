@@ -4,9 +4,9 @@
 //! `wire_enum!`. The allowed moves are stated once, in `can_transition_to`; a call that does not
 //! fit is a bug in the caller.
 
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::{Ev, ev};
+use crate::record::Actor;
+use crate::record::events::EventKind;
+use crate::record::log::{Ev, ev};
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
 
@@ -120,7 +120,7 @@ wire_enum! {
 impl RecordFailure {
     /// The record failing for this reason with `error` (`run.failed`): the reason is kept apart,
     /// so each reader words it in their own language (`text`); the event's text is the log's.
-    pub(crate) fn event(self, error: &str) -> Ev {
+    pub fn event(self, error: &str) -> Ev {
         ev(EventKind::RunFailed, Actor::Janus, self.text(Lang::Zh, error))
             .data(serde_json::json!({ "error": error, "reason": self }))
     }

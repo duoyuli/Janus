@@ -2,8 +2,8 @@
 //! deleted with the runs (`insert_record`, `record`, `delete_record`).
 
 use super::Db;
-use crate::engine::record::status::RecordStatus;
 use anyhow::Result;
+use janus_model::record::status::RecordStatus;
 use rusqlite::params;
 
 // @project-doc docs/architecture/20261031-data_model.md#sqlite_tables

@@ -2,10 +2,10 @@
 //! action rule (`engine::record::ops`). A Solo is stopped and continued; it has no queue, no pause
 //! and no result to accept, and a Loop's session is paused and deleted with its Loop.
 
-use crate::engine::record::SoloKind;
-use crate::engine::record::ops::{Common, Reason, RecordOp, Why};
-use crate::engine::record::status::RecordStatus;
 use janus_base::lang::Lang;
+use janus_model::record::SoloKind;
+use janus_model::record::ops::{Common, Reason, RecordOp, Why};
+use janus_model::record::status::RecordStatus;
 
 /// What the rule reads about a Solo: the service's memory of it when it is live, its record
 /// otherwise.

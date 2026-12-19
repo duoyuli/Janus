@@ -65,7 +65,7 @@ pub struct AcpConn {
     _pin: Option<Arc<crate::agents::runtimes::VersionPin>>,
     /// The place this process takes among the open agent processes (`seats`), given back when it is
     /// killed or dropped.
-    seat: StdMutex<Option<crate::engine::acp::seats::Seat>>,
+    seat: StdMutex<Option<janus_model::seats::Seat>>,
     /// Where its messages go, for one taken out that was not the startup banner. Weak: the
     /// orchestrator learns the session ended when every sender is gone (`kill` aborts the reader).
     incoming: mpsc::WeakUnboundedSender<Incoming>,
@@ -315,7 +315,7 @@ impl AcpConn {
     }
 
     /// Hold `seat` for as long as this process is open.
-    pub fn hold(&self, seat: crate::engine::acp::seats::Seat) {
+    pub fn hold(&self, seat: janus_model::seats::Seat) {
         *self.seat.lock().unwrap() = Some(seat);
     }
 

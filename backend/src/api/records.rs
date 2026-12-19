@@ -6,13 +6,13 @@ use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
 use crate::chat::NewChat;
 use crate::engine::action::{ActionReply, ActionRequest};
-use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db;
 use crate::team::run::orchestrator::NewRun;
 use crate::usage;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_model::record::{RecordKind, SoloKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -86,7 +86,7 @@ fn listed(
                 .ok_or_else(|| ApiError::bad_request(format!("cursor 不对：{c}")))?,
         ),
     };
-    let statuses = (q.attention == Some(1)).then(|| crate::engine::record::status::RecordStatus::ASKING.to_vec());
+    let statuses = (q.attention == Some(1)).then(|| janus_model::record::status::RecordStatus::ASKING.to_vec());
     let page = db::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
     let (runs, more) = app.db.records_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
@@ -258,7 +258,7 @@ pub(super) struct Proposed {
     agent: String,
     /// The person's changes to some of them, by number: each one whole, as the proposal reads.
     #[serde(default)]
-    edits: std::collections::HashMap<String, crate::employee::file::EmployeeFile>,
+    edits: std::collections::HashMap<String, janus_model::employee::file::EmployeeFile>,
 }
 
 /// Save the picked employees (`picks`, their numbers) of the chat's open proposal, with the

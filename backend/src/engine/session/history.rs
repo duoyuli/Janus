@@ -5,12 +5,12 @@
 //! (`held_when_stopped`). The same for a goal run and a Solo.
 
 use super::{HubState, Msg, Note, Sender};
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::session::delivery::Delivery;
-use crate::store::db::Event;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::session::delivery::Delivery;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -130,7 +130,7 @@ fn text_of(d: &Value) -> String {
 /// A collaborator's question that went to the person is escalated by Janus for its subtask.
 pub(crate) fn is_lead_question(e: &Event) -> bool {
     e.kind() == EventKind::QuestionEscalated
-        && e.data.as_ref().is_some_and(|d| crate::engine::record::actor::named(&d["from"]) == Some(Actor::Lead))
+        && e.data.as_ref().is_some_and(|d| janus_model::record::actor::named(&d["from"]) == Some(Actor::Lead))
 }
 
 /// The questions the lead handed the person that nobody has answered or withdrawn, oldest first:

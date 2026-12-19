@@ -4,9 +4,9 @@
 //! Loops' clocks), not worked out again here.
 
 use super::*;
-use crate::engine::record::SoloKind;
 use crate::inbox::InboxEntry;
 use crate::inbox::entries::InboxKind;
+use janus_model::record::SoloKind;
 use std::collections::HashSet;
 
 /// The most runs, chats and entries each part lists.
@@ -203,8 +203,8 @@ fn team_words(name: String, l: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Part, SeenOnly};
-    use crate::engine::record::{RecordKind, SoloKind};
     use janus_base::lang::Lang;
+    use janus_model::record::{RecordKind, SoloKind};
 
     /// A goal of a team set to Off and a Loop's or consolidation's session of an open team are
     /// both seen only, for different reasons, each said so.

@@ -191,7 +191,7 @@ impl App {
         let DispatchTo::Team(team) = &d.to else { bail!("这份草稿是给对话的") };
         let Some(asked) = d.asked.said() else { bail!("跟进不经草稿派给团队") };
         let key = format!("steward:{}", asked.id);
-        if self.db.dispatched(team, crate::engine::record::status::RunOrigin::Steward, &key)?.is_some() {
+        if self.db.dispatched(team, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
             bail!("这条消息已经交给过这个团队了");
         }
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();

@@ -6,8 +6,8 @@
 
 use super::sessions::{member_key, subtask_key};
 use super::text;
-use crate::engine::record::events::EventKind;
-use crate::store::db::Event;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashSet};

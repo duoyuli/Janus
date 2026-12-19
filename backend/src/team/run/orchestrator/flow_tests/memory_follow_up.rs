@@ -4,10 +4,10 @@
 
 use super::memory::{remember, write_memory};
 use super::*;
-use crate::engine::record::RecordKind;
 use crate::steward::store::teams::DispatchTarget;
 use crate::steward::store::wiki::{NotedBy, Sent};
 use janus_base::lang::Lang;
+use janus_model::record::RecordKind;
 
 /// A delivered goal run of team `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
 /// in which checks failed at length, then the person said things to both and turned down a
@@ -152,7 +152,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
         .db
         .insert_record(
             "c-failed",
-            RecordKind::Solo(crate::engine::record::SoloKind::Chat),
+            RecordKind::Solo(janus_model::record::SoloKind::Chat),
             "看看",
             "/tmp",
             &json!({}),

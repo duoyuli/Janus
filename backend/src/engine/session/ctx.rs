@@ -1,7 +1,8 @@
 //! Who a session speaks for, and the open session a prompt turn runs in.
 
 use crate::engine::acp::client::{AcpConn, Incoming};
-use crate::engine::session::{Owner, SessionKey};
+use crate::engine::session::Owner;
+use janus_model::session::SessionKey;
 use std::sync::Arc;
 use tokio::sync::mpsc;
 

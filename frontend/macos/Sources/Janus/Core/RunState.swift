@@ -60,7 +60,7 @@ struct Attempt {
     }
 }
 
-/// What an output is (`OutputKind` in `backend/src/team/run/model/event_data.rs`).
+/// What an output is (`OutputKind` in `backend/crates/janus-model/src/run/event_data.rs`).
 enum OutputKind: String, CaseIterable {
     case report
     case subtaskChanges = "subtask_changes", runChanges = "run_changes"
@@ -490,7 +490,7 @@ struct MemberLine {
     }
 }
 
-/// What can be done to the whole run now, as the server answers it (the rule of the record's kind, `backend/src/engine/record/ops.rs`):
+/// What can be done to the whole run now, as the server answers it (the rule of the record's kind, `backend/crates/janus-model/src/record/ops.rs`):
 /// each action by its `type` (`pause`, `resume`, `cancel`, `start`, `accept`, `resumeRun`,
 /// `delete`), and why not. At a replayed position nothing can be done.
 struct RunActions {

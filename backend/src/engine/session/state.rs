@@ -3,9 +3,11 @@
 //! the main session. The holder's state shares the lock, so a goal run changes its subtasks and
 //! its sessions in one step, as before the session layer was split out.
 
-use super::{Note, Pending, SendTo, SessionKey, Steer};
+use super::{Note, Pending, SendTo, Steer};
+
 use crate::engine::acp::client::AcpConn;
 use janus_base::util::now_ms;
+use janus_model::session::SessionKey;
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;

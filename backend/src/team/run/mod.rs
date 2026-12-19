@@ -8,17 +8,16 @@
 pub(crate) mod attempts;
 pub(crate) mod board;
 pub(crate) mod lead;
-pub(crate) mod model;
 pub(crate) mod orchestrator;
 pub(crate) mod queue;
 
 use crate::app::App;
-use crate::engine::session::SessionKey;
-use crate::engine::tools::MemoryAccess;
-use crate::engine::tools::{Tools, Toolset};
-use crate::store::db::Event;
 use crate::team::run::orchestrator::Run;
 use anyhow::Result;
+use janus_model::record::log::Event;
+use janus_model::session::SessionKey;
+use janus_model::tools::MemoryAccess;
+use janus_model::tools::{Tools, Toolset};
 
 /// How a goal's lead works with Janus: the collaboration part of its system layer, given `events`,
 /// the run's log so far (after delivery, in a new session, where the goal stands).

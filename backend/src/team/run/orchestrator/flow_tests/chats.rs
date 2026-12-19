@@ -3,10 +3,10 @@
 
 use super::*;
 use crate::chat::NewChat;
-use crate::employee::file::EmployeeFile;
 use crate::employee::history::Editor;
 use crate::engine::action::ActionReply;
-use crate::engine::record::{RecordKind, SoloKind};
+use janus_model::employee::file::EmployeeFile;
+use janus_model::record::{RecordKind, SoloKind};
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
@@ -103,7 +103,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert!(!goals.iter().any(|r| r.id == id), "a chat is not on a team's list");
     assert!(chats.iter().any(|r| r.id == id));
     assert!(
-        events(&h.app, &id).iter().all(|e| e.owner == crate::engine::record::LogOwner::Solo),
+        events(&h.app, &id).iter().all(|e| e.owner == janus_model::record::LogOwner::Solo),
         "a chat's events are in a Solo's log"
     );
     let _ = std::fs::remove_dir_all(&h.dir);

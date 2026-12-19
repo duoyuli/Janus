@@ -8,9 +8,9 @@ pub(crate) mod retract;
 pub(crate) mod session;
 pub(crate) use session::Said;
 
-use crate::engine::record::ops::{self, RecordOp};
 use crate::engine::session::{ControlVia, InputAction};
 use janus_base::lang::Lang;
+use janus_model::record::ops::{self, RecordOp};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -169,7 +169,7 @@ impl SessionTarget {
 }
 
 impl RecordAction {
-    /// The action on the whole record it is, which the rule of the record's kind answers (`engine::record::ops`).
+    /// The action on the whole record it is, which the rule of the record's kind answers (`janus_model::record::ops`).
     pub(crate) fn op(&self) -> Option<RecordOp> {
         match self {
             RecordAction::Pause => Some(RecordOp::Pause),

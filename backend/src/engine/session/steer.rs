@@ -70,8 +70,8 @@ wire_enum! {
 
 impl Sender {
     /// The message's `actor`.
-    pub(crate) fn actor(self) -> crate::engine::record::Actor {
-        use crate::engine::record::Actor;
+    pub(crate) fn actor(self) -> janus_model::record::Actor {
+        use janus_model::record::Actor;
         match self {
             Sender::User => Actor::User,
             Sender::Lead => Actor::Lead,

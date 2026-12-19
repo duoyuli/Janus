@@ -69,7 +69,7 @@ impl File {
 const UNTRACKED: &str = "# 未跟踪的新文件";
 
 /// The most lines of one file a reading keeps: a window cannot draw a generated file whole.
-pub const FILE_LINES: usize = 2000;
+pub(crate) const FILE_LINES: usize = 2000;
 /// The most characters of one line kept; a longer one (minified code) ends in `…`.
 const LINE_CHARS: usize = 1000;
 

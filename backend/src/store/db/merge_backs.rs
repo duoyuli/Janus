@@ -3,8 +3,8 @@
 //! starts) and for every run since a time (which commits of a repository Janus's runs made).
 
 use super::{Db, sql_kinds};
-use crate::engine::record::events::EventKind;
 use anyhow::Result;
+use janus_model::record::events::EventKind;
 use rusqlite::params;
 use serde_json::Value;
 
@@ -20,7 +20,7 @@ pub struct MergeBack {
     pub branch: String,
     /// The commit holding the result, which the branch has now.
     pub result: String,
-    /// Where the run's commits on the branch start (`crate::worktrees::Accepted::onto`):
+    /// Where the run's commits on the branch start (`janus_model::worktrees::Accepted::onto`):
     /// `onto..result` are the commits it put there.
     pub onto: Option<String>,
     /// Whether it moved the branch (`commit`); not when the branch had the result already.

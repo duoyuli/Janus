@@ -4,8 +4,8 @@
 //! 30 days, can be put back.
 
 use super::*;
-use crate::engine::record::{RecordKind, SoloKind};
 use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
+use janus_model::record::{RecordKind, SoloKind};
 
 /// A memory's version as the clients show it: the memory's words (`memory_words`), with the record
 /// it was written in titled as the lists title it.

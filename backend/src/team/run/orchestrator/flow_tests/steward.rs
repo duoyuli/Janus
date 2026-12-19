@@ -5,11 +5,11 @@
 //! prompt names (`call <tool> <args>`).
 
 use super::*;
-use crate::engine::record::RecordKind;
 use crate::steward::store::MessageKind;
 use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::store::wiki::FollowUpState;
 use crate::steward::tests::typed;
+use janus_model::record::RecordKind;
 
 /// Set up the steward of `h`'s app with the team of its team at `access`, and note what
 /// its runs do.
@@ -88,7 +88,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     steward(&h, "ask");
     let run = sent(&h.app, "把白屏修了", "修好 Safari 白屏").await;
     let row = h.app.db.record(&run).unwrap().unwrap();
-    assert_eq!(row.origin, crate::engine::record::status::RunOrigin::Steward);
+    assert_eq!(row.origin, janus_model::record::status::RunOrigin::Steward);
     assert!(row.origin.dispatch_key().is_some_and(|k| k.starts_with("steward:u")));
     // The goal: what the steward wrote, then the person's words as Janus copied them, then the
     // steward's background, each said for what it is.
@@ -435,7 +435,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     let run = sent["run"].as_str().unwrap();
     let row = h.app.db.record(run).unwrap().unwrap();
     assert_eq!(row.goal, "把报价单发给王总");
-    assert_eq!(row.origin, crate::engine::record::status::RunOrigin::Steward);
+    assert_eq!(row.origin, janus_model::record::status::RunOrigin::Steward);
     assert_eq!(row.origin.dispatch_key(), Some(format!("follow-up:{id}").as_str()));
     assert!(h.app.send_follow_up(id, typed(json!({ "to": "team", "team": "ws", "goal": "再来" }))).is_err(), "once");
     let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();

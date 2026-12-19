@@ -23,7 +23,7 @@ enum ChatWith: Equatable {
 }
 
 /// Where a chat works and who it is with, as its record keeps them (`snapshot.chat`;
-/// `ChatPlace` in `backend/src/chat/model.rs`). Either is nil for a value this app does not know.
+/// `ChatPlace` in `backend/crates/janus-model/src/chat.rs`). Either is nil for a value this app does not know.
 struct ChatPlace {
     enum With: String, CaseIterable { case employee, agent }
     enum Dir: String, CaseIterable { case own, project }

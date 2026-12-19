@@ -5,7 +5,7 @@
 //! the skill first.
 
 use super::*;
-use crate::engine::record::RecordKind;
+use janus_model::record::RecordKind;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {

@@ -4,20 +4,20 @@
 //! handed in is taken by the attempt when the turn ends.
 
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
 use crate::team::run::board::tools::no_subtask;
 use crate::team::run::board::tools::*;
-use crate::team::run::model::event_data::BoardPostKind;
-use crate::team::run::model::evidence::Check;
-use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::orchestrator::prompts::result_from_json;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::run::event_data::BoardPostKind;
+use janus_model::run::evidence::Check;
+use janus_model::run::subtasks::SubtaskDef;
 use serde_json::Value;
 use serde_json::json;
 
@@ -96,7 +96,7 @@ impl App {
         // a verdict from a verification. A criterion reported unmet is not a problem of form.
         let as_formed: Vec<Check> =
             result.checks.iter().map(|c| Check { passed: c.passed || !verifier, ..c.clone() }).collect();
-        let mut malformed = crate::team::run::model::evidence::gaps_for(
+        let mut malformed = janus_model::run::evidence::gaps_for(
             &def.accept,
             &result.summary,
             &as_formed,
@@ -290,7 +290,7 @@ impl App {
                 continue;
             }
             let label = tr!(lang, "建议子任务 {title}", "Proposed subtask {title}");
-            let owns = crate::team::run::model::subtasks::read_owns(&item["owns"], &label, &mut errors, lang);
+            let owns = janus_model::run::subtasks::read_owns(&item["owns"], &label, &mut errors, lang);
             let accept: Vec<String> = item["accept"]
                 .as_array()
                 .map(|a| {

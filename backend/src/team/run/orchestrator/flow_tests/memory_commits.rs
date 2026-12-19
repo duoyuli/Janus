@@ -6,9 +6,9 @@
 
 use super::memory::{layer, remember, write_memory};
 use super::*;
-use crate::engine::record::log::ev;
-use crate::engine::record::{Actor, RecordKind, SoloKind};
 use janus_base::lang::Lang;
+use janus_model::record::log::ev;
+use janus_model::record::{Actor, RecordKind, SoloKind};
 
 /// Team `ws` reads its repository's commits, or not, in folder `path` (none: as it is).
 fn set_team(h: &Harness, read_commits: bool, path: Option<&Path>) {

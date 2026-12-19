@@ -4,13 +4,13 @@
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{RunState, SubtaskShown, goal_title};
-use crate::engine::record::status::RecordStatus;
-use crate::engine::record::{RecordKind, SoloKind};
-use crate::engine::session::status::MemberStatus;
 use crate::store::db::RecordRow;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::tr;
+use janus_model::record::status::RecordStatus;
+use janus_model::record::{RecordKind, SoloKind};
+use janus_model::session::status::MemberStatus;
 use serde::Serialize;
 use std::collections::BTreeMap;
 

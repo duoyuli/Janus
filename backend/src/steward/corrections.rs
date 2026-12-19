@@ -6,7 +6,6 @@
 
 use super::follow_ups::{GOAL_MAX, TEXT_MAX};
 use crate::app::App;
-use crate::engine::record::events::EventKind;
 use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
 use crate::team::memory::consolidation::Corrections;
 use anyhow::Result;
@@ -14,6 +13,7 @@ use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
 
 /// The digital employee such a follow-up is suggested to: the default one who designs digital
@@ -191,7 +191,7 @@ mod tests {
             external: false,
             basis: Default::default(),
             record_id: None,
-            who: crate::engine::record::Actor::Lead,
+            who: janus_model::record::Actor::Lead,
             author: String::new(),
             created_at: 0,
             updated_at: 0,

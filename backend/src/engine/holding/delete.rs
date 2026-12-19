@@ -4,8 +4,8 @@
 
 use crate::app::App;
 use crate::engine::action::Refused;
-use crate::engine::record::RecordKind;
 use crate::engine::session::{Deleted, Member};
+use janus_model::record::RecordKind;
 use std::sync::Arc;
 
 impl App {
@@ -51,9 +51,9 @@ impl App {
 mod delete_tests {
     use super::*;
     use crate::app::testkit::test_app;
-    use crate::engine::record::status::RecordStatus;
-    use crate::engine::record::{LogOwner, RecordKind};
-    use crate::store::db::Event;
+    use janus_model::record::log::Event;
+    use janus_model::record::status::RecordStatus;
+    use janus_model::record::{LogOwner, RecordKind};
     use serde_json::json;
     use std::path::PathBuf;
 

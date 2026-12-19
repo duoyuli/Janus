@@ -7,11 +7,11 @@
 use super::chats::replied;
 use super::steward::{say, steward};
 use super::*;
-use crate::engine::record::status::RunOrigin;
-use crate::engine::record::{RecordKind, SoloKind};
 use crate::steward::DraftSend;
 use crate::steward::store::MessageKind;
 use crate::steward::store::teams::TeamMessageKind;
+use janus_model::record::status::RunOrigin;
+use janus_model::record::{RecordKind, SoloKind};
 
 /// The steward's notes of what a chat it started said, oldest first.
 fn replies(app: &App) -> Vec<crate::steward::store::Message> {

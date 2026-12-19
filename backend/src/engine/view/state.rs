@@ -3,13 +3,13 @@
 //! deliveries. The rest of `record_view` reads it to lay out the views.
 
 use super::*;
-use crate::engine::record::Actor;
-use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Withdrawal;
-use crate::engine::tools::{CalledTool, JanusTool};
-use crate::team::run::model::status::SubtaskStatus;
 use janus_base::pill::Pill;
 use janus_base::problem::Problem;
+use janus_model::record::Actor;
+use janus_model::record::{RecordKind, SoloKind};
+use janus_model::run::status::SubtaskStatus;
+use janus_model::tools::{CalledTool, JanusTool};
 
 wire_enum! {
     /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps
@@ -937,8 +937,8 @@ impl RunState {
                     }
                     // The scheduler says what follows: another attempt, or the subtask failed (its
                     // `subtask.failed` comes next, and until then it is not shown as waiting to start).
-                    if d["next"].as_str().and_then(crate::team::run::model::event_data::AfterAttempt::parse)
-                        != Some(crate::team::run::model::event_data::AfterAttempt::Failed)
+                    if d["next"].as_str().and_then(janus_model::run::event_data::AfterAttempt::parse)
+                        != Some(janus_model::run::event_data::AfterAttempt::Failed)
                     {
                         x.status = SubtaskShown::Ready;
                     }
@@ -989,7 +989,7 @@ impl RunState {
         self.run.branch = text(&d["worktree"]["branch"]);
         self.run.carried = list(&d["worktree"]["carried"]).len();
         if !self.run.repo.is_empty() {
-            self.run.own_branch = crate::worktrees::own_branch(&e.record_id);
+            self.run.own_branch = janus_model::worktrees::own_branch(&e.record_id);
         }
         self.run.git = truthy(&d["git"]);
         self.run.base_ref = text(&d["baseRef"]);
@@ -1092,7 +1092,7 @@ impl RunState {
         if let Some(id) = d["id"].as_str() {
             if e.actor() == Actor::User && e.to() == Some(Actor::Lead) && e.subtask.is_none() {
                 self.lead_asks.push((e.seq, visible_text(&text(&d["text"]))));
-                if let Some(goal) = crate::engine::session::goal_settle::goal_set(&text(&d["text"])) {
+                if let Some(goal) = janus_model::session::goal_settle::goal_set(&text(&d["text"])) {
                     self.run.goal_now = Some(goal.to_string());
                 }
             }
@@ -1258,7 +1258,7 @@ impl RunState {
             // its risks.
             x.checks = list(&d["checks"]).to_vec();
             x.risks = texts(&d["risks"]);
-            if crate::engine::record::actor::named(&d["acceptedBy"]) != Some(Actor::Lead) {
+            if janus_model::record::actor::named(&d["acceptedBy"]) != Some(Actor::Lead) {
                 x.trace_gaps = texts(&d["traceGaps"]);
                 x.trace_notes = texts(&d["traceNotes"]);
             }

@@ -4,8 +4,8 @@
 
 use super::*;
 use crate::agents::kinds::BoardWait;
-use crate::engine::record::RecordKind;
 use crate::team::run::board::member;
+use janus_model::record::RecordKind;
 
 /// The watchdog tells the lead about an attempt whose session has shown no sign of work this long.
 pub const STALL_AFTER: Duration = Duration::from_secs(10 * 60);
@@ -62,10 +62,10 @@ pub(crate) enum BrokeOff {
 
 impl BrokeOff {
     /// How `attempt.started` records it (`data.brokeOff`).
-    pub(crate) fn record(&self) -> crate::team::run::model::event_data::BrokeOffKind {
+    pub(crate) fn record(&self) -> janus_model::run::event_data::BrokeOffKind {
         match self {
-            BrokeOff::Restart => crate::team::run::model::event_data::BrokeOffKind::Restart,
-            BrokeOff::Failure(_) => crate::team::run::model::event_data::BrokeOffKind::Failure,
+            BrokeOff::Restart => janus_model::run::event_data::BrokeOffKind::Restart,
+            BrokeOff::Failure(_) => janus_model::run::event_data::BrokeOffKind::Failure,
         }
     }
 }
@@ -100,7 +100,7 @@ pub struct NewRun {
     #[serde(default, rename = "tokenReference")]
     pub token_reference: Option<i64>,
     /// Start from the person's uncommitted changes too, not only from their last commit
-    /// (`crate::worktrees::carry`); the preflight offers it when there are any.
+    /// (`janus_model::worktrees::carry`); the preflight offers it when there are any.
     #[serde(default)]
     pub carry: bool,
 }
@@ -512,7 +512,7 @@ pub(crate) struct RunState {
     pub(crate) lead: LeadState,
     /// What each subtask left in the working directory: the files it edited, who edited each file last,
     /// and the conflicts already reported (see `traces`).
-    pub(crate) traces: crate::team::run::model::traces::Traces,
+    pub(crate) traces: janus_model::run::traces::Traces,
 }
 
 impl RunState {
@@ -695,7 +695,7 @@ impl LeadState {
     }
 }
 
-/// Where a run on a git repository works: its own worktree of `repo` (see `crate::worktrees`).
+/// Where a run on a git repository works: its own worktree of `repo` (see `janus_model::worktrees`).
 /// A run without one works in the team directory itself.
 #[derive(Clone, Debug)]
 pub(crate) struct WorktreeOf {
@@ -784,7 +784,7 @@ impl Run {
                 r.workdir,
                 r.members,
                 r.asker,
-                crate::engine::session::Log::new(crate::engine::record::LogOwner::Run, r.last_seq),
+                crate::engine::session::Log::new(janus_model::record::LogOwner::Run, r.last_seq),
                 RunState { status: r.status, ..Default::default() },
             ),
             goal: r.goal,

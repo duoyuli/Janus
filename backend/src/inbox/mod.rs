@@ -11,14 +11,14 @@ pub use entries::{Alert, Candidate, InboxEntry, inbox_entries, reads_events};
 
 use crate::app::App;
 use crate::engine::holding::views::team_of;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::status::RecordStatus;
-use crate::engine::record::{LogOwner, RecordKind, SoloKind};
 use crate::engine::view::{Words, pending};
 use crate::store::db::{InboxMark, RecordRow, RecordsPage};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
+use janus_model::record::events::EventKind;
+use janus_model::record::status::RecordStatus;
+use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;

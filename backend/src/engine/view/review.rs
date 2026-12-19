@@ -2,9 +2,9 @@
 //! the person should look at before accepting (`Signal`), and what they asked for in its round.
 
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
-use crate::engine::record::status::RecordStatus;
-use crate::team::run::model::status::{MergeState, SubtaskStatus};
 use janus_base::pill::Tone;
+use janus_model::record::status::RecordStatus;
+use janus_model::run::status::{MergeState, SubtaskStatus};
 use serde::Serialize;
 use std::collections::BTreeSet;
 

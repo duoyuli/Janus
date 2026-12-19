@@ -1,26 +1,26 @@
 //! The board messages the lead reads: which board events wake or end its `wait`, and each event as
 //! one entry in the lead's words.
 
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
 use crate::engine::session::LOOP_REPEAT;
-use crate::engine::session::delivery::Delivery;
 use crate::engine::session::watch::StallReason;
-use crate::store::db::Event;
 use crate::team::run::attempts::session::*;
-use crate::team::run::model::event_data::AfterAttempt;
-use crate::team::run::model::event_data::BoardPostKind;
-use crate::team::run::model::event_data::FailReason;
-use crate::team::run::model::event_data::ReopenReason;
-use crate::team::run::model::evidence::Summary;
-use crate::team::run::model::evidence::Verdict;
-use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::prompts::result_from_json;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::span;
 use janus_base::text::{clip, compact};
 use janus_base::tr;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::run::event_data::AfterAttempt;
+use janus_model::run::event_data::BoardPostKind;
+use janus_model::run::event_data::FailReason;
+use janus_model::run::event_data::ReopenReason;
+use janus_model::run::evidence::Summary;
+use janus_model::run::evidence::Verdict;
+use janus_model::run::status::SubtaskStatus;
+use janus_model::session::delivery::Delivery;
 use serde_json::Value;
 
 /// Events that wake an active `janus.wait` call to look at the board again, so the lead never
@@ -528,7 +528,7 @@ fn succeeded_entry(
     {
         msg.push_str(&format!(
             "\n  {}",
-            crate::team::run::model::subtasks::FilesSince::of(earlier, now).for_lead(target, lang)
+            janus_model::run::subtasks::FilesSince::of(earlier, now).for_lead(target, lang)
         ));
     }
     if !risks.is_empty() {

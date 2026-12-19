@@ -3,5 +3,4 @@
 //! and how many agent processes may be open at once (`seats`).
 
 pub(crate) mod client;
-pub(crate) mod seats;
 pub(crate) mod updates;

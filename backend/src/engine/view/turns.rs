@@ -11,12 +11,12 @@
 
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
-use crate::engine::record::events::EventKind;
-use crate::engine::session::delivery::{Delivery, PromptChannel};
-use crate::engine::tools::{CalledTool, JanusTool};
-use crate::store::db::Event;
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::tools::{CalledTool, JanusTool};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};

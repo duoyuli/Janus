@@ -10,15 +10,15 @@ use super::review::{Review, ReviewStage};
 use super::turns::{Gap, Row};
 use super::words::Words;
 use super::{RunState, list, text, texts, truthy, visible_text};
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
 use crate::engine::session::watch::StallReason;
-use crate::store::db::Event;
-use crate::team::run::model::event_data::ReopenReason;
-use crate::team::run::model::evidence::Verdict;
 use janus_base::pill::Tone;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::run::event_data::ReopenReason;
+use janus_model::run::evidence::Verdict;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -278,7 +278,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.group = true;
             p.text = text(&d["summary"]);
             let target = &t.verifies;
-            let accepted_by_lead = crate::engine::record::actor::named(&d["acceptedBy"]) == Some(Actor::Lead);
+            let accepted_by_lead = janus_model::record::actor::named(&d["acceptedBy"]) == Some(Actor::Lead);
             (p.title, p.tone) = match d["verdict"].as_str().and_then(Verdict::parse) {
                 Some(Verdict::Approved) => (tr!(l, "验证通过 {target}", "Verified {target}"), Some(Tone::Green)),
                 Some(Verdict::Rejected) => {
@@ -314,7 +314,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             p.by = Actor::Janus;
             p.group = true;
             p.tone = Some(Tone::Red);
-            p.text = if d["reason"] == crate::team::run::model::event_data::FailReason::Verification.as_str() {
+            p.text = if d["reason"] == janus_model::run::event_data::FailReason::Verification.as_str() {
                 tr!(l, "{id} 没通过验收，不会自动重试", "{id} failed its acceptance and will not be retried")
             } else {
                 tr!(l, "{id} 失败了：{}", "{id} failed: {}", clip(&text(&d["error"]), 200))
@@ -432,7 +432,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             subtask.as_ref()?;
             p.kind = PostKind::Note;
             p.text = d["text"].as_str().map(str::to_owned).unwrap_or_else(|| e.text.clone());
-            p.title = crate::team::run::model::event_data::BoardPostKind::of(d).label(l).into();
+            p.title = janus_model::run::event_data::BoardPostKind::of(d).label(l).into();
         }
         EventKind::QuestionAsked => {
             subtask.as_ref()?;

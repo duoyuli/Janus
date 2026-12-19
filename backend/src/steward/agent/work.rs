@@ -11,7 +11,6 @@
 //!
 
 use crate::app::App;
-use crate::attachments::Checked;
 use crate::steward::agent::{prompts, tools};
 use crate::steward::sidecar::NeededBy;
 use crate::steward::sources::Pace;
@@ -22,6 +21,7 @@ use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_model::attachments::Checked;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -443,7 +443,7 @@ impl App {
     /// The person writes to the steward in the app, maybe with pictures (`images`, as a run's
     /// message takes them: any refused refuses the message); its answer comes back once written.
     pub async fn steward_message(self: &Arc<Self>, ask: MessageAsk) -> Result<Value> {
-        let images = crate::attachments::decode(&ask.images)?;
+        let images = janus_model::attachments::decode(&ask.images)?;
         let mut said = Self::steward_said(&ask.text, Via::App, images.len()).context("消息是空的")?;
         said.images = self.keep_steward_images(&said.id, images.into_iter().map(|(c, _)| c).collect())?;
         self.db.add_message(&said)?;
@@ -495,7 +495,7 @@ impl App {
         let Ok(bytes) = std::fs::read(self.cfg.layout.steward_images().join(&m.id).join(&p.file)) else {
             return Ok(None);
         };
-        Ok(crate::attachments::sniff(&bytes).map(|(mime, _)| (mime, bytes)))
+        Ok(janus_model::attachments::sniff(&bytes).map(|(mime, _)| (mime, bytes)))
     }
 
     /// The pictures of `m` as pi's image content, read back and checked again; one gone or
@@ -506,7 +506,7 @@ impl App {
             .iter()
             .filter_map(|p| {
                 let bytes = std::fs::read(dir.join(&p.file)).ok()?;
-                let c = crate::attachments::check(bytes, 1).ok()?;
+                let c = janus_model::attachments::check(bytes, 1).ok()?;
                 Some(json!({ "type": "image", "mimeType": c.mime, "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &c.bytes) }))
             })
             .collect()

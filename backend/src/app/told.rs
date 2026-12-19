@@ -5,9 +5,9 @@
 //! goes in the background (`App::me`), out of the teller's way, since the teller may hold locks.
 
 use crate::app::App;
-use crate::engine::record::LogOwner;
-use crate::engine::record::status::RecordStatus;
 use crate::store::db::RecordRow;
+use janus_model::record::LogOwner;
+use janus_model::record::status::RecordStatus;
 
 /// Something that happened, as a part tells it.
 #[derive(Clone, Copy, Debug)]

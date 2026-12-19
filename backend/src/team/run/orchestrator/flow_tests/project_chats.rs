@@ -4,8 +4,8 @@
 use super::chats::{chat, replied, with_library_server};
 use super::*;
 use crate::chat::NewChat;
-use crate::engine::record::{RecordKind, SoloKind};
 use janus_base::lang::Lang;
+use janus_model::record::{RecordKind, SoloKind};
 
 /// A project of the person's with a file in it, outside Git. The scripted agent answers
 /// as in a chat in a folder under a `chats` one.

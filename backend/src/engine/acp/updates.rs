@@ -4,8 +4,8 @@
 //! Each session update becomes an event (or nothing, when it repeats what was already said);
 //! `orchestrator::on_update` only calls in here.
 
-use crate::engine::record::events::EventKind;
 use janus_base::wire_enum;
+use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;

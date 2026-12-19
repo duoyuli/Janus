@@ -1,8 +1,8 @@
 //! What the person may do to a goal run now, and why not (`GoalFacts::allowed`): the run's part of
-//! the action rule (`engine::record::ops`).
+//! the action rule (`crate::record::ops`).
 
-use crate::engine::record::ops::{Common, Reason, RecordOp, Why};
-use crate::engine::record::status::RecordStatus;
+use crate::record::ops::{Common, Reason, RecordOp, Why};
+use crate::record::status::RecordStatus;
 use janus_base::lang::Lang;
 use janus_base::tr;
 
@@ -205,7 +205,7 @@ impl GoalFacts {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::record::ops::answers;
+    use crate::record::ops::answers;
 
     fn facts(status: RecordStatus, live: bool) -> GoalFacts {
         GoalFacts {

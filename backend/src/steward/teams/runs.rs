@@ -151,7 +151,7 @@ impl App {
         let id = run.trim();
         let row = self.db.record(id)?.context("没有这个任务或对话：用 overview 看在做的和等用户处理的")?;
         let whose = match row.kind {
-            RecordKind::Solo(crate::engine::record::SoloKind::Chat) => match self.db.dispatch_of_run(id)? {
+            RecordKind::Solo(janus_model::record::SoloKind::Chat) => match self.db.dispatch_of_run(id)? {
                 Some(d) => Whose::StewardChat(Box::new(d)),
                 None => Whose::PersonChat,
             },

@@ -11,12 +11,8 @@
 //! the processes it spawned (its process group). The transports themselves are in `library::mcp::client`.
 
 use crate::app::App;
-use crate::engine::record::Actor;
-use crate::engine::record::events::EventKind;
-use crate::engine::record::log::ev;
 use crate::engine::session::Holder;
 use crate::engine::session::Member;
-use crate::engine::session::SessionKey;
 use crate::library::mcp::cards::{Card, START_WAIT, callable};
 use crate::library::mcp::client::Backend;
 use crate::library::mcp::rpc::*;
@@ -28,6 +24,10 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_code_mode::tool_text;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::session::SessionKey;
 use serde_json::Value;
 use serde_json::json;
 use sha2::Digest;
