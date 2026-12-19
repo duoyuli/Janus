@@ -41,6 +41,7 @@
 - [2026-12-08 ACP 客户端的会话体验](20261208-acp_client_ux.md)：读 Zed、Lody、JetBrains 和其他 ACP 客户端的源码与文档，对照 Janus 的会话页，按 P0 / P1 / P2 列出整改项 U1–U23，另补斜杠命令和在会话里查看 Skill、MCP 的整改项 U24–U31，以及不采纳的部分。阅读时机：改动会话流、工具调用、审批或表单卡片、待发送区、斜杠命令、会话里的资源显示、错误显示、`initialize` 的能力声明，或评估 ACP 新能力时。
 - [2026-12-09 Artifacts：Open Artifacts 与 magpie](20261209-artifacts.md)：两种让 Agent 把页面交给用户看的做法，Janus 采纳 magpie 的不可变版本和工具发布，不做守护进程和页面运行时。阅读时机：评估给 Artifacts 加分享、运行时接口或新的打开方式时。
 - [2026-12-14 对话、团队和管家的记忆打通](20261214-memory_across_parts.md)：对照 Anthropic 的记忆文章、各家产品怎样在不同场景间共享个人记忆和本地检索的做法，采纳「关于你」常驻、两节只认用户原话、共用切词和 BM25；采纳的部分见 [ADR：对话、团队和管家共用「关于你」](../decisions/20261214-about_you.md)。阅读时机：评估会话带上哪些对用户的了解、记忆的作用域，或要不要上向量检索时。
+- [2026-12-18 竞品、目标用户、定位差异与三个机会](20261218-competitive_positioning.md)：按 2026-12-18 的公开一手资料对照 Claude Code、Codex、Cursor/Grok Build、Antigravity、GitHub Agent HQ、Orca、Conductor、Grok Bot、ChatGPT dots、Claude Cowork 10 个竞品，给出目标用户与痛点、七维定位差异、市场侧成功指标和三个机会（用户可选的独立验证质量门禁、可复用的团队打法模板、本地跨模型变更审阅）。阅读时机：定义产品范围与市场侧成功标准，评估独立验证策略、编排模板或变更审阅入口，或说明 Janus 与竞品的定位差异时。
 
 ## 约定
 
