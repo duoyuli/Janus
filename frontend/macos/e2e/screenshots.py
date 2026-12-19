@@ -28,7 +28,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
 from app import App  # noqa: E402
-from lib import ROOT, Fake, Failure, Registry, Server, free_addr, git_repo, http, local_token, run, say, stand_in_runtimes, wait  # noqa: E402
+from lib import ROOT, Fake, Failure, Registry, Server, build_web, free_addr, git_repo, http, local_token, run, say, stand_in_runtimes, wait  # noqa: E402
 from product import build  # noqa: E402
 from scenarios.steward import stand_in_sidecar  # noqa: E402
 
@@ -657,8 +657,8 @@ def publish(raw, out, lang):
 def each_language(langs, keep, do):
     """Build the service (with the web version it embeds) and the app, then `do(lang, server_bin,
     app_bin, node)` for each of `langs` (all when empty). `BASE` is removed after, unless `keep`."""
-    # The service embeds the web version as built: built first, as `just install` does.
-    run(["just", "web"], cwd=ROOT)
+    # The service embeds the web version as built: built first (unless unchanged), as `just install` does.
+    build_web()
     server_bin, app_bin, node = build(False)
     try:
         for lang in langs or sorted(TEXTS):

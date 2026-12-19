@@ -2,7 +2,7 @@
 """Web end-to-end test: the web client in Chrome, on the real server it is built into
 (docs/operations/20261206-e2e_tests.md#web_e2e).
 
-Builds the web client (`just web`) and the server that embeds it (cargo build),
+Builds the web client (`just web`, unless nothing it is built from changed since the last build) and the server that embeds it (cargo build),
 starts the server on a scratch Janus home at a free port of 127.0.0.1 with the stand-in agents,
 makes runs that wait on the person (questions with and without quick answers, a permission, a
 form, a delivery) and a chat that published a page, then runs the Playwright tests beside this script against it: Chrome is paired with a
@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # The server harness every part's end-to-end tests share (backend/e2e/lib.py).
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "..", "backend", "e2e")]
 
-from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, local_token, lower_priority, machine_lock, real_node, run, say, scratch, stand_in_runtimes, subtask, wait  # noqa: E402
+from lib import ADDR, ROOT, Ctx, Failure, Registry, Server, build_server, build_web, local_token, lower_priority, machine_lock, real_node, say, scratch, stand_in_runtimes, subtask, wait  # noqa: E402
 
 WEB = os.path.join(ROOT, "frontend", "web")
 
@@ -36,7 +36,7 @@ def build(built):
     """The server binary, with the web client built inside it (already built when `built`)."""
     if not built:
         say("构建 Web 版（just web）…")
-        run(["just", "web"], cwd=ROOT)
+        say("  构建好了" if build_web() else "  没有变化，沿用上次的构建")
     say("构建服务（cargo build）…")
     return build_server()
 

@@ -21,12 +21,10 @@ Usage: just e2e [--jobs N] [product test arguments …]
 
 import argparse
 import concurrent.futures
-import hashlib
 import json
 import os
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 
@@ -35,58 +33,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "..", "frontend", "macos", "e2e")]
 
 from app import APP_BUILT, build_app  # noqa: E402
-from lib import JOBS, ROOT, SERVER_BUILT, build_server, jobs, lower_priority, machine_lock, scratch  # noqa: E402
-
-WEB = os.path.join(ROOT, "frontend", "web")
-# What the web client's build reads besides its own folder: the Mac app's English strings
-# (frontend/web/strings-plugin.ts).
-WEB_STRINGS = os.path.join(ROOT, "frontend", "macos", "Sources", "Janus", "en.lproj", "Localizable.strings")
-# Folders of frontend/web the build does not read: what it installs and writes, and its tests.
-NOT_BUILT_FROM = {"node_modules", "dist", "e2e", "tests"}
-
-
-def web_state():
-    """What the web client is built from and what was built, as two digests: `dist` is as fresh
-    as the sources while both are what they were after the last build."""
-    sources = hashlib.sha256()
-    paths = [WEB_STRINGS]
-    for top, dirs, files in os.walk(WEB):
-        if top == WEB:
-            dirs[:] = [d for d in dirs if d not in NOT_BUILT_FROM]
-        paths += [os.path.join(top, f) for f in files if f != ".DS_Store"]
-    for path in sorted(paths):
-        with open(path, "rb") as f:
-            sources.update(os.path.relpath(path, ROOT).encode() + b"\0" + f.read() + b"\0")
-    built = hashlib.sha256()
-    dist = os.path.join(WEB, "dist")
-    for top, _, files in sorted(os.walk(dist)):
-        for f in sorted(files):
-            st = os.stat(os.path.join(top, f))
-            built.update(f"{os.path.relpath(os.path.join(top, f), dist)} {st.st_size} {st.st_mtime_ns}\n".encode())
-    return {"sources": sources.hexdigest(), "built": built.hexdigest()}
-
-
-def build_web():
-    """Build the web client unless `dist` is what the last build here left and its sources are
-    unchanged; whether it was built. Building rewrites every file of `dist`, and cargo then
-    compiles the service again for each of its three builds (the service, the tests, Clippy).
-    The state after a build is kept beside the old releases' builds, outside the checkout."""
-    stamp = os.path.join(tempfile.gettempdir(), "janus-e2e-builds", "web-" + hashlib.sha256(ROOT.encode()).hexdigest()[:12] + ".json")
-    try:
-        with open(stamp) as f:
-            last = json.load(f)
-    except (OSError, ValueError):
-        last = None
-    if last == web_state() and os.path.isfile(os.path.join(WEB, "dist", "index.html")):
-        return False
-    if subprocess.run("just web", shell=True, cwd=ROOT, stdout=subprocess.DEVNULL).returncode != 0:
-        sys.exit("Web 版没能构建：运行 just web 查看原因")
-    os.makedirs(os.path.dirname(stamp), exist_ok=True)
-    with open(stamp + ".new", "w") as f:
-        json.dump(web_state(), f)
-    os.replace(stamp + ".new", stamp)
-    return True
-
+from lib import JOBS, ROOT, SERVER_BUILT, build_server, build_web, jobs, lower_priority, machine_lock, scratch  # noqa: E402
 
 def main():
     p = argparse.ArgumentParser(add_help=False)
