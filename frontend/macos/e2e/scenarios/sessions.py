@@ -105,22 +105,23 @@ def conversation_in_turns(ctx, c, run):
     # The server lays the rows out at the level chosen and offers the commands for the draft: both
     # come back a moment after the commands.
     def summary(s):
-        rows = conv(s)["rows"]
-        head = next((r for r in rows if r["kind"] == "head"), None)
-        return conv(s)["suggestions"] and head and head["open"] is ("reply" not in [r["kind"] for r in rows])
+        head = next((r for r in conv(s)["rows"] if r["kind"] == "head"), None)
+        return conv(s)["suggestions"] and head and head["open"] is False
 
     # T1's session as the person reads it: opened in the middle of the workbench (the view is
     # read for the session on screen only).
     st = ctx.app.until(summary, "摘要档的会话和 / 的建议", f"open {ctx.owner(run.id)}:{run.id}", "page workbench", "session-tab T1", "density summary", "draft subtask:T1 /")
     rows = conv(st)["rows"]
     kinds = [r["kind"] for r in rows]
-    c(kinds[0] == "section" and "collaboration" in rows[0]["injected"],
-      f"每次尝试开头列出 Janus 注入的系统层，留在对话里：{rows[0]}")
+    c(kinds[0] == "section" and not rows[0]["injected"], f"摘要档：尝试的开头不列 Janus 注入的系统层：{rows[0]}")
     head = next((r for r in rows if r["kind"] == "head"), None)
     c(head and head["member"] and f"改 {len(edited)} 个文件" in head["stats"] and not head["running"], f"Agent 的一行写出这一轮做了什么：{head}")
-    # A turn ending in a reply folds to it; one that only handed in its result keeps its work in view.
+    # Every turn folds to its line, with or without a reply: no call, no thought, no remark along the way.
     replied = "reply" in kinds
-    c(head["open"] is (not replied) and ("activity" in kinds) is (not replied), f"摘要档：有回复的一轮收起，没有回复的保持展开：{kinds}")
+    c(all(r["open"] is not True for r in rows if r["kind"] == "head") and "activity" not in kinds and "text" not in kinds
+      and not conv(st)["calls"],
+      f"摘要档：每一轮都收起，没有工具调用、思考和过程中的话（{kinds}，调用和思考 {len(conv(st)['calls'])} 行）")
+    c(replied or "没有回复" in head["summary"], f"没有回复的一轮在它那一行写明：{head['summary']}")
     c("item" in kinds and any(r.get("type") == "result.submitted" for r in rows), "提交的结果始终在对话里")
     files = next(r for r in rows if r["kind"] == "edits")["files"]
     c({f["path"] for f in files} == edited and files[0]["added"] == 1, f"「改了 N 个文件」和服务端的 diff 一致：{files}")
@@ -130,23 +131,23 @@ def conversation_in_turns(ctx, c, run):
     c(froms <= {"Agent", "Skill", "Janus"} and {"Agent", "Janus"} <= froms, f"每条命令后面写出来源：{froms}")
     # The view brings the calls of a folded turn's groups only once they are opened: the turn's
     # groups show their lines, a group opened shows every call the server has in it.
-    if replied:
-        served = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T1&events=1")
-        st = ctx.app.until(lambda s: any(r["kind"] == "activity" for r in conv(s)["rows"]), "点开收起的一轮", f"fold row:{head['id']} open")
-        group = next(r for r in conv(st)["rows"] if r["kind"] == "activity")
-        want = len(next(r for r in served["sessions"]["subtask:T1"]["rows"] if r.get("id") == group["id"])["events"])
-        st = ctx.app.until(lambda s: next(r for r in conv(s)["rows"] if r.get("id") == group["id"])["calls"] == want,
-                           "点开一组调用，调用随视图补齐", f"fold row:{group['id']} open")
-        brought = {e["seq"] for e in served["events"]}
-        seqs = next(r for r in served["sessions"]["subtask:T1"]["rows"] if r.get("id") == group["id"])["events"]
-        c(group["calls"] in (0, want) and (want == 1 or not any(q in brought for q in seqs)),
-          f"应用：收起的一组调用先不带事件，点开后补齐 {want} 次调用（点开前 {group['calls']} 次）")
-        ctx.app.do(f"fold row:{group['id']} closed", f"fold row:{head['id']} closed")
+    served = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T1&events=1")
+    st = ctx.app.until(lambda s: any(r["kind"] == "activity" for r in conv(s)["rows"]), "点开收起的一轮", f"fold row:{head['id']} open")
+    group = next(r for r in conv(st)["rows"] if r["kind"] == "activity")
+    want = len(next(r for r in served["sessions"]["subtask:T1"]["rows"] if r.get("id") == group["id"])["events"])
+    st = ctx.app.until(lambda s: next(r for r in conv(s)["rows"] if r.get("id") == group["id"])["calls"] == want,
+                       "点开一组调用，调用随视图补齐", f"fold row:{group['id']} open")
+    brought = {e["seq"] for e in served["events"]}
+    seqs = next(r for r in served["sessions"]["subtask:T1"]["rows"] if r.get("id") == group["id"])["events"]
+    c(group["calls"] in (0, want) and (want == 1 or not any(q in brought for q in seqs)),
+      f"应用：收起的一组调用先不带事件，点开后补齐 {want} 次调用（点开前 {group['calls']} 次）")
+    ctx.app.do(f"fold row:{group['id']} closed", f"fold row:{head['id']} closed")
 
     st = ctx.app.until(lambda s: conv(s)["ghost"] and any(r["kind"] == "head" and r["open"] for r in conv(s)["rows"]),
                        "详细档的会话和选中命令的参数", "density detail", "draft subtask:T1 /review ")
     kinds = [r["kind"] for r in conv(st)["rows"]]
     c("activity" in kinds and next(r for r in conv(st)["rows"] if r["kind"] == "head")["open"] is True, f"详细档：每一轮都展开：{kinds}")
+    c("collaboration" in conv(st)["rows"][0]["injected"], f"详细档：每次尝试开头列出 Janus 注入的系统层：{conv(st)['rows'][0]}")
     c(conv(st)["ghost"] == hint, f"选中命令后灰字显示它的参数：{conv(st)['ghost']}")
     c(conv(st)["preview"] == {"text": "", "tools": 0}, "会话结束后没有残留的实时预览")
     modes = [n["text"] for n in conv(st)["notes"] if "模式切换为" in n["text"]]

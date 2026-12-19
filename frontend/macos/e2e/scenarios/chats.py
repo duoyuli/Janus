@@ -8,7 +8,7 @@ from lib import paths_with, wait
 from scenarios import scenario
 
 
-@scenario("chats", budget=60)
+@scenario("chats", budget=90)
 def chats(ctx, c):
     """单 Agent 对话：点一名数字员工就打开会话（只带数字员工的指令，等用户先说），在自己新建的工作目录里来回发消息，第一条消息作为标题；没有看板，不进任务列表，删除时目录一起删除"""
     t = ctx.team("chats", members=("m1",))
@@ -145,6 +145,59 @@ def chats(ctx, c):
           f"应用：Agent 边想边做时，会话只往下走，没有跳回去（{len(trail)} 个位置，往回跳 {len(back)} 次"
           + "".join(f"；{trail[max(0, i - 2):i + 4]}" for i in back[:3]) + "）")
         c(drawn(ctx.app.picture(f"{chat}-working")), f"应用：干活时会话最后一行是一行思考（{chat}-working.png）")
+
+        # The two levels look apart (docs/architecture/20261213-macos_session_card.md#session_turns).
+        # While the agent works, the summary is its turn's one live line naming the step it is on:
+        # no call, no thought and no line of work under it; the detail lists them as they come.
+        h.act("message", member="lead", text="[work] 两档对照")
+        shots = []
+
+        def look(name, *commands):
+            for appearance in ("light", "dark"):
+                shot = f"{chat}-{name}-{appearance}"
+                ctx.app.do(f"appearance {appearance}", *commands, f"shot {shot}")
+                shots.append(shot)
+            ctx.app.do("appearance system")
+
+        def summary_at_work(s):
+            cv = _lead(s)
+            heads = [r for r in cv["rows"] if r["kind"] == "head"]
+            return (heads[-1]["running"] and heads[-1]["open"] is False and heads[-1]["step"]
+                    and not any(r["kind"] in ("activity", "text") for r in cv["rows"]) and not cv["calls"] and not cv["working"])
+        st = ctx.app.until(summary_at_work, "摘要档：干活的一轮只有一行活的状态，接着它此刻的一步",
+                           "density summary", f"open {ctx.owner(chat)}:{chat}", show=lambda s: _lead(s)["rows"][-3:])
+        head = [r for r in _lead(st)["rows"] if r["kind"] == "head"][-1]
+        c("ls step" in head["step"], f"应用：摘要档干活时 Agent 那一行接着它此刻的一步（{head['step']!r}），没有调用、思考和转圈")
+        look("summary-working", f"open {ctx.owner(chat)}:{chat}")
+        st = ctx.app.until(lambda s: any(r["kind"] == "activity" for r in _lead(s)["rows"]) and _lead(s)["calls"] and _lead(s)["working"],
+                           "详细档：干活的一轮列出调用和思考，下面是在干活的一行", "density detail", show=lambda s: _lead(s)["rows"][-3:])
+        c(not [r for r in _lead(st)["rows"] if r["kind"] == "head"][-1]["step"], "应用：详细档的调用就在下面，Agent 那一行不另写这一步")
+        look("detail-working")
+        wait(lambda: replied("[work] 两档对照"), "数字员工干完对照的一轮", 60)
+
+        # Once it is over, the summary is the turn's line and its reply; the detail is all of the work.
+        def last_turn(s):
+            rows = _lead(s)["rows"]
+            k = max(i for i, r in enumerate(rows) if r["kind"] == "head")
+            return rows[k], rows[k + 1:]
+
+        def summary_done(s):
+            head, below = last_turn(s)
+            return (not head["running"] and head["open"] is False and any(r["kind"] == "reply" for r in below)
+                    and not any(r["kind"] in ("activity", "text") for r in _lead(s)["rows"]) and not _lead(s)["calls"])
+        st = ctx.app.until(summary_done, "摘要档：结束的一轮是 Agent 那一行和回复", "density summary", f"open {ctx.owner(chat)}:{chat}",
+                           show=lambda s: _lead(s)["rows"][-3:])
+        reply = next(r for r in last_turn(st)[1] if r["kind"] == "reply")["text"]
+        c("[work] 两档对照" in reply, f"应用：摘要档结束的一轮直接看到回复，不用先展开（{reply[-20:]!r}）")
+        look("summary-done")
+        st = ctx.app.until(lambda s: not _lead(s)["working"] and any(r["kind"] == "text" for r in _lead(s)["rows"]), "详细档：结束的一轮全部展开",
+                           "density detail", show=lambda s: _lead(s)["rows"][-3:])
+        calls = _lead(st)["calls"]
+        c(any("thought" in x for x in calls) and any("ls step" in x.get("what", "") for x in calls)
+          and any(r["kind"] == "text" for r in _lead(st)["rows"]),
+          f"应用：详细档列出每次调用、思考和过程中说的话（{len(calls)} 行调用和思考）")
+        look("detail-done")
+        c(all(drawn(ctx.app.picture(x)) for x in shots), f"应用：两档在浅色和深色下都画出来了（{', '.join(x + '.png' for x in shots)}）")
 
         # A request taller than the window (an approval with a long diff) waits above the composer in
         # a place of its own that scrolls: the page's header, the conversation and the composer stay in
@@ -289,6 +342,11 @@ def _long_reply():
     items = "\n".join(f"- 第 {n} 项：`/api/v1/admin/ops/item-{n}?filter=all&page=1` 记录了这一项的请求和结论，按时间顺序列出。" for n in range(1, 9))
     return (f"结论先说：**三个服务都正常返回，没有出现别的模型。**\n\n## 调用情况\n\n| 编号 | 名称 | 地址 | 请求 | 结论 |\n|---|---|---|---|---|\n{rows}\n\n"
             f"## 依据\n\n{items}\n\n## 顺带发现\n\n1. **配置矛盾**：一项回退规则指向不允许的协议，触发时会被拒绝。\n2. **刷屏**：一个不支持的端点被反复调用。\n\n今天没有触发告警。")
+
+
+def _lead(st):
+    """The chat's one conversation in the app's state, as its card lays it out."""
+    return st["run"]["conversations"]["member:lead"]
 
 
 def _settled(cv):
