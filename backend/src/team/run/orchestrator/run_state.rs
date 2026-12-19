@@ -810,11 +810,35 @@ impl Run {
         self.hub.lead().ok().and_then(|m| m.kind.profile().goal.as_ref()).map_or(&BoardWait::SHORT, |g| &g.board_wait)
     }
 
-    /// The lead waits for the board in its own way (`NativeWait`), as `wait` told it to, and has
-    /// done nothing since: what it would hear on its next `wait` is pushed to wake it.
+    /// The lead waits for the board in its own way (`NativeWait`): it was told to by `wait` and
+    /// has done nothing since, or its Monitor watches the events file. What it would hear on its
+    /// next `wait` is pushed to wake it.
     // @project-doc docs/domains/20261031-goal_mode.md#board_push
     pub(crate) fn lead_rests(&self) -> bool {
+        self.lead_told() || self.lead_monitors()
+    }
+
+    /// `wait` told the lead how to wait in its own way, and it has done nothing since.
+    pub(crate) fn lead_told(&self) -> bool {
         self.hub.with_watch(&SessionKey::Lead, 0, |w| w.told_to_wait).unwrap_or(false)
+    }
+
+    /// The lead's Monitor watches its events file (`RecordDirs::lead_events`): pushes go there.
+    pub(crate) fn lead_monitors(&self) -> bool {
+        self.hub.with_watch(&SessionKey::Lead, 0, |w| w.monitor_until_ms > now_ms()).unwrap_or(false)
+    }
+
+    /// The lead's call `entry` started a Monitor on its events file: until when it runs, by the
+    /// timeout it asked for (Claude Code's default 5 minutes, at most 30).
+    fn monitor_until(&self, app: &App, entry: &Value) -> Option<i64> {
+        const DEFAULT_MS: i64 = 5 * 60 * 1000;
+        const MAX_MS: i64 = 30 * 60 * 1000;
+        let input = &entry["rawInput"];
+        let file = app.dirs(self).lead_events();
+        let watches = entry["_meta"]["claudeCode"]["toolName"] == "Monitor"
+            && entry["status"] == "completed"
+            && input["command"].as_str().is_some_and(|c| c.contains(&*file.to_string_lossy()));
+        watches.then(|| now_ms() + input["timeout_ms"].as_i64().unwrap_or(DEFAULT_MS).clamp(0, MAX_MS))
     }
 
     /// `wait` told the lead to wait in its own way (`told`), or the lead moved again.
@@ -860,13 +884,17 @@ impl Holder for Run {
     /// The watchdog looks for calls going in circles (the lead polls the board on purpose, so
     /// only its calls other than Janus's own tools count), and the files a call edited join the
     /// run's traces.
-    /// The lead doing anything but `wait` is no longer waiting in its own way.
+    /// The lead doing anything but `wait` is no longer waiting as it was told; a Monitor it
+    /// started on its events file watches for the board from now on.
     fn call_ended(&self, app: &App, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
         if ctx.subtask.is_some() || !crate::engine::session::calls::janus_own(entry) {
             app.watch_call(self, &ctx.session(), entry);
         }
         if ctx.subtask.is_none() && !crate::engine::session::calls::board_wait(entry) {
             self.tell_lead_rests(false);
+            if let Some(until) = self.monitor_until(app, entry) {
+                self.hub.with_watch(&SessionKey::Lead, 0, |w| w.monitor_until_ms = until);
+            }
         }
         if !edited.is_empty() {
             match ctx.subtask {
@@ -906,6 +934,18 @@ impl Holder for Run {
     /// A run that stops working frees its slot for the next queued one.
     fn status_changed(&self, app: &App) {
         app.pump();
+    }
+
+    /// The lead rests (`Run::lead_rests`) while subtasks are still open, or one that finished has
+    /// not reached it yet (pushes wait a moment for more): Janus does not ask it whether the goal
+    /// is done.
+    // @project-doc docs/domains/20261031-goal_mode.md#goal_settle
+    fn waits_for_board(&self) -> bool {
+        if !self.lead_rests() {
+            return false;
+        }
+        let st = self.hub.st.lock().unwrap();
+        st.subtasks.iter().any(|t| !t.status().terminal() || t.last_success_seq.is_some_and(|seq| seq > st.lead.cursor))
     }
 }
 

@@ -433,6 +433,12 @@ impl RecordDirs {
         self.data.join("changes")
     }
 
+    /// What Janus pushes to a goal's lead that waits on it with Claude Code's Monitor, one board
+    /// push after another.
+    pub fn lead_events(&self) -> PathBuf {
+        self.data.join("lead-events")
+    }
+
     /// One process's stderr.
     pub fn log(&self, name: &str) -> PathBuf {
         self.logs.join(name)

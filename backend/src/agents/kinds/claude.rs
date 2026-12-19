@@ -91,7 +91,7 @@ pub(super) static PROFILE: Profile = Profile {
                 ("BUN_CONFIG_HTTP_IDLE_TIMEOUT", "2400"),
             ],
             config: &[],
-            native: NativeWait::Hold,
+            native: NativeWait::Monitor,
         },
     }),
     instructions: InstructionChannel::System,

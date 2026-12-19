@@ -46,6 +46,10 @@ pub(crate) trait Holder {
     /// Its status changed (`App::status_moved`): a goal run that stops working frees its slot for
     /// the next queued one.
     fn status_changed(&self, app: &App);
+
+    /// Its main session's agent waits in its own way for work still open (a goal's lead on its
+    /// board): its quiet is not a sign the goal is done.
+    fn waits_for_board(&self) -> bool;
 }
 
 /// The holder's own state, as far as its sessions care.
@@ -98,6 +102,10 @@ impl<H: Holder + ?Sized> Holder for Arc<H> {
     fn status_changed(&self, app: &App) {
         (**self).status_changed(app)
     }
+
+    fn waits_for_board(&self) -> bool {
+        (**self).waits_for_board()
+    }
 }
 
 impl<H: Holder + ?Sized> Holder for &H {
@@ -137,6 +145,10 @@ impl<H: Holder + ?Sized> Holder for &H {
 
     fn status_changed(&self, app: &App) {
         (**self).status_changed(app)
+    }
+
+    fn waits_for_board(&self) -> bool {
+        (**self).waits_for_board()
     }
 }
 

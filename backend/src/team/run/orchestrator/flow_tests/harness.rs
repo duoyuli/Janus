@@ -283,6 +283,12 @@ pub(super) async fn start(h: &Harness, subtasks: Value) -> String {
     run
 }
 
+/// The scripted lead (Claude Code) was already told how to wait in its own way and has done
+/// nothing since: its `wait` holds as any lead's does (`NativeWait`).
+pub(super) fn holding_lead(h: &Harness, run: &str) {
+    h.app.run(run).unwrap().tell_lead_rests(true);
+}
+
 pub(super) fn finish_lead(h: &Harness) {
     release(h, "lead-go", "目标已完成");
 }

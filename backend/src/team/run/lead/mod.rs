@@ -290,15 +290,17 @@ impl App {
     /// new on the board since it last looked goes in as one message steered into its turn, and
     /// counts as seen. Only for a lead whose agent takes steering: queued until its turn ends,
     /// the message would hide those entries from `wait` in the meantime. Nothing is pushed while
-    /// the lead is inside `wait`, which hands it the same entries.
+    /// the lead is inside `wait`, which hands it the same entries. A lead whose Monitor watches
+    /// its events file gets the message there instead, which starts a turn of its own.
     // @project-doc docs/domains/20261031-goal_mode.md#board_push
     pub(crate) fn push_board(&self, run: &Run) {
+        let monitors = run.lead_monitors();
         let (tx, cursor, sid) = {
             let st = run.hub.st.lock().unwrap();
             // After delivery, an idle lead hears about the board when the person writes to it.
             if st.lead.waits > 0
                 || !st.lead_on_duty()
-                || !st.sessions.get(&SessionKey::Lead).is_some_and(OpenSession::steerable)
+                || !(monitors || st.sessions.get(&SessionKey::Lead).is_some_and(OpenSession::steerable))
             {
                 return;
             }
@@ -339,8 +341,14 @@ impl App {
             "[Janus board push] New board messages need you:\n{entries}"
         );
         let id = crate::base::util::new_id("push");
-        if tx.send(Steer::Message(Msg { id, text: text.clone(), from: Sender::Janus })).is_err() {
-            // The session ended in between: the entries were not seen, so `wait` still brings them (AT-03).
+        let sent = if monitors {
+            self.write_lead_events(run, &text)
+        } else {
+            tx.send(Steer::Message(Msg { id, text: text.clone(), from: Sender::Janus })).is_ok()
+        };
+        if !sent {
+            // The session ended in between, or the file could not be written: the entries were
+            // not seen, so `wait` still brings them (AT-03).
             let back = {
                 let mut st = run.hub.st.lock().unwrap();
                 let back = st.lead.cursor == last;
@@ -355,13 +363,22 @@ impl App {
             return;
         }
         run.tell_lead_rests(false);
-        self.record_session_prompt(
+        // Recorded as any push, saying it went to the file rather than into a turn.
+        self.emit(
             run,
-            &Ctx { member: "lead", subtask: None, attempt: None, goal: None },
-            &sid,
-            PromptChannel::Board,
-            &text,
+            ev(EventKind::SessionPrompt, Actor::Janus, PromptChannel::Board.label())
+                .to(Actor::Lead)
+                .data(json!({ "channel": PromptChannel::Board, "session": sid, "prompt": text, "monitor": monitors })),
         );
+    }
+
+    /// Append a board push to the events file the lead's Monitor watches (`RecordDirs::lead_events`).
+    fn write_lead_events(&self, run: &Run, text: &str) -> bool {
+        use std::io::Write;
+        let file = self.dirs(run).lead_events();
+        let wrote = crate::base::util::open_log(&file)
+            .and_then(|mut f| Ok(f.write_all(format!("{}\n", text.trim_end()).as_bytes())?));
+        crate::base::config::logged(wrote, "writing the lead's events file").is_some()
     }
 
     /// Keep where the lead read the board for a restart (`runs.lead_read_to`). Failing to costs

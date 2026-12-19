@@ -191,6 +191,9 @@ pub enum NativeWait {
     /// Its own `sleep` tool, which a steered message ends (Codex). Its runtime does not report
     /// the call, so Janus takes the lead as asleep from having told it to sleep.
     Sleep,
+    /// Claude Code's Monitor on the run's events file (`RecordDirs::lead_events`), after which it
+    /// ends its turn: a line Janus writes there starts a turn of its own.
+    Monitor,
 }
 
 /// Where a kind reports the state of its `/goal`, `{ objective, status }` or null once cleared.

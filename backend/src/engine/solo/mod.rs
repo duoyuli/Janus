@@ -131,6 +131,11 @@ impl Holder for Solo {
 
     /// A Solo takes no slot of the dispatch queue.
     fn status_changed(&self, _app: &App) {}
+
+    /// A Solo has no board.
+    fn waits_for_board(&self) -> bool {
+        false
+    }
 }
 
 impl Own for SoloState {

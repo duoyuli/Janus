@@ -44,6 +44,7 @@ async fn a_long_wait_ends_when_the_person_writes_to_the_lead() {
     let h = harness("collab-wait-person", &[("lead", false), ("m1", true)], json!({ "T1": ["slow", "ok"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    holding_lead(&h, &run);
     let (app, id) = (h.app.clone(), run.clone());
     let began = tokio::time::Instant::now();
     let waiting = tokio::spawn(async move { tool(&app, &id, "lead", "wait", json!({ "timeout_sec": 120 })).await });
@@ -68,6 +69,7 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    holding_lead(&h, &run);
 
     let began = tokio::time::Instant::now();
     let (done, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
@@ -75,6 +77,7 @@ async fn wait_holds_informational_entries_until_something_needs_the_lead() {
     assert!(done.contains("[开始] T1") && done.contains("[完成] T1"), "the start comes with the finish: {done}");
     assert!(!done.contains("子任务实时进展"), "{done}");
 
+    holding_lead(&h, &run);
     let began = tokio::time::Instant::now();
     let (asked, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
     assert!(began.elapsed() < Duration::from_secs(10), "took {:?}", began.elapsed());

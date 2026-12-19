@@ -805,6 +805,10 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
                     "提醒交结果 · 这一轮结束了还没交",
                     "Reminded to hand in · the turn ended without a result",
                 ),
+                Some(PromptChannel::Board) if d["monitor"] == true => l.pick(
+                    "看板推送 · 写进负责人用 Monitor 盯的文件",
+                    "Board Update · Written to the File the Lead Watches with Monitor",
+                ),
                 Some(PromptChannel::Board) => l.pick(
                     "看板推送 · 插入正在进行的这一轮",
                     "Board Update · Steered into the Active Turn",

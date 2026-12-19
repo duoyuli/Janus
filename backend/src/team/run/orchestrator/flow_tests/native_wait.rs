@@ -1,6 +1,8 @@
 //! A lead that waits for its board in its own way (docs/decisions/20261219-lead_waits_natively.md):
-//! `wait` tells a Codex lead to sleep instead of holding it, the board wakes it with a push, and
-//! nothing takes its sleep for a stall; a lead at work is not pushed what only a resting one hears.
+//! `wait` tells a Codex lead to sleep, and a Claude Code lead to watch its events file with
+//! Monitor and end its turn, instead of holding either; the board wakes them, with a push or a line
+//! in the file, and nothing takes their rest for a stall or a goal that is done. A lead at work is
+//! not pushed what only a resting one hears.
 
 use super::*;
 
@@ -99,6 +101,81 @@ async fn a_working_lead_is_not_pushed_a_finished_subtask() {
     assert!(pushes(&h.app, &run).is_empty(), "{:?}", pushes(&h.app, &run));
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 5 })).await;
     assert!(board.contains("[完成] T1") && !board.contains("sleep 工具"), "{board}");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A Claude Code lead's `wait` tells it to watch its events file with Monitor from the next line
+/// and end its turn. While the Monitor runs it is neither reported silent nor asked whether its
+/// goal is done; a `wait` meanwhile says to just end the turn. A finished subtask is written to
+/// the file, counted as read, and wakes it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_lead_monitors_its_events_file_until_the_board_wakes_it() {
+    let h = harness_with("native-monitor", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }), |c| {
+        c.goal_settle = Duration::from_secs(1)
+    });
+    std::fs::write(h.dir.join("fake/monitor"), "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+
+    let began = tokio::time::Instant::now();
+    let (told, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    assert!(began.elapsed() < Duration::from_secs(5), "took {:?}", began.elapsed());
+    let cmd = told.split('`').nth(1).unwrap_or_default().to_string();
+    assert!(cmd.starts_with("tail -n +1 -F '") && cmd.contains("lead-events"), "{told}");
+    assert!(told.contains("Monitor") && told.contains("1800000"), "{told}");
+    release(&h, "monitor-go", &cmd);
+    let r = h.app.run(&run).unwrap();
+    for _ in 0..100 {
+        if r.lead_monitors() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(r.lead_monitors(), "the Monitor call was seen: {}", h.calls());
+
+    // Longer than the settle wait: a lead waiting for its board is not asked about its goal.
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert!(!h.calls().contains("goal check"), "{}", h.calls());
+    quiet_long(&r);
+    h.app.watchdog(&*r);
+    assert!(!has(&events(&h.app, &run), "lead.stalled"), "a monitoring lead is not silent");
+    let (again, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
+    assert!(again.contains("Monitor 还在"), "{again}");
+
+    release(&h, "t1-go", "");
+    wait_until(&h.app, &run, "the finish written", |_| h.calls().contains("monitor woke [Janus 看板推送]")).await;
+    assert!(pushes(&h.app, &run).iter().any(|p| p.contains("[完成] T1")), "recorded as a push");
+    let file = std::fs::read_to_string(h.app.dirs(&r).lead_events()).unwrap();
+    assert!(file.contains("[完成] T1"), "{file}");
+    let (after, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
+    assert!(!after.contains("[完成] T1"), "a written entry does not come again: {after}");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    assert!(!h.calls().contains("goal check"), "{}", h.calls());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A Monitor that only names some other file is not the lead watching its board.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_monitor_on_another_file_is_not_a_wait() {
+    let h = harness("native-other", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }));
+    std::fs::write(h.dir.join("fake/monitor"), "").unwrap();
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let other = h.dir.join("other.log");
+    std::fs::write(&other, "").unwrap();
+    release(&h, "monitor-go", &format!("tail -n +1 -F '{}'", other.display()));
+    wait_until(&h.app, &run, "the Monitor call", |_| h.calls().contains("monitor tail")).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!h.app.run(&run).unwrap().lead_monitors());
+    release(&h, "t1-go", "");
+    wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(pushes(&h.app, &run).is_empty(), "{:?}", pushes(&h.app, &run));
+    let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 30 })).await;
+    assert!(board.contains("[完成] T1"), "{board}");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);

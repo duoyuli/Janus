@@ -37,8 +37,10 @@
 ## 后果
 
 - 2026-12-19 的真实 Agent 探针：
-  - Claude Code（claude-agent-acp 0.118.1）：不设变量时 90 秒的 MCP 调用在 60.4 秒失败；挂着 Monitor 静默 10 分钟没有模型调用；写 3 行、一次写 50 行都由 Claude Code 自己开一轮，只经 `session/update` 推送，没有 prompt 响应。
+  - Claude Code（claude-agent-acp 0.118.1）：不设变量时 90 秒的 MCP 调用在 60.4 秒失败，设了以后 2100 秒的调用成功返回；挂着 Monitor 时 `/goal` 的这一轮 15 秒返回，目标仍是 `active`，静默 10 分钟没有模型调用；写 3 行、一次写 50 行都由 Claude Code 自己开一轮，只经 `session/update` 推送，没有 prompt 响应，50 行全部读到；30 分钟到期时开一轮，负责人重新挂上。
   - Codex：模型自己调用 `sleep`，插话后醒来读到内容，睡眠期间没有模型调用；codex-acp 不把 `sleep` 报给 ACP 客户端，所以 Janus 从「`wait` 叫它睡」推出它在睡。
   - Codex 的 `wait` 280 秒成功，310 秒失败。
+  - OpenCode（2.6.4）：`/goal` 里一次 3900 秒的 MCP 调用挂满后成功返回，之后只有一次模型调用。
+- 真实 Run（`real` 场景）里，Claude Code 负责人第一次拿到 Monitor 的说明时没有照做，又调用了 `wait`：它的思考写着 Monitor 是延迟加载的工具还没加载，又担心结束这一轮会被 `/goal` 拦下。说明因此写明 Monitor 没加载时先用 ToolSearch 加载、结束这一轮不会结束目标，之后它照做了。没照做时 `wait` 照常挂起到上限，只是这一轮一直开着。
 - 等待期间推送扩大到 `ends_board_wait`（子任务完成也叫醒），只在负责人在等时；它在干活时照旧只推需要它处理的消息。
 - 新增 Agent 种类时，同时决定它的负责人怎样等看板（`Goal::board_wait`）。

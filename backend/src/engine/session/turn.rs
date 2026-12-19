@@ -116,8 +116,11 @@ impl App {
             // next tool call: an agent may say what it is about to do, then write a long file for minutes.
             let unshown = s.out.len() > s.flushed || !s.turn.thought.is_empty();
             let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
-            let settle_wait =
-                s.following && s.turn.tools.is_empty() && s.asks < crate::engine::session::goal_settle::ASKS;
+            // A lead waiting for its board in its own way is quiet on purpose.
+            let settle_wait = s.following
+                && s.turn.tools.is_empty()
+                && s.asks < crate::engine::session::goal_settle::ASKS
+                && !(ctx.subtask.is_none() && h.waits_for_board());
             let settle = until(settle_wait.then_some(s.heard + self.cfg.goal_settle));
             let live_tick = until(crate::engine::session::live::live_due(s.turn));
             let records_tick = until(records.due());

@@ -67,17 +67,6 @@ pub(crate) fn wait_limit(args: &Value, max: u64) -> Duration {
     Duration::from_secs(args["timeout_sec"].as_u64().unwrap_or(max).clamp(1, max))
 }
 
-/// What `wait` tells a lead that waits in its own way, after what the board holds.
-fn native_wait(lang: Lang, native: NativeWait) -> &'static str {
-    match native {
-        NativeWait::Hold => "",
-        NativeWait::Sleep => lang.pick(
-            "现在没有要你处理的事。用你的 sleep 工具睡一段长时间（例如 12 小时），不要再调用 wait：有子任务完成、需要你处理的消息或有人找你时，Janus 会把消息发进你的会话叫醒你。",
-            "Nothing needs you now. Use your sleep tool for a long time (12 hours, say) instead of calling wait again: when a subtask finishes, something needs you or someone writes to you, Janus sends it into your session and wakes you.",
-        ),
-    }
-}
-
 impl Takers {
     fn of(st: &RunSt, subtask: &str) -> Takers {
         let downstream: Vec<&Subtask> =
@@ -267,7 +256,7 @@ impl App {
         let until = tokio::time::Instant::now() + limit;
         // A lead that waits in its own way is told how instead of being held; one told already
         // that calls again has not, and is held (`NativeWait`).
-        let told = run.lead_rests();
+        let told = run.lead_told();
         let tell = wait.native != NativeWait::Hold && !told;
         // The lead's session this call came from. A call left over from a session that broke off
         // (its request not dropped yet) must not take what the reopened session is to read from
@@ -357,7 +346,7 @@ impl App {
                 let rests = open && !urgent && !called && (tell || told);
                 if rests {
                     text.push('\n');
-                    text.push_str(native_wait(lang, wait.native));
+                    text.push_str(&self.native_wait(run, wait.native));
                 }
                 run.tell_lead_rests(rests);
                 return Ok(text);
@@ -395,7 +384,7 @@ impl App {
                     )
                 };
                 text.push('\n');
-                text.push_str(native_wait(lang, wait.native));
+                text.push_str(&self.native_wait(run, wait.native));
                 run.tell_lead_rests(true);
                 return Ok(text);
             }
@@ -416,6 +405,34 @@ impl App {
                 });
             }
             let _ = tokio::time::timeout_at(until, notified).await;
+        }
+    }
+
+    /// What `wait` tells a lead that waits in its own way, after what the board holds. A Monitor
+    /// reads the events file from the line after the last one there, so nothing written between
+    /// this call and the Monitor's start is missed.
+    fn native_wait(&self, run: &Run, native: NativeWait) -> String {
+        let lang = run.hub.lang;
+        match native {
+            NativeWait::Hold => String::new(),
+            NativeWait::Sleep => lang.pick(
+                "现在没有要你处理的事。用你的 sleep 工具睡一段长时间（例如 12 小时），不要再调用 wait：有子任务完成、需要你处理的消息或有人找你时，Janus 会把消息发进你的会话叫醒你。",
+                "Nothing needs you now. Use your sleep tool for a long time (12 hours, say) instead of calling wait again: when a subtask finishes, something needs you or someone writes to you, Janus sends it into your session and wakes you.",
+            ).to_string(),
+            NativeWait::Monitor if run.lead_monitors() => lang.pick(
+                "现在没有要你处理的事。你的 Monitor 还在盯着看板的事件文件，直接结束这一轮，不要再调用 wait；结束这一轮不会结束目标，目标仍在进行。有子任务完成或需要你处理的消息时，Janus 会把看板消息写进文件叫醒你。",
+                "Nothing needs you now. Your Monitor still watches the board's events file: end your turn instead of calling wait again; ending the turn does not end the goal, which stays active. When a subtask finishes or something needs you, Janus writes the board messages there and you are woken.",
+            ).to_string(),
+            NativeWait::Monitor => {
+                let file = self.dirs(run).lead_events();
+                let next = std::fs::read(&file).map_or(0, |b| b.iter().filter(|&&c| c == b'\n').count()) + 1;
+                let cmd = format!("tail -n +{next} -F '{}'", file.display());
+                tr!(
+                    lang,
+                    "现在没有要你处理的事。用 Monitor 运行 `{cmd}`（timeout_ms 设为 1800000；Monitor 还没加载时先用 ToolSearch 加载它），然后结束这一轮，不要再调用 wait。结束这一轮不会结束目标，目标仍在进行：有子任务完成或需要你处理的消息时，Janus 把看板消息写进这个文件，你会被叫醒；Monitor 到期时调用 wait 重新挂上。",
+                    "Nothing needs you now. Run `{cmd}` with Monitor (timeout_ms 1800000; if Monitor is not loaded yet, load it with ToolSearch first), then end your turn instead of calling wait again. Ending the turn does not end the goal, which stays active: when a subtask finishes or something needs you, Janus writes the board messages to that file and you are woken; when the Monitor expires, call wait to set it up again."
+                )
+            }
         }
     }
 

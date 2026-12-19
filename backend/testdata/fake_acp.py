@@ -31,6 +31,8 @@ mid-turn without answering, as an agent that dies.
 session/set_mode is logged ("mode <id>"), and the resource links of each prompt ("links <name>…").
 With a `goal-sticky` file the lead reports its /goal active and never clears it; Janus's ask whether
 it is done is answered "GOAL_DONE" with the lead-go text (the marker alone with a `goal-check-bare` file), and `_session/goal` clear is logged ("goal clear").
+With a `monitor` file the lead reports its /goal active too, and once FAKE_DIR/monitor-go holds a Monitor command it
+starts that Monitor and ends its turn, then wakes on its own for each line Janus writes to the file (`start_monitor`).
 As a goal-mode lead it logs whether its collaboration text arrived in the system layer (`_meta.systemPrompt.append`,
 as Janus gives Claude Code: "collaboration ok", "collaboration ok resumed"), then works on "/goal …" until FAKE_DIR/lead-go
 exists and ends with the text of that file. A lead whose session was loaded after a restart gets Janus's resume
@@ -737,7 +739,8 @@ def prompt(msg):
             remember(sid, "lead", [])
             os.remove(broken)
             os._exit(1)
-        sticky = os.path.exists(os.path.join(DIR, "goal-sticky"))
+        monitor = os.path.exists(os.path.join(DIR, "monitor"))
+        sticky = os.path.exists(os.path.join(DIR, "goal-sticky")) or monitor
         if sticky:
             # Like Claude Code whose own check never runs: the goal is reported active and stays so.
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
@@ -748,6 +751,8 @@ def prompt(msg):
         given = next((v for k, v in (content().get("goals") or {}).items() if goal.startswith(k)), None)
         go = os.path.join(DIR, "go-" + given["key"] if given else "lead-go")
         while not os.path.exists(go):
+            if monitor and os.path.exists(os.path.join(DIR, "monitor-go")):
+                return start_monitor(sid)
             if wait_cancel(0.2):
                 return {"stopReason": "cancelled"}
         if not given:
@@ -1185,6 +1190,48 @@ def as_kind(params):
         log("antigravity dir " + ("ok" if at and os.path.isdir(sys.argv[at]) else "missing"))
         return dict(params, _meta=dict(meta, systemPrompt=meta["antigravity"].get("systemPrompt") or {}))
     return params
+
+
+def start_monitor(sid):
+    """Claude Code's Monitor on the command in FAKE_DIR/monitor-go (`tail -n +<n> -F '<file>'`): the call is reported
+    and the turn ends with the goal still active. Each batch of new lines in the file then starts a turn of the agent's
+    own, sent only as session updates ("monitor woke <first line>" is logged, and said); once FAKE_DIR/lead-go exists
+    it says that file's report and clears its goal."""
+    import time
+    go = os.path.join(DIR, "monitor-go")
+    cmd = open(go).read().strip()
+    os.remove(go)
+    m = re.search(r"tail -n \+(\d+) -F '([^']+)'", cmd)
+    seen, path = int(m.group(1)) - 1, m.group(2)
+    call = {"toolCallId": "monitor-" + str(seen), "title": "Monitor", "kind": "other",
+            "_meta": {"claudeCode": {"toolName": "Monitor"}},
+            "rawInput": {"command": cmd, "description": "the board", "timeout_ms": 1800000}}
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": dict(
+        call, sessionUpdate="tool_call", status="pending")}})
+    send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+        "sessionUpdate": "tool_call_update", "toolCallId": call["toolCallId"], "status": "completed",
+        "_meta": call["_meta"], "content": [{"type": "content", "content": {"type": "text", "text": "Monitor started"}}]}}})
+    log("monitor " + cmd)
+
+    def watch():
+        nonlocal seen
+        while True:
+            time.sleep(0.1)
+            lines = open(path).read().splitlines() if os.path.exists(path) else []
+            if len(lines) > seen:
+                log("monitor woke " + lines[seen])
+                say(sid, "看板来了：" + lines[seen])
+                seen = len(lines)
+            go = os.path.join(DIR, "lead-go")
+            if os.path.exists(go):
+                say(sid, open(go).read())
+                send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
+                    "sessionUpdate": "session_info_update", "_meta": {"jetbrains": {"air": {"goal": None}}}}}})
+                return
+
+    threading.Thread(target=watch, daemon=True).start()
+    say(sid, "挂上 Monitor 了，结束这一轮。")
+    return {"stopReason": "end_turn"}
 
 
 def log_layer(method, sid, params):
