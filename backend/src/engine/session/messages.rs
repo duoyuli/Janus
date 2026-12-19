@@ -294,6 +294,18 @@ impl App {
         self.notes_delivered(h, member, &taken);
     }
 
+    /// The messages left for `member` after `peek_notes` looked, while its session `key` was
+    /// starting: they go to that session now open as they would had they come just after it
+    /// opened, a new goal as a new goal.
+    pub(crate) fn pass_on_late_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, key: &SessionKey) {
+        let mut st = h.hub().st.lock().unwrap();
+        let Some(tx) = st.sessions.get(key).map(|s| s.steer.clone()) else { return };
+        for n in st.notes.remove(member).unwrap_or_default() {
+            let goal = n.msg.from == Sender::User && super::goal_settle::starts_goal(&n.msg.text);
+            let _ = tx.send(if goal { Steer::Goal(n.msg) } else { Steer::Message(n.msg) });
+        }
+    }
+
     /// Take a new goal left as a note back out, to go to the agent as a new goal does while its
     /// session is open (`Steer::Goal`), recorded as delivered there. `None` once it is gone (taken back).
     pub(crate) fn unleave_goal<H: Holder + ?Sized>(&self, h: &H, member: &str, id: &str) -> Option<Msg> {

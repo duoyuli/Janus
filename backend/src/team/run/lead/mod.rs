@@ -472,6 +472,7 @@ impl App {
                 }
             }
             self.take_peeked_notes(run, "lead", &note_ids);
+            self.pass_on_late_notes(run, "lead", &owner.session);
             let (sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
             let opened = match (resumed, loaded) {
                 (false, _) => StatusNote::GoalStarted,

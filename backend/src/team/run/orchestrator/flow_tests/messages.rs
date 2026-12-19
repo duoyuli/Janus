@@ -436,6 +436,38 @@ async fn a_message_left_for_a_held_retry_goes_in_on_hand_back() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A message the person sends the lead while its agent is still starting, after Janus looked for
+/// the messages left for it, goes in all the same once the session is open: as a message sent
+/// to its running turn, here queued until the turn ends (the scripted lead takes no steering).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_while_the_lead_starts_goes_in() {
+    let h = harness("lead-starting-note", &[("lead", false)], json!({}));
+    std::fs::write(h.dir.join("fake/start-hold"), "").unwrap();
+    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    wait_logged(&h, "start held").await;
+    act(&h, &run, json!({ "type": "message", "member": "lead", "text": "启动时发的话" }));
+    let evs = events(&h.app, &run);
+    let id = evs.iter().find(|e| e.kind.as_str() == "user.message").unwrap().data.as_ref().unwrap()["id"].clone();
+    std::fs::remove_file(h.dir.join("fake/start-hold")).unwrap();
+    let routed = |evs: &[Event], how: &str| {
+        evs.iter().any(|x| {
+            x.kind.as_str() == "message.routed"
+                && x.data.as_ref().is_some_and(|d| d["id"] == id && d["delivery"] == how)
+        })
+    };
+    wait_until(&h.app, &run, "the message queued for the lead's turn", |e| routed(e, "queued")).await;
+    finish_lead(&h);
+    wait_until(&h.app, &run, "the message delivered", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "message.delivered"
+                && x.data.as_ref().is_some_and(|d| d["ids"].as_array().is_some_and(|ids| ids.contains(&id)))
+        })
+    })
+    .await;
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// The lead's session the person took over, back after a restart with a message to the lead that
 /// had not reached it when Janus stopped: held for the person again, with nothing gone in yet.
 async fn lead_held_after_restart(name: &str) -> (Harness, Arc<App>, String) {

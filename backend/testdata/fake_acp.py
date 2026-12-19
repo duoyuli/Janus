@@ -44,7 +44,8 @@ With a `lead-exit` file the lead's process exits once on its "/goal" prompt (the
 with a `lead-dies` file it exits on every "/goal" and every Janus resume prompt; with a `lead-thinks-dies` file it
 thinks and then fails each of them; with a `goal-refuse` file it turns its
 "/goal" away once, as Claude Code in an untrusted folder ("only available in trusted workspaces"), and the file is removed.
-With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup.
+With a `mute` file in FAKE_DIR it never answers `initialize`, like an agent that hangs at startup; with a
+`start-hold` file it answers only once the file is gone, like an agent slow to start (logged "start held").
 With a `commands` file in FAKE_DIR it announces its slash commands as Claude Code's runtime does: right after the
 response to session/new or session/load (compact and its own mcp; a load first replays an older list and an old
 reply, then announces "after-load" too), and half a second after each prompt response, between turns
@@ -1207,6 +1208,11 @@ for line in STDIN:
             if os.path.exists(os.path.join(DIR, "mute")):
                 import time
                 time.sleep(3600)
+            if os.path.exists(os.path.join(DIR, "start-hold")):
+                import time
+                log("start held")
+                while os.path.exists(os.path.join(DIR, "start-hold")):
+                    time.sleep(0.05)
             caps = {"mcpCapabilities": {"http": PI is None}, "promptCapabilities": {"image": True}}
             if not os.path.exists(os.path.join(DIR, "no-load")):
                 caps["loadSession"] = True
