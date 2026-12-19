@@ -1,4 +1,4 @@
-// What a run_code script finds before its own code runs (code_mode/script.rs): `tools`, `skills`,
+// What a run_code script finds before its own code runs (script.rs): `tools`, `skills`,
 // `args` and `console`, built on the host's four functions, which this takes and removes from the
 // global scope. It gives the host, and only the host, `settle`, which the host calls with each
 // tool call's answer, and `run`, which runs the script's async function and hands the host what it

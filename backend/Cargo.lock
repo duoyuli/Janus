@@ -1282,12 +1282,12 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "image",
+ "janus-code-mode",
  "jiff 1.1.1",
  "mail-parser",
  "objc2-foundation",
  "reqwest",
  "rmcp",
- "rquickjs",
  "rusqlite",
  "rustix",
  "serde",
@@ -1305,6 +1305,17 @@ dependencies = [
 [[package]]
 name = "janus-architecture"
 version = "0.1.0"
+
+[[package]]
+name = "janus-code-mode"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "rquickjs",
+ "serde",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "jiff"

@@ -2,7 +2,7 @@
 
 本文说明资源库的规则：资源有哪些、从哪里来、怎样更新，Run 怎样固定资源，会话怎样经两个路由拿到它们。资源库里的每项资源都给所有数字员工，数字员工不选资源。设计取舍见 [ADR：资源库统一管理 Skill 和 MCP，在会话启动时注入](../decisions/20261116-launch_time_resources.md) 和 [ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](../decisions/20261120-library_routed_only.md)，接口见 [HTTP API](../interfaces/20261031-http_api.md#library)，凭据和第三方内容的边界见[安全边界](../operations/20261031-security.md#library)。
 
-实现在 `backend/src/library/mod.rs` 和 `backend/src/library/`。`offers` 扫描可导入的资源，`skill` 管理 `SKILL.md` 和 Skill 内容（`store` 按内容存文件，`router` 是 Skill 路由），`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`deliver` 生成资源包和会话参数。MCP 路由在会话层的 `backend/src/engine/session/router/mod.rs`（自我介绍、找工具和代码模式分别在同目录的 `say.rs`、`find.rs`、`code.rs`），它和服务器之间的连接在 `backend/src/library/mcp/client.rs`，代码模式的脚本运行器在 `backend/src/library/mcp/code_mode/mod.rs`。
+实现在 `backend/src/library/mod.rs` 和 `backend/src/library/`。`offers` 扫描可导入的资源，`skill` 管理 `SKILL.md` 和 Skill 内容（`store` 按内容存文件，`router` 是 Skill 路由），`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`deliver` 生成资源包和会话参数。MCP 路由在会话层的 `backend/src/engine/session/router/mod.rs`（自我介绍、找工具和代码模式分别在同目录的 `say.rs`、`find.rs`、`code.rs`），它和服务器之间的连接在 `backend/src/library/mcp/client.rs`，代码模式的脚本运行器在包 `janus-code-mode`（`backend/crates/janus-code-mode/src/lib.rs`）。
 
 ## 导航
 
@@ -131,7 +131,7 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 <a id="mcp_router_code"></a>
 ### 代码模式
 
-- **`run_code {code, args?, save_as?}`**（`code`，代码模式）：`code` 是一个 async 函数的函数体，在单独的进程里运行（`crate::code_mode`，Janus 自己以 `janus code-mode-helper` 启动，QuickJS，环境变量清空，没有文件、网络、子进程、定时器、`require` 和 `import`）。`tools.<路由名>(args)`（`-` 也可以写成 `_`，列表里没有的名字也照样去问路由）调用工具，和 `call_tool` 走同一条路、各记一条 `mcp.routed`；工具交回 `structuredContent`，没有时交回文本（是 JSON 对象或数组时解析好），图片等非文本内容交回 `content`；工具出错时抛出。`args` 是脚本里的 `args`。结果是 `console.log` 等打印的内容加上 `return` 的值（字符串原样、MCP 内容块原样、其他写成 JSON），各截到 40000 字节并说明还剩多少；没返回也没打印、Promise 一直不结束、语法错误、抛出异常和超限都作为工具错误返回。限制：最多 100 次工具调用，同时最多 8 个，总共 50 秒（父进程再等 2 秒后结束辅助进程），内存 512 MB。Agent 取消请求时脚本和进行中的调用一起停止。成员快照里带 `code.js` 的 Skill（最多 256 KB，见 [Skill 路由](#skill_router)）在脚本里是 `skills.<名字>(args)`，`run_code` 的描述列出最多 30 个；`save_as {name, description}` 在脚本没有出错时把它存成在 Janus 中新建的 Skill（`SKILL.md` 写明怎样经 `run_code` 调用，`code.js` 是导出这段脚本的 async 函数），同名的拒绝保存，结果末尾说明存没存下；存下后全局事件流发 `library`，从下一个 Run 起每个数字员工都能调用。代码模式由资源库 MCP 标签的开关控制（`App::code_mode`，`PUT /api/library/router`，默认开），关掉后只给两个工具。
+- **`run_code {code, args?, save_as?}`**（`code`，代码模式）：`code` 是一个 async 函数的函数体，在单独的进程里运行（`janus_code_mode`：服务启动它旁边的程序 `janus-code-mode`，里面只有 QuickJS 和收发协议，环境变量清空，没有文件、网络、子进程、定时器、`require` 和 `import`）。`tools.<路由名>(args)`（`-` 也可以写成 `_`，列表里没有的名字也照样去问路由）调用工具，和 `call_tool` 走同一条路、各记一条 `mcp.routed`；工具交回 `structuredContent`，没有时交回文本（是 JSON 对象或数组时解析好），图片等非文本内容交回 `content`；工具出错时抛出。`args` 是脚本里的 `args`。结果是 `console.log` 等打印的内容加上 `return` 的值（字符串原样、MCP 内容块原样、其他写成 JSON），各截到 40000 字节并说明还剩多少；没返回也没打印、Promise 一直不结束、语法错误、抛出异常和超限都作为工具错误返回。限制：最多 100 次工具调用，同时最多 8 个，总共 50 秒（父进程再等 2 秒后结束辅助进程），内存 512 MB。Agent 取消请求时脚本和进行中的调用一起停止。成员快照里带 `code.js` 的 Skill（最多 256 KB，见 [Skill 路由](#skill_router)）在脚本里是 `skills.<名字>(args)`，`run_code` 的描述列出最多 30 个；`save_as {name, description}` 在脚本没有出错时把它存成在 Janus 中新建的 Skill（`SKILL.md` 写明怎样经 `run_code` 调用，`code.js` 是导出这段脚本的 async 函数），同名的拒绝保存，结果末尾说明存没存下；存下后全局事件流发 `library`，从下一个 Run 起每个数字员工都能调用。代码模式由资源库 MCP 标签的开关控制（`App::code_mode`，`PUT /api/library/code-mode`，默认开），关掉后只给两个工具。
 
 <a id="mcp_router_servers"></a>
 ### 启动、连接和生命周期

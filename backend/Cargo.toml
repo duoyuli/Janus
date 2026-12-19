@@ -11,6 +11,12 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 
+[workspace.dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = "1"
+
 [package]
 name = "janus"
 version.workspace = true
@@ -20,11 +26,11 @@ description = "Janus control plane: schedules local coding agents over ACP and r
 
 [dependencies]
 agent-client-protocol = "5.3"
-anyhow = "1"
+anyhow.workspace = true
 axum = "0.8"
 rusqlite = { version = "0.44", features = ["bundled"] }
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde.workspace = true
+serde_json.workspace = true
 # Writing a file whole through a temporary file beside it (`util::write_whole`); already in the
 # tree through native-tls.
 tempfile = "3"
@@ -32,7 +38,7 @@ sha2 = "0.11"
 # NFKC, so a full-width letter or digit finds its usual form (`base::search`); already in the
 # tree through rmcp.
 unicode-normalization = "0.1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
 toml = "1.2"
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["compat"] }
@@ -42,7 +48,9 @@ jiff = "1.1.0"
 # Signalling a process group through the system call (`acp::signal_group`), and a thread's CPU
 # time for a performance test (`usage::tests`); already in the tree.
 rustix = { version = "1.1", features = ["process", "time"] }
-rquickjs = "0.15"
+# The MCP router's code mode (`run_code`): the service's side; its helper, the program
+# `janus-code-mode` of the same package, is built and installed beside `janus`.
+janus-code-mode = { path = "crates/janus-code-mode" }
 # Decoding the picture a person chose for a digital employee, to crop it square on the server
 # (`agents::employees::square_png`); only the still-image formats a browser or the Mac offers.
 image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }

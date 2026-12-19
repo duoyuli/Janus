@@ -17,12 +17,12 @@ use crate::engine::session::calls::CallEnd;
 use crate::engine::session::turn::summarize_input;
 use crate::engine::tools::{MemoryAccess, Tools, Toolset};
 use crate::library::artifacts::tool::ArtifactTool;
-use crate::library::mcp::code_mode::tool_text;
 use crate::library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
 use crate::team::loops::LoopTool;
 use crate::team::memory::MemoryTool;
 use crate::team::run::board::tools::{LeadTool, MemberTool};
 use anyhow::Result;
+use janus_code_mode::tool_text;
 use serde_json::{Value, json};
 use std::sync::Arc;
 

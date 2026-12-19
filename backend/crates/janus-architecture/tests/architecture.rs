@@ -40,6 +40,20 @@ fn sources(dir: &str, exts: &[&str]) -> Vec<PathBuf> {
     out
 }
 
+/// The service's Rust files: those of `janus` (`backend/src`) and the `src/` of each package under
+/// `backend/crates/`. The rules on service code in general read these; the ones on `janus`'s modules
+/// read `backend/src`.
+fn service_sources() -> Vec<PathBuf> {
+    let mut out = sources("backend/src", &["rs"]);
+    let mut packages: Vec<PathBuf> =
+        fs::read_dir(root().join("backend/crates")).into_iter().flatten().flatten().map(|e| e.path()).collect();
+    packages.sort();
+    for package in packages {
+        out.extend(sources(&rel(&package.join("src")), &["rs"]));
+    }
+    out
+}
+
 fn rel(path: &Path) -> String {
     path.strip_prefix(root()).unwrap_or(path).display().to_string()
 }
@@ -353,7 +367,7 @@ fn queries_name_stored_words_through_their_enum() {
 #[test]
 fn the_log_prefix_is_written_once() {
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if rel(&path) == "backend/src/base/config.rs" {
             continue;
         }
@@ -372,7 +386,7 @@ fn the_log_prefix_is_written_once() {
 #[test]
 fn logs_are_opened_in_one_place() {
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if rel(&path) == "backend/src/base/util.rs" {
             continue;
         }
@@ -408,7 +422,7 @@ fn only_runtimes_rs_runs_npm() {
 fn only_one_file_runs(program: &str, file: &str, fix: &str) {
     let started = format!("Command::new(\"{program}\")");
     let mut direct = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if rel(&path) == file {
             continue;
         }
@@ -427,7 +441,7 @@ fn only_one_file_runs(program: &str, file: &str, fix: &str) {
 #[test]
 fn only_util_rs_writes_hex_and_reads_randomness() {
     let mut elsewhere = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if rel(&path) == "backend/src/base/util.rs" {
             continue;
         }
@@ -450,7 +464,7 @@ fn only_util_rs_writes_hex_and_reads_randomness() {
 #[test]
 fn only_text_rs_writes_numbers_for_people() {
     let mut elsewhere = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if rel(&path) == "backend/src/base/text.rs" {
             continue;
         }
@@ -545,7 +559,7 @@ fn a_failed_read_of_the_event_log_is_not_taken_for_nothing() {
 #[test]
 fn only_config_rs_reads_home() {
     let mut direct = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if rel(&path) == "backend/src/base/config.rs" {
             continue;
         }
@@ -566,7 +580,7 @@ fn only_config_rs_reads_home() {
 #[test]
 fn tests_take_their_folders_from_scratch() {
     let mut direct = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if ["backend/src/base/scratch.rs", "backend/src/store/migrations/mod.rs"].contains(&rel(&path).as_str()) {
             continue;
         }
@@ -648,7 +662,6 @@ const FOUNDATION: &[&str] = &[
     "base::util",
     "base::wire",
     "chat::model",
-    "library::mcp::code_mode",
     "team::loops::model::schedule",
 ];
 
@@ -1179,7 +1192,7 @@ fn the_instructions_are_one_file() {
 fn only_main_and_lan_listen_on_the_network() {
     let allowed = ["backend/src/main.rs", "backend/src/api/lan.rs"];
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         if allowed.contains(&rel(&path).as_str()) {
             continue;
         }
@@ -1215,7 +1228,7 @@ fn running_state_is_held_by_app() {
     ];
     let mutable = ["Mutex<", "RwLock<", "Atomic", "OnceLock<", "OnceCell<", "RefCell<", "Cell<"];
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
+    for path in service_sources() {
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             let Some(at) = line.find("static ") else { continue };
@@ -1621,7 +1634,8 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("\"onboarding\"", "\"getStarted\"", false),
     // 代码模式 (Code Mode).
     ("coderun", "code_mode", false),
-    ("run-code-helper", "code-mode-helper", false),
+    ("run-code-helper", "janus-code-mode", false),
+    ("code-mode-helper", "janus-code-mode", false),
     ("/api/library/router", "/api/library/code-mode", false),
     ("\"mcp_router\"", "\"code_mode\"", false),
     // Routes under the resource they belong to.
@@ -1756,22 +1770,18 @@ fn names(line: &str, name: &str, whole: bool) -> bool {
 #[test]
 fn retired_names_stay_retired() {
     let mut found = Vec::new();
-    let dirs = [
-        ("backend/src", &["rs"][..]),
-        ("frontend/macos/Sources", &["swift", "strings"]),
-        ("frontend/web/src", &["ts", "tsx"]),
-    ];
-    for (dir, exts) in dirs {
-        for path in sources(dir, exts) {
-            if rel(&path).starts_with("backend/src/store/migrations") {
-                continue;
-            }
-            let text = fs::read_to_string(&path).unwrap();
-            for (i, line) in text.lines().enumerate() {
-                for (old, new, whole) in RETIRED_NAMES {
-                    if names(line, old, *whole) {
-                        found.push(format!("{}:{}: `{old}` is now `{new}`", rel(&path), i + 1));
-                    }
+    let mut files = service_sources();
+    files.extend(sources("frontend/macos/Sources", &["swift", "strings"]));
+    files.extend(sources("frontend/web/src", &["ts", "tsx"]));
+    for path in files {
+        if rel(&path).starts_with("backend/src/store/migrations") {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in text.lines().enumerate() {
+            for (old, new, whole) in RETIRED_NAMES {
+                if names(line, old, *whole) {
+                    found.push(format!("{}:{}: `{old}` is now `{new}`", rel(&path), i + 1));
                 }
             }
         }

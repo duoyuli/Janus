@@ -67,7 +67,7 @@
 3. 不在这里跑测试：测试是 CI 的，标签指向的提交推到 main 时 CI 已经排队，在本机运行器上排在这里的打包前面；发布前读这个提交在 main 上的 CI 运行的结论，没通过（失败、被取消）、还没跑完或找不到这个提交的 CI 时不发布（`publish` 的「CI on this commit」）。找 CI 时从新到旧读 CI 工作流最多 300 次运行（3 页，每页 100），自己按提交和 `push` 挑，读失败时隔 20 秒再试，最多 3 次，不用 GitHub 按提交、分支或事件过滤的查询：那份索引会比新的运行落后十几分钟，2026.12.02.7 因此在 CI 已经通过时判成「找不到 CI」而没发出去。测试版的提交推到 `rc/` 分支时同样会跑 CI。
 4. 有 `MACOS_SIGNING_P12` secret 时，把证书导入临时钥匙串，设置 `JANUS_SIGN_IDENTITY` 和 `JANUS_SIGN_KEYCHAIN`，见[签名](#signing)；没有时用 ad-hoc 签名。
 5. 执行 `frontend/macos/scripts/package.sh --version <标签去掉 v>`（先按 lockfile 构建 Web 客户端，服务编译时把它嵌进去；服务和应用互不依赖，同时编译），得到 `dist/Janus.app`、`dist/Janus-<版本>.dmg` 和[更新部分](#update_parts)。这一步带上 Actions 密钥 `JANUS_GITHUB_CLIENT_SECRET`：它是 Janus 在 GitHub 上的 OAuth 应用的密钥，编进服务里给管家的 GitHub 连接器用（见[安全边界](20261206-security_steward.md#steward_connectors)）。打标签发布时缺这个密钥，这一步直接失败；手动跑、不打标签时可以没有。
-6. 检查应用、服务和内置 Node.js 都是 arm64，校验签名；把两个更新部分重新拼装成应用再校验一次签名（更新器就是这样拼装的）；计算 SHA-256 写入 `SHA256SUMS.txt`（只写文件名，下载后在同一目录执行 `shasum -a 256 -c SHA256SUMS.txt` 即可核对）。
+6. 检查应用、服务、`janus-code-mode`、`janus-apple` 和内置 Node.js 都是 arm64，校验签名；把两个更新部分重新拼装成应用再校验一次签名（更新器就是这样拼装的）；计算 SHA-256 写入 `SHA256SUMS.txt`（只写文件名，下载后在同一目录执行 `shasum -a 256 -c SHA256SUMS.txt` 即可核对）。
 7. 上传为工作流产物（`Janus-<版本>`），`dmg` 到此结束。最后一步恢复签名改过的钥匙串搜索列表，失败时也执行。
 8. `publish` 在 `dmg` 成功后开始，从 `dmg` 的输出取版本号和渠道，下载这次运行的 `Janus-<版本>` 产物，确认这个提交的 CI 已经通过（见第 3 步），然后创建同名的 GitHub Release（测试版是 prerelease；已存在时覆盖上传并刷新说明），附上 DMG、更新部分、`update.json` 和校验和。Release 说明由 `CHANGELOG.md` 中「`## <版本>`」一节（中英双语）加上中英文的首次打开步骤和系统权限提示组成；找不到这一节时工作流失败。首次打开的 Gatekeeper 放行与资源访问授权分别说明，升级后可在「设置 › 权限」处理后者。
 
@@ -189,7 +189,7 @@ Node.js 部分的 `content` 是它所有文件内容和符号链接的哈希，�
 <a id="signing"></a>
 ## 签名
 
-`package.sh` 用 `JANUS_SIGN_IDENTITY`（钥匙串中证书的名字或 SHA-1，可用 `JANUS_SIGN_KEYCHAIN` 指定钥匙串）签名，没有设置时做 ad-hoc 签名。两者都不经过 Apple 公证。
+`package.sh` 用 `JANUS_SIGN_IDENTITY`（钥匙串中证书的名字或 SHA-1，可用 `JANUS_SIGN_KEYCHAIN` 指定钥匙串）签名，没有设置时做 ad-hoc 签名。两者都不经过 Apple 公证。包里的程序（`janus-server`、`janus-code-mode`、`janus-apple`）先各自签名，再签整个应用，最后 `codesign --verify --deep --strict` 一起校验。
 
 - **固定的自签名证书**：`frontend/macos/scripts/make-signing-cert.sh` 生成一张自签名的代码签名证书，默认保存在 `~/.config/janus/signing/`（不进仓库，也不在 Janus home：它是发版者的私钥，不是 Janus 的运行数据），并打印把它存成 Actions secrets `MACOS_SIGNING_P12`、`MACOS_SIGNING_PASSWORD` 的 `gh secret set` 命令。之后所有版本的指定要求都是 `identifier "io.github.duoyuli.janus" and certificate leaf = H"<证书 SHA-1>"`：macOS 把各个版本当作同一个应用，权限不会在更新后丢失；更新器也只接受满足这个要求的新版本。证书只生成一次，换证书后已安装的应用会拒绝更新，需要手动安装一次 DMG。
 - **当前状态**：2026-11-18 生成了证书（SHA-1 `8D33F46FC46CC39DF847279A275A475666365A93`，私钥只在生成它的机器上，2026-11-21 起在 `~/.config/janus/signing/`，之前在 `~/.janus/signing/`，要手动移过去），并存为 Actions secrets；此后的发布都用它签名。同一版本（2026.11.18.5）把 bundle ID 从 `local.janus.app` 换成了 `io.github.duoyuli.janus`：签名身份本来就要变一次，一起换只让用户重新授权一次。应用的偏好设置（语言、外观、上次打开的设置页等）按 bundle ID 保存，换 id 后恢复默认，不做迁移；Janus home 中的数据不受影响。工作流把证书导入临时钥匙串并加进用户的钥匙串搜索列表（不在搜索列表中时，即使指定 `--keychain`，`codesign` 也找不到私钥），再从 `security find-identity` 输出中带编号的那一行取证书的 SHA-1：自签名证书不被系统信任，会列在「Matching identities」而不是「Valid identities」中，`codesign` 仍能用它签名。

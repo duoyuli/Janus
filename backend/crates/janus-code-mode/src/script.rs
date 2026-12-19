@@ -1,4 +1,4 @@
-//! One script, run in this process by QuickJS: only the helper (`code_mode::main`) runs it, so
+//! One script, run in this process by QuickJS: only the helper (`crate::helper`) runs it, so
 //! whatever the script does to memory or time stays in that process. QuickJS has its own memory
 //! limit and stops at an interrupt between its steps; the parent still ends the helper past its
 //! time, for a builtin that runs long between two steps.
@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 /// What the script finds before its code: `tools`, `skills`, `args`, `console`.
-const PRELUDE: &str = include_str!("../../../assets/code_mode/prelude.js");
+const PRELUDE: &str = include_str!("prelude.js");
 
 /// How deep the script's native stack may grow: QuickJS throws past it.
 const STACK: usize = 512 * 1024;

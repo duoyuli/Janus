@@ -74,6 +74,7 @@ for part in server app; do
 done
 [ "$failed" = 0 ] || exit 1
 cp "$root/backend/target/release/janus" "$work/janus-server"
+cp "$root/backend/target/release/janus-code-mode" "$work/janus-code-mode"
 bin_dir="$(cd "$root/frontend/macos" && swift build -c release --show-bin-path)"
 
 echo "==> Node.js $NODE_VERSION"
@@ -117,6 +118,8 @@ app="$out/Janus.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin_dir/Janus" "$app/Contents/MacOS/Janus"
 cp "$work/janus-server" "$app/Contents/MacOS/janus-server"
+# The code mode's helper: the server starts it from beside itself.
+cp "$work/janus-code-mode" "$app/Contents/MacOS/janus-code-mode"
 cp "$bin_dir/janus-apple" "$app/Contents/MacOS/janus-apple"
 cp "$work/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 cp -R "$root/frontend/macos/Sources/Janus/"*.lproj "$app/Contents/Resources/"
@@ -130,6 +133,7 @@ identity="${JANUS_SIGN_IDENTITY:--}"
 sign=(codesign --force --sign "$identity")
 [ -n "${JANUS_SIGN_KEYCHAIN:-}" ] && sign+=(--keychain "$JANUS_SIGN_KEYCHAIN")
 "${sign[@]}" "$app/Contents/MacOS/janus-server"
+"${sign[@]}" "$app/Contents/MacOS/janus-code-mode"
 "${sign[@]}" "$app/Contents/MacOS/janus-apple"
 "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"

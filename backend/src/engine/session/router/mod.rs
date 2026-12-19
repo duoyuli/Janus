@@ -21,12 +21,12 @@ use crate::engine::session::Member;
 use crate::engine::session::SessionKey;
 use crate::library::mcp::cards::{Card, START_WAIT, callable};
 use crate::library::mcp::client::Backend;
-use crate::library::mcp::code_mode::tool_text;
 use crate::library::mcp::rpc::*;
 use crate::library::{Resource, ResourceKind};
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_code_mode::tool_text;
 use serde_json::Value;
 use serde_json::json;
 use sha2::Digest;
@@ -57,7 +57,7 @@ const DESCRIBE_WAIT: Duration = Duration::from_secs(5);
 /// How long one tool call may take: as long as a whole `run_code` script, under the 60 seconds
 /// Claude Code and Codex give an MCP call, so the agent gets the router's answer and not its own
 /// time-out.
-const CALL_WAIT: Duration = crate::library::mcp::code_mode::Limits::DEFAULT.wait;
+const CALL_WAIT: Duration = janus_code_mode::Limits::DEFAULT.wait;
 /// What separates a server's name from its tool's in the names the router gives.
 const SEP: &str = "__";
 /// The longest name the router gives: models take tool names of at most 64 characters, and

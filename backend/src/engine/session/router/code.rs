@@ -1,15 +1,12 @@
 //! `run_code`, the router's code mode, after magpie's (`hub_code.go`): a script that calls the
 //! tools behind the router and gives back only what it returns and logs. It runs in a process of
-//! its own (`crate::library::mcp::code_mode`); each tool call it makes goes as `call_tool`'s does, recorded as
+//! its own (`janus_code_mode`); each tool call it makes goes as `call_tool`'s does, recorded as
 //! `mcp.routed`. The member's skills with a `code.js` are functions on `skills`; a script that ran
 //! without an error can be saved as one (`save_as`), a skill of the library's for every digital
 //! employee from the next run. The person turns code mode off in the library (`App::code_mode`).
 
 use super::*;
-use crate::library::mcp::code_mode::tool_text;
-use crate::library::mcp::code_mode::{Limits, Script, Skill};
-#[cfg(not(test))]
-use anyhow::Context;
+use janus_code_mode::{Limits, Script, Skill, tool_text};
 
 /// The tool of `run_code`.
 pub(super) const CODE: &str = "run_code";
@@ -85,13 +82,21 @@ pub(super) fn spec(skills: &[CodeSkill], lang: Lang) -> Value {
     })
 }
 
-/// The program a script runs in: Janus itself, started again as `code_mode::COMMAND`. Unit tests
-/// run as a test binary, so they start the `janus` built beside it.
+/// The program a script runs in: `janus-code-mode`, installed beside Janus's own (in Janus.app,
+/// in `JANUS_HOME/bin`, in Cargo's `target/<profile>`). Unit tests run as a test binary, so they
+/// start the one `cargo test` builds above it.
+// @project-doc docs/operations/20261031-security.md#library
 fn helper() -> Result<PathBuf> {
     #[cfg(test)]
-    return Ok(crate::library::mcp::code_mode::test_exe());
+    return Ok(janus_code_mode::testkit::helper());
     #[cfg(not(test))]
-    std::env::current_exe().context("找不到 Janus 自己的程序")
+    {
+        let beside = std::env::current_exe()?.with_file_name(janus_code_mode::EXE);
+        if !beside.is_file() {
+            bail!("Janus 旁边缺了 {}，代码模式不能运行：重新安装 Janus 后再试", janus_code_mode::EXE);
+        }
+        Ok(beside)
+    }
 }
 
 impl App {
@@ -160,7 +165,7 @@ impl App {
             }
         };
         let res = tokio::select! {
-            res = crate::library::mcp::code_mode::run(&exe, script, Limits::DEFAULT, call) => res,
+            res = janus_code_mode::run(&exe, script, Limits::DEFAULT, call) => res,
             () = stop.cancelled() => return tool_text(&tr!(lang, "调用已取消", "The call was cancelled"), true),
         };
         match args["save_as"].as_object() {

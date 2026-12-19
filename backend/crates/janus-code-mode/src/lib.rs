@@ -4,12 +4,13 @@
 //! reach its context.
 //!
 //! The script runs in QuickJS (`script`), with nothing of the computer's: no files, network,
-//! processes, timers, `require` or `import`. It runs in a process of its own, Janus started again
-//! as `janus code-mode-helper` (`main`): the parent (`run`) gives it the script and limits on stdin
-//! as JSON lines, runs each tool call it asks for on stdout, and answers on stdin. QuickJS stops a
-//! script at its memory limit and at an interrupt between its steps; a builtin that runs long
-//! between two steps is past the interrupt, so the parent ends the helper when it is past its
-//! time, whatever it is doing.
+//! processes, timers, `require` or `import`. It runs in a process of its own, the program
+//! `janus-code-mode` this package builds (`helper`), which holds QuickJS and this protocol and
+//! nothing of the service: the service (`run`) gives it the script and limits on stdin as JSON
+//! lines, runs each tool call it asks for on stdout, and answers on stdin. QuickJS stops a script
+//! at its memory limit and at an interrupt between its steps; a builtin that runs long between two
+//! steps is past the interrupt, so the service ends the helper when it is past its time, whatever
+//! it is doing.
 
 mod script;
 
@@ -24,8 +25,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt};
 
-/// The hidden subcommand that runs a script: Janus's own binary, started again by `run`.
-pub const COMMAND: &str = "code-mode-helper";
+/// The helper's program: installed beside the service, built beside the tests (`testkit`).
+pub const EXE: &str = "janus-code-mode";
 
 /// How long past its `wait` a helper gets before it is ended: a script in a builtin doesn't hear
 /// the interrupt.
@@ -94,7 +95,7 @@ struct Start {
 
 /// One message from the helper: a tool call it wants run, or what the script came to.
 #[derive(Deserialize)]
-pub(crate) struct Said {
+struct Said {
     call: Option<Call>,
     done: Option<Value>,
 }
@@ -108,7 +109,7 @@ struct Call {
 
 /// A tool's answer as text, for code mode and Janus's own MCP servers; `is_error` marks the
 /// tool's own error, which the model can act on.
-pub(crate) fn tool_text(text: &str, is_error: bool) -> Value {
+pub fn tool_text(text: &str, is_error: bool) -> Value {
     json!({ "content": [{ "type": "text", "text": text }], "isError": is_error })
 }
 
@@ -241,7 +242,7 @@ fn other_statement(s: &str) -> bool {
     })
 }
 
-/// Runs `script` in a helper process (`exe COMMAND`), each tool call it asks for run here by
+/// Runs `script` in a helper process (`exe`, the program `EXE`), each tool call it asks for run here by
 /// `call(name, args)`, which gives the tool's MCP result or an error the script is thrown (no such
 /// tool). At most `limits.at_once` calls run at once, and the helper is ended past its time and
 /// `GRACE`. Never fails: whatever goes wrong comes back as a tool result that is an error. A call
@@ -264,7 +265,6 @@ where
     Fut: Future<Output = Result<Value>> + Send + 'static,
 {
     let child = tokio::process::Command::new(exe)
-        .arg(COMMAND)
         .env_clear()
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -344,10 +344,10 @@ where
     tool_text(&format!("The code was stopped: {why}."), true)
 }
 
-/// The helper (`janus code-mode-helper`): runs the script the parent gives it on stdin, asking the
-/// parent for each tool call on stdout, and writes what it came to. Its exit code is 0 once it has
+/// The helper (`janus-code-mode`): runs the script the parent gives it on stdin, asking the parent
+/// for each tool call on stdout, and writes what it came to. Its exit code is 0 once it has
 /// answered, 2 when it was given no script, 1 when the parent went away first.
-pub fn main() -> i32 {
+pub fn helper() -> i32 {
     let mut input = std::io::BufReader::new(std::io::stdin());
     let mut first = String::new();
     let start: Start = match input
@@ -357,7 +357,7 @@ pub fn main() -> i32 {
     {
         Ok(s) => s,
         Err(e) => {
-            eprintln!("janus {COMMAND}: {e:#}");
+            eprintln!("{EXE}: {e:#}");
             return 2;
         }
     };
@@ -401,19 +401,21 @@ fn write_line(v: &Value) {
     let _ = out.flush();
 }
 
-/// The `janus` binary `cargo test` builds for the integration tests (`target/debug/janus`): the
-/// helper for tests that run a script end to end. The test binary sits somewhere below it, how
-/// deep depends on Cargo's build-directory layout (`target/debug/deps/` before 1.9x,
-/// `target/debug/build/janus/<hash>/` after), so each folder above it is tried, then the package's
-/// own `target/debug`.
-#[cfg(test)]
-pub fn test_exe() -> std::path::PathBuf {
-    let exe = std::env::current_exe().expect("the test binary's path");
-    let fallback = Path::new(env!("CARGO_MANIFEST_DIR")).join("target/debug/janus");
-    let found = exe.ancestors().skip(1).map(|d| d.join("janus")).chain([fallback]).find(|p| p.is_file() && *p != exe);
-    found.unwrap_or_else(|| {
-        panic!("no janus binary above {}: run the whole `cargo test`, which builds it", exe.display())
-    })
+/// For tests of other packages that run a script end to end.
+pub mod testkit {
+    use std::path::PathBuf;
+
+    /// The helper `cargo test` builds for this package's own tests (`target/debug/janus-code-mode`).
+    /// A test binary sits somewhere below it, how deep depends on Cargo's build-directory layout
+    /// (`target/debug/deps/` before 1.9x, `target/debug/build/<package>/<hash>/` after), so each
+    /// folder above it is tried.
+    pub fn helper() -> PathBuf {
+        let exe = std::env::current_exe().expect("the test binary's path");
+        let found = exe.ancestors().skip(1).map(|d| d.join(super::EXE)).find(|p| p.is_file());
+        found.unwrap_or_else(|| {
+            panic!("no {} above {}: run the whole `cargo test`, which builds it", super::EXE, exe.display())
+        })
+    }
 }
 
 #[cfg(test)]
@@ -445,49 +447,6 @@ mod tests {
             "截\n… cut: 9 more characters. Return only what you need.",
             "never inside a character"
         );
-    }
-
-    /// The helper end to end: the real `janus code-mode-helper`, its calls run here, at most
-    /// `at_once` at a time.
-    #[tokio::test]
-    async fn runs_a_script_in_the_helper() {
-        let running = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let most = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let (r, m) = (running.clone(), most.clone());
-        let script = Script {
-            code: "const rs = await Promise.all([1, 2, 3, 4, 5].map((n) => tools.math__double({n}))); console.log('sum'); return rs.reduce((a, b) => a + Number(b), 0);".into(),
-            args: None,
-            tools: vec!["math__double".into()],
-            skills: vec![],
-        };
-        let limits = Limits { at_once: 2, ..Limits::DEFAULT };
-        let res = run(&test_exe(), script, limits, move |name, args| {
-            let (r, m) = (r.clone(), m.clone());
-            async move {
-                assert_eq!(name, "math__double");
-                let now = r.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
-                m.fetch_max(now, std::sync::atomic::Ordering::SeqCst);
-                tokio::time::sleep(Duration::from_millis(20)).await;
-                r.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
-                Ok(json!({ "content": [{ "type": "text", "text": (args["n"].as_i64().unwrap() * 2).to_string() }] }))
-            }
-        })
-        .await;
-        assert_eq!(res["isError"], false, "{res}");
-        assert_eq!(res["content"][0]["text"], "sum\n30");
-        assert_eq!(most.load(std::sync::atomic::Ordering::SeqCst), 2, "at most at_once calls at a time");
-
-        // An unknown tool's error is the script's to catch.
-        let script = Script { code: "await tools.nope();".into(), args: None, tools: vec![], skills: vec![] };
-        let res =
-            run(
-                &test_exe(),
-                script,
-                Limits::DEFAULT,
-                |name, _| async move { Err(anyhow!("no tool is called {name}")) },
-            )
-            .await;
-        assert!(res["content"][0]["text"].as_str().unwrap().contains("no tool is called nope"), "{res}");
     }
 
     /// A helper that can't be started is said as the result.

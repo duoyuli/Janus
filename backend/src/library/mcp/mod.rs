@@ -4,7 +4,6 @@
 
 pub(crate) mod cards;
 pub(crate) mod client;
-pub(crate) mod code_mode;
 pub(crate) mod rpc;
 pub mod view;
 

@@ -15,7 +15,7 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `backend/src/main.rs` | 命令行参数、启动顺序、按固定间隔运行的后台任务（`periodic`）；在一切之前先识别隐藏子命令 `code-mode-helper`（`code_mode::main`），以及交给 `cli/` 的配置命令 |
+| `backend/src/main.rs` | 命令行参数、启动顺序、按固定间隔运行的后台任务（`periodic`），以及交给 `cli/` 的配置命令 |
 | `backend/src/cli/mod.rs` | `janus guide`、`status`、`agent`、`employee`、`steward`：用户自己的 Agent 配置 Janus 的命令，带本机令牌请求正在运行的服务；给 Agent 的说明在 `assets/cli/guide.*.md`，见[命令行](../interfaces/20261205-cli.md) |
 | `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：全部路由（`router`）、统一的错误（`ApiError`：状态码加直接显示的中文信息，`App` 返回的 `anyhow::Error` 是 400，`Refused` 按种类是 404、409 或 400）、每个请求先过的鉴权（`devices::guard`，请求来自本机应用还是配对的设备：`Client`；从哪个监听进来：`Via`）和只给本机应用的内容的判断（`from_local_app`、`local_app_only`）。处理函数只做 HTTP 和 `App` 之间的转换，按服务对象分在子模块：`steward`（管家，只回答本机应用）、`setup`（Agent、数字员工、团队、运行组件）、`library`（资源库）、`runs`（Run、对话、用量、文件）、`loops`（值班）、`memory`（团队记忆）、`views`（Run 的视图、输入框的建议和收件箱）、`files`（客户端读 Run 的文档、图片、diff 和运行组件日志）、`streams`（事件流和它的实时预览、MCP）、`devices`（配对、设备和手机访问的开关）、`lan`（局域网监听）、`web`（其余路径：编译时嵌进来的 [Web 客户端](20261126-web.md#serving)） |
 | `backend/build.rs` | 编译时把 `frontend/web/dist` 的文件嵌进二进制（`api/web.rs` 读它生成的 `FILES`）；没有构建时什么也不嵌 |
@@ -76,7 +76,7 @@
 | 文件 | 职责 |
 | --- | --- |
 | `backend/src/store/migrations/mod.rs` | 数据升级：数据版本 0 的表、迁移列表和执行、升级前备份、`janus migrate --dry-run` 的预览，见[数据升级](20261213-data_migrations.md#migrations)。子模块 `steps/` 是各数据版本的 `Sql`、`Custom` 和 `Home` 步骤（`Sql` 是 SQL 常量），按所改的部分分文件（`agents`、`employees`、`library`、`memories`、`runs`、`settings`、`steward`），只为把旧数据带到当前的结构而存在；`relocate/` 是移动 Janus home 布局的机制（`Relocation`，数据版本 14 用它，启动时先把顶层的数据库移进 `data/` 的 `adopt_db` 也在这里） |
-| `backend/src/library/mcp/code_mode/mod.rs` | MCP 路由代码模式（`run_code`）的脚本运行器：父进程一侧（`run`，起 `janus code-mode-helper`、按 JSON 行转发工具调用、限制并发和时间）、带代码的 Skill（`skill_source`）和结果的格式；`code_mode/script.rs` 是辅助进程里的 QuickJS 事件循环，`assets/code_mode/prelude.js` 在脚本前运行，提供 `tools`、`skills`、`args`、`console`。见 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md) |
+| `backend/crates/janus-code-mode/src/lib.rs`（包 `janus-code-mode`） | MCP 路由代码模式（`run_code`）的脚本运行器：服务一侧（`run`，启动服务旁边的 `janus-code-mode`、按 JSON 行转发工具调用、限制并发和时间）、带代码的 Skill（`skill_source`）、结果的格式和辅助进程的入口（`helper`）；`script.rs` 是辅助进程里的 QuickJS 事件循环，`prelude.js` 在脚本前运行，提供 `tools`、`skills`、`args`、`console`；`main.rs` 是程序 `janus-code-mode`。见 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)和 [ADR：单独的程序](../decisions/20261219-code_mode_helper.md) |
 | `backend/src/worktrees/mod.rs` | 用户 Git 仓库上的 worktree，目标 Run 和团队值班都用：Run 各自的 worktree、值班的副本对齐到团队目录的提交（`move_to`）；创建、重建和移除，交付或验收时把结果带回开始时的分支（`accept`），读出目录在 Git 中的位置（`Checkout`），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `backend/src/employee/mod.rs` | 数字员工（`Employee`，编辑器送来的是 `EmployeeInput`）、默认数字员工的写入和随版本更新（`sync_seeds`）；数字员工的头像（`set_employee_avatar`）；听到 Agent 删了（`EmployeeListener`）时把绑定它的数字员工改为未绑定 |
 | `backend/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `base`，迁移也可以用 |

@@ -444,7 +444,7 @@ impl App {
         if code.len() as u64 > SKILL_CODE_MAX {
             bail!("代码超过 {} KB，存不成 Skill", SKILL_CODE_MAX / 1024);
         }
-        crate::library::mcp::code_mode::skill_source(code)?;
+        janus_code_mode::skill_source(code)?;
         let _guard = self.library.lock.lock().await;
         self.check_free_name(ResourceKind::Skill, &name, None)?;
         let key = name.replace('-', "_");

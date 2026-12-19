@@ -87,8 +87,6 @@ pub const VERSION: &str = match option_env!("JANUS_VERSION") {
 async fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
-        // Hidden: the MCP router's code mode runs each script in this, before anything else starts.
-        Some(crate::library::mcp::code_mode::COMMAND) => std::process::exit(crate::library::mcp::code_mode::main()),
         // Setting Janus up from a terminal: a client of the running service (`cli`).
         Some(command) if cli::COMMANDS.contains(&command) => {
             std::process::exit(cli::main(std::env::args().skip(1).collect()).await)

@@ -20,9 +20,9 @@ cc-hub:
 cc-fix:
     claude -n cc-fix --dangerously-skip-permissions --append-system-prompt-file .claude/main-sessions/cc-fix.md "/loop 扫描 GitHub issue 并跟进"
 
-# 开发：从源码启动 Janus 服务（配合 just mac 查看界面）
+# 开发：从源码启动 Janus 服务（配合 just mac 查看界面）；先构建全部，代码模式的 janus-code-mode 要在 janus 旁边
 dev:
-    cd backend && cargo run
+    cd backend && cargo build && cargo run --bin janus
 
 # @project-doc docs/operations/20261031-testing.md#test_lock
 # 运行后端测试（参数交给 cargo test）；不按名字过滤的完整运行在这台 Mac 上同一时间只跑一份，别的在排队
@@ -68,7 +68,7 @@ tour *args:
 
 # 改了存储的数据结构并加了迁移后，更新 backend/testdata/data_shape.json
 data-shape:
-    cd backend && cargo run -q -- migrate --shape > testdata/data_shape.json
+    cd backend && cargo run -q --bin janus -- migrate --shape > testdata/data_shape.json
 
 # 按 backend/rustfmt.toml 格式化 Rust 代码
 fmt:
@@ -117,7 +117,7 @@ dmg:
     frontend/macos/scripts/package.sh
 
 # @project-doc docs/operations/20261031-deployment.md#install
-# 构建 release 二进制并安装到 JANUS_HOME/bin/janus（升级 Janus 也用它，之后 just restart）
+# 构建 release 二进制并安装到 JANUS_HOME/bin：服务 janus 和代码模式的 janus-code-mode（升级 Janus 也用它，之后 just restart）
 install:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -126,6 +126,9 @@ install:
     just web
     (cd backend && cargo build --release --locked)
     mkdir -p "{{janus_home}}/bin"
+    # The code mode's helper first: a service that starts finds it beside itself.
+    install -m 755 backend/target/release/janus-code-mode "{{bin}}-code-mode.new"
+    mv -f "{{bin}}-code-mode.new" "{{bin}}-code-mode"
     install -m 755 backend/target/release/janus "{{bin}}.new"
     mv -f "{{bin}}.new" "{{bin}}"
     echo "已安装 $("{{bin}}" --version) → {{bin}}"
@@ -179,8 +182,8 @@ run:
 uninstall:
     #!/usr/bin/env bash
     if [ "$(uname)" = "Darwin" ]; then launchctl bootout "gui/$(id -u)/{{label}}" 2>/dev/null || true; rm -f "{{plist}}"; fi
-    rm -f "{{bin}}"
-    echo "已删除服务和 {{bin}}。数据仍在 {{janus_home}}，要彻底删除请自己删掉这个目录。"
+    rm -f "{{bin}}" "{{bin}}-code-mode"
+    echo "已删除服务和 {{bin}}、{{bin}}-code-mode。数据仍在 {{janus_home}}，要彻底删除请自己删掉这个目录。"
 
 # 打印 launchd 服务配置（不安装）
 plist:

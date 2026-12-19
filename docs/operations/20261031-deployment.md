@@ -32,6 +32,7 @@
 ├── config.toml                      # 用户配置，可选
 ├── janus.pid                        # 单实例锁，内容是正在运行的 Janus 的进程号
 ├── bin/janus                        # 安装的 Janus 二进制（just install）
+├── bin/janus-code-mode              # 代码模式运行脚本的程序，服务从自己旁边找它（just install）
 ├── data/                            # 无法再有：备份 Janus 只需备份它
 │   ├── janus.db                     # SQLite：Agent、数字员工、团队、Run、事件
 │   ├── secrets/                     # 0700，Janus 保存的全部凭据，文件 0600
@@ -173,6 +174,7 @@
 | --- | --- |
 | `Contents/MacOS/Janus` | 应用 |
 | `Contents/MacOS/janus-server` | Janus 服务（release 构建的 `janus`） |
+| `Contents/MacOS/janus-code-mode` | 代码模式运行脚本的程序（包 `janus-code-mode`），服务从自己旁边找它，见[安全边界：资源库](20261031-security.md#library) |
 | `Contents/MacOS/janus-apple` | 管家读日历、提醒事项和备忘录的程序（`frontend/macos/Sources/JanusApple`），由服务按需运行，见[管家：日历、提醒事项和备忘录](../domains/20261206-steward_sources.md#apple_apps) |
 | `Contents/Resources/{en,zh-Hans}.lproj/` | 打包脚本从 `frontend/macos/Sources/Janus/` 原样复制语言目录，保留语言标识的大小写，供 macOS 选择应用语言和本地化权限用途说明 |
 | `Contents/Resources/node/` | Node.js 的 `node`、`npm`、`npx`，供运行组件运行和安装 |
@@ -200,9 +202,9 @@
 just install
 ```
 
-`just install` 先构建 Web 客户端（`just web`，需要 Node.js 22.19 以上和 npm），再执行 `cargo build --release --locked`，把二进制安装到 `~/.janus/bin/janus`。Web 客户端编译时嵌进二进制，服务在它监听的地址上直接提供，见 [Web 客户端](../architecture/20261126-web.md#serving)。安装时先写到临时文件再改名，不会把正在运行的服务替换成写了一半的文件。
+`just install` 先构建 Web 客户端（`just web`，需要 Node.js 22.19 以上和 npm），再执行 `cargo build --release --locked`，把服务安装到 `~/.janus/bin/janus`，把代码模式运行脚本的程序安装到它旁边的 `~/.janus/bin/janus-code-mode`（先装它，启动的服务总能在旁边找到它）。Web 客户端编译时嵌进二进制，服务在它监听的地址上直接提供，见 [Web 客户端](../architecture/20261126-web.md#serving)。安装时先写到临时文件再改名，不会把正在运行的服务替换成写了一半的文件。
 
-安装后的服务不需要仓库。开发时用 `just dev`（等于 `cargo run`）启动服务，用 `just mac` 从源码运行应用，用 `just web-dev` 运行 Web 客户端的开发服务器（改了代码页面自己刷新，接口转给 `just dev` 的服务）。
+安装后的服务不需要仓库。开发时用 `just dev`（先 `cargo build` 构建所有包，再 `cargo run --bin janus`，`janus-code-mode` 在 `janus` 旁边）启动服务，用 `just mac` 从源码运行应用，用 `just web-dev` 运行 Web 客户端的开发服务器（改了代码页面自己刷新，接口转给 `just dev` 的服务）。
 
 <a id="run_as_service"></a>
 ## 启动
@@ -275,4 +277,4 @@ just install
 just uninstall
 ```
 
-`just uninstall` 停止服务，删除 launchd 配置和 `~/.janus/bin/janus`，保留其余数据。要彻底删除，再手动删除 `~/.janus`。
+`just uninstall` 停止服务，删除 launchd 配置、`~/.janus/bin/janus` 和 `~/.janus/bin/janus-code-mode`，保留其余数据。要彻底删除，再手动删除 `~/.janus`。
