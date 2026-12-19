@@ -1087,6 +1087,7 @@ fn settings_shorten_only_the_waits_they_name() {
     assert_eq!(RETRY_AFTER, Duration::from_secs(30));
     assert_eq!(crate::agents::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
     assert_eq!(crate::steward::agent::work::TICK, Duration::from_secs(60));
+    assert_eq!(STALL_AFTER, Duration::from_secs(600));
 
     let short = Duration::from_millis(250);
     let timers =
@@ -1095,6 +1096,7 @@ fn settings_shorten_only_the_waits_they_name() {
     let app = test_app_with(&dir, |c| c.shorten(&timers));
     assert_eq!((app.cfg.retry_after, app.cfg.steward_tick), (short, short));
     assert_eq!(app.cfg.runtime_check_after, crate::agents::runtimes::FIRST_CHECK_AFTER);
+    assert_eq!(app.cfg.stall_after, STALL_AFTER);
 }
 
 /// A lead's goal is followed again after a restart only when the agent last said it was active

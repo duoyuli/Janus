@@ -95,6 +95,7 @@ impl Config {
             (&mut self.runtime_check_after, timers.runtime_check_after),
             (&mut self.steward_tick, timers.steward_tick),
             (&mut self.wait_notice_after, timers.wait_notice_after),
+            (&mut self.stall_after, timers.stall_after),
         ] {
             *wait = shorter.unwrap_or(*wait);
         }

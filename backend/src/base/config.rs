@@ -81,6 +81,9 @@ pub struct Timers {
     /// `JANUS_WAIT_NOTICE_AFTER_MS`: how long a goal run waits on the queue, or one of its
     /// sessions for an agent seat, before the person is told.
     pub wait_notice_after: Option<Duration>,
+    /// `JANUS_STALL_AFTER_MS`: how long a session shows no sign of work before the watchdog
+    /// reports it.
+    pub stall_after: Option<Duration>,
 }
 
 /// A wait in milliseconds: a positive whole number, anything else is unset.
@@ -173,6 +176,7 @@ pub fn read() -> Settings {
                 runtime_check_after: millis("JANUS_RUNTIME_CHECK_AFTER_MS"),
                 steward_tick: millis("JANUS_STEWARD_TICK_MS"),
                 wait_notice_after: millis("JANUS_WAIT_NOTICE_AFTER_MS"),
+                stall_after: millis("JANUS_STALL_AFTER_MS"),
             }
         },
     }
