@@ -11,7 +11,7 @@ use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
 use crate::engine::session::delivery::{Delivery, PromptChannel};
 use crate::engine::session::mcp::random_token;
-use crate::engine::session::messages::Batch;
+use crate::engine::session::messages::{Batch, HandingBack};
 use crate::engine::session::open::*;
 use crate::engine::session::requests::*;
 use crate::engine::session::status::{MemberStatus, StatusNote};
@@ -709,7 +709,7 @@ impl App {
             // turn's work stands as it is. A holder without takeover is never held.
             if ctl.held_by_person()
                 && let Some(resume) = h.resume_words()
-                && let Some(next) = self.wait_for_person(h, session, ctl, ctx, &resume).await?
+                && let Some(next) = self.wait_for_person(h, session, ctl, ctx, HandingBack::Words(&resume)).await?
             {
                 prompt = next;
                 continue;

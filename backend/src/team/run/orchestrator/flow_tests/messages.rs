@@ -436,11 +436,10 @@ async fn a_message_left_for_a_held_retry_goes_in_on_hand_back() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The lead's session the person took over stays theirs across a restart too: back in it, nothing
-/// goes in until they write or hand it back, and handing it back tells the lead where things stand.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_leads_takeover_outlives_a_restart() {
-    let h = harness("lead-held-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
+/// The lead's session the person took over, back after a restart with a message to the lead that
+/// had not reached it when Janus stopped: held for the person again, with nothing gone in yet.
+async fn lead_held_after_restart(name: &str) -> (Harness, Arc<App>, String) {
+    let h = harness(name, &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     // Only an open session can be taken over. The board is up before the lead's agent has
@@ -457,22 +456,82 @@ async fn a_leads_takeover_outlives_a_restart() {
 
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
+    // On record before the restart, so it is left for the lead before its session opens again.
+    let left = ev(EventKind::UserMessage, Actor::User, "重启期间的留言")
+        .to(Actor::Lead)
+        .data(json!({ "id": "left-1", "text": "重启期间的留言" }));
+    app2.db.insert_event(&left.into_event(&run, LogOwner::Run)).unwrap();
     app2.recover().unwrap();
     app2.resume_run(&run).await.unwrap();
-    let held =
-        |e: &Event| e.kind.as_str() == "session.taken_over" && e.actor == "janus" && e.to.as_deref() == Some("lead");
-    wait_until(&app2, &run, "the lead held again", |e| e.iter().any(held)).await;
-    let said = events(&app2, &run).into_iter().find(held).unwrap().text;
+    wait_until(&app2, &run, "the lead held again", |e| e.iter().any(held_by_janus)).await;
+    let said = events(&app2, &run).into_iter().find(held_by_janus).unwrap().text;
     assert!(said.starts_with("服务重启前你接管了负责人的会话"), "{said}");
-    let to_lead_after = |evs: &[Event]| -> usize {
-        let at = evs.iter().position(held).unwrap();
-        evs[at..].iter().filter(|e| e.kind.as_str() == "session.prompt" && e.to.as_deref() == Some("lead")).count()
-    };
     tokio::time::sleep(Duration::from_millis(800)).await;
-    assert_eq!(to_lead_after(&events(&app2, &run)), 0, "nothing goes in until the person writes");
+    assert!(prompts_after_hold(&events(&app2, &run)).is_empty(), "nothing goes in until the person writes");
+    (h, app2, run)
+}
 
+fn held_by_janus(e: &Event) -> bool {
+    e.kind.as_str() == "session.taken_over" && e.actor == "janus" && e.to.as_deref() == Some("lead")
+}
+
+/// The prompts that went into the lead's session since Janus held it for the person again.
+fn prompts_after_hold(evs: &[Event]) -> Vec<String> {
+    let at = evs.iter().position(held_by_janus).unwrap();
+    evs[at..]
+        .iter()
+        .filter(|e| e.kind.as_str() == "session.prompt" && e.to.as_deref() == Some("lead"))
+        .map(|e| e.data.as_ref().unwrap()["prompt"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
+/// What tells the lead where the board stood when Janus stopped.
+const BOARD_WHEN_STOPPED: &str = "Janus 停下时看板上的子任务";
+
+/// The lead's session the person took over stays theirs across a restart too: back in it, nothing
+/// goes in until they write or hand it back, and handing it back tells the lead where things stand
+/// and what was left for it meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_leads_takeover_outlives_a_restart() {
+    let (h, app2, run) = lead_held_after_restart("lead-held-restart").await;
     app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
-    wait_until(&app2, &run, "the lead told after the hand-back", |e| to_lead_after(e) > 0).await;
+    wait_until(&app2, &run, "the lead told after the hand-back", |e| !prompts_after_hold(e).is_empty()).await;
+    let first = &prompts_after_hold(&events(&app2, &run))[0];
+    assert!(first.contains(BOARD_WHEN_STOPPED) && first.contains("重启期间的留言"), "{first}");
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The person writing first to the lead held across a restart: their words go in with what the
+/// lead was not told yet, where the board stood and the message left for it meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_persons_first_word_after_a_restart_brings_what_the_lead_missed() {
+    let (h, app2, run) = lead_held_after_restart("lead-held-restart-word").await;
+    let word = json!({ "type": "message", "member": "lead", "text": "先看看这个" });
+    app2.action(&app2.run(&run).unwrap(), &action_of(word)).unwrap();
+    wait_until(&app2, &run, "the person's word in", |e| !prompts_after_hold(e).is_empty()).await;
+    let first = &prompts_after_hold(&events(&app2, &run))[0];
+    assert!(first.contains(BOARD_WHEN_STOPPED) && first.contains("重启期间的留言"), "{first}");
+    assert!(first.ends_with("先看看这个"), "the person's words last: {first}");
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A new goal first to the lead held across a restart goes in on its own, as a slash command; the
+/// message left for the lead meanwhile follows it as a message into a running turn does (here,
+/// with no steering, once the turn ends), without the board as it stood then.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_goal_after_a_restart_leaves_the_lead_its_messages() {
+    let (h, app2, run) = lead_held_after_restart("lead-held-restart-new-goal").await;
+    let goal = json!({ "type": "goal", "text": "补上除法" });
+    assert!(matches!(app2.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));
+    wait_until(&app2, &run, "the goal in", |e| !prompts_after_hold(e).is_empty()).await;
+    finish_lead(&h);
+    wait_until(&app2, &run, "the messages left after the goal", |e| prompts_after_hold(e).len() >= 2).await;
+    let prompts = prompts_after_hold(&events(&app2, &run));
+    assert_eq!(prompts[0], "/goal 补上除法", "the goal alone first");
+    assert!(prompts[1].contains("重启期间的留言"), "{}", prompts[1]);
+    assert!(!prompts[1].contains(BOARD_WHEN_STOPPED), "not the board as it stood: {}", prompts[1]);
     app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

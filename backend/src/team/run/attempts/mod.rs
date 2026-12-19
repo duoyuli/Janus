@@ -29,7 +29,7 @@ use crate::engine::session::converse::standing_instructions;
 use crate::engine::session::converse::system_layer;
 use crate::engine::session::delivery::Delivery;
 use crate::engine::session::delivery::PromptChannel;
-use crate::engine::session::messages::Taken;
+use crate::engine::session::messages::{HandingBack, Taken};
 use crate::engine::session::open::*;
 use crate::engine::tools::MemoryAccess;
 use crate::store::db::AttemptUpdate;
@@ -599,7 +599,7 @@ impl App {
                 continue;
             }
             if ctl.held_by_person() {
-                next = self.wait_for_person(run, session, ctl, ctx, release_prompt(lang)).await?;
+                next = self.wait_for_person(run, session, ctl, ctx, HandingBack::Words(release_prompt(lang))).await?;
                 continue;
             }
             // What the session handed in with its tools this turn: the result, a question for

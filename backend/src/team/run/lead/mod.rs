@@ -35,6 +35,7 @@ use crate::engine::session::goal_settle::GoalState;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
 use crate::engine::session::mcp::random_token;
+use crate::engine::session::messages::HandingBack;
 use crate::engine::session::messages::Peeked;
 use crate::engine::session::status::MemberStatus;
 use crate::engine::session::status::StatusNote;
@@ -517,8 +518,9 @@ impl App {
                 (first, None)
             };
             // Back in the session the person had taken over before Janus stopped or the session
-            // broke off: it waits for them, and handing it back tells the lead what happened
-            // meanwhile. A new goal set meanwhile hands it back, as it does in a session that is open.
+            // broke off: it waits for them. What happened meanwhile goes in with their first word,
+            // or as the words handing it back; a new goal goes alone and the messages left for the
+            // lead follow it. A new goal set meanwhile hands it back, as in a session that is open.
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
             let held = loaded
                 && crate::engine::session::history::held_when_stopped(&events[since..], |e| {
@@ -530,7 +532,10 @@ impl App {
                 ctl.set_hold(run, Hold::Person);
                 self.emit(run, ev(EventKind::SessionTakenOver, Actor::Janus, still_held(&r.broke)).to(Actor::Lead));
                 let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-                if let Some(next) = self.wait_for_person(run, &session, &mut ctl, &ctx, &prompt).await? {
+                let left = left_meanwhile(&r.broke, &notes, run.hub.lang);
+                let restored = HandingBack::Restored { told: &prompt, left: &left };
+                let next = self.wait_for_person(run, &session, &mut ctl, &ctx, restored).await?;
+                if let Some(next) = next {
                     prompt = next;
                     opening = None;
                 }

@@ -277,6 +277,20 @@ Board messages from meanwhile that need you (collaborators' questions, the user'
     )
 }
 
+/// The messages left for a lead whose own session was loaded again (`notes`), on their own: what
+/// follows the new goal the person set first in the session they held (`HandingBack::Restored`).
+/// Empty when none were left.
+pub(crate) fn left_meanwhile(broke: &BrokeOff, notes: &str, lang: Lang) -> String {
+    if notes.is_empty() {
+        return String::new();
+    }
+    let when = match broke {
+        BrokeOff::Restart => lang.pick("Janus 重启期间", "while Janus restarted"),
+        BrokeOff::Failure(_) => lang.pick("你的会话中断期间", "while your session was broken off"),
+    };
+    tr!(lang, "[Janus] {when}留给你的消息：{notes}", "[Janus] Messages left for you {when}:{notes}")
+}
+
 /// Where a lead goes back into its goal from: the board as it stands and what broke it off.
 pub(crate) struct LeadResume {
     pub board: String,

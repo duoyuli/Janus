@@ -169,15 +169,16 @@ impl App {
     }
 
     /// The person holds the session and the turn has ended: wait for them. Their message is the
-    /// next prompt; handing back resumes the agent with `resume` (and what queued meanwhile);
-    /// finishing ends the session with the result so far (`None`). Controls switch on the way.
+    /// next prompt; handing back resumes the agent with `resume`'s words (and what queued
+    /// meanwhile); finishing ends the session with the result so far (`None`). Controls switch on
+    /// the way. What a session opened again has not told the agent yet goes in either way.
     pub(crate) async fn wait_for_person<H: Holder + ?Sized>(
         &self,
         h: &H,
         session: &PromptSession<'_>,
         ctl: &mut Control,
         ctx: &Ctx<'_>,
-        resume: &str,
+        resume: HandingBack<'_>,
     ) -> Result<Option<String>> {
         let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
         self.emit(h, status_ev(member, MemberStatus::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
@@ -187,7 +188,7 @@ impl App {
                 // The person's word is the next prompt.
                 Some(Steer::Message(m)) => {
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Prompt);
-                    return Ok(Some(m.text));
+                    return Ok(Some(resume.with(m.text)));
                 }
                 // A new goal is the next prompt too, and hands the session back: the agent
                 // carries it on by itself. It takes the place of one still waiting, as in a turn.
@@ -195,6 +196,7 @@ impl App {
                     self.hand_back(h, ctl, ctx, true);
                     ctl.goal = None;
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Prompt);
+                    resume.after_goal(h, ctl);
                     return Ok(Some(m.text));
                 }
                 // The lead's word while the person holds the session waits for the release.
@@ -207,11 +209,12 @@ impl App {
                     let goal = ctl.goal.take();
                     self.hand_back(h, ctl, ctx, goal.is_some());
                     if let Some(g) = goal {
+                        resume.after_goal(h, ctl);
                         return Ok(Some(self.take_goal(h, ctx, g)));
                     }
                     // The words handing it back go in with the messages queued meanwhile, after
                     // any slash command queued ahead of them has run as a turn of its own.
-                    ctl.resume = Some(resume.to_string());
+                    ctl.resume = Some(resume.words().to_string());
                     let next = self.take_queued(h, ctl, ctx, |n| format!("交还托管，把排队的 {n} 条消息发给 {member}"));
                     return Ok(Some(next.into_text()));
                 }
@@ -331,6 +334,52 @@ impl App {
             .to(Actor::of(member))
             .data(json!({ "ids": ids })),
         );
+    }
+}
+
+/// What the agent hears when the person it waited for lets it go on (`wait_for_person`).
+pub(crate) enum HandingBack<'a> {
+    /// The words handing the session back: the agent knows everything else already.
+    Words(&'a str),
+    /// The session was opened again while the person held it (Janus restarted, or it broke off),
+    /// and the agent has not been told yet what happened meanwhile, `told`, which ends with the
+    /// messages left for it, `left`. Whatever the person does first, those messages reach it: the
+    /// whole goes in ahead of the person's words, or is the words handing the session back; a new
+    /// goal, a slash command that goes alone, is followed by the messages only (where things
+    /// stood is out of date by then), the way a message reaches a running turn.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
+    Restored { told: &'a str, left: &'a str },
+}
+
+impl HandingBack<'_> {
+    /// The words handing the session back.
+    fn words(&self) -> &str {
+        match self {
+            HandingBack::Words(w) => w,
+            HandingBack::Restored { told, .. } => told,
+        }
+    }
+
+    /// The person's words, after what the agent has not been told yet.
+    fn with(&self, said: String) -> String {
+        match self {
+            HandingBack::Words(_) => said,
+            HandingBack::Restored { told, .. } => format!("{told}\n\n{said}"),
+        }
+    }
+
+    /// A new goal goes in first, on its own. The messages left for a session opened again go to
+    /// its turn as a message from Janus: steered into it, or queued until it ends.
+    fn after_goal<H: Holder + ?Sized>(&self, h: &H, ctl: &Control) {
+        let HandingBack::Restored { left, .. } = self else { return };
+        if left.is_empty() {
+            return;
+        }
+        let tx = h.hub().st.lock().unwrap().sessions.get(&ctl.owner.session).map(|s| s.steer.clone());
+        if let Some(tx) = tx {
+            let msg = Msg { id: crate::base::util::new_id("notice"), text: left.to_string(), from: Sender::Janus };
+            let _ = tx.send(Steer::Message(msg));
+        }
     }
 }
 
