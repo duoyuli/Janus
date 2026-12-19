@@ -92,6 +92,11 @@ def real(ctx, c):
         done = {e.get("subtask") for e in events if e["type"] == "subtask.succeeded"}
         c(done, f"协作者完成了任务：{sorted(done)}")
         c(not any(e["type"] == "lead.edited" for e in events), "负责人派出子任务后没有自己改文件")
+        # A wait held longer than the agent gives an MCP call comes back as its error, not the
+        # board (LESSONS.md L-44): every one of the lead's waits returns.
+        waits = [e["data"] for e in events if e["type"] == "tool.completed" and e["actor"] == "lead" and e["data"].get("tool") == "janus.wait"]
+        failed = [(w.get("status"), (w.get("output") or "")[:80]) for w in waits if w.get("status") != "completed"]
+        c(not failed, f"{label} 负责人的 janus.wait 都正常返回，没有被 Agent 判超时（{len(waits)} 次，失败的：{failed}）")
         # The lead runs its goal through its agent's /goal in the default highest mode (Codex's Full
         # access, whose /goal turns take the thread's settings; Claude Code's Bypass permissions):
         # it writes outside the working directory unasked.
