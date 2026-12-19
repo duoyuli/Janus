@@ -132,14 +132,11 @@ final class RunModel {
             // Read while the person started scrolling: read again once they stop.
             if self.scrolling { self.held = true; return }
             let before = self.state.run.status
-            self.state = RunState(j)
+            self.show(view: RunState(j))
             self.generation += 1
             self.hydrated = Drawing(session: drawnAs.session, open: drawnAs.open, generation: self.generation)
             // Rows opened while it was on its way are not in it: bring them now.
             self.bringOpened()
-            // In the same redraw: a preview whose text went on record gives way to the record here.
-            self.viewSeq = last
-            self.showPreviews()
             // The sidebar lists run statuses; refresh it when this one's changes.
             if self.state.run.status != before { await self.store.loadRuns() }
             // The server holds the run now but this page read it when it did not (a run that left
@@ -516,9 +513,7 @@ final class RunModel {
                         self.reload()
                         return
                     case .named("live", let f):
-                        let seq = f["seq"].int ?? 0
-                        for (key, p) in f["previews"].object { self.nextPreview[key] = (seq, p.isNull ? nil : LivePreview(p)) }
-                        self.showPreviews()
+                        self.received(live: f)
                     case .named: continue
                     case .event(let j):
                         let e = Event(j)
@@ -573,6 +568,26 @@ final class RunModel {
     private func fetchSuggestions(_ target: SessionTarget, draft: String) async -> Conversation.Suggestions? {
         guard let j = try? await api.get("\(base)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))") else { return nil }
         return Conversation.Suggestions(j, draft: draft)
+    }
+
+    /// The live view `view` is shown from now on, and in the same redraw each preview waiting for an
+    /// event it covers goes in: a preview whose text went on record gives way to the record. What
+    /// the view covers is its own `seq`, not the newest event the app had when it asked: the server
+    /// works the view out when the request comes, so it may hold a record the app heard of only
+    /// after asking. Counted from the asking, the record and its preview were drawn together until
+    /// the next read, and the conversation, kept at its bottom, jumped back when the preview went.
+    func show(view: RunState) {
+        state = view
+        viewSeq = view.seq
+        showPreviews()
+    }
+
+    /// A live frame of the run's stream: the previews it brings wait for the view that covers its
+    /// event (`seq`).
+    func received(live f: JSON) {
+        let seq = f["seq"].int ?? 0
+        for (key, p) in f["previews"].object { nextPreview[key] = (seq, p.isNull ? nil : LivePreview(p)) }
+        showPreviews()
     }
 
     /// Put in place each preview whose event the view shown covers. A preview cleared because its

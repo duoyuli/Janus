@@ -225,3 +225,22 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(ActivityRow.hidden(312, all: false) == 306 && ActivityRow.hidden(312, all: true) == 0)
     #expect(ActivityRow.hidden(8, all: false) == 0 && ActivityRow.hidden(9, all: false) == 3)
 }
+
+/// A live preview goes in with the view that covers its event, and gives way to its record with
+/// the view that holds the record, by the view's own `seq`: a view the app asked for before the
+/// record's event reached it, worked out after the record was written, already holds the record.
+/// Counted from the asking, the record and the preview were drawn together until the next read,
+/// and the conversation jumped back when the preview went (chats, while an agent worked).
+@MainActor @Test func aPreviewGivesWayInTheViewThatHoldsItsRecord() {
+    let run = RunModel(id: "previews", owner: .run, store: testStore)
+    run.received(live: ["seq": 10, "previews": ["member:lead": ["text": "写到一半"]]])
+    #expect(run.preview["member:lead"] == nil, "the view shown covers no event 10 yet")
+    run.show(view: RunState(["seq": 10]))
+    #expect(run.preview["member:lead"]?.text == "写到一半")
+    // The text went on record as event 12: the preview stays until a view holds it.
+    run.received(live: ["seq": 12, "previews": ["member:lead": .null]])
+    run.show(view: RunState(["seq": 11]))
+    #expect(run.preview["member:lead"]?.text == "写到一半")
+    run.show(view: RunState(["seq": 12]))
+    #expect(run.preview["member:lead"] == nil)
+}
