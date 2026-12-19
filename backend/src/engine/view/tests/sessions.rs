@@ -46,6 +46,18 @@ fn a_chat_always_takes_the_next_message() {
     let working = session(&log, "member:lead", true, false);
     assert_eq!(working.composer, Composer::Managed);
     assert!(working.chat, "a chat at work offers to stop the turn or add to it, never a takeover");
+    // The line that the agent is at it is the detail level's; the summary says so on the turn's line.
+    assert!(working.busy && !working.working);
+    let detail = fold(&log.events)
+        .view(
+            true,
+            false,
+            &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
+            Layout { detail: true, ..Layout::default() },
+        )
+        .sessions["member:lead"]
+        .clone();
+    assert!(detail.busy && detail.working);
 
     // Stopping the turn: the chat waits for the next message, not in a takeover.
     log.add(ev("session.interrupted").actor("user").to("lead").text("停止 研究员 这一轮"));

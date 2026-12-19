@@ -409,13 +409,22 @@ fn an_approval_names_its_call_and_says_what_the_agent_suggests() {
     assert_eq!(kinds, ["allow_always", "allow_once", "reject_always", "reject_once"]);
     assert_eq!(c.actions.iter().filter(|a| a.prominent).map(|a| a.body["option"].clone()).collect::<Vec<_>>(), ["no"]);
     assert_eq!(c.actions.iter().filter(|a| a.deny).map(|a| a.body["option"].clone()).collect::<Vec<_>>(), ["no"]);
+    // In the summary the running turn is folded, its calls with it: the request points at its own line.
     let s = &v.sessions["subtask:T1"];
+    assert_eq!(s.requests[0].row, Some(6), "{:?}", s.rows);
+    let detail = fold(&log.events).view(
+        true,
+        false,
+        &Words::of(Lang::Zh, &json!({}), jiff::tz::TimeZone::system()),
+        Layout { detail: true, ..Layout::default() },
+    );
+    let s = &detail.sessions["subtask:T1"];
     let row = s.requests[0].row.unwrap();
     assert!(
         s.rows.iter().any(
             |r| matches!(r, super::super::turns::Row::Activity { id, events, .. } if *id == row && events.contains(&5))
         ),
-        "the request points at the group its call is in: {:?}",
+        "at the detail level the request points at the group its call is in: {:?}",
         s.rows
     );
 

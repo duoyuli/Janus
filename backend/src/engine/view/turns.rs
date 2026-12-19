@@ -4,8 +4,10 @@
 //! (requests, results, errors, messages cut into the turn, Janus's warnings) never folds.
 //!
 //! The rows are worked out at one display level (`detail`) with nothing opened or folded by hand;
-//! each row says what the person's own click changes (`fold`, `open`, `whole`), so a client only
-//! applies its clicks and never regroups the events.
+//! each row says what the person's own click changes (`fold`, `open`), so a client only applies its
+//! clicks and never regroups the events. The summary shows what was said, asked and delivered: every
+//! turn starts folded to its line, a running one too, which then names the step the agent is on;
+//! the detail opens every turn and every group of calls.
 
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
@@ -310,7 +312,9 @@ pub enum Row {
     Item { id: i64, seq: i64, turn: Option<i64>, fold: bool, gap: Gap },
     /// The agent's name and what its turn did. `open` is how it starts (nil when the turn did
     /// nothing but reply, so there is nothing to fold); `summary` the finished turn's line,
-    /// `stats` what a running turn's line adds after its clock (from `start`).
+    /// `stats` what a running turn's line adds after its clock (from `start`). In the summary a
+    /// running turn's line also names the step the agent is on: `step`, the seq of its newest call,
+    /// whose line (and live frame) the client words it by.
     #[serde(rename_all = "camelCase")]
     Head {
         id: i64,
@@ -322,27 +326,13 @@ pub enum Row {
         end: i64,
         stats: String,
         summary: String,
+        step: Option<i64>,
         gap: Gap,
     },
     /// Tool calls and thinking in a row: one line (`summary`) that opens to every call. `open` is
-    /// how it starts, nil when the calls show under no line of their own. A running turn's newest
-    /// calls in the summary level show the step the agent is on apart (`partOf` names the row it
-    /// was split from); a click on that row shows `whole` instead, with no line when `sole`.
+    /// how it starts, nil when the calls show under no line of their own.
     #[serde(rename_all = "camelCase")]
-    Activity {
-        id: i64,
-        events: Vec<i64>,
-        open: Option<bool>,
-        summary: String,
-        turn: i64,
-        fold: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        whole: Option<Vec<i64>>,
-        sole: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        part_of: Option<i64>,
-        gap: Gap,
-    },
+    Activity { id: i64, events: Vec<i64>, open: Option<bool>, summary: String, turn: i64, fold: bool, gap: Gap },
     /// The agent's text, `reply` when it is what ended the turn. In the summary, an earlier turn's
     /// long reply shows its opening (`summary`) until the person opens it (`open` how it starts).
     #[serde(rename_all = "camelCase")]
@@ -391,35 +381,47 @@ impl Row {
     }
 }
 
+/// The turns of `rows` whose line is folded, with the rows the person opened or folded (`open`,
+/// by id, true when opened).
+pub fn folded_turns(rows: &[Row], open: &dyn Fn(i64) -> Option<bool>) -> HashSet<i64> {
+    rows.iter()
+        .filter_map(|r| match r {
+            Row::Head { id, turn, open: Some(start), .. } if !open(*id).unwrap_or(*start) => Some(*turn),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether row `r` shows while the turns in `folded` are folded.
+pub fn shows(r: &Row, folded: &HashSet<i64>) -> bool {
+    match r {
+        Row::Item { turn: Some(t), fold: true, .. } | Row::Text { turn: t, fold: true, .. } => !folded.contains(t),
+        Row::Activity { turn, fold: true, .. } => !folded.contains(turn),
+        _ => true,
+    }
+}
+
 /// The events a client draws of `rows` as they start, with the rows the person opened (`open`, by
 /// id): what is in a folded turn, and the calls of a folded group (which shows one line of its
-/// own), are not drawn until they are opened. A group of one call is that call's line.
+/// own), are not drawn until they are opened. A group of one call is that call's line; the step a
+/// running turn's line names is drawn there.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
 pub fn in_view(rows: &[Row], open: &[i64]) -> HashSet<i64> {
     let opened = |id: &i64, start: Option<bool>| open.contains(id) || start != Some(false);
-    let folded: HashSet<i64> = rows
-        .iter()
-        .filter_map(|r| match r {
-            Row::Head { id, turn, open: start, .. } if !opened(id, *start) => Some(*turn),
-            _ => None,
-        })
-        .collect();
+    let folded = folded_turns(rows, &|id| open.contains(&id).then_some(true));
     let mut out = HashSet::new();
-    for r in rows {
+    for r in rows.iter().filter(|r| shows(r, &folded)) {
         match r {
             Row::Section { seq, injected, .. } => out.extend(std::iter::once(*seq).chain(injected.iter().copied())),
-            Row::Item { seq, turn, fold, .. } if !(*fold && turn.is_some_and(|t| folded.contains(&t))) => {
+            Row::Item { seq, .. } => {
                 out.insert(*seq);
             }
-            Row::Text { events, turn, fold, .. } if !(*fold && folded.contains(turn)) => {
-                out.extend(events.iter().copied())
+            Row::Text { events, .. } => out.extend(events.iter().copied()),
+            Row::Head { step: Some(seq), .. } => {
+                out.insert(*seq);
             }
-            Row::Activity { id, events, whole, open: start, turn, fold, .. } if !(*fold && folded.contains(turn)) => {
-                if open.contains(id) {
-                    out.extend(whole.as_ref().unwrap_or(events).iter().copied());
-                } else if events.len() == 1 || opened(id, *start) {
-                    out.extend(events.iter().copied());
-                }
+            Row::Activity { id, events, open: start, .. } if events.len() == 1 || opened(id, *start) => {
+                out.extend(events.iter().copied())
             }
             _ => {}
         }
@@ -472,9 +474,12 @@ impl<'a> Turn<'a> {
             .unwrap_or_default()
     }
 
-    /// The agent's text that ended the turn: the messages after its last piece of work. Pinned
-    /// items in between (a result handed in, a request) do not end the reply.
-    fn reply_start(&self) -> Option<usize> {
+    /// The agent's text that ended the turn, as `start..end` of its items: its last words and the
+    /// messages before them back to its last piece of work. Pinned items in between and after them
+    /// (a result handed in, a request) do not end the reply; calls it made after its last words
+    /// (from `end`) are work. While the turn runs, its newest words are its reply so far only
+    /// while nothing but pinned items came after them.
+    fn reply(&self, running: bool) -> Option<(usize, usize)> {
         let last = self.items.iter().rposition(|e| e.kind() == EventKind::MemberMessage)?;
         let mut i = last;
         while i > 0 && matches!(role(self.items[i - 1]), Role::Message | Role::Pinned) {
@@ -484,7 +489,12 @@ impl<'a> Turn<'a> {
         while i < last && self.items[i].kind() != EventKind::MemberMessage {
             i += 1;
         }
-        Some(i)
+        let n = self.items.len();
+        let end = self.items[last..]
+            .iter()
+            .position(|e| !matches!(role(e), Role::Message | Role::Pinned))
+            .map_or(n, |k| last + k);
+        (!running || end == n).then_some((i, end))
     }
 }
 
@@ -534,8 +544,8 @@ fn parts<'a>(evs: &[&'a Event]) -> Vec<Part<'a>> {
 
 /// How a conversation's rows are worked out.
 pub(super) struct Options<'a> {
-    /// Every turn and every group of calls opens; otherwise a finished turn shows one line, and
-    /// only the running turn's newest group is open.
+    /// Every turn and every group of calls opens, and what Janus put into the system layer is
+    /// listed; otherwise (the summary) every turn starts folded to its line, running or not.
     pub detail: bool,
     /// The conversation's newest turn is still running.
     pub busy: bool,
@@ -574,12 +584,9 @@ pub(super) fn rows(evs: &[&Event], o: &Options<'_>) -> Vec<Row> {
         }
         flush_waits(&mut rows, &mut waits, o);
         if let Part::Section(e, injected) = p {
-            rows.push(Row::Section {
-                id: e.seq,
-                seq: e.seq,
-                injected: injected.iter().map(|x| x.seq).collect(),
-                gap: Gap::Round,
-            });
+            // The system layer is how Janus set the session up, not what was said in it.
+            let injected = if o.detail { injected.iter().map(|x| x.seq).collect() } else { vec![] };
+            rows.push(Row::Section { id: e.seq, seq: e.seq, injected, gap: Gap::Round });
         }
     }
     flush_waits(&mut rows, &mut waits, o);
@@ -672,6 +679,7 @@ fn flush_waits(rows: &mut Vec<Row>, waits: &mut Vec<Turn<'_>>, o: &Options<'_>) 
         end,
         summary: if stats.is_empty() { head } else { format!("{head} · {stats}") },
         stats,
+        step: None,
         gap: Gap::None,
     });
     for t in &turns {
@@ -695,38 +703,52 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
         rows.push(item(first, Some(t.id), false));
         t.items.remove(0);
     }
-    if t.items.is_empty() {
+    // A running turn has its line from the start: in the summary it is all that says the agent is
+    // at it.
+    if t.items.is_empty() && !running {
         return;
     }
-    let reply = if running { None } else { t.reply_start() };
-    let work: Vec<&Event> = t.items[..reply.unwrap_or(t.items.len())].to_vec();
-    let has_work = work.iter().any(|e| !matches!(role(e), Role::Pinned | Role::Opener));
-    // A turn cut off or with nothing but calls has no reply to show instead: it stays open.
-    let open = o.detail || running || reply.is_none();
-    if has_work || reply.is_some() {
+    // In the summary a running turn's newest words, after its last call, stay in view as its reply
+    // so far while its work is folded; at the detail level nothing is its reply until it ends.
+    let reply = if running && o.detail { None } else { t.reply(running) };
+    let work: Vec<&Event> = t.items[..reply.map_or(t.items.len(), |r| r.0)].to_vec();
+    let after: Vec<&Event> = reply.map_or(vec![], |r| t.items[r.1..].to_vec());
+    let has_work = !after.is_empty() || work.iter().any(|e| !matches!(role(e), Role::Pinned | Role::Opener));
+    if has_work || reply.is_some() || running {
         let stats = Stats::of(&t.items, o.workdir).text(o.lang);
         let summary = if running {
             String::new()
         } else {
             let worked = crate::base::text::duration(t.end - t.start, o.lang);
-            let head = tr!(o.lang, "工作了 {worked}", "Worked for {worked}");
-            if stats.is_empty() { head } else { format!("{head} · {stats}") }
+            let mut parts = vec![tr!(o.lang, "工作了 {worked}", "Worked for {worked}")];
+            parts.extend((!stats.is_empty()).then(|| stats.clone()));
+            // A turn over without a reply says so, unless a line of its own says how it ended.
+            if reply.is_none() && !waits_only(&t) && !t.items.iter().any(|e| ended_it(e)) {
+                parts.push(o.lang.pick("没有回复", "No reply").into());
+            }
+            parts.join(" · ")
         };
+        let step = (running && !o.detail)
+            .then(|| t.items.iter().rev().find(|e| role(e) == Role::Tool).map(|e| e.seq))
+            .flatten();
         rows.push(Row::Head {
             id: head_id(t.id),
             turn: t.id,
             member: t.member(),
             running,
-            open: has_work.then_some(open),
+            // The detail level opens every turn; the summary folds each to its line, its work a
+            // click away.
+            open: has_work.then_some(o.detail),
             start: t.start,
             end: t.end,
             stats,
             summary,
+            step,
             gap: Gap::None,
         });
     }
     rows.extend(work_rows(&work, t.id, running, o));
-    if let Some(reply) = reply {
+    if let Some((reply, end)) = reply {
         let mut texts: Vec<&Event> = vec![];
         let flush = |texts: &mut Vec<&Event>, rows: &mut Vec<Row>| {
             if let Some(first) = texts.first() {
@@ -743,7 +765,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
                 texts.clear();
             }
         };
-        for &e in &t.items[reply..] {
+        for &e in &t.items[reply..end] {
             let message = e.kind() == EventKind::MemberMessage;
             if message && texts.first().is_none_or(|f| f.actor == e.actor) {
                 texts.push(e);
@@ -757,6 +779,8 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
             }
         }
         flush(&mut texts, rows);
+        // Calls after its last words: work, folded with the turn.
+        rows.extend(work_rows(&after, t.id, running, o));
     }
     let files = edited(&t.items, o.counts);
     if !files.is_empty() {
@@ -782,10 +806,24 @@ fn activity(events: &[&Event], turn: i64, open: Option<bool>, o: &Options<'_>) -
         summary: activity_summary(events, o),
         turn,
         fold: true,
-        whole: None,
-        sole: false,
-        part_of: None,
         gap: Gap::None,
+    }
+}
+
+/// A line that says how a turn ended short of a reply: interrupted, stopped by the agent, failed.
+fn ended_it(e: &Event) -> bool {
+    match e.kind() {
+        EventKind::SessionInterrupted
+        | EventKind::TurnStopped
+        | EventKind::AttemptFailed
+        | EventKind::LeadFailed
+        | EventKind::SubtaskFailed
+        | EventKind::RunFailed
+        | EventKind::RunCancelled
+        | EventKind::RunInterrupted
+        | EventKind::LoopFailed => true,
+        EventKind::SessionNotice => data(e)["severity"] == "error",
+        _ => false,
     }
 }
 
@@ -838,27 +876,6 @@ fn work_rows(work: &[&Event], turn: i64, running: bool, o: &Options<'_>) -> Vec<
     flush_text(&mut text, &mut rows);
     let last = rows.iter().rposition(|r| matches!(r, Row::Activity { .. }));
     let sole = rows.len() == 1 && last.is_some();
-    // The summary of a running turn: its newest calls fold too, all but the step the agent is on,
-    // so switching levels changes what is in view at the bottom, not only rows above it.
-    if let Some(k) = last.filter(|_| running && !o.detail) {
-        let Row::Activity { events, .. } = &rows[k] else { unreachable!() };
-        if events.len() > 2 {
-            let all: Vec<&Event> = events.iter().map(|s| *work.iter().find(|e| e.seq == *s).unwrap()).collect();
-            let (before, now) = all.split_at(all.len() - 1);
-            let mut folded = activity(before, turn, Some(false), o);
-            if let Row::Activity { whole, sole: s, .. } = &mut folded {
-                *whole = Some(all.iter().map(|e| e.seq).collect());
-                *s = sole;
-            }
-            let id = activity_id(before[0].seq);
-            let mut step = activity(now, turn, None, o);
-            if let Row::Activity { part_of, .. } = &mut step {
-                *part_of = Some(id);
-            }
-            rows.splice(k..=k, [folded, step]);
-            return rows;
-        }
-    }
     // Calls are all the turn did: the turn's own line sums them up, so they need no line of their own.
     if sole && let Row::Activity { open, .. } = &mut rows[0] {
         *open = None;

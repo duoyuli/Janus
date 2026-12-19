@@ -194,6 +194,9 @@ pub struct SessionView {
     pub composer: Composer,
     /// Its newest turn runs: the session works on its own or on the person's message.
     pub busy: bool,
+    /// The line under the conversation that the agent is at it, with its thinking as it comes: at
+    /// the detail level while its turn runs. The summary says so on the turn's own line.
+    pub working: bool,
     /// The agent's latest plan, the controls it offers, its slash commands and this session's
     /// usage (`aside`).
     pub plan: Vec<Step>,
@@ -319,6 +322,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 chat: f.chat,
                 composer,
                 busy,
+                working: busy && drawn.detail,
                 plan: aside::plan(&evs),
                 controls: aside::controls(&evs, l),
                 controls_state,

@@ -67,38 +67,20 @@ fn shown_rows(rows: &[Row], open: &HashMap<i64, bool>) -> Vec<Row> {
             _ => None,
         })
         .collect();
-    let folded = |turn: &i64| heads.get(turn).copied().flatten() == Some(false);
+    let folded: std::collections::HashSet<i64> =
+        heads.iter().filter(|(_, o)| **o == Some(false)).map(|(t, _)| *t).collect();
+    assert_eq!(folded, turns::folded_turns(rows, &|id| open.get(&id).copied()), "as the server works it out");
     rows.iter()
-        .filter(|r| match r {
-            Row::Item { turn: Some(t), fold: true, .. } | Row::Text { turn: t, fold: true, .. } => !folded(t),
-            Row::Activity { turn, fold: true, part_of, .. } => {
-                !folded(turn) && part_of.is_none_or(|p| !open.contains_key(&p))
-            }
-            _ => true,
-        })
+        .filter(|r| turns::shows(r, &folded))
         .cloned()
-        .map(|r| match r {
-            Row::Head { id, open: Some(o), turn, member, running, start, end, stats, summary, gap } => Row::Head {
-                id,
-                open: Some(*open.get(&id).unwrap_or(&o)),
-                turn,
-                member,
-                running,
-                start,
-                end,
-                stats,
-                summary,
-                gap,
-            },
-            Row::Activity { id, events, open: o, summary, turn, fold, whole, sole, part_of, gap } => {
-                let (events, o) = match (open.get(&id), &whole) {
-                    (Some(&t), Some(all)) => (all.clone(), if sole { None } else { Some(t) }),
-                    (Some(&t), None) => (events, o.map(|_| t)),
-                    (None, _) => (events, o),
-                };
-                Row::Activity { id, events, open: o, summary, turn, fold, whole, sole, part_of, gap }
+        .map(|mut r| {
+            match &mut r {
+                Row::Head { id, open: Some(o), .. } | Row::Activity { id, open: Some(o), .. } => {
+                    *o = *open.get(id).unwrap_or(o)
+                }
+                _ => {}
             }
-            r => r,
+            r
         })
         .collect()
 }
@@ -128,15 +110,16 @@ fn none() -> HashMap<i64, bool> {
 }
 
 /// A finished turn folds to the agent's line: the reply and the files it changed stay, the work
-/// opens on a click. Janus's injected layer stays in the flow under its attempt.
+/// opens on a click. Janus's injected layer is listed under its attempt at the detail level only.
 #[test]
 fn a_finished_turn_folds_to_its_reply() {
     let log = turn();
     let rows = rows_of(&log, false, false, "");
     assert_eq!(
         kinds(&log, &shown_rows(&rows, &none())),
-        ["section:attempt.started+2", "head:folded", "text:2:reply", "edits:1"]
+        ["section:attempt.started+0", "head:folded", "text:2:reply", "edits:1"]
     );
+    assert_eq!(kinds(&log, &rows_of(&log, true, false, ""))[0], "section:attempt.started+2");
     let Row::Head { start, end, stats, summary, member, .. } = &rows[1] else { panic!("no head") };
     assert_eq!(end - start, 7000, "from its first event to its last");
     assert_eq!(stats, "运行 2 条命令 · 改 1 个文件");
@@ -173,7 +156,7 @@ fn an_open_turn_shows_its_work_in_order() {
     assert_eq!(
         kinds(&log, &shown_rows(&summary, &HashMap::from([(head, true)]))),
         [
-            "section:attempt.started+2",
+            "section:attempt.started+0",
             "head:open",
             "activity:2:folded",
             "text:2",
@@ -197,19 +180,105 @@ fn an_open_turn_shows_its_work_in_order() {
     assert_eq!(gaps, [Gap::None, Gap::Block, Gap::Line, Gap::Loose, Gap::Line, Gap::Block, Gap::Block]);
 }
 
-/// While the agent is at it, the turn stays open with its newest calls, and nothing is called its
-/// reply yet.
+/// While the agent is at it, the summary shows the turn as its one line, which names the step the
+/// agent is on (its newest call); the work opens on a click, its newest calls open. The detail
+/// shows every call, and nothing is called its reply yet.
 #[test]
-fn a_running_turn_stays_open() {
+fn a_running_turn_is_one_line_in_the_summary() {
     let mut log = turn();
     log.events.truncate(log.events.len() - 2);
+    let newest = log.events.last().unwrap().seq;
+    let rows = rows_of(&log, false, true, "");
+    assert_eq!(kinds(&log, &shown_rows(&rows, &none())), ["section:attempt.started+0", "head:folded", "edits:1"]);
+    let Row::Head { id, running, summary, step, stats, .. } = &rows[1] else { panic!() };
+    assert!(*running && summary.is_empty(), "a running turn's line is its clock and its stats");
+    assert_eq!((stats.as_str(), *step), ("运行 2 条命令 · 改 1 个文件", Some(newest)));
+    let drawn = turns::in_view(&rows, &[]);
+    assert!(drawn.contains(&newest) && !drawn.contains(&(newest - 1)), "only the step is drawn: {drawn:?}");
+    assert_eq!(
+        kinds(&log, &shown_rows(&rows, &HashMap::from([(*id, true)]))),
+        ["section:attempt.started+0", "head:open", "activity:2:folded", "text:2", "activity:2:open", "edits:1"]
+    );
+    let detail = rows_of(&log, true, true, "");
+    assert_eq!(
+        kinds(&log, &shown_rows(&detail, &none())),
+        ["section:attempt.started+2", "head:open", "activity:2:open", "text:2", "activity:2:open", "edits:1"]
+    );
+    let Row::Head { step, .. } = &detail[1] else { panic!() };
+    assert_eq!(*step, None, "the detail shows the step among the calls");
+
+    // Its newest words, with nothing after them yet, are its reply so far: they stay in view.
+    add(&mut log, "member.message", json!({ "text": "导出加好了，" }));
     let rows = rows_of(&log, false, true, "");
     assert_eq!(
         kinds(&log, &shown_rows(&rows, &none())),
-        ["section:attempt.started+2", "head:open", "activity:2:folded", "text:2", "activity:2:open", "edits:1"]
+        ["section:attempt.started+0", "head:folded", "text:1:reply", "edits:1"]
     );
-    let Row::Head { running, summary, .. } = &rows[1] else { panic!() };
-    assert!(*running && summary.is_empty(), "a running turn's line is its clock and its stats");
+    assert_eq!(kinds(&log, &shown_rows(&rows_of(&log, true, true, ""), &none()))[5], "text:1");
+    // A call after them makes them words along the way: they fold with the work.
+    add(&mut log, "tool.started", json!({ "callId": "c4", "tool": "execute", "input": "git log", "live": true }));
+    let rows = rows_of(&log, false, true, "");
+    assert_eq!(kinds(&log, &shown_rows(&rows, &none())), ["section:attempt.started+0", "head:folded", "edits:1"]);
+    let Row::Head { step, .. } = &rows[1] else { panic!() };
+    assert_eq!(*step, Some(log.events.last().unwrap().seq));
+}
+
+/// A turn that has only just started has its line already: in the summary it is all that says the
+/// agent is at it.
+#[test]
+fn a_turn_just_sent_has_its_line() {
+    let mut log = Log::default();
+    log.add(ev("user.message").actor("user").to("m1").data(json!({ "text": "看看日志", "delivery": "prompt" })));
+    for detail in [false, true] {
+        let rows = rows_of(&log, detail, true, "");
+        assert_eq!(kinds(&log, &rows), ["item:user.message", "head:-"]);
+        let Row::Head { running, member, step, .. } = &rows[1] else { panic!() };
+        assert!(*running && member == "m1" && step.is_none());
+    }
+    assert_eq!(kinds(&log, &rows_of(&log, false, false, "")), ["item:user.message"], "nothing to say once over");
+}
+
+/// A turn over without a reply says so on its line, folded like any other; one that a line of its
+/// own says ended (interrupted, failed) leaves that line to say it. Calls after the agent's last
+/// words are work: they fold with the turn.
+#[test]
+fn a_turn_without_a_reply_says_how_it_ended() {
+    let mut log = Log::default();
+    add(&mut log, "member.thought", json!({ "text": "跑一下" }));
+    add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "execute", "input": "make", "status": "completed" }));
+    let line = |log: &Log| -> String {
+        rows_of(log, false, false, "")
+            .iter()
+            .find_map(|r| if let Row::Head { summary, .. } = r { Some(summary.clone()) } else { None })
+            .unwrap()
+    };
+    assert_eq!(kinds(&log, &shown_rows(&rows_of(&log, false, false, ""), &none())), ["head:folded"]);
+    assert_eq!(line(&log), "工作了 1 秒 · 运行 1 条命令 · 没有回复");
+    assert_eq!(kinds(&log, &shown_rows(&rows_of(&log, true, false, ""), &none())), ["head:open", "activity:2:-"]);
+
+    let mut stopped = log.clone();
+    add(&mut stopped, "session.interrupted", json!({}));
+    assert_eq!(
+        kinds(&stopped, &shown_rows(&rows_of(&stopped, false, false, ""), &none())),
+        ["head:folded", "item:session.interrupted"]
+    );
+    assert_eq!(line(&stopped), "工作了 2 秒 · 运行 1 条命令");
+    let mut failed = log.clone();
+    add(&mut failed, "attempt.failed", json!({ "error": "模型不可用" }));
+    assert!(!line(&failed).contains("没有回复"));
+
+    let mut said = Log::default();
+    add(&mut said, "member.message", json!({ "text": "改好了，提交一下。" }));
+    add(
+        &mut said,
+        "tool.call",
+        json!({ "callId": "c1", "tool": "execute", "input": "git commit", "status": "completed" }),
+    );
+    assert_eq!(kinds(&said, &shown_rows(&rows_of(&said, false, false, ""), &none())), ["head:folded", "text:1:reply"]);
+    assert_eq!(
+        kinds(&said, &shown_rows(&rows_of(&said, true, false, ""), &none())),
+        ["head:open", "text:1:reply", "activity:1:-"]
+    );
 }
 
 /// What must not be missed stays when the work folds: a request, a message cut into the turn, a
@@ -232,7 +301,7 @@ fn pinned_items_stay_when_the_turn_folds() {
     assert_eq!(
         kinds(&log, &shown_rows(&rows, &none())),
         [
-            "section:attempt.started+2",
+            "section:attempt.started+0",
             "head:folded",
             "item:approval.requested",
             "text:1:reply",
@@ -251,7 +320,10 @@ fn calls_alone_sit_under_the_turns_line() {
     let mut log = Log::default();
     add(&mut log, "tool.call", json!({ "callId": "c1", "tool": "read", "input": "a.py", "status": "completed" }));
     add(&mut log, "tool.started", json!({ "callId": "c2", "tool": "execute", "input": "pytest", "live": true }));
-    assert_eq!(kinds(&log, &shown_rows(&rows_of(&log, false, true, ""), &none())), ["head:open", "activity:2:-"]);
+    assert_eq!(kinds(&log, &shown_rows(&rows_of(&log, true, true, ""), &none())), ["head:open", "activity:2:-"]);
+    let summary = rows_of(&log, false, true, "");
+    let head = turns::head_id(1);
+    assert_eq!(kinds(&log, &shown_rows(&summary, &HashMap::from([(head, true)]))), ["head:open", "activity:2:-"]);
 }
 
 /// A file named by its path in the working directory and by its full path is one file.
@@ -309,9 +381,9 @@ fn a_status_line_is_not_work() {
     assert_eq!(kinds(&log, &rows_of(&log, false, false, "")), ["item:member.status"]);
 }
 
-/// While a turn runs, the two levels differ at the bottom too: the summary folds the newest calls
-/// to one line and shows only the step the agent is on; the detail lists every one. Opened by
-/// hand, the summary lists them all like the detail.
+/// While a turn runs, the two levels differ at the bottom too: the summary shows its one line, no
+/// call and no thought; the detail lists every one. Opened by hand, the summary lists them all
+/// like the detail.
 #[test]
 fn the_levels_differ_where_a_running_turn_is() {
     let mut log = Log::default();
@@ -320,10 +392,10 @@ fn the_levels_differ_where_a_running_turn_is() {
     add(&mut log, "tool.call", json!({ "callId": "c2", "tool": "execute", "input": "pytest", "status": "completed" }));
     add(&mut log, "tool.started", json!({ "callId": "c3", "tool": "execute", "input": "curl", "live": true }));
     let summary = rows_of(&log, false, true, "");
-    assert_eq!(kinds(&log, &shown_rows(&summary, &none())), ["head:open", "activity:3:folded", "activity:1:-"]);
+    assert_eq!(kinds(&log, &shown_rows(&summary, &none())), ["head:folded"]);
+    assert_eq!(turns::in_view(&summary, &[]), [4].into(), "only the step its line names");
     assert_eq!(kinds(&log, &shown_rows(&rows_of(&log, true, true, ""), &none())), ["head:open", "activity:4:-"]);
-    let Row::Activity { id, summary: line, .. } = &summary[1] else { panic!() };
-    assert_eq!(line, "运行 1 条命令 · 读 1 个文件 · 思考");
+    let Row::Head { id, .. } = &summary[0] else { panic!() };
     assert_eq!(kinds(&log, &shown_rows(&summary, &HashMap::from([(*id, true)]))), ["head:open", "activity:4:-"]);
 }
 

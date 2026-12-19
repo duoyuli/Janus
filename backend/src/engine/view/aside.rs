@@ -465,15 +465,13 @@ pub(super) fn requests(evs: &[&Event], st: &RunState, rows: &[Row]) -> Vec<Waiti
         .collect()
 }
 
-/// The row that shows event `seq`: its own, or the group of calls it is in.
+/// The row that shows event `seq` as the rows start: its own, or the group of calls it is in; none
+/// while that is folded away with its turn (the summary).
 fn row_of(rows: &[Row], seq: i64) -> Option<i64> {
-    rows.iter().find_map(|r| match r {
+    let folded = super::turns::folded_turns(rows, &|_| None);
+    rows.iter().filter(|r| super::turns::shows(r, &folded)).find_map(|r| match r {
         Row::Item { id, seq: s, .. } if *s == seq => Some(*id),
-        Row::Activity { id, events, whole, .. }
-            if events.contains(&seq) || whole.as_ref().is_some_and(|w| w.contains(&seq)) =>
-        {
-            Some(*id)
-        }
+        Row::Activity { id, events, .. } if events.contains(&seq) => Some(*id),
         _ => None,
     })
 }
