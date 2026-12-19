@@ -132,7 +132,7 @@ impl App {
                         Some(Steer::Message(m) | Steer::Redirect(m)) => {
                             // The agent is blocked on this request; the message goes in after the turn.
                             self.route_message(h, ctx.member, subtask, n, &m.id, Delivery::Queued);
-                            c.queued.push(m);
+                            c.wait_for_turn(m);
                         }
                         Some(cmd) => self.steer_turn(h, conn, sid, c, cmd, ctx).await?,
                     }

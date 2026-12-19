@@ -189,6 +189,10 @@ pub(crate) struct Control {
     /// Cleared when the turn returns.
     pub(crate) interrupted: bool,
     pub(crate) queued: Vec<Msg>,
+    /// What the person wrote in a turn they hold (took over, or stopped and took over): their word
+    /// for the next turn, which goes in once this one ends (`wait_for_person`), not with the
+    /// hand-back as the rest of the queue does.
+    pub(crate) word: Vec<Msg>,
     /// The words that hand the session back to the agent, waiting for the slash commands queued
     /// ahead of them to run first (`wait_for_person`): they go in with the messages after them.
     pub(crate) resume: Option<String>,
@@ -200,12 +204,28 @@ pub(crate) struct Control {
 
 impl Control {
     pub(crate) fn new(rx: mpsc::UnboundedReceiver<Steer>, steering: bool, owner: Owner) -> Control {
-        Control { rx, steering, hold: Hold::Agent, interrupted: false, queued: vec![], resume: None, goal: None, owner }
+        Control {
+            rx,
+            steering,
+            hold: Hold::Agent,
+            interrupted: false,
+            queued: vec![],
+            word: vec![],
+            resume: None,
+            goal: None,
+            owner,
+        }
     }
 
     /// Something waits for the turn to end: a queued message, or the words handing the session back.
     pub(crate) fn has_queued(&self) -> bool {
         !self.queued.is_empty() || self.resume.is_some()
+    }
+
+    /// `m` waits for the turn to end: the person's own message in a turn they hold is their word
+    /// for the next turn (`word`), the rest wait in the queue.
+    pub(crate) fn wait_for_turn(&mut self, m: Msg) {
+        if self.held_by_person() && m.from == Sender::User { self.word.push(m) } else { self.queued.push(m) }
     }
 
     pub(crate) fn held_by_person(&self) -> bool {

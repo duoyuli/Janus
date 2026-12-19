@@ -172,7 +172,7 @@ impl App {
                 let offered = c.steering && !crate::base::text::is_command(&m.text);
                 if !self.steer_in(h, conn, sid, offered, &m, ctx).await {
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Queued);
-                    c.queued.push(m);
+                    c.wait_for_turn(m);
                 }
             }
             // Not taken into the turn, a redirect stops it and is the next prompt.

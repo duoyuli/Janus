@@ -388,6 +388,68 @@ async fn a_takeover_outlives_a_failed_turn() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// What the person writes in a turn they took over is their word for the next turn: once the
+/// turn ends it goes in, as it would had they written after. It waited in the queue for the
+/// hand-back instead, with the session waiting for a message the person had already sent: a test
+/// that sent its message right after `session.interrupted` (recorded before the stopped turn ends)
+/// hung there once.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_person_s_message_in_a_turn_they_took_over_goes_in_when_it_ends() {
+    let h = harness("held-mid-turn", &[("lead", false), ("m1", true)], json!({ "T1": ["busy-tool", "ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_logged(&h, "T1 busy-tool").await;
+    act(&h, &run, json!({ "type": "takeOver", "subtask": "T1" }));
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先改这一处" }));
+    let evs = events(&h.app, &run);
+    let id = evs.iter().rfind(|e| e.kind.as_str() == "user.message").unwrap().data.as_ref().unwrap()["id"].clone();
+    wait_until(&h.app, &run, "the person's message goes in after the turn", |e| {
+        e.iter().any(|x| {
+            x.kind.as_str() == "message.delivered"
+                && x.data.as_ref().is_some_and(|d| d["ids"].as_array().is_some_and(|ids| ids.contains(&id)))
+        })
+    })
+    .await;
+    act(&h, &run, json!({ "type": "handBack", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Their word for the next turn can still be taken back while the turn runs: it leaves the
+/// queue, unread, and the session waits for the person as before.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_person_s_word_in_a_held_turn_can_be_taken_back() {
+    let h = harness("held-mid-turn-retract", &[("lead", false), ("m1", true)], json!({ "T1": ["busy-tool", "ok"] }));
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_logged(&h, "T1 busy-tool").await;
+    act(&h, &run, json!({ "type": "takeOver", "subtask": "T1" }));
+    act(&h, &run, json!({ "type": "message", "subtask": "T1", "text": "先改这一处" }));
+    let evs = events(&h.app, &run);
+    let id = evs.iter().rfind(|e| e.kind.as_str() == "user.message").unwrap().data.as_ref().unwrap()["id"].clone();
+    let taken = json!({ "type": "retract", "subtask": "T1", "id": id });
+    assert!(matches!(h.app.request_action(&run, &req(taken)).await, Ok(ActionReply::Done)));
+    let unread = |e: &Event| {
+        e.kind.as_str() == "message.retracted" && e.data.as_ref().is_some_and(|d| d["id"] == id && d["read"] == false)
+    };
+    wait_until(&h.app, &run, "taken back unread", |e| e.iter().any(unread)).await;
+    wait_until(&h.app, &run, "T1 waiting for the person", |e| {
+        e.iter().any(|x| x.kind.as_str() == "member.status" && x.actor == "m1" && x.text.contains("人工接管"))
+    })
+    .await;
+    let delivered = |e: &Event| {
+        e.kind.as_str() == "message.delivered"
+            && e.data.as_ref().is_some_and(|d| d["ids"].as_array().is_some_and(|ids| ids.contains(&id)))
+    };
+    assert!(!events(&h.app, &run).iter().any(delivered), "the message taken back never goes in");
+    act(&h, &run, json!({ "type": "handBack", "subtask": "T1" }));
+    wait_until(&h.app, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    assert!(!events(&h.app, &run).iter().any(delivered), "nor with the hand-back");
+    finish_lead(&h);
+    wait_delivered(&h.app, &run).await;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A message the person leaves while a session they hold waits out its retry is not lost: back in
 /// that session it waits with the person, and goes in once they hand the session back.
 #[tokio::test(flavor = "multi_thread")]

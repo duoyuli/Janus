@@ -159,6 +159,8 @@ impl App {
     /// not held for them (`history::held_when_stopped`).
     pub(crate) fn hand_back<H: Holder + ?Sized>(&self, h: &H, ctl: &mut Control, ctx: &Ctx<'_>, new_goal: bool) {
         ctl.set_hold(h, Hold::Agent);
+        // What the person wrote for a turn of theirs goes with the rest of the queue now.
+        ctl.queued.append(&mut ctl.word);
         let member = ctx.member;
         let text = match (ctx.subtask.is_some_and(|t| !t.is_empty()), new_goal) {
             (true, _) => format!("交还托管：{} 继续自主完成子任务", h.hub().member_name(member)),
@@ -181,6 +183,21 @@ impl App {
         resume: HandingBack<'_>,
     ) -> Result<Option<String>> {
         let (member, subtask, n) = (ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
+        // What they wrote while the turn that ended still ran is their word: nothing to wait for.
+        // A slash command among it goes as a turn of its own.
+        if !ctl.word.is_empty() {
+            let msgs: Vec<Msg> = ctl.word.drain(..first_batch(&ctl.word)).collect();
+            let ids: Vec<&str> = msgs.iter().map(|m| m.id.as_str()).collect();
+            self.emit(
+                h,
+                ev(EventKind::MessageDelivered, Actor::Janus, format!("这一轮结束，把你接管时写的消息发给 {member}"))
+                    .to(Actor::of(member))
+                    .scope(ctx)
+                    .data(json!({ "ids": ids })),
+            );
+            let text = msgs.iter().map(|m| m.text.as_str()).collect::<Vec<_>>().join("\n\n");
+            return Ok(Some(resume.with(text)));
+        }
         self.emit(h, status_ev(member, MemberStatus::WaitingForInput, StatusNote::TurnOverTakenOver, 0).scope(ctx));
         loop {
             match ctl.rx.recv().await {
@@ -234,8 +251,10 @@ impl App {
     /// Take message `id` out of the queue of messages waiting for the turn to end; false when it
     /// is not there (the agent has it).
     pub(crate) fn unqueue<H: Holder + ?Sized>(&self, h: &H, c: &mut Control, ctx: &Ctx<'_>, id: &str) -> bool {
-        let Some(i) = c.queued.iter().position(|m| m.id == id) else { return false };
-        c.queued.remove(i);
+        let Some(waiting) = [&mut c.queued, &mut c.word].into_iter().find(|q| q.iter().any(|m| m.id == id)) else {
+            return false;
+        };
+        waiting.retain(|m| m.id != id);
         self.retracted(h, ctx.member, ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), Taken::unread(id));
         true
     }
