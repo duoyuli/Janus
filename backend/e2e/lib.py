@@ -20,6 +20,12 @@ import time
 import urllib.error
 import urllib.request
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shell_env import undo_xcrun  # noqa: E402
+
+# Everything the scripts start sees the environment of the terminal they were typed in, not the
+# one xcrun gave this Python: cargo would compile the crates with C sources again for each.
+undo_xcrun(os.environ)
 ROOT = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True,
                       cwd=os.path.dirname(os.path.abspath(__file__))).stdout.strip()
 def free_addr():

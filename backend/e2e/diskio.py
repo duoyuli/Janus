@@ -39,6 +39,8 @@ import threading
 import time
 
 sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from shell_env import undo_xcrun  # noqa: E402
 
 # struct coalition_resource_usage (xnu osfmk/mach/coalition.h), the fields read here.
 FIELDS = {"tasks_started": 0, "tasks_exited": 1, "bytes_read": 6, "bytes_written": 7,
@@ -145,7 +147,8 @@ def gib(n):
 def measure(argv, label=None):
     """Run `argv` in a coalition of its own, its output on this terminal; its totals."""
     work = tempfile.mkdtemp(prefix="janus-diskio-")
-    spec = {"argv": argv, "cwd": os.getcwd(), "env": dict(os.environ), "fifo": os.path.join(work, "out"),
+    # The terminal's environment, not the one xcrun gave this Python (shell_env).
+    spec = {"argv": argv, "cwd": os.getcwd(), "env": undo_xcrun(dict(os.environ)), "fifo": os.path.join(work, "out"),
             "result": os.path.join(work, "result.json"),
             "limits": {n: resource.getrlimit(getattr(resource, n))[0] for n in LIMITS}}
     os.mkfifo(spec["fifo"])
