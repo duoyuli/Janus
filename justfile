@@ -29,6 +29,13 @@ dev:
 test *args:
     python3 -I backend/e2e/cargo_test.py {{args}}
 
+# @project-doc docs/operations/20261031-testing.md#disk_writes
+# 量一条命令连同它启动的所有进程写了多少磁盘，在当前目录运行它（--json FILE 把结果追加进文件，--label NAME 起名）；--top 列出开机以来各程序写了多少
+[no-cd]
+[positional-arguments]
+diskio *args:
+    @python3 -I "{{justfile_directory()}}/backend/e2e/diskio.py" "$@"
+
 # @project-doc docs/operations/20261031-testing.md#e2e
 # 参数交给产品端到端测试：--packaged 测打包的 Janus.app（发布前），--real 加跑真实 Agent（发布前、改了 ACP 或适配器时）
 # --jobs N 是同时跑几样（默认 4，也可以设 JANUS_E2E_JOBS 或写进仓库根目录的 .env），各步和场景都按它限制，并以低优先级运行
