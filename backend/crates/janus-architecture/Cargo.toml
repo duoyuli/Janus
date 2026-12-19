@@ -1,0 +1,13 @@
+[package]
+name = "janus-architecture"
+description = "The repository's rules, checked by reading the source as text (tests/architecture.rs)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Nothing to build: the package is its integration test, which reads the files and builds none of
+# the service.
+[lib]
+test = false
+doctest = false

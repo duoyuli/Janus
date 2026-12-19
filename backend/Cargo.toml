@@ -1,8 +1,21 @@
-[package]
-name = "janus"
+# The orchestrator's workspace: the service (`janus`, this package) and the packages beside it in
+# crates/ (docs/architecture/20261116-modules.md#packages). Every Cargo command run here builds, tests
+# and lints all of them.
+[workspace]
+resolver = "3"
+members = [".", "crates/*"]
+default-members = [".", "crates/*"]
+
+[workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
+
+[package]
+name = "janus"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
 description = "Janus control plane: schedules local coding agents over ACP and records every fact in SQLite."
 
 [dependencies]

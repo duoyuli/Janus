@@ -1,6 +1,6 @@
 # 编排器的测试分布
 
-本文列出编排器的单元测试与流程测试各在哪里、测什么。它们都在 `backend/src/` 里，和被测的代码放在一起；`backend/tests/` 只放 Cargo 的集成测试，即只能从程序外面看的两个（`architecture.rs` 读源码文本，`code_mode.rs` 启动编好的 `janus`）；各端测试共用的替身和数据在 `backend/testdata/`。macOS 应用的测试见 [macOS 应用的测试](20261217-macos_tests.md)，怎样运行、按改动大小选哪些验证、测试夹具和编写约定见[测试](20261031-testing.md)，端到端测试见[端到端测试](20261206-e2e_tests.md)。
+本文列出编排器的单元测试与流程测试各在哪里、测什么。它们都在 `backend/src/` 里，和被测的代码放在一起；Cargo 的集成测试只有从程序外面看的两个，各在自己的包里：架构测试 `backend/crates/janus-architecture/tests/architecture.rs` 读源码文本，`backend/tests/code_mode.rs` 启动编好的 `janus`；各端测试共用的替身和数据在 `backend/testdata/`。macOS 应用的测试见 [macOS 应用的测试](20261217-macos_tests.md)，怎样运行、按改动大小选哪些验证、测试夹具和编写约定见[测试](20261031-testing.md)，端到端测试见[端到端测试](20261206-e2e_tests.md)。
 
 ## 导航
 
@@ -27,7 +27,7 @@
 | `backend/src/base/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
 | `backend/src/base/search.rs` 的 `tests` | 切词（中日韩切相邻两字、全角折成半角、数字自成一词）、少见的词和标题命中排前面、FTS5 查询给每个词加引号；评测集 `testdata/search_eval.json` 的每条查询要找的记录都在前 3 |
 | `backend/src/base/text.rs`、`lang.rs`、`prefs.rs`、`front_matter.rs` 的 `tests` | 中日韩文字一字算一个 token，写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；时区偏移写成 GMT；front matter 的字段读回和写出的一样 |
-| `backend/tests/architecture.rs`，文档库那几条在它的子模块 `architecture/doc_library.rs` | 能对着源码核对的约定，一条一个测试，列表见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules) |
+| `backend/crates/janus-architecture/tests/architecture.rs`，文档库那几条在它的子模块 `architecture/doc_library.rs` | 能对着源码核对的约定，一条一个测试，列表见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules) |
 
 <a id="tests_storage"></a>
 ### 存储与数据升级

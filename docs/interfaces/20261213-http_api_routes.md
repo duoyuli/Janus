@@ -1,6 +1,6 @@
 # HTTP API：路由表
 
-本文列出编排器注册的全部 HTTP 路由，按服务的对象分组，每条一行说明，并链接到详细的说明。鉴权、通用约定，以及设置对象、资源库、运行组件、读文件、时区和设备的接口见 [HTTP API](20261031-http_api.md)，Run 的接口见 [HTTP API：Run](20261206-http_api_runs.md)，对话、值班和团队记忆的接口见 [HTTP API：Solo](20261216-http_api_solos.md)，Run 的视图和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量见[用量](20261213-usage.md)，管家的接口见 [HTTP API：管家](20261206-http_api_steward.md)。架构测试 `the_route_table_lists_every_route`（`backend/tests/architecture.rs`）核对这些表和服务注册的路由一致。
+本文列出编排器注册的全部 HTTP 路由，按服务的对象分组，每条一行说明，并链接到详细的说明。鉴权、通用约定，以及设置对象、资源库、运行组件、读文件、时区和设备的接口见 [HTTP API](20261031-http_api.md)，Run 的接口见 [HTTP API：Run](20261206-http_api_runs.md)，对话、值班和团队记忆的接口见 [HTTP API：Solo](20261216-http_api_solos.md)，Run 的视图和收件箱见 [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)，用量见[用量](20261213-usage.md)，管家的接口见 [HTTP API：管家](20261206-http_api_steward.md)。架构测试 `the_route_table_lists_every_route`（`backend/crates/janus-architecture/tests/architecture.rs`）核对这些表和服务注册的路由一致。
 
 ## 导航
 

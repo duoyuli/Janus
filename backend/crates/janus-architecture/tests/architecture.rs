@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 #[path = "architecture/doc_library.rs"]
 mod doc_library;
 
-/// The repository root: this crate lives in `backend/`.
+/// The repository root: this package lives in `backend/crates/janus-architecture/`.
 fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+    Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).unwrap().to_path_buf()
 }
 
 /// Every file under `dir` (relative to the root) whose extension is one of `exts`, skipping
