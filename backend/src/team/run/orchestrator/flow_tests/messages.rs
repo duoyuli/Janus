@@ -686,7 +686,18 @@ async fn a_new_goal_after_a_restart_leaves_the_lead_its_messages() {
 /// it opens again: no wait for the person, and the goal goes in as the agent's own `/goal`.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_goal_after_a_restart_hands_a_held_lead_back() {
-    let h = harness("lead-held-restart-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
+    new_goal_after_a_restart("lead-held-restart-goal", json!({ "type": "goal", "text": "补上除法" })).await;
+}
+
+/// The same with the goal typed to the lead as `/goal …` in a message.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_typed_goal_after_a_restart_hands_a_held_lead_back() {
+    let typed = json!({ "type": "message", "member": "lead", "text": "/goal 补上除法" });
+    new_goal_after_a_restart("lead-held-restart-typed-goal", typed).await;
+}
+
+async fn new_goal_after_a_restart(name: &str, goal: Value) {
+    let h = harness(name, &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "the lead's goal", |e| {
         e.iter().any(|x| x.kind.as_str() == "session.prompt" && x.to.as_deref() == Some("lead"))
@@ -701,7 +712,6 @@ async fn a_new_goal_after_a_restart_hands_a_held_lead_back() {
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
-    let goal = json!({ "type": "goal", "text": "补上除法" });
     assert!(matches!(app2.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));
     let new_goal = |e: &Event| {
         e.kind.as_str() == "session.prompt"

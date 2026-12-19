@@ -2,7 +2,7 @@
 //! recovering after a restart are in `recovery`.
 
 use super::*;
-use crate::engine::action::Said;
+use crate::engine::action::{Said, SessionTarget};
 use crate::engine::record::RecordKind;
 use crate::engine::session::{SendTo, Withdrawal};
 use crate::team::run::lead;
@@ -144,8 +144,13 @@ impl App {
                             // answering the lead's question, the one kind of card that outlives the
                             // session that asked (`Pending::outlives_session`).
                             // A new goal is on record before the lead's session opens again, so
-                            // the lead takes it up instead of waiting for the person who held it.
+                            // the lead takes it up instead of waiting for the person who held it;
+                            // `/goal …` typed to the lead is the same new goal.
                             RecordAction::Goal { .. } => {
+                                self.resume_run_with(run_id, |run| self.action(run, action)).await?;
+                                return Ok(());
+                            }
+                            RecordAction::Message { text, to, .. } if goal_for_lead(to, text) => {
                                 self.resume_run_with(run_id, |run| self.action(run, action)).await?;
                                 return Ok(());
                             }
@@ -173,13 +178,8 @@ impl App {
             RecordAction::Cancel => self.cancel(run),
             RecordAction::Message { text, images, to, by } => {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
-                // `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it
-                // stops the running turn instead of waiting for it.
-                let lead = Actor::of(&recipient) == Actor::Lead && to.subtask.is_empty();
                 let said = Said { text, images, by: *by };
-                self.message(run, said, to, &recipient, |text| {
-                    Ok(lead && crate::engine::session::goal_settle::starts_goal(text))
-                })
+                self.message(run, said, to, &recipient, |text| Ok(goal_for_lead(to, text)))
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
             // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
@@ -471,6 +471,14 @@ fn facts_in(st: &RunSt, on_branch: bool) -> GoalFacts {
         asking: st.pending.values().any(|p| !p.outlives_session()),
         paused: st.paused(),
     }
+}
+
+/// `/goal …` typed to a goal's lead is a new goal, as the goal action gives it: it stops the
+/// running turn instead of waiting for it, and is on record before an interrupted run's lead opens.
+fn goal_for_lead(to: &SessionTarget, text: &str) -> bool {
+    to.subtask.is_empty()
+        && Actor::of(&to.member) == Actor::Lead
+        && crate::engine::session::goal_settle::starts_goal(text)
 }
 
 #[cfg(test)]
