@@ -408,6 +408,10 @@ impl Db {
         std::fs::create_dir_all(path.parent().context("data")?)?;
         let mut conn = Connection::open(&path)?;
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")?;
+        // A test's database is thrown away: its commits do not wait for the disk, and pages written
+        // before it goes never reach it (docs/operations/20261031-testing.md#test_db_template).
+        #[cfg(test)]
+        conn.execute_batch("PRAGMA synchronous = OFF;")?;
         let report = crate::store::migrations::upgrade(&mut conn, Some(layout))?;
         Ok((Db(Mutex::new(conn)), report))
     }
