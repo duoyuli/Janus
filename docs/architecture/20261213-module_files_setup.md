@@ -4,7 +4,7 @@
 
 ## 导航
 
-- [入口、接口与组合根](#files_entry)：找 `main.rs`、`cli/`、`api/`、`backend/build.rs` 和 `app/` 下某项职责在哪个文件时阅读。
+- [入口、接口与组合根](#files_entry)：找 `main.rs`、`cli/`、`api/`、`janus-assets` 和 `app/` 下某项职责在哪个文件时阅读。
 - [基础机制](#files_base)：找 `janus-base` 包里某项职责在哪个文件时阅读。
 - [Agent、设置与设备](#files_agents)：找 `agents/`、`engine/checks.rs`、`engine/launch.rs`、`devices/`、`prefs/` 和 `setup/` 下某项职责在哪个文件时阅读。
 - [数字员工、团队、资源库与存储](#files_resources)：找 `employee/`、`team/mod.rs`、`library/`、`usage/`、`store/` 和 `janus-model` 的 `attachments/`、`worktrees/` 下某项职责在哪个文件时阅读。
@@ -16,9 +16,10 @@
 | 文件 | 职责 |
 | --- | --- |
 | `backend/src/main.rs` | 命令行参数、启动顺序、按固定间隔运行的后台任务（`periodic`），以及交给 `cli/` 的配置命令 |
-| `backend/src/cli/mod.rs` | `janus guide`、`status`、`agent`、`employee`、`steward`：用户自己的 Agent 配置 Janus 的命令，带本机令牌请求正在运行的服务；给 Agent 的说明在 `assets/cli/guide.*.md`，见[命令行](../interfaces/20261205-cli.md) |
+| `backend/src/cli/mod.rs` | `janus guide`、`status`、`agent`、`employee`、`steward`：用户自己的 Agent 配置 Janus 的命令，带本机令牌请求正在运行的服务；给 Agent 的说明在 `backend/crates/janus-assets/cli/guide.*.md`，见[命令行](../interfaces/20261205-cli.md) |
 | `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：全部路由（`router`）、统一的错误（`ApiError`：状态码加直接显示的中文信息，`App` 返回的 `anyhow::Error` 是 400，`Refused` 按种类是 404、409 或 400）、每个请求先过的鉴权（`devices::guard`，请求来自本机应用还是配对的设备：`Client`；从哪个监听进来：`Via`）和只给本机应用的内容的判断（`from_local_app`、`local_app_only`）。处理函数只做 HTTP 和 `App` 之间的转换，按服务对象分在子模块：`steward`（管家，只回答本机应用）、`setup`（Agent、数字员工、团队、运行组件）、`library`（资源库）、`runs`（Run、对话、用量、文件）、`loops`（值班）、`memory`（团队记忆）、`views`（Run 的视图、输入框的建议和收件箱）、`files`（客户端读 Run 的文档、图片、diff 和运行组件日志）、`streams`（事件流和它的实时预览、MCP）、`devices`（配对、设备和手机访问的开关）、`lan`（局域网监听）、`web`（其余路径：编译时嵌进来的 [Web 客户端](20261126-web.md#serving)） |
-| `backend/build.rs` | 编译时把 `frontend/web/dist` 的文件嵌进二进制（`api/web.rs` 读它生成的 `FILES`）；没有构建时什么也不嵌 |
+| `backend/crates/janus-assets/src/lib.rs` | 编译进 `janus` 的非 Rust 文件：默认数字员工的文件和头像（`EMPLOYEE_FILES`）、Pi 的启动器和扩展（`PI_FILES`）、管家的 sidecar（`sidecar`）、Artifact 的外壳（`artifact_frame`）、`janus guide` 的说明（`cli`）；只有 `janus` 依赖它，改了这些文件只重编它和 `janus` |
+| `backend/crates/janus-assets/build.rs` | 编译时把 `frontend/web/dist` 的文件嵌进 `janus-assets`（`api/web.rs` 读它生成的 `web::FILES`）；没有构建时什么也不嵌 |
 | `backend/src/app/data_shape.rs` | 每类存储对象登记的字段和检查（`problems`，`janus migrate --dry-run` 由 `main.rs` 把它传给 `dry_run`），以及 `testdata/data_shape.json` 的快照。登记表引用各领域的类型，所以放在组合根，`store` 不认领域 |
 | `backend/src/app/mod.rs` | `App` 和 `Config` 的定义，给应用全局事件流的变化（`Change`：Run 的状态、值班、团队记忆、没经应用改动的资源库、Agent、运行组件、收件箱标记、配对的设备、管家、时区，一条广播），各部分的状态都是该部分自己的类型（`Registry`、`DispatchQueue`、`WorktreeWrites` 等），锁和表在类型里，只有所属模块拿得到，`App` 只负责把它们装在一起 |
 | `backend/src/app/about_you.rs` | 会话开始时给不给「关于你」（`App::about_you`）：团队关了就不给，否则问管家；在组合根是因为问的一方（目标 Run、Solo）在管家之下，见[关于你](../domains/20261206-steward_wiki.md#about_you) |
@@ -52,7 +53,7 @@
 | `backend/src/devices/mod.rs` | 配对的浏览器和手机：一次性配对码、设备令牌（只存 SHA-256，`data/secrets/devices/`）、本机令牌（`data/secrets/local-token`，本机应用要带它）、取消配对，以及手机访问的开关（`configs` 的 `phone_access`）；HTTP 一侧的鉴权在 `api/devices.rs` 的 `guard`，局域网监听在 `api/lan.rs`，见[配对的设备](../operations/20261206-security_network.md#paired_devices) |
 | `backend/src/agents/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
 | `backend/src/prefs/mod.rs` | 用户的全局选择，各是 `configs` 里自己一类的一行：应用语言（`/api/language`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)）和 Janus 的时区（`/api/time-zone`，`App::time_zone`、`App::clock`，见 [Janus 的时区](../domains/20261202-time_zone.md)） |
-| `backend/src/agents/runtimes/mod.rs` | `App` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/src/agents/kinds/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
+| `backend/src/agents/runtimes/mod.rs` | `App` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
 | `backend/src/agents/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |
 | `backend/src/agents/runtimes/packed.rs` | npm 包里压缩的程序（Grok 的 `grok`）：用 Janus 的 Node 解压到版本目录，核对发布方的签名，见 [npm 里压缩的程序](20261031-runtimes.md#packed_programs) |
 | `backend/src/agents/runtimes/view.rs` | Agent 卡片上运行组件那一行的文字：版本后的状态、版本菜单、上次安装失败时 Janus 的说明和悬停提示（`GET /api/runtimes`） |
@@ -80,7 +81,7 @@
 | `backend/crates/janus-model/src/worktrees/mod.rs` | 用户 Git 仓库上的 worktree，目标 Run 和团队值班都用：Run 各自的 worktree、值班的副本对齐到团队目录的提交（`move_to`）；创建、重建和移除，交付或验收时把结果带回开始时的分支（`accept`），读出目录在 Git 中的位置（`Checkout`），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `backend/src/employee/mod.rs` | 数字员工（`Employee`，编辑器送来的是 `EmployeeInput`）、默认数字员工的写入和随版本更新（`sync_seeds`）；数字员工的头像（`set_employee_avatar`）；听到 Agent 删了（`EmployeeListener`）时把绑定它的数字员工改为未绑定 |
 | `backend/crates/janus-model/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `janus-base`，迁移也可以用 |
-| `backend/src/employee/seeds.rs` | 默认数字员工（`SEEDS`）：读自 `backend/src/assets/employees/` 中的 Markdown 文件和头像（`EMPLOYEE_FILES`，编译时打进二进制）；格式和解析是 `janus-model` 的 `EmployeeSeed`，这里只有文件本身；是放在 `store` 之下的数据 |
+| `backend/src/employee/seeds.rs` | 默认数字员工（`SEEDS`）：`janus_assets::EMPLOYEE_FILES` 读一次，由 `janus-model` 的 `EmployeeSeed::all` 解析；是放在 `store` 之下的数据 |
 | `backend/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
 | `backend/src/team/mod.rs` | 团队（`Team`，编辑器送来的是 `TeamInput`）和由它展开的 Run 成员，删除团队连同它的值班和团队记忆；团队里还有某个数字员工时不能删它（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`）；数字员工到成员快照的转换在会话层（`engine/session/member.rs`） |
 | `backend/src/library/mod.rs` | `App` 的资源库部分：资源（Skill、MCP 服务器）的类型、新建、编辑、导入、删除和应用读到的列表。子模块 `offers` 扫描本机目录和 Git 来源可导入的资源，`store` 和 `skill` 管理 Skill 内容，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`skill_list` 决定 Skill 页签的顺序和按来源的分组，`deliver` 生成资源包和会话参数，`skill_router` 生成唯一交给 Agent 的 `janus-skills` 和它的目录，`quality` 给出 Skill 描述好不好找的提示。见[资源库](../domains/20261116-resource_library.md) |
@@ -104,5 +105,5 @@
 | 文件 | 职责 |
 | --- | --- |
 | `backend/testdata/fake_acp.py` | 测试用的脚本化 ACP Agent |
-| `backend/testdata/fake_pi.py` | 测试用的管家 sidecar 替身：和 `backend/src/steward/sidecar/sidecar.mjs` 说同样的行，按提示里写的调用工具，不问模型 |
+| `backend/testdata/fake_pi.py` | 测试用的管家 sidecar 替身：和 `backend/crates/janus-assets/sidecar/sidecar.mjs` 说同样的行，按提示里写的调用工具，不问模型 |
 | `frontend/macos/` | macOS 应用（Swift Package），结构见 [macOS 应用](20261031-frontend.md#source_layout) |

@@ -1,6 +1,6 @@
-//! Embeds the web client (`frontend/web/dist`, built by `just web`) into the `janus` binary, so the service
-//! answers its pages with nothing beside it (docs/architecture/20261126-web.md#serving). Without a
-//! build there is nothing to embed: the service starts all the same and its pages say how to build
+//! Embeds the web client (`frontend/web/dist`, built by `just web`) into this package and so into
+//! the `janus` binary, so the service answers its pages with nothing beside it
+//! (docs/architecture/20261126-web.md#serving). Without a build there is nothing to embed: the service starts all the same and its pages say how to build
 //! the client, so `cargo test` needs no Node.
 
 use std::fmt::Write as _;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let web = manifest.join("../frontend/web");
+    let web = manifest.join("../../../frontend/web");
     let dist = web.join("dist");
     let mut files = vec![];
     if dist.join("index.html").is_file() {
@@ -26,7 +26,7 @@ fn main() {
     // Named from the crate's own directory, not by absolute path: the build cache shares this
     // script's output between checkouts, and an absolute path would read another checkout's files.
     for name in &files {
-        let at = format!("/../frontend/web/dist/{name}");
+        let at = format!("/../../../frontend/web/dist/{name}");
         writeln!(out, "    ({name:?}, include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {at:?}))),").unwrap();
     }
     out.push_str("];\n");

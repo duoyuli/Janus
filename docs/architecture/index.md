@@ -31,7 +31,7 @@
 
 ### Web 客户端
 
-- [Web 客户端](20261126-web.md)：`frontend/web/` 中在手机上跟进任务、回答请求的浏览器客户端：嵌进服务的方式、构建、跟进服务端、各页读什么、共用的翻译、布局和配对。阅读时机：修改 `frontend/web/`、`backend/build.rs` 或 `backend/src/api/web.rs`。
+- [Web 客户端](20261126-web.md)：`frontend/web/` 中在手机上跟进任务、回答请求的浏览器客户端：嵌进服务的方式、构建、跟进服务端、各页读什么、共用的翻译、布局和配对。阅读时机：修改 `frontend/web/`、`backend/crates/janus-assets/build.rs` 或 `backend/src/api/web.rs`。
 
 <a id="principles"></a>
 ## 设计原则
@@ -81,7 +81,7 @@ Rust 编排器（backend/，axum + tokio）
 | Web 客户端 | `frontend/web/` 中的浏览器客户端，在手机上跟进任务、回答让任务停下来的请求；编译时嵌进编排器，由编排器提供，见 [Web 客户端](20261126-web.md) |
 | macOS 应用 | `frontend/macos/` 中的 SwiftUI 应用。安装包内带编排器和 Node.js；打开时连接已有的编排器，没有就启动包内的，见 [macOS 应用](20261031-frontend.md) |
 | 运行组件管理 | 按需下载、升级、回滚 运行组件，见 [运行组件管理](20261031-runtimes.md) |
-| 管家 sidecar | `backend/src/steward/sidecar/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/steward/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[管家](../domains/20261202-steward.md#sidecar) |
+| 管家 sidecar | `backend/crates/janus-assets/sidecar/` 中的 Node.js 进程（pi SDK），编译进 `janus`，用到时装进 `~/.janus/cache/steward/<版本>/`；每次唤醒启动一个，和 ACP 会话无关，见[管家](../domains/20261202-steward.md#sidecar) |
 
 <a id="run_data_flow"></a>
 ## 一次 Run 的数据流

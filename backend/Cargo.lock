@@ -1282,6 +1282,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "image",
+ "janus-assets",
  "janus-base",
  "janus-code-mode",
  "janus-model",
@@ -1305,6 +1306,10 @@ dependencies = [
 
 [[package]]
 name = "janus-architecture"
+version = "0.1.0"
+
+[[package]]
+name = "janus-assets"
 version = "0.1.0"
 
 [[package]]

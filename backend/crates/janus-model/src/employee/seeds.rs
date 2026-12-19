@@ -1,6 +1,6 @@
-//! A default digital employee as Janus reads it from its file: every field filled in. Which ones
-//! there are and their files are the service's (`employee::seeds`); creating and updating the
-//! employees from them is `sync_seeds`'s, and data upgrades read them too (`store::migrations`).
+//! A default digital employee as Janus reads it from its file: every field filled in. The files
+//! are built in by `janus-assets` (`EMPLOYEE_FILES`); creating and updating the employees from them
+//! is the service's (`sync_seeds`), and data upgrades read them too.
 
 use crate::employee::file::EmployeeFile;
 
@@ -29,5 +29,16 @@ impl EmployeeSeed {
         }
         let propose_employees = janus_base::front_matter::field(text, "proposeEmployees").is_some_and(|v| v == "true");
         Ok(EmployeeSeed { file, propose_employees, avatar })
+    }
+
+    /// Every default employee of `files` (id, text, picture), in their order. A file that does not
+    /// read is a fault of the build, named with what is wrong.
+    pub fn all(files: &'static [(&str, &str, &[u8])]) -> Vec<EmployeeSeed> {
+        files
+            .iter()
+            .map(|(id, text, avatar)| {
+                EmployeeSeed::parse(text, avatar).unwrap_or_else(|err| panic!("employees/{id}.md：{err}"))
+            })
+            .collect()
     }
 }

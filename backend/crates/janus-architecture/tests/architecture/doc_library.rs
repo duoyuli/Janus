@@ -167,7 +167,7 @@ fn a_reference_to_nothing_is_caught() {
     assert_eq!(found, [(1, "no_such_section"), (2, "rules")]);
 
     let doc = "Built from `backend/src/main.rs:12`, kept in `backend/src/no_such_file.rs`, served from \
-               `frontend/web/dist/index.html`, one file per `backend/src/assets/employees/<id>.md`.\n\
+               `frontend/web/dist/index.html`, one file per `backend/crates/janus-assets/employees/<id>.md`.\n\
                Ignored: `frontend/web/node_modules/`, `frontend/web/node_modules/.bin/vite`; \
                not build output: `frontend/web/node_modules_list.txt`, `frontend/web/distribution.ts`.";
     assert_eq!(

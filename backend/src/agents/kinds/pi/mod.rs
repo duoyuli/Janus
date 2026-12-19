@@ -20,12 +20,7 @@ const PI: Fixed = Fixed {
     package: "pi-acp",
     version: "0.0.35-pi1.7.0-j2",
     packages: &["pi-acp@0.0.35", "@earendil-works/pi-coding-agent@1.7.0"],
-    files: &[
-        ("janus-pi", include_str!("janus-pi"), true),
-        ("janus-pi.mjs", include_str!("janus-pi.mjs"), false),
-        ("janus-pi-ext.mjs", include_str!("janus-pi-ext.mjs"), false),
-        ("janus-pi-gateway.mjs", include_str!("janus-pi-gateway.mjs"), false),
-    ],
+    files: janus_assets::PI_FILES,
     env: |dir, node| {
         vec![
             ("PI_ACP_PI_COMMAND".into(), dir.join("janus-pi").to_string_lossy().to_string()),

@@ -30,6 +30,7 @@ toml = "1.2"
 # NFKC, so a full-width letter or digit finds its usual form (`janus_base::search`); already in the
 # tree through rmcp.
 unicode-normalization = "0.1"
+janus-assets = { path = "crates/janus-assets" }
 janus-base = { path = "crates/janus-base" }
 janus-model = { path = "crates/janus-model" }
 janus-store = { path = "crates/janus-store" }
@@ -56,6 +57,7 @@ axum = "0.8"
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+janus-assets.workspace = true
 janus-base.workspace = true
 janus-model.workspace = true
 janus-store.workspace = true

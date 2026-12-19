@@ -599,7 +599,6 @@ pub(crate) fn test_employee(id: &str, extra: Value) -> Value {
 mod seed_tests {
     use super::*;
     use crate::app::{App, test_app};
-    use crate::employee::seeds::EMPLOYEE_FILES;
     use std::path::PathBuf;
     use std::sync::Arc;
 
@@ -714,22 +713,11 @@ mod seed_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Every employee file in `backend/src/assets/employees/` is built in and reads: its id is its file name, ids
-    /// are unique, and a file that breaks the format says what is wrong.
+    /// Every built-in employee file (`janus_assets::EMPLOYEE_FILES`) reads: its id is its file
+    /// name, ids are unique, and a file that breaks the format says what is wrong.
     #[test]
-    fn every_employee_file_is_built_in() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/assets/employees");
-        let mut files: Vec<String> = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.ends_with(".md"))
-            .collect();
-        files.sort();
-        let mut listed: Vec<String> = EMPLOYEE_FILES.iter().map(|(id, _, _)| format!("{id}.md")).collect();
-        listed.sort();
-        assert_eq!(files, listed, "add each new file to EMPLOYEE_FILES in employees.rs");
-        for ((file, _, _), default) in EMPLOYEE_FILES.iter().zip(SEEDS.iter()) {
+    fn every_employee_file_reads() {
+        for ((file, _, _), default) in janus_assets::EMPLOYEE_FILES.iter().zip(SEEDS.iter()) {
             assert_eq!(default.file.id, *file, "the id is the file's name");
             check_id(&default.file.id).unwrap();
         }

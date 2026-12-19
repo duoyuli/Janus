@@ -1,0 +1,14 @@
+[package]
+name = "janus-assets"
+description = "Every file built into Janus that is not Rust: the web client, the default digital employees, Pi's launcher and extensions, the steward's sidecar, the Artifact frame and the command line's guide."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+build = "build.rs"
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true

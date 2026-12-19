@@ -1,4 +1,4 @@
-//! The steward's agent process: the pi SDK in a Node.js sidecar (`backend/src/steward/sidecar/`), compiled
+//! The steward's agent process: the pi SDK in a Node.js sidecar (`janus_assets::sidecar`), compiled
 //! into Janus and installed on demand into `cache/steward/<version>/` with `npm ci` from its own
 //! lockfile, so every package is the one the lockfile names, with the hash it records, and no
 //! install script runs. The version is the hash of its files; a new Janus with a different
@@ -25,11 +25,7 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-const SCRIPT: &str = include_str!("sidecar.mjs");
-/// How the context is kept within the model's window (`context.mjs`), imported by the script.
-const CONTEXT: &str = include_str!("context.mjs");
-const PACKAGE: &str = include_str!("package.json");
-const LOCK: &str = include_str!("package-lock.json");
+use janus_assets::sidecar::{CONTEXT, LOCK, PACKAGE, SCRIPT};
 /// The marker of a finished install.
 const MARKER: &str = ".janus-sidecar.json";
 /// How long a run may go with no sign of work: no line from the sidecar (it writes `working` while
@@ -396,23 +392,5 @@ mod tests {
         assert!(app.ensure_sidecar(NeededBy::Person).is_err());
         let Install::Failed { at: tried, .. } = app.sidecar_install() else { panic!("not failed") };
         assert!(tried > first, "the person's try did not run the install");
-    }
-
-    /// The context module's own tests (`backend/src/steward/sidecar/context.test.mjs`), with the Node.js on
-    /// the path: they need no package.
-    #[test]
-    fn the_context_module_passes_its_tests() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/steward/sidecar");
-        let out = std::process::Command::new("node")
-            .args(["--test", "context.test.mjs"])
-            .current_dir(&dir)
-            .output()
-            .expect("node runs the sidecar's tests: Node.js 22.19 or later on the path");
-        assert!(
-            out.status.success(),
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
     }
 }

@@ -1,14 +1,10 @@
 //! The web client's pages: every path that is not the API's or the agents' is a file of the
-//! client embedded at build time (`build.rs`), or the client's page itself, whose router shows
+//! client embedded at build time (`janus_assets::web`), or the client's page itself, whose router shows
 //! what the path names. Files under `assets/` have their content's hash in their name and are kept
 //! by the browser for good; the page is asked for again each time, so a new build shows at once.
 
 use axum::http::{HeaderValue, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-
-mod embedded {
-    include!(concat!(env!("OUT_DIR"), "/web_assets.rs"));
-}
 
 /// What the service shows when it was built without the web client.
 const NOT_BUILT: &str = "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Janus</title>\
@@ -17,7 +13,7 @@ const NOT_BUILT: &str = "<!doctype html><meta charset=\"utf-8\"><meta name=\"vie
 <p>The web version is not built. Run <code>just web</code> in the repository, then build the Janus service again.</p></body>";
 
 fn file(name: &str) -> Option<&'static [u8]> {
-    embedded::FILES.iter().find(|(n, _)| *n == name).map(|(_, bytes)| *bytes)
+    janus_assets::web::FILES.iter().find(|(n, _)| *n == name).map(|(_, bytes)| *bytes)
 }
 
 fn page(status: StatusCode, name: &str, body: &'static [u8], cache: &'static str) -> Response {
@@ -76,7 +72,7 @@ mod tests {
         assert_eq!(get("/api/nothing").await.0, StatusCode::NOT_FOUND);
         assert_eq!(get("/mcp/x").await.0, StatusCode::NOT_FOUND);
         assert_eq!(get("/assets/gone-1234.js").await.0, StatusCode::NOT_FOUND);
-        for (name, _) in embedded::FILES {
+        for (name, _) in janus_assets::web::FILES {
             let (status, kind, _) = get(&format!("/{name}")).await;
             assert_eq!(status, StatusCode::OK, "{name}");
             assert_eq!(kind, super::super::content_type(std::path::Path::new(name)), "{name}");

@@ -1151,10 +1151,11 @@ fn the_instructions_are_one_file() {
 const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-architecture", &[]),
     ("janus-code-mode", &[]),
+    ("janus-assets", &[]),
     ("janus-base", &[]),
     ("janus-model", &["janus-base"]),
     ("janus-store", &["janus-base"]),
-    ("janus", &["janus-base", "janus-code-mode", "janus-model", "janus-store"]),
+    ("janus", &["janus-assets", "janus-base", "janus-code-mode", "janus-model", "janus-store"]),
 ];
 
 /// The packages of Janus that the manifest at `path` depends on.

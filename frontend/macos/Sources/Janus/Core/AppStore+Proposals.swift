@@ -90,7 +90,7 @@ extension AppStore {
         if let found = employee(id) { editEmployee(found.json) } else { show(L.text("找不到这位数字员工，可能已经删除")) }
     }
 
-    /// The default digital employee who designs teams in a chat (`backend/src/assets/employees/recruiter.md`).
+    /// The default digital employee who designs teams in a chat (`backend/crates/janus-assets/employees/recruiter.md`).
     static let recruiter = "recruiter"
 
     /// Talk with 招聘顾问 about the team to build; it proposes the digital employees it designs,

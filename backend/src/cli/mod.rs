@@ -25,17 +25,12 @@ pub const COMMANDS: [&str; 5] = ["guide", "status", "agent", "employee", "stewar
 /// How long a check or a sign-in link is waited for.
 const WAIT: Duration = Duration::from_secs(300);
 
-/// The guide, with `{kinds}`, `{leads}` and `{others}` naming the kinds of agent from their
-/// profiles (`guide`).
-const GUIDE_ZH: &str = include_str!("../assets/cli/guide.zh.md");
-const GUIDE_EN: &str = include_str!("../assets/cli/guide.en.md");
-
 /// The guide in `lang`, naming every kind, those that can lead and the others.
 fn guide(lang: Lang) -> String {
     let all = || AgentKind::ALL.iter().copied();
     let text = match lang {
-        Lang::Zh => GUIDE_ZH,
-        Lang::En => GUIDE_EN,
+        Lang::Zh => janus_assets::cli::GUIDE_ZH,
+        Lang::En => janus_assets::cli::GUIDE_EN,
     };
     text.replace("{kinds}", &names(all(), lang, Joined::Or))
         .replace("{leads}", &names(AgentKind::leads(), lang, Joined::And))

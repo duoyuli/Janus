@@ -39,7 +39,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/rust
-      # The service embeds frontend/web/dist when it is built (backend/build.rs), as the released one
+      # The service embeds frontend/web/dist when it is built (backend/crates/janus-assets/build.rs), as the released one
       # does: without it the tests of the served files (http::web) have no file to check.
       - name: Web client to embed
         working-directory: frontend/web
