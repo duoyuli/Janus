@@ -1,6 +1,6 @@
 # ADR：CI 的托管 Mac 也只在本机运行器离线时才排
 
-- 状态：已采纳（accepted），记录于 2026-12-17。取代 [ADR：本机先跑](20261202-local_runner_first.md)中 CI 的部分（两条腿和 `claim-runner.sh`），把 [ADR：托管打包按需才排](20261203-release_hosted_on_demand.md)的做法用到 CI 上，并给两者加上「本机在忙不算离线」。
+- 状态：已被取代（superseded），记录于 2026-12-17。2026-12-19 起 CI 不再用托管机器，Pull Request 也不再跑 CI，见 [ADR：只用本机运行器](20261219-local_runner_only.md)。它当时取代 [ADR：本机先跑](20261202-local_runner_first.md)中 CI 的部分（两条腿和 `claim-runner.sh`），把 [ADR：托管打包按需才排](20261203-release_hosted_on_demand.md)的做法用到 CI 上，并给两者加上「本机在忙不算离线」。
 - 相关文档：[CI 与发布：本机运行器](../operations/20261101-ci_release.md#local_runner)、[CI 与发布：发布失败时](../operations/20261101-ci_release.md#release_steps)、[安全边界：本机运行器](../operations/20261213-security_sources.md#local_runner)。
 
 ## 背景

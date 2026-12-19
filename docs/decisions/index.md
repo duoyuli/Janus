@@ -128,10 +128,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 ### 发布与 CI
 
 - [稳定版和测试版（RC）两个发布渠道](20261126-release_channels.md)：修改发布工作流、更新渠道或版本比较之前。
-- [GitHub 的 macOS 运行器排不到时改在本机运行器上跑](20261124-local_runner_fallback.md)（部分被取代：第 2 条见[本机先跑](20261202-local_runner_first.md)，Rust 工具链见 `rust-toolchain.toml`）：修改 macOS 任务的运行环境或外部 PR 的审批之前。
-- [macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md)（已被取代：Release 见[托管打包按需](20261203-release_hosted_on_demand.md)，CI 见 [CI 的托管 Mac 按需](20261217-ci_hosted_on_demand.md)）：想知道本机为什么先跑时。
-- [Release 的托管打包只在本机运行器没接单时才排](20261203-release_hosted_on_demand.md)：修改 Release 在哪台机器打包、等多久之前。
-- [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)：修改 CI 的 Mac 任务在哪台机器跑、怎样判断本机离线、怎样重跑之前。
+- [GitHub 的 macOS 运行器排不到时改在本机运行器上跑](20261124-local_runner_fallback.md)（部分被取代：只剩第 1 条注册本机运行器、第 5 条外部贡献者先审批，其余见[只用本机运行器](20261219-local_runner_only.md)）：修改本机运行器的安装或外部 PR 的审批之前。
+- [CI 和 Release 只在本机运行器上跑，Pull Request 不跑 CI](20261219-local_runner_only.md)：想加回托管运行器、给 Pull Request 跑检查，或修改 Release 怎样等 CI 之前。
 
 ### 管家
 
@@ -166,6 +164,9 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 ## 历史决策
 
+- [macOS 任务先在本机运行器上跑，GitHub 的机器兜底](20261202-local_runner_first.md)（已被取代：[托管打包按需](20261203-release_hosted_on_demand.md)、[CI 的托管 Mac 按需](20261217-ci_hosted_on_demand.md)，两者又被[只用本机运行器](20261219-local_runner_only.md)取代）：想知道本机为什么先跑时。
+- [Release 的托管打包只在本机运行器没接单时才排](20261203-release_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复托管打包兜底之前。
+- [CI 的托管 Mac 也只在本机运行器离线时才排](20261217-ci_hosted_on_demand.md)（已被取代：[只用本机运行器](20261219-local_runner_only.md)）：想恢复 CI 的托管兜底之前。
 - [和一名数字员工的对话是一种 Run](20261120-chats_as_runs.md)（已被取代：[Solo](20261210-solos_and_session_layer.md)）：想让对话再走 Run 之前。
 - [管家主动判断，通知按应用分档、判断只交一个工具、横幅由应用投递](20261203-steward_proactive.md)（已被取代：[去掉判断](20261208-steward_no_judging.md)）：想恢复主动判断之前。
 - [管家不再整理文件夹](20261206-steward_no_folder_changes.md)（已被取代：[整理文件夹](20261207-steward_tidies_folders.md)）：想让文件夹只读之前。

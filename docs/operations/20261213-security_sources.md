@@ -10,7 +10,7 @@
 - [Grok 的启动方式](#grok)：修改 Grok 的解压和签名校验、登录或开场，或评估它能做什么时阅读。
 - [Web 客户端的构建依赖](#web_build)：修改 `frontend/web/` 的 npm 依赖或安装方式时阅读。
 - [应用更新的来源](#app_updates)：修改更新来源和签名时阅读。
-- [本机运行器](#local_runner)：修改工作流里 macOS 任务的运行环境、处理外部 Pull Request 前阅读。
+- [本机运行器](#local_runner)：修改工作流的运行环境、处理 Pull Request 前阅读。
 - [模型价格的来源](#model_prices)：修改价格来源时阅读。
 
 <a id="adapter_install"></a>
@@ -84,13 +84,12 @@ Web 客户端（`frontend/web/`，见 [ADR：Web 客户端](../decisions/2026112
 <a id="local_runner"></a>
 ## 本机运行器
 
-维护者的 Mac 上常驻一个 GitHub Actions 自托管运行器（标签 `janus-local`），CI 的应用测试和 Release 的打包只排在它上面，它离线时才另起一次运行用 GitHub 的 macOS 运行器，见 [CI 与发布：本机运行器](20261101-ci_release.md#local_runner)、[ADR：本机运行器](../decisions/20261124-local_runner_fallback.md)、[ADR：托管打包按需才排](../decisions/20261203-release_hosted_on_demand.md)和 [ADR：CI 的托管 Mac 按需才排](../decisions/20261217-ci_hosted_on_demand.md)。这只涉及维护者的机器，使用 Janus 的人不受影响。
+维护者的 Mac 上常驻一个 GitHub Actions 自托管运行器（标签 `janus-local`），CI 和 Release 的所有任务都只排在它上面，不用 GitHub 托管的运行器，见 [CI 与发布：本机运行器](20261101-ci_release.md#local_runner)、[ADR：本机运行器](../decisions/20261124-local_runner_fallback.md)和 [ADR：只用本机运行器](../decisions/20261219-local_runner_only.md)。这只涉及维护者的机器，使用 Janus 的人不受影响。
 
 - 运行器以维护者自己的账户执行工作流，能读写这个账户能读写的一切，任务里还带着仓库的 Actions secrets（签名证书）。所以能让任务跑到它上面的人，等于能在这台机器上运行任意代码。
-- 推送到 `main`、`rc/` 分支和标签的只有维护者（测试版在 `rc/` 分支上打标签，推送这些分支同样会跑 CI，见[发布渠道](20261101-ci_release.md#channels)）；工作流里只有推送和手动运行（`workflow_dispatch`，`leg=hosted` 除外）的 Mac 任务排在本机，Pull Request 触发的运行只用 GitHub 的运行器。
-- 仓库是公开的，Pull Request 可以改工作流文件、把任务指向自托管运行器。挡住它的是仓库设置：外部贡献者的工作流一律先审批（`all_external_contributors`），不批准就不会运行。**Agent 不批准外部贡献者的工作流运行**，也不把这项设置改松；需要运行外部 PR 的检查时，由人看过它对 `.github/` 的改动再决定。这是明确接受的风险：一次误批准就是在维护者的机器上执行别人的代码。
-- Release 的 `GITHUB_TOKEN` 有 `actions: write`：本机离线时用它在同一个仓库里另起一次托管打包的 Release 运行，发布后取消推标签的那次运行。能推标签、手动运行工作流的只有维护者；起的运行只打包，不发布（`publish` 只在推标签时运行）。
-- CI 的「CI result」和「Close this run」两个任务的 `GITHUB_TOKEN` 有 `actions: write`，其余任务只读：本机离线时用它另起一次 `leg=hosted` 的 CI 运行（只在 GitHub 的机器上构建和测试应用），并取消本次运行。推送 `main` 和 `rc/` 分支的只有维护者；Pull Request 的运行从不另起，来自 fork 的 Pull Request 拿到的令牌无论怎么写都是只读。
+- 推送到 `main`、`rc/` 分支和标签的只有维护者（测试版在 `rc/` 分支上打标签，推送这些分支同样会跑 CI，见[发布渠道](20261101-ci_release.md#channels)）。工作流只由推送和手动运行（`workflow_dispatch`）触发，Pull Request 不触发任何工作流，Dependabot 的也一样：在本机跑 Pull Request 等于在维护者的机器上执行别人的代码，合并前由维护者在本机自己验证。
+- 仓库是公开的，Pull Request 可以改工作流文件，自己加上 `pull_request` 触发，再把任务指向自托管运行器。挡住它的是仓库设置：外部贡献者的工作流一律先审批（`all_external_contributors`），不批准就不会运行。**Agent 不批准外部贡献者的工作流运行**，也不把这项设置改松；需要运行外部 PR 的检查时，由人看过它对 `.github/` 的改动再决定。这是明确接受的风险：一次误批准就是在维护者的机器上执行别人的代码。
+- 工作流的 `GITHUB_TOKEN` 不起也不取消运行：CI 只有 `contents: read`；Release 有 `contents: write`（创建 GitHub Release）和 `actions: read`（读这个提交的 CI 结论）。
 - 运行器从 `github.com/actions/runner` 的发布页下载，锁定版本并核对发布说明里的 SHA-256；它之后会自己更新（GitHub 要求运行器保持较新的版本）。
 - 签名步骤在本机会新建临时钥匙串并改用户的钥匙串搜索列表，工作流的最后一步恢复列表并删除临时钥匙串。证书的 `.p12` 本来就在这台机器的 `~/.config/janus/signing/`，没有多出存放位置。
 - 公开的任务日志带着运行器的工作目录，所以它装在 `/Users/Shared/janus-actions-runner`，路径里没有用户名；工具报错时打印的其他路径（例如 `~/.cargo`）仍可能出现在日志里。
