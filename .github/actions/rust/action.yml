@@ -1,0 +1,18 @@
+# The Rust that backend/rust-toolchain.toml names, for the jobs that build the orchestrator on the local
+# runner. rustup adds the toolchain beside the machine's own when it is missing and leaves the
+# maintainer's default as it is; Cargo goes through the machine's mbx shim when there is one, so every
+# run reuses the compiled work of the last instead of building the crates again.
+# See docs/operations/20261101-ci_release.md#rust_toolchain.
+name: Rust
+description: The orchestrator's Rust toolchain, through the machine's mbx build cache when it has one
+runs:
+  using: composite
+  steps:
+    - name: Rust (backend/rust-toolchain.toml)
+      shell: bash
+      working-directory: backend
+      run: |
+        rustup toolchain install --no-self-update
+        shim="$HOME/Library/Application Support/mbx/bin"
+        if [ -x "$shim/cargo" ]; then echo "$shim" >>"$GITHUB_PATH"; echo "Cargo through mbx: $shim"; fi
+        rustc --version

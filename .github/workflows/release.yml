@@ -2,9 +2,9 @@
 # packs it into Janus-<version>.dmg and publishes it on the GitHub release of that tag: a stable
 # version (v<YYYY.MM.DD>[.N], from main) as the latest release, a release candidate
 # (v<YYYY.MM.DD>[.N]-rc.K, from any branch) as a prerelease that only the RC channel installs.
-# Running the workflow by hand builds the DMG as a workflow artifact only; so does the run the
-# tag's own run starts on GitHub's Mac when the local runner is offline (leg=hosted).
-# See docs/operations/20261101-ci_release.md.
+# Both jobs run on the maintainer's own Mac (the local runner) and wait for it however long it is
+# offline. Running the workflow by hand builds the DMG as a workflow artifact only.
+# See docs/operations/20261101-ci_release.md and docs/decisions/20261219-local_runner_only.md.
 name: Release
 
 on:
@@ -16,42 +16,28 @@ on:
         description: "Version for the build (for example 0.2.0-rc1)"
         required: true
         default: "0.0.0-dev"
-      leg:
-        description: "local: the maintainer's runner. hosted: GitHub's Mac (what a release falls back to when the local runner is offline)"
-        type: choice
-        options: [local, hosted]
-        default: local
 
 permissions:
   contents: write
-  # Reading CI's runs for the tagged commit; starting the package on GitHub's Mac and cancelling the
-  # tag's own run when the local runner is offline (docs/decisions/20261203-release_hosted_on_demand.md).
-  actions: write
+  # Reading CI's runs for the tagged commit.
+  actions: read
 
 jobs:
-  # One Mac per run: the maintainer's own, which a pushed tag queues on alone so that the run ends
-  # when the release is out, or GitHub's, in a run of its own that `publish` starts when the local
-  # runner has not picked the job up (.github/scripts/release-package.sh).
   dmg:
-    name: Build Janus.dmg (${{ inputs.leg == 'hosted' && 'hosted' || 'local' }})
-    runs-on: ${{ fromJSON(inputs.leg == 'hosted' && '["xcode-27"]' || '["self-hosted","macOS","ARM64","janus-local"]') }}
+    name: Build Janus.dmg
+    runs-on: [self-hosted, macOS, ARM64, janus-local]
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      channel: ${{ steps.ch.outputs.channel }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # No Rust cache: caches saved on a tag are visible to that tag only, so the next release could
-      # never use one, and main's (debug) cache does not help a release build.
-      # The Rust that backend/rust-toolchain.toml names, on either Mac: rustup adds it beside the
-      # machine's own toolchains and leaves the maintainer's default as it is.
-      - name: Rust (backend/rust-toolchain.toml)
-        working-directory: backend
-        run: rustup toolchain install --no-self-update && rustc --version
+      - uses: ./.github/actions/rust
       # Node.js for building the web client the server embeds (package.sh runs `npm ci` from
-      # frontend/web/package-lock.json, without install scripts); the local runner uses the machine's own.
-      - uses: actions/setup-node@v7
-        if: runner.environment == 'github-hosted'
-        with:
-          node-version: 24
+      # frontend/web/package-lock.json, without install scripts) is the machine's own.
+      - name: Node.js
+        run: node --version
 
       - name: Version
         id: v
@@ -129,80 +115,63 @@ jobs:
             dist/update.json
             dist/SHA256SUMS.txt
 
-      # GitHub's machine is thrown away after the job; the maintainer's is not.
+      # The local runner is the maintainer's own account: leave its keychains as they were.
       - name: Put the keychain list back
-        if: always() && runner.environment == 'self-hosted'
+        if: always()
         run: |
           [ -f "$RUNNER_TEMP/keychains.before" ] || exit 0
           security list-keychains -d user -s $(cat "$RUNNER_TEMP/keychains.before")
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/keychains.before"
 
-  # Waiting for CI and publishing hold no Mac: CI's own macOS job needs the same local runner, and a
-  # dmg leg that waited for CI there waited on itself (2026.12.02.9, LESSONS.md). The dmg job ends
-  # once the package is uploaded; this job takes it from the run's artifacts. Only a pushed tag
-  # publishes: a run by hand on a tag, or the one started here on GitHub's Mac, only packages.
+  # Publishing runs after the package, on the same local runner. CI's jobs for the tagged commit were
+  # queued when it was pushed, before the tag, so they have had their turn by now: this job reads CI's
+  # answer once and does not wait for it, since a job of this run that waited here would hold the one
+  # runner CI needs (2026.12.02.9, LESSONS.md). Only a pushed tag publishes: a run by hand only packages.
   publish:
     name: Publish
+    needs: dmg
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, macOS, ARM64, janus-local]
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
-          fetch-depth: 0
-      # The same check the dmg job ran before building; here for the channel.
-      - name: Channel
-        id: ch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/release-channel.sh "${GITHUB_REF_NAME}" "${GITHUB_SHA}"
+          name: Janus-${{ needs.dmg.outputs.version }}
+          path: dist
 
-      # The package comes from this run's dmg job on the local runner, or from a run on GitHub's Mac
-      # started here when the local runner has not picked the job up in 10 minutes. Waited for before
-      # CI: CI's macOS job queues on the same runner, and a fallback started only after CI passed
-      # would add GitHub's queue on top.
-      - name: Wait for the package
-        id: pkg
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/release-package.sh
-
-      # The tests are CI's, for the same commit (pushed to main with the tag), running while the dmg job
-      # packages: publish only once they passed there. CI's answer is its job "CI result", not the
-      # run's conclusion: when the local runner is offline and the app is tested in a run on GitHub's
-      # Mac, CI cancels the pushed commit's run after "CI result" passed.
-      - name: Wait for CI on this commit
+      # The tests are CI's, for the same commit (pushed to main, or to an rc/ branch, before the tag):
+      # publish only once its run passed. CI's run for the commit is picked by commit and event from its
+      # newest runs here: GitHub's filters (head_sha, event, branch) read an index that can lag a new run
+      # by more than ten minutes. Up to three pages of 100 newest-first runs, so a burst of pushes after
+      # the tag's commit does not hide its run.
+      - name: CI on this commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # CI's newest runs, picked by commit and event here: GitHub's filters (head_sha, event, branch)
-          # read an index that can lag a new run by more than ten minutes. Up to three pages of 100
-          # newest-first runs, so a burst of pushes and pull requests after the tag's commit does not
-          # hide its run. A failed API call counts as "not found yet" and is tried again next round.
           ci_run() {
             local page found
             for page in 1 2 3; do
               found="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?per_page=100&page=${page}" \
-                        --jq "first(.workflow_runs[] | select(.head_sha == \"${GITHUB_SHA}\" and .event == \"push\")) | \"\(.id) \(.html_url)\"")" || return 0
+                        --jq "first(.workflow_runs[] | select(.head_sha == \"${GITHUB_SHA}\" and .event == \"push\")) | \"\(.status) \(.conclusion) \(.html_url)\"")" || return 1
               if [ -n "$found" ]; then echo "$found"; return 0; fi
             done
           }
-          for i in $(seq 1 120); do
-            id="" url=""
-            read -r id url <<<"$(ci_run)" || true
-            if [ -n "$id" ]; then
-              r="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}/jobs?per_page=100" \
-                    --jq '.jobs[] | select(.name == "CI result") | "\(.status) \(.conclusion)"' || true)"
-              case "$r" in
-                "completed success") echo "CI passed: ${url}"; exit 0 ;;
-                completed*) echo "CI for ${GITHUB_SHA} ended with ${r#completed }: ${url}. Fix it (or rerun it) and run this workflow again."; exit 1 ;;
-              esac
-            elif [ "$i" -ge 30 ]; then
-              echo "No CI run for ${GITHUB_SHA}: push the commit (to main, or to an rc/ branch for a candidate) before tagging it."; exit 1
+          # A failed API call is tried again, a few times.
+          for i in 1 2 3; do
+            status="" conclusion="" url=""
+            if r="$(ci_run)"; then
+              read -r status conclusion url <<<"$r" || true
+              [ -z "$status" ] || break
             fi
             sleep 20
           done
-          echo "CI for ${GITHUB_SHA} did not finish within 40 minutes."; exit 1
+          case "${status} ${conclusion}" in
+            "completed success") echo "CI passed: ${url}" ;;
+            " ") echo "No CI run for ${GITHUB_SHA}: push the commit (to main, or to an rc/ branch for a candidate) before tagging it."; exit 1 ;;
+            completed*) echo "CI for ${GITHUB_SHA} ended with ${conclusion}: ${url}. Fix it (or rerun it) and run this workflow again."; exit 1 ;;
+            *) echo "CI for ${GITHUB_SHA} has not finished (${status}): ${url}. Once it passes, run this job again: gh run rerun ${GITHUB_RUN_ID} --failed"; exit 1 ;;
+          esac
 
       - name: Publish release
         env:
@@ -224,7 +193,7 @@ jobs:
           install_en="Download Janus-${version}.dmg, open it and drag Janus into Applications. The package is not signed with an Apple developer certificate, so on first launch choose Open Anyway under System Settings › Privacy & Security; later versions update inside the app. macOS resource permissions may still need renewed authorization; use Settings › General › macOS Permissions to review them. Apple silicon Macs (M series) only, macOS 15 or later. The package bundles Node.js; you only need the agent CLIs you plan to use, see docs/operations/20261031-deployment.md in the repository."
           # A candidate is a prerelease: GitHub's latest release, which the stable channel reads, skips it.
           flags=()
-          if [ "${{ steps.ch.outputs.channel }}" = rc ]; then
+          if [ "${{ needs.dmg.outputs.channel }}" = rc ]; then
             flags=(--prerelease)
             rc="这是测试版（RC）：只有在「设置 › 关于 › 更新」里选了「测试版」渠道的 Janus 会更新到它。"
             rc_en="This is a release candidate: only a Janus that follows the RC channel (Settings › About › Updates) updates to it."
@@ -238,12 +207,3 @@ jobs:
           else
             gh release create "$tag" dist/Janus-*.dmg dist/Janus-*.tar.gz dist/update.json dist/SHA256SUMS.txt --title "Janus ${version}" --notes "$body" "${flags[@]}"
           fi
-
-      # The package came from the run on GitHub's Mac: the local runner never picked up this run's
-      # dmg job. Cancel this run, so that job neither waits in the queue for a day nor builds again
-      # when the runner comes back; the release is already out.
-      - name: Close this run
-        if: steps.pkg.outputs.run != github.run_id
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}"
