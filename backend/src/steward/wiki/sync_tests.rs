@@ -384,6 +384,27 @@ async fn a_failed_push_is_said_and_tried_again() {
     );
 }
 
+/// A sync that changes nothing else still moves the times the page shows, which are to the
+/// minute: the app hears of it when the minute changed. It used to keep showing the push before,
+/// as long as nothing else of the steward changed.
+#[tokio::test]
+async fn a_push_in_another_minute_tells_the_app() {
+    let (app, _d, _url, _) = synced("wiki-remote-minute").await;
+    // The sync connecting started in the background is over before the app listens.
+    app.wiki_sync(false).await.unwrap();
+    write(&app, "我", "# 我\n\n## 偏好\n- 早起 ^i1\n", Author::Person);
+    app.steward.wiki_sync.age(60_000);
+    let before = remote_view(&app);
+    let mut heard = app.changes.subscribe();
+    app.wiki_sync(false).await.unwrap();
+    let after = remote_view(&app);
+    assert!(after["tone"] == "green" && after["detail"] != before["detail"], "{before} → {after}");
+    assert!(
+        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::app::Change::Steward)),
+        "the app hears that the time it pushed moved: {after}"
+    );
+}
+
 /// A page the repository holds as a link to a file elsewhere comes in as a file holding the
 /// link's target: nothing outside the wiki is read through it.
 #[tokio::test]

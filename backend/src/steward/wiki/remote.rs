@@ -65,6 +65,15 @@ impl WikiSync {
         (self.era() == era).then_some(s)
     }
 
+    /// Move the times it last pushed and fetched back by `ms`, as if that sync were that long ago.
+    #[cfg(test)]
+    pub(crate) fn age(&self, ms: i64) {
+        let s = &mut *self.state.lock().unwrap();
+        for t in [&mut s.fetched_at, &mut s.pushed_at].into_iter().flatten() {
+            *t -= ms;
+        }
+    }
+
     /// Forget how the sync went: the steward's data is forgotten. A sync under way writes nothing
     /// more.
     pub(crate) fn forget(&self) {
@@ -121,6 +130,17 @@ wire_enum! {
         /// Put this Mac's history over the repository's.
         Ours = "ours",
     }
+}
+
+/// Set the time `at` to now: whether the time the page shows for it moved, which it writes to the
+/// minute (`remote_view`). The app hears of a sync that changed nothing else only then: a sync
+/// whose push landed in a minute later than the one shown left the app showing the old time.
+fn stamp(at: &mut Option<i64>) -> bool {
+    const MINUTE: i64 = 60_000;
+    let now = now_ms();
+    let moved = at.is_none_or(|t| t.div_euclid(MINUTE) != now.div_euclid(MINUTE));
+    *at = Some(now);
+    moved
 }
 
 /// `POST /api/steward/wiki/remote`: the address to test and keep the wiki in sync with.
@@ -429,7 +449,8 @@ impl App {
 
     /// Every minute, and when asked (`now`: fetch whatever the interval): commit what the person
     /// wrote elsewhere, fetch when due, bring in what came, push what this Mac has. What goes
-    /// wrong is kept for the page to say, and tried again next time.
+    /// wrong is kept for the page to say, and tried again next time. The app hears of every change
+    /// the page shows, the times it pushed and fetched too (`stamp`).
     // @project-doc docs/domains/20261206-steward_wiki.md#remote
     pub async fn wiki_sync(self: &Arc<Self>, now: bool) -> Result<()> {
         let _one = self.steward.wiki_sync.one.lock().await;
@@ -441,6 +462,8 @@ impl App {
         let sync = &self.steward.wiki_sync;
         let era = sync.era();
         let st = || sync.state_since(era);
+        // The time it fetched or pushed moved to another minute: the page shows it otherwise.
+        let mut shown = false;
         let due = match st() {
             None => return Ok(()),
             Some(s) if s.ask.is_some() => return Ok(()),
@@ -458,7 +481,7 @@ impl App {
                 }
                 Ok(None) => {
                     if let Some(mut s) = st() {
-                        s.fetched_at = Some(now_ms());
+                        shown = stamp(&mut s.fetched_at);
                         s.fetch_soon = false;
                     }
                 }
@@ -481,7 +504,12 @@ impl App {
             };
             match merged {
                 Err(e) => return self.sync_failed(era, e),
-                Ok(Merged::Busy) => return Ok(()),
+                Ok(Merged::Busy) => {
+                    if shown {
+                        self.steward_changed();
+                    }
+                    return Ok(());
+                }
                 Ok(Merged::Removes(pages)) => {
                     if let Some(mut s) = st() {
                         s.ask = Some(Ask::Removes { theirs: theirs.clone(), pages });
@@ -514,15 +542,15 @@ impl App {
         }
         let head = crate::base::git::read(&store.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string());
         let Some(head) = head.filter(|h| synced.as_ref() != Some(h)) else {
-            return self.sync_went_well(era);
+            return self.sync_went_well(era, shown);
         };
         match self.remote_git(&store, &["push", &url, "HEAD:refs/heads/main"], TALK_LIMIT).await {
             Ok(_) => {
                 crate::base::git::write(&store.dir, &["update-ref", SYNCED, &head])?;
                 if let Some(mut s) = st() {
-                    s.pushed_at = Some(now_ms());
+                    shown |= stamp(&mut s.pushed_at);
                 }
-                self.sync_went_well(era)
+                self.sync_went_well(era, shown)
             }
             Err(e) => {
                 if let Some(mut s) = st() {
@@ -569,9 +597,10 @@ impl App {
         Ok(())
     }
 
-    /// The sync begun at `era` went well: what went wrong before is said no longer.
-    fn sync_went_well(&self, era: u64) -> Result<()> {
-        if self.steward.wiki_sync.state_since(era).is_some_and(|mut s| s.failure.take().is_some()) {
+    /// The sync begun at `era` went well: what went wrong before is said no longer. The app hears
+    /// of it when that changes what the page shows, or when the times it shows did (`shown`).
+    fn sync_went_well(&self, era: u64, shown: bool) -> Result<()> {
+        if self.steward.wiki_sync.state_since(era).is_some_and(|mut s| s.failure.take().is_some()) || shown {
             self.steward_changed();
         }
         Ok(())
