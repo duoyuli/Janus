@@ -9,9 +9,9 @@ use crate::agents::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
 use crate::agents::local_config::rewrite;
 use crate::agents::runtimes::{RuntimeDef, Source};
 use crate::agents::{Agent, AuthMethod};
-use crate::base::util::expand_home;
 use crate::usage::Tokens;
 use anyhow::{Context, Result};
+use janus_base::util::expand_home;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -217,7 +217,7 @@ fn sanitize_codex(text: &str, home: &Path, person: &Path) -> Result<String> {
         if path.starts_with(home) {
         } else if path.is_file() {
             let local = home.join("model-catalog.json");
-            crate::base::util::write_whole(&local, &std::fs::read(&path)?)?;
+            janus_base::util::write_whole(&local, &std::fs::read(&path)?)?;
             t.insert("model_catalog_json".into(), toml::Value::String(local.to_string_lossy().to_string()));
         } else {
             t.remove("model_catalog_json");

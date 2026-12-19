@@ -139,7 +139,7 @@ pub const IN_HOME: [&str; 4] = ["-c", "maintenance.autoDetach=false", "-c", "gc.
 /// foreground would eat into (and a killed repack leaves its files behind), while in the
 /// background it would race the commit or merge that follows. The commits upkeep instead
 /// (`IN_HOME`); tests' git, which commits in bursts, has none.
-pub const NO_UPKEEP: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
+pub(crate) const NO_UPKEEP: [&str; 4] = ["-c", "maintenance.auto=false", "-c", "gc.auto=0"];
 
 /// `write`, with the commit's author and committer named here instead of taken from the
 /// repository or the person's settings, and nothing signed: for a repository Janus keeps in its
@@ -222,7 +222,7 @@ pub async fn remote(cwd: &Path, args: &[&str], limit: Duration, reach: Reach, lo
     if !out.status.success() {
         let err = complaint(&out);
         let lines: Vec<&str> = err.lines().collect();
-        bail!("{}", crate::base::text::clip(&lines.join(" "), 400));
+        bail!("{}", crate::text::clip(&lines.join(" "), 400));
     }
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
@@ -245,7 +245,7 @@ const STATE_FILES: usize = 2000;
 /// A hash of what file `path` holds; `None` when it cannot be read.
 pub fn file_hash(path: &Path) -> Option<String> {
     use sha2::{Digest, Sha256};
-    std::fs::read(path).ok().map(|bytes| crate::base::util::hex(&Sha256::digest(&bytes)))
+    std::fs::read(path).ok().map(|bytes| crate::util::hex(&Sha256::digest(&bytes)))
 }
 
 impl FilesState {
@@ -319,7 +319,7 @@ pub fn command(cwd: &Path) -> Command {
 /// tell. Done again at every start for a worktree git cannot read (`heal_worktree`).
 pub fn repair_worktree(repo: &Path, path: &Path) {
     if let Err(err) = write(repo, &["worktree", "repair", &path.to_string_lossy()]) {
-        crate::base::config::log(format!(
+        crate::config::log(format!(
             "could not tell {} its worktree moved to {}: {err:#}",
             repo.display(),
             path.display()
@@ -378,8 +378,8 @@ mod tests {
     use std::path::PathBuf;
 
     fn repo(name: &str) -> PathBuf {
-        let dir = crate::base::scratch::dir(&format!("git-{name}"));
-        let git = |args: &[&str]| crate::base::testkit::git(&dir, args);
+        let dir = crate::testkit::scratch::dir(&format!("git-{name}"));
+        let git = |args: &[&str]| crate::testkit::git(&dir, args);
         git(&["init", "-q"]);
         std::fs::write(dir.join("a.txt"), "a\n").unwrap();
         git(&["add", "-A"]);

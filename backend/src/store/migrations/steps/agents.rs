@@ -41,7 +41,7 @@ pub(crate) fn read_secrets(file: &Path) -> Result<Value> {
 /// Save a secrets file owner-only and whole, so a failed write never truncates the previous
 /// credentials.
 fn write_secrets(file: &Path, secrets: &Value) -> Result<()> {
-    crate::base::util::write_private(file, &serde_json::to_vec_pretty(secrets)?)
+    janus_base::util::write_private(file, &serde_json::to_vec_pretty(secrets)?)
 }
 
 /// A private variable in the secrets file: the API key in its own slot, the others under `env`.

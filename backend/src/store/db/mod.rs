@@ -1,13 +1,13 @@
 //! SQLite fact store. Events are the source of truth; `runs`, `solos`, `attempts` and `outputs`
 //! are indexes kept alongside them so the scheduler and UI can query without replaying.
 
-use crate::base::wire::wire_enum;
 use crate::chat::model::{ChatDir, ChatWith};
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::{AttemptStatus, RunOrigin};
 use crate::engine::record::status::{CommandState, RecordStatus};
 use crate::engine::record::{Actor, LogOwner, RecordKind, SoloKind};
 use anyhow::{Context, Result};
+use janus_base::wire_enum;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::Value;
@@ -403,7 +403,7 @@ impl Db {
     /// Opens the database and brings it up to this build's data version (see `migrations`), saying
     /// what the upgrade did.
     // @project-doc docs/architecture/20261213-data_migrations.md#migrations
-    pub fn open(layout: &crate::base::layout::Layout) -> Result<(Db, crate::store::migrations::Report)> {
+    pub fn open(layout: &janus_base::layout::Layout) -> Result<(Db, crate::store::migrations::Report)> {
         let path = layout.db();
         std::fs::create_dir_all(path.parent().context("data")?)?;
         let mut conn = Connection::open(&path)?;
@@ -1206,7 +1206,7 @@ impl Db {
     /// An app-wide setting, for code that goes on without it: a row that cannot be read is
     /// logged and taken as the default.
     pub fn app_setting_or_default<T: AppSetting>(&self) -> T {
-        crate::base::config::logged(self.app_setting(), &format!("reading the {} setting", T::KIND)).unwrap_or_default()
+        janus_base::config::logged(self.app_setting(), &format!("reading the {} setting", T::KIND)).unwrap_or_default()
     }
 
     pub fn put_app_setting<T: AppSetting>(&self, setting: &T, now: i64) -> Result<()> {
@@ -1296,8 +1296,8 @@ mod tests {
     use serde_json::json;
 
     fn temp_db(name: &str) -> (Db, std::path::PathBuf) {
-        let home = crate::base::scratch::dir(&format!("db-{name}"));
-        (Db::open_for_test(&crate::base::layout::Layout::new(&home)), home)
+        let home = janus_base::testkit::scratch::dir(&format!("db-{name}"));
+        (Db::open_for_test(&janus_base::layout::Layout::new(&home)), home)
     }
 
     /// Paging walks every run once, newest first, also through runs created in the same

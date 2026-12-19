@@ -59,14 +59,15 @@ fn rel(path: &Path) -> String {
 }
 
 /// A Rust file's service code: none for a file of tests (`tests.rs`, `<area>_tests.rs`, `testkit.rs`,
-/// the files under a `tests/` or `flow_tests/` directory); otherwise the file with each item under
+/// the files under a `testkit/`, `tests/` or `flow_tests/` directory); otherwise the file with each item under
 /// `#[cfg(test)]` (a `use`, a `mod tests { … }`, a test helper) blanked, its lines kept so line
 /// numbers still match.
 /// Tests may do what the service may not (run `git` directly to set up a repository).
 // @project-doc docs/architecture/20261116-modules.md#enforced_rules
 fn production(path: &Path, text: &str) -> String {
     let r = rel(path);
-    let test_file = ["/tests.rs", "_tests.rs", "/testkit.rs", "/tests/", "/flow_tests/"].iter().any(|t| r.contains(t));
+    let test_file =
+        ["/tests.rs", "_tests.rs", "/testkit.rs", "/testkit/", "/tests/", "/flow_tests/"].iter().any(|t| r.contains(t));
     if test_file { String::new() } else { without_tests(text) }
 }
 
@@ -368,7 +369,7 @@ fn queries_name_stored_words_through_their_enum() {
 fn the_log_prefix_is_written_once() {
     let mut found = Vec::new();
     for path in service_sources() {
-        if rel(&path) == "backend/src/base/config.rs" {
+        if rel(&path) == "backend/crates/janus-base/src/config.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -387,7 +388,7 @@ fn the_log_prefix_is_written_once() {
 fn logs_are_opened_in_one_place() {
     let mut found = Vec::new();
     for path in service_sources() {
-        if rel(&path) == "backend/src/base/util.rs" {
+        if rel(&path) == "backend/crates/janus-base/src/util.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -397,14 +398,14 @@ fn logs_are_opened_in_one_place() {
             }
         }
     }
-    assert!(found.is_empty(), "open a log with crate::base::util::open_log:\n{}", found.join("\n"));
+    assert!(found.is_empty(), "open a log with janus_base::util::open_log:\n{}", found.join("\n"));
 }
 
 /// `git.rs` is where the service runs `git`: its `command` clears the variables that point
 /// elsewhere, never waits for a terminal and keeps out of the agents' `index.lock`.
 #[test]
 fn only_git_rs_runs_git() {
-    only_one_file_runs("git", "backend/src/base/git/mod.rs", "run git through crate::base::git");
+    only_one_file_runs("git", "backend/crates/janus-base/src/git/mod.rs", "run git through janus_base::git");
 }
 
 /// npm installs never run a package's install scripts: every install goes through
@@ -442,7 +443,7 @@ fn only_one_file_runs(program: &str, file: &str, fix: &str) {
 fn only_util_rs_writes_hex_and_reads_randomness() {
     let mut elsewhere = Vec::new();
     for path in service_sources() {
-        if rel(&path) == "backend/src/base/util.rs" {
+        if rel(&path) == "backend/crates/janus-base/src/util.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -454,7 +455,7 @@ fn only_util_rs_writes_hex_and_reads_randomness() {
     }
     assert!(
         elsewhere.is_empty(),
-        "use crate::base::util::hex and crate::base::util::random_bytes:\n{}",
+        "use janus_base::util::hex and janus_base::util::random_bytes:\n{}",
         elsewhere.join("\n")
     );
 }
@@ -465,7 +466,7 @@ fn only_util_rs_writes_hex_and_reads_randomness() {
 fn only_text_rs_writes_numbers_for_people() {
     let mut elsewhere = Vec::new();
     for path in service_sources() {
-        if rel(&path) == "backend/src/base/text.rs" {
+        if rel(&path) == "backend/crates/janus-base/src/text.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -475,7 +476,7 @@ fn only_text_rs_writes_numbers_for_people() {
             }
         }
     }
-    assert!(elsewhere.is_empty(), "use crate::base::text::{{num, compact, money}}:\n{}", elsewhere.join("\n"));
+    assert!(elsewhere.is_empty(), "use janus_base::text::{{num, compact, money}}:\n{}", elsewhere.join("\n"));
 }
 
 /// An event's kind is `EventKind` everywhere but where it is declared: a kind matched as a string
@@ -560,7 +561,7 @@ fn a_failed_read_of_the_event_log_is_not_taken_for_nothing() {
 fn only_config_rs_reads_home() {
     let mut direct = Vec::new();
     for path in service_sources() {
-        if rel(&path) == "backend/src/base/config.rs" {
+        if rel(&path) == "backend/crates/janus-base/src/config.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -581,7 +582,9 @@ fn only_config_rs_reads_home() {
 fn tests_take_their_folders_from_scratch() {
     let mut direct = Vec::new();
     for path in service_sources() {
-        if ["backend/src/base/scratch.rs", "backend/src/store/migrations/mod.rs"].contains(&rel(&path).as_str()) {
+        if ["backend/crates/janus-base/src/testkit/scratch.rs", "backend/src/store/migrations/mod.rs"]
+            .contains(&rel(&path).as_str())
+        {
             continue;
         }
         for (i, line) in fs::read_to_string(&path).unwrap().lines().enumerate() {
@@ -590,7 +593,7 @@ fn tests_take_their_folders_from_scratch() {
             }
         }
     }
-    assert!(direct.is_empty(), "take a test's folder from crate::base::scratch::dir:\n{}", direct.join("\n"));
+    assert!(direct.is_empty(), "take a test's folder from janus_base::testkit::scratch::dir:\n{}", direct.join("\n"));
 }
 
 /// One Node.js floor: the runtimes, the steward and the web build run on the same Node, so the
@@ -650,17 +653,6 @@ const FOUNDATION: &[&str] = &[
     "engine::session::goal_settle",
     "engine::session::status",
     "engine::tools",
-    "base::config",
-    "base::front_matter",
-    "base::git",
-    "base::lang",
-    "base::layout",
-    "base::pill",
-    "base::problem",
-    "base::text",
-    "base::turn",
-    "base::util",
-    "base::wire",
     "chat::model",
     "team::loops::model::schedule",
 ];
@@ -785,7 +777,6 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
 /// from their parents. Each source file belongs to the longest part its path starts with. `App`
 /// holds every part's state, so every part names it; that is not counted.
 const PARTS: &[&str] = &[
-    "base",
     "store",
     "prefs",
     "employee::file",
@@ -1018,7 +1009,6 @@ fn the_parts_name_each_other_in_one_direction() {
 /// (docs/architecture/20261116-modules.md#agent_parts): a part names only parts on a level below
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
-    &["base"],
     &["chat::model", "employee::file", "engine::record", "engine::tools", "worktrees"],
     &["attachments", "employee::seeds", "team::run::model"],
     &["store"],
@@ -1088,9 +1078,9 @@ fn each_part_names_only_parts_below_it() {
 /// changed, and a data version must keep doing what it did. What is left is mechanism that
 /// holds no rule of Janus's data.
 const STEPS_MAY_USE: &[(&str, &str)] = &[
-    ("base::util::", "ids, hex digits, the time and owner-only file writes"),
-    ("base::git::", "every git command goes through base/git (`only_git_rs_runs_git`)"),
-    ("base::layout::remove", "removes a file or folder; which one is written in the step"),
+    ("janus_base::util::", "ids, hex digits, the time and owner-only file writes"),
+    ("janus_base::git::", "every git command goes through janus_base::git (`only_git_rs_runs_git`)"),
+    ("janus_base::layout::remove", "removes a file or folder; which one is written in the step"),
 ];
 
 /// Business code a step names on purpose: `(file under steps/, path, reason)`.
@@ -1145,10 +1135,28 @@ fn use_tree(prefix: &str, text: &str, found: &mut Vec<String>) -> usize {
     path.len() + 1 + group.len()
 }
 
+/// The paths a piece of Rust names through `crate::` (without it, as `crate_paths`) and through
+/// another package of Janus (`janus_base::util::now_ms`, with the package's name).
+fn named_paths(text: &str) -> Vec<String> {
+    let mut found = crate_paths(text);
+    for (at, _) in text.match_indices("janus_") {
+        if text[..at].chars().next_back().is_some_and(is_path_char) {
+            continue;
+        }
+        let package: String = text[at..].chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        if let Some(rest) = text[at + package.len()..].strip_prefix("::") {
+            use_tree(&format!("{package}::"), rest, &mut found);
+        }
+    }
+    found
+}
+
 #[test]
 fn a_grouped_use_names_each_of_its_paths() {
     let paths = crate_paths("use crate::one::{two::{a, b::C}, three::d};\nlet x = crate::four::five::Six;");
     assert_eq!(paths, ["one::two::a", "one::two::b::C", "one::three::d", "four::five::Six"]);
+    let named = named_paths("use janus_base::{util::now_ms, git};\nlet x = crate::a::B; my_janus_x::y;");
+    assert_eq!(named, ["a::B", "janus_base::util::now_ms", "janus_base::git"]);
 }
 
 #[test]
@@ -1157,7 +1165,7 @@ fn migration_steps_do_not_call_business_code() {
     for path in sources("backend/src/store/migrations/steps", &["rs"]) {
         let file = path.file_name().unwrap().to_string_lossy().to_string();
         let text = fs::read_to_string(&path).unwrap();
-        for used in crate_paths(&production(&path, &text)) {
+        for used in named_paths(&production(&path, &text)) {
             let mechanism = STEPS_MAY_USE.iter().any(|(allowed, _)| used.starts_with(allowed));
             let on_purpose = STEPS_ON_PURPOSE.iter().any(|(f, p, _)| *f == file && used == *p);
             if !mechanism && !on_purpose {
@@ -1183,6 +1191,80 @@ fn the_instructions_are_one_file() {
         let read = fs::read_link(root().join(link));
         assert_eq!(read.ok(), Some(PathBuf::from(target)), "{link} is a symbolic link to {target}, not a copy");
     }
+}
+
+/// The packages of the workspace and the packages of Janus each one depends on (in any of its
+/// dependency tables), from the bottom up: each depends only on packages below it, and a leaf
+/// (`janus-migrations`, the features) on nothing but what it stands on, with only `janus` above it.
+/// Cargo refuses a cycle; this table also refuses a package depending on one beside it
+/// (docs/architecture/20261116-modules.md#packages).
+const PACKAGES: &[(&str, &[&str])] = &[
+    ("janus-architecture", &[]),
+    ("janus-code-mode", &[]),
+    ("janus-base", &[]),
+    ("janus", &["janus-base", "janus-code-mode"]),
+];
+
+/// The packages of Janus that the manifest at `path` depends on.
+fn janus_dependencies(path: &Path) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut in_deps = false;
+    for line in fs::read_to_string(path).unwrap().lines() {
+        let line = line.trim();
+        if line.starts_with('[') {
+            in_deps = line.contains("dependencies") && !line.starts_with("[workspace");
+            continue;
+        }
+        let name: String = line.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
+        if in_deps && name.starts_with("janus-") && !found.contains(&name) {
+            found.push(name);
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn packages_depend_only_on_the_packages_below_them() {
+    let mut manifests = vec![("janus".to_string(), root().join("backend/Cargo.toml"))];
+    for entry in fs::read_dir(root().join("backend/crates")).unwrap().flatten() {
+        manifests.push((entry.file_name().to_string_lossy().to_string(), entry.path().join("Cargo.toml")));
+    }
+    let mut wrong = Vec::new();
+    for (package, manifest) in manifests {
+        let Some((_, allowed)) = PACKAGES.iter().find(|(p, _)| *p == package) else {
+            wrong.push(format!("{package} is not in PACKAGES"));
+            continue;
+        };
+        let mut allowed: Vec<String> = allowed.iter().map(|a| a.to_string()).collect();
+        allowed.sort();
+        let actual = janus_dependencies(&manifest);
+        if actual != allowed {
+            wrong.push(format!("{package} depends on {actual:?}; PACKAGES allows {allowed:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "keep the dependencies pointing down (PACKAGES):\n{}", wrong.join("\n"));
+}
+
+/// A package's `testkit` (a scratch folder, a test database, a test agent) is always compiled, so
+/// the tests of the packages above can use it without a feature that would build every package
+/// twice; only tests use it. Service code that did would carry a test's stand-ins into Janus.
+#[test]
+fn testkit_is_used_only_by_tests() {
+    let mut found = Vec::new();
+    for path in service_sources() {
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            let code = line.split("//").next().unwrap_or_default().trim();
+            let declared = ["pub mod testkit", "mod testkit"].iter().any(|d| code.starts_with(d));
+            // The test database's template, a module declared under #[cfg(test)].
+            let template = rel(&path) == "backend/src/store/db/template.rs";
+            if code.contains("testkit") && !declared && !template {
+                found.push(format!("{}:{}: {code}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "use a testkit only in tests (under #[cfg(test)]):\n{}", found.join("\n"));
 }
 
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
@@ -1217,12 +1299,9 @@ fn only_main_and_lan_listen_on_the_network() {
 fn running_state_is_held_by_app() {
     let allowed = [
         // The ids made from the clock only go up within the process.
-        ("backend/src/base/util.rs", "LAST"),
+        ("backend/crates/janus-base/src/util.rs", "LAST"),
         // Janus's own log file, named once when the server starts; lines are logged without an `App`.
-        ("backend/src/base/config.rs", "LOG_FILE"),
-        // The tests' folders: one root per test process, each name taken once in it.
-        ("backend/src/base/scratch.rs", "ROOT"),
-        ("backend/src/base/scratch.rs", "TAKEN"),
+        ("backend/crates/janus-base/src/config.rs", "LOG_FILE"),
         // The tests' template database: built once per test process, then only copied.
         ("backend/src/store/db/template.rs", "TEMPLATE"),
     ];

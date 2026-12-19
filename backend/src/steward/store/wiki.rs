@@ -3,9 +3,9 @@
 //! the person wrote, the follow-ups noted for the person, and when it last changed each page
 //! and the person last opened it (the pages it changed that they have not seen).
 
-use crate::base::wire::wire_enum;
 use crate::store::db::{Db, wire};
 use anyhow::Result;
+use janus_base::wire_enum;
 use rusqlite::{OptionalExtension, params};
 
 /// What a wiki footnote cites: an item's words as they were when the steward cited them.

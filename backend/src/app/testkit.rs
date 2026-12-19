@@ -1,10 +1,11 @@
-//! What tests build an `App` from: a fresh home with the stand-in runtimes installed.
+//! What tests build an `App` from: a fresh home with the stand-in runtimes installed, and its
+//! steward set up with the stand-in sidecar.
 
 use super::{App, Config};
 use crate::engine::session::STEER_TIMEOUT;
 use crate::store::db::Db;
 use crate::team::run::orchestrator::{IDLE_AFTER, STALL_AFTER};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +16,7 @@ use std::time::Duration;
 /// place of Node, so the bin is the script itself and the launch path is the real one. A runtime
 /// that is the agent's own program (`program_in`) gets a program that runs the script.
 // @project-doc docs/operations/20261031-testing.md#fake_acp
-fn stand_in_runtimes(layout: &crate::base::layout::Layout) {
+fn stand_in_runtimes(layout: &janus_base::layout::Layout) {
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_acp.py");
     for (kind, a) in crate::agents::runtimes::defs() {
         // A fixed runtime (Pi) starts only from the version this Janus installs.
@@ -51,7 +52,7 @@ pub(crate) fn test_app(dir: &Path) -> Arc<App> {
 /// `test_app` with some of its settings changed by `set`.
 pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<App> {
     std::fs::create_dir_all(dir).unwrap();
-    let layout = crate::base::layout::Layout::new(dir);
+    let layout = janus_base::layout::Layout::new(dir);
     stand_in_runtimes(&layout);
     let mut cfg = Config {
         layout,
@@ -66,10 +67,10 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
         retry_after: Duration::ZERO,
         runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER,
         steward_tick: crate::steward::agent::work::TICK,
-        max_concurrent_attempts: crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-        max_running_runs: crate::base::config::DEFAULT_MAX_RUNNING_RUNS,
-        max_agent_sessions: crate::base::config::DEFAULT_MAX_AGENT_SESSIONS,
-        max_open_chats: crate::base::config::DEFAULT_MAX_OPEN_CHATS,
+        max_concurrent_attempts: janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+        max_running_runs: janus_base::config::DEFAULT_MAX_RUNNING_RUNS,
+        max_agent_sessions: janus_base::config::DEFAULT_MAX_AGENT_SESSIONS,
+        max_open_chats: janus_base::config::DEFAULT_MAX_OPEN_CHATS,
         idle_after: IDLE_AFTER,
         run_token_reference: None,
         host_home: dir.join("host-home"),
@@ -87,4 +88,24 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Ap
     };
     set(&mut cfg);
     App::new(Db::open_for_test(&cfg.layout), cfg)
+}
+
+/// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `app`.
+pub(crate) fn stand_in_steward(app: &App) {
+    crate::steward::sidecar::stand_in(
+        &app.cfg.layout,
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"),
+    );
+}
+
+/// `app`'s steward set up as the app's setup sheet leaves it: a model and its key, and consent;
+/// the settings in `more` are saved with them.
+pub(crate) fn set_up_steward(app: &App, more: Value) {
+    let mut settings =
+        json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" });
+    for (k, v) in more.as_object().unwrap() {
+        settings[k] = v.clone();
+    }
+    app.save_steward_settings(crate::steward::tests::typed(settings)).unwrap();
+    app.steward_consent(crate::steward::tests::typed(json!({ "agree": true }))).unwrap();
 }

@@ -36,8 +36,6 @@ mod tests;
 mod turns;
 mod words;
 
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{RecordKind, SoloKind};
@@ -46,6 +44,8 @@ use crate::engine::session::status::{MemberStatus, StatusNote};
 use crate::store::db::Event;
 use crate::team::run::model::event_data::OutputKind;
 use crate::team::run::model::evidence::Verdict;
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -140,9 +140,9 @@ impl Fold {
                     // What the person approves reads as what it is: characters that do not show
                     // are spelled out (`cards`, `text::show_hidden`).
                     if approval {
-                        path = crate::base::text::show_hidden(&path);
+                        path = janus_base::text::show_hidden(&path);
                         for m in &mut lines {
-                            m.text = crate::base::text::show_hidden(&m.text);
+                            m.text = janus_base::text::show_hidden(&m.text);
                         }
                     }
                     DiffView { path, added, removed, lines }
@@ -258,7 +258,7 @@ impl Fold {
             .find(|o| o.kind == PendingKind::RunPaused)
             .filter(|_| !replaying)
             .map(|o| words.paused_problem(&o.data));
-        let clock = crate::base::text::Clock { now: jiff::Timestamp::now().as_millisecond(), zone: words.zone.clone() };
+        let clock = janus_base::text::Clock { now: jiff::Timestamp::now().as_millisecond(), zone: words.zone.clone() };
         let lines = lines::lines(&lines::Ctx {
             st: &self.state,
             words,
@@ -469,7 +469,7 @@ pub struct RecordView {
     #[serde(skip)]
     pub docs: Vec<docs::Doc>,
     /// The run card's status.
-    pub capsule: crate::base::pill::Pill,
+    pub capsule: janus_base::pill::Pill,
     /// The members panel: each member's row.
     pub members: Vec<card::MemberLine>,
     /// The audit page's system rules over the log, each kept or not.
@@ -499,7 +499,7 @@ pub struct RecordView {
     /// Above the run card while Janus has paused the run itself: who broke off again, why, and
     /// 「继续」 (`Words::paused_problem`).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub pause_note: Option<crate::base::problem::Problem>,
+    pub pause_note: Option<janus_base::problem::Problem>,
     /// Under the run card: the token usage reference it was given (`Words::token_note`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub token_note: Option<String>,

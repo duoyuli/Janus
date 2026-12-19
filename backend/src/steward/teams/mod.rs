@@ -24,9 +24,6 @@ pub use drafts::DraftSend;
 pub(in crate::steward) use drafts::to_drafts;
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::{Clock, clip};
-use crate::base::util::{new_id, now_ms};
 use crate::engine::action::{ActionRequest, By, RecordAction, Refused, SessionAction, SessionTarget};
 use crate::engine::record::RecordKind;
 use crate::engine::record::events::EventKind;
@@ -48,6 +45,10 @@ use crate::team::Team;
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, anyhow, bail};
 use drafts::{DispatchAsk, goal_text, quoted, via_name};
+use janus_base::lang::Lang;
+use janus_base::text::{Clock, clip};
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use runs::Reply;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -248,7 +249,7 @@ impl App {
         match opened {
             Ok(true) => self.steward_changed(),
             Ok(false) => {}
-            Err(e) => crate::base::config::log(format!("新团队没能对管家打开：{e:#}")),
+            Err(e) => janus_base::config::log(format!("新团队没能对管家打开：{e:#}")),
         }
     }
 
@@ -337,7 +338,7 @@ impl App {
                     };
                     let lead =
                         if m.employee == team.lead { tr!(l, "（负责人）", " (lead)") } else { String::new() };
-                    format!("  - {name}{lead}：{}", crate::base::text::one_line(&duty, 120))
+                    format!("  - {name}{lead}：{}", janus_base::text::one_line(&duty, 120))
                 })
                 .collect();
             let its_loops: Vec<String> = loops
@@ -394,7 +395,7 @@ impl App {
             .list::<crate::employee::Employee>()?
             .into_iter()
             .filter(|e| !e.agent.is_empty())
-            .map(|e| format!("- {}：{}", e.name, crate::base::text::one_line(&e.duty, 120)))
+            .map(|e| format!("- {}：{}", e.name, janus_base::text::one_line(&e.duty, 120)))
             .collect();
         let none = || tr!(l, "  （没有）", "  (none)");
         let who = self.steward_chat_who("").map(|w| self.chat_who_name(&w));
@@ -632,7 +633,7 @@ mod tests {
         let draft = Dispatch {
             to: DispatchTo::Chat { project: String::new(), with: ChatWho::Employee("gone".into()) },
             goal: "整理发布说明".into(),
-            created_at: crate::base::util::now_ms(),
+            created_at: janus_base::util::now_ms(),
             ..draft(1, "u1", 1)
         };
         app.db.put_dispatch(&draft).unwrap();
@@ -683,15 +684,15 @@ mod tests {
     /// its goals; a team turned off is seen all the same.
     #[test]
     fn the_steward_lists_every_team_and_what_it_may_do_there() {
-        use crate::base::lang::Lang;
+        use janus_base::lang::Lang;
         use serde_json::json;
-        let dir = crate::base::scratch::dir("steward-list-teams");
+        let dir = janus_base::testkit::scratch::dir("steward-list-teams");
         let app = crate::app::test_app(&dir);
         let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
         app.db.put_config(crate::store::db::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });
-            app.save_employee(&crate::base::testkit::input(body)).unwrap();
+            app.save_employee(&janus_base::testkit::input(body)).unwrap();
         };
         employee("ada", "Ada", "Plans the work");
         employee("bob", "Bob", "Writes the code");
@@ -700,7 +701,7 @@ mod tests {
         let team = |name: &str, context: &str| {
             let body = json!({ "name": name, "path": folder.to_string_lossy(), "lead": "ada",
                 "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": context, "aboutYou": true });
-            app.save_team(&crate::base::testkit::input(body)).unwrap()
+            app.save_team(&janus_base::testkit::input(body)).unwrap()
         };
         let (seen, hidden) = (team("Site", "Deploy on Fridays"), team("Secret", ""));
         // A team made is open to drafts at once, as the person would turn it on.
@@ -725,7 +726,7 @@ mod tests {
             state: crate::steward::store::teams::DispatchState::Draft,
             code: Some(1),
             run: None,
-            created_at: crate::base::util::now_ms(),
+            created_at: janus_base::util::now_ms(),
             decided_at: None,
             chat_sends: 0,
         };
@@ -739,7 +740,7 @@ mod tests {
         assert!(app.db.drafts().unwrap().is_empty(), "turned off, its drafts go");
         let again = json!({ "id": hidden.id, "name": "Secret", "path": folder.to_string_lossy(), "lead": "ada",
             "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": "", "aboutYou": true });
-        app.save_team(&crate::base::testkit::input(again)).unwrap();
+        app.save_team(&janus_base::testkit::input(again)).unwrap();
         assert_eq!(app.steward_settings().unwrap().team(&hidden.id), super::TeamAccess::Off);
         let mut settings = super::Settings::default();
         settings.teams.insert(seen.id.clone(), super::TeamAccess::Ask);

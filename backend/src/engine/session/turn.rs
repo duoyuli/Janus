@@ -3,8 +3,6 @@
 
 use crate::agents::kinds::GoalClear;
 use crate::app::App;
-use crate::base::text::clip;
-use crate::base::util::now_ms;
 use crate::engine::acp::client::{AcpConn, Incoming};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
@@ -16,6 +14,8 @@ use crate::engine::session::status::*;
 use crate::engine::session::*;
 use crate::engine::session::{open::*, requests::*};
 use anyhow::{Result, bail};
+use janus_base::text::clip;
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Duration;

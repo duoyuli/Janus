@@ -24,7 +24,7 @@ pub(super) fn changed(report: &Report) -> Vec<(u32, usize)> {
 
 /// Where the database of a fresh home for `name` is (`data/janus.db`).
 pub(super) fn temp_path(name: &str) -> PathBuf {
-    let dir = crate::base::scratch::dir(&format!("migrate-{name}"));
+    let dir = janus_base::testkit::scratch::dir(&format!("migrate-{name}"));
     let db = Layout::new(&dir).db();
     std::fs::create_dir_all(db.parent().unwrap()).unwrap();
     db

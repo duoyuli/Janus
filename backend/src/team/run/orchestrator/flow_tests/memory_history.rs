@@ -3,8 +3,8 @@
 
 use super::memory::{layer, remember, write_memory};
 use super::*;
-use crate::base::lang::Lang;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
+use janus_base::lang::Lang;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {

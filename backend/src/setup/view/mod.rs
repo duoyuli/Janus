@@ -5,11 +5,12 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
 use crate::agents::AgentView;
-use crate::base::lang::{Lang, tr};
-use crate::base::util::s;
 use crate::employee::{Employee, EmployeeView};
 use crate::setup::readiness;
 use crate::team::Team;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::s;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -221,15 +222,15 @@ fn check_note(c: &Value, lang: Lang) -> Option<String> {
 }
 
 /// What a failed check means and what to do: read from the step that failed (`problem::agent`).
-fn check_problem(c: &Value, lang: Lang) -> Option<crate::base::problem::Problem> {
+fn check_problem(c: &Value, lang: Lang) -> Option<janus_base::problem::Problem> {
     if s(&c["status"]) != "error" {
         return None;
     }
     let (name, error) = (s(&c["name"]), s(&c["error"]));
-    let who = crate::base::problem::agent::Who { name, agent: Some(s(&c["id"])) };
-    let p = crate::base::problem::agent::failed(error, who, lang)
-        .unwrap_or_else(|| crate::base::problem::Problem::failure(error, lang))
-        .logs(crate::base::problem::Logs::Agent { id: s(&c["id"]).to_string() });
+    let who = janus_base::problem::agent::Who { name, agent: Some(s(&c["id"])) };
+    let p = janus_base::problem::agent::failed(error, who, lang)
+        .unwrap_or_else(|| janus_base::problem::Problem::failure(error, lang))
+        .logs(janus_base::problem::Logs::Agent { id: s(&c["id"]).to_string() });
     Some(match s(&c["errorLog"]) {
         "" => p,
         log => {
@@ -459,7 +460,7 @@ pub async fn folder(path: &std::path::Path, l: Lang) -> Value {
     if !path.is_dir() {
         return json!({ "exists": false, "path": path, "text": l.pick("目录不存在", "Directory does not exist") });
     }
-    let git = crate::base::git::state(path).await;
+    let git = janus_base::git::state(path).await;
     let (branch, dirty) = (git.as_ref().map(|g| g.branch.clone()), git.as_ref().map_or(0, |g| g.dirty));
     let text = match &branch {
         None => l

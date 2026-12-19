@@ -17,16 +17,17 @@
 | 位置 | 内容 |
 | --- | --- |
 | `backend/src/main.rs` 的 `lock_tests` | 同一个 Janus home 的第二个实例被拒绝且不改写 `janus.pid`，锁随持有者释放 |
-| `backend/src/base/wire.rs` 的 `tests` | 每个值的字符串在 `as_str`、`parse`、`Display` 和 serde 中一致，不认识的字符串解析不出值 |
-| `backend/src/base/util.rs` 的 `tests` | 同时生成的 id 互不相同；`write_whole`、`write_private` 写出的文件只有所有者能读写（`0600`，`write_private` 的目录是 `0700`） |
+| `backend/crates/janus-base/src/wire.rs` 的 `tests` | 每个值的字符串在 `as_str`、`parse`、`Display` 和 serde 中一致，不认识的字符串解析不出值 |
+| `backend/crates/janus-base/src/util.rs` 的 `tests` | 同时生成的 id 互不相同；`write_whole`、`write_private` 写出的文件只有所有者能读写（`0600`，`write_private` 的目录是 `0700`） |
 | `backend/src/attachments/tests.rs` | 图片保存、在文字中点名，并且只从 Run 或对话的附件目录读取后发送 |
-| `backend/src/base/layout/tests.rs` | 认得出 Run 的输出、只有存下的附件能发出、顶层不是 Janus 的东西被认出 |
+| `backend/crates/janus-base/src/layout/mod.rs` 的 `tests` | 顶层不是 Janus 的东西被认出 |
+| `backend/src/engine/record/tests.rs` | 认得出 Run 的输出、只有存下的附件能发出 |
 | `backend/src/worktrees/mod.rs` 的 `tests` | worktree 只有跟踪的文件和 `.worktreeinclude` 列出的被忽略文件、从 `HEAD` 开始不带未提交的改动；验收把结果作为一个提交快进到用户检出的分支和目录，用户其他文件的改动保留，仓库的钩子一个都不运行；再验收只带回新提交，从带回的提交重建 worktree；源分支有新提交时变基到上面（没有合并提交），冲突时分支、用户目录都不变、结果留在 worktree，停止点（`Stop`）带上分支现在的提交和冲突的文件；未提交的改动和结果冲突时停下并列出文件、什么都不暂存，干净时暂存、快进、放回（两边的改动都在、暂存区原样、stash 列表里不留东西），内容相同的未纳入版本的同名文件随结果合并；分支没有检出时只移动分支；不存在的分支（任务自己的 `janus/<run>`）建在结果上，没有改动时不建，用户的检出不动；删除时把未提交的改动存成补丁；没有改动时什么都不带回；目录被手动删掉的 worktree（仓库里还留着加锁的记录）能重建、能删干净、同一路径能再建，用户自己的过期 worktree 记录不动；建 worktree 中途失败（`.worktreeinclude` 的文件读不了）不留目录和记录；分支被回退到任务开始之前时停下，删掉的历史不回来，任务的提交接到分支现在的提交上之后才快进；用户目录里有被忽略的同名文件时拒绝验收，文件不被覆盖；结果已经在分支上时记下结果所在的提交、从它重建；另一个检出这个分支的 worktree 目录被手动删掉时只移动分支；原仓库被移走时删除 Run 把 worktree 目录原样留下、重建说明仓库不在了；`.worktreeinclude` 里非 ASCII 的文件名照常复制，改名算两个文件都改了 |
-| `backend/src/base/git/mod.rs`、`git/new_files.rs` 的 `tests` | 只读 Git 探测不刷新索引，输出与普通 `git status` 一致；记录 diff 用的 `diff-index` 不改写索引、输出与 `git diff HEAD` 一致，而 `git diff` 即使经过只读入口也会改写索引；`git` 不继承 Janus 启动环境里指向别处的变量；新文件的 diff 和 `git` 打印的一样（有无结尾换行、空文件、二进制、可执行、名字带空格、引号、制表符或中文、符号链接） |
-| `backend/src/base/config.rs` 的 `tests` | 日志时间格式；局域网监听地址是一个地址或所有接口；并发和 token 的设置按范围收紧，忽略非正数 |
-| `backend/src/base/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
-| `backend/src/base/search.rs` 的 `tests` | 切词（中日韩切相邻两字、全角折成半角、数字自成一词）、少见的词和标题命中排前面、FTS5 查询给每个词加引号；评测集 `testdata/search_eval.json` 的每条查询要找的记录都在前 3 |
-| `backend/src/base/text.rs`、`lang.rs`、`prefs.rs`、`front_matter.rs` 的 `tests` | 中日韩文字一字算一个 token，写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；时区偏移写成 GMT；front matter 的字段读回和写出的一样 |
+| `backend/crates/janus-base/src/git/mod.rs`、`git/new_files.rs` 的 `tests` | 只读 Git 探测不刷新索引，输出与普通 `git status` 一致；记录 diff 用的 `diff-index` 不改写索引、输出与 `git diff HEAD` 一致，而 `git diff` 即使经过只读入口也会改写索引；`git` 不继承 Janus 启动环境里指向别处的变量；新文件的 diff 和 `git` 打印的一样（有无结尾换行、空文件、二进制、可执行、名字带空格、引号、制表符或中文、符号链接） |
+| `backend/crates/janus-base/src/config.rs` 的 `tests` | 日志时间格式；局域网监听地址是一个地址或所有接口；并发和 token 的设置按范围收紧，忽略非正数 |
+| `backend/crates/janus-base/src/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
+| `backend/crates/janus-base/src/search.rs` 的 `tests` | 切词（中日韩切相邻两字、全角折成半角、数字自成一词）、少见的词和标题命中排前面、FTS5 查询给每个词加引号；评测集 `testdata/search_eval.json` 的每条查询要找的记录都在前 3 |
+| `backend/crates/janus-base/src/text.rs`、`lang.rs`、`prefs.rs`、`front_matter.rs` 的 `tests` | 中日韩文字一字算一个 token，写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；时区偏移写成 GMT；front matter 的字段读回和写出的一样 |
 | `backend/crates/janus-architecture/tests/architecture.rs`，文档库那几条在它的子模块 `architecture/doc_library.rs` | 能对着源码核对的约定，一条一个测试，列表见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules) |
 
 <a id="tests_storage"></a>

@@ -2,13 +2,13 @@
 //! the person should look at before accepting (`Signal`), and what they asked for in its round.
 
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
-use crate::base::pill::Tone;
 use crate::engine::record::status::RecordStatus;
 use crate::team::run::model::status::{MergeState, SubtaskStatus};
+use janus_base::pill::Tone;
 use serde::Serialize;
 use std::collections::BTreeSet;
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// Where a run stands after a delivery: the delivery is reviewed in full only while it waits
     /// for the person (`awaiting`, `blocked`); otherwise the page says who it waits on now.
     pub enum ReviewStage {
@@ -33,7 +33,7 @@ crate::base::wire::wire_enum! {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// One thing in a delivery the person should look at.
     pub enum SignalKind {
         /// A question the lead leaves for the person (`text`).

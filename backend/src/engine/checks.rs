@@ -8,14 +8,14 @@ use crate::agents::CheckStep;
 use crate::agents::LoginState;
 use crate::agents::session_options::session_options;
 use crate::app::App;
-use crate::base::util::now_ms;
-use crate::base::util::str_of;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::acp::client::Incoming;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::util::now_ms;
+use janus_base::util::str_of;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -48,7 +48,7 @@ impl App {
         tokio::spawn(async move {
             let _ended = CheckEnded { app: app.clone(), id: id.clone(), started };
             if let Err(err) = app.run_check(&id, started).await {
-                crate::base::config::log(format!("check {id} failed to record: {err:#}"));
+                janus_base::config::log(format!("check {id} failed to record: {err:#}"));
             }
         });
         Ok(c)
@@ -89,11 +89,11 @@ impl App {
     fn check_step(&self, id: &str, check: &mut Check, name: &str, ok: Option<bool>, detail: String) {
         check.steps.retain(|s| s.step != name);
         check.steps.push(CheckStep { step: name.into(), ok, detail: self.redact(id, &detail) });
-        if let Some(mut c) = crate::base::config::logged(self.agent(id), "reading an agent to record its check")
+        if let Some(mut c) = janus_base::config::logged(self.agent(id), "reading an agent to record its check")
             && check.owns(&c)
         {
             c.check = Some(check.steps.clone());
-            crate::base::config::logged(self.put_agent(&c), "recording a step of an agent's check");
+            janus_base::config::logged(self.put_agent(&c), "recording a step of an agent's check");
         }
     }
 
@@ -194,7 +194,7 @@ impl App {
             }
 
             self.check_step(id, &mut check, "启动 Agent", None, "通过 ACP 握手…".into());
-            let (conn, mut rx) = match tokio::time::timeout(CHECK_WAIT, AcpConn::spawn(&spec, &probe, || crate::base::util::open_log(&log))).await {
+            let (conn, mut rx) = match tokio::time::timeout(CHECK_WAIT, AcpConn::spawn(&spec, &probe, || janus_base::util::open_log(&log))).await {
                 Ok(Ok(x)) => x,
                 Ok(Err(err)) => {
                     self.check_step(id, &mut check, "启动 Agent", Some(false), format!("{err:#}"));
@@ -262,7 +262,7 @@ impl App {
                     self.check_step(id, &mut check, "试运行", Some(false), "Agent 没有返回任何内容，可能是模型或凭据有误".into());
                     bail!("Agent 没有返回任何内容");
                 }
-                self.check_step(id, &mut check, "试运行", Some(true), format!("回复：{}", crate::base::text::clip(reply.trim(), 40)));
+                self.check_step(id, &mut check, "试运行", Some(true), format!("回复：{}", janus_base::text::clip(reply.trim(), 40)));
                 options["effortByModel"] = efforts_by_model(&conn, &sid, &options).await;
                 Ok(Found { agent_info: conn.agent_info.clone(), options, reply: reply.trim().to_string() })
             }
@@ -284,7 +284,7 @@ impl App {
                 c.set_check(AgentCheck::Ok);
                 c.agent_info = Some(found.agent_info);
                 c.options = Some(found.options);
-                c.reply = Some(crate::base::text::clip(&self.redact(id, &found.reply), 80));
+                c.reply = Some(janus_base::text::clip(&self.redact(id, &found.reply), 80));
             }
             Err(err) => {
                 let failed = check
@@ -295,7 +295,7 @@ impl App {
                     .unwrap_or_else(|| format!("{err:#}"));
                 c.set_check(AgentCheck::Error {
                     error: self.redact(id, &failed),
-                    log: self.redact(id, &crate::base::util::file_tail(&log, 15)),
+                    log: self.redact(id, &janus_base::util::file_tail(&log, 15)),
                 });
             }
         }
@@ -344,7 +344,7 @@ impl App {
                     LoginState::Timeout
                 }
             };
-            crate::base::config::logged(app.login_ended(&id, state), "recording an agent's login");
+            janus_base::config::logged(app.login_ended(&id, state), "recording an agent's login");
         });
         Ok(())
     }
@@ -443,15 +443,15 @@ mod tests {
     use super::*;
     use crate::agents::AgentPhase;
     use crate::app::test_app;
-    use crate::base::testkit::input;
     use crate::store::db::ConfigKind;
+    use janus_base::testkit::input;
 
     /// Before a trial run, each sign-in method says whether what it needs is there: a key or a
     /// token saved, a ChatGPT login, a Pi endpoint, files or variables copied. A secrets file Janus
     /// cannot read fails every method.
     #[test]
     fn each_sign_in_says_whether_it_has_what_it_needs() {
-        let dir = crate::base::scratch::dir("credential-check");
+        let dir = janus_base::testkit::scratch::dir("credential-check");
         let app = test_app(&dir);
         let agent = |id: &str, base: &str, extra: Value| -> Agent {
             serde_json::from_value(crate::agents::test_agent(id, base, extra)).unwrap()
@@ -506,7 +506,7 @@ mod tests {
     /// longer reads as testing or logging in, and the next login is not taken for one running.
     #[test]
     fn a_restart_ends_a_check_or_login_left_running() {
-        let dir = crate::base::scratch::dir("stale-checks");
+        let dir = janus_base::testkit::scratch::dir("stale-checks");
         let app = test_app(&dir);
         let login = json!({ "auth": "chatgpt", "login": { "state": "running", "at": 1 } });
         let check = json!({ "status": "checking", "checkStartedAt": 1 });
@@ -540,7 +540,7 @@ mod tests {
     /// Janus, and one never checked, are left alone.
     #[tokio::test]
     async fn an_outdated_agent_is_checked_again() {
-        let dir = crate::base::scratch::dir("check-for-efforts");
+        let dir = janus_base::testkit::scratch::dir("check-for-efforts");
         let app = test_app(&dir);
         let agents = [
             ("before", json!({ "status": "outdated", "options": { "effort": null, "effortByModel": {} } })),
@@ -562,7 +562,7 @@ mod tests {
     /// asking starts a new one. A check that a save or a newer check replaced records nothing.
     #[tokio::test]
     async fn only_the_latest_check_of_an_agent_records_its_result() {
-        let dir = crate::base::scratch::dir("check-owner");
+        let dir = janus_base::testkit::scratch::dir("check-owner");
         let app = test_app(&dir);
         // An agent that never answers the handshake keeps its check running: the scripted agent,
         // told to stay mute.
@@ -607,7 +607,7 @@ mod tests {
     /// the server, whoever started the login; one that ends without them leaves it unchecked.
     #[tokio::test]
     async fn a_login_that_ends_logged_in_starts_a_check() {
-        let dir = crate::base::scratch::dir("login-check");
+        let dir = janus_base::testkit::scratch::dir("login-check");
         let app = test_app(&dir);
         for id in ["signed-in", "gave-up", "no-account"] {
             let c = crate::agents::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));

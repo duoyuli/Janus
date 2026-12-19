@@ -4,7 +4,8 @@
 //! still takes, and why a draft naming no command cannot go.
 
 use super::aside::Command;
-use crate::base::lang::{Lang, tr};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde::Serialize;
 
 /// The word being typed at the end of a draft, when it asks for a suggestion.
@@ -132,7 +133,7 @@ impl Menu {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// Where a command in the menu comes from, as Janus sorts them: the Agent's own commands,
     /// the skills it offers as commands, and Janus's own.
     pub enum Source {
@@ -162,7 +163,7 @@ impl Source {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// A command Janus answers itself, in the app, without sending anything to the Agent: what
     /// reaches this session from the resource library.
     pub enum JanusCommand {
@@ -318,7 +319,7 @@ fn command_rows(commands: &[Command], draft: &str, q: &str, l: Lang) -> Vec<Sugg
 /// a path like `/Users/…`), but its name is none of `commands`. Without a list nothing is checked.
 fn blocked(commands: &[Command], draft: &str, l: Lang) -> Option<String> {
     let name = draft.strip_prefix('/')?.split_whitespace().next()?;
-    if commands.is_empty() || !crate::base::text::is_command(draft) || commands.iter().any(|c| c.name == name) {
+    if commands.is_empty() || !janus_base::text::is_command(draft) || commands.iter().any(|c| c.name == name) {
         return None;
     }
     Some(

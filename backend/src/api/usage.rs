@@ -26,7 +26,7 @@ pub(super) async fn usage(
     Wording(lang): Wording,
 ) -> ApiResult {
     let zone = app.time_zone();
-    let now = crate::base::util::now_ms();
+    let now = janus_base::util::now_ms();
     let period = summary::Period::parse(&q.period)
         .ok_or_else(|| ApiError::bad_request(format!("没有这个区间：{}", q.period)))?;
     let (from, to) = summary::range(period, now, &zone).ok_or_else(|| ApiError::bad_request("算不出这个区间"))?;

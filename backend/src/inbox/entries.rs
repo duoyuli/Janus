@@ -2,12 +2,13 @@
 //! its record view's facts (`Asks`), and what its own record asks of them (a run that stopped, a
 //! consolidation to look at).
 
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::Tone;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{LogOwner, RecordKind, SoloKind};
 use crate::engine::view::{Asks, PendingKind, QuickAction, ReviewStage, Words};
 use crate::store::db::RecordRow;
+use janus_base::lang::Lang;
+use janus_base::pill::Tone;
+use janus_base::tr;
 use serde::Serialize;
 
 /// What an inbox entry is about: one of the run's open items, a delivery's stage, or what the
@@ -134,7 +135,7 @@ impl Alert {
     pub fn reply(row: &RecordRow, asks: &Asks, lang: Lang) -> Option<Alert> {
         let reply = asks.reply.as_ref().filter(|_| row.kind == RecordKind::Solo(SoloKind::Chat))?;
         let name = crate::engine::view::text(&row.snapshot["members"][0]["name"]);
-        let said = crate::base::text::first_line(&crate::engine::view::plain(&reply.text));
+        let said = janus_base::text::first_line(&crate::engine::view::plain(&reply.text));
         Some(Alert {
             key: format!("{}/reply-{}", row.id, reply.seq),
             run: row.id.clone(),

@@ -3,8 +3,8 @@
 //! pause before a failed attempt is tried again (`docs/review/20261120-agent_team_collaboration.md`).
 
 use super::*;
-use crate::base::lang::Lang;
 use crate::team::run::model::status::SubtaskStatus;
+use janus_base::lang::Lang;
 
 /// Two orchestrations submitted at once with the same subtask id: one goes on the board, the other is
 /// refused, and the board never holds the id twice (AT-05). A dependency written twice is one

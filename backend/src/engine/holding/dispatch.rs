@@ -3,13 +3,13 @@
 //! (`App::act_on_solo`) does it.
 
 use crate::app::App;
-use crate::base::util::now_ms;
 use crate::engine::action::{ActionReply, ActionRequest, Refused, Settled};
 use crate::engine::record::LogOwner;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::CommandState;
 use crate::store::db::RecordRow;
 use anyhow::anyhow;
+use janus_base::util::now_ms;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -55,7 +55,7 @@ impl App {
                 self.db.release_command(record_id, id)
             };
             if let Err(err) = recorded {
-                crate::base::config::log(format!("could not record command {id} of {record_id}: {err:#}"));
+                janus_base::config::log(format!("could not record command {id} of {record_id}: {err:#}"));
             }
         }
         // Answered from two places at the same moment: the one that came second is told so too.

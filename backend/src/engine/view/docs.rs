@@ -14,7 +14,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// Where a document comes from, strongest first.
     #[derive(PartialOrd, Ord)]
     pub enum Source {
@@ -214,7 +214,7 @@ pub fn is_markdown(path: &str) -> bool {
 pub fn normalize(path: &str, workdir: &str, home: &Path) -> String {
     let mut p = PathBuf::from(path);
     if path.starts_with("~/") {
-        p = crate::base::util::expand_home(path, home);
+        p = janus_base::util::expand_home(path, home);
     } else if !path.starts_with('/') && !workdir.is_empty() {
         p = Path::new(workdir).join(path);
     }

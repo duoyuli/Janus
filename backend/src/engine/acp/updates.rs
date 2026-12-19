@@ -4,8 +4,8 @@
 //! Each session update becomes an event (or nothing, when it repeats what was already said);
 //! `orchestrator::on_update` only calls in here.
 
-use crate::base::wire::wire_enum;
 use crate::engine::record::events::EventKind;
+use janus_base::wire_enum;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -108,7 +108,7 @@ pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
     match u["sessionUpdate"].as_str()? {
         "agent_thought_chunk" => {
             if let Some(t) = u["content"]["text"].as_str() {
-                turn.thought.push(t, crate::base::util::now_ms());
+                turn.thought.push(t, janus_base::util::now_ms());
             }
             None
         }
@@ -146,7 +146,7 @@ pub fn event_for(u: &Value, turn: &mut Turn) -> Option<Shown> {
             let description = u["description"].as_str().map(str::trim).filter(|t| !t.is_empty());
             Some((
                 EventKind::SessionNotice,
-                crate::base::text::clip(title, 80),
+                janus_base::text::clip(title, 80),
                 json!({ "severity": u["severity"], "title": title, "description": description }),
             ))
         }
@@ -351,8 +351,7 @@ impl FileIndex {
                 return files.clone();
             }
         }
-        let Some(text) = crate::base::git::read(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"])
-        else {
+        let Some(text) = janus_base::git::read(cwd, &["ls-files", "--cached", "--others", "--exclude-standard"]) else {
             return Listing::default();
         };
         let files: Listing = std::sync::Arc::new(text.lines().map(|l| (l.to_owned(), l.to_lowercase())).collect());
@@ -514,7 +513,7 @@ mod tests {
     fn diffs_and_mentions() {
         let entry = json!({ "content": [{ "type": "diff", "path": "/w/a.rs", "oldText": "a", "newText": "b" }, { "type": "content", "content": { "type": "text", "text": "x" } }] });
         assert_eq!(diffs(&entry), vec![json!({ "path": "/w/a.rs", "old": "a", "new": "b" })]);
-        let dir = crate::base::scratch::dir("acp-view");
+        let dir = janus_base::testkit::scratch::dir("acp-view");
         std::fs::create_dir_all(dir.join("src")).unwrap();
         std::fs::write(dir.join("src/main.rs"), "").unwrap();
         let links = resource_links("看一下 @src/main.rs， 还有 @missing.rs 和 @../etc/passwd @src/main.rs", &dir);

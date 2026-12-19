@@ -12,15 +12,16 @@ mod trash;
 #[cfg(test)]
 mod tests;
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::Clock;
-use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::tools::Tool;
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{Activity, ActivityData, TidiedLog, TidyDone, TidyLookedLog};
 use crate::steward::store::tidy::{PlanState, TidyOp, TidyPlan};
 use crate::steward::{Source, SourceKind, TidyEvery};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::text::Clock;
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -97,7 +98,7 @@ fn op_of(c: &Value) -> Result<(TidyOp, String)> {
         Some("trash") => TidyOp::Trash { path: f("path") },
         _ => bail!("op 只能是 mkdir、move 或 trash"),
     };
-    let group = crate::base::text::clip(&f("group"), 40);
+    let group = janus_base::text::clip(&f("group"), 40);
     if group.is_empty() {
         bail!("每一项都要写 group");
     }
@@ -132,7 +133,7 @@ fn group_line(changes: &[(usize, &crate::steward::store::tidy::TidyChange)], l: 
                     l,
                     "{trashed} 项移到废纸篓（{}）",
                     "{trashed} to the Trash ({})",
-                    crate::base::text::file_size(bytes)
+                    janus_base::text::file_size(bytes)
                 ),
             ),
         ],
@@ -195,8 +196,8 @@ impl App {
                     id: new_id("p"),
                     source: source.id.clone(),
                     path: path.clone(),
-                    title: crate::base::text::clip(&title, 120),
-                    why: crate::base::text::clip(&why, 600),
+                    title: janus_base::text::clip(&title, 120),
+                    why: janus_base::text::clip(&why, 600),
                     changes,
                     state: PlanState::Open,
                     created_at: now_ms(),

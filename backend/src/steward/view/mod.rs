@@ -8,9 +8,6 @@ mod wechat;
 pub(in crate::steward) use wechat::brief_delivery;
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::problem::Problem;
-use crate::base::text::Clock;
 use crate::steward::agent::work::Job;
 use crate::steward::sidecar::Install;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind};
@@ -20,6 +17,10 @@ use crate::steward::wiki::store::Author;
 use crate::steward::{Reads, Source, SourceKind};
 use activity::{kept, kind_label};
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::problem::Problem;
+use janus_base::text::Clock;
+use janus_base::tr;
 use serde_json::{Value, json};
 use wechat::{delivery, unanswered_because};
 
@@ -138,12 +139,12 @@ impl App {
         let failure = match &install {
             Install::Failed { error: e, .. } => {
                 let title = l.pick("管家的运行组件没装好", "The steward's runtime did not install");
-                let log = crate::base::util::file_tail(&self.cfg.layout.steward_log(), 15);
-                let p = crate::base::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);
+                let log = janus_base::util::file_tail(&self.cfg.layout.steward_log(), 15);
+                let p = janus_base::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);
                 Some(
                     Problem { title: title.into(), ..p }
-                        .action(l.pick("重试", "Try Again"), crate::base::problem::Target::Retry)
-                        .logs(crate::base::problem::Logs::Steward),
+                        .action(l.pick("重试", "Try Again"), janus_base::problem::Target::Retry)
+                        .logs(janus_base::problem::Logs::Steward),
                 )
             }
             // The conversation's newest, saying which and when: a brief that failed in the morning
@@ -482,7 +483,7 @@ impl App {
         let p = Problem::of_error(&f.error, l);
         let why = &p.title;
         let title = tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}");
-        Some(Problem { title, ..p }.logs(crate::base::problem::Logs::Steward))
+        Some(Problem { title, ..p }.logs(janus_base::problem::Logs::Steward))
     }
 }
 

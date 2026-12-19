@@ -7,10 +7,6 @@ pub(crate) mod run;
 
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::base::util::check_id;
-use crate::base::util::expand_home;
-use crate::base::util::new_id;
-use crate::base::util::now_ms;
 use crate::employee::Employee;
 use crate::engine::record::Actor;
 use crate::engine::session::Member;
@@ -19,6 +15,10 @@ use crate::store::db::Setting;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::util::check_id;
+use janus_base::util::expand_home;
+use janus_base::util::new_id;
+use janus_base::util::now_ms;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -100,7 +100,7 @@ impl App {
     /// The team whose folder is `dir`, a real path: a chat working there may search its memory.
     // @project-doc docs/domains/20261123-team_memory.md#memory_read
     pub(crate) fn team_at(&self, dir: &std::path::Path) -> Option<Team> {
-        crate::base::config::logged(self.teams(), "reading the teams")?
+        janus_base::config::logged(self.teams(), "reading the teams")?
             .into_iter()
             .find(|t| std::path::Path::new(&t.path) == dir)
     }
@@ -298,11 +298,11 @@ mod team_tests {
     /// process's `HOME`.
     #[test]
     fn a_team_folder_with_tilde_is_in_the_persons_home() {
-        let dir = crate::base::scratch::dir("team-tilde");
+        let dir = janus_base::testkit::scratch::dir("team-tilde");
         let app = test_app(&dir);
         std::fs::create_dir_all(app.cfg.host_home.join("proj")).unwrap();
         let err = |path: &str| {
-            app.save_team(&crate::base::testkit::input(json!({ "name": "W", "path": path }))).unwrap_err().to_string()
+            app.save_team(&janus_base::testkit::input(json!({ "name": "W", "path": path }))).unwrap_err().to_string()
         };
         // The folder is found there; what stops this team is that it has no lead yet.
         assert!(err("~/proj").contains("负责人"), "{}", err("~/proj"));
@@ -317,12 +317,12 @@ mod team_tests {
     /// deleting the team tell the app.
     #[tokio::test]
     async fn an_employee_a_team_has_is_not_deleted() {
-        let dir = crate::base::scratch::dir("team-keeps-employee");
+        let dir = janus_base::testkit::scratch::dir("team-keeps-employee");
         let app = test_app(&dir);
         let agent = test_agent("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } }));
         app.db.put_config(ConfigKind::Agent, "codex-1", &agent, now_ms()).unwrap();
         for (id, lead) in [("lead", true), ("dev", false)] {
-            app.save_employee(&crate::base::testkit::input(
+            app.save_employee(&janus_base::testkit::input(
                 json!({ "id": id, "name": id, "agent": "codex-1", "lead": lead }),
             ))
             .unwrap();
@@ -334,7 +334,7 @@ mod team_tests {
             std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::app::Change::Teams))
         };
         let team = app
-            .save_team(&crate::base::testkit::input(json!({
+            .save_team(&janus_base::testkit::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "members": members, "lead": "lead"
             })))
             .unwrap();
@@ -351,7 +351,7 @@ mod team_tests {
     /// The runtime alone is not enough: the employee must also allow being the lead.
     #[test]
     fn only_a_employee_that_may_lead_can_be_the_team_lead() {
-        let dir = crate::base::scratch::dir("team-lead");
+        let dir = janus_base::testkit::scratch::dir("team-lead");
         let app = test_app(&dir);
         // An agent written directly: copying the user's own agent config is not the subject.
         app.db
@@ -364,31 +364,31 @@ mod team_tests {
             .unwrap();
         let c = json!({ "id": "codex-1" });
         let can = app
-            .save_employee(&crate::base::testkit::input(
+            .save_employee(&janus_base::testkit::input(
                 json!({ "id": "can-lead", "name": "负责人", "agent": c["id"], "lead": true }),
             ))
             .unwrap();
         let cannot = app
-            .save_employee(&crate::base::testkit::input(
+            .save_employee(&janus_base::testkit::input(
                 json!({ "id": "cannot-lead", "name": "成员", "agent": c["id"], "lead": false }),
             ))
             .unwrap();
         let members = json!([{ "employee": can.id }, { "employee": cannot.id }]);
         let saved = app
-            .save_team(&crate::base::testkit::input(
+            .save_team(&janus_base::testkit::input(
                 json!({ "name": "W", "path": dir.to_string_lossy(), "members": members, "lead": can.id }),
             ))
             .unwrap();
         assert_eq!(saved.lead, can.id);
         let err = app
-            .save_team(&crate::base::testkit::input(
+            .save_team(&janus_base::testkit::input(
                 json!({ "name": "W2", "path": dir.to_string_lossy(), "members": members, "lead": cannot.id }),
             ))
             .unwrap_err()
             .to_string();
         assert!(err.contains("没有开启「可以担任负责人」"), "{err}");
         // A team whose lead employee loses the flag cannot start a run either.
-        app.save_employee(&crate::base::testkit::input(
+        app.save_employee(&janus_base::testkit::input(
             json!({ "id": "can-lead", "name": "负责人", "agent": c["id"], "lead": false }),
         ))
         .unwrap();
@@ -401,21 +401,21 @@ mod team_tests {
         let pi = test_agent("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
         app.db.put_config(ConfigKind::Agent, "pi-1", &pi, now_ms()).unwrap();
         let err = app
-            .save_employee(&crate::base::testkit::input(
+            .save_employee(&janus_base::testkit::input(
                 json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": true }),
             ))
             .unwrap_err()
             .to_string();
         assert!(err.contains("不支持 /goal"), "{err}");
         let member = app
-            .save_employee(&crate::base::testkit::input(
+            .save_employee(&janus_base::testkit::input(
                 json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": false }),
             ))
             .unwrap();
         app.db.put(&crate::employee::Employee { lead: true, ..member }, now_ms()).unwrap();
         let members = json!([{ "employee": "pi-lead" }, { "employee": cannot.id }]);
         let err = app
-            .save_team(&crate::base::testkit::input(
+            .save_team(&janus_base::testkit::input(
                 json!({ "name": "W3", "path": dir.to_string_lossy(), "members": members, "lead": "pi-lead" }),
             ))
             .unwrap_err()
@@ -436,7 +436,7 @@ mod team_tests {
 
     #[test]
     fn collaborator_clones_expand_with_shared_employee_and_avoid_id_collisions() {
-        let dir = crate::base::scratch::dir("team-clones");
+        let dir = janus_base::testkit::scratch::dir("team-clones");
         let app = test_app(&dir);
         app.db
             .put_config(
@@ -446,16 +446,16 @@ mod team_tests {
                 now_ms(),
             )
             .unwrap();
-        app.save_employee(&crate::base::testkit::input(
+        app.save_employee(&janus_base::testkit::input(
             json!({ "id": "lead-r", "name": "PMO", "agent": "codex-1", "lead": true }),
         ))
         .unwrap();
-        app.save_employee(&crate::base::testkit::input(json!({ "id": "dev", "name": "研发", "agent": "codex-1" })))
+        app.save_employee(&janus_base::testkit::input(json!({ "id": "dev", "name": "研发", "agent": "codex-1" })))
             .unwrap();
-        app.save_employee(&crate::base::testkit::input(json!({ "id": "dev-1", "name": "专员", "agent": "codex-1" })))
+        app.save_employee(&janus_base::testkit::input(json!({ "id": "dev-1", "name": "专员", "agent": "codex-1" })))
             .unwrap();
         let team = app
-            .save_team(&crate::base::testkit::input(json!({
+            .save_team(&janus_base::testkit::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "lead": "lead-r",
                 "members": [{ "employee": "lead-r", "clones": 4 }, { "employee": "dev", "clones": 3 }, { "employee": "dev-1" }]
             })))
@@ -476,7 +476,7 @@ mod team_tests {
     /// Janus's.
     #[test]
     fn a_member_never_takes_a_word_the_log_uses_for_someone_else() {
-        let dir = crate::base::scratch::dir("team-reserved");
+        let dir = janus_base::testkit::scratch::dir("team-reserved");
         let app = test_app(&dir);
         app.db
             .put_config(
@@ -487,13 +487,13 @@ mod team_tests {
             )
             .unwrap();
         for (id, lead) in [("lead", true), ("user", false), ("janus", false), ("steward", false)] {
-            app.save_employee(&crate::base::testkit::input(
+            app.save_employee(&janus_base::testkit::input(
                 json!({ "id": id, "name": id, "agent": "codex-1", "lead": lead }),
             ))
             .unwrap();
         }
         let team = app
-            .save_team(&crate::base::testkit::input(json!({
+            .save_team(&janus_base::testkit::input(json!({
                 "name": "W", "path": dir.to_string_lossy(), "lead": "lead",
                 "members": [{ "employee": "lead" }, { "employee": "user" }, { "employee": "janus", "clones": 2 }, { "employee": "steward" }]
             })))

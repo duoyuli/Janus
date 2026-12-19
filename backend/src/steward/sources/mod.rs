@@ -19,11 +19,12 @@ pub(in crate::steward) mod notifications;
 
 use crate::agents::kinds::{AgentKind, Fit};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
 use crate::steward::connectors::{CollectEvery, Preset, Use, Way};
 use crate::steward::store::{Item, Place};
 use crate::steward::{JanusRecords, Reads, Records, Source, SourceKind};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -124,18 +125,18 @@ fn folder(source: &str, path: &str, known: &std::collections::HashMap<String, i6
                 return Ok((items, false));
             }
             let rel = path.strip_prefix(&root).unwrap_or(&path).to_string_lossy().into_owned();
-            let at = crate::base::util::modified_ms(&meta);
+            let at = janus_base::util::modified_ms(&meta);
             let ext = path.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-            let size = crate::base::text::file_size(meta.len());
+            let size = janus_base::text::file_size(meta.len());
             let head = if known.get(&rel) == Some(&at) {
                 None
             } else if TEXT_EXTENSIONS.contains(&ext.as_str()) && meta.len() <= TEXT_MAX_BYTES {
-                std::fs::read(&path).ok().map(|b| crate::base::text::clip(&String::from_utf8_lossy(&b), TEXT_HEAD))
+                std::fs::read(&path).ok().map(|b| janus_base::text::clip(&String::from_utf8_lossy(&b), TEXT_HEAD))
             } else {
                 Some(String::new())
             };
             items.push(Item {
-                id: crate::base::util::new_id("i"),
+                id: janus_base::util::new_id("i"),
                 source: source.to_string(),
                 key: rel.clone(),
                 title: rel.clone(),
@@ -164,7 +165,7 @@ fn record_files(records: &Records) -> Vec<(PathBuf, i64)> {
                     walk(&e.path(), depth - 1, of, out);
                 }
             } else if of.profile().is_session_record(&name) {
-                out.push((e.path(), crate::base::util::modified_ms(&meta)));
+                out.push((e.path(), janus_base::util::modified_ms(&meta)));
             }
         }
     }
@@ -182,7 +183,7 @@ fn typed(text: &str) -> Option<String> {
     if t.is_empty() || t.starts_with('<') || t.starts_with("Caveat:") || t.starts_with("[Request interrupted") {
         return None;
     }
-    Some(crate::base::text::clip(t, SAID_TEXT))
+    Some(janus_base::text::clip(t, SAID_TEXT))
 }
 
 /// The text parts of a message's content the person typed: Claude Code's and Pi's messages hold
@@ -451,7 +452,7 @@ pub struct RecordsAsked {
 /// Codex's or Pi's: its path says whose (`.codex`, `.pi`).
 // @project-doc docs/domains/20261206-steward_sources.md#source_folders
 fn records_dir(r: RecordsAsked, home: &Path) -> Result<Records> {
-    let p = crate::base::util::expand_home(r.path.trim(), home);
+    let p = janus_base::util::expand_home(r.path.trim(), home);
     if !p.is_absolute() || !p.is_dir() {
         anyhow::bail!("目录 {} 不存在", p.display());
     }
@@ -496,11 +497,11 @@ fn sessions(source: &str, records: &[Records], known: &std::collections::HashMap
             let Some(first) = said.first() else { continue };
             let body = format!("{agent} · {project}\n\n{}", said.join("\n---\n"));
             items.push(Item {
-                id: crate::base::util::new_id("i"),
+                id: janus_base::util::new_id("i"),
                 source: source.to_string(),
                 key,
-                title: format!("{agent} · {}", crate::base::text::one_line(first, 80)),
-                body: crate::base::text::clip(&body, SESSION_TEXT),
+                title: format!("{agent} · {}", janus_base::text::one_line(first, 80)),
+                body: janus_base::text::clip(&body, SESSION_TEXT),
                 summary: String::new(),
                 at,
                 link: String::new(),
@@ -600,7 +601,7 @@ impl App {
     /// Note how collecting source `id` went (`result`: how many items are new, none when it was
     /// not collected): how many are new, and whether the page shows otherwise now.
     fn note_collected(&self, id: &str, result: Result<Option<usize>>) -> Result<Option<(usize, bool)>> {
-        let now = crate::base::util::now_ms();
+        let now = janus_base::util::now_ms();
         let (n, collected) = match result {
             Ok(None) => return Ok(None),
             Ok(Some(n)) => (n, Collected { at: now, outcome: Outcome::Went }),
@@ -697,11 +698,11 @@ impl App {
                 let texts: Vec<&str> = said.iter().map(|s| s.0.as_str()).collect();
                 let body = format!("{label} · {}\n\n{}", w.place, texts.join("\n---\n"));
                 items.push(Item {
-                    id: crate::base::util::new_id("i"),
+                    id: janus_base::util::new_id("i"),
                     source: source.to_string(),
                     key: janus_key(records, &w.run),
-                    title: format!("{label} · {}", crate::base::text::one_line(first, 80)),
-                    body: crate::base::text::clip(&body, SESSION_TEXT),
+                    title: format!("{label} · {}", janus_base::text::one_line(first, 80)),
+                    body: janus_base::text::clip(&body, SESSION_TEXT),
                     summary: String::new(),
                     at,
                     link: String::new(),
@@ -749,14 +750,14 @@ impl App {
             SourceKind::Connector => anyhow::bail!("连接账号要走「添加 › 连接」"),
         };
         let mut source = Source {
-            id: crate::base::util::new_id("s"),
+            id: janus_base::util::new_id("s"),
             name: String::new(),
             enabled: true,
             reads,
-            created_at: crate::base::util::now_ms(),
+            created_at: janus_base::util::now_ms(),
         };
         self.edit_source(&mut source, ask.edit)?;
-        self.db.put(&source, crate::base::util::now_ms())?;
+        self.db.put(&source, janus_base::util::now_ms())?;
         self.steward_changed();
         Ok(serde_json::to_value(&source)?)
     }
@@ -773,7 +774,7 @@ impl App {
         let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
         let was = source.connector().map(|c| c.uses);
         self.edit_source(&mut source, ask)?;
-        if !self.db.replace(&source, crate::base::util::now_ms())? {
+        if !self.db.replace(&source, janus_base::util::now_ms())? {
             return Ok(None);
         }
         // Switched to collecting: the first collection starts now, not at its next turn.
@@ -819,7 +820,7 @@ impl App {
         match &mut source.reads {
             Reads::Folder { path: folder, tidy } => {
                 if let Some(path) = &ask.path {
-                    let p = crate::base::util::expand_home(path.trim(), &self.cfg.host_home);
+                    let p = janus_base::util::expand_home(path.trim(), &self.cfg.host_home);
                     if !p.is_absolute() || !p.is_dir() {
                         anyhow::bail!("文件夹 {} 不存在", p.display());
                     }

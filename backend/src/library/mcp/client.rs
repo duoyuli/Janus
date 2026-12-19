@@ -4,13 +4,13 @@
 //! requests (`roots/list`, `ping`) are answered here, and `notifications/tools/list_changed` drops
 //! the tools it listed. A request the router stops waiting for is cancelled on the server.
 
-use crate::base::text::clip;
 use crate::library::mcp::rpc::*;
 use crate::library::{McpServer, McpValues};
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::text::clip;
 use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use serde::Deserialize;
 use serde::Serialize;
@@ -95,8 +95,8 @@ impl Said {
             described
         };
         Said {
-            title: crate::base::text::one_line(info["title"].as_str().unwrap_or_default(), SAID_TITLE),
-            says: crate::base::text::one_line(says, SAID_SAYS),
+            title: janus_base::text::one_line(info["title"].as_str().unwrap_or_default(), SAID_TITLE),
+            says: janus_base::text::one_line(says, SAID_SAYS),
         }
     }
 }
@@ -207,7 +207,7 @@ impl Backend {
     pub(crate) async fn start(
         server: &McpServer,
         values: &McpValues,
-        sandbox: &crate::base::layout::Sandbox,
+        sandbox: &janus_base::layout::Sandbox,
         cwd: &Path,
         log: impl FnOnce() -> Result<std::fs::File>,
         wait: Duration,
@@ -332,7 +332,7 @@ impl Backend {
         self.last_used.lock().unwrap().elapsed()
     }
 
-    /// Let it go; a call still waiting on it gets an error. A command's process group is ended (`base::process::stop_group`):
+    /// Let it go; a call still waiting on it gets an error. A command's process group is ended (`janus_base::process::stop_group`):
     /// TERM now, KILL a few seconds later for whatever ignored it, even when the server itself
     /// already exited, since what it spawned may not have. A Streamable HTTP session is ended on the
     /// server; an SSE stream is closed.
@@ -344,7 +344,7 @@ impl Backend {
         match &self.link {
             Link::Stdio { group, .. } => {
                 if let Some(pid) = *group {
-                    crate::base::process::stop_group(pid);
+                    janus_base::process::stop_group(pid);
                 }
             }
             Link::Http { web, session, .. } => {

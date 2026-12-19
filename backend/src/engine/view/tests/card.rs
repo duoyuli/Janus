@@ -1,7 +1,7 @@
 //! The run card's status and the members panel's rows.
 
 use super::*;
-use crate::base::pill::{Pill, Tone};
+use janus_base::pill::{Pill, Tone};
 
 fn snapshot() -> Value {
     json!({ "members": [

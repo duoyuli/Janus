@@ -12,9 +12,6 @@
 //! what they wrote in the wiki, and what changed in the wiki.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::Clock;
-use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::conversation::Asked;
 use crate::steward::agent::work::Job;
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, BriefLog, SourceCount};
@@ -22,6 +19,10 @@ use crate::steward::store::wiki::FollowUpState;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::view::joined;
 use anyhow::{Result, bail};
+use janus_base::lang::Lang;
+use janus_base::text::Clock;
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -52,7 +53,7 @@ pub(super) fn brief_list(briefs: &[Message], c: &Clock, l: Lang) -> Vec<Value> {
                 "id": b.id,
                 "day": c.day(b.at, l),
                 "weekday": c.weekday(b.at, l),
-                "first": crate::base::text::one_line(first, 60),
+                "first": janus_base::text::one_line(first, 60),
             })
         })
         .collect()
@@ -81,7 +82,7 @@ impl App {
     pub(super) fn ask_brief(self: &Arc<Self>) -> Result<()> {
         if let Some(asked) = self.brief_asked()? {
             tokio::spawn(async move {
-                crate::base::config::logged(asked.answer().await.map(drop), "brief not written");
+                janus_base::config::logged(asked.answer().await.map(drop), "brief not written");
             });
         }
         Ok(())

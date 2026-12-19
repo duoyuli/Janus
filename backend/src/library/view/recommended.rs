@@ -5,10 +5,11 @@
 //! reaches no network; adding a skill imports it from its GitHub repository as a pasted link
 //! would, and adding a server writes a new MCP server like the editor does.
 
-use crate::base::lang::{Lang, tr};
 use crate::library::ResourceKind;
 use crate::library::mcp::view::{Draft, Var};
 use crate::library::view::resource_kind;
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde_json::{Value, json};
 
 /// A skill in a GitHub repository: the folder holding its SKILL.md, empty when the SKILL.md is at

@@ -327,10 +327,10 @@ impl AcpConn {
         // The runtime runs in its own process group with the agent it started: the whole group is
         // ended, so the agent does not outlive its runtime (AT-02), even when the runtime goes first.
         if let Some(pid) = child.id() {
-            crate::base::process::stop_group(pid);
+            janus_base::process::stop_group(pid);
         }
         let last = std::time::Duration::from_secs(3);
-        if tokio::time::timeout(crate::base::process::STOP_GRACE + last, child.wait()).await.is_err() {
+        if tokio::time::timeout(janus_base::process::STOP_GRACE + last, child.wait()).await.is_err() {
             let _ = child.start_kill();
             // A process stuck in the kernel may not go even now; closing the session goes on.
             let _ = tokio::time::timeout(last, child.wait()).await;

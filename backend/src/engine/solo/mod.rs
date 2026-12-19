@@ -12,13 +12,13 @@ pub(crate) mod ops;
 pub(crate) use kind::SoloKind;
 
 use crate::app::App;
-use crate::base::lang::Lang;
-use crate::base::layout::{Layout, RecordDirs};
 use crate::engine::acp::seats::Asker;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{LogOwner, RecordKind};
 use crate::engine::session::{Ctx, Holder, Hub, HubState, Log, Member, Own, SessionKey};
 use crate::store::db::Event;
+use janus_base::lang::Lang;
+use janus_base::layout::{Layout, RecordDirs};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;

@@ -22,7 +22,7 @@ pub(crate) fn read_secrets(file: &Path) -> Result<Value> {
 /// Save a secrets file (an agent's, the steward's key) as JSON, owner-only and whole, so a failed
 /// write never truncates the previous credentials.
 pub(crate) fn write_secrets(file: &Path, secrets: &Value) -> Result<()> {
-    crate::base::util::write_private(file, &serde_json::to_vec_pretty(secrets)?)
+    janus_base::util::write_private(file, &serde_json::to_vec_pretty(secrets)?)
 }
 
 /// Keep the API key in its original private slot, including after restoring an older database
@@ -85,13 +85,14 @@ pub(crate) fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, sec
 mod tests {
     use super::*;
     use crate::agents::kinds::AgentKind;
-    use crate::base::testkit::input;
+    use janus_base::testkit::input;
     use std::collections::HashMap;
     use std::os::unix::fs::PermissionsExt;
 
     #[test]
     fn claude_exports_reach_the_runtime_and_private_values_round_trip_by_name() {
-        let dir = crate::base::scratch::dir("claude_exports_reach_the_runtime_and_private_values_round_trip_by_name");
+        let dir =
+            janus_base::testkit::scratch::dir("claude_exports_reach_the_runtime_and_private_values_round_trip_by_name");
         let app = crate::app::test_app(&dir);
         let exports = [
             ("ANTHROPIC_BASE_URL", "https://gateway.example.com"),
@@ -152,7 +153,7 @@ mod tests {
 
     #[test]
     fn no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing() {
-        let dir = crate::base::scratch::dir("no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing");
+        let dir = janus_base::testkit::scratch::dir("no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing");
         let app = crate::app::test_app(&dir);
         // Every agent's config folder variable, set on every kind of agent: none gets through.
         let text: Vec<String> = AgentKind::ALL
@@ -185,7 +186,7 @@ mod tests {
     /// the stored agent. Its fields are checked as they are saved.
     #[test]
     fn pi_custom_api_reaches_the_launcher() {
-        let dir = crate::base::scratch::dir("pi_custom_api_reaches_the_launcher");
+        let dir = janus_base::testkit::scratch::dir("pi_custom_api_reaches_the_launcher");
         let app = crate::app::test_app(&dir);
         let body = json!({ "id": "pi-gw", "kind": "pi", "auth": "apikey", "api": "anthropic-messages",
                            "baseUrl": "http://127.0.0.1:3425", "apiKey": "pi-test-key", "model": "claude-opus-5-5" });
@@ -218,7 +219,7 @@ mod tests {
 
     #[test]
     fn claude_gives_up_on_a_silent_model_request_after_two_minutes_unless_the_agent_says_otherwise() {
-        let dir = crate::base::scratch::dir("claude_silent_request_timeout");
+        let dir = janus_base::testkit::scratch::dir("claude_silent_request_timeout");
         let app = crate::app::test_app(&dir);
         let timeout = |env_text: &str| {
             let body = json!({ "id": "gateway", "kind": "claude", "auth": "apikey", "envText": env_text });

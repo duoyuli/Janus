@@ -2,7 +2,6 @@
 //! only then broadcast, so the app never shows what a reload would not find.
 
 use crate::app::App;
-use crate::base::util::now_ms;
 use crate::engine::record::Actor;
 use crate::engine::record::LogOwner;
 use crate::engine::record::events::EventKind;
@@ -12,6 +11,7 @@ use crate::engine::session::status::{MemberStatus, StatusNote};
 use crate::engine::session::{Ctx, Holder, SessionKey};
 use crate::store::db::Event;
 use anyhow::{Context, Result};
+use janus_base::util::now_ms;
 use serde_json::json;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -77,7 +77,7 @@ impl App {
                 Some(stored)
             }
             Err(err) => {
-                crate::base::config::log(format!(
+                janus_base::config::log(format!(
                     "failed to persist {} event of {}: {err:#}",
                     event.kind, event.record_id
                 ));
@@ -110,7 +110,7 @@ impl Ev {
 /// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
 /// number); the event's text is the log's, each reader words the note in their own language.
 pub(crate) fn status_ev(member: &str, status: MemberStatus, note: StatusNote, seats: u64) -> Ev {
-    ev(EventKind::MemberStatus, Actor::of(member), note.text(crate::base::lang::Lang::Zh, seats))
+    ev(EventKind::MemberStatus, Actor::of(member), note.text(janus_base::lang::Lang::Zh, seats))
         .data(json!({ "status": status, "note": note }))
 }
 

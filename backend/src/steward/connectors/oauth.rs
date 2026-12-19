@@ -10,8 +10,9 @@
 
 use super::{Connector, Preset, Secrets, is_loopback};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
 use anyhow::{Context, Result};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use rmcp::transport::auth::{
     AuthError, AuthorizationManager, AuthorizationMetadata, AuthorizationMetadataSource, AuthorizationRequest,
     AuthorizationSession, CredentialStore, OAuthClientConfig, StoredCredentials,
@@ -37,7 +38,7 @@ impl Store {
         let Some(file) = &self.file else { return Ok(()) };
         let bytes =
             self.secrets.lock().unwrap().to_vec().map_err(|e| AuthError::CredentialStoreError(e.to_string()))?;
-        crate::base::util::write_private(file, &bytes).map_err(|e| AuthError::CredentialStoreError(format!("{e:#}")))
+        janus_base::util::write_private(file, &bytes).map_err(|e| AuthError::CredentialStoreError(format!("{e:#}")))
     }
 }
 

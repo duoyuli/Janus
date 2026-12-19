@@ -8,9 +8,9 @@
 //! allowed moves are stated once, in `can_transition_to`; a call that does not fit is a bug in the
 //! caller.
 
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
 use crate::engine::record::events::EventKind;
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 
 wire_enum! {
     /// A subtask on the shared board. These are the states the scheduler writes; the run view derives

@@ -7,8 +7,9 @@
 //! - `read_mail`: the text of a conversation's newest message, one the search found.
 
 use super::{WAIT, is_loopback};
-use crate::base::lang::{Lang, tr};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -285,7 +286,7 @@ async fn read(s: &mut Session, a: &Account<'_>, key: &str, uid: u32) -> Result<V
     let raw = f.body().context("这封邮件读不出来")?;
     let parsed = mail_parser::MessageParser::default().parse(raw).context("这封邮件读不懂")?;
     let m = message(uid, f.internal_date().map(|d| d.timestamp_millis()), raw).context("这封邮件读不懂")?;
-    let text = parsed.body_text(0).map(|t| crate::base::text::clip(&t, TEXT_MAX)).unwrap_or_default();
+    let text = parsed.body_text(0).map(|t| janus_base::text::clip(&t, TEXT_MAX)).unwrap_or_default();
     Ok(json!({
         "key": key,
         "subject": m.subject,

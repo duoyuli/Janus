@@ -3,8 +3,6 @@
 //! session loaded again).
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::history::Speakers;
@@ -12,11 +10,14 @@ use crate::engine::session::history::recent_exchanges;
 use crate::store::db::Event;
 use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::*;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
 
 impl App {
     /// What the lead did in run `run` after event `seq`.
     pub(crate) fn lead_work_since(&self, run: &Run, seq: i64) -> LeadWork {
-        let evs = crate::base::config::logged(self.db.events(&run.hub.id, seq), "reading what the lead did")
+        let evs = janus_base::config::logged(self.db.events(&run.hub.id, seq), "reading what the lead did")
             .unwrap_or_default();
         let kinds = || evs.iter().filter(|e| e.actor() == Actor::Lead).map(|e| e.kind());
         if kinds().any(EventKind::is_agent_action) {

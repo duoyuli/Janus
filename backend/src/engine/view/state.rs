@@ -3,13 +3,13 @@
 //! deliveries. The rest of `record_view` reads it to lay out the views.
 
 use super::*;
-use crate::base::pill::Pill;
-use crate::base::problem::Problem;
 use crate::engine::record::Actor;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Withdrawal;
 use crate::engine::tools::{CalledTool, JanusTool};
 use crate::team::run::model::status::SubtaskStatus;
+use janus_base::pill::Pill;
+use janus_base::problem::Problem;
 
 wire_enum! {
     /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps
@@ -552,7 +552,7 @@ impl Default for SessionTurn {
 impl RunState {
     /// Every failure's problem reported with run `id`'s logs (`problem::Logs::Run`).
     pub fn report_problems_with_logs(&mut self, id: &str) {
-        let logs = crate::base::problem::Logs::Run { id: id.to_string() };
+        let logs = janus_base::problem::Logs::Run { id: id.to_string() };
         let attempts = self
             .subtasks
             .iter_mut()

@@ -7,13 +7,14 @@
 use super::records::stored_record;
 use super::{ApiError, ApiResult, Body, ok, same_secret};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
 use crate::engine::record::LogOwner;
 use crate::library::artifacts::tool::PageComment;
 use crate::library::artifacts::{self as store, ENTRY};
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse;
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -32,7 +33,7 @@ const BRIDGE_JS: &str = include_str!("../assets/artifact_frame/bridge.js");
 /// the token away.
 fn page_token(local: &str, run: &str, artifact: &str, version: u32) -> String {
     let said = format!("artifact\0{local}\0{run}\0{artifact}\0{version}");
-    crate::base::util::hex(&Sha256::digest(said.as_bytes())[..16])
+    janus_base::util::hex(&Sha256::digest(said.as_bytes())[..16])
 }
 
 /// The run or Solo of a version's address, when the address is right (its owner too); a wrong
@@ -113,7 +114,7 @@ pub(super) async fn shell(
             "notice": t("页面里的脚本会运行，也可能访问网络。", "The page's scripts run, and may reach the network."),
         }
     });
-    let nonce = crate::base::util::hex(&crate::base::util::random_bytes::<16>()?);
+    let nonce = janus_base::util::hex(&janus_base::util::random_bytes::<16>()?);
     // Inside a <script>, `<` is written as an escape so no text of the page's ends the element.
     let data = data.to_string().replace('<', "\\u003c");
     let html = format!(

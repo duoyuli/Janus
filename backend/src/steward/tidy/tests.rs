@@ -2,13 +2,13 @@
 //! a plan, on folders the person lets it tidy only; Janus makes what still holds once the person
 //! runs the plan, and can undo it all.
 
-use crate::base::lang::Lang;
 use crate::steward::agent::work::{Task, Wake};
 use crate::steward::store::activity::ActivityData;
 use crate::steward::store::tidy::{PlanState, TidyOp};
 use crate::steward::tests::{folder, ready, say, typed};
 use crate::steward::tidy::ops;
 use crate::steward::*;
+use janus_base::lang::Lang;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -33,7 +33,7 @@ fn downloads(d: &Path) -> std::path::PathBuf {
 
 /// The steward looks over what came in, folder source `id` along.
 async fn look(app: &Arc<App>, id: &str) {
-    app.steward_organize(crate::base::util::now_ms(), false, Some(id.to_string())).await.unwrap();
+    app.steward_organize(janus_base::util::now_ms(), false, Some(id.to_string())).await.unwrap();
 }
 
 /// The source's tidying, as its card shows it.
@@ -199,7 +199,7 @@ async fn a_plan_stays_in_its_folder_and_keeps_what_is_recent() {
     std::fs::create_dir_all(dl.join("old")).unwrap();
     std::fs::write(dl.join("old/fresh.txt"), "x").unwrap();
     age(&dl.join("old"), 30);
-    let err = ops::check(&dl, vec![(TidyOp::Trash { path: "old".into() }, "g".into())], crate::base::util::now_ms());
+    let err = ops::check(&dl, vec![(TidyOp::Trash { path: "old".into() }, "g".into())], janus_base::util::now_ms());
     assert!(format!("{:#}", err.unwrap_err()).contains("最近 7 天"));
 }
 

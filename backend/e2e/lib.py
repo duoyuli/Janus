@@ -51,7 +51,7 @@ FIXED_RUNTIMES = {"pi": ("pi-acp", "0.0.35-pi1.7.0-j2")}
 # program where Janus unpacked it; e2e runs on Apple silicon only).
 PROGRAM_RUNTIMES = {"opencode": ("@opencode/cli", "node_modules/@opencode/cli-darwin-arm64/bin/opencode"),
                     "grok": ("@xai-official/grok", "grok")}
-# The names that may stand at the top of Janus home: `layout::TOP` in backend/src/base/layout/mod.rs
+# The names that may stand at the top of Janus home: `layout::TOP` in backend/crates/janus-base/src/layout/mod.rs
 # (docs/operations/20261031-deployment.md#layout).
 HOME_TOP = {"config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"}
 

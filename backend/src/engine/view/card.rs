@@ -4,13 +4,13 @@
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{RunState, SubtaskShown, goal_title};
-use crate::base::lang::Lang;
-use crate::base::lang::tr;
-use crate::base::pill::{Pill, Tone};
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::status::MemberStatus;
 use crate::store::db::RecordRow;
+use janus_base::lang::Lang;
+use janus_base::pill::{Pill, Tone};
+use janus_base::tr;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -228,7 +228,7 @@ impl crate::app::App {
     pub(crate) fn at_work_in(
         &self,
         cwd: &std::path::Path,
-        lang: crate::base::lang::Lang,
+        lang: janus_base::lang::Lang,
     ) -> anyhow::Result<Vec<(RecordKind, String)>> {
         let rows = self.db.active_in(&cwd.to_string_lossy())?;
         Ok(rows.iter().map(|r| (r.kind, row_title(r, lang))).collect())

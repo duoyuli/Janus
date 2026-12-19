@@ -119,7 +119,7 @@ impl App {
         goal: impl FnOnce(&str) -> Result<bool>,
     ) -> Result<()> {
         let Said { text, images, by } = m;
-        let said = crate::base::text::message(text);
+        let said = janus_base::text::message(text);
         let said = said.as_str();
         if said.is_empty() && images.is_empty() {
             bail!("消息不能为空");
@@ -130,7 +130,7 @@ impl App {
         let text = crate::attachments::with_lines(said, &images);
         // After taking back a message the agent read, this one says to go by it instead; a
         // slash command runs on its own, as typed.
-        let command = crate::base::text::is_command(&text);
+        let command = janus_base::text::is_command(&text);
         let taken = if command { None } else { self.read_and_taken_back(&h.hub().id, to)? };
         let goal = goal(said)?;
         let main = to.subtask.is_empty() && Actor::of(recipient) == Actor::Lead;
@@ -151,7 +151,7 @@ impl App {
         if open.is_empty() {
             return vec![];
         }
-        let asked = crate::base::config::logged(
+        let asked = janus_base::config::logged(
             self.db.events_of(&h.hub().id, EventKind::QuestionEscalated, 0),
             "reading the questions handed to the person",
         )

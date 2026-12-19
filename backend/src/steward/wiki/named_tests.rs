@@ -6,9 +6,9 @@
 use super::named::{NAMED_MAX, named};
 use super::store::{Author, Page};
 use crate::app::App;
-use crate::base::lang::Lang;
 use crate::steward::agent::work::{Task, Wake};
 use crate::steward::tests::{ready, say, started};
+use janus_base::lang::Lang;
 use serde_json::json;
 use std::sync::Arc;
 

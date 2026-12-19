@@ -2,7 +2,6 @@
 //! taking the session over or handing it back, and switching its controls.
 
 use crate::app::App;
-use crate::base::text::clip;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
@@ -11,6 +10,7 @@ use crate::engine::session::delivery::Delivery;
 use crate::engine::session::messages::Taken;
 use crate::engine::session::*;
 use anyhow::Result;
+use janus_base::text::clip;
 use serde_json::json;
 
 impl App {
@@ -169,7 +169,7 @@ impl App {
                 // have the message all the same, so it is not sent again.
                 // A slash command runs only as a prompt of its own: cut into a turn, the agent
                 // would read it as words. It waits for the turn to end like any queued message.
-                let offered = c.steering && !crate::base::text::is_command(&m.text);
+                let offered = c.steering && !janus_base::text::is_command(&m.text);
                 if !self.steer_in(h, conn, sid, offered, &m, ctx).await {
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Queued);
                     c.wait_for_turn(m);

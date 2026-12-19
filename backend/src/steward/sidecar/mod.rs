@@ -44,7 +44,7 @@ pub fn version() -> String {
         h.update(part.as_bytes());
         h.update([0]);
     }
-    crate::base::util::hex(&h.finalize()[..6])
+    janus_base::util::hex(&h.finalize()[..6])
 }
 
 /// What a run's lines are answered with: each tool call, and in the conversation each answer and
@@ -181,7 +181,7 @@ impl App {
         std::fs::create_dir_all(&parent)?;
         let log = self.cfg.layout.steward_log();
         crate::agents::runtimes::check_node(&self.cfg.node, "管家")?;
-        let staging = parent.join(format!(".staging-{}", crate::base::util::now_ms()));
+        let staging = parent.join(format!(".staging-{}", janus_base::util::now_ms()));
         std::fs::create_dir_all(&staging)?;
         let result = (|| -> Result<()> {
             std::fs::write(staging.join("sidecar.mjs"), SCRIPT)?;
@@ -192,22 +192,22 @@ impl App {
             crate::agents::runtimes::npm_install(&staging, crate::agents::runtimes::Npm::Lockfile, &log)?;
             std::fs::write(
                 staging.join(MARKER),
-                json!({ "version": version(), "installedAt": crate::base::util::now_ms() }).to_string(),
+                json!({ "version": version(), "installedAt": janus_base::util::now_ms() }).to_string(),
             )?;
             if dir.exists() {
-                crate::base::layout::remove(dir);
+                janus_base::layout::remove(dir);
             }
             std::fs::rename(&staging, dir)?;
             Ok(())
         })();
         if result.is_err() {
-            crate::base::layout::remove(&staging);
+            janus_base::layout::remove(&staging);
         }
         result?;
         // Only this version is used from now on.
         for e in std::fs::read_dir(&parent)?.flatten() {
             if e.path() != dir {
-                crate::base::layout::remove(&e.path());
+                janus_base::layout::remove(&e.path());
             }
         }
         Ok(())
@@ -218,7 +218,7 @@ impl App {
     pub(crate) fn spawn_sidecar(&self, dir: &Path) -> Result<Process> {
         let work = self.cfg.layout.steward_tmp();
         std::fs::create_dir_all(&work)?;
-        let log = crate::base::util::open_log(&self.cfg.layout.steward_log())?;
+        let log = janus_base::util::open_log(&self.cfg.layout.steward_log())?;
         let mut cmd = tokio::process::Command::new(&self.cfg.node);
         cmd.arg(dir.join("sidecar.mjs"))
             .current_dir(&work)
@@ -254,7 +254,7 @@ impl App {
         talk: &mut impl Talk,
         stop: Option<&tokio::sync::Notify>,
         settings: &crate::steward::Settings,
-        l: crate::base::lang::Lang,
+        l: janus_base::lang::Lang,
     ) -> Result<String> {
         let mut p = self.spawn_sidecar(dir)?;
         p.send(start).await?;
@@ -367,7 +367,7 @@ pub(crate) enum Ended {
 /// Put a stand-in for the sidecar where this Janus's version would be installed: the script
 /// `script` (run by the test's `node`, which is Python), for tests.
 #[cfg(test)]
-pub(crate) fn stand_in(layout: &crate::base::layout::Layout, script: &Path) {
+pub(crate) fn stand_in(layout: &janus_base::layout::Layout, script: &Path) {
     let dir = layout.steward_sidecar().join(version());
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::copy(script, dir.join("sidecar.mjs")).unwrap();
@@ -382,7 +382,7 @@ mod tests {
     /// by the background for a while, but is when the person needs it.
     #[test]
     fn a_failed_install_is_tried_again_by_the_person_not_the_background() {
-        let dir = crate::base::scratch::dir("steward-sidecar-install");
+        let dir = janus_base::testkit::scratch::dir("steward-sidecar-install");
         let app = crate::app::test_app(&dir);
         drop(Installing::begin(&app));
         assert!(matches!(app.sidecar_install(), Install::Failed { ref error, .. } if error == "安装中断了"));

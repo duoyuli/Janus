@@ -63,7 +63,7 @@ impl App {
     fn refs_root<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess, team: &str) -> PathBuf {
         match access {
             MemoryAccess::Consolidate => {
-                crate::base::config::logged(self.find_team(team), "reading a consolidation's team")
+                janus_base::config::logged(self.find_team(team), "reading a consolidation's team")
                     .flatten()
                     .map(|team| PathBuf::from(team.path))
                     .unwrap_or_default()
@@ -86,7 +86,7 @@ impl App {
             SessionKey::Subtask(id) => e.subtask.as_deref() == Some(id.as_str()),
         };
         let read =
-            |kind| crate::base::config::logged(self.db.events_of(&h.hub().id, kind, 0), "reading what a session read");
+            |kind| janus_base::config::logged(self.db.events_of(&h.hub().id, kind, 0), "reading what a session read");
         let (Some(calls), Some(routed)) = (read(EventKind::ToolCall), read(EventKind::McpRouted)) else {
             return true;
         };
@@ -223,7 +223,7 @@ impl App {
                 return Err(tr!(lang, "{name} 超过 {max} 个字符", "{name} is longer than {max} characters"));
             }
         }
-        if crate::base::text::looks_secret(&format!("{title}\n{hook}\n{body}\n{shared_context}")) {
+        if janus_base::text::looks_secret(&format!("{title}\n{hook}\n{body}\n{shared_context}")) {
             return Err(tr!(
                 lang,
                 "记忆里像是有凭据（密钥、令牌）。团队记忆不保存凭据，去掉后再记",
@@ -326,7 +326,7 @@ impl App {
                     who: member.clone(),
                     author: &author,
                 };
-                let id = crate::base::util::new_id("m");
+                let id = janus_base::util::new_id("m");
                 self.db.insert_memory(&id, &team, &write, now_ms()).map_err(failed)?;
                 let alike: Vec<Memory> = memories
                     .into_iter()

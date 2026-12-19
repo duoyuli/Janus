@@ -11,11 +11,12 @@
 
 use super::board::Conflict;
 use super::{RunState, data, list, text, truthy};
-use crate::base::lang::{Lang, tr};
 use crate::engine::record::events::EventKind;
 use crate::engine::session::delivery::{Delivery, PromptChannel};
 use crate::engine::tools::{CalledTool, JanusTool};
 use crate::store::db::Event;
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -613,7 +614,7 @@ fn summarize_replies(rows: &mut [Row], evs: &[&Event]) {
             continue;
         }
         let words: String = events.iter().filter_map(|s| by_seq.get(s)).map(|e| text(&data(e)["text"])).collect();
-        if let Some(b) = crate::base::text::excerpt(&words, SUMMARY_CHARS) {
+        if let Some(b) = janus_base::text::excerpt(&words, SUMMARY_CHARS) {
             *summary = Some(b);
             *open = Some(false);
         }
@@ -719,7 +720,7 @@ fn turn_rows(rows: &mut Vec<Row>, mut t: Turn<'_>, running: bool, o: &Options<'_
         let summary = if running {
             String::new()
         } else {
-            let worked = crate::base::text::duration(t.end - t.start, o.lang);
+            let worked = janus_base::text::duration(t.end - t.start, o.lang);
             let mut parts = vec![tr!(o.lang, "工作了 {worked}", "Worked for {worked}")];
             parts.extend((!stats.is_empty()).then(|| stats.clone()));
             // A turn over without a reply says so, unless a line of its own says how it ended.

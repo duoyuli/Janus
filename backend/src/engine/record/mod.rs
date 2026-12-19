@@ -11,9 +11,9 @@ pub(crate) mod log;
 pub(crate) mod ops;
 pub(crate) mod status;
 
-use crate::base::layout::{Layout, RecordDirs};
-use crate::base::wire::wire_enum;
 pub(crate) use actor::Actor;
+use janus_base::layout::{Layout, RecordDirs};
+use janus_base::wire_enum;
 use std::path::Path;
 
 wire_enum! {
@@ -139,3 +139,6 @@ pub fn is_attachment(layout: &Layout, path: &Path) -> bool {
     let groups: Vec<&str> = RecordKind::ALL.iter().filter(|k| k.takes_images()).map(|k| k.dir()).collect();
     layout.stored(path, &groups, "attachments", 2)
 }
+
+#[cfg(test)]
+mod tests;

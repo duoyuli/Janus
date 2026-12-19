@@ -10,9 +10,6 @@ pub(crate) mod stats;
 use crate::agents::session_options::employee_session;
 use crate::app::App;
 use crate::app::told::{Happened, Listener};
-use crate::base::util::check_id;
-use crate::base::util::new_id;
-use crate::base::util::now_ms;
 use crate::employee::file::EmployeeFile;
 use crate::employee::history::{Edit, Editor};
 use crate::employee::seeds::{EmployeeSeed, SEEDS};
@@ -22,6 +19,9 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::util::check_id;
+use janus_base::util::new_id;
+use janus_base::util::now_ms;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::json;
@@ -340,7 +340,7 @@ impl App {
         check_id(id)?;
         self.db.delete_employee(id)?;
         for path in self.cfg.layout.employee_paths(id) {
-            crate::base::layout::remove(&path);
+            janus_base::layout::remove(&path);
         }
         let _ = self.changes.send(crate::app::Change::Employees);
         Ok(())
@@ -365,13 +365,13 @@ impl App {
                     bail!("图片超过 {} MB", MAX_AVATAR_SOURCE_BYTES / 1024 / 1024);
                 }
                 let bytes = square_png(&bytes)?;
-                crate::base::util::write_whole(&file, &bytes)?;
+                janus_base::util::write_whole(&file, &bytes)?;
                 employee.avatar = avatar_hash(&bytes);
                 self.put_employee(&employee, &Edit::user())?;
                 Ok(employee)
             }
             None => {
-                crate::base::layout::remove(&file);
+                janus_base::layout::remove(&file);
                 employee.avatar = String::new();
                 self.put_employee(&employee, &Edit::user())?;
                 Ok(employee)
@@ -473,7 +473,7 @@ impl App {
 
     /// Give a default employee the picture this build ships, recording it as the one it was given.
     fn ship_avatar(&self, default: &EmployeeSeed, employee: &mut Employee) -> Result<()> {
-        crate::base::util::write_whole(&self.cfg.layout.employee_avatar(&default.file.id), default.avatar)?;
+        janus_base::util::write_whole(&self.cfg.layout.employee_avatar(&default.file.id), default.avatar)?;
         let hash = avatar_hash(default.avatar);
         employee.avatar = hash.clone();
         if let Some(seed) = employee.seed.as_mut() {
@@ -552,13 +552,13 @@ pub(crate) fn square_png(bytes: &[u8]) -> Result<Vec<u8>> {
 
 fn avatar_hash(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    crate::base::util::hex(&Sha256::digest(bytes)[..8])
+    janus_base::util::hex(&Sha256::digest(bytes)[..8])
 }
 
 /// The hash a default text is remembered by: the first 16 hex digits of its SHA-256.
 pub(crate) fn text_hash(text: &str) -> String {
     use sha2::{Digest, Sha256};
-    crate::base::util::hex(&Sha256::digest(text.as_bytes())[..8])
+    janus_base::util::hex(&Sha256::digest(text.as_bytes())[..8])
 }
 
 /// What employees do on what happened (`Happened`): a deleted agent's employees are unbound.
@@ -567,7 +567,7 @@ pub(crate) struct EmployeeListener;
 impl Listener for EmployeeListener {
     fn heard(&self, app: &App, what: Happened<'_>) {
         if let Happened::AgentGone(agent) = what {
-            crate::base::config::logged(app.unbind_agent(agent), "unbinding a deleted agent's employees");
+            janus_base::config::logged(app.unbind_agent(agent), "unbinding a deleted agent's employees");
         }
     }
 }
@@ -603,7 +603,7 @@ mod seed_tests {
     use std::sync::Arc;
 
     fn app(name: &str) -> (Arc<App>, PathBuf) {
-        let dir = crate::base::scratch::dir(&format!("seed-{name}"));
+        let dir = janus_base::testkit::scratch::dir(&format!("seed-{name}"));
         (test_app(&dir), dir)
     }
 
@@ -632,7 +632,7 @@ mod seed_tests {
         use base64::Engine;
         let (app, dir) = app("avatar");
         let b64 = |b: &[u8]| base64::engine::general_purpose::STANDARD.encode(b);
-        app.save_employee(&crate::base::testkit::input(json!({ "id": "pic", "name": "画像" }))).unwrap();
+        app.save_employee(&janus_base::testkit::input(json!({ "id": "pic", "name": "画像" }))).unwrap();
         assert_eq!(employee(&app, "pic").unwrap()["avatar"], "", "a new employee shows its initials");
         assert!(app.employee_avatar("pic").unwrap().is_none());
 
@@ -660,8 +660,7 @@ mod seed_tests {
             assert!(app.set_employee_avatar("pic", Some(&b64(&picture(30, 60, format)))).is_ok(), "{format:?}");
         }
         app.set_employee_avatar("pic", Some(&b64(&wide))).unwrap();
-        app.save_employee(&crate::base::testkit::input(json!({ "id": "pic", "name": "改了名", "avatar": "" })))
-            .unwrap();
+        app.save_employee(&janus_base::testkit::input(json!({ "id": "pic", "name": "改了名", "avatar": "" }))).unwrap();
         assert_eq!(employee(&app, "pic").unwrap()["avatar"], json!(saved.avatar), "editing keeps the picture");
 
         assert_eq!(app.set_employee_avatar("pic", None).unwrap().avatar, "");
@@ -799,13 +798,13 @@ mod seed_tests {
             (stored["duty"].as_str().unwrap(), stored["prompt"].as_str().unwrap()),
             (developer.file.duty.as_str(), developer.file.prompt.as_str())
         );
-        assert!(seed_updates(&crate::base::testkit::input(stored.clone())).is_empty());
+        assert!(seed_updates(&janus_base::testkit::input(stored.clone())).is_empty());
         let qa = SEEDS.iter().find(|default| default.file.id == "lei-jun").unwrap();
         let stored = employee(&app, "lei-jun").unwrap();
         assert_eq!(stored["prompt"], "我改过的指令", "edited text is the person's");
         assert_eq!(stored["duty"], qa.file.duty, "the untouched field still moves");
         assert_eq!(
-            Value::Object(seed_updates(&crate::base::testkit::input(stored.clone()))),
+            Value::Object(seed_updates(&janus_base::testkit::input(stored.clone()))),
             json!({ "prompt": qa.file.prompt })
         );
         let listed =
@@ -815,7 +814,7 @@ mod seed_tests {
         // Saving from the editor keeps the origin; the editor cannot set it.
         let mut body = stored.clone();
         body["seed"] = json!({ "id": "qiu-bojun" });
-        app.save_employee(&crate::base::testkit::input(body)).unwrap();
+        app.save_employee(&janus_base::testkit::input(body)).unwrap();
         assert_eq!(employee(&app, "lei-jun").unwrap()["seed"], stored["seed"]);
 
         // Keeping the person's text stops the offer; a later start leaves it alone.
@@ -824,7 +823,7 @@ mod seed_tests {
         app.sync_seeds().unwrap();
         let stored = employee(&app, "lei-jun").unwrap();
         assert_eq!(stored["prompt"], "我改过的指令");
-        assert!(seed_updates(&crate::base::testkit::input(stored.clone())).is_empty());
+        assert!(seed_updates(&janus_base::testkit::input(stored.clone())).is_empty());
 
         // Taking the new text replaces it.
         given(&app, "lei-jun", &qa.file.duty, "又改了一次");
@@ -844,19 +843,19 @@ mod id_tests {
     /// team is saved, and deleting an employee by such an id touches nothing outside.
     #[test]
     fn ids_that_could_leave_their_folder_are_refused() {
-        let dir = crate::base::scratch::dir("ids");
+        let dir = janus_base::testkit::scratch::dir("ids");
         let app = test_app(&dir);
         // `<home>/../outside.json`, should an id ever name a path.
         let outside = dir.join("outside.json");
         std::fs::write(&outside, "keep").unwrap();
         for bad in ["../../outside", "a/b", "Upper", "-lead", "x".repeat(41).as_str()] {
             let err = app
-                .save_employee(&crate::base::testkit::input(json!({ "id": bad, "name": "R" })))
+                .save_employee(&janus_base::testkit::input(json!({ "id": bad, "name": "R" })))
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("不合法"), "employee id {bad}: {err}");
             let err = app
-                .save_team(&crate::base::testkit::input(
+                .save_team(&janus_base::testkit::input(
                     json!({ "id": bad, "name": "W", "path": dir.to_string_lossy() }),
                 ))
                 .unwrap_err()
@@ -867,7 +866,7 @@ mod id_tests {
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep", "nothing outside Janus home is removed");
         // An agent's id names the folder its deletion removes.
         let err = app
-            .save_agent(&crate::base::testkit::input(
+            .save_agent(&janus_base::testkit::input(
                 json!({ "id": "../x", "kind": "claude", "name": "A", "auth": "apikey", "apiKey": "k" }),
             ))
             .unwrap_err()
@@ -892,7 +891,7 @@ mod id_tests {
         );
         // A valid id is kept as given.
         assert_eq!(
-            app.save_employee(&crate::base::testkit::input(json!({ "id": "my-employee", "name": "R" }))).unwrap().id,
+            app.save_employee(&janus_base::testkit::input(json!({ "id": "my-employee", "name": "R" }))).unwrap().id,
             "my-employee"
         );
         let _ = std::fs::remove_dir_all(&dir);

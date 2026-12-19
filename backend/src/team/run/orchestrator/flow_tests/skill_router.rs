@@ -58,12 +58,12 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
     // The next run's catalog lists the used skill first, though alpha comes first by name.
     let members = h.app.run(&run).unwrap().hub.members.clone();
     let next = RecordKind::Goal.dirs(&h.app.cfg.layout, "next");
-    h.app.bundle_members(&next, &members, crate::base::lang::Lang::Zh).unwrap();
+    h.app.bundle_members(&next, &members, janus_base::lang::Lang::Zh).unwrap();
     let md = std::fs::read_to_string(next.bundle("m1").join("skills/janus-skills/SKILL.md")).unwrap();
     assert!(md.find("- notes：").unwrap() < md.find("- alpha：").unwrap(), "{md}");
     // A run in English gets its catalog in English.
     let english = RecordKind::Goal.dirs(&h.app.cfg.layout, "english");
-    h.app.bundle_members(&english, &members, crate::base::lang::Lang::En).unwrap();
+    h.app.bundle_members(&english, &members, janus_base::lang::Lang::En).unwrap();
     let md = std::fs::read_to_string(english.bundle("m1").join("skills/janus-skills/SKILL.md")).unwrap();
     assert!(md.contains("description: At the start of each task, read this catalog"), "{md}");
     assert!(md.find("- notes: ").unwrap() < md.find("- alpha: ").unwrap(), "{md}");

@@ -21,16 +21,16 @@ use crate::agents::local_config::local_source;
 use crate::agents::session_options::mark_defaults;
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::base::lang::Lang;
-use crate::base::util::check_id;
-use crate::base::util::expand_home;
-use crate::base::util::now_ms;
 use crate::store::db::ConfigKind;
 use crate::store::db::Setting;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::lang::Lang;
+use janus_base::util::check_id;
+use janus_base::util::expand_home;
+use janus_base::util::now_ms;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use serde_json::json;
@@ -38,7 +38,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// How an agent signs in to its model: the ids of the catalog's sign-in methods (`kinds`).
     /// Copying this machine's setup, a ChatGPT account (Codex), a Claude subscription's OAuth token,
     /// or a custom API (a key for Codex, environment lines for Claude Code and Pi).
@@ -50,7 +50,7 @@ crate::base::wire::wire_enum! {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// The wire format of Pi's custom API (`api`): which of Pi's API implementations talks to the
     /// endpoint, and where its model list is (`janus-pi-gateway.mjs`).
     pub(crate) enum ModelApi {
@@ -60,7 +60,7 @@ crate::base::wire::wire_enum! {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// The stored `status` of an agent's check; `AgentCheck` is what it reads as.
     enum CheckStatus {
         Unchecked = "unchecked",
@@ -73,7 +73,7 @@ crate::base::wire::wire_enum! {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// Where an agent stands for the person, in the order they clear it: signing in, then the
     /// check of its configuration (`AgentCheck`). The agent's card shows it as one pill.
     pub(crate) enum AgentPhase {
@@ -88,8 +88,8 @@ crate::base::wire::wire_enum! {
 
 impl AgentPhase {
     /// The agent card's status pill.
-    pub(crate) fn pill(self, l: Lang) -> crate::base::pill::Pill {
-        use crate::base::pill::Tone;
+    pub(crate) fn pill(self, l: Lang) -> janus_base::pill::Pill {
+        use janus_base::pill::Tone;
         let (zh, en, tone) = match self {
             AgentPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
             AgentPhase::LoggedOut => ("未登录", "Signed out", Tone::Amber),
@@ -98,7 +98,7 @@ impl AgentPhase {
             AgentPhase::Ok => ("可用", "Ready", Tone::Green),
             AgentPhase::Error => ("失败", "Failed", Tone::Red),
         };
-        crate::base::pill::Pill { text: l.pick(zh, en).into(), tone }
+        janus_base::pill::Pill { text: l.pick(zh, en).into(), tone }
     }
 }
 
@@ -115,7 +115,7 @@ pub(crate) enum AgentCheck {
     Error { error: String, log: String },
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// Where an account login (Codex with ChatGPT) is: stored as the agent's `login.state`,
     /// with when it changed. A login cut off by a timeout or a restart reads as `Failed`/`Timeout`,
     /// and the next login starts afresh.
@@ -517,7 +517,7 @@ impl App {
             let home = self.agent_config(&id);
             let logged_in = self.logged_in(&agent);
             let login_log = agent.login_state().is_some().then(|| {
-                self.redact(&id, &crate::base::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
+                self.redact(&id, &janus_base::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
             });
             let mut options = agent.options.take().unwrap_or_default();
             mark_defaults(&mut options, agent.kind);
@@ -661,11 +661,11 @@ impl App {
     /// `codex`, then `codex-magpie` (from the name) or `codex-2`: short, readable, unique.
     pub fn suggest_agent_id(&self, kind: &str, name: &str) -> Result<String> {
         let taken = |id: &str| self.agent_id_taken(id);
-        let base = crate::base::text::slug(kind, 32).unwrap_or_else(|| "agent".into());
+        let base = janus_base::text::slug(kind, 32).unwrap_or_else(|| "agent".into());
         if !taken(&base)? {
             return Ok(base);
         }
-        if let Some(n) = crate::base::text::slug(name, 32).filter(|n| n != &base) {
+        if let Some(n) = janus_base::text::slug(name, 32).filter(|n| n != &base) {
             let id = if n.starts_with(&base) { n } else { format!("{base}-{n}") };
             if check_id(&id).is_ok() && !taken(&id)? {
                 return Ok(id);
@@ -682,7 +682,7 @@ impl App {
         check_id(id)?;
         self.db.delete_config(ConfigKind::Agent, id)?;
         for path in self.cfg.layout.agent_paths(id) {
-            crate::base::layout::remove(&path);
+            janus_base::layout::remove(&path);
         }
         self.tell(Happened::AgentGone(id));
         Ok(())
@@ -705,8 +705,8 @@ pub(crate) fn test_agent(id: &str, kind: &str, extra: Value) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::testkit::input;
-    use crate::base::util::str_of;
+    use janus_base::testkit::input;
+    use janus_base::util::str_of;
 
     /// Agents as Janus wrote them while it kept them as JSON (`testdata/agents.json`):
     /// every sign-in method of every kind, private variables by name, a check running, failed
@@ -744,7 +744,7 @@ mod tests {
     /// there before the first check with no controls read.
     #[test]
     fn the_setup_screens_read_the_record_with_its_phase() {
-        let dir = crate::base::scratch::dir("the_setup_screens_read_the_record_with_its_phase");
+        let dir = janus_base::testkit::scratch::dir("the_setup_screens_read_the_record_with_its_phase");
         let app = crate::app::test_app(&dir);
         let stored = written_as_json();
         for c in &stored {
@@ -810,7 +810,7 @@ mod tests {
     /// an id an agent or a leftover folder already has.
     #[test]
     fn a_new_agent_gets_a_short_id_no_one_has() {
-        let dir = crate::base::scratch::dir("a_new_agent_gets_a_short_id_no_one_has");
+        let dir = janus_base::testkit::scratch::dir("a_new_agent_gets_a_short_id_no_one_has");
         let app = crate::app::test_app(&dir);
         let suggest = |kind: &str, name: &str| app.suggest_agent_id(kind, name).unwrap();
         assert_eq!(suggest("codex", "Magpie"), "codex");
@@ -825,7 +825,7 @@ mod tests {
         std::fs::create_dir_all(app.agent_dir("codex-magpie")).unwrap();
         assert_eq!(suggest("codex", "Magpie"), "codex-2");
         // An id no agent has, given as if editing, is a new agent's: a folder by it means taken.
-        let save = |body: Value| app.save_agent(&crate::base::testkit::input(body));
+        let save = |body: Value| app.save_agent(&janus_base::testkit::input(body));
         let new = json!({ "id": "codex-magpie", "kind": "codex", "auth": "apikey", "apiKey": "k" });
         assert!(save(new).unwrap_err().to_string().contains("已被占用"), "the left-over folder is not taken over");
         // New agents saved at once each get an id of their own.

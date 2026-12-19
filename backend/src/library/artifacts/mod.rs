@@ -8,9 +8,10 @@
 //! directory by a path the agent names (`source`): only a plain file inside it, none hidden, so a
 //! folder the agent's own environment hides is not read through a publish.
 
-use crate::base::lang::{Lang, tr};
-use crate::base::util::{hex, now_ms, random_bytes};
 use anyhow::{Context, Result};
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::{hex, now_ms, random_bytes};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -276,7 +277,7 @@ pub fn publish(root: &Path, p: Publish, lang: Lang) -> Result<std::result::Resul
         place(&dir, &staging, &mut record, base.as_ref().map(|b| b.version)).map(|ok| ok.then_some(record))
     });
     if !matches!(placed, Ok(Some(_))) {
-        crate::base::layout::remove(&staging);
+        janus_base::layout::remove(&staging);
     }
     match placed? {
         Some(v) => Ok(Ok(v)),

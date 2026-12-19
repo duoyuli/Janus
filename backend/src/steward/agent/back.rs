@@ -89,7 +89,7 @@ impl App {
                 let app = self.clone();
                 Raised::on_drop(move || *app.steward.back.current.lock().unwrap() = None)
             };
-            crate::base::config::logged(self.back_job(job).await, "steward background job failed");
+            janus_base::config::logged(self.back_job(job).await, "steward background job failed");
             drop(done);
         }
     }
@@ -109,7 +109,7 @@ impl App {
             BackJob::Brief => {
                 // The brief reads what the look made of what came in; a look that fails holds it
                 // back no longer than this once.
-                crate::base::config::logged(self.organize_since_last(None).await, "organize before the brief");
+                janus_base::config::logged(self.organize_since_last(None).await, "organize before the brief");
                 self.ask_brief()
             }
             BackJob::Revisit { since } => self.steward_revisit(since).await,
@@ -151,6 +151,6 @@ impl App {
     /// Wait for the background's queue to be done.
     #[cfg(test)]
     pub(crate) async fn back_done(&self) {
-        crate::base::testkit::until("the background is done", || self.back_idle()).await;
+        janus_base::testkit::until("the background is done", || self.back_idle()).await;
     }
 }

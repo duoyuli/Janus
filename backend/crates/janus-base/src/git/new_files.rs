@@ -129,7 +129,7 @@ mod tests {
     /// itself).
     #[test]
     fn new_files_read_as_git_prints_them() {
-        let dir = crate::base::scratch::dir("new-files");
+        let dir = crate::testkit::scratch::dir("new-files");
         let git =
             |args: &[&str]| assert!(super::super::command(&dir).args(args).status().unwrap().success(), "git {args:?}");
         git(&["init", "-q"]);

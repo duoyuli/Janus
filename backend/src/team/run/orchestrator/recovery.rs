@@ -7,12 +7,12 @@
 
 use super::actions::never_started;
 use super::*;
-use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
 use crate::engine::record::status::AfterRestart;
 use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 use crate::engine::view::PauseCause;
 use crate::team::run::model::event_data::AfterAttempt;
+use janus_base::lang::Lang;
 
 impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -220,7 +220,7 @@ impl App {
                 // Working again (it holds its slot as a running run now), or waiting for the person.
                 app.queue.continued(&id);
                 if let Err(err) = resumed {
-                    crate::base::config::logged(
+                    janus_base::config::logged(
                         app.record(
                             &id,
                             ev(
@@ -232,7 +232,7 @@ impl App {
                         ),
                         "recording that a run did not continue after the restart",
                     );
-                    crate::base::config::log(format!("could not continue run {id} after the restart: {err:#}"));
+                    janus_base::config::log(format!("could not continue run {id} after the restart: {err:#}"));
                 }
                 app.pump();
             }
@@ -254,7 +254,7 @@ impl App {
             if let Some(subtask) = asked.subtask.as_deref().filter(|t| !t.is_empty()) {
                 e = e.subtask(subtask).attempt(asked.attempt.unwrap_or_default());
             }
-            crate::base::config::logged(
+            janus_base::config::logged(
                 self.record(&asked.record_id, e),
                 &format!("withdrawing request {key} of {} after the restart", asked.record_id),
             );
@@ -269,7 +269,7 @@ impl App {
     pub fn recover(&self) -> Result<()> {
         self.db.interrupt_commands()?;
         for (run_id, subtask, n) in self.db.orphaned_attempts()? {
-            crate::base::config::logged(
+            janus_base::config::logged(
                 self.db.update_attempt(
                     &run_id,
                     &subtask,
@@ -281,7 +281,7 @@ impl App {
             );
         }
         for run_id in self.db.unfinished_runs()? {
-            crate::base::config::logged(self.recover_run(&run_id), &format!("recovering run {run_id}"));
+            janus_base::config::logged(self.recover_run(&run_id), &format!("recovering run {run_id}"));
         }
         // A chat, a Loop's session or a consolidation waits for the person, or its Loop's next wake.
         for id in self.db.unfinished_solos()? {
@@ -292,7 +292,7 @@ impl App {
                         .data(json!({ "after": AfterRestart::Person })),
                 )
                 .and_then(|_| self.db.set_solo_status(&id, RecordStatus::Interrupted));
-            crate::base::config::logged(recovered, &format!("recovering {id}"));
+            janus_base::config::logged(recovered, &format!("recovering {id}"));
         }
         self.withdraw_stale_requests()?;
         // An accepted run kept its worktree while its conversation was open; nothing works there
@@ -303,7 +303,7 @@ impl App {
         for row in self.db.worktree_runs()? {
             let id = row.id.as_str();
             let Some(snapshot) =
-                crate::base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
+                janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
             else {
                 continue;
             };
@@ -311,18 +311,18 @@ impl App {
             let base_ref = snapshot.base_ref.as_str();
             if row.status == RecordStatus::Accepted && self.moved_on_since_merge(id, base_ref) {
                 if let Err(err) = self.redeliver_after_restart(id) {
-                    crate::base::config::log(format!("could not deliver accepted run {id} again: {err:#}"));
+                    janus_base::config::log(format!("could not deliver accepted run {id} again: {err:#}"));
                 }
                 continue;
             }
             let _writing = self.worktree_writes.take();
             if row.status != RecordStatus::Accepted {
-                crate::base::git::heal_worktree(repo, &self.worktree_root(id));
+                janus_base::git::heal_worktree(repo, &self.worktree_root(id));
                 continue;
             }
             let kept = self.cfg.layout.deleted_runs();
             if let Err(err) = crate::worktrees::remove(repo, &self.worktree_root(id), &kept, id, "HEAD") {
-                crate::base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
+                janus_base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
             }
         }
         Ok(())

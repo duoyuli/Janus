@@ -11,8 +11,6 @@
 //! the processes it spawned (its process group). The transports themselves are in `library::mcp::client`.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::util::now_ms;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
@@ -26,6 +24,9 @@ use crate::library::{Resource, ResourceKind};
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::now_ms;
 use janus_code_mode::tool_text;
 use serde_json::Value;
 use serde_json::json;
@@ -233,7 +234,7 @@ pub(crate) fn routed_name(server: &str, tool: &str) -> String {
     if name == plain && name.len() <= NAME_MAX && !server.contains(SEP) && !server.ends_with('_') {
         return name;
     }
-    let hash = crate::base::util::hex(&Sha256::digest(format!("{server}\0{tool}").as_bytes())[..4]);
+    let hash = janus_base::util::hex(&Sha256::digest(format!("{server}\0{tool}").as_bytes())[..4]);
     format!("{}_{hash}", &name[..name.len().min(NAME_MAX - hash.len() - 1)])
 }
 
@@ -300,7 +301,7 @@ impl<H: Holder + Send + Sync + 'static> Reach for Seat<H> {
         if self.router().closed.load(Ordering::SeqCst) {
             return Err(stopped(self.lang()));
         }
-        crate::base::util::open_log(&log)
+        janus_base::util::open_log(&log)
     }
 
     /// Who called which server's tool, how long it took and how it ended; never the arguments,
@@ -331,7 +332,7 @@ impl App {
         let now: std::collections::HashMap<String, Resource> = match self.items() {
             Ok(items) => items.into_iter().map(|i| (i.id.clone(), i)).collect(),
             Err(err) => {
-                crate::base::config::log(format!("the library could not be read for the MCP router: {err:#}"));
+                janus_base::config::log(format!("the library could not be read for the MCP router: {err:#}"));
                 return BTreeMap::new();
             }
         };
@@ -408,7 +409,7 @@ impl App {
             };
             match listed {
                 Some(Ok(card)) => out.push((item, card)),
-                Some(Err(err)) => crate::base::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
+                Some(Err(err)) => janus_base::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
                 None => {
                     let (app, w, i) = (self.clone(), who.clone(), item.clone());
                     asking.push((item, tokio::spawn(async move { app.live_card(&w, &i).await })));
@@ -418,9 +419,9 @@ impl App {
         for (item, job) in asking {
             match tokio::time::timeout_at(until, job).await {
                 Ok(Ok(Ok(card))) => out.push((item, card)),
-                Ok(Ok(Err(err))) => crate::base::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
+                Ok(Ok(Err(err))) => janus_base::config::log(format!("MCP 路由列不出 {} 的工具：{err:#}", item.name)),
                 Ok(Err(_)) => {}
-                Err(_) => crate::base::config::log(format!("MCP 路由的 {} 还在启动，这次先不列出", item.name)),
+                Err(_) => janus_base::config::log(format!("MCP 路由的 {} 还在启动，这次先不列出", item.name)),
             }
         }
         out
@@ -615,7 +616,7 @@ mod tests {
     /// The sweep stops a server left unused for `IDLE` and leaves one in use.
     #[tokio::test]
     async fn idle_servers_stop() {
-        let dir = crate::base::scratch::dir("sweep");
+        let dir = janus_base::testkit::scratch::dir("sweep");
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
         let server = McpServer::Stdio {
             command: "python3".into(),
@@ -623,9 +624,9 @@ mod tests {
             env_keys: vec![],
         };
         let (values, log) = (crate::library::McpValues::default(), dir.join("log"));
-        let sandbox = crate::base::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
+        let sandbox = janus_base::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
         let start =
-            || Backend::start(&server, &values, &sandbox, &dir, || crate::base::util::open_log(&log), START_WAIT);
+            || Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT);
         let router = McpRouter::default();
         let (idle, busy) = (start().await.unwrap(), start().await.unwrap());
         *router.slot("idle").try_lock().unwrap() = Some(idle.clone());
@@ -643,7 +644,7 @@ mod tests {
     /// the start is through, instead of leaving it running in its slot until the run is dropped.
     #[tokio::test]
     async fn closing_stops_a_server_stored_while_closing() {
-        let dir = crate::base::scratch::dir("close-held");
+        let dir = janus_base::testkit::scratch::dir("close-held");
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
         let server = McpServer::Stdio {
             command: "python3".into(),
@@ -651,11 +652,10 @@ mod tests {
             env_keys: vec![],
         };
         let (values, log) = (crate::library::McpValues::default(), dir.join("log"));
-        let sandbox = crate::base::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
-        let started =
-            Backend::start(&server, &values, &sandbox, &dir, || crate::base::util::open_log(&log), START_WAIT)
-                .await
-                .unwrap();
+        let sandbox = janus_base::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
+        let started = Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT)
+            .await
+            .unwrap();
         let router = McpRouter::default();
         let slot = router.slot("late");
         let mut held = slot.lock().await;

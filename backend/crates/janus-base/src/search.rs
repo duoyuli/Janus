@@ -175,8 +175,8 @@ mod tests {
     /// English each with the record it is after, which has to be among the first three found.
     #[test]
     fn evaluation_set_finds_what_each_query_is_after() {
-        let set: serde_json::Value =
-            serde_json::from_str(include_str!("../../testdata/search_eval.json")).expect("the evaluation set is JSON");
+        let set: serde_json::Value = serde_json::from_str(include_str!("../../../testdata/search_eval.json"))
+            .expect("the evaluation set is JSON");
         let records = set["records"].as_array().unwrap();
         let docs: Vec<Vec<(f64, &str)>> = records
             .iter()

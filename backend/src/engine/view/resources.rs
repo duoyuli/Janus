@@ -4,11 +4,12 @@
 //! how often this session read it; and why one was not given. View only: nothing here turns a
 //! resource on or off.
 
-use crate::base::lang::{Lang, tr};
 use crate::engine::record::events::EventKind;
 use crate::library::view::{WarmStatus, origin, tools_title, warm_status};
 use crate::library::{McpTool, Warm};
 use crate::store::db::Event;
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;

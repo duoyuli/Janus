@@ -6,11 +6,12 @@
 //! group, which ends at its time limit, with the conversation, or when the shell is turned off.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
 use crate::steward::agent::tools::{log_by, tool};
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{ActivityData, RanEnd, RanLog};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde_json::{Value, json};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -129,7 +130,7 @@ impl App {
         };
         if !matches!(end, RanEnd::Exited { .. } | RanEnd::Signaled) {
             if let Some(pid) = pid {
-                crate::base::process::stop_group(pid);
+                janus_base::process::stop_group(pid);
             }
             let _ = child.wait().await;
         }
@@ -143,7 +144,7 @@ impl App {
             // As every tool's log line: only while the consent holds.
             let _acting = self.steward.acting.lock().unwrap();
             if self.steward_settings().is_ok_and(|s| self.steward_ready(&s)) {
-                let log = RanLog { command: crate::base::text::clip(command, COMMAND_KEPT), end: end.clone(), ms };
+                let log = RanLog { command: janus_base::text::clip(command, COMMAND_KEPT), end: end.clone(), ms };
                 log_by(self, ActivityData::Ran(log), wake.by.clone())?;
             }
         }

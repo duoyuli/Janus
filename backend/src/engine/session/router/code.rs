@@ -42,7 +42,7 @@ pub(super) fn spec(skills: &[CodeSkill], lang: Lang) -> Value {
             .iter()
             .take(SKILLS_SAID)
             .map(|k| {
-                let about = crate::base::text::one_line(&k.about, SKILL_ABOUT);
+                let about = janus_base::text::one_line(&k.about, SKILL_ABOUT);
                 let key = k.name.replace('-', "_");
                 if about.is_empty() {
                     format!("skills.{key}")

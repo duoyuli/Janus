@@ -129,7 +129,7 @@ pub fn read() -> Settings {
     let home = std::env::var("JANUS_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|_| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".janus"));
-    let file: toml::Table = std::fs::read_to_string(crate::base::layout::Layout::new(&home).config_file())
+    let file: toml::Table = std::fs::read_to_string(crate::layout::Layout::new(&home).config_file())
         .ok()
         .and_then(|t| t.parse().ok())
         .unwrap_or_default();
@@ -199,8 +199,8 @@ pub fn log_into(file: PathBuf) {
 pub fn log(line: impl AsRef<str>) {
     let line = line.as_ref();
     eprintln!("janus: {line}");
-    if let Some(Ok(mut f)) = LOG_FILE.get().map(|file| crate::base::util::open_log(file)) {
-        let _ = writeln!(f, "{} {line}", utc(crate::base::util::now_ms()));
+    if let Some(Ok(mut f)) = LOG_FILE.get().map(|file| crate::util::open_log(file)) {
+        let _ = writeln!(f, "{} {line}", utc(crate::util::now_ms()));
     }
 }
 

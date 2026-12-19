@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-crate::base::wire::wire_enum! {
+crate::wire_enum! {
     /// A language Janus writes what it tells agents in.
     // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
     #[derive(Default)]
@@ -42,21 +42,21 @@ impl Lang {
 
 /// Format the text in `lang`'s version: `tr!(lang, "中文 {x}", "English {x}")`, with the same
 /// arguments for both, written inline or after the two strings.
+#[macro_export]
 macro_rules! tr {
     ($lang:expr, $zh:literal, $en:literal $(,)?) => {
         match $lang {
-            $crate::base::lang::Lang::Zh => format!($zh),
-            $crate::base::lang::Lang::En => format!($en),
+            $crate::lang::Lang::Zh => format!($zh),
+            $crate::lang::Lang::En => format!($en),
         }
     };
     ($lang:expr, $zh:literal, $en:literal, $($arg:tt)+) => {
         match $lang {
-            $crate::base::lang::Lang::Zh => format!($zh, $($arg)+),
-            $crate::base::lang::Lang::En => format!($en, $($arg)+),
+            $crate::lang::Lang::Zh => format!($zh, $($arg)+),
+            $crate::lang::Lang::En => format!($en, $($arg)+),
         }
     };
 }
-pub(crate) use tr;
 
 #[cfg(test)]
 mod tests {

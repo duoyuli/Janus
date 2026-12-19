@@ -176,7 +176,7 @@ fn a_key_saved_before_versions_gets_one() {
     let home = super::tests::home_of(&path).to_path_buf();
     drop(super::tests::open(&path).unwrap());
     let file = home.join("data/secrets/steward/key.json");
-    crate::base::util::write_private(&file, br#"{"key":"sk-old"}"#).unwrap();
+    janus_base::util::write_private(&file, br#"{"key":"sk-old"}"#).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
     conn.execute(
@@ -446,7 +446,7 @@ fn steward_names_follow_the_screens() {
         )
         .unwrap();
     }
-    crate::base::util::write_private(&home.join("data/secrets/steward/weixin.json"), b"{}").unwrap();
+    janus_base::util::write_private(&home.join("data/secrets/steward/weixin.json"), b"{}").unwrap();
     drop(conn);
 
     let (db, _) = super::tests::open(&path).unwrap();

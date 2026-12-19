@@ -7,8 +7,9 @@
 //! judging its state themselves. Here is only what both kinds share.
 
 use super::status::RecordStatus;
-use crate::base::lang::{Lang, tr};
-use crate::base::wire::wire_enum;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::wire_enum;
 use serde::Serialize;
 use std::collections::BTreeMap;
 

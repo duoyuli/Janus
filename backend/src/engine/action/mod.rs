@@ -8,9 +8,9 @@ pub(crate) mod retract;
 pub(crate) mod session;
 pub(crate) use session::Said;
 
-use crate::base::lang::Lang;
 use crate::engine::record::ops::{self, RecordOp};
 use crate::engine::session::{ControlVia, InputAction};
+use janus_base::lang::Lang;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -248,7 +248,7 @@ pub enum ActionReply {
     Settled(Settled),
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// How a request the person answers again was settled before.
     pub enum Settled {
         Answered = "answered",

@@ -3,8 +3,8 @@
 //! readers match on it; a row whose data does not fit its kind is an error, as no release wrote
 //! one (version 69 dropped those there were).
 
-use crate::base::wire::wire_enum;
 use crate::steward::wiki::store::Author;
+use janus_base::wire_enum;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -150,8 +150,8 @@ pub enum PassedTo {
 
 impl PassedTo {
     /// Who it went to, in words: 「「X」团队」, 「和 X 的对话」.
-    pub fn words(&self, l: crate::base::lang::Lang) -> String {
-        use crate::base::lang::tr;
+    pub fn words(&self, l: janus_base::lang::Lang) -> String {
+        use janus_base::tr;
         match self {
             PassedTo::Team { team } => tr!(l, "「{team}」团队", "the {team} team"),
             PassedTo::Chat { with } => tr!(l, "和 {with} 的对话", "the chat with {with}"),
@@ -395,7 +395,7 @@ pub struct Activity {
 impl Activity {
     /// A new entry, done at `at`.
     pub fn new(data: ActivityData, by: Option<String>, at: i64) -> Activity {
-        Activity { id: crate::base::util::new_id("l"), by, data, at, undone_at: None }
+        Activity { id: janus_base::util::new_id("l"), by, data, at, undone_at: None }
     }
 
     pub fn kind(&self) -> ActivityKind {

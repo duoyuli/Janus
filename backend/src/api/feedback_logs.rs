@@ -4,9 +4,10 @@
 //! person reads them there before submitting, and nothing leaves the Mac without that.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::problem::Logs;
 use anyhow::{Result, anyhow};
+use janus_base::lang::Lang;
+use janus_base::problem::Logs;
+use janus_base::tr;
 use std::path::{Path, PathBuf};
 
 /// Lines kept from the end of each log.
@@ -59,7 +60,7 @@ impl App {
         let sections: Vec<String> = files
             .iter()
             .filter_map(|(path, lines)| {
-                let tail = crate::base::util::file_tail(path, *lines);
+                let tail = janus_base::util::file_tail(path, *lines);
                 if tail.trim().is_empty() {
                     return None;
                 }
@@ -202,7 +203,8 @@ fn tokens(line: &str) -> String {
 mod tests {
     use super::*;
     use crate::app::test_app;
-    use crate::base::testkit::{resolved_dir, set_up_steward, write};
+    use crate::app::testkit::set_up_steward;
+    use janus_base::testkit::{resolved_dir, write};
 
     /// Tokens are taken out by their shape and by the word before them; ordinary words stay.
     #[test]

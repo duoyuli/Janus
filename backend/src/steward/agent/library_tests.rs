@@ -2,10 +2,10 @@
 //! agent gets the tools, only while the person lets it; a tool runs at once and is logged under the
 //! reply; a skill is read from the library, never a file outside it.
 
-use crate::base::lang::Lang;
 use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::activity::{ActivityData, UsedTool};
 use crate::steward::tests::{ready, typed};
+use janus_base::lang::Lang;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

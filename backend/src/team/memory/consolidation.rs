@@ -5,8 +5,6 @@
 
 use super::*;
 use crate::app::told::{Happened, Listener};
-use crate::base::pill::Tone;
-use crate::base::turn::Turns;
 use crate::engine::action::Refused;
 use crate::engine::record::Actor;
 use crate::engine::record::LogOwner;
@@ -23,6 +21,8 @@ use crate::team::Team;
 use crate::team::memory::commits::{self, Commit, Span};
 use crate::team::memory::said::{Said, Speaker};
 use crate::team::memory::store::{ChangeBy, MemoryChange};
+use janus_base::pill::Tone;
+use janus_base::turn::Turns;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -139,7 +139,7 @@ impl App {
                 return;
             };
             if let Err(e) = app.db.purge_taken_out_memories(now_ms() - KEEP_TAKEN_OUT_MS) {
-                crate::base::config::log(format!("dropping memories taken out long ago failed: {e:?}"));
+                janus_base::config::log(format!("dropping memories taken out long ago failed: {e:?}"));
             }
             let due = (|| -> Result<bool> {
                 let consolidations = app.consolidations(&team)?;
@@ -153,7 +153,7 @@ impl App {
             if due.unwrap_or(false)
                 && let Err(e) = app.consolidate(&team).await
             {
-                crate::base::config::log(format!("consolidating the team memory of {team} failed: {e:?}"));
+                janus_base::config::log(format!("consolidating the team memory of {team} failed: {e:?}"));
             }
         });
     }
@@ -176,16 +176,14 @@ impl App {
                 Ok(Some(outside)) => outside,
                 Ok(None) => return,
                 Err(e) => {
-                    return crate::base::config::log(format!(
+                    return janus_base::config::log(format!(
                         "checking {team_id} for a first consolidation failed: {e:?}"
                     ));
                 }
             };
             match app.start_consolidation(&team_id, Some((None, outside))).await {
                 Ok(solo) => app.until_ended(&solo).await,
-                Err(e) => {
-                    crate::base::config::log(format!("the first consolidation of {team_id} did not start: {e:?}"))
-                }
+                Err(e) => janus_base::config::log(format!("the first consolidation of {team_id} did not start: {e:?}")),
             }
         });
     }
@@ -209,7 +207,7 @@ impl App {
             let ended = self.consolidation_starts.ended.notified();
             tokio::pin!(ended);
             ended.as_mut().enable();
-            let row = crate::base::config::logged(self.db.record(solo), "reading a consolidation").flatten();
+            let row = janus_base::config::logged(self.db.record(solo), "reading a consolidation").flatten();
             if !row.is_some_and(|r| working(&r)) {
                 return;
             }
@@ -222,7 +220,7 @@ impl App {
     /// At start, every team gets its first consolidation from its commits if it is due
     /// (`first_from_commits`), one after another.
     pub fn first_consolidations(&self) {
-        for team in crate::base::config::logged(self.teams(), "reading the teams").unwrap_or_default() {
+        for team in janus_base::config::logged(self.teams(), "reading the teams").unwrap_or_default() {
             self.first_from_commits(&team.id);
         }
     }
@@ -283,7 +281,7 @@ impl App {
             repo == top || real(repo) == real(top)
         };
         let merges =
-            crate::base::config::logged(self.db.merge_backs_since(merges_since), "reading what runs brought back")
+            janus_base::config::logged(self.db.merge_backs_since(merges_since), "reading what runs brought back")
                 .unwrap_or_default();
         let merges: Vec<_> = merges.into_iter().filter(|m| m.brought && same(&m.repo)).collect();
         // Commit times are in seconds.
@@ -291,7 +289,7 @@ impl App {
         let ranges: Vec<(String, String)> = merges.into_iter().filter_map(|m| Some((m.onto?, m.result))).collect();
         let brought = commits::of_runs(dir, &ranges);
         let is_run = |id: &str| {
-            crate::base::config::logged(self.db.record(id), "reading a run a commit names")
+            janus_base::config::logged(self.db.record(id), "reading a run a commit names")
                 .flatten()
                 .is_some_and(|r| r.kind == RecordKind::Goal)
         };
@@ -381,7 +379,7 @@ impl App {
         // instructions: they say how it does its work, and consolidating is not that work.
         let member = crate::team::Member { employee_prompt: String::new(), ..self.single_member(&employee)? };
         let deleted = self.db.user_deleted_memories(team_id)?;
-        let id = crate::base::util::new_id("r");
+        let id = janus_base::util::new_id("r");
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "team": { "id": team.id, "name": team.name } });
         let run =

@@ -111,7 +111,7 @@ impl App {
                 }
             };
             let n = self.entry_number(e)?.map(|n| format!(" #{n}")).unwrap_or_default();
-            let text = crate::base::text::one_line(&e.text, 200);
+            let text = janus_base::text::one_line(&e.text, 200);
             let text = if text.is_empty() { String::new() } else { format!("：{text}") };
             Ok(format!("- {} · {place}{off} · {} · {}{n} · {}{text}", e.run, e.run_title, e.label, e.title))
         };
@@ -203,8 +203,8 @@ fn team_words(name: String, l: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Part, SeenOnly};
-    use crate::base::lang::Lang;
     use crate::engine::record::{RecordKind, SoloKind};
+    use janus_base::lang::Lang;
 
     /// A goal of a team set to Off and a Loop's or consolidation's session of an open team are
     /// both seen only, for different reasons, each said so.

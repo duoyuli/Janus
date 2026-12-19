@@ -23,7 +23,7 @@ impl App {
 /// dir, and from the host only the few variables in `HOST_ENV`. Each agent gets one; so does each
 /// MCP server the router runs.
 // @project-doc docs/operations/20261031-security.md#agent_isolation
-pub(crate) fn sandbox_vars(sandbox: &crate::base::layout::Sandbox) -> Result<Vec<(String, String)>> {
+pub(crate) fn sandbox_vars(sandbox: &janus_base::layout::Sandbox) -> Result<Vec<(String, String)>> {
     let root = sandbox.home.clone();
     let paths = [
         ("HOME", root.clone()),

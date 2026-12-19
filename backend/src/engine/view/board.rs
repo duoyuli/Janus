@@ -51,7 +51,7 @@ impl PendingKey<'_> {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What an open item is. Those up to `SeatWait` wait on the person; the rest are the lead's to
     /// settle.
     pub enum PendingKind {
@@ -193,7 +193,7 @@ impl PendingFact {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What an agent's input request (`elicitation/create`) asks for, as ACP names it.
     pub enum InputMode {
         /// Fill in a form.
@@ -651,7 +651,7 @@ fn request_fact(st: &RunState, r: &Request) -> PendingFact {
         }
         RequestKind::Approval => {
             o.options = r.d["options"].clone();
-            o.text = crate::base::text::show_hidden(&text(&r.d["command"]));
+            o.text = janus_base::text::show_hidden(&text(&r.d["command"]));
             o.approval = Some(super::words::Approval::of(&r.d));
         }
         RequestKind::Input => {

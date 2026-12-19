@@ -4,8 +4,9 @@
 //! words, in `initialize`'s instructions and in `find_tools`' description, are how its model
 //! learns what there is to find.
 
-use crate::base::lang::{Lang, tr};
-use crate::base::text::{cut_at_word, squash};
+use janus_base::lang::Lang;
+use janus_base::text::{cut_at_word, squash};
+use janus_base::tr;
 
 /// How much of the first line, naming every server, an agent is sure to show: Pi shows a server
 /// as its instructions' first line cut at 250 characters, and magpie keeps to it.

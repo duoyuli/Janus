@@ -8,7 +8,8 @@
 //! module for its source, which knows that source's errors and what fixes them; one none of them
 //! knows is `Problem::unknown`, its words in the details and a way to report it.
 
-use crate::base::lang::{Lang, tr};
+use crate::lang::Lang;
+use crate::tr;
 use serde::{Deserialize, Serialize};
 
 pub mod account;
@@ -17,7 +18,7 @@ pub mod git;
 pub mod install;
 pub mod net;
 
-crate::base::wire::wire_enum! {
+crate::wire_enum! {
     /// Who can make it right, which decides how it is said.
     pub enum Owner {
         /// The person: a setting, a sign-in, something on their Mac.
@@ -31,7 +32,7 @@ crate::base::wire::wire_enum! {
     }
 }
 
-crate::base::wire::wire_enum! {
+crate::wire_enum! {
     /// A place in the app a button opens.
     pub enum Place {
         /// Settings › 通用.
@@ -275,13 +276,13 @@ pub fn open_label(place: Place, l: Lang) -> String {
 }
 
 /// Whether `raw`, lowercased, holds any of `words`.
-pub(crate) fn says(raw: &str, words: &[&str]) -> bool {
+pub fn says(raw: &str, words: &[&str]) -> bool {
     let lower = raw.to_lowercase();
     words.iter().any(|w| lower.contains(w))
 }
 
 /// The HTTP status a tool put first in its error (`404 {…}`, `Error: 401 status code`), when it did.
-pub(crate) fn status(raw: &str) -> Option<u16> {
+pub fn status(raw: &str) -> Option<u16> {
     let rest = raw.trim_start();
     let rest = rest.strip_prefix("Error:").map_or(rest, str::trim_start);
     let code = rest.get(..3)?;

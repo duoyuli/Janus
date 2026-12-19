@@ -7,8 +7,6 @@
 //! (event streams and MCP).
 
 use crate::app::App;
-use crate::base::lang::Lang;
-use crate::base::problem::Problem;
 use crate::engine::action::Refused;
 use crate::engine::record::LogOwner;
 use axum::extract::{Extension, RawPathParams, Request, State};
@@ -17,6 +15,8 @@ use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
+use janus_base::lang::Lang;
+use janus_base::problem::Problem;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -94,7 +94,7 @@ impl ApiError {
     /// What it says in `l`, with a fix the status gives where it was written without one.
     fn problem(&self, l: Lang) -> Problem {
         let p = (self.problem.0)(l);
-        if !p.fix.is_empty() || p.owner != crate::base::problem::Owner::User {
+        if !p.fix.is_empty() || p.owner != janus_base::problem::Owner::User {
             return p;
         }
         let fix = match self.status {
@@ -221,7 +221,7 @@ pub(super) fn same_secret(given: &str, secret: &str) -> bool {
 
 /// The language a request asks the service to write in: `?lang=zh|en`, the app's language
 /// (`PUT /api/language`) without it. An unknown one is refused with 400, at every route alike.
-pub(crate) struct Wording(pub crate::base::lang::Lang);
+pub(crate) struct Wording(pub janus_base::lang::Lang);
 
 impl axum::extract::FromRequestParts<Arc<App>> for Wording {
     type Rejection = ApiError;
@@ -234,7 +234,7 @@ impl axum::extract::FromRequestParts<Arc<App>> for Wording {
         let Params(asked) = Params::<Asked>::from_request_parts(parts, app).await?;
         match asked.lang {
             None => Ok(Wording(app.language())),
-            Some(l) => crate::base::lang::Lang::parse(&l)
+            Some(l) => janus_base::lang::Lang::parse(&l)
                 .map(Wording)
                 .ok_or_else(|| ApiError::bad_request(format!("未知的语言：{l}"))),
         }
@@ -402,7 +402,7 @@ fn record_pages() -> Router<Arc<App>> {
 pub fn router(app: Arc<App>, via: Via) -> Router {
     if via == Via::Local {
         // The app and the `janus` command read it from Janus home before their first request.
-        crate::base::config::logged(app.local_token().map(drop), "local token not made");
+        janus_base::config::logged(app.local_token().map(drop), "local token not made");
     }
     Router::new()
         .route("/api/devices", get(devices::list))
@@ -556,7 +556,7 @@ fn content_type(path: &std::path::Path) -> &'static str {
 }
 
 #[cfg(test)]
-pub(crate) fn as_this_mac(layout: &crate::base::layout::Layout) -> reqwest::Client {
+pub(crate) fn as_this_mac(layout: &janus_base::layout::Layout) -> reqwest::Client {
     let token = std::fs::read_to_string(layout.local_token()).expect("the local token is made when Janus serves");
     let mut headers = HeaderMap::new();
     headers.insert(header::AUTHORIZATION, format!("Bearer {}", token.trim()).parse().unwrap());
@@ -684,7 +684,7 @@ mod tests {
     /// refused with 400, whether the route reads or takes a body.
     /// A test app served on loopback; its base URL and a client that reaches it as the local app.
     async fn serve_local(name: &str) -> (String, reqwest::Client) {
-        let app = crate::app::test_app(&crate::base::scratch::dir(name));
+        let app = crate::app::test_app(&janus_base::testkit::scratch::dir(name));
         let layout = app.cfg.layout.clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());

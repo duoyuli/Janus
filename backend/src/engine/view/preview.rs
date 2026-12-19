@@ -68,7 +68,7 @@ type Session = (String, Option<String>);
 // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 #[derive(Default)]
 pub struct Previews {
-    lang: crate::base::lang::Lang,
+    lang: janus_base::lang::Lang,
     workdir: String,
     sessions: BTreeMap<Session, Preview>,
     /// The newest recorded text or thought of each session, by seq.
@@ -78,7 +78,7 @@ pub struct Previews {
 }
 
 impl Previews {
-    pub fn new(lang: crate::base::lang::Lang, workdir: String) -> Previews {
+    pub fn new(lang: janus_base::lang::Lang, workdir: String) -> Previews {
         Previews { lang, workdir, ..Previews::default() }
     }
 

@@ -4,7 +4,6 @@
 
 use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
 use crate::engine::acp::client::{AcpConn, Incoming};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
@@ -18,6 +17,8 @@ use crate::engine::session::status::{MemberStatus, StatusNote};
 use crate::engine::session::*;
 use crate::store::db::Event;
 use anyhow::{Result, anyhow, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use tokio::sync::mpsc;

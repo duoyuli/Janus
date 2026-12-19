@@ -6,11 +6,11 @@
 
 use super::offers::{self, Offer};
 use crate::app::App;
-use crate::base::util::now_ms;
 use crate::library::skill::store;
 use crate::library::{Origin, Resource, ResourceKind, imported_offer, skill};
 use crate::store::db::ConfigKind;
 use anyhow::{Context, Result, anyhow, bail};
+use janus_base::util::now_ms;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -181,11 +181,11 @@ async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
         args.extend(["--branch", git_ref]);
     }
     args.extend(["--", clone_url, fresh_s.as_str()]);
-    if let Err(e) = crate::base::git::fetch(dir, &args, CLONE_TIMEOUT).await.context("拉取仓库失败") {
+    if let Err(e) = janus_base::git::fetch(dir, &args, CLONE_TIMEOUT).await.context("拉取仓库失败") {
         let _ = std::fs::remove_dir_all(&fresh);
         return Err(e);
     }
-    let commit = crate::base::git::fetch(&fresh, &["rev-parse", "HEAD"], CLONE_TIMEOUT).await.unwrap_or_default();
+    let commit = janus_base::git::fetch(&fresh, &["rev-parse", "HEAD"], CLONE_TIMEOUT).await.unwrap_or_default();
     let repo = dir.join("repo");
     let _ = std::fs::remove_dir_all(&repo);
     std::fs::rename(&fresh, &repo)?;
@@ -194,7 +194,7 @@ async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
 
 impl App {
     fn source_dir(&self, id: &str) -> Result<PathBuf> {
-        crate::base::util::check_id(id)?;
+        janus_base::util::check_id(id)?;
         Ok(self.cfg.layout.source(id))
     }
 
@@ -260,7 +260,7 @@ impl App {
         if self.sources()?.iter().any(|s| at.names(s)) {
             bail!("已经添加过这个来源");
         }
-        let id = crate::base::util::new_id("s");
+        let id = janus_base::util::new_id("s");
         let dir = self.source_dir(&id)?;
         let added = async {
             let commit = fetch(&dir, clone_url, &at.git_ref).await?;
@@ -385,11 +385,11 @@ impl App {
                     updated.extend(serde_json::from_value::<Vec<String>>(done["updated"].clone()).unwrap_or_default())
                 }
                 Err(e) => {
-                    crate::base::config::log(format!("来源 {} 没能自动更新：{e:#}", s.url));
+                    janus_base::config::log(format!("来源 {} 没能自动更新：{e:#}", s.url));
                     let _guard = self.library.lock.lock().await;
                     if let Ok(mut s) = self.source(&s.id) {
                         s.update_error = format!("{e:#}");
-                        crate::base::config::logged(self.put_source(&s), "storing a source's update error");
+                        janus_base::config::logged(self.put_source(&s), "storing a source's update error");
                     }
                 }
             }
@@ -409,7 +409,7 @@ impl App {
         for s in self.sources()? {
             let target = if s.git_ref.is_empty() { "HEAD".to_string() } else { s.git_ref.clone() };
             let home = self.cfg.layout.home();
-            let out = crate::base::git::fetch(home, &["ls-remote", "--", &s.clone_url, &target], CLONE_TIMEOUT).await;
+            let out = janus_base::git::fetch(home, &["ls-remote", "--", &s.clone_url, &target], CLONE_TIMEOUT).await;
             answers.push((s.id, target, out.map(|o| remote_head(&o, &s.git_ref))));
         }
         let _guard = self.library.lock.lock().await;

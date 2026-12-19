@@ -115,7 +115,7 @@ pub struct Preflight {
     pub uncommitted: Vec<String>,
 }
 
-pub(crate) fn release_prompt(lang: crate::base::lang::Lang) -> &'static str {
+pub(crate) fn release_prompt(lang: janus_base::lang::Lang) -> &'static str {
     lang.pick(
         "人工介入结束。请结合上面的对话，自主完成原来的子任务。",
         "The person has handed the session back. Taking the conversation above into account, finish the original subtask on your own.",
@@ -164,7 +164,7 @@ pub(crate) struct SubtaskResult {
     /// `rejected`, `inconclusive`), or what it wrote instead, which `verify_result` reports.
     pub(crate) verdict: Option<SaidVerdict>,
     /// The files as they were when the result was handed in (Git working trees only).
-    pub(crate) files: Option<crate::base::git::FilesState>,
+    pub(crate) files: Option<janus_base::git::FilesState>,
 }
 
 /// Where a subtask is, with what only that state has: the attempt a running subtask is on, the failed
@@ -299,7 +299,7 @@ impl Subtask {
     pub(crate) fn set_phase(&mut self, to: SubtaskPhase) {
         let (from, next) = (self.status(), to.status());
         if !from.can_transition_to(next) {
-            crate::base::config::log(format!("subtask {}: illegal status {from:?} -> {next:?}", self.def.id));
+            janus_base::config::log(format!("subtask {}: illegal status {from:?} -> {next:?}", self.def.id));
         }
         debug_assert!(from.can_transition_to(next), "subtask {}: {from:?} -> {next:?}", self.def.id);
         if next.terminal() {
@@ -642,7 +642,7 @@ impl LeadState {
     /// and stays where it was.
     fn go(&mut self, to: LeadPhase) {
         if !self.phase.can_go(&to) {
-            crate::base::config::log(format!("lead: illegal step {:?} -> {to:?}", self.phase));
+            janus_base::config::log(format!("lead: illegal step {:?} -> {to:?}", self.phase));
             debug_assert!(false, "lead: {:?} -> {to:?}", self.phase);
             return;
         }
@@ -731,7 +731,7 @@ pub(crate) struct RunRecord {
     pub(crate) base_ref: String,
     pub(crate) shared_context: String,
     pub(crate) goal_images: Vec<Value>,
-    pub(crate) lang: crate::base::lang::Lang,
+    pub(crate) lang: janus_base::lang::Lang,
     /// The last event already in the log (see `Log::last_seq`).
     pub(crate) last_seq: i64,
     pub(crate) status: RecordStatus,
@@ -772,7 +772,7 @@ impl Run {
     pub(crate) async fn git_facts(&self) -> Option<Value> {
         let w = self.worktree.as_ref()?;
         let head =
-            crate::base::git::query(&self.hub.workdir, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_string());
+            janus_base::git::query(&self.hub.workdir, &["rev-parse", "HEAD"]).await.ok().map(|s| s.trim().to_string());
         Some(json!({ "repo": w.repo, "branch": w.branch, "worktree": self.hub.workdir, "head": head }))
     }
 
@@ -872,7 +872,7 @@ impl Holder for Run {
         }
     }
 
-    fn dirs(&self, layout: &crate::base::layout::Layout) -> crate::base::layout::RecordDirs {
+    fn dirs(&self, layout: &janus_base::layout::Layout) -> janus_base::layout::RecordDirs {
         RecordKind::Goal.dirs(layout, &self.hub.id)
     }
 

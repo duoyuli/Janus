@@ -53,7 +53,7 @@ impl App {
         let l = self.language();
         let mut line =
             vec![l.pick("直接在这个文件夹里改，不另建副本", "Works in this folder itself, no copy").to_string()];
-        match crate::base::git::state(&path).await {
+        match janus_base::git::state(&path).await {
             Some(git) => {
                 let branch = git.branch;
                 line.push(tr!(l, "分支 {branch}", "branch {branch}"));

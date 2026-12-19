@@ -23,11 +23,11 @@
 //!   historic run give the same numbers. It never changes scheduling, budgets, states or delivery,
 //!   and its reminders change nothing.
 
-use crate::base::lang::Lang;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::model::event_data::ReopenReason;
+use janus_base::lang::Lang;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};

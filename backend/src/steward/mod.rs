@@ -22,13 +22,13 @@
 
 use crate::app::told::{Happened, Listener};
 use crate::app::{App, Change};
-use crate::base::util::{new_id, now_ms};
-use crate::base::wire::wire_enum;
 use crate::engine::record::LogOwner;
 use crate::engine::record::status::{RecordStatus, RunOrigin};
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db::{AppSetting, ConfigKind, Setting};
 use anyhow::{Context, Result, bail};
+use janus_base::util::{new_id, now_ms};
+use janus_base::wire_enum;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -132,7 +132,7 @@ wire_enum! {
 
 impl ThinkingLevel {
     /// Its name in the settings' picker.
-    pub fn label(self, l: crate::base::lang::Lang) -> &'static str {
+    pub fn label(self, l: janus_base::lang::Lang) -> &'static str {
         match self {
             ThinkingLevel::Off => l.pick("关", "Off"),
             ThinkingLevel::Minimal => l.pick("最少", "Minimal"),
@@ -236,19 +236,19 @@ impl JanusRecords {
     }
 
     /// What its row and its items are called.
-    pub fn label(self, l: crate::base::lang::Lang) -> String {
+    pub fn label(self, l: janus_base::lang::Lang) -> String {
         match self {
-            JanusRecords::Chats => crate::base::lang::tr!(l, "Janus 对话", "Janus chats"),
-            JanusRecords::Runs => crate::base::lang::tr!(l, "Janus 任务", "Janus runs"),
+            JanusRecords::Chats => janus_base::tr!(l, "Janus 对话", "Janus chats"),
+            JanusRecords::Runs => janus_base::tr!(l, "Janus 任务", "Janus runs"),
         }
     }
 
     /// What of it is read, as its row says beside where it is kept.
-    pub fn reads(self, l: crate::base::lang::Lang) -> String {
+    pub fn reads(self, l: janus_base::lang::Lang) -> String {
         match self {
-            JanusRecords::Chats => crate::base::lang::tr!(l, "你在对话里发的消息", "What you sent in chats"),
+            JanusRecords::Chats => janus_base::tr!(l, "你在对话里发的消息", "What you sent in chats"),
             JanusRecords::Runs => {
-                crate::base::lang::tr!(l, "任务的目标和你之后发的消息", "Run goals and what you sent after")
+                janus_base::tr!(l, "任务的目标和你之后发的消息", "Run goals and what you sent after")
             }
         }
     }
@@ -514,7 +514,7 @@ impl Source {
     /// What it is called in `l`: the name the person gave it, else its kind's (a folder's own
     /// name, the service of a connected account). The kind's name is never stored, so it follows
     /// the language.
-    pub fn label(&self, l: crate::base::lang::Lang) -> String {
+    pub fn label(&self, l: janus_base::lang::Lang) -> String {
         if !self.name.is_empty() {
             return self.name.clone();
         }
@@ -522,8 +522,8 @@ impl Source {
             Reads::Folder { path, .. } => {
                 std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
             }
-            Reads::Sessions { .. } => crate::base::lang::tr!(l, "Agent 会话", "Agent sessions"),
-            Reads::Notifications { .. } => crate::base::lang::tr!(l, "系统通知", "Notifications"),
+            Reads::Sessions { .. } => janus_base::tr!(l, "Agent 会话", "Agent sessions"),
+            Reads::Notifications { .. } => janus_base::tr!(l, "系统通知", "Notifications"),
             Reads::Connector(c) => c.preset.name(l),
         }
     }
@@ -652,7 +652,7 @@ impl DayMinute {
 
     /// As a clock shows it, `HH:MM`.
     pub fn text(self) -> String {
-        crate::base::text::hh_mm(self.get())
+        janus_base::text::hh_mm(self.get())
     }
 }
 
@@ -720,7 +720,7 @@ impl Listener for StewardListener {
                 {
                     let id = id.to_string();
                     rt.spawn_blocking(move || {
-                        crate::base::config::logged(
+                        janus_base::config::logged(
                             me.note_consolidation_follow_up(&id),
                             "noting a consolidation's follow-up",
                         )
@@ -729,7 +729,7 @@ impl Listener for StewardListener {
                 false
             }
             Happened::ConsolidationUndone(id) => {
-                crate::base::config::logged(
+                janus_base::config::logged(
                     app.consolidation_undone(id),
                     "taking back an undone consolidation's follow-up",
                 );
@@ -816,7 +816,7 @@ impl App {
         }
         if let Some(level) = ask.thinking {
             if !self.model_takes(&s, level) {
-                bail!("这个模型不支持「{}」这一级思考", level.label(crate::base::lang::Lang::Zh));
+                bail!("这个模型不支持「{}」这一级思考", level.label(janus_base::lang::Lang::Zh));
             }
             // From the next answer on: the conversation starts again with it (`fingerprint`).
             s.thinking = level;
@@ -907,10 +907,10 @@ impl App {
         let saved = self.db.put_app_setting(s, now_ms());
         if saved.is_err() {
             let back = match was {
-                Some(bytes) => crate::base::util::write_private(&file, &bytes),
+                Some(bytes) => janus_base::util::write_private(&file, &bytes),
                 None => remove_kept(&file),
             };
-            crate::base::config::logged(back, "steward key not put back");
+            janus_base::config::logged(back, "steward key not put back");
         }
         saved
     }

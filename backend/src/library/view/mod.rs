@@ -4,10 +4,11 @@
 
 pub mod recommended;
 
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::{Pill, Tone};
-use crate::base::util::s;
 use crate::library::{ResourceKind, Warm};
+use janus_base::lang::Lang;
+use janus_base::pill::{Pill, Tone};
+use janus_base::tr;
+use janus_base::util::s;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -93,7 +94,7 @@ fn hint(h: &Value, lang: Lang) -> String {
             let n = |k: &str| h[k].as_i64().unwrap_or(0);
             let (chars, kept) = match lang {
                 Lang::Zh => (n("chars").to_string(), n("kept").to_string()),
-                Lang::En => (crate::base::text::num(n("chars")), crate::base::text::num(n("kept"))),
+                Lang::En => (janus_base::text::num(n("chars")), janus_base::text::num(n("kept"))),
             };
             tr!(
                 lang,
@@ -225,7 +226,7 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
         .filter(|o| !imported.contains(&s(&o["path"])))
         .cloned()
         .collect();
-    let commit = crate::base::text::short_sha(s(&src["commit"])).to_string();
+    let commit = janus_base::text::short_sha(s(&src["commit"])).to_string();
     let mut caption = tr!(lang, "GitHub · 提交 {commit}", "GitHub · Commit {commit}");
     if !pending.is_empty() {
         let n = pending.len();
@@ -243,7 +244,7 @@ pub fn dress_source(src: &mut Value, lang: Lang) {
     let problem = failed
         .into_iter()
         .find(|(e, _)| !e.is_empty())
-        .map(|(error, doing)| crate::base::problem::Problem::read(error, Some(doing), lang));
+        .map(|(error, doing)| janus_base::problem::Problem::read(error, Some(doing), lang));
     if let Some(p) = problem {
         src["problem"] = json!(p);
     }
@@ -317,7 +318,7 @@ pub fn refreshed_text(name: &str, changed: bool, lang: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::lang::Lang::{En, Zh};
+    use janus_base::lang::Lang::{En, Zh};
 
     #[test]
     fn checking_updating_and_refreshing_say_what_they_did() {

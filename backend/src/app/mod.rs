@@ -24,7 +24,7 @@ use tokio::sync::broadcast;
 /// process's settings, so an `App` over another home (a test's) stays inside it.
 pub struct Config {
     /// Where everything in Janus home (~/.janus) lives: every path comes from here.
-    pub layout: crate::base::layout::Layout,
+    pub layout: janus_base::layout::Layout,
     /// Where this Janus listens, for the MCP URLs handed to agents.
     pub addr: String,
     /// The Node executable the ACP runtimes run on and are installed with.
@@ -89,7 +89,7 @@ impl Config {
     }
 
     /// The waits a test's settings shorten take their place; the rest stay as built in.
-    pub fn shorten(&mut self, timers: &crate::base::config::Timers) {
+    pub fn shorten(&mut self, timers: &janus_base::config::Timers) {
         for (wait, shorter) in [
             (&mut self.retry_after, timers.retry_after),
             (&mut self.runtime_check_after, timers.runtime_check_after),

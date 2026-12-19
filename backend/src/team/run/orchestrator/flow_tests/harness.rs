@@ -37,7 +37,7 @@ pub(super) fn git_branch(repo: &Path) -> String {
 }
 
 pub(super) fn sh(cwd: &Path, args: &[&str]) {
-    crate::base::testkit::git(cwd, args);
+    janus_base::testkit::git(cwd, args);
 }
 
 /// `members`: (employee id, writable). The first one leads.
@@ -97,7 +97,7 @@ pub(super) fn harness_with(
     script: Value,
     set: impl FnOnce(&mut Config),
 ) -> Harness {
-    let dir = crate::base::scratch::dir(&format!("flow-{name}"));
+    let dir = janus_base::testkit::scratch::dir(&format!("flow-{name}"));
     let (repo, fake) = (dir.join("repo"), dir.join("fake"));
     std::fs::create_dir_all(&repo).unwrap();
     std::fs::create_dir_all(&fake).unwrap();

@@ -7,8 +7,8 @@
 //! `Layout`. The paths of the first layout are written out here as they were; the rest of Janus
 //! only knows `Layout`.
 
-use crate::base::layout::{Layout, RecordDirs};
 use anyhow::{Context, Result};
+use janus_base::layout::{Layout, RecordDirs};
 use rusqlite::{Transaction, params};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -113,7 +113,7 @@ impl Relocation {
         }
         for (repo, path) in &self.worktrees {
             if path.exists() {
-                crate::base::git::repair_worktree(repo, path);
+                janus_base::git::repair_worktree(repo, path);
             }
         }
         Ok(changed)

@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::agents::kinds::{AgentKind, BoardWait, InstructionChannel};
-use crate::base::lang::Lang;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Control;
 use crate::engine::session::hub::Driving;
@@ -12,6 +11,7 @@ use crate::engine::session::state::MainSession;
 use crate::engine::session::turn::edited_paths;
 use crate::team::run::board::lead::wait_limit;
 use crate::team::run::board::tools::LeadTool;
+use janus_base::lang::Lang;
 use tokio::sync::mpsc;
 
 fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
@@ -28,7 +28,7 @@ fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
 /// never with their values; a reload gets the same opening.
 #[tokio::test]
 async fn sessions_open_with_the_members_resources() {
-    let dir = crate::base::scratch::dir("opening");
+    let dir = janus_base::testkit::scratch::dir("opening");
     let app = test_app(&dir);
     let docs = json!({ "name": "docs", "transport": "http", "url": "https://d.example/mcp", "vars": [{ "name": "Authorization", "value": "Bearer t" }] });
     let server = app.save_mcp(None, &docs).await.unwrap();
@@ -362,7 +362,7 @@ fn the_lead_summary_joins_the_last_reply_back_together() {
 /// Both official runtimes report /goal under `_meta.jetbrains.air`.
 #[test]
 fn goal_status_comes_from_the_air_metadata() {
-    let dir = crate::base::scratch::dir("goal-meta");
+    let dir = janus_base::testkit::scratch::dir("goal-meta");
     let app = test_app(&dir);
     let run = test_run(1);
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: AgentKind::Codex.profile().goal.as_ref() };
@@ -380,7 +380,7 @@ fn goal_status_comes_from_the_air_metadata() {
 /// call's record and its preview show.
 #[test]
 fn a_commands_terminal_output_is_its_output() {
-    let dir = crate::base::scratch::dir("terminal-output");
+    let dir = janus_base::testkit::scratch::dir("terminal-output");
     let app = test_app(&dir);
     let run = test_run(1);
     app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
@@ -421,7 +421,7 @@ fn a_commands_terminal_output_is_its_output() {
 /// turn was interrupted is cancelled too, not failed.
 #[test]
 fn calls_out_when_a_turn_ends_are_cancelled() {
-    let dir = crate::base::scratch::dir("calls-cancelled");
+    let dir = janus_base::testkit::scratch::dir("calls-cancelled");
     let app = test_app(&dir);
     let run = test_run(1);
     app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
@@ -451,11 +451,11 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
 #[test]
 fn long_results_are_clipped_on_the_board() {
     let items: Vec<String> = (0..5).map(|i| format!("证据{i}")).collect();
-    let (text, clipped) = inline_list(&items, crate::base::lang::Lang::Zh);
+    let (text, clipped) = inline_list(&items, janus_base::lang::Lang::Zh);
     assert!(clipped && text.contains("证据2") && !text.contains("证据3") && text.ends_with("等共 5 条"), "{text}");
-    let (text, clipped) = inline_list(&items[..2], crate::base::lang::Lang::Zh);
+    let (text, clipped) = inline_list(&items[..2], janus_base::lang::Lang::Zh);
     assert!(!clipped && text == "证据0；证据1");
-    let (text, _) = inline_list(&items, crate::base::lang::Lang::En);
+    let (text, _) = inline_list(&items, janus_base::lang::Lang::En);
     assert!(text.ends_with("; 5 in all"), "{text}");
     let edit = json!({ "kind": "edit", "locations": [{ "path": "/w/src/a.rs" }, { "path": "/w/src/a.rs" }] });
     assert_eq!(edited_paths(&edit, Path::new("/w")), ["src/a.rs"]);
@@ -471,7 +471,7 @@ fn long_results_are_clipped_on_the_board() {
 /// and a path really outside stays as given.
 #[test]
 fn edited_paths_resolve_the_working_directory() {
-    let dir = crate::base::scratch::dir("edited-paths");
+    let dir = janus_base::testkit::scratch::dir("edited-paths");
     let (work, link, other) = (dir.join("work"), dir.join("link"), dir.join("other"));
     std::fs::create_dir_all(work.join("src")).unwrap();
     std::fs::create_dir_all(&other).unwrap();
@@ -503,7 +503,7 @@ fn a_request_nobody_answers_is_cancelled_in_its_own_terms() {
 /// anywhere goes nowhere, and a cancelled run stops the attempt.
 #[test]
 fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
-    let dir = crate::base::scratch::dir("after-last-turn");
+    let dir = janus_base::testkit::scratch::dir("after-last-turn");
     let app = test_app(&dir);
     let run = test_run(2);
     app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
@@ -590,7 +590,7 @@ fn test_run(team_size: usize) -> Run {
         base_ref: String::new(),
         shared_context: String::new(),
         goal_images: vec![],
-        lang: crate::base::lang::Lang::Zh,
+        lang: janus_base::lang::Lang::Zh,
         last_seq: 0,
         status: RecordStatus::Starting,
         asker: Asker::Person,
@@ -614,7 +614,7 @@ fn the_lead_is_told_each_collaborator() {
 /// the app treats a gap as missed events.
 #[test]
 fn concurrent_events_are_broadcast_in_seq_order() {
-    let dir = crate::base::scratch::dir("unit-emit-order");
+    let dir = janus_base::testkit::scratch::dir("unit-emit-order");
     let app = test_app(&dir);
     let run = Arc::new(test_run(2));
     app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
@@ -640,7 +640,7 @@ fn concurrent_events_are_broadcast_in_seq_order() {
 /// sees is always in the log.
 #[test]
 fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast() {
-    let dir = crate::base::scratch::dir("store");
+    let dir = janus_base::testkit::scratch::dir("store");
     let app = test_app(&dir);
     app.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.tx.subscribe();
@@ -692,7 +692,7 @@ async fn a_run_has_one_driver_and_its_end_can_be_awaited() {
 /// A cancelled run is cancelled by its status alone, and takes no new pending decisions.
 #[test]
 fn cancelling_is_the_status() {
-    let dir = crate::base::scratch::dir("cancel-status");
+    let dir = janus_base::testkit::scratch::dir("cancel-status");
     let app = test_app(&dir);
     let run = test_run(1);
     let owner = Owner { session: SessionKey::Lead, attempt: 0 };
@@ -707,9 +707,9 @@ fn cancelling_is_the_status() {
 /// the trailing list keeps marking them as new files.
 #[test]
 fn untracked_files_come_with_their_content() {
-    let dir = crate::base::scratch::dir("untracked-diff");
+    let dir = janus_base::testkit::scratch::dir("untracked-diff");
     let git = |args: &[&str]| {
-        crate::base::testkit::git(&dir, args);
+        janus_base::testkit::git(&dir, args);
     };
     git(&["init", "-q"]);
     std::fs::write(dir.join("a.txt"), "a\n").unwrap();
@@ -833,7 +833,7 @@ fn the_instructions_name_every_listed_tool() {
         let tools = tools_of(kind, &seat, proposes);
         for lang in [Lang::Zh, Lang::En] {
             let say = tools.instructions(lang);
-            for tool in tools.list(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT) {
+            for tool in tools.list(lang, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT) {
                 let name = tool["name"].as_str().unwrap();
                 assert!(say.contains(name), "{kind:?} {seat:?} {lang:?}: {name} is not in\n{say}");
             }
@@ -844,7 +844,7 @@ fn the_instructions_name_every_listed_tool() {
 #[test]
 fn each_caller_lists_its_own_tools_once() {
     let names = |c: Tools| -> Vec<String> {
-        c.list(crate::base::lang::Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)
+        c.list(janus_base::lang::Lang::Zh, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)
             .iter()
             .map(|t| t["name"].as_str().unwrap().to_string())
             .collect::<Vec<_>>()
@@ -896,7 +896,7 @@ fn each_caller_lists_its_own_tools_once() {
 /// OpenCode 12 hours; Grok is not measured yet and keeps under the common 60 seconds.
 #[test]
 fn wait_returns_before_the_agent_gives_up_on_it() {
-    use crate::base::lang::Lang;
+    use janus_base::lang::Lang;
     let limit = |kind: AgentKind| kind.profile().goal.as_ref().unwrap().board_wait.limit_secs;
     assert_eq!(limit(AgentKind::Claude), 30 * 60);
     assert!(limit(AgentKind::Codex) < 300);
@@ -911,7 +911,7 @@ fn wait_returns_before_the_agent_gives_up_on_it() {
         assert_eq!(wait_limit(&json!({ "timeout_sec": 0 }), max), Duration::from_secs(1));
         let wait = &kind.profile().goal.as_ref().unwrap().board_wait;
         for lang in [Lang::Zh, Lang::En] {
-            let d = LeadTool::Wait.definition(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, wait);
+            let d = LeadTool::Wait.definition(lang, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, wait);
             assert_eq!(d["inputSchema"]["properties"]["timeout_sec"]["maximum"], max, "{kind:?}");
             assert!(d["description"].as_str().unwrap().contains(&max.to_string()), "{kind:?} {lang:?}");
         }
@@ -924,14 +924,14 @@ fn wait_returns_before_the_agent_gives_up_on_it() {
 /// languages.
 #[test]
 fn orchestrate_says_to_keep_one_call_within_one_reply() {
-    use crate::base::lang::Lang;
+    use janus_base::lang::Lang;
     for (lang, split, point) in [
         (Lang::Zh, "分几次提交", "写路径，不要整段抄进来"),
         (Lang::En, "submit them over several calls", "by its path instead of copying it in"),
     ] {
         let d = LeadTool::Orchestrate.definition(
             lang,
-            crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+            janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
             &BoardWait::SHORT,
         );
         assert!(d["description"].as_str().unwrap().contains(split), "{lang:?}");
@@ -945,7 +945,7 @@ fn orchestrate_says_to_keep_one_call_within_one_reply() {
 /// the board entries the lead reads, come in Chinese or English.
 #[test]
 fn the_board_speaks_the_runs_language() {
-    use crate::base::lang::Lang;
+    use janus_base::lang::Lang;
     fn texts(v: &Value, out: &mut Vec<String>) {
         match v {
             Value::Object(m) => {
@@ -971,7 +971,7 @@ fn the_board_speaks_the_runs_language() {
         for (lang, chinese) in [(Lang::Zh, true), (Lang::En, false)] {
             let mut all = vec![];
             texts(
-                &json!(caller.list(lang, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)),
+                &json!(caller.list(lang, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)),
                 &mut all,
             );
             assert!(!all.is_empty());
@@ -981,11 +981,11 @@ fn the_board_speaks_the_runs_language() {
         }
     }
     let wait =
-        LeadTool::Wait.definition(Lang::En, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT);
+        LeadTool::Wait.definition(Lang::En, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT);
     let about = wait["description"].as_str().unwrap();
     assert!(about.contains("which is also the most") && about.contains("pushed into your session"), "{about}");
     let amend =
-        LeadTool::Amend.definition(Lang::Zh, crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT);
+        LeadTool::Amend.definition(Lang::Zh, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT);
     assert!(amend["description"].as_str().unwrap().contains("独立验证子任务的判定和结论不能用它改"), "{amend}");
 
     let mut run = test_run(2);
@@ -1055,7 +1055,7 @@ fn a_subtask_named_lead_has_its_own_seat() {
 /// asks for the result as text in its reply: how to hand in is only in the collaborator's rules.
 #[test]
 fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
-    use crate::base::lang::Lang;
+    use janus_base::lang::Lang;
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
@@ -1091,8 +1091,8 @@ fn settings_shorten_only_the_waits_they_name() {
 
     let short = Duration::from_millis(250);
     let timers =
-        crate::base::config::Timers { retry_after: Some(short), steward_tick: Some(short), ..Default::default() };
-    let dir = crate::base::scratch::dir("shortened-waits");
+        janus_base::config::Timers { retry_after: Some(short), steward_tick: Some(short), ..Default::default() };
+    let dir = janus_base::testkit::scratch::dir("shortened-waits");
     let app = test_app_with(&dir, |c| c.shorten(&timers));
     assert_eq!((app.cfg.retry_after, app.cfg.steward_tick), (short, short));
     assert_eq!(app.cfg.runtime_check_after, crate::agents::runtimes::FIRST_CHECK_AFTER);

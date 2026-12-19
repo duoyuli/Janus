@@ -9,8 +9,8 @@ use crate::agents::AgentPhase;
 use crate::agents::catalog::FieldKey;
 use crate::agents::kinds::{AgentKind, Joined, names};
 use crate::api::{AgentNotice, StreamEvent};
-use crate::base::lang::Lang;
 use anyhow::{Context, Result, anyhow, bail};
+use janus_base::lang::Lang;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -285,14 +285,14 @@ fn pretty(v: &Value) -> String {
 impl Janus {
     /// The Janus serving this Janus home.
     async fn find() -> Result<Janus> {
-        let settings = crate::base::config::read();
-        Janus::find_in(&crate::base::layout::Layout::new(settings.home.clone()), &settings.addr).await
+        let settings = janus_base::config::read();
+        Janus::find_in(&janus_base::layout::Layout::new(settings.home.clone()), &settings.addr).await
     }
 
     /// The Janus serving the home `layout` lays out: at the configured address `configured`, else
     /// at the one it wrote down when it started (`Layout::addr_file`; the app moves it to another
     /// port when the configured one is taken).
-    async fn find_in(layout: &crate::base::layout::Layout, configured: &str) -> Result<Janus> {
+    async fn find_in(layout: &janus_base::layout::Layout, configured: &str) -> Result<Janus> {
         let token = std::fs::read_to_string(layout.local_token()).map(|t| t.trim().to_string()).map_err(|_| {
             anyhow!(
                 "{} 里没有 Janus 的本机令牌：Janus 还没在这个 Janus home 上启动过，或者这条命令不在用户自己的终端里运行。先打开 Janus 应用",

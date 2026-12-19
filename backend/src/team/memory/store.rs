@@ -2,12 +2,12 @@
 //! each with where it came from, and the versions each memory had before (`memory_revisions`). The
 //! rules are the orchestrator's (`orchestrator/memory.rs`).
 
-use crate::base::wire::wire_enum;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::store::db::Db;
 use anyhow::{Result, bail};
+use janus_base::wire_enum;
 use rusqlite::{OptionalExtension, Transaction, params};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -471,8 +471,8 @@ mod tests {
     /// taken out, and nothing is recorded for it.
     #[test]
     fn a_memory_keeps_each_version_it_leaves() {
-        let home = crate::base::scratch::dir("db-memory-versions");
-        let db = Db::open_for_test(&crate::base::layout::Layout::new(&home));
+        let home = janus_base::testkit::scratch::dir("db-memory-versions");
+        let db = Db::open_for_test(&janus_base::layout::Layout::new(&home));
         let write = |title| MemoryWrite {
             kind: MemoryKind::Fact,
             title,
@@ -517,8 +517,8 @@ mod tests {
     fn recalls_count_the_teams_own_runs() {
         use crate::engine::record::{LogOwner, RecordKind, SoloKind};
         use crate::store::db::Event;
-        let home = crate::base::scratch::dir("db-memory-recalls");
-        let db = Db::open_for_test(&crate::base::layout::Layout::new(&home));
+        let home = janus_base::testkit::scratch::dir("db-memory-recalls");
+        let db = Db::open_for_test(&janus_base::layout::Layout::new(&home));
         let in_team = |id: &str| serde_json::json!({ "team": { "id": id, "name": id, "path": "/tmp/x" } });
         db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &in_team("w1"), 1).unwrap();
         db.insert_record("l1", RecordKind::Solo(SoloKind::Loop), "l", "/tmp", &in_team("w1"), 1).unwrap();

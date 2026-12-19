@@ -1,6 +1,6 @@
 //! A status in a word or two and the colour it is drawn in, as every view sends it.
 
-use crate::base::wire::wire_enum;
+use crate::wire_enum;
 use serde::Serialize;
 
 wire_enum! {

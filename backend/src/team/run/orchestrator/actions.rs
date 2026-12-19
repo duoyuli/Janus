@@ -58,7 +58,7 @@ impl App {
         let kinds =
             [EventKind::RunMergeHandedBack, EventKind::RunDelivered, EventKind::RunMerged, EventKind::RunAccepted];
         let Some(events) =
-            crate::base::config::logged(self.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")
+            janus_base::config::logged(self.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")
         else {
             return vec![];
         };
@@ -262,7 +262,7 @@ impl App {
 
     /// What the lead's question `key` asked the person (`question.escalated`).
     fn asked_question(&self, run_id: &str, key: &str) -> String {
-        let asked = crate::base::config::logged(
+        let asked = janus_base::config::logged(
             self.db.events_of(run_id, EventKind::QuestionEscalated, 0),
             "reading a question",
         );
@@ -334,7 +334,7 @@ impl App {
                 Actor::Janus,
                 format!(
                     "{who}重新打开会话后没有任何进展又断了，暂停任务等你处理：{}",
-                    crate::base::text::clip(error, 120)
+                    janus_base::text::clip(error, 120)
                 ),
             )
             .to(Actor::User)

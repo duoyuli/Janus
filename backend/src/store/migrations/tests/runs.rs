@@ -38,7 +38,7 @@ fn worktree_runs_record_where_accepting_merges_back() {
     let path = old_database("source-branch");
     let repo = home_of(&path).join("repo");
     std::fs::create_dir_all(&repo).unwrap();
-    let git = |args: &[&str]| crate::base::testkit::git(&repo, args);
+    let git = |args: &[&str]| janus_base::testkit::git(&repo, args);
     git(&["init", "-q", "-b", "main"]);
     git(&["commit", "-q", "--allow-empty", "-m", "one"]);
     let base = git(&["rev-parse", "HEAD"]);

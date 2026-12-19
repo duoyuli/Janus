@@ -179,7 +179,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(newer.proposal > open.proposal);
     // Listed in groups as the settings list digital employees, by number.
     let groups: Vec<(String, String, Vec<String>)> =
-        newer.groups(crate::base::lang::Lang::Zh).into_iter().map(|g| (g.group, g.title, g.employees)).collect();
+        newer.groups(janus_base::lang::Lang::Zh).into_iter().map(|g| (g.group, g.title, g.employees)).collect();
     assert_eq!(groups, [("律所".to_string(), "律所".to_string(), vec!["1".to_string(), "2".to_string()])]);
     let none = HashMap::new();
     assert!(h.app.create_proposed(&id, open.proposal, &["1".into()], &none, "fake").is_err(), "a replaced proposal");
@@ -238,7 +238,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
     let layout = crate::engine::view::Layout { session: Some("member:lead".into()), ..Default::default() };
-    let view = json!(h.app.record_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
+    let view = json!(h.app.record_view(&id, None, janus_base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
         .unwrap()
@@ -355,7 +355,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let call = |name: &'static str, args: Value| hc.call(name, args);
     for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {
         let r = json!({ "agent": "fake", "name": name, "duty": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
-        h.app.save_employee(&crate::base::testkit::input(crate::employee::test_employee(rid, r))).unwrap();
+        h.app.save_employee(&janus_base::testkit::input(crate::employee::test_employee(rid, r))).unwrap();
     }
 
     let (text, err) = call("list_employees", json!({})).await;
@@ -399,7 +399,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     assert_eq!(c.id, "counsel");
     assert_eq!(c.fields, [crate::chat::EmployeeField::Duty, crate::chat::EmployeeField::Instructions]);
     assert_eq!(changed.employee.name, "法务", "what it does not give stays");
-    assert_eq!(c.summary(crate::base::lang::Lang::Zh), "改动：职责、指令");
+    assert_eq!(c.summary(janus_base::lang::Lang::Zh), "改动：职责、指令");
     assert!(changed.existing.is_none(), "a change is not a taken name");
 
     // The person renames counsel too; it is saved over counsel, which keeps its agent and model.
@@ -428,14 +428,14 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     h.app.db.delete_config(ConfigKind::Employee, "clerk").unwrap();
     let gone = h.app.open_proposal(&id).unwrap().unwrap();
     let c = gone.employees[0].change.as_ref().unwrap();
-    assert!(c.was.is_none() && c.summary(crate::base::lang::Lang::Zh).contains("已经删除"));
+    assert!(c.was.is_none() && c.summary(janus_base::lang::Lang::Zh).contains("已经删除"));
     let err = h.app.create_proposed(&id, only.proposal, &["1".into()], &none, "").unwrap_err().to_string();
     assert!(err.contains("第 1 位要修改的数字员工已经删除了"), "{err}");
     h.app.decline_proposed(&id, only.proposal).unwrap();
 
     // The cards say what was proposed and what became of it.
     let layout = crate::engine::view::Layout { session: Some("member:lead".into()), ..Default::default() };
-    let view = json!(h.app.record_view(&id, None, crate::base::lang::Lang::Zh, layout).unwrap().unwrap());
+    let view = json!(h.app.record_view(&id, None, janus_base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "proposal").collect();
     let said: Vec<(&str, &str)> =
         cards.iter().map(|c| (c["title"].as_str().unwrap(), c["status"].as_str().unwrap_or(""))).collect();
@@ -549,7 +549,7 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
         let channels = recorded_layer(&events(&h.app, &id));
         assert_eq!(channels, vec!["instructions", "history", "instructions"], "{kind}");
         // A chat in English gets its history in English.
-        let english = crate::engine::solo::conversation::said_so_far(&events(&h.app, &id), crate::base::lang::Lang::En);
+        let english = crate::engine::solo::conversation::said_so_far(&events(&h.app, &id), janus_base::lang::Lang::En);
         assert!(
             english.starts_with("This conversation with the user continues")
                 && english.contains("Recent conversation:\n"),
@@ -871,7 +871,7 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     let found = |h: &Harness, name: &str| command_lists(h, &id).iter().any(|l| l.iter().any(|n| n == name));
     assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "found-skill")).await, "{:?}", command_lists(&h, &id));
     assert_eq!(command_lists(&h, &id)[0], ["compact", "mcp"], "the list the session opened with");
-    let menu = |run: &str| h.app.suggest(run, "member:lead", "/", crate::base::lang::Lang::Zh).unwrap().unwrap();
+    let menu = |run: &str| h.app.suggest(run, "member:lead", "/", janus_base::lang::Lang::Zh).unwrap().unwrap();
     let open = menu(&id);
     assert!(open.rows.iter().any(|r| r.label == "/found-skill") && open.note.is_none(), "{open:?}");
 

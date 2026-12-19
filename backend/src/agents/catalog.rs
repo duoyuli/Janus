@@ -3,10 +3,10 @@
 
 use crate::agents::AuthMethod;
 use crate::agents::kinds::AgentKind;
-use crate::base::util::which;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
+use janus_base::util::which;
 use serde::Serialize;
 use serde_json::Value;
 use serde_json::json;
@@ -45,7 +45,7 @@ pub(crate) struct Auth {
     pub fields: &'static [Field],
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What a sign-in field holds, which is where it is kept: a plain field on the agent
     /// (`Agent::set_field`), or a secret in its secrets file.
     pub(crate) enum FieldKey {
@@ -58,7 +58,7 @@ crate::base::wire::wire_enum! {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// How the editor shows a field: a line of text, a secret, or a choice of `options`.
     pub(crate) enum FieldType {
         Text = "text",

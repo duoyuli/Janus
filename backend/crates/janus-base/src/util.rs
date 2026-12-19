@@ -66,7 +66,7 @@ pub fn write_private(file: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// `n` in base 36, lowercase: run ids are `r` plus the time in it.
-pub fn to_base36(mut n: u64) -> String {
+pub(crate) fn to_base36(mut n: u64) -> String {
     let digits = b"0123456789abcdefghijklmnopqrstuvwxyz";
     let mut out = vec![];
     while n > 0 {
@@ -110,7 +110,7 @@ pub fn open_log(path: &Path) -> Result<std::fs::File> {
 }
 
 /// Split a launch command like a shell would for the simple cases: whitespace, single and double quotes.
-pub(crate) fn split_command(cmd: &str) -> Result<Vec<String>> {
+pub fn split_command(cmd: &str) -> Result<Vec<String>> {
     let (mut out, mut cur, mut quote, mut any) = (vec![], String::new(), None, false);
     for c in cmd.chars() {
         match (quote, c) {
@@ -158,12 +158,12 @@ pub fn check_id(id: &str) -> Result<()> {
 }
 
 /// The trimmed text at `key`, or empty.
-pub(crate) fn str_of<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
+pub fn str_of<'a>(v: &'a serde_json::Value, key: &str) -> &'a str {
     v[key].as_str().map(str::trim).unwrap_or("")
 }
 
 /// The text of `v`, or empty when it is not text.
-pub(crate) fn s(v: &serde_json::Value) -> &str {
+pub fn s(v: &serde_json::Value) -> &str {
     v.as_str().unwrap_or("")
 }
 
@@ -174,7 +174,7 @@ mod tests {
     /// A file written whole is owner-only, even over one that was not; a private one's folder too.
     #[test]
     fn written_files_are_the_owners_only() {
-        let d = crate::base::scratch::dir("written_files_are_the_owners_only");
+        let d = crate::testkit::scratch::dir("written_files_are_the_owners_only");
         let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
         let f = d.join("open.json");
         std::fs::write(&f, "old").unwrap();

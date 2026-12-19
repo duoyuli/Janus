@@ -2,8 +2,8 @@
 //! the view does: the view's own tests and the inbox's use it.
 
 use super::{Layout, RecordView, RunState, Words, fold};
-use crate::base::lang::Lang;
 use crate::store::db::Event;
+use janus_base::lang::Lang;
 use serde_json::{Value, json};
 
 /// An event under construction, as the orchestrator records one; `Janus` speaks unless `actor`.

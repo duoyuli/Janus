@@ -9,14 +9,14 @@ use super::evidence::{AcceptanceRow, DeliveryEvidence};
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{DeliveryView, OutputView, RunState, SubtaskShown, list, text, texts};
-use crate::base::lang::tr;
-use crate::base::pill::Tone;
-use crate::base::text::{clip, short_sha};
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::store::db::Event;
 use crate::team::run::model::event_data::OutputKind;
+use janus_base::pill::Tone;
+use janus_base::text::{clip, short_sha};
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -362,7 +362,7 @@ pub(super) fn page(st: &RunState, traces: &TraceFold, view: &super::RecordView, 
 }
 
 /// The delivery card's headings, `again` after an earlier delivery.
-fn headings(again: bool, l: crate::base::lang::Lang) -> Headings {
+fn headings(again: bool, l: janus_base::lang::Lang) -> Headings {
     let (changes, subtasks) = match again {
         true => {
             (l.pick("这一轮改了什么", "What This Round Changed"), l.pick("这一轮的子任务", "This Round's Subtasks"))
@@ -464,7 +464,7 @@ fn review_line(r: &DeliveryView, stage: ReviewStage, w: &Words) -> Option<String
 
 /// A time of day in the reader's zone, to the second (the app's `L.clock`).
 fn clock(ms: i64, zone: &jiff::tz::TimeZone) -> String {
-    crate::base::text::Clock { now: ms, zone: zone.clone() }.format(ms, "%H:%M:%S")
+    janus_base::text::Clock { now: ms, zone: zone.clone() }.format(ms, "%H:%M:%S")
 }
 
 /// The delivery under review as text: the conclusion, what needs looking at, where the result is,
@@ -803,7 +803,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
             Some(Detail { kind: "checks", text, tone: Tone::Amber })
         }
         EventKind::ApprovalRequested => {
-            plain("code", format!("$ {}", crate::base::text::show_hidden(&text(&d["command"]))), Tone::Gray)
+            plain("code", format!("$ {}", janus_base::text::show_hidden(&text(&d["command"]))), Tone::Gray)
         }
         _ => None,
     };
@@ -827,7 +827,7 @@ mod tests {
     /// for the person is shown whole, with no line. An accepted one says when, and how it merged.
     #[test]
     fn a_delivery_past_review_says_who_it_waits_on() {
-        let w = Words::of(crate::base::lang::Lang::En, &json!({}), jiff::tz::TimeZone::UTC);
+        let w = Words::of(janus_base::lang::Lang::En, &json!({}), jiff::tz::TimeZone::UTC);
         let r = DeliveryView {
             d: json!({ "merge": { "note": "Merged into main." } }),
             seq: 9,
@@ -856,7 +856,7 @@ mod tests {
             assert!(said.contains(says), "{stage:?}: {said}");
         }
         let no_note = DeliveryView { d: json!({}), ..r };
-        let w = Words::of(crate::base::lang::Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
+        let w = Words::of(janus_base::lang::Lang::Zh, &json!({}), jiff::tz::TimeZone::UTC);
         assert_eq!(
             review_line(&no_note, ReviewStage::Accepted, &w).as_deref(),
             Some("你已于 01:02:03 验收了这次交付。")

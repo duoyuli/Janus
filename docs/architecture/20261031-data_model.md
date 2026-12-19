@@ -55,7 +55,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
     └── <subtask>-a<n>.log                # 子任务的第 n 次尝试
 ```
 
-路径都来自 `backend/src/base/layout/mod.rs` 的 `Layout`，目标 Run 落在 `goals/` 下，Solo 按种类落在 `chats/`、`loops/` 或 `consolidations/` 下（`Layout::record`、`RecordKind::dir`）。
+路径都来自 `backend/crates/janus-base/src/layout/mod.rs` 的 `Layout`，目标 Run 落在 `goals/` 下，Solo 按种类落在 `chats/`、`loops/` 或 `consolidations/` 下（`Layout::record`、`RecordKind::dir`）。
 
 运行组件的目录结构见 [运行组件管理](20261031-runtimes.md#layout)。
 

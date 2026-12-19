@@ -4,10 +4,11 @@
 //! written back to an agent as one message. Worked out here once for every client
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
-use crate::base::lang::{Lang, tr};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde::Serialize;
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What a line of a diff is.
     pub enum LineKind {
         Context = "context",

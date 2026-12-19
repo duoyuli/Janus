@@ -167,7 +167,7 @@ mod tests {
     /// read from the environment; what would run or instruct it stays behind.
     #[test]
     fn a_grok_import_takes_how_to_reach_a_model_only() {
-        let dir = crate::base::scratch::dir("grok-import");
+        let dir = janus_base::testkit::scratch::dir("grok-import");
         let (src, home) = (dir.join("src"), dir.join("home"));
         std::fs::create_dir_all(&src).unwrap();
         std::fs::create_dir_all(&home).unwrap();

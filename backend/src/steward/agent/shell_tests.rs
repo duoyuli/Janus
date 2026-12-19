@@ -2,10 +2,10 @@
 //! it; a command runs in the person's home and login shell, is logged under the reply without its
 //! output, and stops at its time limit, when the shell is turned off or the conversation ends.
 
-use crate::base::lang::Lang;
 use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::activity::{ActivityData, RanEnd, RanLog};
 use crate::steward::tests::{ready, typed};
+use janus_base::lang::Lang;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::{Duration, Instant};

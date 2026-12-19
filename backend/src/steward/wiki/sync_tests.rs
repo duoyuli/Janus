@@ -23,7 +23,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 fn git_by(dir: &Path, args: &[&str], email: &str) -> String {
     let who = [("GIT_AUTHOR_NAME", "x"), ("GIT_COMMITTER_NAME", "x")];
-    crate::base::testkit::git_as(
+    janus_base::testkit::git_as(
         dir,
         args,
         &[who[0], who[1], ("GIT_AUTHOR_EMAIL", email), ("GIT_COMMITTER_EMAIL", email)],
@@ -68,7 +68,7 @@ fn states(v: &Value) -> Vec<String> {
 }
 
 fn remote_view(app: &App) -> Value {
-    app.steward_view(crate::base::lang::Lang::Zh, None).unwrap()["wiki"]["remote"].clone()
+    app.steward_view(janus_base::lang::Lang::Zh, None).unwrap()["wiki"]["remote"].clone()
 }
 
 fn page(app: &App, name: &str) -> String {
@@ -157,7 +157,7 @@ async fn changes_on_both_sides_come_together() {
     app.wiki_sync(true).await.unwrap();
     let text = page(&app, "人/张三");
     assert!(text.contains("- 喜欢喝茶 ^i3"), "{text}");
-    let p = app.wiki_page_view("人/张三", crate::base::lang::Lang::Zh).unwrap();
+    let p = app.wiki_page_view("人/张三", janus_base::lang::Lang::Zh).unwrap();
     let tea = p["sections"][0]["items"].as_array().unwrap().iter().find(|i| i["text"] == "喜欢喝茶").cloned().unwrap();
     assert_eq!(tea["mine"], true, "what came from the phone is the person's");
     // Both moved, on different pages: one merge commit by the sync, then pushed.
@@ -176,7 +176,7 @@ async fn changes_on_both_sides_come_together() {
     assert_eq!(git(Path::new("/"), &["--git-dir", &url, "rev-parse", "main"]), git(&store.dir, &["rev-parse", "HEAD"]));
     // What the merge brought in cannot be undone from the page as if the commit before it were
     // the latest.
-    let p = app.wiki_page_view("项目/Janus", crate::base::lang::Lang::Zh).unwrap();
+    let p = app.wiki_page_view("项目/Janus", janus_base::lang::Lang::Zh).unwrap();
     assert!(p["history"].as_array().unwrap().iter().all(|h| h["canUndo"] == false), "{p}");
 }
 
@@ -236,7 +236,7 @@ async fn the_steward_picks_between_two_stewards() {
         None,
         None,
     );
-    let refused = app.edit_page(&json!({ "page": "张三", "summary": "别的" }), &mut w, crate::base::lang::Lang::Zh);
+    let refused = app.edit_page(&json!({ "page": "张三", "summary": "别的" }), &mut w, janus_base::lang::Lang::Zh);
     assert!(format!("{:#}", refused.unwrap_err()).contains("合并"));
     app.steward_tick_done().await.unwrap();
     let text = page(&app, "人/张三");
@@ -278,12 +278,12 @@ async fn without_the_steward_both_sides_stay() {
     assert!(text.contains("周会在周四 ^i2") && text.contains("周会在周三 合并不了 ^i3"), "{text}");
     let view = remote_view(&app);
     assert!(view["tidy"][0].as_str().unwrap().contains("「张三」"), "{view}");
-    let p = app.wiki_page_view("人/张三", crate::base::lang::Lang::Zh).unwrap();
+    let p = app.wiki_page_view("人/张三", janus_base::lang::Lang::Zh).unwrap();
     assert!(p["tidy"].as_str().unwrap().contains("两边的内容都留着"), "{p}");
     // Once the person tidies it, the page no longer asks.
     let base = page(&app, "人/张三");
     app.save_wiki_page(typed(json!({ "name": "人/张三", "base": base, "text": ZHANG }))).unwrap();
-    assert!(app.wiki_page_view("人/张三", crate::base::lang::Lang::Zh).unwrap()["tidy"].is_null());
+    assert!(app.wiki_page_view("人/张三", janus_base::lang::Lang::Zh).unwrap()["tidy"].is_null());
     assert!(remote_view(&app)["tidy"].as_array().unwrap().is_empty());
 }
 

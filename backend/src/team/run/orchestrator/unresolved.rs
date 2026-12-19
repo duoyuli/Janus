@@ -4,7 +4,7 @@
 
 use super::lifecycle::round_subtasks;
 use super::*;
-use crate::base::lang::tr;
+use janus_base::tr;
 
 /// What a subtask of the round leaves unresolved.
 enum Unresolved {
@@ -61,7 +61,7 @@ impl App {
             None => since,
         };
         let Some(events) =
-            crate::base::config::logged(self.db.events(&run.hub.id, from), "reading the round before delivery")
+            janus_base::config::logged(self.db.events(&run.hub.id, from), "reading the round before delivery")
         else {
             return false;
         };
@@ -135,7 +135,7 @@ impl App {
         match self.send_steer(run, crate::engine::session::SendTo::LEAD, Steer::Message(m)) {
             Ok(()) => true,
             Err(err) => {
-                crate::base::config::log(format!(
+                janus_base::config::log(format!(
                     "run {}: could not tell the lead before delivery: {err:#}",
                     run.hub.id
                 ));

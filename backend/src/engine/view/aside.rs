@@ -6,14 +6,15 @@
 
 use super::turns::Row;
 use super::{MsgView, RunState, data, list, text, truthy};
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::Tone;
-use crate::base::text::{compact, num};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::delivery::Delivery;
 use crate::store::db::Event;
 use crate::team::run::model::event_data::ReopenReason;
+use janus_base::lang::Lang;
+use janus_base::pill::Tone;
+use janus_base::text::{compact, num};
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -251,7 +252,7 @@ fn git_note(repo: &str, branch: &str, head: &str, l: Lang) -> Option<String> {
         if branch.is_empty() { "detached HEAD".into() } else { tr!(l, "分支 {branch}", "branch {branch}") },
     ];
     if !head.is_empty() {
-        let short = crate::base::text::short_sha(head);
+        let short = janus_base::text::short_sha(head);
         parts.push(tr!(l, "提交 {short}", "commit {short}"));
     }
     Some(parts.join(" · "))
@@ -409,7 +410,7 @@ pub fn last_from_person<'a>(st: &'a RunState, subtask: Option<&str>, member: Opt
 /// has it yet; the view offers it (`SessionView::retract`) and the action checks the same rule.
 // @project-doc docs/domains/20261031-run_lifecycle.md#retract
 pub fn retractable<'a>(st: &'a RunState, subtask: Option<&str>, member: Option<&str>) -> Option<&'a MsgView> {
-    last_from_person(st, subtask, member).filter(|m| m.retracted.is_none() && !crate::base::text::is_command(&m.text))
+    last_from_person(st, subtask, member).filter(|m| m.retracted.is_none() && !janus_base::text::is_command(&m.text))
 }
 
 /// What taking back a conversation's message puts back in its composer: the words as the person

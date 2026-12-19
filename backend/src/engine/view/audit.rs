@@ -4,10 +4,10 @@
 
 use super::words::Words;
 use super::{list, truthy};
-use crate::base::lang::tr;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};

@@ -6,8 +6,8 @@
 //! a migration only renames in them, where a file now is when it moves Janus home's folders
 //! (`layout::Relocation`, version 77) and a kind, field or value Janus renamed (53, 77).
 
-use crate::base::layout::Layout;
 use anyhow::{Context, Result, bail};
+use janus_base::layout::Layout;
 pub(crate) use relocate::{adopt_db, current_db};
 use rusqlite::{Connection, Transaction, params};
 use serde_json::{Map, Value};
@@ -932,7 +932,7 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>) -> Result<Report>
 fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
     let dir = layout.backups();
     std::fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("janus-v{version}-{}.db", crate::base::util::now_ms()));
+    let path = dir.join(format!("janus-v{version}-{}.db", janus_base::util::now_ms()));
     conn.execute("VACUUM INTO ?1", params![path.to_string_lossy()]).context("升级前备份数据库失败")?;
     let mut old: Vec<PathBuf> = std::fs::read_dir(&dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -1007,7 +1007,7 @@ pub(crate) fn edit(tx: &Transaction, at: Target, mut f: impl FnMut(&mut Map<Stri
 /// failing the migration would stop the whole upgrade, and Janus with it, on one bad row
 /// (AT-16 in LESSONS.md).
 fn left_alone(what: &str, id: &str) {
-    crate::base::config::log(format!("data upgrade: {what} {id} is not a JSON object, left as it is"));
+    janus_base::config::log(format!("data upgrade: {what} {id} is not a JSON object, left as it is"));
 }
 
 /// Apply `f` (given the id) to every setup object of `kind`, writing back the ones it changed.

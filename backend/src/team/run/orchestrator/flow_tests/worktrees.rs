@@ -7,8 +7,8 @@
 //! runs still working in a directory outside git.
 
 use super::*;
-use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
+use janus_base::lang::Lang;
 
 fn cwd_of(h: &Harness, run: &str) -> PathBuf {
     PathBuf::from(serde_json::to_value(h.app.db.record(run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap())

@@ -75,7 +75,7 @@ impl EmployeeSeed {
                 return Err(format!("缺少 {key}"));
             }
         }
-        let propose_employees = crate::base::front_matter::field(text, "proposeEmployees").is_some_and(|v| v == "true");
+        let propose_employees = janus_base::front_matter::field(text, "proposeEmployees").is_some_and(|v| v == "true");
         Ok(EmployeeSeed { file, propose_employees, avatar })
     }
 }

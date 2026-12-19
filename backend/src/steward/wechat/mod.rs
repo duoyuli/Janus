@@ -11,15 +11,16 @@
 //! number never go into the database's rows the view reads, a log or a route's answer.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::Tone;
-use crate::base::problem::{Problem, Target};
-use crate::base::text::Clock;
-use crate::base::util::now_ms;
-use crate::base::wire::wire_enum;
 use crate::steward::Settings;
 use crate::steward::store::wechat::{Lapse, WechatDelivery, WechatLink};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::pill::Tone;
+use janus_base::problem::{Problem, Target};
+use janus_base::text::Clock;
+use janus_base::tr;
+use janus_base::util::now_ms;
+use janus_base::wire_enum;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -209,7 +210,7 @@ impl App {
         let Some(link) = self.db.wechat_link()? else { return Ok(None) };
         let Ok(text) = std::fs::read_to_string(self.cfg.layout.steward_wechat()) else { return Ok(None) };
         let Ok(v) = serde_json::from_str::<Value>(&text) else {
-            crate::base::config::log("微信：凭据文件读不懂，当作没有连接");
+            janus_base::config::log("微信：凭据文件读不懂，当作没有连接");
             return Ok(None);
         };
         let token = v["botToken"].as_str().unwrap_or_default().to_string();
@@ -303,7 +304,7 @@ impl App {
             bind.stop();
             let mut receiving = w.receiving.lock().unwrap();
             let creds = self.wechat_creds().unwrap_or_else(|e| {
-                crate::base::config::log(format!("微信：断开时读不到连接：{e:#}"));
+                janus_base::config::log(format!("微信：断开时读不到连接：{e:#}"));
                 None
             });
             let mut finishing = w.finishing.lock().unwrap();
@@ -334,7 +335,7 @@ impl App {
                 rt.spawn(async move {
                     stopped(earlier).await;
                     if !ilink.notify(&c.link.base_url, &c.token, false).await {
-                        crate::base::config::log("微信：通知停止收消息没有成功");
+                        janus_base::config::log("微信：通知停止收消息没有成功");
                     }
                     done.send_replace(true);
                 });
@@ -511,7 +512,7 @@ impl App {
             bail!("管家的同意已经撤回，不连接");
         }
         let link = WechatLink {
-            id: crate::base::util::new_id("wx"),
+            id: janus_base::util::new_id("wx"),
             bot_id: bot_id.to_string(),
             user_id: user_id.to_string(),
             base_url,
@@ -530,7 +531,7 @@ impl App {
         )?;
         self.db.put_wechat_link(&link)?;
         *bind = Bind::Idle;
-        crate::base::config::log(format!("管家连上了微信（协议 {PROTOCOL}）"));
+        janus_base::config::log(format!("管家连上了微信（协议 {PROTOCOL}）"));
         // Still under the binding's lock, so nothing comes between keeping it and receiving.
         self.start_receiving(Creds { link, token: token.to_string() })
     }
@@ -603,7 +604,7 @@ impl App {
                 l.pick("检查网络后点「重新连接」。", "Check the network, then choose Connect Again."),
             )
             .action(again, Target::Retry),
-            BindError::Failed(why) => crate::base::problem::account::failed(&why, l.pick("微信", "WeChat"), l)
+            BindError::Failed(why) => janus_base::problem::account::failed(&why, l.pick("微信", "WeChat"), l)
                 .unwrap_or_else(|| Problem::unknown(l.pick("微信没连上", "WeChat didn't connect"), &why, l))
                 .action(again, Target::Retry),
         });

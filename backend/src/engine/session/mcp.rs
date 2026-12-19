@@ -12,13 +12,13 @@ use sha2::{Digest, Sha256};
 /// it only opens the board as that member.
 pub(crate) fn session_token(run_token: &str, seat: &SessionKey) -> String {
     let seat = seat.path();
-    crate::base::util::hex(&Sha256::digest(format!("{run_token}\0{seat}").as_bytes())[..16])
+    janus_base::util::hex(&Sha256::digest(format!("{run_token}\0{seat}").as_bytes())[..16])
 }
 
 /// The run's board secret, from the system's random source. Without one there is no secret
 /// worth the name, so the session does not start (AT-18).
 pub(crate) fn random_token() -> Result<String> {
-    Ok(crate::base::util::hex(&crate::base::util::random_bytes::<16>().context("无法生成看板令牌")?))
+    Ok(janus_base::util::hex(&janus_base::util::random_bytes::<16>().context("无法生成看板令牌")?))
 }
 
 impl App {

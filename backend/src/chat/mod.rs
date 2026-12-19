@@ -13,8 +13,6 @@ pub(crate) use projects::project_name;
 pub use propose::*;
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::employee::file::EmployeeFile;
 use crate::engine::action::By;
@@ -29,6 +27,9 @@ use crate::engine::solo::{Solo, SoloKind};
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::wire_enum;
 use model::{ChatDir, ChatPlace, ChatWith};
 use serde::Deserialize;
 use serde::Serialize;
@@ -85,7 +86,7 @@ impl App {
     pub async fn create_chat(self: &Arc<Self>, req: NewChat) -> Result<String> {
         let (with, employee) = self.chat_with(&req)?;
         let start = ChatStart {
-            id: crate::base::util::new_id("r"),
+            id: janus_base::util::new_id("r"),
             with,
             employee,
             project: req.project,

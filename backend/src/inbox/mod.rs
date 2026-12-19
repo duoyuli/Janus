@@ -10,8 +10,6 @@ mod tests;
 pub use entries::{Alert, Candidate, InboxEntry, inbox_entries, reads_events};
 
 use crate::app::App;
-use crate::base::lang::Lang;
-use crate::base::pill::Pill;
 use crate::engine::holding::views::team_of;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
@@ -19,6 +17,8 @@ use crate::engine::record::{LogOwner, RecordKind, SoloKind};
 use crate::engine::view::{Words, pending};
 use crate::store::db::{InboxMark, RecordRow, RecordsPage};
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::pill::Pill;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -69,7 +69,7 @@ pub struct Waiting {
     /// What it waits on at a glance: the one thing by name, or how many.
     pub label: String,
     /// Red when an agent is held up until the person answers, amber when every entry can wait.
-    pub tone: crate::base::pill::Tone,
+    pub tone: janus_base::pill::Tone,
     /// Its entries in `pending`, by key.
     pub entries: Vec<String>,
 }
@@ -124,7 +124,7 @@ impl App {
                     all.extend(entries);
                     replies.extend(reply);
                 }
-                Err(err) => crate::base::config::log(format!("inbox: {} left out: {err:#}", row.id)),
+                Err(err) => janus_base::config::log(format!("inbox: {} left out: {err:#}", row.id)),
             }
         }
         self.views.keep_only(&read);
@@ -216,7 +216,7 @@ impl App {
                 let a = app.clone();
                 let what = run.clone();
                 let swept = tokio::task::spawn_blocking(move || a.forget_gone_inbox_marks(what.as_deref())).await;
-                crate::base::config::logged(
+                janus_base::config::logged(
                     swept.map_err(anyhow::Error::from).and_then(|r| r),
                     "inbox marks not tidied",
                 );
@@ -269,7 +269,7 @@ impl App {
                     r#loop,
                     title,
                     label: String::new(),
-                    tone: crate::base::pill::Tone::Amber,
+                    tone: janus_base::pill::Tone::Amber,
                     entries: vec![e.key.clone()],
                 }),
             }
@@ -277,12 +277,12 @@ impl App {
         for w in out.values_mut().flatten() {
             // The most pressing of its entries' colours, in the inbox's own words.
             let tones = w.entries.iter().filter_map(|k| pending.iter().find(|e| &e.key == k)).map(|e| e.tone);
-            w.tone = tones.max_by_key(|t| pressing(*t)).unwrap_or(crate::base::pill::Tone::Amber);
+            w.tone = tones.max_by_key(|t| pressing(*t)).unwrap_or(janus_base::pill::Tone::Amber);
             w.label = match w.entries.as_slice() {
                 [one] => pending.iter().find(|e| &e.key == one).map(|e| e.label.clone()).unwrap_or_default(),
                 many => {
                     let n = many.len();
-                    crate::base::lang::tr!(lang, "{n} 件事", "{n} Items")
+                    janus_base::tr!(lang, "{n} 件事", "{n} Items")
                 }
             };
         }
@@ -295,7 +295,7 @@ impl App {
     pub fn mark_inbox(&self, key: &str, mark: Option<InboxMark>) -> Result<()> {
         match mark {
             Some(mark) => {
-                let inbox = self.inbox(Lang::Zh, crate::base::util::now_ms())?;
+                let inbox = self.inbox(Lang::Zh, janus_base::util::now_ms())?;
                 let entry = inbox.pending.iter().chain(&inbox.later).find(|e| e.key == key);
                 let Some(entry) = entry else { anyhow::bail!(NotInInbox) };
                 self.db.set_inbox_mark(key, &entry.run, mark)?;
@@ -320,8 +320,8 @@ impl std::fmt::Display for NotInInbox {
 impl std::error::Error for NotInInbox {}
 
 /// How pressing a colour of the inbox is, to pick a team row's from its entries'.
-fn pressing(t: crate::base::pill::Tone) -> u8 {
-    use crate::base::pill::Tone::*;
+fn pressing(t: janus_base::pill::Tone) -> u8 {
+    use janus_base::pill::Tone::*;
     match t {
         Red => 4,
         Amber => 3,

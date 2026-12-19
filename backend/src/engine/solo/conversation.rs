@@ -5,7 +5,6 @@
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::base::lang::{Lang, tr};
 use crate::engine::acp::seats::Asker;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
@@ -19,6 +18,8 @@ use crate::engine::session::status::{MemberStatus, StatusNote};
 use crate::engine::session::{Ask, Cancelled, Member, Msg, Owner, Parked, SessionKey, Steer, status_ev};
 use crate::store::db::Event;
 use anyhow::{Context, Result};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,8 +42,8 @@ impl App {
             app.solo_kinds.of(solo.kind).broke_off(&app, &solo, &error);
             app.solos.remove(&solo.hub.id);
             app.emit(&*solo, RecordFailure::SessionEnded.event(&error));
-            crate::base::config::logged(app.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
-            crate::base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
+            janus_base::config::logged(app.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
+            janus_base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
         });
     }
 
@@ -129,7 +130,7 @@ impl Conversant for Solo {
     }
 
     fn session_opened(self: &Arc<Self>, app: &Arc<App>) {
-        crate::base::config::logged(app.set_status(&**self, RecordStatus::Running), "opening a Solo");
+        janus_base::config::logged(app.set_status(&**self, RecordStatus::Running), "opening a Solo");
     }
 
     /// The messages that opened its session each go in as this new turn.
@@ -230,7 +231,7 @@ impl Conversant for Solo {
                 .to(Actor::Lead)
                 .data(json!({ "reason": why })),
         );
-        crate::base::config::logged(app.set_status(self, RecordStatus::Interrupted), "parking a Solo");
+        janus_base::config::logged(app.set_status(self, RecordStatus::Interrupted), "parking a Solo");
     }
 }
 

@@ -91,7 +91,7 @@ fn a_file_is_read_in_parts() {
 /// 64 MiB the publish is refused before the files after are read.
 #[test]
 fn reading_from_the_working_directory_stops_past_the_limits() {
-    let work = crate::base::scratch::dir("artifacts_from_limits");
+    let work = janus_base::testkit::scratch::dir("artifacts_from_limits");
     for i in 0..5 {
         let f = std::fs::File::create(work.join(format!("{i}.bin"))).unwrap();
         f.set_len(store::MAX_FILE_BYTES as u64).unwrap();

@@ -10,20 +10,20 @@ use super::review::{Review, ReviewStage};
 use super::turns::{Gap, Row};
 use super::words::Words;
 use super::{RunState, list, text, texts, truthy, visible_text};
-use crate::base::lang::tr;
-use crate::base::pill::Tone;
-use crate::base::text::clip;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::watch::StallReason;
 use crate::store::db::Event;
 use crate::team::run::model::event_data::ReopenReason;
 use crate::team::run::model::evidence::Verdict;
+use janus_base::pill::Tone;
+use janus_base::text::clip;
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What a post is.
     pub enum PostKind {
         /// The lead put subtasks on the board (`subtasks`).
@@ -664,7 +664,7 @@ pub(super) fn summarize_results(rows: &mut [Row], checked: impl Fn(i64) -> bool)
         if post.kind != PostKind::Result || post.tone == Some(Tone::Red) {
             continue;
         }
-        *summary = crate::base::text::excerpt(&post.text, super::turns::SUMMARY_CHARS);
+        *summary = janus_base::text::excerpt(&post.text, super::turns::SUMMARY_CHARS);
         if summary.is_some() || !post.lines.is_empty() || checked(post.seq) {
             *open = Some(false);
         }

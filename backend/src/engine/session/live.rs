@@ -5,9 +5,9 @@
 //! a tool call once it is done), and replays, the ledger and the board read only those.
 
 use crate::app::App;
-use crate::base::text::clip;
-use crate::base::util::now_ms;
 use crate::engine::session::*;
+use janus_base::text::clip;
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -57,7 +57,7 @@ impl App {
             self.live(
                 h,
                 ctx,
-                json!({ "kind": "say", "text": said_tail(unshown), "thought": crate::base::text::tail(&turn.thought, TAIL_CHARS) }),
+                json!({ "kind": "say", "text": said_tail(unshown), "thought": janus_base::text::tail(&turn.thought, TAIL_CHARS) }),
             );
         }
         for id in std::mem::take(&mut turn.live_tools) {
@@ -97,7 +97,7 @@ pub(crate) fn live_due(turn: &crate::engine::acp::updates::Turn) -> Option<tokio
 /// The text a preview shows of a reply not on record yet: all of it, or, past `SAID_CHARS`, its
 /// end from the first line break there, so the preview keeps growing where the agent writes.
 fn said_tail(unshown: &str) -> String {
-    let tail = crate::base::text::tail(unshown, SAID_CHARS);
+    let tail = janus_base::text::tail(unshown, SAID_CHARS);
     if tail.len() == unshown.len() {
         return tail;
     }
@@ -112,7 +112,7 @@ pub(crate) fn tool_tail(entry: &Value) -> String {
     let text = crate::engine::session::calls::output_text(entry);
     let lines: Vec<&str> = text.trim_end().lines().collect();
     let start = lines.len().saturating_sub(TAIL_LINES);
-    crate::base::text::tail(&lines[start..].join("\n"), TAIL_CHARS)
+    janus_base::text::tail(&lines[start..].join("\n"), TAIL_CHARS)
 }
 
 #[cfg(test)]

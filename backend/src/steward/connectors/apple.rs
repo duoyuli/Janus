@@ -13,11 +13,12 @@
 
 use super::Preset;
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::Clock;
-use crate::base::util::now_ms;
 use crate::steward::store::Item;
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::text::Clock;
+use janus_base::tr;
+use janus_base::util::now_ms;
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -87,7 +88,7 @@ async fn run(app: &App, preset: Preset, args: &[String], wait: Duration) -> Resu
             let why = said["error"]
                 .as_str()
                 .map(str::to_string)
-                .unwrap_or_else(|| crate::base::text::one_line(&String::from_utf8_lossy(&out.stderr), 300));
+                .unwrap_or_else(|| janus_base::text::one_line(&String::from_utf8_lossy(&out.stderr), 300));
             bail!("读{}没成：{why}", preset.name(Lang::Zh))
         }
     }
@@ -115,7 +116,7 @@ pub(super) async fn gather(app: &App, source: &str, preset: Preset, since: i64) 
     let clock = app.clock();
     let l = app.language();
     let item = |key: String, title: String, body: String, at: i64| Item {
-        id: crate::base::util::new_id("i"),
+        id: janus_base::util::new_id("i"),
         source: source.to_string(),
         key,
         title,
@@ -235,7 +236,7 @@ fn events(said: &Value, clock: &Clock, l: Lang) -> Vec<Read> {
                 format!("{time} · {}", e.calendar),
                 if e.location.is_empty() { String::new() } else { tr!(l, "地点：{}", "Where: {}", e.location) },
                 people,
-                crate::base::text::clip(&e.notes, TEXT),
+                janus_base::text::clip(&e.notes, TEXT),
             ]);
             (format!("{}@{}", e.id, e.start.unwrap_or_default()), e.title, body, e.modified.unwrap_or_else(now_ms))
         })
@@ -263,7 +264,7 @@ fn reminders(said: &Value, clock: &Clock, l: Lang) -> Vec<Read> {
                 _ => String::new(),
             };
             let head = [r.list.clone(), state, priority].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>();
-            let body = lines(&[head.join(" · "), crate::base::text::clip(&r.notes, TEXT)]);
+            let body = lines(&[head.join(" · "), janus_base::text::clip(&r.notes, TEXT)]);
             (r.id, r.title, body, r.modified.unwrap_or_else(now_ms))
         })
         .collect()
@@ -278,7 +279,7 @@ fn notes(said: &Value) -> Vec<Read> {
             let text = n.text.trim_start().strip_prefix(n.title.trim()).unwrap_or(&n.text).trim().to_string();
             let at = n.modified.unwrap_or_else(now_ms);
             (!text.is_empty())
-                .then(|| (n.id, n.title, format!("{}\n\n{}", n.folder, crate::base::text::clip(&text, TEXT)), at))
+                .then(|| (n.id, n.title, format!("{}\n\n{}", n.folder, janus_base::text::clip(&text, TEXT)), at))
         })
         .collect()
 }

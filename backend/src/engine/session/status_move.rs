@@ -49,7 +49,7 @@ impl App {
             return Ok(Moved::Dropped);
         }
         if !from.can_transition_to(status) {
-            crate::base::config::log(format!("{} {}: illegal status {from:?} -> {status:?}", hub.log.owner(), hub.id));
+            janus_base::config::log(format!("{} {}: illegal status {from:?} -> {status:?}", hub.log.owner(), hub.id));
             debug_assert!(false, "{} {}: {from:?} -> {status:?}", hub.log.owner(), hub.id);
             return Ok(Moved::Dropped);
         }

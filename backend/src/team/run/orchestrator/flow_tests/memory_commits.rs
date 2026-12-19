@@ -6,9 +6,9 @@
 
 use super::memory::{layer, remember, write_memory};
 use super::*;
-use crate::base::lang::Lang;
 use crate::engine::record::log::ev;
 use crate::engine::record::{Actor, RecordKind, SoloKind};
+use janus_base::lang::Lang;
 
 /// Team `ws` reads its repository's commits, or not, in folder `path` (none: as it is).
 fn set_team(h: &Harness, read_commits: bool, path: Option<&Path>) {
@@ -26,7 +26,7 @@ fn commit(h: &Harness, file: &str, message: &str) -> String {
     std::fs::write(h.repo.join(file), message).unwrap();
     sh(&h.repo, &["add", "-A"]);
     sh(&h.repo, &["commit", "-q", "-m", message]);
-    crate::base::git::read(&h.repo, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
+    janus_base::git::read(&h.repo, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
 }
 
 /// A commit the person makes `days_ago`, as one pulled from someone else is: its commit time is
@@ -37,12 +37,12 @@ fn commit_back(h: &Harness, file: &str, message: &str, days_ago: i64) -> String 
     sh(&h.repo, &["add", "-A"]);
     let at = format!("@{}", now_ms() / 1000 - days_ago * 24 * 3600);
     let dates = [("GIT_AUTHOR_DATE", at.as_str()), ("GIT_COMMITTER_DATE", at.as_str())];
-    crate::base::testkit::git_as(&h.repo, &["commit", "-q", "-m", message], &dates);
+    janus_base::testkit::git_as(&h.repo, &["commit", "-q", "-m", message], &dates);
     head(&h.repo)
 }
 
 fn head(repo: &Path) -> String {
-    crate::base::git::read(repo, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
+    janus_base::git::read(repo, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
 }
 
 /// A goal run `run` of team `team`, created `days_ago`, that brought `onto..result` back to the
@@ -271,7 +271,7 @@ async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commit
     let long_ago = now_ms() - 199 * 24 * 3600 * 1000;
     h.app.db.exec_for_test(&format!("UPDATE events SET ts = {long_ago} WHERE record_id = 'r-old'")).unwrap();
     let at = format!("@{}", now_ms() / 1000 - 150 * 24 * 3600);
-    crate::base::testkit::git_as(&h.repo, &["cherry-pick", &run], &[("GIT_COMMITTER_DATE", &at)]);
+    janus_base::testkit::git_as(&h.repo, &["cherry-pick", &run], &[("GIT_COMMITTER_DATE", &at)]);
     assert!(head(&h.repo) != run);
     commit_back(&h, "src/last.rs", "The person's last change", 120);
     let state = h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();

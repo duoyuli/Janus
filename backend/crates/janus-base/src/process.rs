@@ -3,11 +3,11 @@
 //! group, and the whole group is ended.
 
 /// How long a process group has to finish after TERM before it gets KILL.
-pub(crate) const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+pub const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// End the process group `pid` leads: TERM now, KILL after `STOP_GRACE` for whatever ignored it,
 /// even when the leader already exited, since what it spawned may not have.
-pub(crate) fn stop_group(pid: u32) {
+pub fn stop_group(pid: u32) {
     stop_group_after(pid, STOP_GRACE);
 }
 

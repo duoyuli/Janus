@@ -29,12 +29,13 @@ use super::about_you;
 use super::page::{self, ITEM_MAX, Lines, PageKind, SUMMARY_MAX, TIMELINE_MAX};
 use super::store::{Author, Page, Store};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::work::{Job, Wake};
 use crate::steward::store::activity::{ActivityData, SuggestedLog, WikiLog};
 use crate::steward::store::wiki::{Citation, Suggestion, SuggestionAction, SuggestionState};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use serde_json::Value;
 
 /// The most items a page holds, and the longest quote and section heading.
@@ -61,7 +62,7 @@ fn checked_words(text: &str, max: usize, what: &str, one_line: bool) -> Result<S
     if t.chars().count() > max {
         bail!("{what}最多 {max} 个字，写短一点或拆开");
     }
-    if crate::base::text::looks_secret(t) {
+    if janus_base::text::looks_secret(t) {
         bail!("Wiki 里不能放密钥或令牌");
     }
     if t.contains(" ^i") || t.contains("[^") {
@@ -212,7 +213,7 @@ impl Skipped {
             }
             _ => named,
         };
-        crate::base::text::clip(&tr!(l, "没建{named}：{}", "Let {named} be: {}", self.why), 300)
+        janus_base::text::clip(&tr!(l, "没建{named}：{}", "Let {named} be: {}", self.why), 300)
     }
 }
 
@@ -290,7 +291,7 @@ impl App {
                 source,
                 title: it.title.clone(),
                 quote: quote.to_string(),
-                body: crate::base::text::clip(&it.body, 4000),
+                body: janus_base::text::clip(&it.body, 4000),
                 at: it.at,
                 created_at: now_ms(),
             });

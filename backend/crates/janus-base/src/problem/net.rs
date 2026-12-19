@@ -2,7 +2,8 @@
 //! way, a certificate the Mac does not trust, a server that took too long.
 
 use super::{Problem, says};
-use crate::base::lang::{Lang, tr};
+use crate::lang::Lang;
+use crate::tr;
 
 /// What a failure to reach `what` ("GitHub", "the model"; none for "the server") comes down to,
 /// when `raw` is one; the title says what could not be reached, the fix where to look.
@@ -93,7 +94,7 @@ pub fn reach(raw: &str, what: Option<&str>, l: Lang) -> Option<Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::problem::Owner;
+    use crate::problem::Owner;
 
     #[test]
     fn each_way_a_request_goes_unanswered_says_where_to_look() {

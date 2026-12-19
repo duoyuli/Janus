@@ -16,9 +16,6 @@ use crate::app::App;
 use crate::app::told::Happened;
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
-use crate::base::text::{clip, short_sha};
-use crate::base::util::now_ms;
-use crate::base::wire::wire_enum;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::acp::seats::Asker;
 use crate::engine::record::LogOwner;
@@ -37,6 +34,9 @@ use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::model::traces::Overlap;
 use anyhow::{Context, Result, anyhow, bail};
+use janus_base::text::{clip, short_sha};
+use janus_base::util::now_ms;
+use janus_base::wire_enum;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -118,7 +118,7 @@ impl App {
             Ok(Some(ledger)) => ledger,
             Ok(None) => crate::usage::ledger(&[]),
             Err(err) => {
-                crate::base::config::log(format!("usage of {} unavailable: {err:#}", run.hub.id));
+                janus_base::config::log(format!("usage of {} unavailable: {err:#}", run.hub.id));
                 crate::usage::ledger(&[])
             }
         }

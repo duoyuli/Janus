@@ -3,14 +3,14 @@
 
 use super::*;
 use crate::app::test_app;
-use crate::base::testkit::input;
 use crate::employee::employee_files::{Binding, Saving};
 use crate::employee::seeds::SEEDS;
+use janus_base::testkit::input;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 fn app(name: &str) -> (Arc<App>, PathBuf) {
-    let dir = crate::base::scratch::dir(&format!("employee-history-{name}"));
+    let dir = janus_base::testkit::scratch::dir(&format!("employee-history-{name}"));
     let app = test_app(&dir);
     for (id, kind) in [("cc", "claude"), ("cx", "codex")] {
         app.db.put_config(ConfigKind::Agent, id, &crate::agents::test_agent(id, kind, json!({})), 1).unwrap();

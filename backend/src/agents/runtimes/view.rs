@@ -5,8 +5,9 @@
 
 use super::RuntimeView;
 use super::jobs::{JobAction, JobState};
-use crate::base::lang::{Lang, tr};
-use crate::base::problem::Problem;
+use janus_base::lang::Lang;
+use janus_base::problem::Problem;
+use janus_base::tr;
 use serde::Serialize;
 
 /// How long "已自动更新" stays after the automatic job ended (ms).
@@ -29,7 +30,7 @@ fn others(a: &RuntimeView) -> Vec<String> {
     a.versions.iter().filter(|v| !v.current && !v.version.is_empty()).map(|v| v.version.clone()).collect()
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// The state after the version (`line.state`).
     pub(crate) enum CardState {
         Idle = "idle",
@@ -83,7 +84,7 @@ fn recent_notes(log: &str, limit: usize) -> Vec<String> {
     notes[notes.len().saturating_sub(limit)..].to_vec()
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What a version menu entry does.
     pub(crate) enum MenuAction {
         Install = "install",
@@ -179,8 +180,8 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
     let raw = a.job.as_ref().map(|j| j.detail.as_str()).unwrap_or_default();
     // What went wrong and what to do, from what the failure came down to when it happened.
     let problem = failure.zip(a.job.as_ref().and_then(|j| j.fault)).map(|(title, fault)| {
-        crate::base::problem::install::problem(fault, raw, &a.log, a.name, title, lang)
-            .logs(crate::base::problem::Logs::Runtime { id: a.id.as_str().to_string() })
+        janus_base::problem::install::problem(fault, raw, &a.log, a.name, title, lang)
+            .logs(janus_base::problem::Logs::Runtime { id: a.id.as_str().to_string() })
     });
     Line {
         state,
@@ -221,8 +222,8 @@ mod tests {
     use super::super::{SourceView, VersionView};
     use super::*;
     use crate::agents::kinds::AgentKind;
-    use crate::base::lang::Lang::{En, Zh};
-    use crate::base::problem::install::Fault;
+    use janus_base::lang::Lang::{En, Zh};
+    use janus_base::problem::install::Fault;
 
     fn job(state: JobState, action: JobAction, ended: Option<i64>) -> Option<JobView> {
         let fault = (state == JobState::Error).then_some(Fault::Unknown);

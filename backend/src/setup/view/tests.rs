@@ -1,7 +1,7 @@
 use super::*;
 use crate::agents::AgentPhase;
-use crate::base::lang::Lang::{En, Zh};
-use crate::base::testkit::laid_over;
+use janus_base::lang::Lang::{En, Zh};
+use janus_base::testkit::laid_over;
 
 /// An Agent that passed its check, with session `options`.
 fn view(id: &str, kind: &str, options: Value) -> AgentView {
@@ -115,7 +115,7 @@ fn a_dressed_agent_carries_its_lines_and_permission_icons() {
     assert_eq!(c["pill"], json!({ "text": "未登录", "tone": "amber" }), "signing in comes before the check");
     assert_eq!(api["pill"], json!({ "text": "未检查", "tone": "gray" }));
     let mut ok = json!({ "id": "c3", "kind": "claude", "auth": "apikey", "status": "ok", "phase": "ok" });
-    dress_agent(&mut ok, &crate::agents::catalog::kinds(), crate::base::lang::Lang::En);
+    dress_agent(&mut ok, &crate::agents::catalog::kinds(), janus_base::lang::Lang::En);
     assert_eq!(ok["pill"], json!({ "text": "Ready", "tone": "green" }));
     assert!(c["checkNote"].as_str().unwrap().contains("检查没有完成"), "an agent never checked reads as not finished");
     let mut failed =

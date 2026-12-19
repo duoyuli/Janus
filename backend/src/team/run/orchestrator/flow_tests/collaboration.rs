@@ -255,7 +255,7 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     );
     let ws = h
         .app
-        .save_team(&crate::base::testkit::input(json!({
+        .save_team(&janus_base::testkit::input(json!({
             "id": "ws",
             "name": "ws",
             "path": h.repo.canonicalize().unwrap(),
@@ -389,8 +389,8 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     // The page says the reference in the reader's words; a run without one says nothing.
     let note =
         |lang| h.app.record_view(&run, None, lang, crate::engine::view::Layout::default()).unwrap().unwrap().token_note;
-    assert_eq!(note(crate::base::lang::Lang::Zh).as_deref(), Some("Token 用量参考值：1,000"));
-    assert_eq!(note(crate::base::lang::Lang::En).as_deref(), Some("Token usage reference: 1,000"));
+    assert_eq!(note(janus_base::lang::Lang::Zh).as_deref(), Some("Token 用量参考值：1,000"));
+    assert_eq!(note(janus_base::lang::Lang::En).as_deref(), Some("Token usage reference: 1,000"));
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -503,7 +503,7 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
     // 300 + 80 + 100 for the main response's last line, 80 for the subagent's.
     assert_eq!(ledger.subtask("T_CRASH").unwrap().tokens.total, Some(560), "the crashed turn is counted");
     assert_eq!(ledger.subtask("T_OK").unwrap().tokens.total, Some(560), "the prompt response's 1500 is not added");
-    let usage = ledger.subtask_usage("T_OK", &Default::default(), crate::base::lang::Lang::Zh);
+    let usage = ledger.subtask_usage("T_OK", &Default::default(), janus_base::lang::Lang::Zh);
     let models: Vec<(&str, Option<i64>, usize)> =
         usage[0].models.iter().map(|m| (m.model.as_str(), m.tokens.total, m.turns)).collect();
     assert_eq!(models, vec![("claude-main", Some(480), 1), ("claude-sub", Some(80), 1)]);

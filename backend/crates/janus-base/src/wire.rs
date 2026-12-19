@@ -19,6 +19,7 @@
 ///
 /// The enum derives `Clone, Copy, Debug, PartialEq, Eq, Hash`; other derives (`Default`) go in
 /// the attributes. A string that names no variant does not parse (`None`, or a serde error).
+#[macro_export]
 macro_rules! wire_enum {
     (
         $(#[$meta:meta])*
@@ -69,8 +70,6 @@ macro_rules! wire_enum {
         }
     };
 }
-
-pub(crate) use wire_enum;
 
 #[cfg(test)]
 mod tests {

@@ -6,8 +6,9 @@
 //! out), not what it changed inside the files, not the repository's other files. Only read-only
 //! git, and only Janus reads: the consolidation's session still works in its own empty folder.
 
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
@@ -68,7 +69,7 @@ pub(crate) struct Checkout {
 /// The repository `dir` is in, and its checked-out commit; `None` outside one and before its first
 /// commit, when there is nothing to read (nothing is logged).
 pub(crate) fn checkout(dir: &Path) -> Option<Checkout> {
-    let out = crate::base::git::read(dir, &["rev-parse", "--show-toplevel", "--verify", "-q", "HEAD"])?;
+    let out = janus_base::git::read(dir, &["rev-parse", "--show-toplevel", "--verify", "-q", "HEAD"])?;
     let mut lines = out.lines().map(str::trim);
     let (top, head) = (lines.next()?.to_string(), lines.next()?.to_string());
     (!top.is_empty() && is_id(&head)).then_some(Checkout { top, head })
@@ -76,7 +77,7 @@ pub(crate) fn checkout(dir: &Path) -> Option<Checkout> {
 
 /// Whether `dir` is in a git repository: the switch shows only then.
 pub(crate) fn in_repository(dir: &Path) -> bool {
-    crate::base::git::read(dir, &["rev-parse", "--is-inside-work-tree"]).is_some_and(|o| o.trim() == "true")
+    janus_base::git::read(dir, &["rev-parse", "--is-inside-work-tree"]).is_some_and(|o| o.trim() == "true")
 }
 
 /// Where the commits a consolidation is told start.
@@ -98,7 +99,7 @@ impl Start {
     pub(crate) fn after(dir: &Path, head: Option<&str>, at: Option<i64>) -> Start {
         match head {
             Some(h)
-                if is_id(h) && crate::base::git::read(dir, &["merge-base", "--is-ancestor", h, "HEAD"]).is_some() =>
+                if is_id(h) && janus_base::git::read(dir, &["merge-base", "--is-ancestor", h, "HEAD"]).is_some() =>
             {
                 Start::After(h.to_string())
             }
@@ -138,8 +139,8 @@ fn log(dir: &Path, range: &str, since: Option<i64>) -> Option<Vec<Commit>> {
     let mut args = vec!["-c", "core.quotepath=false", "log", range, &max];
     args.extend(after.as_deref());
     args.extend(["--no-color", "--format=%x1e%H%x1f%h%x1f%ct%x1f%B%x1f", "--name-only", "--", "."]);
-    let Some(out) = crate::base::git::read(dir, &args) else {
-        crate::base::config::log(format!("could not read the commits of {}: git failed", dir.display()));
+    let Some(out) = janus_base::git::read(dir, &args) else {
+        janus_base::config::log(format!("could not read the commits of {}: git failed", dir.display()));
         return None;
     };
     Some(parse(&out))
@@ -152,7 +153,7 @@ pub(crate) fn of_runs(dir: &Path, ranges: &[(String, String)]) -> HashSet<String
     let mut out = HashSet::new();
     for (onto, result) in ranges {
         let not = format!("^{onto}");
-        if let Some(list) = crate::base::git::read(dir, &["rev-list", result, &not, "--"]) {
+        if let Some(list) = janus_base::git::read(dir, &["rev-list", result, &not, "--"]) {
             out.extend(list.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_owned));
         }
     }
@@ -168,13 +169,13 @@ pub(crate) fn patch_ids(dir: &Path, ids: &[&str]) -> HashMap<String, String> {
     }
     let input = format!("{}\n", ids.join("\n")).into_bytes();
     let log = ["log", "--stdin", "--no-walk=unsorted", "-p", "--no-color", "--no-ext-diff", "--no-textconv"];
-    let Some(diffs) = crate::base::git::read_with_input(dir, &[&log[..], &["--format=commit %H"]].concat(), input)
+    let Some(diffs) = janus_base::git::read_with_input(dir, &[&log[..], &["--format=commit %H"]].concat(), input)
         .filter(|o| o.status.success())
     else {
         return HashMap::new();
     };
     let Some(out) =
-        crate::base::git::read_with_input(dir, &["patch-id", "--stable"], diffs.stdout).filter(|o| o.status.success())
+        janus_base::git::read_with_input(dir, &["patch-id", "--stable"], diffs.stdout).filter(|o| o.status.success())
     else {
         return HashMap::new();
     };
@@ -316,18 +317,18 @@ mod tests {
     const ANN: [&str; 4] = ["-c", "user.name=Ann Person", "-c", "user.email=ann@example.com"];
 
     fn git(dir: &Path, args: &[&str]) {
-        crate::base::testkit::git_as(dir, &[&ANN[..], args].concat(), &[]);
+        janus_base::testkit::git_as(dir, &[&ANN[..], args].concat(), &[]);
     }
 
     fn repo(name: &str) -> std::path::PathBuf {
-        let dir = crate::base::scratch::dir(&format!("commits-{name}"));
+        let dir = janus_base::testkit::scratch::dir(&format!("commits-{name}"));
         git(&dir, &["init", "-q"]);
         dir
     }
 
     /// A week ago, in milliseconds: every commit made here is newer.
     fn week_ago() -> i64 {
-        crate::base::util::now_ms() - 7 * 24 * 3600 * 1000
+        janus_base::util::now_ms() - 7 * 24 * 3600 * 1000
     }
 
     fn commit(dir: &Path, file: &str, message: &str) -> String {
@@ -337,21 +338,21 @@ mod tests {
         std::fs::write(dir.join(file), message).unwrap();
         git(dir, &["add", "-A"]);
         git(dir, &["commit", "-q", "-m", message]);
-        crate::base::git::read(dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
+        janus_base::git::read(dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
     }
 
     /// A commit made `days_ago`, as one pulled from someone else is: its commit time is then.
     fn commit_back(dir: &Path, file: &str, message: &str, days_ago: i64) -> String {
         std::fs::write(dir.join(file), message).unwrap();
         git(dir, &["add", "-A"]);
-        let at = format!("@{}", (crate::base::util::now_ms() / 1000) - days_ago * 24 * 3600);
+        let at = format!("@{}", (janus_base::util::now_ms() / 1000) - days_ago * 24 * 3600);
         let dates = [("GIT_AUTHOR_DATE", at.as_str()), ("GIT_COMMITTER_DATE", at.as_str())];
-        crate::base::testkit::git_as(dir, &[&ANN[..], &["commit", "-q", "-m", message]].concat(), &dates);
-        crate::base::git::read(dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
+        janus_base::testkit::git_as(dir, &[&ANN[..], &["commit", "-q", "-m", message]].concat(), &dates);
+        janus_base::git::read(dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
     }
 
     fn now() -> i64 {
-        crate::base::util::now_ms()
+        janus_base::util::now_ms()
     }
 
     /// Each commit's id, day, message and files are read; no name, no email address, no diff.
@@ -405,7 +406,7 @@ mod tests {
 
         // The branch was rewritten under it: from the time it began.
         git(&dir, &["reset", "-q", "--hard", "HEAD~4"]);
-        let first = crate::base::git::read(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        let first = janus_base::git::read(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
         let again = commit(&dir, "app/n.txt", "after the rewrite");
         assert_eq!(Start::after(&app, Some(&began), Some(two_days_ago)), Start::Since(two_days_ago));
         assert_eq!(Start::after(&app, None, None), Start::Since(i64::MIN));
@@ -446,7 +447,7 @@ mod tests {
     /// Outside a repository, or before its first commit, there is nothing to read and nothing fails.
     #[test]
     fn no_repository_reads_nothing() {
-        let plain = crate::base::scratch::dir("commits-plain");
+        let plain = janus_base::testkit::scratch::dir("commits-plain");
         assert_eq!(checkout(&plain), None);
         assert!(!in_repository(&plain));
         let empty = repo("empty");
@@ -486,7 +487,7 @@ mod tests {
         git(&dir, &["checkout", "-q", "-"]);
         let other = commit(&dir, "c.txt", "the person's");
         git(&dir, &["cherry-pick", &original]);
-        let copy = crate::base::git::read(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
+        let copy = janus_base::git::read(&dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string();
         assert_ne!(copy, original);
         let ids = patch_ids(&dir, &[&original, &copy, &other]);
         assert_eq!(ids.len(), 3, "{ids:?}");

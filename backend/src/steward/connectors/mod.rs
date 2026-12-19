@@ -18,12 +18,13 @@
 #[cfg(test)]
 mod connect_tests;
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::wire::wire_enum;
 use crate::library::mcp::client::{Backend, Refused};
 use crate::steward::Source;
 use crate::steward::sources::Pace;
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::wire_enum;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -629,7 +630,7 @@ impl ToolInfo {
     fn of(t: &Value) -> Option<ToolInfo> {
         Some(ToolInfo {
             name: t["name"].as_str()?.to_string(),
-            description: crate::base::text::one_line(t["description"].as_str().unwrap_or_default(), 200),
+            description: janus_base::text::one_line(t["description"].as_str().unwrap_or_default(), 200),
             read_only: t["annotations"]["readOnlyHint"].as_bool() == Some(true),
             schema: t["inputSchema"].clone(),
         })
@@ -731,7 +732,7 @@ pub(crate) async fn call(b: &Backend, name: &str, args: Value) -> Result<Value> 
     let text: Vec<&str> = r["content"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect();
     let text = text.join("\n");
     if r["isError"].as_bool() == Some(true) {
-        bail!("{name}：{}", crate::base::text::one_line(&text, 300));
+        bail!("{name}：{}", janus_base::text::one_line(&text, 300));
     }
     if let Some(s) = r.get("structuredContent").filter(|v| v.is_object() || v.is_array()) {
         return Ok(s.clone());
@@ -760,7 +761,7 @@ impl App {
     }
 
     pub(crate) fn save_connector_secrets(&self, id: &str, s: &Secrets) -> Result<()> {
-        crate::base::util::write_private(&self.cfg.layout.steward_source_secrets(id), &s.to_vec()?)
+        janus_base::util::write_private(&self.cfg.layout.steward_source_secrets(id), &s.to_vec()?)
     }
 
     /// Reach the MCP server at `url` over `transport` with `headers` and initialize it.
@@ -772,9 +773,9 @@ impl App {
         };
         let values = crate::library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
         let tmp = self.cfg.layout.steward_tmp();
-        let sandbox = crate::base::layout::Sandbox { home: tmp.clone(), tmp: tmp.clone() };
+        let sandbox = janus_base::layout::Sandbox { home: tmp.clone(), tmp: tmp.clone() };
         let log = self.cfg.layout.steward_log();
-        Backend::start(&server, &values, &sandbox, &tmp, || crate::base::util::open_log(&log), WAIT).await
+        Backend::start(&server, &values, &sandbox, &tmp, || janus_base::util::open_log(&log), WAIT).await
     }
 
     /// The headers a connector's requests carry: its preset's own, then its token's or its OAuth
@@ -886,7 +887,7 @@ impl App {
             Pace::Now => 60_000,
             Pace::WhenDue => c.every.millis(),
         };
-        !last.is_some_and(|at| crate::base::util::now_ms() - at < gap)
+        !last.is_some_and(|at| janus_base::util::now_ms() - at < gap)
     }
 
     /// Collect source `id` now, in the background: once it is connected or switched to collecting,
@@ -896,7 +897,7 @@ impl App {
         let (app, id) = (self.clone(), id.to_string());
         tokio::spawn(async move {
             let collected = app.collect_steward_one(&id).await;
-            crate::base::config::logged(collected, "connector first collection");
+            janus_base::config::logged(collected, "connector first collection");
         });
     }
 
@@ -912,7 +913,7 @@ impl App {
             return Ok(None);
         }
         let Some(_busy) = self.steward.sources.try_hold(id) else { return Ok(None) };
-        let now = crate::base::util::now_ms();
+        let now = janus_base::util::now_ms();
         let since = self.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
         let items = apple::gather(self, id, c.preset, since).await?;
         Ok(Some(self.db.keep_items(id, &items, &[])?))
@@ -984,7 +985,7 @@ mod tests {
         // kept for it, none is tried, and its card asks to sign in.
         assert!(!app.steward.collected.lock().unwrap().contains_key("s-gmail"));
         assert!(app.collect_accounts(Some("s-gmail"), Pace::Now).await.unwrap().is_empty());
-        let view = app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+        let view = app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
         let card = &view["sources"].as_array().unwrap().iter().find(|s| s["id"] == "s-gmail").unwrap()["connector"];
         assert_eq!(card["status"]["kind"], "login", "{card}");
     }
@@ -1042,7 +1043,7 @@ mod tests {
         let (app, _) = crate::steward::tests::ready("connector-pace");
         let c = Connector::sample(Preset::Gmail);
         let collected = |ago: i64| {
-            let at = crate::base::util::now_ms() - ago;
+            let at = janus_base::util::now_ms() - ago;
             app.steward.collected.lock().unwrap().insert("s".into(), Collected { at, outcome: Outcome::Went });
         };
         assert!(app.connector_due("s", &c, Pace::WhenDue));

@@ -10,10 +10,10 @@
 //! deals with it (`Stop`). Nothing is pushed by Janus and the
 //! repository's hooks never run on Janus's writes.
 
-use crate::base::git::{read, write};
-use crate::base::text::short_sha;
-use crate::base::turn::Turns;
 use anyhow::{Context, Result, bail};
+use janus_base::git::{read, write};
+use janus_base::text::short_sha;
+use janus_base::turn::Turns;
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
@@ -46,13 +46,13 @@ impl Checkout {
     /// `dir` in a git repository, or `None` outside one. A bare repository counts as outside: it
     /// has no files to work on.
     pub async fn of(dir: &Path) -> Result<Option<Checkout>> {
-        let inside = crate::base::git::query(dir, &["rev-parse", "--is-inside-work-tree"]).await;
+        let inside = janus_base::git::query(dir, &["rev-parse", "--is-inside-work-tree"]).await;
         if !inside.is_ok_and(|o| o.trim() == "true") {
             return Ok(None);
         }
-        let head = crate::base::git::query(dir, &["rev-parse", "HEAD"]).await.unwrap_or_default().trim().to_string();
-        let top = PathBuf::from(crate::base::git::query(dir, &["rev-parse", "--show-toplevel"]).await?.trim());
-        let prefix = crate::base::git::query(dir, &["rev-parse", "--show-prefix"]).await.unwrap_or_default();
+        let head = janus_base::git::query(dir, &["rev-parse", "HEAD"]).await.unwrap_or_default().trim().to_string();
+        let top = PathBuf::from(janus_base::git::query(dir, &["rev-parse", "--show-toplevel"]).await?.trim());
+        let prefix = janus_base::git::query(dir, &["rev-parse", "--show-prefix"]).await.unwrap_or_default();
         Ok(Some(Checkout { top, head, prefix: prefix.trim().trim_end_matches('/').to_string() }))
     }
 
@@ -142,7 +142,7 @@ fn add(repo: &Path, path: &Path, from: &str, run_id: &str) -> Result<Vec<String>
     if rest.is_err()
         && let Err(err) = drop_worktree(repo, path)
     {
-        crate::base::config::log(format!("could not take back the worktree {}: {err:#}", path.display()));
+        janus_base::config::log(format!("could not take back the worktree {}: {err:#}", path.display()));
     }
     rest
 }
@@ -244,12 +244,12 @@ fn fast_forward(dir: &Path, head: &str, same: &[String]) -> Result<()> {
     let moved = moved();
     if moved.is_err() {
         for f in gone {
-            let shown = crate::base::git::read_bytes(dir, &["show", &format!("{head}:{f}")]);
+            let shown = janus_base::git::read_bytes(dir, &["show", &format!("{head}:{f}")]);
             let put = shown
                 .ok_or_else(|| "git show failed".to_string())
                 .and_then(|bytes| std::fs::write(dir.join(f), bytes).map_err(|e| e.to_string()));
             if let Err(err) = put {
-                crate::base::config::log(format!("could not put back {f} in {}: {err}", dir.display()));
+                janus_base::config::log(format!("could not put back {f} in {}: {err}", dir.display()));
             }
         }
     }
@@ -289,7 +289,7 @@ fn set_aside(dir: &Path, head: &str, files: Vec<String>) -> Result<Option<String
     if saved.is_empty() {
         return Ok(None);
     }
-    let conflicts = crate::base::git::command(dir)
+    let conflicts = janus_base::git::command(dir)
         .args(["merge-tree", "--write-tree", "--name-only", "--no-messages", head])
         .arg(&saved)
         .output()
@@ -305,7 +305,7 @@ fn set_aside(dir: &Path, head: &str, files: Vec<String>) -> Result<Option<String
                 Stop::Uncommitted { dir: dir.into(), files: if lines.is_empty() { files } else { lines } }.into()
             );
         }
-        _ => bail!("合并前核对未提交的改动失败：{}", crate::base::git::complaint(&conflicts)),
+        _ => bail!("合并前核对未提交的改动失败：{}", janus_base::git::complaint(&conflicts)),
     }
     write(dir, &["stash", "store", "-m", &format!("Janus：合并 {} 前暂存的改动", short_sha(head)), &saved])?;
     write(dir, &["reset", "-q", "--hard"])?;
@@ -318,7 +318,7 @@ fn put_back(dir: &Path, saved: &str) -> std::result::Result<(), SetAside> {
     let back = write(dir, &["stash", "apply", "-q", "--index", saved])
         .or_else(|_| write(dir, &["stash", "apply", "-q", saved]));
     if let Err(err) = back {
-        crate::base::config::log(format!(
+        janus_base::config::log(format!(
             "could not put back the changes set aside in {} (stash {saved}): {err:#}",
             dir.display()
         ));
@@ -328,7 +328,7 @@ fn put_back(dir: &Path, saved: &str) -> std::result::Result<(), SetAside> {
     if let Some(n) = list.lines().position(|h| h.trim() == saved)
         && let Err(err) = write(dir, &["stash", "drop", "-q", &format!("stash@{{{n}}}")])
     {
-        crate::base::config::log(format!("could not drop the stash {saved} in {}: {err:#}", dir.display()));
+        janus_base::config::log(format!("could not drop the stash {saved} in {}: {err:#}", dir.display()));
     }
     Ok(())
 }
@@ -414,7 +414,7 @@ impl std::fmt::Display for Stop {
             Stop::Unfinished { what, files } => write!(
                 f,
                 "没有合并：任务的副本里还有没做完的{}{}，Janus 没有提交，也没有动用户的目录和分支。",
-                what.label(crate::base::lang::Lang::Zh),
+                what.label(janus_base::lang::Lang::Zh),
                 listed(files)
             ),
             Stop::Rewritten { branch, since, head, .. } => write!(
@@ -459,7 +459,7 @@ pub enum GitOp {
 }
 
 impl GitOp {
-    pub fn label(self, lang: crate::base::lang::Lang) -> &'static str {
+    pub fn label(self, lang: janus_base::lang::Lang) -> &'static str {
         match self {
             GitOp::Rebase => lang.pick("变基", "rebase"),
             GitOp::Merge => lang.pick("合并", "merge"),
@@ -549,7 +549,7 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
         return Err(stop.into());
     }
     write(path, &["add", "-A"])?;
-    let staged = !crate::base::git::command(path)
+    let staged = !janus_base::git::command(path)
         .args(["diff", "--cached", "--quiet"])
         .status()
         .context("运行 git 失败")?
@@ -560,7 +560,7 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
     let mut head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
     let done = |result: String, onto: &str, brought: bool, set_aside: Option<SetAside>| {
         if remove && let Err(err) = drop_worktree(repo, path) {
-            crate::base::config::log(format!("could not remove the accepted worktree {}: {err:#}", path.display()));
+            janus_base::config::log(format!("could not remove the accepted worktree {}: {err:#}", path.display()));
         }
         Accepted { result, onto: onto.to_string(), brought, set_aside }
     };
@@ -595,9 +595,9 @@ pub fn accept(repo: &Path, path: &Path, branch: &str, since: &str, message: &str
         if let Err(err) = write(path, &["rebase", "-q", &tip]) {
             let files = conflicted(path);
             if let Err(abort) = write(path, &["rebase", "--abort"]) {
-                crate::base::config::log(format!("could not abort the replay in {}: {abort:#}", path.display()));
+                janus_base::config::log(format!("could not abort the replay in {}: {abort:#}", path.display()));
             }
-            crate::base::config::log(format!("replaying {} onto {branch} failed: {err:#}", short_sha(&head)));
+            janus_base::config::log(format!("replaying {} onto {branch} failed: {err:#}", short_sha(&head)));
             return Err(Stop::Conflict { branch: branch.into(), onto: tip, head, files }.into());
         }
         head = rev(path, "HEAD").context("读取任务副本的提交失败")?;
@@ -784,7 +784,7 @@ fn copy_included(repo: &Path, path: &Path) -> Result<Vec<String>> {
 /// Which of `paths` the repository's own ignore rules ignore (`git check-ignore`).
 fn ignored_of(repo: &Path, paths: &[&str]) -> Vec<String> {
     // check-ignore exits 1 when it ignores none of them: what it printed is the answer.
-    crate::base::git::read_with_input(repo, &["check-ignore", "-z", "--stdin"], paths.join("\0").into_bytes())
+    janus_base::git::read_with_input(repo, &["check-ignore", "-z", "--stdin"], paths.join("\0").into_bytes())
         .map(|o| String::from_utf8_lossy(&o.stdout).split('\0').filter(|p| !p.is_empty()).map(str::to_owned).collect())
         .unwrap_or_default()
 }
@@ -795,10 +795,10 @@ mod tests {
     use std::process::Command;
 
     fn repo(name: &str) -> PathBuf {
-        let dir = crate::base::scratch::dir(&format!("worktrees-{name}"));
+        let dir = janus_base::testkit::scratch::dir(&format!("worktrees-{name}"));
         std::fs::create_dir_all(dir.join("repo")).unwrap();
         let r = dir.join("repo");
-        let git = |args: &[&str]| crate::base::testkit::git_as(&r, args, &[]);
+        let git = |args: &[&str]| janus_base::testkit::git_as(&r, args, &[]);
         git(&["init", "-q"]);
         git(&["config", "user.name", "t"]);
         git(&["config", "user.email", "t@t"]);
@@ -837,7 +837,7 @@ mod tests {
     const HOOKS: [&str; 5] = ["pre-commit", "post-commit", "post-merge", "post-checkout", "post-rewrite"];
 
     fn git(dir: &Path, args: &[&str]) {
-        crate::base::testkit::git_as(dir, args, &[]);
+        janus_base::testkit::git_as(dir, args, &[]);
     }
 
     fn file(dir: &Path, name: &str) -> Option<String> {

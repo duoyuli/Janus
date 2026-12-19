@@ -2,12 +2,12 @@
 //! picked, keeping words for 30 days, and never reading Janus's own nor those over the person's
 //! red lines.
 
-use crate::base::lang::Lang;
 use crate::steward::sources::notification_items::{AGAIN_MS, KEEP_MS};
 use crate::steward::sources::notifications::{self, Fake, JANUS_APP, Mark};
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;
 use crate::steward::*;
+use janus_base::lang::Lang;
 use rusqlite::{Connection, params};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -16,7 +16,7 @@ const SLACK: &str = "com.tinyspeck.slackmacgap";
 const WECHAT: &str = "com.tencent.xinWeChat";
 
 fn now() -> f64 {
-    crate::base::util::now_ms() as f64 / 1000.0
+    janus_base::util::now_ms() as f64 / 1000.0
 }
 
 /// An app with a notifications source reading the test's database, collecting `apps`.
@@ -71,7 +71,7 @@ fn a_page_goes_on_from_its_mark_through_rows_delivered_at_the_same_time() {
     let at = now() - 10.0;
     let ids =
         add(&db, &(0..5).map(|i| Fake::new(SLACK, "同一刻", ["a", "b", "c", "d", "e"][i], at)).collect::<Vec<_>>());
-    let conn = notifications::open(&db, crate::base::lang::Lang::Zh).unwrap();
+    let conn = notifications::open(&db, janus_base::lang::Lang::Zh).unwrap();
     let mut after = Mark::START;
     let mut read = vec![];
     loop {
@@ -292,7 +292,7 @@ async fn words_go_after_30_days_and_with_their_source() {
     let aged = crate::steward::store::Item {
         id: "i-aged".into(),
         key: "aged".into(),
-        at: crate::base::util::now_ms() - KEEP_MS - 1000,
+        at: janus_base::util::now_ms() - KEEP_MS - 1000,
         ..items[0].clone()
     };
     app.db.keep_notifications(&id, &[aged], None).unwrap();
@@ -642,7 +642,7 @@ async fn mails_of_one_subject_are_not_one_chat() {
         link: String::new(),
         place: crate::steward::store::Place::Whole,
     };
-    let at = crate::base::util::now_ms();
+    let at = janus_base::util::now_ms();
     let lines = look_lines(&app, &[mail("m1", "张三", at), mail("m2", "李四", at + 60_000)]);
     assert_eq!(lines.len(), 4, "{lines:#?}");
     assert!(lines[0].starts_with("[m1] ") && lines[2].starts_with("[m2] "), "{lines:#?}");

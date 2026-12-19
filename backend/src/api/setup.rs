@@ -5,11 +5,11 @@ use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::agents::kinds::AgentKind;
 use crate::app::App;
-use crate::base::util::expand_home;
-use crate::base::wire::wire_enum;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_base::util::expand_home;
+use janus_base::wire_enum;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -320,8 +320,8 @@ pub(super) async fn local_config(State(app): State<Arc<App>>, Params(q): Params<
 
 /// The ACP runtimes: installed versions, the newest known one, and any install in progress.
 /// The runtimes, each with its runtime line in `lang` (`setup_view::runtimes`).
-fn runtimes_in(app: &App, lang: crate::base::lang::Lang) -> Value {
-    let list = crate::agents::runtimes::view::dress(app.runtimes(), crate::base::util::now_ms(), lang);
+fn runtimes_in(app: &App, lang: janus_base::lang::Lang) -> Value {
+    let list = crate::agents::runtimes::view::dress(app.runtimes(), janus_base::util::now_ms(), lang);
     json!({ "runtimes": list, "dir": app.cfg.layout.runtimes() })
 }
 

@@ -5,12 +5,12 @@ use crate::app::test_app;
 use std::sync::Arc;
 
 fn app(name: &str) -> (Arc<App>, PathBuf) {
-    let dir = crate::base::scratch::dir(&format!("library-{name}"));
+    let dir = janus_base::testkit::scratch::dir(&format!("library-{name}"));
     (test_app(&dir), dir)
 }
 
 fn sh(dir: &Path, args: &[&str]) {
-    crate::base::testkit::git(dir, args);
+    janus_base::testkit::git(dir, args);
 }
 
 fn skill_folder(dir: &Path, name: &str, body: &str) {
@@ -406,7 +406,7 @@ async fn sources_with_news_update_on_their_own() {
     app.check_sources().await.unwrap();
     let mut dressed = app.library_view().unwrap()["sources"][0].clone();
     assert!(!dressed["updateError"].as_str().unwrap().is_empty(), "a check does not clear it: {dressed}");
-    crate::library::view::dress_source(&mut dressed, crate::base::lang::Lang::Zh);
+    crate::library::view::dress_source(&mut dressed, janus_base::lang::Lang::Zh);
     assert!(dressed["problem"].to_string().contains("自动更新失败"), "{dressed}");
     assert_eq!(app.library_view().unwrap()["autoUpdate"], false);
     assert!(app.save_library_settings(&json!({ "autoUpdate": "yes" })).is_err());

@@ -57,9 +57,8 @@ impl App {
             Scope::Unrecorded { .. } if unchanged => return Ok(()),
             Scope::Unrecorded { others_edited, others_own } => {
                 // Names as they are (not quoted and escaped), so they work as literal pathspecs.
-                let list = |args: &[&str]| {
-                    crate::base::git::output(workdir, &[&["-c", "core.quotePath=false"], args].concat())
-                };
+                let list =
+                    |args: &[&str]| janus_base::git::output(workdir, &[&["-c", "core.quotePath=false"], args].concat());
                 let changed = crate::team::run::model::traces::changed_files(
                     &list(&["diff-index", "--name-only", "HEAD"]),
                     &list(&["ls-files", "--others", "--exclude-standard"]),
@@ -78,9 +77,9 @@ impl App {
         if diff.trim().is_empty() {
             return Ok(());
         }
-        let stat = crate::base::git::scoped_output(workdir, &["diff-index", "--shortstat", "HEAD"], &scope);
+        let stat = janus_base::git::scoped_output(workdir, &["diff-index", "--shortstat", "HEAD"], &scope);
         let new_files =
-            crate::base::git::scoped_output(workdir, &["ls-files", "--others", "--exclude-standard"], &scope)
+            janus_base::git::scoped_output(workdir, &["ls-files", "--others", "--exclude-standard"], &scope)
                 .lines()
                 .count();
         let desc = [
@@ -116,7 +115,7 @@ impl App {
         // What the delivery brings: since the last merge-back, without the branch's own commits.
         let from = self.run_changes_from(run);
         let diff = working_diff(&run.hub.workdir, &from, &[]);
-        let hash = crate::base::util::hex(&Sha256::digest(diff.as_bytes()));
+        let hash = janus_base::util::hex(&Sha256::digest(diff.as_bytes()));
         (from, diff, hash)
     }
 
@@ -144,8 +143,8 @@ impl App {
         if saved {
             return Ok(());
         }
-        let stat = crate::base::git::output(&run.hub.workdir, &["diff-index", "--shortstat", &from]);
-        let new_files = crate::base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"])
+        let stat = janus_base::git::output(&run.hub.workdir, &["diff-index", "--shortstat", &from]);
+        let new_files = janus_base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"])
             .lines()
             .filter(|l| !l.is_empty())
             .count();
@@ -181,7 +180,7 @@ impl App {
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(name);
         std::fs::write(&path, bytes)?;
-        let sha = crate::base::util::hex(&Sha256::digest(bytes));
+        let sha = janus_base::util::hex(&Sha256::digest(bytes));
         self.db.insert_output(&OutputRow {
             run_id: &run.hub.id,
             // The table's column has no empty value of its own: the whole run's has kind `run_changes`.
@@ -223,12 +222,12 @@ impl App {
 pub(crate) fn working_diff(cwd: &Path, against: &str, scope: &[String]) -> String {
     // `diff-index`, not `diff`: porcelain `git diff` refreshes the index even with optional locks
     // off (see `git_probe`).
-    let mut diff = crate::base::git::scoped_output(cwd, &["diff-index", "-p", against], scope);
+    let mut diff = janus_base::git::scoped_output(cwd, &["diff-index", "-p", against], scope);
     // Untracked files have no `diff-index` entry. Each is a diff against an empty file so the
     // output carries its content, then they are listed so a review can mark them as new files.
-    let untracked = crate::base::git::scoped_output(cwd, &["ls-files", "--others", "--exclude-standard", "-z"], scope);
+    let untracked = janus_base::git::scoped_output(cwd, &["ls-files", "--others", "--exclude-standard", "-z"], scope);
     let paths: Vec<&str> = untracked.split('\0').filter(|p| !p.is_empty()).collect();
-    diff.push_str(&crate::base::git::new_file_diffs(cwd, &paths));
+    diff.push_str(&janus_base::git::new_file_diffs(cwd, &paths));
     if !untracked.trim().is_empty() {
         diff.push_str(&format!("\n# 未跟踪的新文件\n{}", untracked.replace('\0', "\n")));
     }

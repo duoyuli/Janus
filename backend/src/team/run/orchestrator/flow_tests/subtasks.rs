@@ -42,13 +42,13 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert_eq!(d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md", "免费版限 3 个项目"]));
     let lead = crate::team::run::tools(&SessionKey::Lead).list(
-        crate::base::lang::Lang::Zh,
-        crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+        janus_base::lang::Lang::Zh,
+        janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         &crate::agents::kinds::BoardWait::SHORT,
     );
     let member = crate::team::run::tools(&SessionKey::Subtask("T1".into())).list(
-        crate::base::lang::Lang::Zh,
-        crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+        janus_base::lang::Lang::Zh,
+        janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         &crate::agents::kinds::BoardWait::SHORT,
     );
     let suggests = |tools: &[Value]| {
@@ -322,7 +322,7 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     );
     let view = json!(
         h.app
-            .record_view(&run, None, crate::base::lang::Lang::Zh, crate::engine::view::Layout::default())
+            .record_view(&run, None, janus_base::lang::Lang::Zh, crate::engine::view::Layout::default())
             .unwrap()
             .unwrap()
     );
@@ -346,7 +346,7 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     // On the delivery it is listed and marks nothing: no mismatch count, nothing unfinished.
     let view = json!(
         h.app
-            .record_view(&run, None, crate::base::lang::Lang::Zh, crate::engine::view::Layout::default())
+            .record_view(&run, None, janus_base::lang::Lang::Zh, crate::engine::view::Layout::default())
             .unwrap()
             .unwrap()
     );

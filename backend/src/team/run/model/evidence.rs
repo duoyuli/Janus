@@ -13,8 +13,9 @@
 //! `docs/domains/20261031-run_lifecycle.md#verification`; the wire format is in
 //! `docs/interfaces/20261031-events.md#evidence_methods`.
 
-use crate::base::lang::{Lang, tr};
-use crate::base::wire::wire_enum;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::wire_enum;
 use serde::Serialize;
 use serde_json::Value;
 

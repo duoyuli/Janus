@@ -74,7 +74,7 @@ fn an_output_of_an_unknown_kind_is_not_shown() {
 /// waits for the diffs instead of listing files as they are written.
 #[test]
 fn the_inspector_lists_written_documents_outside_git_only() {
-    let dir = crate::base::scratch::dir("written");
+    let dir = janus_base::testkit::scratch::dir("written");
     for f in ["NOTES.md", "README.md"] {
         std::fs::write(dir.join(f), "x").unwrap();
     }

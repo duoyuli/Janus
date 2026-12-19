@@ -3,8 +3,8 @@
 //! its instructions. The same checks hold for the employees a chat proposes
 //! (`EmployeeFile::checked`). Reading and writing files needs nothing of the service.
 
-use crate::base::front_matter;
 use anyhow::{Result, bail};
+use janus_base::front_matter;
 use serde::{Deserialize, Serialize};
 
 /// What an employee file says about one digital employee.
@@ -112,7 +112,7 @@ const MAX_PROMPT_BYTES: usize = 256 * 1024;
 
 /// A group name as saved: one line, trimmed, at most `MAX_GROUP` characters.
 pub fn group_name(raw: &str) -> Result<String> {
-    let name = crate::base::text::squash(raw);
+    let name = janus_base::text::squash(raw);
     if name.chars().count() > MAX_GROUP {
         bail!("分组名最多 {MAX_GROUP} 个字");
     }

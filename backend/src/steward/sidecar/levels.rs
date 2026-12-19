@@ -163,11 +163,11 @@ impl App {
         let found = match tokio::time::timeout(FIND_LIMIT, self.find_levels(s)).await {
             Ok(Ok((levels, from))) => ModelLevels::Found { of: of.clone(), levels, from },
             Ok(Err(e)) => {
-                crate::base::config::log(format!("the steward's model levels: {e:#}"));
+                janus_base::config::log(format!("the steward's model levels: {e:#}"));
                 ModelLevels::Failed(of.clone())
             }
             Err(_) => {
-                crate::base::config::log("the steward's model levels: not found in time");
+                janus_base::config::log("the steward's model levels: not found in time");
                 ModelLevels::Failed(of.clone())
             }
         };
@@ -200,7 +200,7 @@ impl App {
         match self.server_levels(s).await {
             Ok(Some(levels)) => return Ok((levels, LevelsFrom::Server)),
             Ok(None) => {}
-            Err(e) => crate::base::config::log(format!("the steward's model server's list of models: {e:#}")),
+            Err(e) => janus_base::config::log(format!("the steward's model server's list of models: {e:#}")),
         }
         if let Some(levels) = self.prices().as_deref().and_then(|t| t.reasoning_of(&s.model)).and_then(|m| {
             // models.dev's word that a model cannot think is taken; a model server's is not.
@@ -285,7 +285,7 @@ pub(crate) struct Thinking {
 
 impl App {
     /// The thinking row for settings `s`, in `l`.
-    pub(crate) fn thinking_row(&self, s: &Settings, l: crate::base::lang::Lang) -> Thinking {
+    pub(crate) fn thinking_row(&self, s: &Settings, l: janus_base::lang::Lang) -> Thinking {
         let how = l.pick(
             "模型先想清楚再回答：级别越高，答得越周到，也越慢、用的 token 越多；想的内容不出现在回答里。",
             "The model thinks things through before it answers: the higher the level, the more careful the answer, and the slower and the more tokens it takes; what it thinks stays out of the answer. ",

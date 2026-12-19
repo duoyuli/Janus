@@ -4,10 +4,10 @@
 
 use crate::agents::kinds::AgentKind;
 use crate::app::{App, Change};
-use crate::base::problem::install::Fault;
-use crate::base::util::now_ms;
-use crate::base::wire::wire_enum;
 use anyhow::{Result, bail};
+use janus_base::problem::install::Fault;
+use janus_base::util::now_ms;
+use janus_base::wire_enum;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::ops::Deref;
@@ -176,8 +176,8 @@ impl<A: Deref<Target = App>> JobGuard<A> {
     /// End the job with what it came to; a failure keeps what it comes down to (`install::fault`).
     pub(super) fn finish(mut self, r: std::result::Result<String, &anyhow::Error>) {
         let outcome = r.map_err(|err| {
-            let log = crate::base::util::file_tail(&self.app.cfg.layout.runtime_log(self.kind.as_str()), 15);
-            Failure { detail: format!("{err:#}"), fault: crate::base::problem::install::fault(err, &log) }
+            let log = janus_base::util::file_tail(&self.app.cfg.layout.runtime_log(self.kind.as_str()), 15);
+            Failure { detail: format!("{err:#}"), fault: janus_base::problem::install::fault(err, &log) }
         });
         self.end(outcome);
     }
@@ -204,7 +204,7 @@ mod tests {
     /// A job whose install panics ends as failed, and whoever waited for the runtime goes on.
     #[test]
     fn a_job_whose_install_panics_ends_as_failed() {
-        let dir = crate::base::scratch::dir("runtime-job-panic");
+        let dir = janus_base::testkit::scratch::dir("runtime-job-panic");
         let app = crate::app::test_app(&dir);
         let job = JobGuard::begin(app.clone(), AgentKind::Claude, JobAction::Install).unwrap();
         assert!(JobGuard::begin(app.clone(), AgentKind::Claude, JobAction::Auto).is_err(), "one job at a time");

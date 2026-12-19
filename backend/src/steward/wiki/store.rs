@@ -9,9 +9,10 @@
 //! steward looks over what came in.
 
 use super::page::{self, PageKind, Parsed};
-use crate::base::lang::{Lang, tr};
-use crate::base::wire::wire_enum;
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::wire_enum;
 use std::path::{Path, PathBuf};
 
 wire_enum! {
@@ -119,7 +120,7 @@ impl Store {
             return Ok(());
         }
         std::fs::create_dir_all(&self.dir)?;
-        crate::base::git::write(&self.dir, &["init", "-q", "-b", "main"])?;
+        janus_base::git::write(&self.dir, &["init", "-q", "-b", "main"])?;
         std::fs::write(self.dir.join(".gitignore"), IGNORE)?;
         self.commit(&[".gitignore"], Author::Steward, &tr!(l, "开始记录", "Start the wiki"))?;
         Ok(())
@@ -199,7 +200,7 @@ impl Store {
     pub fn read(&self, name: &str) -> Result<Option<Page>> {
         let file = self.file(name)?;
         let Ok(text) = std::fs::read_to_string(&file) else { return Ok(None) };
-        let modified = std::fs::metadata(&file).map(|m| crate::base::util::modified_ms(&m)).unwrap_or_default();
+        let modified = std::fs::metadata(&file).map(|m| janus_base::util::modified_ms(&m)).unwrap_or_default();
         Ok(Some(Page { name: name.to_string(), kind: page::kind_of(name), parsed: page::parse(&text), text, modified }))
     }
 
@@ -239,10 +240,10 @@ impl Store {
         }
         let mut add = vec!["add", "-A"];
         add.extend(&only);
-        crate::base::git::write(&self.dir, &add)?;
+        janus_base::git::write(&self.dir, &add)?;
         let mut diff = vec!["-c", "core.quotepath=false", "diff", "--cached", "--no-renames", "--name-only"];
         diff.extend(&only);
-        let staged = crate::base::git::read(&self.dir, &diff).unwrap_or_default();
+        let staged = janus_base::git::read(&self.dir, &diff).unwrap_or_default();
         if staged.trim().is_empty() {
             return Ok(None);
         }
@@ -250,15 +251,15 @@ impl Store {
         // Only the staged paths among them: a path with nothing to commit would stop git.
         let mut commit = vec!["commit", "-q", "-m", message, "--"];
         commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
-        crate::base::git::write_as(&self.dir, &commit, name, author.as_str())?;
-        Ok(crate::base::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
+        janus_base::git::write_as(&self.dir, &commit, name, author.as_str())?;
+        Ok(janus_base::git::read(&self.dir, &["rev-parse", "HEAD"]).map(|s| s.trim().to_string()))
     }
 
     /// The pages changed and not committed (written in an editor), with when each file last
     /// changed (none for one removed). An error when git cannot tell: taken for none, the
     /// person's edits would be written over.
     pub fn pending(&self) -> Result<Vec<(String, Option<i64>)>> {
-        let out = crate::base::git::query_here(
+        let out = janus_base::git::query_here(
             &self.dir,
             &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"],
         )
@@ -283,7 +284,7 @@ impl Store {
     /// Who wrote each line of a page and when (ms), in order; none for a line not committed.
     pub fn blame_at(&self, name: &str) -> Vec<Option<(Author, i64)>> {
         let rel = format!("{name}.md");
-        let Some(out) = crate::base::git::read(&self.dir, &["blame", "--porcelain", "--", &rel]) else {
+        let Some(out) = janus_base::git::read(&self.dir, &["blame", "--porcelain", "--", &rel]) else {
             // Not committed at all: every line is being written now.
             let lines = self.read(name).ok().flatten().map(|p| p.text.lines().count()).unwrap_or(0);
             return vec![None; lines];
@@ -326,7 +327,7 @@ impl Store {
     /// out (`[[页#^i7]]`) never comes to mean a new one.
     pub fn next_id(&self, name: &str, parsed: &Parsed) -> u32 {
         let rel = format!("{name}.md");
-        let history = crate::base::git::output(&self.dir, &["log", "--all", "-p", "--format=", "--", &rel]);
+        let history = janus_base::git::output(&self.dir, &["log", "--all", "-p", "--format=", "--", &rel]);
         let ever = history
             .split(" ^i")
             .skip(1)
@@ -343,7 +344,7 @@ impl Store {
     /// page's latest and the file has not changed since (`pending`). Along this Mac's own line of
     /// commits, a merge counting as changing what it brought in.
     pub fn latest_commits(&self) -> std::collections::HashMap<String, String> {
-        let out = crate::base::git::output(
+        let out = janus_base::git::output(
             &self.dir,
             &[
                 "-c",
@@ -369,7 +370,7 @@ impl Store {
 
     /// The pages commit `sha` changed, by path.
     pub fn pages_of(&self, sha: &str) -> Vec<String> {
-        let out = crate::base::git::output(
+        let out = janus_base::git::output(
             &self.dir,
             &[
                 "-c",
@@ -393,7 +394,7 @@ impl Store {
     pub fn history(&self, name: &str, n: usize) -> Vec<Commit> {
         let rel = format!("{name}.md");
         let count = format!("-n{n}");
-        let out = crate::base::git::output(&self.dir, &["log", &count, "--format=%H%x1f%ae%x1f%at%x1f%s", "--", &rel]);
+        let out = janus_base::git::output(&self.dir, &["log", &count, "--format=%H%x1f%ae%x1f%at%x1f%s", "--", &rel]);
         out.lines().filter_map(|l| commit_line(l, vec![name.to_string()])).collect()
     }
 
@@ -402,7 +403,7 @@ impl Store {
     pub fn log_between(&self, from: i64, to: i64) -> Vec<Commit> {
         let since = format!("--since=@{}", from / 1000);
         let until = format!("--until=@{}", to / 1000);
-        let out = crate::base::git::output(
+        let out = janus_base::git::output(
             &self.dir,
             &[
                 "-c",
@@ -433,7 +434,7 @@ impl Store {
         if !rev.chars().all(|c| c.is_ascii_hexdigit() || c == '^') {
             return None;
         }
-        crate::base::git::read(&self.dir, &["show", &format!("{rev}:{name}.md")])
+        janus_base::git::read(&self.dir, &["show", &format!("{rev}:{name}.md")])
     }
 }
 
@@ -475,7 +476,7 @@ impl Store {
             }
             out.push_str(&format!("\n## {}\n\n", kind.label(l)));
             for p in mine {
-                let summary = crate::base::text::one_line(&p.parsed.summary_text, 80);
+                let summary = janus_base::text::one_line(&p.parsed.summary_text, 80);
                 match p.parsed.private || summary.is_empty() {
                     true => out.push_str(&format!("- [[{}]]\n", title(&p.name))),
                     false => out.push_str(&format!("- [[{}]]{}{summary}\n", title(&p.name), l.pick("：", ": "))),

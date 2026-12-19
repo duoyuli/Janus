@@ -1,7 +1,7 @@
 //! What a goal run's events carry beyond their kind: what an output is, why a subtask runs again
 //! or failed, what follows a failed attempt, and what a collaborator posted on the board.
 
-use crate::base::wire::wire_enum;
+use janus_base::wire_enum;
 
 wire_enum! {
     /// What follows the lead's session breaking off (`lead.failed`, `data.next`).
@@ -131,7 +131,7 @@ impl BoardPostKind {
         data["kind"].as_str().and_then(BoardPostKind::parse).unwrap_or_default()
     }
 
-    pub fn label(self, lang: crate::base::lang::Lang) -> &'static str {
+    pub fn label(self, lang: janus_base::lang::Lang) -> &'static str {
         match self {
             BoardPostKind::Note => lang.pick("备注", "Note"),
             BoardPostKind::Progress => lang.pick("进展", "Progress"),

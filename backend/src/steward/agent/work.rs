@@ -12,8 +12,6 @@
 
 use crate::app::App;
 use crate::attachments::Checked;
-use crate::base::lang::{Lang, tr};
-use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::{prompts, tools};
 use crate::steward::sidecar::NeededBy;
 use crate::steward::sources::Pace;
@@ -21,6 +19,9 @@ use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, Orga
 use crate::steward::store::{Message, MessageKind, Picture, Via};
 use crate::steward::{Source, SourceKind};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -235,7 +236,7 @@ impl Wake {
 struct WakeTalk<'a> {
     app: &'a Arc<App>,
     wake: &'a mut Wake,
-    l: crate::base::lang::Lang,
+    l: janus_base::lang::Lang,
 }
 
 impl crate::steward::sidecar::Talk for WakeTalk<'_> {
@@ -336,10 +337,8 @@ impl App {
                 failure.remove(&job)
             }
             None => failure.remove(&job),
-            Some(e) => failure.insert(
-                job,
-                crate::steward::Failure { at: now_ms(), error: Arc::new(crate::base::problem::copied(e)) },
-            ),
+            Some(e) => failure
+                .insert(job, crate::steward::Failure { at: now_ms(), error: Arc::new(janus_base::problem::copied(e)) }),
         };
     }
 
@@ -351,7 +350,7 @@ impl App {
         self: &Arc<Self>,
         job: Job,
         settings: &crate::steward::Settings,
-        l: crate::base::lang::Lang,
+        l: janus_base::lang::Lang,
     ) -> Result<(String, Value)> {
         let c = self.clock();
         let sources = self.db.list::<Source>()?;
@@ -407,7 +406,7 @@ impl App {
         match self.db.keep_summary(summary, through, now_ms()) {
             Ok(true) => self.steward_changed(),
             Ok(false) => {}
-            Err(e) => crate::base::config::log(format!("管家的对话摘要没有存下：{e:#}")),
+            Err(e) => janus_base::config::log(format!("管家的对话摘要没有存下：{e:#}")),
         }
     }
 
@@ -433,7 +432,7 @@ impl App {
                 bail!("它正在回复，等回完再清空");
             }
             self.db.clear_conversation()?;
-            crate::base::layout::remove(&self.cfg.layout.steward_images());
+            janus_base::layout::remove(&self.cfg.layout.steward_images());
         }
         // Its agent ends with it: the next message begins anew.
         self.end_steward_conversation();
@@ -540,7 +539,7 @@ impl App {
     pub async fn steward_tick(self: &Arc<Self>) -> Result<()> {
         use super::back::BackJob;
         // What the person wrote in their own editor becomes theirs once they leave it a while.
-        crate::base::config::logged(self.sync_wiki(), "wiki not committed");
+        janus_base::config::logged(self.sync_wiki(), "wiki not committed");
         let Ok(s) = self.steward_set_up() else { return Ok(()) };
         self.remind_due_follow_ups()?;
         self.settle_sending_drafts()?;
@@ -750,7 +749,7 @@ impl App {
             // A folder that cannot be listed (gone, no access) waits for its next period; its
             // card says what went wrong in collecting it.
             Some((Err(e), id)) => {
-                crate::base::config::log(format!("管家没能看文件夹 {id}：{e:#}"));
+                janus_base::config::log(format!("管家没能看文件夹 {id}：{e:#}"));
                 self.tidy_unlisted(&id)?;
                 None
             }

@@ -10,8 +10,9 @@
 //! cancels obsolete downstream work on the record. None of this adds subtask states or
 //! event types; it is the orchestration's own data, checked when it is submitted.
 
-use crate::base::lang::{Lang, tr};
 use crate::team::run::model::status::SubtaskStatus;
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -360,7 +361,7 @@ pub enum FilesSince {
 }
 
 impl FilesSince {
-    pub fn of(earlier: &crate::base::git::FilesState, now: &crate::base::git::FilesState) -> FilesSince {
+    pub fn of(earlier: &janus_base::git::FilesState, now: &janus_base::git::FilesState) -> FilesSince {
         let commit = earlier.head != now.head;
         let paths = now.changed_since(earlier);
         if !commit && paths.is_empty() { FilesSince::Same } else { FilesSince::Changed { commit, paths } }

@@ -2,8 +2,8 @@
 //! explains and lets it call. The tools themselves are in their own modules (the board, a Loop's,
 //! a chat's, the team memory's, the artifacts); this names the sets and what they share.
 
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 use serde_json::{Value, json};
 
 wire_enum! {

@@ -64,7 +64,7 @@ pub(crate) fn hash(files: &[(String, PathBuf)]) -> Result<String> {
         h.update((bytes.len() as u64).to_le_bytes());
         h.update(&bytes);
     }
-    Ok(crate::base::util::hex(&h.finalize()))
+    Ok(janus_base::util::hex(&h.finalize()))
 }
 
 /// Store a skill folder and return its hash. Storing the same content twice keeps one copy.
@@ -99,7 +99,7 @@ pub(crate) fn put(store: &Path, src: &Path) -> Result<String> {
 /// Store a skill that exists only as text (written in the editor).
 pub(crate) fn put_text(store: &Path, files: &[(&str, &str)]) -> Result<String> {
     std::fs::create_dir_all(store)?;
-    let tmp = store.join(format!(".new-{}-{}", std::process::id(), crate::base::util::now_ms()));
+    let tmp = store.join(format!(".new-{}-{}", std::process::id(), janus_base::util::now_ms()));
     let _ = std::fs::remove_dir_all(&tmp);
     for (rel, text) in files {
         let to = tmp.join(rel);
@@ -139,7 +139,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        crate::base::scratch::dir(&format!("store-{name}"))
+        janus_base::testkit::scratch::dir(&format!("store-{name}"))
     }
 
     /// The same files give the same hash wherever they sit; any change gives another one.

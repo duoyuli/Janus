@@ -5,9 +5,6 @@ pub(crate) mod session;
 
 use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
-use crate::base::util::now_ms;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
@@ -51,6 +48,10 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
+use janus_base::util::now_ms;
 use serde_json::Value;
 use serde_json::json;
 use std::sync::Arc;
@@ -285,7 +286,7 @@ impl App {
                 .iter()
                 .any(|e| e.subtask.as_deref() == Some(id) && e.attempt == Some(n) && e.kind().is_agent_progress()))
         };
-        crate::base::config::logged(read(), "reading what a retried attempt did").unwrap_or(false)
+        janus_base::config::logged(read(), "reading what a retried attempt did").unwrap_or(false)
     }
 
     /// Whether the person holds `id`'s session: since its last attempt opened one, they took it
@@ -303,13 +304,13 @@ impl App {
             let since = self.db.events(&run.hub.id, opened.seq)?;
             Ok(crate::engine::session::history::held_when_stopped(&since, |e| e.subtask.as_deref() == Some(id)))
         };
-        crate::base::config::logged(read(), "reading whether the person holds a session").unwrap_or(false)
+        janus_base::config::logged(read(), "reading whether the person holds a session").unwrap_or(false)
     }
 
     /// Store how attempt `n` of `id` ended. The events are the record: a failed write here is
     /// logged, never turned into another outcome.
     fn store_attempt_end(&self, run: &Run, id: &str, n: i64, status: AttemptStatus, error: Option<&str>) {
-        crate::base::config::logged(
+        janus_base::config::logged(
             self.db.update_attempt(
                 &run.hub.id,
                 id,
@@ -460,7 +461,7 @@ impl App {
         self.check_aborted(run, id, &mut ctl)?;
         // The result is taken (`result.submitted`, its check passed): Janus failing to keep its diff
         // is Janus's, logged, and does not turn the attempt into a failed one (#32).
-        crate::base::config::logged(
+        janus_base::config::logged(
             self.record_changes(run, id, n, member_id, &workdir),
             "saving what a finished attempt changed",
         );
@@ -806,7 +807,7 @@ impl App {
         // lead and a later check compare against this to know whether those checks still hold.
         // Ended by the person with nothing handed in, it is the files as they left them.
         if run.git && person_ended {
-            result.files = crate::base::git::FilesState::of(&run.hub.workdir);
+            result.files = janus_base::git::FilesState::of(&run.hub.workdir);
         }
         let mut submitted_data = json!({
             "attemptId": attempt_id,
@@ -872,8 +873,8 @@ impl App {
         let (gaps, notes) = {
             let changed = run.git.then(|| {
                 crate::team::run::model::traces::changed_files(
-                    &crate::base::git::output(&run.hub.workdir, &["diff-index", "--name-only", "HEAD"]),
-                    &crate::base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"]),
+                    &janus_base::git::output(&run.hub.workdir, &["diff-index", "--name-only", "HEAD"]),
+                    &janus_base::git::output(&run.hub.workdir, &["ls-files", "--others", "--exclude-standard"]),
                 )
             });
             let st = run.hub.st.lock().unwrap();
@@ -1027,7 +1028,7 @@ impl App {
         // The events are the record: a failed write of the verification row is logged, never turned
         // into another outcome.
         let store = |status: &str, details: Value| {
-            crate::base::config::logged(
+            janus_base::config::logged(
                 self.db.insert_verification(&VerificationRow {
                     run_id: &run.hub.id,
                     subtask: id,
@@ -1076,7 +1077,7 @@ impl App {
             (target, earlier)
         };
         let target = target.as_str();
-        match (earlier, run.git.then(|| crate::base::git::FilesState::of(&run.hub.workdir)).flatten()) {
+        match (earlier, run.git.then(|| janus_base::git::FilesState::of(&run.hub.workdir)).flatten()) {
             (Some(earlier), Some(now)) => {
                 crate::team::run::model::subtasks::FilesSince::of(&earlier, &now).for_verifier(target, run.hub.lang)
             }
@@ -1088,7 +1089,7 @@ impl App {
     /// since (and was retried by the person) starts fresh, not from an old error.
     pub(crate) fn db_last_error(&self, run_id: &str, subtask: &str) -> Option<String> {
         let ends = [EventKind::AttemptFailed, EventKind::SubtaskSucceeded];
-        crate::base::config::logged(self.db.events_of_kinds(run_id, &ends), "reading a subtask's last error")?
+        janus_base::config::logged(self.db.events_of_kinds(run_id, &ends), "reading a subtask's last error")?
             .into_iter()
             .rev()
             .find(|e| e.subtask.as_deref() == Some(subtask))

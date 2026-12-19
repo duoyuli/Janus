@@ -10,7 +10,7 @@
 //! A marker in the reply rather than a tool: this is a patch for an agent's own check not running,
 //! and a reply without it only keeps Janus waiting (docs/decisions/20261126-lead_report_in_prose.md).
 
-use crate::base::text::clip;
+use janus_base::text::clip;
 use std::time::Duration;
 
 /// Where a session's `/goal` stands as its agent words it (`goal.status`'s `data.status`, kept as
@@ -58,8 +58,8 @@ pub const ASKS: u8 = 3;
 /// The word a lead starts its reply with to confirm the goal is done.
 pub const DONE: &str = "GOAL_DONE";
 
-pub fn ask(lang: crate::base::lang::Lang) -> String {
-    crate::base::lang::tr!(
+pub fn ask(lang: janus_base::lang::Lang) -> String {
+    janus_base::tr!(
         lang,
         "[Janus] 你的这一轮已经结束，但目标仍然标记为进行中，会话也已经安静了一段时间。\n\
          如果目标已经全部完成并且你核对过结果：上一条回复已经是交付报告时，只回复 {DONE}；否则第一行只写 {DONE}，接着按负责人说明里交付的格式写最终回复（它就是交付报告）。\n\
@@ -71,12 +71,8 @@ pub fn ask(lang: crate::base::lang::Lang) -> String {
 }
 
 /// The prompt after a `/goal` whose turn returns before the work (`Goal::after_turn`).
-pub fn carry_on(lang: crate::base::lang::Lang) -> String {
-    crate::base::lang::tr!(
-        lang,
-        "[Janus] 按目标继续推进，直到完成。",
-        "[Janus] Carry on with the goal until it is done."
-    )
+pub fn carry_on(lang: janus_base::lang::Lang) -> String {
+    janus_base::tr!(lang, "[Janus] 按目标继续推进，直到完成。", "[Janus] Carry on with the goal until it is done.")
 }
 
 /// The lead's reply to `ask`, when it confirms: the summary without the marker.
@@ -125,6 +121,6 @@ mod tests {
         assert_eq!(confirmed("  GOAL_DONE").as_deref(), Some(""));
         assert!(confirmed("还差测试没跑，GOAL_DONE 之后再说").is_none());
         assert!(confirmed("继续推进").is_none());
-        assert!(ask(crate::base::lang::Lang::Zh).contains(DONE) && ask(crate::base::lang::Lang::En).contains(DONE));
+        assert!(ask(janus_base::lang::Lang::Zh).contains(DONE) && ask(janus_base::lang::Lang::En).contains(DONE));
     }
 }

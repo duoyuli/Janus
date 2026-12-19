@@ -2,7 +2,7 @@
 //! remote that moved on, the conflict in the way. Most are fixed in a terminal in the repository.
 
 use super::{Problem, net, says};
-use crate::base::lang::Lang;
+use crate::lang::Lang;
 
 /// What `raw`, git's own words, comes down to; none when it is none of the known ones.
 pub fn failed(raw: &str, l: Lang) -> Option<Problem> {

@@ -4,9 +4,9 @@
 //! reads the same, and nothing outside what the run names.
 
 use super::*;
-use crate::base::lang::Lang;
 use crate::chat::NewChat;
 use crate::engine::view::Layout;
+use janus_base::lang::Lang;
 
 /// A client that asks as the app on this Mac asks.
 fn mac(app: &App) -> reqwest::Client {

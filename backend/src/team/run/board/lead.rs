@@ -4,10 +4,6 @@
 
 use crate::agents::kinds::NativeWait;
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
-use crate::base::text::span;
-use crate::base::util::now_ms;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
@@ -35,6 +31,11 @@ use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::text::span;
+use janus_base::tr;
+use janus_base::util::now_ms;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -848,7 +849,7 @@ impl App {
     // @project-doc docs/domains/20261031-goal_mode.md#team_structure
     pub(crate) fn recheck_verifications(&self, run: &Arc<Run>, subtask: &str, n: i64, seq: i64) {
         let starts = self.db.events_of(&run.hub.id, EventKind::AttemptStarted, 0);
-        let started = crate::base::config::logged(starts, "reading when a subtask started")
+        let started = janus_base::config::logged(starts, "reading when a subtask started")
             .unwrap_or_default()
             .iter()
             .rfind(|e| e.subtask.as_deref() == Some(subtask) && e.attempt == Some(n))
@@ -1116,7 +1117,7 @@ impl App {
             .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
             .unwrap_or_default();
         let recommend = args["recommend"].as_str().unwrap_or("");
-        let key = crate::base::util::new_id("q-lead-");
+        let key = janus_base::util::new_id("q-lead-");
         // Nobody awaits the answer here: it reaches the lead through `wait`.
         self.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
             .map_err(|e| format!("{e:#}"))?;

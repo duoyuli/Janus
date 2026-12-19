@@ -87,15 +87,15 @@ pub(crate) fn record_source_branch(tx: &rusqlite::Transaction) -> Result<usize> 
         let repo = PathBuf::from(config["worktree"]["repo"].as_str().unwrap_or_default());
         let base = config["baseRef"].as_str().unwrap_or_default();
         // The branch checked out in the repository; none on a detached `HEAD`.
-        let head = crate::base::git::read(&repo, &["symbolic-ref", "-q", "HEAD"]);
+        let head = janus_base::git::read(&repo, &["symbolic-ref", "-q", "HEAD"]);
         let branch = head.and_then(|h| h.trim().strip_prefix("refs/heads/").map(str::to_owned)).filter(|b| {
-            let tip = crate::base::git::read(
+            let tip = janus_base::git::read(
                 &repo,
                 &["rev-parse", "--verify", "--quiet", &format!("refs/heads/{b}^{{commit}}")],
             );
             tip.is_some_and(|tip| {
                 !base.is_empty()
-                    && crate::base::git::read(&repo, &["merge-base", "--is-ancestor", base, tip.trim()]).is_some()
+                    && janus_base::git::read(&repo, &["merge-base", "--is-ancestor", base, tip.trim()]).is_some()
             })
         });
         config["worktree"]["branch"] = serde_json::json!(branch);

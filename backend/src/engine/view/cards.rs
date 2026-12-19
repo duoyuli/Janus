@@ -7,13 +7,13 @@ use super::board::{InputMode, PendingKind, QuickAction};
 use super::lines::in_workdir;
 use super::words::{Approval, Words};
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
-use crate::base::lang::tr;
-use crate::base::pill::{Pill, Tone};
-use crate::base::text::show_hidden;
+use janus_base::pill::{Pill, Tone};
+use janus_base::text::show_hidden;
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// Which card: what the request asks and how it is answered.
     pub enum CardKind {
         /// A collaborator's question to the person, answered with one of its options.
@@ -139,7 +139,7 @@ impl Reply {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// How a form field is answered.
     pub enum FieldKind {
         /// One of `choices`.

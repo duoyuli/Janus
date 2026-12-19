@@ -5,7 +5,7 @@
 ## 导航
 
 - [入口、接口与组合根](#files_entry)：找 `main.rs`、`cli/`、`api/`、`backend/build.rs` 和 `app/` 下某项职责在哪个文件时阅读。
-- [基础机制](#files_base)：找 `base/` 下某项职责在哪个文件时阅读。
+- [基础机制](#files_base)：找 `janus-base` 包里某项职责在哪个文件时阅读。
 - [Agent、设置与设备](#files_agents)：找 `agents/`、`engine/checks.rs`、`engine/launch.rs`、`devices/`、`prefs/` 和 `setup/` 下某项职责在哪个文件时阅读。
 - [数字员工、团队、资源库与存储](#files_resources)：找 `employee/`、`team/mod.rs`、`library/`、`usage/`、`store/`、`attachments/` 和 `worktrees/` 下某项职责在哪个文件时阅读。
 - [测试替身与 macOS 应用](#files_tests_app)：找 `backend/testdata/` 和 `frontend/macos/` 下某项职责在哪个文件时阅读。
@@ -29,20 +29,20 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| `backend/src/base/wire.rs` | `wire_enum!`：存储和传输时用固定字符串的枚举，每个值的字符串只写一次，`as_str`、`parse`、`ALL`、`Display` 和 serde 都由它生成 |
-| `backend/src/base/config.rs` | Janus home、配置项（环境变量与 `config.toml`）、Janus 日志。配置只在启动时读一次，写进 `App.cfg`（home、监听地址、Node 路径、并发上限等）；其余代码只读 `App.cfg`，所以指向另一个 home 的 `App`（例如测试的）不会碰到用户的 `~/.janus` |
-| `backend/src/base/git/mod.rs` | Janus 运行的每个 `git` 的入口，都从 `command` 起步（不继承启动环境里指向别处的变量、不等终端输入、关掉文件系统监视程序）：只读查询（`read_only`、`output`、`scoped_output`、`read`、`query`）设置 `GIT_OPTIONAL_LOCKS=0`，不与同一工作目录中 Agent 的 git 操作抢 `index.lock`，和 HEAD 比较用 `git diff-index`，因为 `git diff` 不受这个变量控制，仍会刷新索引；写入（`write`）关掉仓库的钩子；`fetch` 给资源库的 Git 来源用，带超时；`state` 是一个目录的分支和未提交改动数（团队编辑器和对话选项目时都用）；`repair_worktree` 和 `heal_worktree` 在 worktree 或原仓库搬过家后重新接上两边的链接（恢复和搬 Janus home 时用）；`git/new_files.rs` 把未跟踪的文件写成相对空文件的 diff，一次 `git hash-object` 算出全部对象 id，不为每个文件起一个 `git` |
-| `backend/src/base/text.rs` | 估算 token（`tokens`：中日韩文字一字一个，其他 3.5 个字符一个）；截断文字的唯一规则（按字符数，截掉时加 `…`）：`clip`、`one_line`、`squash`（并成一行，不截）、`cut_at_word`（在词边界截，给 Agent 读的说明用）、`tail`（输出的最后一段）、`first_line`、`short_sha`；时长的文字：粗略的 `span` 和到秒的 `duration`，都按语言写；按 Janus 的时区写日期和时刻的 `Clock`（由 `App::clock` 给出）；写给人看的数字：带千分位的 `num`、三位有效数字的 `compact`、Agent 报来的金额 `money`；以及做文件名和 id 用的 `slug` |
-| `backend/src/base/turn.rs` | 只管「轮到谁」、不保护数据的锁（`Turns`）：一种改动一次只做一件，各领域用它定义自己的锁（`WorktreeWrites`、`Settling` 等）并写明它隔开什么 |
-| `backend/src/base/front_matter.rs` | Markdown 开头的 YAML 元数据：Skill 的 `SKILL.md` 和[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files)共用的读法（`field`、`body`）和写法（`quote`） |
-| `backend/src/base/util.rs` | 当前时间（`now_ms`）、由时间生成的唯一 id（`new_id`，同一毫秒内也不重复）、展开 `~`、整个写入一个文件（`write_whole`：先写旁边的临时文件再改名，文件只有自己能读写）、凭据文件（`write_private`：同样整个写入，所在目录也设成只有自己能进）、字节写成十六进制（`hex`，所有哈希和令牌的文字形式）、系统随机数（`random_bytes`，读不到时报错，由调用方说明做不成什么）、日志文件的最后几行（`file_tail`，给出错时看原因） |
-| `backend/src/base/pill.rs` | 各端共用的状态写法：一两个字加颜色的 `Pill` 和颜色 `Tone`，任务、设置、资源库和管家的视图都用它 |
-| `backend/src/base/lang.rs` | 给 Agent 的文字用的语言：`Lang`（中文或英文）和两版文字里选一版的 `tr!`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)；用哪种语言是 `prefs.rs` 里的设置 |
-| `backend/src/base/search.rs` | 团队记忆、Wiki 和信息源条目共用的检索：切词 `terms`、BM25 排序 `rank`（标题、摘要、正文的权重）、给 FTS5 的 `indexed` 和 `fts_query`，见[检索](20261214-search.md) |
-| `backend/src/base/scratch.rs` | 只在测试里编译：测试的文件夹（`dir`），都在 `<系统临时目录>/janus-tests-<进程号>/` 下，下一次运行删掉已结束的进程留下的；同一个名字在一个进程里只能取一次 |
-| `backend/src/base/testkit.rs` | 只在测试里编译：各模块测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、连同文件夹写文件（`write`）、以测试身份运行 `git`、装好替身 sidecar 并设好模型和同意的管家（`stand_in_steward`、`set_up_steward`）、等条件成立（`until`）；建 `App` 的 `test_app` 在 `app/testkit.rs` |
-| `backend/src/base/process.rs` | 结束 Janus 启动的进程组（`stop_group`：先 TERM，`STOP_GRACE` 后 KILL，组长先退出也不放过它启动的进程）：ACP 运行组件和它启动的 Agent、命令方式的 MCP 服务器都用 |
-| `backend/src/base/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `App.cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `engine/record`），见[目录规范](../operations/20261031-deployment.md#layout) |
+| `backend/crates/janus-base/src/wire.rs` | `wire_enum!`：存储和传输时用固定字符串的枚举，每个值的字符串只写一次，`as_str`、`parse`、`ALL`、`Display` 和 serde 都由它生成 |
+| `backend/crates/janus-base/src/config.rs` | Janus home、配置项（环境变量与 `config.toml`）、Janus 日志。配置只在启动时读一次，写进 `App.cfg`（home、监听地址、Node 路径、并发上限等）；其余代码只读 `App.cfg`，所以指向另一个 home 的 `App`（例如测试的）不会碰到用户的 `~/.janus` |
+| `backend/crates/janus-base/src/git/mod.rs` | Janus 运行的每个 `git` 的入口，都从 `command` 起步（不继承启动环境里指向别处的变量、不等终端输入、关掉文件系统监视程序）：只读查询（`read_only`、`output`、`scoped_output`、`read`、`query`）设置 `GIT_OPTIONAL_LOCKS=0`，不与同一工作目录中 Agent 的 git 操作抢 `index.lock`，和 HEAD 比较用 `git diff-index`，因为 `git diff` 不受这个变量控制，仍会刷新索引；写入（`write`）关掉仓库的钩子；`fetch` 给资源库的 Git 来源用，带超时；`state` 是一个目录的分支和未提交改动数（团队编辑器和对话选项目时都用）；`repair_worktree` 和 `heal_worktree` 在 worktree 或原仓库搬过家后重新接上两边的链接（恢复和搬 Janus home 时用）；`git/new_files.rs` 把未跟踪的文件写成相对空文件的 diff，一次 `git hash-object` 算出全部对象 id，不为每个文件起一个 `git` |
+| `backend/crates/janus-base/src/text.rs` | 估算 token（`tokens`：中日韩文字一字一个，其他 3.5 个字符一个）；截断文字的唯一规则（按字符数，截掉时加 `…`）：`clip`、`one_line`、`squash`（并成一行，不截）、`cut_at_word`（在词边界截，给 Agent 读的说明用）、`tail`（输出的最后一段）、`first_line`、`short_sha`；时长的文字：粗略的 `span` 和到秒的 `duration`，都按语言写；按 Janus 的时区写日期和时刻的 `Clock`（由 `App::clock` 给出）；写给人看的数字：带千分位的 `num`、三位有效数字的 `compact`、Agent 报来的金额 `money`；以及做文件名和 id 用的 `slug` |
+| `backend/crates/janus-base/src/turn.rs` | 只管「轮到谁」、不保护数据的锁（`Turns`）：一种改动一次只做一件，各领域用它定义自己的锁（`WorktreeWrites`、`Settling` 等）并写明它隔开什么 |
+| `backend/crates/janus-base/src/front_matter.rs` | Markdown 开头的 YAML 元数据：Skill 的 `SKILL.md` 和[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files)共用的读法（`field`、`body`）和写法（`quote`） |
+| `backend/crates/janus-base/src/util.rs` | 当前时间（`now_ms`）、由时间生成的唯一 id（`new_id`，同一毫秒内也不重复）、展开 `~`、整个写入一个文件（`write_whole`：先写旁边的临时文件再改名，文件只有自己能读写）、凭据文件（`write_private`：同样整个写入，所在目录也设成只有自己能进）、字节写成十六进制（`hex`，所有哈希和令牌的文字形式）、系统随机数（`random_bytes`，读不到时报错，由调用方说明做不成什么）、日志文件的最后几行（`file_tail`，给出错时看原因） |
+| `backend/crates/janus-base/src/pill.rs` | 各端共用的状态写法：一两个字加颜色的 `Pill` 和颜色 `Tone`，任务、设置、资源库和管家的视图都用它 |
+| `backend/crates/janus-base/src/lang.rs` | 给 Agent 的文字用的语言：`Lang`（中文或英文）和两版文字里选一版的 `tr!`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)；用哪种语言是 `prefs.rs` 里的设置 |
+| `backend/crates/janus-base/src/search.rs` | 团队记忆、Wiki 和信息源条目共用的检索：切词 `terms`、BM25 排序 `rank`（标题、摘要、正文的权重）、给 FTS5 的 `indexed` 和 `fts_query`，见[检索](20261214-search.md) |
+| `backend/crates/janus-base/src/testkit/scratch.rs` | 只有测试用：测试的文件夹（`dir`），都在 `<系统临时目录>/janus-tests-<进程号>/` 下，下一次运行删掉已结束的进程留下的；同一个名字在一个进程里只能取一次 |
+| `backend/crates/janus-base/src/testkit/mod.rs` | 一直编译、只有测试用（`testkit_is_used_only_by_tests`）：各包测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、连同文件夹写文件（`write`）、以测试身份运行 `git`、等条件成立（`until`）；建 `App` 的 `test_app` 和装好替身 sidecar 的管家（`stand_in_steward`、`set_up_steward`）在 `app/testkit.rs` |
+| `backend/crates/janus-base/src/process.rs` | 结束 Janus 启动的进程组（`stop_group`：先 TERM，`STOP_GRACE` 后 KILL，组长先退出也不放过它启动的进程）：ACP 运行组件和它启动的 Agent、命令方式的 MCP 服务器都用 |
+| `backend/crates/janus-base/src/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `App.cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `engine/record`），见[目录规范](../operations/20261031-deployment.md#layout) |
 
 <a id="files_agents"></a>
 ## Agent、设置与设备
@@ -79,8 +79,8 @@
 | `backend/crates/janus-code-mode/src/lib.rs`（包 `janus-code-mode`） | MCP 路由代码模式（`run_code`）的脚本运行器：服务一侧（`run`，启动服务旁边的 `janus-code-mode`、按 JSON 行转发工具调用、限制并发和时间）、带代码的 Skill（`skill_source`）、结果的格式和辅助进程的入口（`helper`）；`script.rs` 是辅助进程里的 QuickJS 事件循环，`prelude.js` 在脚本前运行，提供 `tools`、`skills`、`args`、`console`；`main.rs` 是程序 `janus-code-mode`。见 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)和 [ADR：单独的程序](../decisions/20261219-code_mode_helper.md) |
 | `backend/src/worktrees/mod.rs` | 用户 Git 仓库上的 worktree，目标 Run 和团队值班都用：Run 各自的 worktree、值班的副本对齐到团队目录的提交（`move_to`）；创建、重建和移除，交付或验收时把结果带回开始时的分支（`accept`），读出目录在 Git 中的位置（`Checkout`），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `backend/src/employee/mod.rs` | 数字员工（`Employee`，编辑器送来的是 `EmployeeInput`）、默认数字员工的写入和随版本更新（`sync_seeds`）；数字员工的头像（`set_employee_avatar`）；听到 Agent 删了（`EmployeeListener`）时把绑定它的数字员工改为未绑定 |
-| `backend/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `base`，迁移也可以用 |
-| `backend/src/employee/seeds.rs` | 默认数字员工（`SEEDS`）：读自 `backend/src/assets/employees/` 中的 Markdown 文件和头像（`EMPLOYEE_FILES`，编译时打进二进制）；只用 `base` 和 `employee/file.rs`，是放在 `store` 之下的数据 |
+| `backend/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `janus-base`，迁移也可以用 |
+| `backend/src/employee/seeds.rs` | 默认数字员工（`SEEDS`）：读自 `backend/src/assets/employees/` 中的 Markdown 文件和头像（`EMPLOYEE_FILES`，编译时打进二进制）；只用 `janus-base` 和 `employee/file.rs`，是放在 `store` 之下的数据 |
 | `backend/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
 | `backend/src/team/mod.rs` | 团队（`Team`，编辑器送来的是 `TeamInput`）和由它展开的 Run 成员，删除团队连同它的值班和团队记忆；团队里还有某个数字员工时不能删它（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`）；数字员工到成员快照的转换在会话层（`engine/session/member.rs`） |
 | `backend/src/library/mod.rs` | `App` 的资源库部分：资源（Skill、MCP 服务器）的类型、新建、编辑、导入、删除和应用读到的列表。子模块 `offers` 扫描本机目录和 Git 来源可导入的资源，`store` 和 `skill` 管理 Skill 内容，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`skill_list` 决定 Skill 页签的顺序和按来源的分组，`deliver` 生成资源包和会话参数，`skill_router` 生成唯一交给 Agent 的 `janus-skills` 和它的目录，`quality` 给出 Skill 描述好不好找的提示。见[资源库](../domains/20261116-resource_library.md) |

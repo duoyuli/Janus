@@ -7,9 +7,10 @@
 //! however large the library grows. The skills most used so far come first, so they are the ones
 //! kept when the description runs out of room.
 
-use crate::base::lang::{Lang, tr};
 use crate::library::Resource;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::tr;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -47,10 +48,10 @@ impl Entry {
     /// From a skill's SKILL.md as the agent gets it (`place_skill`).
     pub(crate) fn read(item: &Resource, md: &str) -> Entry {
         let field = |key| {
-            crate::base::front_matter::field(md, key).map(|v| crate::base::text::squash(&v)).filter(|v| !v.is_empty())
+            janus_base::front_matter::field(md, key).map(|v| janus_base::text::squash(&v)).filter(|v| !v.is_empty())
         };
         let when = field("when_to_use");
-        let about = [field("description").or_else(|| Some(crate::base::text::squash(&item.description))), when.clone()]
+        let about = [field("description").or_else(|| Some(janus_base::text::squash(&item.description))), when.clone()]
             .into_iter()
             .flatten()
             .filter(|v| !v.is_empty())
@@ -60,7 +61,7 @@ impl Entry {
         Entry {
             name: item.name.clone(),
             full_len: about.chars().count(),
-            about: crate::base::text::clip(&about, ABOUT_MAX - 1),
+            about: janus_base::text::clip(&about, ABOUT_MAX - 1),
             when: when.is_some(),
             manual,
             code: false,
@@ -162,7 +163,7 @@ pub(crate) fn named(head: String, entries: &[Entry], lang: Lang) -> String {
                 if len == 0 || e.about.is_empty() {
                     e.name.clone()
                 } else {
-                    let about = crate::base::text::clip(&e.about, len.saturating_sub(1));
+                    let about = janus_base::text::clip(&e.about, len.saturating_sub(1));
                     tr!(lang, "{}（{about}）", "{} ({about})", e.name)
                 }
             })
@@ -225,7 +226,7 @@ mod tests {
     }
 
     fn router_in(tag: &str, skills: &[(String, String)], lang: Lang) -> std::path::PathBuf {
-        let dir = crate::base::scratch::dir(&format!("skill-router-{tag}"));
+        let dir = janus_base::testkit::scratch::dir(&format!("skill-router-{tag}"));
         for (name, md) in skills {
             let d = dir.join(".skills").join(name);
             std::fs::create_dir_all(&d).unwrap();
@@ -365,7 +366,7 @@ mod tests {
     /// The skills used most come first, in the catalog and in the description.
     #[test]
     fn the_most_used_come_first() {
-        let dir = crate::base::scratch::dir("skill-router-uses");
+        let dir = janus_base::testkit::scratch::dir("skill-router-uses");
         let items: Vec<Resource> = ["alpha", "beta", "gamma"].map(item).into_iter().collect();
         for i in &items {
             let d = dir.join(".skills").join(&i.name);

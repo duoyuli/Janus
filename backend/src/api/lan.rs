@@ -53,7 +53,7 @@ fn start(app: &Arc<App>) -> LanListener {
         let why = match axum::serve(listener, service).with_graceful_shutdown(shutdown).await {
             Ok(()) => std::io::Error::other("监听意外结束"),
             Err(err) => {
-                crate::base::config::log(format!("局域网监听停止：{err:#}"));
+                janus_base::config::log(format!("局域网监听停止：{err:#}"));
                 err
             }
         };

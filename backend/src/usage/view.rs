@@ -3,11 +3,12 @@
 //! parts, the notes and the whole summary as text to copy. Built from `period_usage::of`; the
 //! clients draw the lines (`GET /api/usage`).
 
-use crate::base::lang::{Lang, tr};
-use crate::base::text::{compact, num};
-use crate::base::wire::wire_enum;
 use crate::usage::period_usage::PeriodUsage;
 use crate::usage::{Cost, Tokens};
+use janus_base::lang::Lang;
+use janus_base::text::{compact, num};
+use janus_base::tr;
+use janus_base::wire_enum;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
@@ -63,8 +64,8 @@ pub fn range(period: Period, now: i64, zone: &TimeZone) -> Option<(i64, i64)> {
 fn date(ms: i64, zone: &TimeZone, lang: Lang, time: bool) -> String {
     let dt = Timestamp::from_millisecond(ms).unwrap_or_default().to_zoned_datetime(zone.clone()).datetime();
     let (y, m, d) = (dt.year(), dt.month(), dt.day());
-    let clock = crate::base::text::hh_mm(i64::from(dt.hour()) * 60 + i64::from(dt.minute()));
-    let mon = crate::base::text::MONTHS[(m - 1) as usize];
+    let clock = janus_base::text::hh_mm(i64::from(dt.hour()) * 60 + i64::from(dt.minute()));
+    let mon = janus_base::text::MONTHS[(m - 1) as usize];
     match (lang, time) {
         (Lang::Zh, false) => format!("{y}年{m}月{d}日"),
         (Lang::Zh, true) => format!("{y}年{m}月{d}日 {clock}"),
@@ -247,7 +248,7 @@ mod tests {
     use crate::usage::{CostLine, ModelLine, UsageGroup};
 
     const DAY: i64 = 24 * 60 * 60 * 1000;
-    use crate::base::lang::Lang::{En, Zh};
+    use janus_base::lang::Lang::{En, Zh};
 
     #[test]
     fn dollars_read_as_the_summary_writes_them() {

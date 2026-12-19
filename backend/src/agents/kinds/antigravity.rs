@@ -172,7 +172,7 @@ fn name_provider(agent: &Agent, config: &Path) -> Result<()> {
         }
     }
     std::fs::create_dir_all(file.parent().unwrap_or(config))?;
-    crate::base::util::write_whole(&file, serde_json::to_string_pretty(&settings)?.as_bytes())
+    janus_base::util::write_whole(&file, serde_json::to_string_pretty(&settings)?.as_bytes())
 }
 
 /// Its `settings.json`: which model it starts with. Permissions, trusted folders, hooks and
@@ -188,9 +188,9 @@ mod tests {
     /// back to the Google account takes that out again, and the rest of the settings stay.
     #[test]
     fn its_settings_follow_how_it_signs_in() {
-        let dir = crate::base::scratch::dir("agy-settings");
+        let dir = janus_base::testkit::scratch::dir("agy-settings");
         let mut agent: Agent =
-            crate::base::testkit::input(crate::agents::test_agent("ag", "antigravity", serde_json::json!({})));
+            janus_base::testkit::input(crate::agents::test_agent("ag", "antigravity", serde_json::json!({})));
         let settings = || -> Value {
             serde_json::from_str(&std::fs::read_to_string(dir.join(CLI_DIR).join("settings.json")).unwrap()).unwrap()
         };
@@ -210,7 +210,7 @@ mod tests {
     /// a `.gemini` the person lets through is never written to.
     #[test]
     fn the_sandbox_follows_the_persons_google_sign_in() {
-        let dir = crate::base::scratch::dir("agy-sign-in");
+        let dir = janus_base::testkit::scratch::dir("agy-sign-in");
         let (home, person) = (dir.join("home"), dir.join("person"));
         std::fs::create_dir_all(person.join(".gemini")).unwrap();
         share_sign_in(&home, &person).unwrap();

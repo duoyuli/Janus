@@ -5,10 +5,6 @@
 //! how, is `crate::library::artifacts`; the page's frame is `crate::api::artifacts`.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
-use crate::base::text::one_line;
-use crate::base::wire::wire_enum;
 use crate::engine::action::ActionRequest;
 use crate::engine::action::By;
 use crate::engine::action::RecordAction;
@@ -26,6 +22,11 @@ use anyhow::Result;
 use anyhow::anyhow;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::text::one_line;
+use janus_base::tr;
+use janus_base::wire_enum;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -237,7 +238,7 @@ fn version_head(v: &Version, newest: u32, lang: Lang) -> String {
     let files = v
         .files
         .iter()
-        .map(|f| format!("{}（{}）", f.path, crate::base::text::file_size(f.size)))
+        .map(|f| format!("{}（{}）", f.path, janus_base::text::file_size(f.size)))
         .collect::<Vec<_>>()
         .join(lang.pick("、", ", "));
     let at = if v.version == newest {

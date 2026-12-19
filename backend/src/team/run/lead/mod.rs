@@ -5,8 +5,6 @@ pub(crate) mod report;
 pub(crate) mod resume;
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
@@ -51,6 +49,9 @@ use crate::team::run::orchestrator::changes::*;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
@@ -217,7 +218,7 @@ impl App {
 
     /// The seq of the run's last delivery; 0 before the first one.
     pub(crate) fn last_delivery_seq(&self, run_id: &str) -> i64 {
-        crate::base::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading the last delivery")
+        janus_base::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading the last delivery")
             .flatten()
             .map_or(0, |e| e.seq)
     }
@@ -236,7 +237,7 @@ impl App {
     pub(crate) fn collaborators_worked_since_delivery(&self, run: &Run) -> bool {
         let since = self.last_delivery_seq(&run.hub.id);
         [EventKind::OrchestrationAccepted, EventKind::SubtaskReopened].into_iter().any(|kind| {
-            crate::base::config::logged(self.db.events_of(&run.hub.id, kind, since), "reading the round's subtasks")
+            janus_base::config::logged(self.db.events_of(&run.hub.id, kind, since), "reading the round's subtasks")
                 .is_some_and(|e| !e.is_empty())
         })
     }
@@ -245,7 +246,7 @@ impl App {
     /// it. Failing to read it only costs the Run page that diff.
     pub(crate) fn run_changes_after_turn(&self, run: &Run) {
         if let Err(err) = self.record_run_changes(run) {
-            crate::base::config::log(format!("run {}: could not save the run's changes: {err:#}", run.hub.id));
+            janus_base::config::log(format!("run {}: could not save the run's changes: {err:#}", run.hub.id));
         }
     }
 
@@ -311,8 +312,7 @@ impl App {
             )
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
-        let Some(events) =
-            crate::base::config::logged(self.db.events(&run.hub.id, cursor), "reading the board to push")
+        let Some(events) = janus_base::config::logged(self.db.events(&run.hub.id, cursor), "reading the board to push")
         else {
             return;
         };
@@ -340,7 +340,7 @@ impl App {
             "[Janus 看板推送] 看板上有需要你处理的新消息：\n{entries}",
             "[Janus board push] New board messages need you:\n{entries}"
         );
-        let id = crate::base::util::new_id("push");
+        let id = janus_base::util::new_id("push");
         let sent = if monitors {
             self.write_lead_events(run, &text)
         } else {
@@ -376,18 +376,15 @@ impl App {
     fn write_lead_events(&self, run: &Run, text: &str) -> bool {
         use std::io::Write;
         let file = self.dirs(run).lead_events();
-        let wrote = crate::base::util::open_log(&file)
+        let wrote = janus_base::util::open_log(&file)
             .and_then(|mut f| Ok(f.write_all(format!("{}\n", text.trim_end()).as_bytes())?));
-        crate::base::config::logged(wrote, "writing the lead's events file").is_some()
+        janus_base::config::logged(wrote, "writing the lead's events file").is_some()
     }
 
     /// Keep where the lead read the board for a restart (`runs.lead_read_to`). Failing to costs
     /// only entries brought twice once Janus restarts.
     pub(crate) fn keep_lead_read(&self, run: &Run, seq: i64) {
-        crate::base::config::logged(
-            self.db.set_lead_read_to(&run.hub.id, seq),
-            "keeping where the lead read the board",
-        );
+        janus_base::config::logged(self.db.set_lead_read_to(&run.hub.id, seq), "keeping where the lead read the board");
     }
 
     /// Goal mode: once the lead is off duty (its goal ended and it is not working on a message,
@@ -395,7 +392,7 @@ impl App {
     /// for the lead goes to the person instead.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(crate) fn escalate_open_questions(&self, run: &Run) {
-        let Some(events) = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the open questions")
+        let Some(events) = janus_base::config::logged(self.db.events(&run.hub.id, 0), "reading the open questions")
         else {
             return;
         };

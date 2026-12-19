@@ -5,10 +5,11 @@
 use super::page::{ME_NAMES, PageKind};
 use super::store::{Author, Page};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
 use crate::engine::session::converse::AboutYou;
+use janus_base::lang::Lang;
+use janus_base::tr;
 
-/// The most tokens it takes, its heading included (`base::text::tokens`).
+/// The most tokens it takes, its heading included (`janus_base::text::tokens`).
 pub(crate) const ABOUT_YOU_TOKENS: usize = 2000;
 
 /// The sections of the person's page it holds, by their place among the page's sections
@@ -97,7 +98,7 @@ impl App {
     /// without it rather than not at all).
     // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     pub(crate) fn about_you_now(&self, l: Lang) -> Option<AboutYou> {
-        if !crate::base::config::logged(self.steward_settings(), "steward settings not read for 关于你")?.about_you {
+        if !janus_base::config::logged(self.steward_settings(), "steward settings not read for 关于你")?.about_you {
             return None;
         }
         self.about_you_snapshot(l)
@@ -158,11 +159,11 @@ fn snapshot(page: &Page, blamed: &[Option<(Author, i64)>], commit: String, l: La
     // Stable: the person's in page order, then the steward's newest first.
     candidates.sort_by_key(|c| (!c.theirs, if c.theirs { 0 } else { -c.at }));
     let head = heading(l);
-    let mut used = crate::base::text::tokens(&head)
-        + SECTIONS.iter().map(|&r| crate::base::text::tokens(section_name(r, l)) + 1).sum::<usize>();
+    let mut used = janus_base::text::tokens(&head)
+        + SECTIONS.iter().map(|&r| janus_base::text::tokens(section_name(r, l)) + 1).sum::<usize>();
     let mut kept: Vec<&Candidate> = vec![];
     for c in &candidates {
-        let cost = crate::base::text::tokens(c.text) + 1;
+        let cost = janus_base::text::tokens(c.text) + 1;
         if used + cost > ABOUT_YOU_TOKENS {
             continue;
         }
@@ -250,7 +251,7 @@ mod tests {
         assert!(a.text.contains("你写的这一条"));
         assert!(a.left_out > 0 && a.items + a.left_out == 11, "{} + {}", a.items, a.left_out);
         assert!(a.text.contains(&format!("{long}9")) && !a.text.contains(&format!("{long}0")), "the newest kept");
-        assert!(crate::base::text::tokens(&a.text) <= ABOUT_YOU_TOKENS);
+        assert!(janus_base::text::tokens(&a.text) <= ABOUT_YOU_TOKENS);
     }
 
     #[test]

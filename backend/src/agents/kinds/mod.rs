@@ -14,9 +14,9 @@ mod opencode;
 mod pi;
 mod profile;
 
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
 use anyhow::{Result, anyhow};
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 use serde_json::Value;
 use std::path::Path;
 

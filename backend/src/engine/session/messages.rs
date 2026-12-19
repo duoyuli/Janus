@@ -2,7 +2,6 @@
 //! queueing.
 
 use crate::app::App;
-use crate::base::text::clip;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::{Ev, ev};
@@ -10,6 +9,7 @@ use crate::engine::session::delivery::Delivery;
 use crate::engine::session::status::*;
 use crate::engine::session::*;
 use anyhow::Result;
+use janus_base::text::clip;
 use serde_json::{Value, json};
 
 impl Delivery {
@@ -103,7 +103,7 @@ impl App {
         ctx: &Ctx<'_>,
         why: impl FnOnce(usize) -> String,
     ) -> Batch {
-        let command = ctl.queued.first().is_some_and(|m| crate::base::text::is_command(&m.text));
+        let command = ctl.queued.first().is_some_and(|m| janus_base::text::is_command(&m.text));
         let n = first_batch(&ctl.queued);
         let msgs: Vec<Msg> = ctl.queued.drain(..n).collect();
         if !msgs.is_empty() {
@@ -206,7 +206,7 @@ impl App {
                 // from the queue.
                 Some(Steer::Message(m)) if m.from == Sender::User => {
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Prompt);
-                    if crate::base::text::is_command(&m.text) {
+                    if janus_base::text::is_command(&m.text) {
                         resume.queue_left(ctl);
                         return Ok(Some(m.text));
                     }
@@ -426,7 +426,7 @@ impl HandingBack<'_> {
     fn left(&self) -> Option<Msg> {
         let HandingBack::Restored { left, .. } = self else { return None };
         (!left.is_empty()).then(|| Msg {
-            id: crate::base::util::new_id("notice"),
+            id: janus_base::util::new_id("notice"),
             text: left.to_string(),
             from: Sender::Janus,
         })
@@ -468,7 +468,7 @@ pub(crate) fn routed_event(member: &str, subtask: &str, n: i64, id: &str, delive
 
 /// `user.message` for a message as it is sent, and its id.
 fn message_event(actor: Actor, to: &str, subtask: &str, text: &str, images: &[Value]) -> (String, Ev) {
-    let id = crate::base::util::new_id("m");
+    let id = janus_base::util::new_id("m");
     let mut data = json!({ "id": id, "text": text, "delivery": Delivery::Pending });
     if !images.is_empty() {
         data["images"] = json!(images);
@@ -535,7 +535,7 @@ pub(crate) fn as_read(
     text: &str,
     taken: Option<&str>,
     questions: &[(String, String)],
-    lang: crate::base::lang::Lang,
+    lang: janus_base::lang::Lang,
 ) -> String {
     let before = taken.map(|t| after_retract(t, lang)).unwrap_or_default();
     format!("{before}{text}{}", open_questions(questions, lang))
@@ -543,9 +543,9 @@ pub(crate) fn as_read(
 
 /// What goes before the person's next message to an agent that read the one they took back
 /// (`taken`): to go by the new one instead.
-fn after_retract(taken: &str, lang: crate::base::lang::Lang) -> String {
+fn after_retract(taken: &str, lang: janus_base::lang::Lang) -> String {
     let taken = clip(&visible_text(taken), 300);
-    crate::base::lang::tr!(
+    janus_base::tr!(
         lang,
         "（我撤回了上一条消息，不要再按它做：「{taken}」。以下面这条为准。）\n\n",
         "(I took back my previous message; do not act on it any more: \"{taken}\". Go by this one instead.)\n\n"
@@ -556,13 +556,13 @@ fn after_retract(taken: &str, lang: crate::base::lang::Lang) -> String {
 /// (`questions`, each key and what it asks): it withdraws those the message answers. Nothing when
 /// none is open.
 // @project-doc docs/domains/20261031-goal_mode.md#question_routing
-fn open_questions(questions: &[(String, String)], lang: crate::base::lang::Lang) -> String {
+fn open_questions(questions: &[(String, String)], lang: janus_base::lang::Lang) -> String {
     if questions.is_empty() {
         return String::new();
     }
     let sep = lang.pick("：", ": ");
     let list: String = questions.iter().map(|(key, q)| format!("\n- {key}{sep}{}", clip(q, 200))).collect();
-    crate::base::lang::tr!(
+    janus_base::tr!(
         lang,
         "\n\n（你用 ask_user 交给用户、还在等回答的问题：{list}\n这条消息答到的，用 settle_questions 按 key 撤回。）",
         "\n\n(Questions you handed the user with ask_user that still wait for an answer:{list}\nWithdraw those this message answers with settle_questions, by key.)"
@@ -573,8 +573,8 @@ fn open_questions(questions: &[(String, String)], lang: crate::base::lang::Lang)
 /// as typed (the agent runs it only as a prompt of its own), otherwise the words up to the next one.
 pub(crate) fn first_batch(msgs: &[Msg]) -> usize {
     match msgs.first() {
-        Some(m) if crate::base::text::is_command(&m.text) => 1,
-        _ => msgs.iter().take_while(|m| !crate::base::text::is_command(&m.text)).count(),
+        Some(m) if janus_base::text::is_command(&m.text) => 1,
+        _ => msgs.iter().take_while(|m| !janus_base::text::is_command(&m.text)).count(),
     }
 }
 
@@ -590,7 +590,7 @@ pub(crate) struct Peeked {
 
 /// The notes an agent finds when its session starts, under a heading for each sender: only the
 /// person's are given priority (TA-22).
-fn notes_text(notes: &[Msg], lang: crate::base::lang::Lang) -> String {
+fn notes_text(notes: &[Msg], lang: janus_base::lang::Lang) -> String {
     let mut p = String::new();
     for &from in Sender::ALL {
         let lines: Vec<String> = notes.iter().filter(|n| n.from == from).map(|n| format!("- {}", n.text)).collect();
@@ -599,16 +599,16 @@ fn notes_text(notes: &[Msg], lang: crate::base::lang::Lang) -> String {
         }
         let lines = lines.join("\n");
         p.push_str(&match from {
-            Sender::User => crate::base::lang::tr!(
+            Sender::User => janus_base::tr!(
                 lang,
                 "\n\n用户补充的信息，优先考虑：\n{lines}",
                 "\n\nAdditional information from the user. Give it priority:\n{lines}"
             ),
             Sender::Lead => {
-                crate::base::lang::tr!(lang, "\n\n负责人的留言：\n{lines}", "\n\nNotes from the lead:\n{lines}")
+                janus_base::tr!(lang, "\n\n负责人的留言：\n{lines}", "\n\nNotes from the lead:\n{lines}")
             }
             Sender::Janus => {
-                crate::base::lang::tr!(lang, "\n\nJanus 的通知：\n{lines}", "\n\nNotices from Janus:\n{lines}")
+                janus_base::tr!(lang, "\n\nJanus 的通知：\n{lines}", "\n\nNotices from Janus:\n{lines}")
             }
         });
     }

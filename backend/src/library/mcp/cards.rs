@@ -61,7 +61,7 @@ impl App {
             let sandbox = app.cfg.layout.server_sandbox(&item.id);
             let cwd = sandbox.tmp.join("warm");
             if let Err(e) = app.link_host(&sandbox) {
-                crate::base::config::log(format!("没能读出共享的本机环境：{e:#}"));
+                janus_base::config::log(format!("没能读出共享的本机环境：{e:#}"));
             }
             let log = app.cfg.layout.library_log(&item.id);
             let got: Result<Card> = async {
@@ -74,7 +74,7 @@ impl App {
                     &app.mcp_values(&item.id),
                     &sandbox,
                     &cwd,
-                    || crate::base::util::open_log(&log),
+                    || janus_base::util::open_log(&log),
                     WARM_WAIT,
                 )
                 .await?;
@@ -136,8 +136,8 @@ impl App {
         let path = self.card_path(item);
         let dir = self.cfg.layout.mcp_tools(&item.id);
         // Written whole: a run reading it meanwhile never sees half a card.
-        if let Err(err) = crate::base::util::write_whole(&path, &serde_json::to_vec(card).unwrap_or_default()) {
-            crate::base::config::log(format!("记不下 {} 的工具列表：{err:#}", item.name));
+        if let Err(err) = janus_base::util::write_whole(&path, &serde_json::to_vec(card).unwrap_or_default()) {
+            janus_base::config::log(format!("记不下 {} 的工具列表：{err:#}", item.name));
         }
         for old in std::fs::read_dir(&dir)
             .into_iter()

@@ -3,9 +3,9 @@
 
 use crate::agents::Agent;
 use crate::agents::kinds::AgentKind;
-use crate::base::util::str_of;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
+use janus_base::util::str_of;
 use serde_json::Value;
 use serde_json::json;
 
@@ -454,7 +454,7 @@ mod session_option_tests {
             )
         };
         let on = |base: &str, options: Value| -> Agent {
-            crate::base::testkit::input(crate::agents::test_agent(base, base, json!({ "options": options })))
+            janus_base::testkit::input(crate::agents::test_agent(base, base, json!({ "options": options })))
         };
         let codex = on("codex", mode("agent", &["read-only", "agent", "agent-full-access"]));
         let claude = on("claude", mode("auto", &["default", "acceptEdits", "auto", "bypassPermissions"]));

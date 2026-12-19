@@ -3,9 +3,9 @@
 //! a file is cut down to what reaches a model, each kind's driver says (`Driver::import_plan`).
 
 use crate::agents::kinds::AgentKind;
-use crate::base::util::expand_home;
 use anyhow::Context;
 use anyhow::Result;
+use janus_base::util::expand_home;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -17,7 +17,7 @@ pub(crate) fn rewrite(home: &Path, name: &str, f: &dyn Fn(&str) -> Result<String
     let p = home.join(name);
     if p.is_file() {
         let out = f(&std::fs::read_to_string(&p)?)?;
-        crate::base::util::write_whole(&p, out.as_bytes())?;
+        janus_base::util::write_whole(&p, out.as_bytes())?;
     }
     Ok(())
 }
@@ -113,7 +113,7 @@ pub(crate) fn import_local(
             Some(body) => body,
             None => std::fs::read(src.join(file))?,
         };
-        crate::base::util::write_whole(&home.join(file), &body)?;
+        janus_base::util::write_whole(&home.join(file), &body)?;
     }
     sanitize_home(kind, home, person)?;
     Ok((plan.into_iter().map(|(f, _)| f).collect(), env))
@@ -127,7 +127,7 @@ mod tests {
     /// run or instruct it: packages, extensions and skills stay behind.
     #[test]
     fn a_pi_import_takes_how_to_reach_a_model_only() {
-        let dir = crate::base::scratch::dir("pi-import");
+        let dir = janus_base::testkit::scratch::dir("pi-import");
         let (src, home) = (dir.join("agent"), dir.join("home"));
         std::fs::create_dir_all(src.join("extensions")).unwrap();
         std::fs::create_dir_all(&home).unwrap();
@@ -153,7 +153,7 @@ mod tests {
     /// Missing files are left out, and nothing says a secret.
     #[test]
     fn an_import_plan_says_what_each_file_holds() {
-        let dir = crate::base::scratch::dir("import-plan");
+        let dir = janus_base::testkit::scratch::dir("import-plan");
         let person = dir.join("person");
         let (codex, claude) = (dir.join("codex"), dir.join(".claude"));
         std::fs::create_dir_all(&codex).unwrap();

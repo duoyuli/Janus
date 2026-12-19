@@ -4,11 +4,11 @@
 //! the versions of a memory and bringing them back are in `memory_history`.
 
 use super::*;
-use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
 use crate::engine::tools::MemoryAccess;
 use crate::team::memory::MemoryTool;
 use crate::team::memory::store::{MemoryBasis, MemoryKind, MemoryWrite};
+use janus_base::lang::Lang;
 
 /// A memory the lead of no run in particular wrote.
 pub(super) fn write_memory(h: &Harness, team: &str, id: &str, title: &str) {
@@ -271,7 +271,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     assert!(subtask_layer.contains("团队记忆：") && !subtask_layer.contains("janus.recall"), "{subtask_layer}");
     for seat in [SessionKey::Lead, SessionKey::Subtask("T1".into())] {
         let tools = crate::team::run::tools(&seat);
-        assert!(tools.instructions(crate::base::lang::Lang::Zh).contains(tool_line), "{tools:?}");
+        assert!(tools.instructions(janus_base::lang::Lang::Zh).contains(tool_line), "{tools:?}");
     }
     let live = h.app.run(&run).unwrap();
     let section = h.app.memory_section(&live, MemoryAccess::Write);

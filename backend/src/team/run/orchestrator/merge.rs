@@ -50,11 +50,11 @@ impl DeliveryMerge {
 }
 
 use super::lifecycle::round_subtasks;
-use crate::base::lang::tr;
 use crate::engine::session::SendTo;
 use crate::engine::view::Unfinished;
 use crate::team::run::model::status::MergeState;
 use crate::worktrees::own_branch;
+use janus_base::tr;
 
 /// A branch of the repository, as the person reads it in a message.
 fn on_branch(w: &WorktreeOf, branch: &str) -> String {
@@ -105,9 +105,7 @@ impl App {
             let m =
                 self.post_message(&run, Sender::Janus, "lead", "", &merge_target_note(&w, branch, run.hub.lang), &[]);
             if let Err(err) = self.send_steer(&run, SendTo::LEAD, Steer::Message(m)) {
-                crate::base::config::log(format!(
-                    "run {run_id}: could not tell the lead the new merge target: {err:#}"
-                ));
+                janus_base::config::log(format!("run {run_id}: could not tell the lead the new merge target: {err:#}"));
             }
         }
         Ok(())
@@ -183,7 +181,7 @@ impl App {
         let since = self.last_merge_back_seq(run_id);
         // Unreadable, the work is brought back as before, and the log says why.
         let events =
-            crate::base::config::logged(self.db.events(run_id, since), "reading the work since the last merge-back")?;
+            janus_base::config::logged(self.db.events(run_id, since), "reading the work since the last merge-back")?;
         let worked = round_subtasks(&events, since);
         let records: Vec<Value> = {
             let st = run.hub.st.lock().unwrap();
@@ -222,7 +220,7 @@ impl App {
     /// only talked has nothing new to deliver. Unknown, it does not stand.
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     pub(crate) fn held_as_delivered(&self, run: &Run) -> bool {
-        let Some(d) = crate::base::config::logged(
+        let Some(d) = janus_base::config::logged(
             self.db.latest_event(&run.hub.id, EventKind::RunDelivered),
             "reading the last delivery",
         )
@@ -247,7 +245,7 @@ impl App {
         [EventKind::RunMerged, EventKind::RunAccepted]
             .into_iter()
             .filter_map(|kind| {
-                crate::base::config::logged(self.db.latest_event(run_id, kind), "reading the last merge-back").flatten()
+                janus_base::config::logged(self.db.latest_event(run_id, kind), "reading the last merge-back").flatten()
             })
             .map(|e| e.seq)
             .max()
@@ -278,7 +276,7 @@ impl App {
     /// What a delivery says about where its result is, after `merge_at_delivery`; `again` when the
     /// lead was already handed the same stop and its turn left it as it was.
     pub(super) fn delivery_note(&self, run_id: &str, w: &WorktreeOf, merge: &DeliveryMerge, again: bool) -> String {
-        let target = crate::base::config::logged(self.merge_target(run_id, w), "reading where a delivery went");
+        let target = janus_base::config::logged(self.merge_target(run_id, w), "reading where a delivery went");
         let place = on_branch(w, &target.or_else(|| w.branch.clone()).unwrap_or_else(|| own_branch(run_id)));
         match merge {
             DeliveryMerge::Merged { data, set_aside, .. } => {
@@ -289,7 +287,7 @@ impl App {
                 )
             }
             DeliveryMerge::Nothing => {
-                match crate::base::config::logged(
+                match janus_base::config::logged(
                     self.last_merged(run_id),
                     &format!("reading run {run_id}'s last merge"),
                 )
@@ -356,7 +354,7 @@ impl App {
     /// run's start `base_ref`) does not (`crate::worktrees::moved_on`): files changed, or commits
     /// made after it.
     pub(crate) fn moved_on_since_merge(&self, run_id: &str, base_ref: &str) -> bool {
-        let last = crate::base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
+        let last = janus_base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
             .flatten();
         crate::worktrees::moved_on(&self.worktree_root(run_id), last.as_deref().unwrap_or(base_ref))
     }
@@ -367,7 +365,7 @@ impl App {
     /// could not merge, put nothing there. Unreadable, it counts as brought.
     pub(crate) fn result_brought(&self, run_id: &str, in_worktree: bool) -> bool {
         match in_worktree {
-            true => crate::base::config::logged(self.db.merge_backs_of(run_id), "reading a run's merge-backs")
+            true => janus_base::config::logged(self.db.merge_backs_of(run_id), "reading a run's merge-backs")
                 .is_none_or(|m| !m.is_empty()),
             false => self.last_delivery_seq(run_id) > 0,
         }
@@ -396,13 +394,11 @@ impl App {
 
     pub(super) fn changes_from(&self, run_id: &str, w: &WorktreeOf, base_ref: &str) -> String {
         // Unreadable, the changes are counted from the run's start, and the log says why.
-        let since =
-            crate::base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
-                .flatten()
-                .unwrap_or_else(|| base_ref.to_string());
+        let since = janus_base::config::logged(self.last_merged(run_id), &format!("reading run {run_id}'s last merge"))
+            .flatten()
+            .unwrap_or_else(|| base_ref.to_string());
         // Without the target the round's changes are counted from where the run started.
-        let Some(target) =
-            crate::base::config::logged(self.merge_target(run_id, w), "reading where a run's changes go")
+        let Some(target) = janus_base::config::logged(self.merge_target(run_id, w), "reading where a run's changes go")
         else {
             return since;
         };
@@ -415,8 +411,8 @@ impl App {
         let dir = self.worktree_root(run_id);
         let from = self.changes_from(run_id, w, base_ref);
         crate::team::run::model::traces::changed_files(
-            &crate::base::git::output(&dir, &["diff-index", "--name-only", &from]),
-            &crate::base::git::output(&dir, &["ls-files", "--others", "--exclude-standard"]),
+            &janus_base::git::output(&dir, &["diff-index", "--name-only", &from]),
+            &janus_base::git::output(&dir, &["ls-files", "--others", "--exclude-standard"]),
         )
         .into_iter()
         .collect()

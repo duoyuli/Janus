@@ -11,3 +11,6 @@ publish = false
 [lib]
 test = false
 doctest = false
+
+[lints]
+workspace = true

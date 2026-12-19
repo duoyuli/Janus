@@ -4,8 +4,8 @@
 //! are found, and forgotten, by that field.
 
 use super::Db;
-use crate::base::wire::wire_enum;
 use anyhow::{Result, anyhow};
+use janus_base::wire_enum;
 use rusqlite::params;
 use std::collections::HashMap;
 

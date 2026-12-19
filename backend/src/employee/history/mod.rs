@@ -14,11 +14,12 @@ pub use store::{Edit, Editor, Revision};
 pub type ChatTitle<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::wire::wire_enum;
 use crate::employee::{Employee, EmployeeInput};
 use crate::store::db::ConfigKind;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::wire_enum;
 use serde_json::{Value, json};
 
 wire_enum! {

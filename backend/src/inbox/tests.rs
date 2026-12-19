@@ -1,10 +1,10 @@
 //! The inbox: what each run waits on the person for, and what the person did with its entries.
 
 use super::*;
-use crate::base::pill::Tone;
 use crate::engine::view::fold;
 use crate::engine::view::testkit::*;
 use crate::store::db::{Event, InboxMark};
+use janus_base::pill::Tone;
 use serde_json::{Value, json};
 
 fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {
@@ -296,7 +296,7 @@ fn a_consolidation_asks_to_be_looked_at() {
 /// is gone; the marks of entries that are no longer there are forgotten.
 #[test]
 fn the_service_keeps_what_the_person_did_with_each_entry() {
-    let dir = crate::base::scratch::dir("inbox");
+    let dir = janus_base::testkit::scratch::dir("inbox");
     let app = crate::app::test_app(&dir);
     let db = &app.db;
     db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
@@ -377,7 +377,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
 /// and a chat whose reply waits for the person, until the person answers it.
 #[test]
 fn the_inbox_says_what_to_notify_of() {
-    let dir = crate::base::scratch::dir("inbox-alerts");
+    let dir = janus_base::testkit::scratch::dir("inbox-alerts");
     let app = crate::app::test_app(&dir);
     let db = &app.db;
     db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
@@ -433,7 +433,7 @@ fn the_inbox_says_what_to_notify_of() {
 /// A record whose entries cannot be read leaves only itself out of the inbox.
 #[test]
 fn marks_outlive_the_inbox_page_and_a_broken_record_leaves_only_itself_out() {
-    let dir = crate::base::scratch::dir("inbox-marks-kept");
+    let dir = janus_base::testkit::scratch::dir("inbox-marks-kept");
     let app = crate::app::test_app(&dir);
     let db = &app.db;
     db.insert_record("old", RecordKind::Goal, "很早的任务", "/tmp/x", &snapshot(), 1).unwrap();

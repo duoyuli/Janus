@@ -1282,6 +1282,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "image",
+ "janus-base",
  "janus-code-mode",
  "jiff 1.1.1",
  "mail-parser",
@@ -1293,18 +1294,32 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
- "tempfile",
  "tokio",
  "tokio-native-tls",
  "tokio-stream",
  "tokio-util",
  "toml",
- "unicode-normalization",
 ]
 
 [[package]]
 name = "janus-architecture"
 version = "0.1.0"
+
+[[package]]
+name = "janus-base"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "jiff 1.1.1",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tokio",
+ "toml",
+ "unicode-normalization",
+]
 
 [[package]]
 name = "janus-code-mode"

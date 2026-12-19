@@ -59,7 +59,7 @@ impl Schedule {
 pub fn local(ms: i64, zone: &TimeZone) -> String {
     match Timestamp::from_millisecond(ms) {
         Ok(t) => t.to_zoned_datetime(zone.clone()).to_string(),
-        Err(_) => crate::base::config::utc(ms),
+        Err(_) => janus_base::config::utc(ms),
     }
 }
 

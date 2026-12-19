@@ -5,7 +5,6 @@
 
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::base::turn::Turns;
 use crate::engine::acp::seats::Asker;
 use crate::engine::action::Refused;
 use crate::engine::record::Actor;
@@ -23,6 +22,7 @@ use crate::team::run::orchestrator::*;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
+use janus_base::turn::Turns;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
@@ -152,7 +152,7 @@ impl App {
     ) -> Result<String> {
         // Until this request has had its own turn at the slots, no other pump hands this run out,
         // so with a free slot it is set up before whoever asked is answered.
-        let id = crate::base::util::new_id("r");
+        let id = janus_base::util::new_id("r");
         self.queue_goal(&id, team, goal, images, token_reference, carry, origin, true)?;
         let mine = self.take_slots(Some(&id)).into_iter().fold(false, |mine, other| {
             if other == id {
@@ -199,7 +199,7 @@ impl App {
         let (workdir, _) = self.startable_members(&team)?;
         let dirs = RecordKind::Goal.dirs(&self.cfg.layout, id);
         let goal_images = crate::attachments::save(&dirs, images).inspect_err(|_| {
-            crate::base::layout::remove(&dirs.data);
+            janus_base::layout::remove(&dirs.data);
         })?;
         let reference = token_reference.filter(|&n| n > 0).or(self.cfg.run_token_reference).unwrap_or(0);
         let mut config = json!({ "team": team, "goalImages": goal_images, "language": self.language() });
@@ -221,7 +221,7 @@ impl App {
         let queued = self.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin.row(), &first);
         if let Err(err) = queued {
             self.queue.release(id);
-            crate::base::layout::remove(&dirs.data);
+            janus_base::layout::remove(&dirs.data);
             return Err(err);
         }
         let _ = self.tx.send(first);
@@ -266,11 +266,11 @@ impl App {
         for (ahead, id) in queued.iter().enumerate() {
             let events = self.db.events_of_kinds(id, &kinds)?;
             let Some(since) = events.iter().rev().find(|e| e.kind() != EventKind::RunQueueWaited) else { continue };
-            let waited = crate::base::util::now_ms() - since.ts;
+            let waited = janus_base::util::now_ms() - since.ts;
             if waited < after || events.last().is_some_and(|e| e.kind() == EventKind::RunQueueWaited) {
                 continue;
             }
-            let text = format!("排队已 {}，还没开始", crate::base::text::span(waited, crate::base::lang::Lang::Zh));
+            let text = format!("排队已 {}，还没开始", janus_base::text::span(waited, janus_base::lang::Lang::Zh));
             let e = ev(EventKind::RunQueueWaited, Actor::Janus, text)
                 .to(Actor::User)
                 .data(json!({
@@ -294,7 +294,7 @@ impl App {
         let (queued, working) = match counted {
             Ok(c) => c,
             Err(err) => {
-                crate::base::config::log(format!("could not read the dispatch queue: {err:#}"));
+                janus_base::config::log(format!("could not read the dispatch queue: {err:#}"));
                 return vec![];
             }
         };
@@ -330,7 +330,7 @@ impl App {
                     starting.push(id);
                 }
                 Ok(false) => {}
-                Err(err) => crate::base::config::log(format!("could not take {id} off the queue: {err:#}")),
+                Err(err) => janus_base::config::log(format!("could not take {id} off the queue: {err:#}")),
             }
         }
         starting
@@ -393,12 +393,12 @@ impl App {
     /// A run left the queue to start: set it up as it is now, or record why it cannot start.
     async fn start_queued(self: &Arc<Self>, id: &str) {
         if let Err(err) = self.start_run(id).await {
-            crate::base::config::logged(
+            janus_base::config::logged(
                 self.record(id, crate::engine::record::status::RecordFailure::NotStarted.event(&format!("{err:#}"))),
                 "recording that a run could not start",
             );
             if let Err(err) = self.set_stored_status(id, RecordStatus::Failed) {
-                crate::base::config::log(format!("run {id} could not start nor be marked failed: {err:#}"));
+                janus_base::config::log(format!("run {id} could not start nor be marked failed: {err:#}"));
             }
         }
     }
@@ -445,7 +445,7 @@ impl App {
                             id,
                             "HEAD",
                         ) {
-                            crate::base::config::log(format!("could not take back the worktree of {id}: {err:#}"));
+                            janus_base::config::log(format!("could not take back the worktree of {id}: {err:#}"));
                         }
                     })?
                 } else {
@@ -467,7 +467,7 @@ impl App {
                 let kept = self.cfg.layout.deleted_runs();
                 let _writing = self.worktree_writes.take();
                 if let Err(e) = crate::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id, "HEAD") {
-                    crate::base::config::log(format!("could not take back the worktree of {id}: {e:#}"));
+                    janus_base::config::log(format!("could not take back the worktree of {id}: {e:#}"));
                 }
             }
             return Err(err);

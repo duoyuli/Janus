@@ -3,9 +3,9 @@
 use super::Wording;
 use super::{ApiError, ApiResult, Body, ok, reply};
 use crate::app::App;
-use crate::base::wire::wire_enum;
 use crate::library::Resource;
 use axum::extract::{Path as UrlPath, State};
+use janus_base::wire_enum;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -99,9 +99,9 @@ pub(super) async fn add_recommended(
     Wording(lang): Wording,
     Body(AddRecommended { kind, id }): Body<AddRecommended>,
 ) -> ApiResult {
-    use crate::base::lang::tr;
     use crate::library::mcp::view;
     use crate::library::view::recommended;
+    use janus_base::tr;
     let names =
         |items: &[Resource]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>().join(lang.pick("、", ", "));
     match kind {

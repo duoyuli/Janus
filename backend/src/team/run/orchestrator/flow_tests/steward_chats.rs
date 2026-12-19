@@ -52,7 +52,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let ask = json!({ "goal": "调研 Safari 白屏的成因", "employee": "m1", "context": "用户上周提过这个" });
     let answer = say(&h.app, &format!("查查白屏\ncall dispatch {ask}")).await;
     assert!(answer.contains("和 m1 开一个对话") && answer.contains("草稿 1"), "{answer}");
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let draft = &view["teams"]["drafts"][0];
     assert_eq!(draft["target"], "chat");
     assert_eq!(draft["to"], "和 m1 的对话");
@@ -72,7 +72,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let noted = wait_replies(&h.app, 1).await;
     assert!(noted[0].text.starts_with("和 m1 的对话 · 回复 · "), "{}", noted[0].text);
     assert!(noted[0].text.contains("回复：") && noted[0].text.contains("全文在 Mac 上的对话里"), "{}", noted[0].text);
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == noted[0].id.as_str()).unwrap();
     assert_eq!(card["parts"]["solo"], id.as_str(), "{card}");
     assert_eq!(card["parts"]["open"], "打开对话");
@@ -127,7 +127,7 @@ async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
     let ask = json!({ "goal": "整理日志", "project": "ws" });
     let answer = say(&h.app, &format!("整理日志\ncall dispatch {ask}")).await;
     assert!(answer.contains("和 Fake 开一个对话，在「ws」里做"), "{answer}");
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let projects = view["teams"]["projects"].to_string();
     assert!(projects.contains("\"name\":\"ws\""), "{projects}");
     let team = h.app.team("ws").unwrap();
@@ -220,7 +220,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     assert!(h.app.db.follow_up(&id).unwrap().unwrap().sent.is_none(), "put back");
     assert!(h.app.db.dispatches(0).unwrap().is_empty(), "no dispatch left");
 
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["chat"]["ownFolder"], "新的空目录", "{}", view["followUps"]["chat"]);
     assert!(view["followUps"]["chat"]["with"]["agent"].is_string(), "{}", view["followUps"]["chat"]);
     let sent = send(json!({ "to": "employee", "employee": "m1", "goal": "整理发布说明" })).unwrap();
@@ -238,7 +238,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
 
     let noted = wait_replies(&h.app, 1).await;
     assert!(noted[0].text.starts_with("和 m1 的对话 · 回复 · "), "{}", noted[0].text);
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let f = &view["followUps"]["open"][0];
     assert_eq!(
         (&f["sent"]["solo"], &f["sent"]["to"], &f["sent"]["open"]),
@@ -265,7 +265,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     let again = send(to).unwrap()["run"].as_str().unwrap().to_string();
     let row = h.app.db.record(&again).unwrap().unwrap();
     assert_eq!(row.workdir, folder.canonicalize().unwrap().display().to_string());
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["open"][0]["sent"]["to"], format!("和 {} 的对话", h.app.agent(&agent).unwrap().name));
 
     // Done, it does not go.
@@ -288,7 +288,7 @@ async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
         text: "补上发布流程的记忆".into(),
         due: None,
         standing: Standing::Open,
-        created_at: crate::base::util::now_ms(),
+        created_at: janus_base::util::now_ms(),
         by: NotedBy::Consolidation { consolidation: id.into(), detail: "整理补上的".into() },
         team: Some("ws".into()),
         page: None,

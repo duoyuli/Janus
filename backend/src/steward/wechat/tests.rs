@@ -4,14 +4,14 @@
 //! token, and disconnecting from every way it ends.
 
 use crate::app::{App, test_app_with};
-use crate::base::lang::Lang;
-use crate::base::testkit::until;
 use crate::engine::record::RecordKind;
 use crate::steward::store::wechat::{Lapse, Lapsed};
 use crate::steward::tests::typed;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
+use janus_base::lang::Lang;
+use janus_base::testkit::until;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -164,11 +164,11 @@ async fn stand_in() -> (String, Shared) {
 
 /// A steward set up (model, key, consent, the stand-in sidecar) whose WeChat starts at `url`.
 fn ready(name: &str, url: &str) -> Arc<App> {
-    let home = crate::base::scratch::dir(&format!("wechat-{name}")).join("home");
+    let home = janus_base::testkit::scratch::dir(&format!("wechat-{name}")).join("home");
     let url = url.to_string();
     let app = test_app_with(&home, |c| c.wechat_url = url);
-    crate::base::testkit::stand_in_steward(&app);
-    crate::base::testkit::set_up_steward(&app, json!({}));
+    crate::app::testkit::stand_in_steward(&app);
+    crate::app::testkit::set_up_steward(&app, json!({}));
     app
 }
 
@@ -193,7 +193,7 @@ async fn connected(app: &Arc<App>, url: &str, s: &Shared) {
 
 fn said(id: u64, from: &str, text: &str, context: &str) -> Value {
     json!({ "message_id": id, "from_user_id": from, "to_user_id": "bot-1", "message_type": 1, "message_state": 2,
-            "create_time_ms": crate::base::util::now_ms(), "context_token": context,
+            "create_time_ms": janus_base::util::now_ms(), "context_token": context,
             "item_list": [{ "type": 1, "text_item": { "text": text } }] })
 }
 
@@ -371,7 +371,7 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
     .await;
     // A restart: the same home, receiving again from where it was kept.
     let again = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
-    crate::base::testkit::stand_in_steward(&again);
+    crate::app::testkit::stand_in_steward(&again);
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -401,7 +401,7 @@ async fn files_are_not_read_and_a_late_answer_stays_on_the_mac() {
     assert!(app.db.messages(0).unwrap().is_empty(), "nothing woke the steward");
 
     let mut old = said(12, "me", "昨天的问题", "ctx");
-    old["create_time_ms"] = json!(crate::base::util::now_ms() - 25 * 3600 * 1000);
+    old["create_time_ms"] = json!(janus_base::util::now_ms() - 25 * 3600 * 1000);
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [old] }));
     until("kept on the Mac", || wechat_messages(&app).last().is_some_and(|m| m["delivery"].is_object())).await;
     assert_eq!(wechat_messages(&app).last().unwrap()["delivery"]["text"], "没发回微信：已超过 24 小时");
@@ -449,7 +449,7 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
     // The hour is over: one more try, which lapses again, and it stops.
     let id = app.db.wechat_link().unwrap().unwrap().id;
     app.db
-        .set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: crate::base::util::now_ms() - 2 * 3600 * 1000 }))
+        .set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: janus_base::util::now_ms() - 2 * 3600 * 1000 }))
         .unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "errcode": -14 }));
     app.wechat_resume().unwrap();
@@ -695,7 +695,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     again.end_steward_conversation();
     let file = again.cfg.layout.steward_wechat();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    v["contextAt"] = json!(crate::base::util::now_ms() - 25 * 3600 * 1000);
+    v["contextAt"] = json!(janus_base::util::now_ms() - 25 * 3600 * 1000);
     crate::agents::environment::write_secrets(&file, &v).unwrap();
     let third = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
     third.wechat_resume().unwrap();
@@ -784,7 +784,7 @@ async fn a_late_confirmation_of_an_old_binding_keeps_nothing() {
     let third = app.steward.wechat.binding_era().unwrap();
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
-    app.db.put_app_setting(&settings, crate::base::util::now_ms()).unwrap();
+    app.db.put_app_setting(&settings, janus_base::util::now_ms()).unwrap();
     let e = app.bound(third, &ilink, &confirmed(&url, "me"), &url).unwrap_err();
     assert!(format!("{e:#}").contains("同意"), "{e:#}");
     assert!(app.db.wechat_link().unwrap().is_none() && !app.cfg.layout.steward_wechat().exists());
@@ -800,7 +800,7 @@ async fn a_start_after_the_consent_went_does_not_receive() {
     connected(&app, &url, &s).await;
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
-    app.db.put_app_setting(&settings, crate::base::util::now_ms()).unwrap();
+    app.db.put_app_setting(&settings, janus_base::util::now_ms()).unwrap();
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
@@ -1090,7 +1090,7 @@ async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message(
     let mut m = said(21, "me", "这是什么", "ctx");
     m["item_list"] = json!([
         { "type": 1, "text_item": { "text": "这是什么" } },
-        picture(json!({ "full_url": format!("{url}/c2c/download?encrypted_query_param=p1") }), Some(crate::base::util::hex(&key))),
+        picture(json!({ "full_url": format!("{url}/c2c/download?encrypted_query_param=p1") }), Some(janus_base::util::hex(&key))),
     ]);
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [m] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
@@ -1143,7 +1143,7 @@ fn texts_sent(s: &Shared) -> Vec<(String, String)> {
 fn context_aged(app: &App, hours: i64) {
     let file = app.cfg.layout.steward_wechat();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    v["contextAt"] = json!(crate::base::util::now_ms() - hours * 3600 * 1000);
+    v["contextAt"] = json!(janus_base::util::now_ms() - hours * 3600 * 1000);
     crate::agents::environment::write_secrets(&file, &v).unwrap();
 }
 
@@ -1461,7 +1461,7 @@ async fn a_note_waits_out_a_paused_token() {
     // The hour is over and WeChat takes the token again: the note goes.
     let id = app.db.wechat_link().unwrap().unwrap().id;
     app.db
-        .set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: crate::base::util::now_ms() - 2 * 3600 * 1000 }))
+        .set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: janus_base::util::now_ms() - 2 * 3600 * 1000 }))
         .unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [] }));
     app.wechat_resume().unwrap();
@@ -1532,7 +1532,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         id: "n-q".into(),
         kind: MessageKind::Team,
         text: format!("「ws」团队 · 提问 #{n} · 问\n用 A 还是 B？"),
-        at: crate::base::util::now_ms(),
+        at: janus_base::util::now_ms(),
         via: Via::Wechat,
         images: vec![],
         looked: vec![],
@@ -1629,7 +1629,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     }
     // One told as it happened, the others written while nothing listened.
     app.note_team_event(&failed("r-d", 1)).unwrap();
-    let now = crate::base::util::now_ms();
+    let now = janus_base::util::now_ms();
     for run in ["r-a", "r-b", "r-c"] {
         app.db.insert_event(&failed(run, now)).unwrap();
     }

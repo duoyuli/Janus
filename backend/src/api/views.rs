@@ -123,7 +123,7 @@ pub(super) async fn resources(
 /// Everything that waits on the person, across runs.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 pub(super) async fn inbox(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    reply(super::blocking(move || Ok(json!(app.inbox(lang, crate::base::util::now_ms())?))).await?)
+    reply(super::blocking(move || Ok(json!(app.inbox(lang, janus_base::util::now_ms())?))).await?)
 }
 
 #[derive(Deserialize)]

@@ -10,8 +10,6 @@
 //! kept: the summary and the messages after it.
 
 use crate::app::App;
-use crate::base::lang::Lang;
-use crate::base::util::{new_id, now_ms};
 use crate::steward::ThinkingLevel;
 use crate::steward::agent::prompts;
 use crate::steward::agent::work::{Job, Task, Wake};
@@ -19,6 +17,8 @@ use crate::steward::held::{Flag, Raised};
 use crate::steward::sidecar::{Ended, Process, Talk};
 use crate::steward::store::{Message, MessageKind};
 use anyhow::{Result, anyhow};
+use janus_base::lang::Lang;
+use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::{HashSet, VecDeque};
@@ -134,7 +134,7 @@ impl Talk for RunTalk<'_> {
         match self.keep_reply(to, text) {
             Ok(id) => id,
             Err(e) => {
-                crate::base::config::log(format!("管家的回答没有存下：{e:#}"));
+                janus_base::config::log(format!("管家的回答没有存下：{e:#}"));
                 String::new()
             }
         }
@@ -337,7 +337,7 @@ impl App {
                 batch.push(a);
             }
             if let Err(e) = self.conversation_run(batch).await {
-                crate::base::config::log(format!("管家没能回答：{e:#}"));
+                janus_base::config::log(format!("管家没能回答：{e:#}"));
             }
         }
     }
@@ -408,7 +408,7 @@ impl App {
                 if talk.given.iter().any(|a| a.tx.is_some())
                     && let Err(e) = talk.keep_reply(None, "")
                 {
-                    crate::base::config::log(format!("管家的回答没有存下：{e:#}"));
+                    janus_base::config::log(format!("管家的回答没有存下：{e:#}"));
                 }
                 // The answer's noted before the brief's: an answer going well clears an earlier
                 // brief's failure, not the one of this run.
@@ -421,7 +421,7 @@ impl App {
             }
             Err(e) => {
                 for a in talk.given.iter_mut() {
-                    a.settle(Err(crate::base::problem::copied(e)));
+                    a.settle(Err(janus_base::problem::copied(e)));
                 }
                 if asked_brief {
                     self.note_failure(Job::Brief, Some(e));
@@ -491,7 +491,7 @@ impl App {
                 system.push_str(&named);
                 talk.wake.pages = pages;
             }
-            Err(e) => crate::base::config::log(format!("管家没能按名字找 Wiki 的页：{e:#}")),
+            Err(e) => janus_base::config::log(format!("管家没能按名字找 Wiki 的页：{e:#}")),
         }
         let given: HashSet<String> = talk.given.iter().map(|a| a.said.id.clone()).collect();
         let newest = talk.given.iter().map(|a| (a.said.at, a.said.id.clone())).max().unwrap_or_default();
@@ -588,5 +588,5 @@ fn fingerprint(s: &crate::steward::Settings, key: &str, levels: Option<&[Thinkin
         h.update(part.as_bytes());
         h.update([0]);
     }
-    crate::base::util::hex(&h.finalize())
+    janus_base::util::hex(&h.finalize())
 }

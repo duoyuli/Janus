@@ -10,11 +10,11 @@ pub(crate) mod tidy;
 pub(crate) mod wechat;
 pub(crate) mod wiki;
 
-use crate::base::wire::wire_enum;
 use crate::engine::record::{Actor, RecordKind};
 use crate::steward::store::activity::{Activity, ActivityData, ActivityKind, activity_of};
 use crate::store::db::{Db, wire};
 use anyhow::Result;
+use janus_base::wire_enum;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -460,14 +460,14 @@ impl Db {
             .optional()?)
     }
 
-    /// Items that match `words` (`base::search`), best first: a term in an item's title counts
+    /// Items that match `words` (`janus_base::search`), best first: a term in an item's title counts
     /// most, then in its summary, then in its text; among equals, the newest. With no words, the
     /// newest items. `since` keeps only those that happened after it.
     // @project-doc docs/architecture/20261214-search.md#item_index
     pub fn find_items(&self, words: &str, since: Option<i64>, limit: usize) -> Result<Vec<Item>> {
         let mut conn = self.0.lock().unwrap();
         let since = since.unwrap_or(0);
-        let Some(query) = crate::base::search::fts_query(words) else {
+        let Some(query) = janus_base::search::fts_query(words) else {
             let sql = format!("{ITEM} WHERE at >= ?1 ORDER BY at DESC LIMIT {limit}");
             let mut stmt = conn.prepare(&sql)?;
             return Ok(stmt.query_map(params![since], item_of)?.collect::<rusqlite::Result<_>>()?);
@@ -478,9 +478,9 @@ impl Db {
              FROM steward_items_terms t JOIN steward_items i ON i.id = t.id
              WHERE steward_items_terms MATCH ?1 AND i.at >= ?2
              ORDER BY bm25(steward_items_terms, 0, 0, {TITLE}, {HOOK}, {BODY}), i.at DESC LIMIT {limit}",
-            TITLE = crate::base::search::TITLE,
-            HOOK = crate::base::search::HOOK,
-            BODY = crate::base::search::BODY,
+            TITLE = janus_base::search::TITLE,
+            HOOK = janus_base::search::HOOK,
+            BODY = janus_base::search::BODY,
         ))?;
         let rows = stmt.query_map(params![query, since], item_of)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -709,7 +709,7 @@ impl Db {
             "INSERT INTO steward_conversation (id, since) VALUES (1, ?1)
              ON CONFLICT (id) DO UPDATE SET since = excluded.since, summary = NULL, upto_at = NULL,
                  upto_id = NULL, summarized_at = NULL",
-            params![crate::base::util::now_ms()],
+            params![janus_base::util::now_ms()],
         )?;
         tx.execute("DELETE FROM steward_messages WHERE kind <> ?1", params![MessageKind::Brief.as_str()])?;
         tx.execute(
@@ -873,7 +873,7 @@ pub(crate) fn source_kept(conn: &rusqlite::Connection, source: &str) -> Result<b
 /// index here, not where items are written, leaves the many ways items come and go (sources
 /// collecting, removed, cleared) alone.
 fn index_items(conn: &mut rusqlite::Connection) -> Result<()> {
-    use crate::base::search::indexed;
+    use janus_base::search::indexed;
     let tx = conn.transaction()?;
     tx.execute("DELETE FROM steward_items_terms WHERE (id, seen) NOT IN (SELECT id, seen_at FROM steward_items)", [])?;
     let missing: Vec<(String, i64, String, String, String)> = {
@@ -923,7 +923,7 @@ pub(crate) fn put_item_in(conn: &rusqlite::Connection, it: &Item) -> Result<bool
             it.body,
             it.summary,
             it.at,
-            crate::base::util::now_ms(),
+            janus_base::util::now_ms(),
             it.link,
             place_kind,
             place

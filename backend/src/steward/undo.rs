@@ -7,10 +7,10 @@
 //! in part keeps what is left to put back.
 
 use crate::app::App;
-use crate::base::util::now_ms;
 use crate::steward::store::activity::{Activity, ActivityData, DispatchedLog, PassedTo, TidiedLog};
 use crate::steward::store::teams::DispatchTarget;
 use anyhow::{Context, Result, bail};
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::sync::Arc;
 

@@ -16,7 +16,7 @@ impl App {
             if err.downcast_ref::<Cancelled>().is_some() || run.hub.st.lock().unwrap().cancelled() {
                 return;
             }
-            crate::base::config::log(format!("conversation {} ended: {err:#}", run.hub.id));
+            janus_base::config::log(format!("conversation {} ended: {err:#}", run.hub.id));
         });
     }
 
@@ -137,7 +137,7 @@ impl Conversant for Run {
     /// holds it: its /goal and its collaboration text).
     fn queued_messages(&self, next: String) -> String {
         if self.pursuing() {
-            crate::base::lang::tr!(
+            janus_base::tr!(
                 self.hub.lang,
                 "{next}\n\n请结合这些信息继续推进目标。",
                 "{next}\n\nTake this into account and go on with the goal."

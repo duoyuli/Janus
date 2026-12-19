@@ -51,7 +51,7 @@ pub fn forget(config: &Path, sessions: &HashSet<String>) {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             if sessions.iter().any(|s| of_session(&name, s)) {
-                crate::base::layout::remove(&e.path());
+                janus_base::layout::remove(&e.path());
             } else if depth > 0 && e.file_type().is_ok_and(|t| t.is_dir()) {
                 walk(&e.path(), sessions, depth - 1);
             }
@@ -220,7 +220,7 @@ mod tests {
     use super::*;
 
     fn dir(name: &str) -> PathBuf {
-        crate::base::scratch::dir(&format!("records-{name}"))
+        janus_base::testkit::scratch::dir(&format!("records-{name}"))
     }
 
     fn claude_line(id: &str, request: &str, model: &str, input: i64, output: i64, read: i64, write: i64) -> String {

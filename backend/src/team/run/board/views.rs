@@ -2,8 +2,6 @@
 //! and a collaborator's view of the others (`board`).
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::board::entries::*;
@@ -12,6 +10,9 @@ use crate::team::run::model::event_data::BoardPostKind;
 use crate::team::run::model::evidence::Summary;
 use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::*;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
 use serde_json::Value;
 use serde_json::json;
 

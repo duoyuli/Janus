@@ -51,7 +51,7 @@ impl Db {
             tx.execute(
                 "INSERT INTO steward_notification_cursors (source, delivered, rec_id, file, at) VALUES (?1, ?2, ?3, ?4, ?5)
                  ON CONFLICT(source) DO UPDATE SET delivered = ?2, rec_id = ?3, file = ?4, at = ?5",
-                params![source, c.delivered, c.rec_id, c.file, crate::base::util::now_ms()],
+                params![source, c.delivered, c.rec_id, c.file, janus_base::util::now_ms()],
             )?;
         }
         tx.commit()?;

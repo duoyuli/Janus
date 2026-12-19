@@ -133,7 +133,7 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
             {
                 use crate::agents::kinds::{AgentKind, Joined, names};
                 let holding = AgentKind::ALL.iter().copied().filter(|k| k.profile().env_holds_secrets);
-                let holding = names(holding, crate::base::lang::Lang::Zh, Joined::And);
+                let holding = names(holding, janus_base::lang::Lang::Zh, Joined::And);
                 problems.push(format!("env 的值必须是字符串，{holding} 的私有变量用 null 记录变量名"));
             }
             if kind == ConfigKind::Team {

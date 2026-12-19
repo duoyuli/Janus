@@ -165,7 +165,7 @@ pub(crate) fn link_targets(text: &str) -> Vec<String> {
 fn resolve(doc: &Path, target: &str, home: &Path) -> PathBuf {
     let t = decode(target.split(['#', '?']).next().unwrap_or(""));
     if t.starts_with("~/") {
-        crate::base::util::expand_home(&t, home)
+        janus_base::util::expand_home(&t, home)
     } else if t.starts_with('/') {
         PathBuf::from(&t)
     } else {
@@ -311,7 +311,7 @@ pub(super) async fn review_message(
         .with_fold(&id, None, |f| f.state.outputs.iter().find(|a| a.path == b.path).cloned())?
         .flatten()
         .ok_or_else(|| ApiError::not_found("这个任务没有这个 diff"))?;
-    let lang = crate::base::lang::Lang::of_snapshot(&row.snapshot);
+    let lang = janus_base::lang::Lang::of_snapshot(&row.snapshot);
     let text = super::blocking(move || {
         let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
         let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;

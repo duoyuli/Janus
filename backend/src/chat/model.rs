@@ -1,7 +1,7 @@
 //! Where a chat works and who it is with, as its record keeps them (`solos.snapshot.chat`). Only
 //! words and their shape, as `team::run::model` is for goal runs: the views below chats read it.
 
-use crate::base::wire::wire_enum;
+use janus_base::wire_enum;
 
 wire_enum! {
     /// Who a chat is with: a digital employee, or an Agent itself, with no employee's instructions.

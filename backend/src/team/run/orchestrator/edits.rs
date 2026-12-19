@@ -2,7 +2,7 @@
 //! other subtasks reported to the lead and noticed in the running turns.
 
 use super::*;
-use crate::base::lang::tr;
+use janus_base::tr;
 
 impl App {
     /// A collaborator's tool call edited these files. Two kinds of trace are reported to the lead
@@ -227,7 +227,7 @@ impl App {
             st.sessions.get(&key).filter(|s| s.steerable()).map(|s| s.steer.clone())
         };
         let Some(tx) = tx else { return };
-        let id = crate::base::util::new_id("notice");
+        let id = janus_base::util::new_id("notice");
         let _ = tx.send(Steer::Message(Msg { id, text: text.to_string(), from: Sender::Janus }));
     }
 }

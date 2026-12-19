@@ -26,13 +26,14 @@ use page::{Lines, PageKind};
 use store::{Author, Commit, Page, Store, title};
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::Clock;
-use crate::base::util::now_ms;
 use crate::steward::agent::work::Job;
 use crate::steward::store::activity::{ActivityData, WikiLog};
 use crate::steward::store::wiki::{Suggestion, SuggestionAction, SuggestionState};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::text::Clock;
+use janus_base::tr;
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 
 /// How long a page changed outside Janus stays untouched before it is committed as the person's.
@@ -70,7 +71,7 @@ fn page_line(p: &Page, pages: &[Page], l: Lang) -> String {
     if !p.parsed.aliases.is_empty() {
         line.push_str(&tr!(l, " · 也叫 {}", " · also {}", p.parsed.aliases.join("、")));
     }
-    let summary = crate::base::text::one_line(&p.parsed.summary_text, 80);
+    let summary = janus_base::text::one_line(&p.parsed.summary_text, 80);
     if !summary.is_empty() {
         line.push_str(&format!(" · {summary}"));
     }
@@ -158,7 +159,7 @@ impl App {
             .filter(|it| blame.get(it.line).copied().flatten().is_none_or(Author::persons))
             .map(|it| format!("^{}", it.id))
             .collect();
-        let mut out = crate::base::text::clip(&p.text, READ_MAX);
+        let mut out = janus_base::text::clip(&p.text, READ_MAX);
         if p.kind != PageKind::Other {
             out.push_str(&tr!(
                 l,
@@ -179,12 +180,12 @@ impl App {
         Ok(out)
     }
 
-    /// `wiki_search`: the pages and items that match `words`, best first (`base::search`): a page
+    /// `wiki_search`: the pages and items that match `words`, best first (`janus_base::search`): a page
     /// by its name and aliases (counting most) and its summary, an item by its text and its
     /// page's name.
     // @project-doc docs/architecture/20261214-search.md#rank
     pub(crate) fn wiki_search_text(&self, words: &str, l: Lang) -> String {
-        use crate::base::search::{BODY, HOOK, TITLE, rank};
+        use janus_base::search::{BODY, HOOK, TITLE, rank};
         if words.trim().is_empty() {
             return self.wiki_pages_text(l);
         }
@@ -238,7 +239,7 @@ impl App {
             let retracts: Vec<Value> = copied.iter().map(|it| json!({ "id": it.id, "why": why })).collect();
             let args = json!({ "page": p.name, "move": moves, "retract": retracts, "into": title(&target) });
             if let Err(e) = self.edit_page(&args, wake, l) {
-                crate::base::config::log(format!("管家没能把「{}」并进「{target}」：{e:#}", p.name));
+                janus_base::config::log(format!("管家没能把「{}」并进「{target}」：{e:#}", p.name));
             }
         }
     }

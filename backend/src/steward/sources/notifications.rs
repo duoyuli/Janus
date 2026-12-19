@@ -10,10 +10,11 @@
 //! wrong items. macOS keeps few notifications and drops them as it likes, so a row read once may be
 //! gone the next minute; what is read is kept in Janus's database as items (`notification_items`).
 
-use crate::base::lang::{Lang, tr};
-use crate::base::problem::{Place, Problem, open_label};
 use crate::steward::sources::bplist;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::problem::{Place, Problem, open_label};
+use janus_base::tr;
 use rusqlite::{Connection, OpenFlags, params};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -235,7 +236,7 @@ fn rows(conn: &Connection, sql: &str, wanted: &[&str], at: f64, rec_id: i64, fro
             continue;
         }
         let uuid = match uuid {
-            Sql::Blob(b) if !b.is_empty() => Some(crate::base::util::hex(&b)),
+            Sql::Blob(b) if !b.is_empty() => Some(janus_base::util::hex(&b)),
             Sql::Text(t) if !t.trim().is_empty() => Some(t.trim().to_lowercase()),
             _ => None,
         };

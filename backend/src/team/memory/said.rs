@@ -109,7 +109,7 @@ impl App {
     /// `keep` keeps of who said it, up to `SAID_MAX` characters of that.
     pub(crate) fn said_in(&self, run_id: &str, keep: fn(Speaker) -> bool) -> Vec<Said> {
         let events =
-            crate::base::config::logged(self.db.events_of_kinds(run_id, SAID_EVENTS), "reading what was said in a run")
+            janus_base::config::logged(self.db.events_of_kinds(run_id, SAID_EVENTS), "reading what was said in a run")
                 .unwrap_or_default();
         let row = self.db.record(run_id).ok().flatten();
         let goal = row.as_ref().map(|r| r.goal.trim().to_string()).unwrap_or_default();

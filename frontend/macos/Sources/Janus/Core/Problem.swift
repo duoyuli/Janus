@@ -14,7 +14,7 @@ struct Problem: Equatable, Identifiable {
     /// own to the internet that got no answer, or anything else the app met.
     enum Kind { case served, unreachable, network, local }
 
-    /// A place in the app a button opens (`Place` in `backend/src/base/problem/mod.rs`).
+    /// A place in the app a button opens (`Place` in `backend/crates/janus-base/src/problem/mod.rs`).
     enum Place: String, CaseIterable {
         case general, permissions, steward, agents, library, phoneAccess, stewardSources, stewardWiki
     }

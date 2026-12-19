@@ -6,7 +6,8 @@
 
 use super::Routed;
 use super::say::{SAY_MAX, tool_clause};
-use crate::base::lang::{Lang, tr};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde_json::{Value, json};
 
 /// How many matches come with their parameters, and how many more are named after them.

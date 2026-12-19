@@ -2,7 +2,8 @@
 //! and durations in words. One rule everywhere: lengths are in characters, and a cut is marked
 //! with `…` (a tail of output, which is the latest part, is not marked).
 
-use crate::base::lang::{Lang, tr};
+use crate::lang::Lang;
+use crate::tr;
 
 /// `s` trimmed, at most `n` characters of it, marked with `…` when cut.
 pub fn clip(s: &str, n: usize) -> String {
@@ -222,7 +223,7 @@ impl Clock {
     }
 
     /// The minute of its day moment `ms` is, in the zone.
-    pub fn minute_of(&self, ms: i64) -> i64 {
+    pub(crate) fn minute_of(&self, ms: i64) -> i64 {
         let Ok(at) = jiff::Timestamp::from_millisecond(ms) else { return 0 };
         let at = at.to_zoned_datetime(self.zone.clone());
         i64::from(at.hour()) * 60 + i64::from(at.minute())
@@ -337,7 +338,7 @@ pub fn looks_secret(text: &str) -> bool {
 /// (which can make a command read in another order than it runs) or a zero-width one. An agent's
 /// request to approve a command, a path or an edit that holds one is shown with it spelled out
 /// (`show_hidden`).
-pub fn is_hidden(c: char) -> bool {
+pub(crate) fn is_hidden(c: char) -> bool {
     matches!(c, '\u{061C}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{2069}' | '\u{FEFF}')
 }
 

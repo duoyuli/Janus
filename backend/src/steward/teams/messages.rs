@@ -12,9 +12,6 @@
 //! one message (「期间有 N 件事」).
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::{clip, one_line};
-use crate::base::util::{new_id, now_ms};
 use crate::engine::record::events::EventKind;
 use crate::engine::record::{Actor, RecordKind, SoloKind};
 use crate::engine::session::status::StatusNote;
@@ -25,6 +22,10 @@ use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::store::db::Event;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::text::{clip, one_line};
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -239,12 +240,12 @@ impl App {
                             Ok(e) => {
                                 handled = handled.max(e.ts);
                                 if message_kind(&e).is_some() {
-                                    crate::base::config::logged(app.note_team_event(&e), "team message not written");
+                                    janus_base::config::logged(app.note_team_event(&e), "team message not written");
                                 }
                             }
                             Err(RecvError::Lagged(_)) => {
                                 let caught = tokio::task::spawn_blocking(move || app.catch_up_team_messages(read_to - READ_TO_MARGIN)).await;
-                                crate::base::config::logged(
+                                janus_base::config::logged(
                                     caught.map_err(anyhow::Error::from).and_then(|r| r),
                                     "team messages not caught up",
                                 );
@@ -256,7 +257,7 @@ impl App {
                         let Some(app) = app.upgrade() else { return };
                         // Read to now only with nothing waiting: what waits may be older.
                         read_to = if rx.is_empty() { now_ms() } else { handled };
-                        crate::base::config::logged(app.db.set_team_events_read_to(read_to), "team messages' place not kept");
+                        janus_base::config::logged(app.db.set_team_events_read_to(read_to), "team messages' place not kept");
                     }
                 }
             }
@@ -267,10 +268,10 @@ impl App {
     /// listened: from now), and keep that they are read to now; when that was.
     fn catch_up_since_last_read(&self) -> i64 {
         let now = now_ms();
-        let read = crate::base::config::logged(self.db.team_events_read_to(), "team messages' place not read");
+        let read = janus_base::config::logged(self.db.team_events_read_to(), "team messages' place not read");
         let since = read.flatten().map_or(now, |at| at - READ_TO_MARGIN);
-        crate::base::config::logged(self.catch_up_team_messages(since), "team messages not caught up");
-        crate::base::config::logged(self.db.set_team_events_read_to(now), "team messages' place not kept");
+        janus_base::config::logged(self.catch_up_team_messages(since), "team messages not caught up");
+        janus_base::config::logged(self.db.set_team_events_read_to(now), "team messages' place not kept");
         now
     }
 

@@ -75,7 +75,7 @@ impl Holding {
         }
     }
 
-    pub(crate) fn lang(&self) -> crate::base::lang::Lang {
+    pub(crate) fn lang(&self) -> janus_base::lang::Lang {
         on_holding!(self, h => h.hub.lang)
     }
 }
@@ -163,7 +163,7 @@ impl App {
 
     /// Record `row`'s state as the lists show it (`row_label`), paused or not; a delivery that left
     /// work unfinished says so as its card does (`delivered_unfinished`).
-    pub(crate) fn row_label(&self, row: &RecordRow, lang: crate::base::lang::Lang) -> crate::base::pill::Pill {
+    pub(crate) fn row_label(&self, row: &RecordRow, lang: janus_base::lang::Lang) -> janus_base::pill::Pill {
         match row.status == RecordStatus::Delivered && self.delivery_left_unfinished(&row.id) {
             true => crate::engine::view::delivered_unfinished(lang),
             false => crate::engine::view::row_label(row, self.paused(&row.id), lang),
@@ -173,7 +173,7 @@ impl App {
     /// Whether run `run_id`'s latest delivery left work unfinished or its result held off the
     /// branch (`left_unfinished`). Unreadable, it does not.
     fn delivery_left_unfinished(&self, run_id: &str) -> bool {
-        crate::base::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading a run's delivery")
+        janus_base::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading a run's delivery")
             .flatten()
             .and_then(|e| e.data)
             .is_some_and(|d| crate::engine::view::left_unfinished(&d))
@@ -216,11 +216,11 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use crate::base::lang::Lang;
     use crate::engine::record::ops::{Common, Reason, RecordOp};
     use crate::engine::record::status::RecordStatus;
     use crate::engine::solo::ops::SoloWhy;
     use crate::team::run::model::ops::GoalWhy;
+    use janus_base::lang::Lang;
 
     /// Each refusal, of either kind's rule, says its own reason in both languages.
     #[test]

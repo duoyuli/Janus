@@ -9,13 +9,14 @@ use super::{
     fault_of, mail,
 };
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::problem::{Problem, account};
-use crate::base::util::{new_id, now_ms};
-use crate::base::wire::wire_enum;
 use crate::library::mcp::client::{Backend, Refused};
 use crate::steward::Source;
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::problem::{Problem, account};
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
+use janus_base::wire_enum;
 use rmcp::transport::auth::AuthorizationManager;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -765,7 +766,7 @@ impl App {
 /// itself, or its host.
 fn default_name(c: &Connector, said: &str, host: &str, l: Lang) -> String {
     match c.preset {
-        Preset::Custom if !said.is_empty() => crate::base::text::one_line(said, 30),
+        Preset::Custom if !said.is_empty() => janus_base::text::one_line(said, 30),
         Preset::Custom if !host.is_empty() => host.to_string(),
         p => p.name(l),
     }

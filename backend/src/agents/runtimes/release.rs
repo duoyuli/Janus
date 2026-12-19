@@ -91,7 +91,7 @@ fn sha512_of(path: &Path) -> Result<String> {
         }
         hash.update(&buf[..n]);
     }
-    Ok(crate::base::util::hex(&hash.finalize()))
+    Ok(janus_base::util::hex(&hash.finalize()))
 }
 
 #[cfg(test)]
@@ -101,7 +101,7 @@ mod tests {
     /// What is checked is the file as downloaded, whole.
     #[test]
     fn the_checksum_is_of_the_whole_file() {
-        let dir = crate::base::scratch::dir("release-sha");
+        let dir = janus_base::testkit::scratch::dir("release-sha");
         let f = dir.join("f");
         std::fs::write(&f, b"abc").unwrap();
         assert_eq!(

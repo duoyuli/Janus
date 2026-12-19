@@ -14,7 +14,7 @@ use std::path::Path;
 /// The hash a default text is remembered by (`seed`): the first 16 hex digits of its SHA-256.
 pub(crate) fn text_hash(text: &str) -> String {
     use sha2::{Digest, Sha256};
-    crate::base::util::hex(&Sha256::digest(text.as_bytes())[..8])
+    janus_base::util::hex(&Sha256::digest(text.as_bytes())[..8])
 }
 
 /// Every `desc` and `prompt` each default role has shipped with, newest first, by hash. Data
@@ -211,7 +211,7 @@ fn rename_roles(
         tx.execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", then])?;
         tx.execute(
             "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, ?4)",
-            rusqlite::params!["role", now, role.to_string(), crate::base::util::now_ms()],
+            rusqlite::params!["role", now, role.to_string(), janus_base::util::now_ms()],
         )?;
         if let Some(home) = home {
             // Where version 16 kept pictures (`Layout::role`).
@@ -288,7 +288,7 @@ pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
     };
     tx.execute(
         "INSERT OR REPLACE INTO configs (kind, id, data, updated_at) VALUES (?1, ?2, ?3, ?4)",
-        rusqlite::params!["role", id, role.to_string(), crate::base::util::now_ms()],
+        rusqlite::params!["role", id, role.to_string(), janus_base::util::now_ms()],
     )?;
     Ok(1)
 }
@@ -343,7 +343,7 @@ pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>)
             tx.execute("DELETE FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", ID])?;
             if let Some(home) = home {
                 // Where its picture was kept then.
-                crate::base::layout::remove(&home.join("data/roles").join(ID));
+                janus_base::layout::remove(&home.join("data/roles").join(ID));
             }
         }
         changed += 1;

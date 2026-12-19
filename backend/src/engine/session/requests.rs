@@ -2,8 +2,6 @@
 //! front of the person and answered in the request's own terms.
 
 use crate::app::App;
-use crate::base::text::clip;
-use crate::base::util::now_ms;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
@@ -12,6 +10,8 @@ use crate::engine::session::delivery::Delivery;
 use crate::engine::session::turn::*;
 use crate::engine::session::*;
 use anyhow::Result;
+use janus_base::text::clip;
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 
 impl App {
@@ -171,7 +171,7 @@ pub fn cancelled_reply(method: &str) -> Value {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What an approval option does, as ACP names it (`PermissionOptionKind`).
     pub enum PermissionKind {
         AllowOnce = "allow_once",

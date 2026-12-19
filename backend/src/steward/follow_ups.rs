@@ -8,9 +8,6 @@
 //! settled stays settled: it is not noted again, reminded of or brought up in a brief.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::Clock;
-use crate::base::util::{new_id, now_ms};
 use crate::engine::record::status::RecordStatus;
 use crate::engine::view::goal_title;
 use crate::steward::agent::work::Wake;
@@ -22,6 +19,10 @@ use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, Disp
 use crate::steward::store::wiki::{FollowUp, FollowUpState, NotedBy, Sent, Standing};
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::text::Clock;
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -35,7 +36,7 @@ fn why(args: &Value) -> Result<String> {
     if why.is_empty() {
         bail!("why 要写：依据是哪条信息");
     }
-    Ok(crate::base::text::clip(why, 200))
+    Ok(janus_base::text::clip(why, 200))
 }
 
 /// Why a follow-up out with a team or a chat can be neither taken back nor changed back.
@@ -130,7 +131,7 @@ impl App {
             .map(|p| self.wiki().resolve(&p).map(|n| crate::steward::wiki::store::title(&n).to_string()).unwrap_or(p));
         let f = FollowUp {
             id: new_id("t"),
-            text: crate::base::text::clip(&text, TEXT_MAX),
+            text: janus_base::text::clip(&text, TEXT_MAX),
             due,
             standing: Standing::Open,
             created_at: now_ms(),
@@ -208,7 +209,7 @@ impl App {
         let why = why(args)?;
         let was = FollowUpWas { text: f.text.clone(), due: f.due };
         if let Some(text) = args["text"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-            f.text = crate::base::text::clip(text, TEXT_MAX);
+            f.text = janus_base::text::clip(text, TEXT_MAX);
         }
         match args["due"].as_str().map(str::trim) {
             None | Some("") => {}
@@ -434,7 +435,7 @@ impl App {
         let lines: Vec<String> = teams
             .iter()
             .map(|team| {
-                let shared_context = crate::base::text::one_line(team.shared_context.trim(), 80);
+                let shared_context = janus_base::text::one_line(team.shared_context.trim(), 80);
                 if shared_context.is_empty() {
                     format!("- {}", team.name)
                 } else {
@@ -527,7 +528,7 @@ impl App {
         }
         if let Err(e) = self.enqueue_now(&sent.run, &team.id, goal, &[], Origin::Steward { key }) {
             let back = self.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
-            crate::base::config::logged(back, "follow-up not put back");
+            janus_base::config::logged(back, "follow-up not put back");
             return Err(e);
         }
         Ok((sent.run, PassedTo::Team { team: team.name }))
@@ -570,9 +571,9 @@ impl App {
         }
         let started = self.db.put_dispatch(&d).and_then(|()| self.start_dispatch_chat(&d, &sent.run, None));
         if let Err(e) = started {
-            crate::base::config::logged(self.db.drop_dispatch(&d.id), "follow-up's dispatch not dropped");
+            janus_base::config::logged(self.db.drop_dispatch(&d.id), "follow-up's dispatch not dropped");
             let back = self.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
-            crate::base::config::logged(back, "follow-up not put back");
+            janus_base::config::logged(back, "follow-up not put back");
             return Err(e);
         }
         Ok((sent.run, self.passed(&d)))
@@ -608,7 +609,7 @@ impl App {
                 "\n\n背景（{}）：{}",
                 "\n\nBackground ({}): {}",
                 crate::steward::wiki::store::title(&p.name),
-                crate::base::text::clip(&p.parsed.summary_text, 400)
+                janus_base::text::clip(&p.parsed.summary_text, 400)
             ));
         }
         if let NotedBy::Consolidation { detail, .. } = &f.by

@@ -6,8 +6,8 @@
 
 use super::{Body, Resource, ResourceKind, place_skill};
 use crate::agents::kinds::AgentKind;
-use crate::base::lang::Lang;
 use anyhow::Result;
+use janus_base::lang::Lang;
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -194,7 +194,7 @@ mod tests {
     /// copy is the member's own: what an agent does to it stays in the bundle.
     #[test]
     fn skills_go_through_janus_skills() {
-        let root = crate::base::scratch::dir("skill-router");
+        let root = janus_base::testkit::scratch::dir("skill-router");
         let (store, src) = (root.join("store"), root.join("src"));
         std::fs::create_dir_all(&src).unwrap();
         std::fs::write(src.join("SKILL.md"), "---\nname: original\ndescription: d\n---\nBody").unwrap();

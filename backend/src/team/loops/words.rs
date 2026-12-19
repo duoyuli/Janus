@@ -4,8 +4,9 @@
 //! a client never converts one through its own zone.
 
 use super::{LoopPhase, WakeReason};
-use crate::base::lang::{Lang, tr};
-use crate::base::text::Clock;
+use janus_base::lang::Lang;
+use janus_base::text::Clock;
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::{Value, json};
 

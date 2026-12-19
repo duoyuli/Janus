@@ -3,8 +3,8 @@
 //! that ended is reopened by the next message.
 
 use super::*;
-use crate::base::lang::Lang;
 use crate::engine::action::{ActionReply, By, RecordAction, SessionTarget};
+use janus_base::lang::Lang;
 
 async fn delivered(h: &Harness) -> String {
     let run = start(h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -563,7 +563,7 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
     told(&h.app, &mut notices, &run, 2, "the run out of memory").await;
     assert_eq!(status(&h.app, &run), "delivered");
     assert!(h.app.run(&run).is_none(), "told once it left");
-    let view = h.app.record_view(&run, None, crate::base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
+    let view = h.app.record_view(&run, None, janus_base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
     assert!(!serde_json::to_value(view).unwrap()["live"].as_bool().unwrap_or(true), "read as no longer live");
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);

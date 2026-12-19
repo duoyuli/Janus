@@ -285,7 +285,7 @@ impl crate::app::App {
     /// Download the list and replace the table when `force`, or when it is missing or a day old.
     /// The table in use stays when anything fails.
     pub async fn sync_prices(&self, force: bool) -> Result<Arc<Table>> {
-        let now = crate::base::util::now_ms();
+        let now = janus_base::util::now_ms();
         if !force
             && let Some(t) = self.prices().filter(|t| now - t.fetched_at < SYNC_AFTER_MS && !t.reasoning.is_empty())
         {
@@ -295,7 +295,7 @@ impl crate::app::App {
         let bytes = download(SOURCE).await?;
         let table = Arc::new(tokio::task::spawn_blocking(move || keep(&file, &bytes, now)).await??);
         *self.prices.0.write().unwrap() = Some(table.clone());
-        crate::base::config::log(format!("model prices from {SOURCE}: {} models", table.models.len()));
+        janus_base::config::log(format!("model prices from {SOURCE}: {} models", table.models.len()));
         Ok(table)
     }
 }
@@ -326,7 +326,7 @@ fn keep(file: &Path, bytes: &[u8], now: i64) -> Result<Table> {
     if table.models.is_empty() {
         bail!("models.dev 的列表里没有读到任何价格");
     }
-    crate::base::util::write_whole(file, &serde_json::to_vec(&table)?)?;
+    janus_base::util::write_whole(file, &serde_json::to_vec(&table)?)?;
     Ok(table)
 }
 
@@ -345,7 +345,7 @@ mod tests {
     /// A list without prices, or not JSON, leaves the table in use alone.
     #[test]
     fn a_list_without_prices_is_not_kept() {
-        let dir = crate::base::scratch::dir("prices-keep");
+        let dir = janus_base::testkit::scratch::dir("prices-keep");
         let file = dir.join("prices.json");
         assert!(keep(&file, b"<html>", 1).is_err());
         assert!(keep(&file, br#"{"openai": {"models": {}}}"#, 1).is_err());
@@ -478,7 +478,7 @@ mod tests {
     /// The table in use belongs to one Janus: another home has none until it syncs its own.
     #[test]
     fn each_janus_reads_its_own_price_table() {
-        let base = crate::base::scratch::dir("prices");
+        let base = janus_base::testkit::scratch::dir("prices");
         let (one, other) = (crate::app::test_app(&base.join("a")), crate::app::test_app(&base.join("b")));
         let file = one.cfg.layout.prices();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();

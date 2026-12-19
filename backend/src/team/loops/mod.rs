@@ -8,10 +8,6 @@
 use crate::app::App;
 use crate::app::Change;
 use crate::app::told::{Happened, Listener};
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
-use crate::base::util::now_ms;
-use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::engine::acp::seats::Asker;
 use crate::engine::action::Refused;
@@ -38,6 +34,11 @@ use crate::team::run::queue::Origin;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
+use janus_base::util::now_ms;
+use janus_base::wire_enum;
 use jiff::tz::TimeZone;
 use serde::Deserialize;
 use serde::Serialize;
@@ -302,8 +303,8 @@ impl App {
         if !workdir.is_dir() {
             bail!("工作目录不存在：{}", workdir.display());
         }
-        let id = crate::base::util::new_id("l");
-        let run_id = crate::base::util::new_id("r");
+        let id = janus_base::util::new_id("l");
+        let run_id = janus_base::util::new_id("r");
         let def = LoopDef {
             id: id.clone(),
             team: team_id.into(),
@@ -365,7 +366,7 @@ impl App {
         let mut def = self.loop_def(id)?;
         def.state = if pause { LoopState::Paused } else { LoopState::Active };
         self.save_loop(&def)?;
-        crate::base::config::logged(
+        janus_base::config::logged(
             self.note(
                 &self.solos,
                 &def.solo,
@@ -433,7 +434,7 @@ impl App {
             let next = next(asked(t));
             (t.wake, t.next) = (None, next);
             let pending = t.pending.take();
-            crate::base::config::logged(self.note(&self.solos, &def.solo, said), "recording that a Loop's wake ended");
+            janus_base::config::logged(self.note(&self.solos, &def.solo, said), "recording that a Loop's wake ended");
             self.record_next(def, next);
             pending
         };
@@ -444,7 +445,7 @@ impl App {
 
     /// Record when Loop `def` wakes by itself next (`loop.scheduled`).
     fn record_next(&self, def: &LoopDef, next: Option<(i64, WakeReason)>) {
-        crate::base::config::logged(
+        janus_base::config::logged(
             self.note(
                 &self.solos,
                 &def.solo,
@@ -486,7 +487,7 @@ impl App {
         let id = id.to_string();
         tokio::spawn(async move {
             if let Err(err) = app.wake_loop(&id, reason).await {
-                crate::base::config::log(format!("Loop {id} could not wake: {err:#}"));
+                janus_base::config::log(format!("Loop {id} could not wake: {err:#}"));
             }
         });
     }
@@ -610,7 +611,7 @@ impl App {
         let path = RecordKind::Solo(SoloKind::Loop).dirs(&self.cfg.layout, &def.solo).work;
         let team_dir = self.find_team(&def.team)?.map(|team| PathBuf::from(team.path));
         let top = match &team_dir {
-            Some(dir) => crate::base::git::query(dir, &["rev-parse", "--show-toplevel"])
+            Some(dir) => janus_base::git::query(dir, &["rev-parse", "--show-toplevel"])
                 .await
                 .ok()
                 .map(|t| PathBuf::from(t.trim())),
@@ -740,7 +741,7 @@ impl App {
             let Some(loop_id) = row.origin.loop_id() else { return };
             let Ok(def) = app.loop_def(loop_id) else { return };
             let key = row.origin.dispatch_key().unwrap_or_default();
-            crate::base::config::logged(
+            janus_base::config::logged(
                 app.note(
                     &app.solos,
                     &def.solo,
@@ -790,7 +791,7 @@ impl App {
             return;
         };
         let reached = wake.msg.as_deref().is_some_and(|msg| {
-            crate::base::config::logged(
+            janus_base::config::logged(
                 self.db.events(&run.hub.id, wake.woke),
                 "reading whether a wake reached the agent",
             )
@@ -825,13 +826,11 @@ impl App {
         let chosen = wake.chosen_secs.map(|s| now + s * 1000).into_iter().chain(kept).min();
         let next = def.next_wake(now, chosen, &self.time_zone());
         // What the wake did: the first line of its last message (the ones before it are progress).
-        let woke = crate::base::config::logged(
-            self.db.latest_event(&run.hub.id, EventKind::LoopWoke),
-            "reading the last wake",
-        )
-        .flatten()
-        .map_or(0, |e| e.seq);
-        let summary = crate::base::config::logged(
+        let woke =
+            janus_base::config::logged(self.db.latest_event(&run.hub.id, EventKind::LoopWoke), "reading the last wake")
+                .flatten()
+                .map_or(0, |e| e.seq);
+        let summary = janus_base::config::logged(
             self.db.events_of(&run.hub.id, EventKind::MemberMessage, woke),
             "reading what a wake said",
         )
@@ -858,7 +857,7 @@ impl App {
             if self.team(&def.team).is_err() {
                 let app = self.clone();
                 tokio::spawn(async move {
-                    crate::base::config::logged(app.delete_loop(&def.id).await, "deleting a Loop whose team is gone");
+                    janus_base::config::logged(app.delete_loop(&def.id).await, "deleting a Loop whose team is gone");
                 });
                 continue;
             }
@@ -916,7 +915,7 @@ impl App {
     // @project-doc docs/domains/20261121-loops.md#loop_session
     pub(crate) fn loop_collaboration(&self, run: &Solo) -> String {
         let Some(def) = self.loop_of(&run.hub.id) else { return String::new() };
-        let team = crate::base::config::logged(self.find_team(&def.team), "reading a Loop's team")
+        let team = janus_base::config::logged(self.find_team(&def.team), "reading a Loop's team")
             .flatten()
             .unwrap_or_default();
         let lang = run.hub.lang;
@@ -1118,7 +1117,7 @@ Decisions:
         match status {
             RecordStatus::Delivered | RecordStatus::Accepted => self.last_delivery_text(run),
             RecordStatus::Failed => {
-                crate::base::config::logged(self.db.latest_event(run, EventKind::RunFailed), "reading why a run failed")
+                janus_base::config::logged(self.db.latest_event(run, EventKind::RunFailed), "reading why a run failed")
                     .flatten()
                     .map(|e| e.text)
             }
@@ -1151,7 +1150,7 @@ Decisions:
     /// Whether dispatched run `id` is paused, and by whom: Janus's pause is the run's view's (it
     /// outlives a restart), the person's the service's memory.
     fn dispatch_pause(&self, id: &str) -> Option<DispatchPause> {
-        let janus = crate::base::config::logged(
+        let janus = janus_base::config::logged(
             self.views.current(id, |after| self.db.events(id, after), |f| f.janus_paused()),
             "reading why a dispatched run is paused",
         )
@@ -1166,11 +1165,11 @@ Decisions:
     /// that is not delivered, or once the person accepted it. `status` is what the caller saw; the
     /// record says whether it is still so (a wake may bring an end noted before an acceptance).
     fn delivered_merge(&self, run: &str, status: RecordStatus) -> Option<MergeState> {
-        let now = crate::base::config::logged(self.db.record(run), "reading a dispatched run").flatten();
+        let now = janus_base::config::logged(self.db.record(run), "reading a dispatched run").flatten();
         if status != RecordStatus::Delivered || now.is_none_or(|r| r.status != RecordStatus::Delivered) {
             return None;
         }
-        crate::base::config::logged(self.db.latest_event(run, EventKind::RunDelivered), "reading a delivery")
+        janus_base::config::logged(self.db.latest_event(run, EventKind::RunDelivered), "reading a delivery")
             .flatten()
             .and_then(|e| e.data?["merge"]["state"].as_str().and_then(MergeState::parse))
     }
@@ -1446,7 +1445,7 @@ impl Listener for LoopListener {
                 let Some(app) = app.me.upgrade() else { return };
                 let team = team.to_string();
                 tokio::spawn(async move {
-                    crate::base::config::logged(app.delete_loops_of(&team).await, "deleting a deleted team's Loops");
+                    janus_base::config::logged(app.delete_loops_of(&team).await, "deleting a deleted team's Loops");
                 });
             }
             _ => {}

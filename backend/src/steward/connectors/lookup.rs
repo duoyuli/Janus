@@ -6,10 +6,11 @@
 
 use super::{ToolInfo, call};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
 use crate::steward::agent::tools::{Tool, tool};
 use crate::steward::agent::work::Wake;
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -137,7 +138,7 @@ impl App {
             Value::String(s) => s,
             v => serde_json::to_string(&v)?,
         };
-        Ok(crate::base::text::clip(&text, ANSWER_MAX))
+        Ok(janus_base::text::clip(&text, ANSWER_MAX))
     }
 
     /// An error reaching a connector, as the person (and the model) is told it.
@@ -150,7 +151,7 @@ impl App {
             ),
             super::Fault::Limited => tr!(l, "服务器拒绝了：权限不够", "The server refused: not enough access"),
             super::Fault::Down => {
-                tr!(l, "连不上：{}", "Can’t reach it: {}", crate::base::text::one_line(&format!("{e:#}"), 200))
+                tr!(l, "连不上：{}", "Can’t reach it: {}", janus_base::text::one_line(&format!("{e:#}"), 200))
             }
         }
     }

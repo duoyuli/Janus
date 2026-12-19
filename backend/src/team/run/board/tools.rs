@@ -2,8 +2,6 @@
 //! in `entries`.
 
 use crate::agents::kinds::BoardWait;
-use crate::base::lang::{Lang, tr};
-use crate::base::wire::wire_enum;
 use crate::engine::tools::{act_hints, ask_user_schema, read_hints, settle_questions_definition};
 use crate::team::run::model::event_data::BoardPostKind;
 use crate::team::run::model::status::SubtaskStatus;
@@ -12,6 +10,9 @@ use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::wire_enum;
 use serde_json::Value;
 use serde_json::json;
 

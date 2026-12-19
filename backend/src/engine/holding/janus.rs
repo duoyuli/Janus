@@ -6,8 +6,6 @@
 use super::{Holding, on_holding};
 use crate::agents::kinds::BoardWait;
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
 use crate::chat::ChatTool;
 use crate::engine::record::Actor;
 use crate::engine::record::LogOwner;
@@ -23,6 +21,9 @@ use crate::team::loops::LoopTool;
 use crate::team::memory::MemoryTool;
 use crate::team::run::board::tools::{LeadTool, MemberTool};
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
 use janus_code_mode::tool_text;
 use serde_json::{Value, json};
 use std::sync::Arc;

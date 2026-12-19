@@ -2,7 +2,8 @@
 //! or could not be reached: sign in again, make an app password, grant a missing permission.
 
 use super::{Place, Problem, Target, net, says, status};
-use crate::base::lang::{Lang, tr};
+use crate::lang::Lang;
+use crate::tr;
 
 const APP_PASSWORDS: &str = "https://myaccount.google.com/apppasswords";
 

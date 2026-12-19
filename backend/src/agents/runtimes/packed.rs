@@ -59,7 +59,7 @@ mod tests {
     /// A program without the maker's signature is not kept: here, a shell script.
     #[test]
     fn an_unsigned_program_is_refused() {
-        let dir = crate::base::scratch::dir("packed-sign");
+        let dir = janus_base::testkit::scratch::dir("packed-sign");
         let program = dir.join("p");
         std::fs::write(&program, "#!/bin/sh\n").unwrap();
         let err = signed_by(&program, "5Y6N3AJ54S", &dir.join("log")).unwrap_err();

@@ -13,11 +13,6 @@
 use crate::app::App;
 use crate::app::Change;
 use crate::app::told::{Happened, Listener};
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::Tone;
-use crate::base::text::clip;
-use crate::base::util::now_ms;
-use crate::base::wire::wire_enum;
 use crate::employee::Employee;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
@@ -28,6 +23,12 @@ use crate::team::memory::store::{Memory, MemoryBasis, MemoryKind, MemoryRevision
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::lang::Lang;
+use janus_base::pill::Tone;
+use janus_base::text::clip;
+use janus_base::tr;
+use janus_base::util::now_ms;
+use janus_base::wire_enum;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -168,7 +169,7 @@ fn writer(m: &Memory, lang: Lang) -> String {
 impl MemoryFacts {
     /// A day, as memories and prompts write it: absolute, so it stays true.
     fn date(&self, ms: i64) -> String {
-        crate::base::text::Clock { now: ms, zone: self.zone.clone() }.format(ms, "%Y-%m-%d")
+        janus_base::text::Clock { now: ms, zone: self.zone.clone() }.format(ms, "%Y-%m-%d")
     }
 
     /// How many goal runs were delivered after `at`.
@@ -267,7 +268,7 @@ pub(crate) struct MemoryListener;
 impl Listener for MemoryListener {
     fn heard(&self, app: &App, what: Happened<'_>) {
         if let Happened::TeamGone(team) = what {
-            crate::base::config::logged(app.db.delete_team_memories(team), "deleting a deleted team's memories");
+            janus_base::config::logged(app.db.delete_team_memories(team), "deleting a deleted team's memories");
         }
     }
 }
@@ -316,7 +317,7 @@ impl App {
 
     /// What consolidation (or any run) `run` was created with: its `run.created` `data`.
     fn created_data(&self, run: &str) -> Option<Value> {
-        crate::base::config::logged(self.db.events_of(run, EventKind::RunCreated, 0), "reading how a run was created")
+        janus_base::config::logged(self.db.events_of(run, EventKind::RunCreated, 0), "reading how a run was created")
             .and_then(|e| e.into_iter().next().and_then(|e| e.data))
     }
 
@@ -472,11 +473,11 @@ fn memory_words(m: &Memory, v: &mut Value, lang: Lang) {
     v["sharedContextLine"] = json!(line);
 }
 
-/// The memories that match `query`, best first (`base::search`): a term in a memory's title
+/// The memories that match `query`, best first (`janus_base::search`): a term in a memory's title
 /// counts most, then in its hook, then in its body; among equals, the order they came in.
 // @project-doc docs/architecture/20261214-search.md#rank
 fn search<'a>(memories: &'a [Memory], query: &str) -> Vec<&'a Memory> {
-    use crate::base::search::{BODY, HOOK, TITLE, rank};
+    use janus_base::search::{BODY, HOOK, TITLE, rank};
     let docs: Vec<Vec<(f64, &str)>> = memories
         .iter()
         .map(|m| vec![(TITLE, m.title.as_str()), (HOOK, m.hook.as_str()), (BODY, m.body.as_str())])
@@ -492,11 +493,11 @@ const COMMON: &[&str] = &[
 ];
 
 /// Whether a new memory's title and hook are on the topic of memory `m`: at least two of their terms
-/// (a pair of Chinese characters is a term, `base::search`), and at least a third of them, are in
+/// (a pair of Chinese characters is a term, `janus_base::search`), and at least a third of them, are in
 /// `m`'s title or hook. Common words are taken out first, Chinese ones from the text itself so
 /// the pairs of characters across them (「务需」 in 「任务需要」) are not terms either.
 fn on_same_topic(title: &str, hook: &str, m: &Memory) -> bool {
-    use crate::base::search::{query_terms, terms};
+    use janus_base::search::{query_terms, terms};
     let mut text = format!("{title} {hook}");
     for w in COMMON.iter().filter(|w| !w.is_ascii()) {
         text = text.replace(w, " ");
@@ -745,7 +746,7 @@ mod tests {
     /// otherwise in the order they came in, with how the files each rests on are now.
     #[test]
     fn the_index_lists_memories_that_need_a_look_first() {
-        let root = crate::base::scratch::dir("memory-index");
+        let root = janus_base::testkit::scratch::dir("memory-index");
         std::fs::write(root.join("a.md"), "a").unwrap();
         std::fs::write(root.join("b.md"), "b").unwrap();
         std::fs::write(root.join("c.md"), "c").unwrap();

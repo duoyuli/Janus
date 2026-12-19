@@ -4,9 +4,9 @@
 //! became of it. The bot token is not here: it is in `data/secrets/steward/wechat.json`
 //! (`Layout::steward_wechat`).
 
-use crate::base::wire::wire_enum;
 use crate::store::db::{Db, wire};
 use anyhow::Result;
+use janus_base::wire_enum;
 use rusqlite::{Connection, OptionalExtension, params};
 
 wire_enum! {

@@ -5,9 +5,9 @@
 use super::ctx::Ctx;
 use super::{Hub, SessionKey};
 use crate::app::App;
-use crate::base::layout::{Layout, RecordDirs};
 use crate::engine::record::status::RecordStatus;
 use crate::store::db::Event;
+use janus_base::layout::{Layout, RecordDirs};
 use serde_json::Value;
 use std::sync::Arc;
 

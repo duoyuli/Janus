@@ -2,12 +2,12 @@
 //! saving or declining them, and the tools it does it with.
 
 use super::*;
-use crate::base::turn::Turns;
 use crate::employee::employee_files::Saving;
 use crate::employee::history::{Edit, Editor};
 use crate::engine::record::Actor;
 use crate::engine::record::log::ev;
 use crate::engine::tools::{act_hints, read_hints};
+use janus_base::turn::Turns;
 
 /// The most digital employees one proposal holds.
 const MAX_PROPOSED: usize = 20;

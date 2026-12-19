@@ -5,11 +5,11 @@
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
 
 use crate::app::App;
-use crate::base::lang::Lang;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::store::db::Event;
 use crate::team::run::orchestrator::*;
+use janus_base::lang::Lang;
 use serde_json::Value;
 
 impl App {
@@ -20,7 +20,7 @@ impl App {
     /// A confirmation with nothing after the marker points back at the reply before Janus's ask,
     /// which was the report.
     pub(crate) fn lead_report(&self, run: &Run, text: &str) -> String {
-        let events = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the lead's last reply");
+        let events = janus_base::config::logged(self.db.events(&run.hub.id, 0), "reading the lead's last reply");
         let mut replies = events.as_deref().map(replies_from_last).unwrap_or_default().into_iter();
         let Some(last) = replies.next() else { return text.to_string() };
         match crate::engine::session::goal_settle::confirmed(&last) {
@@ -160,7 +160,7 @@ impl App {
     /// held off the branch is on it now).
     pub(crate) fn last_delivery_text(&self, run_id: &str) -> Option<String> {
         let latest = |kind| {
-            crate::base::config::logged(self.db.latest_event(run_id, kind), "reading the last delivery").flatten()
+            janus_base::config::logged(self.db.latest_event(run_id, kind), "reading the last delivery").flatten()
         };
         let delivery = latest(EventKind::RunDelivered)?;
         let mut d = delivery.data?;

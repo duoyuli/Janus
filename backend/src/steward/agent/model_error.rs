@@ -2,9 +2,10 @@
 //! sidecar hands back the provider's own error (`404 {"error":…}`, `Connection error.`), which
 //! names neither the setting at fault nor where to change it.
 
-use crate::base::lang::{Lang, tr};
-use crate::base::problem::{Place, Problem, open_label, says, status};
 use crate::steward::{ApiKind, Settings};
+use janus_base::lang::Lang;
+use janus_base::problem::{Place, Problem, open_label, says, status};
+use janus_base::tr;
 
 /// What a failed call to the model comes down to.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -129,7 +130,7 @@ fn fault(raw: &str, model: &str) -> Option<Fault> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::problem::{Owner, Target};
+    use janus_base::problem::{Owner, Target};
 
     fn settings(api: ApiKind, url: &str) -> Settings {
         Settings { api, base_url: url.into(), model: "claude-sonnet-5-5".into(), ..Default::default() }

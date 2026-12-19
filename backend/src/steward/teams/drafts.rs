@@ -353,7 +353,7 @@ impl App {
             DispatchTo::Chat { .. } => self.start_dispatch_chat(&d, &run, said.as_ref()),
         };
         if let Err(e) = started {
-            crate::base::config::logged(self.db.reopen_draft(&d.id), "draft not reopened");
+            janus_base::config::logged(self.db.reopen_draft(&d.id), "draft not reopened");
             return Err(e);
         }
         self.db.draft_went(&d.id)?;
@@ -391,7 +391,7 @@ impl App {
         };
         // The draft went whatever becomes of the line: its run is there.
         if let Err(e) = self.db.add_message(&m) {
-            crate::base::config::log(format!("派出草稿的消息没有存下：{e:#}"));
+            janus_base::config::log(format!("派出草稿的消息没有存下：{e:#}"));
         }
         self.steward_changed();
         Ok(json!({ "run": run }))

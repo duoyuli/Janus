@@ -10,12 +10,12 @@
 use super::REPLY_WINDOW;
 use super::ilink::{Ilink, LONG_POLL, Media, STALE_TOKEN, TEXT_MAX, Updates};
 use crate::app::App;
-use crate::base::lang::tr;
-use crate::base::util::{new_id, now_ms};
 use crate::steward::agent::conversation::Asked;
 use crate::steward::store::wechat::{Lapse, Lapsed, WechatDelivery, WechatIn, WechatLink};
 use crate::steward::store::{Message, Via};
 use anyhow::Result;
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::mpsc;
@@ -58,7 +58,7 @@ impl App {
     // @project-doc docs/domains/20261206-steward_wechat.md#wechat_receive
     pub(super) async fn receive(self: Arc<Self>, conn: Arc<Conn>, tx: mpsc::UnboundedSender<Reply>) {
         while let Err(e) = self.receive_until_stopped(&conn, &tx).await {
-            crate::base::config::log(format!("微信：收消息出错，稍后再收：{e:#}"));
+            janus_base::config::log(format!("微信：收消息出错，稍后再收：{e:#}"));
             tokio::time::sleep(BACK_OFF).await;
         }
     }
@@ -84,7 +84,7 @@ impl App {
                     let stopping = self.steward.wechat.stopping.lock().unwrap().clone();
                     super::stopped(stopping).await;
                     if !conn.ilink.notify(base, token, true).await {
-                        crate::base::config::log("微信：通知开始收消息没有成功，照样收");
+                        janus_base::config::log("微信：通知开始收消息没有成功，照样收");
                     }
                 }
                 None => {}
@@ -96,7 +96,7 @@ impl App {
                 Ok(Some(u)) if u.error.is_none() => u,
                 Ok(Some(u)) if u.error == Some(STALE_TOKEN) => {
                     let next = if link.lapse.is_none() { Lapse::Paused } else { Lapse::Stopped };
-                    crate::base::config::log(format!("微信：凭据失效（{}）", next.as_str()));
+                    janus_base::config::log(format!("微信：凭据失效（{}）", next.as_str()));
                     self.db.set_wechat_lapse(&link.id, Some(Lapsed { how: next, at: now_ms() }))?;
                     self.steward_changed();
                     continue;
@@ -107,7 +107,7 @@ impl App {
                         Ok(u) => format!("ret {}", u.map_or(0, |u| u.error.unwrap_or_default())),
                         Err(e) => format!("{e:#}"),
                     };
-                    crate::base::config::log(format!("微信：收消息失败（第 {failures} 次）：{why}"));
+                    janus_base::config::log(format!("微信：收消息失败（第 {failures} 次）：{why}"));
                     if failures >= 3 {
                         failures = 0;
                         tokio::time::sleep(BACK_OFF).await;
@@ -119,7 +119,7 @@ impl App {
             };
             failures = 0;
             if link.lapse.is_some() {
-                crate::base::config::log("微信：凭据又能用了");
+                janus_base::config::log("微信：凭据又能用了");
                 self.db.set_wechat_lapse(&link.id, None)?;
                 started = false;
                 // What waited while it was paused goes now, if WeChat still takes it.
@@ -155,7 +155,7 @@ impl App {
             kept.push((key, said, m));
         }
         if dropped > 0 {
-            crate::base::config::log(format!("微信：丢掉 {dropped} 条不是绑定的人发来的消息"));
+            janus_base::config::log(format!("微信：丢掉 {dropped} 条不是绑定的人发来的消息"));
         }
         let batch: Vec<WechatIn> =
             kept.iter().map(|(key, said, _)| WechatIn { key: key.clone(), said: said.as_ref() }).collect();
@@ -207,12 +207,12 @@ impl App {
                 }
                 Reply::Waiting { id, context, at } => {
                     if let Err(e) = self.send_wechat_waiting(&conn, &id, &context, at).await {
-                        crate::base::config::log(format!("微信：等着发的消息没发：{e:#}"));
+                        janus_base::config::log(format!("微信：等着发的消息没发：{e:#}"));
                     }
                 }
                 Reply::Digest { ids, context, at } => {
                     if let Err(e) = self.send_wechat_digest(&conn, &ids, &context, at).await {
-                        crate::base::config::log(format!("微信：攒下的团队消息没发：{e:#}"));
+                        janus_base::config::log(format!("微信：攒下的团队消息没发：{e:#}"));
                     }
                 }
                 Reply::Answer { mut said, pictures, context, at } => {
@@ -247,7 +247,7 @@ impl App {
         if let Some(d) = outcome
             && let Err(e) = self.db.set_outbox(id, d, now_ms())
         {
-            crate::base::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
+            janus_base::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
         }
         self.steward_changed();
     }
@@ -272,14 +272,14 @@ impl App {
         let images = match self.keep_steward_images(&said.id, kept) {
             Ok(images) => images,
             Err(e) => {
-                crate::base::config::log(format!("微信：没存下图片：{e:#}"));
+                janus_base::config::log(format!("微信：没存下图片：{e:#}"));
                 vec![]
             }
         };
         match self.db.set_message_pictures(&said.id, &images, note.as_deref()) {
             Ok(Some(m)) => *said = m,
             Ok(None) => {}
-            Err(e) => crate::base::config::log(format!("微信：没记下图片：{e:#}")),
+            Err(e) => janus_base::config::log(format!("微信：没记下图片：{e:#}")),
         }
         words || !said.images.is_empty()
     }
@@ -311,7 +311,7 @@ impl App {
                 let d = self.send_wechat(conn, &a.reply.text, context, at).await;
                 for id in &a.with {
                     if let Err(e) = self.db.set_outbox(id, d, now_ms()) {
-                        crate::base::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
+                        janus_base::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
                     }
                 }
                 Some(d)
@@ -321,7 +321,7 @@ impl App {
             // (and with it what became of the message).
             Ok(None) => (!self.wechat_live(conn.era)).then_some(WechatDelivery::Disconnected),
             Err(e) => {
-                crate::base::config::log(format!("微信：回答失败：{e:#}"));
+                janus_base::config::log(format!("微信：回答失败：{e:#}"));
                 // Stopped with its connection (disconnected, consent withdrawn): that is why it
                 // was not answered, as when it was stopped before its turn.
                 if !self.wechat_live(conn.era) {
@@ -387,13 +387,13 @@ impl App {
                     Ok(None) => break,
                     Ok(Some(STALE_TOKEN)) => return stopped(WechatDelivery::Lapsed),
                     Ok(Some(ret)) => {
-                        crate::base::config::log(format!("微信：没有收下回答（ret {ret}）"));
+                        janus_base::config::log(format!("微信：没有收下回答（ret {ret}）"));
                         return stopped(WechatDelivery::Refused);
                     }
                     Err(e) => {
                         tries += 1;
                         if tries >= SEND_TRIES {
-                            crate::base::config::log(format!("微信：回答没发出去：{e:#}"));
+                            janus_base::config::log(format!("微信：回答没发出去：{e:#}"));
                             return stopped(WechatDelivery::Network);
                         }
                         tokio::time::sleep(RETRY).await;

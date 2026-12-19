@@ -5,12 +5,12 @@
 //! (`held_when_stopped`). The same for a goal run and a Solo.
 
 use super::{HubState, Msg, Note, Sender};
-use crate::base::lang::Lang;
-use crate::base::text::clip;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::delivery::Delivery;
 use crate::store::db::Event;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
 use serde_json::Value;
 use std::collections::HashSet;
 

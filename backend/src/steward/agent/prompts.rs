@@ -1,9 +1,10 @@
 //! What the steward's agent is told: who it works for, what it can see, and how it acts. Kept
 //! short; what it may do is enforced by the tools, not by these words.
 
-use crate::base::lang::{Lang, tr};
 use crate::steward::Reads;
 use crate::steward::Source;
+use janus_base::lang::Lang;
+use janus_base::tr;
 
 /// The system prompt of every wake.
 // @project-doc docs/domains/20261202-steward.md#wakes

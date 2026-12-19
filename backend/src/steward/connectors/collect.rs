@@ -16,8 +16,6 @@
 
 use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, mail};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::util::now_ms;
 use crate::library::mcp::client::Backend;
 use crate::steward::agent::prompts;
 use crate::steward::agent::tools::tool;
@@ -26,6 +24,9 @@ use crate::steward::sources::Pace;
 use crate::steward::store::activity::{Activity, ActivityData, CollectedLog};
 use crate::steward::store::{Item, Skipped};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -82,7 +83,7 @@ pub(crate) struct Collecting {
     pub reading: Vec<Reading>,
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// A collection's own tools, the only ones it has (`Job::may_use` gives it none of the
     /// others).
     pub(crate) enum CollectTool {
@@ -209,11 +210,11 @@ fn excerpt(answer: &str, needle: &str) -> String {
     {
         let entry = entry_with(&v, needle, &v);
         let text = serde_json::to_string_pretty(entry).unwrap_or_default();
-        return crate::base::text::clip(&text, TEXT);
+        return janus_base::text::clip(&text, TEXT);
     }
     let at = answer.find(needle).unwrap_or(0);
     let start = answer[..at].char_indices().rev().nth(300).map_or(0, |(i, _)| i);
-    crate::base::text::clip(&answer[start..], TEXT)
+    janus_base::text::clip(&answer[start..], TEXT)
 }
 
 impl App {
@@ -299,7 +300,7 @@ impl App {
                             format!(
                                 "- {} · {} · {}",
                                 it.key,
-                                crate::base::text::one_line(&it.title, 60),
+                                janus_base::text::one_line(&it.title, 60),
                                 clock.date_time(it.at, l)
                             )
                         })
@@ -378,8 +379,8 @@ impl App {
                     Value::String(s) => s,
                     v => serde_json::to_string(&v)?,
                 };
-                r.answers.push(crate::base::text::clip(&text, KEPT_ANSWER_MAX));
-                Ok(crate::base::text::clip(&text, ANSWER_MAX))
+                r.answers.push(janus_base::text::clip(&text, KEPT_ANSWER_MAX));
+                Ok(janus_base::text::clip(&text, ANSWER_MAX))
             }
             CollectTool::KeepItem => {
                 let r = c.reading(args)?;
@@ -402,12 +403,12 @@ impl App {
                     );
                 };
                 let item = Item {
-                    id: crate::base::util::new_id("i"),
+                    id: janus_base::util::new_id("i"),
                     source: r.whose.source().unwrap_or_default().to_string(),
                     key: needle.to_string(),
-                    title: crate::base::text::one_line(title, 200),
+                    title: janus_base::text::one_line(title, 200),
                     body,
-                    summary: crate::base::text::clip(summary, 600),
+                    summary: janus_base::text::clip(summary, 600),
                     at: time_of(&args["time"]).unwrap_or_else(now_ms),
                     link: if link.starts_with("https://") { link.to_string() } else { String::new() },
                     place: crate::steward::store::Place::Whole,
@@ -426,8 +427,8 @@ impl App {
                 let key = args["key"].as_str().map(str::trim).filter(|k| !k.is_empty()).unwrap_or(title);
                 let skipped = Skipped {
                     key: key.to_string(),
-                    title: crate::base::text::one_line(title, 200),
-                    reason: crate::base::text::one_line(reason, 200),
+                    title: janus_base::text::one_line(title, 200),
+                    reason: janus_base::text::one_line(reason, 200),
                     at: now_ms(),
                 };
                 r.skipped.retain(|s| s.key != skipped.key);

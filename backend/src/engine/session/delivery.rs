@@ -1,7 +1,7 @@
 //! How what is said reaches a session, as its events record it: which part of the system layer or
 //! which prompt Janus sent (`PromptChannel`), and how a person's message went in (`Delivery`).
 
-use crate::base::wire::wire_enum;
+use janus_base::wire_enum;
 
 wire_enum! {
     /// What a prompt Janus records for a session is (`session.prompt`, `data.channel`): a part of

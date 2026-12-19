@@ -7,10 +7,11 @@
 use super::{catalog_label, dress_agent};
 use crate::agents::kinds::AgentKind;
 use crate::agents::{AgentCheck, AgentPhase, AgentView};
-use crate::base::lang::{Lang, tr};
-use crate::base::util::s;
 use crate::employee::{Employee, EmployeeView};
 use crate::setup::readiness;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::s;
 use serde_json::{Value, json};
 
 /// The choices of an option the agent declared: `{value, name}` each.
@@ -293,7 +294,7 @@ mod tests {
             )
         };
         let employee = |name: &str, agent: &str, lead: bool| -> Employee {
-            crate::base::testkit::laid_over(json!({ "name": name, "agent": agent, "lead": lead }))
+            janus_base::testkit::laid_over(json!({ "name": name, "agent": agent, "lead": lead }))
         };
         let none = left(&[], &[] as &[Employee], &json!({ "step": "model" }), 0, Lang::En);
         assert_eq!(

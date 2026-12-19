@@ -6,16 +6,17 @@
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind, Unfinished};
 use super::{PermissionKind, RunState, text, truthy};
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::{Pill, Tone};
-use crate::base::problem::{Owner, Problem, Target};
-use crate::base::text::{clip, show_hidden, span};
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::{AfterRestart, RecordFailure};
 use crate::engine::session::Withdrawal;
 use crate::engine::session::status::MemberStatus;
 use crate::engine::session::watch::StallReason;
 use crate::store::db::Event;
+use janus_base::lang::Lang;
+use janus_base::pill::{Pill, Tone};
+use janus_base::problem::{Owner, Problem, Target};
+use janus_base::text::{clip, show_hidden, span};
+use janus_base::tr;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -263,8 +264,8 @@ impl Words {
             .map(|(member, subtask, raw)| {
                 let name =
                     if subtask.is_empty() { l.pick("负责人", "The lead").to_string() } else { self.name(member) };
-                let who = crate::base::problem::agent::Who { name: &name, agent: None };
-                let known = crate::base::problem::agent::failed(raw, who, l);
+                let who = janus_base::problem::agent::Who { name: &name, agent: None };
+                let known = janus_base::problem::agent::failed(raw, who, l);
                 let who =
                     if subtask.is_empty() { name } else { tr!(l, "「{name}」（{subtask}）", "{name} ({subtask})") };
                 (who, raw.clone(), known)
@@ -318,14 +319,13 @@ impl Words {
         let mut p = Problem::new(first.map_or(Owner::Unknown, |p| p.owner), title, fix).detail(&detail);
         p.actions = first.map(|k| k.actions.clone()).unwrap_or_default();
         p.actions.retain(|a| a.to != Target::Resume);
-        p.actions
-            .insert(0, crate::base::problem::Action { label: l.pick("继续", "Resume").into(), to: Target::Resume });
+        p.actions.insert(0, janus_base::problem::Action { label: l.pick("继续", "Resume").into(), to: Target::Resume });
         p
     }
 
     fn failure(&self, raw: &str, who: &str) -> Problem {
-        let who = crate::base::problem::agent::Who { name: who, agent: None };
-        crate::base::problem::agent::failed(raw, who, self.lang).unwrap_or_else(|| Problem::failure(raw, self.lang))
+        let who = janus_base::problem::agent::Who { name: who, agent: None };
+        janus_base::problem::agent::failed(raw, who, self.lang).unwrap_or_else(|| Problem::failure(raw, self.lang))
     }
 
     /// What a finished consolidation of the team memory did, on its page.
@@ -343,7 +343,7 @@ impl Words {
     /// `tokenReference`), shown beside its usage; nothing without one.
     pub fn token_note(&self, reference: Option<i64>) -> Option<String> {
         let reference = reference.filter(|&n| n > 0)?;
-        let n = crate::base::text::num(reference);
+        let n = janus_base::text::num(reference);
         Some(tr!(self.lang, "Token 用量参考值：{n}", "Token usage reference: {n}"))
     }
 
@@ -417,7 +417,7 @@ impl Words {
                     l,
                     "负责人等你拍板：{}",
                     "The lead needs your call: {}",
-                    crate::base::text::clip(&o.question, 40)
+                    janus_base::text::clip(&o.question, 40)
                 );
                 o.actions = self.answers(o, "", true);
             }
@@ -866,7 +866,7 @@ impl Approval {
             title: show_hidden(&title),
             description: show_hidden(&text(&air["description"])),
             deny_first: air["defaultToNo"] == true,
-            hidden: seen.iter().any(|s| crate::base::text::has_hidden(s)),
+            hidden: seen.iter().any(|s| janus_base::text::has_hidden(s)),
         }
     }
 

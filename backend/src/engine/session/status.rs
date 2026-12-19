@@ -1,8 +1,8 @@
 //! What a session reports of itself: what its agent is doing (`member.status`), why a turn
 //! stopped short, and Janus's own notes on it.
 
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 
 wire_enum! {
     /// What an agent's session is doing, as `member.status` events report it. The app maps unknown

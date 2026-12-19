@@ -3,9 +3,9 @@
 //! for it here without naming it; the team's own switch is the team's.
 
 use crate::app::App;
-use crate::base::lang::Lang;
 use crate::engine::session::converse::AboutYou;
 use crate::team::Team;
+use janus_base::lang::Lang;
 
 // @project-doc docs/architecture/20261116-modules.md#agent_parts
 impl App {

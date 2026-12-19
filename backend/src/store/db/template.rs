@@ -4,7 +4,7 @@
 //! and upgrading a database does (`migrations`) still open theirs with `Db::open`.
 
 use super::Db;
-use crate::base::layout::Layout;
+use janus_base::layout::Layout;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -38,7 +38,7 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 fn template() -> &'static Path {
     static TEMPLATE: OnceLock<PathBuf> = OnceLock::new();
     TEMPLATE.get_or_init(|| {
-        let home = crate::base::scratch::dir(".db-template");
+        let home = janus_base::testkit::scratch::dir(".db-template");
         let layout = Layout::new(&home);
         let db = Db::open(&layout).unwrap().0;
         db.0.lock().unwrap().query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(())).unwrap();
@@ -77,7 +77,7 @@ mod tests {
     use rusqlite::params;
 
     fn home(name: &str) -> Layout {
-        Layout::new(crate::base::scratch::dir(&format!("db-template-{name}")))
+        Layout::new(janus_base::testkit::scratch::dir(&format!("db-template-{name}")))
     }
 
     fn notes(db: &Db) -> Vec<String> {

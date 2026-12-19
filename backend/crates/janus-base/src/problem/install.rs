@@ -4,11 +4,12 @@
 //! know which, and left to the log.
 
 use super::{Problem, Target, net, says};
-use crate::base::lang::{Lang, tr};
+use crate::lang::Lang;
+use crate::tr;
 
 const NODE_URL: &str = "https://nodejs.org/";
 
-crate::base::wire::wire_enum! {
+crate::wire_enum! {
     /// What an install that failed comes down to, decided once when it failed: from Janus's own
     /// check of Node (`NodeError`), else from what the install tool printed.
     pub enum Fault {

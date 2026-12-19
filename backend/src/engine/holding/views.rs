@@ -3,8 +3,6 @@
 //! of the person now (`run_asks`, which the inbox and the steward read).
 
 use crate::app::App;
-use crate::base::lang::Lang;
-use crate::base::pill::Pill;
 use crate::chat::model::{ChatDir, ChatPlace};
 use crate::engine::record::events::EventKind;
 use crate::engine::record::ops::{self, OpAnswer, RecordOp};
@@ -15,6 +13,8 @@ use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_titl
 use crate::engine::view::{resources, suggest};
 use crate::store::db::{Event, RecordRow, RecordsPage};
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::pill::Pill;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -154,7 +154,7 @@ impl App {
         let Some(row) = self.db.record(id)? else { return Ok(None) };
         let mut words = Words::of(lang, &row.snapshot, self.time_zone());
         let token_reference =
-            crate::base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
+            janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
                 .and_then(|s| s.token_reference);
         words.title = row_title(&row, lang);
         if row.kind == RecordKind::Solo(SoloKind::Loop) {

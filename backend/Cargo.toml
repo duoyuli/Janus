@@ -13,9 +13,27 @@ license = "MIT"
 
 [workspace.dependencies]
 anyhow = "1"
+jiff = "1.1.0"
+# Signalling a process group through the system call (`janus_base::process::stop_group`), and a
+# thread's CPU time for a performance test (`usage::tests`); already in the tree.
+rustix = { version = "1.1", features = ["process", "time"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.11"
+# Writing a file whole through a temporary file beside it (`janus_base::util::write_whole`); already
+# in the tree through native-tls.
+tempfile = "3"
 tokio = "1"
+toml = "1.2"
+# NFKC, so a full-width letter or digit finds its usual form (`janus_base::search`); already in the
+# tree through rmcp.
+unicode-normalization = "0.1"
+janus-base = { path = "crates/janus-base" }
+
+# Every package takes its lints from here (`lints.workspace = true`), so they are set once.
+[workspace.lints.rust]
+
+[workspace.lints.clippy]
 
 [package]
 name = "janus"
@@ -24,6 +42,9 @@ edition.workspace = true
 license.workspace = true
 description = "Janus control plane: schedules local coding agents over ACP and records every fact in SQLite."
 
+[lints]
+workspace = true
+
 [dependencies]
 agent-client-protocol = "5.3"
 anyhow.workspace = true
@@ -31,23 +52,16 @@ axum = "0.8"
 rusqlite = { version = "0.44", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
-# Writing a file whole through a temporary file beside it (`util::write_whole`); already in the
-# tree through native-tls.
-tempfile = "3"
-sha2 = "0.11"
-# NFKC, so a full-width letter or digit finds its usual form (`base::search`); already in the
-# tree through rmcp.
-unicode-normalization = "0.1"
+janus-base.workspace = true
+sha2.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
-toml = "1.2"
+toml.workspace = true
 tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 base64 = "0.23"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "system-proxy"] }
-jiff = "1.1.0"
-# Signalling a process group through the system call (`acp::signal_group`), and a thread's CPU
-# time for a performance test (`usage::tests`); already in the tree.
-rustix = { version = "1.1", features = ["process", "time"] }
+jiff.workspace = true
+rustix.workspace = true
 # The MCP router's code mode (`run_code`): the service's side; its helper, the program
 # `janus-code-mode` of the same package, is built and installed beside `janus`.
 janus-code-mode = { path = "crates/janus-code-mode" }

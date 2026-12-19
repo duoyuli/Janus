@@ -99,10 +99,10 @@ fn launch_opening(meta: &Value, _mcp_servers: &[Value], scratch: &Path) -> Resul
     }
     if let Some(text) = meta["opencode"]["system"].as_str() {
         use sha2::{Digest, Sha256};
-        let name = crate::base::util::hex(&Sha256::digest(text.as_bytes()));
+        let name = janus_base::util::hex(&Sha256::digest(text.as_bytes()));
         let file = scratch.join("janus-opencode").join(format!("{}.md", &name[..16]));
         std::fs::create_dir_all(file.parent().unwrap_or(scratch))?;
-        crate::base::util::write_whole(&file, text.as_bytes())?;
+        janus_base::util::write_whole(&file, text.as_bytes())?;
         config["instructions"] = json!([file]);
     }
     Ok((CONFIG_CONTENT, config.to_string()))
@@ -271,7 +271,7 @@ mod tests {
     /// config reads from the environment; what would run or instruct it stays behind.
     #[test]
     fn an_opencode_import_takes_how_to_reach_a_model_only() {
-        let dir = crate::base::scratch::dir("opencode-import");
+        let dir = janus_base::testkit::scratch::dir("opencode-import");
         let (src, home) = (dir.join("src"), dir.join("home"));
         std::fs::create_dir_all(&src).unwrap();
         std::fs::create_dir_all(&home).unwrap();
@@ -300,7 +300,7 @@ mod tests {
     /// named by its content, so the same layer is the same file.
     #[test]
     fn its_opening_is_an_inline_config() {
-        let dir = crate::base::scratch::dir("opencode-opening");
+        let dir = janus_base::testkit::scratch::dir("opencode-opening");
         let mut meta = Opencode.bundle_meta("/b");
         Opencode.open_meta(&mut meta, Some("规则"));
         let (var, config) = launch_opening(&meta, &[], &dir).unwrap();

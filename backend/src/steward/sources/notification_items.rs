@@ -10,12 +10,12 @@
 //! are removed every minute, whatever the source's state.
 
 use crate::app::App;
-use crate::base::util::{new_id, now_ms};
 use crate::steward::sources::notifications::{self, Mark, Notification};
 use crate::steward::store::Item;
 use crate::steward::store::notifications::NotificationCursor;
 use crate::steward::{Source, SourceKind};
 use anyhow::Result;
+use janus_base::util::{new_id, now_ms};
 use std::path::Path;
 
 /// Rows read at a time, and the most pages a collection reads: past them, the next minute goes on.
@@ -38,16 +38,16 @@ fn item(source: &str, n: &Notification, file: i64) -> Item {
         Some(u) => format!("uuid:{u}"),
         None => format!("row:{file}:{}@{}", n.rec_id, n.delivered),
     };
-    let title = crate::base::text::clip(if n.title.is_empty() { &n.body } else { &n.title }, TITLE_MAX);
-    let subtitle = crate::base::text::clip(&n.subtitle, TITLE_MAX);
-    let body = crate::base::text::clip(&n.body, BODY_MAX);
+    let title = janus_base::text::clip(if n.title.is_empty() { &n.body } else { &n.title }, TITLE_MAX);
+    let subtitle = janus_base::text::clip(&n.subtitle, TITLE_MAX);
+    let body = janus_base::text::clip(&n.body, BODY_MAX);
     let text: Vec<&str> = [subtitle.as_str(), body.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
     Item {
         id: new_id("i"),
         source: source.to_string(),
         key,
         title: format!("{} · {title}", n.app),
-        body: format!("{}\n{}\n{}", n.app, crate::base::text::clip(&n.title, TITLE_MAX), text.join("\n")),
+        body: format!("{}\n{}\n{}", n.app, janus_base::text::clip(&n.title, TITLE_MAX), text.join("\n")),
         summary: String::new(),
         at: n.delivered,
         link: String::new(),

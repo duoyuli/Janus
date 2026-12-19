@@ -20,11 +20,11 @@ pub use sources::{CHECK_EVERY, Source};
 
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::base::util::new_id;
-use crate::base::util::str_of;
-use crate::base::util::{expand_home, now_ms};
 use crate::store::db::ConfigKind;
 use anyhow::{Context, Result, anyhow, bail};
+use janus_base::util::new_id;
+use janus_base::util::str_of;
+use janus_base::util::{expand_home, now_ms};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
@@ -171,12 +171,12 @@ impl crate::store::db::AppSetting for CodeMode {
 pub(crate) fn reserved_mcp_name(name: &str) -> bool {
     ["janus", MCP_ROUTER]
         .iter()
-        .any(|r| name.eq_ignore_ascii_case(r) || crate::base::text::slug(name, 32).is_some_and(|s| s == *r))
+        .any(|r| name.eq_ignore_ascii_case(r) || janus_base::text::slug(name, 32).is_some_and(|s| s == *r))
 }
 
 fn mcp_revision(server: &McpServer) -> String {
     use sha2::{Digest, Sha256};
-    crate::base::util::hex(&Sha256::digest(serde_json::to_vec(server).unwrap_or_default()))
+    janus_base::util::hex(&Sha256::digest(serde_json::to_vec(server).unwrap_or_default()))
 }
 
 impl App {
@@ -186,7 +186,7 @@ impl App {
     }
 
     fn values_path(&self, id: &str) -> Result<PathBuf> {
-        crate::base::util::check_id(id)?;
+        janus_base::util::check_id(id)?;
         Ok(self.cfg.layout.mcp_values(id))
     }
 
@@ -235,7 +235,7 @@ impl App {
             let _ = std::fs::remove_file(&path);
             return Ok(());
         }
-        crate::base::util::write_private(&path, serde_json::to_string_pretty(values)?.as_bytes())
+        janus_base::util::write_private(&path, serde_json::to_string_pretty(values)?.as_bytes())
     }
 
     fn check_free_name(&self, kind: ResourceKind, name: &str, except: Option<&str>) -> Result<()> {
@@ -448,7 +448,7 @@ impl App {
         let _guard = self.library.lock.lock().await;
         self.check_free_name(ResourceKind::Skill, &name, None)?;
         let key = name.replace('-', "_");
-        let body = crate::base::lang::tr!(
+        let body = janus_base::tr!(
             self.language(),
             "用 Janus 的 MCP 路由运行：它的 run_code 工具以 `skills.{key}(args)` 调用这个 Skill，args 按上面的描述；代码自己调用路由的工具。代码是这个目录里的 {SKILL_CODE}。",
             "Run it through Janus's MCP router: its run_code tool calls this skill as `skills.{key}(args)`, with the args its description names, and the code calls the router's tools itself. Its code is {SKILL_CODE}, in this folder."
@@ -510,7 +510,7 @@ impl App {
                     Value::Array(a) => std::iter::once(str_of(body, "command").to_string())
                         .chain(a.iter().filter_map(|x| x.as_str().map(str::to_owned)))
                         .collect(),
-                    _ => crate::base::util::split_command(str_of(body, "command"))?,
+                    _ => janus_base::util::split_command(str_of(body, "command"))?,
                 };
                 if parts.first().is_none_or(|c| c.is_empty()) {
                     bail!("MCP {name} 没有启动命令");
@@ -585,7 +585,7 @@ impl App {
         let _guard = self.library.lock.lock().await;
         self.item(id)?;
         self.db.delete_config(ConfigKind::Resource, id)?;
-        crate::base::util::check_id(id)?;
+        janus_base::util::check_id(id)?;
         // Its servers stop before the sandbox they run in goes, the one being prepared too; then
         // everything it owns goes, and nothing writes into it afterwards.
         self.tell(Happened::ItemChanged(id));
@@ -595,7 +595,7 @@ impl App {
             let _ = w.task.await;
         }
         for path in self.cfg.layout.item_paths(id) {
-            crate::base::layout::remove(&path);
+            janus_base::layout::remove(&path);
         }
         self.sweep_store()
     }
@@ -660,14 +660,14 @@ impl App {
     }
 
     /// The library as `GET /api/library` shows it, in words for `lang` (`view::dress_library`).
-    pub fn library_page(&self, lang: crate::base::lang::Lang) -> Result<Value> {
+    pub fn library_page(&self, lang: janus_base::lang::Lang) -> Result<Value> {
         let mut lib = self.library_view()?;
         view::dress_library(&mut lib, &|id, revision| self.warm_at(id, revision), lang);
         Ok(lib)
     }
 
     /// One item as `GET /api/library/resources/{id}` shows it, in words for `lang`.
-    pub fn item_page(&self, id: &str, lang: crate::base::lang::Lang) -> Result<Value> {
+    pub fn item_page(&self, id: &str, lang: janus_base::lang::Lang) -> Result<Value> {
         let item = self.item(id)?;
         let mut v = self.item_view(id)?;
         view::dress_item(&mut v, self.warm_at(&item.id, &item.revision).as_ref(), lang);

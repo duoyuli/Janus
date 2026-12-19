@@ -76,7 +76,7 @@ fn listed(
     team: Option<String>,
     loop_id: Option<String>,
     q: Paging,
-    lang: crate::base::lang::Lang,
+    lang: janus_base::lang::Lang,
 ) -> ApiResult {
     let before = match q.cursor.as_deref() {
         None => None,

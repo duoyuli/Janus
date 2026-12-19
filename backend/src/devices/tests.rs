@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 /// A fresh app, its routes served on a loopback port as `via`; and that port's base URL.
 async fn served(name: &str, via: Via) -> (Arc<App>, String) {
-    let dir = crate::base::scratch::dir(&format!("devices-{name}"));
+    let dir = janus_base::testkit::scratch::dir(&format!("devices-{name}"));
     let app = test_app(&dir);
     let base = serve(&app, via).await;
     (app, base)
@@ -328,7 +328,7 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
 async fn the_switch_opens_and_closes_the_network_listener() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    let dir = crate::base::scratch::dir("devices-switch");
+    let dir = janus_base::testkit::scratch::dir("devices-switch");
     let app = crate::app::test_app_with(&dir, |cfg| cfg.addr = addr.to_string());
     let service = router(app.clone(), Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move {
@@ -471,7 +471,7 @@ fn networks_are_told_apart() {
 /// and says why. One the switch stopped, or an older one, changes nothing.
 #[test]
 fn a_listener_that_ends_on_its_own_stops_offering_its_links() {
-    let dir = crate::base::scratch::dir("lan-ended");
+    let dir = janus_base::testkit::scratch::dir("lan-ended");
     let app = test_app(&dir);
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let (_, older) = tokio::sync::watch::channel(false);
@@ -482,7 +482,7 @@ fn a_listener_that_ends_on_its_own_stops_offering_its_links() {
     app.lan_ended(&stopped, std::io::Error::other("网络断了"));
     assert!(!app.lan_listening());
     assert_eq!(app.links().len(), 1, "only this Mac's own");
-    let view = app.phone_access(crate::base::lang::Lang::Zh);
+    let view = app.phone_access(janus_base::lang::Lang::Zh);
     assert_eq!((view["listening"].as_bool(), view["urls"].as_array().map(Vec::len)), (Some(false), Some(1)));
     assert!(view["problem"].to_string().contains("网络断了"), "{view}");
     assert!(matches!(heard.try_recv(), Ok(crate::app::Change::Devices)));
@@ -594,7 +594,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     // A digital employee's history: a paired phone reads it but cannot put a version back; the app
     // with the local token can, and nothing changed meanwhile.
     for prompt in ["一", "二"] {
-        app.save_employee(&crate::base::testkit::input(json!({ "id": "pm", "name": "PM", "prompt": prompt }))).unwrap();
+        app.save_employee(&janus_base::testkit::input(json!({ "id": "pm", "name": "PM", "prompt": prompt }))).unwrap();
     }
     let read = phone(http().get(format!("{lan}/api/employees/pm/history"))).send().await.unwrap();
     assert_eq!(read.status(), StatusCode::OK);

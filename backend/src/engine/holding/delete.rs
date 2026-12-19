@@ -58,7 +58,7 @@ mod delete_tests {
     use std::path::PathBuf;
 
     fn finished_app(name: &str) -> (Arc<App>, PathBuf) {
-        let dir = crate::base::scratch::dir(&format!("delete-{name}"));
+        let dir = janus_base::testkit::scratch::dir(&format!("delete-{name}"));
         let app = test_app(&dir);
         app.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
         app.db.set_run_status("r1", RecordStatus::Cancelled).unwrap();

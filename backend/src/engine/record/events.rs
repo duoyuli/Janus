@@ -3,7 +3,7 @@
 //! keeps the kind as text: a run recorded by an earlier Janus may hold kinds this one no longer
 //! writes, and those read back as `EventKind::Unknown` from `Event::kind`.
 
-use crate::base::wire::wire_enum;
+use janus_base::wire_enum;
 
 wire_enum! {
     /// The kind of an event, grouped as the events document lists them.

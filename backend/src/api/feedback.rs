@@ -3,8 +3,8 @@
 
 use super::{ApiResult, Body, Wording, blocking, reply};
 use crate::app::App;
-use crate::base::problem::Logs;
 use axum::extract::State;
+use janus_base::problem::Logs;
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;

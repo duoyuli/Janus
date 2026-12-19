@@ -7,10 +7,11 @@
 
 use crate::app::told::Happened;
 use crate::app::{App, Change};
-use crate::base::lang::{Lang, tr};
-use crate::base::text::Clock;
 use crate::store::db::{AppSetting, ConfigKind};
 use anyhow::{Context, Result};
+use janus_base::lang::Lang;
+use janus_base::text::Clock;
+use janus_base::tr;
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::{Deserialize, Serialize};
@@ -45,7 +46,7 @@ impl App {
             .as_str()
             .and_then(Lang::parse)
             .ok_or_else(|| anyhow::anyhow!("language 只能是 zh 或 en"))?;
-        self.db.put_app_setting(&AppLanguage { language: lang }, crate::base::util::now_ms())?;
+        self.db.put_app_setting(&AppLanguage { language: lang }, janus_base::util::now_ms())?;
         Ok(json!({ "language": lang }))
     }
 }
@@ -72,7 +73,7 @@ impl App {
 
     /// Now, in Janus's time zone: for writing times as the person reads them.
     pub fn clock(&self) -> Clock {
-        Clock { now: crate::base::util::now_ms(), zone: self.time_zone() }
+        Clock { now: janus_base::util::now_ms(), zone: self.time_zone() }
     }
 
     /// The general settings' time zone: what was chosen (`""` for the system's), the zone in use,
@@ -109,7 +110,7 @@ impl App {
         if !zone.is_empty() {
             TimeZone::get(&zone).with_context(|| format!("没有这个时区：{zone}"))?;
         }
-        self.db.put_app_setting(&AppZone { zone }, crate::base::util::now_ms())?;
+        self.db.put_app_setting(&AppZone { zone }, janus_base::util::now_ms())?;
         self.tell(Happened::TimeZoneChanged);
         let _ = self.changes.send(Change::TimeZone);
         Ok(json!({ "ok": true }))

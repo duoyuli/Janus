@@ -5,15 +5,16 @@
 
 use super::{CollectEvery, Connector, Fault, Preset, Use};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::Tone;
-use crate::base::problem::{Problem, account};
-use crate::base::text::Clock;
-use crate::base::wire::wire_enum;
 use crate::steward::sources::Collected;
 use crate::steward::store::{Item, Skipped};
 use crate::steward::{Settings, Source};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::pill::Tone;
+use janus_base::problem::{Problem, account};
+use janus_base::text::Clock;
+use janus_base::tr;
+use janus_base::wire_enum;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -315,7 +316,7 @@ impl App {
         let name = c.preset.name(l);
         let said = got.and_then(|g| g.said()).unwrap_or_default();
         let error = said.as_str();
-        let at = (crate::base::problem::Place::StewardSources, Some(s.id.as_str()));
+        let at = (janus_base::problem::Place::StewardSources, Some(s.id.as_str()));
         let problem = match (s.enabled, fault) {
             (true, Some(Fault::Login)) if system => Some(Problem::user(
                 tr!(l, "macOS 没有允许 Janus 读{name}", "macOS doesn't allow Janus to read {name}"),
@@ -539,7 +540,7 @@ impl App {
             }
         }
         s.me = kept;
-        self.db.put_app_setting(&s, crate::base::util::now_ms())?;
+        self.db.put_app_setting(&s, janus_base::util::now_ms())?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -561,7 +562,7 @@ impl App {
             k.reason
         );
         c.want = super::checked_want(&format!("{}{}{more}", c.want.trim_end(), l.pick("", " ")))?;
-        self.db.replace(&s, crate::base::util::now_ms())?;
+        self.db.replace(&s, janus_base::util::now_ms())?;
         self.db.forget_skipped(id, &ask.key)?;
         self.steward_changed();
         Ok(json!({ "ok": true, "line": tr!(l, "从下一次收集起生效", "From the next collection on") }))
@@ -674,5 +675,5 @@ fn status_alerts(kind: &str) -> bool {
 /// line of its text.
 fn item_meta(it: &Item) -> String {
     let line = if it.summary.is_empty() { it.body.lines().next().unwrap_or_default() } else { &it.summary };
-    crate::base::text::one_line(line, 60)
+    janus_base::text::one_line(line, 60)
 }

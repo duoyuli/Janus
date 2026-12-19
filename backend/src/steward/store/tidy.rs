@@ -2,9 +2,9 @@
 //! source, waiting for the person to run it or set it aside. What running one did is in the log
 //! (`Tidied`), so it can be undone.
 
-use crate::base::wire::wire_enum;
 use crate::store::db::{Db, wire};
 use anyhow::Result;
+use janus_base::wire_enum;
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 

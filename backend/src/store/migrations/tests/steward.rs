@@ -458,8 +458,8 @@ fn the_assistant_becomes_the_steward() {
 /// changes nothing.
 #[test]
 fn wiki_pages_go_into_folders_for_their_kind() {
-    use crate::base::lang::Lang;
     use crate::steward::wiki::store::{Author, Store};
+    use janus_base::lang::Lang;
     let path = temp_path("wiki-folders");
     let home = home_of(&path).to_path_buf();
     drop(open(&path).unwrap());
@@ -503,8 +503,8 @@ fn wiki_pages_go_into_folders_for_their_kind() {
 /// Running it again changes nothing.
 #[test]
 fn suggestions_name_their_page_by_its_path() {
-    use crate::base::lang::Lang;
     use crate::steward::wiki::store::{Author, Store};
+    use janus_base::lang::Lang;
     let path = temp_path("suggestion-paths");
     let home = home_of(&path).to_path_buf();
     drop(open(&path).unwrap());
@@ -806,7 +806,7 @@ fn the_conversation_begins_with_its_oldest_message_after_the_upgrade() {
         conn.execute_batch(&format!("DROP TABLE steward_context; {rows}")).unwrap();
         rewind(&conn, 73);
         drop(conn);
-        let before = crate::base::util::now_ms();
+        let before = janus_base::util::now_ms();
         open(&path).unwrap();
         let conn = Connection::open(&path).unwrap();
         let (got, summary): (i64, Option<String>) = conn
@@ -1288,7 +1288,7 @@ fn team_messages_are_keyed_by_their_event() {
     .unwrap();
     rewind(&conn, 125);
     drop(conn);
-    let before = crate::base::util::now_ms();
+    let before = janus_base::util::now_ms();
     open(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let rows: Vec<(String, String, i64, i64)> = conn

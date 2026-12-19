@@ -416,10 +416,8 @@ impl OldWiki {
 
     /// The page files changed and not committed.
     fn pending(&self) -> Vec<String> {
-        let out = crate::base::git::output(
-            &self.dir,
-            &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"],
-        );
+        let out =
+            janus_base::git::output(&self.dir, &["-c", "core.quotepath=false", "status", "--porcelain", "-z", "-uall"]);
         out.split('\0')
             .filter(|e| e.len() > 3)
             .filter(|e| e[3..].strip_suffix(".md").is_some_and(|n| !Self::RESERVED.contains(&n)))
@@ -437,16 +435,16 @@ impl OldWiki {
         }
         let mut add = vec!["add", "-A"];
         add.extend(&only);
-        crate::base::git::write(&self.dir, &add)?;
+        janus_base::git::write(&self.dir, &add)?;
         let mut diff = vec!["-c", "core.quotepath=false", "diff", "--cached", "--no-renames", "--name-only"];
         diff.extend(&only);
-        let staged = crate::base::git::read(&self.dir, &diff).unwrap_or_default();
+        let staged = janus_base::git::read(&self.dir, &diff).unwrap_or_default();
         if staged.trim().is_empty() {
             return Ok(());
         }
         let mut commit = vec!["commit", "-q", "-m", message, "--"];
         commit.extend(staged.lines().map(str::trim).filter(|p| !p.is_empty()));
-        crate::base::git::write_as(&self.dir, &commit, author.0, author.1)?;
+        janus_base::git::write_as(&self.dir, &commit, author.0, author.1)?;
         Ok(())
     }
 }
@@ -589,7 +587,7 @@ pub fn gmail_over_imap_and_github_in_the_browser(tx: &Transaction, home: Option<
     )?;
     if let Some(home) = home {
         for id in &ids {
-            crate::base::layout::remove(&home.join("data/secrets/steward/sources").join(format!("{id}.json")));
+            janus_base::layout::remove(&home.join("data/secrets/steward/sources").join(format!("{id}.json")));
         }
     }
     Ok(ids.len())
@@ -676,7 +674,7 @@ pub fn notices_kept_by_row_take_their_key(tx: &Transaction) -> Result<usize> {
                 continue;
             }
             let new = match uuid {
-                Sql::Blob(b) if !b.is_empty() => format!("uuid:{}", crate::base::util::hex(&b)),
+                Sql::Blob(b) if !b.is_empty() => format!("uuid:{}", janus_base::util::hex(&b)),
                 _ => format!("row:{file}:{rec}@{delivered}"),
             };
             changed += tx.execute(
@@ -764,9 +762,9 @@ pub fn keys_saved_before_versions_get_one(tx: &Transaction, home: Option<&Path>)
     let version = match key["version"].as_str().filter(|v| !v.is_empty()) {
         Some(v) => v.to_string(),
         None => {
-            let v = crate::base::util::new_id("k");
+            let v = janus_base::util::new_id("k");
             key["version"] = serde_json::json!(v);
-            crate::base::util::write_private(&file, &serde_json::to_vec_pretty(&key)?)?;
+            janus_base::util::write_private(&file, &serde_json::to_vec_pretty(&key)?)?;
             v
         }
     };
@@ -1442,7 +1440,7 @@ pub(crate) fn team_messages_catch_up_as_one(tx: &Transaction) -> Result<usize> {
     )?;
     changed += tx.execute(
         "INSERT OR IGNORE INTO steward_team_watch (id, read_to) VALUES (1, ?1)",
-        [crate::base::util::now_ms()],
+        [janus_base::util::now_ms()],
     )?;
     Ok(changed)
 }

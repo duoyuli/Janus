@@ -6,10 +6,10 @@ use std::sync::{Mutex, MutexGuard};
 /// Changes of one kind take turns while each holds what `take` returns. A turn that panicked
 /// still ends: the lock guards no data that could be left half written.
 #[derive(Default)]
-pub(crate) struct Turns(Mutex<()>);
+pub struct Turns(Mutex<()>);
 
 impl Turns {
-    pub(crate) fn take(&self) -> MutexGuard<'_, ()> {
+    pub fn take(&self) -> MutexGuard<'_, ()> {
         self.0.lock().unwrap_or_else(|p| p.into_inner())
     }
 }

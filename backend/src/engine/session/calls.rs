@@ -4,7 +4,7 @@
 //! gave a command, and the server and tool of an MCP call.
 
 use super::turn::{summarize_input, summarize_output};
-use crate::base::text::{clip, tail};
+use janus_base::text::{clip, tail};
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -14,7 +14,7 @@ use std::path::Path;
 /// call.
 pub(crate) const FULL: usize = 16_000;
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// How a tool call ended (`tool.call` and `tool.completed`, `data.status`).
     pub enum CallEnd {
         Completed = "completed",

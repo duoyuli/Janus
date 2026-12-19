@@ -2,14 +2,14 @@
 //! from files or from a chat's proposal (`new_employees`, `put_employees`), and the groups they are listed under.
 
 use crate::app::App;
-use crate::base::util::new_id;
-use crate::base::util::now_ms;
 use crate::employee::file::{EmployeeFile, group_name};
 use crate::employee::history::{Edit, Editor};
 use crate::employee::{Employee, EmployeeInput};
 use crate::engine::record::Actor;
 use anyhow::Result;
 use anyhow::bail;
+use janus_base::util::new_id;
+use janus_base::util::now_ms;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -48,7 +48,7 @@ impl App {
         for employee in employees {
             let base = [employee.id.as_str(), employee.name.as_str()]
                 .into_iter()
-                .find_map(|raw| crate::base::text::slug(raw, 36))
+                .find_map(|raw| janus_base::text::slug(raw, 36))
                 .unwrap_or_else(|| new_id("r"));
             let input = EmployeeInput {
                 id: self.free_employee_id(&base, &made)?,
@@ -103,7 +103,7 @@ impl App {
                 None => self.remove_employee(&s.id),
                 Some(before) => self.db.take_back_employee(before, s.version, now_ms()),
             };
-            crate::base::config::logged(taken, &format!("taking back the save of digital employee {}", s.id));
+            janus_base::config::logged(taken, &format!("taking back the save of digital employee {}", s.id));
         }
         let _ = self.changes.send(crate::app::Change::Employees);
     }
@@ -254,7 +254,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn dir(name: &str) -> PathBuf {
-        crate::base::scratch::dir(&format!("employee-files-{name}"))
+        janus_base::testkit::scratch::dir(&format!("employee-files-{name}"))
     }
 
     #[test]
@@ -283,10 +283,10 @@ mod tests {
         let home = dir("groups");
         let app = test_app(&home);
         for (id, group) in [("a", "旧组"), ("b", "旧组"), ("c", "")] {
-            app.save_employee(&crate::base::testkit::input(json!({ "id": id, "name": id, "group": group }))).unwrap();
+            app.save_employee(&janus_base::testkit::input(json!({ "id": id, "name": id, "group": group }))).unwrap();
         }
         assert!(
-            app.save_employee(&crate::base::testkit::input(json!({ "name": "x", "group": "长".repeat(41) }))).is_err()
+            app.save_employee(&janus_base::testkit::input(json!({ "name": "x", "group": "长".repeat(41) }))).is_err()
         );
         assert_eq!(app.rename_employee_group("旧组", "  新\n组 ").unwrap(), 2);
         assert_eq!(app.employee("a").unwrap().group, "新 组");
@@ -311,7 +311,7 @@ mod tests {
             "options": [{ "value": "ask" }, { "value": "auto" }] }] } });
         app.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", permission), 1).unwrap();
         app.db.put_config(ConfigKind::Agent, "cx", &crate::agents::test_agent("cx", "codex", json!({})), 1).unwrap();
-        app.save_employee(&crate::base::testkit::input(json!({ "id": "a", "name": "A", "prompt": "做事" }))).unwrap();
+        app.save_employee(&janus_base::testkit::input(json!({ "id": "a", "name": "A", "prompt": "做事" }))).unwrap();
         assert!(app.bind_employee("a", &Binding::default()).unwrap_err().to_string().contains("还没有 Agent"));
         let b = Binding {
             agent: Some("cc".into()),

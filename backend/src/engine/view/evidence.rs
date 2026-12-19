@@ -7,9 +7,10 @@
 use super::checks::CheckTable;
 use super::words::Words;
 use super::{RunState, SubtaskShown, SubtaskView, list, text, texts, truthy};
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::{Pill, Tone};
 use crate::team::run::model::evidence::{Check, Method, MethodCount, Summary, Verdict};
+use janus_base::lang::Lang;
+use janus_base::pill::{Pill, Tone};
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -165,7 +166,7 @@ fn checks_of(v: &[Value]) -> Vec<Check> {
 }
 
 /// Every criterion with the check at its place, then the checks beyond the criteria.
-fn rows(accept: &[String], checks: &[Value], l: crate::base::lang::Lang, table: &mut CheckTable) -> Vec<CheckRow> {
+fn rows(accept: &[String], checks: &[Value], l: janus_base::lang::Lang, table: &mut CheckTable) -> Vec<CheckRow> {
     let mut row = |n: usize, criterion: &str, check: Option<&Value>| CheckRow {
         line: table.line(Some(n), criterion, check, l),
         n,

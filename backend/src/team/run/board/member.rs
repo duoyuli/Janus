@@ -4,8 +4,6 @@
 //! handed in is taken by the attempt when the turn ends.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::ev;
@@ -17,6 +15,9 @@ use crate::team::run::model::subtasks::SubtaskDef;
 use crate::team::run::orchestrator::prompts::result_from_json;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
 use serde_json::Value;
 use serde_json::json;
 
@@ -124,7 +125,7 @@ impl App {
         }
         // The files its checks were made on, as they are now: a later turn of the same attempt (a
         // queued message, the person's takeover) may change them before the result is handed in.
-        result.files = if run.git { crate::base::git::FilesState::of(&run.hub.workdir) } else { None };
+        result.files = if run.git { janus_base::git::FilesState::of(&run.hub.workdir) } else { None };
         let mut st = run.hub.st.lock().unwrap();
         let before = st.handed.get(subtask).filter(|h| h.attempt() == attempt);
         let warned_before = matches!(before, Some(Handed::Result { warned: true, .. }));

@@ -2,8 +2,6 @@
 //! a follow-up continues, or a new one, with how a continuation that was asked for went.
 
 use crate::app::App;
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::acp::client::Incoming;
 use crate::engine::record::events::EventKind;
@@ -11,6 +9,8 @@ use crate::engine::session::open::*;
 use crate::team::run::orchestrator::*;
 use crate::usage::Context;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc;
@@ -195,7 +195,7 @@ impl App {
 
     /// Last non-empty ACP `sessionId` opened for `subtask` in this run.
     pub(crate) fn last_subtask_session(&self, run_id: &str, subtask: &str) -> Option<String> {
-        crate::base::config::logged(
+        janus_base::config::logged(
             self.db.events_of(run_id, EventKind::AttemptStarted, 0),
             "reading a subtask's last session",
         )?

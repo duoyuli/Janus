@@ -1,10 +1,10 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
-use crate::base::lang::tr;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::Deleted;
 use crate::team::run::model::status::MergeState;
+use janus_base::tr;
 
 impl App {
     /// What the person is reminded of before a run starts in `team`; they may go ahead
@@ -16,7 +16,7 @@ impl App {
     pub async fn preflight(&self, team: &str) -> Result<Preflight> {
         let team = self.team(team)?;
         let (cwd, _) = self.members_for(&team)?;
-        if crate::base::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
+        if janus_base::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
             let uncommitted = crate::worktrees::uncommitted(&cwd);
             if uncommitted.is_empty() {
                 return Ok(Preflight::default());
@@ -90,7 +90,7 @@ impl App {
                 self.move_status(run, &mut st, RecordStatus::Failed)
             };
             self.runs.remove(&run.hub.id);
-            if let Some(moved) = crate::base::config::logged(moved, "failing a run") {
+            if let Some(moved) = janus_base::config::logged(moved, "failing a run") {
                 self.status_moved(run, RecordStatus::Failed, moved);
             }
         }
@@ -362,7 +362,7 @@ impl App {
         let result = {
             // Where a finished subtask's result disagreed with the working directory, from its own event.
             // Delivered whatever: without its events the note leaves out the round's subtasks.
-            let events = crate::base::config::logged(self.db.events(&run.hub.id, 0), "reading the round to deliver")
+            let events = janus_base::config::logged(self.db.events(&run.hub.id, 0), "reading the round to deliver")
                 .unwrap_or_default();
             let traces = |id: &str, field: &str| -> Vec<String> {
                 events
@@ -533,11 +533,11 @@ impl App {
             st.traces.new_round();
         }
         self.emit(run, ev(EventKind::RunDelivered, Actor::Janus, "负责人完成了目标，交付结果已准备好").data(result));
-        crate::base::config::logged(self.set_status(run, RecordStatus::Delivered), "delivering a run");
+        janus_base::config::logged(self.set_status(run, RecordStatus::Delivered), "delivering a run");
         if let Some((_, Some(hand))) = merge
             && let Err(err) = self.hand_merge_to_lead(run, &hand)
         {
-            crate::base::config::log(format!("run {}: could not hand the merge to the lead: {err:#}", run.hub.id));
+            janus_base::config::log(format!("run {}: could not hand the merge to the lead: {err:#}", run.hub.id));
         }
     }
 }

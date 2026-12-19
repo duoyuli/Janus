@@ -32,15 +32,16 @@
 //! chats, the library and the shell.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::Clock;
-use crate::base::util::now_ms;
-use crate::base::wire::wire_enum;
 use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::Item;
 use crate::steward::store::activity::{Activity, ActivityData};
 use crate::steward::{Source, SourceKind, teams};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::text::Clock;
+use janus_base::tr;
+use janus_base::util::now_ms;
+use janus_base::wire_enum;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -326,12 +327,12 @@ fn item_line(it: &Item, sources: &[Source], c: &Clock, l: Lang) -> String {
     let source = sources.iter().find(|s| s.id == it.source).map_or_else(|| "?".to_string(), |s| s.label(l));
     // What a collection said of it first, when it said something; then its own words.
     let snippet = match it.summary.is_empty() {
-        true => crate::base::text::one_line(&it.body, SNIPPET),
+        true => janus_base::text::one_line(&it.body, SNIPPET),
         false => {
             format!(
                 "{} | {}",
-                crate::base::text::one_line(&it.summary, SNIPPET),
-                crate::base::text::one_line(&it.body, SNIPPET)
+                janus_base::text::one_line(&it.summary, SNIPPET),
+                janus_base::text::one_line(&it.body, SNIPPET)
             )
         }
     };
@@ -357,7 +358,7 @@ fn thread_lines(thread: &[&Item], sources: &[Source], c: &Clock, l: Lang) -> Str
     )];
     for it in thread {
         let words = it.body.splitn(3, '\n').nth(2).unwrap_or(&it.body);
-        let words = crate::base::text::one_line(words, SNIPPET);
+        let words = janus_base::text::one_line(words, SNIPPET);
         lines.push(format!("  [{}] {} {words}", it.id, c.format(it.at, "%H:%M")));
     }
     lines.join("\n")
@@ -566,7 +567,7 @@ impl App {
                     "{} · {}\n\n{summary}{}",
                     when(it.at, &self.clock()),
                     it.title,
-                    crate::base::text::clip(&it.body, READ_MAX)
+                    janus_base::text::clip(&it.body, READ_MAX)
                 ))
             }
             Tool::WikiPages => Ok(self.wiki_pages_text(l)),
@@ -602,7 +603,7 @@ impl Wake {
 #[cfg(test)]
 mod tests {
     use super::{Purpose, Tool, all_definitions};
-    use crate::base::lang::Lang;
+    use janus_base::lang::Lang;
 
     /// The tools given to the model and the registry are the same set: each given tool is a
     /// `Tool`, once, and each `Tool` is given (the library's are given as the library has them).

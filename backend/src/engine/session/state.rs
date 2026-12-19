@@ -4,8 +4,8 @@
 //! its sessions in one step, as before the session layer was split out.
 
 use super::{Note, Pending, SendTo, SessionKey, Steer};
-use crate::base::util::now_ms;
 use crate::engine::acp::client::AcpConn;
+use janus_base::util::now_ms;
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;

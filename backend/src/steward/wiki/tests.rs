@@ -6,12 +6,12 @@ use super::about_you;
 use super::page::{self, Lines, PageKind};
 use super::store::Author;
 use crate::app::App;
-use crate::base::lang::Lang;
 use crate::steward::SourceKind;
 use crate::steward::agent::work::{Job, Task, Wake};
 use crate::steward::store::activity::{ActivityData, ActivityKind, WikiLog};
 use crate::steward::tests::ready;
 use crate::steward::tests::typed;
+use janus_base::lang::Lang;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -886,11 +886,11 @@ async fn a_look_writes_its_log() {
 #[tokio::test]
 async fn the_night_revisits_what_changed() {
     let (app, _d) = with_items("wiki-revisit", &[("a.md", "这一条值得记下：网站改版下周上线。")]).await;
-    let now = crate::base::util::now_ms();
+    let now = janus_base::util::now_ms();
     assert_eq!(app.revisit_due_for(now - 1).unwrap(), None, "no wiki, nothing to revisit");
     app.steward_organize(0, false, None).await.unwrap();
     // Its 03:00 after the look: what the look wrote is for that night.
-    let night = crate::base::util::now_ms() + 60_000;
+    let night = janus_base::util::now_ms() + 60_000;
     let since = app.revisit_due_for(night).unwrap().expect("the wiki changed before that night");
     assert_eq!(since, night - 24 * 3600 * 1000, "a day back before the first revisit");
     assert_eq!(app.revisit_due_for(night).unwrap(), None, "looked into once a night");
@@ -1031,7 +1031,7 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
 
     // Staged by the person's own git, a file stays out of the steward's commit.
     std::fs::write(store.dir.join("草稿.md"), "# 草稿\n").unwrap();
-    crate::base::git::write(&store.dir, &["add", "草稿.md"]).unwrap();
+    janus_base::git::write(&store.dir, &["add", "草稿.md"]).unwrap();
     tool(
         &app,
         &mut w,
@@ -1247,7 +1247,7 @@ async fn about_you_holds_only_what_the_person_said() {
         title: "对话".into(),
         body: "以后回复都用中文，不要客套话。".into(),
         summary: String::new(),
-        at: crate::base::util::now_ms(),
+        at: janus_base::util::now_ms(),
         link: String::new(),
         place: crate::steward::store::Place::Whole,
     };

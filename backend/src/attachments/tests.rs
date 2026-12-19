@@ -19,7 +19,7 @@ fn an_image_is_known_by_its_first_bytes() {
 
 #[test]
 fn images_are_stored_named_and_sent_only_from_attachments() {
-    let home = crate::base::scratch::dir("attachments");
+    let home = janus_base::testkit::scratch::dir("attachments");
     let layout = Layout::new(&home);
     let (r1, r2) = (RecordKind::Goal.dirs(&layout, "r1"), RecordKind::Solo(SoloKind::Chat).dirs(&layout, "r2"));
     let data = STANDARD.encode(PNG);

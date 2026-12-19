@@ -14,8 +14,8 @@ use crate::steward::tests::typed;
 /// Set up the steward of `h`'s app with the team of its team at `access`, and note what
 /// its runs do.
 pub(super) fn steward(h: &Harness, access: &str) {
-    crate::base::testkit::stand_in_steward(&h.app);
-    crate::base::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": access } }));
+    crate::app::testkit::stand_in_steward(&h.app);
+    crate::app::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": access } }));
     h.app.watch_team_messages();
 }
 
@@ -108,7 +108,7 @@ async fn a_message_goes_to_the_team_and_what_it_asks_and_delivers_comes_back() {
     let asked = wait_note(&h.app, TeamMessageKind::Question).await;
     assert!(asked.text.starts_with("「ws」团队 · 提问 #1"), "{}", asked.text);
     assert!(asked.text.contains("换正则还是加 polyfill？"), "{}", asked.text);
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == asked.id.as_str()).unwrap();
     assert_eq!(card["parts"]["run"], run.as_str());
     assert_eq!(card["parts"]["src"], "提问 #1");
@@ -247,7 +247,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     let answer = say(&h.app, &dispatch("整理发布说明")).await;
     assert!(answer.contains("草稿 1") && answer.contains("派1"), "{answer}");
     assert_eq!(h.app.db.drafts().unwrap().len(), 1);
-    let page = |app: &App| app.steward_view(crate::base::lang::Lang::Zh, None).unwrap()["teams"]["drafts"].clone();
+    let page = |app: &App| app.steward_view(janus_base::lang::Lang::Zh, None).unwrap()["teams"]["drafts"].clone();
     assert_eq!(page(&h.app)[0]["code"], 1);
     // No tool sends it, whatever the model tries.
     let tried = say(&h.app, "call send_draft {\"id\": \"1\"}").await;
@@ -285,7 +285,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
         id: "a-asked".into(),
         kind: MessageKind::Reply,
         text: "另外，周报要一起写吗？".into(),
-        at: crate::base::util::now_ms(),
+        at: janus_base::util::now_ms(),
         via: crate::steward::store::Via::App,
         images: vec![],
         looked: vec![],
@@ -299,7 +299,7 @@ async fn a_draft_goes_only_when_the_person_says_so() {
     // Turned off, the team's drafts do not go, nor come back when it is turned on again.
     h.app.save_steward_settings(typed(json!({ "teams": { "ws": "off" } }))).unwrap();
     h.app.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
-    let page = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap()["teams"]["drafts"].clone();
+    let page = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap()["teams"]["drafts"].clone();
     assert!(page.as_array().unwrap().is_empty(), "{page}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -323,7 +323,7 @@ async fn a_draft_sent_from_the_app_is_said_in_the_conversation() {
     assert_eq!(note.kind, MessageKind::Reply);
     assert!(note.text.starts_with(&format!("草稿 1 已在应用里派出：交给「ws」团队（任务 {run}）")), "{}", note.text);
     // The line carries what was done, to be undone from there.
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let row = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == note.id.as_str()).unwrap();
     assert_eq!(row["kept"].as_array().unwrap().len(), 1, "{row}");
 
@@ -413,7 +413,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     let refused = say(&h.app, &noted("别的", "nope")).await;
     assert!(refused.contains("没有这个团队"), "{refused}");
 
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let f = view["followUps"]["open"][0].clone();
     assert_eq!(f["team"]["id"], "ws", "{f}");
     assert!(f["sent"].is_null());
@@ -438,7 +438,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     assert_eq!(row.origin, crate::engine::record::status::RunOrigin::Steward);
     assert_eq!(row.origin.dispatch_key(), Some(format!("follow-up:{id}").as_str()));
     assert!(h.app.send_follow_up(id, typed(json!({ "to": "team", "team": "ws", "goal": "再来" }))).is_err(), "once");
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let f = &view["followUps"]["open"][0];
     assert_eq!(f["sent"]["run"], run, "{f}");
     assert_eq!(f["sent"]["to"], "「ws」团队", "{f}");
@@ -470,7 +470,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert_eq!(h.app.db.record(run).unwrap().unwrap().status, RecordStatus::Cancelled);
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["open"][0]["sendable"], true, "{view}");
     let again =
         h.app.send_follow_up(id, typed(json!({ "to": "team", "team": "ws", "goal": "把报价单发给王总" }))).unwrap();
@@ -478,7 +478,7 @@ async fn a_follow_up_goes_to_its_team_in_one_step() {
     assert_ne!(again, run);
     let row = h.app.db.record(again).unwrap().unwrap();
     assert_eq!(row.origin.dispatch_key(), Some(format!("follow-up:{id}:{run}").as_str()));
-    let view = h.app.steward_view(crate::base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["open"][0]["sendable"], false, "out again");
     let stopped = h.app.db.activity(20).unwrap().into_iter().find(|e| e.id == dispatched.id).unwrap();
     assert!(h.app.undo_steward(&stopped.id).await.is_err(), "undone once");

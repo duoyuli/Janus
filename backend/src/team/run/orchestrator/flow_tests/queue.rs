@@ -2,8 +2,8 @@
 //! only starts or is cancelled; a paused run gives its slot away; the queue survives a restart.
 
 use super::*;
-use crate::base::lang::Lang;
 use crate::engine::view::Layout;
+use janus_base::lang::Lang;
 
 async fn new_run(app: &Arc<App>, goal: &str) -> String {
     app.create_run(NewRun { goal: goal.into(), team: "ws".into(), ..Default::default() }).await.unwrap()
@@ -369,7 +369,7 @@ async fn a_long_wait_on_the_queue_is_told_once() {
 #[test]
 fn a_wait_on_the_queue_is_timed_by_its_events() {
     use crate::engine::record::status::RunOrigin;
-    let dir = crate::base::scratch::dir("a_wait_on_the_queue_is_timed_by_its_events");
+    let dir = janus_base::testkit::scratch::dir("a_wait_on_the_queue_is_timed_by_its_events");
     let app = test_app_with(&dir, |_| {});
     assert_eq!(app.cfg.wait_notice_after, Duration::from_secs(30 * 60), "half an hour unless a test shortens it");
     let origin = crate::store::db::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None };

@@ -1,8 +1,9 @@
 //! What changed in a text, line by line: how the history shows a digital employee's instructions
 //! changing from one version to the next.
 
-use crate::base::lang::{Lang, tr};
-use crate::base::wire::wire_enum;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::wire_enum;
 use serde::Serialize;
 
 wire_enum! {

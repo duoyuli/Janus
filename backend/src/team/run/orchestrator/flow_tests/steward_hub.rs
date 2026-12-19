@@ -5,11 +5,11 @@
 
 use super::steward::{lead_ready, say, steward, wait_note};
 use super::*;
-use crate::base::lang::Lang;
 use crate::steward::store::MessageKind;
 use crate::steward::store::activity::ActivityKind;
 use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::tests::typed;
+use janus_base::lang::Lang;
 
 fn notes(app: &App) -> usize {
     app.db.messages(0).unwrap().iter().filter(|m| m.kind == MessageKind::Team).count()

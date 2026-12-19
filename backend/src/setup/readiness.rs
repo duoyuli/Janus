@@ -3,10 +3,11 @@
 //! starts with. Worked out once here for every client.
 
 use crate::agents::{AgentPhase, AgentView};
-use crate::base::lang::{Lang, tr};
-use crate::base::util::s;
 use crate::employee::Employee;
 use crate::team::Team;
+use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_base::util::s;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -369,7 +370,7 @@ pub fn about_you_status(team: &Team, lang: Lang) -> String {
 mod tests {
     use super::*;
     use crate::agents::test_view;
-    use crate::base::testkit::laid_over as with;
+    use janus_base::testkit::laid_over as with;
     use serde_json::json;
 
     fn employees(list: Vec<Value>) -> Vec<Employee> {

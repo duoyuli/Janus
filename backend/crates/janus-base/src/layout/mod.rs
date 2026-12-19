@@ -14,9 +14,6 @@
 
 use std::path::{Path, PathBuf};
 
-#[cfg(test)]
-mod tests;
-
 // @project-doc docs/operations/20261031-deployment.md#layout_paths
 #[derive(Clone, Debug)]
 pub struct Layout {
@@ -24,7 +21,7 @@ pub struct Layout {
 }
 
 /// The names that may stand at the top of Janus home. Anything else there is not Janus's.
-pub const TOP: &[&str] = &["config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"];
+pub(crate) const TOP: &[&str] = &["config.toml", "janus.pid", "bin", "data", "work", "cache", "tmp", "logs", "backups"];
 
 impl Layout {
     pub fn new(home: impl Into<PathBuf>) -> Self {
@@ -51,7 +48,7 @@ impl Layout {
 
     // ---- Top level
 
-    pub fn config_file(&self) -> PathBuf {
+    pub(crate) fn config_file(&self) -> PathBuf {
         self.home.join("config.toml")
     }
 
@@ -442,5 +439,22 @@ impl RecordDirs {
     /// One process's stderr.
     pub fn log(&self, name: &str) -> PathBuf {
         self.logs.join(name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testkit::{resolved_dir, write};
+
+    /// Anything at the top of the home outside `TOP` is someone else's.
+    #[test]
+    fn only_what_is_outside_top_is_foreign() {
+        let home = resolved_dir("layout-foreign");
+        let layout = Layout::new(&home);
+        write(&layout.db(), "");
+        write(&home.join("signing/cert.pem"), "");
+        write(&home.join(".DS_Store"), "");
+        assert_eq!(layout.foreign(), ["signing"]);
     }
 }

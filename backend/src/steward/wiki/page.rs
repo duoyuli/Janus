@@ -21,8 +21,8 @@
 //! Obsidian block id (`^i1`), which links to it as `[[张三#^i1]]`; its sources are footnotes whose
 //! ids name the citations Janus keeps; `[[页名]]` links another page.
 
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 
 wire_enum! {
     /// What a page is about, as its folder says.
@@ -346,7 +346,7 @@ pub fn render_item(id: &str, text: &str, refs: &[String]) -> String {
 pub fn new_page(name: &str, aliases: &[String], summary: &str) -> String {
     let mut out = String::new();
     if !aliases.is_empty() {
-        let quoted: Vec<String> = aliases.iter().map(|a| crate::base::front_matter::quote(a)).collect();
+        let quoted: Vec<String> = aliases.iter().map(|a| janus_base::front_matter::quote(a)).collect();
         out.push_str(&format!("---\naliases: [{}]\n---\n", quoted.join(", ")));
     }
     out.push_str(&format!("# {}\n", name.rsplit('/').next().unwrap_or(name)));
@@ -459,7 +459,7 @@ impl Lines {
         if all.len() == p.aliases.len() {
             return;
         }
-        let quoted: Vec<String> = all.iter().map(|a| crate::base::front_matter::quote(a)).collect();
+        let quoted: Vec<String> = all.iter().map(|a| janus_base::front_matter::quote(a)).collect();
         let line = format!("aliases: [{}]", quoted.join(", "));
         let lines: Vec<&str> = self.0.iter().map(String::as_str).collect();
         match front(&lines) {

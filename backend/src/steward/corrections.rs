@@ -6,13 +6,14 @@
 
 use super::follow_ups::{GOAL_MAX, TEXT_MAX};
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
-use crate::base::text::clip;
-use crate::base::util::{new_id, now_ms};
 use crate::engine::record::events::EventKind;
 use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
 use crate::team::memory::consolidation::Corrections;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
+use janus_base::util::{new_id, now_ms};
 use serde_json::{Value, json};
 
 /// The digital employee such a follow-up is suggested to: the default one who designs digital
@@ -66,7 +67,7 @@ impl App {
             }
             Ok(true) => self.steward_changed(),
             Ok(false) => {}
-            Err(e) => crate::base::config::log(format!("the follow-up of consolidation {run} was not noted: {e}")),
+            Err(e) => janus_base::config::log(format!("the follow-up of consolidation {run} was not noted: {e}")),
         }
         Ok(())
     }

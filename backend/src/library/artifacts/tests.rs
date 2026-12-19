@@ -31,7 +31,7 @@ fn read(root: &Path, v: &Version, path: &str) -> Option<String> {
 /// own files and record.
 #[test]
 fn versions_are_kept_one_after_another() {
-    let root = crate::base::scratch::dir("artifacts_versions");
+    let root = janus_base::testkit::scratch::dir("artifacts_versions");
     let mut files = page("<h1>one</h1>");
     files.push(NewFile { path: "css/site.css".into(), bytes: b"h1{}".to_vec() });
     files.push(NewFile { path: "data.json".into(), bytes: b"[]".to_vec() });
@@ -70,7 +70,7 @@ fn versions_are_kept_one_after_another() {
 /// one that is no longer the newest, nothing is published.
 #[test]
 fn a_new_version_must_be_built_on_the_newest() {
-    let root = crate::base::scratch::dir("artifacts_base");
+    let root = janus_base::testkit::scratch::dir("artifacts_base");
     let v1 = ok(publish(&root, new("t", page("one")), Lang::En));
     let mut unsaid = next(&v1.artifact, 1, page("two"));
     unsaid.base = None;
@@ -84,7 +84,7 @@ fn a_new_version_must_be_built_on_the_newest() {
 /// Without a title the page's `<title>` names it; without either it is refused.
 #[test]
 fn the_title_comes_from_the_page() {
-    let root = crate::base::scratch::dir("artifacts_title");
+    let root = janus_base::testkit::scratch::dir("artifacts_title");
     let html = "<html><head><TITLE>\n  Q4 &amp; Q1\n</TITLE></head></html>";
     assert_eq!(ok(publish(&root, new("", page(html)), Lang::En)).title, "Q4 & Q1");
     assert!(refused(publish(&root, new(" ", page("<h1>x</h1>")), Lang::En)).contains("title"));
@@ -95,7 +95,7 @@ fn the_title_comes_from_the_page() {
 /// file once, removals of files the version before has, and an artifact that exists.
 #[test]
 fn a_publish_is_checked_before_anything_is_stored() {
-    let root = crate::base::scratch::dir("artifacts_checks");
+    let root = janus_base::testkit::scratch::dir("artifacts_checks");
     let no_page = vec![NewFile { path: "page.html".into(), bytes: vec![] }];
     assert!(refused(publish(&root, new("t", no_page), Lang::En)).contains("index.html"));
     for bad in ["../x.html", "/etc/passwd", "a/../../x", ".hidden", "a//b", "a\\b", ""] {
@@ -129,7 +129,7 @@ fn a_publish_is_checked_before_anything_is_stored() {
 /// no record, no id Janus did not make.
 #[test]
 fn a_file_is_read_only_from_its_version() {
-    let root = crate::base::scratch::dir("artifacts_reads");
+    let root = janus_base::testkit::scratch::dir("artifacts_reads");
     let v = ok(publish(&root, new("t", page("x")), Lang::Zh));
     let dir = root.join(&v.artifact).join("v1");
     std::fs::write(root.join("secret.txt"), "s").unwrap();
@@ -154,7 +154,7 @@ fn publish_from(root: &Path, workdir: &Path, from: &str) -> std::result::Result<
 /// it (as given, or with links resolved), and through a link that stays inside, as its bytes.
 #[test]
 fn a_file_is_read_from_the_working_directory() {
-    let base = crate::base::scratch::dir("artifacts_source");
+    let base = janus_base::testkit::scratch::dir("artifacts_source");
     let (work, root) = (base.join("work"), base.join("artifacts"));
     std::fs::create_dir_all(work.join("report")).unwrap();
     std::fs::write(work.join("report/index.html"), "<title>r</title>").unwrap();
@@ -182,7 +182,7 @@ fn a_file_is_read_from_the_working_directory() {
 /// 16 MiB.
 #[test]
 fn only_plain_files_inside_the_working_directory_are_read() {
-    let base = crate::base::scratch::dir("artifacts_source_refused");
+    let base = janus_base::testkit::scratch::dir("artifacts_source_refused");
     let (work, root) = (base.join("work"), base.join("artifacts"));
     std::fs::create_dir_all(work.join(".git")).unwrap();
     std::fs::create_dir_all(work.join("report")).unwrap();

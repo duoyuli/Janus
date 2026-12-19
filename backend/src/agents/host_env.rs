@@ -7,11 +7,11 @@
 //! one list they edit in the settings; Janus home is always hidden.
 
 use crate::app::App;
-use crate::base::layout::Sandbox;
-use crate::base::turn::Turns;
-use crate::base::util::now_ms;
 use crate::store::db::ConfigKind;
 use anyhow::{Result, bail};
+use janus_base::layout::Sandbox;
+use janus_base::turn::Turns;
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
@@ -322,7 +322,7 @@ impl App {
         let hidden = self.host_hidden()?;
         let _one = self.host_mirror.0.take();
         for p in mirror(&sandbox.home, &self.cfg.host_home, hidden) {
-            crate::base::config::log(format!("没能把 {p} 链接进 {}", sandbox.home.display()));
+            janus_base::config::log(format!("没能把 {p} 链接进 {}", sandbox.home.display()));
         }
         Ok(())
     }
@@ -429,7 +429,7 @@ mod tests {
     /// the person's is hidden; links to what is gone or hidden are taken back.
     #[test]
     fn a_sandbox_mirrors_home_but_what_is_hidden() {
-        let dir = crate::base::scratch::dir("a_sandbox_mirrors_home_but_what_is_hidden");
+        let dir = janus_base::testkit::scratch::dir("a_sandbox_mirrors_home_but_what_is_hidden");
         let (home, sandbox) = (dir.join("home"), dir.join("sandbox"));
         for d in [
             ".config/gh",
@@ -488,7 +488,7 @@ mod tests {
     /// mirror it; Janus home is always hidden; one path inside another is refused.
     #[test]
     fn the_hidden_list_starts_as_the_defaults_and_applies_everywhere() {
-        let dir = crate::base::scratch::dir("the_hidden_list_starts_as_the_defaults_and_applies_everywhere");
+        let dir = janus_base::testkit::scratch::dir("the_hidden_list_starts_as_the_defaults_and_applies_everywhere");
         let app = crate::app::test_app_with(&dir.join("janus"), |_| {});
         let home = app.cfg.host_home.clone();
         for p in [".codex", ".aws", ".config/gh", KEYCHAIN] {
@@ -531,7 +531,7 @@ mod tests {
     /// A Janus home inside the home folder is never mirrored into the sandboxes it holds.
     #[test]
     fn janus_home_is_always_hidden() {
-        let dir = crate::base::scratch::dir("janus_home_is_always_hidden");
+        let dir = janus_base::testkit::scratch::dir("janus_home_is_always_hidden");
         let app = crate::app::test_app_with(&dir.join("host-home/.janus"), |c| {
             c.host_home = dir.join("host-home");
         });
@@ -546,7 +546,7 @@ mod tests {
     /// A command tried from the settings runs as the person and as an agent, each with its output.
     #[tokio::test]
     async fn a_command_runs_as_the_person_and_as_an_agent() {
-        let dir = crate::base::scratch::dir("a_command_runs_as_the_person_and_as_an_agent");
+        let dir = janus_base::testkit::scratch::dir("a_command_runs_as_the_person_and_as_an_agent");
         let app = crate::app::test_app(&dir);
         std::fs::create_dir_all(app.cfg.host_home.join(".aws")).unwrap();
         std::fs::write(app.cfg.host_home.join(".aws/config"), "aws").unwrap();

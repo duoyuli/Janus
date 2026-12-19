@@ -3,7 +3,7 @@
 //! sends its draft with what was just typed (`POST /api/library/mcp/draft`) and draws what comes
 //! back: the command line taken apart, the JSON read into the form, the form written as JSON.
 
-use crate::base::lang::Lang;
+use janus_base::lang::Lang;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
@@ -84,8 +84,8 @@ impl Draft {
     /// Take a typed command line apart; an unclosed quote keeps the words read so far.
     pub fn set_line(&mut self, text: &str) {
         let closed = if text.contains('"') { format!("{text}\"") } else { format!("{text}'") };
-        let words = crate::base::util::split_command(text)
-            .or_else(|_| crate::base::util::split_command(&closed))
+        let words = janus_base::util::split_command(text)
+            .or_else(|_| janus_base::util::split_command(&closed))
             .unwrap_or_default();
         let mut words = words.into_iter();
         self.command = words.next().unwrap_or_default();

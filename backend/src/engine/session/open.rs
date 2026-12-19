@@ -4,7 +4,6 @@
 use crate::agents::kinds::AgentKind;
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::base::util::now_ms;
 use crate::engine::acp::client::{AcpConn, Incoming};
 use crate::engine::acp::seats::Asker;
 use crate::engine::acp::seats::Seat;
@@ -15,6 +14,7 @@ use crate::engine::session::delivery::PromptChannel;
 use crate::engine::session::status::*;
 use crate::engine::session::*;
 use anyhow::{Context, Result, anyhow, bail};
+use janus_base::util::now_ms;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -90,7 +90,7 @@ impl App {
             if h.hub().log.closed() {
                 return Err(Cancelled.into());
             }
-            crate::base::util::open_log(log)
+            janus_base::util::open_log(log)
         };
         let (conn, rx) = tokio::time::timeout(STARTUP_TIMEOUT, AcpConn::spawn(spec, &h.hub().workdir, open))
             .await
@@ -368,7 +368,7 @@ pub(crate) fn enforcement(applied: &Value) -> String {
 
 impl App {
     /// The places of a run or chat (`Layout::record`).
-    pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> crate::base::layout::RecordDirs {
+    pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> janus_base::layout::RecordDirs {
         h.dirs(&self.cfg.layout)
     }
 
@@ -424,7 +424,7 @@ impl App {
                 () = &mut notice, if watched && !told => {
                     told = true;
                     let waited = now_ms() - since;
-                    let text = format!("{who} 等 Agent 空位已 {}", crate::base::text::span(waited, crate::base::lang::Lang::Zh));
+                    let text = format!("{who} 等 Agent 空位已 {}", janus_base::text::span(waited, janus_base::lang::Lang::Zh));
                     self.emit(h, seat_waited(text, json!({ "member": member, "waitedMs": waited, "seats": seats })));
                 }
                 () = tokio::time::sleep(SEAT_RETRY) => {

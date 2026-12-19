@@ -8,7 +8,6 @@
 //! reply (`UsedLog`), and nothing of it can be undone.
 
 use crate::app::App;
-use crate::base::lang::{Lang, tr};
 use crate::engine::session::router::{McpRouter, Reach, Routed};
 use crate::library::skill::router::Entry;
 use crate::library::{Resource, ResourceKind};
@@ -16,6 +15,8 @@ use crate::steward::agent::tools::{Tool, log_by, tool};
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{ActivityData, UsedLog, UsedTool};
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
+use janus_base::tr;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -47,7 +48,7 @@ impl Reach for Steward {
 
     fn resources(&self, app: &App) -> Vec<Resource> {
         app.items().unwrap_or_else(|e| {
-            crate::base::config::log(format!("管家读不出资源库：{e:#}"));
+            janus_base::config::log(format!("管家读不出资源库：{e:#}"));
             vec![]
         })
     }
@@ -57,7 +58,7 @@ impl Reach for Steward {
     }
 
     fn server_log(&self, app: &App, server: &str) -> Result<std::fs::File> {
-        crate::base::util::open_log(&app.cfg.layout.steward_server_log(server))
+        janus_base::util::open_log(&app.cfg.layout.steward_server_log(server))
     }
 
     fn routed(&self, _app: &App, tool: &Routed, _ms: i64, error: Option<String>) {
@@ -135,7 +136,7 @@ fn answer_text(v: &Value) -> (String, bool) {
     {
         parts.push(s.to_string());
     }
-    (crate::base::text::clip(&parts.join("\n"), ANSWER_MAX), v["isError"] == true)
+    (janus_base::text::clip(&parts.join("\n"), ANSWER_MAX), v["isError"] == true)
 }
 
 impl App {
@@ -287,7 +288,7 @@ impl App {
             let md = crate::library::skill::with_identity(&self.skill_text(&item)?, &item.name, &item.description);
             let others: Vec<&str> =
                 files.iter().map(|(rel, _)| rel.as_str()).filter(|rel| *rel != "SKILL.md").collect();
-            let mut out = crate::base::text::clip(&md, ANSWER_MAX);
+            let mut out = janus_base::text::clip(&md, ANSWER_MAX);
             if !others.is_empty() {
                 out += &tr!(
                     l,
@@ -305,6 +306,6 @@ impl App {
         let bytes = std::fs::read(path)?;
         let text = String::from_utf8(bytes)
             .map_err(|_| anyhow::anyhow!(tr!(l, "{file} 不是文本文件", "{file} is not a text file")))?;
-        Ok(crate::base::text::clip(&text, ANSWER_MAX))
+        Ok(janus_base::text::clip(&text, ANSWER_MAX))
     }
 }

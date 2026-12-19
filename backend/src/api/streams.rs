@@ -6,7 +6,6 @@ use super::Wording;
 use super::records::After;
 use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::app::{App, Change};
-use crate::base::lang::Lang;
 use crate::engine::record::LogOwner;
 use crate::engine::session::SessionKey;
 use crate::engine::view::preview::Previews;
@@ -15,13 +14,14 @@ use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
+use janus_base::lang::Lang;
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::{BroadcastStream, ReceiverStream};
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What a message of a stream is (its SSE `event:` line): the global stream's notices, and
     /// `live` and `lagged` of a run's stream too. A run's own events come with none.
     pub(crate) enum StreamEvent {

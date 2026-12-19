@@ -5,8 +5,8 @@
 //! up yet" is (`RecordSnapshot::set_up`).
 
 use super::Member;
-use crate::base::lang::Lang;
 use anyhow::{Context, Result};
+use janus_base::lang::Lang;
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;

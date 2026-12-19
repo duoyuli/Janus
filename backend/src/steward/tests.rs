@@ -2,10 +2,10 @@
 //! `testdata/fake_pi.py`), and what it may and may not do to a folder.
 
 use crate::app::{App, test_app};
-use crate::base::lang::Lang;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::steward::store::wiki::FollowUpState;
 use crate::steward::*;
+use janus_base::lang::Lang;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -83,14 +83,14 @@ pub(crate) fn typed<T: serde::de::DeserializeOwned>(v: Value) -> T {
 }
 
 pub(super) fn dir(name: &str) -> PathBuf {
-    crate::base::scratch::dir(&format!("steward-{name}"))
+    janus_base::testkit::scratch::dir(&format!("steward-{name}"))
 }
 
 /// An app with the stand-in sidecar installed.
 fn app(name: &str) -> (Arc<App>, PathBuf) {
     let d = dir(name);
     let app = test_app(&d.join("home"));
-    crate::base::testkit::stand_in_steward(&app);
+    crate::app::testkit::stand_in_steward(&app);
     (app, d)
 }
 
@@ -115,7 +115,7 @@ fn records_of(app: &App, id: &str) -> Vec<Records> {
 
 pub(super) fn ready(name: &str) -> (Arc<App>, PathBuf) {
     let (app, d) = app(name);
-    crate::base::testkit::set_up_steward(&app, json!({}));
+    crate::app::testkit::set_up_steward(&app, json!({}));
     (app, d)
 }
 
@@ -637,7 +637,7 @@ async fn a_message_wakes_the_agent_with_the_model_the_history_and_only_its_own_t
     assert!(failure.contains("回你的消息没做成：") && failure.contains("模型不可用"), "{failure}");
     // A brief that failed earlier is not taken for the answer that failed later, nor the other way.
     let earlier = crate::steward::Failure {
-        at: crate::base::util::now_ms() - 60_000,
+        at: janus_base::util::now_ms() - 60_000,
         error: std::sync::Arc::new(anyhow::anyhow!("404 page not found")),
     };
     app.steward.failure.lock().unwrap().insert(crate::steward::agent::work::Job::Brief, earlier);
@@ -699,7 +699,7 @@ async fn what_the_person_settles_stays_settled() {
     let id = |text: &str| app.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == text).unwrap().id;
     let (done, dismissed, deleted) = (id("给王总发报价"), id("参加周会"), id("回复广告邮件"));
     // All three due an hour ago, after they were noted: each would be reminded of.
-    let now = crate::base::util::now_ms();
+    let now = janus_base::util::now_ms();
     for f in [&done, &dismissed, &deleted] {
         app.db
             .0
@@ -838,12 +838,12 @@ async fn the_brief_comes_at_its_time_once_a_day() {
         let f = crate::steward::Failure { at, error: std::sync::Arc::new(anyhow::anyhow!("模型不可用")) };
         app.steward.failure.lock().unwrap().insert(crate::steward::agent::work::Job::Brief, f);
     };
-    failed(crate::base::util::now_ms());
+    failed(janus_base::util::now_ms());
     app.steward_tick_done().await.unwrap();
     assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "failed today: not again today");
     failed(app.clock().today().0 - 1);
     app.steward_tick_done().await.unwrap();
-    crate::base::testkit::until("the brief", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    janus_base::testkit::until("the brief", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
     let brief = app.db.brief_before(i64::MAX).unwrap().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
     app.steward_tick_done().await.unwrap();
@@ -920,7 +920,7 @@ async fn a_look_stopped_by_a_withdrawal_keeps_nothing() {
     folder(&app, &f);
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     app.steward_organize_now().unwrap();
-    crate::base::testkit::until("the look's wake runs", || {
+    janus_base::testkit::until("the look's wake runs", || {
         app.steward.doing.lock().unwrap().back == Some(crate::steward::agent::work::Job::Organize)
     })
     .await;
@@ -941,7 +941,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     let start = app.cfg.layout.steward_tmp().join("start.json");
     let minutes_ago =
-        |m: i64| *app.steward.organized.lock().unwrap() = Some(crate::base::util::now_ms() - m * 60 * 1000);
+        |m: i64| *app.steward.organized.lock().unwrap() = Some(janus_base::util::now_ms() - m * 60 * 1000);
     // A look went well before (the old file was in it): the next reads on from it, not the
     // month back (`wiki::tests`).
     app.collect_steward(crate::steward::SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
@@ -949,11 +949,11 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
         .add_activity(&crate::steward::store::activity::Activity::new(
             crate::steward::store::activity::ActivityData::Organized(crate::steward::store::activity::OrganizedLog {
                 since: 0,
-                until: crate::base::util::now_ms(),
+                until: janus_base::util::now_ms(),
                 count: 1,
             }),
             None,
-            crate::base::util::now_ms(),
+            janus_base::util::now_ms(),
         ))
         .unwrap();
 
@@ -1027,7 +1027,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     );
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick_done().await.unwrap();
-    crate::base::testkit::until("the brief is written after a failed look", || {
+    janus_base::testkit::until("the brief is written after a failed look", || {
         app.db.brief_before(i64::MAX).unwrap().is_some()
     })
     .await;
@@ -1042,10 +1042,10 @@ async fn a_brief_asked_for_by_a_request_that_went_away_does_not_hold_the_next() 
         let app = app.clone();
         tokio::spawn(async move { app.steward_brief().await })
     };
-    crate::base::testkit::until("the brief is asked for", || app.steward.briefing.is_up()).await;
+    janus_base::testkit::until("the brief is asked for", || app.steward.briefing.is_up()).await;
     asked.abort();
-    crate::base::testkit::until("the brief is written", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
-    crate::base::testkit::until("another may be asked for", || !app.steward.briefing.is_up()).await;
+    janus_base::testkit::until("the brief is written", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    janus_base::testkit::until("another may be asked for", || !app.steward.briefing.is_up()).await;
     app.steward_brief().await.unwrap();
 }
 
@@ -1105,17 +1105,17 @@ async fn forgetting_the_steward_empties_the_conversation_s_line() {
     let slow = format!("wait {}", go.display());
     let answering =
         tokio::spawn(async move { a.steward_message(crate::steward::MessageAsk { text: slow, images: vec![] }).await });
-    crate::base::testkit::until("it answers", || app.steward.doing.lock().unwrap().front.is_some()).await;
+    janus_base::testkit::until("it answers", || app.steward.doing.lock().unwrap().front.is_some()).await;
     let b = app.clone();
     let brief = tokio::spawn(async move { b.steward_brief().await });
-    crate::base::testkit::until("the brief is asked for", || app.steward.briefing.is_up()).await;
+    janus_base::testkit::until("the brief is asked for", || app.steward.briefing.is_up()).await;
     app.forget_steward().unwrap();
     std::fs::write(&go, "").unwrap();
     let _ = answering.await.unwrap();
     let brief = brief.await.unwrap();
     assert!(!brief.as_ref().is_ok_and(|v| !v["id"].is_null()), "not answered: {brief:?}");
     assert!(app.db.brief_before(i64::MAX).unwrap().is_none());
-    crate::base::testkit::until("the next may be asked for", || !app.steward.briefing.is_up()).await;
+    janus_base::testkit::until("the next may be asked for", || !app.steward.briefing.is_up()).await;
 }
 
 /// A key that could not be removed is not said to be gone: forgetting the steward, or saving an
@@ -1607,7 +1607,7 @@ async fn the_runs_it_dispatched_change_its_view() {
     use crate::app::told::Happened;
     use crate::engine::record::LogOwner;
     use crate::engine::record::status::{RecordStatus, RunOrigin};
-    let dir = crate::base::scratch::dir("steward-sent");
+    let dir = janus_base::testkit::scratch::dir("steward-sent");
     let app = test_app(&dir);
     for (id, origin) in [("sent", RunOrigin::Steward), ("own", RunOrigin::User)] {
         let mut first = crate::engine::view::testkit::ev("run.queued").0;

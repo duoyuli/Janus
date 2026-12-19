@@ -4,12 +4,12 @@
 use super::holder::Cancelled;
 use super::{Holder, Own};
 use crate::app::App;
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::{Ev, ev};
 use anyhow::{Result, anyhow, bail};
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 use serde_json::Value;
 use serde_json::json;
 use std::future::Future;

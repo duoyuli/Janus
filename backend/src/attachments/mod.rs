@@ -9,10 +9,10 @@
 //! the agent declares `promptCapabilities.image`; the path stays in the text either way, so an
 //! agent without image input can still open the file.
 
-use crate::base::layout::{Layout, RecordDirs};
 use anyhow::{Context, Result, bail};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use janus_base::layout::{Layout, RecordDirs};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -86,7 +86,7 @@ pub fn save(run: &RecordDirs, images: &[Value]) -> Result<Vec<Value>> {
     std::fs::create_dir_all(&dir)?;
     let mut out = vec![];
     for (c, name) in decoded {
-        let path = dir.join(format!("{}.{}", crate::base::util::new_id(""), c.ext));
+        let path = dir.join(format!("{}.{}", janus_base::util::new_id(""), c.ext));
         std::fs::write(&path, &c.bytes)?;
         out.push(json!({ "path": path, "mimeType": c.mime, "name": name, "size": c.bytes.len() }));
     }

@@ -4,10 +4,10 @@
 
 use super::memory::{remember, write_memory};
 use super::*;
-use crate::base::lang::Lang;
 use crate::engine::record::RecordKind;
 use crate::steward::store::teams::DispatchTarget;
 use crate::steward::store::wiki::{NotedBy, Sent};
+use janus_base::lang::Lang;
 
 /// A delivered goal run of team `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
 /// in which checks failed at length, then the person said things to both and turned down a

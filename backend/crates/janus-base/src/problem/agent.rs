@@ -3,7 +3,8 @@
 //! out. What fixes most of these is in 设置 › Agent, on that Agent.
 
 use super::{Place, Problem, Target, net, open_label, says, status};
-use crate::base::lang::{Lang, tr};
+use crate::lang::Lang;
+use crate::tr;
 
 /// Which Agent failed: its name as shown, and its id for the button to it.
 #[derive(Clone, Copy, Debug)]
@@ -134,7 +135,7 @@ fn embedded_status(raw: &str) -> Option<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::problem::Owner;
+    use crate::problem::Owner;
 
     const CLAUDE: Who = Who { name: "Claude Code", agent: Some("c1") };
 

@@ -97,9 +97,9 @@ impl App {
     // @project-doc docs/domains/20261116-resource_library.md#delivery
     pub(crate) fn bundle_members(
         &self,
-        dirs: &crate::base::layout::RecordDirs,
+        dirs: &janus_base::layout::RecordDirs,
         members: &[Member],
-        lang: crate::base::lang::Lang,
+        lang: janus_base::lang::Lang,
     ) -> Result<()> {
         let uses = self.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect();
         for m in members {

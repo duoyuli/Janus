@@ -6,9 +6,6 @@
 
 use super::words::Words;
 use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::{Pill, Tone};
-use crate::base::text::{Clock, clip, duration};
 use crate::chat::model::{ChatDir, ChatPlace, ChatWith};
 use crate::engine::acp::updates::StopReason;
 use crate::engine::record::Actor;
@@ -18,6 +15,10 @@ use crate::engine::session::delivery::{Delivery, PromptChannel};
 use crate::engine::session::status::StatusNote;
 use crate::engine::tools::CalledTool;
 use crate::store::db::Event;
+use janus_base::lang::Lang;
+use janus_base::pill::{Pill, Tone};
+use janus_base::text::{Clock, clip, duration};
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -248,7 +249,7 @@ pub fn icon(kind: &str, mcp: bool) -> &'static str {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// Where a tool call stands.
     pub enum CallState {
         /// Started and not back yet, and no newer frame of it either.
@@ -751,7 +752,7 @@ fn prompt_line(c: &Ctx<'_>, d: &Value) -> Option<Line> {
         if left > 0 {
             hint.push_str(&tr!(l, "，放不下的 {left} 条没带", "; {left} more did not fit"));
         }
-        let commit = crate::base::text::short_sha(d["commit"].as_str().unwrap_or_default());
+        let commit = janus_base::text::short_sha(d["commit"].as_str().unwrap_or_default());
         if !commit.is_empty() {
             hint.push_str(&tr!(l, "（提交 {commit}）", " (commit {commit})"));
         }
@@ -1234,7 +1235,7 @@ fn artifact(d: &Value, st: &RunState, l: Lang) -> Line {
     let (artifact, version) = (text(&d["artifact"]), d["version"].as_u64().unwrap_or(0) as u32);
     let newest = st.newest_version(&artifact).max(version);
     let files = d["files"].as_u64().unwrap_or(0);
-    let size = crate::base::text::file_size(d["size"].as_u64().unwrap_or(0));
+    let size = janus_base::text::file_size(d["size"].as_u64().unwrap_or(0));
     let meta = tr!(l, "v{version} · {files} 个文件 · {size}", "v{version} · {files} files · {size}");
     let status =
         if newest > version { tr!(l, "已有新版本 v{newest}", "Newer version: v{newest}") } else { String::new() };

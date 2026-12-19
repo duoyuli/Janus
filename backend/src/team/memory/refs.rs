@@ -27,7 +27,7 @@ fn inside(rel: &str) -> bool {
 /// What file `rel` under `root` holds now, as a hash; `None` when it is not a file there or the path
 /// leaves `root`.
 fn hash_now(root: &Path, rel: &str) -> Option<String> {
-    inside(rel).then(|| root.join(rel)).filter(|p| p.is_file()).and_then(|p| crate::base::git::file_hash(&p))
+    inside(rel).then(|| root.join(rel)).filter(|p| p.is_file()).and_then(|p| janus_base::git::file_hash(&p))
 }
 
 /// The files `paths` names, as found under `root` now; or why one cannot be named.
@@ -105,7 +105,7 @@ mod tests {
 
     #[test]
     fn a_memory_rests_on_files_inside_the_working_directory_and_sees_them_change() {
-        let root = crate::base::scratch::dir("refs");
+        let root = janus_base::testkit::scratch::dir("refs");
         std::fs::create_dir_all(root.join("src")).unwrap();
         std::fs::write(root.join("src/a.rs"), "fn a() {}").unwrap();
         std::fs::write(root.join("b.md"), "# b").unwrap();
@@ -125,7 +125,7 @@ mod tests {
         let now: Vec<(String, String)> = fresh(&root, &refs).into_iter().map(|r| (r.path, r.hash)).collect();
         assert_eq!(
             now,
-            [("src/a.rs".to_string(), crate::base::git::file_hash(&root.join("src/a.rs")).unwrap())],
+            [("src/a.rs".to_string(), janus_base::git::file_hash(&root.join("src/a.rs")).unwrap())],
             "b.md is gone"
         );
         assert_eq!(states(&root, &fresh(&root, &refs)), [("src/a.rs".to_string(), RefState::Same)]);

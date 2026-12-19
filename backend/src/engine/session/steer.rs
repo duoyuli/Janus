@@ -3,7 +3,7 @@
 
 use super::Owner;
 use super::holder::Holder;
-use crate::base::wire::wire_enum;
+use janus_base::wire_enum;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc;

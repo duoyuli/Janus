@@ -2,10 +2,10 @@
 //! docs/domains/20261031-run_lifecycle.md#agent_seats).
 
 use super::*;
-use crate::base::lang::Lang;
 use crate::chat::NewChat;
 use crate::engine::action::ActionReply;
 use crate::engine::view::Layout;
+use janus_base::lang::Lang;
 
 fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
@@ -213,7 +213,7 @@ async fn a_full_house_parks_the_idlest_session() {
 /// their collaborators wait for.
 #[test]
 fn working_leads_never_take_every_seat() {
-    let dir = crate::base::scratch::dir("working_leads_never_take_every_seat");
+    let dir = janus_base::testkit::scratch::dir("working_leads_never_take_every_seat");
     let app = test_app_with(&dir, |c| {
         c.max_running_runs = 8;
         c.max_agent_sessions = 3;
@@ -295,7 +295,7 @@ async fn a_long_wait_for_a_seat_is_told_once() {
     let subtask = told.subtask.clone().unwrap();
     assert_eq!(told.to.as_deref(), Some("user"));
     assert_eq!(told.data.as_ref().unwrap()["seats"], 2);
-    let inbox = h.app.inbox(crate::base::lang::Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.kind.as_str() == "seat_wait").expect("the wait is in the inbox");
     let member = if subtask == "T1" { "m1" } else { "m2" };
     assert!(entry.title.starts_with(&format!("{member}（{subtask}）等 Agent 空位 ")), "{}", entry.title);
@@ -303,6 +303,6 @@ async fn a_long_wait_for_a_seat_is_told_once() {
     assert!(entry.can_wait && entry.run == run);
     act(&h, &run, json!({ "type": "cancel" }));
     wait_status(&h.app, &run, "cancelled").await;
-    assert!(!h.app.inbox(crate::base::lang::Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.run == run));
+    assert!(!h.app.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.run == run));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

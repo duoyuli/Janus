@@ -4,11 +4,11 @@
 //! `wire_enum!`. The allowed moves are stated once, in `can_transition_to`; a call that does not
 //! fit is a bug in the caller.
 
-use crate::base::lang::Lang;
-use crate::base::wire::wire_enum;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::log::{Ev, ev};
+use janus_base::lang::Lang;
+use janus_base::wire_enum;
 
 wire_enum! {
     /// The lifecycle of one record, a goal run or a Solo, as `runs.status`, `solos.status` and
@@ -184,7 +184,7 @@ impl AfterRestart {
                             t if t.is_empty() => lang.pick("负责人", "the lead").to_string(),
                             t => t,
                         };
-                        let error = crate::base::text::clip(&s(&c["error"]), 80);
+                        let error = janus_base::text::clip(&s(&c["error"]), 80);
                         format!("{who}{}{error}", lang.pick("：", ": "))
                     })
                     .collect::<Vec<_>>()

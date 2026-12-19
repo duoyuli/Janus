@@ -6,14 +6,15 @@
 //! and the delivery, so everything that shows a line names it by its place in the table.
 
 use super::text;
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::Tone;
 use crate::team::run::model::evidence::Method;
+use janus_base::lang::Lang;
+use janus_base::pill::Tone;
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// How a check came out.
     pub enum Mark {
         Passed = "passed",

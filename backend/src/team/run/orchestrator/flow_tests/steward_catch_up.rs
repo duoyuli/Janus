@@ -6,10 +6,10 @@
 
 use super::steward::{lead_ready, steward, wait_note};
 use super::*;
-use crate::base::lang::Lang;
 use crate::steward::store::MessageKind;
 use crate::steward::store::teams::TeamMessageKind;
 use crate::steward::tests::typed;
+use janus_base::lang::Lang;
 
 fn team_messages(app: &App) -> Vec<crate::steward::store::Message> {
     app.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect()
@@ -34,8 +34,8 @@ async fn wait_team_messages(app: &App, n: usize) -> Vec<crate::steward::store::M
 async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let h = harness("steward-down", &[("lead", false)], json!({}));
     // Set up as `steward` does, without the listener: Janus is "down" for the conversation.
-    crate::base::testkit::stand_in_steward(&h.app);
-    crate::base::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": false }));
+    crate::app::testkit::stand_in_steward(&h.app);
+    crate::app::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": false }));
     let before = now_ms();
     h.app.db.set_team_events_read_to(before).unwrap();
     let run = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
@@ -60,7 +60,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     h.app.db.set_team_events_read_to(before).unwrap();
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    crate::base::testkit::stand_in_steward(&app2);
+    crate::app::testkit::stand_in_steward(&app2);
     app2.watch_team_messages();
     let got = wait_team_messages(&app2, 1).await;
     assert_eq!(got.len(), 1, "{got:?}");
@@ -87,7 +87,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
         app.db.set_team_events_read_to(before).unwrap();
         stop(&app).await;
         app = served_app(&h.dir, |_| {});
-        crate::base::testkit::stand_in_steward(&app);
+        crate::app::testkit::stand_in_steward(&app);
         app.watch_team_messages();
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(team_messages(&app).len(), 1, "{:?}", team_messages(&app));
@@ -103,8 +103,8 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
 #[tokio::test(flavor = "multi_thread")]
 async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     let h = harness("steward-lagged", &[("lead", false)], json!({}));
-    crate::base::testkit::stand_in_steward(&h.app);
-    crate::base::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": true }));
+    crate::app::testkit::stand_in_steward(&h.app);
+    crate::app::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": true }));
     let run = h.app.create_run(NewRun { goal: "落后时补上".into(), team: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;

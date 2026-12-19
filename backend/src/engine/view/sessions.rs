@@ -6,14 +6,15 @@
 use super::aside::{self, Command, Control, Pending, Retract, SectionNote, Step, Usage, Waiting};
 use super::turns::{self, Row};
 use super::{RunState, SessionTurn, text, turn_over};
-use crate::base::lang::{Lang, tr};
-use crate::base::pill::Tone;
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::record::status::RecordStatus;
 use crate::engine::record::{RecordKind, SoloKind};
 use crate::engine::session::delivery::PromptChannel;
 use crate::store::db::Event;
+use janus_base::lang::Lang;
+use janus_base::pill::Tone;
+use janus_base::tr;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -142,7 +143,7 @@ impl SessionFold {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// Whether the session's controls (`controls`) show under its composer, and whether they can
     /// be switched now.
     pub enum ControlsState {
@@ -156,7 +157,7 @@ crate::base::wire::wire_enum! {
     }
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What a conversation's composer offers.
     pub enum Composer {
         /// A past position: nothing can be sent.
@@ -451,7 +452,7 @@ pub(super) fn talks_to(st: &RunState, key: &str, live: bool) -> Option<(Whose, b
     Some((w, live && open))
 }
 
-crate::base::wire::wire_enum! {
+janus_base::wire_enum! {
     /// What a composer button does to its session: send the draft, or one of the session actions.
     pub enum Act {
         Message = "message",

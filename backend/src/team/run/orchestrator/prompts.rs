@@ -2,7 +2,8 @@
 //! result it hands in.
 
 use super::*;
-use crate::base::lang::{Lang, tr};
+use janus_base::lang::Lang;
+use janus_base::tr;
 
 /// What a collaborator's session is told about its subtask: the subtask and its acceptance criteria
 /// first, then where it sits (the goal, the working directory, the shared context), upstream

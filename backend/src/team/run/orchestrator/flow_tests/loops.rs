@@ -63,7 +63,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(layer.starts_with("你是团队「") && !layer.contains("看看有什么新 issue"), "{layer}");
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
-    let say = SoloKind::Loop.tools(&h.app.solo(&run).unwrap().hub.members[0]).instructions(crate::base::lang::Lang::Zh);
+    let say = SoloKind::Loop.tools(&h.app.solo(&run).unwrap().hub.members[0]).instructions(janus_base::lang::Lang::Zh);
     for tool in ["- dispatch：", "- ask_user：", "- next_wake："] {
         assert_eq!(say.matches(tool).count(), 1, "{tool}: {say}");
         assert!(!layer.contains(&format!("janus.{}", &tool[2..])), "{tool}: {layer}");
@@ -122,7 +122,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
     let key = asked.data.unwrap()["key"].as_str().unwrap().to_string();
     // The team's page lists it under 待处理 as the Loop's row, a Solo's.
-    let inbox = h.app.inbox(crate::base::lang::Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap();
     let row = inbox.by_team.values().flatten().find(|w| w.run == run).expect("the Loop's row on its team's page");
     assert_eq!((row.r#loop.as_deref(), row.owner), (Some(id.as_str()), LogOwner::Solo));
     let live = h.app.solo(&run).unwrap();
@@ -534,18 +534,18 @@ async fn loops_wake_by_janus_time_zone() {
     assert_eq!(wall("UTC"), jiff::civil::time(9, 0, 0, 0));
     h.app.save_time_zone(&json!({ "zone": "Asia/Shanghai" })).unwrap();
     assert_eq!(wall("Asia/Shanghai"), jiff::civil::time(9, 0, 0, 0), "nine in Shanghai now");
-    let view = h.app.time_zone_view(crate::base::lang::Lang::Zh).unwrap();
+    let view = h.app.time_zone_view(janus_base::lang::Lang::Zh).unwrap();
     assert_eq!((view["zone"].as_str(), view["using"].as_str()), (Some("Asia/Shanghai"), Some("Asia/Shanghai")));
     assert!(view["zones"].as_array().unwrap().iter().any(|z| z["label"] == "GMT+08:00 Asia/Shanghai"), "{view}");
     assert!(h.app.save_time_zone(&json!({ "zone": "Mars/Olympus" })).is_err(), "no such zone");
     assert_eq!(
-        h.app.time_zone_view(crate::base::lang::Lang::Zh).unwrap()["zone"],
+        h.app.time_zone_view(janus_base::lang::Lang::Zh).unwrap()["zone"],
         "Asia/Shanghai",
         "a refused zone changes nothing"
     );
     h.app.save_time_zone(&json!({ "zone": "" })).unwrap();
     assert_eq!(
-        h.app.time_zone_view(crate::base::lang::Lang::Zh).unwrap()["using"],
+        h.app.time_zone_view(janus_base::lang::Lang::Zh).unwrap()["using"],
         crate::prefs::zone_name(&jiff::tz::TimeZone::system())
     );
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -631,7 +631,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     // how to pass on what it knows and that the run's end wakes the Loop.
     let layer = h.app.loop_collaboration(&h.app.solo(&run).unwrap());
     assert!(layer.contains("在结束前对自己的目标负责") && !layer.contains("唤醒你"), "{layer}");
-    let dispatch = LoopTool::Dispatch.definition(crate::base::lang::Lang::Zh);
+    let dispatch = LoopTool::Dispatch.definition(janus_base::lang::Lang::Zh);
     let dispatch = dispatch["description"].as_str().unwrap();
     assert!(dispatch.contains("转告给它的负责人") && dispatch.contains("任务结束时会唤醒你"), "{dispatch}");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -672,14 +672,14 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     let (_, run) = new_loop(&h, "Watch the queue", Value::Null, true).await;
     wait_until(&h.app, &run, "the first wake ends", |e| has(e, "loop.slept")).await;
     let live = h.app.solo(&run).unwrap();
-    assert_eq!(live.hub.lang, crate::base::lang::Lang::En);
+    assert_eq!(live.hub.lang, janus_base::lang::Lang::En);
     let layer = h.app.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
     assert!(SoloKind::Loop.tools(&live.hub.members[0]).instructions(live.hub.lang).contains("- next_wake: "));
     assert!(!layer.contains("值班"), "{layer}");
     let tools = SoloKind::Loop.tools(&live.hub.members[0]).list(
         live.hub.lang,
-        crate::base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+        janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         &crate::agents::kinds::BoardWait::SHORT,
     );
     let about =

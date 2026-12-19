@@ -4,10 +4,10 @@
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
-use crate::base::wire::wire_enum;
 use crate::team::loops::model::schedule::Schedule;
 use crate::team::loops::words;
 use axum::extract::{Path as UrlPath, State};
+use janus_base::wire_enum;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -32,7 +32,7 @@ pub(super) async fn schedule(
 ) -> ApiResult {
     let zone = app.time_zone();
     let s = Schedule::new(&q.cron, &zone)?;
-    let next = s.upcoming(crate::base::util::now_ms(), 3, &zone);
+    let next = s.upcoming(janus_base::util::now_ms(), 3, &zone);
     let shape = words::shape(&s.cron);
     let words = words::words(&shape, lang);
     let upcoming = words::upcoming(&next, &app.clock(), lang);

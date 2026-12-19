@@ -1,9 +1,6 @@
 //! The board messages the lead reads: which board events wake or end its `wait`, and each event as
 //! one entry in the lead's words.
 
-use crate::base::lang::{Lang, tr};
-use crate::base::text::span;
-use crate::base::text::{clip, compact};
 use crate::engine::record::Actor;
 use crate::engine::record::events::EventKind;
 use crate::engine::session::LOOP_REPEAT;
@@ -20,6 +17,10 @@ use crate::team::run::model::evidence::Verdict;
 use crate::team::run::model::status::SubtaskStatus;
 use crate::team::run::orchestrator::prompts::result_from_json;
 use crate::team::run::orchestrator::*;
+use janus_base::lang::Lang;
+use janus_base::text::span;
+use janus_base::text::{clip, compact};
+use janus_base::tr;
 use serde_json::Value;
 
 /// Events that wake an active `janus.wait` call to look at the board again, so the lead never
@@ -496,7 +497,7 @@ fn succeeded_entry(
             }
             _ => String::new(),
         };
-        let took = crate::base::text::duration(ms, lang);
+        let took = janus_base::text::duration(ms, lang);
         msg.push_str(&tr!(lang, "\n  用时：{took}{context}", "\n  Time: {took}{context}"));
     }
     let (criteria, passed) = (totals.criteria, totals.passed);

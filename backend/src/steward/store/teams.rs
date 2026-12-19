@@ -4,10 +4,10 @@
 //! messages of its conversation (`steward_team_messages`).
 
 use super::wechat::WechatDelivery;
-use crate::base::wire::wire_enum;
 use crate::steward::store::{Message, Via, add_message_in, wire_or_none};
 use crate::store::db::{Db, wire};
 use anyhow::Result;
+use janus_base::wire_enum;
 use rusqlite::{OptionalExtension, params};
 
 wire_enum! {
