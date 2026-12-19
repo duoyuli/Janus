@@ -202,9 +202,14 @@ impl App {
         loop {
             match ctl.rx.recv().await {
                 None => return Err(Cancelled.into()),
-                // The person's word is the next prompt.
-                Some(Steer::Message(m)) => {
+                // The person's word is the next prompt. A slash command goes alone, as it would
+                // from the queue.
+                Some(Steer::Message(m)) if m.from == Sender::User => {
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Prompt);
+                    if crate::base::text::is_command(&m.text) {
+                        resume.queue_left(ctl);
+                        return Ok(Some(m.text));
+                    }
                     return Ok(Some(resume.with(m.text)));
                 }
                 // A new goal is the next prompt too, and hands the session back: the agent
@@ -216,8 +221,9 @@ impl App {
                     resume.after_goal(h, ctl);
                     return Ok(Some(m.text));
                 }
-                // The lead's word while the person holds the session waits for the release.
-                Some(Steer::Redirect(m)) => {
+                // The lead's word, or Janus's, while the person holds the session waits for the
+                // release, as it does in a turn they hold (`Control::wait_for_turn`).
+                Some(Steer::Redirect(m) | Steer::Message(m)) => {
                     self.route_message(h, member, subtask, n, &m.id, Delivery::Queued);
                     ctl.queued.push(m);
                 }
@@ -307,7 +313,8 @@ impl App {
         ctl.queued.extend(notes);
     }
 
-    /// Take the notes `peek_notes` saw; any left since stay for the next prompt.
+    /// Take the notes `peek_notes` saw; any left since go to the session once it is open
+    /// (`pass_on_late_notes`).
     pub(crate) fn take_peeked_notes<H: Holder + ?Sized>(&self, h: &H, member: &str, ids: &[String]) {
         let taken = self.pick_notes(h, member, |n| ids.contains(&n.msg.id));
         self.notes_delivered(h, member, &taken);
@@ -402,15 +409,27 @@ impl HandingBack<'_> {
     /// A new goal goes in first, on its own. The messages left for a session opened again go to
     /// its turn as a message from Janus: steered into it, or queued until it ends.
     fn after_goal<H: Holder + ?Sized>(&self, h: &H, ctl: &Control) {
-        let HandingBack::Restored { left, .. } = self else { return };
-        if left.is_empty() {
-            return;
-        }
+        let Some(msg) = self.left() else { return };
         let tx = h.hub().st.lock().unwrap().sessions.get(&ctl.owner.session).map(|s| s.steer.clone());
         if let Some(tx) = tx {
-            let msg = Msg { id: crate::base::util::new_id("notice"), text: left.to_string(), from: Sender::Janus };
             let _ = tx.send(Steer::Message(msg));
         }
+    }
+
+    /// The person's slash command goes in first, on its own, and they still hold the session:
+    /// the messages left for a session opened again wait for the hand-back with the rest.
+    fn queue_left(&self, ctl: &mut Control) {
+        ctl.queued.extend(self.left());
+    }
+
+    /// The messages left for a session opened again, as one message from Janus.
+    fn left(&self) -> Option<Msg> {
+        let HandingBack::Restored { left, .. } = self else { return None };
+        (!left.is_empty()).then(|| Msg {
+            id: crate::base::util::new_id("notice"),
+            text: left.to_string(),
+            from: Sender::Janus,
+        })
     }
 }
 

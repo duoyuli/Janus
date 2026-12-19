@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::engine::action::ActionReply;
+use crate::engine::session::SendTo;
 
 /// A message shows the moment it is sent (`pending`), then says how it went in: queued while
 /// the agent waits on a request, delivered by id when the turn ends; a note for an agent with
@@ -608,6 +609,57 @@ async fn the_persons_first_word_after_a_restart_brings_what_the_lead_missed() {
     assert!(first.contains(BOARD_WHEN_STOPPED) && first.contains("重启期间的留言"), "{first}");
     assert!(first.ends_with("先看看这个"), "the person's words last: {first}");
     app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A slash command first to the lead held across a restart goes in on its own, so the agent runs
+/// it; the message left for the lead meanwhile waits for the hand-back, as the person still holds
+/// the session.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slash_command_first_after_a_restart_goes_alone() {
+    let (h, app2, run) = lead_held_after_restart("lead-held-restart-command").await;
+    let word = json!({ "type": "message", "member": "lead", "text": "/compact" });
+    app2.action(&app2.run(&run).unwrap(), &action_of(word)).unwrap();
+    wait_until(&app2, &run, "the command in", |e| !prompts_after_hold(e).is_empty()).await;
+    assert_eq!(prompts_after_hold(&events(&app2, &run))[0], "/compact", "the command alone");
+    finish_lead(&h);
+    wait_until(&app2, &run, "the lead waiting for the person again", |e| {
+        let at = e.iter().position(|x| {
+            x.kind.as_str() == "session.prompt"
+                && x.to.as_deref() == Some("lead")
+                && x.data.as_ref().is_some_and(|d| d["prompt"] == "/compact")
+        });
+        at.is_some_and(|i| {
+            e[i..]
+                .iter()
+                .any(|x| x.kind.as_str() == "member.status" && x.actor == "lead" && x.text.contains("人工接管"))
+        })
+    })
+    .await;
+    assert_eq!(prompts_after_hold(&events(&app2, &run)).len(), 1, "nothing more until the hand-back");
+    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
+    wait_until(&app2, &run, "the hand-back in", |e| prompts_after_hold(e).len() >= 2).await;
+    let next = &prompts_after_hold(&events(&app2, &run))[1];
+    assert!(next.contains("重启期间的留言"), "{next}");
+    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// Janus's word to the lead while the person holds it between turns waits for the hand-back, as it
+/// does in a turn they hold: it starts no turn of the lead's.
+#[tokio::test(flavor = "multi_thread")]
+async fn janus_s_word_waits_while_the_person_holds_the_lead() {
+    let (h, app2, run) = lead_held_after_restart("lead-held-restart-janus").await;
+    let live = app2.run(&run).unwrap();
+    let m = app2.post_message(&*live, Sender::Janus, "lead", "", "Janus 的提醒", &[]);
+    app2.send_steer(&*live, SendTo::LEAD, Steer::Message(m)).unwrap();
+    tokio::time::sleep(Duration::from_millis(800)).await;
+    assert!(prompts_after_hold(&events(&app2, &run)).is_empty(), "no turn while the person holds it");
+    app2.action(&live, &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
+    wait_until(&app2, &run, "the hand-back in", |e| !prompts_after_hold(e).is_empty()).await;
+    let first = &prompts_after_hold(&events(&app2, &run))[0];
+    assert!(first.contains("Janus 的提醒") && first.contains("重启期间的留言"), "{first}");
+    live.hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
