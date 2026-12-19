@@ -19,6 +19,20 @@ struct SheetTests {
         #expect(s.sheet == nil)
     }
 
+    /// An employee editor going away clears only what the server told it: one taken down and the
+    /// next put up at once go out of order on a loaded Mac, and the old one's going cleared the new
+    /// one's word for as long as it stayed open (the pi scenario waited 60 s for 「负责人判断」).
+    @Test func anEmployeeEditorGoingAwayClearsOnlyItsOwnWord() {
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        let (old, new) = (UUID(), UUID())
+        s.employeeEditorJudged = (old, ["canLead": false])
+        s.employeeEditorJudged = (new, ["canLead": true])
+        s.employeeEditorGone(old)
+        #expect(s.employeeEditorJudged?.judged["canLead"] == true)
+        s.employeeEditorGone(new)
+        #expect(s.employeeEditorJudged == nil)
+    }
+
     /// A change made in a sheet stays in it: the same sheet, changed in place.
     @Test func aChangeInASheetKeepsIt() {
         let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))

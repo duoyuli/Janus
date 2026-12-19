@@ -43,12 +43,21 @@ extension AppStore {
         try await api.post("/api/agents/env-template", ["text": text, "kind": kind, "auth": auth])["text"]
     }
 
-    /// What the digital employee editor shows of `draft` (`POST /api/employees/draft`), kept for the
-    /// end-to-end state too; nil when it could not be read.
-    func judgeEmployeeDraft(_ draft: JSON) async -> JSON? {
-        guard let j = try? await api.post("/api/employees/draft", draft) else { return nil }
-        employeeEditorJudged = j
+    /// What employee editor `editor` shows of `draft` (`POST /api/employees/draft`), kept for the
+    /// end-to-end state too; nil when it could not be read, or when the editor no longer waits for
+    /// it (it went away, or its draft changed meanwhile).
+    func judgeEmployeeDraft(_ draft: JSON, for editor: UUID) async -> JSON? {
+        guard let j = try? await api.post("/api/employees/draft", draft), !Task.isCancelled else { return nil }
+        employeeEditorJudged = (editor, j)
         return j
+    }
+
+    /// Employee editor `editor` went away: what it was told goes with it. Only its own: one editor
+    /// taken down and the next put up at once (the end-to-end `employee` command does this) go out
+    /// of order on a loaded Mac, and the old one's going cleared what the new one had been told,
+    /// for as long as the new one stayed open.
+    func employeeEditorGone(_ editor: UUID) {
+        if employeeEditorJudged?.editor == editor { employeeEditorJudged = nil }
     }
 
     /// Called when an Agent card's runtime line goes away: the person has seen this update's word.

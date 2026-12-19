@@ -172,8 +172,8 @@ extension Snapshots {
             // The digital employee being edited, whether its editor offers 招聘顾问 (a new one), and
             // what it shows of leading: whether it may and the line under the switch.
             "editingEmployee": store.editingEmployee.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0)),
-                                                    "canLead": store.employeeEditorJudged?["canLead"] ?? .null,
-                                                    "leadNote": store.employeeEditorJudged?["leadNote"] ?? .null,
+                                                    "canLead": store.employeeEditorJudged?.judged["canLead"] ?? .null,
+                                                    "leadNote": store.employeeEditorJudged?.judged["leadNote"] ?? .null,
                                                     // The effort levels the editor offers for its model, as the server lists them.
                                                     "efforts": JSON.array((store.agent($0["agent"].str)?["options"]["effortFor"][$0["model"].str]["options"].array ?? []).map { $0["value"] })] } ?? .null,
             // The editor's history popover as drawn: the versions listed, and the one opened with

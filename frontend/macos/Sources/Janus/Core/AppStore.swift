@@ -425,8 +425,8 @@ final class AppStore {
     /// The environment text of the agent editor while it is open, for the end-to-end state.
     var agentEditorEnv: String?
     /// What the server said of the draft in the digital employee editor while it is open
-    /// (`POST /api/employees/draft`), for the end-to-end state.
-    var employeeEditorJudged: JSON?
+    /// (`POST /api/employees/draft`), for the end-to-end state, with the editor it was said to.
+    var employeeEditorJudged: (editor: UUID, judged: JSON)?
     /// The history of the digital employee being edited, while its popover shows.
     var employeeHistory = EmployeeHistory()
 

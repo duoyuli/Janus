@@ -66,8 +66,9 @@ def pi(ctx, c):
     c(st["agentEditorEnv"] == "", "应用：新建 Pi 的自定义 API 不带环境变量模板")
     ctx.app.do("close-sheet")
     # The employee on Pi in its editor: the lead switch off, with the server's reason under it.
+    # On timing out: whether the editor is up (sheets) and what it holds, ahead of the cut state.
     st = ctx.app.until(lambda s: (s.get("editingEmployee") or {}).get("canLead") is not None, "数字员工编辑器读到负责人判断",
-                       f"employee {member}")
+                       f"employee {member}", show=lambda s: {k: s.get(k) for k in ("screen", "sheets", "editingEmployee")})
     shown = st["editingEmployee"]
     c(shown["canLead"] is False and shown["leadNote"] == draft["leadNote"],
       f"应用：Pi 的数字员工不能担任负责人，开关下的说明和服务端一致（{shown['leadNote']}）")

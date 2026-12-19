@@ -136,6 +136,8 @@ struct EmployeeEditor: View {
     /// What the service says of the draft: whether it may lead, and its Agent's controls with the
     /// draft's values and its tile's initials (`POST /api/employees/draft`).
     @Local private var judged: JSON = .null
+    /// This editor, for what the server told it (`AppStore.employeeEditorJudged`).
+    @Local private var me = UUID()
     /// The picture chosen here, saved with the employee.
     @Local private var picture = PictureChange.unchanged
 
@@ -305,10 +307,10 @@ struct EmployeeEditor: View {
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { draft = original }
         .task(id: "\(draft["agent"].str)|\(draft["session"])|\(agent?["options"] ?? .null)|\(draft["name"].str)|\(draft["initials"].str)") {
-            if let j = await store.judgeEmployeeDraft(draft) { judged = j }
+            if let j = await store.judgeEmployeeDraft(draft, for: me) { judged = j }
         }
         .task { await store.loadLibrary() }
-        .onDisappear { store.employeeEditorJudged = nil; store.employeeHistory = EmployeeHistory() }
+        .onDisappear { store.employeeEditorGone(me); store.employeeHistory = EmployeeHistory() }
     }
 
     private func bind(_ k: String) -> Binding<String> {
