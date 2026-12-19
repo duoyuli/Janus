@@ -315,7 +315,11 @@ def long_chats(ctx, c):
     # An agent running a command whose output streams in: every row built is measured, so the
     # conversation only grows and, following, the view only goes down. Older rows a lazy list had not
     # built were estimated, and the estimate changed while the output came: the scroll bar jumped and
-    # the content moved by a thousand points at a time.
+    # the content moved by a thousand points at a time. The summary folds the running command away,
+    # so this is watched in the detail.
+    ctx.app.do("density detail")
+    time.sleep(1)
+    ctx.app.until(lambda s: _settled(s["run"]["conversation"]), "换到详细档，停在最新一行")
     start = int(time.time() * 1000)
     h.act("message", member="lead", text="[run-long] 跑测试")
     end = wait(lambda: replied("[run-long] 跑测试"), "命令跑完，数字员工回复", 90)[0]["ts"]
@@ -325,6 +329,7 @@ def long_chats(ctx, c):
     back = [(a, b) for a, b in zip(trail, trail[1:]) if b[1] < a[1] - 1]
     c(len(trail) > 10 and not shrank and not back,
       f"应用：命令输出期间会话只往上长、视图只往下走（{len(trail)} 个位置，变矮 {len(shrank)} 次 {shrank[:2]}，往回 {len(back)} 次 {back[:2]}）")
+    ctx.app.do("density summary")
 
     # 「显示更早的」 builds a batch more above; at the end, the view stays there.
     st = ctx.app.until(lambda s: len(s["run"]["conversation"]["rows"]) > built, "加上更早的一批行", "earlier", f"open {ctx.owner(chat)}:{chat}")
