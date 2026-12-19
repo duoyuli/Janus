@@ -72,14 +72,22 @@ pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<App> 
 /// only then, so a restart in these tests stops the old `App` before making the new one.
 pub(super) async fn stop(app: &App) {
     app.db.detach();
-    let runs = app.runs.drain();
-    for run in runs {
-        let conns: Vec<_> = run.hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
-        for c in conns {
-            c.kill().await;
-        }
-        run.hub.router.close();
+    for run in app.runs.drain() {
+        stop_hub(&run.hub).await;
     }
+    // A chat's, a Loop's or a consolidation's agent too: one left running beside the new app's
+    // took the same session after a restart, as no real restart does.
+    for solo in app.solos.drain() {
+        stop_hub(&solo.hub).await;
+    }
+}
+
+async fn stop_hub<X>(hub: &crate::engine::session::hub::Hub<X>) {
+    let conns: Vec<_> = hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
+    for c in conns {
+        c.kill().await;
+    }
+    hub.router.close();
 }
 
 /// `harness` with some of the app's settings changed by `set`.

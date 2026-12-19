@@ -12,7 +12,6 @@
 发现了但没有在当次处理的问题。处理后从本节删除。
 
 - 2026-12-17 修 #35 时，同一天的 `just e2e --packaged --real` 里 `real` 场景的真实 Agent 有一次没有从 `janus-skills` 的目录里读 Skill（模型自己的选择），单独重跑通过；那一批的后端测试失败（`steward::wechat::tests` 等回答超时、`wiki::sync_tests` 的 `git add` 报空错误、`memory_commits` 的 `could not parse HEAD`）12-17 已查明修掉。`real` 场景再遇到时看 Agent 读了哪些目录，确认不再出现后删掉这一条。
-- 2026-12-17 修测试偶发失败时，4 份测试程序同时循环跑后端测试（本机负载约 50 到 80），`flow_tests::loops::answers_come_in_the_next_wake_and_questions_outlive_the_session` 失败一次：重启后 60 秒内没等到第三次 `loop.slept`；日志随后被清掉，没看到停在哪一步。接着在负载 50 到 125 下单独循环这一组 40 遍都通过。再遇到时看重启后的会话有没有重新打开、回答有没有送进下一次开工，确认不再出现后删掉这一条。
 - 2026-12-17 查「先发事件、后改内存状态」时，还有一类没改：对话或任务停下（暂停让出位置、取消）时，最后一条事件（`session.parked`、`run.cancelled`）和状态通知发出时它还在内存里，要等 Agent 进程退出（`end_main_session` 等完 `kill()`）后由 `leave` 移出，移出时不再发通知。这段时间里读到的视图仍是「在跑」：取消的对话还能输入、「继续」被拒（`Common::Live`），直到下一条事件。移出不能提前到进程退出之前；要改就在 `leave` 移出后补一条 `Happened::Relisted`，但每次让出位置都会让各端多读一次列表。有人报告取消后还能输入、或「继续」点不了时再做。
 
 <a id="checklist"></a>
