@@ -107,7 +107,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // The process goes away, with the sixth's setup cut off.
     stop(&app).await;
     let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
-    restarted.runs.recover().unwrap();
+    restarted.recover().unwrap();
     assert_eq!(status(&restarted, &sixth), "interrupted");
     assert_eq!(status(&restarted, &seventh), "queued");
     // The interrupted run goes on by itself and keeps its slot; the queued one waits behind it.
@@ -142,7 +142,7 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
     // The process goes away (its runs stop writing before the restarted service writes).
     stop(&app).await;
     let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
-    restarted.runs.recover().unwrap();
+    restarted.recover().unwrap();
     assert_eq!(status(&restarted, &working), "interrupted");
     assert_eq!(left_to(&restarted, &working), "goes_on");
     assert_eq!(left_to(&restarted, &paused), "paused");
@@ -169,7 +169,7 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
             &json!({ "ts": now_ms(), "type": "run.recovered", "actor": "janus", "data": { "auto": true } }),
         ))
         .unwrap();
-    again.runs.recover().unwrap();
+    again.recover().unwrap();
     assert_eq!(left_to(&again, &working), "no_progress");
     again.runs.continue_after_restart();
     again.runs.pump();

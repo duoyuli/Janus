@@ -295,6 +295,7 @@ async fn a_takeover_outlives_a_restart() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     wait_until(&runs2, &run, "T1 held again", |e| {
         e.iter().any(|e| {
@@ -492,6 +493,7 @@ async fn lead_held_after_restart(name: &str) -> (Harness, Arc<Runs>, String) {
         .data(json!({ "id": "left-1", "text": "重启期间的留言" }));
     runs2.k.db.insert_event(&left.into_event(&run, LogOwner::Run)).unwrap();
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     wait_until(&runs2, &run, "the lead held again", |e| e.iter().any(held_by_janus)).await;
     let said = events(&runs2, &run).into_iter().find(held_by_janus).unwrap().text;
@@ -647,6 +649,7 @@ async fn new_goal_after_a_restart(name: &str, goal: Value) {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     assert!(matches!(request_action(&runs2, &run, &req(goal)).await, Ok(ActionReply::Done)));
     let new_goal = |e: &Event| {
         e.kind.as_str() == "session.prompt"
@@ -713,6 +716,7 @@ async fn a_new_goal_hands_a_held_lead_back() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     wait_until(&runs2, &run, "the lead goes on after the restart", |e| resumed(e) == 2).await;
     assert!(!events(&runs2, &run).iter().any(held), "not held for the person after a restart");

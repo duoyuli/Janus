@@ -294,6 +294,7 @@ async fn a_restart_during_the_retry_pause_goes_back_into_the_session() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     wait_until(&runs2, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let opened: Vec<Value> = events(&runs2, &run)

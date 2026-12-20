@@ -181,6 +181,18 @@ impl App {
     }
 }
 
+impl App {
+    /// After a restart, what the previous process left unfinished, in the order each relies on:
+    /// goal runs and the Solos put their records on record as interrupted, then the session layer
+    /// interrupts the commands that were running and withdraws the requests nobody waits on any
+    /// more (docs/architecture/20261116-modules.md#startup).
+    pub fn recover(&self) -> anyhow::Result<()> {
+        self.runs.recover()?;
+        self.solos.recover()?;
+        self.sessions.recover()
+    }
+}
+
 /// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
 /// the inbox and the sessions first (`engine::holding`), then goal runs, the employees, the Solos (the
 /// Loops, team memory and its consolidation), the steward, and last the views, which forget a record that is

@@ -655,6 +655,7 @@ async fn restart_restores_failed_and_blocked() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     assert_eq!(status(&runs2, &run), "interrupted");
     let r = runs2.resume_run(&run).await.unwrap();
     let evs = events(&runs2, &run);

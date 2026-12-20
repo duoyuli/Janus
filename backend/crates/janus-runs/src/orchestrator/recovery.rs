@@ -10,13 +10,11 @@ use super::*;
 use crate::store::RunsDb;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
-use janus_kernel::records::solos::SolosDb;
 use janus_model::pending::{LoggedPause, PauseCause};
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
 use janus_model::run::event_data::AfterAttempt;
-use janus_session::action::store::CommandsDb;
-use janus_session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
+use janus_session::history::{held_when_stopped, open_lead_questions, restore_notes};
 
 impl Runs {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -239,35 +237,12 @@ impl Runs {
         });
     }
 
-    /// Whoever waited on a decision waited in the process that just stopped, so a card still open
-    /// in a run's log can no longer be acted on (a delivered run's included, which has no
-    /// `run.interrupted` to clear it): it is withdrawn. The lead's questions to the person wait
-    /// for their answer across restarts (`open_lead_questions`).
-    fn withdraw_stale_requests(&self) -> Result<()> {
-        for asked in self.k.db.open_requests()? {
-            if is_lead_question(&asked) {
-                continue;
-            }
-            let Some(key) = asked.data.as_ref().and_then(|d| d["key"].as_str()) else { continue };
-            let mut e = ev(EventKind::DecisionWithdrawn, Actor::Janus, "服务重启了，没有人再等这个回答，撤回这个请求")
-                .data(json!({ "key": key }));
-            if let Some(subtask) = asked.subtask.as_deref().filter(|t| !t.is_empty()) {
-                e = e.subtask(subtask).attempt(asked.attempt.unwrap_or_default());
-            }
-            janus_base::config::logged(
-                self.sessions.record(&asked.record_id, e),
-                &format!("withdrawing request {key} of {} after the restart", asked.record_id),
-            );
-        }
-        Ok(())
-    }
-
-    /// After a restart: what was left unfinished is put on record as interrupted, one record at a
-    /// time. One that fails is logged and left as it was (the next start tries it again); the
-    /// others are recovered all the same, and the service starts. Only the database failing to
-    /// list them stops it.
+    /// After a restart: the goal runs left unfinished are put on record as interrupted, one at a
+    /// time, with their open attempts. One that fails is logged and left as it was (the next start
+    /// tries it again); the others are recovered all the same, and the service starts. Only the
+    /// database failing to list them stops it. The Solos recover theirs (`Solos::recover`), and
+    /// the session layer what every record shares (`Sessions::recover`).
     pub fn recover(&self) -> Result<()> {
-        self.k.db.interrupt_commands()?;
         for (run_id, subtask, n) in self.k.db.orphaned_attempts()? {
             janus_base::config::logged(
                 self.k.db.update_attempt(
@@ -283,19 +258,6 @@ impl Runs {
         for run_id in self.k.db.unfinished_runs()? {
             janus_base::config::logged(self.recover_run(&run_id), &format!("recovering run {run_id}"));
         }
-        // A chat, a Loop's session or a consolidation waits for the person, or its Loop's next wake.
-        for id in self.k.db.unfinished_solos()? {
-            let recovered = self
-                .sessions
-                .record(
-                    &id,
-                    ev(EventKind::RunInterrupted, Actor::Janus, AfterRestart::Person.text(Lang::Zh, ""))
-                        .data(json!({ "after": AfterRestart::Person })),
-                )
-                .and_then(|_| self.k.db.set_solo_status(&id, RecordStatus::Interrupted));
-            janus_base::config::logged(recovered, &format!("recovering {id}"));
-        }
-        self.withdraw_stale_requests()?;
         // An accepted run kept its worktree while its conversation was open; nothing works there
         // after a restart, and the result is back where the run started. One whose conversation
         // worked on files after the acceptance keeps that work and is delivered again, which

@@ -61,6 +61,7 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     let (detail, _) = tool(&runs2, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     for method in ["[测试]", "[命令]", "[检查]", "[推理判断]", "[未核实]"] {
@@ -199,6 +200,7 @@ async fn a_failed_check_is_told_kept_and_cleared_by_a_retry() {
     stop_runs(&h.runs).await;
     let runs = served_runs(&h.dir, |_| {});
     runs.recover().unwrap();
+    runs.sessions.recover().unwrap();
     runs.resume_run(&run).await.unwrap();
     let (detail, _) = tool(&runs, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(detail.contains("最近一次没通过验收核对") && detail.contains(&format!("- {gap}")), "{detail}");

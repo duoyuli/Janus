@@ -93,6 +93,7 @@ async fn goal_mode_resumes_the_leads_own_session() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     let evs = events(&runs2, &run);
     let recovered = evs.iter().rev().find(|e| e.kind.as_str() == "run.recovered").unwrap();
@@ -451,6 +452,7 @@ async fn a_restarted_lead_reads_from_where_it_left_the_board() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     let (board, _) = tool(&runs2, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[失败]") && board.contains("T2"), "what came in before the restart: {board}");
@@ -520,6 +522,7 @@ async fn a_new_session_pursues_the_goal_set_last() {
     std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     assert!(settle(&runs2, Duration::from_secs(30), || given() == 2).await, "{}", h.calls());
     runs2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;

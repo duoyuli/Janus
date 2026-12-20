@@ -5,6 +5,8 @@
 use super::*;
 use crate::loops::WakeReason;
 use crate::testkit::{cron, new_loop, wake_prompts};
+use janus_model::record::Actor;
+use janus_model::record::log::ev;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
@@ -321,6 +323,106 @@ async fn a_deleted_teams_loop_and_memories_go_with_it() {
     assert!(h.solos.k.db.memories("ws").unwrap().is_empty(), "the memories go at once");
     let gone = settle(&h.solos, Duration::from_secs(10), || {
         h.solos.loop_def(&id).is_err() && h.solos.k.db.record(&solo).unwrap().is_none()
+    })
+    .await;
+    assert!(gone, "the Loop and its session go");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// After a restart, a Loop wakes when its last `loop.scheduled` said; one whose time passed while
+/// Janus was down wakes once, in a session reopened from its log.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_that_missed_its_time_wakes_once_after_a_restart() {
+    let h = harness("loops-restart", &[("lead", false), ("m1", false)], json!({}));
+    let (id, run) = new_loop(&h.solos, "巡检", cron("0 * * * *"), true).await;
+    wait_until(&h.solos, &run, "the first wake", |e| has(e, "loop.slept")).await;
+    // Pretend the hour passed while the service was down.
+    let live = h.solos.solo(&run).unwrap();
+    h.solos.sessions.emit(
+        &live,
+        ev(EventKind::LoopScheduled, Actor::Janus, "排好下次开工")
+            .data(json!({ "until": now_ms() - 1, "reason": "timer" })),
+    );
+    stop(&h.solos).await;
+    let restarted = served_solos(&h.dir, |_| {});
+    restarted.recover().unwrap();
+    restarted.sessions.recover().unwrap();
+    assert_eq!(status(&restarted, &run), "interrupted");
+    restarted.start_loops().unwrap();
+    wait_until(&restarted, &run, "it wakes once after the restart", |e| count(e, "loop.woke") == 2).await;
+    let second = events(&restarted, &run).into_iter().filter(|e| e.kind.as_str() == "loop.woke").nth(1).unwrap();
+    assert_eq!(second.data.unwrap()["reason"], "timer");
+    wait_until(&restarted, &run, "and sleeps again", |e| count(e, "loop.slept") == 2).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(count(&events(&restarted, &run), "loop.woke"), 2, "missed wakes are not made up one by one");
+    assert!(restarted.loop_def(&id).is_ok());
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// The person's answers reach the agent in the wake they cause, with the questions; a question
+/// the Loop asked outlives its session and a restart, and answering it brings the session back.
+#[tokio::test(flavor = "multi_thread")]
+async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
+    let h = harness("loops-answers", &[("lead", false), ("m1", false)], json!({}));
+    let (_, run) = new_loop(&h.solos, "看看队列", Value::Null, true).await;
+    wait_until(&h.solos, &run, "the first wake", |e| has(e, "loop.slept")).await;
+    let ask = |q: &str| {
+        let (app, run, q) = (h.solos.clone(), run.clone(), q.to_string());
+        async move {
+            let (text, err) = tool(&app, &run, "lead", "ask_user", json!({ "question": q, "why": "只有你能定" })).await;
+            assert!(!err, "{text}");
+            events(&app, &run)
+                .into_iter()
+                .rfind(|e| e.kind.as_str() == "question.escalated")
+                .and_then(|e| e.data.unwrap()["key"].as_str().map(str::to_owned))
+                .unwrap()
+        }
+    };
+    let first = ask("先修哪个？").await;
+    let live = h.solos.solo(&run).unwrap();
+    h.solos
+        .solo_action(
+            &live,
+            &action_of(json!({ "type": "answer", "key": first, "answer": "先修导出", "note": "今天就要" })),
+        )
+        .unwrap();
+    wait_until(&h.solos, &run, "the answer's wake", |e| count(e, "loop.slept") == 2).await;
+    let prompt = wake_prompts(&h.dir).pop().unwrap();
+    assert!(prompt.starts_with("看看队列\n\n用户回答了你的问题："), "{prompt}");
+    assert!(prompt.contains("问：先修哪个？\n  答：先修导出\n  备注：今天就要"), "{prompt}");
+
+    // Asked, then the service restarts: the question still waits, and answering it reopens the
+    // session and wakes the Loop with the answer.
+    let second = ask("要不要发版？").await;
+    stop(&h.solos).await;
+    let restarted = served_solos(&h.dir, |_| {});
+    restarted.recover().unwrap();
+    restarted.sessions.recover().unwrap();
+    restarted.start_loops().unwrap();
+    let body = json!({ "type": "answer", "key": second, "answer": "发" });
+    request_to(&restarted, &run, &req(body)).await.unwrap();
+    wait_until(&restarted, &run, "the wake after the restart", |e| count(e, "loop.slept") == 3).await;
+    let prompt = wake_prompts(&h.dir).pop().unwrap();
+    assert!(prompt.contains("问：要不要发版？\n  答：发") && !prompt.contains("先修哪个"), "{prompt}");
+    assert!(!has(&events(&restarted, &run), "decision.withdrawn"), "a Loop's questions are not withdrawn");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A team deleted while its Loop stayed (the deletion stopped halfway): the next start deletes
+/// the Loop.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loop_whose_team_is_gone_goes_at_the_next_start() {
+    let h = harness("loops-orphan", &[("lead", false), ("m1", false)], json!({}));
+    let (id, solo) = new_loop(&h.solos, "看看有什么新 issue", Value::Null, false).await;
+    stop(&h.solos).await;
+    let restarted = served_solos(&h.dir, |_| {});
+    restarted.k.db.delete_config(janus_store::ConfigKind::Team, "ws").unwrap();
+    restarted.recover().unwrap();
+    restarted.sessions.recover().unwrap();
+    assert!(restarted.loop_def(&id).is_ok(), "it outlived its team");
+    restarted.start_loops().unwrap();
+    let gone = settle(&restarted, Duration::from_secs(10), || {
+        restarted.loop_def(&id).is_err() && restarted.k.db.record(&solo).unwrap().is_none()
     })
     .await;
     assert!(gone, "the Loop and its session go");

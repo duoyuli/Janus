@@ -1,11 +1,13 @@
 //! What the person does to a Solo: talk to it, answer it, decide what its agent asks, switch its
 //! controls, stop its turn or stop it. The rule each action asks is the Solo's (`super::ops`),
-//! with what the service knows of it.
+//! with what the service knows of it. After a restart, the Solos left open are interrupted
+//! (`Solos::recover`).
 
 use super::ops::SoloFacts;
 use super::{Solo, SoloKind};
 use crate::Solos;
 use anyhow::{Result, anyhow, bail};
+use janus_base::lang::Lang;
 use janus_kernel::records::RecordRow;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
@@ -14,9 +16,10 @@ use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::record::ops::{Common, RecordOp, Why};
-use janus_model::record::status::RecordStatus;
+use janus_model::record::status::{AfterRestart, RecordStatus};
 use janus_session::acp::client::AcpConn;
 use janus_session::action::{RecordAction, Refused, Said, SessionAction};
+use serde_json::json;
 use std::sync::Arc;
 
 impl Solos {
@@ -157,6 +160,28 @@ impl Solos {
         };
         self.k.db.set_solo_title(&solo.hub.id, title)?;
         self.k.tell(Happened::Relisted(&solo.hub.id));
+        Ok(())
+    }
+}
+
+impl Solos {
+    /// After a restart: every Solo left open (a chat, a Loop's session, a consolidation) ended with
+    /// the process that held its session, and is put on record as interrupted, one at a time. It
+    /// waits for the person, or its Loop's next wake; one that fails is logged and left as it was
+    /// (the next start tries it again). Only the database failing to list them stops the service.
+    // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
+    pub fn recover(&self) -> anyhow::Result<()> {
+        for id in self.k.db.unfinished_solos()? {
+            let recovered = self
+                .sessions
+                .record(
+                    &id,
+                    ev(EventKind::RunInterrupted, Actor::Janus, AfterRestart::Person.text(Lang::Zh, ""))
+                        .data(json!({ "after": AfterRestart::Person })),
+                )
+                .and_then(|_| self.k.db.set_solo_status(&id, RecordStatus::Interrupted));
+            janus_base::config::logged(recovered, &format!("recovering {id}"));
+        }
         Ok(())
     }
 }

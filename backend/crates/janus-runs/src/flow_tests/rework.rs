@@ -204,6 +204,7 @@ async fn recovery_uses_the_recorded_plan_boundary_and_preserves_legacy_holds() {
             .unwrap();
     }
     h.runs.recover().unwrap();
+    h.runs.sessions.recover().unwrap();
     let live = h.runs.resume_run(id).await.unwrap();
     wait_until(&h.runs, id, "repair completed", |e| subtask_event(e, "subtask.succeeded", "FIX")).await;
     {
@@ -369,6 +370,7 @@ async fn a_rework_survives_a_restart() {
     std::fs::write(h.dir.join("fake/session-s-t0.json"), json!({ "subtask": "T0", "criteria": ["完成"] }).to_string())
         .unwrap();
     h.runs.recover().unwrap();
+    h.runs.sessions.recover().unwrap();
     h.runs.resume_run(id).await.unwrap();
     wait_until(&h.runs, id, "V1 checked again", |e| {
         e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("V1")).count() == 2
@@ -660,6 +662,7 @@ async fn a_retry_whose_session_never_opened_survives_a_restart() {
             .unwrap();
     }
     h.runs.recover().unwrap();
+    h.runs.sessions.recover().unwrap();
     h.runs.resume_run(id).await.unwrap();
     wait_until(&h.runs, id, "T1 done again", |e| {
         e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2

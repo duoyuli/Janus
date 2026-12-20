@@ -27,6 +27,7 @@ async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
         ))
         .unwrap();
     restarted.recover().unwrap();
+    restarted.sessions.recover().unwrap();
     assert_eq!(status(&restarted, &first), "running", "left as it was");
     assert_eq!(status(&restarted, &second), "interrupted");
     restarted.continue_after_restart();
@@ -39,6 +40,7 @@ async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
     let again = served_runs(&h.dir, |c| c.runs.max_running_runs = 2);
     again.k.db.conn().execute_batch("DROP TRIGGER no_events;").unwrap();
     again.recover().unwrap();
+    again.sessions.recover().unwrap();
     assert_eq!(status(&again, &first), "interrupted");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -58,6 +60,7 @@ async fn a_run_that_never_got_set_up_queues_again() {
     // Two slots after the restart: the first run goes on in one, the second may take the other.
     let restarted = served_runs(&h.dir, |c| c.runs.max_running_runs = 2);
     restarted.recover().unwrap();
+    restarted.sessions.recover().unwrap();
     assert_eq!(status(&restarted, &first), "interrupted");
     assert_eq!(status(&restarted, &second), "queued", "back on the queue, not interrupted");
     // Its team's agent cannot run now: it fails to start, and stays failed. Broken before
@@ -110,6 +113,7 @@ async fn a_pause_does_not_outlive_the_delivery_after_a_restart() {
         restarted.k.db.insert_event(&janus_agents::testkit::event_from_json(&run, &e)).unwrap();
     }
     restarted.recover().unwrap();
+    restarted.sessions.recover().unwrap();
     assert_eq!(left_to(&restarted, &run), "goes_on");
     stop_runs(&restarted).await;
     let _ = std::fs::remove_dir_all(&h.dir);

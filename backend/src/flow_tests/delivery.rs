@@ -112,7 +112,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
         .unwrap();
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
-    restarted.runs.recover().unwrap();
+    restarted.recover().unwrap();
     let evs = events(&restarted, &run);
     assert!(settled(&evs, "q-member") && !settled(&evs, &left));
     let body = json!({ "type": "answer", "key": "q-member", "subtask": "T1", "answer": "测试" });
@@ -290,7 +290,7 @@ async fn decisions_answered_after_a_restart_leave_the_inbox() {
     assert_eq!(asks(&h.app), 4);
     stop(&h.app).await;
     let app = served_app(&h.dir, |_| {});
-    app.runs.recover().unwrap();
+    app.recover().unwrap();
     assert_eq!(asks(&app), 4, "they wait across the restart");
     for (i, key) in keys.iter().enumerate() {
         let body = json!({ "type": "answer", "key": key, "subtask": "", "answer": "A", "commandId": format!("c{i}") });
@@ -424,7 +424,7 @@ async fn questions_replied_to_after_a_restart_are_settled_by_the_lead() {
     wait_delivered(&h.app, &run).await;
     stop(&h.app).await;
     let app = served_app(&h.dir, |_| {});
-    app.runs.recover().unwrap();
+    app.recover().unwrap();
     assert_eq!(lead_asks(&app, &run).0, 2, "they wait across the restart");
     let body = json!({ "type": "message", "member": "lead", "text": "两个都选 B", "commandId": "c1" });
     let reply = app.request_action(&run, &req(body)).await;

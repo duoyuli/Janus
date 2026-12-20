@@ -101,6 +101,7 @@ async fn a_restart_does_not_tell_the_lead_again() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     wait_delivered(&runs2, &run).await;
     let evs = events(&runs2, &run);

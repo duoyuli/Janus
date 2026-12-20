@@ -174,7 +174,7 @@ async fn main() -> Result<()> {
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
-    app.runs.recover()?;
+    app.recover()?;
     app.library.sync_seeds()?;
     app.sessions.reset_stale_checks()?;
     app.sessions.check_outdated_agents()?;

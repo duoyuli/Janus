@@ -62,6 +62,7 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     assert!(!cwd.exists(), "nothing works there after a restart");
     request_action(&runs2, &run, &req(json!({ "type": "message", "member": "lead", "text": "再补一份说明" })))
         .await
@@ -111,6 +112,7 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     stop_runs(&h.runs).await;
     let runs = served_runs(&h.dir, |_| {});
     runs.recover().unwrap();
+    runs.sessions.recover().unwrap();
     request_action(&runs, &run, &req(json!({ "type": "message", "member": "lead", "text": "再看看" })))
         .await
         .ok()
@@ -376,6 +378,7 @@ async fn work_after_acceptance_committed_or_cut_off_is_delivered_again() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     assert_eq!(status(&runs2, &run), "delivered");
     let again = events(&runs2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap();
     assert!(again.data.unwrap()["summary"].as_str().unwrap().contains("服务重启"), "{}", again.text);

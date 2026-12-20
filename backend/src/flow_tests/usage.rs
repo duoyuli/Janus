@@ -88,7 +88,7 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
     let before = janus_agents::usage::ledger(&evs);
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.runs.recover().unwrap();
+    app2.recover().unwrap();
     let replayed: Vec<Event> = app2.k.db.events(&run, 0).unwrap().into_iter().filter(|e| e.seq <= last).collect();
     assert_eq!(
         serde_json::to_value(&before).unwrap(),

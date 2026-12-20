@@ -120,7 +120,7 @@ async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.runs.recover().unwrap();
+    app2.recover().unwrap();
     let interrupted = events(&app2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.interrupted").unwrap();
     let d = interrupted.data.unwrap();
     assert_eq!(d["after"], "janus_paused", "it waits for the person");

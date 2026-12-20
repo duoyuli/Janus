@@ -285,7 +285,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     stop(&h.app).await;
     std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
     let app2 = served_app(&h.dir, |_| {});
-    app2.runs.recover().unwrap();
+    app2.recover().unwrap();
     app2.runs.resume_run(&run).await.unwrap();
     lead_started(2).await;
     assert!(h.calls().contains("collaboration ok resumed"), "the lead is told it continues");

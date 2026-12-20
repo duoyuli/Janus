@@ -121,6 +121,18 @@ pub(super) fn act(h: &Harness, id: &str, a: Value) {
 /// The person's request `req` on Solo record `id`, as the service takes it for a Solo: the session
 /// layer checks it, then the Solo does it.
 pub(super) async fn request(h: &Harness, id: &str, req: &ActionRequest) -> Result<ActionReply, Refused> {
-    let solos = &h.solos;
+    request_to(&h.solos, id, req).await
+}
+
+/// `request` to `solos`, which may be a restart's.
+pub(super) async fn request_to(solos: &Arc<Solos>, id: &str, req: &ActionRequest) -> Result<ActionReply, Refused> {
     solos.sessions.request_action(id, req, |row| async move { solos.act_on_solo(&row, &req.action).await }).await
+}
+
+/// The service behind `solos` exits, leaving what a process that ends leaves: its agents are
+/// killed. A restart in these tests stops the old Solos before making new ones.
+pub(super) async fn stop(solos: &Solos) {
+    for solo in janus_session::testkit::drain(&solos.registry) {
+        stop_hub(&solo.hub).await;
+    }
 }

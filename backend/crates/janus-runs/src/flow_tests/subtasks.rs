@@ -174,6 +174,7 @@ async fn a_freed_subtask_stays_freed_across_a_restart() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     runs2.resume_run(&run).await.unwrap();
     let recovered = events(&runs2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.recovered").unwrap();
     let d1 = recovered.data.unwrap()["subtasks"].as_array().unwrap().iter().find(|t| t["id"] == "D1").unwrap().clone();
@@ -293,6 +294,7 @@ async fn traces_check_results_and_mark_stale_conclusions() {
     stop_runs(&h.runs).await;
     let runs2 = served_runs(&h.dir, |_| {});
     runs2.recover().unwrap();
+    runs2.sessions.recover().unwrap();
     let r = runs2.resume_run(&run).await.unwrap();
     while r.hub.st.lock().unwrap().mcp_token.is_empty() {
         tokio::time::sleep(Duration::from_millis(100)).await;

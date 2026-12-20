@@ -223,6 +223,7 @@ async fn accepting_a_stored_delivery_withdraws_its_questions() {
     stop_runs(&h.runs).await;
     let restarted = served_runs(&h.dir, |_| {});
     restarted.recover().unwrap();
+    restarted.sessions.recover().unwrap();
     assert!(restarted.run(&run).is_none(), "a delivered run comes back only when something needs it");
     assert!(matches!(request_action(&restarted, &run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
     let evs = events(&restarted, &run);

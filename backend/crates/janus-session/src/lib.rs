@@ -33,6 +33,7 @@ mod member;
 pub mod messages;
 pub mod open;
 mod records;
+mod recover;
 pub mod registry;
 pub mod requests;
 pub mod router;
