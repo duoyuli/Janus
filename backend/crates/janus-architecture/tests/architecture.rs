@@ -986,33 +986,14 @@ fn goal_runs_are_asked_through_their_port() {
     assert!(found.is_empty(), "ask goal runs through janus_ports::GoalRuns:\n{}", found.join("\n"));
 }
 
-/// What the steward names of the other parts, and why. The rest it asks through the ports
-/// (`GoalRuns`, `SoloStarts`, `Records`, `RecordViews`), so it can be a package of its own.
-const STEWARD_NAMES: &[(&str, &str)] = &[
-    ("team::memory", "a memory's kind in a word, for the follow-up after a consolidation; moves with the Solos"),
-    (
-        "team::memory::consolidation",
-        "what a consolidation kept of the person's corrections, for that follow-up; moves with the Solos",
-    ),
-];
-
+/// The steward names no other part: it asks them through the ports (`GoalRuns`, `SoloStarts`,
+/// `Records`, `RecordViews`, `TeamMemory`), so it can be a package of its own.
 #[test]
 fn the_steward_asks_the_other_parts_through_ports() {
     let uses = part_uses();
-    let named: Vec<String> = uses
-        .get("steward")
-        .into_iter()
-        .flatten()
-        .filter(|(to, _)| !STEWARD_NAMES.iter().any(|(part, _)| part == *to))
-        .map(|(to, how)| format!("{to}: {how}"))
-        .collect();
+    let named: Vec<String> =
+        uses.get("steward").into_iter().flatten().map(|(to, how)| format!("{to}: {how}")).collect();
     assert!(named.is_empty(), "the steward asks these through janus_ports:\n{}", named.join("\n"));
-    let stale: Vec<&str> = STEWARD_NAMES
-        .iter()
-        .map(|(part, _)| *part)
-        .filter(|part| !uses.get("steward").is_some_and(|u| u.contains_key(part)))
-        .collect();
-    assert!(stale.is_empty(), "the steward no longer names these; take them out of STEWARD_NAMES: {stale:?}");
 }
 
 /// What a migration step may name through `crate::`, and why. Steps hold their own copy of the

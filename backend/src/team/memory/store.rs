@@ -4,40 +4,14 @@
 
 use anyhow::{Result, bail};
 use janus_base::wire_enum;
+use janus_model::memory::{Memory, MemoryBasis, MemoryKind, MemoryRef};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_store::Db;
 use rusqlite::{OptionalExtension, Transaction, params};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::collections::HashMap;
-
-wire_enum! {
-    /// What a memory is: a fact about the project, a decision and its reason, a trap someone fell
-    /// into, how to do something, or what the person asked for or corrected.
-    #[derive(Default)]
-    pub enum MemoryKind {
-        #[default]
-        Fact = "fact",
-        Decision = "decision",
-        Pitfall = "pitfall",
-        HowTo = "howto",
-        Preference = "preference",
-    }
-}
-
-wire_enum! {
-    /// What a memory rests on: the person said it, its writer checked it (ran it, read the files,
-    /// a test passed), or its writer inferred it and has not checked. Memories written before
-    /// there was a basis are taken as inferred.
-    #[derive(Default)]
-    pub enum MemoryBasis {
-        Said = "said",
-        Checked = "checked",
-        #[default]
-        Inferred = "inferred",
-    }
-}
 
 wire_enum! {
     /// What ended a version of a memory (`memory_revisions.change`).
@@ -52,55 +26,6 @@ wire_enum! {
         Restored = "restored",
         /// The person deleted the memory: only its title stays, until the next consolidation is told.
         UserDeleted = "user_deleted",
-    }
-}
-
-/// A file a memory rests on: its path in the working directory, and a hash of what it held when the
-/// memory was written (`orchestrator/memory/refs.rs`).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct MemoryRef {
-    pub path: String,
-    pub hash: String,
-}
-
-/// One memory, as stored and as the app and the agents read it. `record_id` and `who` say who
-/// wrote this version: a member of that run, or the agent of that consolidation (`who` is its member
-/// id, `author` its name), or the person (`who` is `Actor::User`, no record); who wrote it first is in its
-/// revisions. `external`: a session that wrote it, or a memory merged into it, had read outside
-/// content first. `record_title` (a run's goal, a Solo's title) and `record_status` are read from
-/// the record beside it: a memory from a cancelled run is not handed to later runs, and the next
-/// consolidation removes it.
-// @project-doc docs/domains/20261123-team_memory.md#memory_model
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Memory {
-    pub id: String,
-    pub team: String,
-    pub kind: MemoryKind,
-    pub title: String,
-    pub hook: String,
-    pub body: String,
-    pub refs: Vec<MemoryRef>,
-    pub external: bool,
-    pub basis: MemoryBasis,
-    pub record_id: Option<String>,
-    pub who: Actor,
-    pub author: String,
-    pub created_at: i64,
-    pub updated_at: i64,
-    pub record_title: Option<String>,
-    pub record_status: Option<RecordStatus>,
-}
-
-impl Memory {
-    /// Whether later runs get it: not when the run that wrote it was cancelled.
-    pub fn in_use(&self) -> bool {
-        self.record_status != Some(RecordStatus::Cancelled)
-    }
-
-    /// Whether this version is the person's own.
-    pub fn by_user(&self) -> bool {
-        self.who == Actor::User
     }
 }
 

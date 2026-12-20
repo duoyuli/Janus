@@ -3,7 +3,6 @@
 //! so a reader knows which of them changed since.
 
 use super::*;
-use crate::team::memory::store::MemoryRef;
 
 /// How many files a memory may rest on.
 pub(super) const REFS_MAX: usize = 5;

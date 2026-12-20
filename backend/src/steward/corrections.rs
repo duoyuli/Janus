@@ -8,13 +8,13 @@ use super::follow_ups::{GOAL_MAX, TEXT_MAX};
 use crate::app::App;
 use crate::steward::store::wiki::WikiDb;
 use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
-use crate::team::memory::consolidation::Corrections;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
+use janus_model::memory::{Corrections, kind_label};
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
 
@@ -31,7 +31,7 @@ const GOAL_LINE_MAX: usize = 80;
 
 impl App {
     /// Consolidation `run` was delivered: when it wrote or rewrote preferences or ways of working
-    /// (`consolidation_corrections`), note one follow-up for its team, from Janus, with what the
+    /// (`TeamMemory::corrections`), note one follow-up for its team, from Janus, with what the
     /// goal goes with written (`corrections_detail`). Once a consolidation: the follow-up keeps
     /// which (`NotedBy::Consolidation`), and one noted from it already is not noted again. One
     /// with the same words as a follow-up the person still has, took back or deleted is not noted
@@ -41,7 +41,7 @@ impl App {
         if self.k.db.follow_up_of_consolidation(run)?.is_some() {
             return Ok(());
         }
-        let Some(c) = self.consolidation_corrections(run)? else { return Ok(()) };
+        let Some(c) = self.ports.memory.corrections(run)? else { return Ok(()) };
         let l = self.k.language();
         let titles: Vec<&str> = c.memories.iter().map(|m| m.title.as_str()).collect();
         let (team, n, titles) = (&c.team, titles.len(), titles.join(l.pick("、", ", ")));
@@ -135,7 +135,7 @@ fn corrections_detail(c: &Corrections, l: Lang) -> String {
         ),
     );
     for (i, m) in c.memories.iter().enumerate() {
-        let kind = crate::team::memory::kind_label(m.kind, l);
+        let kind = kind_label(m.kind, l);
         let (n, title, hook, body) = (i + 1, &m.title, &m.hook, clip(m.body.trim(), BODY_MAX));
         let line = tr!(l, "\n{n}.［{kind}］{title}：{hook}\n   {body}", "\n{n}. [{kind}] {title}: {hook}\n   {body}");
         if !put(&mut out, &line) {
@@ -183,9 +183,8 @@ fn corrections_detail(c: &Corrections, l: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::team::memory::consolidation::CorrectedIn;
-    use crate::team::memory::said::{Said, SaidTo, Speaker};
-    use crate::team::memory::store::{Memory, MemoryKind};
+    use janus_model::memory::said::{Said, SaidTo, Speaker};
+    use janus_model::memory::{CorrectedIn, Memory, MemoryKind};
 
     fn memory(title: &str, kind: MemoryKind, body: &str) -> Memory {
         Memory {

@@ -1,14 +1,17 @@
 //! Goal runs as the other parts ask them (`janus_ports::GoalRuns`): a Loop and the steward queue a
-//! goal, a Loop and the team memory's consolidation read what a run delivered.
+//! goal, a Loop and the team memory's consolidation read what a run delivered, a Loop passes news
+//! to the lead of a run it dispatched.
 
 use crate::Runs;
 use crate::store::merge_backs::MergeBacksDb;
 use anyhow::{Context, Result};
+use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
 use janus_model::run::merge::{MergeBack, delivery_text};
 use janus_model::run::origin::Origin;
 use janus_ports::{Boxed, GoalRuns};
+use janus_session::{SendTo, Sender, Steer};
 use serde_json::Value;
 
 impl GoalRuns for Runs {
@@ -43,5 +46,12 @@ impl GoalRuns for Runs {
 
     fn merge_backs_since(&self, since: i64) -> Result<Vec<MergeBack>> {
         self.k.db.merge_backs_since(since)
+    }
+
+    fn message_lead(&self, run_id: &str, text: &dyn Fn(Lang) -> String) -> Result<bool> {
+        let Some(run) = self.run(run_id) else { return Ok(false) };
+        let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text(run.hub.lang), &[]);
+        self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
+        Ok(true)
     }
 }

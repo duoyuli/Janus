@@ -132,6 +132,8 @@ pub(crate) struct Ports {
     /// What a record's view shows, for the steward; who has a record paused and what a run used,
     /// for goal runs and the Loops.
     pub(crate) views: Arc<dyn janus_ports::RecordViews>,
+    /// What a consolidation kept of the person's corrections, for the steward.
+    pub(crate) memory: Arc<dyn janus_ports::TeamMemory>,
 }
 
 impl App {
@@ -146,6 +148,7 @@ impl App {
         sessions.max_agent_sessions = sessions.max_agent_sessions.max(runs.max_running_runs + 1);
         let worktree_writes = Arc::new(janus_model::worktrees::WorktreeWrites::default());
         let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| {
+            let memory: Arc<dyn janus_ports::TeamMemory> = Arc::new(ports::TeamMemoryOf(me.clone()));
             let sessions = janus_session::Sessions::new(
                 k.clone(),
                 agents.clone(),
@@ -159,7 +162,7 @@ impl App {
                 library.clone(),
                 runs,
                 views.clone(),
-                Arc::new(crate::team::memory::TeamMemoryOf(me.clone())),
+                memory.clone(),
                 worktree_writes.clone(),
             );
             App {
@@ -188,6 +191,7 @@ impl App {
                     solos: Arc::new(ports::SoloStartsOf(me.clone())),
                     records: Arc::new(crate::inbox::ports::RecordsOf(me.clone())),
                     views,
+                    memory,
                 },
             }
         });

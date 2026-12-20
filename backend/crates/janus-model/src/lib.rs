@@ -14,6 +14,7 @@ pub mod employee;
 pub mod inbox;
 pub mod json;
 pub mod loops;
+pub mod memory;
 pub mod pending;
 pub mod record;
 pub mod run;

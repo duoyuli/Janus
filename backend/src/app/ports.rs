@@ -1,13 +1,17 @@
-//! The Solo kinds as the steward asks them (`janus_ports::SoloStarts`): chats and Loops are parts
-//! side by side here, so what answers for both of them is put together where the app is.
+//! The Solo kinds as the steward asks them (`janus_ports::SoloStarts`), and the team memory as goal
+//! runs and the steward ask it (`janus_ports::TeamMemory`): chats and Loops, the team memory and
+//! its consolidation are parts side by side here, so what answers for them is put together where
+//! the app is.
 
 use crate::app::App;
 use crate::team::loops::{LoopDef, LoopState};
 use anyhow::{Context, Result};
+use janus_base::lang::Lang;
 use janus_model::chat::{ChatOpening, ChatWho, ChatWith};
 use janus_model::loops::LoopGlance;
+use janus_model::memory::Corrections;
 use janus_model::record::status::RunOrigin;
-use janus_ports::SoloStarts;
+use janus_ports::{SoloStarts, TeamMemory};
 use std::sync::{Arc, Weak};
 
 /// The chats and Loops of the app it is wired into.
@@ -48,5 +52,18 @@ impl SoloStarts for SoloStartsOf {
 
     fn wake_loop_now(&self, id: &str) -> Result<()> {
         self.app()?.wake_loop_now(id).map(drop)
+    }
+}
+
+/// The team memory and its consolidation of the app it is wired into.
+pub(crate) struct TeamMemoryOf(pub(crate) Weak<App>);
+
+impl TeamMemory for TeamMemoryOf {
+    fn note(&self, team: &str, l: Lang) -> String {
+        self.0.upgrade().map(|app| app.team_memory_note(team, l)).unwrap_or_default()
+    }
+
+    fn corrections(&self, id: &str) -> Result<Option<Corrections>> {
+        self.0.upgrade().map_or(Ok(None), |app| app.consolidation_corrections(id))
     }
 }

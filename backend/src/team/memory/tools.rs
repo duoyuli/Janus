@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::team::memory::store::MemoryDb;
-use crate::team::memory::store::{ChangeBy, MemoryBasis, MemoryChange, MemoryRef, MemoryWrite};
+use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;

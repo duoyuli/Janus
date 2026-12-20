@@ -106,6 +106,10 @@ impl janus_ports::TeamMemory for Nothing {
     fn note(&self, _: &str, _: Lang) -> String {
         String::new()
     }
+
+    fn corrections(&self, _: &str) -> anyhow::Result<Option<janus_model::memory::Corrections>> {
+        Ok(None)
+    }
 }
 
 /// A run of `team_size` members (the first leads) in memory, with no service behind it.

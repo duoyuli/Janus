@@ -6,10 +6,11 @@
 use super::*;
 use crate::team::memory::MemoryTool;
 use crate::team::memory::store::MemoryDb;
-use crate::team::memory::store::{MemoryBasis, MemoryKind, MemoryWrite};
+use crate::team::memory::store::MemoryWrite;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
+use janus_model::memory::{MemoryBasis, MemoryKind};
 use janus_model::record::RecordKind;
 use janus_model::tools::MemoryAccess;
 

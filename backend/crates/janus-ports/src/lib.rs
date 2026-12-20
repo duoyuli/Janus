@@ -15,6 +15,7 @@ use janus_kernel::records::RecordRow;
 use janus_model::chat::ChatOpening;
 use janus_model::inbox::InboxLists;
 use janus_model::loops::LoopGlance;
+use janus_model::memory::Corrections;
 use janus_model::pending::{LoggedPause, RecordAsks};
 use janus_model::record::glance::RecordGlance;
 use janus_model::record::status::RunOrigin;
@@ -52,14 +53,24 @@ pub trait GoalRuns: Send + Sync {
 
     /// Every run's merge-backs at or after `since` (ms), oldest first.
     fn merge_backs_since(&self, since: i64) -> Result<Vec<MergeBack>>;
+
+    /// Leave a message from Janus for the lead of run `run_id` while it is in memory, worded by
+    /// `text` in the run's language, and have the lead read it; `false` when it is not in memory.
+    fn message_lead(&self, run_id: &str, text: &dyn Fn(Lang) -> String) -> Result<bool>;
 }
 
-/// What goal runs ask of the team memory: what a session that may write it is told of it. The team
-/// memory answers it.
+/// What the other parts ask of the team memory: goal runs, what a session that may write it is
+/// told of it; the steward, what a consolidation kept of the person's corrections. The team memory
+/// answers it.
 pub trait TeamMemory: Send + Sync {
     /// The part of a session's system layer about team `team`'s memory, in `l`, for a session
     /// that may write it: how many memories earlier runs kept, and how to weigh them.
     fn note(&self, team: &str, l: Lang) -> String;
+
+    /// What consolidation `id` kept of the person's corrections: the preferences and ways of
+    /// working it wrote or rewrote, and what the person said in the runs it was told of. `None`
+    /// unless it was delivered, is not undone, its team is still there and it kept such a memory.
+    fn corrections(&self, id: &str) -> Result<Option<Corrections>>;
 }
 
 /// What the steward asks of the Solos: start a chat, see the teams' Loops, wake one. The Solo

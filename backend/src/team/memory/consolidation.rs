@@ -7,7 +7,6 @@ use super::*;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::team::memory::commits::{self, Commit, Span};
-use crate::team::memory::said::{Said, Speaker};
 use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
 use janus_base::pill::Tone;
@@ -781,25 +780,6 @@ When you finish: send a message whose first line says what you changed (how many
     }
 }
 
-/// What a consolidation kept of the person's corrections (`App::consolidation_corrections`).
-pub(crate) struct Corrections {
-    /// The team's name.
-    pub(crate) team: String,
-    /// The preferences and ways of working it wrote or rewrote, as it left them.
-    pub(crate) memories: Vec<Memory>,
-    /// The runs it was told of in which the person said something, the latest first.
-    pub(crate) runs: Vec<CorrectedIn>,
-    /// The team's digital employees by name, and whether each leads it; the lead first.
-    pub(crate) employees: Vec<(String, bool)>,
-}
-
-/// A run a consolidation was told of, and what the person said in it.
-pub(crate) struct CorrectedIn {
-    pub(crate) id: String,
-    pub(crate) goal: String,
-    pub(crate) said: Vec<Said>,
-}
-
 /// What a consolidation's prompt reads of each delivered run: its delivery and what was said in it.
 struct Told<'a> {
     /// The day a run was created, in Janus's time zone.
@@ -904,7 +884,7 @@ impl KindHooks for ConsolidationHooks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::team::memory::said::SaidTo;
+    use janus_model::memory::said::SaidTo;
 
     fn delivered(id: &str, goal: &str) -> janus_kernel::records::RecordRow {
         janus_kernel::records::RecordRow {

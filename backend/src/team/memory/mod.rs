@@ -12,7 +12,7 @@
 
 use crate::app::App;
 use crate::team::memory::store::MemoryDb;
-use crate::team::memory::store::{Memory, MemoryBasis, MemoryKind, MemoryRevision};
+use crate::team::memory::store::MemoryRevision;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
@@ -26,6 +26,8 @@ use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::{Happened, Listener};
 use janus_library::employee::Employee;
+use janus_model::memory::said::{Said, SaidTo, Speaker};
+use janus_model::memory::{CorrectedIn, Corrections, Memory, MemoryBasis, MemoryKind, MemoryRef, kind_label};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, SoloKind};
@@ -114,17 +116,6 @@ impl MemoryAttention {
             MemoryAttention::RefsChanged => Tone::Amber,
             MemoryAttention::NeverUsed | MemoryAttention::LongUnused | MemoryAttention::None => Tone::Gray,
         }
-    }
-}
-
-/// A memory's kind in a word.
-pub(crate) fn kind_label(kind: MemoryKind, l: Lang) -> &'static str {
-    match kind {
-        MemoryKind::Fact => l.pick("事实", "Fact"),
-        MemoryKind::Decision => l.pick("决定", "Decision"),
-        MemoryKind::Pitfall => l.pick("坑", "Pitfall"),
-        MemoryKind::HowTo => l.pick("做法", "How-to"),
-        MemoryKind::Preference => l.pick("偏好", "Preference"),
     }
 }
 
@@ -378,15 +369,6 @@ impl App {
             "\n\n团队记忆：{there}。记忆不是规则：团队共享资料、你的目标和用户的话优先；记忆也可能过时。",
             "\n\nTeam memory: {there}. Memories are not rules: the shared team context, your goal and the person's words take precedence, and a memory may be out of date."
         )
-    }
-}
-
-/// The team memory as goal runs ask it (`janus_ports::TeamMemory`).
-pub(crate) struct TeamMemoryOf(pub(crate) std::sync::Weak<App>);
-
-impl janus_ports::TeamMemory for TeamMemoryOf {
-    fn note(&self, team: &str, l: Lang) -> String {
-        self.0.upgrade().map(|app| app.team_memory_note(team, l)).unwrap_or_default()
     }
 }
 
@@ -743,7 +725,7 @@ mod tests {
         std::fs::write(root.join("c.md"), "c").unwrap();
         let now = 100 * DAY_MS;
         let refs_to = |path: &str| refs::take(&root, &[path.to_string()], Lang::Zh).unwrap();
-        let memory = |id: &str, refs: Vec<crate::team::memory::store::MemoryRef>| {
+        let memory = |id: &str, refs: Vec<MemoryRef>| {
             let mut m = sample(id, "");
             m.id = id.into();
             m.updated_at = now - 60 * DAY_MS;

@@ -121,7 +121,7 @@ async fn a_git_team_with_no_memories_starts_its_first_consolidation_from_its_com
     let (said, err) = tool(&h.app, &first, "lead", "remember", remember("发布先打日期标签")).await;
     assert!(!err, "{said}");
     let kept = h.app.k.db.memories("ws").unwrap().remove(0);
-    assert!(kept.external && kept.basis == crate::team::memory::store::MemoryBasis::Inferred, "{kept:?}");
+    assert!(kept.external && kept.basis == janus_model::memory::MemoryBasis::Inferred, "{kept:?}");
 
     // Once: saving the team again, or Janus starting again, does not start another.
     h.app.first_from_commits("ws");

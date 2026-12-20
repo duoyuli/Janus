@@ -1069,19 +1069,18 @@ Decisions:
         let row = self.k.db.record(id)?.with_context(|| tr!(lang, "没有任务 {id}", "No run {id}"))?;
         let status = row.status;
         let mine = row.origin.loop_id() == Some(def.id.as_str());
-        let live = match status {
-            RecordStatus::Starting | RecordStatus::Running if mine => self.runs.run(id),
-            _ => None,
+        let title = def.title();
+        let told = match status {
+            RecordStatus::Starting | RecordStatus::Running if mine => self.ports.runs.message_lead(id, &|l| {
+                tr!(
+                    l,
+                    "（来自团队的值班「{title}」，不是用户本人）\n{news}",
+                    "(From the team Loop \"{title}\", not the person)\n{news}"
+                )
+            })?,
+            _ => false,
         };
-        if let Some(run) = live {
-            let title = def.title();
-            let text = tr!(
-                run.hub.lang,
-                "（来自团队的值班「{title}」，不是用户本人）\n{news}",
-                "(From the team Loop \"{title}\", not the person)\n{news}"
-            );
-            let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
-            self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
+        if told {
             if let Some(p) = self.dispatch_pause(id) {
                 let paused = p.words(lang);
                 return Ok(tr!(
