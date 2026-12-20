@@ -18,17 +18,19 @@ final class AppStores {
     let chats: ChatsStore
     let loops: LoopsStore
     let memory: MemoryStore
+    let library: LibraryStore
     /// How stores are built, for the demonstration's.
     @ObservationIgnored let assemble: Assemble
     /// The demonstration shown over the window, on stores of its own (`startTour`).
     private(set) var tour: Tour?
 
-    init(root: AppStore, steward: StewardStore, chats: ChatsStore, loops: LoopsStore, memory: MemoryStore, assemble: @escaping Assemble) {
+    init(root: AppStore, steward: StewardStore, chats: ChatsStore, loops: LoopsStore, memory: MemoryStore, library: LibraryStore, assemble: @escaping Assemble) {
         self.root = root
         self.steward = steward
         self.chats = chats
         self.loops = loops
         self.memory = memory
+        self.library = library
         self.assemble = assemble
     }
 
@@ -39,7 +41,7 @@ final class AppStores {
         async let r: Void = root.loadRuns()
         _ = await (m, r)
         await root.loadSetup()
-        await root.loadLibrary()
+        await library.loadLibrary()
         await root.inbox.refresh(root)
         root.followEvents()
         root.openGuideIfNew()

@@ -109,10 +109,6 @@ extension AppStore {
     /// Employee edited in the sheet (empty id for a new one). The sheet belongs to the settings
     /// panel, so it opens only through `editEmployee`, which opens the panel too.
     var editingEmployee: JSON? { sheet { if case .employee(let e) = $0 { e } else { nil } } }
-    var editingMcp: McpEditing? {
-        get { sheet { if case .mcp(let e) = $0 { e } else { nil } } }
-        set { setSheet(newValue, AppSheet.mcp) { if case .mcp(let e) = $0 { e } else { nil } } }
-    }
     /// The sheet that creates the digital employees a chat proposed, while it is open.
     var proposalSheet: ProposalSheet? {
         get { sheet { if case .proposal(let p) = $0 { p } else { nil } } }

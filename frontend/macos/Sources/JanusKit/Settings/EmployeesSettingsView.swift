@@ -315,7 +315,6 @@ struct EmployeeEditor: View {
         .task(id: "\(draft["agent"].str)|\(draft["session"])|\(agent?["options"] ?? .null)|\(draft["name"].str)|\(draft["initials"].str)") {
             if let j = await store.judgeEmployeeDraft(draft, for: me) { judged = j }
         }
-        .task { await store.loadLibrary() }
         .onDisappear { store.employeeEditorGone(me); store.employeeHistory = EmployeeHistory() }
     }
 

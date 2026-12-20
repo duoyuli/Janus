@@ -3,25 +3,41 @@ import JanusBase
 import JanusDesign
 import JanusWire
 
-/// The resource library's requests (Settings › 资源库): each one, then the library read again
+/// The resource library (Settings › 资源库) and its requests: each one, then the library read again
 /// (`mutate`), so the pages only say what to do and show what came back.
-extension AppStore {
+@Observable @MainActor
+final class LibraryStore {
+    let root: AppStore
+    let api: API
+
+    /// The resource library: `items` (skills and MCP servers) and `sources`; nil until a page showed it.
+    var library: JSON?
+    /// Sources being fetched, so every screen shows the same progress.
+    var updatingSources: Set<String> = []
+    /// 推荐 on the library's tabs, as the service lists it.
+    var recommended: JSON = .null
+    /// The MCP server open in its editor.
+    var editingMcp: AppStore.McpEditing? {
+        get { root.sheet { if case .mcp(let e) = $0 { e } else { nil } } }
+        set { root.setSheet(newValue, AppSheet.mcp) { if case .mcp(let e) = $0 { e } else { nil } } }
+    }
+
+    init(root: AppStore) {
+        self.root = root
+        api = root.api
+    }
+
     var libraryResources: [JSON] { library?["resources"].array ?? [] }
     var librarySources: [JSON] { library?["sources"].array ?? [] }
 
     func loadLibrary() async {
         let context = L.text("读取资源库失败")
         let again: @MainActor () async -> Void = { [weak self] in await self?.loadLibrary() }
-        if await !refresh(self, \.library, "/api/library", context: context, retry: again, { $0 }), library == nil {
+        if await !root.refresh(self, \.library, "/api/library", context: context, retry: again, { $0 }), library == nil {
             // The pages show an empty library rather than wait for one.
             library = ["resources": [], "sources": []]
         }
-        await refresh(self, \.recommended, "/api/library/recommended", context: context, retry: again) { $0 }
-    }
-
-    /// Prepares a server again: a command started once in its sandbox, a URL reached; its tools counted.
-    func warmMcp(_ id: String) async {
-        await mutate(.post, "/api/library/mcp/\(API.q(id))/warm", then: loadLibrary)
+        await root.refresh(self, \.recommended, "/api/library/recommended", context: context, retry: again) { $0 }
     }
 
     /// Sources whose remote moved on since the last fetch (the server checks every few hours).
@@ -47,13 +63,13 @@ extension AppStore {
 
     /// Save one of the library's settings and keep what the server answered.
     private func saveLibrarySetting(_ path: String, _ body: JSON, keep: (JSON) -> Void) async {
-        if let r = await mutate(.put, path, body) { keep(r) }
+        if let r = await root.mutate(.put, path, body) { keep(r) }
     }
 
     /// Ask every remote now, instead of waiting for the server's next round.
     func checkSources() async {
         // With auto-update on, the check fetches what moved on: as long as a few clones.
-        if let r = await mutate(.post, "/api/library/sources/check", timeout: 600, then: loadLibrary) { show(r["text"].str) }
+        if let r = await root.mutate(.post, "/api/library/sources/check", timeout: 600, then: loadLibrary) { root.show(r["text"].str) }
     }
 
     /// Fetch the given sources again (all with updates when nil); items imported from them follow.
@@ -71,47 +87,35 @@ extension AppStore {
             updatingSources.remove(id)
         }
         await loadLibrary()
-        show(said.joined(separator: "\n"))
-    }
-
-    /// An MCP server open in the library's editor: what the editor starts from, the server as the
-    /// library lists it (nil for a new one), whether it opens on the form or the JSON, and what to
-    /// fill in (a recommended server that needs a key).
-    struct McpEditing: Identifiable {
-        /// The server the editor opens on, as the service wrote it out.
-        let edit: McpEdit
-        let item: JSON?
-        var json = false
-        var note = ""
-        var id: String { edit.draft.id }
+        root.show(said.joined(separator: "\n"))
     }
 
     /// Opens the MCP editor on a new server, or on a saved one read whole first, values included.
     func editMcp(_ item: JSON?, json: Bool = false) async {
         do {
             guard let item else {
-                editingMcp = McpEditing(edit: try await mcpEdit(McpDraft()), item: nil, json: json)
+                editingMcp = AppStore.McpEditing(edit: try await mcpEdit(McpDraft()), item: nil, json: json)
                 return
             }
             let start = try await api.get("/api/library/mcp/\(API.q(item["id"].str))/draft")
-            editingMcp = McpEditing(edit: McpEdit(start), item: item, json: json)
-        } catch { fail(error) }
+            editingMcp = AppStore.McpEditing(edit: McpEdit(start), item: item, json: json)
+        } catch { root.fail(error) }
     }
 
     /// Adds a recommended skill or server: the service imports or adds it, or hands back the editor
     /// for a server that needs a key.
-    func addRecommended(_ kind: LibraryKind, _ id: String) async {
+    func addRecommended(_ kind: AppStore.LibraryKind, _ id: String) async {
         do {
             let r = try await api.post("/api/library/recommended/add", ["kind": JSON(kind.rawValue), "id": JSON(id)], timeout: 240)
             if r["editor"].exists {
-                editingMcp = McpEditing(edit: McpEdit(r["editor"]), item: nil, note: r["editor"]["note"].str)
+                editingMcp = AppStore.McpEditing(edit: McpEdit(r["editor"]), item: nil, note: r["editor"]["note"].str)
                 return
             }
             await loadLibrary()
-            show(r["message"].str)
+            root.show(r["message"].str)
         } catch {
             await loadLibrary()
-            fail(error)
+            root.fail(error)
         }
     }
 
@@ -122,7 +126,7 @@ extension AppStore {
 
     /// Copy a folder skill again; the server says whether it changed.
     func refreshResource(_ id: String) async {
-        if let r = await mutate(.post, "/api/library/resources/\(API.q(id))/refresh", then: loadLibrary) { show(r["text"].str) }
+        if let r = await root.mutate(.post, "/api/library/resources/\(API.q(id))/refresh", then: loadLibrary) { root.show(r["text"].str) }
     }
 
     /// Delete MCP server `item`, once the person confirmed.
@@ -133,7 +137,7 @@ extension AppStore {
     }
 
     func deleteResource(_ id: String) async {
-        await mutate(.delete, "/api/library/resources/\(API.q(id))", then: loadLibrary)
+        await root.mutate(.delete, "/api/library/resources/\(API.q(id))", then: loadLibrary)
     }
 
     /// The skills a folder on this Mac holds, and which of them are imported already.
@@ -163,7 +167,7 @@ extension AppStore {
     }
 
     func deleteLibrarySource(_ id: String) async {
-        await mutate(.delete, "/api/library/sources/\(API.q(id))", then: loadLibrary)
+        await root.mutate(.delete, "/api/library/sources/\(API.q(id))", then: loadLibrary)
     }
 
     /// Save a skill from its editor (`id` empty: a new one): the skill saved.
@@ -190,14 +194,23 @@ extension AppStore {
         await loadLibrary()
         return r
     }
-}
 
-extension AppStore {
     /// One edit in the MCP editor: the draft with what was just typed, as the service reads it.
     func mcpEdit(_ d: McpDraft, line: String? = nil, text: String? = nil) async throws -> McpEdit {
         var body: JSON = ["draft": d.wire]
         if let line { body["line"] = JSON(line) }
         if let text { body["text"] = JSON(text) }
         return McpEdit(try await api.post("/api/library/mcp/draft", body))
+    }
+}
+
+/// The library as the global stream changes it: read again once a page has shown it.
+extension LibraryStore: StreamListener {
+    func heard(_ notice: StreamNotice) async {
+        if notice == .library, library != nil { await loadLibrary() }
+    }
+
+    func readAll() async {
+        if library != nil { await loadLibrary() }
     }
 }

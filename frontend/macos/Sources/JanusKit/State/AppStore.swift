@@ -102,12 +102,6 @@ final class AppStore {
     var workingTeams: Set<String> = []
     var employeeStats: JSON = .null
     var runtimes: JSON = .null
-    /// The resource library (Settings › 资源库): `items` (skills and MCP servers) and `sources`.
-    var library: JSON?
-    /// Sources being fetched, so every screen shows the same progress.
-    var updatingSources: Set<String> = []
-    /// 推荐 on the library's tabs, as the service lists it.
-    var recommended: JSON = .null
     /// The page the window shows.
     var screen: Screen?
     /// The run the window shows, if it shows one.

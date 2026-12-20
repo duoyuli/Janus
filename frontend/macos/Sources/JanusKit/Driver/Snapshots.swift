@@ -120,6 +120,7 @@ final class Snapshots {
         let chats = stores.chats
         let loops = stores.loops
         let memory = stores.memory
+        let library = stores.library
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -245,7 +246,7 @@ final class Snapshots {
         // Read settings, the library and the run list again, as a fresh launch would: what a test
         // wrote through the API (instead of the app's own editors) shows up.
         case "reload":
-            await store.loadSetup(); await store.loadLibrary(); await loops.loadLoops(); await store.loadRuns(); await store.loadRuntimes(quiet: true)
+            await store.loadSetup(); await library.loadLibrary(); await loops.loadLoops(); await store.loadRuns(); await store.loadRuntimes(quiet: true)
         // The editor is a sheet of the settings panel, as when a person opens it from there.
         case "employee":
             // Done once its sheet is on the window, so the next command finds it up. Asked for
@@ -298,9 +299,9 @@ final class Snapshots {
             let p = arg.split(separator: " ").map(String.init)
             store.openLibrary(.mcp)
             if let first = p.first, first.hasPrefix("recommended:") {
-                await store.addRecommended(.mcp, String(first.dropFirst("recommended:".count)))
+                await library.addRecommended(.mcp, String(first.dropFirst("recommended:".count)))
             } else {
-                await store.editMcp(store.libraryResources.first { AppStore.LibraryKind.of($0) == .mcp && $0["name"].str == p.first }, json: p.last == "json")
+                await library.editMcp(library.libraryResources.first { AppStore.LibraryKind.of($0) == .mcp && $0["name"].str == p.first }, json: p.last == "json")
             }
         // The agent editor: `agent-edit <id>` or `agent-edit new [kind auth [template]]`.
         case "agent-edit":
@@ -452,9 +453,9 @@ final class Snapshots {
         case "auto-update": model.services.updater.automatic = arg != "off"
         case "update-channel": model.services.updater.channel = Updater.Channel(rawValue: arg) ?? .stable
         // The MCP tab's code-mode switch, as the library saves it.
-        case "code-mode": await store.setCodeMode(arg != "off")
+        case "code-mode": await library.setCodeMode(arg != "off")
         // The Skill tab's switch for updating GitHub sources on their own.
-        case "sources-auto-update": await store.setAutoUpdateSources(arg != "off")
+        case "sources-auto-update": await library.setAutoUpdateSources(arg != "off")
         // A key press in the first composer of the key window, through the same handler as typing.
         case "press":
             let flags: NSEvent.ModifierFlags = arg == "shift-return" ? .shift : arg == "command-return" ? .command : []

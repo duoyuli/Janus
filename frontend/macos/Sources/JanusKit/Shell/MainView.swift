@@ -8,6 +8,7 @@ import SwiftUI
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
     let stores: AppStores
+    private var library: LibraryStore { stores.library }
     private var loops: LoopsStore { stores.loops }
     private var memory: MemoryStore { stores.memory }
     private var chats: ChatsStore { stores.chats }
@@ -23,7 +24,7 @@ struct MainView: View {
             // Settings float over the window in a centered panel instead of opening another one;
             // closing them shows the screen that was there, unchanged.
             if store.showingSettings {
-                SettingsView(store: store) { StewardSettingsView(store: store, steward: steward) }
+                SettingsView(store: store, library: library) { StewardSettingsView(store: store, steward: steward) }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
         }
@@ -55,7 +56,7 @@ struct MainView: View {
 
     private var split: some View {
         NavigationSplitView {
-            Sidebar(store: store, loops: loops, chats: chats, steward: steward)
+            Sidebar(store: store, library: library, loops: loops, chats: chats, steward: steward)
                 .probedPage(.sidebar)
                 .tourSpot(.sidebar, store.tourStage)
                 .tourLayer(tour, card: false)
@@ -114,6 +115,7 @@ struct MainView: View {
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct Sidebar: View {
     let store: AppStore
+    let library: LibraryStore
     let loops: LoopsStore
     let chats: ChatsStore
     let steward: StewardStore
@@ -172,13 +174,13 @@ struct Sidebar: View {
                         .help(L.text("设置（⌘,）"))
                 }
                 UpdateBadge(updater: store.services.updater) { store.openSettings(.updates) }
-                if !store.sourceUpdates.isEmpty {
+                if !library.sourceUpdates.isEmpty {
                     Button { store.openLibrary(.skill) } label: {
-                        Label(L.text("\(store.sourceUpdates.count) 个资源来源有更新"), systemImage: "arrow.down.circle")
+                        Label(L.text("\(library.sourceUpdates.count) 个资源来源有更新"), systemImage: "arrow.down.circle")
                             .font(.caption).foregroundStyle(Tone.blue.color)
                     }
                     .buttonStyle(.plain)
-                    .help(store.sourceUpdates.map { $0["repo"].str }.joined(separator: L.text("、")) + L.text("：GitHub 上有新的提交，打开资源库更新"))
+                    .help(library.sourceUpdates.map { $0["repo"].str }.joined(separator: L.text("、")) + L.text("：GitHub 上有新的提交，打开资源库更新"))
                 }
                 if let n = store.serverNotice { Text(n).font(.caption2).foregroundStyle(Tone.amber.color).fixedSize(horizontal: false, vertical: true) }
             }

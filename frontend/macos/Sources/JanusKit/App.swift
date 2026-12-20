@@ -71,9 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let chats = ChatsStore(root: root)
             let loops = LoopsStore(root: root)
             let memory = MemoryStore(root: root)
-            root.listen([steward, loops, memory])
+            let library = LibraryStore(root: root)
+            root.listen([steward, loops, memory, library])
             root.startsChats = chats
-            return AppStores(root: root, steward: steward, chats: chats, loops: loops, memory: memory, assemble: build)
+            return AppStores(root: root, steward: steward, chats: chats, loops: loops, memory: memory, library: library, assemble: build)
         }
         return build
     }

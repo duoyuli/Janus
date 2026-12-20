@@ -5,6 +5,7 @@ import SwiftUI
 /// A skill written in Janus: name, description and body when new; the whole SKILL.md when edited.
 struct SkillEditor: View {
     let store: AppStore
+    let library: LibraryStore
     let draft: JSON
     @Environment(\.dismiss) private var dismiss
     @Local private var d: JSON = [:]
@@ -35,7 +36,7 @@ struct SkillEditor: View {
         $saving.run {
             do {
                 let body: JSON = ["name": d["name"], "description": d["description"], "content": d["content"]]
-                let item = try await store.saveSkill(d["id"].str, body)
+                let item = try await library.saveSkill(d["id"].str, body)
                 store.show(L.text("已保存 Skill \(item["name"].str)"))
                 dismiss()
             } catch { store.fail(error) }

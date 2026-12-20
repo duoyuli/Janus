@@ -55,7 +55,7 @@
 
 最上面是路由说明卡片（`RouterGuide`，`Settings/RouterGuide.swift`），讲清楚这个标签的路由怎样工作，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)：左边是一张示意图，每 2.6 秒换到下一步，每一步是一张定格的图，画的是这一步正在发生的那一刻（副本正滑进路由、描述正送往会话、`SKILL.md` 正读回来，第一次调用正到达刚启动的服务器），换步时用 `Motion.quick` 淡入淡出，不逐帧画（见[实现约束](20261206-macos_ui_conventions.md#constraints)）；右边是对应的几步文字，当前那一步高亮，点某一步跳到那一步；系统开了「减弱动态效果」时停在最后一步，步骤作为普通列表显示。Skill 路由的四步是收进路由（任务开始时放进资源包的隐藏目录）、只占一条描述（`janus-skills` 的描述写明开始任务时先读它，带上各 Skill 的名字和描述片段；Agent 按自己的 Skill 机制加载它，会话说明里不再写它）、先查目录（按服务端的 `skillRouter.catalog` 二选一：目录直接列出每个 Skill，或 Skill 较多时 Agent 按关键词搜 `catalog.txt`）、用到再读（Agent 读对应的 `SKILL.md`，每次读取都记下来）；MCP 路由的四步是只多一个入口（`janus-tools` 的说明列出各服务器和工具，Agent 用 `find_tools` 查、`call_tool` 调用，`run_code` 一步串起多次调用；示意图里 `janus-tools` 下写「三个工具」）、用到才启动（HTTP、SSE 服务器由 Janus 连接）、同一个任务共用（一个任务只运行一份）、闲置就停（闲置 10 分钟后停止、下次用到再启动，任务停止、取消或失败时全部停止）。示意图用资源库里真实的名字（Skill、MCP 服务器），Skill 按目录的顺序排（被读过的会话多的在前，`Library.catalogOrder`），没有时用示例名字并标出「示例」。卡片底部一行说明当前资源库在路由下的实际情况（例如 21 个 Skill 都经 `janus-skills`，目录直接列出还是按关键词搜索），说明可以收起，收起状态记在本机设置里。
 
-Skill 标签「已添加」下面是「自动更新 GitHub 来源」一行（`autoUpdateRow`），读 `GET /api/library` 的 `autoUpdate`、写 `PUT /api/library/settings`（`AppStore.autoUpdateSources`、`setAutoUpdateSources`），默认开，见 [Git 来源](../domains/20261116-resource_library.md#sources)。MCP 标签的路由说明卡片下面是「代码模式」一行（`codeModeRow`）：一句说明（Agent 可以用 `run_code` 写一段调用这些工具的 JavaScript，一步完成多次调用）和开关，读 `GET /api/library` 的 `codeMode`、写 `PUT /api/library/code-mode`（`AppStore.codeMode`、`setCodeMode`），默认开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)。
+Skill 标签「已添加」下面是「自动更新 GitHub 来源」一行（`autoUpdateRow`），读 `GET /api/library` 的 `autoUpdate`、写 `PUT /api/library/settings`（`LibraryStore.autoUpdateSources`、`setAutoUpdateSources`），默认开，见 [Git 来源](../domains/20261116-resource_library.md#sources)。MCP 标签的路由说明卡片下面是「代码模式」一行（`codeModeRow`）：一句说明（Agent 可以用 `run_code` 写一段调用这些工具的 JavaScript，一步完成多次调用）和开关，读 `GET /api/library` 的 `codeMode`、写 `PUT /api/library/code-mode`（`LibraryStore.codeMode`、`setCodeMode`），默认开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)。
 
 资源来源有更新时，主窗口侧栏底部显示「N 个资源来源有更新」，点击打开资源库的 Skill 标签。
 
@@ -75,7 +75,7 @@ MCP 服务器没有来源，不分组：「已添加」下是一张卡片，每�
 <a id="screens_mcp_editor"></a>
 ## MCP 编辑器
 
-添加和编辑都在 MCP 编辑器（`McpEditor`，`Settings/McpEditor.swift`，参考 magpie 的服务器编辑器）里：标题栏写服务器名，右边切换「表单」和「JSON」；表单左列是标签、右列是控件和说明：名称、运行方式（命令、HTTP、SSE）、命令（命令和参数写成一行，按和服务一样的规则拆分参数）或 URL、环境变量或请求头（名字和值一行一对，可以增删）。JSON 视图是同一个服务器的 Claude Code `.mcp.json` 写法，输入合法时立即同步回表单，不合法时标红、不能切回表单也不能保存；新建时可以一次粘贴多个服务器（`mcpServers` 或 VS Code 的 `servers`），保存时经粘贴导入全部添加。两种视图下面都是描述；HTTP、SSE 服务器的运行方式下写明由 Janus 连接、Agent 只看到 `janus-tools`。表单和 JSON 的互相转换在 `McpDraft`（`Wire/McpDraft.swift`）。打开已有服务器时读取带着它保存的值的草稿（`GET /api/library/mcp/{id}/draft`），表单和 JSON 里都显示、可以修改，清空一个值保存后就删除它，见 [ADR：MCP 服务器的值在编辑器里能看能改](../decisions/20261119-mcp_values_visible.md)。编辑时底部左边是「从资源库删除…」。编辑器由 `AppStore.editingMcp` 打开。
+添加和编辑都在 MCP 编辑器（`McpEditor`，`Settings/McpEditor.swift`，参考 magpie 的服务器编辑器）里：标题栏写服务器名，右边切换「表单」和「JSON」；表单左列是标签、右列是控件和说明：名称、运行方式（命令、HTTP、SSE）、命令（命令和参数写成一行，按和服务一样的规则拆分参数）或 URL、环境变量或请求头（名字和值一行一对，可以增删）。JSON 视图是同一个服务器的 Claude Code `.mcp.json` 写法，输入合法时立即同步回表单，不合法时标红、不能切回表单也不能保存；新建时可以一次粘贴多个服务器（`mcpServers` 或 VS Code 的 `servers`），保存时经粘贴导入全部添加。两种视图下面都是描述；HTTP、SSE 服务器的运行方式下写明由 Janus 连接、Agent 只看到 `janus-tools`。表单和 JSON 的互相转换在 `McpDraft`（`Wire/McpDraft.swift`）。打开已有服务器时读取带着它保存的值的草稿（`GET /api/library/mcp/{id}/draft`），表单和 JSON 里都显示、可以修改，清空一个值保存后就删除它，见 [ADR：MCP 服务器的值在编辑器里能看能改](../decisions/20261119-mcp_values_visible.md)。编辑时底部左边是「从资源库删除…」。编辑器由 `LibraryStore.editingMcp` 打开。
 
 <a id="setup_lines"></a>
 ## 设置页的文字

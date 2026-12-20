@@ -13,6 +13,7 @@ import SwiftUI
 // @project-doc docs/domains/20261116-resource_library.md#delivery
 struct LibraryView: View {
     let store: AppStore
+    let library: LibraryStore
     @Local private var query = ""
     @Local private var link = ""
     @Local private var adding = false
@@ -46,7 +47,7 @@ struct LibraryView: View {
             .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if store.library == nil { ProgressView() }
+                    if library.library == nil { ProgressView() }
                     else {
                         switch store.libraryKind {
                         case .skill: skillTab
@@ -58,7 +59,7 @@ struct LibraryView: View {
             }
         }
         // A server being prepared reports on the global stream when it is ready.
-        .task { await store.loadLibrary() }
+        .task { await library.loadLibrary() }
     }
 
     /// Copying skills from a folder: picking it, reading what it offers, choosing, copying. The
@@ -73,7 +74,7 @@ struct LibraryView: View {
     }
 
     private func items(_ kind: AppStore.LibraryKind) -> [JSON] {
-        store.libraryResources.filter { AppStore.LibraryKind.of($0) == kind }
+        library.libraryResources.filter { AppStore.LibraryKind.of($0) == kind }
     }
 
     private func count(_ kind: AppStore.LibraryKind) -> Int { items(kind).count }
@@ -88,16 +89,16 @@ struct LibraryView: View {
     // @project-doc docs/domains/20261116-resource_library.md#sources
     private var autoUpdateRow: some View {
         switchRow(L.text("自动更新 GitHub 来源"), L.text("服务每 6 小时检查一次，来源有新提交就拉取，导入的 Skill 跟着更新。关掉后只提示有更新。"),
-                  isOn: Binding(get: { store.autoUpdateSources }, set: { on in Task { await store.setAutoUpdateSources(on) } }))
+                  isOn: Binding(get: { library.autoUpdateSources }, set: { on in Task { await library.setAutoUpdateSources(on) } }))
     }
 
     /// GitHub sources with new commits, as a notice over the Skill tab.
     @ViewBuilder private var updatesNotice: some View {
-        let updates = store.sourceUpdates
+        let updates = library.sourceUpdates
         if !updates.isEmpty {
             Note(text: L.text("\(updates.count) 个 GitHub 来源有更新"), tone: .blue) {
                 Button(L.text("查看")) { for s in updates { groupsOpen[Self.key(.source(s["id"].str))] = true } }.buttonStyle(.link)
-                Button(L.text("全部更新")) { Task { await store.updateSources() } }.buttonStyle(.primary)
+                Button(L.text("全部更新")) { Task { await library.updateSources() } }.buttonStyle(.primary)
             }
         }
     }
@@ -109,20 +110,20 @@ struct LibraryView: View {
     // @project-doc docs/domains/20261116-resource_library.md#skill_router
     @ViewBuilder private var skillTab: some View {
         let skills = items(.skill)
-        let searched = Library.searched(store.library)
-        RouterGuide(kind: .skill, names: Library.catalogOrder(store.library, skills: skills).map { $0["name"].str }, now: skills.isEmpty
+        let searched = Library.searched(library.library)
+        RouterGuide(kind: .skill, names: Library.catalogOrder(library.library, skills: skills).map { $0["name"].str }, now: skills.isEmpty
             ? L.text("还没有 Skill。加进来就全员可用。")
             : searched
             ? L.text("\(skills.count) 个 Skill 全员可用，经 janus-skills 按关键词搜索。")
             : L.text("\(skills.count) 个 Skill 全员可用，经 janus-skills 直接列出。"),
             searched: searched)
-        let groups = Library.skillGroups(store.library, skills: skills)
+        let groups = Library.skillGroups(library.library, skills: skills)
         let shown = groups.filter { query.isEmpty || $0.items.contains(where: matches) }
         VStack(alignment: .leading, spacing: 10) {
             sectionHeader(L.text("已添加"), count: skills.count, caption: L.text("按来源分组")) {
-                if !store.librarySources.isEmpty {
+                if !library.librarySources.isEmpty {
                     Button(checking ? L.text("正在检查…") : L.text("检查 GitHub 更新")) {
-                        $checking.run { await store.checkSources() }
+                        $checking.run { await library.checkSources() }
                     }
                     .buttonStyle(.link).font(.callout).disabled(checking)
                     .help(L.text("服务每 6 小时检查一次"))
@@ -154,7 +155,7 @@ struct LibraryView: View {
             }
             ForEach(shown) { skillGroup($0) }
         }
-        RecommendedSection(store: store, kind: .skill, query: query)
+        RecommendedSection(library: library, kind: .skill, query: query)
     }
 
     /// A part's title: what it holds, how many, a word on how it is laid out, and its actions.
@@ -196,13 +197,13 @@ struct LibraryView: View {
         let summary = L.text("\(g.items.count) 个")
         switch g.origin {
         case .source(let id):
-            let s = store.librarySources.first { $0["id"].str == id } ?? [:]
+            let s = library.librarySources.first { $0["id"].str == id } ?? [:]
             let imported = importedNames(s)
             let rest = s["pending"].array
             group(Self.key(g.origin), open: open, icon: "shippingbox", title: s["name"].str, caption: s["caption"].str,
                   summary: summary) {
-                if store.updatingSources.contains(id) { ProgressView().controlSize(.small) }
-                else if s["updateAvailable"].truthy { Pill(L.text("有更新"), .blue); Button(L.text("更新")) { Task { await store.updateSources([id]) } }.controlSize(.small) }
+                if library.updatingSources.contains(id) { ProgressView().controlSize(.small) }
+                else if s["updateAvailable"].truthy { Pill(L.text("有更新"), .blue); Button(L.text("更新")) { Task { await library.updateSources([id]) } }.controlSize(.small) }
             } content: {
                 ForEach(list, id: \.self) { i in row(i).treeLeaf(last: rest.isEmpty && i == list.last) }
                 if !rest.isEmpty {
@@ -280,7 +281,7 @@ struct LibraryView: View {
     /// Code mode: whether the router gives agents `run_code`, a script that calls the servers' tools.
     private var codeModeRow: some View {
         switchRow(L.text("代码模式"), L.text("Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。"),
-                  isOn: Binding(get: { store.codeMode }, set: { on in Task { await store.setCodeMode(on) } }))
+                  isOn: Binding(get: { library.codeMode }, set: { on in Task { await library.setCodeMode(on) } }))
     }
 
     /// A library setting: its name and what it does, with its switch.
@@ -307,7 +308,7 @@ struct LibraryView: View {
         codeModeRow
         VStack(alignment: .leading, spacing: 10) {
             sectionHeader(L.text("已添加"), count: servers.count, caption: L.text("全员可用，经 janus-tools 取用")) {
-                Button(L.text("添加服务器")) { Task { await store.editMcp(nil) } }
+                Button(L.text("添加服务器")) { Task { await library.editMcp(nil) } }
                     .help(L.text("填表单，或切到 JSON 贴 README 里的配置"))
             }
             Text(L.text("值只存在本机，不进数据库、任务记录和事件。")).font(.caption).foregroundStyle(.secondary)
@@ -329,7 +330,7 @@ struct LibraryView: View {
                 }
             }
         }
-        RecommendedSection(store: store, kind: .mcp, query: query)
+        RecommendedSection(library: library, kind: .mcp, query: query)
     }
 
     // MARK: Pieces
@@ -434,7 +435,7 @@ struct LibraryView: View {
                 if mcp || Library.Origin.of(i) == .created { Button(L.text("编辑")) { edit(i) }.buttonStyle(.link) }
                 else { Button(L.text("查看")) { DocumentWindow.openSkill(store, id: i["id"].str, name: i["name"].str) }.buttonStyle(.link).help(L.text("只读查看 SKILL.md")) }
                 if Library.Origin.of(i) == .folder { Button(L.text("刷新")) { refresh(i) }.buttonStyle(.link).help(L.text("从原文件夹重新复制")) }
-                Button(L.text("删除")) { store.removeMcp(i) }.buttonStyle(.link)
+                Button(L.text("删除")) { library.removeMcp(i) }.buttonStyle(.link)
             }
             .padding(.top, 2)
         }
@@ -498,17 +499,17 @@ struct LibraryView: View {
     // MARK: Actions
 
     private func edit(_ i: JSON) {
-        guard AppStore.LibraryKind.of(i) == .skill else { Task { await store.editMcp(i) }; return }
+        guard AppStore.LibraryKind.of(i) == .skill else { Task { await library.editMcp(i) }; return }
         Task {
             do {
-                let full = try await store.librarySkill(i["id"].str)
+                let full = try await library.librarySkill(i["id"].str)
                 store.show(.skill(["id": full["id"], "name": full["name"], "content": full["content"]]))
             } catch { store.fail(error) }
         }
     }
 
     private func refresh(_ i: JSON) {
-        Task { await store.refreshResource(i["id"].str) }
+        Task { await library.refreshResource(i["id"].str) }
     }
 
     private func scanFolder() {
@@ -518,7 +519,7 @@ struct LibraryView: View {
         folder = .scanning
         Task {
             do {
-                let preview = try await store.scanSkillFolder(u.path)
+                let preview = try await library.scanSkillFolder(u.path)
                 let imported = importedNames(preview)
                 folderPicks = Set(preview["offers"].array.map { $0["path"].str }.filter { imported[$0] == nil })
                 folder = .choosing(preview)
@@ -534,7 +535,7 @@ struct LibraryView: View {
         folder = .importing(preview)
         Task {
             do {
-                let result = try await store.importSkills(from: preview["path"], paths)
+                let result = try await library.importSkills(from: preview["path"], paths)
                 let imported = result["imported"].array
                 if result["warnings"].strings.isEmpty {
                     folder = .idle
@@ -559,7 +560,7 @@ struct LibraryView: View {
         guard !url.isEmpty, !adding else { return }
         $adding.run {
             do {
-                let s = try await store.addLibrarySource(url)
+                let s = try await library.addLibrarySource(url)
                 link = ""
                 picks[s["id"].str] = Set(s["offers"].array.map { $0["path"].str })
                 groupsOpen[Self.key(.source(s["id"].str))] = true
@@ -572,7 +573,7 @@ struct LibraryView: View {
     private func importOffers(_ id: String, _ paths: [String]) {
         Task {
             do {
-                let imported = try await store.importFromSource(id, paths)
+                let imported = try await library.importFromSource(id, paths)
                 picks[id] = []
                 store.show(L.text("已导入 \(imported.map { $0["name"].str }.joined(separator: L.text("、")))"))
             } catch { store.fail(error) }
@@ -581,7 +582,7 @@ struct LibraryView: View {
 
     private func removeSource(_ s: JSON) {
         guard confirm(L.text("删除来源 \(s["url"].str)？"), L.text("本机的仓库副本会删除。还有从它导入的资源时不能删除。"), ok: L.text("删除")) else { return }
-        Task { await store.deleteLibrarySource(s["id"].str) }
+        Task { await library.deleteLibrarySource(s["id"].str) }
     }
 }
 

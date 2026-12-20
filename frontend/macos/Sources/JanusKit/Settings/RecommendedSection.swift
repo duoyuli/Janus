@@ -9,7 +9,7 @@ import SwiftUI
 /// it filled in but for the key. What the library already has says so.
 // @project-doc docs/domains/20261116-resource_library.md#recommended
 struct RecommendedSection: View {
-    let store: AppStore
+    let library: LibraryStore
     let kind: AppStore.LibraryKind
     let query: String
 
@@ -57,7 +57,7 @@ struct RecommendedSection: View {
     /// The tab's tiles, what the library doesn't have yet first, those a search finds.
     private var tiles: [Tile] {
         let q = query.lowercased()
-        return store.recommended[kind == .skill ? "skills" : "servers"].array.filter { q.isEmpty || $0["search"].str.contains(q) }.map { t in
+        return library.recommended[kind == .skill ? "skills" : "servers"].array.filter { q.isEmpty || $0["search"].str.contains(q) }.map { t in
             Tile(id: t["id"].str, icon: t["icon"].str, title: t["title"].str, byline: t["byline"].str, blurb: t["blurb"].str,
                  tags: t["tags"].strings, have: t["have"].truthy) { add(kind, t["id"].str) }
         }
@@ -94,7 +94,7 @@ struct RecommendedSection: View {
     private func add(_ kind: AppStore.LibraryKind, _ id: String) {
         busy.insert(id)
         Task {
-            await store.addRecommended(kind, id)
+            await library.addRecommended(kind, id)
             busy.remove(id)
         }
     }

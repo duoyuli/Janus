@@ -12,6 +12,7 @@ import SwiftUI
 // @project-doc docs/domains/20261116-resource_library.md#mcp
 struct McpEditor: View {
     let store: AppStore
+    let library: LibraryStore
     /// The server the editor opens on, as the service wrote it out.
     let start: McpEdit
     /// The server as the library lists it; nil for a new one.
@@ -174,7 +175,7 @@ struct McpEditor: View {
             return
         }
         Task {
-            guard let e = try? await store.mcpEdit(d) else { return }
+            guard let e = try? await library.mcpEdit(d) else { return }
             if next == .json { text = e.text; bad = "" } else { line = e.line }
             mode = next
         }
@@ -185,7 +186,7 @@ struct McpEditor: View {
         sent += 1
         let mine = sent, typed = line
         Task {
-            guard let e = try? await store.mcpEdit(d, line: typed), mine == sent else { return }
+            guard let e = try? await library.mcpEdit(d, line: typed), mine == sent else { return }
             d.command = e.draft.command
             d.args = e.draft.args
         }
@@ -196,7 +197,7 @@ struct McpEditor: View {
         sent += 1
         let mine = sent, typed = text
         Task {
-            guard let e = try? await store.mcpEdit(d, text: typed), mine == sent else { return }
+            guard let e = try? await library.mcpEdit(d, text: typed), mine == sent else { return }
             if let error = e.error {
                 bad = error
                 if e.several.isEmpty && item == nil { several = [] }
@@ -214,10 +215,10 @@ struct McpEditor: View {
                 var saved: [JSON] = []
                 var warnings: [String] = []
                 if several.isEmpty {
-                    let body = try await store.mcpEdit(d).body
-                    saved = [try await store.saveMcp(d.id, body)]
+                    let body = try await library.mcpEdit(d).body
+                    saved = [try await library.saveMcp(d.id, body)]
                 } else {
-                    let r = try await store.importMcp(text)
+                    let r = try await library.importMcp(text)
                     saved = r["resources"].array
                     warnings = r["warnings"].strings
                 }
