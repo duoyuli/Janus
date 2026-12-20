@@ -7,7 +7,8 @@ from lib import subtask
 from scenarios import scenario
 
 
-@scenario("sessions")
+# Waits up to 20 seconds after T4's last event for the header to say the turn has gone quiet.
+@scenario("sessions", budget=45)
 def sessions(ctx, c):
     """会话视图与协作：思考、计划、命令、工具 diff、模式和用量；@ 文件引用；同时改同一文件的冲突；拆分提议、痕迹对账、工作目录之外的写入"""
     # T3 also writes a scratch file outside the working directory, as an agent may in the temp directory.
@@ -73,6 +74,13 @@ def sessions(ctx, c):
         shot = f"{run.id}-subtask-T3-checks"
         ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page subtask:T3", "scroll-end", f"shot {shot}")
         c(drawn(ctx.app.picture(shot)), f"应用：T3 页的验收标准一栏画出来了（{shot}.png）")
+    # T4's turn is still running: the server says since when nothing new has come and from when to
+    # say so; the conversation's header says it once that time is reached.
+    quiet = ctx.api("GET", f"{ctx.at(run.id)}/view?session=subtask:T4&lang=zh")["sessions"]["subtask:T4"].get("quiet") or {}
+    c(quiet.get("from", 0) - quiet.get("since", 0) == 20000 and quiet.get("text") == "没有新输出",
+      f"T4 这一轮还在跑：服务端写好从什么时候算没有新输出、多久之后说（{quiet}）")
+    ctx.ui(c, run.id, lambda r, s: (r["conversations"].get("subtask:T4", {}).get("quiet") or "").startswith("没有新输出 · "),
+           "T4 的会话标题旁照服务端写着多久没有新输出", on=("page subtask:T4",))
     lead.call("cancel", {"subtasks": ["T4"], "reason": "按拆分重新安排"})
     run.wait_event("subtask.skipped_by_decision", subtask="T4")
 

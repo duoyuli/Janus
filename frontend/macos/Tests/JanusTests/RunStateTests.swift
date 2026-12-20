@@ -65,6 +65,18 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(st.session(.member("nobody")).composer == .ended, "a conversation the server did not serve takes nothing")
 }
 
+/// A running turn's quiet is the server's (`quiet`): the header says nothing before `from`, then
+/// the server's words and how long since `since`; a busy session the server marks no quiet has none.
+@Test func aQuietTurnReadsAsServed() {
+    let st = RunState(["sessions": ["member:lead": ["events": [], "busy": true,
+                                                    "quiet": ["since": 1_000_000, "from": 1_020_000, "text": "没有新输出", "help": "在想"]],
+                                    "subtask:T1": ["events": [], "busy": true]]], events: [])
+    let quiet = st.session(.member("lead")).quiet
+    #expect(quiet?.line(at: 1_019_999) == nil, "not before the server says")
+    #expect(quiet?.line(at: 1_025_000) == "没有新输出 · \(L.dur(25_000))" && quiet?.help == "在想")
+    #expect(st.session(.subtask("T1")).quiet == nil, "a busy turn waiting on the person is not quiet")
+}
+
 /// A subtask's evidence reads as the server pairs and counts it, its independent verifier apart with
 /// its own conclusion; a completed negative review is not an approval.
 @Test func aSubtasksEvidenceAndItsVerifierReadAsServed() throws {

@@ -286,3 +286,24 @@ fn a_delivery_ends_the_leads_turn_for_the_review_and_the_composer() {
         .unwrap();
     assert_eq!(review.stage, crate::review::ReviewStage::Awaiting);
 }
+
+/// A running turn says, from `QUIET_AFTER_MS` after its newest event, that nothing new has come;
+/// not while it waits on the person, nor once it is no longer running.
+#[test]
+fn a_running_turn_says_when_it_has_gone_quiet() {
+    let mut log = goal_run();
+    log.add(ev("member.message").actor("researcher").subtask("T1").attempt(1).data(json!({ "text": "在看" })));
+    let at_work = session(&log, "subtask:T1", true, false);
+    assert!(at_work.busy);
+    let quiet = at_work.quiet.expect("a running turn counts its quiet");
+    assert_eq!(quiet.since, log.last_ts(), "counted from its newest event");
+    assert_eq!(quiet.from, quiet.since + sessions::QUIET_AFTER_MS);
+    assert_eq!(quiet.text, "没有新输出");
+    assert!(session(&log, "subtask:T1", true, true).quiet.is_none(), "a past position is not running");
+    assert!(session(&log, "subtask:T1", false, false).quiet.is_none(), "nor a run out of the service's memory");
+    log.add(ev("approval.requested").actor("researcher").subtask("T1").attempt(1).data(json!({ "key": "a-1" })));
+    assert!(
+        session(&log, "subtask:T1", true, false).quiet.is_none(),
+        "waiting on the person is not the agent's silence"
+    );
+}

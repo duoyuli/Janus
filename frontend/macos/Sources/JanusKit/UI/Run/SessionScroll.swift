@@ -517,15 +517,14 @@ struct SessionFollow: Equatable {
     }
 }
 
-/// "N 秒没有新输出": while an agent works on its own, how long since it did something visible.
+/// 「没有新输出 · 25 秒」: while an agent's turn runs, how long since it did something visible,
+/// once the server says it has gone quiet (`SessionQuiet`).
 struct QuietNote: View {
-    let last: Double
+    let quiet: SessionQuiet
     var body: some View {
         TimelineView(.periodic(from: .now, by: 5)) { ctx in
-            let s = Int((ctx.date.timeIntervalSince1970 * 1000 - last) / 1000)
-            if last > 0 && s >= 20 {
-                Text(verbatim: L.text("\(L.dur(Double(s) * 1000))没有新输出")).font(.caption).foregroundStyle(.secondary)
-                    .help(L.text("Agent 在深度思考或写大段内容，暂时没有新输出"))
+            if let line = quiet.line(at: ctx.date.timeIntervalSince1970 * 1000) {
+                Text(line).font(.caption).foregroundStyle(.secondary).help(quiet.help)
             }
         }
     }

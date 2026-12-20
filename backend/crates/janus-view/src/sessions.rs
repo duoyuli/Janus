@@ -176,6 +176,44 @@ janus_base::wire_enum! {
     }
 }
 
+/// How long a running turn sends nothing before its conversation says it is quiet: a long think
+/// or a long piece of writing, not a hang. Far below the watchdog's `STALL_AFTER`, which tells the
+/// lead (or the person) about a session that has stopped.
+// @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
+pub const QUIET_AFTER_MS: i64 = 20_000;
+
+/// A running turn that has sent nothing for a while, for the conversation's header to say so:
+/// counted from its newest event, shown from `QUIET_AFTER_MS` after it. Not while it waits on the
+/// person (an approval, a form): that is not the agent's silence, as for the watchdog.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Quiet {
+    /// When its newest event came: the client counts the quiet from it.
+    pub since: i64,
+    /// When the header starts to say so.
+    pub from: i64,
+    pub text: String,
+    /// What the quiet likely is, on hover.
+    pub help: String,
+}
+
+impl Quiet {
+    fn of(last: Option<i64>, l: Lang) -> Option<Quiet> {
+        let since = last?;
+        Some(Quiet {
+            since,
+            from: since + QUIET_AFTER_MS,
+            text: l.pick("没有新输出", "No new output").into(),
+            help: l
+                .pick(
+                    "Agent 在深度思考或写大段内容，暂时没有新输出",
+                    "The Agent is thinking hard or writing at length; no new output yet",
+                )
+                .into(),
+        })
+    }
+}
+
 /// One conversation of the run.
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -198,6 +236,9 @@ pub struct SessionView {
     /// The line under the conversation that the agent is at it, with its thinking as it comes: at
     /// the detail level while its turn runs. The summary says so on the turn's own line.
     pub working: bool,
+    /// While its turn runs and nothing waits on the person: since when it has sent nothing
+    /// (`Quiet`); `None` otherwise.
+    pub quiet: Option<Quiet>,
     /// The agent's latest plan, the controls it offers, its slash commands and this session's
     /// usage (`aside`).
     pub plan: Vec<Step>,
@@ -296,6 +337,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         // A stopped chat has no session to come back to.
         let chat = f.chat && st.run.kind == RecordKind::Solo(SoloKind::Chat) && status != Some(RecordStatus::Cancelled);
         let controls_state = f.controls(live, replaying, chat);
+        let last = events.iter().max().and_then(|s| drawn.events.get(s)).map(|e| e.ts);
         // Not on the client's screen: its state, not its rows nor what sits beside them.
         let events = if drawn.only.is_some_and(|k| k != key) { vec![] } else { events };
         let evs: Vec<&Event> = events.iter().filter_map(|s| drawn.events.get(s)).collect();
@@ -313,6 +355,8 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
         let mode = mode(&f, composer, live, st.run.kind, drawn.name, l);
         let retract = if mode.enabled { aside::retractable(st, subtask, member).map(Retract::of) } else { None };
         let rows = turns::rows(&shown, &options);
+        let requests = aside::requests(&evs, st, &rows);
+        let quiet = if busy && requests.is_empty() { Quiet::of(last, l) } else { None };
         out.insert(
             key,
             SessionView {
@@ -324,6 +368,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 composer,
                 busy,
                 working: busy && drawn.detail,
+                quiet,
                 plan: aside::plan(&evs),
                 controls: aside::controls(&evs, l),
                 controls_state,
@@ -333,7 +378,7 @@ pub(super) fn sessions(st: &RunState, live: bool, replaying: bool, drawn: &Drawn
                 notes,
                 mode,
                 pending: aside::pending(st, subtask, member, l),
-                requests: aside::requests(&evs, st, &rows),
+                requests,
                 retract,
                 rows,
                 events,

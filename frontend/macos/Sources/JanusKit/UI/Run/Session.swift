@@ -48,6 +48,9 @@ struct SessionInfo {
     /// The line under the conversation that the agent is at it, with its thinking (`WorkingLine`):
     /// the detail level's while the turn runs, as the server says.
     var working: Bool
+    /// Since when its running turn has sent nothing, as the server says; nil while it is not
+    /// running or waits on the person.
+    var quiet: SessionQuiet?
     /// The rows as served (`Conversation.rows` applies the person's clicks).
     var rows: JSON
     var plan: [Conversation.Step]
@@ -79,6 +82,7 @@ struct SessionInfo {
         composer = SessionComposer(served: j["composer"].str, idle: idle)
         busy = j["busy"].bool ?? false
         working = j["working"].bool ?? false
+        quiet = SessionQuiet(j["quiet"])
         rows = j["rows"]
         plan = j["plan"].array.map { Conversation.Step(content: $0["content"].str, status: PlanStepStatus(rawValue: $0["status"].str)) }
         controls = j["controls"].array.map(Conversation.Control.init)
@@ -145,6 +149,28 @@ enum SessionComposer: Equatable {
     }
 }
 
+/// A running turn that has sent nothing for a while (`quiet` of the session view): from when to
+/// say so, since when it counts, and the server's words.
+struct SessionQuiet: Equatable {
+    let since: Double
+    let from: Double
+    let text: String
+    let help: String
+
+    init?(_ j: JSON) {
+        guard let since = j["since"].double, let from = j["from"].double else { return nil }
+        self.since = since
+        self.from = from
+        text = j["text"].str
+        help = j["help"].str
+    }
+
+    /// What the header says at `now` (ms): nothing before `from`, then the words and for how long.
+    func line(at now: Double) -> String? {
+        now >= from ? "\(text) · \(L.dur(now - since))" : nil
+    }
+}
+
 /// One conversation view for every session.
 // @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
 struct SessionCard: View {
@@ -167,8 +193,7 @@ struct SessionCard: View {
                 HStack {
                     Text(title).font(.headline)
                     Spacer()
-                    // Only while its turn runs: a turn that ended waits for the person, it is not quiet.
-                    if info.busy { QuietNote(last: info.evs.last?.ts ?? 0) }
+                    if let quiet = info.quiet { QuietNote(quiet: quiet) }
                     DensityPicker(density: $density)
                     Pill(info.mode.state, info.mode.tone)
                 }

@@ -27,7 +27,6 @@
 "%@ 通过" = "%@ passed";
 "%@尝试 %lld · %@%@%@" = "%@Attempt %lld · %@%@%@";
 "%@未核对，%@" = "%@not checked, %@";
-"%@没有新输出" = "No new output for %@";
 "%@（%@）" = "%@ (%@)";
 "%@（总时长）" = "%@ (total time)";
 "%@，%@" = "%@, %@";
@@ -71,7 +70,6 @@
 "Agent 上报费用 %@" = "Agent-reported cost: %@";
 "Agent 未上报费用" = "No cost reported by agents";
 "Agent 没有权限模式" = "The Agent has no permission mode";
-"Agent 在深度思考或写大段内容，暂时没有新输出" = "The Agent is thinking hard or writing at length; no new output yet";
 "设置（⌘,）" = "Settings (⌘,)";
 "GitHub 返回 %lld" = "GitHub returned %lld";
 "Janus %@ 可以更新" = "Janus %@ Available";

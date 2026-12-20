@@ -409,6 +409,8 @@ extension Snapshots {
                         "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map { Self.row($0, run: r, st: s) }),
                         // The line under the conversation that the agent is at it (`WorkingLine`).
                         "working": JSON(info.working),
+                        // What the header says of a running turn gone quiet (`QuietNote`), now.
+                        "quiet": info.quiet?.line(at: L.nowMs()).map(JSON.init) ?? .null,
                         // The requests waiting above the composer, each with the row of the step it is about,
                         // and the tool calls that say they wait for the person's approval.
                         "requests": JSON.array(info.requests.map { ["key": JSON($0.key), "row": $0.row.map { JSON($0) } ?? .null] }),
