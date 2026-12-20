@@ -548,11 +548,11 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
         # `resources`, version 16 added `avatar` (empty: no picture), version 25 `group` and version
         # 27 `hires` (both checked above; `proposeEmployees` from 96), and version 90 named the bound agent
         # `agent` (it was `connection`; checked below). `unavailable`, `permLabel`, `setupLine`,
-        # `leadChoice` (an older service's `canLead`), `displayInit` (`displayInitials` from 96), `line`
-        # and `modelLine` are not stored: the service says why the employee cannot run now and writes
-        # its lines.
+        # `leadChoice` (an older service's `canLead`), `memberChoice`, `displayInit` (`displayInitials`
+        # from 96), `line` and `modelLine` are not stored: the service says why the employee cannot run
+        # now, whether a team can take it in, and writes its lines.
         changed = ("role", "connection", "agent", "resources", "avatar", "group", "hires", "proposeEmployees", "unavailable", "permLabel",
-                   "setupLine", "canLead", "leadChoice", "displayInit", "displayInitials", "line", "modelLine")
+                   "setupLine", "canLead", "leadChoice", "memberChoice", "displayInit", "displayInitials", "line", "modelLine")
         check({k: v for k, v in t.items() if k not in changed} == {k: v for k, v in b.items() if k not in changed},
               "自定义数字员工除「定位」、选的资源和绑定的 Agent 外不变")
         check("resources" not in t and t.get("avatar") == "", "数字员工不再带选的资源，没有头像（显示文字）")
