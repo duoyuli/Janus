@@ -3,4 +3,3 @@
 //! meet (`holding`). What a team, a chat or the steward does with them is theirs.
 
 pub(crate) mod holding;
-pub(crate) mod solo;

@@ -251,7 +251,7 @@ impl App {
         teams: &[janus_library::team::Team],
         lang: Lang,
     ) -> Result<BTreeMap<String, Vec<Waiting>>> {
-        let loops = self.loops(None)?;
+        let loops = self.solos.loops(None)?;
         let mut out: BTreeMap<String, Vec<Waiting>> = BTreeMap::new();
         for e in pending {
             let place = match e.run_kind {

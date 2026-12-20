@@ -85,7 +85,7 @@
 | `backend/crates/janus-model/src/record/status.rs` 的 `tests` | 每个记录状态的线上名字不变，只按生命周期允许的方向转移；失败按原因写成文字 |
 | `backend/crates/janus-model/src/record/events.rs` 的 `tests` | 每种事件在审计日志里仍归在原来的筛选类别下 |
 | `backend/crates/janus-model/src/seats.rs` 的 `tests` | Agent 进程的座位满时，空出的座位依次给用户、时间表、团队，不再等的跳过，交出的座位不重复计数 |
-| `backend/src/engine/solo/ops.rs` 的 `tests` | Solo 能做的操作和原因：只有目标 Run 能暂停和验收；值班的会话在值班页停止；对话停止后不能继续，整理只有一轮；对话在说话时也能删 |
+| `backend/crates/janus-solos/src/solo/ops.rs` 的 `tests` | Solo 能做的操作和原因：只有目标 Run 能暂停和验收；值班的会话在值班页停止；对话停止后不能继续，整理只有一轮；对话在说话时也能删 |
 | `backend/crates/janus-model/src/record/ops.rs` 的 `tests` | 回放的位置什么都不能做，并用客户端的语言写明原因；拒绝的原因说出被拒的操作。两种规则的每条原因说法互不相同在 `backend/src/engine/holding/mod.rs` 的 `tests` |
 | `backend/crates/janus-session/src/watch.rs` 的 `loop_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次 |
 | `backend/src/engine/holding/delete.rs` 的 `delete_tests` | 还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
@@ -116,8 +116,8 @@
 | 位置 | 内容 |
 | --- | --- |
 | `backend/crates/janus-model/src/schedule.rs` 的 `tests` | 时间表按所在时区的钟点到点，夏令时前后钟点不变，不是时间表的写法被拒 |
-| `backend/src/team/loops/mod.rs`、`loops/words.rs` 的 `tests` | 值班自己约的醒来时刻只在时间表的下一次之前才算；醒来的提示用 Run 的语言；值班列表把需要用户处理的排在前面；时间表按表单的样子读出，值班写明自己的状态和下次醒来的时刻 |
-| `backend/src/team/memory/mod.rs`、`memory/consolidation.rs`、`memory/refs.rs` 的 `tests` | 团队记忆：查询标题命中的排前面，每种记忆类型有自己的颜色，像凭据的内容不存，和旧记忆相近的新记忆被指向旧的那条，Janus 在记忆旁写的说明；整理时告诉它上次整理以来的 Run，只给最新的几个；记忆依据工作目录里的文件，并能看出它们变了 |
+| `backend/crates/janus-solos/src/loops/mod.rs`、`loops/words.rs` 的 `tests` | 值班自己约的醒来时刻只在时间表的下一次之前才算；醒来的提示用 Run 的语言；值班列表把需要用户处理的排在前面；时间表按表单的样子读出，值班写明自己的状态和下次醒来的时刻 |
+| `backend/crates/janus-solos/src/memory/mod.rs`、`memory/consolidation.rs`、`memory/refs.rs` 的 `tests` | 团队记忆：查询标题命中的排前面，每种记忆类型有自己的颜色，像凭据的内容不存，和旧记忆相近的新记忆被指向旧的那条，Janus 在记忆旁写的说明；整理时告诉它上次整理以来的 Run，只给最新的几个；记忆依据工作目录里的文件，并能看出它们变了 |
 | `backend/src/steward/tests.rs` | [管家](../domains/20261202-steward.md)：设置先选模型、再同意读取，密钥不外露；同意之前什么都不读、不发；文件夹逐个文件收集并跟随变化，会话只留用户说的话，会话目录可以是别的配置，选的目录认得出是哪种 Agent 的会话，移除后它的条目一起删；消息唤醒 Agent，只带模型、历史和它自己的工具；跟进和每次改动都能撤回；文件夹的改动等批准、只做批准的，不出文件夹、不删除、不覆盖；简报每天到点写一次，按选的间隔归纳新内容；清空对话保留记下的、不再发历史；忘掉管家时删掉它存的一切；试连写明用时；没起名字时叫 Janus；Janus 自己的对话和任务从 Janus 的记录读；撤回同意后保存设置不会恢复它，之后的工具调用什么都不留；图片只随它自己的消息发出，清空对话前一直保留 |
 | `backend/src/steward/wiki/about_you.rs` 的 `tests` | [关于你](../domains/20261206-steward_wiki.md#about_you)：只带「做事的方式」「偏好」两节、按页面顺序分节，开头写明不是规则；放不下时用户写的先放、管家写的按最近修改，记下放不下几条；没有条目时不带 |
 | `backend/src/steward/wiki/tests.rs` | [管家：Wiki](../domains/20261206-steward_wiki.md#wiki)：「关于你」的两节只收用户说的（文件的条目被拒、Agent 会话的可以、挪不进去、用户在对话里说的照写），只收原则（带日期、太长的被拒，满 8 条先合并才能再加），放不下、不像原则、超过 8 条时回看的检查都写着；页的解析和逐行修改（没动的行一字不变），页名的检查；归纳时写的要有这次读到的出处、摘录要在原文里；用户写的（包括在别处改了、提交的作者不是 Janus 的）管家改不了，只成建议，采纳后才改；在别的编辑器里改的 30 秒后按用户的提交，5 分钟内还在改的页管家不碰；私有页哪里都读不到；用户改页、新建、删除、撤销；第一次归纳看最近 30 天 |

@@ -3,7 +3,7 @@
 //! or it breaks off. Its status follows the session.
 
 use super::{Solo, SoloKind, SoloRecord};
-use crate::app::App;
+use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -27,14 +27,14 @@ use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-impl App {
+impl Solos {
     /// A new or revived Solo goes live: its session opens, and takes the message left for it or
     /// waits for one.
-    pub(crate) fn open_solo(self: &Arc<Self>, solo: Arc<Solo>) {
-        self.solos.insert(solo.clone());
-        let app = self.clone();
+    pub fn open_solo(self: &Arc<Self>, solo: Arc<Solo>) {
+        self.registry.insert(solo.clone());
+        let solos = self.clone();
         tokio::spawn(async move {
-            let Err(err) = app.sessions.hold_conversation(&solo).await else { return };
+            let Err(err) = solos.sessions.hold_conversation(&solo).await else { return };
             if err.downcast_ref::<Cancelled>().is_some()
                 || solo.hub.st.lock().unwrap().status == RecordStatus::Cancelled
             {
@@ -42,16 +42,16 @@ impl App {
             }
             // Nobody else would tell the person why it stopped.
             let error = format!("{err:#}");
-            app.solo_kinds.of(solo.kind).broke_off(&app, &solo, &error);
-            app.solos.remove(&solo.hub.id);
-            app.sessions.emit(&*solo, RecordFailure::SessionEnded.event(&error));
-            janus_base::config::logged(app.sessions.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
+            solos.kinds.of(solo.kind).broke_off(&solos, &solo, &error);
+            solos.registry.remove(&solo.hub.id);
+            solos.sessions.emit(&*solo, RecordFailure::SessionEnded.event(&error));
+            janus_base::config::logged(solos.sessions.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
             janus_base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
         });
     }
 
     /// Open Solo `id` again for the person (`resume_solo_by`).
-    pub(crate) async fn resume_solo(self: &Arc<Self>, id: &str) -> Result<Arc<Solo>> {
+    pub async fn resume_solo(self: &Arc<Self>, id: &str) -> Result<Arc<Solo>> {
         self.resume_solo_by(id, Asker::Person).await
     }
 
@@ -60,9 +60,9 @@ impl App {
     /// exiting, closing to free its seat), the next message or wake opens it again; the message
     /// that asked for it is left as a note, which its session takes first.
     // @project-doc docs/domains/20261120-chats.md#chat_session
-    pub(crate) async fn resume_solo_by(self: &Arc<Self>, id: &str, asker: Asker) -> Result<Arc<Solo>> {
-        self.solos.parked_gone(id).await?;
-        let _turn = self.solos.revival().await;
+    pub async fn resume_solo_by(self: &Arc<Self>, id: &str, asker: Asker) -> Result<Arc<Solo>> {
+        self.registry.parked_gone(id).await?;
+        let _turn = self.registry.revival().await;
         if let Some(solo) = self.solo(id) {
             return Ok(solo);
         }
@@ -81,7 +81,7 @@ impl App {
             last_seq: self.k.db.max_seq(id)?,
             status: row.status,
             asker,
-            app: self.me.clone(),
+            solos: self.me.clone(),
         }));
         // Messages that were sent or left for it but never reached it survive the restart, and
         // the questions it asked the person wait again.
@@ -101,7 +101,7 @@ impl App {
     /// them ends its turn and comes here.
     // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
     fn trim_chats(&self, used: &Solo) {
-        let chats: Vec<Arc<Solo>> = self.solos.all().into_iter().filter(|s| s.kind == SoloKind::Chat).collect();
+        let chats: Vec<Arc<Solo>> = self.registry.all().into_iter().filter(|s| s.kind == SoloKind::Chat).collect();
         let open = chats.iter().filter(|s| s.hub.st.lock().unwrap().main.sid().is_some()).count();
         let over = open.saturating_sub(self.sessions.cfg.max_open_chats);
         let mut idle: Vec<(i64, &Arc<Solo>)> = chats
@@ -119,13 +119,13 @@ impl App {
 /// A Solo's one session: what a turn's end means for it is its kind's.
 impl Conversant for Solo {
     fn system(&self, events: &[Event]) -> Result<(String, String)> {
-        let app = self.app().context("Janus is stopping")?;
-        Ok((app.solo_kinds.of(self.kind).collaboration(&app, self), said_so_far(events, self.hub.lang)))
+        let solos = self.solos().context("Janus is stopping")?;
+        Ok((solos.kinds.of(self.kind).collaboration(&solos, self), said_so_far(events, self.hub.lang)))
     }
 
     fn about_you(&self) -> Option<AboutYou> {
-        let app = self.app()?;
-        app.solo_kinds.of(self.kind).about_you(&app, self)
+        let solos = self.solos()?;
+        solos.kinds.of(self.kind).about_you(&solos, self)
     }
 
     fn conversation_log(&self) -> &'static str {
@@ -137,31 +137,31 @@ impl Conversant for Solo {
     }
 
     fn session_opened(self: &Arc<Self>) {
-        let Some(app) = self.app() else { return };
-        janus_base::config::logged(app.sessions.set_status(&**self, RecordStatus::Running), "opening a Solo");
+        let Some(solos) = self.solos() else { return };
+        janus_base::config::logged(solos.sessions.set_status(&**self, RecordStatus::Running), "opening a Solo");
     }
 
     /// The messages that opened its session each go in as this new turn.
     fn notes_taken(&self, notes: &[Msg]) {
-        let Some(app) = self.app() else { return };
+        let Some(solos) = self.solos() else { return };
         for m in notes {
-            app.sessions.route_message(self, "lead", "", 0, &m.id, Delivery::Prompt);
+            solos.sessions.route_message(self, "lead", "", 0, &m.id, Delivery::Prompt);
         }
     }
 
     /// A new Solo, or one reopened without a message waiting: the person writes first.
     fn waits_first(&self) {
-        let Some(app) = self.app() else { return };
-        app.sessions.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::SessionOpen, 0));
+        let Some(solos) = self.solos() else { return };
+        solos.sessions.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::SessionOpen, 0));
     }
 
     /// Its last event and status went out while it was still in memory, so the clients still read
     /// it as live: they hear of it again once it left, and read it as it is.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     fn leave(self: &Arc<Self>, _opened: bool) {
-        let Some(app) = self.app() else { return };
-        if app.solos.remove(&self.hub.id).is_some() {
-            app.k.tell(Happened::Relisted(&self.hub.id));
+        let Some(solos) = self.solos() else { return };
+        if solos.registry.remove(&self.hub.id).is_some() {
+            solos.k.tell(Happened::Relisted(&self.hub.id));
         }
     }
 
@@ -183,12 +183,12 @@ impl Conversant for Solo {
 
     /// A `/goal` its agent refused is said on record; a Solo has no goal to fail.
     fn turn_ended(&self, prompt: &str, text: &str) -> Result<Next> {
-        let app = self.app().context("Janus is stopping")?;
-        if app.solo_kinds.of(self.kind).turn_ended(&app, self, text)? == Next::Stop {
+        let solos = self.solos().context("Janus is stopping")?;
+        if solos.kinds.of(self.kind).turn_ended(&solos, self, text)? == Next::Stop {
             return Ok(Next::Stop);
         }
         if let Some(reason) = janus_model::session::goal_settle::goal_refused(prompt, text) {
-            app.sessions.emit(
+            solos.sessions.emit(
                 self,
                 ev(EventKind::SessionPrompt, Actor::Janus, format!("负责人没有把它当作新的目标：{reason}"))
                     .to(Actor::Lead),
@@ -207,8 +207,8 @@ impl Conversant for Solo {
 
     /// Its reply is the result: nothing to deliver, it waits for the next message.
     fn settled(&self, _text: &str, _goal_turn: bool) {
-        let Some(app) = self.app() else { return };
-        app.sessions.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
+        let Some(solos) = self.solos() else { return };
+        solos.sessions.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
     }
 
     fn off_turn(&self) {
@@ -219,9 +219,9 @@ impl Conversant for Solo {
 
     /// A chat that has just opened or answered is the one used last: one beyond the limit closes.
     fn waiting(&self) {
-        let Some(app) = self.app() else { return };
+        let Some(solos) = self.solos() else { return };
         if self.kind == SoloKind::Chat {
-            app.trim_chats(self);
+            solos.trim_chats(self);
         }
     }
 
@@ -238,21 +238,21 @@ impl Conversant for Solo {
     /// It is interrupted, as after a restart; until it leaves memory it is marked parked, so the
     /// next message waits for it to go and opens it anew (`resume_solo_by`).
     fn park(&self, why: Parked) {
-        let Some(app) = self.app() else { return };
+        let Some(solos) = self.solos() else { return };
         self.hub.st.lock().unwrap().main.park();
-        app.sessions.emit(
+        solos.sessions.emit(
             self,
-            ev(EventKind::SessionParked, Actor::Janus, app.sessions.parked_text(why))
+            ev(EventKind::SessionParked, Actor::Janus, solos.sessions.parked_text(why))
                 .to(Actor::Lead)
                 .data(json!({ "reason": why })),
         );
-        janus_base::config::logged(app.sessions.set_status(self, RecordStatus::Interrupted), "parking a Solo");
+        janus_base::config::logged(solos.sessions.set_status(self, RecordStatus::Interrupted), "parking a Solo");
     }
 }
 
 /// What was said so far, for a Solo that goes on in a new session (its old one could not be
 /// loaded), so it knows where it left off; nothing for one that starts.
-pub(crate) fn said_so_far(events: &[Event], lang: Lang) -> String {
+pub fn said_so_far(events: &[Event], lang: Lang) -> String {
     let recent = recent_exchanges(events, Speakers::You, lang);
     if recent.is_empty() {
         return String::new();

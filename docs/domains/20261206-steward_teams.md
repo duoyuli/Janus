@@ -73,11 +73,11 @@
 <a id="chats"></a>
 ## 对话
 
-`dispatch` 不写团队时，管家起草的是一个对话：用户确认后，Janus 以管家的名义开一个对话（经端口 `SoloStarts::start_chat` 到 `App::start_chat`，`RunOrigin::Steward`），第一条消息是和团队的目标一样写成三段的目标（`goal_text`），带上用户那条消息的图片。草稿和团队的在同一张表（`steward_dispatches.target` 是 `chat`），编号、确认（「派N」、应用里的「派出」）、过期和「不派」都一样；对话没有团队，不会因为团队关掉而作废。代码在 `backend/src/steward/teams/chats.rs`。决策见 [ADR：管家把事转交给对话](../decisions/20261215-steward_hands_off_to_chats.md)。
+`dispatch` 不写团队时，管家起草的是一个对话：用户确认后，Janus 以管家的名义开一个对话（经端口 `SoloStarts::start_chat` 到 `Solos::start_chat`，`RunOrigin::Steward`），第一条消息是和团队的目标一样写成三段的目标（`goal_text`），带上用户那条消息的图片。草稿和团队的在同一张表（`steward_dispatches.target` 是 `chat`），编号、确认（「派N」、应用里的「派出」）、过期和「不派」都一样；对话没有团队，不会因为团队关掉而作废。代码在 `backend/src/steward/teams/chats.rs`。决策见 [ADR：管家把事转交给对话](../decisions/20261215-steward_hands_off_to_chats.md)。
 
 **在哪里做**：草稿的 `project` 为空时，对话在自己的新目录里做（和新对话页不选项目一样）。管家能写的项目只有 `list_projects` 列出的：用户开过对话的项目文件夹（`chat_projects`，最近 20 个），加上对管家打开的团队的目录，去重、只留还在的；写路径或名字都行，写别的就报错，告诉它不写项目或请用户在草稿上改。用户在草稿上可以改成任何一个存在的文件夹（`DraftSend.project`），和自己开对话时一样。
 
-**和谁**：管家可以用名字或 id 点名一名绑定了 Agent 的数字员工（`employee`）。不点名时，和用户最近一次自己开的对话（`solos.origin` 是 `user`）用的那个 Agent 对话；还没开过对话时用第一个能用的 Agent。和 Agent 本身对话时，模型、推理强度和会话选项照用户最近一次和这个 Agent 的对话（`App::agent_as_last_chatted`）；数字员工用它自己的设置。管家不选模型。用户在草稿上可以改成别的 Agent 或数字员工（`DraftSend.agent`、`DraftSend.employee`）。
+**和谁**：管家可以用名字或 id 点名一名绑定了 Agent 的数字员工（`employee`）。不点名时，和用户最近一次自己开的对话（`solos.origin` 是 `user`）用的那个 Agent 对话；还没开过对话时用第一个能用的 Agent。和 Agent 本身对话时，模型、推理强度和会话选项照用户最近一次和这个 Agent 的对话（`Solos::agent_as_last_chatted`）；数字员工用它自己的设置。管家不选模型。用户在草稿上可以改成别的 Agent 或数字员工（`DraftSend.agent`、`DraftSend.employee`）。
 
 **写回**：对话每答完一轮（负责人的 `member.status`，`note` 是 `turn_over`），Janus 写一条 `replied` 种类的团队消息：第一行「和 <谁> 的对话 · 回复 · <标题>」，下面是这一轮 Agent 最后说的话（这一轮最后一条 `member.message`，前 1500 字）和「全文在 Mac 上的对话里」，不判断做没做完，不唤醒模型；这一轮没说话就不写。消息的 `parts` 带 `solo`（要打开的对话），不带 `run`。对话里的提问、批准和表单不写回，管家用 `run_status` 查，用户在 Mac 或手机网页上处理。派活的话来自微信时，写回的也发到微信。
 

@@ -3,10 +3,10 @@
 
 use super::chats::{chat, replied, with_library_server};
 use super::*;
-use crate::chat::NewChat;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_solos::chat::NewChat;
 
 /// A project of the person's with a file in it, outside Git. The scripted agent answers
 /// as in a chat in a folder under a `chats` one.
@@ -33,7 +33,7 @@ async fn an_agent_itself_works_in_a_project() {
         text: "你好".into(),
         ..NewChat::default()
     };
-    let id = h.app.create_chat(req).await.unwrap();
+    let id = h.app.solos.create_chat(req).await.unwrap();
     wait_until(&h.app, &id, "the reply to the first message", |e| replied(e, "你好")).await;
 
     let row = h.app.k.db.record(&id).unwrap().unwrap();
@@ -57,9 +57,9 @@ async fn an_agent_itself_works_in_a_project() {
 
     let listed = h.app.listed(vec![h.app.k.db.record(&id).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!(listed[0].project.as_deref(), Some("notes"), "the lists name the project");
-    let offered = h.app.chat_projects().unwrap();
+    let offered = h.app.solos.chat_projects().unwrap();
     assert_eq!(offered[0].path, project.to_string_lossy(), "the project is offered again, the most recent first");
-    let note = h.app.project_note(&project.to_string_lossy()).await.unwrap();
+    let note = h.app.solos.project_note(&project.to_string_lossy()).await.unwrap();
     assert!(note.line.contains("不是 Git 仓库"), "{}", note.line);
     assert!(
         note.warnings.len() == 1 && note.warnings[0].contains("还开着对话「你好」"),
@@ -68,7 +68,7 @@ async fn an_agent_itself_works_in_a_project() {
     );
     let repo = h.dir.join("repo").canonicalize().unwrap();
     std::fs::write(repo.join("draft.md"), "x\n").unwrap();
-    let in_git = h.app.project_note(&repo.to_string_lossy()).await.unwrap();
+    let in_git = h.app.solos.project_note(&repo.to_string_lossy()).await.unwrap();
     assert!(in_git.line.contains("分支") && in_git.line.contains("1 个文件有没提交的改动"), "{}", in_git.line);
 
     // An open chat is deleted as it is, session and all.
@@ -100,7 +100,7 @@ async fn a_chat_needs_one_to_talk_with_and_a_project_that_is_there() {
         NewChat { agent: "fake".into(), project: h.dir.join("gone").to_string_lossy().into(), ..NewChat::default() };
     let unknown = NewChat { agent: "nobody".into(), ..NewChat::default() };
     for (req, why) in [(both, "只选一个"), (none, "只选一个"), (gone, "目录不存在"), (unknown, "")] {
-        let err = h.app.create_chat(req).await.unwrap_err();
+        let err = h.app.solos.create_chat(req).await.unwrap_err();
         assert!(format!("{err:#}").contains(why), "{err:#}");
     }
     assert!(
@@ -121,7 +121,7 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
     agent["options"]["model"] = json!({ "id": "model", "current": "m-a", "options": models });
     h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     let labels = |req: &NewChat| -> Vec<String> {
-        let options = h.app.chat_options(req).unwrap();
+        let options = h.app.solos.chat_options(req).unwrap();
         janus_view::session_controls(&options, Lang::Zh).into_iter().map(|c| c.label).collect()
     };
     let employee = NewChat { employee: "m1".into(), ..NewChat::default() };
@@ -136,8 +136,12 @@ async fn a_chat_starts_with_the_controls_picked_for_it() {
 
     let mut mode_only = picks;
     mode_only.remove("model");
-    let id =
-        h.app.create_chat(NewChat { employee: "m1".into(), controls: mode_only, ..NewChat::default() }).await.unwrap();
+    let id = h
+        .app
+        .solos
+        .create_chat(NewChat { employee: "m1".into(), controls: mode_only, ..NewChat::default() })
+        .await
+        .unwrap();
     let row = h.app.k.db.record(&id).unwrap().unwrap();
     assert_eq!(row.snapshot["members"][0]["session"]["mode"], "full", "the session opens with the pick");
     let employee = h.app.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
@@ -161,7 +165,7 @@ async fn a_chat_offers_the_effort_of_the_model_it_takes() {
         controls: serde_json::from_value(picks).unwrap(),
         ..NewChat::default()
     };
-    let effort = |picks: Value| h.app.chat_options(&chat(picks)).unwrap()["effort"].clone();
+    let effort = |picks: Value| h.app.solos.chat_options(&chat(picks)).unwrap()["effort"].clone();
     assert_eq!(effort(json!({})), Value::Null, "the default model has no levels");
     assert_eq!(effort(json!({ "model": "deep" }))["options"], deep["options"], "the picked model's levels");
     assert_eq!(effort(json!({ "model": "deep", "effort": "max" }))["current"], "max");

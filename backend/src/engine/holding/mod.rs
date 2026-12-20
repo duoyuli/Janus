@@ -16,8 +16,6 @@ pub(crate) mod store;
 pub(crate) mod views;
 
 use crate::app::App;
-use crate::engine::solo::Solo;
-use crate::engine::solo::ops::SoloFacts;
 use anyhow::{Context, Result};
 use janus_kernel::Change;
 use janus_kernel::records::RecordRow;
@@ -32,6 +30,8 @@ use janus_model::run::status::SubtaskStatus;
 use janus_model::session::SessionKey;
 use janus_runs::orchestrator::Run;
 use janus_session::mcp::let_in;
+use janus_solos::solo::Solo;
+use janus_solos::solo::ops::SoloFacts;
 use std::sync::Arc;
 
 /// A live holder of sessions.
@@ -85,8 +85,8 @@ impl Holding {
 }
 
 /// What holding does on what happened (`Happened`): the global stream and the steward hear of a
-/// record's status and of its deletion, a library item's servers stop in every Solo's router, and a
-/// session waiting for a seat gets one from the idlest.
+/// record's status and of its deletion, and a session waiting for a seat gets one from the
+/// idlest. Goal runs and the Solos stop a changed library item's servers themselves.
 pub(crate) struct HoldingListener(pub(crate) std::sync::Weak<App>);
 
 impl Listener for HoldingListener {
@@ -96,9 +96,9 @@ impl Listener for HoldingListener {
             Happened::Status { id, status, .. } => app.record_changed(id, status),
             Happened::Gone(row) => app.status_told(row, row.status),
             Happened::Relisted(id) => app.relisted(id),
-            Happened::ItemChanged(id) => app.stop_item_servers(id),
             Happened::SeatWanted => app.park_idlest(),
-            Happened::ConsolidationUndone(_)
+            Happened::ItemChanged(_)
+            | Happened::ConsolidationUndone(_)
             | Happened::TeamMade(_)
             | Happened::TeamSaved(_)
             | Happened::TeamGone(_)
@@ -206,18 +206,18 @@ impl App {
     pub(crate) fn holding(&self, id: &str) -> Option<Holding> {
         match self.runs.run(id) {
             Some(run) => Some(Holding::Run(run)),
-            None => self.solo(id).map(Holding::Solo),
+            None => self.solos.solo(id).map(Holding::Solo),
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::solo::ops::SoloWhy;
     use janus_base::lang::Lang;
     use janus_model::record::ops::{Common, Reason, RecordOp};
     use janus_model::record::status::RecordStatus;
     use janus_model::run::ops::GoalWhy;
+    use janus_solos::solo::ops::SoloWhy;
 
     /// Each refusal, of either kind's rule, says its own reason in both languages.
     #[test]

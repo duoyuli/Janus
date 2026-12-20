@@ -86,7 +86,7 @@ pub(super) async fn stop(app: &App) {
     stop_runs(&app.runs).await;
     // A chat's, a Loop's or a consolidation's agent too: one left running beside the new app's
     // took the same session after a restart, as no real restart does.
-    for solo in janus_session::testkit::drain(&app.solos) {
+    for solo in janus_session::testkit::drain(&app.solos.registry) {
         stop_hub(&solo.hub).await;
     }
 }
@@ -126,6 +126,6 @@ pub(super) async fn told(app: &App, notices: &mut Notices, id: &str, n: usize, w
 pub(super) fn act(h: &Harness, run: &str, a: Value) {
     match h.app.holding(run).unwrap() {
         Holding::Run(r) => h.app.runs.action(&r, &action_of(a)).unwrap(),
-        Holding::Solo(s) => h.app.solo_action(&s, &action_of(a)).unwrap(),
+        Holding::Solo(s) => h.app.solos.solo_action(&s, &action_of(a)).unwrap(),
     }
 }

@@ -2,10 +2,10 @@
 //! docs/interfaces/20261206-http_api_runs.md#run_actions).
 
 use super::*;
-use crate::chat::NewChat;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
 use janus_session::action::ActionReply;
+use janus_solos::chat::NewChat;
 
 /// Requests for a run that is not live take turns: two messages sent at once to a delivered run
 /// whose session is gone bring it back once (one lead session, both messages said), and once
@@ -82,7 +82,7 @@ async fn status_changes_reach_the_global_stream() {
 async fn a_new_chat_and_its_title_reach_the_global_stream() {
     let h = harness("actions-relisted", &[("lead", false), ("m1", true)], json!({}));
     let mut rx = h.app.k.changes.subscribe();
-    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let told = |rx: &mut tokio::sync::broadcast::Receiver<Change>| -> Vec<&'static str> {
         std::iter::from_fn(|| rx.try_recv().ok())
             .filter_map(|c| match c {
@@ -215,7 +215,7 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
 
     let empty = json!({ "type": "goal", "text": "  " });
     assert!(matches!(h.app.request_action(&run, &req(empty)).await, Err(Refused::Invalid(_))));
-    let chat = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let chat = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let to_chat = json!({ "type": "goal", "text": "换个目标" });
     assert!(matches!(h.app.request_action(&chat, &req(to_chat)).await, Err(Refused::Invalid(_))));
     h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;

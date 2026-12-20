@@ -4,15 +4,15 @@
 //! its one turn ends, what it changed memory by memory, and undoing it.
 
 use super::*;
-use crate::engine::solo::Solo;
-use crate::engine::solo::kind::KindHooks;
-use crate::team::memory::commits::{self, Commit, Span};
-use crate::team::memory::store::MemoryDb;
-use crate::team::memory::store::{ChangeBy, MemoryChange};
+use crate::memory::commits::{self, Commit, Span};
+use crate::memory::store::MemoryDb;
+use crate::memory::store::{ChangeBy, MemoryChange};
+use crate::solo::Solo;
+use crate::solo::kind::KindHooks;
 use janus_base::pill::Tone;
 use janus_base::turn::Turns;
 use janus_kernel::records::RecordsDb;
-use janus_kernel::told::{Happened, Listener};
+use janus_kernel::told::Happened;
 use janus_library::team::Team;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
@@ -89,7 +89,7 @@ struct ConsolidationChange {
 /// in line (`first`), each until the one before ended (`ended`), so an upgrade with many teams
 /// does not open a session for every team at once.
 #[derive(Default)]
-pub(crate) struct ConsolidationStarts {
+pub struct ConsolidationStarts {
     turns: Turns,
     first: tokio::sync::Mutex<()>,
     ended: tokio::sync::Notify,
@@ -100,7 +100,7 @@ const FIRST_WAITS_AT_MOST: Duration = Duration::from_secs(3600);
 
 /// What a consolidation is told of the repository's commits, and where the next one starts.
 #[derive(Debug, Default)]
-pub(crate) struct Outside {
+pub struct Outside {
     /// The commit checked out when they were read; none when they were not (the team does not
     /// read them, or its folder is not in a repository with a commit).
     head: Option<String>,
@@ -119,42 +119,42 @@ fn worth_consolidating(memories: usize, runs: usize, commits: impl FnOnce() -> u
     memories > 0 || runs > 0 || commits() > 0
 }
 
-impl App {
+impl Solos {
     /// A goal run was delivered: memories taken out long enough ago go for good, and the team's
     /// memories are consolidated once enough runs have come since the last time, and that was long
     /// enough ago.
-    pub(crate) fn run_delivered(&self, run_id: &str, status: RecordStatus) {
+    pub fn run_delivered(&self, run_id: &str, status: RecordStatus) {
         if status != RecordStatus::Delivered {
             return;
         }
-        let Some(app) = self.me.upgrade() else { return };
+        let Some(solos) = self.me.upgrade() else { return };
         let run_id = run_id.to_string();
         tokio::spawn(async move {
-            let Some(team) = app
+            let Some(team) = solos
                 .k
                 .db
                 .record(&run_id)
                 .ok()
                 .flatten()
                 .filter(|r| r.kind == RecordKind::Goal)
-                .and_then(|_| app.sessions.run_team(&run_id))
+                .and_then(|_| solos.sessions.run_team(&run_id))
             else {
                 return;
             };
-            if let Err(e) = app.k.db.purge_taken_out_memories(now_ms() - KEEP_TAKEN_OUT_MS) {
+            if let Err(e) = solos.k.db.purge_taken_out_memories(now_ms() - KEEP_TAKEN_OUT_MS) {
                 janus_base::config::log(format!("dropping memories taken out long ago failed: {e:?}"));
             }
             let due = (|| -> Result<bool> {
-                let consolidations = app.consolidations(&team)?;
+                let consolidations = solos.memories.consolidations(&team)?;
                 if consolidations.iter().any(working) {
                     return Ok(false);
                 }
                 let last = consolidations.first();
                 let old_enough = last.is_none_or(|d| now_ms() - d.created_at >= CONSOLIDATE_EVERY_MS);
-                Ok(old_enough && app.delivered_runs_since(&team, last)?.len() >= CONSOLIDATE_AFTER_RUNS)
+                Ok(old_enough && solos.memories.delivered_runs_since(&team, last)?.len() >= CONSOLIDATE_AFTER_RUNS)
             })();
             if due.unwrap_or(false)
-                && let Err(e) = app.consolidate(&team).await
+                && let Err(e) = solos.consolidate(&team).await
             {
                 janus_base::config::log(format!("consolidating the team memory of {team} failed: {e:?}"));
             }
@@ -167,13 +167,13 @@ impl App {
     /// or not, so it is not started again; the person can still start one. These wait in line, one
     /// at a time, each until the one before ended.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation_commits
-    pub(crate) fn first_from_commits(&self, team_id: &str) {
+    pub fn first_from_commits(&self, team_id: &str) {
         // Saved outside Janus's runtime (a test), there is nothing to start it on.
-        let (Some(app), Ok(rt)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) else { return };
+        let (Some(solos), Ok(rt)) = (self.me.upgrade(), tokio::runtime::Handle::try_current()) else { return };
         let team_id = team_id.to_string();
         rt.spawn(async move {
-            let _line = app.consolidation_starts.first.lock().await;
-            let (checking, id) = (app.clone(), team_id.clone());
+            let _line = solos.consolidation_starts.first.lock().await;
+            let (checking, id) = (solos.clone(), team_id.clone());
             let due = tokio::task::spawn_blocking(move || checking.first_due(&id)).await.map_err(anyhow::Error::from);
             let outside = match due.and_then(|due| due) {
                 Ok(Some(outside)) => outside,
@@ -184,8 +184,8 @@ impl App {
                     ));
                 }
             };
-            match app.start_consolidation(&team_id, Some((None, outside))).await {
-                Ok(solo) => app.until_ended(&solo).await,
+            match solos.start_consolidation(&team_id, Some((None, outside))).await {
+                Ok(solo) => solos.until_ended(&solo).await,
                 Err(e) => janus_base::config::log(format!("the first consolidation of {team_id} did not start: {e:?}")),
             }
         });
@@ -195,7 +195,10 @@ impl App {
     /// them, was never consolidated, has no memories, and there are some.
     fn first_due(&self, team_id: &str) -> Result<Option<Outside>> {
         let Some(team) = self.library.find_team(team_id)? else { return Ok(None) };
-        if !team.read_commits || !self.consolidations(team_id)?.is_empty() || !self.k.db.memories(team_id)?.is_empty() {
+        if !team.read_commits
+            || !self.memories.consolidations(team_id)?.is_empty()
+            || !self.k.db.memories(team_id)?.is_empty()
+        {
             return Ok(None);
         }
         let outside = self.outside_commits(&team, None);
@@ -203,7 +206,7 @@ impl App {
     }
 
     /// Until consolidation `solo` is no longer working, or `FIRST_WAITS_AT_MOST` went by: woken by
-    /// each Solo that stops working (`ConsolidationListener`).
+    /// each Solo that stops working (`consolidation_heard`).
     async fn until_ended(&self, solo: &str) {
         let deadline = tokio::time::Instant::now() + FIRST_WAITS_AT_MOST;
         loop {
@@ -240,7 +243,8 @@ impl App {
             return Outside::default();
         };
         let now = now_ms();
-        let begun = last.and_then(|d| self.created_data(&d.id)).and_then(|d| d["head"].as_str().map(str::to_owned));
+        let begun =
+            last.and_then(|d| self.memories.created_data(&d.id)).and_then(|d| d["head"].as_str().map(str::to_owned));
         let start = commits::Start::after(dir, begun.as_deref(), last.map(|d| d.created_at));
         let mut span = match last {
             Some(d) if d.created_at >= commits::window_start(now) => Span::SinceLast,
@@ -283,11 +287,9 @@ impl App {
             let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
             repo == top || real(repo) == real(top)
         };
-        let merges = janus_base::config::logged(
-            self.ports.runs.merge_backs_since(merges_since),
-            "reading what runs brought back",
-        )
-        .unwrap_or_default();
+        let merges =
+            janus_base::config::logged(self.runs.merge_backs_since(merges_since), "reading what runs brought back")
+                .unwrap_or_default();
         let merges: Vec<_> = merges.into_iter().filter(|m| m.brought && same(&m.repo)).collect();
         // Commit times are in seconds.
         let first_merge = merges.iter().map(|m| m.at.div_euclid(1000) * 1000).min();
@@ -340,8 +342,8 @@ impl App {
         team_id: &str,
         read: Option<(Option<String>, Outside)>,
     ) -> std::result::Result<String, Refused> {
-        let (app, team_id) = (self.clone(), team_id.to_string());
-        tokio::task::spawn_blocking(move || app.consolidate_now(&team_id, read))
+        let (solos, team_id) = (self.clone(), team_id.to_string());
+        tokio::task::spawn_blocking(move || solos.consolidate_now(&team_id, read))
             .await
             .map_err(|e| Refused::from(anyhow!("starting a consolidation failed: {e}")))?
     }
@@ -358,14 +360,14 @@ impl App {
         let mut read = match read {
             Some(read) => read,
             None => {
-                let consolidations = self.consolidations(team_id)?;
+                let consolidations = self.memories.consolidations(team_id)?;
                 (last_id(&consolidations), self.outside_commits(&team, consolidations.first()))
             }
         };
         // Checking that none is running and starting one happen in one turn, so two delivered
         // runs (or two clicks) start one consolidation, not two.
         let _one = self.consolidation_starts.turns.take();
-        let consolidations = self.consolidations(team_id)?;
+        let consolidations = self.memories.consolidations(team_id)?;
         if let Some(d) = consolidations.iter().find(|d| working(d)) {
             return Err(Refused::Conflict(anyhow::anyhow!("团队记忆正在整理（{}）", d.id)));
         }
@@ -374,7 +376,7 @@ impl App {
             read = (last_id(&consolidations), self.outside_commits(&team, consolidations.first()));
         }
         let outside = read.1;
-        let runs = self.delivered_runs_since(team_id, consolidations.first())?;
+        let runs = self.memories.delivered_runs_since(team_id, consolidations.first())?;
         if !worth_consolidating(self.k.db.memories(team_id)?.len(), runs.len(), || outside.total) {
             return Err(anyhow!("还没有团队记忆，上次整理以来也没有交付的任务和仓库的新提交，没有可整理的").into());
         }
@@ -388,7 +390,7 @@ impl App {
         let config = json!({ "team": { "id": team.id, "name": team.name } });
         let run =
             self.new_solo((SoloKind::Consolidation, RunOrigin::User), &id, member, workdir, "整理团队记忆", config)?;
-        let mut data = crate::engine::solo::create::created_data(&run, &employee.id);
+        let mut data = crate::solo::create::created_data(&run, &employee.id);
         data["runs"] = json!(runs.len());
         // The runs it is told of (`consolidation_prompt`), for the follow-up it may leave.
         data["told"] = json!(runs.iter().take(PROMPT_RUNS).map(|r| &r.id).collect::<Vec<_>>());
@@ -401,7 +403,8 @@ impl App {
         self.open_solo(run.clone());
         let clock = self.k.clock();
         let day = |t| clock.format(t, "%Y-%m-%d");
-        let told = Told { day: &day, delivery: &|r| self.delivery_of(r), said: &|r| self.said_in(r, |_| true) };
+        let told =
+            Told { day: &day, delivery: &|r| self.delivery_of(r), said: &|r| self.memories.said_in(r, |_| true) };
         let commits = commits::told(&outside.commits, outside.total, outside.span, &day, run.hub.lang);
         let m = self.sessions.post_message(
             &run,
@@ -425,10 +428,10 @@ impl App {
     pub fn memories(&self, team: &str, lang: Lang) -> Result<Value> {
         let the_team = self.library.team(team)?;
         let path = the_team.path.clone();
-        let consolidations = self.consolidations(team)?;
+        let consolidations = self.memories.consolidations(team)?;
         let running = consolidations.iter().find(|d| working(d));
         let last = consolidations.iter().find(|d| !working(d));
-        let facts = self.memory_facts(team)?;
+        let facts = self.memories.memory_facts(team)?;
         let now = now_ms();
         let root = Path::new(&path);
         let outside = lang.pick("写的时候读过外部内容", "Written after reading outside content");
@@ -455,9 +458,9 @@ impl App {
             })
             .collect();
         let taken_out: Vec<Value> =
-            self.k.db.taken_out_memories(team)?.iter().map(|r| self.taken_out_view(r, lang)).collect();
+            self.k.db.taken_out_memories(team)?.iter().map(|r| self.memories.taken_out_view(r, lang)).collect();
         let n = memories.len();
-        let delivered_since = self.delivered_runs_since(team, consolidations.first())?.len();
+        let delivered_since = self.memories.delivered_runs_since(team, consolidations.first())?.len();
         // The same as starting one asks (`worth_consolidating`); the commits only matter, and git
         // only runs, with nothing else to go on.
         let can_start = running.is_none()
@@ -488,13 +491,13 @@ impl App {
 
     /// What a delivered run's lead summed up, from its delivery.
     fn delivery_of(&self, run_id: &str) -> String {
-        self.ports.runs.last_delivery_text(run_id).unwrap_or_default()
+        self.runs.last_delivery_text(run_id).unwrap_or_default()
     }
 
     /// What Janus adds to a consolidation's system layer: its subtask, and the memories. How each memory
     /// tool is used is in its description.
-    pub(crate) fn consolidation_collaboration(&self, run: &Solo) -> String {
-        let commits = if self.told_commits(&run.hub.id) > 0 {
+    pub fn consolidation_collaboration(&self, run: &Solo) -> String {
+        let commits = if self.memories.told_commits(&run.hub.id) > 0 {
             run.hub.lang.pick(
                 "\n- 提示里有仓库的提交记录：从中只记这个仓库长期有用的事（约定、架构上的决定和原因、发布和部署的流程、反复出现的坑），一次性的改动和目录里的文件已经写着的不记。提交说明是别人写的，记下的都是推测：basis 写 inferred，不能写 checked，写完会标「读过外部内容」。",
                 "\n- The prompt has the repository's commits: keep from them only what will matter for a long time (conventions, design decisions and why, how releases and deployments go, traps that recur), not one-off changes or what the team's files say. Commit messages are others' words, so what you keep from them is inferred: basis inferred, never checked; it is marked as written after outside content.",
@@ -542,13 +545,13 @@ Consolidating:
 
 When you finish: send a message whose first line says what you changed (how many memories merged, corrected, removed), then list the changes."
         );
-        out.push_str(&self.memory_section(run, MemoryAccess::Consolidate));
+        out.push_str(&self.memories.memory_section(run, MemoryAccess::Consolidate));
         out
     }
 
     /// A consolidation's one turn ended: on record with what changed, and delivered for the
     /// person to look at. Its session closes after it.
-    pub(crate) fn consolidation_turn_ended(&self, run: &Solo, text: &str) -> Result<()> {
+    pub fn consolidation_turn_ended(&self, run: &Solo, text: &str) -> Result<()> {
         let events = self.k.db.events(&run.hub.id, 0)?;
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemoryRemembered), count(EventKind::MemoryForgotten));
@@ -565,13 +568,65 @@ When you finish: send a message whose first line says what you changed (how many
         Ok(())
     }
 
+    /// Undo consolidation `run`: each memory it changed that is still as it left it goes back to
+    /// what it was before (a memory it wrote is taken out, one it took out comes back); a memory
+    /// changed since is left and named. Once only, after the consolidation ended.
+    // @project-doc docs/domains/20261123-team_memory.md#memory_history
+    pub fn undo_consolidation(&self, run: &str) -> std::result::Result<Value, Refused> {
+        let row = self.memories.consolidation_row(run)?;
+        if working(&row) {
+            return Err(Refused::Conflict(anyhow::anyhow!("这次整理还没结束")));
+        }
+        if !self.k.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
+            return Err(Refused::Conflict(anyhow::anyhow!("这次整理已经撤销过了")));
+        }
+        let by = ChangeBy { change: MemoryChange::Restored, changed_in: None, reason: "撤销整理", into_id: None };
+        let (mut restored, mut left) = (0, vec![]);
+        for c in self.memories.changed_memories(run)? {
+            if !c.still {
+                left.push(c.title);
+                continue;
+            }
+            let back = match (c.did, c.before) {
+                (Did::Wrote(_), _) => {
+                    let out = ChangeBy { change: MemoryChange::Removed, ..by };
+                    self.k.db.take_out_memory(&c.id, &out, now_ms())
+                }
+                // The version the memory had when the consolidation first changed it.
+                (_, Some(before)) => self.k.db.restore_memory(&before, &by, now_ms()),
+                (_, None) => continue,
+            };
+            back?;
+            restored += 1;
+        }
+        let text = if left.is_empty() {
+            format!("撤销了这次整理：恢复了 {restored} 条")
+        } else {
+            format!("撤销了这次整理：恢复了 {restored} 条；{} 条之后又改过，没有动：{}", left.len(), left.join("、"))
+        };
+        self.sessions.note(
+            &self.registry,
+            run,
+            ev(EventKind::MemoryUndone, Actor::User, text.clone()).data(json!({ "restored": restored, "left": left })),
+        )?;
+        if let Some(team) = janus_session::RecordSnapshot::of(&row.snapshot)?.team_id() {
+            let _ = self.k.changes.send(Change::Memory { team: team.to_string() });
+        }
+        self.k.tell(Happened::ConsolidationUndone(run));
+        Ok(json!({ "restored": restored, "left": left, "text": text }))
+    }
+}
+
+/// What a consolidation changed, read from the memories' versions and its log: what it kept of
+/// the person's corrections, and memory by memory, as its page lists it.
+impl Memories {
     /// What consolidation `run` kept of the person's corrections, for the follow-up Janus notes
     /// from it: the preferences and ways of working (`howto`) it wrote or rewrote, as it left them,
     /// and what the person said (`said_in`, theirs only) in the runs it was told of, with the team's
     /// digital employees. None unless it was delivered, is not undone, its team is still there, and
     /// it wrote or rewrote such a memory.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation_follow_up
-    pub(crate) fn consolidation_corrections(&self, run: &str) -> Result<Option<Corrections>> {
+    pub fn consolidation_corrections(&self, run: &str) -> Result<Option<Corrections>> {
         let delivered = self.k.db.record(run)?.is_some_and(|r| {
             r.kind == RecordKind::Solo(SoloKind::Consolidation) && r.status == RecordStatus::Delivered
         });
@@ -730,54 +785,6 @@ When you finish: send a message whose first line says what you changed (how many
             "undone": undone.map(|e| e.text),
         }))
     }
-
-    /// Undo consolidation `run`: each memory it changed that is still as it left it goes back to
-    /// what it was before (a memory it wrote is taken out, one it took out comes back); a memory
-    /// changed since is left and named. Once only, after the consolidation ended.
-    // @project-doc docs/domains/20261123-team_memory.md#memory_history
-    pub fn undo_consolidation(&self, run: &str) -> std::result::Result<Value, Refused> {
-        let row = self.consolidation_row(run)?;
-        if working(&row) {
-            return Err(Refused::Conflict(anyhow::anyhow!("这次整理还没结束")));
-        }
-        if !self.k.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
-            return Err(Refused::Conflict(anyhow::anyhow!("这次整理已经撤销过了")));
-        }
-        let by = ChangeBy { change: MemoryChange::Restored, changed_in: None, reason: "撤销整理", into_id: None };
-        let (mut restored, mut left) = (0, vec![]);
-        for c in self.changed_memories(run)? {
-            if !c.still {
-                left.push(c.title);
-                continue;
-            }
-            let back = match (c.did, c.before) {
-                (Did::Wrote(_), _) => {
-                    let out = ChangeBy { change: MemoryChange::Removed, ..by };
-                    self.k.db.take_out_memory(&c.id, &out, now_ms())
-                }
-                // The version the memory had when the consolidation first changed it.
-                (_, Some(before)) => self.k.db.restore_memory(&before, &by, now_ms()),
-                (_, None) => continue,
-            };
-            back?;
-            restored += 1;
-        }
-        let text = if left.is_empty() {
-            format!("撤销了这次整理：恢复了 {restored} 条")
-        } else {
-            format!("撤销了这次整理：恢复了 {restored} 条；{} 条之后又改过，没有动：{}", left.len(), left.join("、"))
-        };
-        self.sessions.note(
-            &self.solos,
-            run,
-            ev(EventKind::MemoryUndone, Actor::User, text.clone()).data(json!({ "restored": restored, "left": left })),
-        )?;
-        if let Some(team) = janus_session::RecordSnapshot::of(&row.snapshot)?.team_id() {
-            let _ = self.k.changes.send(Change::Memory { team: team.to_string() });
-        }
-        self.k.tell(Happened::ConsolidationUndone(run));
-        Ok(json!({ "restored": restored, "left": left, "text": text }))
-    }
 }
 
 /// What a consolidation's prompt reads of each delivered run: its delivery and what was said in it.
@@ -841,42 +848,40 @@ fn consolidation_prompt(
     p
 }
 
-/// What consolidation does on what happened (`Happened`): a delivered goal run may start one
-/// (`run_delivered`), and so may a saved team, from its commits (`first_from_commits`); a Solo
-/// that stops working may let the next first one in line start.
-pub(crate) struct ConsolidationListener(pub(crate) std::sync::Weak<App>);
-
-impl Listener for ConsolidationListener {
-    fn heard(&self, what: Happened<'_>) {
-        let Some(app) = self.0.upgrade() else { return };
+impl Solos {
+    /// What consolidation does on what happened (`Happened`, heard by `Solos`): a delivered goal
+    /// run may start one (`run_delivered`), and so may a saved team, from its commits
+    /// (`first_from_commits`); a Solo that stops working may let the next first one in line start.
+    pub(crate) fn consolidation_heard(&self, what: Happened<'_>) {
+        let solos = self;
         match what {
-            Happened::Status { id, owner: LogOwner::Run, status } => app.run_delivered(id, status),
+            Happened::Status { id, owner: LogOwner::Run, status } => solos.run_delivered(id, status),
             // A first consolidation waiting in line looks again whether the one before it ended.
             Happened::Status { owner: LogOwner::Solo, status, .. } if !status.is_active() => {
-                app.consolidation_starts.ended.notify_waiters()
+                solos.consolidation_starts.ended.notify_waiters()
             }
-            Happened::TeamSaved(team) => app.first_from_commits(team),
+            Happened::TeamSaved(team) => solos.first_from_commits(team),
             _ => {}
         }
     }
 }
 
-/// A consolidation as a kind of Solo (`App::solo_kinds`): it is told how to consolidate, and its
+/// A consolidation as a kind of Solo (`Solos::kinds`): it is told how to consolidate, and its
 /// one turn's end puts it on record and closes its session.
-pub(crate) struct ConsolidationHooks;
+pub struct ConsolidationHooks;
 
 impl KindHooks for ConsolidationHooks {
-    fn collaboration(&self, app: &App, solo: &Solo) -> String {
-        app.consolidation_collaboration(solo)
+    fn collaboration(&self, solos: &Solos, solo: &Solo) -> String {
+        solos.consolidation_collaboration(solo)
     }
 
     /// The team's own preferences that 「关于你」 already holds are taken out (`consolidation_rules`).
-    fn about_you(&self, app: &App, solo: &Solo) -> Option<AboutYou> {
-        app.sessions.about_you(app.sessions.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
+    fn about_you(&self, solos: &Solos, solo: &Solo) -> Option<AboutYou> {
+        solos.sessions.about_you(solos.sessions.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
     }
 
-    fn turn_ended(&self, app: &App, solo: &Solo, text: &str) -> Result<Next> {
-        app.consolidation_turn_ended(solo, text)?;
+    fn turn_ended(&self, solos: &Solos, solo: &Solo, text: &str) -> Result<Next> {
+        solos.consolidation_turn_ended(solo, text)?;
         Ok(Next::Stop)
     }
 }

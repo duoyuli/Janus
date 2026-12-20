@@ -2,9 +2,9 @@
 //! docs/domains/20261031-run_lifecycle.md#agent_seats).
 
 use super::*;
-use crate::chat::NewChat;
 use janus_base::lang::Lang;
 use janus_session::action::ActionReply;
+use janus_solos::chat::NewChat;
 use janus_view::Layout;
 
 fn replied(evs: &[Event], text: &str) -> bool {
@@ -16,7 +16,7 @@ fn parked(evs: &[Event], why: &str) -> bool {
 }
 
 async fn chat(h: &Harness, text: &str) -> String {
-    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     act(h, &id, json!({ "type": "message", "member": "lead", "text": text }));
     wait_until(&h.app, &id, "the reply", |e| replied(e, text)).await;
     id
@@ -105,7 +105,7 @@ async fn a_busy_chat_stays_open_over_the_limit() {
     let h = harness_with("seats-busy", &[("lead", false), ("m1", true)], json!({}), |c| {
         c.sessions.max_open_chats = 1;
     });
-    let busy = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let busy = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     act(&h, &busy, json!({ "type": "message", "member": "lead", "text": "[slow] 想一想" }));
     // Under way once its prompt went in: the message is routed before, while the session opens.
     wait_until(&h.app, &busy, "the slow turn under way", |e| {
@@ -253,12 +253,12 @@ async fn a_goal_lead_is_parked_only_after_delivery() {
 async fn a_message_to_a_closing_chat_waits_for_it_to_go() {
     let h = harness("seats-closing", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "你好").await;
-    let closing = h.app.solo(&id).unwrap();
+    let closing = h.app.solos.solo(&id).unwrap();
     closing.hub.st.lock().unwrap().main.park();
     let app = h.app.clone();
     let reopen = {
         let id = id.clone();
-        tokio::spawn(async move { app.resume_solo(&id).await })
+        tokio::spawn(async move { app.solos.resume_solo(&id).await })
     };
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!reopen.is_finished(), "it waits while the chat closes");
@@ -266,7 +266,7 @@ async fn a_message_to_a_closing_chat_waits_for_it_to_go() {
     for c in conns {
         c.kill().await;
     }
-    h.app.solos.remove(&id);
+    h.app.solos.registry.remove(&id);
     let reopened = tokio::time::timeout(Duration::from_secs(5), reopen).await.expect("woken once it left").unwrap();
     assert!(!Arc::ptr_eq(&reopened.unwrap(), &closing), "a new Solo, not the closing one");
 }

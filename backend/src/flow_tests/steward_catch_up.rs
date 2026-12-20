@@ -157,9 +157,10 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
 
     // A consolidation of the team waits for a seat: nothing is told of it.
     super::memory::write_memory(&h, "ws", "m-a", "测试命令");
-    let tidy = h.app.consolidate("ws").await.unwrap();
+    let tidy = h.app.solos.consolidate("ws").await.unwrap();
     let view = h
         .app
+        .solos
         .create_loop(
             "ws",
             &json!({ "prompt": "看看有什么新 issue", "schedule": { "cron": "0 3 * * *" }, "wakeNow": true }),

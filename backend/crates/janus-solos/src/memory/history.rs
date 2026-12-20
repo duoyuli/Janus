@@ -4,8 +4,8 @@
 //! 30 days, can be put back.
 
 use super::*;
-use crate::team::memory::store::MemoryDb;
-use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
+use crate::memory::store::MemoryDb;
+use crate::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
 
@@ -19,7 +19,7 @@ pub(super) fn memory_view(m: &Memory, lang: Lang) -> Value {
     v
 }
 
-impl App {
+impl Memories {
     /// Who made a change to a memory, for the person: 「你」, 「整理」 or the run.
     fn changed_by(&self, run: Option<&str>, lang: Lang) -> String {
         let Some(row) = run.and_then(|r| self.k.db.record(r).ok().flatten()) else {

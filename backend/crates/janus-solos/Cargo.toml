@@ -1,0 +1,30 @@
+[package]
+name = "janus-solos"
+description = "Solos: chats, team Loops and their sessions, team memory and its consolidation, each a record of a single session with no board, and what the other parts ask of them through their ports."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+janus-agents.workspace = true
+janus-base.workspace = true
+janus-kernel.workspace = true
+janus-library.workspace = true
+janus-model.workspace = true
+janus-ports.workspace = true
+janus-session.workspace = true
+janus-store.workspace = true
+jiff.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "process", "sync", "time", "net"] }

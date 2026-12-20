@@ -12,7 +12,7 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 ## 决策
 
 1. **端口是 `janus-ports` 里的 trait。** 一个功能（目标 Run、Solo、视图、交汇处、管家）要用另一个它不在其上的功能时，用的一方只认端口，不点实现方的名字。端口的签名只用功能之下各包的类型（`janus-model`、`janus-kernel`、`janus-session` 这些），不用任何一个功能自己的类型；签名要用功能自己的数据类型时，先把它移到 `janus-model`。`janus-ports` 在会话层之上、各功能之下。
-2. **组合根装配。** 用的一方持有 `Arc<dyn 端口>`，由组合根交给它。实现的一方在另一个功能里，由它的服务对象实现（目标 Run 的 `Runs` 实现 `GoalRuns`）；还在 `janus` 包里的功能用一个持有 `Weak<App>` 的小结构体实现端口（`SoloStartsOf`、`TeamMemoryOf` 这类），在 `App::new` 的 `Arc::new_cyclic` 里建，还在 `janus` 包里的用的一方经 `App.ports` 问；功能分成包以后，实现和端口的持有都移到它的服务对象。
+2. **组合根装配。** 用的一方持有 `Arc<dyn 端口>`，由组合根交给它。实现的一方在另一个功能里，由它的服务对象实现（目标 Run 的 `Runs` 实现 `GoalRuns`，Solo 的 `Solos` 实现 `SoloStarts`，团队记忆的 `Memories` 实现 `TeamMemory`）；还在 `janus` 包里的功能用一个持有 `Weak<App>` 的小结构体实现端口（`RecordsOf` 这类），在 `App::new` 的 `Arc::new_cyclic` 里建，还在 `janus` 包里的用的一方经 `App.ports` 问；功能分成包以后，实现和端口的持有都移到它的服务对象。
 3. **有这几个端口：**
 
    | 端口 | 谁用 | 谁实现 |
@@ -48,3 +48,4 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 - 架构测试的 `PACKAGES` 加上 `janus-ports` 和 `janus-session`，会话层不认识上层由包的依赖保证，原来按文本检查的那条测试删掉；新加的两条测试守住 Solo 的各种类和管家不点目标 Run 的名（`goal_runs_are_asked_through_their_port`）、管家只经端口问其他部分（`the_steward_asks_the_other_parts_through_ports`）。
 - 目标 Run 的服务对象 `Runs` 持有内存里的 Run、派发队列和它的时限（`RunsConfig`），实现 `GoalRuns`；`App` 只持有它的 `Arc`，不再有目标 Run 的方法。负责人和协作者的会话说明末尾的团队记忆一节（有几条记忆、怎样看待）经 `TeamMemory::note` 问团队记忆。worktree 的写锁（`WorktreeWrites`）是目标 Run 和值班共用的一把锁，组合根建一份 `Arc` 交给两边，不是端口。
 - 目标 Run 成了叶子包 `janus-runs`：只有服务依赖它，服务里只有组合根（`main.rs`、`app/`、`api/`）和交汇处（`engine/holding`、收件箱）点它的名（`goal_runs_are_asked_through_their_port`）。它自己的路由是创建和创建前的提醒（`api.rs`）。原来由交汇处为目标 Run 和 Solo 一起做的事移到会话层：`janus` MCP 服务（`Sessions::serve_janus`，会话有哪些工具由持有者的上层经 `JanusTools` 给出）和用户操作请求的检查（`Sessions::request_action`）；看板工具的分派是 `Runs::board_tool`，资源库的条目改了由 `Runs` 自己听 `Happened::ItemChanged`。所以只靠目标 Run 的流程测试背后只有 `Runs`，放在它自己的包里，要用视图的留在服务。Artifact 的工具目标 Run 和 Solo 都用、只由交汇处分派，放在 `engine/holding/artifact_tool`，不进叶子包。
+- Solo 成了叶子包 `janus-solos`：对话、值班、团队记忆和它的整理连同各自的路由（`api.rs`）都在里面，服务对象 `Solos` 实现 `SoloStarts`，自己听总线（值班、团队记忆、整理，资源库的条目改了时停掉各 Solo 的服务器）；值班和整理经 `GoalRuns` 派目标 Run、读交付，经 `RecordViews` 读暂停和用量。团队记忆是另一个服务对象 `Memories`，实现 `TeamMemory`：目标 Run 在建的时候就要它，而 `Solos` 要先有目标 Run 的 `GoalRuns`，所以组合根先建 `Memories`、再建 `Runs`、最后建持有两者的 `Solos`，不需要 `Weak` 绕回。服务里只有组合根（`app/`、`api/`）和交汇处（`engine/holding`）点它的名（`the_solos_are_asked_through_their_ports`）；它自己的模块按层检查（`solo/` 不点各种类的名）。对话开始前的会话控制项（`/api/chats/draft`）要视图写出控制项的样子，留在交汇处。

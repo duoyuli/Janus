@@ -1,7 +1,6 @@
-//! Runs and Solos: listing, creating, acting on and deleting them; a chat's proposals.
+//! Runs and Solos: listing, acting on and deleting them; what a chat would start with.
 
 use crate::app::App;
-use crate::chat::NewChat;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
@@ -12,8 +11,9 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_runs::store::RunsDb;
 use janus_session::action::{ActionReply, ActionRequest};
+use janus_solos::chat::NewChat;
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use std::sync::Arc;
 
 /// Where a list page starts and how long it is. (Each query names these fields itself: a
@@ -104,33 +104,11 @@ pub(super) async fn teams(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({ "teams": listed, "working": app.working_teams()? }))
 }
 
-/// Start a conversation with a digital employee or an Agent itself, in a directory of its own or
-/// a project of the person's, with its first message if there is one.
-// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
-pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
-    reply(json!({ "id": app.create_chat(req).await? }))
-}
-
 /// The session controls a chat would start with, at the values it would take (the picks in
 /// `controls`, else the employee's or the Agent's own), labelled as a session's.
 pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
-    let options = app.chat_options(&req)?;
+    let options = app.solos.chat_options(&req)?;
     reply(json!({ "controls": janus_view::session_controls(&options, app.k.language()) }))
-}
-
-/// The projects the new-chat page offers.
-pub(super) async fn chat_projects(State(app): State<Arc<App>>) -> ApiResult {
-    reply(json!({ "projects": app.chat_projects()? }))
-}
-
-#[derive(Deserialize)]
-pub(super) struct ProjectQuery {
-    path: String,
-}
-
-/// What a chat in a project will do there, and what else is at work in it.
-pub(super) async fn chat_project(State(app): State<Arc<App>>, Params(q): Params<ProjectQuery>) -> ApiResult {
-    reply(json!(app.project_note(&q.path).await?))
 }
 
 /// Remove a run with every record and file Janus kept for it. Only a run that is not working can
@@ -179,67 +157,6 @@ pub(super) async fn get(
     let mut run = json!(record);
     run["label"] = json!(app.row_label(&record, lang));
     reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
-}
-
-/// The digital employees a chat proposed and the person has not acted on yet (`null`: none),
-/// numbered, a new one marked with a saved one of the same name and a change with the employee it
-/// changes and what it changes (`change.summary`), and listed in groups the way the settings list
-/// digital employees (`groups`, each with its employees' numbers).
-// @project-doc docs/interfaces/20261213-http_api_routes.md#proposed_employees
-pub(super) async fn proposal(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Wording(lang): Wording,
-) -> ApiResult {
-    stored_record(&app, &id)?;
-    let Some(open) = app.open_proposal(&id)? else { return reply(Value::Null) };
-    let mut out = json!(open);
-    out["groups"] = json!(open.groups(lang));
-    for (row, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
-        row["displayInitials"] = json!(janus_library::employee::initials(
-            row["initials"].as_str().unwrap_or(""),
-            row["name"].as_str().unwrap_or("")
-        ));
-        if let Some(change) = &employee.change {
-            row["change"]["summary"] = json!(change.summary(lang));
-        }
-    }
-    reply(out)
-}
-
-#[derive(Deserialize)]
-pub(super) struct Proposed {
-    proposal: i64,
-    #[serde(default)]
-    picks: Vec<String>,
-    #[serde(default)]
-    agent: String,
-    /// The person's changes to some of them, by number: each one whole, as the proposal reads.
-    #[serde(default)]
-    edits: std::collections::HashMap<String, janus_model::employee::file::EmployeeFile>,
-}
-
-/// Save the picked employees (`picks`, their numbers) of the chat's open proposal, with the
-/// person's changes (`edits`): the new ones created on one agent, the changes made to the saved
-/// employees they name.
-pub(super) async fn create_proposed(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Body(p): Body<Proposed>,
-) -> ApiResult {
-    stored_record(&app, &id)?;
-    reply(app.create_proposed(&id, p.proposal, &p.picks, &p.edits, &p.agent)?)
-}
-
-/// Create none of the chat's open proposal.
-pub(super) async fn decline_proposed(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Body(p): Body<Proposed>,
-) -> ApiResult {
-    stored_record(&app, &id)?;
-    app.decline_proposed(&id, p.proposal)?;
-    ok()
 }
 
 pub(super) async fn action(

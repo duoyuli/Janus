@@ -418,7 +418,7 @@ impl Drawn {
 
 /// What became of a chat's proposals of digital employees (`employees.proposed`): the newest one, and
 /// each one the person created from or declined, by its seq. Only the newest one still open can be
-/// acted on (`App::open_proposal`); an older one open was replaced.
+/// acted on (`Solos::open_proposal`); an older one open was replaced.
 #[derive(Clone, Debug, Default)]
 pub struct Proposals {
     pub newest: i64,

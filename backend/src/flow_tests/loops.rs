@@ -3,13 +3,13 @@
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
 use super::*;
-use crate::team::loops::LoopTool;
-use crate::team::loops::WakeReason;
-use crate::team::memory::store::MemoryDb;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::record::SoloKind;
 use janus_model::record::status::RunOrigin;
+use janus_solos::loops::LoopTool;
+use janus_solos::loops::WakeReason;
+use janus_solos::memory::store::MemoryDb;
 
 fn count(evs: &[Event], kind: &str) -> usize {
     evs.iter().filter(|e| e.kind == kind).count()
@@ -21,8 +21,12 @@ fn cron(expr: &str) -> Value {
 }
 
 async fn new_loop(h: &Harness, prompt: &str, schedule: Value, wake_now: bool) -> (String, String) {
-    let view =
-        h.app.create_loop("ws", &json!({ "prompt": prompt, "schedule": schedule, "wakeNow": wake_now })).await.unwrap();
+    let view = h
+        .app
+        .solos
+        .create_loop("ws", &json!({ "prompt": prompt, "schedule": schedule, "wakeNow": wake_now }))
+        .await
+        .unwrap();
     (view["id"].as_str().unwrap().to_string(), view["solo"].as_str().unwrap().to_string())
 }
 
@@ -31,7 +35,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let h = harness("loops", &[("lead", false), ("m1", false)], json!({}));
     let (id, run) = new_loop(&h, "看看有什么新 issue", cron("0 * * * *"), true).await;
     assert_eq!(serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["kind"], "loop");
-    assert_eq!(h.app.loop_of(&run).map(|d| d.id).as_deref(), Some(id.as_str()), "found from the Loop");
+    assert_eq!(h.app.solos.loop_of(&run).map(|d| d.id).as_deref(), Some(id.as_str()), "found from the Loop");
     assert!(
         h.app.k.db.record(&run).unwrap().unwrap().origin.loop_id().is_none(),
         "loop_id names only a dispatching Loop"
@@ -66,7 +70,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
     let say = crate::engine::holding::janus::tool_instructions(
-        SoloKind::Loop.tools(h.app.solo(&run).unwrap().hub.members[0].propose_employees),
+        SoloKind::Loop.tools(h.app.solos.solo(&run).unwrap().hub.members[0].propose_employees),
         janus_base::lang::Lang::Zh,
     );
     for tool in ["- dispatch：", "- ask_user：", "- next_wake："] {
@@ -77,14 +81,14 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
 
     // The person names it; until then the first line of its prompt stands in, and a session title
     // (the fake agent gives one) does not name it.
-    assert_eq!(h.app.loop_def(&id).unwrap().title(), "看看有什么新 issue");
+    assert_eq!(h.app.solos.loop_def(&id).unwrap().title(), "看看有什么新 issue");
     let named =
         json!({ "name": "  issue 分拣\n多余的行", "prompt": "看看有什么新 issue", "schedule": cron("0 * * * *") });
-    h.app.update_loop(&id, &named).unwrap();
-    assert_eq!(h.app.loop_def(&id).unwrap().name, "issue 分拣");
+    h.app.solos.update_loop(&id, &named).unwrap();
+    assert_eq!(h.app.solos.loop_def(&id).unwrap().name, "issue 分拣");
     assert_eq!(serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["goal"], "issue 分拣");
     let unnamed = json!({ "name": "", "prompt": "看看有什么新 issue", "schedule": cron("0 * * * *") });
-    assert_eq!(h.app.update_loop(&id, &unnamed).unwrap()["title"], "看看有什么新 issue");
+    assert_eq!(h.app.solos.update_loop(&id, &unnamed).unwrap()["title"], "看看有什么新 issue");
 
     // Its session has the Loop's tools, not the board's.
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [] })).await;
@@ -130,8 +134,8 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let inbox = h.app.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap();
     let row = inbox.by_team.values().flatten().find(|w| w.run == run).expect("the Loop's row on its team's page");
     assert_eq!((row.r#loop.as_deref(), row.owner), (Some(id.as_str()), LogOwner::Solo));
-    let live = h.app.solo(&run).unwrap();
-    h.app.solo_action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
+    let live = h.app.solos.solo(&run).unwrap();
+    h.app.solos.solo_action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
     wait_until(&h.app, &run, "the answer wakes it", |e| count(e, "loop.slept") == 2).await;
     let second = events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "loop.woke").nth(1).unwrap();
     assert_eq!(second.data.unwrap()["reason"], "answer");
@@ -145,14 +149,17 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(prompt.contains(&format!("- {goal_run}（key github:o/r#1）")), "{prompt}");
 
     // The person talking to it is a turn of its own, not a wake: the clock does not move.
-    let before = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone();
-    h.app.solo_action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 你好" }))).unwrap();
+    let before = h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone();
+    h.app
+        .solos
+        .solo_action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 你好" })))
+        .unwrap();
     wait_until(&h.app, &run, "its reply", |e| {
         e.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains("回复：你好"))
     })
     .await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    let view = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap();
+    let view = h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap();
     assert_eq!(view["status"]["nextWakeAt"], before);
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 2);
     assert_eq!(
@@ -161,10 +168,10 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     );
 
     // Deleting the Loop removes its session; the run it dispatched stays.
-    h.app.delete_loop(&id).await.unwrap();
+    h.app.solos.delete_loop(&id).await.unwrap();
     assert!(h.app.k.db.record(&run).unwrap().is_none());
     assert!(h.app.k.db.record(&goal_run).unwrap().is_some());
-    assert!(h.app.loops(None).unwrap().is_empty());
+    assert!(h.app.solos.loops(None).unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -179,8 +186,8 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
         tool(&h.app, &run, "lead", "next_wake", json!({ "after_seconds": 600, "reason": "等 CI 跑完" })).await;
     assert!(!err, "{text}");
     // Two more wakes while it is awake: they wait for this turn and become one.
-    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
-    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 1);
     std::fs::write(&go, "").unwrap();
     wait_until(&h.app, &run, "the merged wake", |e| count(e, "loop.woke") == 2).await;
@@ -210,14 +217,14 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     let slept = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "loop.slept").unwrap().data.unwrap();
     assert_eq!(slept["reason"], "self");
     assert!((slept["until"].as_i64().unwrap() - now_ms() - 600_000).abs() < 60_000, "{slept}");
-    let status = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"].clone();
+    let status = h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap()["status"].clone();
     assert_eq!((status["nextWakeReason"].as_str(), status["nextWakeWhy"].as_str()), (Some("self"), Some("等 CI 跑完")));
 
     // Paused: its clock does not wake it, the person still can.
-    h.app.pause_loop(&id, true).unwrap();
-    h.app.wake_loop(&id, WakeReason::Timer).await.unwrap();
+    h.app.solos.pause_loop(&id, true).unwrap();
+    h.app.solos.wake_loop(&id, WakeReason::Timer).await.unwrap();
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 2);
-    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     std::fs::write(&go, "").unwrap();
     wait_until(&h.app, &run, "a wake by hand", |e| count(e, "loop.woke") == 3).await;
     assert!(has(&events(&h.app, &run), "loop.paused"));
@@ -226,7 +233,7 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     assert!(copy.join("new.md").exists(), "at the team's latest commit");
 
     // Deleting the Loop removes its copy and the repository's entry for it.
-    h.app.delete_loop(&id).await.unwrap();
+    h.app.solos.delete_loop(&id).await.unwrap();
     assert!(!copy.exists());
     let list = std::process::Command::new("git").args(["worktree", "list"]).current_dir(&h.repo).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&list.stdout).lines().count(), 1, "only the person's own checkout");
@@ -241,7 +248,7 @@ async fn a_loop_that_missed_its_time_wakes_once_after_a_restart() {
     let (id, run) = new_loop(&h, "巡检", cron("0 * * * *"), true).await;
     wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
     // Pretend the hour passed while the service was down.
-    let live = h.app.solo(&run).unwrap();
+    let live = h.app.solos.solo(&run).unwrap();
     h.app.sessions.emit(
         &live,
         ev(EventKind::LoopScheduled, Actor::Janus, "排好下次开工")
@@ -251,14 +258,14 @@ async fn a_loop_that_missed_its_time_wakes_once_after_a_restart() {
     let restarted = served_app(&h.dir, |_| {});
     restarted.runs.recover().unwrap();
     assert_eq!(status(&restarted, &run), "interrupted");
-    restarted.start_loops().unwrap();
+    restarted.solos.start_loops().unwrap();
     wait_until(&restarted, &run, "it wakes once after the restart", |e| count(e, "loop.woke") == 2).await;
     let second = events(&restarted, &run).into_iter().filter(|e| e.kind.as_str() == "loop.woke").nth(1).unwrap();
     assert_eq!(second.data.unwrap()["reason"], "timer");
     wait_until(&restarted, &run, "and sleeps again", |e| count(e, "loop.slept") == 2).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(count(&events(&restarted, &run), "loop.woke"), 2, "missed wakes are not made up one by one");
-    assert!(restarted.loop_def(&id).is_ok());
+    assert!(restarted.solos.loop_def(&id).is_ok());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -269,19 +276,20 @@ async fn a_loop_goes_by_its_prompt_until_its_agent_names_it() {
     let h = harness("loops-title", &[("lead", false), ("m1", false)], json!({}));
     let view = h
         .app
+        .solos
         .create_loop("ws", &json!({ "prompt": "\n  盯一下依赖更新\n细节……", "schedule": null, "wakeNow": false }))
         .await
         .unwrap();
     assert_eq!(view["name"], "");
     assert_eq!(view["title"], "盯一下依赖更新");
     let id = view["id"].as_str().unwrap();
-    let changed = h.app.update_loop(id, &json!({ "prompt": "看 CI", "schedule": null })).unwrap();
+    let changed = h.app.solos.update_loop(id, &json!({ "prompt": "看 CI", "schedule": null })).unwrap();
     assert_eq!(changed["title"], "看 CI");
     assert_eq!(
         serde_json::to_value(h.app.k.db.record(view["solo"].as_str().unwrap()).unwrap().unwrap()).unwrap()["goal"],
         "看 CI"
     );
-    let refused = h.app.create_loop("ws", &json!({ "prompt": "  ", "schedule": null })).await;
+    let refused = h.app.solos.create_loop("ws", &json!({ "prompt": "  ", "schedule": null })).await;
     assert!(refused.is_err(), "a Loop needs something to do");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -316,8 +324,9 @@ async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
         }
     };
     let first = ask("先修哪个？").await;
-    let live = h.app.solo(&run).unwrap();
+    let live = h.app.solos.solo(&run).unwrap();
     h.app
+        .solos
         .solo_action(
             &live,
             &action_of(json!({ "type": "answer", "key": first, "answer": "先修导出", "note": "今天就要" })),
@@ -334,7 +343,7 @@ async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
     restarted.runs.recover().unwrap();
-    restarted.start_loops().unwrap();
+    restarted.solos.start_loops().unwrap();
     let body = json!({ "type": "answer", "key": second, "answer": "发" });
     restarted.request_action(&run, &req(body)).await.unwrap();
     wait_until(&restarted, &run, "the wake after the restart", |e| count(e, "loop.slept") == 3).await;
@@ -360,10 +369,10 @@ async fn an_answer_whose_wake_failed_comes_in_the_next_wake() {
         .and_then(|e| e.data.unwrap()["key"].as_str().map(str::to_owned))
         .unwrap();
     std::fs::write(h.dir.join("fake/loop-exit"), "").unwrap();
-    let live = h.app.solo(&run).unwrap();
-    h.app.solo_action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
+    let live = h.app.solos.solo(&run).unwrap();
+    h.app.solos.solo_action(&live, &action_of(json!({ "type": "answer", "key": key, "answer": "先修导出" }))).unwrap();
     wait_until(&h.app, &run, "the answer's wake fails", |e| has(e, "loop.failed")).await;
-    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, &run, "the next wake", |e| count(e, "loop.slept") == 2).await;
     let prompt = wake_prompts(&h).pop().unwrap();
     assert!(prompt.contains("问：先修哪个？\n  答：先修导出"), "{prompt}");
@@ -387,8 +396,9 @@ async fn a_loop_settles_the_questions_answered_in_its_conversation() {
         .filter(|e| e.kind.as_str() == "question.escalated")
         .map(|e| e.data.as_ref().unwrap()["key"].as_str().unwrap().to_string())
         .collect();
-    let live = h.app.solo(&run).unwrap();
+    let live = h.app.solos.solo(&run).unwrap();
     h.app
+        .solos
         .solo_action(&live, &action_of(json!({ "type": "message", "member": "lead", "text": "[me] 先修导出" })))
         .unwrap();
     // The fake agent says back what it read.
@@ -412,7 +422,7 @@ async fn a_loop_settles_the_questions_answered_in_its_conversation() {
     let d = gone[0].data.as_ref().unwrap();
     assert!(d["key"] == keys[0].as_str() && d["reason"] == "replied" && gone[0].seq > sent.seq);
     let open = |app: &App| {
-        let st = app.solo(&run).unwrap();
+        let st = app.solos.solo(&run).unwrap();
         let st = st.hub.st.lock().unwrap();
         st.pending.keys().cloned().collect::<Vec<_>>()
     };
@@ -428,12 +438,12 @@ async fn a_failed_wake_frees_the_clock_and_next_wake_counts_from_the_turns_end()
     std::fs::write(h.dir.join("fake/loop-exit"), "").unwrap();
     let (id, run) = new_loop(&h, "巡检", cron("*/30 * * * *"), true).await;
     wait_until(&h.app, &run, "the wake fails", |e| has(e, "loop.failed")).await;
-    let view = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap();
+    let view = h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap();
     assert_eq!(view["status"]["phase"], "failed");
     assert!(view["status"]["nextWakeAt"].is_i64(), "the clock goes on");
-    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, &run, "the next wake works", |e| has(e, "loop.slept")).await;
-    assert_eq!(h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["phase"], "sleeping");
+    assert_eq!(h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap()["status"]["phase"], "sleeping");
 
     // Outside a wake there is nothing to ask for.
     let (text, err) = tool(&h.app, &run, "lead", "next_wake", json!({ "after_seconds": 600, "reason": "r" })).await;
@@ -458,7 +468,8 @@ async fn a_loop_read_on_the_event_that_ends_its_wake_is_no_longer_awake() {
             let mut caught = vec![];
             let deadline = std::time::Instant::now() + Duration::from_secs(60);
             while std::time::Instant::now() < deadline {
-                let (awake, ended) = app.with_loop_clock(&id, |awake| (awake, ended(&app, &solo)));
+                let (awake, ended) =
+                    janus_solos::testkit::with_loop_clock(&app.solos, &id, |awake| (awake, ended(&app, &solo)));
                 if awake && ended > 0 {
                     caught.push(ended);
                 }
@@ -474,11 +485,11 @@ async fn a_loop_read_on_the_event_that_ends_its_wake_is_no_longer_awake() {
     for (n, end) in ["loop.failed", "loop.slept", "loop.slept", "loop.slept"].into_iter().enumerate() {
         let (id, solo) = new_loop(&h, &format!("巡检 {n}"), Value::Null, false).await;
         let watcher = watch(id.clone(), solo.clone());
-        h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+        h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
         wait_until(&h.app, &solo, "the wake ends", |e| has(e, end)).await;
         let caught = tokio::task::spawn_blocking(move || watcher.join().unwrap()).await.unwrap();
         assert!(caught.is_empty(), "{end} was on record while the wake stood");
-        let phase = h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["phase"].clone();
+        let phase = h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap()["status"]["phase"].clone();
         assert_eq!(phase, if n == 0 { "failed" } else { "sleeping" });
     }
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -494,7 +505,7 @@ async fn a_loops_session_is_not_a_subtask_to_pause_stop_or_delete_alone() {
         let refused = h.app.request_action(&run, &req(json!({ "type": kind }))).await;
         assert!(refused.is_err(), "{kind}");
     }
-    assert_eq!(h.app.loop_of(&run).map(|d| d.id).as_deref(), Some(id.as_str()));
+    assert_eq!(h.app.solos.loop_of(&run).map(|d| d.id).as_deref(), Some(id.as_str()));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -506,20 +517,20 @@ async fn a_restart_keeps_when_it_wakes_after_a_new_schedule_or_a_pause() {
     let (id, _) = new_loop(&h, "巡检", Value::Null, false).await;
     let next_after_restart = || {
         let restarted = served_app(&h.dir, |_| {});
-        restarted.start_loops().unwrap();
-        restarted.loop_view(&restarted.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone()
+        restarted.solos.start_loops().unwrap();
+        restarted.solos.loop_view(&restarted.solos.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].clone()
     };
     assert!(next_after_restart().is_null());
-    h.app.update_loop(&id, &json!({ "prompt": "巡检", "schedule": cron("*/30 * * * *") })).unwrap();
+    h.app.solos.update_loop(&id, &json!({ "prompt": "巡检", "schedule": cron("*/30 * * * *") })).unwrap();
     let next = next_after_restart().as_i64().unwrap();
     assert!(next % 1_800_000 == 0 && next > now_ms() - 60_000 && next <= now_ms() + 1_800_000, "{next}");
-    let refused = h.app.update_loop(&id, &json!({ "prompt": "巡检", "schedule": cron("0 9 * *") }));
+    let refused = h.app.solos.update_loop(&id, &json!({ "prompt": "巡检", "schedule": cron("0 9 * *") }));
     assert!(format!("{:#}", refused.unwrap_err()).contains("5 段"));
-    h.app.pause_loop(&id, true).unwrap();
+    h.app.solos.pause_loop(&id, true).unwrap();
     assert!(next_after_restart().is_null());
-    h.app.pause_loop(&id, false).unwrap();
+    h.app.solos.pause_loop(&id, false).unwrap();
     assert!(next_after_restart().is_i64());
-    h.app.update_loop(&id, &json!({ "prompt": "巡检", "schedule": null })).unwrap();
+    h.app.solos.update_loop(&id, &json!({ "prompt": "巡检", "schedule": null })).unwrap();
     assert!(next_after_restart().is_null());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -531,7 +542,9 @@ async fn loops_wake_by_janus_time_zone() {
     let h = harness("loops-zone", &[("lead", false), ("m1", false)], json!({}));
     h.app.k.save_time_zone(&json!({ "zone": "Etc/UTC" })).unwrap();
     let (id, _) = new_loop(&h, "早报", cron("0 9 * * *"), false).await;
-    let next = || h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].as_i64().unwrap();
+    let next = || {
+        h.app.solos.loop_view(&h.app.solos.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].as_i64().unwrap()
+    };
     let wall = |zone: &str| {
         jiff::Timestamp::from_millisecond(next())
             .unwrap()
@@ -572,7 +585,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
             let (text, err) =
                 tool(&app, &run, "lead", "dispatch", json!({ "goal": format!("处理 {key}"), "key": key })).await;
             assert!(!err, "{text}");
-            let team = app.loop_def(&app.loop_of(&run).unwrap().id).unwrap().team;
+            let team = app.solos.loop_def(&app.solos.loop_of(&run).unwrap().id).unwrap().team;
             app.k.db.dispatched(&team, RunOrigin::Loop, &key).unwrap().unwrap().0
         }
     };
@@ -624,19 +637,19 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     assert!(!err && text.contains("没有再派") && text.contains(summary.trim()), "{text}");
 
     // Paused: the end is noted but does not wake it; the next wake tells it.
-    h.app.pause_loop(&id, true).unwrap();
+    h.app.solos.pause_loop(&id, true).unwrap();
     let c = dispatch("c").await;
     wait_until(&h.app, &run, "c's end is noted", |e| count(e, "loop.dispatch_ended") == 3).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 3, "a paused Loop sleeps on");
-    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, &run, "the wake by hand", |e| count(e, "loop.slept") == 4).await;
     let prompt = wake_prompts(&h).pop().unwrap();
     assert!(prompt.contains(&format!("- {c}（key c）：已交付")) && !prompt.contains(&b), "{prompt}");
 
     // Its system layer says the run owns its goal; dispatch's description, said once there, says
     // how to pass on what it knows and that the run's end wakes the Loop.
-    let layer = h.app.loop_collaboration(&h.app.solo(&run).unwrap());
+    let layer = h.app.solos.loop_collaboration(&h.app.solos.solo(&run).unwrap());
     assert!(layer.contains("在结束前对自己的目标负责") && !layer.contains("唤醒你"), "{layer}");
     let dispatch = LoopTool::Dispatch.definition(janus_base::lang::Lang::Zh);
     let dispatch = dispatch["description"].as_str().unwrap();
@@ -653,14 +666,14 @@ async fn a_loop_hears_its_dispatched_run_is_paused() {
     wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
     let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "处理 a", "key": "a" })).await;
     assert!(!err, "{text}");
-    let team = h.app.loop_def(&id).unwrap().team;
+    let team = h.app.solos.loop_def(&id).unwrap().team;
     let a = h.app.k.db.dispatched(&team, RunOrigin::Loop, "a").unwrap().unwrap().0;
     wait_until(&h.app, &a, "a's lead works", |e| {
         e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
     })
     .await;
     h.app.request_action(&a, &req(json!({ "type": "pause" }))).await.unwrap();
-    h.app.wake_loop(&id, WakeReason::Manual).await.unwrap();
+    h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, &run, "the wake by hand", |e| count(e, "loop.slept") == 2).await;
     let prompt = wake_prompts(&h).pop().unwrap();
     assert!(prompt.contains(&format!("- {a}（key a）：用户暂停了它，等用户继续")), "{prompt}");
@@ -678,9 +691,9 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     h.app.k.save_language(&json!({ "language": "en" })).unwrap();
     let (_, run) = new_loop(&h, "Watch the queue", Value::Null, true).await;
     wait_until(&h.app, &run, "the first wake ends", |e| has(e, "loop.slept")).await;
-    let live = h.app.solo(&run).unwrap();
+    let live = h.app.solos.solo(&run).unwrap();
     assert_eq!(live.hub.lang, janus_base::lang::Lang::En);
-    let layer = h.app.loop_collaboration(&live);
+    let layer = h.app.solos.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
     assert!(
         crate::engine::holding::janus::tool_instructions(
@@ -716,7 +729,7 @@ async fn a_deleted_teams_loop_and_memories_go_with_it() {
     h.app.library.delete_team("ws").unwrap();
     assert!(h.app.k.db.memories("ws").unwrap().is_empty(), "the memories go at once");
     let gone = settle(&h.app, Duration::from_secs(10), || {
-        h.app.loop_def(&id).is_err() && h.app.k.db.record(&solo).unwrap().is_none()
+        h.app.solos.loop_def(&id).is_err() && h.app.k.db.record(&solo).unwrap().is_none()
     })
     .await;
     assert!(gone, "the Loop and its session go");
@@ -733,10 +746,10 @@ async fn a_loop_whose_team_is_gone_goes_at_the_next_start() {
     let restarted = served_app(&h.dir, |_| {});
     restarted.k.db.delete_config(janus_store::ConfigKind::Team, "ws").unwrap();
     restarted.runs.recover().unwrap();
-    assert!(restarted.loop_def(&id).is_ok(), "it outlived its team");
-    restarted.start_loops().unwrap();
+    assert!(restarted.solos.loop_def(&id).is_ok(), "it outlived its team");
+    restarted.solos.start_loops().unwrap();
     let gone = settle(&restarted, Duration::from_secs(10), || {
-        restarted.loop_def(&id).is_err() && restarted.k.db.record(&solo).unwrap().is_none()
+        restarted.solos.loop_def(&id).is_err() && restarted.k.db.record(&solo).unwrap().is_none()
     })
     .await;
     assert!(gone, "the Loop and its session go");

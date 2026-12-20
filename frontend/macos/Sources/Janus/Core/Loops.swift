@@ -102,7 +102,7 @@ enum LoopSchedule: Equatable {
     case cron(String)
 
     /// The form's shapes of a schedule: the `kind` of the server's `scheduleShape` (`Shape` in
-    /// `backend/src/team/loops/words.rs`).
+    /// `backend/crates/janus-solos/src/loops/words.rs`).
     enum Kind: String, CaseIterable {
         case minutes, hours, daily, weekdays, weekly, monthly, cron
     }
@@ -130,7 +130,7 @@ enum LoopSchedule: Equatable {
     }
 }
 
-/// Whether a Loop keeps its schedule (`LoopState` in `backend/src/team/loops/mod.rs`).
+/// Whether a Loop keeps its schedule (`LoopState` in `backend/crates/janus-solos/src/loops/mod.rs`).
 enum LoopState: String, CaseIterable {
     case active, paused
 

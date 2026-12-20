@@ -5,15 +5,15 @@
 //! restart) is the same as in the lead's conversation; only takeover is not: stopping a chat's turn
 //! leaves it waiting for the next message.
 
+use crate::Solos;
 use janus_kernel::records::chats::ChatsDb;
 mod projects;
 mod propose;
 
 pub use propose::*;
 
-use crate::app::App;
-use crate::engine::solo::Solo;
-use crate::engine::solo::create::created_data;
+use crate::solo::Solo;
+use crate::solo::create::created_data;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
@@ -43,7 +43,7 @@ use std::sync::Arc;
 /// What a chat starts with: its id (the steward's chosen before it starts, so a draft starts it
 /// once); who it is with, as the person or the steward picked them; the project it works in
 /// (empty for a directory of its own); its first message.
-pub(crate) struct ChatStart {
+pub struct ChatStart {
     pub id: String,
     pub with: ChatWith,
     pub employee: Employee,
@@ -76,7 +76,7 @@ pub struct NewChat {
     pub controls: serde_json::Map<String, Value>,
 }
 
-impl App {
+impl Solos {
     /// Start a chat with a digital employee or an Agent itself (`NewChat`): snapshot it as the
     /// run's one member, work in the person's project or a directory made for the chat,
     /// and open its session, which takes the first message as soon as it is open (or waits for
@@ -97,7 +97,7 @@ impl App {
     }
 
     /// Start chat `c`, for the person or for the steward (`origin`), as `create_chat` says; its id.
-    pub(crate) fn start_chat(self: &Arc<Self>, c: ChatStart, origin: RunOrigin) -> Result<String> {
+    pub fn start_chat(self: &Arc<Self>, c: ChatStart, origin: RunOrigin) -> Result<String> {
         let ChatStart { id, with, employee, project, text, images } = c;
         let project = match project.trim() {
             "" => None,
@@ -138,7 +138,7 @@ impl App {
 
     /// Who the steward's chat with an Agent itself is with: the Agent, with the model, effort and
     /// session controls the person last chatted with it in, or its defaults when they never did.
-    pub(crate) fn agent_as_last_chatted(&self, agent: &str) -> Result<Employee> {
+    pub fn agent_as_last_chatted(&self, agent: &str) -> Result<Employee> {
         let mut employee = self.bare_agent(agent)?;
         if let Some(row) = self.k.db.last_chat_with_agent(agent)?
             && let Some(member) =
@@ -190,7 +190,7 @@ impl App {
 
     /// An Agent itself, as a chat is with it: a digital employee named after it with no
     /// instructions, model or controls of its own, so it runs on the Agent's defaults.
-    pub(crate) fn bare_agent(&self, agent: &str) -> Result<Employee> {
+    pub fn bare_agent(&self, agent: &str) -> Result<Employee> {
         let agent = self.agents.agent(agent)?;
         Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
     }

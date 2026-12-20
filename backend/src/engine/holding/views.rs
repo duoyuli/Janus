@@ -129,7 +129,7 @@ impl App {
             .filter(|r| !self.runs.paused(&r.id))
             .filter_map(|r| team_of(r, &teams))
             .collect();
-        for l in self.loops(None)? {
+        for l in self.solos.loops(None)? {
             if l["status"]["phase"] == "awake" {
                 out.push(janus_model::json::text(&l["team"]));
             }
@@ -150,7 +150,7 @@ impl App {
                 .and_then(|s| s.token_reference);
         words.title = row_title(&row, lang);
         if row.kind == RecordKind::Solo(SoloKind::Loop) {
-            words.loop_title = self.loop_of(id).map(|def| def.title());
+            words.loop_title = self.solos.loop_of(id).map(|def| def.title());
         }
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.holding(id).is_some();

@@ -10,9 +10,9 @@
 //! told in `commits`, what was said in the runs it is told of in `said`), the person's changes and the
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
 
-use crate::app::App;
-use crate::team::memory::store::MemoryDb;
-use crate::team::memory::store::MemoryRevision;
+use crate::Solos;
+use crate::memory::store::MemoryDb;
+use crate::memory::store::MemoryRevision;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
@@ -24,7 +24,7 @@ use janus_base::util::now_ms;
 use janus_base::wire_enum;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
-use janus_kernel::told::{Happened, Listener};
+use janus_kernel::told::Happened;
 use janus_library::employee::Employee;
 use janus_model::memory::said::{Said, SaidTo, Speaker};
 use janus_model::memory::{CorrectedIn, Corrections, Memory, MemoryBasis, MemoryKind, MemoryRef, kind_label};
@@ -42,11 +42,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod commits;
-pub(crate) mod consolidation;
+pub mod consolidation;
 mod history;
 mod refs;
-pub(crate) mod said;
-pub(crate) mod store;
+pub mod said;
+pub mod store;
 mod tools;
 
 /// The longest title, hook and body a memory may have, in characters.
@@ -87,7 +87,7 @@ wire_enum! {
     /// session in a month of runs, or not for a month of runs since it last was. When more than one
     /// holds, the first in this order is the one given.
     // @project-doc docs/domains/20261123-team_memory.md#memory_attention
-    pub(crate) enum MemoryAttention {
+    pub enum MemoryAttention {
         RefsGone = "refs_gone",
         RefsChanged = "refs_changed",
         NeverUsed = "never_used",
@@ -254,20 +254,36 @@ fn external_line(lang: Lang) -> &'static str {
     )
 }
 
-/// What team memory does on what happened (`Happened`): a deleted team takes its memories and
-/// their versions with it.
-pub(crate) struct MemoryListener(pub(crate) std::sync::Weak<App>);
+/// Team memory: the memories each team keeps, what a working session is told of them and what a
+/// consolidation changed. Goal runs and the steward ask it through `janus_ports::TeamMemory`
+/// (`ports`); the Solos hold it for the memory tools and a consolidation's session.
+pub struct Memories {
+    /// What every part shares: the database, where Janus lives, the broadcasts, the listeners.
+    pub k: Arc<janus_kernel::Kernel>,
+    /// The session layer: which team a session works for.
+    pub sessions: Arc<janus_session::Sessions>,
+    /// The employees and the teams a memory's writer and its team are read from.
+    pub library: Arc<janus_library::Library>,
+}
 
-impl Listener for MemoryListener {
-    fn heard(&self, what: Happened<'_>) {
-        let Some(app) = self.0.upgrade() else { return };
+impl Memories {
+    /// Team memory over the session layer and the library.
+    pub fn new(sessions: Arc<janus_session::Sessions>, library: Arc<janus_library::Library>) -> Arc<Memories> {
+        Arc::new(Memories { k: sessions.k.clone(), sessions, library })
+    }
+}
+
+impl Memories {
+    /// What team memory does on what happened (`Happened`, heard by `Solos`): a deleted team takes
+    /// its memories and their versions with it.
+    pub(crate) fn heard(&self, what: Happened<'_>) {
         if let Happened::TeamGone(team) = what {
-            janus_base::config::logged(app.k.db.delete_team_memories(team), "deleting a deleted team's memories");
+            janus_base::config::logged(self.k.db.delete_team_memories(team), "deleting a deleted team's memories");
         }
     }
 }
 
-impl App {
+impl Memories {
     /// What Janus knows about a team's memories besides the memories themselves.
     fn memory_facts(&self, team: &str) -> Result<MemoryFacts> {
         let (delivered, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
@@ -288,7 +304,7 @@ impl App {
     }
 
     /// A team's consolidation runs, newest first.
-    pub(crate) fn consolidations(&self, team: &str) -> Result<Vec<janus_kernel::records::RecordRow>> {
+    pub fn consolidations(&self, team: &str) -> Result<Vec<janus_kernel::records::RecordRow>> {
         Ok(self
             .k
             .db
@@ -311,12 +327,12 @@ impl App {
 
     /// How many of its repository's commits consolidation `run` was told (`run.created`'s
     /// `commits`); 0 for any other run.
-    pub(crate) fn told_commits(&self, run: &str) -> usize {
+    pub fn told_commits(&self, run: &str) -> usize {
         self.created_data(run).and_then(|d| d["commits"].as_u64()).unwrap_or(0) as usize
     }
 
     /// The goal runs of a team delivered (or accepted) since consolidation `last` began.
-    pub(crate) fn delivered_runs_since(
+    pub fn delivered_runs_since(
         &self,
         team: &str,
         last: Option<&janus_kernel::records::RecordRow>,
@@ -339,7 +355,7 @@ impl App {
     /// them is in the memory tools' descriptions. A consolidation, whose job is all of them, gets
     /// their index, each memory with what it needs to judge it. Nothing for a run outside a team.
     // @project-doc docs/domains/20261123-team_memory.md#memory_read
-    pub(crate) fn memory_section<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> String {
+    pub fn memory_section<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> String {
         let Some(team) = self.sessions.run_team(&h.hub().id) else { return String::new() };
         let lang = h.hub().lang;
         if access == MemoryAccess::Write {
@@ -353,7 +369,7 @@ impl App {
 
     /// What a working session of team `team` is told about its memory, in `lang`: that the
     /// memories are there and how much they weigh (`MemoryAccess::Write`).
-    pub(crate) fn team_memory_note(&self, team: &str, lang: Lang) -> String {
+    pub fn team_memory_note(&self, team: &str, lang: Lang) -> String {
         let n = self.k.db.memories(team).unwrap_or_default().iter().filter(|m| m.in_use()).count();
         let there = if n == 0 {
             tr!(lang, "这个团队还没有记忆", "this team has no memories yet")
@@ -509,7 +525,7 @@ fn on_same_topic(title: &str, hook: &str, m: &Memory) -> bool {
 wire_enum! {
     /// A tool on the team memory: reading and writing memories, and for a consolidation
     /// removing them.
-    pub(crate) enum MemoryTool {
+    pub enum MemoryTool {
         Recall = "recall",
         Remember = "remember",
         Forget = "forget",
@@ -519,7 +535,7 @@ wire_enum! {
 impl MemoryTool {
     /// Whether a session with `access` has the tool: a chat only searches, and only a
     /// consolidation removes memories.
-    pub(crate) fn allowed(self, access: MemoryAccess) -> bool {
+    pub fn allowed(self, access: MemoryAccess) -> bool {
         match access {
             MemoryAccess::Read => self == MemoryTool::Recall,
             MemoryAccess::Write => self != MemoryTool::Forget,
@@ -619,7 +635,7 @@ mod tests {
         let rev = MemoryRevision {
             seq: 1,
             memory: first,
-            change: crate::team::memory::store::MemoryChange::Rewritten,
+            change: crate::memory::store::MemoryChange::Rewritten,
             changed_at: now - 40 * DAY_MS,
             changed_in: Some("r1".into()),
             reason: String::new(),

@@ -1,0 +1,315 @@
+//! The Solos' own HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): starting a
+//! chat, the projects it may work in and a chat's proposals; the team Loops; a team's memories and
+//! their consolidations. The lists, a Solo's pages and the actions on it are served where goal
+//! runs and Solos meet, which knows both; so is a chat's draft, which the record view labels.
+//! Agents reach the memories through the `janus` MCP tools, never here.
+
+use crate::Solos;
+use crate::chat::NewChat;
+use crate::loops::words;
+use axum::Router;
+use axum::extract::{Path as UrlPath, State};
+use axum::routing::{get, post, put};
+use janus_base::wire_enum;
+use janus_kernel::Kernel;
+use janus_kernel::http::{ApiError, ApiResult, Body, HasKernel, Params, Wording, ok, reply};
+use janus_kernel::records::RecordsDb;
+use janus_model::record::LogOwner;
+use janus_model::schedule::Schedule;
+use janus_session::action::Refused;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::sync::Arc;
+
+impl HasKernel for Solos {
+    fn kernel(&self) -> &Kernel {
+        &self.k
+    }
+}
+
+/// The Solos' routes; the service merges them with the rest.
+// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
+pub fn routes() -> Router<Arc<Solos>> {
+    Router::new()
+        .route("/api/chats", post(create_chat))
+        .route("/api/chats/projects", get(chat_projects))
+        .route("/api/chats/project", get(chat_project))
+        .route("/api/chats/{id}/proposal", get(proposal).post(create_proposed))
+        .route("/api/chats/{id}/proposal/decline", post(decline_proposed))
+        .route("/api/loops", get(loops))
+        .route("/api/loops/schedule", get(schedule))
+        .route("/api/teams/{id}/loops", post(create_loop))
+        .route("/api/loops/{id}", put(update_loop).delete(remove_loop))
+        .route("/api/loops/{id}/{action}", post(act_on_loop))
+        .route("/api/teams/{id}/memories", get(memories))
+        .route("/api/teams/{id}/memories/consolidate", post(consolidate))
+        .route("/api/memories/{id}", put(update_memory).delete(remove_memory))
+        .route("/api/memories/{id}/history", get(memory_history))
+        .route("/api/memories/{id}/restore", post(restore_memory))
+        .route("/api/memories/consolidations/{solo}", get(consolidation_changes))
+        .route("/api/memories/consolidations/{solo}/undo", post(undo_consolidation))
+}
+
+// Chats.
+
+/// Start a conversation with a digital employee or an Agent itself, in a directory of its own or
+/// a project of the person's, with its first message if there is one.
+// @project-doc docs/interfaces/20261216-http_api_solos.md#chats
+async fn create_chat(State(solos): State<Arc<Solos>>, Body(req): Body<NewChat>) -> ApiResult {
+    reply(json!({ "id": solos.create_chat(req).await? }))
+}
+
+/// The projects the new-chat page offers.
+async fn chat_projects(State(solos): State<Arc<Solos>>) -> ApiResult {
+    reply(json!({ "projects": solos.chat_projects()? }))
+}
+
+#[derive(Deserialize)]
+struct ProjectQuery {
+    path: String,
+}
+
+/// What a chat in a project will do there, and what else is at work in it.
+async fn chat_project(State(solos): State<Arc<Solos>>, Params(q): Params<ProjectQuery>) -> ApiResult {
+    reply(json!(solos.project_note(&q.path).await?))
+}
+
+/// Solo `id` is on record: a goal run's id, or one that does not exist, is not found, as under
+/// `/api/solos/`.
+fn stored_solo(solos: &Solos, id: &str) -> Result<(), ApiError> {
+    match solos.k.db.record(id)? {
+        Some(r) if r.kind.owner() == LogOwner::Solo => Ok(()),
+        _ => Err(Refused::NotFound.into()),
+    }
+}
+
+/// The digital employees a chat proposed and the person has not acted on yet (`null`: none),
+/// numbered, a new one marked with a saved one of the same name and a change with the employee it
+/// changes and what it changes (`change.summary`), and listed in groups the way the settings list
+/// digital employees (`groups`, each with its employees' numbers).
+// @project-doc docs/interfaces/20261213-http_api_routes.md#proposed_employees
+async fn proposal(State(solos): State<Arc<Solos>>, UrlPath(id): UrlPath<String>, Wording(lang): Wording) -> ApiResult {
+    stored_solo(&solos, &id)?;
+    let Some(open) = solos.open_proposal(&id)? else { return reply(Value::Null) };
+    let mut out = json!(open);
+    out["groups"] = json!(open.groups(lang));
+    for (row, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
+        row["displayInitials"] = json!(janus_library::employee::initials(
+            row["initials"].as_str().unwrap_or(""),
+            row["name"].as_str().unwrap_or("")
+        ));
+        if let Some(change) = &employee.change {
+            row["change"]["summary"] = json!(change.summary(lang));
+        }
+    }
+    reply(out)
+}
+
+#[derive(Deserialize)]
+struct Proposed {
+    proposal: i64,
+    #[serde(default)]
+    picks: Vec<String>,
+    #[serde(default)]
+    agent: String,
+    /// The person's changes to some of them, by number: each one whole, as the proposal reads.
+    #[serde(default)]
+    edits: std::collections::HashMap<String, janus_model::employee::file::EmployeeFile>,
+}
+
+/// Save the picked employees (`picks`, their numbers) of the chat's open proposal, with the
+/// person's changes (`edits`): the new ones created on one agent, the changes made to the saved
+/// employees they name.
+async fn create_proposed(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(id): UrlPath<String>,
+    Body(p): Body<Proposed>,
+) -> ApiResult {
+    stored_solo(&solos, &id)?;
+    reply(solos.create_proposed(&id, p.proposal, &p.picks, &p.edits, &p.agent)?)
+}
+
+/// Create none of the chat's open proposal.
+async fn decline_proposed(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(id): UrlPath<String>,
+    Body(p): Body<Proposed>,
+) -> ApiResult {
+    stored_solo(&solos, &id)?;
+    solos.decline_proposed(&id, p.proposal)?;
+    ok()
+}
+
+// Team Loops. A Loop's session is a Solo of kind `loop`, read and acted on like any Solo
+// (`/api/solos/{id}`).
+
+#[derive(Deserialize)]
+struct LoopsQuery {
+    team: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ScheduleQuery {
+    cron: String,
+}
+
+/// A schedule checked as a Loop would take it (`?cron=`), with the zone it is read in (Janus's),
+/// the next three times it comes round, its shape and its words, so the clients show them without
+/// reading cron themselves; 400 with the reason when it is wrong.
+async fn schedule(
+    State(solos): State<Arc<Solos>>,
+    Params(q): Params<ScheduleQuery>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    let zone = solos.k.time_zone();
+    let s = Schedule::new(&q.cron, &zone)?;
+    let next = s.upcoming(janus_base::util::now_ms(), 3, &zone);
+    let shape = words::shape(&s.cron);
+    let words = words::words(&shape, lang);
+    let upcoming = words::upcoming(&next, &solos.k.clock(), lang);
+    reply(json!({
+        "cron": s.cron, "tz": janus_kernel::prefs::zone_name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
+    }))
+}
+
+/// Every Loop (of one team with `?team=`), with what each is doing now and what the
+/// clients show of it (`words::shown`).
+// @project-doc docs/interfaces/20261216-http_api_solos.md#loops
+async fn loops(State(solos): State<Arc<Solos>>, Params(q): Params<LoopsQuery>, Wording(lang): Wording) -> ApiResult {
+    let loops: Vec<Value> =
+        solos.loops(q.team.as_deref())?.into_iter().map(|l| words::shown(l, lang, &solos.k.clock())).collect();
+    reply(json!({ "loops": loops }))
+}
+
+/// A new Loop in a team, run by its lead: `prompt`, `schedule` (`{cron}`, read in Janus's
+/// time zone, or null for only when called) and `wakeNow`.
+async fn create_loop(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(team): UrlPath<String>,
+    Body(body): Body<Value>,
+) -> ApiResult {
+    reply(solos.create_loop(&team, &body).await?)
+}
+
+/// Change a Loop's `name`, `prompt` and `schedule`.
+async fn update_loop(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(id): UrlPath<String>,
+    Body(body): Body<Value>,
+) -> ApiResult {
+    reply(solos.update_loop(&id, &body)?)
+}
+
+/// Delete a Loop and its session; the runs it dispatched stay.
+async fn remove_loop(State(solos): State<Arc<Solos>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    solos.delete_loop(&id).await?;
+    ok()
+}
+
+wire_enum! {
+    /// What `POST /api/loops/{id}/{action}` does with a loop.
+    enum LoopAction {
+        /// Wake it now, paused or not.
+        Wake = "wake",
+        Pause = "pause",
+        /// Resume its schedule.
+        Resume = "resume",
+    }
+}
+
+/// Wake a Loop now (`wake`), or stop and start its schedule (`pause`, `resume`).
+async fn act_on_loop(State(solos): State<Arc<Solos>>, UrlPath((id, action)): UrlPath<(String, String)>) -> ApiResult {
+    let action = LoopAction::parse(&action).ok_or_else(|| ApiError::not_found(format!("没有这个操作：{action}")))?;
+    match action {
+        LoopAction::Wake => {
+            solos.wake_loop_now(&id)?;
+            ok()
+        }
+        LoopAction::Pause => reply(solos.pause_loop(&id, true)?),
+        LoopAction::Resume => reply(solos.pause_loop(&id, false)?),
+    }
+}
+
+// A team's memories and their consolidations.
+
+/// A team's memories, with the consolidation running now, the last one and the runs since.
+// @project-doc docs/interfaces/20261216-http_api_solos.md#memories
+async fn memories(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(team): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    // It runs git in the team's folder.
+    let memories =
+        tokio::task::spawn_blocking(move || solos.memories(&team, lang)).await.map_err(anyhow::Error::from)?;
+    reply(memories?)
+}
+
+/// Consolidate a team's memories now; the consolidation's Solo comes back.
+async fn consolidate(State(solos): State<Arc<Solos>>, UrlPath(team): UrlPath<String>) -> ApiResult {
+    reply(json!({ "solo": solos.consolidate(&team).await? }))
+}
+
+/// The person rewrites a memory: any of `kind`, `title`, `hook` and `body`.
+async fn update_memory(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(id): UrlPath<String>,
+    Body(body): Body<Value>,
+) -> ApiResult {
+    match solos.memories.edit_memory(&id, &body)? {
+        Some(memory) => reply(memory),
+        None => Err(ApiError::not_found(format!("记忆 {id} 不存在"))),
+    }
+}
+
+/// A memory's versions, newest first: as it is now (none when a consolidation took it out) and each
+/// earlier one with what ended it.
+async fn memory_history(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    match solos.memories.memory_history(&id, lang)? {
+        Some(versions) => reply(versions),
+        None => Err(ApiError::not_found(format!("记忆 {id} 不存在"))),
+    }
+}
+
+#[derive(Deserialize)]
+struct RestoreBody {
+    /// The version to put back; none brings back a memory a consolidation took out.
+    seq: Option<i64>,
+}
+
+/// Put a version of a memory back, or bring back a memory a consolidation took out.
+async fn restore_memory(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(id): UrlPath<String>,
+    Body(body): Body<RestoreBody>,
+) -> ApiResult {
+    match solos.memories.restore_memory(&id, body.seq)? {
+        Some(memory) => reply(memory),
+        None => Err(ApiError::not_found(format!("记忆 {id} 没有这个版本"))),
+    }
+}
+
+/// What a consolidation changed, memory by memory, and whether it can be undone.
+async fn consolidation_changes(
+    State(solos): State<Arc<Solos>>,
+    UrlPath(solo): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    reply(solos.memories.consolidation_changes(&solo, lang)?)
+}
+
+/// Undo a consolidation: the memories it changed that nobody changed since go back.
+async fn undo_consolidation(State(solos): State<Arc<Solos>>, UrlPath(solo): UrlPath<String>) -> ApiResult {
+    reply(solos.undo_consolidation(&solo)?)
+}
+
+async fn remove_memory(State(solos): State<Arc<Solos>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    if !solos.memories.delete_memory(&id)? {
+        return Err(ApiError::not_found(format!("记忆 {id} 不存在")));
+    }
+    ok()
+}

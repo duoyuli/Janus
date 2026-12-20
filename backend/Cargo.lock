@@ -1283,6 +1283,7 @@ dependencies = [
  "janus-runs",
  "janus-session",
  "janus-setup",
+ "janus-solos",
  "janus-store",
  "janus-view",
  "jiff 1.1.1",
@@ -1492,6 +1493,27 @@ dependencies = [
  "janus-library",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "janus-solos"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "janus-agents",
+ "janus-base",
+ "janus-kernel",
+ "janus-library",
+ "janus-model",
+ "janus-ports",
+ "janus-session",
+ "janus-store",
+ "jiff 1.1.1",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

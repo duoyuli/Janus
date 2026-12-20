@@ -7,10 +7,10 @@
 
 use super::{Holding, on_holding};
 use crate::app::App;
-use crate::engine::solo::Solo;
 use janus_session::SendTo;
 use janus_session::converse::Conversant;
 use janus_session::{Parked, Steer};
+use janus_solos::solo::Solo;
 use std::sync::Arc;
 
 impl App {

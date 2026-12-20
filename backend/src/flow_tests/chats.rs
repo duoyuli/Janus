@@ -1,14 +1,14 @@
-//! Flow tests of chats with one digital employee (`App::create_chat`,
+//! Flow tests of chats with one digital employee (`Solos::create_chat`,
 //! docs/domains/20261120-chats.md).
 
 use super::*;
-use crate::chat::NewChat;
 use janus_kernel::records::RecordsDb;
 use janus_library::employee::history::Editor;
 use janus_library::employee::history::store::EmployeeHistoryDb;
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_session::action::ActionReply;
+use janus_solos::chat::NewChat;
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
@@ -23,7 +23,7 @@ pub(super) async fn with_library_server(h: &Harness) {
 
 /// Start a chat with `employee` and send it `text` once its session is open, as the app does.
 pub(super) async fn chat(h: &Harness, employee: &str, text: &str) -> String {
-    let id = h.app.create_chat(NewChat { employee: employee.into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.solos.create_chat(NewChat { employee: employee.into(), ..NewChat::default() }).await.unwrap();
     act(h, &id, json!({ "type": "message", "member": "lead", "text": text }));
     id
 }
@@ -36,7 +36,7 @@ pub(super) async fn chat(h: &Harness, employee: &str, text: &str) -> String {
 async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let h = harness("chat", &[("lead", false), ("m1", true)], json!({}));
     with_library_server(&h).await;
-    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the session waiting for the person", |evs| {
         evs.iter().any(|e| {
             e.kind.as_str() == "member.status" && e.data.as_ref().is_some_and(|d| d["status"] == "waiting_for_input")
@@ -163,13 +163,13 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     }
     let (text, err) = call("propose_employees", json!({ "employees": [{ "name": "审核员", "duty": "审合同" }] })).await;
     assert!(err && text.contains("第 1 位：没有指令正文"), "{text}");
-    assert!(h.app.open_proposal(&id).unwrap().is_none(), "a refused proposal is not on record");
+    assert!(h.app.solos.open_proposal(&id).unwrap().is_none(), "a refused proposal is not on record");
 
     let employee = |name: &str, lead: bool| json!({ "name": name, "duty": format!("{name}的活"), "group": "律所", "color": "#11845a", "initials": "审", "lead": lead, "instructions": format!("你是{name}。") });
     let (text, err) =
         call("propose_employees", json!({ "employees": [employee("合伙人", true), employee("m1", false)] })).await;
     assert!(!err && text.contains("已交给用户：新建 2 位"), "{text}");
-    let open = h.app.open_proposal(&id).unwrap().unwrap();
+    let open = h.app.solos.open_proposal(&id).unwrap().unwrap();
     let numbers: Vec<&str> = open.employees.iter().map(|r| r.n.as_str()).collect();
     assert_eq!(numbers, ["1", "2"]);
     assert_eq!(open.employees[1].existing.as_deref(), Some("m1"), "a taken name is marked");
@@ -180,31 +180,41 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     partner["reason"] = json!("律所要有人牵头");
     let (_, err) = call("propose_employees", json!({ "employees": [partner, employee("律师", false)] })).await;
     assert!(!err);
-    let newer = h.app.open_proposal(&id).unwrap().unwrap();
+    let newer = h.app.solos.open_proposal(&id).unwrap().unwrap();
     assert!(newer.proposal > open.proposal);
     // Listed in groups as the settings list digital employees, by number.
     let groups: Vec<(String, String, Vec<String>)> =
         newer.groups(janus_base::lang::Lang::Zh).into_iter().map(|g| (g.group, g.title, g.employees)).collect();
     assert_eq!(groups, [("律所".to_string(), "律所".to_string(), vec!["1".to_string(), "2".to_string()])]);
     let none = HashMap::new();
-    assert!(h.app.create_proposed(&id, open.proposal, &["1".into()], &none, "fake").is_err(), "a replaced proposal");
-    assert!(h.app.create_proposed(&id, newer.proposal, &["3".into()], &none, "fake").is_err(), "no third employee");
+    assert!(
+        h.app.solos.create_proposed(&id, open.proposal, &["1".into()], &none, "fake").is_err(),
+        "a replaced proposal"
+    );
+    assert!(
+        h.app.solos.create_proposed(&id, newer.proposal, &["3".into()], &none, "fake").is_err(),
+        "no third employee"
+    );
 
     // The person's changes are checked as the proposal was: one that does not pass, or one to an
     // employee not in it, creates nobody.
     let proposed = |n: usize| newer.employees[n].employee.clone();
     let blank = HashMap::from([("1".to_string(), EmployeeFile { prompt: " ".into(), ..proposed(0) })]);
-    let err = h.app.create_proposed(&id, newer.proposal, &["1".into()], &blank, "fake").unwrap_err().to_string();
+    let err = h.app.solos.create_proposed(&id, newer.proposal, &["1".into()], &blank, "fake").unwrap_err().to_string();
     assert!(err.contains("第 1 位：没有指令正文"), "{err}");
     let stray = HashMap::from([("7".to_string(), proposed(0))]);
-    assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], &stray, "fake").is_err(), "no seventh employee");
+    assert!(
+        h.app.solos.create_proposed(&id, newer.proposal, &["1".into()], &stray, "fake").is_err(),
+        "no seventh employee"
+    );
     let unticked = HashMap::from([("2".to_string(), EmployeeFile { prompt: String::new(), ..proposed(1) })]);
-    let err = h.app.create_proposed(&id, newer.proposal, &["1".into()], &unticked, "fake").unwrap_err().to_string();
+    let err =
+        h.app.solos.create_proposed(&id, newer.proposal, &["1".into()], &unticked, "fake").unwrap_err().to_string();
     assert!(err.contains("第 2 位：没有指令正文"), "a change to someone left unticked is checked too: {err}");
-    let err = h.app.create_proposed(&id, newer.proposal, &[], &none, "fake").unwrap_err().to_string();
+    let err = h.app.solos.create_proposed(&id, newer.proposal, &[], &none, "fake").unwrap_err().to_string();
     assert!(err.contains("没有勾选"), "creating nobody is declining: {err}");
     assert!(
-        h.app.open_proposal(&id).unwrap().is_some()
+        h.app.solos.open_proposal(&id).unwrap().is_some()
             && !h.app.library.employees().unwrap().iter().any(|r| r.employee.group == "律所")
     );
 
@@ -213,14 +223,14 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         ("1".to_string(), EmployeeFile { name: "主办合伙人".into(), prompt: "你是主办合伙人。".into(), ..proposed(0) }),
         ("2".to_string(), proposed(1)),
     ]);
-    let made = h.app.create_proposed(&id, newer.proposal, &["2".into(), "1".into()], &edits, "fake").unwrap();
+    let made = h.app.solos.create_proposed(&id, newer.proposal, &["2".into(), "1".into()], &edits, "fake").unwrap();
     let names: Vec<&str> = made.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["律师", "主办合伙人"]);
     let partner = h.app.library.employee(&made[1].id).unwrap();
     assert!(partner.lead && !partner.propose_employees && partner.group == "律所" && partner.agent == "fake");
     assert_eq!(partner.prompt, "你是主办合伙人。");
-    assert!(h.app.open_proposal(&id).unwrap().is_none(), "acted on");
-    assert!(h.app.create_proposed(&id, newer.proposal, &["1".into()], &none, "fake").is_err(), "created once");
+    assert!(h.app.solos.open_proposal(&id).unwrap().is_none(), "acted on");
+    assert!(h.app.solos.create_proposed(&id, newer.proposal, &["1".into()], &none, "fake").is_err(), "created once");
     let created = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "employees.created").unwrap();
     let data = created.data.unwrap();
     assert_eq!(data["proposal"], newer.proposal);
@@ -235,10 +245,10 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
 
     let (_, err) = call("propose_employees", json!({ "employees": [employee("管家", false)] })).await;
     assert!(!err);
-    let third = h.app.open_proposal(&id).unwrap().unwrap();
-    h.app.decline_proposed(&id, third.proposal).unwrap();
-    assert!(h.app.open_proposal(&id).unwrap().is_none());
-    assert!(h.app.decline_proposed(&id, third.proposal).is_err(), "declined once");
+    let third = h.app.solos.open_proposal(&id).unwrap().unwrap();
+    h.app.solos.decline_proposed(&id, third.proposal).unwrap();
+    assert!(h.app.solos.open_proposal(&id).unwrap().is_none());
+    assert!(h.app.solos.decline_proposed(&id, third.proposal).is_err(), "declined once");
     assert!(!h.app.library.employees().unwrap().iter().any(|r| r.employee.name == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
@@ -271,7 +281,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let (_, err) =
         call("propose_employees", json!({ "employees": [employee("Counsel", false), employee("Clerk", false)] })).await;
     assert!(!err);
-    let fifth = h.app.open_proposal(&id).unwrap().unwrap().proposal;
+    let fifth = h.app.solos.open_proposal(&id).unwrap().unwrap().proposal;
     h.app
         .k
         .db
@@ -282,15 +292,15 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         )
         .unwrap();
     let picks = ["1".to_string(), "2".to_string()];
-    assert!(h.app.create_proposed(&id, fifth, &picks, &none, "fake").is_err());
+    assert!(h.app.solos.create_proposed(&id, fifth, &picks, &none, "fake").is_err());
     assert!(
         !h.app.library.employees().unwrap().iter().any(|r| r.employee.name == "Counsel" || r.employee.name == "Clerk"),
         "taken back"
     );
     assert!(h.app.k.db.employee_revisions("counsel").unwrap().is_empty(), "with the history it began");
-    assert_eq!(h.app.open_proposal(&id).unwrap().map(|p| p.proposal), Some(fifth), "still open");
+    assert_eq!(h.app.solos.open_proposal(&id).unwrap().map(|p| p.proposal), Some(fifth), "still open");
     h.app.k.db.conn().execute_batch("DROP TRIGGER no_created;").unwrap();
-    let made = h.app.create_proposed(&id, fifth, &picks, &none, "fake").unwrap();
+    let made = h.app.solos.create_proposed(&id, fifth, &picks, &none, "fake").unwrap();
     let ids: Vec<&str> = made.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["counsel", "clerk"], "made once");
     assert_eq!(h.app.k.db.employee_revisions("counsel").unwrap().len(), 1);
@@ -298,10 +308,10 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     // Created and declined at the same moment (two devices): it is settled once.
     let (_, err) = call("propose_employees", json!({ "employees": [employee("顾问", false)] })).await;
     assert!(!err);
-    let fourth = h.app.open_proposal(&id).unwrap().unwrap().proposal;
+    let fourth = h.app.solos.open_proposal(&id).unwrap().unwrap().proposal;
     let (made, declined) = std::thread::scope(|s| {
-        let a = s.spawn(|| h.app.create_proposed(&id, fourth, &["1".into()], &none, "fake").is_ok());
-        let b = s.spawn(|| h.app.decline_proposed(&id, fourth).is_ok());
+        let a = s.spawn(|| h.app.solos.create_proposed(&id, fourth, &["1".into()], &none, "fake").is_ok());
+        let b = s.spawn(|| h.app.solos.decline_proposed(&id, fourth).is_ok());
         (a.join().unwrap(), b.join().unwrap())
     });
     assert!(made != declined, "one of them settles it");
@@ -395,19 +405,19 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
         let (text, err) = call("propose_employees", json!({ "employees": employees })).await;
         assert!(err && text.contains(why), "{why}: {text}");
     }
-    assert!(h.app.open_proposal(&id).unwrap().is_none());
+    assert!(h.app.solos.open_proposal(&id).unwrap().is_none());
 
     // Counsel's duty and instructions change, the rest stays; a new paralegal comes along.
     let change = json!({ "id": "counsel", "duty": "审合同，标出风险", "instructions": "你是法务，逐条审合同。", "reason": "要逐条审" });
     let new = json!({ "name": "助理", "duty": "整理案卷", "group": "律所", "instructions": "你整理案卷。" });
     let (text, err) = call("propose_employees", json!({ "employees": [new, change] })).await;
     assert!(!err && text.contains("新建 1 位（助理）") && text.contains("修改 1 位（法务）"), "{text}");
-    let open = h.app.open_proposal(&id).unwrap().unwrap();
+    let open = h.app.solos.open_proposal(&id).unwrap().unwrap();
     let changed = &open.employees[1];
     assert!(open.employees[0].change.is_none());
     let c = changed.change.as_ref().unwrap();
     assert_eq!(c.id, "counsel");
-    assert_eq!(c.fields, [crate::chat::EmployeeField::Duty, crate::chat::EmployeeField::Instructions]);
+    assert_eq!(c.fields, [janus_solos::chat::EmployeeField::Duty, janus_solos::chat::EmployeeField::Instructions]);
     assert_eq!(changed.employee.name, "法务", "what it does not give stays");
     assert_eq!(c.summary(janus_base::lang::Lang::Zh), "改动：职责、指令");
     assert!(changed.existing.is_none(), "a change is not a taken name");
@@ -416,7 +426,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let none = HashMap::new();
     let edits =
         HashMap::from([("2".to_string(), EmployeeFile { name: "首席法务".into(), ..changed.employee.clone() })]);
-    let saved = h.app.create_proposed(&id, open.proposal, &["1".into(), "2".into()], &edits, "fake").unwrap();
+    let saved = h.app.solos.create_proposed(&id, open.proposal, &["1".into(), "2".into()], &edits, "fake").unwrap();
     assert_eq!(saved.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["助理", "首席法务"]);
     assert_eq!(saved[1].id, "counsel");
     let counsel = h.app.library.employee("counsel").unwrap();
@@ -434,14 +444,14 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     // A change only: once its employee is deleted it saves nobody, and says so.
     let (_, err) = call("propose_employees", json!({ "employees": [{ "id": "clerk", "lead": true }] })).await;
     assert!(!err);
-    let only = h.app.open_proposal(&id).unwrap().unwrap();
+    let only = h.app.solos.open_proposal(&id).unwrap().unwrap();
     h.app.k.db.delete_config(ConfigKind::Employee, "clerk").unwrap();
-    let gone = h.app.open_proposal(&id).unwrap().unwrap();
+    let gone = h.app.solos.open_proposal(&id).unwrap().unwrap();
     let c = gone.employees[0].change.as_ref().unwrap();
     assert!(c.was.is_none() && c.summary(janus_base::lang::Lang::Zh).contains("已经删除"));
-    let err = h.app.create_proposed(&id, only.proposal, &["1".into()], &none, "").unwrap_err().to_string();
+    let err = h.app.solos.create_proposed(&id, only.proposal, &["1".into()], &none, "").unwrap_err().to_string();
     assert!(err.contains("第 1 位要修改的数字员工已经删除了"), "{err}");
-    h.app.decline_proposed(&id, only.proposal).unwrap();
+    h.app.solos.decline_proposed(&id, only.proposal).unwrap();
 
     // The cards say what was proposed and what became of it.
     let layout = janus_view::Layout { session: Some("member:lead".into()), ..Default::default() };
@@ -469,7 +479,7 @@ fn with_instructions(h: &Harness, employee: &str) {
 
 /// Lose the chat's live session the way a restart does: only the event log survives.
 pub(super) async fn restart(h: &Harness, id: &str) {
-    let old = h.app.solos.remove(id).unwrap();
+    let old = h.app.solos.registry.remove(id).unwrap();
     let conns: Vec<_> = old.hub.st.lock().unwrap().sessions.values().map(|s| s.conn.clone()).collect();
     for c in conns {
         c.kill().await;
@@ -559,7 +569,7 @@ async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
         let channels = recorded_layer(&events(&h.app, &id));
         assert_eq!(channels, vec!["instructions", "history", "instructions"], "{kind}");
         // A chat in English gets its history in English.
-        let english = crate::engine::solo::conversation::said_so_far(&events(&h.app, &id), janus_base::lang::Lang::En);
+        let english = janus_solos::solo::conversation::said_so_far(&events(&h.app, &id), janus_base::lang::Lang::En);
         assert!(
             english.starts_with("This conversation with the user continues")
                 && english.contains("Recent conversation:\n"),
@@ -585,7 +595,7 @@ async fn a_chat_is_deleted_with_its_directory() {
             (e.kind.as_str() == "member.status").then(|| e.data?["session"].as_str().map(str::to_owned)).flatten()
         })
         .unwrap();
-    let agent = h.app.solo(&id).unwrap().hub.members[0].agent.clone();
+    let agent = h.app.solos.solo(&id).unwrap().hub.members[0].agent.clone();
     let config = h.app.k.cfg.layout.agent_config(&agent);
     let transcript = config.join("projects/-chat").join(format!("{sid}.jsonl"));
     let other = config.join("projects/-chat/00000000-0000-4000-8000-000000000000.jsonl");
@@ -604,14 +614,14 @@ async fn a_chat_is_deleted_with_its_directory() {
     );
     assert!(other.exists(), "another session's record stays");
     assert!(h.app.k.db.record(&id).unwrap().is_none());
-    assert!(h.app.solo(&id).is_none());
+    assert!(h.app.solos.solo(&id).is_none());
 
     let mut unbound = janus_library::testkit::test_employee("m2", json!({ "agent": "" }));
     unbound["agent"] = json!("");
     h.app.k.db.put_config(ConfigKind::Employee, "m2", &unbound, now_ms()).unwrap();
-    let refused = h.app.create_chat(NewChat { employee: "m2".into(), ..NewChat::default() }).await;
+    let refused = h.app.solos.create_chat(NewChat { employee: "m2".into(), ..NewChat::default() }).await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("还没有绑定 Agent"));
-    let missing = h.app.create_chat(NewChat { employee: "nobody".into(), ..NewChat::default() }).await;
+    let missing = h.app.solos.create_chat(NewChat { employee: "nobody".into(), ..NewChat::default() }).await;
     assert!(missing.is_err());
     assert_eq!(
         h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().len(),
@@ -629,7 +639,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     let h = harness("chat-delete-opening", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    let run = h.app.solo(&id).unwrap();
+    let run = h.app.solos.solo(&id).unwrap();
     let dirs = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id);
 
     // Something of the run making its log, on a thread of its own as the real ones are brief and
@@ -661,10 +671,10 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_message_does_not_title_a_chat() {
     let h = harness("chat-title", &[("lead", false), ("m1", true)], json!({}));
-    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
-    let r = h.app.solo(&id).unwrap();
+    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let r = h.app.solos.solo(&id).unwrap();
     let bad = json!({ "type": "message", "member": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
-    assert!(h.app.solo_action(&r, &action_of(bad)).is_err());
+    assert!(h.app.solos.solo_action(&r, &action_of(bad)).is_err());
     assert_eq!(serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "");
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "正式的问题" }));
     assert_eq!(serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "正式的问题");
@@ -874,7 +884,7 @@ fn command_lists(h: &Harness, run: &str) -> Vec<Vec<String>> {
 async fn a_chat_keeps_the_commands_its_session_offers() {
     let h = harness("chat-commands", &[("lead", false), ("m1", true)], json!({}));
     std::fs::write(h.dir.join("fake/commands"), "").unwrap();
-    let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the commands of the session just opened", |e| has(e, "session.commands")).await;
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "你好" }));
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -896,7 +906,7 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
 
     // A second chat whose session offers nothing: its composer borrows the Agent's newest list.
     std::fs::remove_file(h.dir.join("fake/commands")).unwrap();
-    let other = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let other = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let borrowed = menu(&other);
     let newest = command_lists(&h, &id).pop().unwrap();
     let agents = borrowed.rows.iter().filter(|r| r.source != Some(janus_view::suggest::Source::Janus));
@@ -918,7 +928,7 @@ async fn a_first_message_that_cannot_go_leaves_the_chat_and_says_so() {
         images: vec![json!({ "data": "not base64!", "name": "a.png" })],
         ..NewChat::default()
     };
-    let id = h.app.create_chat(req).await.expect("the chat is there all the same");
+    let id = h.app.solos.create_chat(req).await.expect("the chat is there all the same");
     assert!(h.app.k.db.record(&id).unwrap().is_some());
     let evs = events(&h.app, &id);
     let notice = evs.iter().find(|e| e.kind.as_str() == "session.notice").expect("the chat says it");

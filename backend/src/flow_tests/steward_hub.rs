@@ -211,6 +211,7 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
 
     let view = h
         .app
+        .solos
         .create_loop(
             "ws",
             &json!({ "prompt": "看看有什么新 issue", "schedule": { "cron": "0 3 * * *" }, "wakeNow": false }),

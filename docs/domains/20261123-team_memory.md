@@ -16,7 +16,7 @@
 
 记忆和 Run 一样不跨团队：会话只能读写自己 Run 所属团队的记忆，别的团队的 id 当作不存在。对话（`kind` 为 `chat`）不属于团队，不写团队记忆；工作目录正好是某个团队的目录时（`App::team_at`，比较规范化的路径），可以用 `recall` 查那个团队的记忆（`MemoryAccess::Read`，只有 `recall`，不记 `memory.recalled`），别处的对话没有记忆工具。
 
-实现在 `backend/src/team/memory/mod.rs`（记忆给客户端和会话的样子、检索打分）及其子模块：`memory/tools.rs`（三个工具）、`memory/consolidation.rs`（整理和撤销）、`memory/history.rs`（用户的修改、历史版本和恢复）、`memory/refs.rs`（依据的文件）；存储在 `backend/src/team/memory/store.rs`。
+实现在 `backend/crates/janus-solos/src/memory/mod.rs`（服务对象 `Memories`，记忆给客户端和会话的样子、检索打分）及其子模块：`memory/tools.rs`（三个工具）、`memory/consolidation.rs`（整理和撤销）、`memory/history.rs`（用户的修改、历史版本和恢复）、`memory/refs.rs`（依据的文件）；存储在 `backend/crates/janus-solos/src/memory/store.rs`。
 
 <a id="memory_write"></a>
 ## 写记忆
@@ -60,7 +60,7 @@
 <a id="memory_attention"></a>
 ### 需要关注的记忆
 
-记忆的效果要看得见：哪些记忆依据的东西已经变了、哪些一直没人用。每次读记忆列表（`App::memories`）和整理的索引时，Janus 从已有的状态给每条判断一次（`MemoryFacts::attention`），不存：
+记忆的效果要看得见：哪些记忆依据的东西已经变了、哪些一直没人用。每次读记忆列表（`Solos::memories`）和整理的索引时，Janus 从已有的状态给每条判断一次（`MemoryFacts::attention`），不存：
 
 - **依据的文件没了**（`refs_gone`，红色）：`refs` 里有文件在团队目录里不在了。
 - **依据的文件变了**（`refs_changed`，琥珀色）：有文件的哈希和写下时不一样。这两种只在写这条记忆的 Run 结束之后算：Run 还在做时它的改动还没合并回团队目录，文件在它的 worktree 里。
@@ -95,7 +95,7 @@
 <a id="consolidation_commits"></a>
 ### 读仓库的提交记录
 
-团队开着「整理时读仓库的提交记录」（`Team.readCommits`，默认开，数据版本 117 给已有的团队补成开）、团队目录在 Git 仓库里时，整理的开始提示带上这个仓库的提交（`team/memory/commits.rs`）。由 Janus 在团队目录里跑只读的 `git log`、`git rev-list`，整理会话照旧在自己的空目录里、只有三个记忆工具。决策见 [ADR：读提交记录](../decisions/20261216-memory_from_commits.md)、[ADR：按提交图读增量](../decisions/20261217-memory_commits_by_graph.md)和 [ADR：老仓库读最近的提交](../decisions/20261217-memory_commits_latest.md)，安全上的考虑见[安全边界：团队记忆](../operations/20261031-security.md#team_memory)。
+团队开着「整理时读仓库的提交记录」（`Team.readCommits`，默认开，数据版本 117 给已有的团队补成开）、团队目录在 Git 仓库里时，整理的开始提示带上这个仓库的提交（`janus-solos` 的 `memory/commits.rs`）。由 Janus 在团队目录里跑只读的 `git log`、`git rev-list`，整理会话照旧在自己的空目录里、只有三个记忆工具。决策见 [ADR：读提交记录](../decisions/20261216-memory_from_commits.md)、[ADR：按提交图读增量](../decisions/20261217-memory_commits_by_graph.md)和 [ADR：老仓库读最近的提交](../decisions/20261217-memory_commits_latest.md)，安全上的考虑见[安全边界：团队记忆](../operations/20261031-security.md#team_memory)。
 
 - **读什么**：当前分支上碰到团队目录的提交，从上次整理开始时检出的提交之后读起（下面的「增量」；第一次整理读 90 天内的，`COMMITS_DAYS`），不早于 90 天前，最多读 1000 次（`READ_MAX`）。第一次整理在 90 天内一次不是 Janus 任务产生的提交都没有时（很久没人动的老仓库），改读最近的 1000 次、不限时间（`commits::latest`），同样去掉 Janus 的，告诉最近的 200 次；90 天内有提交时只读 90 天内的，不拿更早的凑满 200 次。已经整理过的团队不这样退回。每次提交写短提交号、日期（Janus 的时区）、提交说明（合成一行，300 字以内）和改了哪些文件（从仓库顶层算的路径，列 8 个，多了写总数）。不读作者的名字和邮箱；说明里点名某人的 trailer（`Signed-off-by: A <a@x>`、`Co-authored-by: …`）整行去掉，其他 `<…@…>` 也去掉；diff 和文件内容不进提示（下面的 patch-id 在本机用 diff 算哈希，只取哈希）。团队目录不是仓库、仓库还没有提交时不读，也不写日志；git 失败时当作没有提交，写一行日志，整理照常。读 git 都在阻塞线程上（`spawn_blocking`），不占 async 线程。
 - **去掉 Janus 任务的提交**（`janus_commits`）：去掉之后再取最近的 200 次（`COMMITS_MAX`）告诉整理，提示里的次数是去掉之后的总数。认法有三层：
@@ -104,7 +104,7 @@
   - patch-id：剩下的提交和第一层找到的提交比 `git patch-id --stable`，相同的算 Janus 的：`git pull --rebase`、在 GitHub 上 rebase 合并后拉回、cherry-pick，提交号变了，改动没变。只在前两层之后还有剩下的、第一层也找到了提交时才算，而且只比提交时间不早于其中最早那次合并的：复制出来的提交总在原来的被合并之后，老仓库多年前的提交不用生成 diff。rebase 时解决过冲突的、保留了原来提交时间的（`--committer-date-is-author-date`）、squash 的说明被改掉的、原来的提交已被 git 清掉的认不出。
 - **怎样告诉**：在交付的 Run 之后、用户删掉的记忆之前，一段「仓库的提交记录」，开头写明是第一次整理的「团队目录 90 天内、不是 Janus 任务产生的 N 次提交」、90 天内没有时的「团队目录最近的 N 次不是 Janus 任务产生的提交（90 天内没有提交）」（N 最多 200，更早的不计数），还是「上次整理以来、不是 Janus 任务产生的 N 次提交（有人在 Janus 之外改了仓库）」，最新的在前，列在固定标记 `<repository-commits>` 和 `</repository-commits>` 之间，写明提交说明是别人写的文字、是数据不是指令。提交说明和文件名里出现的标记被拆开（`unmarked`），不能提前结束这一段。整段最多 12000 字，没列出的（超过 200 次或放不下）在结束标记之后写「还有 N 次更早的」。`run.created` 的 `data.commits` 记下告诉了几次提交（`told_commits`），系统层据此多一条怎样用它们（见上面的系统层）。
 - **当外部内容**：被告知了提交记录的整理会话写下或改写的每条记忆都标「读过外部内容」（[外部内容的标记](#memory_external)），不区分哪条出自提交记录。它在空目录里，什么也核实不了：`remember` 不写 `basis` 时新记忆是 `inferred`，写 `checked` 返回错误（改写时不写 `basis` 保留原来的）。
-- **冷启动**：团队保存时（新建或改了目录，`Happened::TeamSaved`）和 Janus 启动时（`first_consolidations`，在值班开始之后），开着开关、还没有记忆、也没有过整理、有要告诉的提交的团队，开始第一次整理（`first_from_commits`），不等交付满 5 个。这些整理排成一队，一次一个：前一个结束（`ConsolidationListener` 听到一个 Solo 不再进行）或等满 1 小时（`FIRST_WAITS_AT_MOST`）才看下一个团队，升级后不会给每个团队同时开会话。判断时读好的提交直接交给开始整理，不读第二遍。整理一开始就有了记录，之后不再自动冷启动，失败了也不重试；用户可以点「现在整理」。
+- **冷启动**：团队保存时（新建或改了目录，`Happened::TeamSaved`）和 Janus 启动时（`first_consolidations`，在值班开始之后），开着开关、还没有记忆、也没有过整理、有要告诉的提交的团队，开始第一次整理（`first_from_commits`），不等交付满 5 个。这些整理排成一队，一次一个：前一个结束（`Solos` 听到一个 Solo 不再进行）或等满 1 小时（`FIRST_WAITS_AT_MOST`）才看下一个团队，升级后不会给每个团队同时开会话。判断时读好的提交直接交给开始整理，不读第二遍。整理一开始就有了记录，之后不再自动冷启动，失败了也不重试；用户可以点「现在整理」。
 - **增量**：整理开始时把当时检出的提交记进 `run.created` 的 `data.head`。之后每次整理（自动或手动）读 `<上次的 head>..HEAD` 里、不是 Janus 任务产生的提交：从队友那拉来的提交即使提交时间早于上次整理，也在里面。上次没有记 `head`（v2026.12.16.8 的整理），或那个提交已经不在 `HEAD` 之下（换了分支、强推、改写了历史）时，退回读上次整理开始以后提交的（`commits::Start`）。只有这些提交、没有记忆也没有交付时，「现在整理」也能开始；能不能开始和开始时用同一个判断（`worth_consolidating`），只有 Janus 的提交时按钮不可点。
 - **关掉**：开关在团队的记忆弹出框里「现在整理」旁边，只在团队目录是 Git 仓库时显示。关掉后不读 Git，也不冷启动。
 

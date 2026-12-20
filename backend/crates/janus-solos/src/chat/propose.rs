@@ -151,15 +151,15 @@ fn as_proposed(employee: &Employee) -> EmployeeFile {
 /// employees (each id found free) and recording what became of it go one at a time, so two clicks
 /// never settle it twice nor give two employees one id.
 #[derive(Default)]
-pub(crate) struct Settling(Turns);
+pub struct Settling(Turns);
 
-impl App {
+impl Solos {
     /// `propose_employees`: check the employees the chat's digital employee designed, new ones and
     /// changes to saved ones, and put them on record for the person, who sees them in the chat and
     /// saves the ones they pick. A change names the employee by id and gives only what it changes:
     /// the rest stays as saved.
     // @project-doc docs/domains/20261120-chats.md#proposed_employees
-    pub(crate) fn propose_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
+    pub fn propose_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let list = args["employees"].as_array().filter(|a| !a.is_empty()).ok_or_else(|| {
             tr!(lang, "employees 要列出至少一位数字员工", "employees must list at least one digital employee")
@@ -248,7 +248,7 @@ impl App {
 
     /// `list_employees`: the saved digital employees, for a chat that changes some of them; with
     /// `ids`, only those, with their instructions.
-    pub(crate) fn list_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
+    pub fn list_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let saved = self.k.db.list::<Employee>().map_err(|e| e.to_string())?;
         let one = |employee: &Employee, full: bool| {
@@ -409,7 +409,7 @@ impl App {
         };
         let e = ev(EventKind::EmployeesCreated, Actor::User, what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
-        if let Err(err) = self.sessions.note(&self.solos, run_id, e) {
+        if let Err(err) = self.sessions.note(&self.registry, run_id, e) {
             self.library.take_back_employees(&saved);
             return Err(err);
         }
@@ -421,7 +421,7 @@ impl App {
         let _one = self.settling.0.take();
         self.still_open(run_id, proposal)?;
         self.sessions.note(
-            &self.solos,
+            &self.registry,
             run_id,
             ev(EventKind::EmployeesDeclined, Actor::User, "不要这一批数字员工").data(json!({ "proposal": proposal })),
         )?;
@@ -439,7 +439,7 @@ impl App {
 
 wire_enum! {
     /// A tool a chat has, for what its digital employee may do (`Toolset::Proposer`).
-    pub(crate) enum ChatTool {
+    pub enum ChatTool {
         ListEmployees = "list_employees",
         ProposeEmployees = "propose_employees",
     }
@@ -447,7 +447,7 @@ wire_enum! {
 
 impl ChatTool {
     /// What the `janus` server's `instructions` say of these tools, one line each.
-    pub(crate) const LINES: &[(&str, &str)] = &[
+    pub const LINES: &[(&str, &str)] = &[
         (
             "list_employees：看用户已有的数字员工，修改之前先看。",
             "list_employees: see the person's digital employees, before changing any.",
@@ -460,7 +460,7 @@ impl ChatTool {
 
     /// What `tools/list` says about the tool, in `lang`.
     // @project-doc docs/interfaces/20261031-board_mcp.md#chat_tools
-    pub(crate) fn definition(self, lang: Lang) -> Value {
+    pub fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let s = |zh, en| json!({ "type": "string", "description": lang.pick(zh, en) });
         let mut d = match self {

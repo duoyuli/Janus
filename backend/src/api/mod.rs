@@ -5,9 +5,9 @@
 //!
 //! The parts that are packages of their own serve their routes over their service object
 //! (`janus_kernel::api`, `janus_agents::api`, `janus_library::api`, `janus_session::api`,
-//! `janus_setup::api`, and the view's record pages, `janus_view::api`); `router` merges them with
-//! the routes of the parts still here: `setup` (the service's meta, `janus status`, deleting an
-//! agent), `records` (runs and Solos; chats), `views` (a record's page put together, the inbox),
+//! `janus_setup::api`, `janus_runs::api`, `janus_solos::api`, and the view's record pages,
+//! `janus_view::api`); `router` merges them with the routes of the parts still here: `setup` (the
+//! service's meta, `janus status`, deleting an agent), `records` (runs and Solos, a chat's draft), `views` (a record's page put together, the inbox),
 //! `steward`, `devices` and `streams` (event streams and MCP), and puts the device guard and the
 //! wording of refusals around them all.
 
@@ -30,8 +30,6 @@ mod feedback;
 pub(crate) mod feedback_logs;
 mod files;
 pub mod lan;
-mod loops;
-mod memory;
 mod records;
 mod setup;
 mod steward;
@@ -106,9 +104,9 @@ async fn owned_by(
 }
 
 /// The pages of a goal run (`/api/runs/{id}/…`) and of a Solo (`/api/solos/{id}/…`): one
-/// implementation, each prefix serving only its own records (`owned_by`). A chat's proposals are
-/// a Solo's too. (The MCP servers and the Artifact pages name the owner in their path, `{owner}`,
-/// and check it against the session or the record they open.)
+/// implementation, each prefix serving only its own records (`owned_by`); a chat's proposals check
+/// the same in `janus_solos::api`. (The MCP servers and the Artifact pages name the owner in their
+/// path, `{owner}`, and check it against the session or the record they open.)
 fn records(app: &Arc<App>) -> Router<Arc<App>> {
     let owned = |owner| from_fn_with_state((app.clone(), owner), owned_by);
     // Only the app asks for a page's address: refused to anyone else before the owner is checked,
@@ -117,11 +115,7 @@ fn records(app: &Arc<App>) -> Router<Arc<App>> {
         get(artifacts::link).route_layer(owned(owner)).route_layer(from_fn_with_state("Artifact 的地址", app_only))
     };
     let runs = Router::new().nest("/api/runs", record_pages(app)).route_layer(owned(LogOwner::Run));
-    let solos = Router::new()
-        .nest("/api/solos", record_pages(app))
-        .route("/api/chats/{id}/proposal", get(records::proposal).post(records::create_proposed))
-        .route("/api/chats/{id}/proposal/decline", post(records::decline_proposed))
-        .route_layer(owned(LogOwner::Solo));
+    let solos = Router::new().nest("/api/solos", record_pages(app)).route_layer(owned(LogOwner::Solo));
     runs.merge(solos)
         .route("/api/runs/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Run))
         .route("/api/solos/{id}/artifacts/{artifact}/{version}/link", link(LogOwner::Solo))
@@ -172,22 +166,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/setup/agents/{id}", delete(setup::delete_agent))
         .route("/api/runs", get(records::list))
         .route("/api/solos", get(records::list_solos))
-        .route("/api/chats", post(records::create_chat))
         .route("/api/chats/draft", post(records::chat_draft))
-        .route("/api/chats/projects", get(records::chat_projects))
-        .route("/api/chats/project", get(records::chat_project))
-        .route("/api/loops", get(loops::list))
-        .route("/api/loops/schedule", get(loops::schedule))
-        .route("/api/teams/{id}/loops", post(loops::create))
-        .route("/api/loops/{id}", put(loops::update).delete(loops::remove))
-        .route("/api/loops/{id}/{action}", post(loops::act))
-        .route("/api/teams/{id}/memories", get(memory::list))
-        .route("/api/teams/{id}/memories/consolidate", post(memory::consolidate))
-        .route("/api/memories/{id}", put(memory::update).delete(memory::remove))
-        .route("/api/memories/{id}/history", get(memory::history))
-        .route("/api/memories/{id}/restore", post(memory::restore))
-        .route("/api/memories/consolidations/{solo}", get(memory::changes))
-        .route("/api/memories/consolidations/{solo}/undo", post(memory::undo))
         .route("/api/runs/teams", get(records::teams))
         .route("/api/stream", get(streams::all))
         .route("/api/inbox", get(views::inbox))
@@ -211,6 +190,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .merge(janus_library::api::routes().with_state(app.library.clone()))
         .merge(janus_session::api::routes().with_state(app.sessions.clone()))
         .merge(janus_runs::api::routes().with_state(app.runs.clone()))
+        .merge(janus_solos::api::routes().with_state(app.solos.clone()))
         .merge(janus_setup::api::routes().with_state(app.library.clone()))
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state((app.clone(), via), devices::guard))

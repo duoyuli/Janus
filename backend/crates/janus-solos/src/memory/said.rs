@@ -25,14 +25,14 @@ const SAID_EVENTS: &[EventKind] = &[
     EventKind::AttemptStarted,
 ];
 
-impl App {
+impl Memories {
     /// What was said in a delivered run that its memories may have missed, oldest first: the
     /// person's messages and answers (not the one that repeats the goal), the requests they turned
     /// down (what was asked), the lead's instructions for rework, and the checks that did not pass.
     /// Each says whom it was for: the subtask it was about and the member that subtask went to
     /// then, else the member it was sent to, by their names in the run's members. Only what
     /// `keep` keeps of who said it, up to `SAID_MAX` characters of that.
-    pub(crate) fn said_in(&self, run_id: &str, keep: fn(Speaker) -> bool) -> Vec<Said> {
+    pub fn said_in(&self, run_id: &str, keep: fn(Speaker) -> bool) -> Vec<Said> {
         let events = janus_base::config::logged(
             self.k.db.events_of_kinds(run_id, SAID_EVENTS),
             "reading what was said in a run",

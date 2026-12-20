@@ -1,6 +1,6 @@
 //! What a stored record is: a goal run (`runs`) or a Solo of one kind (`solos`). Both keep their
 //! events in the one `events` table, whose `owner` says which (`LogOwner`); the ids are unique
-//! across both. What a Solo's kind does lives with the Solo (`engine::solo::kind`); here is only
+//! across both. What a Solo's kind does lives with the Solo (`janus_solos::solo::kind`); here is only
 //! what storage, the layout and the views read about a record: its kind, where it stands
 //! (`status`) and what the person may do to it now (`ops`), how a list names it (`glance`), and
 //! what an event says when the log keeps no words for it (`said`). What a chat's record keeps is the
@@ -146,7 +146,7 @@ pub fn is_attachment(layout: &Layout, path: &Path) -> bool {
 }
 
 /// What differs between the kinds of Solo that needs nothing above the record: each a `match`
-/// over the three. What only a kind's own module knows is its `KindHooks` (`engine::solo::kind`).
+/// over the three. What only a kind's own module knows is its `KindHooks` (`janus_solos::solo::kind`).
 // @project-doc docs/domains/20261120-chats.md#chat_session
 impl SoloKind {
     /// The log of its agent process.

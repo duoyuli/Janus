@@ -6,13 +6,13 @@
 
 use super::memory::{layer, remember, write_memory};
 use super::*;
-use crate::team::memory::store::MemoryDb;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::log::ev;
 use janus_model::record::{Actor, RecordKind, SoloKind};
+use janus_solos::memory::store::MemoryDb;
 
 /// Team `ws` reads its repository's commits, or not, in folder `path` (none: as it is).
 fn set_team(h: &Harness, read_commits: bool, path: Option<&Path>) {
@@ -70,7 +70,7 @@ fn consolidated(h: &Harness, id: &str, head: Option<&str>) {
 
 /// The consolidations of team `ws`, newest first.
 fn consolidations(h: &Harness) -> Vec<String> {
-    h.app.consolidations("ws").unwrap().into_iter().map(|r| r.id).collect()
+    h.app.solos.memories.consolidations("ws").unwrap().into_iter().map(|r| r.id).collect()
 }
 
 /// What consolidation `id` was told when it started.
@@ -89,10 +89,10 @@ async fn a_git_team_with_no_memories_starts_its_first_consolidation_from_its_com
         "docs/release.md",
         "Release with just release after tagging\n\nTags are dates.\n\nSigned-off-by: Ann Person <ann@example.com>",
     );
-    let state = h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
+    let state = h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!((state["canStart"].as_bool(), state["repository"].as_bool()), (Some(true), Some(true)), "{state}");
 
-    h.app.first_from_commits("ws");
+    h.app.solos.first_from_commits("ws");
     assert!(settle(&h.app, Duration::from_secs(30), || consolidations(&h).len() == 1).await, "it starts on its own");
     let first = consolidations(&h).remove(0);
     let prompt = prompt_of(&h, &first).await;
@@ -109,7 +109,7 @@ async fn a_git_team_with_no_memories_starts_its_first_consolidation_from_its_com
     for leak in ["ann@example.com", "Ann Person", "Signed-off-by", "t@t"] {
         assert!(!prompt.contains(leak), "{leak}: {prompt}");
     }
-    assert_eq!(h.app.told_commits(&first), 2);
+    assert_eq!(h.app.solos.memories.told_commits(&first), 2);
     wait_until(&h.app, &first, "its layer", |_| !layer(&h, &first, None).is_empty()).await;
     assert!(layer(&h, &first, None).contains("提示里有仓库的提交记录"));
     // What it keeps from the commits is marked as written after outside content, and inferred:
@@ -124,8 +124,8 @@ async fn a_git_team_with_no_memories_starts_its_first_consolidation_from_its_com
     assert!(kept.external && kept.basis == janus_model::memory::MemoryBasis::Inferred, "{kept:?}");
 
     // Once: saving the team again, or Janus starting again, does not start another.
-    h.app.first_from_commits("ws");
-    h.app.first_consolidations();
+    h.app.solos.first_from_commits("ws");
+    h.app.solos.first_consolidations();
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(consolidations(&h).len(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -160,14 +160,14 @@ async fn a_later_consolidation_is_told_only_the_commits_made_outside_janus() {
     h.app.sessions.record(run, ev(EventKind::RunMerged, Actor::Janus, "交付时把结果合并到 main").data(merged)).unwrap();
     commit(&h, "docs/x.md", "Another change of the person's");
 
-    let id = h.app.consolidate("ws").await.unwrap();
+    let id = h.app.solos.consolidate("ws").await.unwrap();
     let prompt = prompt_of(&h, &id).await;
     assert!(prompt.contains("上次整理以来、不是 Janus 任务产生的 2 次提交"), "{prompt}");
     assert!(prompt.contains("The person's change outside Janus") && prompt.contains("Another change of the person's"));
     for not in ["The run's own commit", "Janus 任务 r-run", "：init"] {
         assert!(!prompt.contains(not), "{not}: {prompt}");
     }
-    assert_eq!(h.app.told_commits(&id), 2);
+    assert_eq!(h.app.solos.memories.told_commits(&id), 2);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -201,7 +201,7 @@ async fn a_later_consolidation_reads_by_the_branch_and_leaves_out_every_run_s_co
     commit(&h, "src/squash.rs", "Squash the run's branch (#12)\n\n* What it did\n\nJanus 任务 r-run");
     commit(&h, "docs/x.md", "Another change of the person's");
 
-    let id = h.app.consolidate("ws").await.unwrap();
+    let id = h.app.solos.consolidate("ws").await.unwrap();
     let prompt = prompt_of(&h, &id).await;
     assert!(prompt.contains("上次整理以来、不是 Janus 任务产生的 3 次提交"), "{prompt}");
     for told in ["A teammate's change, pulled", "The person's change in between", "Another change of the person's"] {
@@ -212,7 +212,7 @@ async fn a_later_consolidation_reads_by_the_branch_and_leaves_out_every_run_s_co
     {
         assert!(!prompt.contains(not), "{not}: {prompt}");
     }
-    assert_eq!(h.app.told_commits(&id), 3);
+    assert_eq!(h.app.solos.memories.told_commits(&id), 3);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -230,9 +230,9 @@ async fn only_the_persons_commits_count_and_are_cut() {
     }
     // Another team's, so no run of this team was delivered since.
     brought_back(&h, "r-run", "ws2", 0, &onto, &head(&h.repo));
-    let state = |h: &Harness| h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
+    let state = |h: &Harness| h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!(state(&h)["canStart"], false, "a run's commits are nothing to consolidate");
-    assert!(format!("{:?}", h.app.consolidate("ws").await.unwrap_err()).contains("还没有团队记忆"));
+    assert!(format!("{:?}", h.app.solos.consolidate("ws").await.unwrap_err()).contains("还没有团队记忆"));
 
     commit(&h, "src/first.rs", "The person's first change");
     let onto = head(&h.repo);
@@ -243,7 +243,7 @@ async fn only_the_persons_commits_count_and_are_cut() {
     brought_back(&h, "r-busy", "ws2", 0, &onto, &head(&h.repo));
     commit(&h, "src/last.rs", "The person's last change");
     assert_eq!(state(&h)["canStart"], true, "{}", state(&h));
-    let id = h.app.consolidate("ws").await.unwrap();
+    let id = h.app.solos.consolidate("ws").await.unwrap();
     let prompt = prompt_of(&h, &id).await;
     assert!(prompt.contains("上次整理以来、不是 Janus 任务产生的 2 次提交"), "{prompt}");
     assert!(prompt.contains("The person's first change") && prompt.contains("The person's last change"), "{prompt}");
@@ -278,10 +278,10 @@ async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commit
     janus_base::testkit::git_as(&h.repo, &["cherry-pick", &run], &[("GIT_COMMITTER_DATE", &at)]);
     assert!(head(&h.repo) != run);
     commit_back(&h, "src/last.rs", "The person's last change", 120);
-    let state = h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
+    let state = h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!(state["canStart"], true, "{state}");
 
-    h.app.first_from_commits("ws");
+    h.app.solos.first_from_commits("ws");
     assert!(settle(&h.app, Duration::from_secs(30), || consolidations(&h).len() == 1).await, "it starts on its own");
     let first = consolidations(&h).remove(0);
     let prompt = prompt_of(&h, &first).await;
@@ -291,16 +291,16 @@ async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commit
     for not in ["The run's own commit", "The person's oldest change"] {
         assert!(!prompt.contains(not), "{not}: {prompt}");
     }
-    assert_eq!(h.app.told_commits(&first), 200);
+    assert_eq!(h.app.solos.memories.told_commits(&first), 200);
     release(&h, "consolidation-go", "从提交记录记下 0 条");
     wait_until(&h.app, &first, "it ends", |_| status(&h.app, &first) == "delivered").await;
 
     // Consolidated once, the next is told the commits since it: none, not the latest again.
     write_memory(&h, "ws", "m-a", "测试命令");
-    let id = h.app.consolidate("ws").await.unwrap();
+    let id = h.app.solos.consolidate("ws").await.unwrap();
     let prompt = prompt_of(&h, &id).await;
     assert!(!prompt.contains("提交记录"), "{prompt}");
-    assert_eq!(h.app.told_commits(&id), 0);
+    assert_eq!(h.app.solos.memories.told_commits(&id), 0);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -313,11 +313,11 @@ async fn a_first_consolidation_with_recent_commits_is_told_none_older() {
     sh(&h.repo, &["checkout", "-q", "--orphan", "mixed"]);
     commit_back(&h, "src/old.rs", "An old change", 200);
     commit(&h, "src/new.rs", "A recent change");
-    let id = h.app.consolidate("ws").await.unwrap();
+    let id = h.app.solos.consolidate("ws").await.unwrap();
     let prompt = prompt_of(&h, &id).await;
     assert!(prompt.contains("团队目录 90 天内、不是 Janus 任务产生的 1 次提交"), "{prompt}");
     assert!(prompt.contains("A recent change") && !prompt.contains("An old change"), "{prompt}");
-    assert_eq!(h.app.told_commits(&id), 1);
+    assert_eq!(h.app.solos.memories.told_commits(&id), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -341,12 +341,12 @@ async fn first_consolidations_start_one_at_a_time() {
     two["path"] = json!(repo2.canonicalize().unwrap());
     h.app.k.db.put_config(ConfigKind::Team, "ws2", &two, now_ms()).unwrap();
     let all = |h: &Harness| {
-        let mut ids = h.app.consolidations("ws").unwrap();
-        ids.extend(h.app.consolidations("ws2").unwrap());
+        let mut ids = h.app.solos.memories.consolidations("ws").unwrap();
+        ids.extend(h.app.solos.memories.consolidations("ws2").unwrap());
         ids
     };
 
-    h.app.first_consolidations();
+    h.app.solos.first_consolidations();
     assert!(settle(&h.app, Duration::from_secs(30), || all(&h).len() == 1).await, "the first starts");
     let first = all(&h).remove(0).id;
     prompt_of(&h, &first).await;
@@ -368,10 +368,10 @@ async fn first_consolidations_start_one_at_a_time() {
 async fn a_team_that_reads_no_commits_consolidates_as_before() {
     let h = harness("memory-no-commits", &[("lead", false), ("m1", true)], json!({}));
     commit(&h, "src/a.rs", "A change");
-    let state = |h: &Harness| h.app.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
+    let state = |h: &Harness| h.app.solos.memories("ws", Lang::Zh).unwrap()["consolidation"].clone();
     assert_eq!(state(&h)["canStart"], false, "turned off: nothing to consolidate");
-    assert!(format!("{:?}", h.app.consolidate("ws").await.unwrap_err()).contains("还没有团队记忆"));
-    h.app.first_from_commits("ws");
+    assert!(format!("{:?}", h.app.solos.consolidate("ws").await.unwrap_err()).contains("还没有团队记忆"));
+    h.app.solos.first_from_commits("ws");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(consolidations(&h).is_empty(), "none starts on its own");
 
@@ -380,14 +380,14 @@ async fn a_team_that_reads_no_commits_consolidates_as_before() {
     std::fs::create_dir_all(&plain).unwrap();
     set_team(&h, true, Some(&plain));
     assert_eq!((state(&h)["canStart"].as_bool(), state(&h)["repository"].as_bool()), (Some(false), Some(false)));
-    h.app.first_from_commits("ws");
+    h.app.solos.first_from_commits("ws");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(consolidations(&h).is_empty());
     write_memory(&h, "ws", "m-a", "测试命令");
-    let id = h.app.consolidate("ws").await.unwrap();
+    let id = h.app.solos.consolidate("ws").await.unwrap();
     let prompt = prompt_of(&h, &id).await;
     assert!(prompt.starts_with("现在整理团队记忆。") && !prompt.contains("提交记录"), "{prompt}");
-    assert_eq!(h.app.told_commits(&id), 0);
+    assert_eq!(h.app.solos.memories.told_commits(&id), 0);
     wait_until(&h.app, &id, "its layer", |_| !layer(&h, &id, None).is_empty()).await;
     assert!(!layer(&h, &id, None).contains("提交记录"));
     let _ = std::fs::remove_dir_all(&h.dir);

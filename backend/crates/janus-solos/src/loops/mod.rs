@@ -5,9 +5,9 @@
 //! Loop's session is a run of kind `loop` (one member, like a chat); when it next wakes is recorded
 //! as `loop.scheduled` events, and held in memory only as a clock.
 
-use crate::app::App;
-use crate::engine::solo::Solo;
-use crate::engine::solo::kind::KindHooks;
+use crate::Solos;
+use crate::solo::Solo;
+use crate::solo::kind::KindHooks;
 use janus_library::team::{Wins, shared_context_section};
 use janus_model::pending::{LoggedPause, PauseCause};
 
@@ -22,7 +22,7 @@ use janus_base::wire_enum;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
-use janus_kernel::told::{Happened, Listener};
+use janus_kernel::told::Happened;
 use janus_library::employee::Employee;
 use janus_model::record::Actor;
 use janus_model::record::SoloKind;
@@ -145,7 +145,7 @@ impl janus_store::Setting for LoopDef {
 /// Each Loop's clock, in memory: rebuilt from the events when the service starts.
 #[derive(Default)]
 pub struct LoopClock {
-    timers: StdMutex<HashMap<String, Timer>>,
+    pub(crate) timers: StdMutex<HashMap<String, Timer>>,
     /// Rung when a timer changes, so the clock sleeps until the new earliest one.
     bell: Notify,
     /// Held while a Loop's settings change (made, edited, paused, named, deleted), so two changes
@@ -154,11 +154,11 @@ pub struct LoopClock {
 }
 
 #[derive(Default)]
-struct Timer {
+pub(crate) struct Timer {
     /// When it wakes by itself next, and why.
     next: Option<(i64, WakeReason)>,
     /// The wake in progress, from the moment it is taken until its turn has settled.
-    wake: Option<Wake>,
+    pub(crate) wake: Option<Wake>,
     /// A wake that came while it was awake: it wakes again once that wake ends (more are merged,
     /// `WakeReason::merge`).
     pending: Option<WakeReason>,
@@ -171,7 +171,7 @@ fn asked(t: &Timer) -> Option<i64> {
 
 /// What one wake needs to settle when its turn ends.
 #[derive(Clone, Default)]
-struct Wake {
+pub(crate) struct Wake {
     /// The message that woke it (its id) and the `loop.woke` before it: the turn that took the
     /// message in is the wake's, so a turn the person started does not end it. `None` until sent.
     msg: Option<String>,
@@ -187,7 +187,7 @@ struct Wake {
     chosen_secs: Option<i64>,
 }
 
-/// Where a Loop works for a wake (`App::loop_place`).
+/// Where a Loop works for a wake (`Solos::loop_place`).
 struct LoopPlace {
     /// The directory its session starts in.
     workdir: PathBuf,
@@ -220,8 +220,8 @@ impl LoopDef {
     }
 }
 
-impl App {
-    pub(crate) fn loop_def(&self, id: &str) -> Result<LoopDef> {
+impl Solos {
+    pub fn loop_def(&self, id: &str) -> Result<LoopDef> {
         self.k.db.get::<LoopDef>(id)?.with_context(|| format!("值班 {id} 不存在"))
     }
 
@@ -232,12 +232,12 @@ impl App {
     }
 
     /// The Loop whose session run `run_id` is.
-    pub(crate) fn loop_of(&self, run_id: &str) -> Option<LoopDef> {
+    pub fn loop_of(&self, run_id: &str) -> Option<LoopDef> {
         self.k.db.list::<LoopDef>().ok()?.into_iter().find(|d| d.solo == run_id)
     }
 
     /// Whether Loop `def` is awake now: not paused, with a wake under way.
-    pub(crate) fn loop_awake(&self, def: &LoopDef) -> bool {
+    pub fn loop_awake(&self, def: &LoopDef) -> bool {
         def.state != LoopState::Paused
             && self.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.wake.is_some())
     }
@@ -373,7 +373,7 @@ impl App {
         self.save_loop(&def)?;
         janus_base::config::logged(
             self.sessions.note(
-                &self.solos,
+                &self.registry,
                 &def.solo,
                 ev(
                     if pause { EventKind::LoopPaused } else { EventKind::LoopResumed },
@@ -406,7 +406,7 @@ impl App {
     }
 
     /// Delete every Loop of `team`.
-    pub(crate) async fn delete_loops_of(self: &Arc<Self>, team: &str) -> Result<()> {
+    pub async fn delete_loops_of(self: &Arc<Self>, team: &str) -> Result<()> {
         for l in self.loops(Some(team))? {
             self.delete_loop(l["id"].as_str().unwrap_or("")).await?;
         }
@@ -440,7 +440,7 @@ impl App {
             (t.wake, t.next) = (None, next);
             let pending = t.pending.take();
             janus_base::config::logged(
-                self.sessions.note(&self.solos, &def.solo, said),
+                self.sessions.note(&self.registry, &def.solo, said),
                 "recording that a Loop's wake ended",
             );
             self.record_next(def, next);
@@ -455,7 +455,7 @@ impl App {
     fn record_next(&self, def: &LoopDef, next: Option<(i64, WakeReason)>) {
         janus_base::config::logged(
             self.sessions.note(
-                &self.solos,
+                &self.registry,
                 &def.solo,
                 ev(EventKind::LoopScheduled, Actor::Janus, "排好下次开工")
                     .data(json!({ "until": next.map(|n| n.0), "reason": next.map(|n| n.1) })),
@@ -466,7 +466,7 @@ impl App {
 
     /// Work out every active Loop's next wake again, as when Janus's time zone changes: a time it
     /// asked for stays; one awake gets its next time when this wake ends, from the new zone too.
-    pub(crate) fn reschedule_loops(&self) {
+    pub fn reschedule_loops(&self) {
         let Ok(defs) = self.k.db.list::<LoopDef>() else { return };
         let zone = self.k.time_zone();
         for def in defs.into_iter().filter(|d| d.state == LoopState::Active) {
@@ -483,18 +483,18 @@ impl App {
 
     /// Wake Loop `id` now, paused or not, as the person asks: from its page, or through their
     /// steward. Its definition; an error when there is no such Loop.
-    pub(crate) fn wake_loop_now(&self, id: &str) -> Result<LoopDef> {
+    pub fn wake_loop_now(&self, id: &str) -> Result<LoopDef> {
         let def = self.loop_def(id)?;
         self.wake_loop_later(id, WakeReason::Manual);
         Ok(def)
     }
 
     /// Wake Loop `id` in the background.
-    pub(crate) fn wake_loop_later(&self, id: &str, reason: WakeReason) {
-        let Some(app) = self.me.upgrade() else { return };
+    pub fn wake_loop_later(&self, id: &str, reason: WakeReason) {
+        let Some(solos) = self.me.upgrade() else { return };
         let id = id.to_string();
         tokio::spawn(async move {
-            if let Err(err) = app.wake_loop(&id, reason).await {
+            if let Err(err) = solos.wake_loop(&id, reason).await {
                 janus_base::config::log(format!("Loop {id} could not wake: {err:#}"));
             }
         });
@@ -666,15 +666,15 @@ impl App {
 
     /// Report a stall of the wake's turn the way the lead's is reported, for as long as it lasts.
     fn watch_wake(&self, run: &Arc<Solo>, id: &str) {
-        let Some(app) = self.me.upgrade() else { return };
+        let Some(solos) = self.me.upgrade() else { return };
         let (run, id) = (run.clone(), id.to_string());
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
-                if !app.loops.timers.lock().unwrap().get(&id).is_some_and(|t| t.wake.is_some()) {
+                if !solos.loops.timers.lock().unwrap().get(&id).is_some_and(|t| t.wake.is_some()) {
                     return;
                 }
-                app.sessions.watchdog(&run);
+                solos.sessions.watchdog(&run);
             }
         });
     }
@@ -737,29 +737,29 @@ impl App {
     /// dispatched, the Loop's session notes it (`loop.dispatch_ended`) and the Loop wakes to judge
     /// it. A run owns its goal until it ends, so this is when the Loop looks at its work.
     // @project-doc docs/domains/20261121-loops.md#dispatch_ended
-    pub(crate) fn dispatch_ended(&self, run_id: &str, status: RecordStatus) {
+    pub fn dispatch_ended(&self, run_id: &str, status: RecordStatus) {
         if !matches!(status, RecordStatus::Delivered | RecordStatus::Failed | RecordStatus::Cancelled) {
             return;
         }
         // Out of the caller's way: it may hold the locks noting needs.
-        let Some(app) = self.me.upgrade() else { return };
+        let Some(solos) = self.me.upgrade() else { return };
         let run_id = run_id.to_string();
         tokio::spawn(async move {
-            let Ok(Some(row)) = app.k.db.record(&run_id) else { return };
+            let Ok(Some(row)) = solos.k.db.record(&run_id) else { return };
             let Some(loop_id) = row.origin.loop_id() else { return };
-            let Ok(def) = app.loop_def(loop_id) else { return };
+            let Ok(def) = solos.loop_def(loop_id) else { return };
             let key = row.origin.dispatch_key().unwrap_or_default();
             janus_base::config::logged(
-                app.sessions.note(
-                    &app.solos,
+                solos.sessions.note(
+                    &solos.registry,
                     &def.solo,
                     ev(EventKind::LoopDispatchEnded, Actor::Janus, format!("派出的任务 {run_id}（{key}）{status}"))
                         .data(json!({ "run": run_id, "key": key, "status": status })),
                 ),
                 "recording that a dispatched run ended",
             );
-            let _ = app.k.changes.send(Change::Loop(def.id.clone()));
-            app.wake_loop_later(&def.id, WakeReason::Dispatch);
+            let _ = solos.k.changes.send(Change::Loop(def.id.clone()));
+            solos.wake_loop_later(&def.id, WakeReason::Dispatch);
         });
     }
 
@@ -779,7 +779,7 @@ impl App {
 
     /// A Loop's session ended on an error (it could not open, its agent exited): a wake in
     /// progress fails with it.
-    pub(crate) fn loop_session_ended(&self, run: &Solo, error: &str) {
+    pub fn loop_session_ended(&self, run: &Solo, error: &str) {
         let Some(def) = self.loop_of(&run.hub.id) else { return };
         if self.loops.timers.lock().unwrap().get(&def.id).is_some_and(|t| t.wake.is_some()) {
             self.wake_failed(&def, error);
@@ -790,7 +790,7 @@ impl App {
     /// the wake's (the wake's message reached the agent by now): note what the team now has that
     /// the Loop changed, record when it wakes next and wake again if another wake came meanwhile.
     /// A turn the person started by talking to it changes nothing about its clock.
-    pub(crate) fn loop_turn_ended(&self, run: &Solo) {
+    pub fn loop_turn_ended(&self, run: &Solo) {
         let Some(def) = self.loop_of(&run.hub.id) else { return };
         // The wake stays taken while it settles, so a wake that comes now waits behind it.
         let Some((wake, kept)) =
@@ -865,9 +865,9 @@ impl App {
     pub fn start_loops(self: &Arc<Self>) -> Result<()> {
         for def in self.k.db.list::<LoopDef>()? {
             if self.library.team(&def.team).is_err() {
-                let app = self.clone();
+                let solos = self.clone();
                 tokio::spawn(async move {
-                    janus_base::config::logged(app.delete_loop(&def.id).await, "deleting a Loop whose team is gone");
+                    janus_base::config::logged(solos.delete_loop(&def.id).await, "deleting a Loop whose team is gone");
                 });
                 continue;
             }
@@ -882,12 +882,12 @@ impl App {
             };
             self.loops.timers.lock().unwrap().entry(def.id.clone()).or_default().next = next;
         }
-        let app = self.clone();
+        let solos = self.clone();
         tokio::spawn(async move {
             loop {
                 let now = now_ms();
                 let (due, next) = {
-                    let mut timers = app.loops.timers.lock().unwrap();
+                    let mut timers = solos.loops.timers.lock().unwrap();
                     let mut due = vec![];
                     for (id, t) in timers.iter_mut() {
                         let Some((at, reason)) = t.next else { continue };
@@ -905,10 +905,10 @@ impl App {
                     (due, timers.values().filter_map(|t| t.next.map(|n| n.0)).min())
                 };
                 for (id, reason) in due {
-                    app.wake_loop_later(&id, reason);
+                    solos.wake_loop_later(&id, reason);
                 }
                 let wait = next.map(|at| Duration::from_millis((at - now).clamp(0, 3_600_000) as u64));
-                let bell = app.loops.bell.notified();
+                let bell = solos.loops.bell.notified();
                 match wait {
                     Some(w) => {
                         let _ = tokio::time::timeout(w, bell).await;
@@ -923,7 +923,7 @@ impl App {
     /// What Janus adds to a Loop's system layer: how a wake goes and the team's shared
     /// material. How each tool is used is in the tool's description.
     // @project-doc docs/domains/20261121-loops.md#loop_session
-    pub(crate) fn loop_collaboration(&self, run: &Solo) -> String {
+    pub fn loop_collaboration(&self, run: &Solo) -> String {
         let Some(def) = self.loop_of(&run.hub.id) else { return String::new() };
         let team = janus_base::config::logged(self.library.find_team(&def.team), "reading a Loop's team")
             .flatten()
@@ -970,7 +970,7 @@ Decisions:
 
     /// The tools of a Loop's session (`janus`), in place of the board's.
     // @project-doc docs/interfaces/20261031-board_mcp.md#loop_tools
-    pub(crate) async fn loop_tool(
+    pub async fn loop_tool(
         &self,
         run: &Arc<Solo>,
         tool: LoopTool,
@@ -1050,7 +1050,7 @@ Decisions:
         }
         let source = args["source_url"].as_str().map(str::trim).filter(|s| !s.is_empty());
         let origin = Origin::Loop { id: def.id.clone(), key: key.to_string(), source: source.map(str::to_owned) };
-        let id = match self.ports.runs.enqueue(&def.team, goal, origin).await {
+        let id = match self.runs.enqueue(&def.team, goal, origin).await {
             Ok(id) => id,
             Err(err) => match self.k.db.dispatched(&def.team, janus_model::record::status::RunOrigin::Loop, key)? {
                 Some((id, _)) => return self.dispatched_again(def, &id, key, goal, lang),
@@ -1071,7 +1071,7 @@ Decisions:
         let mine = row.origin.loop_id() == Some(def.id.as_str());
         let title = def.title();
         let told = match status {
-            RecordStatus::Starting | RecordStatus::Running if mine => self.ports.runs.message_lead(id, &|l| {
+            RecordStatus::Starting | RecordStatus::Running if mine => self.runs.message_lead(id, &|l| {
                 tr!(
                     l,
                     "（来自团队的值班「{title}」，不是用户本人）\n{news}",
@@ -1123,7 +1123,7 @@ Decisions:
     /// What a dispatched run that ended came to: its delivery's summary, or why it failed.
     fn dispatch_outcome(&self, run: &str, status: RecordStatus) -> Option<String> {
         match status {
-            RecordStatus::Delivered | RecordStatus::Accepted => self.ports.runs.last_delivery_text(run),
+            RecordStatus::Delivered | RecordStatus::Accepted => self.runs.last_delivery_text(run),
             RecordStatus::Failed => janus_base::config::logged(
                 self.k.db.latest_event(run, EventKind::RunFailed),
                 "reading why a run failed",
@@ -1159,10 +1159,9 @@ Decisions:
     /// Whether dispatched run `id` is paused, and by whom: Janus's pause is the run's view's (it
     /// outlives a restart), the person's the service's memory.
     fn dispatch_pause(&self, id: &str) -> Option<DispatchPause> {
-        match janus_base::config::logged(self.ports.views.pause(id), "reading why a dispatched run is paused").flatten()
-        {
+        match janus_base::config::logged(self.views.pause(id), "reading why a dispatched run is paused").flatten() {
             Some(LoggedPause::Janus(causes)) => Some(DispatchPause::Janus(causes)),
-            _ => self.ports.runs.paused(id).then_some(DispatchPause::Person),
+            _ => self.runs.paused(id).then_some(DispatchPause::Person),
         }
     }
 
@@ -1345,7 +1344,7 @@ fn wake_prompt(
 
 wire_enum! {
     /// A tool a Loop's session has, in place of the board's.
-    pub(crate) enum LoopTool {
+    pub enum LoopTool {
         Dispatch = "dispatch",
         AskUser = "ask_user",
         SettleQuestions = "settle_questions",
@@ -1355,7 +1354,7 @@ wire_enum! {
 
 impl LoopTool {
     /// What the `janus` server's `instructions` say of a Loop's tools, one line each.
-    pub(crate) const LINES: &[(&str, &str)] = &[
+    pub const LINES: &[(&str, &str)] = &[
         (
             "dispatch：把一件事派成这个团队的一个目标任务；同一件事的任务还在进行时，把新情况转告给它。",
             "dispatch: start a goal run in this team for something; while the run for it is still at work, pass it the news instead.",
@@ -1370,7 +1369,7 @@ impl LoopTool {
 
     /// What `tools/list` says about the tool, in `lang`: what it does and how and when to use it;
     /// its name is the enum's.
-    pub(crate) fn definition(self, lang: Lang) -> Value {
+    pub fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
             LoopTool::Dispatch => json!({
@@ -1437,20 +1436,18 @@ fn by_attention(loops: &mut [Value]) {
     });
 }
 
-/// What the Loops do on what happened (`Happened`): a goal run a Loop dispatched that ended wakes
-/// it, and a deleted team's Loops go with it.
-pub(crate) struct LoopListener(pub(crate) std::sync::Weak<App>);
-
-impl Listener for LoopListener {
-    fn heard(&self, what: Happened<'_>) {
-        let Some(app) = self.0.upgrade() else { return };
+impl Solos {
+    /// What the Loops do on what happened (`Happened`, heard by `Solos`): a goal run a Loop
+    /// dispatched that ended wakes it, and a deleted team's Loops go with it.
+    pub(crate) fn loops_heard(self: &Arc<Self>, what: Happened<'_>) {
+        let solos = self.clone();
         match what {
-            Happened::Status { id, owner: LogOwner::Run, status } => app.dispatch_ended(id, status),
-            Happened::TimeZoneChanged => app.reschedule_loops(),
+            Happened::Status { id, owner: LogOwner::Run, status } => solos.dispatch_ended(id, status),
+            Happened::TimeZoneChanged => solos.reschedule_loops(),
             Happened::TeamGone(team) => {
                 let team = team.to_string();
                 tokio::spawn(async move {
-                    janus_base::config::logged(app.delete_loops_of(&team).await, "deleting a deleted team's Loops");
+                    janus_base::config::logged(solos.delete_loops_of(&team).await, "deleting a deleted team's Loops");
                 });
             }
             _ => {}
@@ -1458,43 +1455,33 @@ impl Listener for LoopListener {
     }
 }
 
-/// A Loop's session as a kind of Solo (`App::solo_kinds`): it is told how the Loop works and
+/// A Loop's session as a kind of Solo (`Solos::kinds`): it is told how the Loop works and
 /// what the team remembers, its turns settle its wakes, and an answer to its question wakes it.
-pub(crate) struct LoopHooks;
+pub struct LoopHooks;
 
 impl KindHooks for LoopHooks {
-    fn collaboration(&self, app: &App, solo: &Solo) -> String {
-        format!("{}{}", app.loop_collaboration(solo), app.memory_section(solo, MemoryAccess::Write))
+    fn collaboration(&self, solos: &Solos, solo: &Solo) -> String {
+        format!("{}{}", solos.loop_collaboration(solo), solos.memories.memory_section(solo, MemoryAccess::Write))
     }
 
-    fn about_you(&self, app: &App, solo: &Solo) -> Option<AboutYou> {
-        app.sessions.about_you(app.sessions.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
+    fn about_you(&self, solos: &Solos, solo: &Solo) -> Option<AboutYou> {
+        solos.sessions.about_you(solos.sessions.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
     }
 
-    fn turn_ended(&self, app: &App, solo: &Solo, _text: &str) -> Result<Next> {
-        app.loop_turn_ended(solo);
+    fn turn_ended(&self, solos: &Solos, solo: &Solo, _text: &str) -> Result<Next> {
+        solos.loop_turn_ended(solo);
         Ok(Next::GoOn)
     }
 
-    fn broke_off(&self, app: &App, solo: &Solo, error: &str) {
-        app.loop_session_ended(solo, error);
+    fn broke_off(&self, solos: &Solos, solo: &Solo, error: &str) {
+        solos.loop_session_ended(solo, error);
     }
 
     /// A Loop does not wait for the answer to its question: the answer wakes it.
-    fn answered(&self, app: &App, solo: &Solo) {
-        if let Some(def) = app.loop_of(&solo.hub.id) {
-            app.wake_loop_later(&def.id, WakeReason::Answer);
+    fn answered(&self, solos: &Solos, solo: &Solo) {
+        if let Some(def) = solos.loop_of(&solo.hub.id) {
+            solos.wake_loop_later(&def.id, WakeReason::Answer);
         }
-    }
-}
-
-#[cfg(test)]
-impl App {
-    /// `f` of whether Loop `id` is awake, run while its clock is held: what changes with a wake's
-    /// end cannot change meanwhile.
-    pub(crate) fn with_loop_clock<T>(&self, id: &str, f: impl FnOnce(bool) -> T) -> T {
-        let timers = self.loops.timers.lock().unwrap();
-        f(timers.get(id).is_some_and(|t| t.wake.is_some()))
     }
 }
 

@@ -663,13 +663,13 @@ fn every_place_names_one_node_floor() {
     assert_eq!(floors.len(), 1, "name the Node.js floor once, as runtimes::check_node does: {floors:#?}");
 }
 
-/// A goal run and a Solo stand side by side on the session layer, and neither names the other:
-/// what both use is below them (`janus_session`, `janus_model::record`, `janus_ports`), and
-/// where the two meet (an action's dispatch, the `janus` MCP server, the
-/// lists and the inbox, deleting, closing idle sessions) is `engine::holding`, above both
-/// (ADR 20261210-solos_and_session_layer). Goal runs are a package (`janus-runs`), which cannot
-/// name the service; that the Solos do not name it is `goal_runs_are_asked_through_their_port`.
-const APART: &[(&str, &[&str])] = &[("backend/src/engine/solo", &["chat", "team"])];
+/// What every Solo shares (`solo`) names none of the kinds above it: a chat, a Loop and a
+/// consolidation each tell it what differs through its `KindHooks`. Goal runs and the Solos are
+/// packages beside each other (`janus-runs`, `janus-solos`), which cannot name each other
+/// (`only_the_service_depends_on_a_leaf`); where the two meet (an action's dispatch, the `janus`
+/// MCP server, the lists and the inbox, deleting, closing idle sessions) is `engine::holding`,
+/// above both (ADR 20261210-solos_and_session_layer).
+const APART: &[(&str, &[&str])] = &[("backend/crates/janus-solos/src/solo", &["chat", "loops", "memory"])];
 
 #[test]
 fn a_run_and_a_solo_do_not_name_each_other() {
@@ -694,37 +694,66 @@ fn a_run_and_a_solo_do_not_name_each_other() {
     crossed.dedup();
     assert!(
         crossed.is_empty(),
-        "move what both use below them, or where they meet to engine::holding:\n{}",
+        "move what both use below them, or what tells them apart to their KindHooks:\n{}",
         crossed.join("\n")
     );
 }
 
-/// The parts the service is cut into: every top-level module but the root that puts them together
-/// (`app`, `api`, `cli`, `main.rs`; `COMPOSITION`), and some modules inside one that stand apart
-/// from their parents. Each source file belongs to the longest part its path starts with. `App`
-/// holds every part's state, so every part names it; that is not counted.
-const PARTS: &[&str] = &[
-    "engine::solo",
-    "engine::holding",
-    "chat",
-    "team::loops",
-    "team::memory::consolidation",
-    "team::memory",
-    "devices",
-    "steward",
-    "inbox",
-];
-
-/// The part a module path (`team::loops::store`, without `crate::`) is in, if any.
-fn part_of(path: &str) -> Option<&'static str> {
-    PARTS.iter().copied().filter(|p| path == *p || path.starts_with(&format!("{p}::"))).max_by_key(|p| p.len())
+/// A package cut into parts on levels: its source folder, the service object whose methods the
+/// parts spread over (`impl App`, `impl Solos`), what a part calls them on, the parts and their
+/// levels from the bottom up. A part names only parts on a level below its own, never one on its
+/// own level, by a path or through the service object.
+struct Layered {
+    src: &'static str,
+    owner: &'static str,
+    receivers: &'static [&'static str],
+    /// Every top-level module but the root that puts them together (`COMPOSITION`), and some
+    /// modules inside one that stand apart from their parents. Each source file belongs to the
+    /// longest part its path starts with. The service object holds every part's state, so every
+    /// part names it; that is not counted.
+    parts: &'static [&'static str],
+    /// One level a row of the module document's table
+    /// (docs/architecture/20261116-modules.md#agent_parts).
+    levels: &'static [&'static [&'static str]],
 }
 
-/// The module a source file under `backend/src` is (`team::loops::store`; a `mod.rs` is its
-/// folder's, `main.rs` the crate's).
-fn module_of(path: &Path) -> String {
-    let module = rel(path).trim_start_matches("backend/src/").trim_end_matches(".rs").replace('/', "::");
-    if module == "main" { String::new() } else { module.trim_end_matches("::mod").to_string() }
+/// The service's parts.
+const SERVICE: Layered = Layered {
+    src: "backend/src",
+    owner: "App",
+    receivers: &["self.", "app.", "App::"],
+    parts: &["engine::holding", "devices", "steward", "inbox"],
+    levels: &[&["devices"], &["engine::holding"], &["inbox"], &["steward"]],
+};
+
+/// The Solos' parts: the team memory at the bottom (`Memories`, which holds no `Solos`), what every
+/// Solo shares above it, and the kinds above that.
+const SOLOS: Layered = Layered {
+    src: "backend/crates/janus-solos/src",
+    owner: "Solos",
+    receivers: &["self.", "solos.", "Solos::"],
+    parts: &["solo", "chat", "loops", "memory::consolidation", "memory"],
+    levels: &[&["memory"], &["solo"], &["chat", "loops", "memory::consolidation"]],
+};
+
+impl Layered {
+    /// The part a module path (`loops::words`, without `crate::`) is in, if any.
+    fn part_of(&self, path: &str) -> Option<&'static str> {
+        self.parts.iter().copied().filter(|p| path == *p || path.starts_with(&format!("{p}::"))).max_by_key(|p| p.len())
+    }
+
+    /// The module a source file under `src` is (`loops::words`; a `mod.rs` is its folder's,
+    /// `main.rs` and `lib.rs` the crate's).
+    fn module_of(&self, path: &Path) -> String {
+        let module =
+            rel(path).trim_start_matches(self.src).trim_start_matches('/').trim_end_matches(".rs").replace('/', "::");
+        if module == "main" || module == "lib" { String::new() } else { module.trim_end_matches("::mod").to_string() }
+    }
+
+    /// The level `part` is on, from the bottom.
+    fn level(&self, part: &str) -> Option<usize> {
+        self.levels.iter().position(|l| l.contains(&part))
+    }
 }
 
 /// Where each `fn` is defined in `code`: the name after each `fn ` that starts a word.
@@ -742,11 +771,11 @@ fn fn_names(code: &str) -> Vec<String> {
     names
 }
 
-/// The `impl App { … }` blocks in `code`, as byte ranges of their bodies.
-fn app_impls(code: &str) -> Vec<std::ops::Range<usize>> {
+/// The `impl App { … }` blocks in `code` (of `owner`), as byte ranges of their bodies.
+fn owner_impls(code: &str, owner: &str) -> Vec<std::ops::Range<usize>> {
     let mut bodies = Vec::new();
-    for head in ["\nimpl App {", "\nimpl crate::app::App {"] {
-        for (at, _) in code.match_indices(head) {
+    for head in [format!("\nimpl {owner} {{"), format!("\nimpl crate::app::{owner} {{")] {
+        for (at, _) in code.match_indices(&head) {
             let start = at + head.len();
             let mut depth = 1usize;
             for (i, c) in code[start..].char_indices() {
@@ -765,12 +794,12 @@ fn app_impls(code: &str) -> Vec<std::ops::Range<usize>> {
     bodies
 }
 
-/// The methods `code` calls on `App`: on `app` or as `App::…` anywhere, on `self` inside an
-/// `impl App` block (where `self` is the `App`).
-fn app_calls(code: &str) -> Vec<String> {
-    let impls = app_impls(code);
+/// The methods `code` calls on the service object `owner` (`App`): on its `receivers` (`app.`,
+/// `App::`) anywhere, on `self` inside an `impl App` block (where `self` is the `App`).
+fn owner_calls(code: &str, owner: &str, receivers: &[&str]) -> Vec<String> {
+    let impls = owner_impls(code, owner);
     let mut calls = Vec::new();
-    for receiver in ["self.", "app.", "App::"] {
+    for &receiver in receivers {
         for (at, _) in code.match_indices(receiver) {
             if code[..at].chars().next_back().is_some_and(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.') {
                 continue;
@@ -814,12 +843,12 @@ fn relative_paths(module: &str, code: &str) -> Vec<String> {
     found
 }
 
-/// Which part names which, and the first place it does, for every part's service code: by a path
-/// (through `crate::`, `super::` or `self::`) or by calling a method of `App` another part
-/// defines. A part calls another through `App` as much as through a path: `App` holds every
-/// part's state, so its methods are spread over the parts that own them.
-fn part_uses() -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
-    let files: Vec<(PathBuf, String, String)> = sources("backend/src", &["rs"])
+/// Which part of `l` names which, and the first place it does, for every part's service code: by
+/// a path (through `crate::`, `super::` or `self::`) or by calling a method of the service object
+/// another part defines. A part calls another through `App` as much as through a path: `App` holds
+/// every part's state, so its methods are spread over the parts that own them.
+fn part_uses(l: &Layered) -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
+    let files: Vec<(PathBuf, String, String)> = sources(l.src, &["rs"])
         .into_iter()
         .map(|path| {
             let text = fs::read_to_string(&path).unwrap();
@@ -828,13 +857,13 @@ fn part_uses() -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
                 .map(|l| if l.trim_start().starts_with("//") { "" } else { l })
                 .collect::<Vec<_>>()
                 .join("\n");
-            (module_of(&path), code, rel(&path))
+            (l.module_of(&path), code, rel(&path))
         })
         .map(|(module, code, rel)| (PathBuf::from(rel), module, code))
         .collect();
     let mut methods: BTreeMap<String, (String, String)> = BTreeMap::new();
     for (path, module, code) in &files {
-        for body in app_impls(code) {
+        for body in owner_impls(code, l.owner) {
             for name in fn_names(&code[body]) {
                 methods.insert(name, (module.clone(), path.display().to_string()));
             }
@@ -842,18 +871,18 @@ fn part_uses() -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
     }
     let mut uses: BTreeMap<&str, BTreeMap<&str, String>> = BTreeMap::new();
     for (path, module, code) in &files {
-        let Some(from) = part_of(module) else { continue };
+        let Some(from) = l.part_of(module) else { continue };
         let mut note = |to: Option<&'static str>, how: String| {
             if let Some(to) = to.filter(|to| *to != from) {
                 uses.entry(from).or_default().entry(to).or_insert(how);
             }
         };
         for used in crate_paths(code).into_iter().chain(relative_paths(module, code)) {
-            note(part_of(&used), format!("{} uses {used}", path.display()));
+            note(l.part_of(&used), format!("{} uses {used}", path.display()));
         }
-        for name in app_calls(code) {
+        for name in owner_calls(code, l.owner, l.receivers) {
             if let Some((module, file)) = methods.get(&name) {
-                note(part_of(module), format!("{} calls App::{name} ({file})", path.display()));
+                note(l.part_of(module), format!("{} calls {}::{name} ({file})", path.display(), l.owner));
             }
         }
     }
@@ -863,20 +892,26 @@ fn part_uses() -> BTreeMap<&'static str, BTreeMap<&'static str, String>> {
 #[test]
 fn a_call_of_an_app_method_is_told_from_its_receiver() {
     let code = "\nimpl App {\n    fn a(&self) { self.go(1); app.went::<u8>(); App::new(); conn.execute(x); myself.go(); self.field }\n}\nimpl Db {\n    fn b(&self) { self.go(); }\n}";
-    assert_eq!(app_calls(code), ["go", "went", "new"]);
+    assert_eq!(owner_calls(code, SERVICE.owner, SERVICE.receivers), ["go", "went", "new"]);
     assert_eq!(fn_names("fn a() {}\npub(crate) fn b_c() {}\nlet fnx = 1;"), ["a", "b_c"]);
-    let defined: Vec<String> = app_impls(code).into_iter().flat_map(|b| fn_names(&code[b])).collect();
+    let defined: Vec<String> = owner_impls(code, "App").into_iter().flat_map(|b| fn_names(&code[b])).collect();
     assert_eq!(defined, ["a"]);
-    let paths = relative_paths("team::loops::queue", "use super::{lead, model::ops};\nuse self::x;");
-    assert_eq!(paths, ["team::loops::lead", "team::loops::model::ops", "team::loops::queue::x"]);
+    let paths = relative_paths("loops::queue", "use super::{lead, model::ops};\nuse self::x;");
+    assert_eq!(paths, ["loops::lead", "loops::model::ops", "loops::queue::x"]);
 }
 
-/// No part names another that names it back, however far round, by a path or through `App`
-/// (`part_uses`): each can be read with what is below it alone, and a change to one never reaches
-/// back into what it stands on (ADR 20261210-solos_and_session_layer).
+/// No part names another that names it back, however far round, by a path or through the service
+/// object (`part_uses`): each can be read with what is below it alone, and a change to one never
+/// reaches back into what it stands on (ADR 20261210-solos_and_session_layer).
 #[test]
 fn the_parts_name_each_other_in_one_direction() {
-    let uses = part_uses();
+    for l in [SERVICE, SOLOS] {
+        no_cycles(&l);
+    }
+}
+
+fn no_cycles(l: &Layered) {
+    let uses = part_uses(l);
     // A depth-first walk: a part met again while it is still on the path closes a cycle.
     fn walk<'a>(
         at: &'a str,
@@ -902,24 +937,11 @@ fn the_parts_name_each_other_in_one_direction() {
         done.push(at);
     }
     let (mut done, mut cycles) = (Vec::new(), Vec::new());
-    for part in PARTS {
+    for part in l.parts {
         walk(part, &uses, &mut Vec::new(), &mut done, &mut cycles);
     }
     assert!(cycles.is_empty(), "parts that name each other round a cycle:\n  {}", cycles.join("\n\n  "));
 }
-
-/// The parts from the bottom up, one level a row of the module document's table
-/// (docs/architecture/20261116-modules.md#agent_parts): a part names only parts on a level below
-/// its own, never one on its own level.
-const LEVELS: &[&[&str]] = &[
-    &["devices"],
-    &["team::memory"],
-    &["engine::solo"],
-    &["chat", "team::loops", "team::memory::consolidation"],
-    &["engine::holding"],
-    &["inbox"],
-    &["steward"],
-];
 
 /// The top-level modules that put the parts together and serve them, and the flows that drive the
 /// whole service: above every part, in no level.
@@ -930,10 +952,10 @@ const COMPOSITION: &[&str] = &["app", "api", "cli", "flow_tests"];
 #[test]
 fn every_module_is_in_a_part() {
     let mut missing = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
-        let module = module_of(&path);
+    for path in sources(SERVICE.src, &["rs"]) {
+        let module = SERVICE.module_of(&path);
         let top = module.split("::").next().unwrap_or_default();
-        if module.is_empty() || top == "assets" || COMPOSITION.contains(&top) || part_of(&module).is_some() {
+        if module.is_empty() || top == "assets" || COMPOSITION.contains(&top) || SERVICE.part_of(&module).is_some() {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -948,20 +970,21 @@ fn every_module_is_in_a_part() {
             missing.push(rel(&path));
         }
     }
-    assert!(missing.is_empty(), "put each in a part of PARTS, on a level of LEVELS: {missing:?}");
+    assert!(missing.is_empty(), "put each in a part of SERVICE, on one of its levels: {missing:?}");
 }
 
 #[test]
 fn each_part_names_only_parts_below_it() {
-    let level = |part: &str| LEVELS.iter().position(|l| l.contains(&part));
-    for part in PARTS {
-        assert!(level(part).is_some(), "{part} is on no level of LEVELS");
-    }
     let mut up = Vec::new();
-    for (from, uses) in part_uses() {
-        for (to, how) in uses {
-            if level(to) >= level(from) {
-                up.push(format!("{from} -> {to}: {how}"));
+    for l in [SERVICE, SOLOS] {
+        for part in l.parts {
+            assert!(l.level(part).is_some(), "{part} is on no level of {}", l.src);
+        }
+        for (from, uses) in part_uses(&l) {
+            for (to, how) in uses {
+                if l.level(to) >= l.level(from) {
+                    up.push(format!("{from} -> {to}: {how}"));
+                }
             }
         }
     }
@@ -986,11 +1009,23 @@ fn goal_runs_are_asked_through_their_port() {
     assert!(found.is_empty(), "ask goal runs through janus_ports::GoalRuns:\n{}", found.join("\n"));
 }
 
+/// Where in `janus` the Solos (`janus_solos`) may be named, and why: the composition root, which
+/// builds them and serves their routes, and where goal runs and Solos meet, which dispatches an
+/// action, a `janus` tool and a deletion to them (ADR 20261219-ports_between_packages, decision 5).
+/// The steward asks them through `janus_ports::SoloStarts` and `janus_ports::TeamMemory`.
+const SOLOS_NAMED_BY: &[&str] = &["backend/src/app/", "backend/src/api/", "backend/src/engine/holding/"];
+
+#[test]
+fn the_solos_are_asked_through_their_ports() {
+    let found = named_outside("janus_solos::", SOLOS_NAMED_BY);
+    assert!(found.is_empty(), "ask the Solos through janus_ports::SoloStarts or TeamMemory:\n{}", found.join("\n"));
+}
+
 /// The steward names no other part: it asks them through the ports (`GoalRuns`, `SoloStarts`,
 /// `Records`, `RecordViews`, `TeamMemory`), so it can be a package of its own.
 #[test]
 fn the_steward_asks_the_other_parts_through_ports() {
-    let uses = part_uses();
+    let uses = part_uses(&SERVICE);
     let named: Vec<String> =
         uses.get("steward").into_iter().flatten().map(|(to, how)| format!("{to}: {how}")).collect();
     assert!(named.is_empty(), "the steward asks these through janus_ports:\n{}", named.join("\n"));
@@ -1163,6 +1198,19 @@ const PACKAGES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "janus-solos",
+        &[
+            "janus-agents",
+            "janus-base",
+            "janus-kernel",
+            "janus-library",
+            "janus-model",
+            "janus-ports",
+            "janus-session",
+            "janus-store",
+        ],
+    ),
+    (
         "janus-view",
         &["janus-agents", "janus-base", "janus-kernel", "janus-library", "janus-model", "janus-ports", "janus-session"],
     ),
@@ -1181,6 +1229,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-runs",
             "janus-session",
             "janus-setup",
+            "janus-solos",
             "janus-store",
             "janus-view",
         ],
@@ -1232,7 +1281,7 @@ fn packages_depend_only_on_the_packages_below_them() {
 /// alone; and no leaf depends on another (docs/architecture/20261116-modules.md#packages). A part
 /// another part asks reads it through a port (`janus_ports`), answered by the leaf where the
 /// service puts them together.
-const LEAVES: &[&str] = &["janus-migrations", "janus-runs", "janus-setup", "janus-view"];
+const LEAVES: &[&str] = &["janus-migrations", "janus-runs", "janus-setup", "janus-solos", "janus-view"];
 
 #[test]
 fn only_the_service_depends_on_a_leaf() {

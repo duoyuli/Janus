@@ -1,9 +1,9 @@
 //! Making a Solo: its working directory when it has its own, its one member, its record and its
-//! `run.created` data. A chat (`chat`), a Loop's session (`team::loops`) and a consolidation
-//! (`team::memory::consolidation`) are each made this way.
+//! `run.created` data. A chat (`chat`), a Loop's session (`loops`) and a consolidation
+//! (`memory::consolidation`) are each made this way.
 
 use super::{Solo, SoloKind, SoloRecord};
-use crate::app::App;
+use crate::Solos;
 use anyhow::{Context, Result};
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
@@ -17,10 +17,10 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-impl App {
+impl Solos {
     /// The working directory of a Solo that has its own (a chat, a consolidation), made now: the
     /// path the agent's own tools report, so the files it names resolve against it.
-    pub(crate) fn own_workdir(&self, kind: SoloKind, id: &str) -> Result<PathBuf> {
+    pub fn own_workdir(&self, kind: SoloKind, id: &str) -> Result<PathBuf> {
         let dir = RecordKind::Solo(kind).dirs(&self.k.cfg.layout, id).work;
         std::fs::create_dir_all(&dir).with_context(|| format!("创建目录 {} 失败", dir.display()))?;
         Ok(dir.canonicalize().unwrap_or(dir))
@@ -30,7 +30,7 @@ impl App {
     /// consolidation),
     /// with the library as it is now, pinned like for a run's members; its agent must be able to run.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
-    pub(crate) fn single_member(&self, employee: &Employee) -> Result<Member> {
+    pub fn single_member(&self, employee: &Employee) -> Result<Member> {
         let member = self.sessions.employee_member(employee, &self.library.items()?, true)?;
         self.sessions.spec_for(&member.agent)?;
         Ok(member)
@@ -39,7 +39,7 @@ impl App {
     /// Record a Solo whose member is `member` (a chat, a Loop's session, a consolidation), working
     /// in `workdir`, started by `origin`: its skills bundled, its snapshot (`extra` adds to it) and
     /// the Solo, not yet live. The lists hear it is there (`Happened::Relisted`).
-    pub(crate) fn new_solo(
+    pub fn new_solo(
         &self,
         (kind, origin): (SoloKind, RunOrigin),
         id: &str,
@@ -69,13 +69,13 @@ impl App {
             last_seq: 0,
             status: RecordStatus::Starting,
             asker: Asker::Person,
-            app: self.me.clone(),
+            solos: self.me.clone(),
         })))
     }
 }
 
 /// What `run.created` says of a Solo: its kind, directory and the employee it is.
-pub(crate) fn created_data(solo: &Solo, employee: &str) -> Value {
+pub fn created_data(solo: &Solo, employee: &str) -> Value {
     json!({
         "kind": solo.kind, "workdir": solo.hub.workdir, "git": false, "employee": { "id": employee, "name": solo.hub.members[0].name },
     })

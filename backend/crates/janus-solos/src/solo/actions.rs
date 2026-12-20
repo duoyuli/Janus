@@ -4,7 +4,7 @@
 
 use super::ops::SoloFacts;
 use super::{Solo, SoloKind};
-use crate::app::App;
+use crate::Solos;
 use anyhow::{Result, anyhow, bail};
 use janus_kernel::records::RecordRow;
 use janus_kernel::records::RecordsDb;
@@ -19,9 +19,9 @@ use janus_session::acp::client::AcpConn;
 use janus_session::action::{RecordAction, Refused, Said, SessionAction};
 use std::sync::Arc;
 
-impl App {
+impl Solos {
     /// An action on a live Solo.
-    pub(crate) fn solo_action(self: &Arc<Self>, solo: &Arc<Solo>, action: &RecordAction) -> Result<()> {
+    pub fn solo_action(self: &Arc<Self>, solo: &Arc<Solo>, action: &RecordAction) -> Result<()> {
         // Stopping asks the rule itself, under the lock it changes the status in.
         if let Some(op) = action.op().filter(|op| *op != RecordOp::Cancel) {
             solo.facts(&solo.hub.st.lock().unwrap()).allowed(op)?;
@@ -30,7 +30,7 @@ impl App {
             RecordAction::Answer { key, subtask, answer, note } => {
                 self.sessions.pending_owner(&**solo, key)?;
                 self.sessions.answered(&**solo, key, (subtask, "lead"), answer, note, false)?;
-                self.solo_kinds.of(solo.kind).answered(self, solo);
+                self.kinds.of(solo.kind).answered(self, solo);
                 Ok(())
             }
             RecordAction::Message { text, images, to, by } => {
@@ -57,10 +57,10 @@ impl App {
         }
     }
 
-    /// A person's action on Solo `row` (`App::request_action` has checked the request): on the
+    /// A person's action on Solo `row` (the service's `request_action` has checked the request): on the
     /// live Solo, or on its record.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
-    pub(crate) async fn act_on_solo(self: &Arc<Self>, row: &RecordRow, action: &RecordAction) -> Result<(), Refused> {
+    pub async fn act_on_solo(self: &Arc<Self>, row: &RecordRow, action: &RecordAction) -> Result<(), Refused> {
         // Opening a chat looks at its record and its session, live or not.
         if let RecordAction::Open = action {
             return self.open_chat(&row.id).await;
@@ -81,7 +81,7 @@ impl App {
         let solo = match action {
             RecordAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),
             RecordAction::Session(SessionAction::Retract { id, to }) => {
-                return Ok(self.sessions.retract_stored(&self.solos, &row.id, id, to).await?);
+                return Ok(self.sessions.retract_stored(&self.registry, &row.id, id, to).await?);
             }
             RecordAction::Message { .. } | RecordAction::Answer { .. } => self.resume_solo(&row.id).await?,
             _ => return Err(Why::from(Common::not_going(row.status)).into()),
@@ -89,12 +89,12 @@ impl App {
         Ok(self.solo_action(&solo, action)?)
     }
 
-    /// Delete Solo `id` (`App::delete_record`, or a Loop's session with its Loop): a chat goes
+    /// Delete Solo `id` (the service's `delete_record`, or a Loop's session with its Loop): a chat goes
     /// while it talks, its session stopped first.
-    pub(crate) async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
-        let _solos = self.solos.revival().await;
+    pub async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
+        let _solos = self.registry.revival().await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
-        self.sessions.stop_for_delete(&self.solos, id).await;
+        self.sessions.stop_for_delete(&self.registry, id).await;
         Ok(self.sessions.remove_record(&row)?)
     }
 
@@ -147,7 +147,7 @@ impl App {
 
     /// A Solo its kind lists by its first message (a chat): the first one the person sends titles
     /// it.
-    pub(crate) fn title_by_first_message(&self, solo: &Solo, text: &str) -> Result<()> {
+    pub fn title_by_first_message(&self, solo: &Solo, text: &str) -> Result<()> {
         if !solo.kind.titled_by_first_message() || self.k.db.record(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
             return Ok(());
         }

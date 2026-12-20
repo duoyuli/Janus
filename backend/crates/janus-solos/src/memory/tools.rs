@@ -3,8 +3,8 @@
 //! agent to use it.
 
 use super::*;
-use crate::team::memory::store::MemoryDb;
-use crate::team::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
+use crate::memory::store::MemoryDb;
+use crate::memory::store::{ChangeBy, MemoryChange, MemoryWrite};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
@@ -15,11 +15,11 @@ use janus_session::Holder;
 /// How many memories on the same topic a new memory is pointed at.
 const ALIKE_MAX: usize = 3;
 
-impl App {
+impl Memories {
     /// One of the memory tools, called by the session `seat` with `access` to the memories.
     /// `suggests` says whether the caller is a goal's lead, the one session that suggests lines
     /// for the team's shared context (`remember`'s `shared_context`).
-    pub(crate) fn memory_tool<H: Holder + ?Sized>(
+    pub fn memory_tool<H: Holder + ?Sized>(
         &self,
         h: &H,
         seat: &SessionKey,
@@ -429,7 +429,7 @@ impl MemoryTool {
     /// its name is the enum's. A goal's lead (`suggests`) also suggests lines for the team's
     /// shared context with `remember`.
     // @project-doc docs/interfaces/20261031-board_mcp.md#memory_tools
-    pub(crate) fn definition(self, lang: Lang, suggests: bool) -> Value {
+    pub fn definition(self, lang: Lang, suggests: bool) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let mut d = match self {
             MemoryTool::Recall => json!({

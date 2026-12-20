@@ -1,14 +1,11 @@
 //! The `janus` MCP server of every held session, a goal run's or a Solo's: which tools each session
 //! has (`Tools`), what the server tells it of them, and which module a call goes to
-//! (`janus_runs::board`, `team::loops`, `team::memory`, `chat`, `artifact_tool`). The server
+//! (`janus_runs::board`, `janus_solos`'s `loops`, `memory` and `chat`, `artifact_tool`). The server
 //! itself, and how a call is recorded, is the session layer's (`Sessions::serve_janus`).
 
 use super::artifact_tool::ArtifactTool;
 use super::{Holding, on_holding};
 use crate::app::App;
-use crate::chat::ChatTool;
-use crate::team::loops::LoopTool;
-use crate::team::memory::MemoryTool;
 use anyhow::Result;
 use janus_agents::kinds::BoardWait;
 use janus_base::lang::Lang;
@@ -18,6 +15,9 @@ use janus_model::session::SessionKey;
 use janus_model::tools::{MemoryAccess, Tools, Toolset};
 use janus_runs::board;
 use janus_session::mcp::{JanusTools, no_such_tool};
+use janus_solos::chat::ChatTool;
+use janus_solos::loops::LoopTool;
+use janus_solos::memory::MemoryTool;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -131,7 +131,7 @@ impl App {
             return match tools.memory.filter(|access| tool.allowed(*access)) {
                 Some(access) => {
                     let suggests = tools.own == Some(Toolset::Lead);
-                    on_holding!(holding, h => self.memory_tool(&**h, seat, access, suggests, tool, args))
+                    on_holding!(holding, h => self.solos.memories.memory_tool(&**h, seat, access, suggests, tool, args))
                 }
                 None => missing(),
             };
@@ -145,12 +145,12 @@ impl App {
         }
         match (tools.own, holding) {
             (Some(Toolset::Proposer), Holding::Solo(solo)) => match ChatTool::parse(name) {
-                Some(ChatTool::ListEmployees) => self.list_employees(solo, args),
-                Some(ChatTool::ProposeEmployees) => self.propose_employees(solo, args),
+                Some(ChatTool::ListEmployees) => self.solos.list_employees(solo, args),
+                Some(ChatTool::ProposeEmployees) => self.solos.propose_employees(solo, args),
                 None => missing(),
             },
             (Some(Toolset::Loop), Holding::Solo(solo)) => match LoopTool::parse(name) {
-                Some(tool) => self.loop_tool(solo, tool, args).await,
+                Some(tool) => self.solos.loop_tool(solo, tool, args).await,
                 None => missing(),
             },
             (Some(set @ (Toolset::Lead | Toolset::Member)), Holding::Run(run)) => {

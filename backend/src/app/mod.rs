@@ -1,13 +1,12 @@
 //! The app: everything Janus holds while it runs (`App`): the kernel every part shares
 //! (`janus_kernel::Kernel`), the service objects of the parts that are packages of their own
-//! (`janus_agents::Agents`, `janus_library::Library`, `janus_session::Sessions`, `janus_view::Views`)
-//! and of goal runs (`janus_runs::Runs`), each other
+//! (`janus_agents::Agents`, `janus_library::Library`, `janus_session::Sessions`, `janus_view::Views`),
+//! of goal runs (`janus_runs::Runs`) and of the Solos (`janus_solos::Solos`), each other
 //! part's state and waits (`Configs`), the ports it hands each part (`janus_ports`), and the
 //! listeners it registers with the kernel at start. A part still in this package keeps its state
 //! in a type of its own and adds its own `impl App` in its own module.
 
 pub(crate) mod data_shape;
-mod ports;
 #[cfg(test)]
 pub(crate) mod testkit;
 #[cfg(test)]
@@ -74,8 +73,7 @@ pub struct App {
     /// Each part's own waits and limits (`Configs`).
     pub(crate) steward_cfg: crate::steward::StewardConfig,
     pub(crate) devices_cfg: crate::devices::DevicesConfig,
-    /// The `Arc` this `App` lives in, for work a status change starts in the background (a
-    /// Loop's wake, a consolidation).
+    /// The `Arc` this `App` lives in, for work a status change starts in the background.
     pub(crate) me: std::sync::Weak<App>,
 
     // Runs.
@@ -83,28 +81,18 @@ pub struct App {
     pub sessions: Arc<janus_session::Sessions>,
     /// Goal runs (`janus_runs::Runs`).
     pub runs: Arc<janus_runs::Runs>,
-    /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
-    pub(crate) solos: janus_session::registry::Registry<crate::engine::solo::Solo>,
-    /// What each kind of Solo does that only its own module knows (`KindHooks`).
-    pub(crate) solo_kinds: crate::engine::solo::kind::SoloKinds,
+    /// The Solos: chats, team Loops and their sessions, team memory and its consolidations
+    /// (`janus_solos::Solos`).
+    pub solos: Arc<janus_solos::Solos>,
     /// What each record's log comes to for the person, kept at the newest event read
     /// (`janus_view`); goal runs, the Loops and the steward ask it through `ports.views`.
     pub views: Arc<janus_view::Views>,
-    /// One write to worktrees and their repositories at a time, shared with goal runs
-    /// (`worktrees`).
-    pub(crate) worktree_writes: Arc<janus_model::worktrees::WorktreeWrites>,
 
     // Agents.
     /// The agents, their runtimes and what their sessions used (`janus_agents`).
     pub agents: Arc<janus_agents::Agents>,
 
-    // Chats, teams and the steward.
-    /// One chat proposal acted on at a time (`propose`).
-    pub(crate) settling: crate::chat::Settling,
-    /// When each team Loop wakes next (`loops`).
-    pub(crate) loops: crate::team::loops::LoopClock,
-    /// One team consolidation started at a time (`consolidation`).
-    pub(crate) consolidation_starts: crate::team::memory::consolidation::ConsolidationStarts,
+    // The steward.
     /// What the steward is doing and how its sources last went (`steward`).
     pub steward: crate::steward::StewardState,
 
@@ -122,15 +110,14 @@ pub struct App {
 /// The ports the parts in this package ask through, each answered by the part that knows
 /// (docs/decisions/20261219-ports_between_packages.md).
 pub(crate) struct Ports {
-    /// Goal runs, for the Loops, the team memory's consolidation and the steward.
+    /// Goal runs, for the steward.
     pub(crate) runs: Arc<dyn janus_ports::GoalRuns>,
     /// Chats and Loops, for the steward.
     pub(crate) solos: Arc<dyn janus_ports::SoloStarts>,
     /// What the records ask of the person, their states, the inbox and actions on them, for the
     /// steward.
     pub(crate) records: Arc<dyn janus_ports::Records>,
-    /// What a record's view shows, for the steward; who has a record paused and what a run used,
-    /// for goal runs and the Loops.
+    /// What a record's view shows, for the steward.
     pub(crate) views: Arc<dyn janus_ports::RecordViews>,
     /// What a consolidation kept of the person's corrections, for the steward.
     pub(crate) memory: Arc<dyn janus_ports::TeamMemory>,
@@ -148,7 +135,6 @@ impl App {
         sessions.max_agent_sessions = sessions.max_agent_sessions.max(runs.max_running_runs + 1);
         let worktree_writes = Arc::new(janus_model::worktrees::WorktreeWrites::default());
         let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| {
-            let memory: Arc<dyn janus_ports::TeamMemory> = Arc::new(ports::TeamMemoryOf(me.clone()));
             let sessions = janus_session::Sessions::new(
                 k.clone(),
                 agents.clone(),
@@ -157,14 +143,17 @@ impl App {
                 Arc::new(crate::steward::wiki::about_you::WikiAboutYou(me.clone())),
                 views.clone(),
             );
+            let memories = janus_solos::memory::Memories::new(sessions.clone(), library.clone());
             let runs = janus_runs::Runs::new(
                 sessions.clone(),
                 library.clone(),
                 runs,
                 views.clone(),
-                memory.clone(),
+                memories.clone(),
                 worktree_writes.clone(),
             );
+            let solos =
+                janus_solos::Solos::new(memories.clone(), agents.clone(), runs.clone(), views.clone(), worktree_writes);
             App {
                 k: k.clone(),
                 sessions,
@@ -172,26 +161,18 @@ impl App {
                 devices_cfg: devices,
                 me: me.clone(),
                 runs: runs.clone(),
-                solos: Default::default(),
-                solo_kinds: crate::engine::solo::kind::SoloKinds {
-                    loops: &crate::team::loops::LoopHooks,
-                    consolidation: &crate::team::memory::consolidation::ConsolidationHooks,
-                },
+                solos: solos.clone(),
                 views: views.clone(),
-                worktree_writes,
                 agents,
-                settling: Default::default(),
-                loops: Default::default(),
-                consolidation_starts: Default::default(),
                 steward: Default::default(),
                 library,
                 devices: Default::default(),
                 ports: Ports {
                     runs,
-                    solos: Arc::new(ports::SoloStartsOf(me.clone())),
+                    solos,
                     records: Arc::new(crate::inbox::ports::RecordsOf(me.clone())),
                     views,
-                    memory,
+                    memory: memories,
                 },
             }
         });
@@ -201,8 +182,8 @@ impl App {
 }
 
 /// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
-/// the inbox and the sessions first (`engine::holding`), then goal runs, the employees, the Loops, team
-/// memory and its consolidation, the steward, and last the views, which forget a record that is
+/// the inbox and the sessions first (`engine::holding`), then goal runs, the employees, the Solos (the
+/// Loops, team memory and its consolidation), the steward, and last the views, which forget a record that is
 /// gone once nothing before them reads it. Each acts through the `App` it was made for,
 /// or is a service object the kernel holds weakly (`told::weakly`).
 fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
@@ -211,9 +192,7 @@ fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
         Arc::new(crate::engine::holding::HoldingListener(me.clone())),
         janus_kernel::told::weakly(&app.runs),
         janus_kernel::told::weakly(&app.library),
-        Arc::new(crate::team::loops::LoopListener(me.clone())),
-        Arc::new(crate::team::memory::MemoryListener(me.clone())),
-        Arc::new(crate::team::memory::consolidation::ConsolidationListener(me.clone())),
+        janus_kernel::told::weakly(&app.solos),
         Arc::new(crate::steward::StewardListener(me)),
         janus_kernel::told::weakly(&app.views),
     ]

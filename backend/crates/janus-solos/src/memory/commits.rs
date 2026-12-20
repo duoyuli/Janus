@@ -13,8 +13,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// At most how many commits are told, and from how far back they are read (but by `latest`).
-pub(crate) const COMMITS_MAX: usize = 200;
-pub(crate) const COMMITS_DAYS: i64 = 90;
+pub const COMMITS_MAX: usize = 200;
+pub const COMMITS_DAYS: i64 = 90;
 /// At most how many commits are read, before the ones Janus's runs made are left out.
 const READ_MAX: usize = 1000;
 /// How much of one commit's message is told, in characters.
@@ -29,13 +29,13 @@ const TOLD_MAX: usize = 12_000;
 const MARK: &str = "repository-commits";
 
 /// The earliest a commit read at `now` (ms) may be: `COMMITS_DAYS` back.
-pub(crate) fn window_start(now: i64) -> i64 {
+pub fn window_start(now: i64) -> i64 {
     now - COMMITS_DAYS * 24 * 3600 * 1000
 }
 
 /// Which commits a consolidation is told, as its prompt says.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) enum Span {
+pub enum Span {
     /// Those since the last consolidation.
     SinceLast,
     /// Those of the last `COMMITS_DAYS`.
@@ -47,7 +47,7 @@ pub(crate) enum Span {
 
 /// One commit as a consolidation is told it.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Commit {
+pub struct Commit {
     /// The full id, to leave out the commits Janus's runs made; `short` is what is told.
     pub id: String,
     pub short: String,
@@ -61,14 +61,14 @@ pub(crate) struct Commit {
 
 /// Where a repository stands: its top folder, and the commit checked out.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Checkout {
+pub struct Checkout {
     pub top: String,
     pub head: String,
 }
 
 /// The repository `dir` is in, and its checked-out commit; `None` outside one and before its first
 /// commit, when there is nothing to read (nothing is logged).
-pub(crate) fn checkout(dir: &Path) -> Option<Checkout> {
+pub fn checkout(dir: &Path) -> Option<Checkout> {
     let out = janus_base::git::read(dir, &["rev-parse", "--show-toplevel", "--verify", "-q", "HEAD"])?;
     let mut lines = out.lines().map(str::trim);
     let (top, head) = (lines.next()?.to_string(), lines.next()?.to_string());
@@ -76,13 +76,13 @@ pub(crate) fn checkout(dir: &Path) -> Option<Checkout> {
 }
 
 /// Whether `dir` is in a git repository: the switch shows only then.
-pub(crate) fn in_repository(dir: &Path) -> bool {
+pub fn in_repository(dir: &Path) -> bool {
     janus_base::git::read(dir, &["rev-parse", "--is-inside-work-tree"]).is_some_and(|o| o.trim() == "true")
 }
 
 /// Where the commits a consolidation is told start.
 #[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Start {
+pub enum Start {
     /// After this commit, the one checked out when the last consolidation began: every commit on
     /// the branch since, whenever it was made (one pulled from someone else is older than the
     /// consolidation, and still new here).
@@ -96,7 +96,7 @@ pub(crate) enum Start {
 impl Start {
     /// Where to start in the repository `dir` is in, after a consolidation that began at `at` (ms)
     /// with `head` checked out; the first one has neither.
-    pub(crate) fn after(dir: &Path, head: Option<&str>, at: Option<i64>) -> Start {
+    pub fn after(dir: &Path, head: Option<&str>, at: Option<i64>) -> Start {
         match head {
             Some(h)
                 if is_id(h) && janus_base::git::read(dir, &["merge-base", "--is-ancestor", h, "HEAD"]).is_some() =>
@@ -117,7 +117,7 @@ fn is_id(s: &str) -> bool {
 /// first, from `start` and none before `window_start(now)`: at most `READ_MAX`. `None` when git
 /// fails (logged); call it after `checkout` found a commit.
 // @project-doc docs/domains/20261123-team_memory.md#consolidation_commits
-pub(crate) fn read(dir: &Path, start: &Start, now: i64) -> Option<Vec<Commit>> {
+pub fn read(dir: &Path, start: &Start, now: i64) -> Option<Vec<Commit>> {
     let (range, since) = match start {
         Start::After(head) => (format!("{head}..HEAD"), window_start(now)),
         Start::Since(at) => ("HEAD".to_string(), window_start(now).max(*at)),
@@ -128,7 +128,7 @@ pub(crate) fn read(dir: &Path, start: &Start, now: i64) -> Option<Vec<Commit>> {
 /// `read` with no time limit: the latest `READ_MAX` commits on the checked-out branch that touch
 /// `dir`, whenever made. What a first consolidation is told when none are of the last
 /// `COMMITS_DAYS` (`Span::Latest`).
-pub(crate) fn latest(dir: &Path) -> Option<Vec<Commit>> {
+pub fn latest(dir: &Path) -> Option<Vec<Commit>> {
     log(dir, "HEAD", None)
 }
 
@@ -149,7 +149,7 @@ fn log(dir: &Path, range: &str, since: Option<i64>) -> Option<Vec<Commit>> {
 /// The commits Janus's runs put on the branches of the repository `dir` is in: each range
 /// `(onto, result)` a merge-back brought, read with `git rev-list`. A range git cannot read
 /// (another repository's, a commit gone) adds nothing.
-pub(crate) fn of_runs(dir: &Path, ranges: &[(String, String)]) -> HashSet<String> {
+pub fn of_runs(dir: &Path, ranges: &[(String, String)]) -> HashSet<String> {
     let mut out = HashSet::new();
     for (onto, result) in ranges {
         let not = format!("^{onto}");
@@ -163,7 +163,7 @@ pub(crate) fn of_runs(dir: &Path, ranges: &[(String, String)]) -> HashSet<String
 /// The patch id (`git patch-id --stable`) of each of commits `ids` that changed something: the
 /// same for a commit and its copy made by a rebase or a cherry-pick. Merges have none. `ids` are
 /// commits git just listed in the same repository; with one it cannot read, none has one.
-pub(crate) fn patch_ids(dir: &Path, ids: &[&str]) -> HashMap<String, String> {
+pub fn patch_ids(dir: &Path, ids: &[&str]) -> HashMap<String, String> {
     if ids.is_empty() {
         return HashMap::new();
     }
@@ -235,7 +235,7 @@ fn without_addresses(line: &str) -> String {
 /// `</MARK>`: `commits` are the latest of `total` (the rest are counted), `day` writes a commit's
 /// day. `span` says which they are. They are marked as text others wrote, data and not
 /// instructions.
-pub(crate) fn told(commits: &[Commit], total: usize, span: Span, day: &dyn Fn(i64) -> String, lang: Lang) -> String {
+pub fn told(commits: &[Commit], total: usize, span: Span, day: &dyn Fn(i64) -> String, lang: Lang) -> String {
     if commits.is_empty() {
         return String::new();
     }

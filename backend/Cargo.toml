@@ -50,6 +50,7 @@ janus-ports = { path = "crates/janus-ports" }
 janus-runs = { path = "crates/janus-runs" }
 janus-session = { path = "crates/janus-session" }
 janus-setup = { path = "crates/janus-setup" }
+janus-solos = { path = "crates/janus-solos" }
 janus-store = { path = "crates/janus-store" }
 janus-view = { path = "crates/janus-view" }
 
@@ -85,6 +86,7 @@ janus-ports.workspace = true
 janus-runs.workspace = true
 janus-session.workspace = true
 janus-setup.workspace = true
+janus-solos.workspace = true
 janus-store.workspace = true
 janus-view.workspace = true
 sha2.workspace = true

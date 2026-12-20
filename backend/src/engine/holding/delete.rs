@@ -1,4 +1,4 @@
-//! Deleting a record, a goal run or a Solo, by its kind (`Runs::delete_goal`, `App::delete_solo`;
+//! Deleting a record, a goal run or a Solo, by its kind (`Runs::delete_goal`, `Solos::delete_solo`;
 //! what both share is `janus_session::delete`), or a Loop's session with its Loop; and deleting
 //! an agent no run or Solo holds.
 
@@ -21,15 +21,15 @@ impl App {
         let Some(row) = self.k.db.record(record_id)? else { return Err(Refused::NotFound) };
         match row.kind {
             RecordKind::Goal => self.runs.delete_goal(record_id).await,
-            RecordKind::Solo(_) => self.delete_solo(record_id).await.map(|()| Deleted::default()),
+            RecordKind::Solo(_) => self.solos.delete_solo(record_id).await.map(|()| Deleted::default()),
         }
     }
 
     /// Delete a run the person asked to delete. A Loop's session goes only with its Loop, so
     /// deleting it deletes the Loop.
     pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<Deleted, Refused> {
-        match self.loop_of(run_id) {
-            Some(def) => Ok(self.delete_loop(&def.id).await.map(|()| Deleted::default())?),
+        match self.solos.loop_of(run_id) {
+            Some(def) => Ok(self.solos.delete_loop(&def.id).await.map(|()| Deleted::default())?),
             None => self.delete_record(run_id).await,
         }
     }

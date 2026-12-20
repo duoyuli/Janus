@@ -26,7 +26,7 @@ pub struct ProjectNote {
 /// How many projects the new-chat page offers.
 const OFFERED_PROJECTS: usize = 6;
 
-impl App {
+impl Solos {
     /// The projects the new-chat page offers, the ones chats were started in most recently
     /// first, then the teams' folders; only those still there.
     // @project-doc docs/domains/20261120-chats.md#chat_app

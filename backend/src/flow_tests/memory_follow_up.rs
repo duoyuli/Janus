@@ -19,7 +19,7 @@ use janus_model::record::RecordKind;
 fn delivered_with_words(h: &Harness, id: &str) {
     let member = |key: &str, name: &str| {
         let employee = h.app.library.employee(key).unwrap();
-        let mut m = serde_json::to_value(h.app.single_member(&employee).unwrap()).unwrap();
+        let mut m = serde_json::to_value(h.app.solos.single_member(&employee).unwrap()).unwrap();
         m["id"] = json!(key);
         m["name"] = json!(name);
         m
@@ -59,7 +59,7 @@ fn delivered_with_words(h: &Harness, id: &str) {
 
 /// Start a consolidation of `ws`, have its lead `write` (each a `remember`'s arguments), and end it.
 async fn consolidate(h: &Harness, write: &[Value]) -> String {
-    let id = h.app.consolidate("ws").await.unwrap();
+    let id = h.app.solos.consolidate("ws").await.unwrap();
     wait_until(&h.app, &id, "its prompt", |e| has(e, "user.message")).await;
     for args in write {
         let (said, err) = tool(&h.app, &id, "lead", "remember", args.clone()).await;
@@ -168,7 +168,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     let failed = Sent { to: DispatchTarget::Chat, run: "c-failed".into() };
     let left = of(&undone).unwrap().id;
     assert!(h.app.k.db.follow_up_sent(&left, (Some("ws"), Some(&failed)), None).unwrap());
-    h.app.undo_consolidation(&undone).unwrap();
+    h.app.solos.undo_consolidation(&undone).unwrap();
     assert!(of(&undone).is_none(), "it goes with the consolidation");
     h.app.note_consolidation_follow_up(&undone).unwrap();
     assert!(of(&undone).is_none(), "an undone consolidation leaves none");

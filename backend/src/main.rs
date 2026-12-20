@@ -1,6 +1,5 @@
 mod api;
 mod app;
-mod chat;
 mod cli;
 mod devices;
 mod engine;
@@ -8,7 +7,6 @@ mod engine;
 mod flow_tests;
 mod inbox;
 mod steward;
-mod team;
 
 use crate::app::{App, Configs};
 use anyhow::Result;
@@ -259,9 +257,9 @@ async fn main() -> Result<()> {
     app.runs.continue_after_restart();
     app.runs.pump();
     // Each Loop wakes when it last said; one that missed its time while Janus was down wakes once now.
-    app.start_loops()?;
+    app.solos.start_loops()?;
     // A git team with no memories yet gets its first consolidation from its commits.
-    app.first_consolidations();
+    app.solos.first_consolidations();
     janus_base::config::log(format!(
         "{} · http://{addr}  ·  home {}",
         janus_base::config::VERSION,

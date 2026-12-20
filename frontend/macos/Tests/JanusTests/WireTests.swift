@@ -99,7 +99,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let entries = try String(contentsOf: backend.appendingPathComponent("crates/janus-model/src/inbox.rs"), encoding: .utf8)
     let own = Set(entries.matches(of: try Regex(#"InboxKind::\w+(?: \{ \.\. \})? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(InboxKind.allCases.map(\.rawValue)) == (try backendEnum("PendingKind")).union(own))
-    #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("src/team/loops/words.rs", "Shape")))
+    #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-solos/src/loops/words.rs", "Shape")))
 }
 
 /// Why a path is hidden from agents: the defaults' reasons, or the person's own.

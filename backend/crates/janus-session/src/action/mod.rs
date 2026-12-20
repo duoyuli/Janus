@@ -1,7 +1,7 @@
 //! What the person does to a record, a goal run or a Solo (`POST /api/{runs,solos}/{id}/actions`):
 //! the request and its action, what it came to and why one is refused. An action on one of the
 //! record's sessions (`SessionAction`, in `session`) is done the same way for both; the rest is
-//! each holder's own (`Runs::action` for a run, `App::solo_action` for a Solo). Taking a message
+//! each holder's own (`Runs::action` for a run, `Solos::solo_action` for a Solo). Taking a message
 //! back is in `retract`.
 
 mod request;

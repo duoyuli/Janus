@@ -3,15 +3,15 @@
 //! (`janus_runs`). A Solo holds its session through the session layer, which also drives its
 //! conversation (`session::converse`); `create` makes one, and what differs by kind is in `kind`. It is kept in the `solos` table and served under `/api/solos`.
 
-pub(crate) mod actions;
-pub(crate) mod conversation;
-pub(crate) mod create;
-pub(crate) mod kind;
-pub(crate) mod ops;
+pub mod actions;
+pub mod conversation;
+pub mod create;
+pub mod kind;
+pub mod ops;
 
+use crate::Solos;
 use janus_model::record::SoloKind;
 
-use crate::app::App;
 use janus_base::lang::Lang;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_model::record::log::Event;
@@ -27,12 +27,12 @@ use std::sync::Arc;
 /// One agent working on its own: a chat, a Loop's session or a consolidation.
 // @project-doc docs/architecture/20261213-module_files_records.md#files_solo_view
 pub struct Solo {
-    /// The app that holds it, which its session's hooks act through (`Holder`, `Conversant`): the
-    /// session layer calls them with nothing of the app.
-    app: std::sync::Weak<App>,
+    /// The Solos that hold it, which its session's hooks act through (`Holder`, `Conversant`): the
+    /// session layer calls them with nothing of the Solos.
+    solos: std::sync::Weak<Solos>,
     /// Its one session's hub: its id and log, language, working directory and its one member.
-    pub(crate) hub: Hub<SoloState>,
-    pub(crate) kind: SoloKind,
+    pub hub: Hub<SoloState>,
+    pub kind: SoloKind,
 }
 
 /// What a Solo keeps beside its session, under its hub's lock.
@@ -41,28 +41,28 @@ pub struct SoloState {
     /// Where it stands, as `runs.status` stores it: starting until its session first opens,
     /// running while it is open, interrupted once it closed to free its seat, failed when it broke
     /// off, cancelled when the person stopped it.
-    pub(crate) status: RecordStatus,
+    pub status: RecordStatus,
 }
 
 /// What a Solo is made of, from its creation or its record.
-pub(crate) struct SoloRecord {
-    pub(crate) id: String,
-    pub(crate) kind: SoloKind,
-    pub(crate) workdir: PathBuf,
-    pub(crate) member: Member,
-    pub(crate) lang: Lang,
+pub struct SoloRecord {
+    pub id: String,
+    pub kind: SoloKind,
+    pub workdir: PathBuf,
+    pub member: Member,
+    pub lang: Lang,
     /// The last event already in its log (see `Log::last_seq`).
-    pub(crate) last_seq: i64,
-    pub(crate) status: RecordStatus,
-    pub(crate) asker: Asker,
-    /// The app that holds it (`App::me`).
-    pub(crate) app: std::sync::Weak<App>,
+    pub last_seq: i64,
+    pub status: RecordStatus,
+    pub asker: Asker,
+    /// The Solos that hold it (`Solos::me`).
+    pub solos: std::sync::Weak<Solos>,
 }
 
 impl Solo {
-    pub(crate) fn new(r: SoloRecord) -> Solo {
+    pub fn new(r: SoloRecord) -> Solo {
         Solo {
-            app: r.app,
+            solos: r.solos,
             hub: Hub::new(
                 r.id,
                 r.lang,
@@ -76,27 +76,27 @@ impl Solo {
         }
     }
 
-    /// The app that holds it; `None` once the service is going away.
-    pub(crate) fn app(&self) -> Option<Arc<App>> {
-        self.app.upgrade()
+    /// The Solos that hold it; `None` once the service is going away.
+    pub fn solos(&self) -> Option<Arc<Solos>> {
+        self.solos.upgrade()
     }
 
     /// Whether it still needs its agent: it works, or keeps its session open.
-    pub(crate) fn holds_agents(&self) -> bool {
+    pub fn holds_agents(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
         st.status.is_active() || !st.sessions.is_empty()
     }
 
     /// What the action rule reads about it live, from its state `st`, held by the caller.
-    pub(crate) fn facts(&self, st: &HubState<SoloState>) -> ops::SoloFacts {
+    pub fn facts(&self, st: &HubState<SoloState>) -> ops::SoloFacts {
         ops::SoloFacts { kind: self.kind, status: st.status, live: true }
     }
 }
 
-impl App {
+impl Solos {
     /// The live Solo `id` names.
-    pub(crate) fn solo(&self, id: &str) -> Option<Arc<Solo>> {
-        self.solos.get(id)
+    pub fn solo(&self, id: &str) -> Option<Arc<Solo>> {
+        self.registry.get(id)
     }
 }
 
@@ -127,9 +127,9 @@ impl Holder for Solo {
 
     /// The watchdog looks for calls going in circles, Janus's own tools aside.
     fn call_ended(&self, _ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
-        let Some(app) = self.app() else { return };
+        let Some(solos) = self.solos() else { return };
         if !janus_session::calls::janus_own(entry) {
-            app.sessions.watch_call(self, &SessionKey::Lead, entry);
+            solos.sessions.watch_call(self, &SessionKey::Lead, entry);
         }
     }
 

@@ -28,8 +28,8 @@
 
 ### 团队值班与记忆
 
-- [团队值班](20261121-loops.md)：按时间表（cron）醒来的负责人会话：一次醒来一轮，看、判断，要改的派成独立的目标 Run（按 key 只派一次，Run 结束前自己闭环、结束时唤醒值班），提问进收件箱、回答唤醒它；下次醒来的时刻记在 `loop.scheduled`；问题不随会话撤回；值班的会话是 `kind` 为 `loop` 的 Solo。阅读时机：修改 `team/loops/`、值班的工具或系统层、`SoloKind::Loop`、`runs.origin`，或应用的值班页和表单。
-- [团队记忆](20261123-team_memory.md)：团队里 Agent 记下、之后的 Run 读到的记忆：只经 `janus` 工具写、记来源和依据的文件、标出写的时候读过外部内容、不跨团队，会话按需检索、交出去的有记录；每个版本留在历史里，整理删掉的 30 天内可恢复；交付 5 个 Run 或手动时由负责人整理（`kind` 为 `consolidation` 的 Solo），读得到 Run 里用户说的话，可以逐条查看、整次撤销；Claude Code 自带的 auto memory 关闭。阅读时机：修改 `team/memory/` 下的模块、`memories` 和 `memory_revisions` 表、记忆工具、注入会话的团队记忆一节、整理和撤销，或应用的团队记忆一节和整理页。
+- [团队值班](20261121-loops.md)：按时间表（cron）醒来的负责人会话：一次醒来一轮，看、判断，要改的派成独立的目标 Run（按 key 只派一次，Run 结束前自己闭环、结束时唤醒值班），提问进收件箱、回答唤醒它；下次醒来的时刻记在 `loop.scheduled`；问题不随会话撤回；值班的会话是 `kind` 为 `loop` 的 Solo。阅读时机：修改 `janus-solos` 的 `loops/`、值班的工具或系统层、`SoloKind::Loop`、`runs.origin`，或应用的值班页和表单。
+- [团队记忆](20261123-team_memory.md)：团队里 Agent 记下、之后的 Run 读到的记忆：只经 `janus` 工具写、记来源和依据的文件、标出写的时候读过外部内容、不跨团队，会话按需检索、交出去的有记录；每个版本留在历史里，整理删掉的 30 天内可恢复；交付 5 个 Run 或手动时由负责人整理（`kind` 为 `consolidation` 的 Solo），读得到 Run 里用户说的话，可以逐条查看、整次撤销；Claude Code 自带的 auto memory 关闭。阅读时机：修改 `janus-solos` 的 `memory/` 下的模块、`memories` 和 `memory_revisions` 表、记忆工具、注入会话的团队记忆一节、整理和撤销，或应用的团队记忆一节和整理页。
 
 ### 管家
 

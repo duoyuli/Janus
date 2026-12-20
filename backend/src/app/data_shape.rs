@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
     match kind {
         // A team Loop (`orchestrator/loops.rs`).
-        ConfigKind::Loop => round_trip::<crate::team::loops::LoopDef>(data),
+        ConfigKind::Loop => round_trip::<janus_solos::loops::LoopDef>(data),
         ConfigKind::Meta => vec![],
         // The steward (`steward`).
         ConfigKind::Steward => round_trip::<crate::steward::Settings>(data),
@@ -93,7 +93,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         ),
         (
             ConfigKind::Loop,
-            back::<crate::team::loops::LoopDef>,
+            back::<janus_solos::loops::LoopDef>,
             vec![json!({
                 "id": "l", "team": "w", "name": "n", "prompt": "p", "schedule": { "cron": "0 9 * * *" },
                 "state": "active", "solo": "r",

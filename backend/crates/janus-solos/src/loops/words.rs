@@ -127,7 +127,7 @@ pub fn upcoming(next: &[i64], clock: &Clock, lang: Lang) -> Option<String> {
     })
 }
 
-/// Loop `view` (as `App::loop_view` gives it) with what the clients show of it, written in `lang`:
+/// Loop `view` (as `Solos::loop_view` gives it) with what the clients show of it, written in `lang`:
 /// `scheduleText` (its schedule in words, or that it wakes only when called), `scheduleShape`
 /// (the form's shape of its cron expression; `null` without a schedule), `pill` (its state:
 /// working, paused, error or idle), `wakesAt` (when it wakes next, while it sleeps) and `wakes`

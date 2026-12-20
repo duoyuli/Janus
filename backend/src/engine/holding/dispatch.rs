@@ -1,6 +1,6 @@
 //! Where a person's action on a record goes: once the session layer has checked the request
 //! (`Sessions::request_action`), the goal run (`Runs::act_on_run`) or the Solo
-//! (`App::act_on_solo`) does it.
+//! (`Solos::act_on_solo`) does it.
 
 use crate::app::App;
 use janus_model::record::LogOwner;
@@ -19,7 +19,7 @@ impl App {
             .request_action(record_id, req, |row| async move {
                 match row.kind.owner() {
                     LogOwner::Run => self.runs.act_on_run(&row.id, &req.action).await,
-                    LogOwner::Solo => self.act_on_solo(&row, &req.action).await,
+                    LogOwner::Solo => self.solos.act_on_solo(&row, &req.action).await,
                 }
             })
             .await

@@ -4,9 +4,9 @@
 //! reads the same, and nothing outside what the run names.
 
 use super::*;
-use crate::chat::NewChat;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
+use janus_solos::chat::NewChat;
 use janus_view::Layout;
 
 /// A client that asks as the app on this Mac asks.
@@ -194,7 +194,7 @@ async fn a_stream_whose_backlog_cannot_be_read_is_refused() {
 async fn runs_and_solos_are_each_reached_under_their_own_prefix() {
     let h = harness("owners", &[("lead", false), ("m1", true)], json!({}));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    let chat = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    let chat = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     for (path, code) in [
         (format!("/api/runs/{run}/view"), 200),
         (format!("/api/solos/{run}/view"), 404),
