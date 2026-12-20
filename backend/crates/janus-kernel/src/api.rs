@@ -13,6 +13,7 @@ use std::sync::Arc;
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Kernel>> {
     Router::new()
+        .route("/api/stream", get(crate::stream::all))
         .route("/api/language", get(language).put(save_language))
         .route("/api/time-zone", get(time_zone).put(save_time_zone))
 }

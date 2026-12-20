@@ -1,9 +1,7 @@
-//! Setup: what the app reads about the service (`meta`), what `janus status` prints (it names the
-//! steward's settings), and deleting an agent, which asks whether a run or a Solo still holds it.
-//! Saving agents, employees and teams, deleting employees and teams, an employee's versions,
-//! checking and signing in an agent, the setup pages, and the language and the time zone are their
-//! packages' routes (`janus_agents::api`, `janus_library::api`, `janus_session::api`,
-//! `janus_setup::api`, `janus_kernel::api`).
+//! What the app and the `janus` command read about the service as a whole: its meta (`meta`),
+//! which counts the runs at work, and what `janus status` prints, which names the steward's
+//! settings. The setup pages themselves are their packages' routes (`janus_agents::api`,
+//! `janus_library::api`, `janus_session::api`, `janus_setup::api`, `janus_kernel::api`).
 
 use crate::app::App;
 use axum::extract::State;

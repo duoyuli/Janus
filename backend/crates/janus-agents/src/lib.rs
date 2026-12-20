@@ -8,6 +8,7 @@ pub mod api;
 pub mod catalog;
 pub mod env_text;
 pub mod environment;
+pub mod feedback;
 pub(crate) mod host_env;
 pub mod kinds;
 pub mod local_config;

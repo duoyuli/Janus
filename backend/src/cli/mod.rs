@@ -4,13 +4,13 @@
 //! and prints what the service answers as JSON. It changes nothing on disk itself, and it never
 //! prints a credential: those come in from stdin or from an environment variable it reads.
 
-use crate::api::{AgentNotice, StreamEvent};
 use anyhow::{Context, Result, anyhow, bail};
 use janus_agents::AgentInput;
 use janus_agents::AgentPhase;
 use janus_agents::catalog::FieldKey;
 use janus_agents::kinds::{AgentKind, Joined, names};
 use janus_base::lang::Lang;
+use janus_kernel::stream::{AgentNotice, StreamEvent};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::Read;

@@ -3,13 +3,15 @@
 //! answer. Every failure is an `ApiError` (`janus_kernel::http`), a status with a message meant to
 //! be shown as it is.
 //!
-//! The parts that are packages of their own serve their routes over their service object
-//! (`janus_kernel::api`, `janus_devices::api`, `janus_agents::api`, `janus_library::api`,
+//! Every part serves its own routes over its service object (`janus_kernel::api` with the global
+//! event stream, `janus_devices::api`, `janus_agents::api`, `janus_library::api`,
 //! `janus_session::api`, `janus_setup::api`, `janus_runs::api`, `janus_solos::api`,
-//! `janus_steward::api`, and the view's record pages, `janus_view::api`); `router` merges them with
-//! the routes of the parts still here: `setup` (the service's meta, `janus status`), `records` (a
-//! chat's draft), `files`, `artifacts`, `feedback` and `streams` (event streams), and puts
-//! the device guard (`janus_devices::guard`) and the wording of refusals around them all.
+//! `janus_holding::api`, `janus_steward::api`, and the view's record pages with a record's stream
+//! and files, `janus_view::api`). `router` merges them, nests the record pages under each owner's
+//! prefix (`records`), and puts the device guard (`janus_devices::guard`) and the wording of
+//! refusals around them all. What it serves itself meets several parts: the service's meta and
+//! `janus status` (`setup`), a chat's draft (`chats`), the Artifact pages (`artifacts`), and the
+//! Web client's files (`web`).
 
 use crate::app::App;
 use axum::Router;
@@ -25,14 +27,9 @@ use janus_session::action::Refused;
 use std::sync::Arc;
 
 mod artifacts;
-mod feedback;
-pub(crate) mod feedback_logs;
-mod files;
-mod records;
+mod chats;
 mod setup;
-mod streams;
 use janus_kernel::records::RecordsDb;
-pub(crate) use streams::{AgentNotice, StreamEvent};
 #[cfg(test)]
 mod devices_tests;
 mod web;
@@ -81,12 +78,6 @@ fn records(app: &Arc<App>) -> Router<Arc<App>> {
 /// and the Solos' (`records`), the view's own among them (`janus_view::api`).
 fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
     Router::new()
-        .route("/{id}/stream", get(streams::record))
-        .route("/{id}/doc", get(files::doc))
-        .route("/{id}/doc/asset", get(files::doc_asset))
-        .route("/{id}/image", get(files::image))
-        .route("/{id}/diff", get(files::diff))
-        .route("/{id}/diff/message", post(files::review_message))
         .merge(janus_view::api::record_pages().with_state(app.pages.clone()))
         .merge(janus_holding::api::record_pages().with_state(app.holding.clone()))
 }
@@ -101,10 +92,8 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
     }
     Router::new()
         .route("/api/meta", get(setup::meta))
-        .route("/api/feedback/logs", post(feedback::logs).route_layer(from_fn_with_state("问题的日志", app_only)))
         .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
-        .route("/api/chats/draft", post(records::chat_draft))
-        .route("/api/stream", get(streams::all))
+        .route("/api/chats/draft", post(chats::chat_draft))
         .merge(records(&app))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
@@ -128,37 +117,6 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
 }
 
 /// A client that asks as the app on this Mac asks: with the local token, read from Janus home.
-/// The content type a file is served with, by its name: an Artifact's page and the Web client.
-fn content_type(path: &std::path::Path) -> &'static str {
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
-    match ext.as_str() {
-        "html" | "htm" => "text/html; charset=utf-8",
-        "css" => "text/css; charset=utf-8",
-        "js" | "mjs" => "text/javascript; charset=utf-8",
-        "json" | "map" => "application/json",
-        "txt" | "md" => "text/plain; charset=utf-8",
-        "csv" => "text/csv; charset=utf-8",
-        "xml" => "application/xml",
-        "svg" => "image/svg+xml",
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "ico" => "image/x-icon",
-        "woff" => "font/woff",
-        "woff2" => "font/woff2",
-        "ttf" => "font/ttf",
-        "otf" => "font/otf",
-        "wasm" => "application/wasm",
-        "mp3" => "audio/mpeg",
-        "mp4" => "video/mp4",
-        "webm" => "video/webm",
-        "pdf" => "application/pdf",
-        "webmanifest" => "application/manifest+json",
-        _ => "application/octet-stream",
-    }
-}
-
 #[cfg(test)]
 pub(crate) fn as_this_mac(layout: &janus_base::layout::Layout) -> reqwest::Client {
     let token = std::fs::read_to_string(layout.local_token()).expect("the local token is made when Janus serves");
@@ -170,76 +128,6 @@ pub(crate) fn as_this_mac(layout: &janus_base::layout::Layout) -> reqwest::Clien
 
 #[cfg(test)]
 mod tests {
-    /// A file is served as its extension says, whatever its case; one Janus does not know goes as
-    /// bytes, so a browser does not guess.
-    #[test]
-    fn files_are_served_as_their_extension_says() {
-        let served = |name: &str| super::content_type(std::path::Path::new(name));
-        let kinds = [
-            ("index.html", "text/html; charset=utf-8"),
-            ("PAGE.HTM", "text/html; charset=utf-8"),
-            ("a.css", "text/css; charset=utf-8"),
-            ("a.js", "text/javascript; charset=utf-8"),
-            ("a.mjs", "text/javascript; charset=utf-8"),
-            ("a.json", "application/json"),
-            ("a.js.map", "application/json"),
-            ("a.txt", "text/plain; charset=utf-8"),
-            ("a.md", "text/plain; charset=utf-8"),
-            ("a.csv", "text/csv; charset=utf-8"),
-            ("a.xml", "application/xml"),
-            ("a.svg", "image/svg+xml"),
-            ("a.png", "image/png"),
-            ("a.jpg", "image/jpeg"),
-            ("a.jpeg", "image/jpeg"),
-            ("a.gif", "image/gif"),
-            ("a.webp", "image/webp"),
-            ("favicon.ico", "image/x-icon"),
-            ("a.woff", "font/woff"),
-            ("a.woff2", "font/woff2"),
-            ("a.ttf", "font/ttf"),
-            ("a.otf", "font/otf"),
-            ("a.wasm", "application/wasm"),
-            ("a.mp3", "audio/mpeg"),
-            ("a.mp4", "video/mp4"),
-            ("a.webm", "video/webm"),
-            ("a.pdf", "application/pdf"),
-            ("manifest.webmanifest", "application/manifest+json"),
-            ("a.exe", "application/octet-stream"),
-            ("README", "application/octet-stream"),
-        ];
-        for (name, kind) in kinds {
-            assert_eq!(served(name), kind, "{name}");
-        }
-    }
-
-    /// A missing run is 404, a run whose state does not allow the request 409, anything else 400;
-    /// the words stay as `App` wrote them, a refusal of the run-action rule in the asked language.
-    #[test]
-    fn refusals_keep_their_status_and_message() {
-        use super::{ApiError, Refused};
-        use axum::http::StatusCode;
-        use janus_base::lang::Lang;
-        let answer = |r: Refused, l: Lang| {
-            let e = ApiError::from(r);
-            (e.status(), e.problem(l).title)
-        };
-        assert_eq!(answer(Refused::NotFound, Lang::Zh), (StatusCode::NOT_FOUND, "任务不存在".into()));
-        assert_eq!(answer(Refused::NotFound, Lang::En), (StatusCode::NOT_FOUND, "The run does not exist".into()));
-        let busy = Refused::Conflict(anyhow::anyhow!("还在进行"));
-        assert_eq!(answer(busy, Lang::Zh), (StatusCode::CONFLICT, "还在进行".into()));
-        let queued = janus_model::run::ops::GoalWhy::Queued;
-        let why = Refused::from(janus_model::record::ops::Why::from(queued));
-        let (status, title) = answer(why, Lang::En);
-        assert_eq!(status, StatusCode::CONFLICT);
-        assert_eq!(title, janus_model::record::ops::Reason::text(&queued, Lang::En));
-        let invalid = Refused::Invalid(anyhow::anyhow!("没有这个子任务").context("重试失败"));
-        let e = ApiError::from(invalid);
-        let p = e.problem(Lang::Zh);
-        assert_eq!((e.status(), p.title.as_str()), (StatusCode::BAD_REQUEST, "重试失败"));
-        assert!(p.detail.contains("没有这个子任务"));
-        assert!(!ApiError::not_found("记忆 n1 不存在").problem(Lang::Zh).fix.is_empty(), "a 404 says what to do");
-    }
-
     /// What a refused request says, read as the clients read it.
     async fn said(r: reqwest::Response) -> (reqwest::StatusCode, String) {
         let status = r.status();

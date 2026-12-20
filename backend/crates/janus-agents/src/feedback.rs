@@ -1,9 +1,9 @@
-//! The logs a reported problem takes to GitHub: the end of Janus's own log and of the logs of
+//! The logs a reported problem takes to GitHub (`/api/feedback/logs`): the end of Janus's own log and of the logs of
 //! what failed (`problem::Logs`), with every credential Janus keeps, anything shaped like a token
 //! and the person's home folder taken out. The app puts them in the new-issue page it opens; the
 //! person reads them there before submitting, and nothing leaves the Mac without that.
 
-use crate::app::App;
+use crate::Agents;
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
 use janus_base::problem::Logs;
@@ -29,7 +29,7 @@ const TOKEN_STARTS: &[&str] = &["sk-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "
 const TOKEN_AFTER: &[&str] =
     &["bearer ", "token=", "token: ", "api_key=", "apikey=", "secret=", "password=", "authorization: "];
 
-impl App {
+impl Agents {
     /// The logs that go with a reported problem: those of `of`, then Janus's own, the end of
     /// each, as a folded Markdown section for the issue's body. Empty when there are none.
     // @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
@@ -42,12 +42,12 @@ impl App {
                 newest(&row.kind.dirs(layout, &row.id).logs, RUN_LOGS).into_iter().map(|p| (p, LINES)).collect()
             }
             Some(Logs::Agent { id }) => {
-                self.agents.agent(id)?;
+                self.agent(id)?;
                 let dir = layout.agent_logs(id);
                 vec![(dir.join("check.log"), LINES), (dir.join("login.log"), LINES)]
             }
             Some(Logs::Runtime { id }) => {
-                if janus_agents::kinds::AgentKind::parse(id).is_none() {
+                if crate::kinds::AgentKind::parse(id).is_none() {
                     return Err(anyhow!("没有这个运行组件：{id}"));
                 }
                 vec![(layout.runtime_log(id), LINES)]
@@ -203,9 +203,7 @@ fn tokens(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::test_app;
     use janus_base::testkit::{resolved_dir, write};
-    use janus_steward::testkit::set_up as set_up_steward;
 
     /// Tokens are taken out by their shape and by the word before them; ordinary words stay.
     #[test]
@@ -223,9 +221,10 @@ mod tests {
     /// is refused rather than read by its id.
     #[test]
     fn reported_logs_leave_credentials_and_the_home_folder_behind() {
-        let app = test_app(&resolved_dir("reported_logs_leave_credentials"));
-        set_up_steward(&app.steward, serde_json::json!({}));
+        let app = crate::testkit::agents(&resolved_dir("reported_logs_leave_credentials"));
         let layout = &app.k.cfg.layout;
+        // The steward keeps its key in the secrets folder, as every credential Janus keeps.
+        write(&layout.secrets().join("steward.json"), r#"{"key": "sk-secret-key-123"}"#);
         let home = app.k.cfg.host_home.display().to_string();
         write(&layout.steward_log(), "wake failed: 401 for key sk-secret-key-123\n");
         let early: String = (0..100).map(|i| format!("line {i}\n")).collect();

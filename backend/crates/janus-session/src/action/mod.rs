@@ -299,6 +299,13 @@ impl From<ops::Why> for Refused {
     }
 }
 
+/// The stored record of run or Solo `id`, or 404: what the record's file, stream and Artifact
+/// pages open first.
+pub fn stored_record(k: &janus_kernel::Kernel, id: &str) -> Result<janus_kernel::records::RecordRow, ApiError> {
+    use janus_kernel::records::RecordsDb;
+    k.db.record(id)?.ok_or_else(|| ApiError::from(Refused::NotFound))
+}
+
 /// A run that is not there is 404, a state that does not allow the request 409, anything else 400.
 impl From<Refused> for ApiError {
     fn from(refused: Refused) -> ApiError {
@@ -315,6 +322,33 @@ impl From<Refused> for ApiError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A missing run is 404, a run whose state does not allow the request 409, anything else 400;
+    /// the words stay as Janus wrote them, a refusal of the run-action rule in the asked language.
+    #[test]
+    fn refusals_keep_their_status_and_message() {
+        use axum::http::StatusCode;
+        use janus_base::lang::Lang;
+        let answer = |r: Refused, l: Lang| {
+            let e = ApiError::from(r);
+            (e.status(), e.problem(l).title)
+        };
+        assert_eq!(answer(Refused::NotFound, Lang::Zh), (StatusCode::NOT_FOUND, "任务不存在".into()));
+        assert_eq!(answer(Refused::NotFound, Lang::En), (StatusCode::NOT_FOUND, "The run does not exist".into()));
+        let busy = Refused::Conflict(anyhow::anyhow!("还在进行"));
+        assert_eq!(answer(busy, Lang::Zh), (StatusCode::CONFLICT, "还在进行".into()));
+        let queued = janus_model::run::ops::GoalWhy::Queued;
+        let why = Refused::from(janus_model::record::ops::Why::from(queued));
+        let (status, title) = answer(why, Lang::En);
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(title, janus_model::record::ops::Reason::text(&queued, Lang::En));
+        let invalid = Refused::Invalid(anyhow::anyhow!("没有这个子任务").context("重试失败"));
+        let e = ApiError::from(invalid);
+        let p = e.problem(Lang::Zh);
+        assert_eq!((e.status(), p.title.as_str()), (StatusCode::BAD_REQUEST, "重试失败"));
+        assert!(p.detail.contains("没有这个子任务"));
+        assert!(!ApiError::not_found("记忆 n1 不存在").problem(Lang::Zh).fix.is_empty(), "a 404 says what to do");
+    }
 
     /// A target the app sends names a session by type: an agent's, or a subtask's with the agent
     /// it was sent to when the app named one.

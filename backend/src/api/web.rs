@@ -19,7 +19,10 @@ fn file(name: &str) -> Option<&'static [u8]> {
 fn page(status: StatusCode, name: &str, body: &'static [u8], cache: &'static str) -> Response {
     let mut res = (status, body).into_response();
     let h = res.headers_mut();
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(super::content_type(std::path::Path::new(name))));
+    h.insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static(janus_kernel::http::content_type(std::path::Path::new(name))),
+    );
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
     h.insert("x-content-type-options", HeaderValue::from_static("nosniff"));
     res
@@ -75,7 +78,7 @@ mod tests {
         for (name, _) in janus_assets::web::FILES {
             let (status, kind, _) = get(&format!("/{name}")).await;
             assert_eq!(status, StatusCode::OK, "{name}");
-            assert_eq!(kind, super::super::content_type(std::path::Path::new(name)), "{name}");
+            assert_eq!(kind, janus_kernel::http::content_type(std::path::Path::new(name)), "{name}");
         }
     }
 }

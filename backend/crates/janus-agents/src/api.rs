@@ -43,6 +43,7 @@ pub fn routes() -> Router<Arc<Agents>> {
         .route("/api/runtimes/{id}/log", get(runtime_log))
         .route("/api/host-env", get(host_env).put(save_host_env).route_layer(from_fn_with_state("本机环境", app_only)))
         .route("/api/host-env/try", post(try_host_command).route_layer(from_fn_with_state("试命令", app_only)))
+        .route("/api/feedback/logs", post(feedback_logs).route_layer(from_fn_with_state("问题的日志", app_only)))
         .route("/api/usage", get(usage))
         .route("/api/prices/sync", post(sync_prices))
 }
@@ -244,4 +245,19 @@ mod tests {
         let unknown = http.get(format!("{phone}/api/runtimes/nope/log")).send().await.unwrap();
         assert_eq!(unknown.status(), 404);
     }
+}
+
+#[derive(Deserialize)]
+struct LogsBody {
+    /// The problem's `logs`; none for one of no object.
+    #[serde(default)]
+    of: Option<janus_base::problem::Logs>,
+}
+
+/// The logs that go with a problem the person reports (`Agents::feedback_logs`): only for the app
+/// on this Mac, which opens GitHub's new-issue page with them for the person to read and submit.
+// @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
+async fn feedback_logs(State(agents): State<Arc<Agents>>, Wording(l): Wording, Body(b): Body<LogsBody>) -> ApiResult {
+    let text = janus_kernel::http::blocking(move || Ok(agents.feedback_logs(b.of.as_ref(), l)?)).await?;
+    reply(json!({ "text": text }))
 }

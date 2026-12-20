@@ -39,6 +39,7 @@
 | `backend/crates/janus-kernel/src/records/mod.rs` 的 `tests` | Run 列表分页时每个 Run 只出现一次、最新 50 个以外的 Run 仍找得到；事件日志读到某个位置或按种类读 |
 | `backend/crates/janus-runs/src/store/mod.rs` 的 `tests` | Run 的状态只按合法的转移写入、在干活的 Run 和 Solo 正是 `is_active` 说的那些；团队删掉后它的 Run 仍记着团队；删除 Run 的行，其他 Run 不受影响 |
 | `backend/crates/janus-session/src/action/store.rs` 的 `tests` | `commandId` 在释放前只能领一次 |
+| `backend/crates/janus-session/src/action/mod.rs` 的 `tests` | Run 操作和删除的拒绝保持各自的状态码和信息（不存在 404、状态不允许 409、其余 400） |
 | `backend/crates/janus-migrations/src/relocate/tests.rs` | 数据版本 14 把一个旧布局的 home（任务在真实的 worktree 中、对话、Agent、资源库各一个）整理进新布局：每个文件到了新位置，数据库、事件、Agent 的会话记录和设置、它在 HOME 里装的工具（文本和符号链接）里的旧路径改成新路径（只替换完整的名字），Claude Code 的项目目录跟着改名，原仓库知道 worktree 的新位置，再执行一次什么都不改 |
 | `backend/crates/janus-migrations/src/tests/mod.rs` 和 `tests/` 下按领域分的文件（`agents`、`employees`、`runs`、`steward`），`steward_tests.rs`；`backend/src/app/tests/` 下同样按领域分的文件 | 见[数据升级测试](20261206-e2e_tests.md#upgrade_tests)；新迁移的测试放进对应领域的文件或新建一个，只看数据库的放迁移包，要用今天的代码读的放 `janus`；另外检查版本 11 从资源和 Run 快照中的资源删掉 `reach`、数字员工不再有 `resources`、版本 28 移出通用数字员工（没用也没改的删除连同头像，改过或团队在用的留给用户）并把「产品上线」改名「产品研发」、版本 15 加上「老友」（用户自己的同 id 数字员工保留，文本完全一样时才认作默认数字员工）、版本 7 把预设类型的 Agent 改为 Claude Code 并保留用户改过的变量、版本 10 给 worktree 中的旧 Run 记下检出的分支（分支的历史不含 Run 的起点时为 `null`） |
 
@@ -73,7 +74,7 @@
 | --- | --- |
 | `backend/src/api/devices_tests.rs`、`backend/crates/janus-devices/src/tests.rs`、`guard.rs` 的 `tests` | 经 HTTP、按真实客户端的方式拿凭据：没有 cookie、伪造或取消配对的 cookie 被拒（401），配对码只能用一次、过期和连续配错后作废，令牌只存哈希（`0600` 文件、不进数据库），别的网站的修改被拒（403），取消配对后打开的事件流断开；局域网监听上自称本机的请求也要 cookie、没有 MCP 端点，关掉后拒绝并断流；配对的设备读到编辑器的凭据、读不到本机环境；macOS 上开关真的在所有接口上开始和停止监听，链接列出 tailnet（在前）和局域网的地址，最后是本机；地址按网络分开（Tailscale、私有网络、本机、公网）；同源判断和 cookie 解析 |
 | `backend/crates/janus-agents/src/api.rs`、`backend/crates/janus-library/src/api.rs` 的 `tests` | 包的路由只靠自己的服务对象就能回答（`janus_kernel::testkit::serve`）；只给本机应用的路由（本机环境、试命令、恢复数字员工的历史版本）对配对的设备返回 403，拒绝的文字和服务写的一样 |
-| `backend/src/api/mod.rs` 的 `tests` | 本机应用和网页、重新绑定到回环地址的域名分得开；Run 操作和删除的拒绝保持各自的状态码和信息；每条路由用同一种方式读语言；不是可选值的词按名字拒绝，读不了的请求体或查询参数用文字说明拒绝原因 |
+| `backend/src/api/mod.rs` 的 `tests` | 本机应用和网页、重新绑定到回环地址的域名分得开；每条路由用同一种方式读语言；不是可选值的词按名字拒绝，读不了的请求体或查询参数用文字说明拒绝原因 |
 | `backend/src/api/web.rs` 的 `tests` | API 以外的路径返回 Web 客户端的文件或页面（嵌进去的每个文件都按扩展名给出类型），不存在的 API 和 `assets/` 文件是 404；没有构建时返回说明怎样构建的页面 |
 | `frontend/web/tests/` | Web 客户端的单元测试（`node:test`）：读 Mac 应用的翻译表、按 Swift 插值的规则拼键、填值，Web 用到的每个中文键都有英文，以及源码不用只在安全上下文里有的浏览器接口；请求卡片的回答按服务端的 `reply` 填：选的项是回答、写的字是补充说明，只收文字的回答在没选项时文字就是回答，表单发出填好的值、必填项没填时不能发（`reply.test.ts`） |
 

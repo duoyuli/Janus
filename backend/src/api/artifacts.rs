@@ -4,7 +4,6 @@
 //! script put into each HTML file that lets the page talk to the frame (`Assets::artifact_frame`),
 //! and the way to send the person's comments on the page to the agent (`comments`).
 
-use super::records::stored_record;
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
@@ -15,6 +14,7 @@ use janus_devices::guard::same_secret;
 use janus_kernel::http::{ApiError, ApiResult, Body, ok};
 use janus_library::artifacts::{self as store, ENTRY};
 use janus_model::record::LogOwner;
+use janus_session::action::stored_record;
 use janus_session::artifact_tool::PageComment;
 use serde::Deserialize;
 use serde_json::json;
@@ -45,7 +45,7 @@ fn opened(
     token: &str,
 ) -> Result<janus_kernel::records::RecordRow, ApiError> {
     let missing = || ApiError::not_found("没有这个页面");
-    let row = stored_record(app, run).ok().filter(|r| r.kind.owner() == owner).ok_or_else(missing)?;
+    let row = stored_record(&app.k, run).ok().filter(|r| r.kind.owner() == owner).ok_or_else(missing)?;
     if !same_secret(token, &page_token(&app.devices.local_token()?, &row.id, artifact, version)) {
         return Err(missing());
     }
@@ -59,7 +59,7 @@ pub(super) async fn link(
     State(app): State<Arc<App>>,
     UrlPath((id, artifact, version)): UrlPath<(String, String, u32)>,
 ) -> ApiResult {
-    let row = stored_record(&app, &id)?;
+    let row = stored_record(&app.k, &id)?;
     let root = row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts();
     store::file(&root, &artifact, version, ENTRY).ok_or_else(|| ApiError::not_found("没有这个版本的 Artifact"))?;
     let token = page_token(&app.devices.local_token()?, &row.id, &artifact, version);
@@ -179,7 +179,7 @@ pub(super) async fn page(
     let root = row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts();
     let real = store::file(&root, &artifact, version, &path).ok_or_else(|| ApiError::not_found("没有这个页面"))?;
     let mut bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
-    let kind = super::content_type(&real);
+    let kind = janus_kernel::http::content_type(&real);
     if kind.starts_with("text/html") {
         bytes = with_bridge(&bytes, app.k.assets.artifact_frame.bridge_js);
     }

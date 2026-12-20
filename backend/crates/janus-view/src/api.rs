@@ -8,7 +8,7 @@
 use crate::{Layout, Pages};
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
-use axum::routing::get;
+use axum::routing::{get, post};
 use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, ApiResult, HasKernel, Params, Wording, reply};
 use janus_session::action::Refused;
@@ -27,6 +27,12 @@ impl HasKernel for Pages {
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn record_pages() -> Router<Arc<Pages>> {
     Router::new()
+        .route("/{id}/stream", get(crate::stream::record))
+        .route("/{id}/doc", get(crate::files::doc))
+        .route("/{id}/doc/asset", get(crate::files::doc_asset))
+        .route("/{id}/image", get(crate::files::image))
+        .route("/{id}/diff", get(crate::files::diff))
+        .route("/{id}/diff/message", post(crate::files::review_message))
         .route("/{id}/view", get(view))
         .route("/{id}/drawn", get(drawn))
         .route("/{id}/suggest", get(suggest))

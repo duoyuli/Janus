@@ -4,13 +4,13 @@
 //! serves only what the run names (`view::docs`) or Janus stored for it; the rest of the disk,
 //! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
 
-use super::records::stored_record;
-use crate::app::App;
+use crate::Pages;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use janus_kernel::http::{ApiError, ApiResult, Body, Params, reply};
 use janus_kernel::records::RecordRow;
+use janus_session::action::stored_record;
 use serde::Deserialize;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 /// A file a route reads, by its path in the query (`?path=`).
 #[derive(Deserialize)]
-pub(super) struct PathQuery {
+pub(crate) struct PathQuery {
     path: String,
 }
 
@@ -37,8 +37,8 @@ fn inside(real: &Path, dir: &Path) -> bool {
 
 /// A file Janus stored for run `row` itself: an output or a diff of its subtasks (`outputs`), or
 /// an image pasted into it (`attachment`).
-fn stored_for(app: &App, row: &RecordRow, real: &Path, attachment: bool) -> bool {
-    let layout = &app.k.cfg.layout;
+fn stored_for(pages: &Pages, row: &RecordRow, real: &Path, attachment: bool) -> bool {
+    let layout = &pages.k.cfg.layout;
     let ok = if attachment {
         janus_model::record::is_attachment(layout, real)
     } else {
@@ -49,27 +49,27 @@ fn stored_for(app: &App, row: &RecordRow, real: &Path, attachment: bool) -> bool
 
 /// The document `path` of run `row`, when the client may read it: one of the run's Markdown
 /// documents (`RecordView::docs`), or one of its outputs.
-fn run_doc(app: &App, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> {
+fn run_doc(pages: &Pages, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> {
     let real = real_file(Path::new(path))?;
-    if stored_for(app, row, &real, false) {
+    if stored_for(pages, row, &real, false) {
         return Ok(real);
     }
-    let work = row.kind.dirs(&app.k.cfg.layout, &row.id).work;
-    let docs = app.views.with_fold(&row.id, None, |f| f.docs(&work, &app.k.cfg.host_home))?.unwrap_or_default();
+    let work = row.kind.dirs(&pages.k.cfg.layout, &row.id).work;
+    let docs = pages.views.with_fold(&row.id, None, |f| f.docs(&work, &pages.k.cfg.host_home))?.unwrap_or_default();
     let listed = docs.iter().any(|d| Path::new(&d.path).canonicalize().is_ok_and(|p| p == real));
     if !listed {
         return Err(ApiError::forbidden("只能读取这个任务交付、保存或提到的文档"));
     }
-    own_in_home(app, row, &real)?;
+    own_in_home(pages, row, &real)?;
     Ok(real)
 }
 
 /// In Janus home only what is the run's own: its working copy and what Janus stored for it.
-fn own_in_home(app: &App, row: &RecordRow, real: &Path) -> Result<(), ApiError> {
-    let layout = &app.k.cfg.layout;
+fn own_in_home(pages: &Pages, row: &RecordRow, real: &Path) -> Result<(), ApiError> {
+    let layout = &pages.k.cfg.layout;
     let own = inside(real, &row.kind.dirs(layout, &row.id).work)
-        || stored_for(app, row, real, false)
-        || stored_for(app, row, real, true);
+        || stored_for(pages, row, real, false)
+        || stored_for(pages, row, real, true);
     if inside(real, layout.home()) && !own {
         return Err(ApiError::forbidden("Janus home 里只能读这个任务自己的文件"));
     }
@@ -83,17 +83,17 @@ fn text_reply(path: &Path) -> ApiResult {
 
 /// One of the run's Markdown documents or outputs, as text.
 // @project-doc docs/interfaces/20261031-http_api.md#run_files_read
-pub(super) async fn doc(
-    State(app): State<Arc<App>>,
+pub(crate) async fn doc(
+    State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,
     Params(q): Params<PathQuery>,
 ) -> ApiResult {
-    let row = stored_record(&app, &id)?;
-    text_reply(&run_doc(&app, &row, &q.path)?)
+    let row = stored_record(&pages.k, &id)?;
+    text_reply(&run_doc(&pages, &row, &q.path)?)
 }
 
 #[derive(Deserialize)]
-pub(super) struct AssetQuery {
+pub(crate) struct AssetQuery {
     doc: String,
     /// The file a link of the document leads to, resolved from the document's folder.
     path: String,
@@ -104,7 +104,7 @@ const DOCUMENT_IMAGES: [&str; 5] = ["image/png", "image/jpeg", "image/gif", "ima
 
 /// An image type a document shows, by its name.
 fn image_type(path: &Path) -> Option<&'static str> {
-    let served = super::content_type(path);
+    let served = janus_kernel::http::content_type(path);
     DOCUMENT_IMAGES.contains(&served).then_some(served)
 }
 
@@ -181,41 +181,41 @@ fn resolve(doc: &Path, target: &str, home: &Path) -> PathBuf {
 /// What a document links to or shows (`path`, resolved): an image, or another Markdown file.
 /// Only what one of the document's links leads to; a Markdown file as text, an image as itself.
 /// Nothing in Janus home but the run's own working copy and stored files.
-pub(super) async fn doc_asset(
-    State(app): State<Arc<App>>,
+pub(crate) async fn doc_asset(
+    State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,
     Params(q): Params<AssetQuery>,
 ) -> ApiResult {
-    let row = stored_record(&app, &id)?;
-    let doc = run_doc(&app, &row, &q.doc)?;
+    let row = stored_record(&pages.k, &id)?;
+    let doc = run_doc(&pages, &row, &q.doc)?;
     let real = real_file(Path::new(&q.path))?;
     let source = std::fs::read_to_string(&doc).unwrap_or_default();
     let linked = link_targets(&source)
         .iter()
-        .any(|t| resolve(&doc, t, &app.k.cfg.host_home).canonicalize().is_ok_and(|p| p == real));
+        .any(|t| resolve(&doc, t, &pages.k.cfg.host_home).canonicalize().is_ok_and(|p| p == real));
     if !linked {
         return Err(ApiError::forbidden("文档里没有链到这个文件"));
     }
-    own_in_home(&app, &row, &real)?;
+    own_in_home(&pages, &row, &real)?;
     if let Some(mime) = image_type(&real) {
         let bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
         return Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response());
     }
-    if janus_view::docs::is_markdown(&real.to_string_lossy()) {
+    if crate::docs::is_markdown(&real.to_string_lossy()) {
         return text_reply(&real);
     }
     Err(ApiError::forbidden("文档里只能打开图片和 Markdown 文件"))
 }
 
 /// An image pasted into the run's goal or one of its messages.
-pub(super) async fn image(
-    State(app): State<Arc<App>>,
+pub(crate) async fn image(
+    State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,
     Params(q): Params<PathQuery>,
 ) -> ApiResult {
-    let row = stored_record(&app, &id)?;
+    let row = stored_record(&pages.k, &id)?;
     let real = real_file(Path::new(&q.path))?;
-    if !stored_for(&app, &row, &real, true) {
+    if !stored_for(&pages, &row, &real, true) {
         return Err(ApiError::forbidden("只能读取这个任务里贴的图片"));
     }
     let bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
@@ -224,7 +224,7 @@ pub(super) async fn image(
 }
 
 #[derive(Deserialize)]
-pub(super) struct DiffQuery {
+pub(crate) struct DiffQuery {
     path: String,
     /// Only the files whose path holds this, in any case.
     #[serde(default)]
@@ -242,14 +242,14 @@ const LISTED_LINES: usize = 4000;
 /// `LISTED` files (of those matching `q`), with the hunks of the first ones up to `LISTED_LINES`
 /// lines, or one file whole (`file`). Read on a blocking thread: a diff of a generated tree runs
 /// to gigabytes.
-pub(super) async fn diff(
-    State(app): State<Arc<App>>,
+pub(crate) async fn diff(
+    State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,
     Params(q): Params<DiffQuery>,
 ) -> ApiResult {
-    let row = stored_record(&app, &id)?;
+    let row = stored_record(&pages.k, &id)?;
     let real = real_file(Path::new(&q.path))?;
-    if !stored_for(&app, &row, &real, false) {
+    if !stored_for(&pages, &row, &real, false) {
         return Err(ApiError::forbidden("只能读取这个任务的 diff"));
     }
     let reply_body = janus_kernel::http::blocking(move || {
@@ -291,7 +291,7 @@ fn read_diff(
 }
 
 #[derive(Deserialize)]
-pub(super) struct ReviewBody {
+pub(crate) struct ReviewBody {
     path: String,
     #[serde(default)]
     summary: String,
@@ -302,17 +302,17 @@ pub(super) struct ReviewBody {
 /// The comments of a review of one of the run's diffs, written as one message to an agent in the
 /// run's language (`diff::message`); the client sends it as it sends any message. Only the files
 /// the comments are on are kept while the diff is read.
-pub(super) async fn review_message(
-    State(app): State<Arc<App>>,
+pub(crate) async fn review_message(
+    State(pages): State<Arc<Pages>>,
     UrlPath(id): UrlPath<String>,
     Body(b): Body<ReviewBody>,
 ) -> ApiResult {
-    let row = stored_record(&app, &id)?;
+    let row = stored_record(&pages.k, &id)?;
     let real = real_file(Path::new(&b.path))?;
-    if !stored_for(&app, &row, &real, false) {
+    if !stored_for(&pages, &row, &real, false) {
         return Err(ApiError::forbidden("只能审阅这个任务的 diff"));
     }
-    let output = app
+    let output = pages
         .views
         .with_fold(&id, None, |f| f.state.outputs.iter().find(|a| a.path == b.path).cloned())?
         .flatten()
