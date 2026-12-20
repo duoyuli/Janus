@@ -45,10 +45,6 @@ fn commit_back(h: &Harness, file: &str, message: &str, days_ago: i64) -> String 
     head(&h.repo)
 }
 
-fn head(repo: &Path) -> String {
-    janus_base::git::read(repo, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
-}
-
 /// A goal run `run` of team `team`, created `days_ago`, that brought `onto..result` back to the
 /// repository's branch now.
 fn brought_back(h: &Harness, run: &str, team: &str, days_ago: i64, onto: &str, result: &str) {

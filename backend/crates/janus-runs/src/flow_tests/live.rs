@@ -8,9 +8,9 @@ use super::*;
 #[tokio::test(flavor = "multi_thread")]
 async fn a_session_previews_what_it_is_doing() {
     let h = harness("live", &[("lead", false), ("m1", true)], json!({ "T1": ["rich"] }));
-    let mut frames = h.app.k.live.subscribe();
+    let mut frames = h.runs.k.live.subscribe();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
+    wait_until(&h.runs, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let mut seen = Vec::new();
     while let Ok(f) = frames.try_recv() {
         if f.run == run && f.data["subtask"] == "T1" {
@@ -28,7 +28,7 @@ async fn a_session_previews_what_it_is_doing() {
     );
     assert!(seen.iter().any(|f| f["kind"] == "end"), "the turn's preview ends");
     let seq = tool["seq"].as_i64().unwrap();
-    let evs = events(&h.app, &run);
+    let evs = events(&h.runs, &run);
     let started = evs.iter().find(|e| e.kind.as_str() == "tool.started").unwrap().seq;
     assert!(seq >= started && evs.iter().any(|e| e.seq == seq), "a frame names the newest event it follows");
     assert!(evs.iter().all(|e| !e.kind.as_str().starts_with("live")), "frames are not stored");

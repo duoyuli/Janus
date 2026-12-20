@@ -8,6 +8,7 @@ use crate::Sessions;
 use crate::calls::CallEnd;
 use crate::turn::summarize_input;
 use anyhow::{Context, Result, bail};
+use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_code_mode::tool_text;
@@ -57,6 +58,11 @@ pub fn let_in<H: Holder + ?Sized>(h: &H, token: &str, seat: &SessionKey) -> Resu
         bail!("token 不对");
     }
     Ok(())
+}
+
+/// What a session that calls a `janus` tool it does not have reads.
+pub fn no_such_tool(lang: Lang, name: &str) -> String {
+    tr!(lang, "没有这个工具：{name}", "No such tool: {name}")
 }
 
 /// The `janus` tools of one session: what the server says of them, their definitions and a

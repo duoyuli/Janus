@@ -33,7 +33,7 @@ pub fn test_view(id: &str, kind: &str, phase: AgentPhase, extra: Value) -> Agent
 
 /// The scripted ACP agent every stand-in runtime runs (`testdata/fake_acp.py`).
 pub fn fake_acp() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/fake_acp.py")
+    janus_base::testkit::testdata("fake_acp.py")
 }
 
 /// Every kind's runtime, running the scripted agent (`testdata/fake_acp.py`, driven by the

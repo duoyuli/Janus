@@ -613,7 +613,7 @@ mod tests {
     #[tokio::test]
     async fn idle_servers_stop() {
         let dir = janus_base::testkit::scratch::dir("sweep");
-        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/fake_mcp.py");
+        let script = janus_base::testkit::testdata("fake_mcp.py");
         let server = McpServer::Stdio {
             command: "python3".into(),
             args: vec![script.to_string_lossy().into()],
@@ -641,7 +641,7 @@ mod tests {
     #[tokio::test]
     async fn closing_stops_a_server_stored_while_closing() {
         let dir = janus_base::testkit::scratch::dir("close-held");
-        let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../testdata/fake_mcp.py");
+        let script = janus_base::testkit::testdata("fake_mcp.py");
         let server = McpServer::Stdio {
             command: "python3".into(),
             args: vec![script.to_string_lossy().into()],

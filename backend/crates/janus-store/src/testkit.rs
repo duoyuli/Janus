@@ -39,7 +39,7 @@ pub fn detach(db: &Db) {
 /// its template (not compiled in, so a new migration rebuilds no package but the migrations' and
 /// the service's).
 pub fn schema_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/schema.sql")
+    janus_base::testkit::testdata("schema.sql")
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {

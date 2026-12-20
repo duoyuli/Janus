@@ -16,10 +16,10 @@ fn on_kind(h: &Harness, employee: &str, kind: &str) {
         kind,
         json!({ "name": kind, "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),
     );
-    h.app.k.db.put_config(ConfigKind::Agent, kind, &agent, now_ms()).unwrap();
-    let mut r = h.app.k.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
+    h.runs.k.db.put_config(ConfigKind::Agent, kind, &agent, now_ms()).unwrap();
+    let mut r = h.runs.k.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
     r["agent"] = json!(kind);
-    h.app.k.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
+    h.runs.k.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
 /// The system layers sessions were opened with (`layer new <session> <json>`).
@@ -36,13 +36,13 @@ fn layers(calls: &str) -> Vec<String> {
 async fn collaborator_on(kind: &str, opened: &str) {
     let h = harness(&format!("kind-{kind}"), &[("lead", false), ("m1", true)], json!({ "T1": ["skill:notes"] }));
     on_kind(&h, "m1", kind);
-    h.app
+    h.runs
         .library
         .create_skill(&json!({ "name": "notes", "description": "整理会议记录", "content": "写下来。" }))
         .await
         .unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 handed in", |e| has(e, "subtask.succeeded")).await;
+    wait_until(&h.runs, &run, "T1 handed in", |e| has(e, "subtask.succeeded")).await;
     let calls = h.calls();
     assert!(calls.contains(opened), "{kind} was opened as it takes an opening: {calls}");
     assert!(calls.contains("skill notes read"), "{kind} found the bundle: {calls}");
@@ -75,12 +75,11 @@ async fn a_grok_collaborator_gets_its_rules_and_its_plugin() {
 async fn a_grok_lead_reports_its_goal_in_its_own_notification() {
     let h = harness("grok-lead", &[("lead", false), ("m1", true)], json!({}));
     on_kind(&h, "lead", "grok");
-    let run =
-        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let active = |e: &[Event]| e.iter().any(|e| e.kind.as_str() == "goal.status" && e.text == "目标进行中");
-    wait_until(&h.app, &run, "goal active", active).await;
+    wait_until(&h.runs, &run, "goal active", active).await;
     release(&h, "lead-go", "目标已完成：Grok 交付");
-    wait_delivered(&h.app, &run).await;
+    wait_delivered(&h.runs, &run).await;
     let calls = h.calls();
     assert!(calls.contains("grok rules ok") && calls.contains("goal 测试"), "{calls}");
     let _ = std::fs::remove_dir_all(&h.dir);

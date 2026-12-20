@@ -7,85 +7,12 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
-use janus_model::record::RecordKind;
-
-/// Where a session reaches the router, as its URL says: owner, id, token, seat.
-type Credential = (LogOwner, String, String, SessionKey);
-
-/// The router's address as a session got it in `session/new` (`mcp [...]` in `calls.log`): the
-/// credential a real client holds, never read from the run's state (AGENTS.md rule 1).
-async fn router_url(h: &Harness, who: &str) -> Credential {
-    for _ in 0..200 {
-        let content = h.calls();
-        for line in content.lines().rev().filter_map(|l| l.strip_prefix("mcp ")) {
-            let servers: Vec<Value> = serde_json::from_str(line).unwrap_or_default();
-            for s in servers.iter().filter(|s| s["name"] == janus_library::MCP_ROUTER) {
-                if let Some(at) =
-                    mcp_credential(s["url"].as_str().unwrap_or_default()).filter(|(_, _, _, seat)| seat.who() == who)
-                {
-                    return at;
-                }
-            }
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-    panic!("no router for {who} in {}", h.calls());
-}
-
-async fn call(h: &Harness, at: &Credential, method: &str, params: Value) -> Result<Value> {
-    Ok(reply(h, at, json!(1), method, params).await?["result"].clone())
-}
-
-/// The whole JSON-RPC reply to request `id`, error and all.
-async fn reply(
-    h: &Harness,
-    (owner, run, token, seat): &Credential,
-    id: Value,
-    method: &str,
-    params: Value,
-) -> Result<Value> {
-    let req = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
-    Ok(h.app.mcp_tools(*owner, run, token, seat, req).await?.unwrap())
-}
-
-/// A name no server has is answered as MCP says for an unknown tool: a protocol error, -32602.
-async fn unknown(h: &Harness, at: &Credential, name: &str) {
-    let r = reply(h, at, json!(1), "tools/call", json!({ "name": name, "arguments": {} })).await.unwrap();
-    assert!(r["error"]["code"] == -32602 && r["error"]["message"].as_str().unwrap().contains("没有叫"), "{r}");
-}
-
-async fn tool(h: &Harness, at: &Credential, name: &str, args: Value) -> Value {
-    call(h, at, "tools/call", json!({ "name": name, "arguments": args })).await.unwrap()
-}
+use janus_runs::testkit::router::*;
 
 /// The tools the session is given: the router's own, never the servers'.
 async fn listed(h: &Harness, at: &Credential) -> Vec<String> {
     let r = call(h, at, "tools/list", json!({})).await.unwrap();
     r["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str().map(str::to_owned)).collect()
-}
-
-/// Every tool behind the router, as `find_tools` with no query names them.
-async fn found(h: &Harness, at: &Credential) -> Vec<String> {
-    let said = text(&tool(h, at, "find_tools", json!({})).await);
-    said.lines()
-        .filter_map(|l| l.strip_prefix("- "))
-        .map(|l| l.split(':').next().unwrap_or_default().to_string())
-        .collect()
-}
-
-fn text(result: &Value) -> String {
-    result["content"][0]["text"].as_str().unwrap_or_default().to_string()
-}
-
-/// Polls `check` for up to five seconds.
-async fn eventually(what: &str, mut check: impl FnMut() -> bool) {
-    for _ in 0..250 {
-        if check() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("{what}");
 }
 
 fn process_alive(pid: &str) -> bool {
@@ -143,36 +70,43 @@ async fn command_servers_are_served_by_the_runs_router() {
     let tools = call(&h, &at, "tools/list", json!({})).await.unwrap();
     let find = tools["tools"][0]["description"].as_str().unwrap();
     assert!(find.contains("probe") && find.contains("echo"), "find_tools says what there is to find: {find}");
-    let echo = text(&tool(&h, &at, "find_tools", json!({ "query": "echo" })).await);
+    let echo = text(&router_tool(&h, &at, "find_tools", json!({ "query": "echo" })).await);
     assert!(echo.contains("\"name\": \"probe__echo\"") && echo.contains("原样返回 text"), "{echo}");
     assert_eq!(found(&h, &lead).await, names, "the lead finds the same tools");
     assert_eq!(count(), 1, "finding again starts nothing: the running one, or the card kept");
     // call_tool runs one by name, its arguments even as a string of JSON.
-    let echoed = tool(&h, &at, "call_tool", json!({ "name": "probe__echo", "arguments": "{\"text\": \"via\"}" })).await;
+    let echoed =
+        router_tool(&h, &at, "call_tool", json!({ "name": "probe__echo", "arguments": "{\"text\": \"via\"}" })).await;
     assert_eq!(text(&echoed), "via");
-    let near = tool(&h, &at, "call_tool", json!({ "name": "probe__ecko" })).await;
+    let near = router_tool(&h, &at, "call_tool", json!({ "name": "probe__ecko" })).await;
     assert!(near["isError"] == true && text(&near).contains("probe__echo"), "a near name: {near}");
 
     let cwd = serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["workdir"]
         .as_str()
         .unwrap()
         .to_string();
-    assert_eq!(text(&tool(&h, &at, "probe__cwd", json!({})).await), cwd, "it runs in the run's working directory");
     assert_eq!(
-        text(&tool(&h, &at, "probe__roots", json!({})).await),
+        text(&router_tool(&h, &at, "probe__cwd", json!({})).await),
+        cwd,
+        "it runs in the run's working directory"
+    );
+    assert_eq!(
+        text(&router_tool(&h, &at, "probe__roots", json!({})).await),
         format!("file://{cwd}"),
         "the router answers the server's roots/list"
     );
     // Its own sandbox, never Janus's environment: a variable of this process is not there, its own
     // values are, and they can't move HOME.
     let env: Value =
-        serde_json::from_str(&text(&tool(&h, &at, "probe__env", json!({ "name": "CARGO_PKG_NAME" })).await)).unwrap();
+        serde_json::from_str(&text(&router_tool(&h, &at, "probe__env", json!({ "name": "CARGO_PKG_NAME" })).await))
+            .unwrap();
     assert!(
         std::env::var("CARGO_PKG_NAME").is_ok() && env["CARGO_PKG_NAME"].is_null(),
         "Janus's variables stay out: {env}"
     );
     assert_eq!(env["HOME"], json!(h.app.k.cfg.layout.server_home(&probe.id)), "a HOME of its own");
-    let own: Value = serde_json::from_str(&text(&tool(&h, &at, "probe__env", json!({ "name": "OWN" })).await)).unwrap();
+    let own: Value =
+        serde_json::from_str(&text(&router_tool(&h, &at, "probe__env", json!({ "name": "OWN" })).await)).unwrap();
     assert_eq!(own["OWN"], "mine", "its own values are there");
     unknown(&h, &at, "probe__nope").await;
     unknown(&h, &at, "probe__task_only").await;
@@ -196,17 +130,17 @@ async fn command_servers_are_served_by_the_runs_router() {
     .await;
 
     // The run's sessions share the server: the lead's call goes to the process T1 started.
-    assert_eq!(text(&tool(&h, &lead, "probe__cwd", json!({})).await), cwd);
+    assert_eq!(text(&router_tool(&h, &lead, "probe__cwd", json!({})).await), cwd);
     assert_eq!(count(), 1, "one process for the run");
     // A server that says its tools changed is asked again, for everyone sharing it.
-    tool(&h, &at, "probe__grow", json!({})).await;
+    router_tool(&h, &at, "probe__grow", json!({})).await;
     eventually_async(|| async { found(&h, &lead).await.iter().any(|n| n == "probe__extra") }).await;
 
     // A server that exits starts again on the next use.
-    tool(&h, &at, "probe__quit", json!({})).await;
+    router_tool(&h, &at, "probe__quit", json!({})).await;
     let mut back = Value::Null;
     for _ in 0..50 {
-        back = tool(&h, &at, "probe__cwd", json!({})).await;
+        back = router_tool(&h, &at, "probe__cwd", json!({})).await;
         if back["isError"] != true {
             break;
         }
@@ -220,7 +154,8 @@ async fn command_servers_are_served_by_the_runs_router() {
         "vars": [{ "name": "FAKE_MCP_LOG" }, { "name": "OWN", "value": "changed" }] });
     h.app.library.save_mcp(Some(&probe.id), &edited).await.unwrap();
     let probe = h.app.library.item(&probe.id).unwrap();
-    let own: Value = serde_json::from_str(&text(&tool(&h, &at, "probe__env", json!({ "name": "OWN" })).await)).unwrap();
+    let own: Value =
+        serde_json::from_str(&text(&router_tool(&h, &at, "probe__env", json!({ "name": "OWN" })).await)).unwrap();
     assert_eq!(own["OWN"], "changed", "restarted with the new value");
 
     // Every call is recorded without its arguments; a collaborator's token can't act as the lead.
@@ -244,8 +179,8 @@ async fn command_servers_are_served_by_the_runs_router() {
 
     // After handing out subtasks the lead only looks: each tool it calls is noted once, for it on
     // the board and as a delivery risk.
-    tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await;
-    tool(&h, &lead, "probe__echo", json!({ "text": "again" })).await;
+    router_tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await;
+    router_tool(&h, &lead, "probe__echo", json!({ "text": "again" })).await;
     let noted: Vec<Value> =
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "lead.routed").filter_map(|e| e.data).collect();
     assert_eq!(noted.iter().filter(|d| d["tool"] == "probe__echo").count(), 1, "once per tool: {noted:?}");
@@ -253,7 +188,7 @@ async fn command_servers_are_served_by_the_runs_router() {
     assert!(live.hub.st.lock().unwrap().traces.lead_tools_after_plan().contains("probe__echo"));
 
     // A session that closes leaves the run's server, and what it spawned, to the run.
-    let shared_child = text(&tool(&h, &at, "probe__spawn", json!({})).await);
+    let shared_child = text(&router_tool(&h, &at, "probe__spawn", json!({})).await);
     let owner = Owner { session: SessionKey::subtask("T1"), attempt: 1 };
     h.app.sessions.close_session(&live, &owner, None, "测试关闭会话").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -274,7 +209,7 @@ async fn command_servers_are_served_by_the_runs_router() {
     // Stopping the run stops the rest at once, shared ones too, and starts nothing more.
     h.app.runs.action(&live, &action_of(json!({ "type": "cancel" }))).unwrap();
     eventually("the shared server and its child stop with the run", || !process_alive(&shared_child)).await;
-    let after = tool(&h, &lead, "probe__cwd", json!({})).await;
+    let after = router_tool(&h, &lead, "probe__cwd", json!({})).await;
     assert!(after["isError"] == true, "a stopped run starts nothing: {after}");
     let second_run = h.app.runs.run(&second).unwrap();
     h.app.runs.action(&second_run, &action_of(json!({ "type": "cancel" }))).unwrap();
@@ -316,63 +251,6 @@ impl Drop for HttpServer {
     }
 }
 
-/// A URL server is never handed to the session: Janus reaches it, Streamable HTTP or SSE, with
-/// the header saved on it, which the agent never sees. A wrong value is refused by the server and
-/// the call says so. A session the server forgot is started again on a later call, and stopping
-/// the run ends the session on the server.
-#[tokio::test(flavor = "multi_thread")]
-async fn url_servers_are_reached_by_the_router_with_their_values() {
-    let h = harness("library-router-http", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
-    let log = h.dir.join("http-mcp.log");
-    let server = HttpServer::start(&log);
-    let lines = || std::fs::read_to_string(&log).unwrap_or_default().lines().map(str::to_owned).collect::<Vec<_>>();
-    let auth = |v: &str| json!([{ "name": "Authorization", "value": v }]);
-    for (name, transport, path, value) in [
-        ("remote", "http", "/mcp", "Bearer good"),
-        ("legacy", "sse", "/sse", "Bearer good"),
-        ("denied", "http", "/mcp", "Bearer bad"),
-    ] {
-        let body = json!({ "name": name, "transport": transport, "url": format!("{}{path}", server.base), "vars": auth(value) });
-        h.app.library.save_mcp(None, &body).await.unwrap();
-    }
-
-    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let at = router_url(&h, "T1").await;
-    let calls = h.calls();
-    assert!(!calls.contains("Bearer") && !calls.contains(&server.base), "the agent gets no URL server: {calls}");
-
-    let names = found(&h, &at).await;
-    for t in ["remote__whoami", "remote__expire", "legacy__whoami"] {
-        assert!(names.contains(&t.to_string()), "{t} in {names:?}");
-    }
-    assert!(!names.iter().any(|n| n.starts_with("denied__")), "a server that refuses lists nothing: {names:?}");
-
-    let seen: Value = serde_json::from_str(&text(&tool(&h, &at, "remote__whoami", json!({})).await)).unwrap();
-    assert_eq!(seen, json!({ "authorization": "Bearer good", "version": "2025-06-18" }), "over Streamable HTTP");
-    let seen: Value = serde_json::from_str(&text(&tool(&h, &at, "legacy__whoami", json!({})).await)).unwrap();
-    assert_eq!(seen["authorization"], "Bearer good", "over SSE");
-    unknown(&h, &at, "denied__whoami").await;
-    assert_eq!(lines().iter().filter(|l| *l == "init").count(), 1, "one Streamable HTTP session for the run");
-
-    // The server forgets the session: the call that finds out fails, the next one starts again.
-    tool(&h, &at, "remote__expire", json!({})).await;
-    let mut back = Value::Null;
-    for _ in 0..3 {
-        back = tool(&h, &at, "remote__whoami", json!({})).await;
-        if back["isError"] != true {
-            break;
-        }
-    }
-    assert!(text(&back).contains("Bearer good"), "{back}");
-    assert_eq!(lines().iter().filter(|l| *l == "init").count(), 2);
-
-    let live = h.app.runs.run(&run).unwrap();
-    h.app.runs.action(&live, &action_of(json!({ "type": "cancel" }))).unwrap();
-    eventually("stopping the run ends the server's session", || lines().contains(&"delete".to_string())).await;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
 /// Code mode: `run_code` runs a script against the routed tools, each call recorded as the
 /// router's; a script that ran is saved as a skill with code, which the next run calls on
 /// `skills`. Turned off in the library, the router gives the two other tools only.
@@ -393,7 +271,7 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
         console.log("got", a);
         return `${a}+${b}`;
     "#;
-    let ran = tool(
+    let ran = router_tool(
         &h,
         &at,
         "run_code",
@@ -407,18 +285,19 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     assert!(said.last().unwrap().contains("echo-twice"), "saved: {ran}");
     let routed = events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "mcp.routed").count();
     assert_eq!(routed, 2, "each call the script made is recorded");
-    let missing = tool(&h, &at, "run_code", json!({ "code": "return await tools.probe__ecko({})" })).await;
+    let missing = router_tool(&h, &at, "run_code", json!({ "code": "return await tools.probe__ecko({})" })).await;
     assert!(missing["isError"] == true && text(&missing).contains("probe__echo"), "{missing}");
     // What is not saved: a script that failed, a name the library has, code past the limit.
     let save = |name: &str| json!({ "name": name, "description": "d" });
     let said =
         |r: &Value| -> String { r["content"].as_array().unwrap().iter().filter_map(|c| c["text"].as_str()).collect() };
-    let failed = tool(&h, &at, "run_code", json!({ "code": "throw new Error('no')", "save_as": save("broken") })).await;
+    let failed =
+        router_tool(&h, &at, "run_code", json!({ "code": "throw new Error('no')", "save_as": save("broken") })).await;
     assert!(said(&failed).contains("没有存成 Skill：代码没有跑通"), "{failed}");
-    let taken = tool(&h, &at, "run_code", json!({ "code": "return 1", "save_as": save("echo-twice") })).await;
+    let taken = router_tool(&h, &at, "run_code", json!({ "code": "return 1", "save_as": save("echo-twice") })).await;
     assert!(said(&taken).contains("没有存成 Skill") && said(&taken).contains("echo-twice"), "{taken}");
     let big = format!("return {:?}", "x".repeat(300 * 1024));
-    let large = tool(&h, &at, "run_code", json!({ "code": big, "save_as": save("too-big") })).await;
+    let large = router_tool(&h, &at, "run_code", json!({ "code": big, "save_as": save("too-big") })).await;
     assert!(
         said(&large).ends_with("没有存成 Skill：代码超过 256 KB，存不成 Skill"),
         "{}",
@@ -435,7 +314,8 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     let other = router_url(&h, "T2").await;
     let tools = call(&h, &other, "tools/list", json!({})).await.unwrap();
     assert!(tools["tools"][2]["description"].as_str().unwrap().contains("skills.echo_twice"), "{tools}");
-    let again = tool(&h, &other, "run_code", json!({ "code": "return await skills.echo_twice({ first: 'x' })" })).await;
+    let again =
+        router_tool(&h, &other, "run_code", json!({ "code": "return await skills.echo_twice({ first: 'x' })" })).await;
     assert_eq!(text(&again), "got x\nx+two", "the skill logs as the script did: {again}");
 
     // Code mode off: the two other tools only, and the instructions say nothing of it.
@@ -463,26 +343,6 @@ where
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     panic!("not within five seconds");
-}
-
-/// Names fit what models take after an agent's `mcp__janus-tools__` prefix; a long or cleaned name
-/// is cut and ends with a hash of the original, so two tools never share one.
-#[test]
-fn routed_names_fit_and_stay_apart() {
-    use janus_session::router::routed_name;
-    assert_eq!(routed_name("github", "create_issue"), "github__create_issue");
-    let long = "a".repeat(40);
-    let one = routed_name(&long, "list_open_pull_requests_for_repository");
-    let two = routed_name(&long, "list_open_pull_requests_for_organization");
-    assert!(one.len() <= 46 && two.len() <= 46, "{one} {two}");
-    assert_ne!(one, two);
-    assert_eq!(one, routed_name(&long, "list_open_pull_requests_for_repository"), "the same every run");
-    assert_ne!(routed_name("fs", "read.file"), routed_name("fs", "read_file"), "cleaned names don't collide");
-    // A plain name splits at its first `__`: a server name that would blur the split is hashed.
-    assert_ne!(routed_name("a_", "b"), routed_name("a", "_b"));
-    assert_ne!(routed_name("a__b", "c"), routed_name("a", "b__c"));
-    assert_eq!(routed_name("a", "_b"), "a___b", "a plain one still reads back as one pair");
-    assert!(routed_name("fs", "read.file").chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'));
 }
 
 /// A server is prepared once when it is added: a command started in its sandbox (where a package
@@ -547,101 +407,6 @@ async fn servers_are_prepared_when_added() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// For a run already at work, the library decides how its servers run and whether they still
-/// exist: a server deleted from the library is no longer listed or started (FL-07).
-#[tokio::test(flavor = "multi_thread")]
-async fn a_server_deleted_from_the_library_is_gone_from_running_runs() {
-    let h = harness("library-router-deleted", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
-    let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
-    h.app.library.import_mcp_config(&config.to_string()).await.unwrap();
-    let probe = h.app.library.items().unwrap().into_iter().find(|i| i.name == "probe").unwrap();
-    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
-    let lead = router_url(&h, "lead").await;
-    assert!(found(&h, &lead).await.iter().any(|t| t.starts_with("probe__")));
-    assert_eq!(text(&tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await), "hi");
-
-    h.app.library.delete_item(&probe.id).await.unwrap();
-    assert!(!found(&h, &lead).await.iter().any(|t| t.starts_with("probe__")), "no longer found");
-    unknown(&h, &lead, "probe__echo").await;
-    let r = h.app.runs.run(&run).unwrap();
-    h.app.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// End to end through a run: the library holds servers pasted in and added by hand, of every
-/// transport, and a skill, all for every digital employee. The agent's `session/new` carries none of them: only the run's MCP
-/// router and the board, so the session's tool list does not grow with the library, and no value
-/// reaches the agent. The run record and its events hold none of the values either. Skills reach
-/// Claude Code as a plugin with the one `janus-skills`.
-#[tokio::test(flavor = "multi_thread")]
-async fn library_resources_reach_the_session_only_through_the_routers() {
-    let h = harness("mcp-session", &[("lead", false)], json!({}));
-    let pasted = r#"{"mcpServers": {
-        "fetch": {"command": "uvx", "args": ["mcp-server-fetch"], "env": {"FETCH_TOKEN": "lib-env-secret"}},
-        "docs": {"type": "http", "url": "https://example.com/mcp", "headers": {"Authorization": "Bearer lib-header-secret"}}
-    }}"#;
-    h.app.library.import_mcp_config(pasted).await.unwrap();
-    let local = h
-        .app
-        .library.save_mcp(None, &json!({ "name": "local", "command": "node local.js", "vars": [{ "name": "LOCAL_TOKEN", "value": "own-env-secret" }] }))
-        .await
-        .unwrap();
-    h.app
-        .library
-        .create_skill(&json!({ "name": "notes", "description": "记笔记", "content": "写下来。" }))
-        .await
-        .unwrap();
-
-    let run = h
-        .app
-        .runs
-        .create_run(NewRun { goal: "带上 MCP".into(), team: "ws".into(), ..Default::default() })
-        .await
-        .unwrap();
-    let mut line = String::new();
-    for _ in 0..100 {
-        if let Some(l) = h.calls().lines().find(|l| l.starts_with("mcp ")) {
-            line = l.to_string();
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
-    let servers: Vec<Value> =
-        serde_json::from_str(line.strip_prefix("mcp ").expect("the lead opened a session")).unwrap();
-    let names: Vec<&str> = servers.iter().filter_map(|s| s["name"].as_str()).collect();
-    assert_eq!(names, [janus_library::MCP_ROUTER, "janus"], "only the router and the board: {servers:?}");
-    for secret in ["own-env-secret", "lib-env-secret", "lib-header-secret"] {
-        assert!(!line.contains(secret), "no value reaches the agent: {secret}");
-    }
-
-    wait_until(&h.app, &run, "the lead's session record", |e| has(e, "member.status")).await;
-    let evs = events(&h.app, &run);
-    let status = evs.iter().find(|e| e.kind.as_str() == "member.status").unwrap().data.clone().unwrap();
-    let via: Vec<(String, String)> = status["config"]["resources"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| (r["name"].as_str().unwrap().to_string(), r["via"].as_str().unwrap().to_string()))
-        .collect();
-    assert!(via.contains(&("notes".into(), "skillRouter".into())), "{via:?}");
-    for server in ["fetch", "docs", "local"] {
-        assert!(via.contains(&(server.into(), "mcpRouter".into())), "{server}: {via:?}");
-    }
-    let bundle = RecordKind::Goal.dirs(&h.app.k.cfg.layout, &run).bundle("lead");
-    assert!(bundle.join("skills/janus-skills/.skills/notes/SKILL.md").is_file());
-    assert!(!bundle.join("skills/notes").exists(), "the skill is not loaded on its own");
-    let record = serde_json::to_string(&serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap())
-        .unwrap()
-        + &serde_json::to_string(&evs).unwrap();
-    for secret in ["own-env-secret", "lib-env-secret", "lib-header-secret"] {
-        assert!(!record.contains(secret), "the run record and its events hold no values: {secret}");
-    }
-    assert!(record.contains(&local.id), "the items the member uses are pinned in the run");
-    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
 /// `/janus:mcp` and `/janus:skills` read what reached a session from the library: each server its
 /// router serves, with how often this session called it and the tools it listed; each skill, with
 /// how often this session read it. Over HTTP as the app asks, with the local token; without it,
@@ -659,7 +424,7 @@ async fn a_session_shows_the_resources_it_was_given() {
         .unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let lead = router_url(&h, "lead").await;
-    assert_eq!(text(&tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await), "hi");
+    assert_eq!(text(&router_tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await), "hi");
     wait_until(&h.app, &run, "T1 read notes", |e| subtask_event(e, "skill.used", "T1")).await;
 
     let base = format!("http://{}", h.app.k.cfg.addr);

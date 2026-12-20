@@ -17,7 +17,7 @@ use janus_model::record::LogOwner;
 use janus_model::session::SessionKey;
 use janus_model::tools::{MemoryAccess, Tools, Toolset};
 use janus_runs::board;
-use janus_session::mcp::JanusTools;
+use janus_session::mcp::{JanusTools, no_such_tool};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -126,7 +126,7 @@ impl App {
         name: &str,
         args: &Value,
     ) -> std::result::Result<String, String> {
-        let missing = || Err(tr!(holding.lang(), "没有这个工具：{name}", "No such tool: {name}"));
+        let missing = || Err(no_such_tool(holding.lang(), name));
         if let Some(tool) = MemoryTool::parse(name) {
             return match tools.memory.filter(|access| tool.allowed(*access)) {
                 Some(access) => {

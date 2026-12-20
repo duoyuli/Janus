@@ -7,10 +7,18 @@ use crate::orchestrator::NewRun;
 use axum::Router;
 use axum::extract::State;
 use axum::routing::{get, post};
+use janus_kernel::Kernel;
+use janus_kernel::http::HasKernel;
 use janus_kernel::http::{ApiResult, Body, Params, reply};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
+
+impl HasKernel for Runs {
+    fn kernel(&self) -> &Kernel {
+        &self.k
+    }
+}
 
 /// Goal runs' routes; the service merges them with the rest.
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes

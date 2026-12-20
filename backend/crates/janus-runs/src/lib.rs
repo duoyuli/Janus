@@ -13,6 +13,8 @@ pub mod api;
 pub mod attempts;
 pub mod board;
 pub mod config;
+#[cfg(test)]
+mod flow_tests;
 pub mod lead;
 pub mod orchestrator;
 pub mod ports;

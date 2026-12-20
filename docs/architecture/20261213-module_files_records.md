@@ -151,8 +151,8 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/orchestrator/prompts.rs` | 发给会话的说明和子任务提示，以及结构化结果的解析 |
 | `backend/crates/janus-runs/src/orchestrator/actions.rs` | 用户对目标 Run 的操作、验收归档的交付 |
 | `backend/crates/janus-runs/src/orchestrator/recovery.rs` | 重新打开 Run（`resume_run`）、重启后的恢复（`recover`）与继续：从事件日志重建子任务和痕迹 |
-| `backend/crates/janus-runs/src/orchestrator/tests.rs`、`backend/crates/janus-runs/src/testkit.rs` | 编排器的单元测试；`testkit.rs`（一直编译、只有测试用）是建在测试数据库上的 `Runs`（端口给空实现）、测试用的 Run（`test_run`）和成员（`member_with`） |
-| `backend/src/flow_tests/`、`backend/src/app/testkit.rs` | 端到端流程测试，`app/testkit.rs` 是各模块测试共用的 `test_app`（新的 Janus home 加上替身运行组件）；共用的夹具在 `flow_tests/harness.rs`，`flow_tests/mod.rs` 是子任务生命周期的流程，其余按主题分在 `flow_tests/` |
+| `backend/crates/janus-runs/src/orchestrator/tests.rs`、`backend/crates/janus-runs/src/testkit/mod.rs` | 编排器的单元测试；`testkit/`（一直编译、只有测试用）是建在测试数据库上的 `Runs`（端口给空实现，有人等座位时停掉最闲的 Run）、测试用的 Run（`test_run`）和成员（`member_with`），`flow.rs` 和 `router.rs` 是两处流程测试共用的夹具 |
+| `backend/crates/janus-runs/src/flow_tests/`、`backend/src/flow_tests/`、`backend/src/app/testkit.rs` | 端到端流程测试：只靠目标 Run 的在 `janus-runs` 包里，要用到整个服务的在 `backend/src/flow_tests/`，两边各自的夹具在 `flow_tests/harness.rs`，见[测试夹具](../operations/20261031-testing.md#harness)；`app/testkit.rs` 是各模块测试共用的 `test_app`（新的 Janus home 加上替身运行组件） |
 | `backend/crates/janus-model/src/run/subtasks.rs` | 编排中的团队结构：看板上的子任务（`SubtaskDef`）和每个子任务的尝试次数上限（`MAX_ATTEMPTS`）、子任务负责的文件（`owns`）和独立验证（`verifies`）的校验、谁负责某个文件、`amend` 不能改验证子任务（`amend_refused`）、协作者提示中的对应段落、负责人说明中「团队怎么组织」一节 |
 | `backend/crates/janus-model/src/run/evidence.rs` | 验收证据：check 的证据方法、结果核对（`gaps`）、证据汇总（`Summary`）和交付中每个子任务的验收记录 |
 | `backend/crates/janus-model/src/run/diff/mod.rs` | 改动怎样给人看：保存的 diff 输出按文件、代码块和行解析（两边的行号），一次编辑的改动行加前后各 3 行，增删行数（最短编辑），以及把对 diff 的审阅意见写成一条消息 |

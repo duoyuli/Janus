@@ -49,7 +49,7 @@
 | `backend/crates/janus-base/src/lang.rs` | 给 Agent 的文字用的语言：`Lang`（中文或英文）和两版文字里选一版的 `tr!`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)；用哪种语言是 `prefs.rs` 里的设置 |
 | `backend/crates/janus-base/src/search.rs` | 团队记忆、Wiki 和信息源条目共用的检索：切词 `terms`、BM25 排序 `rank`（标题、摘要、正文的权重）、给 FTS5 的 `indexed` 和 `fts_query`，见[检索](20261214-search.md) |
 | `backend/crates/janus-base/src/testkit/scratch.rs` | 只有测试用：测试的文件夹（`dir`），都在 `<系统临时目录>/janus-tests-<进程号>/` 下，下一次运行删掉已结束的进程留下的；同一个名字在一个进程里只能取一次 |
-| `backend/crates/janus-base/src/testkit/mod.rs` | 一直编译、只有测试用（`testkit_is_used_only_by_tests`）：各包测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、连同文件夹写文件（`write`）、以测试身份运行 `git`、等条件成立（`until`）；建 `App` 的 `test_app`、带数据结构检查的测试数据库 `db` 和装好替身 sidecar 的管家（`stand_in_steward`、`set_up_steward`）在 `app/testkit.rs` |
+| `backend/crates/janus-base/src/testkit/mod.rs` | 一直编译、只有测试用（`testkit_is_used_only_by_tests`）：各包测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、各包共用的测试数据（`testdata`，`backend/testdata/` 下的文件）、连同文件夹写文件（`write`）、以测试身份运行 `git`、等条件成立（`until`）；建 `App` 的 `test_app`、带数据结构检查的测试数据库 `db` 和装好替身 sidecar 的管家（`stand_in_steward`、`set_up_steward`）在 `app/testkit.rs` |
 | `backend/crates/janus-base/src/process.rs` | 结束 Janus 启动的进程组（`stop_group`：先 TERM，`STOP_GRACE` 后 KILL，组长先退出也不放过它启动的进程）：ACP 运行组件和它启动的 Agent、命令方式的 MCP 服务器都用 |
 | `backend/crates/janus-base/src/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `Kernel::cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `janus-model` 的 `record`），见[目录规范](../operations/20261031-deployment.md#layout) |
 

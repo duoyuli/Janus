@@ -1,5 +1,5 @@
 //! What tests of any package share: a scratch folder (`scratch`), writing a file with its folders,
-//! running `git` in a test repository, and waiting for a condition. Always compiled, so the tests
+//! the shared test data (`testdata`), running `git` in a test repository, and waiting for a condition. Always compiled, so the tests
 //! of the packages above use it; only tests do (`testkit_is_used_only_by_tests`). Building an
 //! `App` is the service's `app::testkit`.
 
@@ -19,6 +19,12 @@ pub fn resolved_dir(name: &str) -> PathBuf {
 pub fn write(path: &Path, text: &str) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, text).unwrap();
+}
+
+/// File `name` of the test data every package's tests share (`backend/testdata`): the scripted
+/// agents and servers, the test database's schema, the usage cases.
+pub fn testdata(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata").join(name)
 }
 
 /// Run `git` in `dir` as a test's own identity, which must succeed; what it printed, trimmed.

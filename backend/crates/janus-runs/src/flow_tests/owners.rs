@@ -21,10 +21,10 @@ async fn a_subtask_never_touches_the_decisions_of_a_subtask_whose_id_extends_its
         json!({ "api": ["ask", "ok"], "api-1": ["ask", "ok"] }),
     );
     let run = start(&h, json!([subtask("api", "m1", json!({})), subtask("api-1", "m2", json!({}))])).await;
-    wait_until(&h.app, &run, "api asks", asked("api")).await;
-    wait_until(&h.app, &run, "api-1 asks", asked("api-1")).await;
+    wait_until(&h.runs, &run, "api asks", asked("api")).await;
+    wait_until(&h.runs, &run, "api-1 asks", asked("api-1")).await;
     let key_of = |t: &str| {
-        events(&h.app, &run)
+        events(&h.runs, &run)
             .into_iter()
             .find(|e| e.kind.as_str() == "question.asked" && e.subtask.as_deref() == Some(t))
             .unwrap()
@@ -36,10 +36,10 @@ async fn a_subtask_never_touches_the_decisions_of_a_subtask_whose_id_extends_its
     };
     let (mine, theirs) = (key_of("api"), key_of("api-1"));
 
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "api", "text": "用 A 方案" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "api", "text": "用 A 方案" })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "api succeeds", succeeded("api")).await;
-    let evs = events(&h.app, &run);
+    wait_until(&h.runs, &run, "api succeeds", succeeded("api")).await;
+    let evs = events(&h.runs, &run);
     let answered: Vec<String> = evs
         .iter()
         .filter(|e| e.kind.as_str() == "question.answered")
@@ -51,13 +51,13 @@ async fn a_subtask_never_touches_the_decisions_of_a_subtask_whose_id_extends_its
             .any(|e| e.kind.as_str() == "decision.withdrawn" && e.data.as_ref().unwrap()["key"] == theirs.as_str()),
         "api ending leaves api-1's question"
     );
-    assert!(h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().pending.contains_key(&theirs));
+    assert!(h.runs.run(&run).unwrap().hub.st.lock().unwrap().pending.contains_key(&theirs));
 
-    let (text, err) = tool(&h.app, &run, "lead", "reply", json!({ "subtask": "api-1", "text": "用 B 方案" })).await;
+    let (text, err) = tool(&h.runs, &run, "lead", "reply", json!({ "subtask": "api-1", "text": "用 B 方案" })).await;
     assert!(!err, "{text}");
-    wait_until(&h.app, &run, "api-1 succeeds", succeeded("api-1")).await;
+    wait_until(&h.runs, &run, "api-1 succeeds", succeeded("api-1")).await;
     finish_lead(&h);
-    wait_delivered(&h.app, &run).await;
+    wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -67,8 +67,8 @@ async fn a_subtask_never_touches_the_decisions_of_a_subtask_whose_id_extends_its
 async fn a_subtask_called_lead_is_not_the_lead() {
     let h = harness("owners-lead", &[("lead", false), ("m1", true)], json!({ "lead": ["ok"] }));
     let run = start(&h, json!([subtask("lead", "m1", json!({}))])).await;
-    wait_until(&h.app, &run, "the subtask called lead succeeds", succeeded("lead")).await;
-    let r = h.app.runs.run(&run).unwrap();
+    wait_until(&h.runs, &run, "the subtask called lead succeeds", succeeded("lead")).await;
+    let r = h.runs.run(&run).unwrap();
     {
         let st = r.hub.st.lock().unwrap();
         assert!(
@@ -77,11 +77,11 @@ async fn a_subtask_called_lead_is_not_the_lead() {
         );
     }
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "负责人请看一下" }));
-    wait_until(&h.app, &run, "the message reaches the lead's session", |e| {
+    wait_until(&h.runs, &run, "the message reaches the lead's session", |e| {
         e.iter().any(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead") && e.subtask.is_none())
     })
     .await;
     finish_lead(&h);
-    wait_delivered(&h.app, &run).await;
+    wait_delivered(&h.runs, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

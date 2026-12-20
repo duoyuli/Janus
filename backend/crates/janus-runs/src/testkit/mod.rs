@@ -1,6 +1,10 @@
 //! What tests of goal runs, and of the service above them, share: `Runs` over a fresh home with
 //! the stand-in runtimes, the ports to the parts beside it answering nothing, and a run in memory
-//! with no service behind it. Always compiled, used only by tests (`testkit_is_used_only_by_tests`).
+//! with no service behind it; what flow tests share is in `flow`. Always compiled, used only by
+//! tests (`testkit_is_used_only_by_tests`).
+
+pub mod flow;
+pub mod router;
 
 use crate::orchestrator::{Run, RunRecord};
 use crate::{Runs, RunsConfig};
@@ -8,14 +12,16 @@ use janus_agents::kinds::AgentKind;
 use janus_agents::usage::Ledger;
 use janus_base::lang::Lang;
 use janus_kernel::Config;
+use janus_kernel::told::{Happened, Listener};
 use janus_model::pending::LoggedPause;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::glance::GoalGlance;
 use janus_model::seats::Asker;
 use janus_session::{Member, SessionsConfig};
+use janus_session::{Parked, SendTo, Steer};
 use serde_json::json;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 /// What goal runs are built with in a test: what every part reads, the session layer's waits and
@@ -59,8 +65,24 @@ pub fn runs_with(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Runs> {
     sessions.max_agent_sessions = sessions.max_agent_sessions.max(runs.max_running_runs + 1);
     let sessions = janus_session::testkit::over(library.clone(), sessions);
     let runs = Runs::new(sessions, library.clone(), runs, Arc::new(Nothing), Arc::new(Nothing), Default::default());
-    runs.k.listen(vec![janus_kernel::told::weakly(&library)]);
+    let parker = Arc::new(Parker(Arc::downgrade(&runs)));
+    runs.k.listen(vec![janus_kernel::told::weakly(&library), janus_kernel::told::weakly(&runs), parker]);
     runs
+}
+
+/// What the service's junction does for goal runs and Solos alike when a session waits for a
+/// seat, for goal runs alone: the lead of the idlest parkable run closes.
+struct Parker(Weak<Runs>);
+
+impl Listener for Parker {
+    fn heard(&self, what: Happened<'_>) {
+        if let Happened::SeatWanted = what
+            && let Some(runs) = self.0.upgrade()
+            && let Some((_, run)) = runs.idlest()
+        {
+            let _ = runs.sessions.send_steer(&*run, SendTo::LEAD, Steer::Park(Parked::Full));
+        }
+    }
 }
 
 /// What the parts beside goal runs answer, when nothing does: no view of a record, no memories.

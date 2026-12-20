@@ -2,11 +2,9 @@
 //! steward set up with the stand-in sidecar.
 
 use super::{App, Configs};
-use janus_runs::RunsConfig;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// An `App` over the database in `dir` (a copy of the test template when there is none yet), for tests, with the stand-in runtimes installed.
 pub(crate) fn test_app(dir: &Path) -> Arc<App> {
@@ -21,13 +19,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<A
     let mut cfg = Configs {
         shared: janus_agents::testkit::config(dir),
         sessions: janus_session::testkit::config(),
-        runs: RunsConfig {
-            // Tests retry at once; the one about the pause sets it.
-            retry_after: Duration::ZERO,
-            max_concurrent_attempts: janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-            max_running_runs: janus_base::config::DEFAULT_MAX_RUNNING_RUNS,
-            run_token_reference: None,
-        },
+        runs: janus_runs::testkit::config(),
         agents: janus_agents::testkit::agents_config(),
         steward: crate::steward::StewardConfig {
             tick: crate::steward::agent::work::TICK,
