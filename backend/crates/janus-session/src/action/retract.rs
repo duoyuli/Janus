@@ -47,8 +47,7 @@ impl Sessions {
         if let Some(unread) = left {
             self.retracted(h, &recipient, &to.subtask, 0, Taken { id, read: !unread, stopped: false });
         }
-        if first {
-            self.k.db.set_solo_title(&h.hub().id, "")?;
+        if first && self.k.db.clear_solo_title_unless_renamed(&h.hub().id)? {
             self.k.tell(Happened::Relisted(&h.hub().id));
         }
         Ok(())
@@ -73,8 +72,7 @@ impl Sessions {
         let (m, first) = self.check_retract(record_id, id, to)?;
         let read = m.delivered_seq.is_some() || m.delivery.reached_turn();
         self.record(record_id, retracted_event(&m.to, &m.to, &to.subtask, 0, Taken { id, read, stopped: false }))?;
-        if first {
-            self.k.db.set_solo_title(record_id, "")?;
+        if first && self.k.db.clear_solo_title_unless_renamed(record_id)? {
             self.k.tell(Happened::Relisted(record_id));
         }
         Ok(())

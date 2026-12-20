@@ -345,7 +345,8 @@ fn refused_with(r: Result<ActionReply, Refused>) -> String {
 
 /// The person renames a chat before its first message: the title is kept trimmed and on record,
 /// the first message does not replace it, the same title again records nothing, and an empty one
-/// is refused with why. A chat whose session is closed is renamed without opening it.
+/// is refused with why. A chat whose session is closed is renamed without opening it, and a title
+/// the log names but the row lost to a concurrent rename is stored again.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_keeps_the_title_the_person_gives_it() {
     let h = harness("chat-rename", &[("lead", false), ("m1", true)], json!({}));
@@ -371,6 +372,11 @@ async fn a_chat_keeps_the_title_the_person_gives_it() {
     assert_eq!(title(&h, &id), "周报定稿");
     assert!(h.solos.solo(&id).is_none(), "renaming does not reopen the chat");
     assert_eq!(renamed(&h).len(), 2);
+
+    // Two renames at once left the other title stored: the newest one again puts it right.
+    h.solos.k.db.set_title(&id, janus_model::record::LogOwner::Solo, "周报草稿").unwrap();
+    assert!(matches!(rename(&h, &id, "周报定稿").await, Ok(ActionReply::Done)));
+    assert_eq!(title(&h, &id), "周报定稿");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

@@ -20,8 +20,9 @@ impl Sessions {
     // @project-doc docs/domains/20261031-run_lifecycle.md#record_title
     pub fn rename<H: Holder>(&self, held: &Registry<H>, row: &RecordRow, title: &str) -> Result<()> {
         let title = given_title(row.kind, title)?;
+        // Already theirs and already stored: two renames at once may have stored the other.
         let given = self.k.db.latest_event(&row.id, EventKind::RunRenamed)?.and_then(|e| e.data);
-        if given.is_some_and(|d| d["title"] == title) {
+        if row.title == title && given.is_some_and(|d| d["title"] == title) {
             return Ok(());
         }
         let e = ev(EventKind::RunRenamed, Actor::User, format!("改名为「{title}」")).data(json!({ "title": title }));

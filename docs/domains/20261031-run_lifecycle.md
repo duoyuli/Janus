@@ -281,8 +281,8 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 列表和记录页用的标题默认来自记录本身：目标 Run 是目标的第一行，[对话](20261120-chats.md#chat_model)是用户发的第一条消息。用户可以给目标 Run 和对话另起一个标题（`rename` 操作，`Sessions::rename`，`backend/crates/janus-session/src/action/rename.rs`），值班和整理不能改名。
 
 - **规则**（`given_title`，`backend/crates/janus-model/src/record/title.rs`）：标题去掉首尾空白，中间的换行和连续空白并成一个空格；为空或超过 100 个字时返回 400，写明原因。Run 在不在服务里都可以改。
-- **存放**：目标 Run 记在 `runs.title`（为空时用目标），对话记在 `solos.title`。目标 Run 的目标不变，负责人不会收到任何消息。改名记一条 `run.renamed`（`data.title`），和现在的标题相同时什么都不记；会话里不显示这条事件。
-- **之后**：对话改过名后，第一条消息不再成为标题（`set_solo_title_if_none` 只写还没有标题的对话），撤回第一条消息也不清空标题（有 `run.renamed` 时不清）。
+- **存放**：目标 Run 记在 `runs.title`（为空时用目标），对话记在 `solos.title`。目标 Run 的目标不变，负责人不会收到任何消息。改名记一条 `run.renamed`（`data.title`），和最近一次改名、存着的标题都相同时什么都不记（两次改名同时进来、存下的是另一个时，再改一次能纠正）；会话里不显示这条事件。
+- **之后**：对话改过名后，第一条消息不再成为标题（`set_solo_title_if_none` 只写还没有标题的对话），撤回第一条消息也不清空标题（`clear_solo_title_unless_renamed` 在同一条语句里查有没有 `run.renamed`，撤回和改名同时进来时也不会清掉刚改的名字）。
 - **显示**：改名后通知列表（`Happened::Relisted`），侧栏、团队页、收件箱和记录页都换成新标题。
 - **入口**：Mac 应用里右键侧栏的对话、团队页「待处理」或任务记录里的任务，选「重命名」，这一行就地变成输入框，↩ 或点别处保存，Esc 取消。
 
