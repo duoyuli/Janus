@@ -121,6 +121,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 
 - [用原生 macOS 应用做展示层](20261101-native_macos_app.md)（部分被取代：第 2 条见[Web](20261126-web_client.md)，第 4 条见[服务端算](20261126-backend_owns_derived_state.md)）：想改变应用与服务的关系或打包签名之前。
 - [由事件推导的状态只在服务端算](20261126-backend_owns_derived_state.md)：在客户端加状态或改 `janus-view` 之前。
+- [macOS 应用是按层分的 SwiftPM 模块](20261220-macos_modules.md)：给应用加模块或功能、让一个模块用另一个模块、加 store 或进程级的状态，或想知道应用的驱动为什么在安装版里之前。
 - [任务页是一个群](20261127-run_page_as_group.md)（部分被取代：群的说法见[和负责人对话](20261128-run_page_as_lead_conversation.md)）：修改插进对话的动态之前。
 - [任务页是和负责人的对话，组员的工作记录各占一个标签](20261128-run_page_as_lead_conversation.md)：修改任务页的会话切换和标签之前。
 - [集中引导 macOS 权限，升级后重新检查](20261117-macos_permission_guidance.md)：修改系统权限检查之前。
