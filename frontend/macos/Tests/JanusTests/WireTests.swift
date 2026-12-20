@@ -2,15 +2,25 @@ import Foundation
 import Testing
 @testable import Janus
 
+/// The backend's Rust sources: the service's (`backend/src`) and its packages' (`backend/crates/*/src`).
+private let backend = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("../../../../backend").standardizedFileURL
+
+private func backendSources() -> [URL] {
+    let crates = (try? FileManager.default.contentsOfDirectory(at: backend.appendingPathComponent("crates"), includingPropertiesForKeys: nil)) ?? []
+    let roots = [backend.appendingPathComponent("src")] + crates.map { $0.appendingPathComponent("src") }
+    return roots.flatMap { root in
+        FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)?
+            .compactMap { $0 as? URL }.filter { $0.pathExtension == "rs" } ?? []
+    }
+}
+
 /// The strings of one `wire_enum!` in the backend's source (`Name = "value",` lines inside
-/// `enum Name {`), wherever under `backend/src` it lives. The app's mirrors are checked against
-/// them, so a value added or renamed on one side fails here instead of reading as unknown.
-/// `file` (under `backend/src`) picks the enum where several share its name.
+/// `enum Name {`), wherever in the service or its packages it lives. The app's mirrors are checked
+/// against them, so a value added or renamed on one side fails here instead of reading as unknown.
+/// `file` (under `backend/`) picks the enum where several share its name.
 private func backendEnum(_ name: String, in file: String? = nil) throws -> Set<String> {
-    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src").standardizedFileURL
-    let files = file.map { [src.appendingPathComponent($0)] } ?? FileManager.default.enumerator(at: src, includingPropertiesForKeys: nil)?
-        .compactMap { $0 as? URL }.filter { $0.pathExtension == "rs" } ?? []
+    let files = file.map { [backend.appendingPathComponent($0)] } ?? backendSources()
     let head = try Regex("enum \(name) \\{")
     let value = try Regex(#"^\s*\w+ = "([^"]+)",?\s*$"#)
     for file in files {
@@ -23,15 +33,14 @@ private func backendEnum(_ name: String, in file: String? = nil) throws -> Set<S
         }
         return out
     }
-    Issue.record("no enum \(name) under \(src.path)")
+    Issue.record("no enum \(name) under \(backend.path)")
     return []
 }
 
 /// The variants of a Rust enum that serde writes by name (`rename_all = "lowercase"` or
-/// `"camelCase"`), from `file` under `backend/src`, as serde writes them.
+/// `"camelCase"`), from `file` under `backend/`, as serde writes them.
 private func backendVariants(_ file: String, _ name: String) throws -> Set<String> {
-    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src").appendingPathComponent(file).standardizedFileURL
+    let src = backend.appendingPathComponent(file)
     let text = try String(contentsOf: src, encoding: .utf8)
     let start = try #require(text.firstMatch(of: try Regex("pub enum \(name) \\{")))
     let variant = try Regex(#"^    ([A-Z]\w*)"#)
@@ -61,7 +70,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let states = Set(wechat.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(WechatState.allCases.map(\.rawValue)) == states)
     #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
-    #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "steward/wechat/mod.rs")))
+    #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "src/steward/wechat/mod.rs")))
 }
 
 /// The kinds the app tells apart by name: an agent's phase, sign-in method and check steps, a
@@ -91,7 +100,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let entries = try String(contentsOf: src.appendingPathComponent("inbox/entries.rs"), encoding: .utf8)
     let own = Set(entries.matches(of: try Regex(#"InboxKind::\w+(?: \{ \.\. \})? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(InboxKind.allCases.map(\.rawValue)) == (try backendEnum("PendingKind")).union(own))
-    #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("team/loops/words.rs", "Shape")))
+    #expect(Set(LoopSchedule.Kind.allCases.map(\.rawValue)) == (try backendVariants("src/team/loops/words.rs", "Shape")))
 }
 
 /// Why a path is hidden from agents: the defaults' reasons, or the person's own.
@@ -106,12 +115,12 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// The places a problem's button opens.
 @Test func problemPlacesMatchTheBackend() throws {
-    #expect(Set(Problem.Place.allCases.map(\.rawValue)) == (try backendEnum("Place", in: "base/problem/mod.rs")))
+    #expect(Set(Problem.Place.allCases.map(\.rawValue)) == (try backendEnum("Place", in: "crates/janus-base/src/problem/mod.rs")))
 }
 
 /// Which network a phone pairing link is on.
 @Test func phoneNetworksMatchTheBackend() throws {
-    #expect(Set(PhoneNetwork.allCases.map(\.rawValue)) == (try backendVariants("devices/mod.rs", "Network")))
+    #expect(Set(PhoneNetwork.allCases.map(\.rawValue)) == (try backendVariants("src/devices/mod.rs", "Network")))
 }
 
 /// Where a follow-up is.
@@ -121,7 +130,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// What a wiki page is about.
 @Test func wikiPageKindsMatchTheBackend() throws {
-    #expect(Set(WikiPageKind.allCases.map(\.rawValue)) == (try backendEnum("PageKind", in: "steward/wiki/page.rs")))
+    #expect(Set(WikiPageKind.allCases.map(\.rawValue)) == (try backendEnum("PageKind", in: "src/steward/wiki/page.rs")))
 }
 
 /// What a row of the steward's activity offers: the two actions its view writes.
@@ -158,9 +167,9 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 /// The library's kinds the app tells apart: an item's kind, an MCP server's transport, where an
 /// item came from, and how the router's catalog gives skills.
 @Test func libraryKindsMatchTheBackend() throws {
-    #expect(Set(AppStore.LibraryKind.allCases.map(\.rawValue)) == (try backendVariants("library/mod.rs", "ResourceKind")))
-    #expect(Set(Library.Transport.allCases.map(\.rawValue)) == (try backendVariants("library/mcp/mod.rs", "McpServer")))
-    #expect(Set(Library.Origin.allCases.map(\.rawValue)) == (try backendVariants("library/mod.rs", "Origin")))
+    #expect(Set(AppStore.LibraryKind.allCases.map(\.rawValue)) == (try backendVariants("src/library/mod.rs", "ResourceKind")))
+    #expect(Set(Library.Transport.allCases.map(\.rawValue)) == (try backendVariants("src/library/mcp/mod.rs", "McpServer")))
+    #expect(Set(Library.Origin.allCases.map(\.rawValue)) == (try backendVariants("src/library/mod.rs", "Origin")))
     let library = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .appendingPathComponent("../../../../backend/src/library/mod.rs").standardizedFileURL, encoding: .utf8)
     let catalog = try #require(library.firstMatch(of: try Regex(#"let catalog = if \w+\.listed \{ "(\w+)" \} else \{ "(\w+)" \}"#)))
@@ -174,8 +183,8 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// What a conversation's rows and lines are.
 @Test func conversationKindsMatchTheBackend() throws {
-    #expect(Set(Conversation.RowKind.allCases.map(\.rawValue)) == (try backendVariants("engine/view/turns.rs", "Row")))
-    #expect(Set(ServedLine.Kind.allCases.map(\.rawValue)) == (try backendVariants("engine/view/lines.rs", "Line")))
+    #expect(Set(Conversation.RowKind.allCases.map(\.rawValue)) == (try backendVariants("src/engine/view/turns.rs", "Row")))
+    #expect(Set(ServedLine.Kind.allCases.map(\.rawValue)) == (try backendVariants("src/engine/view/lines.rs", "Line")))
 }
 
 /// The symbols an event is drawn with: the names `event_mark` gives.

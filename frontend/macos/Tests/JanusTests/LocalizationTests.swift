@@ -12,7 +12,10 @@ import Testing
 @Test func everyTranslatedStringIsStillUsed() throws {
     let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..").standardizedFileURL
     var sources: [String] = []
-    for (dir, ext) in [("frontend/macos/Sources", "swift"), ("backend/src", "rs"), ("frontend/web/src", "ts"), ("frontend/web/src", "tsx")] {
+    // The backend's Rust: the service's and its packages' sources.
+    let crates = try FileManager.default.contentsOfDirectory(atPath: repo.appendingPathComponent("backend/crates").path)
+        .map { ("backend/crates/\($0)/src", "rs") }
+    for (dir, ext) in [("frontend/macos/Sources", "swift"), ("backend/src", "rs"), ("frontend/web/src", "ts"), ("frontend/web/src", "tsx")] + crates {
         let base = repo.appendingPathComponent(dir)
         for case let url as URL in FileManager.default.enumerator(at: base, includingPropertiesForKeys: nil)! where url.pathExtension == ext {
             sources.append(try String(contentsOf: url, encoding: .utf8))
