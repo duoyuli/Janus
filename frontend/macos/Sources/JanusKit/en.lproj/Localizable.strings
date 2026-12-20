@@ -349,7 +349,6 @@
 "已是最新版本。" = "You’re up to date.";
 "已暂停" = "Paused";
 "已添加 %@；跳过：%@" = "Added %@. Skipped: %@";
-"已登录 %@。" = "Signed in to %@.";
 "已确认这个子任务的结论" = "The subtask’s findings were confirmed";
 "已过期但仍计入" = "Expired, usage included";
 "已验收" = "Accepted";
@@ -499,7 +498,6 @@
 "根据推理或自我判断得到的结果，不是运行得到的结果" = "Result based on reasoning or judgment without an executed check";
 "检查" = "Inspection";
 "检查 Agent" = "Check Agent";
-"检查 Agent 以读取模型" = "Check the Agent to load its models";
 "检查 Janus 的系统权限" = "Review Janus Permissions";
 "检查中…" = "Checking…";
 "检查于 %@。" = "Checked %@.";
@@ -513,7 +511,6 @@
 "Janus %@ 已下载，空闲时更新" = "Janus %@ Downloaded, Updates When Idle";
 "没有任务和对话在跑时自动重开换上；去「设置 › 关于 › 更新」可以现在更新" = "Janus reopens on the new version when no run or chat is going; update now in Settings › About › Updates";
 "检查更新…" = "Check for Updates…";
-"检查没通过，再查一次" = "Check failed · Check again";
 "检查这个产品是否可以发布：核对主要用户流程、已知缺陷、回滚方式和发布说明，给出质量结论" = "Assess whether this product is ready to release. Check the main user flows, known defects, rollback plan, and release notes, then give a verdict.";
 "检查配置" = "Check Configuration";
 "模型" = "Model";
@@ -527,7 +524,6 @@
 "正在拉取…" = "Fetching…";
 "正在更新…" = "Updating…";
 "正在校验新版本…" = "Verifying the update…";
-"正在检查 %@，读取它的权限模式…" = "Checking %@ to load permission modes…";
 "正在检查…" = "Checking…";
 "正在检查本机配置…" = "Checking local settings…";
 "正在读取…" = "Loading…";
@@ -569,7 +565,6 @@
 "环境变量" = "Environment Variables";
 "现在" = "Now";
 "现在处理" = "Handle Now";
-"现在登录" = "Sign In Now";
 "用 /goal 推进目标，需要时编排协作者" = "Use /goal to pursue the goal and coordinate collaborators as needed";
 "用完尝试次数" = "No attempts left";
 "用当前产出完成这个子任务？" = "Finish this subtask with the current result?";
@@ -670,7 +665,6 @@
 "读不了这个 diff" = "Could not read the diff";
 "读不到新版本的签名" = "Could not read the update’s signature";
 "翻文件" = "Reading files";
-"读取模型中…" = "Loading models…";
 "调度" = "Scheduling";
 "用工具" = "Using tools";
 "调研这个产品的主要竞品和目标用户，整理定位差异和三个最值得做的机会，给出依据" = "Research this product’s main competitors and target users. Explain how its positioning differs and recommend three opportunities, with evidence.";
@@ -725,8 +719,6 @@
 "还没有数字员工，先去「设置 › 数字员工」建一个。" = "No digital employees yet. Create one in Settings › Digital Employees.";
 "还没有核对这条标准" = "This criterion has not been checked";
 "还没有检查。启动后会自己检查一次。" = "No checks yet. Janus will check after startup.";
-"还没有登录。" = "Not signed in.";
-"还没有读取 %@ 的权限模式。" = "Permission modes for %@ have not been loaded.";
 "这一行要怎么改" = "What should change on this line?";
 "这个 diff 是空的" = "This diff is empty";
 "按路径搜索文件" = "Search files by path";
@@ -765,7 +757,6 @@
 "配置检查" = "Configuration Check";
 "采纳后，这个团队之后的任务都能看到。" = "Once added, later runs in this team will see it.";
 "重新检查" = "Check Again";
-"重新登录" = "Sign In Again";
 "重新读取" = "Reload";
 "重新读取文件（Agent 可能还在修改它）" = "Reload the file to see changes the Agent may have made";
 "重试" = "Retry";

@@ -239,3 +239,47 @@ fn deleting_an_agent_names_the_employees_on_it() {
     );
     assert_eq!(delete_note("pi", &employees, Zh), None);
 }
+
+/// The editors' lines about a check follow it: reading, failed, never run; gone once the check
+/// read what they stand in for. The sign-in line follows whether the account is signed in.
+#[test]
+fn the_editors_lines_follow_the_check_and_the_sign_in() {
+    let kinds = janus_agents::catalog::kinds();
+    let dressed = |extra: Value, lang| {
+        let mut c = json!({ "id": "cx", "name": "CX", "kind": "codex", "auth": "chatgpt", "phase": "ok" });
+        for (k, v) in extra.as_object().unwrap() {
+            c[k] = v.clone();
+        }
+        dress_agent(&mut c, &kinds, lang);
+        c
+    };
+    let hint = |c: &Value, key: &str| (c[key]["text"].as_str().map(str::to_string), c[key]["check"].as_bool());
+    let checking = dressed(json!({ "status": "checking" }), Zh);
+    assert_eq!(hint(&checking, "modelsHint"), (Some("读取模型中…".into()), Some(false)));
+    assert_eq!(hint(&checking, "permissionsHint"), (Some("正在检查 CX，读取它的权限模式…".into()), Some(false)));
+    assert_eq!(hint(&checking, "checkHint"), (Some("检查中…".into()), Some(false)));
+    let failed = dressed(json!({ "status": "error" }), En);
+    assert_eq!(hint(&failed, "modelsHint"), (Some("Check failed · Check again".into()), Some(true)));
+    assert_eq!(failed["permissionsHint"]["tone"], "amber", "not read yet: a check reads them");
+    assert_eq!(hint(&failed, "checkHint"), (Some("Check Again".into()), Some(true)));
+    let never = dressed(json!({ "status": "unchecked" }), Zh);
+    assert_eq!(hint(&never, "modelsHint"), (Some("检查 Agent 以读取模型".into()), Some(true)));
+    let read = dressed(
+        json!({ "status": "ok", "options": { "model": { "options": [{ "value": "gpt" }] }, "controls": [] } }),
+        Zh,
+    );
+    assert!(read["modelsHint"].is_null() && read["permissionsHint"].is_null(), "the check read them");
+    assert_eq!(never["loginLine"]["text"], "还没有登录。");
+    assert_eq!(
+        (never["loginLine"]["button"].as_str(), never["loginLine"]["menu"].as_str()),
+        (Some("现在登录"), Some("登录 ChatGPT"))
+    );
+    let signed = dressed(json!({ "loggedIn": true }), Zh);
+    assert_eq!(
+        (signed["loginLine"]["text"].as_str(), signed["loginLine"]["menu"].as_str()),
+        (Some("已登录 ChatGPT。"), Some("重新登录 ChatGPT"))
+    );
+    let mut api = json!({ "id": "c2", "kind": "claude", "auth": "apikey", "phase": "ok" });
+    dress_agent(&mut api, &kinds, Zh);
+    assert!(api["loginLine"].is_null(), "no account sign-in");
+}

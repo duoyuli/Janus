@@ -135,11 +135,13 @@ def setup(ctx, c):
     # the digital employees it would leave without an Agent.
     cards = {x["id"]: x for x in ctx.api("GET", "/api/setup?lang=zh")["agents"]}
     claude_note = cards["setup-claude"].get("deleteNote") or ""
-    c(all(cards[i]["phaseNote"] is None for i in ("setup-codex", "setup-claude"))
+    c(all(cards[i]["phaseNote"] is None and cards[i]["permissionsHint"] is None
+          and cards[i]["checkHint"] == {"text": "重新检查", "tone": "gray", "check": True} for i in ("setup-codex", "setup-claude"))
       and claude_note.startswith("这些数字员工正在使用它，删除后会变成未绑定")
       and all(employees[i]["name"] in claude_note for i in ("qiu-bojun", "lei-jun"))
       and employees["zhang-yiming"]["name"] in (cards["setup-codex"].get("deleteNote") or ""),
-      f"服务端写好 Agent 卡片的说明和删除的后果：{claude_note}")
+      f"服务端写好 Agent 卡片和编辑器里检查的说明、删除的后果：{claude_note}"
+      f"（{[(cards[i]['phaseNote'], cards[i]['permissionsHint'], cards[i]['checkHint']) for i in ('setup-codex', 'setup-claude')]}）")
     # Who the team editor lets be taken in: those bound to an Agent; the others say why.
     listed = {r["id"]: r for r in ctx.api("GET", "/api/setup?lang=zh")["employees"]}
     unbound = listed["setup-unbound-lead"]

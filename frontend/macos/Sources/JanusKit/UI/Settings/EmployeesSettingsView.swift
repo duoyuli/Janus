@@ -262,8 +262,11 @@ struct EmployeeEditor: View {
                                     ForEach(opt["model"]["options"].array, id: \.self) { o in Text(o["name"].truthy ? o["name"].str : o["value"].str).tag(o["value"].str) }
                                 }
                                 .labelsHidden()
-                            } else if agent.flatMap(CheckStatus.of) == .checking { Text(L.text("读取模型中…")).foregroundStyle(.secondary) }
-                            else { Button(agent.flatMap(CheckStatus.of) == .error ? L.text("检查没通过，再查一次") : L.text("检查 Agent 以读取模型")) { Task { await store.checkAgent(agent!["id"].str) } }.buttonStyle(.link) }
+                            } else if let agent, let hint = CheckHint(agent["modelsHint"]) {
+                                // No models read yet: what the server says of the check that reads them.
+                                if hint.check { Button(hint.text) { Task { await store.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
+                                else { Text(hint.text).foregroundStyle(.secondary) }
+                            }
                         }
                         FormField(L.text("推理强度")) {
                             if !effort["options"].array.isEmpty {
@@ -366,11 +369,13 @@ struct EmployeeEditor: View {
 
     @ViewBuilder private func permissions(_ agent: JSON?) -> some View {
         if let agent {
-            if CheckStatus.of(agent) == .checking { Note(text: L.text("正在检查 \(agent["name"].str)，读取它的权限模式…")) }
-            else if !agent["options"]["controls"].exists {
-                Note(text: L.text("还没有读取 \(agent["name"].str) 的权限模式。"), tone: .amber) {
-                    Button(L.text("检查 Agent")) { Task { await store.checkAgent(agent["id"].str) } }
-                }
+            // No permission modes read yet: what the server says of the check that reads them.
+            if let hint = CheckHint(agent["permissionsHint"]) {
+                if hint.check {
+                    Note(text: hint.text, tone: hint.tone) {
+                        Button(L.text("检查 Agent")) { Task { await store.checkAgent(agent["id"].str) } }
+                    }
+                } else { Note(text: hint.text, tone: hint.tone) }
             } else {
                 let perms = judged["permissions"].array
                 if perms.isEmpty { Note(text: L.text("\(agent["name"].str) 没有权限模式：工具直接执行，不经审批，能改工作目录里的文件。")) }

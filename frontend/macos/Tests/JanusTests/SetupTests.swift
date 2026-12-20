@@ -19,4 +19,14 @@ struct SetupTests {
         #expect(!Employee(["id": "b", "agent": "gone", "memberChoice": false]).memberChoice,
                 "bound to an Agent Janus no longer has: the server says it cannot be taken in")
     }
+
+    /// The editors' lines about an Agent's check are the server's: a link that starts a check, or
+    /// a line that only says how things stand; none where the check has read what they stand for.
+    @Test func anAgentsCheckLinesReadAsServed() {
+        let failed = CheckHint(["text": "检查没通过，再查一次", "tone": "gray", "check": true])
+        #expect(failed?.text == "检查没通过，再查一次" && failed?.check == true)
+        let reading = CheckHint(["text": "正在检查 CX，读取它的权限模式…", "tone": "amber", "check": false])
+        #expect(reading?.check == false && reading?.tone == .amber)
+        #expect(CheckHint(.null) == nil, "the check read them: nothing to say")
+    }
 }

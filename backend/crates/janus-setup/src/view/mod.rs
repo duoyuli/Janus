@@ -203,6 +203,84 @@ fn phase_note(phase: janus_agents::AgentPhase, login: &str, lang: Lang) -> Optio
     }
 }
 
+/// A line the setup screens show of an agent's check where its results go, and whether it is the
+/// link that starts a check (`check`) or only says how things stand.
+#[derive(Serialize)]
+pub struct Hint {
+    pub text: String,
+    pub tone: janus_base::pill::Tone,
+    pub check: bool,
+}
+
+impl Hint {
+    fn says(text: impl Into<String>) -> Hint {
+        Hint { text: text.into(), tone: janus_base::pill::Tone::Gray, check: false }
+    }
+    fn checks(text: impl Into<String>) -> Hint {
+        Hint { check: true, ..Hint::says(text) }
+    }
+}
+
+/// Where the digital employee editor's model menu would be while the check has read no models:
+/// that it is reading them, that the check failed, or that a check reads them. None once it has.
+fn models_hint(c: &Value, lang: Lang) -> Option<Hint> {
+    if c["options"]["model"]["options"].as_array().is_some_and(|o| !o.is_empty()) {
+        return None;
+    }
+    Some(match s(&c["status"]) {
+        "checking" => Hint::says(lang.pick("读取模型中…", "Loading models…")),
+        "error" => Hint::checks(lang.pick("检查没通过，再查一次", "Check failed · Check again")),
+        _ => Hint::checks(lang.pick("检查 Agent 以读取模型", "Check the Agent to load its models")),
+    })
+}
+
+/// Where the editor's permission modes would be while the check has read none: that it is reading
+/// them, or that they are not read yet (with the link to check). None once they are.
+fn permissions_hint(c: &Value, lang: Lang) -> Option<Hint> {
+    let name = s(&c["name"]);
+    if s(&c["status"]) == "checking" {
+        Some(Hint::says(tr!(lang, "正在检查 {name}，读取它的权限模式…", "Checking {name} to load permission modes…")))
+    } else if c["options"]["controls"].is_null() {
+        Some(Hint {
+            tone: janus_base::pill::Tone::Amber,
+            ..Hint::checks(tr!(
+                lang,
+                "还没有读取 {name} 的权限模式。",
+                "Permission modes for {name} have not been loaded."
+            ))
+        })
+    } else {
+        None
+    }
+}
+
+/// Beside the Agent editor's check steps: that the check is running, or the link to run it again.
+fn check_hint(c: &Value, lang: Lang) -> Hint {
+    if s(&c["status"]) == "checking" {
+        Hint::says(lang.pick("检查中…", "Checking…"))
+    } else {
+        Hint::checks(lang.pick("重新检查", "Check Again"))
+    }
+}
+
+/// The words of an account sign-in (`login`, the method's name): whether it is signed in, the
+/// editor's button and the card menu's item.
+fn login_line(c: &Value, login: &str, lang: Lang) -> Value {
+    if c["loggedIn"] == true {
+        json!({
+            "text": tr!(lang, "已登录 {login}。", "Signed in to {login}."),
+            "button": lang.pick("重新登录", "Sign In Again"),
+            "menu": tr!(lang, "重新登录 {login}", "Sign In Again to {login}"),
+        })
+    } else {
+        json!({
+            "text": lang.pick("还没有登录。", "Not signed in."),
+            "button": lang.pick("现在登录", "Sign In Now"),
+            "menu": tr!(lang, "登录 {login}", "Sign In to {login}"),
+        })
+    }
+}
+
 /// What deleting agent `id` does to the digital employees on it, for the confirmation: they lose
 /// their Agent and need another. None when no employee uses it.
 fn delete_note(id: &str, employees: &[impl AsRef<Employee>], lang: Lang) -> Option<String> {
@@ -254,6 +332,13 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
         .and_then(|a| a.iter().find(|a| a["id"] == c["auth"] && a["login"] == true));
     c["loginLabel"] = login.map_or(Value::Null, |a| json!(catalog_label(lang, s(&a["label"]))));
     c["phaseNote"] = json!(phase_note(phase, s(&c["loginLabel"]), lang));
+    c["loginLine"] = match c["loginLabel"].as_str() {
+        Some(label) => login_line(c, label, lang),
+        None => Value::Null,
+    };
+    c["modelsHint"] = json!(models_hint(c, lang));
+    c["permissionsHint"] = json!(permissions_hint(c, lang));
+    c["checkHint"] = json!(check_hint(c, lang));
     if let Some(log) = c["loginLog"].as_str() {
         let (clean, urls) = login_log(log);
         c["loginLog"] = json!(clean);

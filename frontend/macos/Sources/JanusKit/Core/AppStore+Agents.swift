@@ -19,7 +19,7 @@ extension AppStore {
         let before = agent(id)
         await loadSetup()
         // The server words how the check ended (`checkNote`).
-        if before.flatMap(CheckStatus.of) == .checking, let c = agent(id), let note = c["checkNote"].string { show(note) }
+        if before.flatMap(AgentPhase.of) == .checking, let c = agent(id), let note = c["checkNote"].string { show(note) }
     }
 
     /// What an Agent's configuration on this Mac would bring in (`GET /api/agents/local-config`),

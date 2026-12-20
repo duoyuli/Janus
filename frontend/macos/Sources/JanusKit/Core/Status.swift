@@ -102,13 +102,20 @@ enum ConnectorPreset: String, CaseIterable {
     case github, gmail, notion, calendar, reminders, notes, custom
 }
 
-/// Where an Agent's configuration check is (`agents/mod.rs`, `CheckStatus`). `outdated` passed a
-/// check an older Janus read: it works as passed and is checked again in the background.
-enum CheckStatus: String, CaseIterable {
-    case unchecked, checking, ok, outdated, error
+/// A line about an Agent's check where its results go (`modelsHint`, `permissionsHint`,
+/// `checkHint` of `GET /api/setup`), as the server words it: the link that starts a check
+/// (`check`), or only how things stand.
+struct CheckHint {
+    let text: String
+    let tone: Tone
+    let check: Bool
 
-    /// Agent `c`'s check; nil for a state this app does not know, which offers no action.
-    static func of(_ c: JSON) -> CheckStatus? { CheckStatus(rawValue: c["status"].str) }
+    init?(_ j: JSON) {
+        guard let text = j["text"].string else { return nil }
+        self.text = text
+        tone = j.tone()
+        check = j["check"].bool == true
+    }
 }
 
 /// Where an Agent stands for the person (`agents/mod.rs`, `AgentPhase`): signing in, then the check.

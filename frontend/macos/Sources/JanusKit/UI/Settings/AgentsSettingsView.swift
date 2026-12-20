@@ -67,7 +67,6 @@ struct AgentRow: View {
         let k = store.kind(agent["kind"].str)
         let (label, tone) = status
         let employees = store.employees.filter { $0.agent == agent["id"].str }
-        let login = agent["loginLabel"].string
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 12) {
                 Button(action: edit) {
@@ -94,7 +93,7 @@ struct AgentRow: View {
                 }
                 Dot(tone: tone, text: label).frame(width: 90, alignment: .leading).accessibilityElement(children: .combine)
                 MoreMenu {
-                    if let login { Button(String("\(agent["loggedIn"].truthy ? L.text("重新登录") : L.text("登录")) \(login)")) { Task { await store.login(agent["id"].str) } } }
+                    if let login = agent["loginLine"]["menu"].string { Button(login) { Task { await store.login(agent["id"].str) } } }
                     Button(L.text("检查配置")) { Task { await store.checkAgent(agent["id"].str) } }
                     Button(L.text("编辑…"), action: edit)
                     Button(L.text("在这个 Agent 上新建数字员工…"), action: newEmployee)
@@ -319,16 +318,16 @@ struct AgentEditor: View {
                 } else {
                     ForEach(auth["fields"].array, id: \.self) { f in inputField(f, prev) }
                 }
-                if auth["login"].truthy, let prev {
+                if auth["login"].truthy, let prev, prev["loginLine"].exists {
                     HStack {
-                        Text(prev["loggedIn"].truthy ? L.text("已登录 \(auth["label"].str)。") : L.text("还没有登录。")).font(.callout).foregroundStyle(.secondary)
-                        Button(prev["loggedIn"].truthy ? L.text("重新登录") : L.text("现在登录")) { Task { await store.login(prev["id"].str) } }.buttonStyle(.link)
+                        Text(prev["loginLine"]["text"].str).font(.callout).foregroundStyle(.secondary)
+                        Button(prev["loginLine"]["button"].str) { Task { await store.login(prev["id"].str) } }.buttonStyle(.link)
                     }
                 }
             }
             if let prev, !prev["checks"].array.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if CheckStatus.of(prev) != .checking { Button(L.text("重新检查")) { Task { await store.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(L.text("检查中…")).font(.caption).foregroundStyle(.secondary) } }
+                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if let hint = CheckHint(prev["checkHint"]) { if hint.check { Button(hint.text) { Task { await store.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(hint.text).font(.caption).foregroundStyle(.secondary) } } }
                     CheckList(agent: prev)
                 }
                 .padding(12)
@@ -462,10 +461,10 @@ struct AgentEditor: View {
             do {
                 let agent = try await store.save(.agents, body)
                 let id = agent["id"].str
-                let auth = store.kind(agent["kind"].str)?["auths"].array.first { $0["id"].str == agent["auth"].str && $0["login"].truthy }
                 store.show(L.text("已保存 \(agent["name"].str)，正在检查配置"))
                 dismiss()
-                if auth != nil && store.agent(id)?["loggedIn"].truthy != true { await store.login(id) } else { await store.checkAgent(id) }
+                // Not signed in (or a sign-in under way), as the server's phase says: sign in first, which checks after.
+                if let phase = store.agent(id).flatMap(AgentPhase.of), [.loggedOut, .loggingIn].contains(phase) { await store.login(id) } else { await store.checkAgent(id) }
             } catch { store.fail(error) }
         }
     }

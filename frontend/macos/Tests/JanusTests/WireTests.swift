@@ -56,11 +56,10 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 }
 
 /// The settings' and the steward's states the app compares: a source's kind and a connector's
-/// preset, an agent's check, a runtime's job.
+/// preset, a runtime's job.
 @Test func settingsAndStewardStatesMatchTheBackend() throws {
     #expect(Set(SourceKind.allCases.map(\.rawValue)) == (try backendEnum("SourceKind")))
     #expect(Set(ConnectorPreset.allCases.map(\.rawValue)) == (try backendEnum("Preset")))
-    #expect(Set(CheckStatus.allCases.map(\.rawValue)) == (try backendEnum("CheckStatus")))
     #expect(Set(RuntimeJob.State.allCases.map(\.rawValue)) == (try backendEnum("JobState")))
     #expect(Set(RuntimeJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
     // The WeChat view's states are written where the view is built.
