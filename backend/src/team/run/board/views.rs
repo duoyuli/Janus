@@ -28,7 +28,7 @@ impl App {
         let events = self.k.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
         // The usage ledger is read-only and never a reason to fail: a subtask without usage still
         // answers, saying 「未上报」.
-        let usage = crate::usage::ledger(&events);
+        let usage = janus_agents::usage::ledger(&events);
         let st = run.hub.st.lock().unwrap();
         let Some(t) = st.subtasks.iter().find(|t| t.def.id == subtask) else {
             return Err(no_subtask(lang, subtask));

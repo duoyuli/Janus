@@ -5,10 +5,10 @@
 //! `agents::readiness`); this only picks them out and adds the list of what is left.
 
 use super::{catalog_label, dress_agent};
-use crate::agents::kinds::AgentKind;
-use crate::agents::{AgentCheck, AgentPhase, AgentView};
 use crate::employee::{Employee, EmployeeView};
 use crate::setup::readiness;
+use janus_agents::kinds::AgentKind;
+use janus_agents::{AgentCheck, AgentPhase, AgentView};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
@@ -60,7 +60,7 @@ fn agent(c: &Value) -> Value {
 
 /// The kinds of agent and how each signs in, with the fields each way takes.
 fn kinds(lang: Lang) -> Value {
-    let all = crate::agents::catalog::kinds();
+    let all = janus_agents::catalog::kinds();
     json!(
         all.as_array()
             .into_iter()
@@ -239,7 +239,7 @@ pub fn status(
     teams: usize,
     lang: Lang,
 ) -> Value {
-    let catalog = crate::agents::catalog::kinds();
+    let catalog = janus_agents::catalog::kinds();
     let left = left(&agents, &employees, steward, teams, lang);
     let listed: Vec<Value> = employees
         .iter()
@@ -286,7 +286,7 @@ mod tests {
         let agent = |id: &str, phase: &str| {
             let phase = AgentPhase::parse(phase).unwrap();
             let status = if phase == AgentPhase::Error { "error" } else { "unchecked" };
-            crate::agents::test_view(
+            janus_agents::testkit::test_view(
                 id,
                 "codex",
                 phase,

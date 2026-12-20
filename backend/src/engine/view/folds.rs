@@ -12,14 +12,14 @@ impl App {
     /// there is no such run. The whole log is read only for a replayed position, or when the
     /// running ledger must be made again (`usage::Running`). A live page asks with `until` its
     /// newest event: that is the kept fold's position, and its running ledger answers.
-    pub fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<crate::usage::Ledger>> {
+    pub fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<janus_agents::usage::Ledger>> {
         if self.k.db.record(id)?.is_none() {
             return Ok(None);
         }
         let ledger = self.views.current_mut(
             id,
             |after| self.k.db.events(id, after),
-            |f| -> Result<Option<crate::usage::Ledger>> {
+            |f| -> Result<Option<janus_agents::usage::Ledger>> {
                 // Events written since the position asked for: the ledger at it is not this one.
                 if until.is_some_and(|until| until != f.seq()) {
                     return Ok(None);
@@ -30,7 +30,7 @@ impl App {
                 // Made again from the log up to the fold's own position, and kept: exactly the
                 // ledger asked for, and the next ask (the live page's always names a position)
                 // reads it instead of the whole log again.
-                f.usage = crate::usage::Running::of(&self.k.db.events_until(id, f.seq())?);
+                f.usage = janus_agents::usage::Running::of(&self.k.db.events_until(id, f.seq())?);
                 Ok(f.usage.ledger())
             },
         )??;
@@ -41,7 +41,7 @@ impl App {
             Some(until) => self.k.db.events_until(id, until)?,
             None => self.k.db.events(id, 0)?,
         };
-        Ok(Some(crate::usage::ledger(&events)))
+        Ok(Some(janus_agents::usage::ledger(&events)))
     }
 
     /// Run `id`'s fold up to and including seq `until`.

@@ -1,8 +1,8 @@
 //! How the "Add Agent" dialog shows a kind of agent and its ways to sign in: each kind's profile
 //! gives its entry (`Profile::catalog`).
 
-use crate::agents::AuthMethod;
-use crate::agents::kinds::AgentKind;
+use crate::AuthMethod;
+use crate::kinds::AgentKind;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
@@ -12,7 +12,7 @@ use serde_json::Value;
 use serde_json::json;
 
 /// One kind of agent in the "Add Agent" dialog: its kind and its sign-in methods.
-pub(crate) struct Kind {
+pub struct Kind {
     pub name: &'static str,
     pub desc: &'static str,
     pub color: &'static str,
@@ -27,7 +27,7 @@ pub(crate) struct Kind {
 
 /// A way to sign in, by its method (`AuthMethod`).
 #[derive(Serialize)]
-pub(crate) struct Auth {
+pub struct Auth {
     pub id: AuthMethod,
     pub label: &'static str,
     pub desc: &'static str,
@@ -48,7 +48,7 @@ pub(crate) struct Auth {
 janus_base::wire_enum! {
     /// What a sign-in field holds, which is where it is kept: a plain field on the agent
     /// (`Agent::set_field`), or a secret in its secrets file.
-    pub(crate) enum FieldKey {
+    pub enum FieldKey {
         Source = "source",
         BaseUrl = "baseUrl",
         Api = "api",
@@ -60,7 +60,7 @@ janus_base::wire_enum! {
 
 janus_base::wire_enum! {
     /// How the editor shows a field: a line of text, a secret, or a choice of `options`.
-    pub(crate) enum FieldType {
+    pub enum FieldType {
         Text = "text",
         Secret = "secret",
         Select = "select",
@@ -69,7 +69,7 @@ janus_base::wire_enum! {
 
 /// One field of a sign-in method.
 #[derive(Serialize)]
-pub(crate) struct Field {
+pub struct Field {
     pub key: FieldKey,
     pub label: &'static str,
     #[serde(rename = "type")]
@@ -159,7 +159,7 @@ pub fn kinds() -> Value {
 }
 
 /// A configured variable replaces any default of the same name; an empty value removes it.
-pub(crate) fn override_env(env: &mut Vec<(String, String)>, k: &str, v: &str) {
+pub fn override_env(env: &mut Vec<(String, String)>, k: &str, v: &str) {
     env.retain(|(name, _)| name != k);
     if !v.is_empty() {
         env.push((k.to_string(), v.to_string()));

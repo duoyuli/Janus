@@ -5,8 +5,8 @@
 //! Nothing here writes an agent's configuration.
 
 use super::{Body, Resource, ResourceKind, place_skill};
-use crate::agents::kinds::AgentKind;
 use anyhow::Result;
+use janus_agents::kinds::AgentKind;
 use janus_base::lang::Lang;
 use serde::Serialize;
 use serde_json::{Value, json};

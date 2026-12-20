@@ -2,13 +2,13 @@
 //! employee and its agent (`employee_member`) with its skills copied for it (`bundle_members`); a
 //! goal run's team and a Solo's one member are made the same way.
 
-use crate::agents::kinds::AgentKind;
-use crate::agents::session_options::{member_session, session_label};
 use crate::app::App;
 use crate::employee::Employee;
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::library::store::LibraryDb;
 use anyhow::{Result, bail};
+use janus_agents::kinds::AgentKind;
+use janus_agents::session_options::{member_session, session_label};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -68,7 +68,7 @@ impl App {
         if agent_id.is_empty() {
             bail!("数字员工「{}」还没有绑定 Agent", employee.name);
         }
-        let agent = self.agent(agent_id)?;
+        let agent = self.agents.agent(agent_id)?;
         let session = member_session(&employee.session, &agent);
         let permission = session_label(&session, agent.controls());
         Ok(Member {

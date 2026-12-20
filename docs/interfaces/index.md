@@ -15,7 +15,7 @@
 - [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)：服务端由事件推出、客户端只展示的 Run 的视图、输入框的建议、会话的资源和收件箱。阅读时机：修改 `backend/src/api/views.rs`、`backend/src/engine/view/` 给出的字段或收件箱的接口。
 - [HTTP API：管家](20261206-http_api_steward.md)：`/api/steward` 下只回答本机应用的管家接口。阅读时机：修改 `backend/src/api/steward.rs` 或应用调用的管家接口。
 - [事件参考](20261031-events.md)：事件结构、`data.key` 约定和全部事件类型。阅读时机：新增、修改或依赖某个事件类型或 `data` 字段。
-- [用量](20261213-usage.md)：用量账本的口径（会话记录、费用、归集、完整性、时间和提醒）和读用量的接口（Run 的用量账本、时间段用量、模型价格）。阅读时机：修改 `backend/src/usage/`、`session.usage` 的字段、Agent 会话记录的读取，或用量和价格的接口。
+- [用量](20261213-usage.md)：用量账本的口径（会话记录、费用、归集、完整性、时间和提醒）和读用量的接口（Run 的用量账本、时间段用量、模型价格）。阅读时机：修改 `backend/crates/janus-agents/src/usage/`、`session.usage` 的字段、Agent 会话记录的读取，或用量和价格的接口。
 - [看板 MCP 工具](20261031-board_mcp.md)：MCP 端点与传输（按席位分辨负责人和子任务）、负责人和协作者的工具（含交结果的 `submit` 和提问的 `ask`）、值班和团队记忆的工具、编排校验规则、验收标准。阅读时机：修改 `App::mcp`、`LeadTool`、`MemberTool`、`hand_in`、`validate_orchestration`、`evidence::gaps_for`，或负责人调用看板出现问题。
 - [ACP 集成](20261031-acp_integration.md)：stdio 传输、`initialize` 能力、使用的 ACP 方法、`_meta` 扩展、会话设置、Codex 目标状态和用户请求的回复格式。阅读时机：修改 `backend/src/engine/acp/client.rs`、`new_session`、`configure_session`、`stream_prompt`、`user_request`，或接入新的 运行组件。
 - [命令行](20261205-cli.md)：`janus` 命令，让用户自己的 Agent 配置 Janus：应用里的入口、能配的三样、命令和凭据的传法、`janus status` 的内容。阅读时机：修改 `backend/src/cli/mod.rs`、`cli/guide.*.md`、`setup_view/status.rs`，或「让 Agent 来配置」。

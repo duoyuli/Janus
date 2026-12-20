@@ -693,7 +693,7 @@ mod tests {
         use serde_json::json;
         let dir = janus_base::testkit::scratch::dir("steward-list-teams");
         let app = crate::app::test_app(&dir);
-        let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
+        let agent = janus_agents::testkit::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
         app.k.db.put_config(janus_store::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });

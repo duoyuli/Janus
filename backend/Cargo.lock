@@ -1282,6 +1282,7 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "image",
+ "janus-agents",
  "janus-assets",
  "janus-base",
  "janus-code-mode",
@@ -1303,6 +1304,26 @@ dependencies = [
  "tokio-native-tls",
  "tokio-stream",
  "tokio-util",
+ "toml",
+]
+
+[[package]]
+name = "janus-agents"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "janus-base",
+ "janus-kernel",
+ "janus-model",
+ "janus-store",
+ "jiff 1.1.1",
+ "reqwest",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
  "toml",
 ]
 

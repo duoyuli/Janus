@@ -251,7 +251,7 @@ async fn a_pause_does_not_outlive_the_delivery_after_a_restart() {
         ),
     ] {
         let e = json!({ "ts": now_ms(), "type": kind, "actor": "lead", "data": data });
-        restarted.k.db.insert_event(&crate::usage::event_from_json(&run, &e)).unwrap();
+        restarted.k.db.insert_event(&janus_agents::testkit::event_from_json(&run, &e)).unwrap();
     }
     restarted.recover().unwrap();
     assert_eq!(left_to(&restarted, &run), "goes_on");
@@ -302,7 +302,7 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
     again
         .k
         .db
-        .insert_event(&crate::usage::event_from_json(
+        .insert_event(&janus_agents::testkit::event_from_json(
             &working,
             &json!({ "ts": now_ms(), "type": "run.recovered", "actor": "janus", "data": { "auto": true } }),
         ))

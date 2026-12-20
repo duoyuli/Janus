@@ -13,7 +13,7 @@ pub(crate) struct Ctx<'a> {
     /// The lead's goal session, with how its kind's `/goal` behaves: a prompt that returns while
     /// the agent's goal is still active does not end the turn; the session is followed until the
     /// goal settles.
-    pub(crate) goal: Option<&'static crate::agents::kinds::Goal>,
+    pub(crate) goal: Option<&'static janus_agents::kinds::Goal>,
 }
 
 impl Ctx<'_> {

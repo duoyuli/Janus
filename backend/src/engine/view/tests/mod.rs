@@ -628,7 +628,7 @@ fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
         app.k.db.insert_event(e).unwrap();
     }
     let at = |until: Option<i64>| serde_json::to_value(app.usage_ledger("r1", until).unwrap().unwrap()).unwrap();
-    let counted = |log: &Log, n: usize| serde_json::to_value(crate::usage::ledger(&log.events[..n])).unwrap();
+    let counted = |log: &Log, n: usize| serde_json::to_value(janus_agents::usage::ledger(&log.events[..n])).unwrap();
     let newest = log.events.len();
     assert_eq!(at(Some(newest as i64)), counted(&log, newest));
     assert_eq!(at(None), counted(&log, newest));

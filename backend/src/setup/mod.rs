@@ -1,6 +1,6 @@
 //! What the setup screens read (`GET /api/setup` and the pages under it): whether work can start
 //! (`readiness`) and the words each page shows (`view`). The objects themselves are their owners':
-//! agents (`crate::agents`), digital employees (`crate::employee`), teams (`crate::team`) and the
+//! agents (`janus_agents`), digital employees (`crate::employee`), teams (`crate::team`) and the
 //! library (`crate::library`); the person's language and time zone are `janus_kernel::prefs`.
 
 pub mod readiness;

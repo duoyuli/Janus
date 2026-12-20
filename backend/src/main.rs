@@ -1,4 +1,3 @@
-mod agents;
 mod api;
 mod app;
 mod chat;
@@ -11,7 +10,6 @@ mod library;
 mod setup;
 mod steward;
 mod team;
-mod usage;
 
 use crate::app::{App, Configs};
 use anyhow::Result;
@@ -171,7 +169,7 @@ async fn main() -> Result<()> {
             max_running_runs: settings.max_running_runs,
             run_token_reference: settings.run_token_reference,
         },
-        agents: crate::agents::AgentsConfig { runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER },
+        agents: janus_agents::AgentsConfig { runtime_check_after: janus_agents::runtimes::FIRST_CHECK_AFTER },
         steward: steward::StewardConfig {
             tick: steward::agent::work::TICK,
             wechat_url: settings.wechat_url.clone(),
@@ -199,9 +197,9 @@ async fn main() -> Result<()> {
     periodic(
         &app,
         "runtime update check stopped",
-        app.agents_cfg.runtime_check_after,
-        crate::agents::runtimes::CHECK_EVERY,
-        |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_runtime_updates()).await?) },
+        app.agents.cfg.runtime_check_after,
+        janus_agents::runtimes::CHECK_EVERY,
+        |app| async move { Ok(tokio::task::spawn_blocking(move || app.agents.check_runtime_updates()).await?) },
     );
     // The steward: whether the daily brief is due, every minute; collecting its notifications,
     // every minute, and its other sources, every quarter hour. The three by the minute start one
@@ -247,8 +245,8 @@ async fn main() -> Result<()> {
         &app,
         "model prices not synced",
         Duration::from_secs(60),
-        crate::usage::prices::CHECK_EVERY,
-        |app| async move { app.sync_prices(false).await.map(drop) },
+        janus_agents::usage::prices::CHECK_EVERY,
+        |app| async move { app.agents.sync_prices(false).await.map(drop) },
     );
 
     let addr = app.k.cfg.addr.clone();

@@ -39,8 +39,8 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
     let t3 = board.split("[完成] T3").nth(1).expect("T3 on the board").split("\n- ").next().unwrap();
     assert!(t3.contains("\n  用时：") && !t3.contains("上下文"), "{board}");
 
-    use crate::usage::Completeness;
-    let l = crate::usage::ledger(&events(&h.app, &run));
+    use janus_agents::usage::Completeness;
+    let l = janus_agents::usage::ledger(&events(&h.app, &run));
     // The quota rows replace the main-loop usage: 1500 for the main model and 500 for a subagent.
     let t1 = l.subtask("T1").unwrap();
     assert_eq!(
@@ -85,14 +85,14 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
 
     // The same events, read back by a new process, give the same ledger.
     let last = evs.last().unwrap().seq;
-    let before = crate::usage::ledger(&evs);
+    let before = janus_agents::usage::ledger(&evs);
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
     let replayed: Vec<Event> = app2.k.db.events(&run, 0).unwrap().into_iter().filter(|e| e.seq <= last).collect();
     assert_eq!(
         serde_json::to_value(&before).unwrap(),
-        serde_json::to_value(crate::usage::ledger(&replayed)).unwrap(),
+        serde_json::to_value(janus_agents::usage::ledger(&replayed)).unwrap(),
         "replay and restart give the same numbers"
     );
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -115,19 +115,19 @@ async fn a_cancelled_run_marks_the_running_attempt_and_keeps_reported_usage() {
     .await;
     act(&h, &run, json!({ "type": "cancel" }));
     wait_until(&h.app, &run, "cancel", |e| has(e, "run.cancelled")).await;
-    let l = crate::usage::ledger(&events(&h.app, &run));
+    let l = janus_agents::usage::ledger(&events(&h.app, &run));
     assert_eq!(l.subtask("T1").unwrap().tokens.total, Some(2000), "usage reported before the cancel stays");
     let t2 = l.attempts.iter().find(|a| a.subtask == "T2").unwrap();
-    assert_eq!(t2.state, crate::usage::AttemptState::Cancelled);
+    assert_eq!(t2.state, janus_agents::usage::AttemptState::Cancelled);
     assert_eq!(t2.note.as_deref(), Some("任务被取消"));
     assert!(t2.duration_ms.is_some_and(|ms| ms >= 0), "{:?}", t2);
     assert_eq!(t2.tokens.total, None, "the cancelled attempt reported nothing: {:?}", t2);
     assert!(
-        l.subtask_lines("T2", &crate::usage::Names::new(), janus_base::lang::Lang::Zh)
+        l.subtask_lines("T2", &janus_agents::usage::Names::new(), janus_base::lang::Lang::Zh)
             .iter()
             .any(|x| x.contains("已取消")),
         "{:?}",
-        l.subtask_lines("T2", &crate::usage::Names::new(), janus_base::lang::Lang::Zh)
+        l.subtask_lines("T2", &janus_agents::usage::Names::new(), janus_base::lang::Lang::Zh)
     );
     let _ = std::fs::remove_dir_all(&h.dir);
 }

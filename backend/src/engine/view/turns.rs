@@ -163,7 +163,7 @@ pub(super) fn shown<'a>(evs: &[&'a Event], st: &RunState, conflicts: &[&Event]) 
 /// they switched nothing.
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 fn repeated_modes(evs: &[&Event]) -> HashSet<i64> {
-    let mut modes: HashMap<(&str, Option<&str>), crate::agents::session_options::ModeTrack> = HashMap::new();
+    let mut modes: HashMap<(&str, Option<&str>), janus_agents::session_options::ModeTrack> = HashMap::new();
     let mut out = HashSet::new();
     for e in evs.iter().filter(|e| matches!(e.kind(), EventKind::SessionControls | EventKind::SessionControl)) {
         if !modes.entry((e.actor.as_str(), e.subtask.as_deref())).or_default().event(e) {

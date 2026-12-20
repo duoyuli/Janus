@@ -20,8 +20,7 @@ use janus_base::wire_enum;
 use serde_json::Value;
 use std::path::Path;
 
-#[cfg(test)]
-pub(crate) use pi::PI_PROVIDER_VAR;
+pub use pi::PI_PROVIDER_VAR;
 pub use profile::{
     AccountLogin, ApiCheck, BoardWait, ConfigDir, Fit, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel,
     NativeWait, Profile, RecordLayout, RecordLine, Records,
@@ -149,12 +148,12 @@ mod tests {
     /// a kind that cannot lead says so in its note, one that can does not.
     #[test]
     fn each_profile_agrees_with_itself() {
-        use crate::agents::AuthMethod;
-        use crate::agents::catalog::FieldKey;
+        use crate::AuthMethod;
+        use crate::catalog::FieldKey;
         for kind in AgentKind::ALL {
             let p = kind.profile();
             let home = p.home.trim_start_matches("~/");
-            let hidden = crate::agents::host_env::DEFAULT_HIDDEN;
+            let hidden = crate::host_env::DEFAULT_HIDDEN;
             assert!(
                 hidden.iter().any(|(h, _)| home == *h || home.starts_with(&format!("{h}/"))),
                 "{kind:?}: {home} is hidden by default"

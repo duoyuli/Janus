@@ -6,7 +6,7 @@
 //! (instructions, skills and MCP come from Janus alone) and what the person thinks too risky, in
 //! one list they edit in the settings; Janus home is always hidden.
 
-use crate::app::App;
+use crate::Agents;
 use anyhow::{Result, bail};
 use janus_base::layout::Sandbox;
 use janus_base::turn::Turns;
@@ -277,7 +277,7 @@ const TRY_FOR: Duration = Duration::from_secs(20);
 #[derive(Default)]
 pub(crate) struct HostMirror(Turns);
 
-impl App {
+impl Agents {
     /// The paths hidden from every sandbox: the person's list (the defaults until they change it),
     /// and Janus home when it is in the home folder.
     pub fn host_hidden(&self) -> Result<Vec<String>> {
@@ -388,7 +388,7 @@ impl App {
             bail!("请填写要试的命令，例如 gh auth status");
         }
         let probe = self.k.cfg.layout.host_probe();
-        let env = crate::agents::sandbox::sandbox_vars(&probe)?;
+        let env = crate::sandbox::sandbox_vars(&probe)?;
         self.link_host(&probe)?;
         let mut mine: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "HOME").collect();
         mine.push(("HOME".into(), self.k.cfg.host_home.to_string_lossy().to_string()));
@@ -489,7 +489,7 @@ mod tests {
     #[test]
     fn the_hidden_list_starts_as_the_defaults_and_applies_everywhere() {
         let dir = janus_base::testkit::scratch::dir("the_hidden_list_starts_as_the_defaults_and_applies_everywhere");
-        let app = crate::app::test_app_with(&dir.join("janus"), |_| {});
+        let app = crate::testkit::agents(&dir.join("janus"));
         let home = app.k.cfg.host_home.clone();
         for p in [".codex", ".aws", ".config/gh", KEYCHAIN] {
             std::fs::create_dir_all(home.join(p)).unwrap();
@@ -532,8 +532,8 @@ mod tests {
     #[test]
     fn janus_home_is_always_hidden() {
         let dir = janus_base::testkit::scratch::dir("janus_home_is_always_hidden");
-        let app = crate::app::test_app_with(&dir.join("host-home/.janus"), |c| {
-            c.shared.host_home = dir.join("host-home");
+        let app = crate::testkit::agents_with(&dir.join("host-home/.janus"), |c| {
+            c.host_home = dir.join("host-home");
         });
         assert_eq!(app.host_hidden().unwrap().last().unwrap(), ".janus");
         let agent = app.k.cfg.layout.agent_sandbox("a1");
@@ -547,7 +547,7 @@ mod tests {
     #[tokio::test]
     async fn a_command_runs_as_the_person_and_as_an_agent() {
         let dir = janus_base::testkit::scratch::dir("a_command_runs_as_the_person_and_as_an_agent");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         std::fs::create_dir_all(app.k.cfg.host_home.join(".aws")).unwrap();
         std::fs::write(app.k.cfg.host_home.join(".aws/config"), "aws").unwrap();
         std::fs::write(app.k.cfg.host_home.join(".gitconfig"), "git").unwrap();

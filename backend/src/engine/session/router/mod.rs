@@ -365,7 +365,7 @@ impl App {
             bail!(tr!(who.lang(), "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
         };
         let sandbox = self.k.cfg.layout.server_sandbox(&item.id);
-        self.link_host(&sandbox)?;
+        self.agents.link_host(&sandbox)?;
         let open = || who.server_log(self, &item.name);
         let b = Backend::start(server, &self.mcp_values(&item.id), &sandbox, &who.workdir(), open, START_WAIT).await?;
         if router.closed.load(Ordering::SeqCst) {

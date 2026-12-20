@@ -15,7 +15,7 @@ enum HostEnv {
         hidden.filter { $0["here"].bool == true || Why.of($0) == .custom }
     }
 
-    /// Why a path is hidden (`why` of the list, from `Why` in `backend/src/agents/host_env.rs`):
+    /// Why a path is hidden (`why` of the list, from `Why` in `backend/crates/janus-agents/src/host_env.rs`):
     /// an agent's own settings or something sensitive by default, or the person added it.
     enum Why: String, CaseIterable {
         case agent, sensitive, custom

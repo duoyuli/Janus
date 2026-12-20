@@ -1,30 +1,30 @@
 //! How a session of an agent is started: its ACP process, with the agent's sandbox, its
 //! runtime and the variables and credentials configured on it (`App::spec_for`).
 
-use crate::agents::catalog::override_env;
-use crate::agents::environment::{private_env_value, read_secrets};
-use crate::agents::kinds::ConfigDir;
-use crate::agents::sandbox::is_sandbox_var;
 use crate::app::App;
 use crate::engine::acp::client::AgentSpec;
 use anyhow::Context;
 use anyhow::Result;
+use janus_agents::catalog::override_env;
+use janus_agents::environment::{private_env_value, read_secrets};
+use janus_agents::kinds::ConfigDir;
+use janus_agents::sandbox::is_sandbox_var;
 
 impl App {
     /// How to start this agent's ACP process, with its isolated home and credentials.
     // @project-doc docs/operations/20261031-security.md#agent_isolation
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
     pub fn spec_for(&self, id: &str) -> Result<AgentSpec> {
-        let c = self.agent(id)?;
+        let c = self.agents.agent(id)?;
         let s = read_secrets(&self.k.cfg.layout.agent_secrets(id))?;
         let secret = |k: &str| s[k].as_str().unwrap_or("").to_string();
-        let home = self.agent_config(id).to_string_lossy().to_string();
+        let home = self.agents.agent_config(id).to_string_lossy().to_string();
         // Sandbox first, then the runtime's defaults and the variables configured on this agent
         // (an empty value unsets one), then its isolation and credentials, so nothing the user
         // typed can point the agent back at the host's own directories.
         // @project-doc docs/domains/20261031-agents_and_employees.md#agent_env
         let kind = c.kind;
-        let mut env = self.sandbox_env(id)?;
+        let mut env = self.agents.sandbox_env(id)?;
         env.extend(kind.profile().default_env.iter().map(|(k, v)| (k.to_string(), v.to_string())));
         for (k, v) in c.env.iter().filter(|(k, _)| !is_sandbox_var(k)) {
             let value = v
@@ -38,7 +38,7 @@ impl App {
         }
         kind.driver().prepare_config(
             &c,
-            &self.agent_config(id),
+            &self.agents.agent_config(id),
             &self.k.cfg.layout.agent_sandbox(id).home,
             &self.k.cfg.host_home,
         )?;
@@ -50,13 +50,165 @@ impl App {
             env.push((var.to_string(), b));
         }
         env.extend(kind.profile().launch_env(&c, &secret).into_iter().map(|(k, v)| (k.to_string(), v)));
-        let (entry, version) = self.runtime_entry(kind)?;
-        env.extend(self.runtime_env(kind, &entry));
+        let (entry, version) = self.agents.runtime_entry(kind)?;
+        env.extend(self.agents.runtime_env(kind, &entry));
         let runtime = kind.profile().runtime;
         let (program, mut args) = runtime.command(&entry, &self.k.cfg.node, runtime.acp_args());
         if let ConfigDir::Flag(flag) = kind.profile().config_dir {
             args.extend([flag.to_string(), home]);
         }
         Ok(AgentSpec { id: id.to_string(), kind, name: c.name.clone(), program, args, env, pin: Some(version) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use janus_agents::kinds::AgentKind;
+    use janus_base::testkit::input;
+    use serde_json::{Value, json};
+    use std::collections::HashMap;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn claude_exports_reach_the_runtime_and_private_values_round_trip_by_name() {
+        let dir =
+            janus_base::testkit::scratch::dir("claude_exports_reach_the_runtime_and_private_values_round_trip_by_name");
+        let app = crate::app::test_app(&dir);
+        let exports = [
+            ("ANTHROPIC_BASE_URL", "https://gateway.example.com"),
+            ("ANTHROPIC_AUTH_TOKEN", "test-token-value"),
+            ("ANTHROPIC_MODEL", "deepseek-v4.1-flash"),
+            ("ANTHROPIC_DEFAULT_OPUS_MODEL", "deepseek-v4.1-flash"),
+            ("ANTHROPIC_DEFAULT_SONNET_MODEL", "deepseek-v4.1-flash"),
+            ("ANTHROPIC_DEFAULT_HAIKU_MODEL", "deepseek-v4.1-flash"),
+            ("CLAUDE_CODE_SUBAGENT_MODEL", "deepseek-v4.1-flash"),
+            ("CLAUDE_CODE_EFFORT_LEVEL", "max"),
+            ("CLAUDE_CODE_AUTO_COMPACT_WINDOW", "786432"),
+        ];
+        let mut body = json!({ "kind":"claude", "auth":"apikey", "newId":"gateway",
+            "envText":exports.map(|(k,v)| format!("export {k}={v}")).join("\n") });
+        let saved = app.agents.save_agent(&input(body.clone())).unwrap();
+        let id = "gateway";
+        assert_eq!(saved.id, id);
+        assert!(app.credential_check(&saved).0);
+        let saved = json!(saved);
+        let env: HashMap<_, _> = app.spec_for(id).unwrap().env.into_iter().collect();
+        for (k, v) in exports {
+            assert_eq!(env[k], v);
+        }
+        assert!(!env.contains_key("ANTHROPIC_API_KEY"));
+        assert_eq!(saved["env"].get("ANTHROPIC_AUTH_TOKEN"), Some(&Value::Null));
+        assert_eq!(saved["env"]["ANTHROPIC_MODEL"], "deepseek-v4.1-flash");
+        for value in [saved, json!(app.agents.agent(id).unwrap()), json!(app.agents.agents().unwrap())] {
+            assert!(!value.to_string().contains("test-token-value"));
+        }
+        // The editor reads every value back, the private one included.
+        let shown = app.agents.agent_env(id).unwrap();
+        assert_eq!(shown["env"]["ANTHROPIC_AUTH_TOKEN"], "test-token-value");
+        assert_eq!(shown["env"]["ANTHROPIC_MODEL"], "deepseek-v4.1-flash");
+        let file = app.k.cfg.layout.agent_secrets("gateway");
+        assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(app.agents.redact(id, "token=test-token-value"), "token=<secret>");
+
+        body["id"] = json!(id);
+        body["envText"] = json!("ANTHROPIC_AUTH_TOKEN\nANTHROPIC_MODEL=other");
+        app.agents.save_agent(&input(body.clone())).unwrap();
+        let launched = || app.spec_for(id).unwrap().env.into_iter().collect::<HashMap<_, _>>();
+        assert_eq!(launched()["ANTHROPIC_AUTH_TOKEN"], "test-token-value");
+        body["envText"] = json!("ANTHROPIC_AUTH_TOKEN=");
+        app.agents.save_agent(&input(body.clone())).unwrap();
+        assert!(!launched().contains_key("ANTHROPIC_AUTH_TOKEN"));
+        body["envText"] = json!("ANTHROPIC_AUTH_TOKEN");
+        assert!(app.agents.save_agent(&input(body.clone())).is_err(), "an absent value cannot be retained");
+        body["envText"] = json!("export ANTHROPIC_API_KEY='new-test-key'\nHOME=/outside");
+        app.agents.save_agent(&input(body.clone())).unwrap();
+        assert_eq!(launched()["ANTHROPIC_API_KEY"], "new-test-key");
+        assert_ne!(launched()["HOME"], "/outside");
+        body["envText"] = json!("MY_GATEWAY_SECRET=private-value");
+        let saved = json!(app.agents.save_agent(&input(body.clone())).unwrap());
+        assert!(!launched().contains_key("ANTHROPIC_API_KEY"), "deleting a line removes its value");
+        assert!(!saved.to_string().contains("private-value"));
+        assert!(!std::fs::read_to_string(&file).unwrap().contains("new-test-key"));
+    }
+
+    #[test]
+    fn no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing() {
+        let dir = janus_base::testkit::scratch::dir("no_agent_can_be_pointed_at_a_config_folder_of_its_own_choosing");
+        let app = crate::app::test_app(&dir);
+        // Every agent's config folder variable, set on every kind of agent: none gets through.
+        let text: Vec<String> = AgentKind::ALL
+            .iter()
+            .filter_map(|r| r.profile().config_dir_var())
+            .map(|v| format!("{v}=/outside"))
+            .collect();
+        for kind in AgentKind::ALL {
+            let id = format!("own-{}", kind.as_str());
+            // Each with the credential it asks for, as the e2e tests' agents have.
+            let key = match kind {
+                AgentKind::Codex => "",
+                AgentKind::Claude => "\nANTHROPIC_AUTH_TOKEN=test-token",
+                AgentKind::Pi | AgentKind::Opencode | AgentKind::Antigravity | AgentKind::Grok => "",
+            };
+            let env_text = text.join("\n") + "\nOWN=mine" + key;
+            let body = json!({ "id": id, "kind": kind.as_str(), "auth": "apikey", "apiKey": "sk-test", "envText": env_text,
+                               "api": "openai-completions", "baseUrl": "https://gateway.example.com/v1" });
+            app.agents.save_agent(&input(body.clone())).unwrap();
+            let spec = app.spec_for(&id).unwrap();
+            assert!(!spec.args.iter().any(|a| a == "/outside"), "{kind:?}: its config folder is its own");
+            let env = spec.env;
+            assert!(env.iter().any(|(k, v)| k == "OWN" && v == "mine"), "{kind:?}: its own variables still go");
+            let outside: Vec<&String> = env.iter().filter(|(_, v)| v == "/outside").map(|(k, _)| k).collect();
+            assert!(outside.is_empty(), "{kind:?} launched with {outside:?} pointing outside");
+        }
+    }
+
+    /// Pi's custom API reaches its launcher as one variable, the key with it; the key stays out of
+    /// the stored agent. Its fields are checked as they are saved.
+    #[test]
+    fn pi_custom_api_reaches_the_launcher() {
+        let dir = janus_base::testkit::scratch::dir("pi_custom_api_reaches_the_launcher");
+        let app = crate::app::test_app(&dir);
+        let body = json!({ "id": "pi-gw", "kind": "pi", "auth": "apikey", "api": "anthropic-messages",
+                           "baseUrl": "http://127.0.0.1:3425", "apiKey": "pi-test-key", "model": "claude-opus-5-5" });
+        let saved = app.agents.save_agent(&input(body.clone())).unwrap();
+        assert_eq!(app.credential_check(&saved), (true, "已保存 Base URL 和 API Key".to_string()));
+        assert!(!json!(app.agents.agents().unwrap()).to_string().contains("pi-test-key"));
+        let env: HashMap<_, _> = app.spec_for("pi-gw").unwrap().env.into_iter().collect();
+        let provider: Value = serde_json::from_str(&env[janus_agents::kinds::PI_PROVIDER_VAR]).unwrap();
+        assert_eq!(
+            provider,
+            json!({ "api": "anthropic-messages", "baseUrl": "http://127.0.0.1:3425", "apiKey": "pi-test-key", "model": "claude-opus-5-5" })
+        );
+
+        let refused = |change: Value| {
+            let mut b = body.clone();
+            b.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+            app.agents.save_agent(&input(b)).unwrap_err().to_string()
+        };
+        assert!(refused(json!({ "baseUrl": "" })).contains("Base URL"));
+        assert!(refused(json!({ "api": "gemini" })).contains("接口格式"));
+        assert!(refused(json!({ "envText": "ANTHROPIC_API_KEY=other" })).contains("ANTHROPIC_API_KEY"));
+        // Copying this Mac's setup passes no custom API.
+        let source = dir.join("pi-agent");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::write(source.join("models.json"), "{}").unwrap();
+        let copied = json!({ "id": "pi-copy", "kind": "pi", "auth": "import", "source": source.to_string_lossy() });
+        app.agents.save_agent(&input(copied)).unwrap();
+        assert!(app.spec_for("pi-copy").unwrap().env.iter().all(|(k, _)| k != janus_agents::kinds::PI_PROVIDER_VAR));
+    }
+
+    #[test]
+    fn claude_gives_up_on_a_silent_model_request_after_two_minutes_unless_the_agent_says_otherwise() {
+        let dir = janus_base::testkit::scratch::dir("claude_silent_request_timeout");
+        let app = crate::app::test_app(&dir);
+        let timeout = |env_text: &str| {
+            let body = json!({ "id": "gateway", "kind": "claude", "auth": "apikey", "envText": env_text });
+            app.agents.save_agent(&input(body.clone())).unwrap();
+            let env: HashMap<_, _> = app.spec_for("gateway").unwrap().env.into_iter().collect();
+            env.get("API_TIMEOUT_MS").cloned()
+        };
+        assert_eq!(timeout("ANTHROPIC_MODEL=m").as_deref(), Some("120000"));
+        assert_eq!(timeout("API_TIMEOUT_MS=600000").as_deref(), Some("600000"));
+        assert_eq!(timeout("API_TIMEOUT_MS="), None, "an empty value unsets the default");
     }
 }

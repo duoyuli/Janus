@@ -3,10 +3,10 @@
 //! each kind (docs/decisions/20261211-agent_drivers.md).
 
 use super::Driver;
-use crate::agents::AuthMethod;
-use crate::agents::agent_records::UsageRecords;
-use crate::agents::catalog::Kind;
-use crate::agents::runtimes::RuntimeDef;
+use crate::AuthMethod;
+use crate::agent_records::UsageRecords;
+use crate::catalog::Kind;
+use crate::runtimes::RuntimeDef;
 use anyhow::Result;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -310,7 +310,7 @@ impl Profile {
 
     /// Whether what its custom API needs is filled in: whether it is, and what to say. `has` tells
     /// whether a secret is saved.
-    pub fn api_check(&self, agent: &crate::agents::Agent, has: &dyn Fn(&str) -> bool) -> (bool, String) {
+    pub fn api_check(&self, agent: &crate::Agent, has: &dyn Fn(&str) -> bool) -> (bool, String) {
         let base_url = agent.base_url.as_deref().unwrap_or_default();
         match self.api_check {
             ApiCheck::Env => (true, format!("由 {} 在试运行时验证环境变量", self.name())),
@@ -412,11 +412,7 @@ impl Profile {
 
     /// The variables a session gets on top of the isolation: the fixed ones, its custom API's key
     /// and what its driver adds for the sign-in (`secret` reads one of its saved secrets).
-    pub fn launch_env(
-        &self,
-        agent: &crate::agents::Agent,
-        secret: &dyn Fn(&str) -> String,
-    ) -> Vec<(&'static str, String)> {
+    pub fn launch_env(&self, agent: &crate::Agent, secret: &dyn Fn(&str) -> String) -> Vec<(&'static str, String)> {
         let mut env: Vec<(&'static str, String)> = self.fixed_env.iter().map(|(k, v)| (*k, v.to_string())).collect();
         if let (AuthMethod::Apikey, Some(var)) = (agent.auth, self.api_key_var) {
             env.push((var, secret("apiKey")));

@@ -3,10 +3,10 @@
 
 use super::{ApiError, ApiResult, Params, Wording, reply};
 use crate::app::App;
-use crate::usage::period_usage;
-use crate::usage::prices;
-use crate::usage::view as summary;
 use axum::extract::State;
+use janus_agents::usage::period_usage;
+use janus_agents::usage::prices;
+use janus_agents::usage::view as summary;
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
@@ -30,7 +30,7 @@ pub(super) async fn usage(
     let period = summary::Period::parse(&q.period)
         .ok_or_else(|| ApiError::bad_request(format!("没有这个区间：{}", q.period)))?;
     let (from, to) = summary::range(period, now, &zone).ok_or_else(|| ApiError::bad_request("算不出这个区间"))?;
-    let prices = app.prices();
+    let prices = app.agents.prices();
     let usage = period_usage::of(&app.k.db, from, to, &zone, prices.as_deref())?;
     reply(json!({ "summary": summary::summary(&usage, now, &zone, lang), "usage": usage }))
 }
@@ -39,6 +39,6 @@ pub(super) async fn usage(
 /// when, and how many models it priced.
 // @project-doc docs/interfaces/20261213-usage.md#prices
 pub(super) async fn sync_prices(State(app): State<Arc<App>>) -> ApiResult {
-    let table = app.sync_prices(true).await?;
+    let table = app.agents.sync_prices(true).await?;
     reply(json!({ "source": prices::SOURCE, "fetchedAt": table.fetched_at, "count": table.models.len() }))
 }

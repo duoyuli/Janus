@@ -299,7 +299,7 @@ impl App {
                     (
                         EventKind::SessionControls,
                         "会话选项已更新".into(),
-                        crate::agents::session_options::session_options(&r),
+                        janus_agents::session_options::session_options(&r),
                     ),
                     ctx,
                 );

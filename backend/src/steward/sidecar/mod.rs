@@ -176,7 +176,7 @@ impl App {
         let parent = self.k.cfg.layout.steward_sidecar();
         std::fs::create_dir_all(&parent)?;
         let log = self.k.cfg.layout.steward_log();
-        crate::agents::runtimes::check_node(&self.k.cfg.node, "管家")?;
+        janus_agents::runtimes::check_node(&self.k.cfg.node, "管家")?;
         let staging = parent.join(format!(".staging-{}", janus_base::util::now_ms()));
         std::fs::create_dir_all(&staging)?;
         let result = (|| -> Result<()> {
@@ -186,7 +186,7 @@ impl App {
             std::fs::write(staging.join("package.json"), files.package)?;
             std::fs::write(staging.join("package-lock.json"), files.lock)?;
             // The lockfile pins every package and its hash.
-            crate::agents::runtimes::npm_install(&staging, crate::agents::runtimes::Npm::Lockfile, &log)?;
+            janus_agents::runtimes::npm_install(&staging, janus_agents::runtimes::Npm::Lockfile, &log)?;
             std::fs::write(
                 staging.join(MARKER),
                 json!({ "version": version(&self.k.assets.sidecar), "installedAt": janus_base::util::now_ms() })

@@ -170,7 +170,7 @@ pub(crate) struct OpenSession {
     /// What it last recorded as `session.commands`, so an unchanged list is not recorded again.
     pub(crate) commands: Option<String>,
     /// The mode it runs in as recorded, so the agent's report of the same mode is not recorded.
-    pub(crate) mode: crate::agents::session_options::ModeTrack,
+    pub(crate) mode: janus_agents::session_options::ModeTrack,
 }
 
 impl OpenSession {

@@ -3,10 +3,10 @@
 //! (docs/decisions/20261211-opencode_and_antigravity.md).
 
 use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Profile};
-use crate::agents::catalog::{API_KEY, Auth, Kind};
-use crate::agents::local_config::{keep_json, rewrite};
-use crate::agents::runtimes::{Release, RuntimeDef, Source};
-use crate::agents::{Agent, AuthMethod};
+use crate::catalog::{API_KEY, Auth, Kind};
+use crate::local_config::{keep_json, rewrite};
+use crate::runtimes::{Release, RuntimeDef, Source};
+use crate::{Agent, AuthMethod};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -190,7 +190,7 @@ mod tests {
     fn its_settings_follow_how_it_signs_in() {
         let dir = janus_base::testkit::scratch::dir("agy-settings");
         let mut agent: Agent =
-            janus_base::testkit::input(crate::agents::test_agent("ag", "antigravity", serde_json::json!({})));
+            janus_base::testkit::input(crate::testkit::test_agent("ag", "antigravity", serde_json::json!({})));
         let settings = || -> Value {
             serde_json::from_str(&std::fs::read_to_string(dir.join(CLI_DIR).join("settings.json")).unwrap()).unwrap()
         };

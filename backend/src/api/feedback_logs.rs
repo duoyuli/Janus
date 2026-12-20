@@ -42,12 +42,12 @@ impl App {
                 newest(&row.kind.dirs(layout, &row.id).logs, RUN_LOGS).into_iter().map(|p| (p, LINES)).collect()
             }
             Some(Logs::Agent { id }) => {
-                self.agent(id)?;
+                self.agents.agent(id)?;
                 let dir = layout.agent_logs(id);
                 vec![(dir.join("check.log"), LINES), (dir.join("login.log"), LINES)]
             }
             Some(Logs::Runtime { id }) => {
-                if crate::agents::kinds::AgentKind::parse(id).is_none() {
+                if janus_agents::kinds::AgentKind::parse(id).is_none() {
                     return Err(anyhow!("没有这个运行组件：{id}"));
                 }
                 vec![(layout.runtime_log(id), LINES)]

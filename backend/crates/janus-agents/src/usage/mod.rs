@@ -115,7 +115,7 @@ impl Tokens {
     }
 
     /// The block as `session.usage` writes it, the inverse of `read`; a count not reported is `null`.
-    pub(crate) fn write(&self) -> Value {
+    pub fn write(&self) -> Value {
         serde_json::json!({
             "inputTokens": self.input,
             "outputTokens": self.output,
@@ -1261,26 +1261,8 @@ fn reminders(ledger: &Ledger, declared_collaborators: usize) -> Vec<Reminder> {
     out
 }
 
-/// Reads `backend/testdata/usage_cases.json` events the way the API writes them.
-#[cfg(test)]
-pub fn event_from_json(run: &str, v: &Value) -> Event {
-    Event {
-        record_id: run.into(),
-        seq: v["seq"].as_i64().unwrap_or_default(),
-        ts: v["ts"].as_i64().unwrap_or_default(),
-        kind: v["type"].as_str().unwrap_or_default().into(),
-        actor: v["actor"].as_str().unwrap_or_default().into(),
-        to: v["to"].as_str().map(str::to_owned),
-        subtask: v["subtask"].as_str().map(str::to_owned),
-        attempt: v["attempt"].as_i64(),
-        text: String::new(),
-        data: v.get("data").cloned(),
-        owner: janus_model::record::LogOwner::Run,
-    }
-}
-
-pub(crate) mod period_usage;
-pub(crate) mod prices;
+pub mod period_usage;
+pub mod prices;
 pub(crate) mod store;
 #[cfg(test)]
 mod tests;

@@ -10,10 +10,10 @@ use super::{
     ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, NativeWait,
     Profile,
 };
-use crate::agents::catalog::{Auth, Kind};
-use crate::agents::local_config::{keep_json, rewrite};
-use crate::agents::runtimes::{RuntimeDef, Source};
-use crate::agents::{Agent, AuthMethod};
+use crate::catalog::{Auth, Kind};
+use crate::local_config::{keep_json, rewrite};
+use crate::runtimes::{RuntimeDef, Source};
+use crate::{Agent, AuthMethod};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -285,8 +285,7 @@ mod tests {
         let vars = Opencode.credential_vars(&src);
         assert!(vars.contains(&"GW_KEY".to_string()) && vars.contains(&"GW_TOKEN".to_string()), "{vars:?}");
         let (files, _) =
-            crate::agents::local_config::import_local(crate::agents::kinds::AgentKind::Opencode, &src, &home, &src)
-                .unwrap();
+            crate::local_config::import_local(crate::kinds::AgentKind::Opencode, &src, &home, &src).unwrap();
         assert_eq!(files, ["opencode.jsonc"]);
         let kept: Value = serde_json::from_str(&std::fs::read_to_string(home.join("opencode.jsonc")).unwrap()).unwrap();
         assert_eq!(

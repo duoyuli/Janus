@@ -13,7 +13,7 @@ fn app(name: &str) -> (Arc<App>, PathBuf) {
     let dir = janus_base::testkit::scratch::dir(&format!("employee-history-{name}"));
     let app = test_app(&dir);
     for (id, kind) in [("cc", "claude"), ("cx", "codex")] {
-        app.k.db.put_config(ConfigKind::Agent, id, &crate::agents::test_agent(id, kind, json!({})), 1).unwrap();
+        app.k.db.put_config(ConfigKind::Agent, id, &janus_agents::testkit::test_agent(id, kind, json!({})), 1).unwrap();
     }
     (app, dir)
 }

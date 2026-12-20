@@ -383,7 +383,7 @@ impl AppSetting for Settings {
 /// they are; each agent's files are read differently.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Records {
-    pub of: crate::agents::kinds::AgentKind,
+    pub of: janus_agents::kinds::AgentKind,
     pub path: String,
 }
 
@@ -913,7 +913,7 @@ impl App {
         }
         let was = std::fs::read(&file).ok();
         s.key_version = new_id("k");
-        crate::agents::environment::write_secrets(&file, &json!({ "key": key, "version": s.key_version }))?;
+        janus_agents::environment::write_secrets(&file, &json!({ "key": key, "version": s.key_version }))?;
         let saved = self.k.db.put_app_setting(s, now_ms());
         if saved.is_err() {
             let back = match was {

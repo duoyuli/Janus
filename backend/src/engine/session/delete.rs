@@ -68,7 +68,7 @@ impl App {
         let agents: HashSet<&str> = snapshot.members().iter().map(|m| m.agent.as_str()).collect();
         let sessions = self.k.db.record_sessions(&row.id)?;
         for agent in agents {
-            self.forget_sessions(agent, &sessions)?;
+            self.agents.forget_sessions(agent, &sessions)?;
         }
         let dirs = row.kind.dirs(&self.k.cfg.layout, &row.id);
         for path in [&dirs.data, &dirs.work, &dirs.logs] {

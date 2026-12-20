@@ -45,13 +45,13 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
         crate::team::run::tools(&SessionKey::Lead),
         janus_base::lang::Lang::Zh,
         janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-        &crate::agents::kinds::BoardWait::SHORT,
+        &janus_agents::kinds::BoardWait::SHORT,
     );
     let member = crate::engine::holding::janus::tool_list(
         crate::team::run::tools(&SessionKey::Subtask("T1".into())),
         janus_base::lang::Lang::Zh,
         janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-        &crate::agents::kinds::BoardWait::SHORT,
+        &janus_agents::kinds::BoardWait::SHORT,
     );
     let suggests = |tools: &[Value]| {
         tools

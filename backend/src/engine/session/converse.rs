@@ -2,7 +2,6 @@
 //! a new one with what it needs to know), then turn after turn until it closes. The holder says
 //! what each turn's end means for it (`Conversant`); the session layer runs the rest.
 
-use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
 use crate::engine::acp::client::{AcpConn, Incoming};
 use crate::engine::session::mcp::random_token;
@@ -11,6 +10,7 @@ use crate::engine::session::open::*;
 use crate::engine::session::requests::*;
 use crate::engine::session::*;
 use anyhow::{Result, anyhow, bail};
+use janus_agents::kinds::InstructionChannel;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;

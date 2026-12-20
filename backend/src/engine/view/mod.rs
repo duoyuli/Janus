@@ -79,7 +79,7 @@ pub struct Fold {
     /// The events the group's posts are made from.
     feed: feed::FeedFold,
     /// The usage ledger, kept up to date with the events (`/usage`).
-    pub usage: crate::usage::Running,
+    pub usage: janus_agents::usage::Running,
 }
 
 /// One file change an event carries (a tool call's edit, the edit an approval asks about), as it

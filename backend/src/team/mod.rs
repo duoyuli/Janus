@@ -149,7 +149,7 @@ impl App {
         if !lead_employee.lead {
             bail!("数字员工「{}」没有开启「可以担任负责人」", lead_employee.name);
         }
-        let bound = self.agent(&lead_employee.agent).is_ok();
+        let bound = self.agents.agent(&lead_employee.agent).is_ok();
         if !bound {
             bail!("负责人「{}」还没有绑定 Agent", lead_employee.name);
         }
@@ -282,8 +282,8 @@ fn shared_context_with(shared_context: &str, lines: &[String]) -> String {
 #[cfg(test)]
 mod team_tests {
     use super::*;
-    use crate::agents::test_agent;
     use crate::app::test_app;
+    use janus_agents::testkit::test_agent;
     use serde_json::json;
 
     /// Suggested lines go at the end of what is there, one bullet each; with nothing there they are all of it.

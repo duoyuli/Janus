@@ -9,10 +9,10 @@
 use super::{
     ApiCheck, BoardWait, ConfigDir, Driver, Goal, GoalClear, GoalReport, HttpMcp, InstructionChannel, Profile,
 };
-use crate::agents::catalog::{API_KEY, Auth, Kind};
-use crate::agents::local_config::rewrite;
-use crate::agents::runtimes::{Packed, RuntimeDef, Source};
-use crate::agents::{Agent, AuthMethod};
+use crate::catalog::{API_KEY, Auth, Kind};
+use crate::local_config::rewrite;
+use crate::runtimes::{Packed, RuntimeDef, Source};
+use crate::{Agent, AuthMethod};
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -190,7 +190,7 @@ command = "x"
         std::fs::write(src.join("auth.json"), r#"{"https://accounts.x.ai/sign-in": {}}"#).unwrap();
         assert_eq!(Grok.import_plan(&src, &src).len(), 2, "a sign-in is copied once there is one");
         assert_eq!(Grok.credential_vars(&src), ["XAI_API_KEY", "GW_KEY"]);
-        crate::agents::local_config::import_local(crate::agents::kinds::AgentKind::Grok, &src, &home, &src).unwrap();
+        crate::local_config::import_local(crate::kinds::AgentKind::Grok, &src, &home, &src).unwrap();
         let kept: toml::Table = std::fs::read_to_string(home.join("config.toml")).unwrap().parse().unwrap();
         assert_eq!(kept.keys().collect::<Vec<_>>(), ["model", "models"]);
         assert_eq!(kept["model"]["gw"]["base_url"].as_str(), Some("https://gw.example/v1"));

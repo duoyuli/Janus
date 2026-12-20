@@ -88,7 +88,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(CheckStepState.allCases.map(\.rawValue)) == states)
     // A session control's types are the two `session_options.rs` keeps.
     let options = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/agents/session_options.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-agents/src/session_options.rs").standardizedFileURL, encoding: .utf8)
     let kept = try #require(options.firstMatch(of: try Regex(#"if kind != "(\w+)" && kind != "(\w+)""#)))
     #expect(Set(ControlType.allCases.map(\.rawValue)) == Set([kept.output[1].substring, kept.output[2].substring].compactMap { $0.map(String.init) }))
     #expect(Set(RuntimeText.State.allCases.map(\.rawValue)) == (try backendEnum("CardState")))
@@ -106,7 +106,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 /// Why a path is hidden from agents: the defaults' reasons, or the person's own.
 @Test func hiddenPathReasonsMatchTheBackend() throws {
     let env = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/agents/host_env.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-agents/src/host_env.rs").standardizedFileURL, encoding: .utf8)
     var whys = Set(env.matches(of: try Regex(#"Why::\w+ => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     let own = try #require(env.firstMatch(of: try Regex(#"map_or\("(\w+)", \|\(_, w\)\| w\.as_str\(\)\)"#)))
     whys.insert(String(try #require(own.output[1].substring)))

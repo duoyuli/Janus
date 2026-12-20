@@ -695,7 +695,7 @@ async fn a_loop_in_english_is_told_everything_in_english() {
         SoloKind::Loop.tools(live.hub.members[0].propose_employees),
         live.hub.lang,
         janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-        &crate::agents::kinds::BoardWait::SHORT,
+        &janus_agents::kinds::BoardWait::SHORT,
     );
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();

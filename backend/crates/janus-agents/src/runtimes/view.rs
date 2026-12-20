@@ -204,7 +204,7 @@ pub(crate) fn line(a: &RuntimeView, now: i64, lang: Lang) -> Line {
 
 /// One runtime as `GET /api/runtimes?lang=` returns it: the runtime and its line.
 #[derive(Serialize)]
-pub(crate) struct Dressed {
+pub struct Dressed {
     #[serde(flatten)]
     runtime: RuntimeView,
     line: Line,
@@ -212,7 +212,7 @@ pub(crate) struct Dressed {
 
 /// The runtimes as `GET /api/runtimes` returns them, each with its `line` in `lang`.
 // @project-doc docs/architecture/20261031-runtimes.md#api_shape
-pub(crate) fn dress(runtimes: Vec<RuntimeView>, now: i64, lang: Lang) -> Vec<Dressed> {
+pub fn dress(runtimes: Vec<RuntimeView>, now: i64, lang: Lang) -> Vec<Dressed> {
     runtimes.into_iter().map(|runtime| Dressed { line: line(&runtime, now, lang), runtime }).collect()
 }
 
@@ -221,7 +221,7 @@ mod tests {
     use super::super::jobs::JobView;
     use super::super::{SourceView, VersionView};
     use super::*;
-    use crate::agents::kinds::AgentKind;
+    use crate::kinds::AgentKind;
     use janus_base::lang::Lang::{En, Zh};
     use janus_base::problem::install::Fault;
 

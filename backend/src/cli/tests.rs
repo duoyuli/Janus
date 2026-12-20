@@ -108,7 +108,7 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert!(kept.contains("sk-cli-secret-1"), "the key is in the agent's secrets file");
 
     // Standing instructions given in the app, which the command has no option for.
-    let mut edited = app.agents().unwrap().iter().map(|c| json!(c)).find(|c| c["id"] == "cx").unwrap();
+    let mut edited = app.agents.agents().unwrap().iter().map(|c| json!(c)).find(|c| c["id"] == "cx").unwrap();
     edited["prompt"] = json!("Answer in French.");
     j().send("POST", "/api/setup/agents", &edited).await.unwrap();
 

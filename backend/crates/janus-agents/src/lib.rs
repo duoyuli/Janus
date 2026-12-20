@@ -1,25 +1,29 @@
 //! Agents: the stored record, saving and deleting them, their isolated homes and
-//! secrets, and the sandboxed command and environment a session of one runs with.
+//! secrets, the sandboxed command and environment a session of one runs with, their runtimes, and
+//! what their sessions used and cost (`usage`). The service holds one `Agents`, which keeps this
+//! part's state and waits; the parts above reach the agents through it.
 
-pub(crate) mod agent_records;
-pub(crate) mod catalog;
-pub(crate) mod environment;
+pub mod agent_records;
+pub mod catalog;
+pub mod environment;
 pub(crate) mod host_env;
-pub(crate) mod kinds;
-pub(crate) mod local_config;
-pub(crate) mod runtimes;
-pub(crate) mod sandbox;
-pub(crate) mod session_options;
+pub mod kinds;
+pub mod local_config;
+pub mod runtimes;
+pub mod sandbox;
+pub mod session_options;
+pub mod shape;
+pub mod testkit;
+pub mod usage;
 
-use crate::agents::catalog::parse_env;
-use crate::agents::catalog::{FieldKey, FieldType};
-use crate::agents::environment::write_secrets;
-use crate::agents::environment::{private_env_value, protect_claude_env, read_secrets};
-use crate::agents::kinds::AgentKind;
-use crate::agents::local_config::import_local;
-use crate::agents::local_config::local_source;
-use crate::agents::session_options::mark_defaults;
-use crate::app::App;
+use crate::catalog::parse_env;
+use crate::catalog::{FieldKey, FieldType};
+use crate::environment::write_secrets;
+use crate::environment::{private_env_value, protect_claude_env, read_secrets};
+use crate::kinds::AgentKind;
+use crate::local_config::import_local;
+use crate::local_config::local_source;
+use crate::session_options::mark_defaults;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
@@ -28,6 +32,7 @@ use janus_base::lang::Lang;
 use janus_base::util::check_id;
 use janus_base::util::expand_home;
 use janus_base::util::now_ms;
+use janus_kernel::Kernel;
 use janus_kernel::told::Happened;
 use janus_store::ConfigKind;
 use janus_store::Setting;
@@ -37,6 +42,7 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// How the agents part is set up, built by the composition root from the settings.
 pub struct AgentsConfig {
@@ -45,11 +51,40 @@ pub struct AgentsConfig {
     pub runtime_check_after: std::time::Duration,
 }
 
+/// The agents part, as the service holds it: the kernel it stands on, its waits, and its state
+/// in types of its own, whose insides only this part reaches.
+pub struct Agents {
+    pub k: Arc<Kernel>,
+    pub cfg: AgentsConfig,
+    /// What each runtime's install or update is doing, and the newest versions known (`runtimes`).
+    pub(crate) runtime_state: runtimes::RuntimeState,
+    /// One mirror of the person's home into a sandbox at a time (`host_env`).
+    pub(crate) host_mirror: host_env::HostMirror,
+    /// One agent saved at a time (`save_agent`).
+    pub(crate) agent_saves: AgentSaves,
+    /// The model prices in use (`usage::prices`).
+    pub(crate) prices: usage::prices::PriceBook,
+}
+
+impl Agents {
+    /// The agents part over `k`, nothing in progress.
+    pub fn new(k: Arc<Kernel>, cfg: AgentsConfig) -> Arc<Agents> {
+        Arc::new(Agents {
+            k,
+            cfg,
+            runtime_state: Default::default(),
+            host_mirror: Default::default(),
+            agent_saves: Default::default(),
+            prices: Default::default(),
+        })
+    }
+}
+
 janus_base::wire_enum! {
     /// How an agent signs in to its model: the ids of the catalog's sign-in methods (`kinds`).
     /// Copying this machine's setup, a ChatGPT account (Codex), a Claude subscription's OAuth token,
     /// or a custom API (a key for Codex, environment lines for Claude Code and Pi).
-    pub(crate) enum AuthMethod {
+    pub enum AuthMethod {
         Import = "import",
         Chatgpt = "chatgpt",
         Oauth = "oauth",
@@ -60,7 +95,7 @@ janus_base::wire_enum! {
 janus_base::wire_enum! {
     /// The wire format of Pi's custom API (`api`): which of Pi's API implementations talks to the
     /// endpoint, and where its model list is (`janus-pi-gateway.mjs`).
-    pub(crate) enum ModelApi {
+    pub enum ModelApi {
         OpenaiCompletions = "openai-completions",
         AnthropicMessages = "anthropic-messages",
         OpenaiResponses = "openai-responses",
@@ -83,7 +118,7 @@ janus_base::wire_enum! {
 janus_base::wire_enum! {
     /// Where an agent stands for the person, in the order they clear it: signing in, then the
     /// check of its configuration (`AgentCheck`). The agent's card shows it as one pill.
-    pub(crate) enum AgentPhase {
+    pub enum AgentPhase {
         LoggingIn = "logging_in",
         LoggedOut = "logged_out",
         Unchecked = "unchecked",
@@ -95,7 +130,7 @@ janus_base::wire_enum! {
 
 impl AgentPhase {
     /// The agent card's status pill.
-    pub(crate) fn pill(self, l: Lang) -> janus_base::pill::Pill {
+    pub fn pill(self, l: Lang) -> janus_base::pill::Pill {
         use janus_base::pill::Tone;
         let (zh, en, tone) = match self {
             AgentPhase::LoggingIn => ("等待登录", "Waiting for sign-in", Tone::Amber),
@@ -115,7 +150,7 @@ impl AgentPhase {
 /// reason, and a passing check leaves no old error behind.
 // @project-doc docs/domains/20261031-agents_and_employees.md#agent_check
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum AgentCheck {
+pub enum AgentCheck {
     Unchecked,
     Checking { started: i64 },
     Ok,
@@ -126,7 +161,7 @@ janus_base::wire_enum! {
     /// Where an account login (Codex with ChatGPT) is: stored as the agent's `login.state`,
     /// with when it changed. A login cut off by a timeout or a restart reads as `Failed`/`Timeout`,
     /// and the next login starts afresh.
-    pub(crate) enum LoginState {
+    pub enum LoginState {
         Running = "running",
         Done = "done",
         Failed = "failed",
@@ -144,7 +179,7 @@ struct Login {
 /// `打开会话`, `试运行`; a record left by an older Janus may name a step it no longer takes),
 /// whether it passed (`None` while it runs) and what it found.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub(crate) struct CheckStep {
+pub struct CheckStep {
     pub step: String,
     pub ok: Option<bool>,
     pub detail: String,
@@ -253,7 +288,7 @@ impl Agent {
         }
     }
 
-    pub(crate) fn check_state(&self) -> AgentCheck {
+    pub fn check_state(&self) -> AgentCheck {
         match self.status {
             CheckStatus::Unchecked => AgentCheck::Unchecked,
             CheckStatus::Checking => AgentCheck::Checking { started: self.check_started_at.unwrap_or_default() },
@@ -265,7 +300,7 @@ impl Agent {
         }
     }
 
-    pub(crate) fn set_check(&mut self, to: AgentCheck) {
+    pub fn set_check(&mut self, to: AgentCheck) {
         self.status = match to {
             AgentCheck::Unchecked => CheckStatus::Unchecked,
             AgentCheck::Checking { .. } => CheckStatus::Checking,
@@ -284,34 +319,34 @@ impl Agent {
     }
 
     /// Whether it passed a check an older Janus made, to be checked again (`CheckStatus::Outdated`).
-    pub(crate) fn outdated(&self) -> bool {
+    pub fn outdated(&self) -> bool {
         self.status == CheckStatus::Outdated
     }
 
     /// When the latest check started, if one ever did.
-    pub(crate) fn check_started_at(&self) -> Option<i64> {
+    pub fn check_started_at(&self) -> Option<i64> {
         self.check_started_at
     }
 
     /// Where its account login is; `None` before any.
-    pub(crate) fn login_state(&self) -> Option<LoginState> {
+    pub fn login_state(&self) -> Option<LoginState> {
         self.login.as_ref().map(|l| l.state)
     }
 
-    pub(crate) fn set_login(&mut self, to: LoginState) {
+    pub fn set_login(&mut self, to: LoginState) {
         self.login = Some(Login { state: to, at: now_ms() });
     }
 
     /// How Janus drives this agent's account login itself, if it does (`Profile::account_login`):
     /// Codex with a ChatGPT account.
-    pub(crate) fn account_login(&self) -> Option<&'static kinds::AccountLogin> {
+    pub fn account_login(&self) -> Option<&'static kinds::AccountLogin> {
         self.kind.profile().account_login(self.auth)
     }
 
     /// One value for the UI to switch on, instead of combining `status` with `login` and
     /// `loggedIn` (whether the account's credentials are in its home). The order is the order a
     /// person has to clear them: log in, then test the configuration.
-    pub(crate) fn phase(&self, logged_in: bool) -> AgentPhase {
+    pub fn phase(&self, logged_in: bool) -> AgentPhase {
         if self.login_state() == Some(LoginState::Running) {
             AgentPhase::LoggingIn
         } else if self.account_login().is_some() && !logged_in {
@@ -327,14 +362,14 @@ impl Agent {
     }
 
     /// The session controls the agent declared in its last passing check; none before one.
-    pub(crate) fn controls(&self) -> &[Value] {
+    pub fn controls(&self) -> &[Value] {
         self.options.as_ref().and_then(|o| o["controls"].as_array()).map(Vec::as_slice).unwrap_or_default()
     }
 
     /// The path of its command the person chose for this agent, if any. The built-in runtimes ship
     /// their own CLI, so an empty value means "use the bundled one" rather than "look on PATH".
     /// `~` in it is the `person`'s home.
-    pub(crate) fn configured_command(&self, person: &Path) -> Option<String> {
+    pub fn configured_command(&self, person: &Path) -> Option<String> {
         let path = self.command_path.trim();
         (!path.is_empty()).then(|| expand_home(path, person).to_string_lossy().into_owned())
     }
@@ -357,7 +392,7 @@ impl Agent {
 }
 
 /// Saving an agent, one at a time: a new agent's id is chosen and written before the next save
-/// looks for a free one (`App::save_agent`).
+/// looks for a free one (`Agents::save_agent`).
 #[derive(Default)]
 pub(crate) struct AgentSaves(std::sync::Mutex<()>);
 
@@ -403,7 +438,7 @@ impl AgentInput {
     }
 
     /// Give a field of the sign-in method a value.
-    pub(crate) fn set(&mut self, key: FieldKey, value: String) {
+    pub fn set(&mut self, key: FieldKey, value: String) {
         *match key {
             FieldKey::Source => &mut self.source,
             FieldKey::BaseUrl => &mut self.base_url,
@@ -419,9 +454,9 @@ impl AgentInput {
 /// secret value.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct AgentView {
+pub struct AgentView {
     #[serde(flatten)]
-    pub(crate) agent: Agent,
+    pub agent: Agent,
     /// The names of what its secrets file holds.
     secrets_set: Vec<String>,
     /// Its configuration directory.
@@ -432,41 +467,32 @@ pub(crate) struct AgentView {
     /// The tail of its login command's output, once it has logged in.
     #[serde(skip_serializing_if = "Option::is_none")]
     login_log: Option<String>,
-    pub(crate) phase: AgentPhase,
+    pub phase: AgentPhase,
     /// Its session options with each control's `default` (`mark_defaults`) and the effort each
     /// model offers (`effortFor`, by model, the default model's under ""; once checked). Always
     /// there: before the first passing check its `controls` is null, which the summary reads as
     /// not loaded.
-    pub(crate) options: Value,
+    pub options: Value,
 }
 
-/// An Agent as the setup screens read it, for a test: stored as `test_agent` gives it (`extra`
-/// laid over), at `phase`, its options as stored.
-#[cfg(test)]
-pub(crate) fn test_view(id: &str, kind: &str, phase: AgentPhase, extra: Value) -> AgentView {
-    let mut agent: Agent = serde_json::from_value(test_agent(id, kind, extra)).unwrap();
-    let options = agent.options.take().unwrap_or_default();
-    AgentView { agent, secrets_set: vec![], home: PathBuf::new(), logged_in: None, login_log: None, phase, options }
-}
-
-impl App {
+impl Agents {
     /// What Janus keeps for one agent (`Layout::agent`): its configuration directory and HOME.
     pub(crate) fn agent_dir(&self, id: &str) -> PathBuf {
         self.k.cfg.layout.agent(id)
     }
 
     /// The agent's configuration directory (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`).
-    pub(crate) fn agent_config(&self, id: &str) -> PathBuf {
+    pub fn agent_config(&self, id: &str) -> PathBuf {
         self.k.cfg.layout.agent_config(id)
     }
 
     /// For an account login, whether the account's credentials are in its home; `None` for an
     /// agent that does not log in through Janus.
-    pub(crate) fn logged_in(&self, c: &Agent) -> Option<bool> {
+    pub fn logged_in(&self, c: &Agent) -> Option<bool> {
         c.account_login().map(|login| self.agent_config(&c.id).join(login.credentials).exists())
     }
 
-    pub(crate) fn redact(&self, id: &str, text: &str) -> String {
+    pub fn redact(&self, id: &str, text: &str) -> String {
         let mut out = text.to_string();
         let Ok(secrets) = read_secrets(&self.k.cfg.layout.agent_secrets(id)) else { return "<secret>".into() };
         let mut values: Vec<_> = secrets
@@ -490,9 +516,9 @@ impl App {
     /// Remove what the agent itself kept of these sessions in its configuration directory
     /// (`agent_records::forget`).
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
-    pub(crate) fn forget_sessions(&self, id: &str, sessions: &std::collections::HashSet<String>) -> Result<()> {
+    pub fn forget_sessions(&self, id: &str, sessions: &std::collections::HashSet<String>) -> Result<()> {
         check_id(id)?;
-        crate::agents::agent_records::forget(&self.agent_config(id), sessions);
+        crate::agent_records::forget(&self.agent_config(id), sessions);
         Ok(())
     }
 
@@ -516,7 +542,7 @@ impl App {
 
     /// Agents as the UI sees them (`AgentView`): the record plus derived state, never
     /// secret values.
-    pub(crate) fn agents(&self) -> Result<Vec<AgentView>> {
+    pub fn agents(&self) -> Result<Vec<AgentView>> {
         let mut out = vec![];
         for mut agent in self.k.db.list::<Agent>()? {
             let id = agent.id.clone();
@@ -529,7 +555,7 @@ impl App {
             let mut options = agent.options.take().unwrap_or_default();
             mark_defaults(&mut options, agent.kind);
             if !options["controls"].is_null() {
-                options["effortFor"] = crate::agents::session_options::efforts_for(&options);
+                options["effortFor"] = crate::session_options::efforts_for(&options);
             }
             out.push(AgentView {
                 secrets_set: secrets.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
@@ -640,7 +666,7 @@ impl App {
 
     /// Write an agent's record and tell the app it changed: a check or a login moves on in
     /// the background, and the app reads the agent again when it hears.
-    pub(crate) fn put_agent(&self, c: &Agent) -> Result<()> {
+    pub fn put_agent(&self, c: &Agent) -> Result<()> {
         self.k.db.put(c, now_ms())?;
         let _ = self.k.changes.send(janus_kernel::Change::Agents(c.id.clone()));
         Ok(())
@@ -685,7 +711,7 @@ impl App {
     /// Delete an agent with everything Janus keeps for it, and tell what uses it
     /// (`Happened::AgentGone`: the employees bound to it are unbound). Whether a run still holds
     /// it is asked first, where runs and Solos are known (`App::delete_agent`).
-    pub(crate) fn remove_agent(&self, id: &str) -> Result<()> {
+    pub fn remove_agent(&self, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;
         self.k.db.delete_config(ConfigKind::Agent, id)?;
@@ -695,19 +721,6 @@ impl App {
         self.k.tell(Happened::AgentGone(id));
         Ok(())
     }
-}
-
-/// An agent with every field a saved one has, plus `extra`, for tests that write one directly.
-#[cfg(test)]
-pub(crate) fn test_agent(id: &str, kind: &str, extra: Value) -> Value {
-    let mut c = json!({
-        "id": id, "kind": kind, "name": id, "auth": "apikey", "commandPath": "", "prompt": "", "env": {},
-        "status": "ok", "createdAt": 1,
-    });
-    for (k, v) in extra.as_object().cloned().unwrap_or_default() {
-        c[k] = v;
-    }
-    c
 }
 
 #[cfg(test)]
@@ -720,7 +733,7 @@ mod tests {
     /// every sign-in method of every kind, private variables by name, a check running, failed
     /// (with a step an older Janus took) and passed, and a login running and done.
     fn written_as_json() -> Vec<Value> {
-        serde_json::from_str(include_str!("../../testdata/agents.json")).unwrap()
+        serde_json::from_str(include_str!("../../../testdata/agents.json")).unwrap()
     }
 
     /// The record reads into `Agent` and writes back as the same JSON, so the app and the web
@@ -734,7 +747,7 @@ mod tests {
         for c in stored {
             let typed: Agent = serde_json::from_value(c.clone()).unwrap();
             assert_eq!(json!(typed), c, "{} changed on the way through", c["id"]);
-            assert!(crate::app::data_shape::check(ConfigKind::Agent, &json!(typed)).is_empty());
+            assert!(crate::shape::check(ConfigKind::Agent, &json!(typed)).is_empty());
         }
         // A record from before a check wrote its reason reads, the reason empty.
         let old = json!({ "id": "claude", "kind": "claude", "name": "Claude", "auth": "apikey",
@@ -753,7 +766,7 @@ mod tests {
     #[test]
     fn the_setup_screens_read_the_record_with_its_phase() {
         let dir = janus_base::testkit::scratch::dir("the_setup_screens_read_the_record_with_its_phase");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         let stored = written_as_json();
         for c in &stored {
             app.k.db.put_config(ConfigKind::Agent, str_of(c, "id"), c, 1).unwrap();
@@ -796,7 +809,7 @@ mod tests {
     /// is a secret, one the record keeps.
     #[test]
     fn every_sign_in_field_has_a_place() {
-        let mut agent: Agent = input(crate::agents::test_agent("x", "codex", json!({})));
+        let mut agent: Agent = input(crate::testkit::test_agent("x", "codex", json!({})));
         for base in AgentKind::ALL {
             for auth in base.profile().catalog.auths {
                 for f in auth.fields {
@@ -819,7 +832,7 @@ mod tests {
     #[test]
     fn a_new_agent_gets_a_short_id_no_one_has() {
         let dir = janus_base::testkit::scratch::dir("a_new_agent_gets_a_short_id_no_one_has");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         let suggest = |kind: &str, name: &str| app.suggest_agent_id(kind, name).unwrap();
         assert_eq!(suggest("codex", "Magpie"), "codex");
         assert_eq!(suggest("", ""), "agent");

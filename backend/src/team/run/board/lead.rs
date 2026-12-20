@@ -2,7 +2,6 @@
 //! sending work back, correcting or accepting results, cancelling, and handing decisions to the
 //! person. Each tool's usage is in its description (`LeadTool::definition`).
 
-use crate::agents::kinds::NativeWait;
 use crate::app::App;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::session::Ask;
@@ -20,6 +19,7 @@ use crate::team::run::board::tools::*;
 use crate::team::run::lead::*;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
+use janus_agents::kinds::NativeWait;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::text::span;

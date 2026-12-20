@@ -11,7 +11,7 @@ use super::*;
 
 /// `employee` runs on an agent of `kind` with the scripted agent behind it.
 fn on_kind(h: &Harness, employee: &str, kind: &str) {
-    let agent = crate::agents::test_agent(
+    let agent = janus_agents::testkit::test_agent(
         kind,
         kind,
         json!({ "name": kind, "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),

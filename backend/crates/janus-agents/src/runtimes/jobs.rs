@@ -2,8 +2,8 @@
 //! Kept in memory; the log file has the full output. A restart leaves no job at all, so there is
 //! no stale "running" to clear.
 
-use crate::agents::kinds::AgentKind;
-use crate::app::App;
+use crate::Agents;
+use crate::kinds::AgentKind;
 use anyhow::{Result, bail};
 use janus_base::problem::install::Fault;
 use janus_base::util::now_ms;
@@ -16,7 +16,7 @@ use std::sync::{Condvar, Mutex, MutexGuard};
 
 wire_enum! {
     /// Where a runtime's job stands (`job.state`).
-    pub(crate) enum JobState {
+    pub enum JobState {
         Running = "running",
         Ok = "ok",
         Error = "error",
@@ -26,7 +26,7 @@ wire_enum! {
 wire_enum! {
     /// Who started the job: Janus checking for a newer version by itself, or a person installing a
     /// version, retrying, or resuming automatic updates.
-    pub(crate) enum JobAction {
+    pub enum JobAction {
         Install = "install",
         Auto = "auto",
     }
@@ -48,7 +48,7 @@ pub(crate) enum Job {
 
 /// A job as `GET /api/runtimes` lists it.
 #[derive(Clone, Debug, Serialize)]
-pub(crate) struct JobView {
+pub struct JobView {
     pub state: JobState,
     pub action: JobAction,
     pub detail: String,
@@ -86,7 +86,7 @@ impl Job {
 pub(super) type Pins = std::sync::Arc<Mutex<HashMap<std::path::PathBuf, usize>>>;
 
 /// What this Janus is doing with its runtimes: the job of each, the newest versions their sources
-/// offered, and the version directories sessions run from. `App` holds it, so two homes (or tests
+/// offered, and the version directories sessions run from. `Agents` holds it, so two homes (or tests
 /// running in parallel) never share it.
 #[derive(Default)]
 pub struct RuntimeState {
@@ -139,13 +139,13 @@ impl RuntimeState {
 
 /// A runtime's job while it runs. It ends with `finish`; dropped without it (the install panicked),
 /// it ends as failed, so the runtime is never left running for good.
-pub(super) struct JobGuard<A: Deref<Target = App>> {
+pub(super) struct JobGuard<A: Deref<Target = Agents>> {
     app: A,
     kind: AgentKind,
     ended: bool,
 }
 
-impl<A: Deref<Target = App>> JobGuard<A> {
+impl<A: Deref<Target = Agents>> JobGuard<A> {
     /// Start a job for `kind`, unless one is running; the app hears of it on the global stream.
     pub(super) fn begin(app: A, kind: AgentKind, action: JobAction) -> Result<Self> {
         Ok(Self::begin_if(app, kind, action, |_| true)?.expect("a job that is always wanted starts"))
@@ -157,7 +157,7 @@ impl<A: Deref<Target = App>> JobGuard<A> {
         app: A,
         kind: AgentKind,
         action: JobAction,
-        wanted: impl FnOnce(&App) -> bool,
+        wanted: impl FnOnce(&Agents) -> bool,
     ) -> Result<Option<Self>> {
         {
             let mut jobs = app.runtime_state.slot(kind)?;
@@ -170,7 +170,7 @@ impl<A: Deref<Target = App>> JobGuard<A> {
         Ok(Some(JobGuard { app, kind, ended: false }))
     }
 
-    pub(super) fn app(&self) -> &App {
+    pub(super) fn app(&self) -> &Agents {
         &self.app
     }
 
@@ -190,7 +190,7 @@ impl<A: Deref<Target = App>> JobGuard<A> {
     }
 }
 
-impl<A: Deref<Target = App>> Drop for JobGuard<A> {
+impl<A: Deref<Target = Agents>> Drop for JobGuard<A> {
     fn drop(&mut self) {
         if !self.ended {
             self.end(Err(Failure { detail: "安装中途出错停止了".into(), fault: Fault::Unknown }));
@@ -206,7 +206,7 @@ mod tests {
     #[test]
     fn a_job_whose_install_panics_ends_as_failed() {
         let dir = janus_base::testkit::scratch::dir("runtime-job-panic");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         let job = JobGuard::begin(app.clone(), AgentKind::Claude, JobAction::Install).unwrap();
         assert!(JobGuard::begin(app.clone(), AgentKind::Claude, JobAction::Auto).is_err(), "one job at a time");
         let t = std::thread::spawn(move || {

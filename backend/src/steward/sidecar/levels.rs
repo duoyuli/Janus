@@ -202,7 +202,7 @@ impl App {
             Ok(None) => {}
             Err(e) => janus_base::config::log(format!("the steward's model server's list of models: {e:#}")),
         }
-        if let Some(levels) = self.prices().as_deref().and_then(|t| t.reasoning_of(&s.model)).and_then(|m| {
+        if let Some(levels) = self.agents.prices().as_deref().and_then(|t| t.reasoning_of(&s.model)).and_then(|m| {
             // models.dev's word that a model cannot think is taken; a model server's is not.
             if m["reasoning"] == false { Some(vec![ThinkingLevel::Off]) } else { levels_listed(m) }
         }) {

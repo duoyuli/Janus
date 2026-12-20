@@ -43,7 +43,7 @@ impl App {
         agent: &str,
     ) -> Result<Vec<Employee>> {
         if !agent.is_empty() {
-            self.agent(agent)?;
+            self.agents.agent(agent)?;
         }
         let mut made: Vec<Employee> = vec![];
         for employee in employees {
@@ -148,7 +148,7 @@ impl App {
     /// `agent`, as if each were saved with it: one already on it keeps its model and
     /// options, the others take the agent's defaults.
     pub fn bind_employee_group(&self, group: &str, agent: &str) -> Result<Vec<Employee>> {
-        self.agent(agent)?;
+        self.agents.agent(agent)?;
         let mut out = vec![];
         for employee in self.k.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == group) {
             out.push(self.save_employee(&on_agent(&employee, agent))?);
@@ -164,7 +164,7 @@ impl App {
         let employee = self.employee(id)?;
         let mut input = match b.agent.as_deref() {
             Some(agent) => {
-                self.agent(agent)?;
+                self.agents.agent(agent)?;
                 on_agent(&employee, agent)
             }
             None => EmployeeInput::from(&employee),
@@ -182,7 +182,7 @@ impl App {
             input.session = json!({});
         }
         if let Some(value) = &b.permission {
-            let agent = self.agent(&input.agent)?;
+            let agent = self.agents.agent(&input.agent)?;
             let permissions: Vec<&str> =
                 agent.controls().iter().filter(|c| c["permission"] == true).filter_map(|c| c["id"].as_str()).collect();
             let [control] = permissions.as_slice() else {
@@ -293,7 +293,10 @@ mod tests {
         assert_eq!(app.employee("a").unwrap().group, "新 组");
         assert!(app.rename_employee_group("新 组", " ").is_err(), "a group keeps a name");
         assert!(app.bind_employee_group("新 组", "missing").is_err());
-        app.k.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", json!({})), 1).unwrap();
+        app.k
+            .db
+            .put_config(ConfigKind::Agent, "cc", &janus_agents::testkit::test_agent("cc", "claude", json!({})), 1)
+            .unwrap();
         let bound = app.bind_employee_group("新 组", "cc").unwrap();
         assert_eq!(bound.len(), 2);
         assert!(bound.iter().all(|employee| employee.agent == "cc"));
@@ -312,9 +315,12 @@ mod tests {
             "options": [{ "value": "ask" }, { "value": "auto" }] }] } });
         app.k
             .db
-            .put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", permission), 1)
+            .put_config(ConfigKind::Agent, "cc", &janus_agents::testkit::test_agent("cc", "claude", permission), 1)
             .unwrap();
-        app.k.db.put_config(ConfigKind::Agent, "cx", &crate::agents::test_agent("cx", "codex", json!({})), 1).unwrap();
+        app.k
+            .db
+            .put_config(ConfigKind::Agent, "cx", &janus_agents::testkit::test_agent("cx", "codex", json!({})), 1)
+            .unwrap();
         app.save_employee(&janus_base::testkit::input(json!({ "id": "a", "name": "A", "prompt": "做事" }))).unwrap();
         assert!(app.bind_employee("a", &Binding::default()).unwrap_err().to_string().contains("还没有 Agent"));
         let b = Binding {

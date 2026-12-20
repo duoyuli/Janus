@@ -276,7 +276,10 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     let row = h.app.k.db.record(&again).unwrap().unwrap();
     assert_eq!(row.workdir, folder.canonicalize().unwrap().display().to_string());
     let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
-    assert_eq!(view["followUps"]["open"][0]["sent"]["to"], format!("和 {} 的对话", h.app.agent(&agent).unwrap().name));
+    assert_eq!(
+        view["followUps"]["open"][0]["sent"]["to"],
+        format!("和 {} 的对话", h.app.agents.agent(&agent).unwrap().name)
+    );
 
     // Done, it does not go.
     h.app.mark_follow_up(&id, Some(FollowUpState::Done)).unwrap();

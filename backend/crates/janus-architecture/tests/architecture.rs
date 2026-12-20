@@ -420,8 +420,8 @@ fn only_git_rs_runs_git() {
 fn only_runtimes_rs_runs_npm() {
     only_one_file_runs(
         "npm",
-        "backend/src/agents/runtimes/mod.rs",
-        "install with crate::agents::runtimes::npm_install",
+        "backend/crates/janus-agents/src/runtimes/mod.rs",
+        "install with janus_agents::runtimes::npm_install",
     );
 }
 
@@ -731,7 +731,6 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
 /// from their parents. Each source file belongs to the longest part its path starts with. `App`
 /// holds every part's state, so every part names it; that is not counted.
 const PARTS: &[&str] = &[
-    "agents",
     "engine::launch",
     "engine::checks",
     "team",
@@ -752,7 +751,6 @@ const PARTS: &[&str] = &[
     "employee",
     "setup",
     "steward",
-    "usage",
     "inbox",
 ];
 
@@ -953,8 +951,7 @@ fn the_parts_name_each_other_in_one_direction() {
 /// (docs/architecture/20261116-modules.md#agent_parts): a part names only parts on a level below
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
-    &["devices", "usage"],
-    &["agents"],
+    &["devices"],
     &["employee", "engine::acp", "library"],
     &["engine::launch"],
     &["engine::session"],
@@ -1150,9 +1147,11 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-store", &["janus-base"]),
     ("janus-kernel", &["janus-base", "janus-model", "janus-store"]),
     ("janus-migrations", &["janus-base", "janus-model", "janus-store"]),
+    ("janus-agents", &["janus-base", "janus-kernel", "janus-model", "janus-store"]),
     (
         "janus",
         &[
+            "janus-agents",
             "janus-assets",
             "janus-base",
             "janus-code-mode",
@@ -1326,7 +1325,7 @@ fn only_the_drivers_name_a_kind_of_agent() {
     let mut found = Vec::new();
     for path in service_sources() {
         let r = rel(&path);
-        if r.starts_with("backend/src/agents/kinds/") {
+        if r.starts_with("backend/crates/janus-agents/src/kinds/") {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -1361,7 +1360,8 @@ fn the_service_does_not_list_the_kinds_by_hand() {
     let mut found = Vec::new();
     for path in service_files(&["rs", "md"]) {
         let r = rel(&path);
-        if r.starts_with("backend/src/agents/kinds/") || r.starts_with("backend/crates/janus-migrations/") {
+        if r.starts_with("backend/crates/janus-agents/src/kinds/") || r.starts_with("backend/crates/janus-migrations/")
+        {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();

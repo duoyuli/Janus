@@ -44,7 +44,7 @@ impl App {
         if busy {
             anyhow::bail!("有正在运行的子任务在使用这个 Agent，请等它结束或取消后再删除");
         }
-        self.remove_agent(id)
+        self.agents.remove_agent(id)
     }
 }
 

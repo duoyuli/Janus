@@ -97,7 +97,7 @@ Web 客户端（`frontend/web/`，见 [ADR：Web 客户端](../decisions/2026112
 <a id="model_prices"></a>
 ## 模型价格的来源
 
-- 价格只来自 `https://models.dev/api.json`，来源写在代码中（`backend/src/usage/prices.rs`），接口不能指定其他地址。
+- 价格只来自 `https://models.dev/api.json`，来源写在代码中（`backend/crates/janus-agents/src/usage/prices.rs`），接口不能指定其他地址。
 - 下载用后端的 HTTP 客户端（`reqwest`），只允许 HTTPS（重定向也只能去 HTTPS 地址）、TLS 1.2 以上，限时 120 秒、限 64 MB；代理取进程的环境变量和 macOS 的系统设置，证书用系统的信任库。内容只当 JSON 数据解析，不执行任何部分；每个价格必须是非负的有限数。
 - 解析后的表写到 `~/.janus/cache/prices.json`，整体替换；下载或解析失败时保留原来的表。
 - 价格只用于时间段用量里的估算，标明仅供参考；不写进事件，不影响调度、交付或 Agent 的会话。被篡改的价格最多让估算不对。

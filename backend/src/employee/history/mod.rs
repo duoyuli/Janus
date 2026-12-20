@@ -204,7 +204,7 @@ impl App {
             VersionField::ProposeEmployees => yes_no(e.propose_employees),
             VersionField::Agent => match e.agent.as_str() {
                 "" => lang.pick("未选择", "None").into(),
-                agent => self.agent(agent).map(|a| a.name).unwrap_or_else(|_| agent.to_string()),
+                agent => self.agents.agent(agent).map(|a| a.name).unwrap_or_else(|_| agent.to_string()),
             },
             VersionField::Model => or_default(&e.model),
             VersionField::Effort => or_default(&e.effort),

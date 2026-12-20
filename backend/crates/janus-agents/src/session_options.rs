@@ -1,8 +1,8 @@
 //! The controls an agent's session offers (model, effort, modes, config options), the values an employee
 //! keeps for them, and the rule that a plan mode never runs.
 
-use crate::agents::Agent;
-use crate::agents::kinds::AgentKind;
+use crate::Agent;
+use crate::kinds::AgentKind;
 use janus_base::util::str_of;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -296,7 +296,7 @@ impl ModeTrack {
 #[cfg(test)]
 mod session_option_tests {
     use super::*;
-    use crate::agents::catalog::*;
+    use crate::catalog::*;
 
     #[test]
     fn the_agents_variables_replace_or_unset_earlier_ones() {
@@ -454,7 +454,7 @@ mod session_option_tests {
             )
         };
         let on = |base: &str, options: Value| -> Agent {
-            janus_base::testkit::input(crate::agents::test_agent(base, base, json!({ "options": options })))
+            janus_base::testkit::input(crate::testkit::test_agent(base, base, json!({ "options": options })))
         };
         let codex = on("codex", mode("agent", &["read-only", "agent", "agent-full-access"]));
         let claude = on("claude", mode("auto", &["default", "acceptEdits", "auto", "bypassPermissions"]));

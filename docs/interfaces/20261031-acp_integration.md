@@ -149,7 +149,7 @@ Grok：
 
 Janus 编写的说明、段落标签、工具说明和看板消息按 Run 的语言（中文或英文）给出，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)。数字员工指令、Provider 自定义提示词、共享资料、用户留言和历史对话保留原文。
 
-`Profile::instructions` 按 Agent 的类型选择注入方式（`InstructionChannel`，`backend/src/agents/kinds/`，写在每种 Agent 的 Profile 里）：
+`Profile::instructions` 按 Agent 的类型选择注入方式（`InstructionChannel`，`backend/crates/janus-agents/src/kinds/`，写在每种 Agent 的 Profile 里）：
 
 | Agent | 通道 | 做法 |
 | --- | --- | --- |

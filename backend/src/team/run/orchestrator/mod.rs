@@ -117,19 +117,19 @@ impl App {
     /// The run's usage ledger, from its events (rules live in `usage`). Read-only: a failure to
     /// read the log gives an empty ledger, never an error, so nothing a person or the lead does
     /// depends on usage being available.
-    pub(crate) fn usage(&self, run: &Run) -> crate::usage::Ledger {
+    pub(crate) fn usage(&self, run: &Run) -> janus_agents::usage::Ledger {
         match self.usage_ledger(&run.hub.id, None) {
             Ok(Some(ledger)) => ledger,
-            Ok(None) => crate::usage::ledger(&[]),
+            Ok(None) => janus_agents::usage::ledger(&[]),
             Err(err) => {
                 janus_base::config::log(format!("usage of {} unavailable: {err:#}", run.hub.id));
-                crate::usage::ledger(&[])
+                janus_agents::usage::ledger(&[])
             }
         }
     }
 
     /// Agent ids to display names, for the usage text. Empty when the run is gone (history).
-    pub(crate) fn usage_names(run: &Run) -> crate::usage::Names {
+    pub(crate) fn usage_names(run: &Run) -> janus_agents::usage::Names {
         run.hub.members.iter().map(|m| (m.id.clone(), m.name.clone())).collect()
     }
 }

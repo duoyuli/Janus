@@ -1,11 +1,11 @@
 use super::*;
-use crate::agents::AgentPhase;
+use janus_agents::AgentPhase;
 use janus_base::lang::Lang::{En, Zh};
 use janus_base::testkit::laid_over;
 
 /// An Agent that passed its check, with session `options`.
 fn view(id: &str, kind: &str, options: Value) -> AgentView {
-    crate::agents::test_view(id, kind, AgentPhase::Ok, json!({ "options": options }))
+    janus_agents::testkit::test_view(id, kind, AgentPhase::Ok, json!({ "options": options }))
 }
 
 fn codex(options: Value) -> Value {
@@ -14,7 +14,7 @@ fn codex(options: Value) -> Value {
 
 #[test]
 fn an_agents_line_says_how_it_signs_in_and_what_it_offers() {
-    let kinds = crate::agents::catalog::kinds();
+    let kinds = janus_agents::catalog::kinds();
     let kind = kinds.as_array().unwrap().iter().find(|k| k["id"] == "codex");
     assert_eq!(agent_summary(&codex(Value::Null), kind, Zh), "Codex，ChatGPT");
     let read = json!({ "model": { "options": [{}, {}], "current": "gpt" } });
@@ -103,28 +103,28 @@ fn a_dressed_agent_carries_its_lines_and_permission_icons() {
         "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": "logged_out", "env": { "K": "v" }, "loginLog": "\u{1b}[0mgo https://x.io",
         "options": { "controls": [{ "id": "mode", "permission": true, "name": "Mode", "options": [{ "value": "read-only", "name": "Read" }] }] },
     });
-    dress_agent(&mut c, &crate::agents::catalog::kinds(), Zh);
+    dress_agent(&mut c, &janus_agents::catalog::kinds(), Zh);
     assert_eq!(c["envText"], "K=v");
     assert_eq!(c["loginLabel"], "ChatGPT");
     assert_eq!(c["loginLog"], "go https://x.io");
     assert_eq!(c["loginUrls"], json!(["https://x.io"]));
     assert_eq!(c["options"]["controls"][0]["options"][0]["icon"], "eye");
     let mut api = json!({ "id": "c2", "kind": "claude", "auth": "apikey", "phase": "unchecked" });
-    dress_agent(&mut api, &crate::agents::catalog::kinds(), Zh);
+    dress_agent(&mut api, &janus_agents::catalog::kinds(), Zh);
     assert!(api["loginLabel"].is_null(), "no account sign-in");
     assert_eq!(c["pill"], json!({ "text": "未登录", "tone": "amber" }), "signing in comes before the check");
     assert_eq!(api["pill"], json!({ "text": "未检查", "tone": "gray" }));
     let mut ok = json!({ "id": "c3", "kind": "claude", "auth": "apikey", "status": "ok", "phase": "ok" });
-    dress_agent(&mut ok, &crate::agents::catalog::kinds(), janus_base::lang::Lang::En);
+    dress_agent(&mut ok, &janus_agents::catalog::kinds(), janus_base::lang::Lang::En);
     assert_eq!(ok["pill"], json!({ "text": "Ready", "tone": "green" }));
     assert!(c["checkNote"].as_str().unwrap().contains("检查没有完成"), "an agent never checked reads as not finished");
     let mut failed =
         json!({ "id": "c4", "name": "CX", "kind": "claude", "auth": "apikey", "status": "error", "error": "401" });
-    dress_agent(&mut failed, &crate::agents::catalog::kinds(), Zh);
+    dress_agent(&mut failed, &janus_agents::catalog::kinds(), Zh);
     assert_eq!(failed["checkNote"], "CX 检查未通过：401");
     assert_eq!(ok["checkNote"].as_str().map(|t| t.ends_with("passed the check")), Some(true));
     let mut testing = json!({ "id": "c5", "kind": "claude", "auth": "apikey", "status": "checking" });
-    dress_agent(&mut testing, &crate::agents::catalog::kinds(), Zh);
+    dress_agent(&mut testing, &janus_agents::catalog::kinds(), Zh);
     assert!(testing["checkNote"].is_null(), "nothing to say while it runs");
 }
 
@@ -227,13 +227,13 @@ fn an_agent_says_how_a_chat_with_it_runs() {
     let mode = json!({ "id": "mode", "name": "Mode", "permission": true, "default": "full",
                        "options": [{ "value": "full", "name": "Full access" }, { "value": "ro", "name": "Read" }] });
     let agents = vec![
-        crate::agents::test_view(
+        janus_agents::testkit::test_view(
             "cx",
             "codex",
             AgentPhase::Ok,
             json!({ "name": "Codex", "options": { "controls": [mode] } }),
         ),
-        crate::agents::test_view("cc", "claude", AgentPhase::Unchecked, json!({ "name": "Claude Code" })),
+        janus_agents::testkit::test_view("cc", "claude", AgentPhase::Unchecked, json!({ "name": "Claude Code" })),
     ];
     let out = setup(agents, vec![], vec![], Zh);
     let (cx, cc) = (&out["agents"][0], &out["agents"][1]);

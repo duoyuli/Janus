@@ -703,7 +703,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     let file = again.k.cfg.layout.steward_wechat();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     v["contextAt"] = json!(janus_base::util::now_ms() - 25 * 3600 * 1000);
-    crate::agents::environment::write_secrets(&file, &v).unwrap();
+    janus_agents::environment::write_secrets(&file, &v).unwrap();
     let third = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     third.wechat_resume().unwrap();
     let msgs = wechat_messages(&third);
@@ -828,7 +828,7 @@ async fn a_token_and_a_row_that_do_not_match_are_no_connection() {
     let app = ready("mismatch", &url);
     connected(&app, &url, &s).await;
     let file = app.k.cfg.layout.steward_wechat();
-    crate::agents::environment::write_secrets(&file, &json!({ "botId": "another-bot", "botToken": "t" })).unwrap();
+    janus_agents::environment::write_secrets(&file, &json!({ "botId": "another-bot", "botToken": "t" })).unwrap();
     assert_eq!(wechat(&app)["state"], "off", "a token of another bot is not this connection's");
     let again = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
@@ -1155,7 +1155,7 @@ fn context_aged(app: &App, hours: i64) {
     let file = app.k.cfg.layout.steward_wechat();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     v["contextAt"] = json!(janus_base::util::now_ms() - hours * 3600 * 1000);
-    crate::agents::environment::write_secrets(&file, &v).unwrap();
+    janus_agents::environment::write_secrets(&file, &v).unwrap();
 }
 
 #[tokio::test]

@@ -4,10 +4,10 @@
 //! each turn of one it started said, while the person has not taken it over.
 
 use super::*;
-use crate::agents::Agent;
 use crate::chat::ChatStart;
 use crate::chat::store::ChatsDb;
 use crate::employee::Employee;
+use janus_agents::Agent;
 use janus_kernel::records::RecordsDb;
 use janus_model::chat::ChatWith;
 use janus_model::record::Actor;
@@ -102,7 +102,7 @@ impl App {
     pub(super) fn chat_who_name(&self, who: &ChatWho) -> String {
         match who {
             ChatWho::Employee(id) => self.employee(id).map(|e| e.name).unwrap_or_else(|_| id.clone()),
-            ChatWho::Agent(id) => self.agent(id).map(|a| a.name).unwrap_or_else(|_| id.clone()),
+            ChatWho::Agent(id) => self.agents.agent(id).map(|a| a.name).unwrap_or_else(|_| id.clone()),
         }
     }
 

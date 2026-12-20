@@ -1,12 +1,6 @@
 //! Checking an agent step by step (runtime, launch command, credentials, a session and a trial prompt)
 //! and signing in to an agent account.
 
-use crate::agents::Agent;
-use crate::agents::AgentCheck;
-use crate::agents::AuthMethod;
-use crate::agents::CheckStep;
-use crate::agents::LoginState;
-use crate::agents::session_options::session_options;
 use crate::app::App;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::acp::client::Incoming;
@@ -14,6 +8,12 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_agents::Agent;
+use janus_agents::AgentCheck;
+use janus_agents::AuthMethod;
+use janus_agents::CheckStep;
+use janus_agents::LoginState;
+use janus_agents::session_options::session_options;
 use janus_base::util::now_ms;
 use janus_base::util::str_of;
 use serde_json::Value;
@@ -31,7 +31,7 @@ impl App {
     /// goes away. Asking again while it runs returns the running check.
     pub fn start_check(self: &Arc<Self>, id: &str) -> Result<Agent> {
         let mut running = self.checks.0.lock().unwrap();
-        let mut c = self.agent(id)?;
+        let mut c = self.agents.agent(id)?;
         if let AgentCheck::Checking { started } = c.check_state()
             && running.get(id) == Some(&started)
         {
@@ -40,7 +40,7 @@ impl App {
         let started = now_ms();
         c.set_check(AgentCheck::Checking { started });
         c.check = Some(vec![]);
-        self.put_agent(&c)?;
+        self.agents.put_agent(&c)?;
         running.insert(id.to_string(), started);
         drop(running);
         let app = self.clone();
@@ -70,7 +70,7 @@ impl App {
             if logging_in {
                 c.set_login(LoginState::Failed);
             }
-            self.put_agent(&c)?;
+            self.agents.put_agent(&c)?;
         }
         Ok(())
     }
@@ -88,19 +88,19 @@ impl App {
     /// Record one step of the check so the app can show progress while it runs.
     fn check_step(&self, id: &str, check: &mut Check, name: &str, ok: Option<bool>, detail: String) {
         check.steps.retain(|s| s.step != name);
-        check.steps.push(CheckStep { step: name.into(), ok, detail: self.redact(id, &detail) });
-        if let Some(mut c) = janus_base::config::logged(self.agent(id), "reading an agent to record its check")
+        check.steps.push(CheckStep { step: name.into(), ok, detail: self.agents.redact(id, &detail) });
+        if let Some(mut c) = janus_base::config::logged(self.agents.agent(id), "reading an agent to record its check")
             && check.owns(&c)
         {
             c.check = Some(check.steps.clone());
-            janus_base::config::logged(self.put_agent(&c), "recording a step of an agent's check");
+            janus_base::config::logged(self.agents.put_agent(&c), "recording a step of an agent's check");
         }
     }
 
     /// What the chosen auth method needs before the agent can start, checked without launching it.
     pub(crate) fn credential_check(&self, c: &Agent) -> (bool, String) {
-        let home = self.agent_config(&c.id);
-        let secrets = match crate::agents::environment::read_secrets(&self.k.cfg.layout.agent_secrets(&c.id)) {
+        let home = self.agents.agent_config(&c.id);
+        let secrets = match janus_agents::environment::read_secrets(&self.k.cfg.layout.agent_secrets(&c.id)) {
             Ok(s) => s,
             Err(_) => return (false, "无法读取 Agent 凭据文件".into()),
         };
@@ -126,7 +126,7 @@ impl App {
                 }
             }
             AuthMethod::Chatgpt => {
-                if self.logged_in(c) == Some(true) {
+                if self.agents.logged_in(c) == Some(true) {
                     (true, "已登录".into())
                 } else {
                     (false, "还没有登录".into())
@@ -154,18 +154,18 @@ impl App {
         let log = logs.join("check.log");
         let _ = std::fs::remove_file(&log);
         let mut check = Check { started, steps: vec![] };
-        let c0 = self.agent(id)?;
+        let c0 = self.agents.agent(id)?;
 
         let outcome: Result<Found> = async {
             // An agent's runtime is installed the first time it is needed: here, before the check uses it.
             let kind = c0.kind;
             self.check_step(id, &mut check, "运行组件", None, "检查运行组件…".into());
             let app = self.clone();
-            let installed = tokio::task::spawn_blocking(move || app.ensure_runtime(kind)).await?;
+            let installed = tokio::task::spawn_blocking(move || app.agents.ensure_runtime(kind)).await?;
             match installed {
                 Ok(Some(v)) => self.check_step(id, &mut check, "运行组件", Some(true), format!("已安装 {v}")),
                 Ok(None) => {
-                    let v = self.runtime_version(kind).unwrap_or_default();
+                    let v = self.agents.runtime_version(kind).unwrap_or_default();
                     self.check_step(id, &mut check, "运行组件", Some(true), format!("已安装 {v}"));
                 }
                 Err(err) => {
@@ -272,7 +272,7 @@ impl App {
         }
         .await;
 
-        let mut c = self.agent(id)?;
+        let mut c = self.agents.agent(id)?;
         if !check.owns(&c) {
             return Ok(());
         }
@@ -284,7 +284,7 @@ impl App {
                 c.set_check(AgentCheck::Ok);
                 c.agent_info = Some(found.agent_info);
                 c.options = Some(found.options);
-                c.reply = Some(janus_base::text::clip(&self.redact(id, &found.reply), 80));
+                c.reply = Some(janus_base::text::clip(&self.agents.redact(id, &found.reply), 80));
             }
             Err(err) => {
                 let failed = check
@@ -294,19 +294,19 @@ impl App {
                     .map(|s| format!("{}：{}", s.step, s.detail))
                     .unwrap_or_else(|| format!("{err:#}"));
                 c.set_check(AgentCheck::Error {
-                    error: self.redact(id, &failed),
-                    log: self.redact(id, &janus_base::util::file_tail(&log, 15)),
+                    error: self.agents.redact(id, &failed),
+                    log: self.agents.redact(id, &janus_base::util::file_tail(&log, 15)),
                 });
             }
         }
-        self.put_agent(&c)?;
+        self.agents.put_agent(&c)?;
         Ok(())
     }
 
     /// An account login through the runtime's bundled CLI (`Profile::account_login`, Codex's
     /// ChatGPT login), into the agent's own config directory. The CLI opens the browser itself.
     pub fn start_login(self: &Arc<Self>, id: &str) -> Result<()> {
-        let mut c = self.agent(id)?;
+        let mut c = self.agents.agent(id)?;
         let Some(login) = c.account_login() else {
             bail!("这个 Provider 的认证方式不需要登录");
         };
@@ -314,7 +314,7 @@ impl App {
             return Ok(());
         }
         let spec = self.spec_for(id)?;
-        let (entry, _pin) = self.runtime_entry(c.kind)?;
+        let (entry, _pin) = self.agents.runtime_entry(c.kind)?;
         let (program, args) = c.kind.profile().runtime.command(&entry, &self.k.cfg.node, login.args);
         let logs = self.k.cfg.layout.agent_logs(id);
         std::fs::create_dir_all(&logs)?;
@@ -331,7 +331,7 @@ impl App {
             .spawn()
             .context("启动登录命令失败")?;
         c.set_login(LoginState::Running);
-        self.put_agent(&c)?;
+        self.agents.put_agent(&c)?;
         let app = self.clone();
         let id = id.to_string();
         tokio::spawn(async move {
@@ -354,11 +354,11 @@ impl App {
     /// person was told it would be, whichever client started the login and whether or not one
     /// is still listening.
     fn login_ended(self: &Arc<Self>, id: &str, state: LoginState) -> Result<()> {
-        let mut c = self.agent(id)?;
+        let mut c = self.agents.agent(id)?;
         c.set_login(state);
         c.set_check(AgentCheck::Unchecked);
-        self.put_agent(&c)?;
-        if self.logged_in(&c) == Some(true) {
+        self.agents.put_agent(&c)?;
+        if self.agents.logged_in(&c) == Some(true) {
             self.start_check(id)?;
         }
         Ok(())
@@ -441,8 +441,8 @@ const MODEL_SWITCH_WAIT: Duration = Duration::from_secs(10);
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agents::AgentPhase;
     use crate::app::test_app;
+    use janus_agents::AgentPhase;
     use janus_base::testkit::input;
     use janus_store::ConfigKind;
 
@@ -454,10 +454,10 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("credential-check");
         let app = test_app(&dir);
         let agent = |id: &str, base: &str, extra: Value| -> Agent {
-            serde_json::from_value(crate::agents::test_agent(id, base, extra)).unwrap()
+            serde_json::from_value(janus_agents::testkit::test_agent(id, base, extra)).unwrap()
         };
         let check = |c: &Agent, secrets: Value| {
-            crate::agents::environment::write_secrets(&app.k.cfg.layout.agent_secrets(&c.id), &secrets).unwrap();
+            janus_agents::environment::write_secrets(&app.k.cfg.layout.agent_secrets(&c.id), &secrets).unwrap();
             app.credential_check(c)
         };
         let no = |why: &str| (false, why.to_string());
@@ -479,13 +479,13 @@ mod tests {
 
         let chatgpt = agent("gpt", "codex", json!({ "auth": "chatgpt" }));
         assert_eq!(check(&chatgpt, json!({})), no("还没有登录"));
-        std::fs::create_dir_all(app.agent_config("gpt")).unwrap();
-        std::fs::write(app.agent_config("gpt").join("auth.json"), "{}").unwrap();
+        std::fs::create_dir_all(app.agents.agent_config("gpt")).unwrap();
+        std::fs::write(app.agents.agent_config("gpt").join("auth.json"), "{}").unwrap();
         assert_eq!(check(&chatgpt, json!({})), yes("已登录"));
 
         let import = agent("imp", "codex", json!({ "auth": "import" }));
         assert_eq!(check(&import, json!({})), no("没有复制到任何配置，请检查来源目录后重新保存"));
-        let home = app.agent_config("imp");
+        let home = app.agents.agent_config("imp");
         std::fs::create_dir_all(&home).unwrap();
         for f in ["config.toml", "auth.json", "notes.txt"] {
             std::fs::write(home.join(f), "").unwrap();
@@ -512,7 +512,7 @@ mod tests {
         let check = json!({ "status": "checking", "checkStartedAt": 1 });
         let settled = json!({ "status": "ok", "login": { "state": "done", "at": 1 } });
         for (id, extra) in [("logging-in", login), ("checking", check), ("settled", settled)] {
-            let c = crate::agents::test_agent(id, "codex", extra);
+            let c = janus_agents::testkit::test_agent(id, "codex", extra);
             app.k.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
 
@@ -525,7 +525,7 @@ mod tests {
         changed.sort();
         assert_eq!(changed, ["checking", "logging-in"], "the app hears of each agent that changed");
 
-        let all: Vec<Value> = app.agents().unwrap().iter().map(|c| json!(c)).collect();
+        let all: Vec<Value> = app.agents.agents().unwrap().iter().map(|c| json!(c)).collect();
         let get = |id: &str| all.iter().find(|c| c["id"] == id).unwrap().clone();
         let logging_in = get("logging-in");
         assert_eq!(logging_in["login"]["state"], "failed");
@@ -548,11 +548,14 @@ mod tests {
             ("never", json!({ "status": "unchecked" })),
         ];
         for (id, extra) in agents {
-            app.k.db.put_config(ConfigKind::Agent, id, &crate::agents::test_agent(id, "opencode", extra), 1).unwrap();
+            app.k
+                .db
+                .put_config(ConfigKind::Agent, id, &janus_agents::testkit::test_agent(id, "opencode", extra), 1)
+                .unwrap();
         }
         // The checks it starts run once this test yields; their states are read before.
         app.check_outdated_agents().unwrap();
-        let state = |id: &str| app.agent(id).unwrap().check_state();
+        let state = |id: &str| app.agents.agent(id).unwrap().check_state();
         assert!(matches!(state("before"), AgentCheck::Checking { .. }));
         assert_eq!((state("after"), state("never")), (AgentCheck::Ok, AgentCheck::Unchecked));
         let _ = std::fs::remove_dir_all(&dir);
@@ -569,8 +572,11 @@ mod tests {
         let fake = dir.join("fake");
         std::fs::create_dir_all(&fake).unwrap();
         std::fs::write(fake.join("mute"), "").unwrap();
-        let slow =
-            crate::agents::test_agent("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
+        let slow = janus_agents::testkit::test_agent(
+            "slow",
+            "claude",
+            json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }),
+        );
         app.k.db.put_config(ConfigKind::Agent, "slow", &slow, 1).unwrap();
         let first = app.start_check("slow").unwrap();
         let again = app.start_check("slow").unwrap();
@@ -582,14 +588,14 @@ mod tests {
 
         // An agent that exits at once (the scripted agent without its FAKE_DIR) ends its check
         // quickly; the record now belongs to another.
-        let gone = crate::agents::test_agent(
+        let gone = janus_agents::testkit::test_agent(
             "gone",
             "claude",
             json!({ "status": "checking", "checkStartedAt": 2, "check": [] }),
         );
         app.k.db.put_config(ConfigKind::Agent, "gone", &gone, 1).unwrap();
         app.run_check("gone", 1).await.unwrap();
-        let after = app.agent("gone").unwrap();
+        let after = app.agents.agent("gone").unwrap();
         assert_eq!(
             (after.check_state(), after.check),
             (AgentCheck::Checking { started: 2 }, Some(vec![])),
@@ -597,7 +603,7 @@ mod tests {
         );
         app.run_check("gone", 2).await.unwrap();
         assert!(
-            matches!(app.agent("gone").unwrap().check_state(), AgentCheck::Error { .. }),
+            matches!(app.agents.agent("gone").unwrap().check_state(), AgentCheck::Error { .. }),
             "its own check records the result"
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -610,15 +616,15 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("login-check");
         let app = test_app(&dir);
         for id in ["signed-in", "gave-up", "no-account"] {
-            let c = crate::agents::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));
+            let c = janus_agents::testkit::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));
             app.k.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
-        let home = app.agent_config("signed-in");
+        let home = app.agents.agent_config("signed-in");
         std::fs::create_dir_all(&home).unwrap();
         std::fs::write(home.join("auth.json"), "{}").unwrap();
 
         app.login_ended("signed-in", LoginState::Done).unwrap();
-        let c = app.agent("signed-in").unwrap();
+        let c = app.agents.agent("signed-in").unwrap();
         assert_eq!(c.login_state(), Some(LoginState::Done));
         assert!(matches!(c.check_state(), AgentCheck::Checking { .. }), "checked at once: {:?}", c.check_state());
         assert_eq!(app.checks.0.lock().unwrap().get("signed-in").copied(), c.check_started_at(), "the check runs here");
@@ -626,7 +632,7 @@ mod tests {
         app.login_ended("gave-up", LoginState::Failed).unwrap();
         app.login_ended("no-account", LoginState::Done).unwrap();
         for id in ["gave-up", "no-account"] {
-            let c = app.agent(id).unwrap();
+            let c = app.agents.agent(id).unwrap();
             assert_eq!(c.check_state(), AgentCheck::Unchecked, "{id}: no credentials, no check");
             assert!(!app.checks.0.lock().unwrap().contains_key(id), "{id}: nothing started");
         }
@@ -637,7 +643,7 @@ mod tests {
     /// pass clears the reason of an earlier failure.
     #[test]
     fn a_check_state_is_written_whole() {
-        let mut c: Agent = input(crate::agents::test_agent("x", "claude", json!({})));
+        let mut c: Agent = input(janus_agents::testkit::test_agent("x", "claude", json!({})));
         c.set_check(AgentCheck::Checking { started: 5 });
         assert_eq!(c.check_state(), AgentCheck::Checking { started: 5 });
         c.set_check(AgentCheck::Error { error: "凭据：401".into(), log: "tail".into() });

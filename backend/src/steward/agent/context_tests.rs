@@ -242,13 +242,13 @@ async fn the_levels_the_model_server_lists_come_first() {
     assert_eq!(started(&app)["thinking"], "xhigh");
 
     // Named on models.dev: its levels, its word that a model cannot think taken.
-    let mut table = crate::usage::prices::Table::default();
+    let mut table = janus_agents::usage::prices::Table::default();
     table.reasoning.insert(
         "silent-1".into(),
         json!({ "reasoning": true, "reasoning_options": [{ "type": "toggle" }, { "type": "effort", "values": ["low", "high", "max"] }] }),
     );
     table.reasoning.insert("plain-1".into(), json!({ "reasoning": false }));
-    *app.prices.0.write().unwrap() = Some(std::sync::Arc::new(table));
+    janus_agents::testkit::use_prices(&app.agents, table);
     set("silent-1");
     let setup = levels_of(&app, "关 低 高 最高").await;
     assert!(setup["thinkingNote"].as_str().unwrap().contains("models.dev"), "{setup}");

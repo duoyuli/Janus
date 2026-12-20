@@ -16,7 +16,7 @@
 //! next read. The readings are cumulative per session and model, recorded as `session.usage` with
 //! `source: "records"`; the usage ledger turns them into increments.
 
-use crate::agents::kinds::AgentKind;
+use crate::kinds::AgentKind;
 use crate::usage::Tokens;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashSet};
@@ -27,7 +27,7 @@ use std::path::{Path, PathBuf};
 pub const EVERY: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// What the lines of one kind's records add up to, as its driver reads them.
-pub(crate) trait UsageRecords: Send {
+pub trait UsageRecords: Send {
     /// The files of session `sid` in the agent configuration directory `config` that are not yet
     /// among `known` (the ones followed so far, in the order found).
     fn discover(&self, config: &Path, sid: &str, known: &[PathBuf]) -> Vec<PathBuf>;

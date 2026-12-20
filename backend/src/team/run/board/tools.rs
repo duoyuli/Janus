@@ -1,10 +1,10 @@
 //! What the board offers: the tool schemas and the orchestration check. What it says to the lead is
 //! in `entries`.
 
-use crate::agents::kinds::BoardWait;
 use crate::team::run::orchestrator::prompts::*;
 use crate::team::run::orchestrator::*;
 use anyhow::Result;
+use janus_agents::kinds::BoardWait;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;

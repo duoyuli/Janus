@@ -3,11 +3,11 @@
 
 use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
-use crate::agents::kinds::AgentKind;
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_agents::kinds::AgentKind;
 use janus_base::util::expand_home;
 use janus_base::wire_enum;
 use janus_kernel::records::RecordsDb;
@@ -44,7 +44,7 @@ wire_enum! {
 
 pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({
-        "kinds": crate::agents::catalog::kinds(),
+        "kinds": janus_agents::catalog::kinds(),
         "version": crate::VERSION,
         "dataVersion": app.k.db.data_version().unwrap_or_default(),
         "home": app.k.cfg.layout.home(),
@@ -79,7 +79,7 @@ pub(super) async fn seed_choice(
 
 /// Everything the setup screens need in one request (`setup_view::setup`).
 pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let mut view = crate::setup::view::setup(app.agents()?, app.employees()?, app.teams()?, lang);
+    let mut view = crate::setup::view::setup(app.agents.agents()?, app.employees()?, app.teams()?, lang);
     view["byAgent"] = crate::setup::view::status::by_agent(lang);
     reply(view)
 }
@@ -90,14 +90,14 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let steward = app.steward_view(lang, None)?;
     let teams = app.teams()?.len();
-    reply(crate::setup::view::status::status(app.agents()?, app.employees()?, &steward["setup"], teams, lang))
+    reply(crate::setup::view::status::status(app.agents.agents()?, app.employees()?, &steward["setup"], teams, lang))
 }
 
 /// What of the person's home agents do not see. It names what is in the home folder and decides
 /// what agents can reach, so only the app on this Mac may use it.
 // @project-doc docs/operations/20261031-security.md#host_env
 pub(super) async fn host_env(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.host_env()?)
+    reply(app.agents.host_env()?)
 }
 
 // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
@@ -120,7 +120,7 @@ pub(super) async fn save_time_zone(State(app): State<Arc<App>>, Body(body): Body
 }
 
 pub(super) async fn save_host_env(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.save_host_env(&body)?)
+    reply(app.agents.save_host_env(&body)?)
 }
 
 #[derive(Deserialize)]
@@ -132,7 +132,7 @@ pub(super) struct HostCommand {
 /// Run a command as the person and as an agent would, to compare: the app on this Mac only, as it
 /// runs what it is given.
 pub(super) async fn try_host_command(State(app): State<Arc<App>>, Body(c): Body<HostCommand>) -> ApiResult {
-    reply(app.try_host_command(&c.command).await?)
+    reply(app.agents.try_host_command(&c.command).await?)
 }
 
 pub(super) async fn save(
@@ -141,7 +141,7 @@ pub(super) async fn save(
     Body(body): Body<Value>,
 ) -> ApiResult {
     reply(match SetupKind::of(&kind)? {
-        SetupKind::Agents => json!(app.save_agent(&input(body)?)?),
+        SetupKind::Agents => json!(app.agents.save_agent(&input(body)?)?),
         SetupKind::Employees => json!(app.save_employee(&input(body)?)?),
         SetupKind::Teams => json!(app.save_team(&input(body)?)?),
     })
@@ -174,7 +174,7 @@ pub(super) async fn login_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPat
 /// values, it goes to the app on this Mac and to paired devices only (`devices::guard`).
 // @project-doc docs/operations/20261031-security.md#secrets
 pub(super) async fn agent_env(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    let mut env = app.agent_env(&id)?;
+    let mut env = app.agents.agent_env(&id)?;
     env["envText"] = json!(crate::setup::view::env_text(&env["env"]));
     reply(env)
 }
@@ -316,13 +316,13 @@ pub(super) struct LocalConfigQuery {
 /// What 「复制本机配置」 would bring into an Agent of `kind`: the files and variable names, never
 /// their values.
 pub(super) async fn local_config(State(app): State<Arc<App>>, Params(q): Params<LocalConfigQuery>) -> ApiResult {
-    reply(crate::agents::local_config::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.k.cfg.host_home)?)
+    reply(janus_agents::local_config::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.k.cfg.host_home)?)
 }
 
 /// The ACP runtimes: installed versions, the newest known one, and any install in progress.
 /// The runtimes, each with its runtime line in `lang` (`setup_view::runtimes`).
 fn runtimes_in(app: &App, lang: janus_base::lang::Lang) -> Value {
-    let list = crate::agents::runtimes::view::dress(app.runtimes(), janus_base::util::now_ms(), lang);
+    let list = janus_agents::runtimes::view::dress(app.agents.runtimes(), janus_base::util::now_ms(), lang);
     json!({ "runtimes": list, "dir": app.k.cfg.layout.runtimes() })
 }
 
@@ -343,8 +343,8 @@ pub(super) async fn runtime_action(
     let kind = AgentKind::parse(&id).ok_or_else(|| ApiError::not_found(format!("没有这个运行组件：{id}")))?;
     let version = body.and_then(|Body(b)| b.version).filter(|v| !v.is_empty());
     match action {
-        RuntimeAction::Install => app.start_runtime_install(kind, version),
-        RuntimeAction::Use => app.use_runtime_version(kind, version.as_deref().unwrap_or("")),
+        RuntimeAction::Install => app.agents.start_runtime_install(kind, version),
+        RuntimeAction::Use => app.agents.use_runtime_version(kind, version.as_deref().unwrap_or("")),
     }?;
     reply(runtimes_in(&app, lang))
 }
@@ -362,7 +362,7 @@ pub(super) struct SuggestQuery {
 }
 
 pub(super) async fn suggest_id(State(app): State<Arc<App>>, Params(q): Params<SuggestQuery>) -> ApiResult {
-    reply(json!({ "id": app.suggest_agent_id(&q.kind, q.name.as_deref().unwrap_or(""))? }))
+    reply(json!({ "id": app.agents.suggest_agent_id(&q.kind, q.name.as_deref().unwrap_or(""))? }))
 }
 
 #[derive(Deserialize)]
@@ -401,7 +401,7 @@ pub(super) async fn employee_draft(
     Wording(lang): Wording,
     Body(draft): Body<Value>,
 ) -> ApiResult {
-    reply(crate::setup::view::employee_draft(&draft, &app.agents()?, lang))
+    reply(crate::setup::view::employee_draft(&draft, &app.agents.agents()?, lang))
 }
 
 /// An agent's environment text and the auth whose template to bring in: `{text, kind, auth}`.
@@ -418,7 +418,7 @@ pub(super) struct EnvText {
 /// The environment text with its auth's template brought in: the template's lines for variables
 /// the text does not set yet, after what is there.
 pub(super) async fn env_template(Body(e): Body<EnvText>) -> ApiResult {
-    let template = crate::agents::kinds::AgentKind::parse(&e.kind)
+    let template = janus_agents::kinds::AgentKind::parse(&e.kind)
         .and_then(|kind| kind.profile().catalog.auths.iter().find(|a| a.id.as_str() == e.auth))
         .and_then(|a| a.template)
         .ok_or_else(|| ApiError::bad_request("这种认证方式没有模板"))?;

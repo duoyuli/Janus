@@ -81,6 +81,17 @@ mod tests {
         assert_eq!(files, listed, "add each new file to EMPLOYEE_FILES");
     }
 
+    /// Pi's launcher and the scripts it runs say what Janus runs Pi with: without asking for
+    /// approval, with the MCP servers and the gateway a custom API goes through.
+    #[test]
+    fn pi_files_hold_the_launcher_and_its_scripts() {
+        let text = |name: &str| super::PI_FILES.iter().find(|(n, _, _)| *n == name).unwrap().1;
+        assert!(super::PI_FILES.iter().any(|(n, _, run)| *n == "janus-pi" && *run), "pi-acp runs it as a command");
+        assert!(text("janus-pi.mjs").contains("--no-approve"));
+        assert!(text("janus-pi-ext.mjs").contains("registerMcpServer"));
+        assert!(text("janus-pi-gateway.mjs").contains("registerProvider"));
+    }
+
     /// The context module's own tests (`sidecar/context.test.mjs`), with the Node.js on the path:
     /// they need no package.
     #[test]

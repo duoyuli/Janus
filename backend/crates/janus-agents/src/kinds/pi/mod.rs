@@ -3,10 +3,10 @@
 //! process starts, through Janus's launcher and extension.
 
 use super::{ApiCheck, ConfigDir, Driver, HttpMcp, InstructionChannel, Profile, RecordLayout, RecordLine, Records};
-use crate::agents::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
-use crate::agents::local_config::{keep_json, rewrite};
-use crate::agents::runtimes::{Fixed, RuntimeDef, Source};
-use crate::agents::{Agent, AuthMethod, ModelApi};
+use crate::catalog::{API_KEY, Auth, Field, FieldKey, FieldType, Kind};
+use crate::local_config::{keep_json, rewrite};
+use crate::runtimes::{Fixed, RuntimeDef, Source};
+use crate::{Agent, AuthMethod, ModelApi};
 use anyhow::Result;
 use serde_json::{Value, json};
 use std::path::Path;
@@ -35,7 +35,7 @@ const RUNTIME: RuntimeDef = RuntimeDef { name: "Pi", source: Source::Fixed(PI) }
 const PI_LAUNCH_VAR: &str = "JANUS_PI_LAUNCH";
 
 /// The variable Janus's launcher reads Pi's custom API from (`launch_env`).
-pub(crate) const PI_PROVIDER_VAR: &str = "JANUS_PI_PROVIDER";
+pub const PI_PROVIDER_VAR: &str = "JANUS_PI_PROVIDER";
 
 pub(super) static PROFILE: Profile = Profile {
     // Pi runs the version installed with its runtime: no command path to choose. It has no

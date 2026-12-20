@@ -1,7 +1,6 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
-use crate::agents::kinds::{AgentKind, BoardWait, InstructionChannel};
 use crate::engine::session::Control;
 use crate::engine::session::hub::Driving;
 use crate::engine::session::requests::cancelled_reply;
@@ -10,6 +9,7 @@ use crate::engine::session::state::MainSession;
 use crate::engine::session::turn::edited_paths;
 use crate::team::run::board::lead::wait_limit;
 use crate::team::run::board::tools::LeadTool;
+use janus_agents::kinds::{AgentKind, BoardWait, InstructionChannel};
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
@@ -1103,7 +1103,7 @@ fn reopened_attempts_list_the_criteria_and_leave_handing_in_to_the_rules() {
 #[test]
 fn settings_shorten_only_the_waits_they_name() {
     assert_eq!(RETRY_AFTER, Duration::from_secs(30));
-    assert_eq!(crate::agents::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
+    assert_eq!(janus_agents::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
     assert_eq!(crate::steward::agent::work::TICK, Duration::from_secs(60));
     assert_eq!(STALL_AFTER, Duration::from_secs(600));
 
@@ -1113,7 +1113,7 @@ fn settings_shorten_only_the_waits_they_name() {
     let dir = janus_base::testkit::scratch::dir("shortened-waits");
     let app = test_app_with(&dir, |c| c.shorten(&timers));
     assert_eq!((app.runs_cfg.retry_after, app.steward_cfg.tick), (short, short));
-    assert_eq!(app.agents_cfg.runtime_check_after, crate::agents::runtimes::FIRST_CHECK_AFTER);
+    assert_eq!(app.agents.cfg.runtime_check_after, janus_agents::runtimes::FIRST_CHECK_AFTER);
     assert_eq!(app.sessions_cfg.stall_after, STALL_AFTER);
 }
 

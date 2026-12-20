@@ -166,9 +166,9 @@ fn connections_become_agents() {
         )
         .unwrap();
     };
-    put("connection", "cx", &crate::agents::test_agent("cx", "codex", json!({ "name": "Codex" })));
-    put("connection", "both", &crate::agents::test_agent("both", "claude", json!({ "name": "old" })));
-    put("agent", "both", &crate::agents::test_agent("both", "claude", json!({ "name": "new" })));
+    put("connection", "cx", &janus_agents::testkit::test_agent("cx", "codex", json!({ "name": "Codex" })));
+    put("connection", "both", &janus_agents::testkit::test_agent("both", "claude", json!({ "name": "old" })));
+    put("agent", "both", &janus_agents::testkit::test_agent("both", "claude", json!({ "name": "new" })));
     let mut bound = crate::employee::test_employee("dev", json!({}));
     let o = bound.as_object_mut().unwrap();
     o.remove("agent");
@@ -221,7 +221,7 @@ fn agents_checked_before_efforts_by_model_are_outdated() {
         ("after", json!({ "status": "ok", "options": { "effort": null, "effortByModel": read } })),
         ("never", json!({ "status": "unchecked" })),
     ] {
-        let agent = crate::agents::test_agent(id, "opencode", extra);
+        let agent = janus_agents::testkit::test_agent(id, "opencode", extra);
         conn.execute(
             "INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', ?1, ?2, 0)",
             params![id, agent.to_string()],

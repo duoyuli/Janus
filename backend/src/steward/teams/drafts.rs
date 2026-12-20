@@ -335,7 +335,7 @@ impl App {
             }
             match (edit.employee.as_deref().map(str::trim), edit.agent.as_deref().map(str::trim)) {
                 (Some(e), _) if !e.is_empty() => *with = ChatWho::Employee(self.employee(e)?.id),
-                (_, Some(a)) if !a.is_empty() => *with = ChatWho::Agent(self.agent(a)?.id),
+                (_, Some(a)) if !a.is_empty() => *with = ChatWho::Agent(self.agents.agent(a)?.id),
                 _ => {}
             }
         } else if edit.project.is_some() || edit.employee.is_some() || edit.agent.is_some() {

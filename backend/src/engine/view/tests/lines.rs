@@ -784,7 +784,7 @@ fn reports_of_the_mode_a_session_ran_in_are_not_shown() {
     assert_eq!(shown, [switched, user, back], "not {opening:?}, {again} or {echo}");
     assert_eq!(note_of(&v, switched), "↺ 模式切换为 Manual");
     // A loaded session that returned no options takes the mode on record.
-    let mut kept = crate::agents::session_options::ModeTrack::on_record(&log.events, "lead", None);
+    let mut kept = janus_agents::session_options::ModeTrack::on_record(&log.events, "lead", None);
     assert!(!kept.follow(&reported("default")) && kept.follow(&reported("bypassPermissions")));
 }
 

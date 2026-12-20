@@ -4,7 +4,6 @@
 use crate::team::run::store::RunsDb;
 pub(crate) mod session;
 
-use crate::agents::kinds::InstructionChannel;
 use crate::app::App;
 use crate::engine::session::Ask;
 use crate::engine::session::Cancelled;
@@ -33,6 +32,7 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_agents::kinds::InstructionChannel;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;

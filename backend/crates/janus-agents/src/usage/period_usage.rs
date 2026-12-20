@@ -1,5 +1,5 @@
 //! The usage over a period, across runs, for the app's 「用量」 settings pane. It applies the
-//! run ledger's rules (`backend/src/usage/mod.rs`) to every run with usage in the period and keeps only
+//! run ledger's rules (`backend/crates/janus-agents/src/usage/mod.rs`) to every run with usage in the period and keeps only
 //! what happened inside it: the turns in the period, and the part of each session's running cost
 //! reached in the period. Payers are Agents (a member's runtime, such as Codex or Claude Code),
 //! each with its models. Read-only, computed from the event log on request; nothing is stored.
@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn period_usage_counts_only_its_turns_and_its_part_of_the_cost() {
         let path = janus_base::testkit::scratch::dir("period-usage");
-        let db = crate::app::testkit::db(&janus_base::layout::Layout::new(&path));
+        let db = crate::testkit::db(&janus_base::layout::Layout::new(&path));
         let day = DAY_MS;
         db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &snapshot(), 0).unwrap();
         let events = [
@@ -262,7 +262,7 @@ mod tests {
     #[test]
     fn a_session_that_reported_nothing_counts_as_not_reported() {
         let path = janus_base::testkit::scratch::dir("period-usage-silent");
-        let db = crate::app::testkit::db(&janus_base::layout::Layout::new(&path));
+        let db = crate::testkit::db(&janus_base::layout::Layout::new(&path));
         db.insert_record("r1", RecordKind::Solo(SoloKind::Chat), "", "/tmp", &snapshot(), 0).unwrap();
         let t = 10 * DAY_MS;
         for e in [

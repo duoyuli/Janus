@@ -7,27 +7,13 @@
 
 use anyhow::Result;
 use janus_store::ConfigKind;
-use janus_store::shape::{SHAPES, fields};
+use janus_store::shape::{SHAPES, fields, round_trip};
 use rusqlite::Connection;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
 /// Fields of a team's member entries.
 const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
-
-/// The plain fields the agent catalog lets an agent store (e.g. `source`, `baseUrl`).
-fn agent_fields() -> Vec<String> {
-    let mut out: Vec<String> = crate::agents::kinds::AgentKind::ALL
-        .iter()
-        .flat_map(|kind| kind.profile().catalog.auths)
-        .flat_map(|a| a.fields)
-        .filter(|f| f.ty != crate::agents::catalog::FieldType::Secret)
-        .map(|f| f.key.to_string())
-        .collect();
-    out.sort();
-    out.dedup();
-    out
-}
 
 /// What is wrong with a stored object of `kind`, in words; empty when it has the latest shape.
 pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
@@ -40,69 +26,27 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         // The steward (`steward`).
         ConfigKind::Steward => round_trip::<crate::steward::Settings>(data),
         ConfigKind::StewardSource => round_trip::<crate::steward::Source>(data),
+        ConfigKind::Team => {
+            let mut problems = janus_agents::shape::check(kind, data);
+            for m in data["members"].as_array().into_iter().flatten() {
+                problems.extend(fields(m, MEMBER_ENTRY.0, MEMBER_ENTRY.1).into_iter().map(|p| format!("members: {p}")));
+            }
+            problems
+        }
         ConfigKind::Employee
-        | ConfigKind::Team
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone
         | ConfigKind::CodeMode
         | ConfigKind::LibrarySettings
         | ConfigKind::PhoneAccess
-        | ConfigKind::Agent => {
-            let shape = SHAPES.iter().find(|s| s.kind == kind).expect("every plain JSON kind has a shape");
-            let extra = if kind == ConfigKind::Agent { agent_fields() } else { vec![] };
-            let extra: Vec<&str> = extra.iter().map(String::as_str).collect();
-            let mut problems = fields(data, shape.required, &[shape.optional, &extra].concat());
-            // A private variable is kept as its name with a null value, by the kinds whose
-            // environment holds secrets (`Profile::env_holds_secrets`).
-            let private_ok = data["kind"]
-                .as_str()
-                .and_then(|b| crate::agents::kinds::AgentKind::of(b).ok())
-                .is_some_and(|k| k.profile().env_holds_secrets);
-            if kind == ConfigKind::Agent
-                && !data["env"]
-                    .as_object()
-                    .is_some_and(|env| env.values().all(|v| v.is_string() || (private_ok && v.is_null())))
-            {
-                use crate::agents::kinds::{AgentKind, Joined, names};
-                let holding = AgentKind::ALL.iter().copied().filter(|k| k.profile().env_holds_secrets);
-                let holding = names(holding, janus_base::lang::Lang::Zh, Joined::And);
-                problems.push(format!("env 的值必须是字符串，{holding} 的私有变量用 null 记录变量名"));
-            }
-            if kind == ConfigKind::Team {
-                for m in data["members"].as_array().into_iter().flatten() {
-                    problems
-                        .extend(fields(m, MEMBER_ENTRY.0, MEMBER_ENTRY.1).into_iter().map(|p| format!("members: {p}")));
-                }
-            }
-            problems
-        }
+        | ConfigKind::Agent => janus_agents::shape::check(kind, data),
     }
 }
 
 /// What is wrong with one member of a run's snapshot.
 pub fn check_member(data: &Value) -> Vec<String> {
     round_trip::<crate::engine::session::Member>(data)
-}
-
-/// A struct-backed object has the latest shape when reading and writing it gives it back
-/// unchanged: a missing field would be filled in, an unknown one dropped.
-fn round_trip<T: Serialize + DeserializeOwned>(data: &Value) -> Vec<String> {
-    let parsed = match serde_json::from_value::<T>(data.clone()) {
-        Ok(v) => v,
-        Err(e) => return vec![format!("读不出来：{e}")],
-    };
-    let back = serde_json::to_value(parsed).unwrap_or(Value::Null);
-    if &back == data {
-        return vec![];
-    }
-    let (Some(a), Some(b)) = (data.as_object(), back.as_object()) else { return vec!["写回后不同".into()] };
-    let mut problems: Vec<String> = b.keys().filter(|k| !a.contains_key(*k)).map(|k| format!("缺少字段 {k}")).collect();
-    problems.extend(a.keys().filter(|k| !b.contains_key(*k)).map(|k| format!("多出字段 {k}")));
-    problems.extend(
-        a.iter().filter(|(k, v)| b.get(*k).is_some_and(|w| w != *v)).map(|(k, _)| format!("字段 {k} 写回后不同")),
-    );
-    problems
 }
 
 /// A sample read as its kind's struct and written back.
@@ -242,7 +186,7 @@ pub fn snapshot() -> anyhow::Result<Value> {
         "tables": tables,
         "kinds": kinds,
         "typedKinds": typed,
-        "agentFields": agent_fields(),
+        "agentFields": janus_agents::shape::agent_fields(),
         "teamMembers": { "required": MEMBER_ENTRY.0, "optional": MEMBER_ENTRY.1 },
     }))
 }

@@ -57,24 +57,24 @@
 | 文件 | 职责 |
 | --- | --- |
 | `backend/src/devices/mod.rs` | 配对的浏览器和手机：一次性配对码、设备令牌（只存 SHA-256，`data/secrets/devices/`）、本机令牌（`data/secrets/local-token`，本机应用要带它）、取消配对，以及手机访问的开关（`configs` 的 `phone_access`）；HTTP 一侧的鉴权在 `api/devices.rs` 的 `guard`，局域网监听在 `api/lan.rs`，见[配对的设备](../operations/20261206-security_network.md#paired_devices) |
-| `backend/src/agents/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
-| `backend/src/agents/runtimes/mod.rs` | `App` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
-| `backend/src/agents/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |
-| `backend/src/agents/runtimes/packed.rs` | npm 包里压缩的程序（Grok 的 `grok`）：用 Janus 的 Node 解压到版本目录，核对发布方的签名，见 [npm 里压缩的程序](20261031-runtimes.md#packed_programs) |
-| `backend/src/agents/runtimes/view.rs` | Agent 卡片上运行组件那一行的文字：版本后的状态、版本菜单、上次安装失败时 Janus 的说明和悬停提示（`GET /api/runtimes`） |
+| `backend/crates/janus-agents/src/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
+| `backend/crates/janus-agents/src/runtimes/mod.rs` | `App` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
+| `backend/crates/janus-agents/src/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |
+| `backend/crates/janus-agents/src/runtimes/packed.rs` | npm 包里压缩的程序（Grok 的 `grok`）：用 Janus 的 Node 解压到版本目录，核对发布方的签名，见 [npm 里压缩的程序](20261031-runtimes.md#packed_programs) |
+| `backend/crates/janus-agents/src/runtimes/view.rs` | Agent 卡片上运行组件那一行的文字：版本后的状态、版本菜单、上次安装失败时 Janus 的说明和悬停提示（`GET /api/runtimes`） |
 | `backend/src/setup/mod.rs` | 设置页读到的东西（`GET /api/setup` 和它下面的各页）：能不能开工（`readiness.rs`）和各页的文字（`view/`）。设置对象本身归各自的模块：Agent、数字员工、团队、资源库；语言和时区在 `janus-kernel` 的 `prefs.rs` |
-| `backend/src/agents/catalog.rs` | Agent 类型和登录方式 |
-| `backend/src/agents/kinds/` | Agent 的类型（`AgentKind`）和每种的 Profile 与驱动（[ADR](../decisions/20261211-agent_profiles.md)）：`codex.rs`、`claude.rs`、`pi/`、`opencode.rs`、`antigravity.rs`、`grok.rs` 各写一个 `static PROFILE` 和一个 `Driver`，`AgentKind::profile()` 是唯一按类型分支的地方。`Profile`（`profile.rs`）是事实：「添加 Agent」里的条目、运行组件（Pi 锁定的版本和随它写入的启动器、扩展在 `pi/`）、本机配置目录、隔离目录的变量或启动参数、CLI 路径的变量、默认变量和固定变量、API Key 的变量、环境变量是否可能带凭据、Janus 替它登录的方式、自定义 API 要填什么、默认权限模式和各模式的设置、`/goal`（`Goal`：在哪里报告、是否在这一轮之后推进、怎样清除）、系统层的通道、启动时的开场、是否先信任工作区、何时连 HTTP MCP、Skill 包的目录和形式、会话记录（`Records`：布局、读一行、累计用量）和每个会话留下的目录。能否当负责人、哪些通知是会话更新、目标状态在哪里、启动时的变量和会话记录的位置都由 `Profile` 的方法推出。`Driver` 只有每种 Agent 自己的代码：登录方式带来的变量、启动前整理隔离配置、打开会话和加载资源包的 `_meta`、复制本机配置的四步。服务说出的 Agent 名单由 `kinds::names` 和 `AgentKind::leads` 拼出 |
-| `backend/src/agents/mod.rs` | Agent 的记录（`Agent`，登录方式、配置检查和登录的状态都是枚举）、保存与删除（`remove_agent` 删掉记录和目录后说一声 `Happened::AgentGone`）、隔离目录和密钥 |
+| `backend/crates/janus-agents/src/catalog.rs` | Agent 类型和登录方式 |
+| `backend/crates/janus-agents/src/kinds/` | Agent 的类型（`AgentKind`）和每种的 Profile 与驱动（[ADR](../decisions/20261211-agent_profiles.md)）：`codex.rs`、`claude.rs`、`pi/`、`opencode.rs`、`antigravity.rs`、`grok.rs` 各写一个 `static PROFILE` 和一个 `Driver`，`AgentKind::profile()` 是唯一按类型分支的地方。`Profile`（`profile.rs`）是事实：「添加 Agent」里的条目、运行组件（Pi 锁定的版本和随它写入的启动器、扩展在 `pi/`）、本机配置目录、隔离目录的变量或启动参数、CLI 路径的变量、默认变量和固定变量、API Key 的变量、环境变量是否可能带凭据、Janus 替它登录的方式、自定义 API 要填什么、默认权限模式和各模式的设置、`/goal`（`Goal`：在哪里报告、是否在这一轮之后推进、怎样清除）、系统层的通道、启动时的开场、是否先信任工作区、何时连 HTTP MCP、Skill 包的目录和形式、会话记录（`Records`：布局、读一行、累计用量）和每个会话留下的目录。能否当负责人、哪些通知是会话更新、目标状态在哪里、启动时的变量和会话记录的位置都由 `Profile` 的方法推出。`Driver` 只有每种 Agent 自己的代码：登录方式带来的变量、启动前整理隔离配置、打开会话和加载资源包的 `_meta`、复制本机配置的四步。服务说出的 Agent 名单由 `kinds::names` 和 `AgentKind::leads` 拼出 |
+| `backend/crates/janus-agents/src/lib.rs` | Agent 的记录（`Agent`，登录方式、配置检查和登录的状态都是枚举）、保存与删除（`remove_agent` 删掉记录和目录后说一声 `Happened::AgentGone`）、隔离目录和密钥 |
 | `backend/src/engine/launch.rs` | 怎样启动一个 Agent 的 ACP 进程（`spec_for`）：沙箱、运行组件、Agent 上配置的变量和凭据，按顺序叠加 |
-| `backend/src/agents/sandbox.rs` | 每个 Agent、路由启动的每个 MCP 服务器各自的用户环境：自己的 HOME、XDG 目录和临时目录，从本机只带 `HOST_ENV` 里的几个变量（`sandbox_vars`、`sandbox_env`），以及只有 Janus 能设的变量（`is_sandbox_var`） |
-| `backend/src/agents/environment.rs` | Agent 私有凭据文件的读写、Claude 环境变量的公开和私有值及升级 |
+| `backend/crates/janus-agents/src/sandbox.rs` | 每个 Agent、路由启动的每个 MCP 服务器各自的用户环境：自己的 HOME、XDG 目录和临时目录，从本机只带 `HOST_ENV` 里的几个变量（`sandbox_vars`、`sandbox_env`），以及只有 Janus 能设的变量（`is_sandbox_var`） |
+| `backend/crates/janus-agents/src/environment.rs` | Agent 私有凭据文件的读写、Claude 环境变量的公开和私有值及升级 |
 | `backend/src/engine/checks.rs` | 配置检查（运行组件、启动命令、凭据、会话、试运行）和账号登录 |
 | `backend/src/setup/readiness.rs` | 设置页读到的能不能开工：数字员工为什么不能运行、团队按原因归组的阻碍、新团队默认的成员 |
-| `backend/src/agents/session_options.rs` | 会话控制项的解析、数字员工保存的值、Plan 模式不运行的规则 |
-| `backend/src/agents/local_config.rs` | 「复制本机配置」的流程：按驱动给出的清单把本机 Agent 的设置（默认从 `Profile::home`）复制到隔离目录，读 shell 里的凭据变量，再由驱动删减 |
+| `backend/crates/janus-agents/src/session_options.rs` | 会话控制项的解析、数字员工保存的值、Plan 模式不运行的规则 |
+| `backend/crates/janus-agents/src/local_config.rs` | 「复制本机配置」的流程：按驱动给出的清单把本机 Agent 的设置（默认从 `Profile::home`）复制到隔离目录，读 shell 里的凭据变量，再由驱动删减 |
 | `backend/src/setup/view/mod.rs` | 设置页显示的文字，按客户端的语言写在设置对象上（`GET /api/setup`）：Agent 卡片的副标题、配置检查的步骤、登录输出、环境变量文本和「填入模板」、权限选项的图标，数字员工的头像文字、一行说明、模型一行、权限选择、列表分组和统计行；`status.rs` 是 `janus status` 看到的设置和还差的事、「让 Agent 来配置」复制的那段话，见 [macOS 应用：设置页的文字](20261217-macos_settings.md#setup_lines)。其余设置对象的文字放在各自的模块里：资源库条目和来源在 `library/view/`（`recommended.rs` 是推荐和一键加入），MCP 编辑器的草稿（拆命令行、读写 `.mcp.json`）在 `library/mcp/view.rs`，Agent 卡片上运行组件那一行在 `agents/runtimes/view.rs`，时间段用量的摘要在 `usage/view.rs` |
-| `backend/src/agents/agent_records.rs` | Agent 自己的会话记录（隔离配置目录里 Claude Code 的 `projects/`、Codex 的 `sessions/`；Pi 的不读，用量取运行组件报来的）：跟着会话的文件增量读，删除 Run 时删掉会话留下的东西（`forget`）。哪些文件属于会话、每行怎样累计成按模型的 token，由驱动的 `usage_records`（`UsageRecords`）回答 |
+| `backend/crates/janus-agents/src/agent_records.rs` | Agent 自己的会话记录（隔离配置目录里 Claude Code 的 `projects/`、Codex 的 `sessions/`；Pi 的不读，用量取运行组件报来的）：跟着会话的文件增量读，删除 Run 时删掉会话留下的东西（`forget`）。哪些文件属于会话、每行怎样累计成按模型的 token，由驱动的 `usage_records`（`UsageRecords`）回答 |
 
 <a id="files_resources"></a>
 ## 数字员工、团队、资源库与存储
@@ -95,10 +95,10 @@
 | `backend/src/library/mcp/cards.rs` | 不经 Run 就知道的 MCP 服务器情况：它说的自己和列出的工具（名片 `Card`），按版本存在磁盘上；预先准备（`App::warm_mcp`）写下第一张名片，资源库列出工具（`App::mcp_tools_listed`）读它，各 Run 的路由读和更新同一张 |
 | `backend/src/employee/stats.rs` | 数字员工统计（`employee_stats`）：最近的 Run 里每个数字员工的子任务完成、一次通过、验证没通过的次数和用时 |
 | `backend/crates/janus-model/src/attachments/mod.rs` | 用户随目标或消息粘贴的图片：按文件头识别类型并保存到 Run 或对话的 `attachments/`（`RecordDirs::attachments`），在文字中用 `[Image N] <路径>` 点名，发出提示时在 Agent 支持图片的情况下附上 ACP 图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
-| `backend/src/usage/mod.rs` | Run 级用量账本：从事件日志实时派生的只读汇总，覆盖 Run、子任务、成员、尝试和单个会话；有会话记录的会话按读数的增量计 token，其余每轮的 token 相加，都按模型归集，上下文快照不计入，缺失如实标注，不改调度和交付；`usage/words.rs` 写出任务页读到的用量文字，和看板给 Agent 的一个子任务的用量（`subtask_lines`） |
-| `backend/src/usage/store.rs` | 用量在记录上的查询（`UsageDb`）：一段时间里在干活的 Run 和 Solo（`runs_with_usage`） |
-| `backend/src/usage/period_usage.rs` | 按时间段的用量：跨 Run 按 Agent 和模型汇总区间里的 token 和上报的费用 |
-| `backend/src/usage/prices.rs` | 模型价格：每天从 models.dev 同步，每个模型取厂商的 API 价格，给时间段用量估算花费。正在用的价格表（`PriceBook`）由 `App` 持有 |
+| `backend/crates/janus-agents/src/usage/mod.rs` | Run 级用量账本：从事件日志实时派生的只读汇总，覆盖 Run、子任务、成员、尝试和单个会话；有会话记录的会话按读数的增量计 token，其余每轮的 token 相加，都按模型归集，上下文快照不计入，缺失如实标注，不改调度和交付；`usage/words.rs` 写出任务页读到的用量文字，和看板给 Agent 的一个子任务的用量（`subtask_lines`） |
+| `backend/crates/janus-agents/src/usage/store.rs` | 用量在记录上的查询（`UsageDb`）：一段时间里在干活的 Run 和 Solo（`runs_with_usage`） |
+| `backend/crates/janus-agents/src/usage/period_usage.rs` | 按时间段的用量：跨 Run 按 Agent 和模型汇总区间里的 token 和上报的费用 |
+| `backend/crates/janus-agents/src/usage/prices.rs` | 模型价格：每天从 models.dev 同步，每个模型取厂商的 API 价格，给时间段用量估算花费。正在用的价格表（`PriceBook`）由 `App` 持有 |
 | `backend/crates/janus-store/src/lib.rs` | 不认识行的含义的数据库（`Db`）：用调用方给的升级打开（`open_with`，服务给的是迁移）、连接（`conn`，事务也从它开）、读行（`rows`）、存下的词（`sql_status`、`wire`），以及 `configs` 里的设置对象：按结构体存的设置实现 `Setting`，只有一行的实现 `AppSetting`，种类是 `ConfigKind`。测试的库带一个检查函数（`Check`），写设置对象时按它检查 |
 | `backend/crates/janus-store/src/shape.rs` | 按普通 JSON 存的设置对象登记的字段（`SHAPES`）；按结构体存的种类和 Agent 种类多出的字段由 `app/data_shape.rs` 检查 |
 | `backend/crates/janus-store/src/dump.rs` | 把一个数据库写成重建它的 SQL（`dump`）：`testdata/schema.sql` 就是这样写出的 |

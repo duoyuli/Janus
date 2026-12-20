@@ -4,10 +4,10 @@
 //! permission line and the groups the lists show are `setup::readiness`'s). The Mac app and the web client draw these as they come
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
-use crate::agents::AgentView;
 use crate::employee::{Employee, EmployeeView};
 use crate::setup::readiness;
 use crate::team::Team;
+use janus_agents::AgentView;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
@@ -244,7 +244,7 @@ fn check_problem(c: &Value, lang: Lang) -> Option<janus_base::problem::Problem> 
 // @project-doc docs/architecture/20261217-macos_settings.md#setup_lines
 pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     let kind = kinds.as_array().and_then(|k| k.iter().find(|k| k["id"] == c["kind"]));
-    let phase = crate::agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(crate::agents::AgentPhase::Unchecked);
+    let phase = janus_agents::AgentPhase::parse(s(&c["phase"])).unwrap_or(janus_agents::AgentPhase::Unchecked);
     c["pill"] = json!(phase.pill(lang));
     c["checkNote"] = json!(check_note(c, lang));
     c["problem"] = json!(check_problem(c, lang));
@@ -405,7 +405,7 @@ pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Te
             team,
         })
         .collect();
-    let kinds = crate::agents::catalog::kinds();
+    let kinds = janus_agents::catalog::kinds();
     // An Agent itself, as a chat with it runs: on its default permission mode, if it can run.
     let agent_views: Vec<Value> = agents
         .iter()

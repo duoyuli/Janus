@@ -2,11 +2,11 @@
 //! HOME, XDG folders and temp dir, the person's home folder but what is hidden, and from the host
 //! only a few variables.
 
-use crate::agents::kinds::AgentKind;
-use crate::app::App;
+use crate::Agents;
+use crate::kinds::AgentKind;
 use anyhow::Result;
 
-impl App {
+impl Agents {
     /// A fresh user environment for one agent: its own HOME, XDG directories and temp dir
     /// (`Layout::agent_sandbox`), so any lookup of `~/...` lands in the sandbox instead of the host.
     pub fn sandbox_env(&self, id: &str) -> Result<Vec<(String, String)>> {
@@ -23,7 +23,7 @@ impl App {
 /// dir, and from the host only the few variables in `HOST_ENV`. Each agent gets one; so does each
 /// MCP server the router runs.
 // @project-doc docs/operations/20261031-security.md#agent_isolation
-pub(crate) fn sandbox_vars(sandbox: &janus_base::layout::Sandbox) -> Result<Vec<(String, String)>> {
+pub fn sandbox_vars(sandbox: &janus_base::layout::Sandbox) -> Result<Vec<(String, String)>> {
     let root = sandbox.home.clone();
     let paths = [
         ("HOME", root.clone()),
@@ -51,7 +51,7 @@ pub(crate) const HOST_ENV: &[&str] =
 /// Variables that only Janus may set; an agent's own environment settings cannot override them:
 /// the sandbox's folders, and every agent's config folder (`Profile::config_dir`), so none can
 /// be pointed back at the person's own.
-pub(crate) fn is_sandbox_var(k: &str) -> bool {
+pub fn is_sandbox_var(k: &str) -> bool {
     matches!(k, "HOME" | "XDG_CONFIG_HOME" | "XDG_DATA_HOME" | "XDG_STATE_HOME" | "XDG_CACHE_HOME" | "TMPDIR" | "PATH")
         || AgentKind::ALL.iter().any(|r| r.profile().config_dir_var() == Some(k))
         || k.starts_with("JANUS_")

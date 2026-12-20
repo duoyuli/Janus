@@ -2,7 +2,7 @@
 //! without the user's history, sessions or other credentials. Which files and variables, and how
 //! a file is cut down to what reaches a model, each kind's driver says (`Driver::import_plan`).
 
-use crate::agents::kinds::AgentKind;
+use crate::kinds::AgentKind;
 use anyhow::Context;
 use anyhow::Result;
 use janus_base::util::expand_home;

@@ -28,10 +28,10 @@ mod release;
 pub use jobs::RuntimeState;
 pub use packed::Packed;
 pub use release::Release;
-pub(crate) mod view;
+pub mod view;
 
-use crate::agents::kinds::AgentKind;
-use crate::app::App;
+use crate::Agents;
+use crate::kinds::AgentKind;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::now_ms;
 use janus_kernel::Change;
@@ -180,7 +180,7 @@ impl Drop for VersionPin {
 /// Where a runtime is installed from, as `GET /api/runtimes` lists it.
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
-pub(crate) enum SourceView {
+pub enum SourceView {
     Npm { package: Option<&'static str> },
     Release { manifest: Option<String> },
 }
@@ -188,7 +188,7 @@ pub(crate) enum SourceView {
 /// One installed version, as `GET /api/runtimes` lists it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct VersionView {
+pub struct VersionView {
     pub version: String,
     pub installed_at: Option<i64>,
     #[serde(rename = "ref")]
@@ -199,7 +199,7 @@ pub(crate) struct VersionView {
 /// One runtime as `GET /api/runtimes` lists it (docs/architecture/20261031-runtimes.md#api_shape).
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RuntimeView {
+pub struct RuntimeView {
     pub id: AgentKind,
     pub name: &'static str,
     pub package: Option<&'static str>,
@@ -216,7 +216,7 @@ pub(crate) struct RuntimeView {
     pub log: String,
 }
 
-impl App {
+impl Agents {
     fn runtimes_dir(&self) -> PathBuf {
         self.k.cfg.layout.runtimes()
     }
@@ -301,7 +301,7 @@ impl App {
     }
 
     /// Every runtime with its installed versions, the newest known version and the current job.
-    pub(crate) fn runtimes(&self) -> Vec<RuntimeView> {
+    pub fn runtimes(&self) -> Vec<RuntimeView> {
         let jobs = self.runtime_state.jobs();
         let latest = self.runtime_state.latest.lock().unwrap().clone();
         defs()
@@ -500,7 +500,7 @@ impl App {
                     let _ = self.k.changes.send(Change::Runtimes);
                     // Whether to update is decided holding the job slot, so a version the person
                     // picks meanwhile is never installed over.
-                    let wanted = |app: &App| {
+                    let wanted = |app: &Agents| {
                         !app.runtime_pinned(kind) && newer(&v, &app.runtime_version(kind).unwrap_or_default())
                     };
                     let Ok(Some(job)) = JobGuard::begin_if(self, kind, JobAction::Auto, wanted) else { continue };
@@ -711,7 +711,7 @@ fn prune(dir: &Path, current: &str, previous: Option<&str>, state: &RuntimeState
 
 /// Whether `node` is new enough for a runtime component of `what` (a runtime, the steward).
 /// The floor is 22.19, Pi's minimum.
-pub(crate) fn check_node(node: &str, what: &str) -> Result<()> {
+pub fn check_node(node: &str, what: &str) -> Result<()> {
     use janus_base::problem::install::{Fault, NodeError};
     let out = run_text(Command::new(node).arg("--version")).map_err(|_| NodeError {
         fault: Fault::NodeMissing,
@@ -741,7 +741,7 @@ fn run_text(cmd: &mut Command) -> Result<String> {
 }
 
 /// What `npm_install` installs into its folder.
-pub(crate) enum Npm<'a> {
+pub enum Npm<'a> {
     /// Exactly what the folder's `package-lock.json` pins (`npm ci`).
     Lockfile,
     /// These package specs (`npm install`).
@@ -751,7 +751,7 @@ pub(crate) enum Npm<'a> {
 /// Every npm install Janus runs: production dependencies only, and never a package's install or
 /// lifecycle scripts (they are not what Janus runs, and an update would otherwise execute
 /// package-provided code at install time). Output goes to `log`, as with `logged`.
-pub(crate) fn npm_install(dir: &Path, what: Npm, log: &Path) -> Result<()> {
+pub fn npm_install(dir: &Path, what: Npm, log: &Path) -> Result<()> {
     let mut cmd = Command::new("npm");
     match what {
         Npm::Lockfile => cmd.arg("ci"),
@@ -782,7 +782,7 @@ fn logged(cmd: &mut Command, log: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agents::kinds::AgentKind::{Claude, Opencode, Pi};
+    use crate::kinds::AgentKind::{Claude, Opencode, Pi};
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -837,7 +837,7 @@ mod tests {
     }
 
     /// One runtime as `GET /api/runtimes` lists it.
-    fn listed(app: &Arc<App>, id: &str) -> Value {
+    fn listed(app: &Arc<Agents>, id: &str) -> Value {
         serde_json::to_value(app.runtimes())
             .unwrap()
             .as_array()
@@ -849,7 +849,7 @@ mod tests {
     }
 
     /// An installed version on disk, as an earlier install would have left it.
-    fn add_version(app: &Arc<App>, id: &str, version: &str) {
+    fn add_version(app: &Arc<Agents>, id: &str, version: &str) {
         let dir = app.runtimes_dir().join(id).join(version);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
@@ -865,7 +865,7 @@ mod tests {
     #[test]
     fn a_later_version_is_installed_automatically() {
         let dir = janus_base::testkit::scratch::dir("runtime-updates");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         // The test app's stand-in runtimes are installed as 9.9.9; remove all but one following
         // updates to see them skipped.
         for id in ["codex", "opencode", "antigravity", "grok"] {
@@ -919,7 +919,7 @@ mod tests {
     #[test]
     fn a_failed_automatic_install_keeps_the_version_and_records_the_failure() {
         let dir = janus_base::testkit::scratch::dir("runtime-auto-failed");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         app.check_runtime_updates_with(
             |kind| Ok(if kind == AgentKind::Claude { "10.0.0" } else { "9.9.9" }.into()),
             |_, _| bail!("离线"),
@@ -940,7 +940,7 @@ mod tests {
     #[test]
     fn a_pin_naming_another_version_is_ignored() {
         let dir = janus_base::testkit::scratch::dir("runtime-stale-pin");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         std::fs::write(app.k.cfg.layout.runtime_pin("claude"), "8.0.0").unwrap();
         assert_eq!(listed(&app, "claude")["pinned"], false);
         add_version(&app, "claude", "9.0.0");
@@ -963,7 +963,7 @@ mod tests {
     #[test]
     fn a_version_is_not_switched_while_an_install_runs() {
         let dir = janus_base::testkit::scratch::dir("runtime-use-busy");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         add_version(&app, "claude", "8.0.0");
         let job = JobGuard::begin(&*app, Claude, JobAction::Auto).unwrap();
         assert!(app.use_runtime_version(Claude, "8.0.0").unwrap_err().to_string().contains("正在更新"));
@@ -979,7 +979,7 @@ mod tests {
     #[test]
     fn ensuring_a_runtime_waits_for_the_install_already_running() {
         let dir = janus_base::testkit::scratch::dir("runtime-ensure-wait");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         let current = app.runtimes_dir().join("claude").join("current");
         std::fs::remove_file(&current).unwrap();
         let job = JobGuard::begin(app.clone(), Claude, JobAction::Install).unwrap();
@@ -998,7 +998,7 @@ mod tests {
     #[test]
     fn an_runtime_with_a_job_running_is_not_checked() {
         let dir = janus_base::testkit::scratch::dir("runtime-busy");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         let job = JobGuard::begin(&*app, Claude, JobAction::Install).unwrap();
         let asked = Mutex::new(vec![]);
         app.check_runtime_updates_with(
@@ -1018,7 +1018,7 @@ mod tests {
     #[test]
     fn a_version_the_person_picked_is_pinned_and_survives_a_restart() {
         let dir = janus_base::testkit::scratch::dir("runtime-pinned");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         add_version(&app, "claude", "10.0.0");
         app.use_runtime_version(Claude, "9.9.9").unwrap();
         let claude = listed(&app, "claude");
@@ -1040,7 +1040,7 @@ mod tests {
 
         // A restart keeps the person's choice: the pin is on disk, not in the process.
         drop(app);
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         let claude = listed(&app, "claude");
         assert_eq!((claude["current"].as_str(), claude["pinned"].as_bool()), (Some("9.9.9"), Some(true)));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1051,7 +1051,7 @@ mod tests {
     #[test]
     fn install_resumes_automatic_updates_from_the_newest_installed_version() {
         let dir = janus_base::testkit::scratch::dir("runtime-resume");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         add_version(&app, "claude", "10.0.0");
         app.use_runtime_version(Claude, "9.9.9").unwrap();
         // The newest known version is the one on disk.
@@ -1077,7 +1077,7 @@ mod tests {
     #[test]
     fn a_failed_install_keeps_internal_names_out_of_the_reason() {
         let dir = janus_base::testkit::scratch::dir("runtime-safe-reason");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         // The test app runs `python3` as the runtime, and its version check refuses it.
         app.start_runtime_install(Claude, Some("10.0.0".into())).unwrap();
         let mut job = Value::Null;
@@ -1110,7 +1110,7 @@ mod tests {
     #[test]
     fn a_fixed_runtime_starts_only_from_its_own_version() {
         let dir = janus_base::testkit::scratch::dir("runtime-fixed");
-        let app = crate::app::test_app(&dir);
+        let app = crate::testkit::agents(&dir);
         let fixed = Pi.profile().runtime.fixed().unwrap();
         let (entry, _pin) = app.runtime_entry(Pi).unwrap();
         let version = app.runtimes_dir().join("pi").join(fixed.version).canonicalize().unwrap();
@@ -1134,17 +1134,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Janus's launcher and extension go into the version directory, the launcher runnable.
+    /// The files the fixed runtime takes from what is built into Janus go into the version
+    /// directory as they are, the launcher runnable. (What they say is `janus-assets`'s to test.)
     #[test]
     fn a_fixed_runtime_gets_janus_files() {
         use std::os::unix::fs::PermissionsExt;
         let dir = janus_base::testkit::scratch::dir("runtime-files");
-        write_fixed_files(Pi.profile().runtime.fixed().unwrap(), &crate::app::ASSETS, &dir).unwrap();
+        let assets = Assets {
+            pi: &[("janus-pi", "#!/bin/sh\n", true), ("janus-pi.mjs", "launch", false)],
+            ..Default::default()
+        };
+        write_fixed_files(Pi.profile().runtime.fixed().unwrap(), &assets, &dir).unwrap();
         let mode = |f: &str| std::fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o111;
         assert_ne!(mode("janus-pi"), 0, "pi-acp runs it as a command");
-        assert!(std::fs::read_to_string(dir.join("janus-pi.mjs")).unwrap().contains("--no-approve"));
-        assert!(std::fs::read_to_string(dir.join("janus-pi-ext.mjs")).unwrap().contains("registerMcpServer"));
-        assert!(std::fs::read_to_string(dir.join("janus-pi-gateway.mjs")).unwrap().contains("registerProvider"));
+        assert_eq!(mode("janus-pi.mjs"), 0);
+        assert_eq!(std::fs::read_to_string(dir.join("janus-pi.mjs")).unwrap(), "launch");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

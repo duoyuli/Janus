@@ -324,7 +324,7 @@ pub(super) async fn review_message(
 
 /// What installing and updating one runtime printed (`logs/runtimes/<id>.log`).
 pub(super) async fn runtime_log(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    if crate::agents::kinds::AgentKind::parse(&id).is_none() {
+    if janus_agents::kinds::AgentKind::parse(&id).is_none() {
         return Err(ApiError::not_found(format!("没有这个运行组件：{id}")));
     }
     let path = app.k.cfg.layout.runtime_log(&id);

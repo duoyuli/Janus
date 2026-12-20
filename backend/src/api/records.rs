@@ -8,10 +8,10 @@ use crate::chat::NewChat;
 use crate::engine::action::{ActionReply, ActionRequest};
 use crate::team::run::orchestrator::NewRun;
 use crate::team::run::store::RunsDb;
-use crate::usage;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_agents::usage;
 use janus_kernel::records;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
@@ -205,7 +205,7 @@ pub(super) struct Until {
 }
 
 /// The run's read-only usage ledger over its event log up to and including seq `until` (all of it
-/// without), from `backend/src/usage/mod.rs`: the app reads it for the live run and for each replayed
+/// without), from `backend/crates/janus-agents/src/usage/mod.rs`: the app reads it for the live run and for each replayed
 /// position. A run always has its `run.created` event, so no events means no such run.
 // @project-doc docs/interfaces/20261213-usage.md#run_usage
 pub(super) async fn usage(

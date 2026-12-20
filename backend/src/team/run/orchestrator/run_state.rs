@@ -3,8 +3,8 @@
 //! `App` and its core stay in `orchestrator.rs`; this is what it holds per run.
 
 use super::*;
-use crate::agents::kinds::BoardWait;
 use crate::team::run::board::member;
+use janus_agents::kinds::BoardWait;
 use janus_model::record::RecordKind;
 
 /// The watchdog tells the lead about an attempt whose session has shown no sign of work this long.

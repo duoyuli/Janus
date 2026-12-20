@@ -503,7 +503,7 @@ impl App {
                 self.follow_up_to_chat(&f, &project, ChatWho::Employee(e.id), goal)?
             }
             FollowUpTo::Agent { agent, project } => {
-                let a = self.agent(&agent).context("没有这个 Agent")?;
+                let a = self.agents.agent(&agent).context("没有这个 Agent")?;
                 self.follow_up_to_chat(&f, &project, ChatWho::Agent(a.id), goal)?
             }
         };

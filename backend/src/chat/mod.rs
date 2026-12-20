@@ -163,7 +163,7 @@ impl App {
             ("", agent) if !agent.is_empty() => (ChatWith::Agent, self.bare_agent(agent)?),
             _ => bail!("选一名数字员工或一个 Agent，只选一个"),
         };
-        let options = self.agent(&employee.agent).ok().and_then(|c| c.options).unwrap_or_default();
+        let options = self.agents.agent(&employee.agent).ok().and_then(|c| c.options).unwrap_or_default();
         Ok((with, with_picks(employee, &req.controls, &options)))
     }
 
@@ -173,15 +173,15 @@ impl App {
     // @project-doc docs/domains/20261120-chats.md#chat_app
     pub fn chat_options(&self, req: &NewChat) -> Result<Value> {
         let (_, employee) = self.chat_with(req)?;
-        let Ok(agent) = self.agent(&employee.agent) else { return Ok(Value::Null) };
+        let Ok(agent) = self.agents.agent(&employee.agent) else { return Ok(Value::Null) };
         let Some(mut options) = agent.options.clone() else { return Ok(Value::Null) };
-        options["effort"] = crate::agents::session_options::effort_on(&options, &employee.model);
+        options["effort"] = janus_agents::session_options::effort_on(&options, &employee.model);
         for (cat, chosen) in [("model", &employee.model), ("effort", &employee.effort)] {
             if !chosen.is_empty() && options[cat].is_object() {
                 options[cat]["current"] = json!(chosen);
             }
         }
-        let session = crate::agents::session_options::member_session(&employee.session, &agent);
+        let session = janus_agents::session_options::member_session(&employee.session, &agent);
         for c in options["controls"].as_array_mut().into_iter().flatten() {
             if let Some(v) = session.get(c["id"].as_str().unwrap_or_default()) {
                 c["current"] = v.clone();
@@ -193,7 +193,7 @@ impl App {
     /// An Agent itself, as a chat is with it: a digital employee named after it with no
     /// instructions, model or controls of its own, so it runs on the Agent's defaults.
     pub(crate) fn bare_agent(&self, agent: &str) -> Result<Employee> {
-        let agent = self.agent(agent)?;
+        let agent = self.agents.agent(agent)?;
         Ok(Employee { name: agent.name, agent: agent.id, session: json!({}), ..Employee::default() })
     }
 }
@@ -221,7 +221,7 @@ fn with_picks(mut employee: Employee, picks: &serde_json::Map<String, Value>, op
     if let Some(v) = picked("model") {
         employee.model = v.as_str().unwrap_or_default().to_string();
     }
-    let effort = crate::agents::session_options::effort_on(options, &employee.model);
+    let effort = janus_agents::session_options::effort_on(options, &employee.model);
     if let Some(v) = effort["id"].as_str().and_then(|id| picks.get(id)).filter(|v| offers(&effort, v)) {
         employee.effort = v.as_str().unwrap_or_default().to_string();
     }

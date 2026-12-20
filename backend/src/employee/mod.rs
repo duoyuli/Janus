@@ -5,7 +5,6 @@ pub(crate) mod employee_files;
 pub(crate) mod history;
 pub(crate) mod stats;
 
-use crate::agents::session_options::employee_session;
 use crate::app::App;
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::employee::history::{Edit, Editor};
@@ -13,6 +12,7 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_agents::session_options::employee_session;
 use janus_base::util::check_id;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
@@ -292,7 +292,7 @@ impl App {
         // The session controls this employee chose, checked against what its agent declares.
         let session = match input.agent.as_str() {
             "" => json!({}),
-            c => employee_session(&input.session, self.agent(c)?.controls()),
+            c => employee_session(&input.session, self.agents.agent(c)?.controls()),
         };
         let initials = match input.initials.as_str() {
             "" => name.chars().filter(|c| !c.is_whitespace()).take(2).collect::<String>().to_uppercase(),
@@ -327,7 +327,7 @@ impl App {
         if agent.is_empty() {
             return Ok(());
         }
-        let kind = self.agent(agent)?.kind;
+        let kind = self.agents.agent(agent)?.kind;
         if !kind.profile().can_lead() {
             bail!("数字员工「{name}」的 Agent 不支持 /goal，不能担任负责人：先关掉「可以担任负责人」");
         }
@@ -392,7 +392,7 @@ impl App {
     /// Claude Code runs `/goal` only in a workspace it trusts. The lead's agent has its own
     /// config directory, so record the trust there (never in the user's own Claude config).
     pub fn trust_claude_workspace(&self, id: &str, path: &Path) -> Result<()> {
-        let file = self.agent_config(id).join(".claude.json");
+        let file = self.agents.agent_config(id).join(".claude.json");
         let mut cfg: Value = std::fs::read_to_string(&file)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
@@ -864,6 +864,7 @@ mod id_tests {
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep", "nothing outside Janus home is removed");
         // An agent's id names the folder its deletion removes.
         let err = app
+            .agents
             .save_agent(&janus_base::testkit::input(
                 json!({ "id": "../x", "kind": "claude", "name": "A", "auth": "apikey", "apiKey": "k" }),
             ))
@@ -880,7 +881,7 @@ mod id_tests {
         app.k.db.put_config(ConfigKind::Employee, "bound", &bound, 1).unwrap();
         app.k
             .db
-            .put_config(ConfigKind::Agent, "gone", &crate::agents::test_agent("gone", "claude", json!({})), 1)
+            .put_config(ConfigKind::Agent, "gone", &janus_agents::testkit::test_agent("gone", "claude", json!({})), 1)
             .unwrap();
         app.delete_agent("gone").unwrap();
         let employee = app.k.db.get_config(ConfigKind::Employee, "bound").unwrap().unwrap();

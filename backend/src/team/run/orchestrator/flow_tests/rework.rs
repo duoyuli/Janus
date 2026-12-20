@@ -197,7 +197,7 @@ async fn recovery_uses_the_recorded_plan_boundary_and_preserves_legacy_holds() {
         h.app
             .k
             .db
-            .insert_event(&crate::usage::event_from_json(
+            .insert_event(&janus_agents::testkit::event_from_json(
                 id,
                 &json!({"seq":i+1,"ts":now_ms(),"type":kind,"subtask":subtask,"actor":"m1","data":data}),
             ))
@@ -438,7 +438,7 @@ async fn a_rework_survives_a_restart() {
         h.app
             .k
             .db
-            .insert_event(&crate::usage::event_from_json(
+            .insert_event(&janus_agents::testkit::event_from_json(
                 id,
                 &json!({"seq":i+1,"ts":now_ms(),"type":kind,"subtask":subtask,"actor":"m1","data":data}),
             ))
@@ -732,7 +732,7 @@ async fn a_retry_whose_session_never_opened_survives_a_restart() {
         let subtask = (kind != "orchestration.accepted").then_some("T1");
         h.app
             .k.db
-            .insert_event(&crate::usage::event_from_json(
+            .insert_event(&janus_agents::testkit::event_from_json(
                 id,
                 &json!({"seq":i+1,"ts":now_ms(),"type":kind,"subtask":subtask,"attempt":attempt,"actor":"janus","data":data}),
             ))

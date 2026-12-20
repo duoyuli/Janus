@@ -1,0 +1,29 @@
+[package]
+name = "janus-agents"
+description = "The agents Janus starts: their records, isolated homes and secrets, the sandboxed command and environment a session of one runs with, their runtimes, and what their sessions used and cost."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+janus-base.workspace = true
+janus-kernel.workspace = true
+janus-model.workspace = true
+janus-store.workspace = true
+jiff.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "process", "sync", "time"] }
+toml.workspace = true

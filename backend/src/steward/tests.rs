@@ -504,11 +504,11 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
         records_of(&app, &id),
         vec![
             Records {
-                of: crate::agents::kinds::AgentKind::Claude,
+                of: janus_agents::kinds::AgentKind::Claude,
                 path: work.join("projects").to_string_lossy().into_owned()
             },
             Records {
-                of: crate::agents::kinds::AgentKind::Codex,
+                of: janus_agents::kinds::AgentKind::Codex,
                 path: d.join("codex-home/sessions").to_string_lossy().into_owned()
             },
         ],

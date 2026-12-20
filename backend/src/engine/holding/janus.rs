@@ -4,7 +4,6 @@
 //! `library::artifacts`).
 
 use super::{Holding, on_holding};
-use crate::agents::kinds::BoardWait;
 use crate::app::App;
 use crate::chat::ChatTool;
 use crate::engine::session::calls::CallEnd;
@@ -15,6 +14,7 @@ use crate::team::loops::LoopTool;
 use crate::team::memory::MemoryTool;
 use crate::team::run::board::tools::{LeadTool, MemberTool};
 use anyhow::Result;
+use janus_agents::kinds::BoardWait;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;

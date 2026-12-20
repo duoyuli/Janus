@@ -1,13 +1,13 @@
 //! One prompt turn in an ACP session: streaming its updates into events. What the person does to
 //! the turn is in `steer`, the agent's requests in `agent_requests`, the files it edited in `edits`.
 
-use crate::agents::kinds::GoalClear;
 use crate::app::App;
 use crate::engine::acp::client::{AcpConn, Incoming};
 use crate::engine::session::calls::CallEnd;
 use crate::engine::session::*;
 use crate::engine::session::{open::*, requests::*};
 use anyhow::{Result, bail};
+use janus_agents::kinds::GoalClear;
 use janus_base::text::clip;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
@@ -652,7 +652,7 @@ impl App {
         ctx: &Ctx<'_>,
         events: &[janus_model::record::log::Event],
     ) {
-        let mode = crate::agents::session_options::ModeTrack::on_record(events, ctx.member, ctx.subtask);
+        let mode = janus_agents::session_options::ModeTrack::on_record(events, ctx.member, ctx.subtask);
         if let Some(s) = h.hub().st.lock().unwrap().sessions.get_mut(&ctx.session()) {
             s.mode = mode;
         }

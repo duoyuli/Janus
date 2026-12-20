@@ -2,9 +2,9 @@
 //! what keeps a team from running (grouped by cause), and the team a new team
 //! starts with. Worked out once here for every client.
 
-use crate::agents::{AgentPhase, AgentView};
 use crate::employee::Employee;
 use crate::team::Team;
+use janus_agents::{AgentPhase, AgentView};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
@@ -369,7 +369,7 @@ pub fn about_you_status(team: &Team, lang: Lang) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agents::test_view;
+    use janus_agents::testkit::test_view;
     use janus_base::testkit::laid_over as with;
     use serde_json::json;
 

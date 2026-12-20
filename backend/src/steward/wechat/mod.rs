@@ -526,7 +526,7 @@ impl App {
         };
         // The token names its connection: a row of another (a write that failed half way, or
         // an earlier connection of the same ClawBot) reads as no connection, never as this one.
-        crate::agents::environment::write_secrets(
+        janus_agents::environment::write_secrets(
             &self.k.cfg.layout.steward_wechat(),
             &json!({ "link": link.id, "botId": link.bot_id, "botToken": token }),
         )?;
