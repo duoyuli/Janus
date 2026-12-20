@@ -141,6 +141,7 @@ private struct MDBlock: View {
     let node: MDDoc.Node
     let base: URL?
     let style: MDStyle
+    @Environment(\.copy) private var copy
 
     private var nested: CGFloat { min(6, style.spacing) }
 
@@ -186,7 +187,7 @@ private struct MDBlock: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {
                     if !lang.isEmpty { Text(lang).font(.caption2).foregroundStyle(.secondary) }
-                    IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: 11) { copyText(text) }
+                    IconButton(symbol: "doc.on.doc", label: L.text("复制代码"), size: 11) { copy(text) }
                 }
                 .padding(6)
             }

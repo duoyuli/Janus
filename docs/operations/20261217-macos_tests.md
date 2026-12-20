@@ -32,7 +32,7 @@
 
 端到端驱动（模块 `JanusDriver`，`Snapshots`）只在设置了 `JANUS_SNAPSHOT_DIR` 时由组合根（可执行目标 `Janus` 的 `AppDelegate`）建出来。只有组合根链接这个模块，产品模块都不依赖它，所以产品代码提不到驱动，也不按「是不是在测试」分支；`ModuleTests` 的 `onlyTheCompositionRootLinksTheDriver` 守住这一点。驱动经三个接缝接进应用，组合根把它们和应用的服务（更新、通知、开机时打开、发送键、头像）一起装进 `AppServices`，交给每个 store，演示的 store 也用同一份：
 
-- `SystemEffects`（`JanusPlatform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、跟着登录页走、写剪贴板、读屏播报、把应用提到前面、发系统通知、注册登录项、检查和安装更新。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接记下不打开（`state` 的 `opened`，从应用启动起的全部链接），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），不访问 GitHub（`Updater.enabled`），窗口不打扰人时也不把应用提到前面。
+- `SystemEffects`（`JanusPlatform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、跟着登录页走、写剪贴板、读屏播报、把应用提到前面、发系统通知、注册登录项、检查和安装更新。视图经环境值 `\.copy` 和 `\.openURL` 复制、打开链接和文件，`appEnvironment` 把这两个值接到 `SystemEffects`；store 直接用 `services.effects`。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接记下不打开（`state` 的 `opened`，从应用启动起的全部链接），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），不访问 GitHub（`Updater.enabled`），窗口不打扰人时也不把应用提到前面。
 - `Probes`（`JanusDesign/Probes.swift`）：视图量出来、store 里读不到的东西，包括会话行和滚动位置、主窗口侧栏和页面的位置、屏幕上能点的按钮和点它执行的动作。它放在每个窗口的环境里（`appEnvironment`，主窗口、文档窗口和审阅窗口各设一次）。安装版没有，视图不多做任何事；驱动的 `DriverProbes` 记下来给 `state`（`conversation`、`mainLayout`、`clickable`）和 `click` 用。
 - `ResponseTap`（`JanusWire/API.swift`）：服务端每个 GET 的回答多交给一处。安装版没有；驱动的 `TourRecorder` 在 `just tour` 录演示时记下回答（`tour-mark`、`tour-seal`、`tour-save`）。
 

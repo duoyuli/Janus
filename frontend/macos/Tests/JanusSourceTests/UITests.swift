@@ -62,10 +62,15 @@ private func pageLines(containing text: String) throws -> [String] {
     #expect(try lines(containing: "repeatForever").isEmpty)
 }
 
-/// Copying goes through `copyText`, and sizes through `L.bytes`, which writes them in the app's
-/// language rather than the system's.
+/// Copying goes through the app's effects (`SystemEffects.copy`), so a test sees what was copied
+/// instead of the pasteboard changing: a view copies with `@Environment(\.copy)`, a store with
+/// `services.effects.copy`. Only `Clipboard.swift` touches the pasteboard, and only the effects and
+/// the environment value's default call it. Sizes go through `L.bytes`, which writes them in the
+/// app's language rather than the system's.
 @Test func copyingAndSizesGoThroughTheirHelpers() throws {
     #expect(try lines(containing: "NSPasteboard.general", except: ["Clipboard.swift"]).isEmpty, "use copyText")
+    let copies = try lines(containing: "copyText(", except: ["Clipboard.swift", "SystemEffects.swift", "Components.swift"])
+    #expect(copies.isEmpty, "copy with @Environment(\\.copy) or services.effects.copy: \(copies)")
     #expect(try lines(containing: "ByteCountFormatter").isEmpty, "use L.bytes")
 }
 

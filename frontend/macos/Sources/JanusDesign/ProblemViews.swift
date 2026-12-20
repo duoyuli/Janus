@@ -37,6 +37,7 @@ package struct ProblemView: View {
         self.here = here
     }
     @Local private var showingDetail = false
+    @Environment(\.copy) private var copy
 
     private var tone: Tone { problem.owner == .wait ? .amber : .red }
     private var icon: String {
@@ -104,7 +105,7 @@ package struct ProblemView: View {
                     }
                     .frame(maxHeight: 140)
                     HStack(spacing: 8) {
-                        Button(L.text("复制")) { copyText(problem.copied); store.show(L.text("已复制")) }
+                        Button(L.text("复制")) { copy(problem.copied); store.show(L.text("已复制")) }
                         Button(L.text("反馈这个问题")) { Task { await store.reportProblem(problem) } }
                     }
                     .controlSize(.small)
@@ -218,6 +219,7 @@ struct ServiceLost: View {
     static let quiet: TimeInterval = 5
     /// Gone this long, it is not a restart: the log says why.
     static let long: TimeInterval = 30
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         TimelineView(.periodic(from: since, by: 1)) { ctx in
@@ -235,7 +237,7 @@ struct ServiceLost: View {
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     if gone >= Self.long {
                         Button(L.text("打开日志")) {
-                            NSWorkspace.shared.open(JanusHome.current(ProcessInfo.processInfo.environment).serviceLog)
+                            openURL(JanusHome.current(ProcessInfo.processInfo.environment).serviceLog)
                         }
                         .controlSize(.small)
                     }

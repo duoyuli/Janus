@@ -53,6 +53,8 @@ struct DocumentFileView: View {
     @Local private var text: Loadable<String> = .loading
     @Local private var source = false
     @Local private var generation = 0
+    @Environment(\.copy) private var copy
+    @Environment(\.openURL) private var openURL
 
     private var markdown: Bool { DocLinks.isMarkdown(path) }
 
@@ -72,11 +74,11 @@ struct DocumentFileView: View {
                 Button { generation += 1 } label: { Label(L.text("重新读取"), systemImage: "arrow.clockwise") }
                     .labelStyle(.iconOnly).help(L.text("重新读取文件（Agent 可能还在修改它）"))
                 MoreMenu(label: L.text("复制、在 Finder 中显示或用其他应用打开")) {
-                    Button(L.text("复制内容")) { copyText(text.value ?? "") }.disabled(text.value == nil)
-                    Button(L.text("复制路径")) { copyText(path) }
+                    Button(L.text("复制内容")) { copy(text.value ?? "") }.disabled(text.value == nil)
+                    Button(L.text("复制路径")) { copy(path) }
                     Divider()
                     Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
-                    Button(L.text("用默认应用打开")) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+                    Button(L.text("用默认应用打开")) { openURL(URL(fileURLWithPath: path)) }
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -112,7 +114,10 @@ package enum DocLinks {
     @MainActor
     package static func handle(_ url: URL, store: AppStore, from doc: URL? = nil, source: DocSource = .local, scrollTo: ((String) -> Void)? = nil) -> OpenURLAction.Result {
         let url = url.absoluteURL
-        guard url.isFileURL else { return .systemAction }
+        guard url.isFileURL else {
+            store.services.effects.open(url)
+            return .handled
+        }
         let path = url.standardizedFileURL.path
         if let f = url.fragment(percentEncoded: false), !f.isEmpty, let doc, path == doc.standardizedFileURL.path {
             scrollTo?(MDDoc.slug(f))
@@ -123,7 +128,7 @@ package enum DocLinks {
             return .handled
         }
         if FileManager.default.fileExists(atPath: path) {
-            NSWorkspace.shared.open(URL(fileURLWithPath: path))
+            store.services.effects.open(URL(fileURLWithPath: path))
             return .handled
         }
         return .discarded

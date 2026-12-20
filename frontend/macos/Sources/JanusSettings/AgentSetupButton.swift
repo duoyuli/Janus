@@ -71,7 +71,7 @@ package struct AgentSetupLine: View {
 extension AppStore {
     /// The line on the clipboard, for the person to paste to their agent.
     package func copySetupLine() {
-        copyText(byAgent["prompt"].str)
+        services.effects.copy(byAgent["prompt"].str)
         show(L.text("已复制，粘贴给你的 Agent"))
     }
 }

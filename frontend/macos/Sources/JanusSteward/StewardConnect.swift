@@ -108,13 +108,14 @@ private struct ConnectAbout: View {
 private struct ConnectAppPassword: View {
     let steward: StewardStore
     let c: StewardConnect
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(L.text("Gmail 用「应用专用密码」登录：在 Google 账号里生成一个 16 位的密码，和邮箱一起填到这里。"))
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
             Button(L.text("在浏览器里打开 Google 的应用专用密码页")) {
-                NSWorkspace.shared.open(URL(string: "https://myaccount.google.com/apppasswords")!)
+                openURL(URL(string: "https://myaccount.google.com/apppasswords")!)
             }
             .buttonStyle(.link)
             Text(L.text("名字随便起，比如 Janus。打不开这一页，是因为还没开两步验证：先在 Google 账号的「安全性」里打开。"))
@@ -137,6 +138,7 @@ private struct ConnectAppPassword: View {
 private struct ConnectAllow: View {
     let steward: StewardStore
     let c: StewardConnect
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let allow = c.flow?["allow"] ?? .null
@@ -155,7 +157,7 @@ private struct ConnectAllow: View {
                     HStack(spacing: 8) {
                         Button(allow["line"].str) { Task { await steward.connectAllow() } }
                         if let url = URL(string: allow["settings"]["url"].str), !allow["settings"].isNull {
-                            Button(allow["settings"]["line"].str) { NSWorkspace.shared.open(url) }
+                            Button(allow["settings"]["line"].str) { openURL(url) }
                         }
                     }
                 }
@@ -381,6 +383,7 @@ private struct ConnectUse: View {
 struct ConnectorDetails: View {
     let steward: StewardStore
     let source: JSON
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let c = source["connector"]
@@ -458,7 +461,7 @@ struct ConnectorDetails: View {
                                 Text(r["meta"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 Spacer(minLength: 8)
                                 if let link = URL(string: r["link"].str), !r["link"].str.isEmpty {
-                                    Button(L.text("原文 ↗")) { NSWorkspace.shared.open(link) }.buttonStyle(.link)
+                                    Button(L.text("原文 ↗")) { openURL(link) }.buttonStyle(.link)
                                 }
                             }
                         }

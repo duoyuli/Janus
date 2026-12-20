@@ -539,7 +539,18 @@ private struct AvatarImageKey: EnvironmentKey {
     static let defaultValue: @MainActor (String) -> NSImage? = { _ in nil }
 }
 
+private struct CopyKey: EnvironmentKey {
+    static let defaultValue: @MainActor (String) -> Void = { copyText($0) }
+}
+
 extension EnvironmentValues {
+    /// Puts text on the clipboard, as every 「复制」 button does: the app's effects, given by each
+    /// window's root (`SystemEffects.copy`), so a test driving the app leaves the person's clipboard alone.
+    package var copy: @MainActor (String) -> Void {
+        get { self[CopyKey.self] }
+        set { self[CopyKey.self] = newValue }
+    }
+
     /// An employee's own picture by its id, as `Avatar` shows it; given by each window's root
     /// (`AvatarImages`). Without it, avatars show initials.
     package var avatarImage: @MainActor (String) -> NSImage? {

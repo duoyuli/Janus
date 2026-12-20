@@ -144,7 +144,7 @@ extension RecordModel {
     /// looking at, where the result is, each subtask's numbers, and the report.
     package func copySummary() {
         guard let text = state.page.summary else { return }
-        copyText(text)
+        store.services.effects.copy(text)
         store.show(L.text("已复制交付摘要"))
     }
 

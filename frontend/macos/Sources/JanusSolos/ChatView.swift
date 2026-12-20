@@ -11,6 +11,7 @@ import SwiftUI
 // @project-doc docs/domains/20261120-chats.md#chat_app
 package struct ChatView: View {
     let run: RecordModel
+    @Environment(\.openURL) private var openURL
 
     package init(run: RecordModel) {
         self.run = run
@@ -34,7 +35,7 @@ package struct ChatView: View {
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                Button { NSWorkspace.shared.open(URL(fileURLWithPath: st.run.workdir)) } label: {
+                Button { openURL(URL(fileURLWithPath: st.run.workdir)) } label: {
                     Label(L.tilde(st.run.workdir), systemImage: "folder")
                         .lineLimit(1).truncationMode(.middle)
                 }

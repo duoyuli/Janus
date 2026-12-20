@@ -14,6 +14,7 @@ struct UsageSettingsView: View {
     let agents: AgentsStore
     @AppStorage("janus.usagePeriod", store: .janus) private var period: UsagePeriod = .days30
     @Local private var summary: Loadable<UsageSummary> = .loading
+    @Environment(\.copy) private var copy
 
     var body: some View {
         ScrollView {
@@ -32,7 +33,7 @@ struct UsageSettingsView: View {
                         .help(L.text("立即从 models.dev 下载最新的模型价格"))
                     if let summary = summary.value {
                         Button(L.text("复制用量")) {
-                            copyText(summary.text)
+                            copy(summary.text)
                             store.show(L.text("已复制用量"))
                         }
                     }

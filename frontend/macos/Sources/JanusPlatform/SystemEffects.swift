@@ -10,7 +10,7 @@ import SwiftUI
 // @project-doc docs/operations/20261217-macos_tests.md#seams
 @MainActor
 package protocol SystemEffects: AnyObject {
-    /// Opens `url` in the browser.
+    /// Opens `url`: a page in the browser, a file or a folder in its app.
     func open(_ url: URL)
     /// Goes to sign-in page `url`, which leads back to the service once done.
     func signIn(at url: URL) async
