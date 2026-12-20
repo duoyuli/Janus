@@ -53,6 +53,7 @@ struct DocumentFileView: View {
     @Local private var generation = 0
     @Environment(\.copy) private var copy
     @Environment(\.openURL) private var openURL
+    @Environment(\.reveal) private var reveal
 
     private var markdown: Bool { DocLinks.isMarkdown(path) }
 
@@ -75,7 +76,7 @@ struct DocumentFileView: View {
                     Button(L.text("复制内容")) { copy(text.value ?? "") }.disabled(text.value == nil)
                     Button(L.text("复制路径")) { copy(path) }
                     Divider()
-                    Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)]) }
+                    Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: path)) }
                     Button(L.text("用默认应用打开")) { openURL(URL(fileURLWithPath: path)) }
                 }
             }

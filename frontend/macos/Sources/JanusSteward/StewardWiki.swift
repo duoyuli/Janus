@@ -19,6 +19,7 @@ struct StewardWiki: View {
     let store: AppStore
     let steward: StewardStore
     let view: JSON
+    @Environment(\.reveal) private var reveal
     @Local private var adding = false
     @Local private var name = ""
     @Local private var kind = ""
@@ -45,7 +46,7 @@ struct StewardWiki: View {
                 adding = true
             }
             MoreMenu(label: L.text("Wiki 的操作")) {
-                Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: wiki["path"].str)]) }
+                Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: wiki["path"].str)) }
                     .disabled(wiki["path"].str.isEmpty)
             }
         }
@@ -255,6 +256,8 @@ struct StewardWikiPage: View {
     let store: AppStore
     let steward: StewardStore
     let page: JSON
+    @Environment(\.reveal) private var reveal
+    @Environment(\.openURL) private var openURL
     @Local private var deleting = false
     @Local private var history = false
 
@@ -276,7 +279,7 @@ struct StewardWikiPage: View {
                 Button(L.text("改这一页")) { store.show(.wikiPage(page)) }
                 MoreMenu(label: L.text("这一页的操作")) {
                     Button(L.text("在 Obsidian 中打开")) { openInObsidian(page["path"].str) }
-                    Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: page["path"].str)]) }
+                    Button(L.text("在 Finder 中显示")) { reveal(URL(fileURLWithPath: page["path"].str)) }
                     Divider()
                     Button(L.text("删除这一页…"), role: .destructive) { deleting = true }
                 }
@@ -393,7 +396,7 @@ struct StewardWikiPage: View {
             store.show(L.text("没找到 Obsidian：装上后把这个文件夹作为仓库打开"))
             return
         }
-        NSWorkspace.shared.open(url)
+        openURL(url)
     }
 }
 

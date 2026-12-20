@@ -37,9 +37,10 @@ package final class AppServices {
 
 extension View {
     /// What every window's views read from the app's services: the send key, the employees'
-    /// pictures, the driver's probes, and copying and opening links through the app's effects
-    /// (`\.copy`, `\.openURL`). Each window's root sets it: a window of its own (a document, a
-    /// diff) does not inherit the main window's environment.
+    /// pictures, the driver's probes, and copying, opening links and files and showing them in
+    /// Finder through the app's effects (`\.copy`, `\.openURL`, `\.openWithApp`, `\.reveal`).
+    /// Each window's root sets it: a window of its own (a document, a diff) does not inherit the
+    /// main window's environment.
     package func appEnvironment(_ services: AppServices) -> some View {
         modifier(AppEnvironment(services: services))
     }
@@ -56,6 +57,8 @@ private struct AppEnvironment: ViewModifier {
             .environment(\.avatarImage, { [avatars = services.avatars] in avatars.image($0) })
             .environment(\.probes, services.probes)
             .environment(\.copy, { [effects = services.effects] in effects.copy($0) })
+            .environment(\.reveal, { [effects = services.effects] in effects.reveal($0) })
+            .environment(\.openWithApp, { [effects = services.effects] in effects.open($0, withApp: $1) })
             .environment(\.openURL, OpenURLAction { [effects = services.effects] url in
                 effects.open(url)
                 return .handled

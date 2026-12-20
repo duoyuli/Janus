@@ -543,7 +543,29 @@ private struct CopyKey: EnvironmentKey {
     static let defaultValue: @MainActor (String) -> Void = { copyText($0) }
 }
 
+private struct RevealKey: EnvironmentKey {
+    static let defaultValue: @MainActor (URL) -> Void = { _ in }
+}
+
+private struct OpenWithAppKey: EnvironmentKey {
+    static let defaultValue: @MainActor (URL, String) -> Void = { _, _ in }
+}
+
 extension EnvironmentValues {
+    /// Shows a file or folder selected in Finder, as every 「在 Finder 中显示」 does: the app's
+    /// effects, given by each window's root (`SystemEffects.reveal`).
+    package var reveal: @MainActor (URL) -> Void {
+        get { self[RevealKey.self] }
+        set { self[RevealKey.self] = newValue }
+    }
+
+    /// Opens a file in the app with the bundle id given (a picture in Preview): the app's effects,
+    /// given by each window's root (`SystemEffects.open(_:withApp:)`).
+    package var openWithApp: @MainActor (URL, String) -> Void {
+        get { self[OpenWithAppKey.self] }
+        set { self[OpenWithAppKey.self] = newValue }
+    }
+
     /// Puts text on the clipboard, as every 「复制」 button does: the app's effects, given by each
     /// window's root (`SystemEffects.copy`), so a test driving the app leaves the person's clipboard alone.
     package var copy: @MainActor (String) -> Void {

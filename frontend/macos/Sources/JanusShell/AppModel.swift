@@ -82,7 +82,7 @@ package final class AppModel {
     }
 
     func openLogs() {
-        NSWorkspace.shared.open(backend.home.logs)
+        services.effects.open(backend.home.logs)
     }
 
     /// GitHub's new-issue page filled in with a start-up problem and the app's version; the end of

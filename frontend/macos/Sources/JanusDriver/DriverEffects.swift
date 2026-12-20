@@ -3,12 +3,14 @@ import Foundation
 import JanusPlatform
 
 /// The effects of an app a test drives (`SystemEffects`): nothing reaches the person's browser,
-/// clipboard, notifications, login items or GitHub. What the app would have opened or copied is
-/// kept for `state`; a sign-in page is followed as a browser would, back to the service.
+/// Finder, clipboard, notifications, login items or GitHub. What the app would have opened, shown in
+/// Finder or copied is kept for `state`; a sign-in page is followed as a browser would, back to the service.
 // @project-doc docs/operations/20261217-macos_tests.md#seams
 package final class DriverEffects: SystemEffects {
-    /// The pages the app would have opened in the browser, oldest first.
+    /// The pages and files the app would have opened, in the browser or in their app, oldest first.
     private(set) var opened: [URL] = []
+    /// The files and folders the app would have shown in Finder, oldest first.
+    private(set) var revealed: [URL] = []
     /// What the app last put on the clipboard for the person.
     private(set) var copied: String?
     /// Whether the app is out of the person's way (`QuietWindows`): then it never comes forward.
@@ -17,6 +19,8 @@ package final class DriverEffects: SystemEffects {
     init(quiet: Bool) { self.quiet = quiet }
 
     package func open(_ url: URL) { opened.append(url) }
+    package func open(_ url: URL, withApp app: String) { opened.append(url) }
+    package func reveal(_ url: URL) { revealed.append(url) }
     package func signIn(at url: URL) async { _ = try? await URLSession.shared.data(from: url) }
     package func copy(_ text: String) { copied = text }
     package func announce(_ text: String) {}

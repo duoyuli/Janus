@@ -125,7 +125,7 @@ package final class AgentsStore {
                 }
             }
             root.show(L.text("已导出 \(members.count) 位数字员工到 \(L.tilde(dir.path))"))
-            NSWorkspace.shared.activateFileViewerSelecting([dir])
+            root.services.effects.reveal(dir)
         } catch { root.fail(error, context: L.text("导出失败")) }
     }
 

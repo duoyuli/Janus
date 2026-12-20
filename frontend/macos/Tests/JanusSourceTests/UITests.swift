@@ -74,6 +74,20 @@ private func pageLines(containing text: String) throws -> [String] {
     #expect(try lines(containing: "ByteCountFormatter").isEmpty, "use L.bytes")
 }
 
+/// Opening a page, a file or a folder and showing one in Finder go through the app's effects too
+/// (`SystemEffects.open`, `.reveal`), so a test driving the app sees what was opened instead of the
+/// browser or Finder coming up: a view with `@Environment(\.openURL)`, `\.reveal` or
+/// `\.openWithApp`, a store with `services.effects`. Only the effects call `NSWorkspace` for it, and
+/// the Mac permissions' own system calls, which open System Settings; `janus-apple` is a program of
+/// its own.
+@Test func openingGoesThroughTheEffects() throws {
+    let calls = ["NSWorkspace.shared.open(", "NSWorkspace.shared.openApplication(", "activateFileViewerSelecting"]
+    let found = try sources().filter { !$0.path.hasPrefix("JanusApple/") && !["SystemEffects.swift", "MacPermissions.swift"].contains($0.name) }.flatMap { file in
+        file.code.enumerated().filter { line in calls.contains { line.element.contains($0) } }.map { "\(file.name):\($0.offset + 1)" }
+    }
+    #expect(found.isEmpty, "open with @Environment(\\.openURL), \\.reveal, \\.openWithApp or services.effects: \(found)")
+}
+
 /// A page asks the store or the run model, which sends the request: requests written in the views
 /// had drifted from escaping their ids (`API.q`). Pictures and documents are read through them too
 /// (`AppStore.picture`, `DocSource`).

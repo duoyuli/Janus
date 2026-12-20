@@ -74,8 +74,10 @@ extension Snapshots {
             // Where the main window lays out its sidebar and the page beside it (`PageProbe`): both
             // fill the window's height whatever the page shows.
             "mainLayout": probes.mainLayout,
-            // The pages the app opened in the browser, oldest first: published ones and 「打开」.
+            // The pages and files the app opened, oldest first: published ones, 「打开」, the logs.
             "opened": JSON.array(effects.opened.map { JSON($0.absoluteString) }),
+            // The files and folders the app showed in Finder (「在 Finder 中显示」), oldest first.
+            "revealed": JSON.array(effects.revealed.map { JSON($0.path) }),
             // The newest review window: its list as headed, whether it can be searched, and each
             // listed file with the lines it shows (null while its hunks are not read).
             "review": store.services.windows.reviews.last.map { r -> JSON in

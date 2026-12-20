@@ -24,6 +24,7 @@ package struct HomeView: View {
     let steward: StewardStore
     let team: Team
     @Environment(\.sendKey) private var sendKey
+    @Environment(\.openURL) private var openURL
 
     private let suggestions = [
         (L.text("新功能上线"), L.text("为这个产品规划并上线一个新功能：先确认目标用户和成功标准，写 PRD，实现并测试，准备发布说明")),
@@ -214,7 +215,7 @@ package struct HomeView: View {
                 MoreMenu(label: L.text("团队操作")) {
                     Button(L.text("在这里对话")) { chats.chatIn(team.path) }
                     Button(L.text("团队设置…")) { store.editingTeam = team.json }
-                    Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: team.path)) }
+                    Button(L.text("在 Finder 中显示")) { openURL(URL(fileURLWithPath: team.path)) }
                 }
             } actions: {}
             .help(team.path)

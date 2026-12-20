@@ -12,6 +12,7 @@ import SwiftUI
 struct UpdatesView: View {
     var store: AppStore
     @Bindable var updater: Updater
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -58,7 +59,7 @@ struct UpdatesView: View {
                     Text(notes(rel)).font(.callout).textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     if let page = rel.page {
-                        Button(L.text("在浏览器中打开发布页")) { NSWorkspace.shared.open(page) }
+                        Button(L.text("在浏览器中打开发布页")) { openURL(page) }
                             .buttonStyle(.link).font(.callout)
                     }
                     Text(installNote).font(.caption).foregroundStyle(.secondary)

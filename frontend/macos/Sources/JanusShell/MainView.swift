@@ -420,6 +420,7 @@ struct TeamRow: View {
     let chats: ChatsStore
     let team: Team
     let current: Bool
+    @Environment(\.openURL) private var openURL
 
     private var shown: Bool {
         guard current else { return false }
@@ -443,7 +444,7 @@ struct TeamRow: View {
         .contextMenu {
             Button(L.text("在这里对话")) { chats.chatIn(team.path) }
             Button(L.text("团队设置…")) { store.editingTeam = team.json }
-            Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: team.path)) }
+            Button(L.text("在 Finder 中显示")) { openURL(URL(fileURLWithPath: team.path)) }
         }
     }
 }

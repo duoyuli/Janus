@@ -215,6 +215,7 @@ struct StewardSourceCard: View {
     let store: AppStore
     let steward: StewardStore
     let source: JSON
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         let id = source["id"].str
@@ -248,7 +249,7 @@ struct StewardSourceCard: View {
                         Button(L.text("重新登录…")) { Task { await steward.connectAgain(source, at: "login") } }
                     }
                     if SourceKind.of(source) == .folder {
-                        Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: source["path"].str)) }
+                        Button(L.text("在 Finder 中显示")) { openURL(URL(fileURLWithPath: source["path"].str)) }
                     }
                     Divider()
                     Button(L.text("移除…"), role: .destructive) { Task { await steward.removeStewardSource(source) } }

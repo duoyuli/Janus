@@ -162,6 +162,7 @@ struct LargeImage: View {
     /// The picture's file on this Mac, if it is one.
     let file: String?
     @Local private var state: Read = .reading
+    @Environment(\.openWithApp) private var openWithApp
 
     enum Read { case reading, unreadable, read(LargePicture) }
 
@@ -174,8 +175,9 @@ struct LargeImage: View {
                 let zoom = ImageZoom(picture)
                 VStack(alignment: .trailing, spacing: 6) {
                     ZoomingImage(picture: picture, zoom: zoom).frame(width: zoom.frame.width, height: zoom.frame.height)
+                    // In Preview, to mark it up or keep a copy; without Preview, in the app that opens pictures.
                     if let file, FileManager.default.fileExists(atPath: file) {
-                        Button(L.text("在预览中打开")) { Self.preview(file) }.buttonStyle(.link).font(.caption)
+                        Button(L.text("在预览中打开")) { openWithApp(URL(fileURLWithPath: file), "com.apple.Preview") }.buttonStyle(.link).font(.caption)
                     }
                 }
             }
@@ -186,13 +188,6 @@ struct LargeImage: View {
             let picture = await Task.detached(priority: .userInitiated) { LargePicture.decode(data) }.value
             state = picture.map(Read.read) ?? .unreadable
         }
-    }
-
-    /// In Preview, to mark it up or keep a copy; where there is no Preview, in the app that opens pictures.
-    private static func preview(_ file: String) {
-        let url = URL(fileURLWithPath: file)
-        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Preview") else { NSWorkspace.shared.open(url); return }
-        NSWorkspace.shared.open([url], withApplicationAt: app, configuration: NSWorkspace.OpenConfiguration())
     }
 }
 

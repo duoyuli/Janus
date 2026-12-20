@@ -13,6 +13,7 @@ import SwiftUI
 struct PhoneAccessView: View {
     let store: AppStore
     let devices: DevicesStore
+    @Environment(\.openURL) private var openURL
     /// The code the QR code shows, read anew before it expires; a code that could not be made
     /// says why and is asked for again.
     @Local private var pairing: Loadable<JSON> = .idle
@@ -164,7 +165,7 @@ struct PhoneAccessView: View {
         do {
             let p = try await devices.newPairing()
             if let url = p["urls"].array.last?.string.flatMap(URL.init(string:)) {
-                NSWorkspace.shared.open(url)
+                openURL(url)
             }
         } catch { store.fail(error, context: L.text("打不开浏览器里的 Web 版")) }
     }
