@@ -1027,17 +1027,15 @@ const STEPS_MAY_USE: &[(&str, &str)] = &[
     ("janus_base::util::", "ids, hex digits, the time and owner-only file writes"),
     ("janus_base::git::", "every git command goes through janus_base::git (`only_git_rs_runs_git`)"),
     ("janus_base::layout::remove", "removes a file or folder; which one is written in the step"),
+    ("Given", "what the upgrade hands a step: the home and today's default employees, passed in by the service"),
 ];
 
 /// Business code a step names on purpose: `(file under steps/, path, reason)`.
-const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[
-    (
-        "employees.rs",
-        "janus_model::employee::seeds::EmployeeSeed",
-        "older versions give a default today's text (`seed_once_named`)",
-    ),
-    ("employees.rs", "janus_assets::EMPLOYEE_FILES", "older versions give a default today's text (`seed_once_named`)"),
-];
+const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[(
+    "employees.rs",
+    "janus_model::employee::seeds::EmployeeSeed",
+    "older versions give a default today's text (`seed_once_named`)",
+)];
 
 /// The paths a piece of Rust names through `crate::`, without the `crate::`, each item of a
 /// grouped `use crate::a::{b, c::{d, e}}` on its own (`a::b`, `a::c::d`, `a::c::e`).
@@ -1155,7 +1153,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-base", &[]),
     ("janus-model", &["janus-base"]),
     ("janus-store", &["janus-base"]),
-    ("janus-migrations", &["janus-assets", "janus-base", "janus-model", "janus-store"]),
+    ("janus-migrations", &["janus-base", "janus-model", "janus-store"]),
     ("janus", &["janus-assets", "janus-base", "janus-code-mode", "janus-migrations", "janus-model", "janus-store"]),
 ];
 

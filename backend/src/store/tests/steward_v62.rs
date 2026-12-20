@@ -26,8 +26,8 @@ fn times_of_day_become_minutes() {
     }
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::times_of_day_in_minutes);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 2);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 2);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to change");
     tx.commit().unwrap();
     let times = |id: &str| {
         let v = janus_migrations::testkit::config(&conn, "steward", id);
@@ -59,8 +59,8 @@ fn a_key_saved_before_versions_gets_one() {
     .unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Home(janus_migrations::steps::steward::keys_saved_before_versions_get_one);
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 1);
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "run again, nothing to change");
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 1);
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 0, "run again, nothing to change");
     tx.commit().unwrap();
     let key: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     let version = key["version"].as_str().unwrap();
@@ -72,7 +72,7 @@ fn a_key_saved_before_versions_gets_one() {
     // Stopped after the file was written: the settings take the file's version.
     conn.execute("UPDATE configs SET data = json_set(data, '$.keyVersion', '') WHERE kind = 'steward'", []).unwrap();
     let tx = conn.transaction().unwrap();
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 1);
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 1);
     tx.commit().unwrap();
     assert_eq!(janus_migrations::testkit::config(&conn, "steward", "steward")["keyVersion"], version);
 }
@@ -172,9 +172,9 @@ fn steward_names_follow_the_screens() {
     assert_eq!(old, 0, "no table or index keeps an old name");
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::names_follow_the_screens);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to change");
     let step = Step::Home(janus_migrations::steps::steward::wechat_token_file);
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "run again, nothing to move");
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 0, "run again, nothing to move");
 }
 
 #[test]
@@ -211,8 +211,8 @@ fn log_rows_fit_their_kind_or_go() {
     }
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::log_rows_fit_their_kind);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 7, "one repaired, six gone");
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 7, "one repaired, six gone");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to change");
     tx.commit().unwrap();
     let data = |id: &str| -> Option<String> {
         rusqlite::OptionalExtension::optional(

@@ -14,7 +14,6 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
-janus-assets.workspace = true
 janus-base.workspace = true
 janus-model.workspace = true
 janus-store.workspace = true

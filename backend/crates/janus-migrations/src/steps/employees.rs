@@ -5,15 +5,12 @@
 //! `employee` everywhere (86) and the fields named as the screens name them (96). Defaults are named as they were at each version and get today's
 //! text (`seed_once_named`).
 
+use crate::Given;
 use anyhow::Result;
 use janus_model::employee::seeds::EmployeeSeed;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use std::path::Path;
-use std::sync::LazyLock;
-
-/// Today's default employees (`janus_assets::EMPLOYEE_FILES`), read once.
-static SEEDS: LazyLock<Vec<EmployeeSeed>> = LazyLock::new(|| EmployeeSeed::all(janus_assets::EMPLOYEE_FILES));
 
 /// The hash a default text is remembered by (`seed`): the first 16 hex digits of its SHA-256.
 pub fn text_hash(text: &str) -> String {
@@ -45,12 +42,12 @@ const SEED_HISTORY: &[(&str, &str, &[&str])] = &[
 /// start); an edited one is marked as given the newest earlier text, so the app offers the
 /// current one instead of replacing it. Only the default roles of that time count (those in
 /// `SEED_HISTORY`): a role of the person's under the id of a later default is theirs.
-pub fn record_seed_origins(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn record_seed_origins(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     super::super::edit_configs(tx, "role", |id, role| {
         if !SEED_HISTORY.iter().any(|h| h.0 == id) {
             return false;
         }
-        let Some(r) = seed_once_named(id) else { return false };
+        let Some(r) = seed_once_named(given.defaults, id) else { return false };
         if role.contains_key("seed") {
             return false;
         }
@@ -102,7 +99,8 @@ const RENAMED_PEOPLE: &[(&str, &str, &str, &str)] = &[("zhang-ruimin", "张瑞�
 /// text at the next start anyway (`sync_seeds`), so an older migration writing today's text only
 /// gets there first. Comparing with today's text also means a role that is the text shipped
 /// then but not now is taken for the person's own (`add_seed`), which keeps their copy theirs.
-pub fn seed_once_named(id: &str) -> Option<&'static EmployeeSeed> {
+/// Today's defaults are `defaults`, which the service passes in (`Given`).
+pub fn seed_once_named<'a>(defaults: &'a [EmployeeSeed], id: &str) -> Option<&'a EmployeeSeed> {
     let next = |id: &str| -> Option<&'static str> {
         RENAMED
             .iter()
@@ -115,12 +113,12 @@ pub fn seed_once_named(id: &str) -> Option<&'static EmployeeSeed> {
     while let Some(next) = next(now) {
         now = next;
     }
-    SEEDS.iter().find(|r| r.file.id == now)
+    defaults.iter().find(|r| r.file.id == now)
 }
 
 /// Data version 26: 招聘顾问, for data seeded before it existed (`add_seed`).
-pub fn add_recruiter(tx: &rusqlite::Transaction) -> Result<usize> {
-    add_seed(tx, "recruiter")
+pub fn add_recruiter(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
+    add_seed(tx, given.defaults, "recruiter")
 }
 
 /// Data version 27: the default 招聘顾问 proposes digital employees in its chats; nobody else
@@ -136,8 +134,8 @@ pub fn recruiter_hires(tx: &rusqlite::Transaction) -> Result<usize> {
 }
 
 /// Data version 15: 老友, for data seeded before it existed (`add_seed`), under the id it had then.
-pub fn add_old_friend(tx: &rusqlite::Transaction) -> Result<usize> {
-    add_seed(tx, "inner-grill")
+pub fn add_old_friend(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
+    add_seed(tx, given.defaults, "inner-grill")
 }
 
 /// Data version 17: the default roles move to ids that name what they do (`RENAMED`). A default
@@ -152,14 +150,14 @@ pub fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Path>) -> 
 /// for (`NAMED_AFTER_PEOPLE`). Their ids and file names become the pinyin of those names; a
 /// default role still carrying the name and initials it shipped with takes the new ones, while a
 /// name the person chose stays. Like version 17, the new id reaches every place the role is named.
-pub fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn name_default_roles_after_people(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     let map: Vec<(&str, &str)> = NAMED_AFTER_PEOPLE.iter().map(|(then, now, ..)| (*then, *now)).collect();
-    rename_roles(tx, home, &map, |then, now, role| {
+    rename_roles(tx, given.home, &map, |then, now, role| {
         let Some(&(_, _, old_name, old_init)) = NAMED_AFTER_PEOPLE.iter().find(|(id, ..)| *id == then) else {
             return;
         };
         // The default's name today: a later version may have renamed it again (`seed_once_named`).
-        let Some(r) = seed_once_named(now) else { return };
+        let Some(r) = seed_once_named(given.defaults, now) else { return };
         take_name(role, old_name, old_init, r);
     })
 }
@@ -167,11 +165,11 @@ pub fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: Option<
 /// Data version 33: 张瑞敏 becomes 雷军 (`RENAMED_PEOPLE`), the same way as version 32: a default
 /// role still carrying the old name and initials takes the new ones, a name the person chose
 /// stays, and the new id reaches every place the role is named.
-pub fn rename_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn rename_people(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     let map: Vec<(&str, &str)> = RENAMED_PEOPLE.iter().map(|(then, .., now)| (*then, *now)).collect();
-    rename_roles(tx, home, &map, |then, now, role| {
+    rename_roles(tx, given.home, &map, |then, now, role| {
         let Some(&(_, old_name, old_init, _)) = RENAMED_PEOPLE.iter().find(|(id, ..)| *id == then) else { return };
-        let Some(r) = seed_once_named(now) else { return };
+        let Some(r) = seed_once_named(given.defaults, now) else { return };
         take_name(role, old_name, old_init, r);
     })
 }
@@ -262,14 +260,14 @@ fn rename_roles(
 /// instead. A role the person already has under this id stays theirs, unless it is the very text
 /// shipped (one they copied in by hand): that one becomes the default role. One deleted later
 /// stays deleted.
-pub fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
+pub fn add_seed(tx: &rusqlite::Transaction, defaults: &[EmployeeSeed], id: &str) -> Result<usize> {
     let seeded: bool = tx
         .query_row("SELECT COUNT(*) FROM configs WHERE kind = 'meta' AND id = 'seeded'", [], |r| r.get::<_, i64>(0))?
         > 0;
     if !seeded {
         return Ok(0);
     }
-    let r = seed_once_named(id).expect("a default role");
+    let r = seed_once_named(defaults, id).expect("a default role");
     let origin = json!({ "id": id, "desc": text_hash(&r.file.duty), "prompt": text_hash(&r.file.prompt) });
     let existing: Option<String> = tx
         .query_row("SELECT data FROM configs WHERE kind = ?1 AND id = ?2", rusqlite::params!["role", id], |row| {
@@ -299,13 +297,13 @@ pub fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
 
 /// Data version 25: digital employees are listed by group. A default role takes the group it
 /// ships in (its `seed` says which default it is); everyone else starts in no group.
-pub fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn add_role_groups(tx: &rusqlite::Transaction, given: &Given) -> Result<usize> {
     super::super::edit_configs(tx, "role", |_, role| {
         if role.contains_key("group") {
             return false;
         }
         let seed = role.get("seed").and_then(|s| s["id"].as_str());
-        let group = seed.and_then(seed_once_named).map_or("", |r| r.file.group.as_str());
+        let group = seed.and_then(|id| seed_once_named(given.defaults, id)).map_or("", |r| r.file.group.as_str());
         role.insert("group".into(), json!(group));
         true
     })

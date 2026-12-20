@@ -1,7 +1,7 @@
 //! Data upgrade tests of the steward's data from version 62 on (`steps::steward`).
 
 use super::*;
-use crate::testkit::temp_path;
+use crate::testkit::{given, temp_path};
 use serde_json::json;
 
 /// The rows of `steward_items`, by id, with their keys.
@@ -65,7 +65,7 @@ fn notifications_kept_by_row_take_their_key_once() {
 
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::notices_kept_by_row_take_their_key);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 2);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 2);
     tx.commit().unwrap();
     let want: Vec<(String, String)> = [
         ("i1", "uuid:0c".to_string()),
@@ -83,7 +83,7 @@ fn notifications_kept_by_row_take_their_key_once() {
     assert_eq!(keys(&conn), want);
     // Run again, nothing changes.
     let tx = conn.transaction().unwrap();
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0);
 }
 
 /// The names of `table`'s columns.
@@ -115,8 +115,8 @@ fn columns_only_ever_written_go_and_the_rows_stay() {
     .unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::write_only_columns_go);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 4);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to drop");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 4);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to drop");
     tx.commit().unwrap();
     let decisions = columns(&conn, "steward_decisions");
     assert!(!["why", "note", "grp"].iter().any(|c| decisions.contains(&c.to_string())), "{decisions:?}");
@@ -156,8 +156,8 @@ fn default_source_names_follow_the_language() {
     }
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::default_source_names_go);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 4);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 4);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to change");
     tx.commit().unwrap();
     let name = |id: &str| crate::testkit::config(&conn, "steward_source", id)["name"].clone();
     let names: Vec<serde_json::Value> = ["s1", "s2", "s3", "s4", "s5", "s6"].iter().map(|id| name(id)).collect();
@@ -188,8 +188,8 @@ fn what_goes_to_wechat_is_in_one_outbox() {
     .unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::weixin_outbox_in_one_table);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 5);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to move");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 5);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to move");
     tx.commit().unwrap();
     let rows: Vec<(String, String, Option<String>, String, i64)> = conn
         .prepare("SELECT message, kind, reply, outcome, at FROM steward_weixin_outbox ORDER BY message")
@@ -236,8 +236,8 @@ fn answers_kept_but_not_sent_back_are_sending() {
     .unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::weixin_answers_kept_are_sending);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 1);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 1);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to change");
     tx.commit().unwrap();
     let outcomes: Vec<(String, String)> = conn
         .prepare("SELECT message, outcome FROM steward_weixin_outbox ORDER BY message")
@@ -264,8 +264,8 @@ fn what_never_read_left_aside_goes() {
     .unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::skipped_never_read_go);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 1);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "run again, nothing to change");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 1);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "run again, nothing to change");
     tx.commit().unwrap();
     let keys: Vec<String> = conn
         .prepare("SELECT key FROM steward_skipped")

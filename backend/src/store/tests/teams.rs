@@ -69,7 +69,7 @@ fn workspace_members_slots_become_clones() {
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::teams::workspace_members_have_clones);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 85: a workspace's shared context is its `sharedContext`, in the workspace and in the
@@ -164,7 +164,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::teams::workspaces_have_shared_context);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 88: a workspace is a `team` wherever it is stored: its kind, a Loop's, a run's copy
@@ -269,5 +269,5 @@ fn workspaces_become_teams() {
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::teams::workspaces_become_teams);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }

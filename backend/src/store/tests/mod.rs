@@ -142,7 +142,7 @@ fn the_data_shape_matches_its_snapshot() {
 #[test]
 fn the_preview_leaves_the_database_alone() {
     let path = old_database("dry-run");
-    let text = dry_run(&path, problems).unwrap();
+    let text = dry_run(&path, defaults(), problems).unwrap();
     assert!(text.contains(&format!("数据版本 0 → {}", latest())) && text.contains("所有数据都符合"), "{text}");
     let conn = Connection::open(&path).unwrap();
     assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 0);

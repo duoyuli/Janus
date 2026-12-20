@@ -1345,7 +1345,6 @@ name = "janus-migrations"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "janus-assets",
  "janus-base",
  "janus-model",
  "janus-store",

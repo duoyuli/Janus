@@ -223,7 +223,7 @@ fn gmail_and_github_connectors_sign_in_anew() {
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Home(steps::steward::gmail_over_imap_and_github_in_the_browser);
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 2);
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 2);
     tx.commit().unwrap();
     let c = |id: &str| config(&conn, "steward_source", id)["connector"].clone();
     assert_eq!(
@@ -261,7 +261,7 @@ fn red_line_notifications_are_forgotten() {
 
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(steps::steward::red_line_notifications_forgotten);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 2);
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 2);
     tx.commit().unwrap();
     let items: Vec<String> = conn
         .prepare("SELECT id FROM steward_items")

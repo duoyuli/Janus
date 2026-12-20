@@ -388,7 +388,7 @@ fn wiki_pages_go_into_folders_for_their_kind() {
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Home(janus_migrations::steps::steward::wiki_into_folders);
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 4);
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 4);
     tx.commit().unwrap();
     assert_eq!(store.names(), ["人/张三", "我", "随笔", "项目/Janus"]);
     let read = |n: &str| store.read(n).unwrap().unwrap().text;
@@ -404,7 +404,7 @@ fn wiki_pages_go_into_folders_for_their_kind() {
     assert!(index.contains("## 人\n\n- [[张三]]") && index.contains("## 项目\n\n- [[Janus]]：本地优先。"), "{index}");
 
     let tx = conn.transaction().unwrap();
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 56: a suggestion names its page by its path; one whose page is gone keeps the title.
@@ -431,7 +431,7 @@ fn suggestions_name_their_page_by_its_path() {
     }
     let tx = conn.transaction().unwrap();
     let step = Step::Home(janus_migrations::steps::steward::suggestions_name_pages_by_path);
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 1);
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 1);
     tx.commit().unwrap();
     let pages: Vec<String> = conn
         .prepare("SELECT page FROM steward_suggestions ORDER BY id")
@@ -442,7 +442,7 @@ fn suggestions_name_their_page_by_its_path() {
         .unwrap();
     assert_eq!(pages, ["人/张三", "李四"]);
     let tx = conn.transaction().unwrap();
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(Some(&home))).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 104: a follow-up has a state; `done_at` is `closed_at`. One open stays open, one with
@@ -501,7 +501,7 @@ fn notice_cursors_become_notification_cursors() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::notification_cursors_are_named_so);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 99: the steward's settings saved before it may use the library, as new ones do.
@@ -634,7 +634,7 @@ fn what_was_handed_off_went_to_teams() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::dispatches_go_to_chats);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 112: each item says which of its source's places it came from, read once from its
@@ -749,7 +749,7 @@ fn connectors_keep_only_their_own_way() {
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::connectors_keep_only_their_own_way);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 114: the steward's settings move to the id every one-row setting has, and read back as
@@ -778,7 +778,7 @@ fn steward_settings_share_the_app_id() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::settings::steward_settings_share_the_app_id);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 121: each connected account is collected as often as its preset was until now, and an
@@ -838,7 +838,7 @@ fn accounts_and_the_revisit_keep_the_times_they_had() {
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::accounts_pick_how_often);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 123: every follow-up there was the steward's, one sent went to a team's goal run, and
@@ -877,7 +877,7 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::follow_ups_go_to_chats);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 124: every follow-up there was the steward's, from no consolidation; one of a
@@ -915,7 +915,7 @@ fn follow_ups_keep_the_consolidation_they_came_from() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::follow_ups_keep_their_consolidation);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 126: a team message is keyed by its run's event, so one message may tell of several;
@@ -967,7 +967,7 @@ fn team_messages_are_keyed_by_their_event() {
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
     let step = Step::Custom(janus_migrations::steps::steward::team_messages_catch_up_as_one);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(None)).unwrap(), 0, "a second run changes nothing");
 }
 
 /// What version 45 added, taken out again: a database as version 44 left it.

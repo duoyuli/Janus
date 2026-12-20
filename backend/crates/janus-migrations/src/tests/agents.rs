@@ -36,7 +36,7 @@ fn claude_custom_api_keys_become_private_environment() {
     );
     let tx = conn.transaction().unwrap();
     let step = Step::Home(steps::agents::migrate_claude_env);
-    assert_eq!(apply(&tx, &step, Some(home_of(&path))).unwrap(), 0, "a second run changes nothing");
+    assert_eq!(apply(&tx, &step, &given(Some(home_of(&path)))).unwrap(), 0, "a second run changes nothing");
 }
 
 /// The paths shared one by one before mean nothing once agents' HOME mirrors the home folder: they
@@ -144,6 +144,6 @@ fn agents_and_runtimes_take_the_screens_words() {
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
     for step in MIGRATIONS.iter().find(|m| m.version == 92).unwrap().steps {
-        assert_eq!(apply(&tx, step, Some(&home)).unwrap(), 0, "a second run changes nothing");
+        assert_eq!(apply(&tx, step, &given(Some(&home))).unwrap(), 0, "a second run changes nothing");
     }
 }

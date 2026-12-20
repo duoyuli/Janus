@@ -8,6 +8,7 @@
 
 use anyhow::{Context, Result, bail};
 use janus_base::layout::Layout;
+use janus_model::employee::seeds::EmployeeSeed;
 pub use relocate::{adopt_db, current_db};
 use rusqlite::{Connection, Transaction, params};
 use serde_json::{Map, Value};
@@ -41,9 +42,24 @@ pub enum Step {
     /// A change that also reaches files in Janus home (credentials, a move of folders). It gets
     /// the home as that data version laid it out; the dry run passes none and changes no file.
     Home(fn(&Transaction, Option<&Path>) -> Result<usize>),
+    /// A change that writes today's default digital employees (an older version giving a default
+    /// today's text, `steps::employees::seed_once_named`), and may also reach files in Janus home
+    /// as `Home` does: it gets both (`Given`).
+    Defaults(fn(&Transaction, &Given) -> Result<usize>),
     /// Nothing any more: what the version did was undone whole by the later version named here,
     /// and nothing in between read it. The version keeps its number and name.
     UndoneBy(u32),
+}
+
+/// What a step is given besides its transaction: the home it may move files in, as that data
+/// version laid it out (none for the dry run and a database in memory, which change no file), and
+/// today's default digital employees. The service passes the defaults built into it
+/// (`janus_assets::EMPLOYEE_FILES`): the data upgrades do not build them in, so a change to one
+/// rebuilds the service, not the migrations.
+#[derive(Clone, Copy)]
+pub struct Given<'a> {
+    pub home: Option<&'a Path>,
+    pub defaults: &'a [EmployeeSeed],
 }
 
 /// Where a field step applies.
@@ -71,7 +87,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 2,
         name: "默认数字员工记录来源，之后可以更新没改过的职责和指令",
-        steps: &[Step::Custom(steps::employees::record_seed_origins)],
+        steps: &[Step::Defaults(steps::employees::record_seed_origins)],
     },
     Migration {
         version: 3,
@@ -137,7 +153,7 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 15,
         name: "新增默认的数字员工「老友」",
-        steps: &[Step::Custom(steps::employees::add_old_friend)],
+        steps: &[Step::Defaults(steps::employees::add_old_friend)],
     },
     Migration {
         version: 16,
@@ -188,12 +204,12 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 25,
         name: "数字员工分组：默认数字员工归入各自的组（产品上线、通用、对话），其余不分组",
-        steps: &[Step::Custom(steps::employees::add_role_groups)],
+        steps: &[Step::Defaults(steps::employees::add_role_groups)],
     },
     Migration {
         version: 26,
         name: "默认数字员工加上招聘顾问：在对话里为你设计一组数字员工，写成可以导入的文件",
-        steps: &[Step::Custom(steps::employees::add_recruiter)],
+        steps: &[Step::Defaults(steps::employees::add_recruiter)],
     },
     Migration {
         version: 27,
@@ -227,12 +243,12 @@ pub const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 32,
         name: "默认数字员工按中国企业家命名：产品研发组的 5 位换成新名字和拼音 id，没改过名字的跟着换",
-        steps: &[Step::Home(steps::employees::name_default_roles_after_people)],
+        steps: &[Step::Defaults(steps::employees::name_default_roles_after_people)],
     },
     Migration {
         version: 33,
         name: "默认的质量工程师改名雷军：id 换成 lei-jun，名字还是张瑞敏的跟着换",
-        steps: &[Step::Home(steps::employees::rename_people)],
+        steps: &[Step::Defaults(steps::employees::rename_people)],
     },
     Migration {
         version: 34,
@@ -791,9 +807,9 @@ pub fn latest() -> u32 {
 /// The database a fresh Janus ends up with, written out as SQL (`janus_store::dump`): what
 /// `testdata/schema.sql` holds, from which a test's database is made without migrating.
 // @project-doc docs/operations/20261031-testing.md#test_db_template
-pub fn schema() -> Result<String> {
+pub fn schema(defaults: &[EmployeeSeed]) -> Result<String> {
     let mut conn = Connection::open_in_memory()?;
-    upgrade(&mut conn, None)?;
+    upgrade(&mut conn, None, defaults)?;
     janus_store::dump::dump(&conn)
 }
 
@@ -896,16 +912,17 @@ pub struct Report {
 const KEEP_BACKUPS: usize = 5;
 
 /// Opens the database of `layout` and brings it up to this build's data version, saying what the
-/// upgrade did: how the service opens its database.
-pub fn open(layout: &Layout) -> Result<(janus_store::Db, Report)> {
-    janus_store::Db::open_with(layout, |conn, layout| upgrade(conn, Some(layout)))
+/// upgrade did: how the service opens its database, with the default digital employees built into
+/// it (`Given`).
+pub fn open(layout: &Layout, defaults: &[EmployeeSeed]) -> Result<(janus_store::Db, Report)> {
+    janus_store::Db::open_with(layout, |conn, layout| upgrade(conn, Some(layout), defaults))
 }
 
 /// Bring a database to `latest()`. A database with data is copied to `backups/` of its home first;
 /// each migration runs in its own transaction with its version. A database from a newer Janus is
 /// refused: this build does not know what that data means and could damage it.
 // @project-doc docs/architecture/20261213-data_migrations.md#migrations
-pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>) -> Result<Report> {
+pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>, defaults: &[EmployeeSeed]) -> Result<Report> {
     let fresh: i64 = conn.query_row("SELECT count(*) FROM sqlite_master WHERE type = 'table'", [], |r| r.get(0))?;
     let from: u32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     // Only a database at version 0 (new, or from before migrations) still needs the baseline:
@@ -929,12 +946,12 @@ pub fn upgrade(conn: &mut Connection, layout: Option<&Layout>) -> Result<Report>
     {
         report.backup = Some(backup(conn, layout, from)?);
     }
+    let given = Given { home: layout.map(Layout::home), defaults };
     for m in MIGRATIONS.iter().filter(|m| m.version > from) {
         let tx = conn.transaction()?;
         let mut changed = 0;
         for step in m.steps {
-            changed += apply(&tx, step, layout.map(Layout::home))
-                .with_context(|| format!("数据升级 {}「{}」失败", m.version, m.name))?;
+            changed += apply(&tx, step, &given).with_context(|| format!("数据升级 {}「{}」失败", m.version, m.name))?;
         }
         tx.pragma_update(None, "user_version", m.version)?;
         tx.commit()?;
@@ -963,9 +980,9 @@ fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
     Ok(path)
 }
 
-/// Run one step in `tx`, with the home it may move files in; how many objects it changed comes back.
+/// Run one step in `tx`, with what it is given (`Given`); how many objects it changed comes back.
 /// The tests run a step again this way to see it changes nothing the second time.
-pub fn apply(tx: &Transaction, step: &Step, home: Option<&Path>) -> Result<usize> {
+pub fn apply(tx: &Transaction, step: &Step, given: &Given) -> Result<usize> {
     match step {
         Step::Sql(sql) => {
             tx.execute_batch(sql)?;
@@ -980,7 +997,8 @@ pub fn apply(tx: &Transaction, step: &Step, home: Option<&Path>) -> Result<usize
         }),
         Step::Drop { at, field } => edit(tx, *at, |o| o.remove(*field).is_some()),
         Step::Custom(f) => f(tx),
-        Step::Home(f) => f(tx, home),
+        Step::Home(f) => f(tx, given.home),
+        Step::Defaults(f) => f(tx, given),
         Step::UndoneBy(_) => Ok(0),
     }
 }
@@ -1066,7 +1084,11 @@ pub(crate) fn try_edit_configs(
 /// What upgrading the database at `db` would do, worked out on a copy: the migrations it would
 /// run and anything still not in the latest shape afterwards (`problems`, what the registered
 /// shapes say: `app::data_shape::problems`). The database itself is untouched.
-pub fn dry_run(db: &Path, problems: impl Fn(&Connection) -> Result<Vec<String>>) -> Result<String> {
+pub fn dry_run(
+    db: &Path,
+    defaults: &[EmployeeSeed],
+    problems: impl Fn(&Connection) -> Result<Vec<String>>,
+) -> Result<String> {
     if !db.exists() {
         return Ok(format!("{} 不存在：第一次启动时直接建成数据版本 {}。\n", db.display(), latest()));
     }
@@ -1075,7 +1097,7 @@ pub fn dry_run(db: &Path, problems: impl Fn(&Connection) -> Result<Vec<String>>)
     Connection::open(db)?.execute("VACUUM INTO ?1", params![copy.to_string_lossy()])?;
     let result = (|| {
         let mut conn = Connection::open(&copy)?;
-        let report = upgrade(&mut conn, None)?;
+        let report = upgrade(&mut conn, None, defaults)?;
         Ok::<_, anyhow::Error>((report, problems(&conn)?))
     })();
     let _ = std::fs::remove_file(&copy);

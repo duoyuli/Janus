@@ -63,9 +63,9 @@ fn field_steps_apply_once() {
         Step::Drop { at: Target::Config("workspace"), field: "gone" },
         Step::Sql("CREATE TABLE extra (id TEXT)"),
     ];
-    let changed: Vec<usize> = steps.iter().map(|s| apply(&tx, s, None).unwrap()).collect();
+    let changed: Vec<usize> = steps.iter().map(|s| apply(&tx, s, &given(None)).unwrap()).collect();
     assert_eq!(changed, [1, 0, 1, 0, 0], "an existing field keeps its value; a missing one is not dropped");
-    let again: Vec<usize> = steps[..4].iter().map(|s| apply(&tx, s, None).unwrap()).collect();
+    let again: Vec<usize> = steps[..4].iter().map(|s| apply(&tx, s, &given(None)).unwrap()).collect();
     assert_eq!(again, [0, 0, 0, 0]);
     tx.commit().unwrap();
     let data: String = conn.query_row("SELECT data FROM configs WHERE id = 'w'", [], |r| r.get(0)).unwrap();
@@ -81,7 +81,7 @@ fn field_steps_apply_once() {
 fn a_fresh_database_is_the_written_out_schema() {
     let home = janus_base::testkit::scratch::dir("migrate-schema");
     let layout = Layout::new(&home);
-    let (db, _) = super::open(&layout).unwrap();
+    let (db, _) = super::open(&layout, defaults()).unwrap();
     let dumped = janus_store::dump::dump(&db.conn()).unwrap();
     drop(db);
     assert_eq!(files(&home, &home), ["data/janus.db"], "opening a new database leaves only the database");
@@ -92,7 +92,11 @@ fn a_fresh_database_is_the_written_out_schema() {
         "a new database names no path in its home"
     );
     let dumped = without_times(&dumped);
-    assert_eq!(dumped, without_times(&schema().unwrap()), "a database in a home and one in memory end up alike");
+    assert_eq!(
+        dumped,
+        without_times(&schema(defaults()).unwrap()),
+        "a database in a home and one in memory end up alike"
+    );
     let recorded = std::fs::read_to_string(janus_store::testkit::schema_path()).unwrap();
     assert!(dumped == without_times(&recorded), "新数据库的结构变了：运行 just data-shape 更新 testdata/schema.sql。");
 }
