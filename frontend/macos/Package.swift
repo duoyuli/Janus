@@ -11,7 +11,8 @@ let package = Package(
     platforms: [.macOS("15.0")],
     targets: [
         // The app's lower layers, one module each (docs/architecture/20261031-frontend.md#source_layers).
-        // A module uses only the ones below it.
+        // A module uses only the ones below it: the compiler keeps the direction, and
+        // `JanusSourceTests` (ModuleTests) the table of who may depend on whom.
         // Values and tools every layer uses, with the interface's localizations, which `L` reads.
         // `copy` keeps the language tags intact on SwiftPM versions that lowercase processed localizations.
         .target(name: "JanusBase", resources: [.copy("en.lproj"), .copy("zh-Hans.lproj")]),

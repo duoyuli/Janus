@@ -16,6 +16,7 @@
   只装命令行工具时，`@Test` 宏插件在 `usr/lib/swift/host/plugins/testing` 下、不会自动加载，`just test-mac` 检测到这种情况会加上 `-plugin-path`；CI 的 macOS 运行环境自带 Xcode，直接运行 `swift test`。
 - `JanusSourceTests` 把 `frontend/macos/Sources` 当文本读，核对编译器管不到的约定。它不依赖应用的任何模块，改应用的代码不用重链它：
   - 界面：卡片、标签、圆角、分隔线、动效、复制和尺寸都经各自的公共组件，没有逐帧驱动的动画，页面不自己发请求，忙碌标记在任务开始前设上，sheet 都经 `AppSheet`，`Task.sleep` 之后检查取消（`UITests`）。
+  - 模块只依赖分层表允许的下层：`Package.swift` 的依赖和每个文件的 `import` 都对照这张表（`ModuleTests`）。SwiftPM 只拒绝环，也不拦一个文件 `import` 目标没有声明的模块，所以这张表要由文本检查守住。
   - 只有 `API.url` 写请求的语言参数（`RequestTests`）；应用不按这台 Mac 自己的时区写时间（`TimeZoneTests`）；英文翻译的每个中文键仍写在应用、Web 客户端或服务端的源码里（`LocalizationTests`）。
   - 提到 `just` 命令或 `JANUS_` 变量的文字只在源码运行时显示，错误以问题显示，窗口、sheet、弹出层和分栏只在给出自己最小尺寸的几处做出来（`ConventionTests`，见 [macOS 界面约定](../architecture/20261206-macos_ui_conventions.md#constraints)）。
   - 跨端的源码规则（文件大小、退役的名字、英文表的键只写一次）仍在架构测试里，见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules)。

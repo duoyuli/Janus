@@ -1,0 +1,70 @@
+import Foundation
+import Testing
+
+/// Which of the package's targets may depend on which (docs/architecture/20261031-frontend.md#source_layers):
+/// a module uses only the layers below it, never one beside it. SwiftPM refuses only a cycle, so
+/// nothing else stops a module from taking one beside it as a dependency; and a file can import a
+/// module its target reaches only through another, so the imports are checked as well as
+/// `Package.swift`. A new module gets a row here.
+private let allowed: [String: Set<String>] = [
+    "JanusBase": [],
+    "JanusWire": ["JanusBase"],
+    "JanusPlatform": ["JanusBase"],
+    "JanusDesign": ["JanusBase"],
+    "JanusKit": ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign"],
+    "Janus": ["JanusKit"],
+    "janus-apple": [],
+    "JanusTests": ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusKit"],
+    "JanusSourceTests": [],
+]
+
+/// A target of `Package.swift`: its name, where its files are and what it depends on.
+private struct Target {
+    let name: String
+    let path: String
+    let dependencies: [String]
+}
+
+/// The targets `Package.swift` declares, read as text: each `.target(`, `.executableTarget(` and
+/// `.testTarget(` call up to its closing parenthesis.
+private func targets() throws -> [Target] {
+    let text = try String(contentsOf: repo.appendingPathComponent("frontend/macos/Package.swift"), encoding: .utf8)
+        .split(separator: "\n", omittingEmptySubsequences: false).map { $0.components(separatedBy: "//").first ?? "" }.joined(separator: "\n")
+    let first = { (pattern: String, in: String) throws -> String? in try Regex(pattern).firstMatch(in: `in`)?.output[1].substring.map(String.init) }
+    var found: [Target] = []
+    for call in text.matches(of: try Regex(#"\.(target|executableTarget|testTarget)\("#)) {
+        var depth = 1
+        let end = text[call.range.upperBound...].indices.first { i in
+            depth += text[i] == "(" ? 1 : text[i] == ")" ? -1 : 0
+            return depth == 0
+        } ?? text.endIndex
+        let args = String(text[call.range.upperBound..<end])
+        let name = try #require(try first(#"name: "([^"]*)""#, args))
+        let tests = call.output[1].substring == "testTarget"
+        let path = try first(#"path: "([^"]*)""#, args) ?? (tests ? "Tests/\(name)" : "Sources/\(name)")
+        let deps = try first(#"dependencies: \[([^\]]*)\]"#, args).map { list in
+            try list.matches(of: Regex(#""([^"]*)""#)).compactMap { $0.output[1].substring.map(String.init) }
+        } ?? []
+        found.append(Target(name: name, path: path, dependencies: deps))
+    }
+    return found
+}
+
+@Test func modulesDependOnlyOnTheLayersBelow() throws {
+    let all = try targets()
+    #expect(all.count == allowed.count, "Package.swift's targets: \(all.map(\.name))")
+    let imports = try Regex(#"^(?:@testable )?import (Janus\w*)$"#)
+    var found: [String] = []
+    for target in all {
+        guard let may = allowed[target.name] else { found.append("\(target.name): give it a row in the table"); continue }
+        for dep in target.dependencies where !may.contains(dep) { found.append("Package.swift: \(target.name) depends on \(dep)") }
+        let dir = repo.appendingPathComponent("frontend/macos/\(target.path)")
+        for case let url as URL in FileManager.default.enumerator(at: dir, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
+            for line in try String(contentsOf: url, encoding: .utf8).split(separator: "\n") {
+                guard let module = line.wholeMatch(of: imports)?.output[1].substring.map(String.init) else { continue }
+                if !may.contains(module) { found.append("\(target.path)/\(url.lastPathComponent): \(target.name) imports \(module)") }
+            }
+        }
+    }
+    #expect(found.isEmpty, "a module uses only the layers below it: \(found)")
+}
