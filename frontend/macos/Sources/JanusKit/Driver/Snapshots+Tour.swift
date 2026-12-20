@@ -8,12 +8,13 @@ import JanusBase
 ///     for, done on its page) | tour-end [setup] (退出演示, or 「开始配置」)
 ///     tour-mark <frame> | tour-seal | tour-save <path> <follow-up> <run> (recording)
 extension Snapshots {
-    func tour(_ command: String, _ arg: String, store: AppStore) async {
+    func tour(_ command: String, _ arg: String, stores: AppStores) async {
+        let store = stores.root
         switch command {
-        case "tour": store.startTour()
-        case "tour-next": store.tour?.next()
-        case "tour-end": store.endTour(setUp: arg == "setup")
-        case "tour-click": await click(store.tour)
+        case "tour": stores.startTour()
+        case "tour-next": stores.tour?.next()
+        case "tour-end": stores.endTour(setUp: arg == "setup")
+        case "tour-click": await click(stores.tour)
         // A frame begins with everything the pages read read afresh, the open run too.
         case "tour-mark":
             recorder.mark(arg)
@@ -36,8 +37,8 @@ extension Snapshots {
     /// The click the step asks for, as the person makes it on the page: 「派给」 then 「派出」, the
     /// question's first option then 「提交」, 「验收」, or the run's row in the inbox.
     private func click(_ tour: Tour?) async {
-        guard let tour, let action = tour.step.action, let stage = tour.store.tourStage else { return }
-        let s = tour.store
+        guard let tour, let action = tour.step.action, let stage = tour.stores.root.tourStage else { return }
+        let s = tour.stores.root
         switch action {
         case .sendFollowUp:
             guard let row = s.steward?["followUps"]["open"].array.first(where: { $0["id"].str == stage.followUp }) else { return }
@@ -58,18 +59,18 @@ extension Snapshots {
 
     /// The demonstration as the window shows it: the step, its page, and whether what it points at
     /// is on screen.
-    func tourState(_ store: AppStore) -> JSON {
-        guard let t = store.tour else { return ["on": false] }
+    func tourState(_ stores: AppStores) -> JSON {
+        guard let t = stores.tour else { return ["on": false] }
         let target = t.step.target
         return [
             "on": true, "step": JSON(t.step.id.rawValue), "at": JSON(t.at), "steps": JSON(t.steps.count),
             "title": JSON(t.step.title), "text": JSON(t.step.text),
-            "screen": JSON(t.store.screen?.driverName),
+            "screen": JSON(t.stores.root.screen?.driverName),
             "target": target.map { JSON(String(describing: $0)) } ?? .null,
-            "spot": JSON(t.store.tourStage?.hole(target) != nil),
+            "spot": JSON(t.stores.root.tourStage?.hole(target) != nil),
             // Where it is in the window.
-            "spotRect": t.store.tourStage?.hole(target).map { r in JSON("\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))") } ?? .null,
-            "problems": JSON.array(t.store.problems.map(\.json)),
+            "spotRect": t.stores.root.tourStage?.hole(target).map { r in JSON("\(Int(r.minX)),\(Int(r.minY)) \(Int(r.width))x\(Int(r.height))") } ?? .null,
+            "problems": JSON.array(t.stores.root.problems.map(\.json)),
         ]
     }
 }

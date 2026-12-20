@@ -9,7 +9,8 @@ import SwiftUI
 /// the person has found Settings. Esc or 「自己来配」 closes it.
 // @project-doc docs/architecture/20261217-macos_onboarding.md#guide
 struct GuideSheet: View {
-    let store: AppStore
+    let stores: AppStores
+    private var store: AppStore { stores.root }
 
     var body: some View {
         SheetLayout(title: L.text("欢迎来到 Janus"), subtitle: L.text("你定目标，一支 Agent 团队替你干活。")) {
@@ -29,7 +30,7 @@ struct GuideSheet: View {
                         Spacer(minLength: 0)
                         Button(L.text("观看演示")) {
                             store.closeGuide()
-                            store.startTour()
+                            stores.startTour()
                         }
                     }
                 }

@@ -7,7 +7,10 @@ import SwiftUI
 
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
-    let store: AppStore
+    let stores: AppStores
+    /// The demonstration these pages show, if they are its (`TourView`).
+    var tour: Tour?
+    private var store: AppStore { stores.root }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -40,7 +43,7 @@ struct MainView: View {
         }
         // Every form sheet, one at a time (`AppSheet`).
         .sheet(item: Binding(get: { store.sheet }, set: { if $0 == nil { store.closeSheet() } })) { sheet in
-            SheetRouter(store: store, sheet: sheet)
+            SheetRouter(stores: stores, sheet: sheet)
         }
         .tint(Color.accent)
         .disclosureGroupStyle(.row)
@@ -51,7 +54,7 @@ struct MainView: View {
             Sidebar(store: store)
                 .probedPage(.sidebar)
                 .tourSpot(.sidebar, store.tourStage)
-                .tourLayer(store, card: false)
+                .tourLayer(tour, card: false)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
         } detail: {
             // The toolbar goes on a container that stays the same view whatever page is shown: on
@@ -63,7 +66,7 @@ struct MainView: View {
                     .probedPage(.page)
                     .background(Color.page)
             }
-            .tourLayer(store, card: true)
+            .tourLayer(tour, card: true)
             // One way back and forth on every page, as in Finder: ⌘[ and ⌘] do the same.
             .toolbar {
                 ToolbarItemGroup(placement: .navigation) {
@@ -81,7 +84,7 @@ struct MainView: View {
     @ViewBuilder private var detail: some View {
         switch store.screen {
         case .inbox:
-            InboxView(store: store)
+            InboxView(stores: stores)
         case .newChat:
             NewChatView(store: store)
         case .steward:
@@ -89,11 +92,11 @@ struct MainView: View {
         case .home(let id):
             if let team = store.team(id) { HomeView(store: store, team: team).id(id) }
             else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, team: past) }
-            else { NoTeamView(store: store) }
+            else { NoTeamView(stores: stores) }
         case .run, .solo:
             if let run = store.run { RecordPage(run: run) }
         case .newTeam:
-            NoTeamView(store: store)
+            NoTeamView(stores: stores)
         case nil:
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -285,7 +288,8 @@ struct GetStartedBar: View {
 }
 
 struct NoTeamView: View {
-    let store: AppStore
+    let stores: AppStores
+    private var store: AppStore { stores.root }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -294,7 +298,7 @@ struct NoTeamView: View {
                     HStack {
                         Button(L.text("新建团队")) { store.editingTeam = AppStore.blankTeam }
                             .buttonStyle(.primary)
-                        Button(L.text("先看一次演示")) { store.startTour() }
+                        Button(L.text("先看一次演示")) { stores.startTour() }
                     }
                 }
             }

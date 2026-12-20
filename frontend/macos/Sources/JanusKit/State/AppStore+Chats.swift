@@ -73,7 +73,7 @@ extension AppStore {
 
     /// Read the projects the new-chat page offers.
     func loadChatProjects() async {
-        await refresh(\.chatProjects, "/api/chats/projects", context: L.text("读取项目失败")) { $0["projects"].array }
+        await refresh(self, \.chatProjects, "/api/chats/projects", context: L.text("读取项目失败")) { $0["projects"].array }
     }
 
     /// Work in project `path` (empty: a directory of the chat's own), and read what the

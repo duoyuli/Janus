@@ -9,10 +9,10 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if let store = model.store {
+            if let stores = model.stores {
                 // The demonstration takes the window's place while it shows; the person's own
                 // pages come back as they were.
-                if let tour = store.tour { TourView(tour: tour) } else { LargeImages(store: store) { MainView(store: store) } }
+                if let tour = stores.tour { TourView(tour: tour) } else { LargeImages(store: stores.root) { MainView(stores: stores) } }
             } else {
                 StartupView(model: model)
             }

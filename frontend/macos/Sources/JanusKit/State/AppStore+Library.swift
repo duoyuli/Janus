@@ -12,11 +12,11 @@ extension AppStore {
     func loadLibrary() async {
         let context = L.text("读取资源库失败")
         let again: @MainActor () async -> Void = { [weak self] in await self?.loadLibrary() }
-        if await !refresh(\.library, "/api/library", context: context, retry: again, { $0 }), library == nil {
+        if await !refresh(self, \.library, "/api/library", context: context, retry: again, { $0 }), library == nil {
             // The pages show an empty library rather than wait for one.
             library = ["resources": [], "sources": []]
         }
-        await refresh(\.recommended, "/api/library/recommended", context: context, retry: again) { $0 }
+        await refresh(self, \.recommended, "/api/library/recommended", context: context, retry: again) { $0 }
     }
 
     /// Prepares a server again: a command started once in its sandbox, a URL reached; its tools counted.

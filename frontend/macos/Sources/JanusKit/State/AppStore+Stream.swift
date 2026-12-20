@@ -6,11 +6,10 @@ import JanusWire
 /// news comes, and everything written in the person's language or time zone when those change.
 extension AppStore {
     /// Follows every run through the server's global stream (`GET /api/stream`) instead of polling:
-    /// news of any run reads the inbox again (the server brings only that run up to date), and the
-    /// lists are read again when the server says they changed (`run`: a record made, deleted, given
-    /// another status or title, or out of the server's memory), and so is the open run's view.
-    /// When the stream opens, lags or ends, everything is read once; then it reconnects. The inbox
-    /// asks again when the next entry put off comes back (`InboxModel.refresh`).
+    /// each notice goes to the root's own reads (`heard`), then to every store registered with
+    /// `listen`, each of which reads again what it shows of what changed. When the stream opens,
+    /// lags or ends, everything is read once (`readAll`); then it reconnects. The inbox asks again
+    /// when the next entry put off comes back (`InboxModel.refresh`).
     // @project-doc docs/architecture/20261031-frontend.md#server_sync
     func followEvents() {
         polls["events"]?.cancel()
@@ -31,43 +30,10 @@ extension AppStore {
                             self.run?.serviceBack()
                             await self.readAll()
                         case .lagged: await self.readAll()
-                        case .named("run", let c):
-                            services.updater.runNews()
-                            self.note(lists: true)
-                            // The open run's page reads its view again: it may have left the
-                            // server's memory with no event of its own.
-                            if let r = self.run, r.id == c["run"].str { r.relisted() }
-                            // A run a Loop dispatched changed: that Loop's counts and list did too.
-                            if let loop = c["loop"].string, !loop.isEmpty { await self.loadLoops() }
-                        case .named("loop", _): await self.loadLoops()
-                        // A team memory changed: read it again if its page has shown.
-                        case .named("memory", let c):
-                            if self.memories[c["team"].str] != nil { await self.loadMemories(c["team"].str) }
-                            for run in self.consolidationChanges.keys { await self.loadConsolidationChanges(run) }
-                        // The library moved on by itself (a skill an agent saved, a server prepared,
-                        // the sources checked): read it again if it has shown.
-                        case .named("library", _):
-                            self.libraryChanges += 1
-                            if self.library != nil { await self.loadLibrary() }
-                        case .named("agents", let c): await self.agentChanged(c["agent"].str)
-                        // A digital employee changed elsewhere (another client, the `janus` command).
-                        case .named("employees", _): await self.loadSetup()
-                        // A team was saved or deleted elsewhere (another client, the API).
-                        case .named("teams", _): await self.loadSetup()
-                        case .named("runtimes", _): if self.runtimes != .null { await self.loadRuntimes(quiet: true) }
-                        // Another client put an inbox entry off, brought it back or ignored it.
-                        case .named("inbox", _): await self.inbox.refresh(self)
-                        case .named("devices", _): if self.phoneAccess.asked { await self.loadDevices() }
-                        case .named("steward", _): if self.stewardRead.asked { await self.loadSteward() }
-                        case .named("timeZone", _): await self.timeZoneChanged()
-                        case .named("event", let n):
-                            services.updater.runNews()
-                            // A page an agent just published opens in the browser.
-                            if EventKind(wire: n["type"].str) == .artifactPublished, let version = n["version"].int {
-                                await self.openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str, version: version)
-                            }
-                            // What the lists show changes with a `run` notice of its own.
-                            self.note(lists: false)
+                        case .named(let name, let content):
+                            guard let notice = StreamNotice(name, content) else { break }
+                            await self.heard(notice)
+                            await self.tell(notice)
                         default: break
                         }
                     }
@@ -78,6 +44,45 @@ extension AppStore {
                 if Task.isCancelled { return }
                 await self?.readAll()
             }
+        }
+    }
+
+    /// What the root reads again on notice `notice`: the lists, the open run, the setup objects,
+    /// the inbox, the time zone; a page an agent just published opens in the browser.
+    private func heard(_ notice: StreamNotice) async {
+        switch notice {
+        case .run(let id, _):
+            services.updater.runNews()
+            note(lists: true)
+            // The open run's page reads its view again: it may have left the server's memory with
+            // no event of its own.
+            if let r = run, r.id == id { r.relisted() }
+            // A run a Loop dispatched changed: that Loop's counts and list did too.
+            if case .run(_, .some) = notice { await loadLoops() }
+        case .loop: await loadLoops()
+        // A team memory changed: read it again if its page has shown.
+        case .memory(let team):
+            if memories[team] != nil { await loadMemories(team) }
+            for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
+        // Read again if it has shown.
+        case .library:
+            libraryChanges += 1
+            if library != nil { await loadLibrary() }
+        case .devices: if phoneAccess.asked { await loadDevices() }
+        case .steward: if stewardRead.asked { await loadSteward() }
+        case .agent(let id): await agentChanged(id)
+        case .employees, .teams: await loadSetup()
+        case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
+        case .inbox: await inbox.refresh(self)
+        case .timeZone: await timeZoneChanged()
+        case .event(let n):
+            services.updater.runNews()
+            // A page an agent just published opens in the browser.
+            if EventKind(wire: n["type"].str) == .artifactPublished, let version = n["version"].int {
+                await openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str, version: version)
+            }
+            // What the lists show changes with a `run` notice of its own.
+            note(lists: false)
         }
     }
 
@@ -110,7 +115,7 @@ extension AppStore {
     /// stay on the system's, so the app reads `NSTimeZone.default` instead of them.
     // @project-doc docs/architecture/20261031-frontend.md#ui_time_zone
     func loadTimeZone() async {
-        guard await refresh(\.timeZone, "/api/time-zone", context: L.text("读取时区失败"), { $0 }) else { return }
+        guard await refresh(self, \.timeZone, "/api/time-zone", context: L.text("读取时区失败"), { $0 }) else { return }
         if let zone = TimeZone(identifier: timeZone?["using"].str ?? "") { NSTimeZone.default = zone }
     }
 
@@ -143,6 +148,7 @@ extension AppStore {
         // A `runtimes` notice sent while the stream was away is gone: what the settings page
         // shows is read again, or a version installed just after a restart stays unseen.
         if runtimes != .null { await loadRuntimes(quiet: true) }
+        await tellReadAll()
     }
 
     private func note(lists: Bool) {

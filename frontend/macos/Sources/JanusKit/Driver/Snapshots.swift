@@ -104,7 +104,7 @@ final class Snapshots {
     private func run(_ line: String, model: AppModel, dir: String) async {
         let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
         guard parts.count >= 1 else { return }
-        guard let store = model.store else {
+        guard let stores = model.stores else {
             // Not connected to a server yet (an app still starting its own): only `state` answers,
             // with the start page's phase, so a test waiting for the connection keeps asking instead
             // of waiting on a batch that nothing answers; `stop-running` is that page's button.
@@ -115,6 +115,7 @@ final class Snapshots {
             }
             return
         }
+        let store = stores.root
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -406,13 +407,13 @@ final class Snapshots {
         // kept and not opened) or closed.
         case "problem-report": if let p = store.problems.last(where: { arg.isEmpty || $0.context == arg }) { await store.reportProblem(p) }
         case "problem-close": if let p = store.problems.last(where: { arg.isEmpty || $0.context == arg }) { store.dismissProblem(p.id) }
-        case let command where command.hasPrefix("steward-"): await steward(command, arg, store: store)
-        case let command where command == "tour" || command.hasPrefix("tour-"): await tour(command, arg, store: store)
+        case let command where command.hasPrefix("steward-"): await steward(command, arg, stores: stores)
+        case let command where command == "tour" || command.hasPrefix("tour-"): await tour(command, arg, stores: stores)
         case "back": store.back()
         case "forward": store.goForward()
         // Look at both appearances without changing the system's.
         case "appearance": NSApp.appearance = arg == "light" ? NSAppearance(named: .aqua) : arg == "dark" ? NSAppearance(named: .darkAqua) : nil
-        case "state": state(arg, store: store, model: model, dir: dir)
+        case "state": state(arg, stores: stores, model: model, dir: dir)
         // A document window: the open run's document (`doc <path>`), a file on this Mac as 「打开
         // Markdown 文件…」 opens it (`doc local:<path>`), or that window closed (`doc close:<path>`).
         case "doc":

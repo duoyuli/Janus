@@ -38,7 +38,7 @@ enum HostEnv {
 extension AppStore {
     /// Read the hidden list.
     func loadHostEnv() async {
-        await load(\.hostEnv, "/api/host-env", context: L.text("读取本机环境失败")) { $0 }
+        await load(self, \.hostEnv, "/api/host-env", context: L.text("读取本机环境失败")) { $0 }
     }
 
     /// Hide exactly `paths` from now on (`nil`: back to the defaults); the server refuses a path it

@@ -10,7 +10,7 @@ import JanusWire
 extension AppStore {
     func loadMemories(_ team: String) async {
         guard !team.isEmpty else { return }
-        await refresh(\.memories[team], "/api/teams/\(API.q(team))/memories", context: L.text("读取团队记忆失败")) { $0 }
+        await refresh(self, \.memories[team], "/api/teams/\(API.q(team))/memories", context: L.text("读取团队记忆失败")) { $0 }
     }
 
     func memoryList(of team: String) -> [JSON] { memories[team]?["memories"].array ?? [] }
@@ -53,7 +53,7 @@ extension AppStore {
     /// (`GET /api/memories/consolidations/{solo}`); read when its page shows, and again when the team
     /// memory changes.
     func loadConsolidationChanges(_ run: String) async {
-        await refresh(\.consolidationChanges[run], "/api/memories/consolidations/\(API.q(run))", context: L.text("读取整理的改动失败")) { $0 }
+        await refresh(self, \.consolidationChanges[run], "/api/memories/consolidations/\(API.q(run))", context: L.text("读取整理的改动失败")) { $0 }
     }
 
     /// Undo consolidation `run`: the memories it changed that nobody changed since go back.

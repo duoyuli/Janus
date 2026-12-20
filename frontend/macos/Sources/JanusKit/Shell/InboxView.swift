@@ -8,7 +8,8 @@ import SwiftUI
 /// away by default, so the window is not a place to watch them work.
 // @project-doc docs/architecture/20261206-macos_screens.md#inbox
 struct InboxView: View {
-    let store: AppStore
+    let stores: AppStores
+    private var store: AppStore { stores.root }
 
     var body: some View {
         let inbox = store.inbox
@@ -23,7 +24,7 @@ struct InboxView: View {
                     EmptyState(title: L.text("清空了，没有待处理的事。"),
                                detail: working.isEmpty ? L.text("也没有在干活的任务。") : L.text("\(working.count) 个任务在干活，需要你拍板时会出现在这里。")) {
                         // Nothing has come here yet: what would, shown on the demonstration.
-                        if store.teams.isEmpty { Button(L.text("看一次演示")) { store.startTour() } }
+                        if store.teams.isEmpty { Button(L.text("看一次演示")) { stores.startTour() } }
                     }
                 } else {
                     Card(padding: 4) {

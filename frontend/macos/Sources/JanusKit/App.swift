@@ -2,6 +2,7 @@ import AppKit
 import JanusBase
 import JanusDesign
 import JanusPlatform
+import JanusWire
 import Observation
 import SwiftUI
 
@@ -45,7 +46,8 @@ package struct JanusApp: App {
 }
 
 /// The composition root: it builds the app's services once and hands them to the model, with the
-/// end-to-end driver's effects, probes and tap when a test drives the app (`JANUS_SNAPSHOT_DIR`).
+/// end-to-end driver's effects, probes and tap when a test drives the app (`JANUS_SNAPSHOT_DIR`),
+/// and says how the stores of a server are assembled (`assemble`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The end-to-end driver, when a test drives the app.
@@ -56,8 +58,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let driver = Snapshots(ProcessInfo.processInfo.environment)
         self.driver = driver
         let services = AppServices(effects: driver?.effects ?? LiveEffects(), probes: driver?.probes, tap: driver?.recorder)
-        model = AppModel(services: services)
+        model = AppModel(services: services, assemble: Self.assemble(services))
         super.init()
+    }
+
+    /// How the stores of a server are built: the shared root, then each feature's store on it,
+    /// each registered once with the root's global stream. The app's and the demonstration's alike.
+    static func assemble(_ services: AppServices) -> AppStores.Assemble {
+        func build(_ api: API, _ permissions: MacPermissions?) -> AppStores {
+            let root = AppStore(api: api, services: services, permissions: permissions)
+            return AppStores(root: root, assemble: build)
+        }
+        return build
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {

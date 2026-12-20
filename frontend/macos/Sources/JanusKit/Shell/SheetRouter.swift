@@ -6,12 +6,13 @@ import SwiftUI
 /// context) replaces it rather than waiting for it to close.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct SheetRouter: View {
-    let store: AppStore
+    let stores: AppStores
     let sheet: AppSheet
+    private var store: AppStore { stores.root }
 
     var body: some View {
         switch sheet {
-        case .guide: GuideSheet(store: store)
+        case .guide: GuideSheet(stores: stores)
         case .team(let t): TeamEditor(store: store, original: t)
         case .sharedContext(let t): SharedContextEditor(store: store, original: t)
         case .loop(let l): LoopEditor(store: store, original: l)

@@ -30,7 +30,7 @@ extension AppStore {
     /// whenever the global stream names one: a change of what it is doing can move it in that
     /// order, and a Loop gone from the server goes here too.
     func loadLoops() async {
-        await refresh(\.loops, "/api/loops", context: L.text("读取值班失败")) { $0["loops"].array }
+        await refresh(self, \.loops, "/api/loops", context: L.text("读取值班失败")) { $0["loops"].array }
     }
 
     func loops(of team: String) -> [JSON] { loops.filter { $0["team"].str == team } }

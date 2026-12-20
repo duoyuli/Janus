@@ -123,7 +123,8 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
 /// Every form sheet, with long words wherever it shows what it was opened on, fits over the main
 /// window at its smallest: its root gives its form a width before anything measures it.
 @Test @MainActor func everySheetFitsTheSmallestWindow() {
-    let s = store()
+    let stores = AppStores.forTests()
+    let s = stores.root
     let long = JSON(longSummary)
     let record: JSON = ["id": long, "name": long, "title": long, "text": long, "summary": long, "body": long,
                         "source": long, "at": long, "path": long, "team": "t1"]
@@ -143,7 +144,7 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     for sheet in sheets {
         // Each shows as it is opened: the sheets that read what is open from the store find it there.
         s.show(sheet)
-        let size = smallest(SheetRouter(store: s, sheet: sheet))
+        let size = smallest(SheetRouter(stores: stores, sheet: sheet))
         #expect(size.width > 0 && size.width <= smallestWindow.width && size.height <= smallestWindow.height, "\(sheet.id): \(size)")
     }
     let review = smallest(MacPermissionReview(permissions: MacPermissions(installation: .init(bundleID: "local.janus.test", requirement: ""),

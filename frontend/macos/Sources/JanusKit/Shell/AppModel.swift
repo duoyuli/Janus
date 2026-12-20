@@ -4,36 +4,41 @@ import JanusPlatform
 import JanusWire
 import Observation
 
-/// The backend and, while it serves, the store every view reads.
+/// The backend and, while it serves, the stores the views read.
 @Observable @MainActor
 final class AppModel {
     let backend: Backend
     let permissions: MacPermissions
     /// The app's services and effects, built by the composition root (`AppServices`).
     let services: AppServices
-    /// Set when the server answers; the window shows `MainView` while there is one.
-    private(set) var store: AppStore?
+    /// Builds the stores on a server that answers (`AppDelegate.assemble`).
+    @ObservationIgnored private let assemble: AppStores.Assemble
+    /// Set when the server answers; the window shows `MainView` while there are some.
+    private(set) var stores: AppStores?
+    /// The shared root of the stores, while the server serves.
+    var store: AppStore? { stores?.root }
 
-    init(services: AppServices) {
+    init(services: AppServices, assemble: @escaping AppStores.Assemble) {
         self.services = services
+        self.assemble = assemble
         let backend = Backend()
         self.backend = backend
         permissions = .live(home: backend.home)
         backend.onPhase = { [weak self] phase in
             guard let self else { return }
-            store = Self.kept(store, in: phase)
+            stores = Self.kept(stores, in: phase)
         }
     }
 
-    /// The store kept in `phase`: only a ready server has one. When the server stops serving after
-    /// start-up (it exited, or the app looks for one again) the store is closed, so nothing reads
+    /// The stores kept in `phase`: only a ready server has them. When the server stops serving
+    /// after start-up (it exited, or the app looks for one again) they are closed, so nothing reads
     /// the dead server, and the window goes back to the start-up page with its retry.
-    static func kept(_ store: AppStore?, in phase: Backend.Phase) -> AppStore? {
+    static func kept(_ stores: AppStores?, in phase: Backend.Phase) -> AppStores? {
         guard phase == .ready else {
-            store?.close()
+            stores?.close()
             return nil
         }
-        return store
+        return stores
     }
 
     func start() async {
@@ -41,12 +46,12 @@ final class AppModel {
         await backend.start()
         if backend.phase == .ready {
             // A test that records the demonstration (`just tour`) keeps what the app reads.
-            let s = AppStore(api: API(base: backend.base, home: backend.home, tap: services.tap), services: services, permissions: permissions)
-            s.serverNotice = backend.notice
-            store = s
+            let s = assemble(API(base: backend.base, home: backend.home, tap: services.tap), permissions)
+            s.root.serverNotice = backend.notice
+            stores = s
             await s.boot()
-            // The server stopped while the store first read it: stop what `boot` started after that.
-            if store !== s { s.close() }
+            // The server stopped while the stores first read it: stop what `boot` started after that.
+            if stores !== s { s.close() }
         }
     }
 

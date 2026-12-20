@@ -23,7 +23,7 @@ struct MenuBarLabel: View {
             model.services.notifier.onOpen = { run, owner in
                 openWindow(id: "main")
                 model.services.effects.activate()
-                model.store?.endTour()
+                model.stores?.endTour()
                 model.store?.open(.record(run, owner))
             }
             model.services.notifier.shown = { model.store?.shownRun }

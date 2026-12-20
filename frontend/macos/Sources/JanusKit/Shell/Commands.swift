@@ -11,7 +11,7 @@ struct JanusCommands: Commands {
 
     var body: some Commands {
         // While the demonstration shows, the window's commands wait: they would act on pages out of sight.
-        let store = model.store?.tour == nil ? model.store : nil
+        let store = model.stores?.tour == nil ? model.store : nil
         let run = store?.run
         let onRun = store?.screen?.record != nil && run != nil
         // A chat's or a Loop's page has no workbench, audit or member views, and nothing to pause or
@@ -93,7 +93,7 @@ struct JanusCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             Button(L.text("新手引导")) { store?.replayGuide() }.disabled(store == nil)
-            Button(L.text("观看演示")) { store?.startTour() }.disabled(store == nil)
+            Button(L.text("观看演示")) { model.stores?.startTour() }.disabled(store == nil)
             Button(L.text("反馈问题…")) { store?.openSettings(.feedback) }.disabled(store == nil)
             Button(L.text("打开日志")) { model.openLogs() }
         }

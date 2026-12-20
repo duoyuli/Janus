@@ -12,17 +12,17 @@ struct TourView: View {
     let tour: Tour
 
     var body: some View {
-        MainView(store: tour.store)
-            .onChange(of: tour.store.screen) { tour.screenChanged() }
+        MainView(stores: tour.stores, tour: tour)
+            .onChange(of: tour.stores.root.screen) { tour.screenChanged() }
     }
 }
 
 extension View {
-    /// The demonstration's layer over one column of the window, on its store only; `card` is the
+    /// The demonstration's layer over one column of the window, on its pages only; `card` is the
     /// column the step's card and the way out show in.
     @ViewBuilder
-    func tourLayer(_ store: AppStore, card: Bool) -> some View {
-        if let tour = store.tourStage?.tour {
+    func tourLayer(_ tour: Tour?, card: Bool) -> some View {
+        if let tour {
             overlay { TourLayer(tour: tour, card: card) }
         } else {
             self
@@ -85,7 +85,7 @@ private struct TourLayer: View {
         GeometryReader { geo in
             let bounds = CGRect(origin: .zero, size: geo.size)
             let mine = geo.frame(in: .global)
-            let target = tour.store.tourStage?.hole(tour.step.target)?.offsetBy(dx: -mine.minX, dy: -mine.minY)
+            let target = tour.stores.root.tourStage?.hole(tour.step.target)?.offsetBy(dx: -mine.minX, dy: -mine.minY)
             let hole = target.map { $0.intersection(bounds.insetBy(dx: 2, dy: 2)) }.flatMap { $0.isNull || $0.width < 8 || $0.height < 8 ? nil : $0 }
             let step = tour.step
             // A click the step asks for goes through where it points; everywhere else is held.
@@ -139,7 +139,7 @@ private struct TourLayer: View {
 
 /// What the step says, where it is in its chapter, and the way on or out.
 private struct TourCard: View {
-    let owner: AppStore
+    let owner: AppStores
     let tour: Tour
     /// The step waits for the click it asks for, on what it points at.
     let waiting: Bool

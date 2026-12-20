@@ -8,8 +8,8 @@ import JanusWire
 extension AppStore {
     /// Read the switch and the paired devices.
     func loadDevices() async {
-        await load(\.phoneAccess, "/api/phone-access", context: L.text("读取手机访问失败")) { $0 }
-        await refresh(\.devices, "/api/devices", context: L.text("读取已配对的设备失败")) { $0.array }
+        await load(self, \.phoneAccess, "/api/phone-access", context: L.text("读取手机访问失败")) { $0 }
+        await refresh(self, \.devices, "/api/devices", context: L.text("读取已配对的设备失败")) { $0.array }
     }
 
     /// Turn phone access on or off; the listener starts or stops at once.

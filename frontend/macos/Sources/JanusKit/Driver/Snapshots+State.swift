@@ -9,7 +9,8 @@ extension Snapshots {
     /// What the app shows, for checks that a picture cannot make: the inbox, the menu bar,
     /// the settings it loaded, and what it derived for the open run (the end-to-end test
     /// compares these with the server, docs/operations/20261206-e2e_tests.md#product_e2e).
-    func state(_ name: String, store: AppStore, model: AppModel, dir: String) {
+    func state(_ name: String, stores: AppStores, model: AppModel, dir: String) {
+        let store = stores.root
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
@@ -38,7 +39,7 @@ extension Snapshots {
                         "forward": JSON.array(store.forwardStack.map { JSON($0.driverName) }), "canGoBack": JSON(store.canGoBack)],
             "settingsTab": JSON(store.settingsTab.rawValue),
             // The demonstration over the window, if it shows (`tourState`).
-            "tour": tourState(store),
+            "tour": tourState(stores),
             // Which sheet of a team is open: its settings or its shared context.
             "editingTeam": store.editingTeam?["id"] ?? .null, "editingSharedContext": store.editingSharedContext?["id"] ?? .null,
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.

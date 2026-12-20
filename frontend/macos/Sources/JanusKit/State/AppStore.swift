@@ -187,8 +187,6 @@ final class AppStore {
     @ObservationIgnored var sheetsWaiting: [AppSheet] = []
     /// The guide for setting Janus up and using it.
     let guide = Guide()
-    /// The demonstration shown over the window, on a store of its own (`startTour`).
-    var tour: Tour?
     /// Set on the demonstration's own store only: what its steps point at (`Tour`).
     var tourStage: TourStage?
     /// This is the demonstration's store, reading the recording: nothing reaches the system.
@@ -232,6 +230,25 @@ final class AppStore {
     /// for one read a moment later.
     @ObservationIgnored var listsChanged = false
     @ObservationIgnored var batch: Task<Void, Never>?
+    /// The stores that follow the global stream along with the root, registered once by the
+    /// composition root (`listen`).
+    @ObservationIgnored private var listeners: [any StreamListener] = []
+
+    /// Register the stores that follow the global stream along with the root: the composition
+    /// root does it once, with every feature's store.
+    func listen(_ stores: [any StreamListener]) {
+        listeners += stores
+    }
+
+    /// Hand notice `notice` to every store registered.
+    func tell(_ notice: StreamNotice) async {
+        for listener in listeners { await listener.heard(notice) }
+    }
+
+    /// Have every store registered read again all it keeps up to date.
+    func tellReadAll() async {
+        for listener in listeners { await listener.readAll() }
+    }
 
     /// Do `work` once at `ms` (epoch milliseconds), replacing what was set for `key`; nil sets nothing.
     /// For what the server words until a moment passes, so one wake serves every row.
@@ -246,13 +263,15 @@ final class AppStore {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
 
     /// Stop what the store does on its own (the global stream, the wakes, the open run's stream):
-    /// its server stopped serving, and the app lets the store go (`AppModel.kept`).
+    /// its server stopped serving, and the app lets the stores go (`AppModel.kept`).
     func close() {
         for task in polls.values { task.cancel() }
         polls = [:]
         batch?.cancel()
         batch = nil
         run?.close()
+        // The stores registered keep the root; they go with it.
+        listeners = []
     }
 
     init(api: API, services: AppServices, permissions: MacPermissions? = nil) {
@@ -263,18 +282,6 @@ final class AppStore {
     }
 
     // MARK: Loading
-
-    func boot() async {
-        async let m: Void = loadMeta()
-        async let r: Void = loadRuns()
-        _ = await (m, r)
-        await loadSetup()
-        await loadLibrary()
-        await inbox.refresh(self)
-        followEvents()
-        openGuideIfNew()
-        land()
-    }
 
     /// The first page once started, when none is open yet: what needs the person, not a run at
     /// work. It goes behind Settings if the person opened them meanwhile, leaving them open.
@@ -303,12 +310,12 @@ final class AppStore {
         let context = L.text("读取任务列表失败")
         let again: @MainActor () async -> Void = { [weak self] in await self?.loadRuns() }
         let runs: (JSON) -> [JSON] = { $0["runs"].array }
-        await refresh(\.runs, "/api/runs", context: context, retry: again, runs)
+        await refresh(self, \.runs, "/api/runs", context: context, retry: again, runs)
         await chatList.refresh()
         for pager in histories.values { await pager.refresh() }
-        await refresh(\.attention, "/api/runs?attention=1&limit=500", context: context, retry: again, runs)
-        await refresh(\.chatAttention, "/api/solos?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
-        await refresh(\.loopAttention, "/api/solos?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
+        await refresh(self, \.attention, "/api/runs?attention=1&limit=500", context: context, retry: again, runs)
+        await refresh(self, \.chatAttention, "/api/solos?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
+        await refresh(self, \.loopAttention, "/api/solos?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
         do {
             let r = try await api.get("/api/runs/teams")
             if r["teams"].array != runTeams { runTeams = r["teams"].array }
@@ -320,6 +327,7 @@ final class AppStore {
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.
         if let r = run, r.state.run.status == .queued { await r.read() }
+        for listener in listeners { await listener.listsRead() }
     }
 
     /// Whether the server has a run at work now (`atWork` of `GET /api/meta`), asked afresh rather

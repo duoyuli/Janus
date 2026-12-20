@@ -157,7 +157,7 @@ enum StewardBackstage: String, CaseIterable, Identifiable {
 extension AppStore {
     func loadSteward() async {
         let brief = stewardBrief.map { "?brief=\(API.q($0))" } ?? ""
-        await load(\.stewardRead, "/api/steward\(brief)", context: L.text("读取管家失败")) { $0 }
+        await load(self, \.stewardRead, "/api/steward\(brief)", context: L.text("读取管家失败")) { $0 }
         if stewardWikiName != nil { await loadWikiPage() }
         if stewardConnect?.flowId != nil { await reloadConnect() }
     }
