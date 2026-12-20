@@ -7,6 +7,7 @@
 use super::*;
 use crate::steward::store::teams::StewardTeamsDb;
 use janus_kernel::records::RecordsDb;
+use janus_model::loops::LoopGlance;
 
 /// A refusal of a run's action, as the steward reads it.
 pub(super) fn refused(r: Refused) -> anyhow::Error {
@@ -586,11 +587,11 @@ impl App {
     ) -> Result<String> {
         answering(wake)?;
         let teams = self.library.teams()?;
-        let defs = self.k.db.list::<crate::team::loops::LoopDef>()?;
+        let defs = self.ports.solos.loops()?;
         let def = pick_loop(defs, name, team, &teams, s)?;
         let team = teams.into_iter().find(|t| t.id == def.team).context("这个值班的团队已经删掉了")?;
-        self.wake_loop_now(&def.id)?;
-        let title = def.title();
+        self.ports.solos.wake_loop_now(&def.id)?;
+        let title = def.title;
         log(
             self,
             wake,
@@ -622,18 +623,12 @@ impl App {
 /// Loop `name` (its id or name) among `defs`, of team `team` (its id or name) when given: only
 /// a team the person lets the steward draft for is looked in; a name two of those Loops go by is
 /// refused, with each one's id; one only of a team set to Off says so.
-fn pick_loop(
-    defs: Vec<crate::team::loops::LoopDef>,
-    name: &str,
-    team: &str,
-    teams: &[Team],
-    s: &Settings,
-) -> Result<crate::team::loops::LoopDef> {
+fn pick_loop(defs: Vec<LoopGlance>, name: &str, team: &str, teams: &[Team], s: &Settings) -> Result<LoopGlance> {
     let (name, team) = (name.trim(), team.trim());
-    let team_of = |d: &crate::team::loops::LoopDef| teams.iter().find(|t| t.id == d.team);
+    let team_of = |d: &LoopGlance| teams.iter().find(|t| t.id == d.team);
     let named: Vec<_> = defs
         .into_iter()
-        .filter(|d| d.id == name || d.title() == name)
+        .filter(|d| d.id == name || d.title == name)
         .filter(|d| team.is_empty() || team_of(d).is_some_and(|t| t.id == team || t.name == team))
         .collect();
     let (mut open, off): (Vec<_>, Vec<_>) = named.into_iter().partition(|d| s.team(&d.team).open());
@@ -672,8 +667,8 @@ const BOARD_SHOWN: usize = 20;
 mod tests {
     use super::{Reply, names_number, pick_loop, reply_holds};
     use crate::steward::{Settings, TeamAccess};
-    use crate::team::loops::{LoopDef, LoopState};
     use janus_library::team::Team;
+    use janus_model::loops::LoopGlance;
     use serde_json::{Value, json};
 
     /// A Loop's name is looked for only in the teams the steward may move on; two of them by one
@@ -682,14 +677,12 @@ mod tests {
     fn a_loop_is_woken_in_its_own_team() {
         let team = |id: &str, name: &str| Team { id: id.into(), name: name.into(), ..Default::default() };
         let teams = [team("t1", "Site"), team("t2", "App"), team("t3", "Secret")];
-        let def = |id: &str, team: &str, name: &str| LoopDef {
+        let def = |id: &str, team: &str, name: &str| LoopGlance {
             id: id.into(),
             team: team.into(),
-            name: name.into(),
-            prompt: String::new(),
-            schedule: None,
-            state: LoopState::Active,
-            solo: String::new(),
+            title: name.into(),
+            paused: false,
+            awake: false,
         };
         let defs =
             || vec![def("l0", "t3", "巡检"), def("l1", "t1", "巡检"), def("l2", "t2", "巡检"), def("l3", "t3", "周报")];

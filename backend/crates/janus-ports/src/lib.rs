@@ -9,6 +9,9 @@
 
 use anyhow::Result;
 use janus_base::lang::Lang;
+use janus_model::chat::ChatOpening;
+use janus_model::loops::LoopGlance;
+use janus_model::record::status::RunOrigin;
 use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::Origin;
 use janus_model::session::message::LastSaid;
@@ -60,4 +63,18 @@ pub trait GoalRuns: Send + Sync {
 
     /// Every run's merge-backs at or after `since` (ms), oldest first.
     fn merge_backs_since(&self, since: i64) -> Result<Vec<MergeBack>>;
+}
+
+/// What the steward asks of the Solos: start a chat, see the teams' Loops, wake one. The Solo
+/// kinds (chats, Loops) answer it.
+pub trait SoloStarts: Send + Sync {
+    /// Start chat `c` for `origin` (the steward's: `RunOrigin::Steward`); its id. With an Agent
+    /// itself, the chat has the model, effort and controls the person last chatted with it in.
+    fn start_chat(&self, c: ChatOpening, origin: RunOrigin) -> Result<String>;
+
+    /// Every team's Loops, each with whether it is awake now.
+    fn loops(&self) -> Result<Vec<LoopGlance>>;
+
+    /// Wake Loop `id` now, as when the person wakes it; an error when there is no such Loop.
+    fn wake_loop_now(&self, id: &str) -> Result<()>;
 }

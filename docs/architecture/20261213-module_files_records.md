@@ -110,6 +110,7 @@ ACP 客户端和会话层的文件分成两张表。
 | --- | --- |
 | `backend/crates/janus-model/src/run/event_data.rs` | 目标 Run 的事件里除类型之外带的东西：输出是什么（`OutputKind`）、子任务为什么重做（`ReopenReason`）或失败（`FailReason`）、尝试失败后接着做什么（`AfterAttempt`）、接回的会话因为什么断的（`BrokeOffKind`）、协作者在看板上写的是什么（`BoardPostKind`） |
 | `backend/crates/janus-model/src/run/origin.rs` | 谁要的目标 Run（`Origin`：用户、值班的 `dispatch`、管家），排队时由要的一方给出 |
+| `backend/crates/janus-model/src/loops.rs` | 别的部分看到的值班（`LoopGlance`：id、团队、名字、是否暂停、是否醒着） |
 | `backend/crates/janus-model/src/run/merge.rs` | 目标 Run 带回分支的东西：每次合并回分支的记录（`MergeBack`）、替 Run 没提交的改动做的提交的说明（`commit_message`）和说明里写着的 Run（`runs_named`），以及交付的文字（`delivery_text`） |
 | `backend/src/team/run/orchestrator/mod.rs` | 编排器的核心：事件的写入与广播，等待者和状态转移；子模块如下 |
 | `backend/src/team/run/orchestrator/run_state.rs` | Run、子任务和尝试的内存状态（`Run`、`Subtask`、`RunState`、成员快照 `Member`）和它们用到的时间常量 |
@@ -156,6 +157,5 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/src/inbox/mod.rs` | 跨记录的收件箱（`App::inbox`：挑出需要关注的记录，读它们的视图，按用户的推迟和忽略分好，再按团队和 Run 归拢，侧栏和团队页的数字由它来），以及推迟、忽略的记录（`App::mark_inbox`） |
 | `backend/src/inbox/marks.rs` | 收件箱条目的推迟和忽略（`InboxMark`、`InboxMarksDb`，`inbox_marks` 表） |
 | `backend/src/inbox/entries.rs` | 一条记录在收件箱里的条目（`InboxEntry`）：由它的视图的事实（`Asks`）写出，和 Run 页的「待处理」逐项一致；记录本身要你看的（停了的 Run、待看的整理）；系统通知的内容（`Alert`） |
-| `backend/crates/janus-model/src/chat.rs` | 对话的记录里存的两项选择（`ChatPlace`）：和谁说（`ChatWith`）、在哪个目录（`ChatDir`）。是基础模块，对话之下的视图和列表也读它 |
+| `backend/crates/janus-model/src/chat.rs` | 对话的记录里存的两项选择（`ChatPlace`）：和谁说（`ChatWith`）、在哪个目录（`ChatDir`）。是基础模块，对话之下的视图和列表也读它；别的部分开的对话（`ChatOpening`，和谁是 `ChatWho`），项目文件夹的名字（`project_name`） |
 | `backend/src/chat/mod.rs` | 和一个 Agent 或一名数字员工的对话：创建对话（`create_chat`，用 `engine/solo/create.rs` 建 Solo）、它的工作目录（自己的目录或用户的项目文件夹）；`projects.rs` 是新对话页的项目文件夹，`propose.rs` 是对话里提议数字员工的工具和提议，见[对话](../domains/20261120-chats.md) |
-| `backend/src/chat/store.rs` | 对话的查询（`ChatsDb`）：开过对话的项目、用户最近和哪个 Agent 对话 |

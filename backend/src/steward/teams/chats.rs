@@ -4,12 +4,11 @@
 //! each turn of one it started said, while the person has not taken it over.
 
 use super::*;
-use crate::chat::ChatStart;
-use crate::chat::store::ChatsDb;
 use janus_agents::Agent;
 use janus_kernel::records::RecordsDb;
+use janus_kernel::records::chats::ChatsDb;
 use janus_library::employee::Employee;
-use janus_model::chat::ChatWith;
+use janus_model::chat::ChatOpening;
 use janus_model::record::Actor;
 use janus_model::record::log::Event;
 use std::collections::HashSet;
@@ -27,7 +26,7 @@ pub(in crate::steward) fn folder_named(projects: &[(String, String)], path: &str
             .iter()
             .find(|(p, _)| p == path)
             .map(|(_, name)| name.clone())
-            .unwrap_or_else(|| crate::chat::project_name(Path::new(path))),
+            .unwrap_or_else(|| janus_model::chat::project_name(Path::new(path))),
     }
 }
 
@@ -47,7 +46,7 @@ impl App {
             .filter(|p| seen.insert(p.clone()) && Path::new(p).is_dir())
             .map(|path| {
                 let team = teams.iter().find(|team| team.path == path).map(|team| team.name.clone());
-                let name = team.unwrap_or_else(|| crate::chat::project_name(Path::new(&path)));
+                let name = team.unwrap_or_else(|| janus_model::chat::project_name(Path::new(&path)));
                 (path, name)
             })
             .collect())
@@ -136,14 +135,10 @@ impl App {
         said: Option<&Message>,
     ) -> Result<()> {
         let DispatchTo::Chat { project, with } = &d.to else { bail!("这份草稿是给团队的") };
-        let (with, employee) = match with {
-            ChatWho::Employee(id) => (ChatWith::Employee, self.library.employee(id)?),
-            ChatWho::Agent(id) => (ChatWith::Agent, self.agent_as_last_chatted(id)?),
-        };
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
         let text = goal_text(d, &self.k.clock(), self.k.language());
-        let start = ChatStart { id: run.to_string(), with, employee, project: project.clone(), text, images };
-        self.start_chat(start, janus_model::record::status::RunOrigin::Steward)?;
+        let start = ChatOpening { id: run.to_string(), with: with.clone(), project: project.clone(), text, images };
+        self.ports.solos.start_chat(start, janus_model::record::status::RunOrigin::Steward)?;
         Ok(())
     }
 

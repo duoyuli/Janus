@@ -73,7 +73,7 @@
 <a id="chats"></a>
 ## 对话
 
-`dispatch` 不写团队时，管家起草的是一个对话：用户确认后，Janus 以管家的名义开一个对话（`App::start_chat`，`RunOrigin::Steward`），第一条消息是和团队的目标一样写成三段的目标（`goal_text`），带上用户那条消息的图片。草稿和团队的在同一张表（`steward_dispatches.target` 是 `chat`），编号、确认（「派N」、应用里的「派出」）、过期和「不派」都一样；对话没有团队，不会因为团队关掉而作废。代码在 `backend/src/steward/teams/chats.rs`。决策见 [ADR：管家把事转交给对话](../decisions/20261215-steward_hands_off_to_chats.md)。
+`dispatch` 不写团队时，管家起草的是一个对话：用户确认后，Janus 以管家的名义开一个对话（经端口 `SoloStarts::start_chat` 到 `App::start_chat`，`RunOrigin::Steward`），第一条消息是和团队的目标一样写成三段的目标（`goal_text`），带上用户那条消息的图片。草稿和团队的在同一张表（`steward_dispatches.target` 是 `chat`），编号、确认（「派N」、应用里的「派出」）、过期和「不派」都一样；对话没有团队，不会因为团队关掉而作废。代码在 `backend/src/steward/teams/chats.rs`。决策见 [ADR：管家把事转交给对话](../decisions/20261215-steward_hands_off_to_chats.md)。
 
 **在哪里做**：草稿的 `project` 为空时，对话在自己的新目录里做（和新对话页不选项目一样）。管家能写的项目只有 `list_projects` 列出的：用户开过对话的项目文件夹（`chat_projects`，最近 20 个），加上对管家打开的团队的目录，去重、只留还在的；写路径或名字都行，写别的就报错，告诉它不写项目或请用户在草稿上改。用户在草稿上可以改成任何一个存在的文件夹（`DraftSend.project`），和自己开对话时一样。
 

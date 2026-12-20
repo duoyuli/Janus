@@ -31,7 +31,7 @@ use crate::steward::store::activity::{
     ActivityData, AnsweredLog, DispatchedFrom, DispatchedLog, DraftedLog, LoopWokenLog, PassedTo, RelayedLog,
     RetriedLog, StoppedLog,
 };
-use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, DispatchTarget, DispatchTo, Said};
+use crate::steward::store::teams::{Asked, Dispatch, DispatchState, DispatchTarget, DispatchTo, Said};
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::{Settings, TeamAccess};
@@ -44,6 +44,7 @@ use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::{RecordRow, RecordsPage};
 use janus_library::team::Team;
+use janus_model::chat::ChatWho;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
@@ -321,7 +322,7 @@ impl App {
         if teams.is_empty() {
             return Ok(tr!(l, "用户还没有团队。", "The person has no team yet."));
         }
-        let loops = self.k.db.list::<crate::team::loops::LoopDef>()?;
+        let loops = self.ports.solos.loops()?;
         let mut out = vec![];
         for team in &teams {
             let folder = std::path::Path::new(&team.path).file_name().map(|f| f.to_string_lossy().to_string());
@@ -346,11 +347,8 @@ impl App {
                 .iter()
                 .filter(|d| d.team == team.id)
                 .map(|d| {
-                    let paused = match d.state {
-                        crate::team::loops::LoopState::Paused => tr!(l, "（暂停了）", " (paused)"),
-                        _ => String::new(),
-                    };
-                    format!("  - {} · {}{paused}", d.id, d.title())
+                    let paused = if d.paused { tr!(l, "（暂停了）", " (paused)") } else { String::new() };
+                    format!("  - {} · {}{paused}", d.id, d.title)
                 })
                 .collect();
             let page = RecordsPage {
@@ -634,7 +632,8 @@ mod tests {
     /// stopped sending (its chat not there) waits again, and one that went stays sent.
     #[test]
     fn a_draft_is_started_once_and_one_that_failed_waits_again() {
-        use crate::steward::store::teams::{ChatWho, DispatchTo, StewardTeamsDb};
+        use crate::steward::store::teams::{DispatchTo, StewardTeamsDb};
+        use janus_model::chat::ChatWho;
         let (app, _) = crate::steward::tests::ready("steward-draft-once");
         let draft = Dispatch {
             to: DispatchTo::Chat { project: String::new(), with: ChatWho::Employee("gone".into()) },

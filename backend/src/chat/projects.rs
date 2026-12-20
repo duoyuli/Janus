@@ -1,7 +1,7 @@
 //! The projects a new chat can work in: the ones offered, and what the page says of the one picked.
 
 use super::*;
-use crate::chat::store::ChatsDb;
+use janus_kernel::records::chats::ChatsDb;
 use janus_model::record::{RecordKind, SoloKind};
 
 /// A project as the new-chat page offers it: where it is and what it is called (the
@@ -41,7 +41,7 @@ impl App {
             .take(OFFERED_PROJECTS)
             .map(|path| {
                 let name = teams.iter().find(|team| team.path == path).map(|team| team.name.clone());
-                Project { name: name.unwrap_or_else(|| project_name(Path::new(&path))), path }
+                Project { name: name.unwrap_or_else(|| janus_model::chat::project_name(Path::new(&path))), path }
             })
             .collect();
         Ok(projects)
@@ -84,12 +84,7 @@ impl App {
         let teams = self.library.teams()?;
         let path_text = path.to_string_lossy().into_owned();
         let name = teams.iter().find(|team| team.path == path_text).map(|team| team.name.clone());
-        let project = Project { name: name.unwrap_or_else(|| project_name(&path)), path: path_text };
+        let project = Project { name: name.unwrap_or_else(|| janus_model::chat::project_name(&path)), path: path_text };
         Ok(ProjectNote { project, line: line.join(" · "), warnings })
     }
-}
-
-/// The last part of a project's path, what it is called in the lists.
-pub(crate) fn project_name(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned())
 }

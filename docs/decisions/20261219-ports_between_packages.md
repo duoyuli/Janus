@@ -40,4 +40,5 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 - 撤回读视图经 `RecordViews::last_said`，返回的 `LastSaid` 和消息的类型 `MsgView`、`Retraction` 移到 `janus-model` 的 `session::message`。
 - `Holder`、`Conversant`、`Reach` 的方法不再收 `&App`；`Reach` 改收 `&Sessions`。
 - 值班、整理和管家经 `GoalRuns` 排目标、读交付的文字和合并回分支的记录。端口签名要的 `Origin`、`MergeBack`，以及纯函数 `delivery_text`、`runs_named` 移到 `janus-model` 的 `run`；派出的 Run 的查询（`dispatched` 这类）移到 `janus-kernel` 的 `RecordsDb`；负责人和值班共用的 `escalate`、`settle_questions` 只碰会话，移到 `janus-session`；团队共享资料的一节移到 `janus-library` 的 `team.rs`。纯函数和数据类型不做成端口，放到两边都在其上的包里。
+- 管家经 `SoloStarts` 开对话（`ChatOpening`，和谁是 `ChatWho`）、看各团队的值班（`LoopGlance`，带醒没醒）和叫醒值班；对话的查询（`ChatsDb`）移到 `janus-kernel` 的 `records/chats.rs`，项目的名字（`project_name`）移到 `janus-model` 的 `chat`。
 - 架构测试的 `PACKAGES` 加上 `janus-ports`，会话层不认识上层由包的依赖保证，原来按文本检查的那条测试删掉。

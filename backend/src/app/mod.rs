@@ -6,6 +6,7 @@
 //! in a type of its own and adds its own `impl App` in its own module.
 
 pub(crate) mod data_shape;
+mod ports;
 #[cfg(test)]
 pub(crate) mod testkit;
 #[cfg(test)]
@@ -124,6 +125,8 @@ pub struct App {
 pub(crate) struct Ports {
     /// Goal runs, for the Loops, the team memory's consolidation and the steward.
     pub(crate) runs: Arc<dyn janus_ports::GoalRuns>,
+    /// Chats and Loops, for the steward.
+    pub(crate) solos: Arc<dyn janus_ports::SoloStarts>,
 }
 
 impl App {
@@ -165,7 +168,10 @@ impl App {
             steward: Default::default(),
             library,
             devices: Default::default(),
-            ports: Ports { runs: Arc::new(crate::team::run::ports::GoalRunsOf(me.clone())) },
+            ports: Ports {
+                runs: Arc::new(crate::team::run::ports::GoalRunsOf(me.clone())),
+                solos: Arc::new(ports::SoloStartsOf(me.clone())),
+            },
         });
         k.listen(listeners(&app));
         app

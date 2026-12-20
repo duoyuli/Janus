@@ -7,6 +7,7 @@ use super::wechat::WechatDelivery;
 use crate::steward::store::{Message, Via, add_message_in, wire_or_none};
 use anyhow::Result;
 use janus_base::wire_enum;
+use janus_model::chat::ChatWho;
 use janus_store::Db;
 use janus_store::wire;
 use rusqlite::{OptionalExtension, params};
@@ -33,14 +34,6 @@ wire_enum! {
         Team = "team",
         Chat = "chat",
     }
-}
-
-/// Who a chat the steward starts is with: a digital employee, or an Agent itself (with the
-/// settings the person last chatted with it in).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ChatWho {
-    Employee(String),
-    Agent(String),
 }
 
 /// Where a dispatch goes.

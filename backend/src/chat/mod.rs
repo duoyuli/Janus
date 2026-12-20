@@ -5,12 +5,10 @@
 //! restart) is the same as in the lead's conversation; only takeover is not: stopping a chat's turn
 //! leaves it waiting for the next message.
 
-use crate::chat::store::ChatsDb;
+use janus_kernel::records::chats::ChatsDb;
 mod projects;
 mod propose;
-pub(crate) mod store;
 
-pub(crate) use projects::project_name;
 pub use propose::*;
 
 use crate::app::App;

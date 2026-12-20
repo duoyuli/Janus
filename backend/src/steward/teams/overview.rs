@@ -75,8 +75,8 @@ impl App {
             })
             .collect();
         let mut runs_total = goals_total;
-        for def in self.k.db.list::<crate::team::loops::LoopDef>()? {
-            if !self.loop_awake(&def) {
+        for def in self.ports.solos.loops()? {
+            if !def.awake {
                 continue;
             }
             let name = teams.iter().find(|t| t.id == def.team).map_or(def.team.clone(), |t| t.name.clone());
@@ -89,7 +89,7 @@ impl App {
                 "- 值班 {} · {team}{off} · {} · 醒着",
                 "- Loop {} · {team}{off} · {} · awake",
                 def.id,
-                def.title()
+                def.title
             ));
         }
         let (chat_rows, chats_total, more_chats) = at(RecordKind::Solo(SoloKind::Chat), vec![Starting, Running])?;

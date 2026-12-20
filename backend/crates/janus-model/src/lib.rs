@@ -9,6 +9,7 @@
 pub mod attachments;
 pub mod chat;
 pub mod employee;
+pub mod loops;
 pub mod record;
 pub mod run;
 pub mod schedule;

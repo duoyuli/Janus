@@ -89,7 +89,7 @@ pub fn team_of(row: &RecordRow, teams: &[janus_library::team::Team]) -> Option<S
 // @project-doc docs/domains/20261120-chats.md#chat_app
 pub fn chat_project(row: &RecordRow) -> Option<String> {
     ChatPlace::of(&row.snapshot).filter(|c| c.dir == ChatDir::Project)?;
-    Some(crate::chat::project_name(Path::new(&row.workdir)))
+    Some(janus_model::chat::project_name(Path::new(&row.workdir)))
 }
 
 impl App {

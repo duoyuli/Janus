@@ -14,6 +14,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::Value;
 
+pub mod chats;
 pub mod solos;
 
 /// Which records a list asks for (`Db::records_page`).

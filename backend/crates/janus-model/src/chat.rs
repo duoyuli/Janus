@@ -34,3 +34,28 @@ impl ChatPlace {
         serde_json::from_value(snapshot["chat"].clone()).ok()
     }
 }
+
+/// Who a chat another part starts is with: a digital employee, or an Agent itself (with the
+/// settings the person last chatted with it in).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChatWho {
+    Employee(String),
+    Agent(String),
+}
+
+/// A chat another part starts (`janus_ports::SoloStarts::start_chat`): its id, chosen before it
+/// starts so a draft starts it once; who it is with; the project it works in (empty for a
+/// directory of its own); its first message.
+pub struct ChatOpening {
+    pub id: String,
+    pub with: ChatWho,
+    pub project: String,
+    pub text: String,
+    pub images: Vec<serde_json::Value>,
+}
+
+/// What a project folder is called where nobody named it: its own name, or the whole path for one
+/// without.
+pub fn project_name(path: &std::path::Path) -> String {
+    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.to_string_lossy().into_owned())
+}
