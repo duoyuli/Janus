@@ -102,25 +102,29 @@ struct AgentRow: View {
                     Button(L.text("删除…"), role: .destructive) { remove() }
                 }
             }
-            extra(login)
+            extra
         }
         .padding(12)
     }
 
-    @ViewBuilder private func extra(_ login: String?) -> some View {
-        if let login, LoginState.of(agent) == .running {
+    /// Under the card, what its phase needs, in the server's words (`phaseNote`): the sign-in
+    /// under way, signing in, the check's steps, what its failure means, a first check.
+    @ViewBuilder private var extra: some View {
+        let note = agent["phaseNote"].str
+        switch AgentPhase.of(agent) {
+        case .loggingIn:
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: L.text("按提示完成 \(login) 登录，完成后自动检查。")).font(.callout)
+                Text(note).font(.callout)
                 if agent["loginLog"].truthy {
                     CodeBlock(text: agent["loginLog"].str, maxHeight: 160)
                     ForEach(agent["loginUrls"].strings, id: \.self) { u in if let url = URL(string: u) { Link(u, destination: url).font(.callout) } }
                 }
             }
-        } else if let login, !agent["loggedIn"].truthy {
-            Note(text: L.text("还没有登录 \(login)。"), tone: .amber) { Button(L.text("登录")) { Task { await store.login(agent["id"].str) } } }
-        } else if CheckStatus.of(agent) == .checking {
+        case .loggedOut:
+            Note(text: note, tone: .amber) { Button(L.text("登录")) { Task { await store.login(agent["id"].str) } } }
+        case .checking:
             CheckList(agent: agent)
-        } else if CheckStatus.of(agent) == .error {
+        case .error:
             VStack(alignment: .leading, spacing: 8) {
                 if let p = Problem(agent["problem"]) {
                     ProblemNote(problem: p, store: store, here: .agents)
@@ -130,8 +134,10 @@ struct AgentRow: View {
                     Button(L.text("修改配置"), action: edit)
                 }
             }
-        } else if CheckStatus.of(agent) == .unchecked {
-            HStack { Text(L.text("还没有检查配置，读到模型后才能给数字员工使用。")).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await store.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
+        case .unchecked:
+            HStack { Text(note).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await store.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
+        case .ok, nil:
+            EmptyView()
         }
     }
 
@@ -140,9 +146,8 @@ struct AgentRow: View {
     private var status: (String, Tone) { servedPill(agent["pill"]) }
 
     private func remove() {
-        let used = store.employees.filter { $0.agent == agent["id"].str }.map(\.name)
-        let msg = used.isEmpty ? "" : L.text("这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：\(used.joined(separator: L.text("、")))")
-        guard confirm(L.text("删除「\(agent["name"].str)」和它的独立目录（包括登录凭据）？"), msg, ok: L.text("删除")) else { return }
+        // Who loses their Agent, as the server says (`deleteNote`).
+        guard confirm(L.text("删除「\(agent["name"].str)」和它的独立目录（包括登录凭据）？"), agent["deleteNote"].str, ok: L.text("删除")) else { return }
         Task {
             do { try await store.delete(.agents, agent["id"].str); store.show(L.text("已删除 \(agent["name"].str)")) } catch { await store.loadSetup(); store.fail(error) }
         }

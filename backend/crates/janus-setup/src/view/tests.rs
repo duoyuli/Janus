@@ -203,3 +203,39 @@ fn an_agent_says_how_a_chat_with_it_runs() {
     assert_eq!((cx["permLabel"].as_str(), &cx["unavailable"]), (Some("Full access"), &Value::Null));
     assert_eq!(cc["unavailable"], "Agent「Claude Code」还没通过检查");
 }
+
+/// The card's note follows the phase: a sign-in under way, signed out, never checked; the check's
+/// own steps and failure say the rest.
+#[test]
+fn an_agents_card_says_what_its_phase_needs() {
+    let kinds = janus_agents::catalog::kinds();
+    let note = |phase: &str, lang| {
+        let mut c = json!({ "id": "cx", "kind": "codex", "auth": "chatgpt", "phase": phase });
+        dress_agent(&mut c, &kinds, lang);
+        c["phaseNote"].as_str().map(str::to_string)
+    };
+    assert_eq!(note("logging_in", Zh).as_deref(), Some("按提示完成 ChatGPT 登录，完成后自动检查。"));
+    assert_eq!(note("logged_out", En).as_deref(), Some("Not signed in to ChatGPT."));
+    assert_eq!(note("unchecked", Zh).as_deref(), Some("还没有检查配置，读到模型后才能给数字员工使用。"));
+    for quiet in ["checking", "ok", "error"] {
+        assert_eq!(note(quiet, Zh), None, "{quiet}: the steps or the failure say it");
+    }
+}
+
+/// Deleting an Agent names the digital employees it leaves without one; none, nothing to say.
+#[test]
+fn deleting_an_agent_names_the_employees_on_it() {
+    let employees: Vec<Employee> = [("a", "前端", "cx"), ("b", "评审", "cc"), ("c", "后端", "cx")]
+        .iter()
+        .map(|(id, name, agent)| laid_over(json!({ "id": id, "name": name, "agent": agent })))
+        .collect();
+    assert_eq!(
+        delete_note("cx", &employees, Zh).as_deref(),
+        Some("这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：前端、后端")
+    );
+    assert_eq!(
+        delete_note("cc", &employees, En).as_deref(),
+        Some("Deleting this Agent removes it from these digital employees. Assign them another Agent: 评审")
+    );
+    assert_eq!(delete_note("pi", &employees, Zh), None);
+}

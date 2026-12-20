@@ -180,6 +180,45 @@ fn check_note(c: &Value, lang: Lang) -> Option<String> {
     }
 }
 
+/// What the agent card says under its line in its phase, beside the button that moves it on:
+/// how to finish a sign-in under way, that it is not signed in, that it has not been checked. None
+/// in the other phases, which show the check's steps or what its failure means instead.
+fn phase_note(phase: janus_agents::AgentPhase, login: &str, lang: Lang) -> Option<String> {
+    use janus_agents::AgentPhase as P;
+    match phase {
+        P::LoggingIn => Some(tr!(
+            lang,
+            "按提示完成 {login} 登录，完成后自动检查。",
+            "Follow the steps to sign in to {login}; it checks itself when you're done."
+        )),
+        P::LoggedOut => Some(tr!(lang, "还没有登录 {login}。", "Not signed in to {login}.")),
+        P::Unchecked => Some(
+            lang.pick(
+                "还没有检查配置，读到模型后才能给数字员工使用。",
+                "Check the configuration to load the models available to digital employees.",
+            )
+            .into(),
+        ),
+        P::Checking | P::Ok | P::Error => None,
+    }
+}
+
+/// What deleting agent `id` does to the digital employees on it, for the confirmation: they lose
+/// their Agent and need another. None when no employee uses it.
+fn delete_note(id: &str, employees: &[impl AsRef<Employee>], lang: Lang) -> Option<String> {
+    let used: Vec<&str> =
+        employees.iter().map(AsRef::as_ref).filter(|e| e.agent == id).map(|e| e.name.as_str()).collect();
+    if used.is_empty() {
+        return None;
+    }
+    let names = used.join(lang.pick("、", ", "));
+    Some(tr!(
+        lang,
+        "这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：{names}",
+        "Deleting this Agent removes it from these digital employees. Assign them another Agent: {names}"
+    ))
+}
+
 /// What a failed check means and what to do: read from the step that failed (`problem::agent`).
 fn check_problem(c: &Value, lang: Lang) -> Option<janus_base::problem::Problem> {
     if s(&c["status"]) != "error" {
@@ -214,6 +253,7 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
         .and_then(|k| k["auths"].as_array())
         .and_then(|a| a.iter().find(|a| a["id"] == c["auth"] && a["login"] == true));
     c["loginLabel"] = login.map_or(Value::Null, |a| json!(catalog_label(lang, s(&a["label"]))));
+    c["phaseNote"] = json!(phase_note(phase, s(&c["loginLabel"]), lang));
     if let Some(log) = c["loginLog"].as_str() {
         let (clean, urls) = login_log(log);
         c["loginLog"] = json!(clean);
@@ -350,6 +390,7 @@ pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Te
             dress_agent(&mut c, &kinds, lang);
             c["unavailable"] = json!(readiness::unavailable(&bare, &agents, lang));
             c["permLabel"] = json!(readiness::perm_label(&bare, &agents, lang));
+            c["deleteNote"] = json!(delete_note(&view.agent.id, &employees, lang));
             c
         })
         .collect();

@@ -155,14 +155,6 @@ enum PhoneNetwork: String, CaseIterable {
     static func of(_ l: JSON) -> PhoneNetwork? { PhoneNetwork(rawValue: l["network"].str) }
 }
 
-/// Where an account login is (`agents/agent.rs`, `LoginState`).
-enum LoginState: String, CaseIterable {
-    case running, done, failed, timeout
-
-    /// Agent `c`'s login; nil when none was started (or a state this app does not know).
-    static func of(_ c: JSON) -> LoginState? { LoginState(rawValue: c["login"]["state"].str) }
-}
-
 /// A runtime's job (`backend/crates/janus-agents/src/runtimes/mod.rs`): where it is and who started it.
 enum RuntimeJob {
     enum State: String, CaseIterable {

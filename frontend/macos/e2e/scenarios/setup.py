@@ -131,6 +131,15 @@ def setup(ctx, c):
     ctx.api("POST", "/api/setup/employees", dict(employees["lei-jun"], agent="setup-claude"))
     employees = {r["id"]: r for r in ctx.api("GET", "/api/setup")["employees"]}
     c(not any("resources" in r for r in employees.values()), "数字员工不再选资源")
+    # The Agent card's words are the server's: nothing under a checked one, and deleting one names
+    # the digital employees it would leave without an Agent.
+    cards = {x["id"]: x for x in ctx.api("GET", "/api/setup?lang=zh")["agents"]}
+    claude_note = cards["setup-claude"].get("deleteNote") or ""
+    c(all(cards[i]["phaseNote"] is None for i in ("setup-codex", "setup-claude"))
+      and claude_note.startswith("这些数字员工正在使用它，删除后会变成未绑定")
+      and all(employees[i]["name"] in claude_note for i in ("qiu-bojun", "lei-jun"))
+      and employees["zhang-yiming"]["name"] in (cards["setup-codex"].get("deleteNote") or ""),
+      f"服务端写好 Agent 卡片的说明和删除的后果：{claude_note}")
     # Its consolidations do not read the commits: the first one would start at once (memory-commits covers that).
     ws = ctx.api("POST", "/api/setup/teams", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。", "readCommits": False,
                                                    "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})

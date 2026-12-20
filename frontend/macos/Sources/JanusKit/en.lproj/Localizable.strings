@@ -398,7 +398,6 @@
 "按任务需要开，用不到的可以先跳过。Janus 会自动检测。" = "Turn on what your runs need and skip the rest for now. Janus checks each one.";
 "按 models.dev API 价格折算 · 仅供参考" = "Estimated at models.dev API rates · For reference only";
 "按子任务和成员拆开看用量" = "Usage by subtask and member";
-"按提示完成 %@ 登录，完成后自动检查。" = "Follow the steps to sign in to %@; it checks itself when you're done.";
 "按时间段汇总各 Agent 上报的 Token。金额按 models.dev API 价估算，仅供参考，价格每天同步。" = "Tokens reported by each Agent over a period. Amounts are estimates at models.dev API prices, for reference only; prices sync daily.";
 "授权后系统要是要求重启，等任务结束再重开 Janus，并开新的 Agent 会话。" = "If macOS asks for a restart after granting, wait for runs to finish, reopen Janus, and start new Agent sessions.";
 "接入一个 Agent" = "Connect an Agent";
@@ -730,8 +729,6 @@
 "还没有数字员工，先去「设置 › 数字员工」建一个。" = "No digital employees yet. Create one in Settings › Digital Employees.";
 "还没有核对这条标准" = "This criterion has not been checked";
 "还没有检查。启动后会自己检查一次。" = "No checks yet. Janus will check after startup.";
-"还没有检查配置，读到模型后才能给数字员工使用。" = "Check the configuration to load the models available to digital employees.";
-"还没有登录 %@。" = "Not signed in to %@.";
 "还没有登录。" = "Not signed in.";
 "还没有读取 %@ 的权限模式。" = "Permission modes for %@ have not been loaded.";
 "这一行要怎么改" = "What should change on this line?";
@@ -747,7 +744,6 @@
 "这个任务里没有 %@。" = "There is no subtask %@ in this run.";
 "这个团队已经删除" = "This team has been deleted";
 "这个版本没有发布说明。" = "This version has no release notes.";
-"这些数字员工正在使用它，删除后会变成未绑定，需要重新选择 Agent：%@" = "Deleting this Agent removes it from these digital employees. Assign them another Agent: %@";
 "这次任务的用量明细" = "Usage Details for This Run";
 "这次结果没有说明证据方法" = "This result does not specify an evidence method";
 "进展" = "Progress";
