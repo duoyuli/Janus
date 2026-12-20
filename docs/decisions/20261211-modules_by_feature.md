@@ -1,6 +1,6 @@
 # ADR：编排器的模块按功能分，各层只朝下引用
 
-- 状态：已采纳（accepted），记录于 2026-12-11。补充 [ADR：Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md)：那份 ADR 定下的会话层、Run 和 Solo 的分层不变，本文把分层扩大到整个编排器。
+- 状态：已采纳（accepted），记录于 2026-12-11；第 4 条部分被取代（superseded）：各部分分成包以后，分层由包的依赖和编译器守住，架构测试只检查 `janus-solos` 包里的分层，见 [ADR：后端分成 workspace 的各层](20261220-workspace_layers.md)。补充 [ADR：Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md)：那份 ADR 定下的会话层、Run 和 Solo 的分层不变，本文把分层扩大到整个编排器。
 - 相关文档：[模块与启动顺序](../architecture/20261116-modules.md#modules)、[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules)、[数据升级](20261118-data_migrations.md)。
 
 ## 背景

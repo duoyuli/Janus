@@ -14,7 +14,7 @@
 | 历史版本 | `memory_revisions` 表：每次改写之前的版本，以及整理删掉、还能恢复的记忆，见[历史版本与恢复](#memory_history) |
 | 上限 | 一个团队最多 300 条（`MEMORIES_MAX`），满了只能更新已有的，或等整理 |
 
-记忆和 Run 一样不跨团队：会话只能读写自己 Run 所属团队的记忆，别的团队的 id 当作不存在。对话（`kind` 为 `chat`）不属于团队，不写团队记忆；工作目录正好是某个团队的目录时（`App::team_at`，比较规范化的路径），可以用 `recall` 查那个团队的记忆（`MemoryAccess::Read`，只有 `recall`，不记 `memory.recalled`），别处的对话没有记忆工具。
+记忆和 Run 一样不跨团队：会话只能读写自己 Run 所属团队的记忆，别的团队的 id 当作不存在。对话（`kind` 为 `chat`）不属于团队，不写团队记忆；工作目录正好是某个团队的目录时（`Library::team_at`，比较规范化的路径），可以用 `recall` 查那个团队的记忆（`MemoryAccess::Read`，只有 `recall`，不记 `memory.recalled`），别处的对话没有记忆工具。
 
 实现在 `backend/crates/janus-solos/src/memory/mod.rs`（服务对象 `Memories`，记忆给客户端和会话的样子、检索打分）及其子模块：`memory/tools.rs`（三个工具）、`memory/consolidation.rs`（整理和撤销）、`memory/history.rs`（用户的修改、历史版本和恢复）、`memory/refs.rs`（依据的文件）；存储在 `backend/crates/janus-solos/src/memory/store.rs`。
 

@@ -35,7 +35,8 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [工作区角色并发槽位与 Run 级并发上限](20261118-role_slots_and_concurrency_cap.md)：修改成员展开或 `max_concurrent_attempts` 之前。
 - [所有目标 Run 经过一个派发队列](20261121-dispatch_queue.md)：修改 Run 的并发数、排队或拍快照的时机之前。
 - [Agent 进程按座位限量，闲着的会话关掉进程](20261122-agent_seats.md)：修改 ACP 进程的开关或座位数之前。
-- [编排器的模块按功能分，各层只朝下引用](20261211-modules_by_feature.md)：新建顶层模块、加跨模块引用或架构测试报环时。
+- [编排器的模块按功能分，各层只朝下引用](20261211-modules_by_feature.md)（部分被取代：第 4 条的文本检查见[workspace 的各层](20261220-workspace_layers.md)）：想知道各部分为什么这样分时。
+- [后端分成 workspace 的各层，常改的代码在叶子包](20261220-workspace_layers.md)：新加一个包或一部分、让一个包依赖另一个、往组合根里加代码或测试，或想知道改一行为什么写这么多盘之前。
 - [每种 Agent 是一个驱动，差异只写在它自己的目录里](20261211-agent_drivers.md)（部分被取代：第 1、3 条见[Profile](20261211-agent_profiles.md)）：想知道为什么按种类分模块时。
 - [每种 Agent 的事实写成 Profile，驱动只留自己的代码](20261211-agent_profiles.md)：接入新 Agent 或为某种 Agent 特殊处理之前。
 - [Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md)：修改会话层、Run 或 Solo 的结构和存储之前。

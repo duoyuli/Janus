@@ -72,7 +72,7 @@ pub enum Target {
     Link { url: String },
 }
 
-/// Whose logs go with a problem when the person reports it (`App::feedback_logs`), besides
+/// Whose logs go with a problem when the person reports it (`Agents::feedback_logs`), besides
 /// Janus's own log: the object that failed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]

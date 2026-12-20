@@ -23,4 +23,4 @@
 
 - 锁文件（`Cargo.lock`、`package-lock.json`）、生成的文件、`docs/assets/` 里的图片。
 - `just lint` 和 CI 已经查的：格式、Clippy、编译和测试能否通过。
-- `backend/crates/janus-architecture/tests/architecture.rs` 已经查的：文件大小、死代码、全局状态、网络监听、模块分层。
+- `backend/crates/janus-architecture/tests/architecture.rs` 已经查的：文件大小、死代码、全局状态、网络监听、包之间的依赖。

@@ -130,7 +130,7 @@ pub struct MessageAsk {
 }
 
 /// What one wake keeps while it runs: made by whoever wakes the agent, handed to each of its
-/// tools, and read back once it ends. Nothing of it is on `App`, so a wake that fails or is
+/// tools, and read back once it ends. Nothing of it is on `Steward`, so a wake that fails or is
 /// stopped half way leaves nothing to the next.
 pub(crate) struct Wake {
     /// What it is doing, with what that alone keeps.
