@@ -605,6 +605,26 @@ fn only_config_rs_reads_home() {
     assert!(direct.is_empty(), "take the person's home from app.k.cfg.host_home:\n{}", direct.join("\n"));
 }
 
+/// Only `lock_home` opens `<home>/janus.pid` (the layout only names it): its lock is a record lock
+/// (`fcntl`), which the process loses when it closes any descriptor of the file, so a read of it
+/// elsewhere in the service would let a second Janus start on the same home.
+#[test]
+fn only_start_rs_opens_the_pid_file() {
+    let mut found = Vec::new();
+    for path in service_sources() {
+        if ["backend/src/start.rs", "backend/crates/janus-base/src/layout/mod.rs"].contains(&rel(&path).as_str()) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains(".pid_file()") || line.contains("\"janus.pid\"") {
+                found.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "only start.rs's lock_home opens janus.pid:\n{}", found.join("\n"));
+}
+
 /// A test's files go in `scratch::dir`, which keeps one folder per test process and removes the
 /// ones of runs that have ended: a folder made straight in the system's temporary folder stays
 /// there for good (thousands did, one per test and run), and one from `tempfile::tempdir` is gone

@@ -23,22 +23,29 @@ fn janus_home(settings: &janus_base::config::Settings) -> Result<PathBuf> {
 }
 
 /// One Janus per home: a second one would mark the first one's running runs as interrupted on
-/// startup (`recover`) and drive the same database. The lock is an exclusive OS lock on
-/// `<home>/janus.pid`, taken atomically and released when the process ends however it ends; the
-/// file also names the owner's pid, which the app reads to find a running Janus. Keep the
-/// returned file for as long as the process runs.
+/// startup (`recover`) and drive the same database. The lock is an exclusive record lock
+/// (`fcntl`) on `<home>/janus.pid`, taken atomically. It belongs to this process, not to the open
+/// file as a `flock` does: each process Janus starts has a copy of every descriptor until its
+/// `exec` closes it, and with a `flock` one started as Janus was ending kept the lock for that
+/// moment, so a Janus started right after was refused. A record lock goes when its process ends,
+/// however it ends; it also goes when the process closes any descriptor of the file, so nothing
+/// else here opens `janus.pid`. The file names the owner's pid, which the app reads to find a
+/// running Janus. Keep the returned file for as long as the process runs.
 // @project-doc docs/operations/20261031-deployment.md#single_instance
 fn lock_home(layout: &janus_base::layout::Layout) -> Result<std::fs::File> {
+    use rustix::fs::{FlockOperation, fcntl_lock};
+    use rustix::io::Errno;
     use std::io::Write;
     let pid = layout.pid_file();
     let mut file = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(&pid)?;
-    match file.try_lock() {
+    match fcntl_lock(&file, FlockOperation::NonBlockingLockExclusive) {
         Ok(()) => {}
-        Err(std::fs::TryLockError::WouldBlock) => {
+        // Held by another process: the system answers with either.
+        Err(Errno::AGAIN | Errno::ACCESS) => {
             let owner = std::fs::read_to_string(&pid).unwrap_or_default();
             anyhow::bail!(held_elsewhere(owner.trim(), &layout.home().display().to_string(), PACKAGED));
         }
-        Err(std::fs::TryLockError::Error(err)) => return Err(err.into()),
+        Err(err) => return Err(std::io::Error::from(err).into()),
     }
     file.set_len(0)?;
     write!(file, "{}", std::process::id())?;
@@ -318,36 +325,79 @@ mod periodic_tests {
 
 #[cfg(test)]
 mod lock_tests {
-    /// A second holder of one home is refused while the first lives; the lock goes with its holder.
+    use std::io::{BufRead, Read};
+    use std::path::Path;
+    use std::process::{Child, Command, Stdio};
+
+    /// The home `hold_the_lock` locks, when a test starts it in a process of its own.
+    const HOLD: &str = "JANUS_TEST_HOLD_HOME";
+
+    /// A Janus in a process of its own, for `one_janus_per_home`: it locks the home `HOLD` names and
+    /// starts a process that keeps a copy of the lock's descriptor, as each process Janus starts has
+    /// one until its `exec` closes it; then it says both pids and waits to be ended. The copy is
+    /// inherited, not duplicated here: closing a duplicate would let go of the lock at once.
+    #[test]
+    #[ignore = "a process one_janus_per_home starts"]
+    fn hold_the_lock() {
+        let Some(home) = std::env::var_os(HOLD) else { return };
+        let lock = super::lock_home(&janus_base::layout::Layout::new(home)).unwrap();
+        rustix::io::fcntl_setfd(&lock, rustix::io::FdFlags::empty()).unwrap();
+        let mut copy = Command::new("sleep").arg("30").spawn().unwrap();
+        println!("held {} {}", std::process::id(), copy.id());
+        copy.wait().unwrap();
+    }
+
+    /// `hold_the_lock` on `home`, once it holds the lock: the holder, and the pid of the process
+    /// with the copy of its descriptor.
+    fn holder(home: &Path) -> (Child, u32) {
+        let mut holder = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "start::lock_tests::hold_the_lock", "--ignored", "--nocapture"])
+            .env(HOLD, home)
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut out = std::io::BufReader::new(holder.stdout.take().unwrap());
+        let line = out
+            .by_ref()
+            .lines()
+            .map_while(Result::ok)
+            .find(|l| l.starts_with("held "))
+            .expect("the holder locked the home");
+        // Kept open: a holder that wrote to a closed pipe would end before the test ends it.
+        holder.stdout = Some(out.into_inner());
+        let copy = line.split(' ').nth(2).and_then(|p| p.parse().ok()).unwrap();
+        (holder, copy)
+    }
+
+    /// A second Janus on one home is refused while the first lives and leaves the file naming the
+    /// first. The lock goes the moment its holder ends, however it ends, even while a process it
+    /// started still has the lock's descriptor: the next Janus starts at once.
     #[test]
     fn one_janus_per_home() {
-        let home = janus_base::testkit::scratch::dir("lock");
-        let home = janus_base::layout::Layout::new(home);
-        let first = super::lock_home(&home).unwrap();
-        assert_eq!(std::fs::read_to_string(home.pid_file()).unwrap(), std::process::id().to_string());
+        let home = janus_base::layout::Layout::new(janus_base::testkit::scratch::dir("lock"));
+        let (mut holder, copy) = holder(home.home());
         let err = super::lock_home(&home).unwrap_err().to_string();
-        assert!(err.contains("另一个 Janus"), "{err}");
+        assert!(err.contains("另一个 Janus") && err.contains(&holder.id().to_string()), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(home.pid_file()).unwrap(),
+            holder.id().to_string(),
+            "the refused one does not overwrite the owner"
+        );
+        holder.kill().unwrap();
+        holder.wait().unwrap();
+        let again = super::lock_home(&home);
+        if let Some(pid) = rustix::process::Pid::from_raw(copy as i32) {
+            let _ = rustix::process::kill_process(pid, rustix::process::Signal::KILL);
+        }
+        let again = again.expect("the lock went with its holder, not with what it started");
+        assert_eq!(std::fs::read_to_string(home.pid_file()).unwrap(), std::process::id().to_string());
+        drop(again);
         let installed = super::held_elsewhere("1", "/h", true);
         assert!(
             !installed.contains("just ") && !installed.contains("JANUS_"),
             "an installed Janus names no developer commands: {installed}"
         );
         assert!(super::held_elsewhere("1", "/h", false).contains("just stop"));
-        assert_eq!(
-            std::fs::read_to_string(home.pid_file()).unwrap(),
-            std::process::id().to_string(),
-            "the refused one does not overwrite the owner"
-        );
-        drop(first);
-        // Other tests spawn processes meanwhile: a child forked in that moment holds the descriptor
-        // until its exec closes it, so the release can take an instant to show.
-        let again = (0..100).find_map(|_| {
-            super::lock_home(&home).ok().or_else(|| {
-                std::thread::sleep(std::time::Duration::from_millis(20));
-                None
-            })
-        });
-        assert!(again.is_some(), "the lock is released with its holder");
         let _ = std::fs::remove_dir_all(home.home());
     }
 }
