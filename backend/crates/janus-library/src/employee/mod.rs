@@ -2,6 +2,7 @@
 //! employees a first start creates.
 
 pub mod employee_files;
+pub mod groups;
 pub mod history;
 pub(crate) mod stats;
 

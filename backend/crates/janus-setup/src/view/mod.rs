@@ -357,7 +357,7 @@ pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Te
         "agents": agent_views, "employees": listed, "teams": team_views,
         "newTeam": readiness::new_team(&employees, &agents),
         "getStarted": readiness::get_started(&agents, &employees, teams.len(), lang),
-        "employeeGroups": readiness::employee_groups(&employees, lang),
+        "employeeGroups": janus_library::employee::groups::employee_groups(&employees, lang),
         "limits": { "clones": janus_library::team::MAX_CLONES, "sharedContext": janus_library::team::SHARED_CONTEXT_LIMIT },
     })
 }
