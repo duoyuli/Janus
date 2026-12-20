@@ -482,6 +482,7 @@ extension Snapshots {
                 ],
                 "subtasks": JSON.array(s.orderedSubtasks.map { t in
                     ["id": JSON(t.id), "status": JSON(t.status.rawValue), "pill": JSON(t.pill.0), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
+                     "attemptLabel": JSON(t.attemptLabel),
                      "problem": t.attempts.last?.problem?.json ?? .null,
                      "verdict": JSON(t.verdict?.rawValue), "question": JSON(t.question?.question),
                      "traceGaps": JSON.array(t.traceGaps.map { JSON($0) }),

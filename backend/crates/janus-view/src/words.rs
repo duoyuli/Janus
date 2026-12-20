@@ -161,6 +161,11 @@ impl Words {
         Pill { text: text.into(), tone }
     }
 
+    /// Which attempt a subtask is on, once it has been tried more than once.
+    pub fn attempt_label(&self, attempts: usize) -> Option<String> {
+        (attempts > 1).then(|| tr!(self.lang, "第 {attempts} 次尝试", "Attempt {attempts}"))
+    }
+
     /// What a member is doing, as its pill on the members panel reads.
     pub fn phase_pill(&self, p: MemberStatus) -> Pill {
         use MemberStatus::*;
@@ -210,11 +215,13 @@ impl Words {
         }
     }
 
-    /// Each subtask's and attempt's pill on a copy of the state the view sends (`subtask_pill_on`).
+    /// Each subtask's and attempt's pill on a copy of the state the view sends (`subtask_pill_on`),
+    /// and which attempt a subtask tried more than once is on.
     pub fn pills(&self, st: &mut RunState) {
         let pills: Vec<Pill> = st.subtasks.iter().map(|t| self.subtask_pill_on(st, t)).collect();
         for (t, pill) in st.subtasks.iter_mut().zip(pills) {
             t.pill = Some(pill);
+            t.attempt_label = self.attempt_label(t.attempts.len());
             for a in &mut t.attempts {
                 a.pill = Some(self.attempt_pill(a.status));
             }

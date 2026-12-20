@@ -182,15 +182,15 @@ struct SubtaskView: View {
     }
 }
 
-/// One row of a subtask's trace, as the server writes it.
-/// Which attempt a subtask is on, once it has been tried more than once.
+/// Which attempt a subtask is on, once it has been tried more than once, as the server says.
 struct AttemptPill: View {
     let subtask: SubtaskState
     var body: some View {
-        if subtask.attempts.count > 1 { Pill(L.text("第 \(subtask.attempts.count) 次尝试")) }
+        if let label = subtask.attemptLabel { Pill(label) }
     }
 }
 
+/// One row of a subtask's trace, as the server writes it.
 struct TimelineRow: View {
     let run: RunModel
     let row: TraceRow

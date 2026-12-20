@@ -93,6 +93,12 @@ def failures(ctx, c):
     ctx.ui(c, run.id, lambda r, s: any("已收下的结果照常交上" in n["text"] and n["tone"] == "amber"
                                        for n in r["conversations"].get("subtask:T8", {}).get("notes", [])),
            "T8 的会话里有一行橙色提醒：这一轮出错，已收下的结果照常交上", pages=("subtask:T8",), on=("page subtask:T8",))
+    # Which attempt a retried subtask is on is the server's line; a subtask tried once has none.
+    served = {x["id"]: x.get("attemptLabel") for x in ctx.api("GET", f"{ctx.at(run.id)}/view?lang=zh")["subtasks"]}
+    c(served["T1"] == f"第 {len(run.has('attempt.started', subtask='T1'))} 次尝试" and served["T5"] is None,
+      f"服务端写好重试过的子任务在第几次尝试（T1：{served['T1']}），没试过的不写")
+    ctx.ui(c, run.id, lambda r, s: {x["id"]: x["attemptLabel"] for x in r["subtasks"]} == served,
+           f"应用：每个子任务第几次尝试照服务端写（T1：{served['T1']}）", pages=("subtask:T1",))
 
 
 @scenario("stuck_retry")

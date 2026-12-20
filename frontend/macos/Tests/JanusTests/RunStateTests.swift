@@ -41,7 +41,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     log.add("member.message", actor: "m1", subtask: "T2", data: ["text": "在做"])
     let view: JSON = [
         "run": ["status": "delivered", "goal": "g", "kind": "goal", "start": 1_000_000, "merged": true],
-        "subtasks": [servedSubtask("T2", ["session": ["person": true, "idle": true]]), servedSubtask("T1", status: "succeeded")],
+        "subtasks": [servedSubtask("T2", ["session": ["person": true, "idle": true], "attemptLabel": "第 2 次尝试"]), servedSubtask("T1", status: "succeeded")],
         "inbox": [["kind": "approval", "key": "a-1", "seq": 9, "subtask": "T2", "member": "m1", "d": ["command": "rm"]],
                   ["kind": "session", "key": "", "seq": 10, "member": "lead", "d": [:], "session": "member:lead"]],
         "msgs": [["id": "m9", "text": "顺便", "by": "user", "to": "lead", "seq": 7, "images": [], "delivery": "steer", "deliveredSeq": 8]],
@@ -54,6 +54,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     ]
     let st = RunState(view, events: log.events)
     #expect(st.order == ["T2", "T1"] && st.subtasks["T2"]?.human == true && st.subtasks["T2"]?.idle == true && st.subtasks["T1"]?.live == false)
+    #expect(st.subtasks["T2"]?.attemptLabel == "第 2 次尝试" && st.subtasks["T1"]?.attemptLabel == nil, "which attempt it is on is the server's line, absent on a first")
     #expect(st.run.status == .delivered && st.run.merged && st.latestDelivery?.d["summary"] == "完成")
     #expect(st.inbox.map(\.ref) == [.decision("a-1"), .session(.member("lead"))])
     #expect(st.msgs["m9"]?.delivery == .steer)

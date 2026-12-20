@@ -601,7 +601,6 @@
 "第 %lld / %lld 条 · %@ · %@：%@" = "%lld of %lld · %@ · %@: %@";
 "第 %lld 条，" = "Criterion %lld, ";
 "第 %lld 条，共 %lld 条" = "Event %lld of %lld";
-"第 %lld 次尝试" = "Attempt %lld";
 "等你拍板" = "Your Call";
 "等你回答" = "Waiting for your answer";
 "等你审批" = "Waiting for your approval";

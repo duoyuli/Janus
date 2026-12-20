@@ -137,6 +137,8 @@ struct SubtaskState {
     let status: SubtaskStatus
     /// Its status in the server's words and colour.
     let pill: (String, Tone)
+    /// Which attempt it is on, once tried more than once, in the server's words; nil before.
+    let attemptLabel: String?
     let attempts: [Attempt]
     let progress: Double
     let outputs: [Output]
@@ -171,6 +173,7 @@ struct SubtaskState {
         accept = j["accept"].strings
         status = SubtaskStatus(j["status"].str)
         pill = servedPill(j["pill"])
+        attemptLabel = j["attemptLabel"].string
         attempts = j["attempts"].array.map(Attempt.init)
         progress = j["progress"].double ?? 0
         outputs = j["outputs"].array.map(Output.init)

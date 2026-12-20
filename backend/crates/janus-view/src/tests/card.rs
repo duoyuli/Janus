@@ -182,3 +182,26 @@ fn a_subtask_janus_paused_the_run_for_reads_paused() {
     let v = log.view();
     assert_eq!(v.state.subtasks.iter().find(|t| t.id == "T1").unwrap().pill.as_ref().unwrap().text, "待开工");
 }
+
+/// A subtask tried more than once says which attempt it is on, in the reader's language; on its
+/// first it says nothing.
+#[test]
+fn a_subtask_tried_again_says_which_attempt_it_is_on() {
+    let mut log = goal_run();
+    let label = |log: &Log, l: Lang, id: &str| {
+        let v = log.view_in(l, true, &snapshot());
+        v.state.subtasks.iter().find(|t| t.id == id).unwrap().attempt_label.clone()
+    };
+    assert_eq!(label(&log, Lang::Zh, "T1"), None, "the first attempt");
+    assert_eq!(label(&log, Lang::Zh, "T2"), None, "not tried yet");
+    log.add(ev("attempt.failed").subtask("T1").attempt(1).data(json!({ "error": "429" })));
+    log.add(
+        ev("attempt.started")
+            .to("researcher")
+            .subtask("T1")
+            .attempt(2)
+            .data(json!({ "session": "s2", "workdir": "/tmp/x" })),
+    );
+    assert_eq!(label(&log, Lang::Zh, "T1").as_deref(), Some("第 2 次尝试"));
+    assert_eq!(label(&log, Lang::En, "T1").as_deref(), Some("Attempt 2"));
+}

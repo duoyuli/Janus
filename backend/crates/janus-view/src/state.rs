@@ -306,6 +306,10 @@ pub struct SubtaskView {
     /// Its status in the reader's words and colour; the view fills it in (`Words::pills`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pill: Option<Pill>,
+    /// Which attempt it is on, once it has been tried more than once ("第 2 次尝试"); the view
+    /// fills it in (`Words::pills`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempt_label: Option<String>,
     pub attempts: Vec<AttemptView>,
     pub progress: f64,
     pub outputs: Vec<OutputView>,
@@ -348,6 +352,7 @@ impl SubtaskView {
             accept: texts(&x["accept"]),
             status: SubtaskShown::Pending,
             pill: None,
+            attempt_label: None,
             attempts: vec![],
             progress: 0.0,
             outputs: vec![],
