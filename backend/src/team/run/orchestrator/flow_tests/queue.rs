@@ -23,7 +23,7 @@ async fn wait_live(app: &App, run: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn goal_runs_wait_for_a_free_slot_in_order() {
     let h = harness("queue", &[("lead", false), ("m1", false)], json!({}));
-    let app = served_app(&h.dir, |c| c.max_running_runs = 1);
+    let app = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
 
     // The first run takes the one slot and is set up before create_run returns.
     let first = new_run(&app, "第一个").await;
@@ -119,7 +119,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(status(&app, &seventh), "queued");
     // The process goes away, with the sixth's setup cut off.
     stop(&app).await;
-    let restarted = served_app(&h.dir, |c| c.max_running_runs = 1);
+    let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
     restarted.recover().unwrap();
     assert_eq!(status(&restarted, &sixth), "interrupted");
     assert_eq!(status(&restarted, &seventh), "queued");
@@ -140,13 +140,13 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
     let h = harness("queue-recover-one", &[("lead", false), ("m1", false)], json!({}));
-    let app = served_app(&h.dir, |c| c.max_running_runs = 2);
+    let app = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
     let first = new_run(&app, "记不下来").await;
     let second = new_run(&app, "照常继续").await;
     wait_live(&app, &first).await;
     wait_live(&app, &second).await;
     stop(&app).await;
-    let restarted = served_app(&h.dir, |c| c.max_running_runs = 2);
+    let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
     restarted
         .db
         .conn()
@@ -165,7 +165,7 @@ async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
 
     // The next start recovers it.
     stop(&restarted).await;
-    let again = served_app(&h.dir, |c| c.max_running_runs = 2);
+    let again = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
     again.db.conn().execute_batch("DROP TRIGGER no_events;").unwrap();
     again.recover().unwrap();
     assert_eq!(status(&again, &first), "interrupted");
@@ -183,14 +183,14 @@ fn act_on(app: &Arc<App>, run: &str, a: Value) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_that_never_got_set_up_queues_again() {
     let h = harness("queue-requeue", &[("lead", false), ("m1", false)], json!({}));
-    let app = served_app(&h.dir, |c| c.max_running_runs = 1);
+    let app = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
     let first = new_run(&app, "占着位置").await;
     let second = new_run(&app, "被领走但没准备好").await;
     // As if a pump took it off the queue and the service stopped before its setup.
     app.db.set_run_status(&second, RecordStatus::Starting).unwrap();
     stop(&app).await;
     // Two slots after the restart: the first run goes on in one, the second may take the other.
-    let restarted = served_app(&h.dir, |c| c.max_running_runs = 2);
+    let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
     restarted.recover().unwrap();
     assert_eq!(status(&restarted, &first), "interrupted");
     assert_eq!(status(&restarted, &second), "queued", "back on the queue, not interrupted");
@@ -264,7 +264,7 @@ async fn a_pause_does_not_outlive_the_delivery_after_a_restart() {
 #[tokio::test(flavor = "multi_thread")]
 async fn working_goals_go_on_by_themselves_after_a_restart() {
     let h = harness("queue-goes-on", &[("lead", false), ("m1", false)], json!({}));
-    let app = served_app(&h.dir, |c| c.max_running_runs = 1);
+    let app = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
     let working = new_run(&app, "在做").await;
     wait_live(&app, &working).await;
     // Started by hand past the one slot, then paused by the person.
@@ -277,7 +277,7 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
 
     // The process goes away (its runs stop writing before the restarted service writes).
     stop(&app).await;
-    let restarted = served_app(&h.dir, |c| c.max_running_runs = 1);
+    let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
     restarted.recover().unwrap();
     assert_eq!(status(&restarted, &working), "interrupted");
     assert_eq!(left_to(&restarted, &working), "goes_on");
@@ -296,7 +296,7 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
 
     // Cut off again right after going on by itself, before any agent did anything.
     stop(&restarted).await;
-    let again = served_app(&h.dir, |c| c.max_running_runs = 1);
+    let again = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
     again
         .db
         .insert_event(&crate::usage::event_from_json(
@@ -321,8 +321,8 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
 async fn a_long_wait_on_the_queue_is_told_once() {
     use crate::steward::store::teams::TeamMessageKind;
     let h = harness_with("queue-wait", &[("lead", false)], json!({}), |c| {
-        c.max_running_runs = 1;
-        c.wait_notice_after = Duration::from_millis(800);
+        c.runs.max_running_runs = 1;
+        c.sessions.wait_notice_after = Duration::from_millis(800);
     });
     super::steward::steward(&h, "ask");
     let first = new_run(&h.app, "占着名额的").await;
@@ -373,7 +373,11 @@ fn a_wait_on_the_queue_is_timed_by_its_events() {
     use janus_model::record::status::RunOrigin;
     let dir = janus_base::testkit::scratch::dir("a_wait_on_the_queue_is_timed_by_its_events");
     let app = test_app_with(&dir, |_| {});
-    assert_eq!(app.cfg.wait_notice_after, Duration::from_secs(30 * 60), "half an hour unless a test shortens it");
+    assert_eq!(
+        app.sessions_cfg.wait_notice_after,
+        Duration::from_secs(30 * 60),
+        "half an hour unless a test shortens it"
+    );
     let origin = crate::store::db::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None };
     let queue = |id: &str, minutes_ago: i64| {
         let mut e =

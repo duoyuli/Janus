@@ -229,7 +229,7 @@ impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
     pub(crate) fn watchdog<H: Holder + ?Sized>(&self, h: &H) {
         let now = now_ms();
-        let limit = self.cfg.stall_after.as_millis() as i64;
+        let limit = self.sessions_cfg.stall_after.as_millis() as i64;
         let due: Vec<(SessionKey, i64, i64)> = h
             .hub()
             .watch

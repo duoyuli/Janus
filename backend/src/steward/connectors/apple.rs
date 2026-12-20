@@ -48,8 +48,8 @@ impl std::error::Error for Denied {}
 
 /// The program that reads the apps: the one the settings name, else `janus-apple` beside the server.
 fn helper(app: &App) -> Result<PathBuf> {
-    if !app.cfg.apple_helper.is_empty() {
-        return Ok(PathBuf::from(&app.cfg.apple_helper));
+    if !app.steward_cfg.apple_helper.is_empty() {
+        return Ok(PathBuf::from(&app.steward_cfg.apple_helper));
     }
     let beside = std::env::current_exe()?.with_file_name("janus-apple");
     if beside.is_file() {

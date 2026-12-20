@@ -163,7 +163,7 @@ async fn watchdog_reports_stalled_subtasks() {
         "watchdog",
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["slow"], "T2": ["loop"], "T3": ["permission"] }),
-        |c| c.stall_after = Duration::from_secs(1),
+        |c| c.sessions.stall_after = Duration::from_secs(1),
     );
     let run = start(
         &h,

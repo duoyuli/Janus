@@ -18,11 +18,11 @@ use janus_model::record::status::RecordStatus;
 use janus_store::Db;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::broadcast;
 
-/// Everything `App` reads about where it lives and how it runs. Code reads these, never the
-/// process's settings, so an `App` over another home (a test's) stays inside it.
+/// What every part reads about where Janus lives and how it runs. Code reads these, never the
+/// process's settings, so an `App` over another home (a test's) stays inside it. Each part's own
+/// waits and limits are that part's (`Configs`).
 pub struct Config {
     /// Where everything in Janus home (~/.janus) lives: every path comes from here.
     pub layout: janus_base::layout::Layout,
@@ -30,73 +30,30 @@ pub struct Config {
     pub addr: String,
     /// The Node executable the ACP runtimes run on and are installed with.
     pub node: String,
-    /// How long an attempt may show no sign of work before the watchdog tells the lead.
-    pub stall_after: Duration,
-    /// How long a goal run waits on the queue, or one of its sessions for an agent seat, before
-    /// the person is told (`WAIT_NOTICE_AFTER`).
-    pub wait_notice_after: Duration,
-    /// How long a lead's session stays quiet with its goal still active before Janus asks it (`goal_settle`).
-    pub goal_settle: Duration,
-    /// How long Janus waits for the agent to confirm a steered message (`STEER_TIMEOUT`).
-    pub steer_timeout: Duration,
-    /// How long a failed attempt waits before its subtask is tried again (`RETRY_AFTER`).
-    pub retry_after: Duration,
-    /// How long after start the runtimes are first checked for a newer version
-    /// (`runtimes::FIRST_CHECK_AFTER`).
-    pub runtime_check_after: Duration,
-    /// How often the steward looks whether its brief or a look over what came in is due, and
-    /// reads the notifications (`steward::agent::work::TICK`).
-    pub steward_tick: Duration,
-    /// Maximum collaborator subtask attempts running concurrently in a run (`1..=32`).
-    pub max_concurrent_attempts: usize,
-    /// Goal runs working at the same time; more wait in the dispatch queue (`1..=32`).
-    pub max_running_runs: usize,
-    /// Agent processes open at the same time (`seats`); raised to `max_running_runs + 1` if lower.
-    pub max_agent_sessions: usize,
-    /// Chats whose sessions stay open at the same time; one more closes the one used longest ago.
-    pub max_open_chats: usize,
-    /// How long a session waits idle before its agent process is closed (`IDLE_AFTER`).
-    pub idle_after: Duration,
-    /// Default reference shown alongside reported token usage.
-    pub run_token_reference: Option<i64>,
     /// The person's own home folder, mirrored into every sandbox's HOME but what is hidden (`host_env`).
     pub host_home: PathBuf,
-    /// The one address phone access listens on; every interface without (`http::lan`).
-    pub lan_host: Option<std::net::IpAddr>,
-    /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
-    /// (`steward::wechat`).
-    pub wechat_url: String,
-    /// Where the connector presets are reached; empty for their makers' own servers, a
-    /// stand-in in tests (`steward::connectors`).
-    pub connectors_url: String,
-    /// Where the Gmail preset reads mail over IMAP; empty for Gmail's own (`imap.gmail.com`), a
-    /// stand-in in tests (`steward::connectors::mail`).
-    pub mail_url: String,
-    /// The program that reads Calendar, Reminders and Notes; empty for the `janus-apple` beside
-    /// the server, a stand-in in tests (`steward::connectors::apple`).
-    pub apple_helper: String,
-    /// Where the steward's plans move files to the Trash; empty for the system's, a folder in
-    /// tests (`steward::tidy::trash`).
-    pub trash_dir: String,
-    /// Whether the wiki's repository may be a folder on this Mac; only in tests
-    /// (`steward::wiki::remote`).
-    pub wiki_local_remotes: bool,
 }
 
-impl Config {
-    /// How many subtasks a run works on at once: `max_concurrent_attempts`, at least one.
-    pub fn attempt_slots(&self) -> usize {
-        self.max_concurrent_attempts.max(1)
-    }
+/// Everything `App` is built with: what every part reads (`Config`) and each part's own waits and
+/// limits, which the composition root builds from the settings (`main`) or a test's (`testkit`).
+pub struct Configs {
+    pub shared: Config,
+    pub sessions: crate::engine::session::SessionsConfig,
+    pub runs: crate::team::run::RunsConfig,
+    pub agents: crate::agents::AgentsConfig,
+    pub steward: crate::steward::StewardConfig,
+    pub devices: crate::devices::DevicesConfig,
+}
 
+impl Configs {
     /// The waits a test's settings shorten take their place; the rest stay as built in.
     pub fn shorten(&mut self, timers: &janus_base::config::Timers) {
         for (wait, shorter) in [
-            (&mut self.retry_after, timers.retry_after),
-            (&mut self.runtime_check_after, timers.runtime_check_after),
-            (&mut self.steward_tick, timers.steward_tick),
-            (&mut self.wait_notice_after, timers.wait_notice_after),
-            (&mut self.stall_after, timers.stall_after),
+            (&mut self.runs.retry_after, timers.retry_after),
+            (&mut self.agents.runtime_check_after, timers.runtime_check_after),
+            (&mut self.steward.tick, timers.steward_tick),
+            (&mut self.sessions.wait_notice_after, timers.wait_notice_after),
+            (&mut self.sessions.stall_after, timers.stall_after),
         ] {
             *wait = shorter.unwrap_or(*wait);
         }
@@ -109,6 +66,12 @@ impl Config {
 pub struct App {
     pub db: Db,
     pub cfg: Config,
+    /// Each part's own waits and limits (`Configs`).
+    pub(crate) sessions_cfg: crate::engine::session::SessionsConfig,
+    pub(crate) runs_cfg: crate::team::run::RunsConfig,
+    pub(crate) agents_cfg: crate::agents::AgentsConfig,
+    pub(crate) steward_cfg: crate::steward::StewardConfig,
+    pub(crate) devices_cfg: crate::devices::DevicesConfig,
     pub tx: broadcast::Sender<Event>,
     /// What the app's global stream tells it besides each new event (a run's status, a Loop, a
     /// team memory), so its lists follow without polling.
@@ -200,15 +163,21 @@ pub enum Change {
 
 impl App {
     /// An `App` over an open database: no run in memory, nothing in progress.
-    pub fn new(db: Db, cfg: Config) -> Arc<App> {
+    pub fn new(db: Db, cfg: Configs) -> Arc<App> {
+        let Configs { shared, sessions, runs, agents, steward, devices } = cfg;
         let (tx, _) = broadcast::channel(4096);
         let (changes, _) = broadcast::channel(1024);
         let (live, _) = broadcast::channel(1024);
         // Working leads hold their seats while their collaborators need some: never all of them.
-        let seats = janus_model::seats::Seats::new(cfg.max_agent_sessions.max(cfg.max_running_runs + 1));
+        let seats = janus_model::seats::Seats::new(sessions.max_agent_sessions.max(runs.max_running_runs + 1));
         Arc::new_cyclic(|me| App {
             db,
-            cfg,
+            cfg: shared,
+            sessions_cfg: sessions,
+            runs_cfg: runs,
+            agents_cfg: agents,
+            steward_cfg: steward,
+            devices_cfg: devices,
             tx,
             changes,
             live,

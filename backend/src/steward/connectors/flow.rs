@@ -242,7 +242,7 @@ impl App {
             None => {
                 let preset = ask.preset.context("要选连接哪一种")?;
                 self.refuse_second(preset)?;
-                let url = if preset == Preset::Custom { custom_url(&ask)? } else { preset.url(&self.cfg) };
+                let url = if preset == Preset::Custom { custom_url(&ask)? } else { preset.url(&self.steward_cfg) };
                 let c = Connector {
                     preset,
                     url,

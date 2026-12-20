@@ -12,7 +12,7 @@
 <a id="wechat_protocol"></a>
 ### 协议
 
-**协议**：腾讯的 iLink Bot 接口，按 `@tencent-weixin/openclaw-weixin` 2.4.10 实现（`ilink.rs` 的 `PROTOCOL`）：HTTPS 加 JSON，长轮询由 Janus 发起。起始地址是 `App.cfg.wechat_url`（`JANUS_WECHAT_URL`，默认 `https://ilinkai.weixin.qq.com`，只有测试改它），绑定后用 iLink 返回的地址；只连腾讯的 HTTPS 地址（`qq.com` 下的域名，或起始地址自己的域名），不带用户名、查询参数和片段，明文 HTTP 只在起始地址本身是本机回环地址（测试替身）时允许（`ilink.rs` 的 `address_ok`）。请求带 `iLink-App-Id: bot`、按协议版本编码的 `iLink-App-ClientVersion`，鉴权的请求带 `base_info`（`channel_version` 是 `2.4.10/janus-<版本>`，`bot_agent` 是 `Janus/<版本>`）。2026-12-03 在真实的 iLink 上验证过：扫码绑定（那次手机没有要数字）、文字、语音的转写、带 `context_token` 发回、断开后不再收；输入数字、「正在输入」的显示、超过 4000 字的拆段和令牌失效还没在真实的微信上遇到。
+**协议**：腾讯的 iLink Bot 接口，按 `@tencent-weixin/openclaw-weixin` 2.4.10 实现（`ilink.rs` 的 `PROTOCOL`）：HTTPS 加 JSON，长轮询由 Janus 发起。起始地址是 `StewardConfig::wechat_url`（`JANUS_WECHAT_URL`，默认 `https://ilinkai.weixin.qq.com`，只有测试改它），绑定后用 iLink 返回的地址；只连腾讯的 HTTPS 地址（`qq.com` 下的域名，或起始地址自己的域名），不带用户名、查询参数和片段，明文 HTTP 只在起始地址本身是本机回环地址（测试替身）时允许（`ilink.rs` 的 `address_ok`）。请求带 `iLink-App-Id: bot`、按协议版本编码的 `iLink-App-ClientVersion`，鉴权的请求带 `base_info`（`channel_version` 是 `2.4.10/janus-<版本>`，`bot_agent` 是 `Janus/<版本>`）。2026-12-03 在真实的 iLink 上验证过：扫码绑定（那次手机没有要数字）、文字、语音的转写、带 `context_token` 发回、断开后不再收；输入数字、「正在输入」的显示、超过 4000 字的拆段和令牌失效还没在真实的微信上遇到。
 
 <a id="wechat_connect"></a>
 ### 连接和页签

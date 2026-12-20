@@ -37,7 +37,7 @@ async fn gone(h: &Harness, id: &str) {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_idle_chat_stays_open() {
     let h = harness_with("seats-idle", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.idle_after = Duration::from_millis(300);
+        c.sessions.idle_after = Duration::from_millis(300);
     });
     let id = chat(&h, "你好").await;
     tokio::time::sleep(Duration::from_millis(1200)).await;
@@ -62,7 +62,7 @@ fn parks(h: &Harness, id: &str, why: &str) -> usize {
 #[tokio::test(flavor = "multi_thread")]
 async fn chats_beyond_the_limit_close_the_one_used_longest_ago() {
     let h = harness_with("seats-chats", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.max_open_chats = 2;
+        c.sessions.max_open_chats = 2;
     });
     let a = chat(&h, "一").await;
     let b = chat(&h, "二").await;
@@ -103,7 +103,7 @@ async fn chats_beyond_the_limit_close_the_one_used_longest_ago() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_busy_chat_stays_open_over_the_limit() {
     let h = harness_with("seats-busy", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.max_open_chats = 1;
+        c.sessions.max_open_chats = 1;
     });
     let busy = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     act(&h, &busy, json!({ "type": "message", "member": "lead", "text": "[slow] 想一想" }));
@@ -159,7 +159,7 @@ fn page(h: &Harness, id: &str) -> (bool, bool) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_stopped_chat_is_told_again_once_it_leaves_memory() {
     let h = harness_with("seats-relisted", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.max_open_chats = 1;
+        c.sessions.max_open_chats = 1;
     });
     let a = chat(&h, "一").await;
     let mut notices = Notices::new(&h.app);
@@ -189,9 +189,9 @@ async fn a_stopped_chat_is_told_again_once_it_leaves_memory() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_full_house_parks_the_idlest_session() {
     let h = harness_with("seats-full", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.max_running_runs = 1;
-        c.max_agent_sessions = 2;
-        c.idle_after = Duration::from_secs(3600);
+        c.runs.max_running_runs = 1;
+        c.sessions.max_agent_sessions = 2;
+        c.sessions.idle_after = Duration::from_secs(3600);
     });
     assert_eq!(h.app.seats.cap(), 2);
     let first = chat(&h, "一").await;
@@ -215,8 +215,8 @@ async fn a_full_house_parks_the_idlest_session() {
 fn working_leads_never_take_every_seat() {
     let dir = janus_base::testkit::scratch::dir("working_leads_never_take_every_seat");
     let app = test_app_with(&dir, |c| {
-        c.max_running_runs = 8;
-        c.max_agent_sessions = 3;
+        c.runs.max_running_runs = 8;
+        c.sessions.max_agent_sessions = 3;
     });
     assert_eq!(app.seats.cap(), 9);
 }
@@ -226,7 +226,7 @@ fn working_leads_never_take_every_seat() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_goal_lead_is_parked_only_after_delivery() {
     let h = harness_with("seats-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |c| {
-        c.idle_after = Duration::from_millis(300);
+        c.sessions.idle_after = Duration::from_millis(300);
     });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
@@ -280,9 +280,9 @@ async fn a_long_wait_for_a_seat_is_told_once() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["slow"], "T2": ["slow"] }),
         |c| {
-            c.max_running_runs = 1;
-            c.max_agent_sessions = 2;
-            c.wait_notice_after = Duration::from_millis(500);
+            c.runs.max_running_runs = 1;
+            c.sessions.max_agent_sessions = 2;
+            c.sessions.wait_notice_after = Duration::from_millis(500);
         },
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;

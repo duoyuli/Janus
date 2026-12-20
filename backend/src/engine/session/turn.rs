@@ -121,7 +121,7 @@ impl App {
                 && s.turn.tools.is_empty()
                 && s.asks < janus_model::session::goal_settle::ASKS
                 && !(ctx.subtask.is_none() && h.waits_for_board());
-            let settle = until(settle_wait.then_some(s.heard + self.cfg.goal_settle));
+            let settle = until(settle_wait.then_some(s.heard + self.sessions_cfg.goal_settle));
             let live_tick = until(crate::engine::session::live::live_due(s.turn));
             let records_tick = until(records.due());
             let next = tokio::select! {

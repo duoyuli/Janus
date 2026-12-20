@@ -101,7 +101,7 @@ impl App {
     fn trim_chats(&self, used: &Solo) {
         let chats: Vec<Arc<Solo>> = self.solos.all().into_iter().filter(|s| s.kind == SoloKind::Chat).collect();
         let open = chats.iter().filter(|s| s.hub.st.lock().unwrap().main.sid().is_some()).count();
-        let over = open.saturating_sub(self.cfg.max_open_chats);
+        let over = open.saturating_sub(self.sessions_cfg.max_open_chats);
         let mut idle: Vec<(i64, &Arc<Solo>)> = chats
             .iter()
             .filter(|s| !std::ptr::eq(s.as_ref(), used) && s.parkable(self))

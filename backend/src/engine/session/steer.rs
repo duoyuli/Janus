@@ -161,7 +161,7 @@ impl crate::app::App {
             Parked::Idle => {
                 format!(
                     "闲置了 {} 分钟，先关掉 Agent 进程；发消息时重新打开",
-                    self.cfg.idle_after.as_secs().div_ceil(60)
+                    self.sessions_cfg.idle_after.as_secs().div_ceil(60)
                 )
             }
             Parked::Full => {
@@ -170,7 +170,7 @@ impl crate::app::App {
             Parked::Chats => {
                 format!(
                     "同时开着的对话满了（{} 个），先关掉最久没用的这个；打开对话时重新打开",
-                    self.cfg.max_open_chats
+                    self.sessions_cfg.max_open_chats
                 )
             }
         }

@@ -142,9 +142,9 @@ async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
 async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
     let h = harness_with("steward-loop-seat", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }), |c| {
         // Two seats, the lead's and T1's, which holds it at work.
-        c.max_running_runs = 1;
-        c.max_agent_sessions = 2;
-        c.wait_notice_after = Duration::from_millis(500);
+        c.runs.max_running_runs = 1;
+        c.sessions.max_agent_sessions = 2;
+        c.sessions.wait_notice_after = Duration::from_millis(500);
     });
     steward(&h, "ask");
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;

@@ -25,7 +25,7 @@ impl App {
                 "prompt": self.prompt_blocks(h, conn, text),
                 "_meta": { "steering": { "idleBehavior": "promptRequired" } }
             }),
-            Some(self.cfg.steer_timeout),
+            Some(self.sessions_cfg.steer_timeout),
         );
         match asked.await {
             crate::engine::acp::client::Exchange::Answered(r) if r["outcome"] == "injected" => Steered::Injected,

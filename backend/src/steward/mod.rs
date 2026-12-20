@@ -38,6 +38,7 @@ use std::sync::{Arc, Mutex};
 
 pub mod agent;
 mod briefs;
+mod config;
 pub mod connectors;
 mod corrections;
 mod follow_ups;
@@ -61,6 +62,8 @@ use crate::steward::store::wechat::WechatDb;
 use crate::store::db::RecordsDb;
 pub use agent::work::MessageAsk;
 pub use wiki::{AnswerAsk, PageRestore, PageSave, RemoteAsk};
+
+pub use config::StewardConfig;
 
 #[cfg(test)]
 pub(crate) mod tests;

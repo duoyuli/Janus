@@ -2,7 +2,7 @@
 //! (testdata/fake_acp.py) in a scratch repository, and the waits and calls every flow uses.
 
 use super::*;
-use crate::app::Config;
+use crate::app::Configs;
 use crate::engine::action::ActionRequest;
 use crate::engine::holding::Holding;
 use crate::engine::holding::on_holding;
@@ -50,12 +50,12 @@ pub(super) fn harness(name: &str, members: &[(&str, bool)], script: Value) -> Ha
 /// An app over `dir` as a real Janus runs one: its routes served on a free local port, which the
 /// MCP URLs it hands to agents point at, so the scripted agent calls the janus tools over HTTP as
 /// a real one does. `set` changes some of its settings. Restarts in the tests make a new one.
-pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<App> {
+pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<App> {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
     let addr = listener.local_addr().unwrap().to_string();
     let app = test_app_with(dir, |cfg| {
-        cfg.addr = addr;
+        cfg.shared.addr = addr;
         set(cfg)
     });
     let served = app.clone();
@@ -96,7 +96,7 @@ pub(super) fn harness_with(
     name: &str,
     members: &[(&str, bool)],
     script: Value,
-    set: impl FnOnce(&mut Config),
+    set: impl FnOnce(&mut Configs),
 ) -> Harness {
     let dir = janus_base::testkit::scratch::dir(&format!("flow-{name}"));
     let (repo, fake) = (dir.join("repo"), dir.join("fake"));

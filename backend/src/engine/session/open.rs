@@ -402,7 +402,7 @@ impl App {
         // The wait is timed from its own `member.status`: a restart ends it, and the session
         // waits anew, from a new one, once it opens again.
         let since = now_ms();
-        let notice = tokio::time::sleep(self.cfg.wait_notice_after);
+        let notice = tokio::time::sleep(self.sessions_cfg.wait_notice_after);
         tokio::pin!(notice);
         let watched = h.tells_waits();
         let mut told = false;

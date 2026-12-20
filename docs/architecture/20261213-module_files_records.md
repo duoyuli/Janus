@@ -31,6 +31,7 @@ ACP 客户端和会话层的文件分成两张表。
 | --- | --- |
 | `backend/crates/janus-model/src/session/delivery.rs` | 说的话怎样进到会话：Janus 记下的提示是系统层的哪一部分或为什么发（`PromptChannel`），用户的消息怎样进的会话（`Delivery`） |
 | `backend/src/engine/session/mod.rs` | 会话层：一名 Agent 的一个 ACP 会话，不认识 Run 和 Solo，见 [ADR](../decisions/20261210-solos_and_session_layer.md)；子模块如下 |
+| `backend/src/engine/session/config.rs` | 会话层的时限和上限（`SessionsConfig`：停滞多久报告、等多久告诉用户、目标静下来多久再问、插话等确认多久、闲置多久关进程、同时开着的 Agent 进程和对话数），由组合根从设置构造 |
 | `backend/src/engine/session/log.rs` | 持有者的事件记录（`Log`：序号，删除后不再写）和写入（`App::write`、`App::store`：给 `Ev` 加上记录 id、时间和序号），成员状态的事件（`status_ev`） |
 | `backend/src/engine/session/history.rs` | 持有者的日志里会话的过去，给重新打开的会话用：最近说过的话（`recent_exchanges`）、没送到 Agent 的消息（`restore_notes`）、交给用户还没回答的提问（`open_lead_questions`）、Janus 停下时用户是否接管着会话（`held_when_stopped`）；目标 Run 和 Solo 共用 |
 | `backend/src/engine/session/hub.rs` | 一个持有者的会话共用的东西（`Hub`）：id 和记录、语言、工作目录、成员、座位顺序、资源库的 MCP 路由，以及会话状态的锁 |
@@ -105,6 +106,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/src/team/run/orchestrator/run_state.rs` | Run、子任务和尝试的内存状态（`Run`、`Subtask`、`RunState`、成员快照 `Member`）和它们用到的时间常量 |
 | `backend/src/team/run/orchestrator/merge.rs` | 把 worktree 里的结果带回用户的分支：每次交付时（`run.merged`；上次合并之后还有没完成的子任务时先不带回，`held`），以及验收一次没能带回的交付时（`run.accepted`）；记下这次留下的提交，下一次从它开始 |
 | `backend/src/team/run/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），以及记下它关了（`session.parked`） |
+| `backend/src/team/run/config.rs` | 目标 Run 的时限和上限（`RunsConfig`：失败后重试的等待、同时进行的尝试和 Run 的上限、用量的参考值），由组合根从设置构造 |
 | `backend/src/team/run/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
 | `backend/src/team/run/orchestrator/lifecycle.rs` | 驱动 Run：开始前的提醒、调度循环、交付，删除时去掉它的 worktree |
 | `backend/src/team/run/lead/mod.rs` | 负责人：目标会话（`lead_goal`）、负责人说明（`goal_collaboration`）、推送进会话的看板消息，交付之后的一轮怎样收尾，以及记下系统层和发出的提示（`record_system`、`record_session_prompt`） |
@@ -136,6 +138,7 @@ ACP 客户端和会话层的文件分成两张表。
 | 文件 | 职责 |
 | --- | --- |
 | `backend/src/steward/mod.rs` | 管家（`App` 的一部分）：设置（`Settings`，密钥单独存）、同意、信息源（`Source`）、内存里的状态（`StewardState`），删除全部数据；子模块按功能分：`sources/`（信息源插件和收集；`notifications` 和 `bplist` 读通知中心的数据库，`notification_items` 每分钟收集通知，存成条目）、`connectors/`（连接的账号和本机的 Apple 应用：`flow` 连接和登录，`collect` 收集外部账号的 Agent，`mail` 是 Gmail 的只读 IMAP 工具，`apple` 读日历、提醒事项和备忘录，`lookup` 回答时查，`view` 卡片）、`wiki/`（用户能改的 Wiki：`page` 读写一页，`store` 管文件和 Git，`edit` 是管家改页的规则，`about_you` 从「我」页做出给对话和团队的「关于你」）、`follow_ups`（跟进和把它交给团队、数字员工或 Agent）、`corrections`（团队记忆整理按用户的纠正写了偏好、做法时，Janus 记的那条跟进）、`sidecar/`（pi SDK 的 sidecar：安装、起进程和一轮的协议）、`agent/`（管家自己的 Agent：`conversation` 是前台的常驻 Agent，用户的消息和写简报的请求排成一条队列、插进进行中的一轮、存回答和简报；`work` 是前台和后台两条线、每分钟的检查、归纳和夜里的回看、用户对操作记录的操作，随消息发的图片；`tools` 是管家的工具和自主等级；`library` 是前台用资源库的 Skill 和 MCP 服务器的工具；`shell` 是前台以用户的账号运行命令的工具；`prompts` 是系统提示和简报的提示；`model_error` 把调用模型的错误说成用户知道去哪改的话）、`teams/`（转交：看得到哪些团队、转交的工具和提示；`drafts` 起草、等用户的话再派出目标 Run 或开对话；`chats` 是对话能在哪里开、和谁、最后说了什么、用户有没有接手；`runs` 是派出的 Run 和开的对话怎样了、转话、回答和停下；`view` 是「转交」页；`messages` 把派出的 Run 和开的对话的动静写进管家的对话）、`briefs`（每日简报的请求、存下和回顾）、`tidy/`（收拾文件夹的方案；`ops` 检查、执行和撤销改动，`trash` 移到废纸篓）、`wechat/`（接微信 ClawBot：`ilink` 是腾讯 iLink Bot 接口，`receive` 收消息和发回回答，`brief` 把每日简报、团队消息和到期提醒发到微信）、`view/`（给应用的视图；`activity` 是操作记录，`wechat` 是发到微信的那些的说法）；存储在 `backend/src/steward/store/` 的 `mod.rs`、`activity.rs`（操作记录）、`notifications.rs`（读通知的游标）、`teams.rs`（交给团队和对话）、`tidy.rs`（收拾方案）、`wiki.rs`（Wiki 的引用、建议和跟进）和 `wechat.rs`（微信连接），接口在 `backend/src/api/steward.rs`（只回答本机应用），sidecar 的脚本（`sidecar.mjs`，让上下文不超过模型窗口的 `context.mjs` 和它的测试）和 lockfile 在 `backend/crates/janus-assets/sidecar/`。见[管家](../domains/20261202-steward.md) |
+| `backend/src/steward/config.rs` | 管家的节拍和它连到的外部地址（`StewardConfig`：多久看一次、微信、连接器、Gmail、读日历的程序、废纸篓、Wiki 能否用本机仓库；后几项只有测试改），由组合根从设置构造 |
 | `backend/crates/janus-model/src/schedule.rs` | 值班的时间表：五段 cron，按 Janus 的时区的墙上时间算下一次 |
 | `backend/src/team/memory/mod.rs` | 团队记忆：记忆的读写规则和 `recall`、`remember`、`forget` 工具、注入会话系统层的那一节、交付后自动开始和手动开始的整理（`kind` 为 `consolidation` 的 Solo）；子模块 `tools` 是这三个工具（按会话的持有者 `Holder` 和权限 `MemoryAccess` 调用，不区分目标 Run 和 Solo），`refs` 是记忆依据的文件和它们变了没有，`history` 是用户的改动和每条记忆的历史版本，`consolidation` 是整理的开始、说明、收尾和撤销，`said` 是交付的 Run 里说过的话和对谁说的，见[团队记忆](../domains/20261123-team_memory.md) |
 | `backend/src/team/loops/mod.rs` | 团队值班：设置、时钟（开工与摸鱼）、开工的提示、系统层和值班的 MCP 工具；`loops/words.rs` 是客户端读到的值班文字（时间表、状态、下次醒来，按 Janus 的时区），见[团队值班](../domains/20261121-loops.md) |

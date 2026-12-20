@@ -659,7 +659,7 @@ async fn a_retry_that_would_share_owned_files_with_open_work_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_retry_whose_session_never_opened_starts_as_the_lead_asked() {
     let h = harness_with("retry-open-fails", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |c| {
-        c.retry_after = Duration::from_millis(300)
+        c.runs.retry_after = Duration::from_millis(300)
     });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;

@@ -744,7 +744,7 @@ async fn a_queued_slash_command_goes_in_as_a_turn_of_its_own() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_steer_without_an_answer_is_not_sent_again() {
     let h = harness_with("chat-steer-unsure", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.steer_timeout = Duration::from_millis(300)
+        c.sessions.steer_timeout = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
     std::fs::write(h.dir.join("fake/steer-mute"), "").unwrap();

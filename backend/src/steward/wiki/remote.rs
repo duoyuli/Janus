@@ -255,7 +255,7 @@ fn check(line: String, state: &str, detail: String) -> Value {
 impl App {
     /// `git` talking to the wiki's repository with this Mac's sign-ins.
     async fn remote_git(&self, store: &Store, args: &[&str], limit: Duration) -> Result<String> {
-        janus_base::git::remote(&store.dir, args, limit, Reach::Signed, self.cfg.wiki_local_remotes).await
+        janus_base::git::remote(&store.dir, args, limit, Reach::Signed, self.steward_cfg.wiki_local_remotes).await
     }
 
     /// Test `url` and, when it passes, keep the wiki in sync with it: the lines of the test, and
@@ -266,7 +266,7 @@ impl App {
         let mut checks: Vec<Value> = vec![];
         let failed = |checks: Vec<Value>| Ok(json!({ "connected": false, "checks": checks }));
         let what = tr!(l, "地址", "Address");
-        let addr = match address(&url, self.cfg.wiki_local_remotes, l) {
+        let addr = match address(&url, self.steward_cfg.wiki_local_remotes, l) {
             Ok(a) => a,
             Err(e) => {
                 checks.push(check(what, "failed", format!("{e:#}")));
@@ -298,7 +298,7 @@ impl App {
         match open {
             None => checks.push(check(what, "ok", tr!(l, "这台 Mac 上的仓库", "A repository on this Mac"))),
             Some(open) => {
-                let local = self.cfg.wiki_local_remotes;
+                let local = self.steward_cfg.wiki_local_remotes;
                 match janus_base::git::remote(&store.dir, &["ls-remote", &open], TEST_LIMIT, Reach::Anonymous, local)
                     .await
                 {

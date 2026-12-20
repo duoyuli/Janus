@@ -157,4 +157,4 @@
 
 场景不实时等产品里的定时器。共用的服务启动时带着缩短的等待（`product.py` 的 `SHORT_WAITS`，变量见[配置：测试缩短的等待](../interfaces/20261031-configuration.md#test_timers)）：尝试失败后 1 秒重试，而不是 30 秒；管家的周期是 2 秒，而不是 1 分钟。自带服务的场景默认用产品的时长，要缩短时在 `ctx.private(...)` 里自己设，要和共用的服务一样就传 `**ctx.short_waits`（`steward-wiki-sync`）：`steward` 也这样；`runtime-updates` 把首次检查运行组件更新设成启动后 15 秒（重启服务后，应用要在下一次检查之前自己读到恢复的版本），第一次检查在替身 registry 上等到应用显示了升级前的版本才得到回答，不和应用打开设置页赛跑，并让 npm 不重试失败的下载（`npm_config_fetch_retries=0`，否则故意失败的那次安装要在 npm 自己的重试里等 70 秒）。真实 Agent 的冒烟场景不缩短，和用户的 Janus 一样运行。
 
-这些时长的默认值由后端测试 `settings_shorten_only_the_waits_they_name` 断言，端到端测试只验证等够之后发生的事。新场景要等某个定时器时，先把它收进 `App.cfg` 并加进 `config::Timers`，不在场景里实时等。
+这些时长的默认值由后端测试 `settings_shorten_only_the_waits_they_name` 断言，端到端测试只验证等够之后发生的事。新场景要等某个定时器时，先把它收进所属部分的配置（如 `RunsConfig`）并加进 `config::Timers` 和 `Configs::shorten`，不在场景里实时等。

@@ -359,7 +359,7 @@ fn watched_as_held(app: &App, run: &str, subtask: &str) -> bool {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_takeover_outlives_a_failed_turn() {
     let h = harness_with("held-fail", &[("lead", false), ("m1", true)], json!({ "T1": ["slow", "fail", "ok"] }), |c| {
-        c.retry_after = Duration::from_millis(300)
+        c.runs.retry_after = Duration::from_millis(300)
     });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
@@ -460,7 +460,7 @@ async fn a_message_left_for_a_held_retry_goes_in_on_hand_back() {
         "held-fail-note",
         &[("lead", false), ("m1", true)],
         json!({ "T1": ["slow", "fail", "ok"] }),
-        |c| c.retry_after = Duration::from_secs(2),
+        |c| c.runs.retry_after = Duration::from_secs(2),
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
@@ -736,7 +736,7 @@ async fn new_goal_after_a_restart(name: &str, goal: Value) {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_goal_hands_a_held_lead_back() {
     let h = harness_with("lead-held-goal", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1"] }), |c| {
-        c.retry_after = Duration::from_millis(300)
+        c.runs.retry_after = Duration::from_millis(300)
     });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "the lead's goal", |e| {

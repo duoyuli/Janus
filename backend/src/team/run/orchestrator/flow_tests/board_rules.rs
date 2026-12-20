@@ -226,7 +226,7 @@ async fn an_attempt_that_keeps_asking_goes_to_the_lead() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_attempt_is_retried_after_a_pause() {
     let h = harness_with("retry-pause", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "ok"] }), |c| {
-        c.retry_after = Duration::from_millis(1500)
+        c.runs.retry_after = Duration::from_millis(1500)
     });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
@@ -265,7 +265,7 @@ async fn a_failed_attempt_is_retried_after_a_pause() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cancel_during_the_retry_pause_holds() {
     let h = harness_with("retry-cancel", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "ok"] }), |c| {
-        c.retry_after = Duration::from_millis(2500)
+        c.runs.retry_after = Duration::from_millis(2500)
     });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 failed once", |e| subtask_event(e, "subtask.retry_scheduled", "T1")).await;
@@ -288,7 +288,7 @@ async fn a_cancel_during_the_retry_pause_holds() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_restart_during_the_retry_pause_goes_back_into_the_session() {
     let h = harness_with("retry-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "ok"] }), |c| {
-        c.retry_after = Duration::from_secs(600)
+        c.runs.retry_after = Duration::from_secs(600)
     });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 failed once", |e| subtask_event(e, "subtask.retry_scheduled", "T1")).await;
@@ -334,7 +334,7 @@ fn after_failures(evs: &[Event], id: &str) -> Vec<String> {
 async fn a_retry_without_progress_pauses_the_run() {
     let h =
         harness_with("retry-stuck", &[("lead", false), ("m1", true)], json!({ "T1": ["fail", "fail", "ok"] }), |c| {
-            c.retry_after = Duration::from_millis(300)
+            c.runs.retry_after = Duration::from_millis(300)
         });
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
@@ -386,7 +386,7 @@ async fn a_second_session_breaking_off_adds_to_the_pause() {
         "retry-stuck-two",
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["fail", "holdfail:t1-go", "ok"], "T2": ["fail", "holdfail:t2-go", "ok"] }),
-        |c| c.retry_after = Duration::from_millis(300),
+        |c| c.runs.retry_after = Duration::from_millis(300),
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({}))])).await;
     wait_until(&h.app, &run, "both retries at work", |e| started(e, "T1").len() == 2 && started(e, "T2").len() == 2)
@@ -430,7 +430,7 @@ async fn a_retry_with_progress_still_counts() {
         ("retry-planned", "plan-fail"),
     ] {
         let h = harness_with(name, &[("lead", false), ("m1", true)], json!({ "T1": ["fail", retry] }), |c| {
-            c.retry_after = Duration::from_millis(300)
+            c.runs.retry_after = Duration::from_millis(300)
         });
         let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
         wait_until(&h.app, &run, "T1 failed", |e| subtask_event(e, "subtask.failed", "T1")).await;
@@ -451,7 +451,7 @@ async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
         "retry-stuck-restart",
         &[("lead", false), ("m1", true)],
         json!({ "T1": ["fail", "fail", "ok"] }),
-        |c| c.retry_after = Duration::from_millis(300),
+        |c| c.runs.retry_after = Duration::from_millis(300),
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
@@ -493,7 +493,7 @@ async fn an_upstream_revision_reaches_a_subtask_between_attempts() {
         "amend-between",
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["ok"], "T2": ["fail", "ok"] }),
-        |c| c.retry_after = Duration::from_millis(3000),
+        |c| c.runs.retry_after = Duration::from_millis(3000),
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m2", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.app, &run, "T2 failed once", |e| {

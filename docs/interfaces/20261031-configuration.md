@@ -44,7 +44,7 @@ max_open_chats = 8
 <a id="test_timers"></a>
 ### 测试缩短的等待
 
-下面几个等待时长只给测试用：端到端测试启动服务时用环境变量把它们调短，场景就不用实时等上几分钟。值是毫秒，必须是正整数，其他写法按没有设置处理；没有 `config.toml` 键。不设置时是默认值，后端的单元测试（`settings_shorten_only_the_waits_they_name`）断言这些默认值没有变。启动时它们写进 `App.cfg`（`Config::shorten`），代码只读 `App.cfg`。
+下面几个等待时长只给测试用：端到端测试启动服务时用环境变量把它们调短，场景就不用实时等上几分钟。值是毫秒，必须是正整数，其他写法按没有设置处理；没有 `config.toml` 键。不设置时是默认值，后端的单元测试（`settings_shorten_only_the_waits_they_name`）断言这些默认值没有变。启动时它们写进所属部分的配置（`Configs::shorten`：`RunsConfig`、`AgentsConfig`、`StewardConfig`、`SessionsConfig`），代码只读这些配置。
 
 | 环境变量 | 默认值 | 等的是什么 |
 | --- | --- | --- |

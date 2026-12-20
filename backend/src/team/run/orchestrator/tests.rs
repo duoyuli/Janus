@@ -1111,9 +1111,9 @@ fn settings_shorten_only_the_waits_they_name() {
         janus_base::config::Timers { retry_after: Some(short), steward_tick: Some(short), ..Default::default() };
     let dir = janus_base::testkit::scratch::dir("shortened-waits");
     let app = test_app_with(&dir, |c| c.shorten(&timers));
-    assert_eq!((app.cfg.retry_after, app.cfg.steward_tick), (short, short));
-    assert_eq!(app.cfg.runtime_check_after, crate::agents::runtimes::FIRST_CHECK_AFTER);
-    assert_eq!(app.cfg.stall_after, STALL_AFTER);
+    assert_eq!((app.runs_cfg.retry_after, app.steward_cfg.tick), (short, short));
+    assert_eq!(app.agents_cfg.runtime_check_after, crate::agents::runtimes::FIRST_CHECK_AFTER);
+    assert_eq!(app.sessions_cfg.stall_after, STALL_AFTER);
 }
 
 /// A lead's goal is followed again after a restart only when the agent last said it was active

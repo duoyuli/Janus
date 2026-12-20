@@ -484,7 +484,7 @@ impl App {
         h.hub().st.lock().unwrap().main.used_now();
         // A chat that has just opened or answered is the one used last: one beyond the limit closes.
         h.waiting(self);
-        let mut idle = Box::pin(tokio::time::sleep(self.cfg.idle_after));
+        let mut idle = Box::pin(tokio::time::sleep(self.sessions_cfg.idle_after));
         loop {
             tokio::select! {
                 cmd = ctl.rx.recv() => match cmd {
@@ -507,7 +507,7 @@ impl App {
                         h.park(self, Parked::Idle);
                         return Ok(None);
                     }
-                    idle.as_mut().reset(tokio::time::Instant::now() + self.cfg.idle_after);
+                    idle.as_mut().reset(tokio::time::Instant::now() + self.sessions_cfg.idle_after);
                 }
                 msg = rx.recv() => match msg {
                     None | Some(Incoming::Closed) => return Err(anyhow!("Agent 进程已退出")),

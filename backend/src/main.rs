@@ -15,7 +15,7 @@ mod store;
 mod team;
 mod usage;
 
-use crate::app::{App, Config};
+use crate::app::{App, Config, Configs};
 use anyhow::Result;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -150,31 +150,39 @@ async fn main() -> Result<()> {
             foreign.join("、")
         ));
     }
-    let mut cfg = Config {
-        layout,
-        addr: settings.addr.clone(),
-        node: settings.node.clone(),
-        stall_after: crate::team::run::orchestrator::STALL_AFTER,
-        wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
-        goal_settle: janus_model::session::goal_settle::SETTLE,
-        steer_timeout: crate::engine::session::STEER_TIMEOUT,
-        retry_after: crate::team::run::orchestrator::RETRY_AFTER,
-        runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER,
-        steward_tick: steward::agent::work::TICK,
-        max_concurrent_attempts: settings.max_concurrent_attempts,
-        max_running_runs: settings.max_running_runs,
-        max_agent_sessions: settings.max_agent_sessions,
-        max_open_chats: settings.max_open_chats,
-        idle_after: crate::team::run::orchestrator::IDLE_AFTER,
-        run_token_reference: settings.run_token_reference,
-        host_home: settings.host_home.clone(),
-        lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)?,
-        wechat_url: settings.wechat_url.clone(),
-        connectors_url: settings.connectors_url.clone(),
-        mail_url: settings.mail_url.clone(),
-        apple_helper: settings.apple_helper.clone(),
-        trash_dir: settings.trash_dir.clone(),
-        wiki_local_remotes: settings.wiki_local_remotes,
+    let mut cfg = Configs {
+        shared: Config {
+            layout,
+            addr: settings.addr.clone(),
+            node: settings.node.clone(),
+            host_home: settings.host_home.clone(),
+        },
+        sessions: crate::engine::session::SessionsConfig {
+            stall_after: crate::team::run::orchestrator::STALL_AFTER,
+            wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
+            goal_settle: janus_model::session::goal_settle::SETTLE,
+            steer_timeout: crate::engine::session::STEER_TIMEOUT,
+            idle_after: crate::team::run::orchestrator::IDLE_AFTER,
+            max_agent_sessions: settings.max_agent_sessions,
+            max_open_chats: settings.max_open_chats,
+        },
+        runs: crate::team::run::RunsConfig {
+            retry_after: crate::team::run::orchestrator::RETRY_AFTER,
+            max_concurrent_attempts: settings.max_concurrent_attempts,
+            max_running_runs: settings.max_running_runs,
+            run_token_reference: settings.run_token_reference,
+        },
+        agents: crate::agents::AgentsConfig { runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER },
+        steward: steward::StewardConfig {
+            tick: steward::agent::work::TICK,
+            wechat_url: settings.wechat_url.clone(),
+            connectors_url: settings.connectors_url.clone(),
+            mail_url: settings.mail_url.clone(),
+            apple_helper: settings.apple_helper.clone(),
+            trash_dir: settings.trash_dir.clone(),
+            wiki_local_remotes: settings.wiki_local_remotes,
+        },
+        devices: crate::devices::DevicesConfig { lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)? },
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
@@ -192,14 +200,14 @@ async fn main() -> Result<()> {
     periodic(
         &app,
         "runtime update check stopped",
-        app.cfg.runtime_check_after,
+        app.agents_cfg.runtime_check_after,
         crate::agents::runtimes::CHECK_EVERY,
         |app| async move { Ok(tokio::task::spawn_blocking(move || app.check_runtime_updates()).await?) },
     );
     // The steward: whether the daily brief is due, every minute; collecting its notifications,
     // every minute, and its other sources, every quarter hour. The three by the minute start one
     // after another, a quarter of a minute apart.
-    let minute = app.cfg.steward_tick;
+    let minute = app.steward_cfg.tick;
     periodic(
         &app,
         "steward brief not written",
@@ -225,7 +233,7 @@ async fn main() -> Result<()> {
     );
     // Goal runs that have waited long on the queue: looked over every minute (more often when a
     // test shortens the wait), each told once.
-    let queue_every = Duration::from_secs(60).min(app.cfg.wait_notice_after);
+    let queue_every = Duration::from_secs(60).min(app.sessions_cfg.wait_notice_after);
     periodic(&app, "dispatch queue not looked over", queue_every, queue_every, |app| async move {
         tokio::task::spawn_blocking(move || app.watch_queue()).await?
     });

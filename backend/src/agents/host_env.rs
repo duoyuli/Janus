@@ -533,7 +533,7 @@ mod tests {
     fn janus_home_is_always_hidden() {
         let dir = janus_base::testkit::scratch::dir("janus_home_is_always_hidden");
         let app = crate::app::test_app_with(&dir.join("host-home/.janus"), |c| {
-            c.host_home = dir.join("host-home");
+            c.shared.host_home = dir.join("host-home");
         });
         assert_eq!(app.host_hidden().unwrap().last().unwrap(), ".janus");
         let agent = app.cfg.layout.agent_sandbox("a1");

@@ -171,7 +171,7 @@ async fn stand_in() -> (String, Shared) {
 fn ready(name: &str, url: &str) -> Arc<App> {
     let home = janus_base::testkit::scratch::dir(&format!("wechat-{name}")).join("home");
     let url = url.to_string();
-    let app = test_app_with(&home, |c| c.wechat_url = url);
+    let app = test_app_with(&home, |c| c.steward.wechat_url = url);
     crate::app::testkit::stand_in_steward(&app);
     crate::app::testkit::set_up_steward(&app, json!({}));
     app
@@ -375,7 +375,7 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
     })
     .await;
     // A restart: the same home, receiving again from where it was kept.
-    let again = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
+    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     crate::app::testkit::stand_in_steward(&again);
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
@@ -676,7 +676,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     old.poll.abort();
     old.answer.abort();
     app.end_steward_conversation();
-    let again = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
+    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
     std::fs::write(&go, "").unwrap();
     until("answered after the restart", || !s.lock().unwrap().sent.is_empty()).await;
@@ -702,7 +702,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     v["contextAt"] = json!(janus_base::util::now_ms() - 25 * 3600 * 1000);
     crate::agents::environment::write_secrets(&file, &v).unwrap();
-    let third = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
+    let third = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     third.wechat_resume().unwrap();
     let msgs = wechat_messages(&third);
     assert_eq!(msgs.last().unwrap()["delivery"]["text"], "没回答：Janus 中途停了，这条不再回答");
@@ -739,7 +739,7 @@ async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
     app.db.add_message(&waiting).unwrap();
     app.db.put_outbox(&waiting.id, OutboxKind::Answer, WechatDelivery::Pending, waiting.at).unwrap();
 
-    let again = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
+    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
     until("both sent", || s.lock().unwrap().sent.len() == 3).await;
     let texts = texts_sent(&s);
@@ -760,7 +760,7 @@ async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
     let kept = stop_with_answer_kept(&again);
     let reply = again.steward_answer(&kept, || true).await.unwrap().unwrap();
     context_aged(&again, 25);
-    let third = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
+    let third = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     third.wechat_resume().unwrap();
     assert_eq!(third.db.outbox(&kept.id).unwrap().map(|(d, _)| d), Some(WechatDelivery::Interrupted));
     assert_eq!(under(&third, &reply.reply.id), Some(json!("没发回微信：Janus 中途停了")));
@@ -809,7 +809,7 @@ async fn a_start_after_the_consent_went_does_not_receive() {
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
-    let again = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
+    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
     assert!(again.steward.wechat.receiving.lock().unwrap().is_none(), "nothing receives");
     assert!(again.db.wechat_link().unwrap().is_none() && !again.cfg.layout.steward_wechat().exists(), "both removed");
@@ -825,7 +825,7 @@ async fn a_token_and_a_row_that_do_not_match_are_no_connection() {
     let file = app.cfg.layout.steward_wechat();
     crate::agents::environment::write_secrets(&file, &json!({ "botId": "another-bot", "botToken": "t" })).unwrap();
     assert_eq!(wechat(&app)["state"], "off", "a token of another bot is not this connection's");
-    let again = test_app_with(app.cfg.layout.home(), |c| c.wechat_url = url.clone());
+    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
     assert!(again.db.wechat_link().unwrap().is_none() && !file.exists(), "both removed");
 

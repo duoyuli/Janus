@@ -128,7 +128,7 @@ impl App {
                     LeadNext::Reopen => format!(
                         "负责人的会话异常结束：{}。{} 秒后回到它的会话继续推进目标",
                         clip(&error, 120),
-                        app.cfg.retry_after.as_secs()
+                        app.runs_cfg.retry_after.as_secs()
                     ),
                     LeadNext::Pause if work == Some(LeadWork::Thought) => format!(
                         "负责人重新打开会话后连续 {THOUGHT_ONLY_REOPENS} 次只思考、没有动手就断了：{}。任务暂停，你点「继续」后它回到原来的会话",
@@ -146,7 +146,7 @@ impl App {
                 );
                 match next {
                     LeadNext::Stop => break,
-                    LeadNext::Reopen => tokio::time::sleep(app.cfg.retry_after).await,
+                    LeadNext::Reopen => tokio::time::sleep(app.runs_cfg.retry_after).await,
                     LeadNext::Pause => {
                         // Checked under the lock above; a pause that could not be set is a stop.
                         if !app.janus_pause(&r, &mut r.hub.st.lock().unwrap(), None, "lead", &error) {

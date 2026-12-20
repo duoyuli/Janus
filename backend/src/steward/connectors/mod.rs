@@ -357,7 +357,7 @@ impl Preset {
     }
 
     /// Its server: the maker's own, or the tests' (`JANUS_CONNECTORS_URL`, `JANUS_MAIL_URL`).
-    fn url(self, cfg: &crate::app::Config) -> String {
+    fn url(self, cfg: &crate::steward::StewardConfig) -> String {
         // The tests' stand-in for every MCP preset, when there is one.
         let stand_in = (!cfg.connectors_url.is_empty())
             .then(|| format!("{}/{}", cfg.connectors_url.trim_end_matches('/'), self.as_str()));

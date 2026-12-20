@@ -113,7 +113,7 @@ async fn a_working_lead_is_not_pushed_a_finished_subtask() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_claude_lead_monitors_its_events_file_until_the_board_wakes_it() {
     let h = harness_with("native-monitor", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:t1-go"] }), |c| {
-        c.goal_settle = Duration::from_secs(1)
+        c.sessions.goal_settle = Duration::from_secs(1)
     });
     std::fs::write(h.dir.join("fake/monitor"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;

@@ -5,6 +5,7 @@
 
 pub(crate) mod ask;
 pub(crate) mod calls;
+pub(crate) mod config;
 pub(crate) mod converse;
 pub(crate) mod ctx;
 pub(crate) mod delete;
@@ -31,6 +32,7 @@ pub(crate) mod watch;
 
 pub(crate) use ask::{Ask, Decision, Owner, Pending};
 pub use ask::{InputAction, Withdrawal};
+pub use config::SessionsConfig;
 pub(crate) use ctx::{Ctx, PromptSession};
 pub use delete::Deleted;
 pub use holder::Cancelled;

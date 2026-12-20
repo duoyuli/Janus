@@ -1,8 +1,10 @@
 //! What tests build an `App` from: a fresh home with the stand-in runtimes installed, and its
 //! steward set up with the stand-in sidecar.
 
-use super::{App, Config};
+use super::{App, Config, Configs};
 use crate::engine::session::STEER_TIMEOUT;
+use crate::engine::session::SessionsConfig;
+use crate::team::run::RunsConfig;
 use crate::team::run::orchestrator::{IDLE_AFTER, STALL_AFTER};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -49,44 +51,52 @@ pub(crate) fn test_app(dir: &Path) -> Arc<App> {
 }
 
 /// `test_app` with some of its settings changed by `set`.
-pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<App> {
+pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<App> {
     std::fs::create_dir_all(dir).unwrap();
     let layout = janus_base::layout::Layout::new(dir);
     stand_in_runtimes(&layout);
-    let mut cfg = Config {
-        layout,
-        addr: "127.0.0.1:7878".into(),
-        // The stand-in runtimes are Python scripts: see `stand_in_runtimes`.
-        node: "python3".into(),
-        stall_after: STALL_AFTER,
-        wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
-        goal_settle: janus_model::session::goal_settle::SETTLE,
-        steer_timeout: STEER_TIMEOUT,
-        // Tests retry at once; the one about the pause sets it.
-        retry_after: Duration::ZERO,
-        runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER,
-        steward_tick: crate::steward::agent::work::TICK,
-        max_concurrent_attempts: janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-        max_running_runs: janus_base::config::DEFAULT_MAX_RUNNING_RUNS,
-        max_agent_sessions: janus_base::config::DEFAULT_MAX_AGENT_SESSIONS,
-        max_open_chats: janus_base::config::DEFAULT_MAX_OPEN_CHATS,
-        idle_after: IDLE_AFTER,
-        run_token_reference: None,
-        host_home: dir.join("host-home"),
+    let mut cfg = Configs {
+        shared: Config {
+            layout,
+            addr: "127.0.0.1:7878".into(),
+            // The stand-in runtimes are Python scripts: see `stand_in_runtimes`.
+            node: "python3".into(),
+            host_home: dir.join("host-home"),
+        },
+        sessions: SessionsConfig {
+            stall_after: STALL_AFTER,
+            wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
+            goal_settle: janus_model::session::goal_settle::SETTLE,
+            steer_timeout: STEER_TIMEOUT,
+            idle_after: IDLE_AFTER,
+            max_agent_sessions: janus_base::config::DEFAULT_MAX_AGENT_SESSIONS,
+            max_open_chats: janus_base::config::DEFAULT_MAX_OPEN_CHATS,
+        },
+        runs: RunsConfig {
+            // Tests retry at once; the one about the pause sets it.
+            retry_after: Duration::ZERO,
+            max_concurrent_attempts: janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
+            max_running_runs: janus_base::config::DEFAULT_MAX_RUNNING_RUNS,
+            run_token_reference: None,
+        },
+        agents: crate::agents::AgentsConfig { runtime_check_after: crate::agents::runtimes::FIRST_CHECK_AFTER },
+        steward: crate::steward::StewardConfig {
+            tick: crate::steward::agent::work::TICK,
+            // Nothing listens there: a test that binds WeChat starts a stand-in and sets its address.
+            wechat_url: "http://127.0.0.1:9".into(),
+            connectors_url: String::new(),
+            mail_url: String::new(),
+            apple_helper: String::new(),
+            // Never the person's Trash.
+            trash_dir: dir.join("trash").to_string_lossy().into_owned(),
+            wiki_local_remotes: true,
+        },
         // Phone access on the loopback: a test binary listening on the network waits on the macOS
         // firewall's question, asked again for every build.
-        lan_host: Some(std::net::Ipv6Addr::LOCALHOST.into()),
-        // Nothing listens there: a test that binds WeChat starts a stand-in and sets its address.
-        wechat_url: "http://127.0.0.1:9".into(),
-        connectors_url: String::new(),
-        mail_url: String::new(),
-        apple_helper: String::new(),
-        // Never the person's Trash.
-        trash_dir: dir.join("trash").to_string_lossy().into_owned(),
-        wiki_local_remotes: true,
+        devices: crate::devices::DevicesConfig { lan_host: Some(std::net::Ipv6Addr::LOCALHOST.into()) },
     };
     set(&mut cfg);
-    App::new(db(&cfg.layout), cfg)
+    App::new(db(&cfg.shared.layout), cfg)
 }
 
 /// The database of `layout` for a test (`janus_store::testkit::db`), checking every setup object

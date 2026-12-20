@@ -77,7 +77,7 @@ async fn a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes()
     let pid = plan["id"].as_str().unwrap().to_string();
     let done = app.run_tidy_plan(&pid, RunTidyPlan::default()).unwrap();
     assert_eq!(done["line"], "收拾好了：做了 3 项");
-    let trash = std::path::PathBuf::from(&app.cfg.trash_dir);
+    let trash = std::path::PathBuf::from(&app.steward_cfg.trash_dir);
     assert!(!dl.join("app.dmg").exists() && trash.join("app.dmg").exists(), "the installer went to the Trash");
     assert!(dl.join("截图/shot.png").exists() && dl.join("notes.txt").exists());
     assert!(app.run_tidy_plan(&pid, RunTidyPlan::default()).is_err(), "a plan runs once");

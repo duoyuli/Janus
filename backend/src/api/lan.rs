@@ -38,7 +38,7 @@ pub fn apply(app: &Arc<App>) {
 /// Bind and serve: listening, or why it could not. A listener that ends without being told to
 /// stop is written back (`App::lan_ended`).
 fn start(app: &Arc<App>) -> LanListener {
-    let listener = match bind(app.cfg.lan_host, app.port()) {
+    let listener = match bind(app.devices_cfg.lan_host, app.port()) {
         Ok(listener) => listener,
         Err(err) => return LanListener::Failed(err),
     };

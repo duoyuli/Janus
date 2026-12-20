@@ -202,7 +202,7 @@ impl App {
         let goal_images = janus_model::attachments::save(&dirs, images).inspect_err(|_| {
             janus_base::layout::remove(&dirs.data);
         })?;
-        let reference = token_reference.filter(|&n| n > 0).or(self.cfg.run_token_reference).unwrap_or(0);
+        let reference = token_reference.filter(|&n| n > 0).or(self.runs_cfg.run_token_reference).unwrap_or(0);
         let mut config = json!({ "team": team, "goalImages": goal_images, "language": self.language() });
         if reference > 0 {
             config["tokenReference"] = json!(reference);
@@ -257,7 +257,7 @@ impl App {
     /// events' times, so a restart neither starts the clock again nor tells it twice. Called every
     /// minute while Janus runs; a run leaving the queue meanwhile is not told.
     pub(crate) fn watch_queue(&self) -> Result<()> {
-        let after = self.cfg.wait_notice_after.as_millis() as i64;
+        let after = self.sessions_cfg.wait_notice_after.as_millis() as i64;
         let queued = self.db.queued_runs()?;
         if queued.is_empty() {
             return Ok(());
@@ -275,7 +275,7 @@ impl App {
             let e = ev(EventKind::RunQueueWaited, Actor::Janus, text)
                 .to(Actor::User)
                 .data(json!({
-                    "waitedMs": waited, "ahead": ahead, "running": running, "maxRunning": self.cfg.max_running_runs.max(1),
+                    "waitedMs": waited, "ahead": ahead, "running": running, "maxRunning": self.runs_cfg.max_running_runs.max(1),
                 }))
                 .into_event(id, LogOwner::Run);
             if let Some(e) = self.db.note_queued(id, e)? {
@@ -311,7 +311,7 @@ impl App {
             .chain(&continuing)
             .map(String::as_str)
             .collect();
-        let mut free = self.cfg.max_running_runs.max(1).saturating_sub(held.len());
+        let mut free = self.runs_cfg.max_running_runs.max(1).saturating_sub(held.len());
         let fresh = self.queue.fresh.lock().unwrap().clone();
         let mut starting = vec![];
         for id in queued {

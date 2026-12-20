@@ -160,8 +160,9 @@ async fn wait_for(app: &App, done: impl Fn(usize) -> bool) -> usize {
 /// conversation with the reason, as the inbox says it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_janus_paused_is_told() {
-    let h =
-        harness_with("steward-paused", &[("lead", false)], json!({}), |c| c.retry_after = Duration::from_millis(300));
+    let h = harness_with("steward-paused", &[("lead", false)], json!({}), |c| {
+        c.runs.retry_after = Duration::from_millis(300)
+    });
     steward(&h, "ask");
     h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
@@ -180,8 +181,9 @@ async fn a_run_janus_paused_is_told() {
 /// person says so; a Loop of an open team wakes now, one of a team set to Off does not.
 #[tokio::test(flavor = "multi_thread")]
 async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
-    let h =
-        harness_with("steward-retry", &[("lead", false)], json!({}), |c| c.retry_after = Duration::from_millis(300));
+    let h = harness_with("steward-retry", &[("lead", false)], json!({}), |c| {
+        c.runs.retry_after = Duration::from_millis(300)
+    });
     steward(&h, "ask");
     std::fs::write(h.dir.join("fake/goal-refuse"), "").unwrap();
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await;
@@ -231,7 +233,7 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_quiet_lead_is_told_in_the_conversation() {
     let h = harness_with("steward-quiet", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.stall_after = Duration::from_secs(1)
+        c.sessions.stall_after = Duration::from_secs(1)
     });
     steward(&h, "ask");
     let run = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;

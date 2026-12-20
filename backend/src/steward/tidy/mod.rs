@@ -318,7 +318,7 @@ impl App {
         };
         let mut row = Activity::new(tidied(&[], &[]), None, now_ms());
         self.db.add_activity(&row)?;
-        let bin = trash::of(&self.cfg.trash_dir);
+        let bin = trash::of(&self.steward_cfg.trash_dir);
         let root = Path::new(&p.path);
         let (mut done, mut skipped) = (vec![], vec![]);
         for c in picked {

@@ -38,6 +38,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::path::PathBuf;
 
+/// How the agents part is set up, built by the composition root from the settings.
+pub struct AgentsConfig {
+    /// How long after start the runtimes are first checked for a newer version
+    /// (`runtimes::FIRST_CHECK_AFTER`).
+    pub runtime_check_after: std::time::Duration,
+}
+
 janus_base::wire_enum! {
     /// How an agent signs in to its model: the ids of the catalog's sign-in methods (`kinds`).
     /// Copying this machine's setup, a ChatGPT account (Codex), a Claude subscription's OAuth token,

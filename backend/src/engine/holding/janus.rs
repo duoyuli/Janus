@@ -107,7 +107,9 @@ impl App {
         let result = match req["method"].as_str().unwrap_or("") {
             "initialize" => initialize(&req, "janus", &tool_instructions(tools, lang)),
             "ping" => json!({}),
-            "tools/list" => json!({ "tools": tool_list(tools, lang, self.cfg.attempt_slots(), holding.board_wait()) }),
+            "tools/list" => {
+                json!({ "tools": tool_list(tools, lang, self.runs_cfg.attempt_slots(), holding.board_wait()) })
+            }
             "tools/call" => {
                 let name = req["params"]["name"].as_str().unwrap_or("");
                 self.janus_tool_call(&holding, seat, tools, name, &req["params"]["arguments"], &id.to_string()).await

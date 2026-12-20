@@ -127,7 +127,7 @@ impl App {
         // in the same step: a cancel or retry by the lead in between must not be overwritten. A
         // retry is recorded now and waits in the scheduler (`retry_at`): the board shows the
         // failure at once, and a cancel by the lead meanwhile reaches a pending subtask (AT-10).
-        let retry_at = std::time::Instant::now() + self.cfg.retry_after;
+        let retry_at = std::time::Instant::now() + self.runs_cfg.retry_after;
         let mut paused_by = None;
         let (next, max_attempts) = {
             let mut st = run.hub.st.lock().unwrap();
@@ -220,7 +220,7 @@ impl App {
         if matches!(next, AfterFailure::Paused) {
             self.after_janus_pause(run);
         } else if matches!(next, AfterFailure::Retry) {
-            let wait = self.cfg.retry_after;
+            let wait = self.runs_cfg.retry_after;
             self.emit(
                 run,
                 ev(

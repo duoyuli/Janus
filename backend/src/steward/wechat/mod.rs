@@ -197,7 +197,7 @@ impl App {
         if let Some(i) = self.steward.wechat.ilink.get() {
             return Ok(i.clone());
         }
-        let i = Ilink::new(&self.cfg.wechat_url)?;
+        let i = Ilink::new(&self.steward_cfg.wechat_url)?;
         Ok(self.steward.wechat.ilink.get_or_init(|| i).clone())
     }
 

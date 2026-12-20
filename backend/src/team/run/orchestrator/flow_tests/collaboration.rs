@@ -252,7 +252,7 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
         "collab-clones-cap",
         &[("lead", false), ("dev", true), ("qa", true)],
         json!({ "T1": ["busy-tool"], "T2": ["busy-tool"], "T3": ["ok"] }),
-        |c| c.max_concurrent_attempts = 2,
+        |c| c.runs.max_concurrent_attempts = 2,
     );
     let ws = h
         .app
@@ -317,7 +317,7 @@ async fn a_ready_verification_starts_before_ordinary_subtasks_in_the_queue() {
         "verification-first",
         &[("lead", false), ("m1", true), ("m2", true), ("m3", true)],
         json!({ "T1": ["edit:a.rs"], "T2": ["ok"], "V1": ["approve"] }),
-        |c| c.max_concurrent_attempts = 1,
+        |c| c.runs.max_concurrent_attempts = 1,
     );
     let run = start(
         &h,
@@ -807,7 +807,7 @@ async fn the_lead_hears_the_cap_and_what_each_waiting_subtask_waits_for() {
         "cap-pulse",
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["hold:go"], "T2": ["ok"], "T3": ["ok"] }),
-        |c| c.max_concurrent_attempts = 1,
+        |c| c.runs.max_concurrent_attempts = 1,
     );
     let run = start(
         &h,

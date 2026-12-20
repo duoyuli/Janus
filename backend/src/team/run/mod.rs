@@ -7,9 +7,12 @@
 
 pub(crate) mod attempts;
 pub(crate) mod board;
+pub(crate) mod config;
 pub(crate) mod lead;
 pub(crate) mod orchestrator;
 pub(crate) mod queue;
+
+pub use config::RunsConfig;
 
 use crate::app::App;
 use crate::team::run::orchestrator::Run;

@@ -26,6 +26,12 @@ pub const COOKIE: &str = "janus_device";
 pub const CODE_TTL_MS: i64 = 5 * 60_000;
 /// Wrong claims tolerated before every open code is voided and a new one has to be shown.
 pub const MAX_FAILURES: u32 = 5;
+
+/// How phone access is set up, built by the composition root from the settings.
+pub struct DevicesConfig {
+    /// The one address phone access listens on; every interface without (`api::lan`).
+    pub lan_host: Option<IpAddr>,
+}
 /// Codes open at once; showing one more drops the oldest.
 const MAX_CODES: usize = 8;
 /// How often a device's last use is written down; in between it is kept in memory.

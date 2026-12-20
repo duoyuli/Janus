@@ -511,7 +511,7 @@ async fn board_events_are_pushed_into_a_steerable_lead() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
     let h = harness_with("goalsettle", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.goal_settle = Duration::from_secs(1)
+        c.sessions.goal_settle = Duration::from_secs(1)
     });
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
@@ -542,7 +542,7 @@ async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_silent_lead_is_reported_to_the_person() {
     let h = harness_with("leadstall", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.stall_after = Duration::from_secs(1)
+        c.sessions.stall_after = Duration::from_secs(1)
     });
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let stalls = |e: &[Event], resolved: bool| {
@@ -568,7 +568,7 @@ async fn a_silent_lead_is_reported_to_the_person() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_that_breaks_off_goes_back_into_its_session() {
     let h = harness_with("lead-reopen", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.retry_after = Duration::from_millis(300)
+        c.runs.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-exit"), "").unwrap();
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
@@ -602,7 +602,7 @@ async fn a_lead_that_breaks_off_goes_back_into_its_session() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
     let h = harness_with("lead-dies", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.retry_after = Duration::from_millis(300)
+        c.runs.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
@@ -647,7 +647,7 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_that_only_thinks_before_breaking_off_pauses_the_run() {
     let h = harness_with("lead-thinks-dies", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.retry_after = Duration::from_millis(200)
+        c.runs.retry_after = Duration::from_millis(200)
     });
     std::fs::write(h.dir.join("fake/lead-thinks-dies"), "").unwrap();
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
@@ -686,7 +686,7 @@ async fn a_lead_silent_in_a_round_after_delivery_is_reported() {
         "leadstall-round",
         &[("lead", false), ("m1", true)],
         json!({ "unknown": ["hold:round-go"] }),
-        |c| c.stall_after = Duration::from_secs(1),
+        |c| c.sessions.stall_after = Duration::from_secs(1),
     );
     finish_lead(&h);
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
@@ -706,7 +706,7 @@ async fn a_lead_silent_in_a_round_after_delivery_is_reported() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bare_confirmation_keeps_the_report_before_it() {
     let h = harness_with("goalsettle-bare", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.goal_settle = Duration::from_secs(1)
+        c.sessions.goal_settle = Duration::from_secs(1)
     });
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
     std::fs::write(h.dir.join("fake/goal-check-bare"), "").unwrap();
@@ -726,7 +726,7 @@ async fn a_bare_confirmation_keeps_the_report_before_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_goal_command_is_carried_on_in_a_turn_of_its_own() {
     let h = harness_with("goal-command", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.goal_settle = Duration::from_secs(1)
+        c.sessions.goal_settle = Duration::from_secs(1)
     });
     let mut agent = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     agent["kind"] = json!("opencode");
@@ -760,7 +760,7 @@ async fn a_goal_command_is_carried_on_in_a_turn_of_its_own() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_reopened_lead_reads_what_came_in_while_it_was_away() {
     let h = harness_with("lead-away-question", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }), |c| {
-        c.retry_after = Duration::from_millis(300)
+        c.runs.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -791,7 +791,7 @@ async fn a_restarted_lead_reads_from_where_it_left_the_board() {
         "lead-read-restart",
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["ok"], "T2": ["fail", "work-fail"] }),
-        |c| c.retry_after = Duration::from_millis(300),
+        |c| c.runs.retry_after = Duration::from_millis(300),
     );
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
@@ -821,7 +821,7 @@ async fn a_goal_set_while_the_lead_is_away_goes_in_as_its_goal_command() {
     for load in [true, false] {
         let name = if load { "lead-away-goal-load" } else { "lead-away-goal-new" };
         let h = harness_with(name, &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }), |c| {
-            c.retry_after = Duration::from_millis(300)
+            c.runs.retry_after = Duration::from_millis(300)
         });
         if !load {
             std::fs::write(h.dir.join("fake/no-load"), "").unwrap();

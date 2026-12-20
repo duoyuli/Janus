@@ -56,8 +56,8 @@ fn ready(name: &str) -> (Arc<App>, Servers) {
     let servers = Servers::start(&dir.join("servers"));
     let (base, mail) = (servers.base.clone(), servers.mail.clone());
     let app = test_app_with(&dir.join("home"), |c| {
-        c.connectors_url = base;
-        c.mail_url = mail;
+        c.steward.connectors_url = base;
+        c.steward.mail_url = mail;
     });
     crate::app::testkit::stand_in_steward(&app);
     crate::app::testkit::set_up_steward(&app, json!({}));
@@ -606,7 +606,7 @@ fn ready_on_this_mac(name: &str, data: &Value) -> (Arc<App>, PathBuf, PathBuf) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
     let path = helper.display().to_string();
-    let app = test_app_with(&dir.join("home"), |c| c.apple_helper = path);
+    let app = test_app_with(&dir.join("home"), |c| c.steward.apple_helper = path);
     crate::app::testkit::set_up_steward(&app, json!({}));
     let log = PathBuf::from(format!("{}.log", file.display()));
     (app, file, log)

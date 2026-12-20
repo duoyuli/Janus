@@ -330,7 +330,7 @@ async fn the_switch_opens_and_closes_the_network_listener() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let dir = janus_base::testkit::scratch::dir("devices-switch");
-    let app = crate::app::test_app_with(&dir, |cfg| cfg.addr = addr.to_string());
+    let app = crate::app::test_app_with(&dir, |cfg| cfg.shared.addr = addr.to_string());
     let service = router(app.clone(), Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move {
         let _ = axum::serve(listener, service).await;

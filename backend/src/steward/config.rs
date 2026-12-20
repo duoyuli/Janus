@@ -1,0 +1,29 @@
+//! How the steward is set up (`StewardConfig`): its clock, and where the stand-ins of its
+//! outside services are in tests; built by the composition root from the settings.
+
+use std::time::Duration;
+
+/// The steward's clock and the places it reaches.
+pub struct StewardConfig {
+    /// How often the steward looks whether its brief or a look over what came in is due, and
+    /// reads the notifications (`steward::agent::work::TICK`).
+    pub tick: Duration,
+    /// Where binding the steward to WeChat starts: Tencent's iLink, a stand-in in tests
+    /// (`steward::wechat`).
+    pub wechat_url: String,
+    /// Where the connector presets are reached; empty for their makers' own servers, a
+    /// stand-in in tests (`steward::connectors`).
+    pub connectors_url: String,
+    /// Where the Gmail preset reads mail over IMAP; empty for Gmail's own (`imap.gmail.com`), a
+    /// stand-in in tests (`steward::connectors::mail`).
+    pub mail_url: String,
+    /// The program that reads Calendar, Reminders and Notes; empty for the `janus-apple` beside
+    /// the server, a stand-in in tests (`steward::connectors::apple`).
+    pub apple_helper: String,
+    /// Where the steward's plans move files to the Trash; empty for the system's, a folder in
+    /// tests (`steward::tidy::trash`).
+    pub trash_dir: String,
+    /// Whether the wiki's repository may be a folder on this Mac; only in tests
+    /// (`steward::wiki::remote`).
+    pub wiki_local_remotes: bool,
+}
