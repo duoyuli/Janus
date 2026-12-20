@@ -4,10 +4,10 @@
 //! Loops' clocks), not worked out again here.
 
 use super::*;
-use crate::inbox::InboxEntry;
-use crate::inbox::entries::InboxKind;
 use crate::steward::store::teams::StewardTeamsDb;
 use janus_kernel::records::RecordsDb;
+use janus_model::inbox::InboxEntry;
+use janus_model::inbox::InboxKind;
 use janus_model::record::SoloKind;
 use std::collections::HashSet;
 

@@ -496,7 +496,7 @@ fn post(e: &Event, d: &Value, st: &RunState, handed: &mut HashMap<String, Vec<St
             }
             .into();
             p.text = if e.kind() == EventKind::ApprovalRequested {
-                super::words::Approval::of(d).title(l)
+                janus_model::pending::Approval::of(d).title(l)
             } else {
                 text(&d["message"])
             };

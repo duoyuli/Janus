@@ -8,10 +8,10 @@ pub(crate) mod marks;
 #[cfg(test)]
 mod tests;
 
-pub use entries::{Alert, Candidate, InboxEntry, inbox_entries, reads_events};
+pub use entries::{Alert, Candidate, inbox_entries, reads_events};
+use janus_model::inbox::InboxEntry;
 
 use crate::app::App;
-use crate::engine::holding::views::team_of;
 use crate::engine::view::{Words, pending};
 use crate::inbox::marks::InboxMark;
 use crate::inbox::marks::InboxMarksDb;
@@ -23,6 +23,7 @@ use janus_kernel::records::{RecordRow, RecordsPage};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_session::team_of;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -171,11 +172,11 @@ impl App {
         {
             return Ok((vec![], None));
         }
-        let team_id = crate::engine::view::text(&row.snapshot["team"]["id"]);
+        let team_id = janus_model::json::text(&row.snapshot["team"]["id"]);
         let team_name = if chat {
             lang.pick("对话", "Chat").to_string()
         } else {
-            names.get(&team_id).cloned().unwrap_or_else(|| crate::engine::view::text(&row.snapshot["team"]["name"]))
+            names.get(&team_id).cloned().unwrap_or_else(|| janus_model::json::text(&row.snapshot["team"]["name"]))
         };
         let why = match (row.kind, row.status) {
             (RecordKind::Goal, RecordStatus::Failed | RecordStatus::Interrupted) => self
@@ -259,7 +260,7 @@ impl App {
                     .and_then(|r| team_of(r, teams))
                     .map(|team| (team, None, e.run_title.clone())),
                 RecordKind::Solo(SoloKind::Loop) => loops.iter().find(|l| l["solo"] == e.run.as_str()).map(|l| {
-                    let text = |k: &str| crate::engine::view::text(&l[k]);
+                    let text = |k: &str| janus_model::json::text(&l[k]);
                     (text("team"), Some(text("id")), text("title"))
                 }),
                 RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Consolidation) => None,

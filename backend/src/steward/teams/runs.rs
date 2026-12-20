@@ -50,7 +50,7 @@ pub(super) fn form_content(schema: &Value, content: &Value, n: i64, l: Lang) -> 
     let Some(given) = content.as_object() else {
         bail!("#{n} 是一张表：content 按字段名写要填的值，用户不想填时 decline 为 true。字段：\n{}", fields())
     };
-    let missing: Vec<String> = crate::engine::view::texts(&schema["required"])
+    let missing: Vec<String> = janus_model::json::texts(&schema["required"])
         .into_iter()
         .filter(|k| given.get(k).is_none_or(|v| v.is_null() || v.as_str().is_some_and(|s| s.trim().is_empty())))
         .collect();
@@ -170,11 +170,10 @@ impl App {
     /// since goes by the name the run has, and is only seen.
     pub(super) fn team_of_run(&self, s: &Settings, row: &RecordRow) -> Result<(String, TeamAccess)> {
         let teams = self.library.teams()?;
-        let team = crate::engine::holding::views::team_of(row, &teams)
-            .and_then(|id| teams.into_iter().find(|team| team.id == id));
+        let team = janus_session::team_of(row, &teams).and_then(|id| teams.into_iter().find(|team| team.id == id));
         Ok(match team {
             Some(team) => (team.name, s.team(&team.id)),
-            None => (crate::engine::view::text(&row.snapshot["team"]["name"]), TeamAccess::Off),
+            None => (janus_model::json::text(&row.snapshot["team"]["name"]), TeamAccess::Off),
         })
     }
 
@@ -437,11 +436,10 @@ impl App {
                 (action, more, done)
             }
             _ => {
-                if o.mode == Some(crate::engine::view::InputMode::Url) {
+                if o.mode == Some(janus_model::pending::InputMode::Url) {
                     bail!("#{n} 要打开链接填写，只能由用户在 Mac 或手机网页上处理");
                 }
-                let member =
-                    e.as_ref().map(|e| crate::engine::view::text(&e.data.clone().unwrap_or_default()["member"]));
+                let member = e.as_ref().map(|e| janus_model::json::text(&e.data.clone().unwrap_or_default()["member"]));
                 let member = member.unwrap_or_default();
                 let (action, content) = if r.decline {
                     (InputAction::Decline, Value::Null)

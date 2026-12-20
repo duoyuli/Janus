@@ -7,11 +7,11 @@
 
 use super::actions::never_started;
 use super::*;
-use crate::engine::view::PauseCause;
 use crate::team::run::store::RunsDb;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
+use janus_model::pending::PauseCause;
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
 use janus_model::run::event_data::AfterAttempt;

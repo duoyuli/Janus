@@ -3,13 +3,14 @@
 //! read here into the fields a client draws (`Field`), so no client interprets a schema itself.
 
 use super::PermissionKind;
-use super::board::{InputMode, PendingKind, QuickAction};
 use super::lines::in_workdir;
-use super::words::{Approval, Words};
+use super::words::Words;
 use super::{Request, RequestKind, RunState, list, text, texts, truthy};
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::show_hidden;
 use janus_base::tr;
+use janus_model::pending::Approval;
+use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -188,13 +189,7 @@ pub struct Custom {
 
 /// The cards of every request waiting on the person, in the order they wait. `live`: the service
 /// holds the run; `replaying`: a past position.
-pub(super) fn cards(
-    st: &RunState,
-    open: &[super::board::PendingFact],
-    w: &Words,
-    live: bool,
-    replaying: bool,
-) -> Vec<RequestCard> {
+pub(super) fn cards(st: &RunState, open: &[PendingFact], w: &Words, live: bool, replaying: bool) -> Vec<RequestCard> {
     st.inbox
         .iter()
         .map(|r| {
@@ -213,7 +208,7 @@ fn answerable(kind: CardKind, live: bool, replaying: bool) -> bool {
     !replaying && (live || kind == CardKind::Decision)
 }
 
-fn card(st: &RunState, r: &Request, open: &[super::board::PendingFact], w: &Words) -> RequestCard {
+fn card(st: &RunState, r: &Request, open: &[PendingFact], w: &Words) -> RequestCard {
     let l = w.lang;
     let d = &r.d;
     let subtask = r.subtask.as_deref().and_then(|t| st.subtask(t));

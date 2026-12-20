@@ -137,7 +137,7 @@ pub(super) async fn employee_history(
 
 /// A chat's title as its list shows it, for the history naming where a proposal came from.
 fn chat_title(app: &App, chat: &str) -> Option<String> {
-    app.k.db.record(chat).ok().flatten().map(|row| crate::engine::view::goal_title(&row.goal))
+    app.k.db.record(chat).ok().flatten().map(|row| janus_model::record::goal_title(&row.goal))
 }
 
 /// One version of a digital employee with what it changed from the one before.

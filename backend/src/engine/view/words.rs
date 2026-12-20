@@ -3,14 +3,15 @@
 //! look at, and the answers one click gives. Written here once for every client
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
-use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
+use super::board::BoardFacts;
 use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind, Unfinished};
 use super::{PermissionKind, RunState, text, truthy};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
-use janus_base::text::{clip, show_hidden, span};
+use janus_base::text::{clip, span};
 use janus_base::tr;
+use janus_model::pending::{Approval, InputMode, PendingFact, PendingKind, QuickAction};
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::{AfterRestart, RecordFailure};
@@ -837,41 +838,5 @@ pub fn said(e: &Event, l: Lang) -> String {
             None => e.text.clone(),
         },
         _ => e.text.clone(),
-    }
-}
-
-/// An approval request as the agent put it (`approval.requested`): the call's title, and what
-/// the agent says of the request itself in AIR's `_meta.jetbrains.air.permission` (a title, a
-/// description, and whether refusing is the answer it suggests). Everything an agent wrote that
-/// the person reads has its hidden characters spelled out (`text::show_hidden`).
-#[derive(Clone, Debug)]
-pub struct Approval {
-    /// AIR's title, or else the call's.
-    pub title: String,
-    pub description: String,
-    pub deny_first: bool,
-    /// The command, a path or an edit holds a character that does not show (`text::has_hidden`).
-    pub hidden: bool,
-}
-
-impl Approval {
-    pub fn of(d: &Value) -> Approval {
-        let air = &d["meta"]["jetbrains"]["air"]["permission"];
-        let title = if super::truthy(&air["title"]) { text(&air["title"]) } else { text(&d["title"]) };
-        let mut seen = vec![text(&d["command"]), text(&d["title"]), title.clone(), d["rawInput"].to_string()];
-        for c in super::list(&d["content"]).iter().filter(|c| c["type"] == "diff") {
-            seen.extend([text(&c["path"]), text(&c["oldText"]), text(&c["newText"])]);
-        }
-        Approval {
-            title: show_hidden(&title),
-            description: show_hidden(&text(&air["description"])),
-            deny_first: air["defaultToNo"] == true,
-            hidden: seen.iter().any(|s| janus_base::text::has_hidden(s)),
-        }
-    }
-
-    /// Its title, or a plain one when the agent gave none.
-    pub(super) fn title(&self, l: Lang) -> String {
-        if self.title.is_empty() { l.pick("执行操作", "Perform an operation").into() } else { self.title.clone() }
     }
 }

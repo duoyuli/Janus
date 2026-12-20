@@ -355,6 +355,42 @@ pub fn show_hidden(s: &str) -> String {
     s.chars().map(|c| if is_hidden(c) { format!("<U+{:04X}>", c as u32) } else { c.to_string() }).collect()
 }
 
+/// `t` with its Markdown marks dropped (links to their text, `**`, backticks, heading marks), for
+/// a preview cut to a length.
+pub fn plain(t: &str) -> String {
+    // A link `[text](target)` keeps its text: the target has no whitespace, the text no newline.
+    let mut s = String::with_capacity(t.len());
+    let mut rest = t;
+    while let Some(open) = rest.find('[') {
+        let after = &rest[open + 1..];
+        let link = after.find(']').filter(|&close| close > 0 && !after[..close].contains('\n')).and_then(|close| {
+            let target = after[close + 1..].strip_prefix('(')?;
+            let end = target.find(')').filter(|&e| e > 0 && !target[..e].contains(char::is_whitespace))?;
+            Some((close, close + 2 + end + 1))
+        });
+        match link {
+            Some((close, len)) => {
+                s.push_str(&rest[..open]);
+                s.push_str(&after[..close]);
+                rest = &after[len..];
+            }
+            None => {
+                s.push_str(&rest[..=open]);
+                rest = after;
+            }
+        }
+    }
+    s.push_str(rest);
+    let s = s.replace("**", "").replace('`', "");
+    s.split('\n')
+        .map(|line| {
+            let marks = line.len() - line.trim_start_matches('#').len();
+            if marks > 0 { line[marks..].trim_start() } else { line }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

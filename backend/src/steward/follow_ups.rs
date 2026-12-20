@@ -8,7 +8,6 @@
 //! settled stays settled: it is not noted again, reminded of or brought up in a brief.
 
 use crate::app::App;
-use crate::engine::view::goal_title;
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{
     ActivityData, DispatchedFrom, DispatchedLog, FollowUpChangedLog, FollowUpClosedLog, FollowUpLog, FollowUpWas,
@@ -26,6 +25,7 @@ use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
 use janus_model::chat::ChatWho;
+use janus_model::record::goal_title;
 use janus_model::record::status::RecordStatus;
 use janus_model::run::origin::Origin;
 use serde_json::{Value, json};
@@ -709,12 +709,12 @@ impl App {
         let to = match sent.to {
             DispatchTarget::Team => {
                 let name =
-                    team.map_or_else(|| crate::engine::view::text(&row.snapshot["team"]["name"]), |t| t.name.clone());
+                    team.map_or_else(|| janus_model::json::text(&row.snapshot["team"]["name"]), |t| t.name.clone());
                 PassedTo::Team { team: name }
             }
             DispatchTarget::Chat => match self.k.db.dispatch_of_run(&sent.run)? {
                 Some(d) => self.passed(&d),
-                None => PassedTo::Chat { with: crate::engine::view::row_title(row, l) },
+                None => PassedTo::Chat { with: janus_session::row_title(row, l) },
             },
         };
         let chat = sent.to == DispatchTarget::Chat;

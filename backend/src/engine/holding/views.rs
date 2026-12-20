@@ -4,7 +4,7 @@
 
 use crate::app::App;
 use crate::engine::holding::store::HoldingDb;
-use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_title};
+use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words};
 use crate::engine::view::{resources, suggest};
 use anyhow::Result;
 use janus_base::lang::Lang;
@@ -18,6 +18,7 @@ use janus_model::record::ops::{self, OpAnswer, RecordOp};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_session::RecordSnapshot;
+use janus_session::{row_title, team_of};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -70,19 +71,6 @@ fn listed_snapshot(snapshot: &Value) -> Value {
         out.insert("chat".into(), chat.clone());
     }
     Value::Object(out)
-}
-
-/// The team run `row` is one of: the one its record names, or (an older record that names
-/// none) the one working in its folder. Every client groups runs by it.
-// @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
-pub fn team_of(row: &RecordRow, teams: &[janus_library::team::Team]) -> Option<String> {
-    if row.kind == RecordKind::Solo(SoloKind::Chat) {
-        return None;
-    }
-    match RecordSnapshot::team_in(&row.snapshot).map(|t| t.id).filter(|id| !id.is_empty()) {
-        Some(id) => Some(id),
-        None => teams.iter().find(|team| team.path == row.workdir).map(|team| team.id.clone()),
-    }
 }
 
 /// The name of the project chat `row` works in, if it works in one of the person's.
@@ -143,7 +131,7 @@ impl App {
             .collect();
         for l in self.loops(None)? {
             if l["status"]["phase"] == "awake" {
-                out.push(crate::engine::view::text(&l["team"]));
+                out.push(janus_model::json::text(&l["team"]));
             }
         }
         out.sort();

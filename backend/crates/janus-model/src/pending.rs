@@ -1,0 +1,239 @@
+//! What holds a record's work up until someone acts (an open item, `PendingFact`), with the
+//! answers one click gives (`QuickAction`); how an approval request reads as the agent put it
+//! (`Approval`); and a session Janus paused the run over (`PauseCause`). The view works them out
+//! from the events (`engine::view`); the inbox and the steward read them.
+
+use crate::json::{list, text, truthy};
+use crate::session::permission::PermissionKind;
+use janus_base::lang::Lang;
+use janus_base::text::show_hidden;
+use serde::Serialize;
+use serde_json::Value;
+
+janus_base::wire_enum! {
+    /// What an open item is. Those up to `SeatWait` wait on the person; the rest are the lead's to
+    /// settle.
+    pub enum PendingKind {
+        /// A collaborator's question passed on, or the lead's own decision (no subtask).
+        Question = "question",
+        Approval = "approval",
+        Input = "input",
+        /// A session whose turn ended, waiting for the person's reply.
+        Session = "session",
+        /// A Loop changed files in its own copy on its last wake.
+        LoopTouched = "loop_touched",
+        /// A Loop could not wake.
+        LoopFailed = "loop_failed",
+        /// The lead showed no sign of work for a while, or made the same calls again and again.
+        LeadStall = "lead_stall",
+        /// Janus paused the run: a session it reopened broke off again with nothing done
+        /// (`run.paused` by `janus`).
+        RunPaused = "run_paused",
+        /// A goal run has waited long on the queue (`run.queue_waited`).
+        QueueWait = "queue_wait",
+        /// One of the run's sessions has waited long for an agent seat (`member.seat_waited`).
+        SeatWait = "seat_wait",
+        /// Two subtasks, or the lead and a subtask, edited the same files.
+        Conflict = "conflict",
+        /// A subtask, or the lead, edited files another subtask owns.
+        Overstep = "overstep",
+        SplitRequest = "split_request",
+        /// A finished result disagrees with what its subtask left in the working directory.
+        Trace = "trace",
+        Stall = "stall",
+        /// A collaborator asks the lead.
+        LeadQuestion = "lead_question",
+        Failed = "failed",
+        /// Waiting for a dependency that did not finish.
+        Blocked = "blocked",
+    }
+}
+
+/// Something that holds work up until someone acts.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingFact {
+    pub key: String,
+    pub kind: PendingKind,
+    pub seq: Option<i64>,
+    /// When it arrived, for the person's items.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ts: Option<i64>,
+    /// The person handles it; otherwise the lead does.
+    pub you: bool,
+    /// What it is, in the person's language (`words`).
+    pub title: String,
+    /// The line below it: the subtask it is about, or who handles it.
+    pub sub: String,
+    /// Its kind in a word or two, for a badge.
+    pub label: String,
+    /// Answers in one click, where it is a plain choice: an approval's options, a question's.
+    pub actions: Vec<QuickAction>,
+    pub subtasks: Vec<String>,
+    pub members: Vec<String>,
+    /// Who asks, for the person's requests: the subtask's agent, or the agent that asked.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub who: String,
+    /// The subtask it is about, with its title (the person's requests).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub subtask_title: String,
+    /// What it says: the question, the command, the form's message, the reason, the report.
+    pub text: String,
+    /// Its items: files, trace gaps, a verification's failures.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<String>,
+    /// The decision a request answers (its key); empty for a session's turn.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub decision: String,
+    /// The lead's own question, for its title.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub question: String,
+    /// The answers a click can give: a question's options, or an approval's as the agent gave them.
+    #[serde(skip_serializing_if = "Value::is_null")]
+    pub options: Value,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub recommend: String,
+    /// What an input request asks for; none for the other kinds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<InputMode>,
+    /// The other subtask of a conflict, or the dependency a blocked subtask waits for.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub other: String,
+    /// A conflict or an overstep is the lead's own edit.
+    pub by_lead: bool,
+    /// An approval as the agent put it, which its one-click answers follow (`Words::pending_fact`).
+    #[serde(skip)]
+    pub approval: Option<Approval>,
+    /// What the event that raised it says, for the kinds worded from its data (`Words::pending_fact`):
+    /// how long the lead was quiet or what it repeated, how long a run or a session waited.
+    #[serde(skip)]
+    pub data: Value,
+}
+
+impl PendingFact {
+    pub fn new(key: String, kind: PendingKind, seq: Option<i64>, you: bool) -> PendingFact {
+        PendingFact {
+            key,
+            kind,
+            seq,
+            ts: None,
+            you,
+            title: String::new(),
+            sub: String::new(),
+            label: String::new(),
+            actions: vec![],
+            subtasks: vec![],
+            members: vec![],
+            who: String::new(),
+            subtask_title: String::new(),
+            text: String::new(),
+            lines: vec![],
+            decision: String::new(),
+            question: String::new(),
+            options: Value::Null,
+            recommend: String::new(),
+            mode: None,
+            other: String::new(),
+            by_lead: false,
+            approval: None,
+            data: Value::Null,
+        }
+    }
+
+    pub fn about(mut self, subtasks: &[&str], members: &[&str]) -> PendingFact {
+        self.subtasks = subtasks.iter().map(|t| t.to_string()).collect();
+        self.members = members.iter().map(|a| a.to_string()).collect();
+        self
+    }
+
+    pub fn says(mut self, text: impl Into<String>) -> PendingFact {
+        self.text = text.into();
+        self
+    }
+}
+
+janus_base::wire_enum! {
+    /// What an agent's input request (`elicitation/create`) asks for, as ACP names it.
+    pub enum InputMode {
+        /// Fill in a form.
+        Form = "form",
+        /// Open a link.
+        Url = "url",
+    }
+}
+
+impl InputMode {
+    /// The mode of an `input.requested` event's data; none when it names no mode Janus knows.
+    pub fn of(d: &Value) -> Option<InputMode> {
+        d["mode"].as_str().and_then(InputMode::parse)
+    }
+}
+
+/// One click that settles a request: the request body to send as it is.
+#[derive(Clone, Debug, Serialize)]
+pub struct QuickAction {
+    pub label: String,
+    pub help: String,
+    /// The answer the card suggests: the one ⌘↩ gives on the Mac. At most one per request, and
+    /// never an "always" option.
+    pub prominent: bool,
+    /// Offered but not to be picked here (`help` says why): an "always allow" while the request
+    /// holds characters that do not show.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub disabled: bool,
+    /// An approval's plain refusal, its first "deny once": the one ⌘⌫ gives on the Mac.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub deny: bool,
+    /// An approval option's kind as the agent gave it; none for an answer to a question, or a
+    /// kind ACP does not name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<PermissionKind>,
+    /// What `POST /api/runs/{id}/actions` takes for it.
+    pub body: Value,
+}
+
+/// One session whose automatic reopen broke off again with nothing done, while Janus had the run
+/// paused: who, on which subtask (none for the lead), and its last failure.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PauseCause {
+    pub member: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub subtask: String,
+    pub error: String,
+}
+
+/// An approval request as the agent put it (`approval.requested`): the call's title, and what
+/// the agent says of the request itself in AIR's `_meta.jetbrains.air.permission` (a title, a
+/// description, and whether refusing is the answer it suggests). Everything an agent wrote that
+/// the person reads has its hidden characters spelled out (`text::show_hidden`).
+#[derive(Clone, Debug)]
+pub struct Approval {
+    /// AIR's title, or else the call's.
+    pub title: String,
+    pub description: String,
+    pub deny_first: bool,
+    /// The command, a path or an edit holds a character that does not show (`text::has_hidden`).
+    pub hidden: bool,
+}
+
+impl Approval {
+    pub fn of(d: &Value) -> Approval {
+        let air = &d["meta"]["jetbrains"]["air"]["permission"];
+        let title = if truthy(&air["title"]) { text(&air["title"]) } else { text(&d["title"]) };
+        let mut seen = vec![text(&d["command"]), text(&d["title"]), title.clone(), d["rawInput"].to_string()];
+        for c in list(&d["content"]).iter().filter(|c| c["type"] == "diff") {
+            seen.extend([text(&c["path"]), text(&c["oldText"]), text(&c["newText"])]);
+        }
+        Approval {
+            title: show_hidden(&title),
+            description: show_hidden(&text(&air["description"])),
+            deny_first: air["defaultToNo"] == true,
+            hidden: seen.iter().any(|s| janus_base::text::has_hidden(s)),
+        }
+    }
+
+    /// Its title, or a plain one when the agent gave none.
+    pub fn title(&self, l: Lang) -> String {
+        if self.title.is_empty() { l.pick("执行操作", "Perform an operation").into() } else { self.title.clone() }
+    }
+}

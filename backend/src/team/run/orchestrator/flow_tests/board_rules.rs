@@ -405,7 +405,7 @@ async fn a_second_session_breaking_off_adds_to_the_pause() {
     let view = h.app.record_view(&run, None, Lang::Zh, crate::engine::view::Layout::default()).unwrap().unwrap();
     let note = view.pause_note.as_ref().expect("a pause note");
     assert!(note.fix.contains("T1") && note.fix.contains("T2"), "each session with why: {}", note.fix);
-    let fact = view.board.pending.iter().find(|o| o.kind == crate::engine::view::PendingKind::RunPaused).unwrap();
+    let fact = view.board.pending.iter().find(|o| o.kind == janus_model::pending::PendingKind::RunPaused).unwrap();
     assert_eq!(fact.subtasks, ["T1", "T2"]);
     act(&h, &run, json!({ "type": "resume" }));
     for t in ["T1", "T2"] {

@@ -6,6 +6,7 @@
 pub mod delivery;
 pub mod goal_settle;
 pub mod message;
+pub mod permission;
 pub mod status;
 
 use serde_json::Value;

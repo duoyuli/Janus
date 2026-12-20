@@ -39,7 +39,9 @@ mod words;
 
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
+use janus_model::json::{list, text, texts, truthy};
 use janus_model::record::events::EventKind;
+use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
@@ -51,10 +53,11 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-pub use board::{BoardFacts, InputMode, PauseCause, PendingFact, PendingKind, QuickAction};
-pub use card::{delivered_unfinished, pending, row_label, row_title};
+pub use board::BoardFacts;
+pub use card::{delivered_unfinished, pending, row_label};
+use janus_model::pending::{PauseCause, PendingFact, PendingKind};
+use janus_model::session::permission::PermissionKind;
 use janus_session::messages::visible_text;
-use janus_session::requests::PermissionKind;
 pub use review::{Review, ReviewStage, Unfinished, left_unfinished};
 pub use state::*;
 pub use words::{Words, said, unfinished};
@@ -367,7 +370,7 @@ pub struct Layout {
 /// What a run asks of the person, as the inbox reads it (`Fold::asks`).
 pub struct Asks {
     /// What waits on the person, worded.
-    pub pending: Vec<board::PendingFact>,
+    pub pending: Vec<PendingFact>,
     pub review: Option<Review>,
     /// The latest delivery.
     pub result: Option<DeliveryView>,
@@ -489,7 +492,7 @@ pub struct RecordView {
     /// What can be done to the whole run now, by `RecordOp` (`engine::record::ops::answers`); filled in by the
     /// service, which knows its memory of the run.
     pub actions: BTreeMap<&'static str, janus_model::record::ops::OpAnswer>,
-    /// What the run is called, as the lists call it (`card::row_title`); filled in by the service,
+    /// What the run is called, as the lists call it (`janus_session::row_title`); filled in by the service,
     /// which has its record.
     pub title: String,
     /// Nothing can be done in it any more: a stopped run the service no longer holds.
@@ -609,42 +612,9 @@ impl Views {
     }
 }
 
-// JSON as the events carry it, read as the app used to: a missing field is empty.
-
-/// A field as text: a string as it is, a number or a boolean written out, null empty.
-pub fn text(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Null => String::new(),
-        Value::Number(n) => n.as_i64().map_or_else(|| n.to_string(), |i| i.to_string()),
-        Value::Bool(b) => b.to_string(),
-        other => other.to_string(),
-    }
-}
-
 /// An event's data, null when it has none.
 fn data(e: &Event) -> &Value {
     e.data.as_ref().unwrap_or(&Value::Null)
-}
-
-/// An array field's items as text.
-pub fn texts(v: &Value) -> Vec<String> {
-    list(v).iter().map(text).collect()
-}
-
-fn list(v: &Value) -> &[Value] {
-    v.as_array().map(Vec::as_slice).unwrap_or(&[])
-}
-
-/// Present and not empty, zero or false (an array or object counts whatever it holds).
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        _ => true,
-    }
 }
 
 /// A verdict an independent verification may give.
@@ -667,47 +637,4 @@ pub(crate) fn delivery_of(d: &Value) -> Option<Delivery> {
 /// The stored paths of a goal's or a message's images.
 fn image_paths(d: &Value) -> Vec<String> {
     list(&d["images"]).iter().map(|i| text(&i["path"])).filter(|p| !p.is_empty()).collect()
-}
-
-/// `t` with its Markdown marks dropped (links to their text, `**`, backticks, heading marks), for
-/// a preview cut to a length.
-pub(crate) fn plain(t: &str) -> String {
-    // A link `[text](target)` keeps its text: the target has no whitespace, the text no newline.
-    let mut s = String::with_capacity(t.len());
-    let mut rest = t;
-    while let Some(open) = rest.find('[') {
-        let after = &rest[open + 1..];
-        let link = after.find(']').filter(|&close| close > 0 && !after[..close].contains('\n')).and_then(|close| {
-            let target = after[close + 1..].strip_prefix('(')?;
-            let end = target.find(')').filter(|&e| e > 0 && !target[..e].contains(char::is_whitespace))?;
-            Some((close, close + 2 + end + 1))
-        });
-        match link {
-            Some((close, len)) => {
-                s.push_str(&rest[..open]);
-                s.push_str(&after[..close]);
-                rest = &after[len..];
-            }
-            None => {
-                s.push_str(&rest[..=open]);
-                rest = after;
-            }
-        }
-    }
-    s.push_str(rest);
-    let s = s.replace("**", "").replace('`', "");
-    s.split('\n')
-        .map(|line| {
-            let marks = line.len() - line.trim_start_matches('#').len();
-            if marks > 0 { line[marks..].trim_start() } else { line }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// A goal as lists and headers show it: its first line with any text, without Markdown marks (a
-/// goal can be a long pasted brief).
-pub fn goal_title(g: &str) -> String {
-    let first = g.split('\n').map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
-    plain(first).trim().to_string()
 }

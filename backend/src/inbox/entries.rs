@@ -2,111 +2,16 @@
 //! its record view's facts (`Asks`), and what its own record asks of them (a run that stopped, a
 //! consolidation to look at).
 
-use crate::engine::view::{Asks, PendingKind, QuickAction, ReviewStage, Words};
+use crate::engine::view::{Asks, ReviewStage, Words};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::tr;
 use janus_kernel::records::RecordRow;
+use janus_model::inbox::{InboxEntry, InboxKind};
+use janus_model::pending::PendingKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use serde::Serialize;
-
-/// What an inbox entry is about: one of the run's open items, a delivery's stage, or what the
-/// run's own record asks. It goes out as one string (the open item's kind, or its own).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum InboxKind {
-    Pending(PendingKind),
-    /// A delivery waiting for acceptance; `unfinished` when it left work unfinished or its result
-    /// held off the branch (`Review::left_unfinished`).
-    Delivered {
-        unfinished: bool,
-    },
-    /// A delivery whose result did not reach the person's branch.
-    MergeBlocked,
-    /// The person interrupted the lead; what the turn changed is not delivered yet.
-    Held,
-    Interrupted,
-    Failed,
-    /// A consolidation of the team memory to look at.
-    Consolidated,
-    ConsolidationFailed,
-}
-
-impl InboxKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            InboxKind::Pending(k) => k.as_str(),
-            InboxKind::Delivered { .. } => "delivered",
-            InboxKind::MergeBlocked => "merge_blocked",
-            InboxKind::Held => "held",
-            InboxKind::Interrupted => "interrupted",
-            InboxKind::Failed => "failed",
-            InboxKind::Consolidated => "consolidated",
-            InboxKind::ConsolidationFailed => "consolidation_failed",
-        }
-    }
-
-    /// Its colour in the inbox and on its team's row: red holds an agent up or is a run that
-    /// failed, amber can wait (a delivery that left work unfinished too), green is a delivery to
-    /// accept, gray a run that stopped.
-    pub fn tone(self, can_wait: bool) -> Tone {
-        match self {
-            InboxKind::Delivered { unfinished: false } | InboxKind::Consolidated => Tone::Green,
-            InboxKind::Delivered { unfinished: true } | InboxKind::MergeBlocked | InboxKind::Held => Tone::Amber,
-            InboxKind::Interrupted => Tone::Gray,
-            InboxKind::Failed | InboxKind::ConsolidationFailed => Tone::Red,
-            InboxKind::Pending(_) if can_wait => Tone::Amber,
-            InboxKind::Pending(_) => Tone::Red,
-        }
-    }
-}
-
-impl Serialize for InboxKind {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(self.as_str())
-    }
-}
-
-/// One thing waiting on the person.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InboxEntry {
-    /// `<run id>/<what>`: stable while the request is open, so a snooze or an ignore sticks to it.
-    pub key: String,
-    pub run: String,
-    pub run_kind: RecordKind,
-    /// Whose it is, so a client opens it where it lives (`/api/runs/…` or `/api/solos/…`).
-    pub owner: LogOwner,
-    pub goal: String,
-    /// What the run is called in the lists (`card::row_title`).
-    pub run_title: String,
-    /// The run's team, by id, and its name now (a chat's entries say they are a chat).
-    pub team: String,
-    pub team_name: String,
-    pub kind: InboxKind,
-    /// The kind in a word or two, for a badge.
-    pub label: String,
-    pub title: String,
-    pub text: String,
-    pub sub: String,
-    /// When it arrived (ms).
-    pub ts: i64,
-    /// Nothing is held up while it waits (the lead's own decision, a delivery, a lead that may be
-    /// stuck, a run that stopped), so it may be put off. An approval, a form or a collaborator's
-    /// question keeps an agent waiting, and cannot. Any entry can still be ignored.
-    pub can_wait: bool,
-    /// Its colour (`InboxKind::tone`).
-    pub tone: Tone,
-    /// Answers in one click, right in the inbox.
-    pub actions: Vec<QuickAction>,
-    /// Put off until then (ms), by the person.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub snoozed_until: Option<i64>,
-    /// The decision an open request answers (`PendingFact::decision`): what a team message in the
-    /// steward's conversation is about. Empty for anything else.
-    #[serde(skip)]
-    pub decision: String,
-}
 
 /// What a system notification says of something new that waits on the person
 /// (`GET /api/inbox`, `alerts`): an open entry, or a chat's reply waiting for an answer. The app
@@ -134,14 +39,14 @@ impl Alert {
     /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
     pub fn reply(row: &RecordRow, asks: &Asks, lang: Lang) -> Option<Alert> {
         let reply = asks.reply.as_ref().filter(|_| row.kind == RecordKind::Solo(SoloKind::Chat))?;
-        let name = crate::engine::view::text(&row.snapshot["members"][0]["name"]);
-        let said = janus_base::text::first_line(&crate::engine::view::plain(&reply.text));
+        let name = janus_model::json::text(&row.snapshot["members"][0]["name"]);
+        let said = janus_base::text::first_line(&janus_base::text::plain(&reply.text));
         Some(Alert {
             key: format!("{}/reply-{}", row.id, reply.seq),
             run: row.id.clone(),
             owner: row.kind.owner(),
             title: tr!(lang, "{name} 回复了", "{name} replied"),
-            body: format!("{} · {said}", crate::engine::view::row_title(row, lang)),
+            body: format!("{} · {said}", janus_session::row_title(row, lang)),
         })
     }
 }
@@ -177,8 +82,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
             run_kind: row.kind,
             owner: row.kind.owner(),
             goal: row.goal.clone(),
-            run_title: crate::engine::view::row_title(row, words.lang),
-            team: crate::engine::view::text(&row.snapshot["team"]["id"]),
+            run_title: janus_session::row_title(row, words.lang),
+            team: janus_model::json::text(&row.snapshot["team"]["id"]),
             team_name: c.team_name.clone(),
             kind,
             label,
@@ -222,8 +127,8 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
         if let (Some(r), Some(review)) = (&v.result, &v.review) {
             let n = r.n;
             let first_line = {
-                let headline = crate::engine::view::text(&r.d["headline"]);
-                let t = if headline.is_empty() { crate::engine::view::text(&r.d["summary"]) } else { headline };
+                let headline = janus_model::json::text(&r.d["headline"]);
+                let t = if headline.is_empty() { janus_model::json::text(&r.d["summary"]) } else { headline };
                 t.lines().next().unwrap_or("").to_string()
             };
             match review.stage {
@@ -277,7 +182,7 @@ pub fn inbox_entries(c: &Candidate<'_>, asks: Option<&Asks>, words: &Words) -> V
                     };
                     let title = l.pick("结果没进你的分支", "The result is not on your branch").into();
                     let label = l.pick("结果没进分支", "Not on branch").into();
-                    let note = crate::engine::view::text(&r.d["merge"]["note"]);
+                    let note = janus_model::json::text(&r.d["merge"]["note"]);
                     out.push(entry(
                         InboxKind::MergeBlocked,
                         &format!("merge_blocked-{n}"),

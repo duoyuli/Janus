@@ -3,6 +3,7 @@
 //! kind's title in the person's language.
 
 use super::{Request, RequestKind, RunState, SubtaskShown, data, text, texts, truthy};
+use janus_model::pending::{Approval, InputMode, PauseCause, PendingFact, PendingKind};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -31,6 +32,11 @@ enum PendingKey<'a> {
     Blocked(&'a str),
 }
 
+/// An open item of kind `kind` under key `key`, raised at `seq`; `you` when the person handles it.
+fn fact(key: PendingKey<'_>, kind: PendingKind, seq: Option<i64>, you: bool) -> PendingFact {
+    PendingFact::new(key.text(), kind, seq, you)
+}
+
 impl PendingKey<'_> {
     fn text(&self) -> String {
         match self {
@@ -49,188 +55,6 @@ impl PendingKey<'_> {
             PendingKey::Blocked(subtask) => format!("blocked:{subtask}"),
         }
     }
-}
-
-janus_base::wire_enum! {
-    /// What an open item is. Those up to `SeatWait` wait on the person; the rest are the lead's to
-    /// settle.
-    pub enum PendingKind {
-        /// A collaborator's question passed on, or the lead's own decision (no subtask).
-        Question = "question",
-        Approval = "approval",
-        Input = "input",
-        /// A session whose turn ended, waiting for the person's reply.
-        Session = "session",
-        /// A Loop changed files in its own copy on its last wake.
-        LoopTouched = "loop_touched",
-        /// A Loop could not wake.
-        LoopFailed = "loop_failed",
-        /// The lead showed no sign of work for a while, or made the same calls again and again.
-        LeadStall = "lead_stall",
-        /// Janus paused the run: a session it reopened broke off again with nothing done
-        /// (`run.paused` by `janus`).
-        RunPaused = "run_paused",
-        /// A goal run has waited long on the queue (`run.queue_waited`).
-        QueueWait = "queue_wait",
-        /// One of the run's sessions has waited long for an agent seat (`member.seat_waited`).
-        SeatWait = "seat_wait",
-        /// Two subtasks, or the lead and a subtask, edited the same files.
-        Conflict = "conflict",
-        /// A subtask, or the lead, edited files another subtask owns.
-        Overstep = "overstep",
-        SplitRequest = "split_request",
-        /// A finished result disagrees with what its subtask left in the working directory.
-        Trace = "trace",
-        Stall = "stall",
-        /// A collaborator asks the lead.
-        LeadQuestion = "lead_question",
-        Failed = "failed",
-        /// Waiting for a dependency that did not finish.
-        Blocked = "blocked",
-    }
-}
-
-/// Something that holds work up until someone acts.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PendingFact {
-    pub key: String,
-    pub kind: PendingKind,
-    pub seq: Option<i64>,
-    /// When it arrived, for the person's items.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ts: Option<i64>,
-    /// The person handles it; otherwise the lead does.
-    pub you: bool,
-    /// What it is, in the person's language (`words`).
-    pub title: String,
-    /// The line below it: the subtask it is about, or who handles it.
-    pub sub: String,
-    /// Its kind in a word or two, for a badge.
-    pub label: String,
-    /// Answers in one click, where it is a plain choice: an approval's options, a question's.
-    pub actions: Vec<QuickAction>,
-    pub subtasks: Vec<String>,
-    pub members: Vec<String>,
-    /// Who asks, for the person's requests: the subtask's agent, or the agent that asked.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub who: String,
-    /// The subtask it is about, with its title (the person's requests).
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub subtask_title: String,
-    /// What it says: the question, the command, the form's message, the reason, the report.
-    pub text: String,
-    /// Its items: files, trace gaps, a verification's failures.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub lines: Vec<String>,
-    /// The decision a request answers (its key); empty for a session's turn.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub decision: String,
-    /// The lead's own question, for its title.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub question: String,
-    /// The answers a click can give: a question's options, or an approval's as the agent gave them.
-    #[serde(skip_serializing_if = "Value::is_null")]
-    pub options: Value,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub recommend: String,
-    /// What an input request asks for; none for the other kinds.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub mode: Option<InputMode>,
-    /// The other subtask of a conflict, or the dependency a blocked subtask waits for.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub other: String,
-    /// A conflict or an overstep is the lead's own edit.
-    pub by_lead: bool,
-    /// An approval as the agent put it, which its one-click answers follow (`Words::pending_fact`).
-    #[serde(skip)]
-    pub approval: Option<super::words::Approval>,
-    /// What the event that raised it says, for the kinds worded from its data (`Words::pending_fact`):
-    /// how long the lead was quiet or what it repeated, how long a run or a session waited.
-    #[serde(skip)]
-    pub data: Value,
-}
-
-impl PendingFact {
-    fn new(key: PendingKey<'_>, kind: PendingKind, seq: Option<i64>, you: bool) -> PendingFact {
-        PendingFact {
-            key: key.text(),
-            kind,
-            seq,
-            ts: None,
-            you,
-            title: String::new(),
-            sub: String::new(),
-            label: String::new(),
-            actions: vec![],
-            subtasks: vec![],
-            members: vec![],
-            who: String::new(),
-            subtask_title: String::new(),
-            text: String::new(),
-            lines: vec![],
-            decision: String::new(),
-            question: String::new(),
-            options: Value::Null,
-            recommend: String::new(),
-            mode: None,
-            other: String::new(),
-            by_lead: false,
-            approval: None,
-            data: Value::Null,
-        }
-    }
-
-    fn about(mut self, subtasks: &[&str], members: &[&str]) -> PendingFact {
-        self.subtasks = subtasks.iter().map(|t| t.to_string()).collect();
-        self.members = members.iter().map(|a| a.to_string()).collect();
-        self
-    }
-
-    fn says(mut self, text: impl Into<String>) -> PendingFact {
-        self.text = text.into();
-        self
-    }
-}
-
-janus_base::wire_enum! {
-    /// What an agent's input request (`elicitation/create`) asks for, as ACP names it.
-    pub enum InputMode {
-        /// Fill in a form.
-        Form = "form",
-        /// Open a link.
-        Url = "url",
-    }
-}
-
-impl InputMode {
-    /// The mode of an `input.requested` event's data; none when it names no mode Janus knows.
-    pub fn of(d: &Value) -> Option<InputMode> {
-        d["mode"].as_str().and_then(InputMode::parse)
-    }
-}
-
-/// One click that settles a request: the request body to send as it is.
-#[derive(Clone, Debug, Serialize)]
-pub struct QuickAction {
-    pub label: String,
-    pub help: String,
-    /// The answer the card suggests: the one ⌘↩ gives on the Mac. At most one per request, and
-    /// never an "always" option.
-    pub prominent: bool,
-    /// Offered but not to be picked here (`help` says why): an "always allow" while the request
-    /// holds characters that do not show.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub disabled: bool,
-    /// An approval's plain refusal, its first "deny once": the one ⌘⌫ gives on the Mac.
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub deny: bool,
-    /// An approval option's kind as the agent gave it; none for an answer to a question, or a
-    /// kind ACP does not name.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub kind: Option<super::PermissionKind>,
-    /// What `POST /api/runs/{id}/actions` takes for it.
-    pub body: Value,
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -291,21 +115,11 @@ impl Notice {
 
     /// The open item it is, about `subtasks` and `members`.
     fn fact(&self, key: PendingKey<'_>, kind: PendingKind, subtasks: &[&str], members: &[&str]) -> PendingFact {
-        let mut o = PendingFact::new(key, kind, Some(self.seq), true).about(subtasks, members);
+        let mut o = fact(key, kind, Some(self.seq), true).about(subtasks, members);
         o.ts = Some(self.ts);
         o.data = self.data.clone();
         o
     }
-}
-
-/// One session whose automatic reopen broke off again with nothing done, while Janus had the run
-/// paused: who, on which subtask (none for the lead), and its last failure.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct PauseCause {
-    pub member: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub subtask: String,
-    pub error: String,
 }
 
 /// Janus's own pause of the run: the `run.paused` that began it, and each session that broke off
@@ -486,8 +300,7 @@ impl BoardFold {
     pub(super) fn yours(&self, st: &RunState) -> Vec<PendingFact> {
         let mut open: Vec<PendingFact> = st.inbox.iter().map(|r| request_fact(st, r)).collect();
         if let Some((seq, ts, kind, says, files)) = &self.loop_notice {
-            let mut o =
-                PendingFact::new(PendingKey::Loop(*seq), *kind, Some(*seq), true).about(&[], &["lead"]).says(says);
+            let mut o = fact(PendingKey::Loop(*seq), *kind, Some(*seq), true).about(&[], &["lead"]).says(says);
             o.lines = files.clone();
             o.ts = Some(*ts);
             open.push(o);
@@ -542,14 +355,14 @@ impl BoardFold {
                 if status(&c.subtask).is_none_or(SubtaskShown::is_ended) {
                     continue;
                 }
-                PendingFact::new(PendingKey::Conflict(c.seq), kind, Some(c.seq), false)
+                fact(PendingKey::Conflict(c.seq), kind, Some(c.seq), false)
                     .about(&[&c.subtask], &[&member(&c.subtask), "lead"])
             } else {
                 let running = |t: &str| status(t) == Some(SubtaskShown::Running);
                 if !(if c.owned { running(&c.subtask) } else { running(&c.subtask) || running(&c.other) }) {
                     continue;
                 }
-                PendingFact::new(PendingKey::Conflict(c.seq), kind, Some(c.seq), false)
+                fact(PendingKey::Conflict(c.seq), kind, Some(c.seq), false)
                     .about(&[&c.subtask, &c.other], &[&member(&c.subtask), &member(&c.other), "lead"])
             };
             let mut fact = fact;
@@ -567,7 +380,7 @@ impl BoardFold {
             if status(&subtask).is_none_or(SubtaskShown::is_ended) {
                 continue;
             }
-            let o = PendingFact::new(PendingKey::Split(&subtask, seq), PendingKind::SplitRequest, Some(seq), false);
+            let o = fact(PendingKey::Split(&subtask, seq), PendingKind::SplitRequest, Some(seq), false);
             open.push(o.about(&[&subtask], &[&member(&subtask), "lead"]).says(says));
         }
         // Until the lead redoes or corrects the subtask, or the run is handed over.
@@ -578,7 +391,7 @@ impl BoardFold {
                 if status(subtask) != Some(SubtaskShown::Succeeded) {
                     continue;
                 }
-                let mut o = PendingFact::new(PendingKey::Gap(*seq), PendingKind::Trace, Some(*seq), false)
+                let mut o = fact(PendingKey::Gap(*seq), PendingKind::Trace, Some(*seq), false)
                     .about(&[subtask], &[&member(subtask), "lead"]);
                 o.lines = lines.clone();
                 open.push(o);
@@ -588,7 +401,7 @@ impl BoardFold {
             if status(&subtask) != Some(SubtaskShown::Running) {
                 continue;
             }
-            let o = PendingFact::new(PendingKey::Stall(&subtask, seq), PendingKind::Stall, Some(seq), false);
+            let o = fact(PendingKey::Stall(&subtask, seq), PendingKind::Stall, Some(seq), false);
             open.push(o.about(&[&subtask], &[&member(&subtask), "lead"]).says(says));
         }
         for t in st.subtasks.iter().filter(|t| t.status == SubtaskShown::WaitingForInput) {
@@ -596,22 +409,21 @@ impl BoardFold {
             if st.inbox.iter().any(|r| r.kind != RequestKind::Session && r.key == q.key) {
                 continue;
             }
-            let o =
-                PendingFact::new(PendingKey::LeadQuestion(&t.id, q.seq), PendingKind::LeadQuestion, Some(q.seq), false);
+            let o = fact(PendingKey::LeadQuestion(&t.id, q.seq), PendingKind::LeadQuestion, Some(q.seq), false);
             open.push(o.about(&[&t.id], &[&t.member, "lead"]).says(&q.question));
         }
         for t in
             st.subtasks.iter().filter(|t| matches!(t.status, SubtaskShown::Failed | SubtaskShown::VerificationFailed))
         {
             let seq = t.attempts.last().map(|a| a.seq);
-            let mut o = PendingFact::new(PendingKey::Failed(&t.id), PendingKind::Failed, seq, false)
+            let mut o = fact(PendingKey::Failed(&t.id), PendingKind::Failed, seq, false)
                 .about(&[&t.id], &[&t.member, "lead"])
                 .says(&t.error);
             o.lines = t.verification_failures.clone();
             open.push(o);
         }
         for t in st.subtasks.iter().filter(|t| t.status == SubtaskShown::Blocked) {
-            let mut o = PendingFact::new(PendingKey::Blocked(&t.id), PendingKind::Blocked, None, false)
+            let mut o = fact(PendingKey::Blocked(&t.id), PendingKind::Blocked, None, false)
                 .about(&[&t.blocked_by, &t.id], &[&t.member, "lead"]);
             o.other = t.blocked_by.clone();
             open.push(o);
@@ -629,7 +441,7 @@ fn request_fact(st: &RunState, r: &Request) -> PendingFact {
         RequestKind::Session => PendingKind::Session,
     };
     let who = t.map(|t| t.member.clone()).or_else(|| r.member.clone()).unwrap_or_default();
-    let mut o = PendingFact::new(PendingKey::Request { seq: r.seq, kind: r.kind.as_str() }, kind, Some(r.seq), true);
+    let mut o = fact(PendingKey::Request { seq: r.seq, kind: r.kind.as_str() }, kind, Some(r.seq), true);
     o.subtasks = r.subtask.iter().cloned().collect();
     o.members = vec![if who.is_empty() { "lead".into() } else { who.clone() }];
     o.who = who;
@@ -652,7 +464,7 @@ fn request_fact(st: &RunState, r: &Request) -> PendingFact {
         RequestKind::Approval => {
             o.options = r.d["options"].clone();
             o.text = janus_base::text::show_hidden(&text(&r.d["command"]));
-            o.approval = Some(super::words::Approval::of(&r.d));
+            o.approval = Some(Approval::of(&r.d));
         }
         RequestKind::Input => {
             o.mode = InputMode::of(&r.d);

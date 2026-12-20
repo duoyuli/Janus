@@ -1,7 +1,7 @@
 //! The shared board's facts: what holds work up, results and who took them, decisions.
 
 use super::*;
-use crate::engine::view::board::PendingKind;
+use janus_model::pending::PendingKind;
 
 fn titles(v: &RecordView) -> Vec<String> {
     v.board.pending.iter().map(|o| o.title.clone()).collect()

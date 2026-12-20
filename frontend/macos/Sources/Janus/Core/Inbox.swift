@@ -57,8 +57,8 @@ struct InboxEntry: Identifiable, Equatable {
     var symbol: String { kind?.symbol ?? "exclamationmark.circle.fill" }
 }
 
-/// What an inbox entry is (`InboxKind` in `backend/src/inbox/entries.rs`): what an open item waits
-/// on (`PendingKind`), or how a run ended for its own row.
+/// What an inbox entry is (`InboxKind` in `backend/crates/janus-model/src/inbox.rs`): what an open
+/// item waits on (`PendingKind`), or how a run ended for its own row.
 enum InboxKind: String, CaseIterable {
     case question, approval, input, session
     case loopTouched = "loop_touched", loopFailed = "loop_failed", leadStall = "lead_stall"

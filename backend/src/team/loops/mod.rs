@@ -8,8 +8,8 @@
 use crate::app::App;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
-use crate::engine::view::PauseCause;
 use janus_library::team::{Wins, shared_context_section};
+use janus_model::pending::PauseCause;
 
 use anyhow::Context;
 use anyhow::Result;

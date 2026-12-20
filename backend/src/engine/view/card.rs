@@ -3,7 +3,7 @@
 
 use super::review::{Review, ReviewStage};
 use super::words::Words;
-use super::{RunState, SubtaskShown, goal_title};
+use super::{RunState, SubtaskShown};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::tr;
@@ -211,17 +211,6 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
         .collect()
 }
 
-/// What a run is called in the lists: its goal's first line; a chat by its first message, before
-/// there is one by who it is with.
-pub fn row_title(row: &RecordRow, lang: Lang) -> String {
-    if row.kind == RecordKind::Solo(SoloKind::Chat) && row.goal.trim().is_empty() {
-        let snapshot = janus_session::RecordSnapshot::of(&row.snapshot).unwrap_or_default();
-        let name = snapshot.members().first().map(|m| m.name.as_str()).unwrap_or_default();
-        return tr!(lang, "和 {name} 的新对话", "New chat with {name}");
-    }
-    goal_title(&row.goal)
-}
-
 impl crate::app::App {
     /// The runs at work in folder `cwd` itself, each with what the lists call it: a goal of a
     /// team outside Git, a chat open in a project. (A goal in a Git repository works
@@ -232,7 +221,7 @@ impl crate::app::App {
         lang: janus_base::lang::Lang,
     ) -> anyhow::Result<Vec<(RecordKind, String)>> {
         let rows = self.k.db.active_in(&cwd.to_string_lossy())?;
-        Ok(rows.iter().map(|r| (r.kind, row_title(r, lang))).collect())
+        Ok(rows.iter().map(|r| (r.kind, janus_session::row_title(r, lang))).collect())
     }
 }
 

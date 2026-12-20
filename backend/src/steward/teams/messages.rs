@@ -12,7 +12,6 @@
 //! one message (「期间有 N 件事」).
 
 use crate::app::App;
-use crate::engine::view::{PendingFact, PendingKind, goal_title, row_title, text, texts};
 use crate::steward::store::activity::PassedTo;
 use crate::steward::store::teams::StewardTeamsDb;
 use crate::steward::store::teams::{Dispatch, DispatchTo, TeamMessage, TeamMessageKind};
@@ -25,10 +24,16 @@ use janus_base::text::{clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
+use janus_model::json::text;
+use janus_model::json::texts;
+use janus_model::pending::PendingFact;
+use janus_model::pending::PendingKind;
 use janus_model::record::events::EventKind;
+use janus_model::record::goal_title;
 use janus_model::record::log::Event;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::session::status::StatusNote;
+use janus_session::row_title;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -405,7 +410,7 @@ impl App {
                         "This is done in Janus on the Mac or on the phone's web page."
                     ),
                     // A form that opens a link is filled in there, not in words.
-                    Some(crate::engine::view::InputMode::Url) => tr!(
+                    Some(janus_model::pending::InputMode::Url) => tr!(
                         l,
                         "要打开链接填写，只能在 Mac 上的 Janus 或手机网页里处理。",
                         "It opens a link to fill in: this is done in Janus on the Mac or on the phone's web page."
@@ -578,7 +583,7 @@ impl App {
                 Some(d) => self.passed_among(d, &teams).words(l),
                 // Another run: its team, as it is named now, or as the run has it once it is gone.
                 None => {
-                    let team = crate::engine::holding::views::team_of(&row, &teams)
+                    let team = janus_session::team_of(&row, &teams)
                         .and_then(|id| teams.iter().find(|t| t.id == id).map(|t| t.name.clone()))
                         .unwrap_or_else(|| text(&row.snapshot["team"]["name"]));
                     PassedTo::Team { team }.words(l)

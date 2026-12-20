@@ -12,7 +12,7 @@ use janus_model::record::{RecordKind, SoloKind};
 /// A memory's version as the clients show it: the memory's words (`memory_words`), with the record
 /// it was written in titled as the lists title it.
 pub(super) fn memory_view(m: &Memory, lang: Lang) -> Value {
-    let title = m.record_title.as_deref().map(crate::engine::view::goal_title);
+    let title = m.record_title.as_deref().map(janus_model::record::goal_title);
     let mut v = json!(m);
     v["recordTitle"] = json!(title);
     memory_words(m, &mut v, lang);
@@ -31,7 +31,7 @@ impl App {
         match row.kind {
             RecordKind::Solo(SoloKind::Consolidation) => lang.pick("整理", "A consolidation").to_string(),
             _ => {
-                let title = crate::engine::view::goal_title(&row.goal);
+                let title = janus_model::record::goal_title(&row.goal);
                 tr!(lang, "任务「{title}」", "Run \"{title}\"")
             }
         }

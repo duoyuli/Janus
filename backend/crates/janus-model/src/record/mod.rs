@@ -209,5 +209,12 @@ impl SoloKind {
     }
 }
 
+/// A goal as lists and headers show it: its first line with any text, without Markdown marks (a
+/// goal can be a long pasted brief).
+pub fn goal_title(g: &str) -> String {
+    let first = g.split('\n').map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    janus_base::text::plain(first).trim().to_string()
+}
+
 #[cfg(test)]
 mod tests;

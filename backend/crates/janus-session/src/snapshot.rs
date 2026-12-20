@@ -7,6 +7,10 @@
 use super::Member;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_base::tr;
+use janus_kernel::records::RecordRow;
+use janus_library::team::Team;
+use janus_model::record::{RecordKind, SoloKind};
 use serde::Deserialize;
 use serde_json::Value;
 use std::path::PathBuf;
@@ -94,6 +98,30 @@ impl RecordSnapshot {
     /// The id of the team it works for, if any.
     pub fn team_id(&self) -> Option<&str> {
         self.team.as_ref().map(|t| t.id.as_str()).filter(|id| !id.is_empty())
+    }
+}
+
+/// What a run is called in the lists: its goal's first line; a chat by its first message, before
+/// there is one by who it is with.
+pub fn row_title(row: &RecordRow, lang: Lang) -> String {
+    if row.kind == RecordKind::Solo(SoloKind::Chat) && row.goal.trim().is_empty() {
+        let snapshot = RecordSnapshot::of(&row.snapshot).unwrap_or_default();
+        let name = snapshot.members().first().map(|m| m.name.as_str()).unwrap_or_default();
+        return tr!(lang, "和 {name} 的新对话", "New chat with {name}");
+    }
+    janus_model::record::goal_title(&row.goal)
+}
+
+/// The team run `row` is one of: the one its record names, or (an older record that names
+/// none) the one working in its folder. Every client groups runs by it.
+// @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
+pub fn team_of(row: &RecordRow, teams: &[Team]) -> Option<String> {
+    if row.kind == RecordKind::Solo(SoloKind::Chat) {
+        return None;
+    }
+    match RecordSnapshot::team_in(&row.snapshot).map(|t| t.id).filter(|id| !id.is_empty()) {
+        Some(id) => Some(id),
+        None => teams.iter().find(|team| team.path == row.workdir).map(|team| team.id.clone()),
     }
 }
 
