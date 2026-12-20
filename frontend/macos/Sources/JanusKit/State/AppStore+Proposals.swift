@@ -106,7 +106,7 @@ extension AppStore {
             return
         }
         closeEmployeeEditor()
-        await tryChat(employee: recruiter.id)
+        await startsChats?.tryChat(employee: recruiter.id)
     }
 
     /// Whether adding a digital employee by hand (`draft`, the editor's) offers 招聘顾问 instead:

@@ -117,6 +117,7 @@ final class Snapshots {
         }
         let store = stores.root
         let steward = stores.steward
+        let chats = stores.chats
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -227,18 +228,18 @@ final class Snapshots {
         // (`chat-control <id> <value>`), what is written (`chat-draft`)
         // and 发送 (`chat-send`); 在这里对话 on a folder (`chat-in <path>`), and 试聊 in Settings ›
         // 数字员工 (`try-chat <employee>`).
-        case "chat-with": store.chatWith = ChatWith(arg)
-        case "chat-project": await store.useChatProject(arg)
+        case "chat-with": chats.chatWith = ChatWith(arg)
+        case "chat-project": await chats.useChatProject(arg)
         case "chat-control":
             let parts = arg.split(separator: " ", maxSplits: 1).map(String.init)
-            if parts.count == 2 { store.chatPicks[parts[0]] = parts[1] }
-        case "chat-in": store.chatIn(arg)
-        case "chat-draft": store.chatDraft = arg
+            if parts.count == 2 { chats.chatPicks[parts[0]] = parts[1] }
+        case "chat-in": chats.chatIn(arg)
+        case "chat-draft": chats.chatDraft = arg
         // What is written in a team's goal box, as the person types it.
         case "goal-draft": store.goalDraft = arg
         case "steward-draft": steward.stewardDraft = arg
-        case "chat-send": await store.startChat()
-        case "try-chat": await store.tryChat(employee: arg)
+        case "chat-send": await chats.startChat()
+        case "try-chat": await chats.tryChat(employee: arg)
         // Read settings, the library and the run list again, as a fresh launch would: what a test
         // wrote through the API (instead of the app's own editors) shows up.
         case "reload":
@@ -465,7 +466,7 @@ final class Snapshots {
         // chat's or the steward's composer): `unattach <id>`.
         case "unattach":
             store.goalImages.removeAll { $0.id.uuidString == arg }
-            store.chatImages.removeAll { $0.id.uuidString == arg }
+            chats.chatImages.removeAll { $0.id.uuidString == arg }
             steward.stewardImages.removeAll { $0.id.uuidString == arg }
         // A click on a button, by its accessibility label (`ClickProbe`): a thumbnail, to show its
         // picture large.

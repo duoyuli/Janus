@@ -68,8 +68,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         func build(_ api: API, _ permissions: MacPermissions?) -> AppStores {
             let root = AppStore(api: api, services: services, permissions: permissions)
             let steward = StewardStore(root: root)
+            let chats = ChatsStore(root: root)
             root.listen([steward])
-            return AppStores(root: root, steward: steward, assemble: build)
+            root.startsChats = chats
+            return AppStores(root: root, steward: steward, chats: chats, assemble: build)
         }
         return build
     }

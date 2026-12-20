@@ -88,7 +88,7 @@ struct EmployeesSection: View {
         let k = agent.flatMap { store.kind($0["kind"].str) }
         return HStack(spacing: 0) {
             edit(employee, agent, k)
-            Button(L.text("试聊")) { Task { await store.tryChat(employee: employee.id) } }
+            Button(L.text("试聊")) { Task { await store.startsChats?.tryChat(employee: employee.id) } }
                 .disabled(employee.unavailable != nil)
                 .help(employee.unavailable ?? L.text("和 \(employee.name) 开一个对话试试"))
                 .padding(.trailing, 12)

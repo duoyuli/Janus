@@ -130,31 +130,11 @@ final class AppStore {
     /// A goal being handed to the lead, from the check before it to the run created: 交给负责人
     /// waits for it, so a second click or ⌘↩ does not start the same goal twice.
     var startingRun = false
-    /// Who a new chat is with (`ChatWith`). The last one picked comes back.
-    var chatWith = ChatWith(UserDefaults.janus.string(forKey: "janus.chatWith") ?? "") {
-        didSet {
-            UserDefaults.janus.set(chatWith.stored, forKey: "janus.chatWith")
-            if chatWith != oldValue { chatPicks = [:] }
-        }
-    }
-    /// The session controls picked for a new chat, by control id (the model and the effort by
-    /// theirs): its session opens with them. Not remembered, and dropped when who changes.
-    var chatPicks: [String: String] = [:]
-    /// Those controls at the values the chat would start with, as the server labels them
-    /// (`POST /api/chats/draft`).
-    var chatControls: [Served.Session.Control] = []
     /// The goal run or chat whose title is edited in place in a list (right click › 重命名), by id.
     var renaming: String?
-    /// What the new-chat page has typed so far, and the images pasted with it.
-    var chatDraft = ""
-    var chatImages: [PastedImage] = []
-    /// The project a new chat will work in; empty for a directory of its own. Not remembered: a
-    /// new chat has none unless it comes from a team or a chat in a project.
-    var chatProject = ""
-    /// What the server says of `chatProject` (`GET /api/chats/project`), once it has.
-    var chatProjectNote: JSON?
-    /// The projects the new-chat page offers (`GET /api/chats/projects`).
-    var chatProjects: [JSON] = []
+    /// Starts chats for the pages that are not the chats' own (`StartsChats`), plugged in by the
+    /// composition root.
+    @ObservationIgnored weak var startsChats: (any StartsChats)?
     /// The form sheet over the window, if any (`Sheets.swift`).
     var sheet: AppSheet?
     /// Sheets asked for while the macOS permissions review showed, shown in order once it closes.

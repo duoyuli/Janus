@@ -12,6 +12,7 @@ extension Snapshots {
     func state(_ name: String, stores: AppStores, model: AppModel, dir: String) {
         let store = stores.root
         let steward = stores.steward
+        let chats = stores.chats
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
@@ -89,12 +90,12 @@ extension Snapshots {
             // it starts with as labelled, the project
             // and the server's line and warnings for it, and the recent projects.
             "newChat": { () -> JSON in
-                let pick = store.chatPick
-                let (name, permission) = store.chatLabel(pick)
-                return ["with": JSON(pick.stored), "name": JSON(name), "permission": JSON(permission), "project": JSON(store.chatProject),
-                        "controls": JSON.array(store.chatControls.map { JSON($0.label) }),
-                        "line": store.chatProjectNote?["line"] ?? .null, "warnings": store.chatProjectNote?["warnings"] ?? .array([]),
-                        "projects": JSON.array(store.chatProjects.map { $0["name"] }), "draft": JSON(store.chatDraft)]
+                let pick = chats.chatPick
+                let (name, permission) = chats.chatLabel(pick)
+                return ["with": JSON(pick.stored), "name": JSON(name), "permission": JSON(permission), "project": JSON(chats.chatProject),
+                        "controls": JSON.array(chats.chatControls.map { JSON($0.label) }),
+                        "line": chats.chatProjectNote?["line"] ?? .null, "warnings": chats.chatProjectNote?["warnings"] ?? .array([]),
+                        "projects": JSON.array(chats.chatProjects.map { $0["name"] }), "draft": JSON(chats.chatDraft)]
             }(),
             // Each chat's title as the sidebar has it (its first message; empty before one).
             "chatTitles": .object(Dictionary(store.chats.map { ($0["id"].str, $0["goal"]) }, uniquingKeysWith: { a, _ in a })),

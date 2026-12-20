@@ -11,13 +11,14 @@ import SwiftUI
 // @project-doc docs/domains/20261120-chats.md#chat_app
 struct NewChatView: View {
     let store: AppStore
+    let chats: ChatsStore
     @Local private var starting = false
     @Environment(\.sendKey) private var sendKey
 
     var body: some View {
-        let pick = store.chatPick
-        let (name, permission) = store.chatLabel(pick)
-        let empty = store.chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.chatImages.isEmpty
+        let pick = chats.chatPick
+        let (name, permission) = chats.chatLabel(pick)
+        let empty = chats.chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && chats.chatImages.isEmpty
         GeometryReader { page in
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -31,8 +32,8 @@ struct NewChatView: View {
                         Text(L.text("一对一聊，不用建团队和看板。")).font(.system(size: 13)).foregroundStyle(.secondary)
                         guide(wide: page.size.width >= 640).padding(.top, 6).padding(.bottom, 8)
                     }
-                    Composer(text: Binding(get: { store.chatDraft }, set: { store.chatDraft = $0 }),
-                             images: Binding(get: { store.chatImages }, set: { store.chatImages = $0 }),
+                    Composer(text: Binding(get: { chats.chatDraft }, set: { chats.chatDraft = $0 }),
+                             images: Binding(get: { chats.chatImages }, set: { chats.chatImages = $0 }),
                              placeholder: name.isEmpty ? L.text("想做什么？") : L.text("想让 \(name) 做什么？"),
                              disabled: starting, minHeight: 66, focusOnAppear: true, large: true) { start(empty) } footer: {
                         // Always one row, 发送 at its end: when the settings do not fit (a narrow
@@ -51,7 +52,7 @@ struct NewChatView: View {
                     }
                     // Under the box, lined up with what is typed in it.
                     projectMenu.padding(.leading, 13)
-                    if let note = store.chatProjectNote, !store.chatProject.isEmpty {
+                    if let note = chats.chatProjectNote, !chats.chatProject.isEmpty {
                         Text(verbatim: note["line"].str).font(.system(size: 12)).foregroundStyle(.secondary)
                             .padding(.leading, 19)
                         ForEach(note["warnings"].strings, id: \.self) { w in Note(text: w, tone: .amber) {} actions: {} }
@@ -66,24 +67,24 @@ struct NewChatView: View {
             }
         }
         .navigationTitle(L.text("新对话"))
-        .task { await store.loadChatProjects() }
+        .task { await chats.loadChatProjects() }
         // The controls follow who it is with, the picks, and the Agent's options once it is checked.
-        .task(id: "\(pick.stored)|\(store.chatPicks.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })|\(permission)") { await store.loadChatControls() }
+        .task(id: "\(pick.stored)|\(chats.chatPicks.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" })|\(permission)") { await chats.loadChatControls() }
     }
 
     /// Where the chat works: no project (a directory of its own), a recent one, or one picked.
     private var projectMenu: some View {
-        let current = store.chatProjects.first { $0["path"].str == store.chatProject }
-        let label = store.chatProject.isEmpty ? L.text("选项目") : current?["name"].str ?? URL(fileURLWithPath: store.chatProject).lastPathComponent
+        let current = chats.chatProjects.first { $0["path"].str == chats.chatProject }
+        let label = chats.chatProject.isEmpty ? L.text("选项目") : current?["name"].str ?? URL(fileURLWithPath: chats.chatProject).lastPathComponent
         return Menu {
-            Button { Task { await store.useChatProject("") } } label: {
-                choice(L.text("不选项目"), on: store.chatProject.isEmpty)
+            Button { Task { await chats.useChatProject("") } } label: {
+                choice(L.text("不选项目"), on: chats.chatProject.isEmpty)
             }
-            if !store.chatProjects.isEmpty {
+            if !chats.chatProjects.isEmpty {
                 Section(L.text("最近的项目")) {
-                    ForEach(store.chatProjects, id: \.self) { f in
-                        Button { Task { await store.useChatProject(f["path"].str) } } label: {
-                            choice(f["name"].str, on: f["path"].str == store.chatProject)
+                    ForEach(chats.chatProjects, id: \.self) { f in
+                        Button { Task { await chats.useChatProject(f["path"].str) } } label: {
+                            choice(f["name"].str, on: f["path"].str == chats.chatProject)
                         }
                         .help(f["path"].str)
                     }
@@ -102,7 +103,7 @@ struct NewChatView: View {
             .hoverGround()
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help(store.chatProject.isEmpty ? L.text("选一个项目文件夹，对话直接在里面改；不选就在对话自己的临时目录里") : store.chatProject)
+        .help(chats.chatProject.isEmpty ? L.text("选一个项目文件夹，对话直接在里面改；不选就在对话自己的临时目录里") : chats.chatProject)
         .accessibilityLabel(L.text("项目：\(label)"))
     }
 
@@ -119,7 +120,7 @@ struct NewChatView: View {
                 Section(L.text("Agent")) {
                     ForEach(store.agents, id: \.self) { c in
                         let id = c["id"].str
-                        Button { store.chatWith = .agent(id) } label: { choice(c["name"].str, on: pick == .agent(id)) }
+                        Button { chats.chatWith = .agent(id) } label: { choice(c["name"].str, on: pick == .agent(id)) }
                             .disabled(c["unavailable"].string != nil)
                             .help(c["unavailable"].str)
                     }
@@ -127,7 +128,7 @@ struct NewChatView: View {
                 ForEach(store.employeeSections, id: \.group) { section in
                     Section(section.group.isEmpty ? L.text("数字员工") : L.text("数字员工 · \(AppStore.groupTitle(section.group))")) {
                         ForEach(section.employees, id: \.id) { employee in
-                            Button { store.chatWith = .employee(employee.id) } label: { choice(employee.name, on: pick == .employee(employee.id)) }
+                            Button { chats.chatWith = .employee(employee.id) } label: { choice(employee.name, on: pick == .employee(employee.id)) }
                                 .disabled(employee.unavailable != nil)
                                 .help(employee.unavailable ?? employee.duty)
                         }
@@ -178,14 +179,14 @@ struct NewChatView: View {
     /// The session's settings it starts with, the same menus as under a chat's box; before the
     /// Agent's first check, only the permission mode it starts in.
     @ViewBuilder private func settings(_ permission: String) -> some View {
-        if store.chatControls.isEmpty {
+        if chats.chatControls.isEmpty {
             if !permission.isEmpty {
                 Text(verbatim: permission).font(.caption).foregroundStyle(.secondary)
                     .help(L.text("开始时的权限模式，对话里可以在输入框下切换"))
             }
         } else {
-            ForEach(store.chatControls) { c in
-                ControlMenu(control: c) { store.chatPicks[c.id] = $0 }
+            ForEach(chats.chatControls) { c in
+                ControlMenu(control: c) { chats.chatPicks[c.id] = $0 }
                     .help(L.text("对话从一开始就用这个\(c.name)"))
             }
         }
@@ -205,13 +206,13 @@ struct NewChatView: View {
     }
 
     private func pickProject() {
-        if let u = chooseFolder(prompt: L.text("在这里对话"), start: store.chatProject) { Task { await store.useChatProject(u.path) } }
+        if let u = chooseFolder(prompt: L.text("在这里对话"), start: chats.chatProject) { Task { await chats.useChatProject(u.path) } }
     }
 
     private func start(_ empty: Bool) {
-        guard !empty, !starting, store.chatPick != .none else { return }
+        guard !empty, !starting, chats.chatPick != .none else { return }
         $starting.run {
-            await store.startChat()
+            await chats.startChat()
         }
     }
 }

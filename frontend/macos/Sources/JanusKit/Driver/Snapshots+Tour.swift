@@ -11,6 +11,7 @@ extension Snapshots {
     func tour(_ command: String, _ arg: String, stores: AppStores) async {
         let store = stores.root
         let steward = stores.steward
+        let chats = stores.chats
         switch command {
         case "tour": stores.startTour()
         case "tour-next": stores.tour?.next()

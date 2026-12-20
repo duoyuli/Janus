@@ -1,59 +1,53 @@
 import Foundation
 import JanusBase
+import JanusDesign
 import JanusWire
-
-/// Who a new chat is with: an Agent itself (its id) or a digital employee. Kept in the
-/// app's settings as `agent:<id>` or `employee:<id>`.
-enum ChatWith: Equatable {
-    case agent(String)
-    case employee(String)
-    case none
-
-    init(_ stored: String) {
-        if stored.hasPrefix("agent:") { self = .agent(String(stored.dropFirst(6))) }
-        else if stored.hasPrefix("employee:") { self = .employee(String(stored.dropFirst(9))) }
-        else { self = .none }
-    }
-
-    var stored: String {
-        switch self {
-        case .agent(let id): "agent:\(id)"
-        case .employee(let id): "employee:\(id)"
-        case .none: ""
-        }
-    }
-}
-
-/// Where a chat works and who it is with, as its record keeps them (`snapshot.chat`;
-/// `ChatPlace` in `backend/crates/janus-model/src/chat.rs`). Either is nil for a value this app does not know.
-struct ChatPlace {
-    enum With: String, CaseIterable { case employee, agent }
-    enum Dir: String, CaseIterable { case own, project }
-
-    let with: With?
-    let dir: Dir?
-
-    /// Of chat row or run `c` (its `snapshot.chat`).
-    init(_ c: JSON) {
-        let chat = c["snapshot"]["chat"]
-        with = With(rawValue: chat["with"].str)
-        dir = Dir(rawValue: chat["dir"].str)
-    }
-}
 
 /// Starting a chat: the new-chat page's choices, the projects it offers, and the request.
 // @project-doc docs/domains/20261120-chats.md#chat_app
-extension AppStore {
+@Observable @MainActor
+final class ChatsStore {
+    let root: AppStore
+    let api: API
+
+    /// Who a new chat is with (`ChatWith`). The last one picked comes back.
+    var chatWith = ChatWith(UserDefaults.janus.string(forKey: "janus.chatWith") ?? "") {
+        didSet {
+            UserDefaults.janus.set(chatWith.stored, forKey: "janus.chatWith")
+            if chatWith != oldValue { chatPicks = [:] }
+        }
+    }
+    /// The session controls picked for a new chat, by control id (the model and the effort by
+    /// theirs): its session opens with them. Not remembered, and dropped when who changes.
+    var chatPicks: [String: String] = [:]
+    /// Those controls at the values the chat would start with, as the server labels them
+    /// (`POST /api/chats/draft`).
+    var chatControls: [Served.Session.Control] = []
+    /// What the new-chat page has typed so far, and the images pasted with it.
+    var chatDraft = ""
+    var chatImages: [PastedImage] = []
+    /// The project a new chat will work in; empty for a directory of its own. Not remembered: a
+    /// new chat has none unless it comes from a team or a chat in a project.
+    var chatProject = ""
+    /// What the server says of `chatProject` (`GET /api/chats/project`), once it has.
+    var chatProjectNote: JSON?
+    /// The projects the new-chat page offers (`GET /api/chats/projects`).
+    var chatProjects: [JSON] = []
+    init(root: AppStore) {
+        self.root = root
+        api = root.api
+    }
+
     /// Who a new chat is with: the one picked last if it can still run, otherwise the first Agent
     /// that can, otherwise the first digital employee that can.
     var chatPick: ChatWith {
         switch chatWith {
-        case .agent(let id) where agents.contains(where: { $0["id"].str == id && $0["unavailable"].string == nil }): return chatWith
-        case .employee(let id) where employee(id)?.unavailable == nil && employee(id) != nil: return chatWith
+        case .agent(let id) where root.agents.contains(where: { $0["id"].str == id && $0["unavailable"].string == nil }): return chatWith
+        case .employee(let id) where root.employee(id)?.unavailable == nil && root.employee(id) != nil: return chatWith
         default: break
         }
-        if let c = agents.first(where: { $0["unavailable"].string == nil }) { return .agent(c["id"].str) }
-        if let employee = employees.first(where: { $0.unavailable == nil }) { return .employee(employee.id) }
+        if let c = root.agents.first(where: { $0["unavailable"].string == nil }) { return .agent(c["id"].str) }
+        if let employee = root.employees.first(where: { $0.unavailable == nil }) { return .employee(employee.id) }
         return .none
     }
 
@@ -61,10 +55,10 @@ extension AppStore {
     func chatLabel(_ with: ChatWith) -> (name: String, permission: String) {
         switch with {
         case .agent(let id):
-            let c = agents.first { $0["id"].str == id }
+            let c = root.agents.first { $0["id"].str == id }
             return (c?["name"].str ?? "", c?["permLabel"].str ?? "")
         case .employee(let id):
-            let found = employee(id)
+            let found = root.employee(id)
             return (found?.name ?? "", found?.json["permLabel"].str ?? "")
         case .none:
             return ("", "")
@@ -73,7 +67,7 @@ extension AppStore {
 
     /// Read the projects the new-chat page offers.
     func loadChatProjects() async {
-        await refresh(self, \.chatProjects, "/api/chats/projects", context: L.text("读取项目失败")) { $0["projects"].array }
+        await root.refresh(self, \.chatProjects, "/api/chats/projects", context: L.text("读取项目失败")) { $0["projects"].array }
     }
 
     /// Work in project `path` (empty: a directory of the chat's own), and read what the
@@ -87,13 +81,13 @@ extension AppStore {
             if chatProject == path { chatProjectNote = note }
         } catch {
             if chatProject == path { chatProject = "" }
-            fail(error)
+            root.fail(error)
         }
     }
 
     /// Open the new-chat page set to work in project `path` (a team's folder, or a chat's).
     func chatIn(_ path: String) {
-        open(.newChat)
+        root.open(.newChat)
         Task { await useChatProject(path) }
     }
 
@@ -117,7 +111,7 @@ extension AppStore {
         chatProject = ""
         chatProjectNote = nil
         chatPicks = [:]
-        open(.solo(id))
+        root.open(.solo(id))
     }
 
     /// Who the new chat is with and the controls picked for it, as `POST /api/chats` and its
@@ -135,17 +129,21 @@ extension AppStore {
     /// Try digital employee `employee` in a chat of its own: open it at once, the person writes first.
     func tryChat(employee: String) async {
         chatWith = .employee(employee)
-        if let id = await postChat(["employee": JSON(employee)], images: false) { open(.solo(id)) }
+        if let id = await postChat(["employee": JSON(employee)], images: false) { root.open(.solo(id)) }
     }
 
     private func postChat(_ body: JSON, images: Bool) async -> String? {
         do {
             let r = try await api.post("/api/chats", body, timeout: images ? 120 : nil)
-            await loadRuns()
+            await root.loadRuns()
             return r["id"].str
         } catch {
-            fail(error, context: L.text("开始对话失败"))
+            root.fail(error, context: L.text("开始对话失败"))
             return nil
         }
     }
 }
+
+/// Pages other than the new-chat page start a chat with a digital employee through the root
+/// (`AppStore.startsChats`): the chats' store remembers who it was with.
+extension ChatsStore: StartsChats {}

@@ -12,6 +12,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
 struct HomeView: View {
     let store: AppStore
+    let chats: ChatsStore
     let steward: StewardStore
     let team: Team
     @Environment(\.sendKey) private var sendKey
@@ -203,7 +204,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             PageHeader(title: team.name, subtitle: L.tilde(team.path)) {
                 MoreMenu(label: L.text("团队操作")) {
-                    Button(L.text("在这里对话")) { store.chatIn(team.path) }
+                    Button(L.text("在这里对话")) { chats.chatIn(team.path) }
                     Button(L.text("团队设置…")) { store.editingTeam = team.json }
                     Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: team.path)) }
                 }

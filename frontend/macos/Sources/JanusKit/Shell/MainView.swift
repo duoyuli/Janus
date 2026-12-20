@@ -8,6 +8,7 @@ import SwiftUI
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
     let stores: AppStores
+    private var chats: ChatsStore { stores.chats }
     private var steward: StewardStore { stores.steward }
     /// The demonstration these pages show, if they are its (`TourView`).
     var tour: Tour?
@@ -52,7 +53,7 @@ struct MainView: View {
 
     private var split: some View {
         NavigationSplitView {
-            Sidebar(store: store, steward: steward)
+            Sidebar(store: store, chats: chats, steward: steward)
                 .probedPage(.sidebar)
                 .tourSpot(.sidebar, store.tourStage)
                 .tourLayer(tour, card: false)
@@ -87,11 +88,11 @@ struct MainView: View {
         case .inbox:
             InboxView(stores: stores)
         case .newChat:
-            NewChatView(store: store)
+            NewChatView(store: store, chats: chats)
         case .steward:
             StewardView(store: store, steward: steward)
         case .home(let id):
-            if let team = store.team(id) { HomeView(store: store, steward: steward, team: team).id(id) }
+            if let team = store.team(id) { HomeView(store: store, chats: chats, steward: steward, team: team).id(id) }
             else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, steward: steward, team: past) }
             else { NoTeamView(stores: stores) }
         case .run, .solo:
@@ -111,6 +112,7 @@ struct MainView: View {
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct Sidebar: View {
     let store: AppStore
+    let chats: ChatsStore
     let steward: StewardStore
 
     var body: some View {
@@ -133,7 +135,7 @@ struct Sidebar: View {
                         store.editingTeam = AppStore.blankTeam
                     }
                     ForEach(store.teams, id: \.self) { team in
-                        TeamRow(store: store, team: team, current: team.id == current?.id)
+                        TeamRow(store: store, chats: chats, team: team, current: team.id == current?.id)
                     }
                     // Deleted teams whose runs stay, so those runs are still found.
                     ForEach(store.pastTeams, id: \.self) { team in
@@ -218,7 +220,7 @@ struct Sidebar: View {
                     Button(L.text("重命名")) { store.renaming = c["id"].str }
                     Divider()
                     if chat.dir == .project {
-                        Button(L.text("在这个项目里开新对话")) { store.chatIn(c["workdir"].str) }
+                        Button(L.text("在这个项目里开新对话")) { chats.chatIn(c["workdir"].str) }
                         Divider()
                     }
                     Button(L.text("删除对话…"), role: .destructive) { Task { await store.deleteRun(c["id"].str) } }
@@ -398,6 +400,7 @@ struct StewardButton: View {
 /// one of its runs is open; how many things its runs wait on the person for is counted.
 struct TeamRow: View {
     let store: AppStore
+    let chats: ChatsStore
     let team: Team
     let current: Bool
 
@@ -421,7 +424,7 @@ struct TeamRow: View {
             InitialMark(text: team.name, selected: shown)
         }
         .contextMenu {
-            Button(L.text("在这里对话")) { store.chatIn(team.path) }
+            Button(L.text("在这里对话")) { chats.chatIn(team.path) }
             Button(L.text("团队设置…")) { store.editingTeam = team.json }
             Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: team.path)) }
         }

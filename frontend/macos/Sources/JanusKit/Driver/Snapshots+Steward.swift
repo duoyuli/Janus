@@ -7,6 +7,7 @@ extension Snapshots {
     func steward(_ command: String, _ arg: String, stores: AppStores) async {
         let store = stores.root
         let steward = stores.steward
+        let chats = stores.chats
         switch command {
         // The steward's page as the person uses it: a page (`steward-page conversation|briefs`, or a part
         // of the backstage page `sources|activity|wiki`), a source card opened to its settings
