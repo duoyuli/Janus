@@ -12,7 +12,7 @@ use janus_view::Layout;
 
 /// What the conversation `key` offers to take back, as the app reads it.
 fn offered(h: &Harness, run: &str, key: &str) -> Value {
-    let view = h.app.record_view(run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = h.app.holding.record_view(run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     serde_json::to_value(&view).unwrap()["sessions"][key]["retract"].clone()
 }
 
@@ -47,7 +47,7 @@ async fn retract(h: &Harness, run: &str, to: Value, id: &str) -> Result<ActionRe
     let mut body = to;
     body["type"] = json!("retract");
     body["id"] = json!(id);
-    h.app.request_action(run, &req(body)).await
+    h.app.holding.request_action(run, &req(body)).await
 }
 
 /// Taking back the message a chat's turn works on stops the turn, puts the words back for the
@@ -74,7 +74,8 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
     // The message's bubble in the conversation, wherever it falls: the session may have opened
     // before the message was sent, with a line of its own first.
     let view =
-        serde_json::to_value(h.app.record_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap()).unwrap();
+        serde_json::to_value(h.app.holding.record_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap())
+            .unwrap();
     let bubbles: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
         .unwrap()
@@ -126,7 +127,7 @@ async fn taking_back_a_queued_message_leaves_the_turn_alone() {
     let taken = retraction(&events(&h.app, &id), &second).unwrap();
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(false), Some(false)));
     assert!(!has(&events(&h.app, &id), "session.interrupted"), "the turn goes on");
-    let view = h.app.record_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = h.app.holding.record_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     assert!(view.sessions["member:lead"].pending.is_empty(), "nothing waits any more");
     assert_eq!(
         h.app.k.db.record(&id).unwrap().unwrap().goal,
@@ -194,14 +195,14 @@ async fn a_closed_chat_takes_a_message_back_on_record() {
     assert_eq!(offered(&h, &id, "member:lead")["id"], old.as_str(), "offered while the session is closed");
 
     assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &old).await, Ok(ActionReply::Done)));
-    assert!(h.app.holding(&id).is_none(), "nothing reopened to take it back");
+    assert!(!h.app.holding.live(&id), "nothing reopened to take it back");
     let taken = retraction(&events(&h.app, &id), &old).expect("on record at once");
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(true), Some(false)));
     let history = recent_exchanges(&events(&h.app, &id), Speakers::You, Lang::Zh);
     assert!(!history.contains("用户：旧的说法"), "{history}");
 
     let body = json!({ "type": "message", "member": "lead", "text": "新的说法" });
-    assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
+    assert!(matches!(h.app.holding.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the prompt after reopening", |e| prompts(e).len() == 2).await;
     let last = prompts(&events(&h.app, &id)).pop().unwrap();
     assert!(last.contains("我撤回了上一条消息") && last.contains("旧的说法") && last.ends_with("新的说法"), "{last}");

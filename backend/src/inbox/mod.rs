@@ -12,7 +12,7 @@ mod tests;
 pub use entries::{Alert, Candidate, inbox_entries, reads_events};
 use janus_model::inbox::InboxEntry;
 
-use crate::app::App;
+use crate::engine::holding::Holding;
 use crate::inbox::marks::InboxMark;
 use crate::inbox::marks::InboxMarksDb;
 use anyhow::Result;
@@ -23,8 +23,9 @@ use janus_kernel::records::{RecordRow, RecordsPage};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_session::label::pending;
 use janus_session::team_of;
-use janus_view::{Words, pending};
+use janus_view::Words;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -97,7 +98,7 @@ const KINDS: [RecordKind; 4] = [
     RecordKind::Solo(SoloKind::Consolidation),
 ];
 
-impl App {
+impl Holding {
     /// Everything that waits on the person, in `lang`, split by what they put off; `now` is the
     /// time a snooze is compared with. A record whose entries cannot be read is left out (and
     /// logged), not the whole inbox. Reading it changes nothing: marks of entries that are gone
@@ -251,7 +252,7 @@ impl App {
         teams: &[janus_library::team::Team],
         lang: Lang,
     ) -> Result<BTreeMap<String, Vec<Waiting>>> {
-        let loops = self.solos.loops(None)?;
+        let loops = self.loops.loops()?;
         let mut out: BTreeMap<String, Vec<Waiting>> = BTreeMap::new();
         for e in pending {
             let place = match e.run_kind {
@@ -260,10 +261,10 @@ impl App {
                     .find(|r| r.id == e.run)
                     .and_then(|r| team_of(r, teams))
                     .map(|team| (team, None, e.run_title.clone())),
-                RecordKind::Solo(SoloKind::Loop) => loops.iter().find(|l| l["solo"] == e.run.as_str()).map(|l| {
-                    let text = |k: &str| janus_model::json::text(&l[k]);
-                    (text("team"), Some(text("id")), text("title"))
-                }),
+                RecordKind::Solo(SoloKind::Loop) => loops
+                    .iter()
+                    .find(|l| l.solo == e.run)
+                    .map(|l| (l.team.clone(), Some(l.id.clone()), l.title.clone())),
                 RecordKind::Solo(SoloKind::Chat) | RecordKind::Solo(SoloKind::Consolidation) => None,
             };
             let Some((team, r#loop, title)) = place else { continue };

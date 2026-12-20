@@ -1,8 +1,8 @@
 //! What the person may do to a whole record (a goal run or a Solo): pause or go on, stop, start a
 //! queued run now, accept, continue where it stopped, delete; and how a refusal reads. Each kind
 //! states which it allows now, and why not: a goal run in `crate::run::ops`, a Solo in
-//! `janus_solos::solo::ops`; `janus`'s `engine::holding` asks the rule of the kind a record is. The same answer
-//! carries the action out (`App::request_action`, `App::delete_record`) and goes to the clients,
+//! `crate::solo::ops`; whoever holds a record asks the rule of the kind it is (`super::facts`). The
+//! same answer carries the action out and goes to the clients,
 //! which show each action's answer from the record's view (`RecordView::actions`) instead of
 //! judging its state themselves. Here is only what both kinds share.
 

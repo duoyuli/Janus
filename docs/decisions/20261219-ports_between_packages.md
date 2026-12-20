@@ -12,19 +12,20 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 ## 决策
 
 1. **端口是 `janus-ports` 里的 trait。** 一个功能（目标 Run、Solo、视图、交汇处、管家）要用另一个它不在其上的功能时，用的一方只认端口，不点实现方的名字。端口的签名只用功能之下各包的类型（`janus-model`、`janus-kernel`、`janus-session` 这些），不用任何一个功能自己的类型；签名要用功能自己的数据类型时，先把它移到 `janus-model`。`janus-ports` 在会话层之上、各功能之下。
-2. **组合根装配。** 用的一方持有 `Arc<dyn 端口>`，由组合根交给它。实现的一方在另一个功能里，由它的服务对象实现（目标 Run 的 `Runs` 实现 `GoalRuns`，Solo 的 `Solos` 实现 `SoloStarts`，团队记忆的 `Memories` 实现 `TeamMemory`）；还在 `janus` 包里的功能用一个持有 `Weak<App>` 的小结构体实现端口（`RecordsOf` 这类），在 `App::new` 的 `Arc::new_cyclic` 里建，还在 `janus` 包里的用的一方经 `App.ports` 问；功能分成包以后，实现和端口的持有都移到它的服务对象。
+2. **组合根装配。** 用的一方持有 `Arc<dyn 端口>`，由组合根交给它。实现的一方在另一个功能里，由它的服务对象实现（目标 Run 的 `Runs` 实现 `GoalRuns`，Solo 的 `Solos` 实现 `SoloStarts`，团队记忆的 `Memories` 实现 `TeamMemory`）；还在 `janus` 包里的功能由它的服务对象实现端口（交汇处的 `Holding` 实现 `Records`），或用一个持有 `Weak<App>` 的小结构体实现（`WikiAboutYou`），在 `App::new` 的 `Arc::new_cyclic` 里建，还在 `janus` 包里的用的一方经 `App.ports` 问；功能分成包以后，实现和端口的持有都移到它的服务对象。
 3. **有这几个端口：**
 
    | 端口 | 谁用 | 谁实现 |
    | --- | --- | --- |
    | `GoalRuns` | Solo 的各种类（值班、整理）、管家 | 目标 Run |
-   | `SoloStarts` | 管家 | Solo |
-   | `Records` | 管家 | 交汇处和收件箱 |
+   | `SoloStarts` | 管家、交汇处（值班的标题、所属团队和醒没醒） | Solo |
+   | `Holds` | 交汇处（列表、收件箱、操作、删除、关掉最闲的会话） | 目标 Run、Solo，各自回答自己的记录 |
+   | `Records` | 管家 | 交汇处和收件箱（`Holding`） |
    | `RecordViews` | 管家、目标 Run、值班 | 视图（`Views`，从它为每条记录留着的折叠读） |
    | `TeamMemory` | 目标 Run、管家 | 团队记忆 |
 
 4. **会话层往上问的接口留在会话层。** 会话层要问上面的事，接口的签名里有会话层自己的类型，或者只有会话层问，所以和它服务的代码放在 `janus-session`：问持有者的 `Holder`、`Conversant`，路由的使用者 `Reach`，会话开始时问「关于你」的 `AboutYouSource`（管家的 Wiki 回答），撤回前问用户最后说的话的 `SaidSource`（视图回答）。`KindHooks` 跟着 Solo。持有者的回调不再收 `&App`：`Run`、`Solo` 自己持有上层的 `Weak`，回调里先取它，服务停了就什么都不做；`AboutYouSource`、`SaidSource` 的实现由组合根交给 `Sessions::new`。
-5. **交汇处直接用它交汇的功能。** 交汇处（`engine/holding`、收件箱）按具体类型分派目标 Run 和 Solo 的操作、`janus` 工具和资源库路由，泛型地调会话层，并且组出整条记录的视图，本来就在目标 Run、Solo 和视图之上；它直接依赖这三者，不经端口。它只有约两千行，跟着它们重编的代价小。
+5. **交汇处也经端口问它交汇的功能。** 交汇处（`engine/holding`、收件箱，服务对象 `Holding`）把目标 Run 和 Solo 一起交给用户：列表、收件箱、操作、删除、关掉最闲的会话。它不点两者的名：两者各自实现 `Holds`，回答自己的记录在不在内存里、操作规则读到的事实（`OpFacts`）、做用户的操作、删除（值班的会话随值班删）、最闲的会话、在干活的记录、是否占着某个 Agent；交汇处按记录的属主（`LogOwner`）选一个。会话层的 `Holder` 有关联类型，做不成 `dyn`，所以按持有者类型分派、泛型地调会话层的事不留在交汇处：会话的 `janus` MCP 服务和资源库路由由两边各自服务（`janus_session::serve::SessionServers`），两边都用的 Artifact 工具在会话层。
 6. **端口只表达调用的方向，不表达种类。** 这是仓库里第四类为分层而设的接口（前三类是测试替身的 `Io`、`Talk` 和会话层的 `Holder`）。「封闭的集合用列出每一项的 `match`」仍然成立：Solo 的三种、Agent 的种类仍用 `match`，不为它们建端口。
 
 ## 取舍
@@ -47,5 +48,6 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 - 管家在整理团队记忆后记跟进时，经 `TeamMemory::corrections` 读整理留下的用户的纠正；返回的 `Corrections`、它带的记忆（`Memory`、`MemoryKind` 和一个词的叫法 `kind_label`）和说过的话（`Said`）移到 `janus-model` 的 `memory`。管家不再点任何部分的名，架构测试 `the_steward_asks_the_other_parts_through_ports` 不留例外。
 - 架构测试的 `PACKAGES` 加上 `janus-ports` 和 `janus-session`，会话层不认识上层由包的依赖保证，原来按文本检查的那条测试删掉；新加的两条测试守住 Solo 的各种类和管家不点目标 Run 的名（`goal_runs_are_asked_through_their_port`）、管家只经端口问其他部分（`the_steward_asks_the_other_parts_through_ports`）。
 - 目标 Run 的服务对象 `Runs` 持有内存里的 Run、派发队列和它的时限（`RunsConfig`），实现 `GoalRuns`；`App` 只持有它的 `Arc`，不再有目标 Run 的方法。负责人和协作者的会话说明末尾的团队记忆一节（有几条记忆、怎样看待）经 `TeamMemory::note` 问团队记忆。worktree 的写锁（`WorktreeWrites`）是目标 Run 和值班共用的一把锁，组合根建一份 `Arc` 交给两边，不是端口。
-- 目标 Run 成了叶子包 `janus-runs`：只有服务依赖它，服务里只有组合根（`main.rs`、`app/`、`api/`）和交汇处（`engine/holding`、收件箱）点它的名（`goal_runs_are_asked_through_their_port`）。它自己的路由是创建和创建前的提醒（`api.rs`）。原来由交汇处为目标 Run 和 Solo 一起做的事移到会话层：`janus` MCP 服务（`Sessions::serve_janus`，会话有哪些工具由持有者的上层经 `JanusTools` 给出）和用户操作请求的检查（`Sessions::request_action`）；看板工具的分派是 `Runs::board_tool`，资源库的条目改了由 `Runs` 自己听 `Happened::ItemChanged`。所以只靠目标 Run 的流程测试背后只有 `Runs`，放在它自己的包里，要用视图的留在服务。Artifact 的工具目标 Run 和 Solo 都用，放在会话层（`janus_session::artifact_tool`），两边各自服务会话的 MCP 时调用它。
-- Solo 成了叶子包 `janus-solos`：对话、值班、团队记忆和它的整理连同各自的路由（`api.rs`）都在里面，服务对象 `Solos` 实现 `SoloStarts`，自己听总线（值班、团队记忆、整理，资源库的条目改了时停掉各 Solo 的服务器）；值班和整理经 `GoalRuns` 派目标 Run、读交付，经 `RecordViews` 读暂停和用量。团队记忆是另一个服务对象 `Memories`，实现 `TeamMemory`：目标 Run 在建的时候就要它，而 `Solos` 要先有目标 Run 的 `GoalRuns`，所以组合根先建 `Memories`、再建 `Runs`、最后建持有两者的 `Solos`，不需要 `Weak` 绕回。服务里只有组合根（`app/`、`api/`）和交汇处（`engine/holding`）点它的名（`the_solos_are_asked_through_their_ports`）；它自己的模块按层检查（`solo/` 不点各种类的名）。对话开始前的会话控制项（`/api/chats/draft`）要视图写出控制项的样子，留在交汇处。
+- 目标 Run 成了叶子包 `janus-runs`：只有服务依赖它，服务里只有组合根（`main.rs`、`app/`、`api/`）点它的名（`goal_runs_are_asked_through_their_port`）。它自己的路由是创建和创建前的提醒（`api.rs`）。原来由交汇处为目标 Run 和 Solo 一起做的事移到会话层：`janus` MCP 服务（`Sessions::serve_janus`，会话有哪些工具由持有者的上层经 `JanusTools` 给出）和用户操作请求的检查（`Sessions::request_action`）；看板工具的分派是 `Runs::board_tool`，资源库的条目改了由 `Runs` 自己听 `Happened::ItemChanged`。所以只靠目标 Run 的流程测试背后只有 `Runs`，放在它自己的包里，要用视图的留在服务。Artifact 的工具目标 Run 和 Solo 都用，放在会话层（`janus_session::artifact_tool`），两边各自服务会话的 MCP 时调用它。
+- Solo 成了叶子包 `janus-solos`：对话、值班、团队记忆和它的整理连同各自的路由（`api.rs`）都在里面，服务对象 `Solos` 实现 `SoloStarts`，自己听总线（值班、团队记忆、整理，资源库的条目改了时停掉各 Solo 的服务器）；值班和整理经 `GoalRuns` 派目标 Run、读交付，经 `RecordViews` 读暂停和用量。团队记忆是另一个服务对象 `Memories`，实现 `TeamMemory`：目标 Run 在建的时候就要它，而 `Solos` 要先有目标 Run 的 `GoalRuns`，所以组合根先建 `Memories`、再建 `Runs`、最后建持有两者的 `Solos`，不需要 `Weak` 绕回。服务里只有组合根（`app/`、`api/`）点它的名（`the_solos_are_asked_through_their_ports`）；它自己的模块按层检查（`solo/` 不点各种类的名）。对话开始前的会话控制项（`/api/chats/draft`）要视图写出控制项的样子，留在交汇处。
+- 交汇处经 `Holds` 问目标 Run 和 Solo（`Runs`、`Solos` 各自实现），值班的标题和所属团队经 `SoloStarts::loop_of`、`loops` 问（`LoopGlance` 带上它的会话 `solo`）。端口签名要的操作规则移到 `janus-model`：Solo 的规则 `SoloFacts`、`SoloWhy` 在 `solo::ops`，按种类选规则的 `OpFacts` 在 `record::facts`。列表、运行卡片和收件箱共用的状态胶囊（`row_label`、`delivered_unfinished`、`pending`）是纯函数，移到 `janus-session` 的 `label`，和 `row_title` 一样放在两边都在其上的包里。

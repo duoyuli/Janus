@@ -322,7 +322,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
         db.insert_event(e).unwrap();
     }
     let now = 5_000_000;
-    let inbox = app.inbox(Lang::Zh, now).unwrap();
+    let inbox = app.holding.inbox(Lang::Zh, now).unwrap();
     let keys = |v: &[InboxEntry]| v.iter().map(|e| e.key.clone()).collect::<Vec<_>>();
     assert_eq!(inbox.pending.len(), 3, "{:?}", keys(&inbox.pending));
     let question = inbox.pending.iter().find(|e| e.kind.as_str() == "question").unwrap().key.clone();
@@ -339,13 +339,13 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     assert_eq!((r1.count, r1.label.text.as_str(), r1.label.tone), (2, "2 件待处理", Tone::Amber));
     assert_eq!(inbox.by_run["r2"].count, 1);
 
-    app.mark_inbox(&question, Some(InboxMark::Snoozed { until: now + 60_000 })).unwrap();
+    app.holding.mark_inbox(&question, Some(InboxMark::Snoozed { until: now + 60_000 })).unwrap();
     // An approval holds an agent up: putting it off does not move it.
-    app.mark_inbox(&approval, Some(InboxMark::Snoozed { until: now + 60_000 })).unwrap();
-    app.mark_inbox("r2/interrupted", Some(InboxMark::Ignored)).unwrap();
-    let err = app.mark_inbox("r9/interrupted", Some(InboxMark::Ignored)).unwrap_err();
+    app.holding.mark_inbox(&approval, Some(InboxMark::Snoozed { until: now + 60_000 })).unwrap();
+    app.holding.mark_inbox("r2/interrupted", Some(InboxMark::Ignored)).unwrap();
+    let err = app.holding.mark_inbox("r9/interrupted", Some(InboxMark::Ignored)).unwrap_err();
     assert!(err.is::<crate::inbox::NotInInbox>(), "only an entry in the inbox is marked: {err}");
-    let inbox = app.inbox(Lang::Zh, now).unwrap();
+    let inbox = app.holding.inbox(Lang::Zh, now).unwrap();
     assert_eq!(keys(&inbox.pending), std::slice::from_ref(&approval));
     // What is put off or ignored is not counted.
     assert_eq!(inbox.by_run.keys().collect::<Vec<_>>(), ["r1"]);
@@ -354,7 +354,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     assert_eq!(inbox.next_wake, Some(now + 60_000));
     assert_eq!(inbox.later[0].snoozed_until, Some(now + 60_000));
     // Its time comes: it is back.
-    let back = app.inbox(Lang::Zh, now + 61_000).unwrap();
+    let back = app.holding.inbox(Lang::Zh, now + 61_000).unwrap();
     assert!(back.later.is_empty() && back.pending.iter().any(|e| e.key == question));
 
     // Answered elsewhere: the entry is gone; reading the inbox changes no mark, tidying does.
@@ -362,14 +362,14 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
         &ev("question.answered").actor("user").to("lead").data(json!({ "key": "q-1", "answer": "国内" })).0,
     )
     .unwrap();
-    let inbox = app.inbox(Lang::Zh, now).unwrap();
+    let inbox = app.holding.inbox(Lang::Zh, now).unwrap();
     assert!(!inbox.pending.iter().chain(&inbox.later).any(|e| e.key == question));
     assert!(db.inbox_marks().unwrap().contains_key(&question), "reading the inbox forgets nothing");
-    app.forget_gone_inbox_marks(Some("r1")).unwrap();
+    app.holding.forget_gone_inbox_marks(Some("r1")).unwrap();
     let marks = db.inbox_marks().unwrap();
     assert!(!marks.contains_key(&question), "the mark of a gone entry is forgotten");
     assert_eq!(marks["r2/interrupted"], InboxMark::Ignored, "another run's marks are left alone");
-    app.forget_gone_inbox_marks(None).unwrap();
+    app.holding.forget_gone_inbox_marks(None).unwrap();
     assert_eq!(db.inbox_marks().unwrap()["r2/interrupted"], InboxMark::Ignored, "an entry still there keeps its mark");
     // The run is deleted: its marks go with it.
     db.delete_record("r2", janus_model::record::LogOwner::Run).unwrap();
@@ -414,13 +414,13 @@ fn the_inbox_says_what_to_notify_of() {
     };
     talk.events.iter().for_each(insert);
 
-    let alerts = app.inbox(Lang::Zh, 5_000_000).unwrap().alerts;
+    let alerts = app.holding.inbox(Lang::Zh, 5_000_000).unwrap().alerts;
     let approval = alerts.iter().find(|a| a.run == "r1").expect("the open entry");
     assert!(approval.body.starts_with("上线支付页 · "), "{approval:?}");
     let reply = alerts.iter().find(|a| a.run == "c1").expect("the chat's reply");
     assert_eq!(reply.key, "c1/reply-4");
     assert_eq!((reply.title.as_str(), reply.body.as_str()), ("小林 回复了", "看看日志 · 日志里有两处报错"));
-    let en = app.inbox(Lang::En, 5_000_000).unwrap().alerts;
+    let en = app.holding.inbox(Lang::En, 5_000_000).unwrap().alerts;
     assert_eq!(en.iter().find(|a| a.run == "c1").unwrap().title, "小林 replied");
 
     // The person answers: nothing waits on them in the chat any more.
@@ -428,7 +428,7 @@ fn the_inbox_says_what_to_notify_of() {
         ev("user.message").actor("user").to("lead").data(json!({ "id": "m2", "text": "好", "delivery": "pending" })),
     );
     insert(talk.events.last().unwrap());
-    assert!(!app.inbox(Lang::Zh, 5_000_000).unwrap().alerts.iter().any(|a| a.run == "c1"));
+    assert!(!app.holding.inbox(Lang::Zh, 5_000_000).unwrap().alerts.iter().any(|a| a.run == "c1"));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -442,19 +442,19 @@ fn marks_outlive_the_inbox_page_and_a_broken_record_leaves_only_itself_out() {
     let db = &app.k.db;
     db.insert_record("old", RecordKind::Goal, "很早的任务", "/tmp/x", &snapshot(), 1).unwrap();
     db.set_run_status("old", RecordStatus::Interrupted).unwrap();
-    app.mark_inbox("old/interrupted", Some(InboxMark::Ignored)).unwrap();
+    app.holding.mark_inbox("old/interrupted", Some(InboxMark::Ignored)).unwrap();
     for i in 0..501 {
         let id = format!("n{i}");
         db.insert_record(&id, RecordKind::Goal, "新任务", "/tmp/x", &snapshot(), 1_000 + i).unwrap();
         db.set_run_status(&id, RecordStatus::Interrupted).unwrap();
     }
-    assert!(!app.inbox(Lang::Zh, 0).unwrap().pending.iter().any(|e| e.run == "old"), "past the page");
-    app.forget_gone_inbox_marks(None).unwrap();
+    assert!(!app.holding.inbox(Lang::Zh, 0).unwrap().pending.iter().any(|e| e.run == "old"), "past the page");
+    app.holding.forget_gone_inbox_marks(None).unwrap();
     assert_eq!(db.inbox_marks().unwrap().get("old/interrupted"), Some(&InboxMark::Ignored));
 
     // A run that resumed and stopped again asks again: its old mark was forgotten in between.
     db.set_run_status("old", RecordStatus::Running).unwrap();
-    app.forget_gone_inbox_marks(Some("old")).unwrap();
+    app.holding.forget_gone_inbox_marks(Some("old")).unwrap();
     assert!(db.inbox_marks().unwrap().is_empty());
 
     // A running run whose events cannot be read: the others are still listed.
@@ -462,8 +462,8 @@ fn marks_outlive_the_inbox_page_and_a_broken_record_leaves_only_itself_out() {
         db.insert_event(&Event { record_id: "old".into(), ..e.clone() }).unwrap();
     }
     db.conn().execute_batch("UPDATE events SET owner = 'nobody' WHERE record_id = 'old'").unwrap();
-    assert!(app.run_asks(&db.record("old").unwrap().unwrap(), Lang::Zh).is_err(), "its events cannot be read");
-    let inbox = app.inbox(Lang::Zh, 0).unwrap();
+    assert!(app.holding.run_asks(&db.record("old").unwrap().unwrap(), Lang::Zh).is_err(), "its events cannot be read");
+    let inbox = app.holding.inbox(Lang::Zh, 0).unwrap();
     assert!(inbox.pending.iter().any(|e| e.run == "n500"), "the other runs are still listed");
     let _ = std::fs::remove_dir_all(&dir);
 }

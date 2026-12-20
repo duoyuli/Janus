@@ -68,7 +68,7 @@ impl Solos {
         }
         let row = self.k.db.record(id)?.context("run not found")?;
         let kind = row.kind.solo().context("这不是对话、值班或整理")?;
-        super::ops::resumes_after(kind, row.status)?;
+        janus_model::solo::ops::resumes_after(kind, row.status)?;
         let snapshot = janus_session::RecordSnapshot::of(&row.snapshot)?;
         let member = snapshot.members().iter().find(|m| m.lead).cloned().context("no lead")?;
         self.sessions.spec_for(&member.agent)?;

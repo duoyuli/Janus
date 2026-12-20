@@ -311,6 +311,7 @@ impl App {
             self.k.db.add_chat_send(d, 1)?;
         }
         let sent = self
+            .holding
             .request_action(&held.row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await;
         if let Err(e) = sent {
@@ -673,6 +674,7 @@ mod tests {
         let def = |id: &str, team: &str, name: &str| LoopGlance {
             id: id.into(),
             team: team.into(),
+            solo: format!("s-{id}"),
             title: name.into(),
             paused: false,
             awake: false,

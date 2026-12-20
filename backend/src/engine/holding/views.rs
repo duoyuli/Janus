@@ -2,7 +2,7 @@
 //! (`janus_view`): one record's view at a position of its log, the lists, and what a run asks
 //! of the person now (`run_asks`: the inbox reads it, the steward through `janus_ports::Records`).
 
-use crate::app::App;
+use super::Holding;
 use crate::engine::holding::store::HoldingDb;
 use anyhow::Result;
 use janus_base::lang::Lang;
@@ -80,7 +80,7 @@ pub fn chat_project(row: &RecordRow) -> Option<String> {
     Some(janus_model::chat::project_name(Path::new(&row.workdir)))
 }
 
-impl App {
+impl Holding {
     /// `rows` as the run lists show them, written in `lang`.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn listed(&self, rows: Vec<RecordRow>, lang: Lang) -> Result<Vec<ListedRun>> {
@@ -96,7 +96,7 @@ impl App {
                     now.unwrap_or_else(|| RecordSnapshot::team_in(&row.snapshot).map(|t| t.name).unwrap_or_default())
                 });
                 // A paused run is not at work: nothing starts in it until the person continues it.
-                let at_work = row.status.is_active() && !self.runs.paused(&row.id);
+                let at_work = row.status.is_active() && !self.goals.paused(&row.id);
                 let (title, label) = (row_title(&row, lang), self.row_label(&row, lang));
                 let project = chat_project(&row);
                 let row = RecordRow { snapshot: listed_snapshot(&row.snapshot), ..row };
@@ -126,14 +126,10 @@ impl App {
             .records_page(&page)?
             .0
             .iter()
-            .filter(|r| !self.runs.paused(&r.id))
+            .filter(|r| !self.goals.paused(&r.id))
             .filter_map(|r| team_of(r, &teams))
             .collect();
-        for l in self.solos.loops(None)? {
-            if l["status"]["phase"] == "awake" {
-                out.push(janus_model::json::text(&l["team"]));
-            }
-        }
+        out.extend(self.loops.loops()?.into_iter().filter(|l| l.awake).map(|l| l.team));
         out.sort();
         out.dedup();
         Ok(out)
@@ -150,10 +146,10 @@ impl App {
                 .and_then(|s| s.token_reference);
         words.title = row_title(&row, lang);
         if row.kind == RecordKind::Solo(SoloKind::Loop) {
-            words.loop_title = self.solos.loop_of(id).map(|def| def.title());
+            words.loop_title = self.loops.loop_of(id).map(|l| l.title);
         }
         // A replayed position has no live session to work or to be held.
-        let live = until.is_none() && self.holding(id).is_some();
+        let live = until.is_none() && self.live(id);
         let facts = self.facts(&row);
         let work = row.kind.dirs(&self.k.cfg.layout, id).work;
         let show = |f: &Fold, replaying: bool| {
@@ -194,7 +190,7 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
     pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
         let Some(row) = self.k.db.record(id)? else { return Ok(None) };
-        let live = self.holding(id).is_some();
+        let live = self.live(id);
         // The run's fold only for the agent's commands: a working directory listed after `@` does not
         // hold up the run's view.
         let Some((mut menu, member)) = self.views.with_fold(id, None, |f| f.menu(key, live))? else { return Ok(None) };
@@ -240,7 +236,7 @@ impl App {
     /// (`Fold::asks`); the steward reads it through `janus_ports::Records`.
     pub(crate) fn run_asks(&self, row: &RecordRow, lang: Lang) -> Result<Asks> {
         let words = Words::of(lang, &row.snapshot, self.k.time_zone());
-        let live = self.holding(&row.id).is_some();
+        let live = self.live(&row.id);
         self.views.current(&row.id, |f| f.asks(live, &words))
     }
 }

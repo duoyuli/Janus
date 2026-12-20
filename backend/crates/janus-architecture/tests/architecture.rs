@@ -992,16 +992,10 @@ fn each_part_names_only_parts_below_it() {
 }
 
 /// Where in `janus` goal runs (`janus_runs`) may be named, and why: the composition root, which
-/// builds them and serves their routes, and where goal runs and Solos meet, which dispatches an
-/// action, a `janus` tool and a deletion to them (ADR 20261219-ports_between_packages, decision 5).
-/// The Solo kinds and the steward ask them through `janus_ports::GoalRuns`.
-const RUNS_NAMED_BY: &[&str] = &[
-    "backend/src/main.rs",
-    "backend/src/app/",
-    "backend/src/api/",
-    "backend/src/engine/holding/",
-    "backend/src/inbox/",
-];
+/// builds them and serves their routes (ADR 20261219-ports_between_packages, decision 5). Where
+/// goal runs and Solos meet asks them through `janus_ports::Holds`, the Solo kinds and the steward
+/// through `janus_ports::GoalRuns`.
+const RUNS_NAMED_BY: &[&str] = &["backend/src/main.rs", "backend/src/app/", "backend/src/api/"];
 
 #[test]
 fn goal_runs_are_asked_through_their_port() {
@@ -1010,10 +1004,10 @@ fn goal_runs_are_asked_through_their_port() {
 }
 
 /// Where in `janus` the Solos (`janus_solos`) may be named, and why: the composition root, which
-/// builds them and serves their routes, and where goal runs and Solos meet, which dispatches an
-/// action, a `janus` tool and a deletion to them (ADR 20261219-ports_between_packages, decision 5).
-/// The steward asks them through `janus_ports::SoloStarts` and `janus_ports::TeamMemory`.
-const SOLOS_NAMED_BY: &[&str] = &["backend/src/app/", "backend/src/api/", "backend/src/engine/holding/"];
+/// builds them and serves their routes (ADR 20261219-ports_between_packages, decision 5). Where
+/// goal runs and Solos meet asks them through `janus_ports::Holds` and `SoloStarts`, the steward
+/// through `janus_ports::SoloStarts` and `janus_ports::TeamMemory`.
+const SOLOS_NAMED_BY: &[&str] = &["backend/src/app/", "backend/src/api/"];
 
 #[test]
 fn the_solos_are_asked_through_their_ports() {

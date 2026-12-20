@@ -83,7 +83,7 @@ impl Runs {
             .collect()
     }
 
-    /// A person's action on goal run `run_id` (`App::request_action` has checked the request).
+    /// A person's action on goal run `run_id` (`Holding::request_action` has checked the request).
     /// One that is not live can be accepted, resumed, or talked to (which resumes it). Accepting
     /// that stops on something in the run's worktree (the branch's new commits conflict, an
     /// operation left unfinished there) goes to the lead: it resolves that, not the person.

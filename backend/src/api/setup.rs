@@ -21,7 +21,7 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
         "agentsDir": janus_view::docs::tilde(&app.k.cfg.layout.agents().to_string_lossy()),
         // An app update waits until this is empty: restarting the server would cut these runs off.
-        "atWork": app.at_work(),
+        "atWork": app.holding.at_work(),
         // The audit log's filter each event kind shows under (`EventKind::audit_category`).
         "auditCategories": janus_model::record::events::EventKind::ALL
             .iter()
@@ -47,6 +47,6 @@ pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) 
 
 /// Delete agent `id`, unless a run or a Solo still holds it.
 pub(super) async fn delete_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    app.delete_agent(&id)?;
+    app.holding.delete_agent(&id)?;
     ok()
 }

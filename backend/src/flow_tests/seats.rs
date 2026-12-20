@@ -20,7 +20,7 @@ async fn chat(h: &Harness, text: &str) -> String {
 
 async fn gone(h: &Harness, id: &str) {
     for _ in 0..200 {
-        if h.app.holding(id).is_none() {
+        if !h.app.holding.live(id) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -43,7 +43,7 @@ async fn an_idle_chat_stays_open() {
 }
 
 async fn open(h: &Harness, id: &str) -> Result<ActionReply, Refused> {
-    h.app.request_action(id, &req(json!({ "type": "open" }))).await
+    h.app.holding.request_action(id, &req(json!({ "type": "open" }))).await
 }
 
 fn parks(h: &Harness, id: &str, why: &str) -> usize {
@@ -87,7 +87,7 @@ async fn chats_beyond_the_limit_close_the_one_used_longest_ago() {
     tokio::time::sleep(Duration::from_millis(30)).await;
     assert!(open(&h, &c).await.is_ok());
     let message = json!({ "type": "message", "member": "lead", "text": "还在吗" });
-    assert!(h.app.request_action(&b, &req(message)).await.is_ok(), "a message opens a closed chat too");
+    assert!(h.app.holding.request_action(&b, &req(message)).await.is_ok(), "a message opens a closed chat too");
     wait_until(&h.app, &b, "the reply after reopening", |e| replied(e, "还在吗")).await;
     wait_until(&h.app, &a, "a closed again", |e| e.iter().filter(|x| x.kind.as_str() == "session.parked").count() == 2)
         .await;
@@ -135,7 +135,7 @@ async fn only_a_chat_that_can_go_on_opens() {
     let before = events(&h.app, &id).len();
     assert!(open(&h, &id).await.is_ok(), "opening a stopped chat is not an error");
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(h.app.holding(&id).is_none() && status(&h.app, &id) == "cancelled", "a stopped chat stays stopped");
+    assert!(!h.app.holding.live(&id) && status(&h.app, &id) == "cancelled", "a stopped chat stays stopped");
     assert_eq!(events(&h.app, &id).len(), before, "nothing happened to it");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -143,7 +143,7 @@ async fn only_a_chat_that_can_go_on_opens() {
 /// What chat `id`'s page reads: whether its conversation takes a message, and whether it can be
 /// continued.
 fn page(h: &Harness, id: &str) -> (bool, bool) {
-    let view = h.app.record_view(id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = h.app.holding.record_view(id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     let view = serde_json::to_value(view).unwrap();
     (view["sessions"]["member:lead"]["mode"]["enabled"] == true, view["actions"]["resumeRun"]["ok"] == true)
 }
@@ -163,20 +163,20 @@ async fn a_stopped_chat_is_told_again_once_it_leaves_memory() {
     let b = chat(&h, "二").await;
     told(&h.app, &mut notices, &a, 1, "a closed for b").await;
     assert!(parked(&events(&h.app, &a), "chats") && status(&h.app, &a) == "interrupted");
-    assert!(h.app.holding(&a).is_some() && !page(&h, &a).1, "its agent still exiting, a cannot be continued yet");
+    assert!(h.app.holding.live(&a) && !page(&h, &a).1, "its agent still exiting, a cannot be continued yet");
     hold_exit(&h, false);
     told(&h.app, &mut notices, &a, 2, "a out of memory").await;
-    assert!(h.app.holding(&a).is_none() && page(&h, &a).1, "told once it left: a can be continued");
+    assert!(!h.app.holding.live(&a) && page(&h, &a).1, "told once it left: a can be continued");
 
     let before = notices.of(&b);
     hold_exit(&h, true);
     act(&h, &b, json!({ "type": "cancel" }));
     told(&h.app, &mut notices, &b, before + 1, "b cancelled").await;
     assert_eq!(status(&h.app, &b), "cancelled");
-    assert!(h.app.holding(&b).is_some() && page(&h, &b) == (false, false), "its agent still exiting, b is stopped");
+    assert!(h.app.holding.live(&b) && page(&h, &b) == (false, false), "its agent still exiting, b is stopped");
     hold_exit(&h, false);
     told(&h.app, &mut notices, &b, before + 2, "b out of memory").await;
-    assert!(h.app.holding(&b).is_none() && page(&h, &b) == (false, false), "told once it left: b stays stopped");
+    assert!(!h.app.holding.live(&b) && page(&h, &b) == (false, false), "told once it left: b stays stopped");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -235,7 +235,7 @@ async fn a_goal_lead_is_parked_only_after_delivery() {
     assert_eq!(status(&h.app, &run), "delivered", "parking keeps a goal's status");
 
     let message = json!({ "type": "message", "member": "lead", "text": "结果是什么？" });
-    assert!(h.app.request_action(&run, &req(message)).await.is_ok());
+    assert!(h.app.holding.request_action(&run, &req(message)).await.is_ok());
     wait_until(&h.app, &run, "the lead answers again", |e| {
         e.iter().filter(|x| x.kind.as_str() == "member.message").count() >= 2
     })
@@ -291,7 +291,7 @@ async fn a_long_wait_for_a_seat_is_told_once() {
     let subtask = told.subtask.clone().unwrap();
     assert_eq!(told.to.as_deref(), Some("user"));
     assert_eq!(told.data.as_ref().unwrap()["seats"], 2);
-    let inbox = h.app.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.kind.as_str() == "seat_wait").expect("the wait is in the inbox");
     let member = if subtask == "T1" { "m1" } else { "m2" };
     assert!(entry.title.starts_with(&format!("{member}（{subtask}）等 Agent 空位 ")), "{}", entry.title);
@@ -299,6 +299,6 @@ async fn a_long_wait_for_a_seat_is_told_once() {
     assert!(entry.can_wait && entry.run == run);
     act(&h, &run, json!({ "type": "cancel" }));
     wait_status(&h.app, &run, "cancelled").await;
-    assert!(!h.app.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.run == run));
+    assert!(!h.app.holding.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.run == run));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -1,47 +1,31 @@
-//! Deleting a record, a goal run or a Solo, by its kind (`Runs::delete_goal`, `Solos::delete_solo`;
-//! what both share is `janus_session::delete`), or a Loop's session with its Loop; and deleting
-//! an agent no run or Solo holds.
+//! Deleting a record, a goal run or a Solo, by its kind (`Holds::delete`; what both share is
+//! `janus_session::delete`), a Loop's session with its Loop; and deleting an agent no run or Solo
+//! holds.
 
-use crate::app::App;
+use super::Holding;
 use janus_kernel::records::RecordsDb;
-use janus_model::record::RecordKind;
+use janus_session::Deleted;
 use janus_session::action::Refused;
-use janus_session::{Deleted, Member};
-use std::sync::Arc;
 
-impl App {
+impl Holding {
     /// Delete a record, a goal run or a Solo, and everything Janus kept for it: its rows in SQLite,
     /// its places in Janus home (`RecordDirs`: what it recorded, the folder it worked in, its logs),
     /// a goal's worktree, and the transcripts its sessions left in the agents' own configuration
     /// directories. A goal that is still working is refused, because its sessions and attempts
-    /// would keep writing; stop it first. A chat has only its own session, which is stopped here.
-    /// The team's own files are not touched.
+    /// would keep writing; stop it first. A chat has only its own session, which is stopped here. A
+    /// Loop's session goes only with its Loop, so deleting it deletes the Loop. The team's own
+    /// files are not touched.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
-    pub async fn delete_record(self: &Arc<Self>, record_id: &str) -> Result<Deleted, Refused> {
+    pub async fn delete_record(&self, record_id: &str) -> Result<Deleted, Refused> {
         let Some(row) = self.k.db.record(record_id)? else { return Err(Refused::NotFound) };
-        match row.kind {
-            RecordKind::Goal => self.runs.delete_goal(record_id).await,
-            RecordKind::Solo(_) => self.solos.delete_solo(record_id).await.map(|()| Deleted::default()),
-        }
+        self.of(row.kind.owner()).delete(record_id).await
     }
 
-    /// Delete a run the person asked to delete. A Loop's session goes only with its Loop, so
-    /// deleting it deletes the Loop.
-    pub async fn delete_run_or_loop(self: &Arc<Self>, run_id: &str) -> Result<Deleted, Refused> {
-        match self.solos.loop_of(run_id) {
-            Some(def) => Ok(self.solos.delete_loop(&def.id).await.map(|()| Deleted::default())?),
-            None => self.delete_record(run_id).await,
-        }
-    }
-
-    /// Delete an agent (`App::remove_agent`), unless a run or a Solo holds it: one holds it while
+    /// Delete an agent (`Agents::remove_agent`), unless a run or a Solo holds it: one holds it while
     /// it works or keeps a session open; one that was stopped and has none left does not, though
     /// it stays in memory until the service restarts.
     pub fn delete_agent(&self, id: &str) -> anyhow::Result<()> {
-        let uses = |members: &[Member]| members.iter().any(|m| m.agent == id);
-        let busy = self.runs.all().iter().any(|r| uses(&r.hub.members) && r.holds_agents())
-            || self.solos.all().iter().any(|s| uses(&s.hub.members) && s.holds_agents());
-        if busy {
+        if self.runs.holds_agent(id) || self.solos.holds_agent(id) {
             anyhow::bail!("有正在运行的子任务在使用这个 Agent，请等它结束或取消后再删除");
         }
         self.agents.remove_agent(id)
@@ -50,14 +34,17 @@ impl App {
 
 #[cfg(test)]
 mod delete_tests {
-    use super::*;
+    use crate::app::App;
     use crate::app::testkit::test_app;
+    use janus_kernel::records::RecordsDb;
     use janus_kernel::testkit::TestRecords;
     use janus_model::record::log::Event;
     use janus_model::record::status::RecordStatus;
     use janus_model::record::{LogOwner, RecordKind};
+    use janus_session::action::Refused;
     use serde_json::json;
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     fn finished_app(name: &str) -> (Arc<App>, PathBuf) {
         let dir = janus_base::testkit::scratch::dir(&format!("delete-{name}"));
@@ -91,7 +78,7 @@ mod delete_tests {
     async fn a_run_that_is_still_working_cannot_be_deleted() {
         let (app, dir) = finished_app("active");
         app.k.db.force_run_status("r1", RecordStatus::Running).unwrap();
-        assert!(matches!(app.delete_record("r1").await, Err(Refused::Conflict(_))));
+        assert!(matches!(app.holding.delete_record("r1").await, Err(Refused::Conflict(_))));
         assert!(app.k.db.record("r1").unwrap().is_some());
         assert_eq!(app.k.db.events("r1", 0).unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
@@ -102,14 +89,14 @@ mod delete_tests {
     #[tokio::test]
     async fn deleting_a_finished_run_removes_its_rows_and_directories() {
         let (app, dir) = finished_app("finished");
-        app.delete_record("r1").await.unwrap();
+        app.holding.delete_record("r1").await.unwrap();
         assert!(app.k.db.record("r1").unwrap().is_none());
         assert!(app.k.db.events("r1", 0).unwrap().is_empty());
         let dirs = RecordKind::Goal.dirs(&app.k.cfg.layout, "r1");
         for path in [&dirs.data, &dirs.work, &dirs.logs] {
             assert!(!path.exists(), "{} should be gone", path.display());
         }
-        assert!(matches!(app.delete_record("r1").await, Err(Refused::NotFound)));
+        assert!(matches!(app.holding.delete_record("r1").await, Err(Refused::NotFound)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -124,11 +111,11 @@ mod delete_tests {
         std::fs::write(locked.join("lead.log"), "x").unwrap();
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
 
-        assert!(matches!(app.delete_record("r1").await, Err(Refused::Invalid(_))));
+        assert!(matches!(app.holding.delete_record("r1").await, Err(Refused::Invalid(_))));
         assert!(app.k.db.record("r1").unwrap().is_some(), "the run is still there to delete again");
 
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
-        app.delete_record("r1").await.unwrap();
+        app.holding.delete_record("r1").await.unwrap();
         assert!(app.k.db.record("r1").unwrap().is_none());
         let dirs = RecordKind::Goal.dirs(&app.k.cfg.layout, "r1");
         for path in [&dirs.data, &dirs.work, &dirs.logs] {

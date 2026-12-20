@@ -173,7 +173,7 @@ async fn a_run_janus_paused_is_told() {
     let run = run.unwrap();
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
     let paused = wait_note(&h.app, TeamMessageKind::Paused).await;
-    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "run_paused").unwrap();
     assert!(paused.text.contains("Janus 暂停了") && paused.text.contains(&entry.title), "{}", paused.text);
     act(&h, &run, json!({ "type": "cancel" }));
@@ -197,7 +197,7 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
     // Why it failed, in the conversation, in the inbox and in the overview alike.
     assert!(failed.text.contains("\n任务失败："), "{}", failed.text);
     wait_status(&h.app, &run, "failed").await;
-    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "failed").unwrap();
     assert!(entry.text.starts_with("任务失败：") && failed.text.contains(&entry.text), "{}", entry.text);
     let seen = say(&h.app, "call overview {}").await;
@@ -248,7 +248,7 @@ async fn a_quiet_lead_is_told_in_the_conversation() {
     assert_eq!(head, "「ws」团队 · 没有动静 · 人自己提的", "{}", quiet.text);
     assert!(body.starts_with("负责人 ") && body.contains("没有动静\n详情在 Mac 上的任务页。"), "{body}");
     assert!(!quiet.text.contains("卡住"), "facts only: {}", quiet.text);
-    let entry = h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.into_iter().find(|e| e.run == run).unwrap();
+    let entry = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap().pending.into_iter().find(|e| e.run == run).unwrap();
     assert_eq!((entry.kind.as_str(), entry.title.as_str()), ("lead_stall", body.lines().next().unwrap()));
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;

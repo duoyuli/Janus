@@ -3,7 +3,6 @@
 //! with what the service knows of it. After a restart, the Solos left open are interrupted
 //! (`Solos::recover`).
 
-use super::ops::SoloFacts;
 use super::{Solo, SoloKind};
 use crate::Solos;
 use anyhow::{Result, anyhow, bail};
@@ -17,6 +16,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::record::ops::{Common, RecordOp, Why};
 use janus_model::record::status::{AfterRestart, RecordStatus};
+use janus_model::solo::ops::SoloFacts;
 use janus_session::acp::client::AcpConn;
 use janus_session::action::{RecordAction, Refused, Said, SessionAction};
 use serde_json::json;

@@ -233,7 +233,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
     let layout = janus_view::Layout { session: Some("member:lead".into()), ..Default::default() };
-    let view = json!(h.app.record_view(&id, None, janus_base::lang::Lang::Zh, layout).unwrap().unwrap());
+    let view = json!(h.app.holding.record_view(&id, None, janus_base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
         .unwrap()
@@ -435,7 +435,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
 
     // The cards say what was proposed and what became of it.
     let layout = janus_view::Layout { session: Some("member:lead".into()), ..Default::default() };
-    let view = json!(h.app.record_view(&id, None, janus_base::lang::Lang::Zh, layout).unwrap().unwrap());
+    let view = json!(h.app.holding.record_view(&id, None, janus_base::lang::Lang::Zh, layout).unwrap().unwrap());
     let cards: Vec<&Value> = view["lines"].as_object().unwrap().values().filter(|l| l["kind"] == "proposal").collect();
     let said: Vec<(&str, &str)> =
         cards.iter().map(|c| (c["title"].as_str().unwrap(), c["status"].as_str().unwrap_or(""))).collect();
@@ -476,7 +476,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     std::fs::write(&transcript, "{}").unwrap();
     std::fs::write(&other, "{}").unwrap();
 
-    assert!(h.app.delete_record(&id).await.is_ok(), "an open chat can be deleted");
+    assert!(h.app.holding.delete_record(&id).await.is_ok(), "an open chat can be deleted");
     for (path, what) in [(&dirs.work, "its directory"), (&dirs.data, "its bundle"), (&dirs.logs, "its logs")] {
         assert!(!path.exists(), "{what} goes with it");
     }
@@ -529,7 +529,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
         })
     };
     held_rx.recv().unwrap();
-    assert!(h.app.delete_record(&id).await.is_ok(), "the chat is deleted once the log is made");
+    assert!(h.app.holding.delete_record(&id).await.is_ok(), "the chat is deleted once the log is made");
     assert!(making.join().unwrap(), "the folders waited for the log being made");
     assert!(!dirs.logs.exists() && !dirs.work.exists(), "with the log made meanwhile");
     assert!(run.hub.log.closed(), "what still opens for it sees the mark and makes no log");
@@ -566,14 +566,14 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     let found = |h: &Harness, name: &str| command_lists(h, &id).iter().any(|l| l.iter().any(|n| n == name));
     assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "found-skill")).await, "{:?}", command_lists(&h, &id));
     assert_eq!(command_lists(&h, &id)[0], ["compact", "mcp"], "the list the session opened with");
-    let menu = |run: &str| h.app.suggest(run, "member:lead", "/", janus_base::lang::Lang::Zh).unwrap().unwrap();
+    let menu = |run: &str| h.app.holding.suggest(run, "member:lead", "/", janus_base::lang::Lang::Zh).unwrap().unwrap();
     let open = menu(&id);
     assert!(open.rows.iter().any(|r| r.label == "/found-skill") && open.note.is_none(), "{open:?}");
 
     restart(&h.app.solos, &id).await;
     assert_eq!(menu(&id).note.as_deref(), Some("上次会话的命令，接上后可能有变"), "a closed session's list");
     let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
-    assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
+    assert!(matches!(h.app.holding.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &id, "the reply after reopening", |e| replied(e, "还在吗")).await;
     assert!(settle(&h.app, Duration::from_secs(10), || found(&h, "after-load")).await, "{:?}", command_lists(&h, &id));
     assert!(!found(&h, "before-load"), "the replayed list is history");

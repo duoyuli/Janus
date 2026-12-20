@@ -55,7 +55,7 @@ async fn an_agent_itself_works_in_a_project() {
     let data = created.data.unwrap();
     assert_eq!((data["agent"]["id"].as_str(), data["employee"].is_null()), (Some("fake"), true));
 
-    let listed = h.app.listed(vec![h.app.k.db.record(&id).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = h.app.holding.listed(vec![h.app.k.db.record(&id).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!(listed[0].project.as_deref(), Some("notes"), "the lists name the project");
     let offered = h.app.solos.chat_projects().unwrap();
     assert_eq!(offered[0].path, project.to_string_lossy(), "the project is offered again, the most recent first");
@@ -72,7 +72,7 @@ async fn an_agent_itself_works_in_a_project() {
     assert!(in_git.line.contains("分支") && in_git.line.contains("1 个文件有没提交的改动"), "{}", in_git.line);
 
     // An open chat is deleted as it is, session and all.
-    h.app.delete_record(&id).await.unwrap();
+    h.app.holding.delete_record(&id).await.unwrap();
     assert_eq!(std::fs::read_to_string(project.join("todo.md")).unwrap(), "- 买菜\n", "the project stays as it was");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -84,7 +84,7 @@ async fn a_chat_with_an_employee_says_it_has_its_own_directory() {
     let id = chat(&h.app.solos, "m1", "你好").await;
     let row = h.app.k.db.record(&id).unwrap().unwrap();
     assert_eq!(row.snapshot["chat"], json!({ "with": "employee", "dir": "own" }));
-    let listed = h.app.listed(vec![row], Lang::Zh).unwrap();
+    let listed = h.app.holding.listed(vec![row], Lang::Zh).unwrap();
     assert_eq!(listed[0].project, None);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

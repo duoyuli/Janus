@@ -35,14 +35,14 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // A queued run can only start now or be cancelled, and the clients read the same rule from
     // its view; the run at work is paused or stopped, not deleted.
     let ok = |run: &str| -> Vec<&'static str> {
-        let view = app.record_view(run, None, Lang::En, Layout::default()).unwrap().unwrap();
+        let view = app.holding.record_view(run, None, Lang::En, Layout::default()).unwrap().unwrap();
         view.actions.iter().filter(|(_, a)| a.ok).map(|(op, _)| *op).collect()
     };
     assert_eq!(ok(&second), ["cancel", "delete", "start"]);
     assert_eq!(ok(&first), ["cancel", "pause"], "it is not paused, so it does not resume");
-    let view = app.record_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
+    let view = app.holding.record_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
-    let listed = app.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = app.holding.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
     // A list shows the snapshot's team and who its members are, not each member's setup.
     let full = app.k.db.record(&first).unwrap().unwrap().snapshot;
@@ -58,18 +58,23 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
         "{keys:?}"
     );
     assert!(full["members"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
-    let queued = app.listed(vec![app.k.db.record(&second).unwrap().unwrap()], Lang::En).unwrap();
+    let queued = app.holding.listed(vec![app.k.db.record(&second).unwrap().unwrap()], Lang::En).unwrap();
     assert_eq!((queued[0].title.as_str(), queued[0].label.text.as_str()), ("第二个", "Queued · #1"));
-    assert_eq!(app.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text, "干活中");
+    assert_eq!(
+        app.holding.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text,
+        "干活中"
+    );
     // At work is the running one, not the one still waiting for a slot: lists and views agree.
     assert!(listed[0].at_work && !queued[0].at_work);
-    assert!(view.at_work && !app.record_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work);
-    let talk = app.request_action(&second, &req(json!({ "type": "message", "text": "你好" }))).await;
+    assert!(
+        view.at_work && !app.holding.record_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work
+    );
+    let talk = app.holding.request_action(&second, &req(json!({ "type": "message", "text": "你好" }))).await;
     assert!(matches!(talk, Err(Refused::Conflict(_))), "a queued run has no one to talk to");
-    app.request_action(&third, &req(json!({ "type": "cancel" }))).await.map_err(|e| format!("{e:?}")).unwrap();
+    app.holding.request_action(&third, &req(json!({ "type": "cancel" }))).await.map_err(|e| format!("{e:?}")).unwrap();
     assert_eq!(status(&app, &third), "cancelled");
     assert!(has(&events(&app, &third), "run.cancelled"));
-    let again = app.request_action(&third, &req(json!({ "type": "start" }))).await;
+    let again = app.holding.request_action(&third, &req(json!({ "type": "start" }))).await;
     assert!(matches!(again, Err(Refused::Conflict(_))), "a cancelled run does not start: the state moved on");
 
     // Pausing the working run frees its slot: the second one starts, with its members taken now.
@@ -86,13 +91,13 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     let fourth = new_run(&app, "第四个").await;
     assert_eq!(status(&app, &fourth), "queued");
     // The person may start one past the slots.
-    app.request_action(&fourth, &req(json!({ "type": "start" }))).await.map_err(|e| format!("{e:?}")).unwrap();
+    app.holding.request_action(&fourth, &req(json!({ "type": "start" }))).await.map_err(|e| format!("{e:?}")).unwrap();
     wait_live(&app, &fourth).await;
 
     // A queued run can be deleted; it leaves nothing behind.
     let fifth = new_run(&app, "第五个").await;
     assert_eq!(status(&app, &fifth), "queued");
-    app.delete_record(&fifth).await.map_err(|e| format!("{e:?}")).unwrap();
+    app.holding.delete_record(&fifth).await.map_err(|e| format!("{e:?}")).unwrap();
     assert!(app.k.db.record(&fifth).unwrap().is_none());
 
     // The queue survives a restart: queued runs stay queued, working ones are interrupted.
@@ -133,7 +138,7 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
     wait_live(&app, &working).await;
     // Started by hand past the one slot, then paused by the person.
     let paused = new_run(&app, "暂停了").await;
-    app.request_action(&paused, &req(json!({ "type": "start" }))).await.map_err(|e| format!("{e:?}")).unwrap();
+    app.holding.request_action(&paused, &req(json!({ "type": "start" }))).await.map_err(|e| format!("{e:?}")).unwrap();
     wait_live(&app, &paused).await;
     act_on(&app, &paused, json!({ "type": "pause" }));
     let queued = new_run(&app, "排着").await;
@@ -204,13 +209,13 @@ async fn a_long_wait_on_the_queue_is_told_once() {
     let d = e.data.unwrap();
     assert_eq!((d["ahead"].as_i64(), d["running"].as_i64(), d["maxRunning"].as_i64()), (Some(0), Some(1), Some(1)));
 
-    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.run == second).expect("the queued run is in the inbox");
     assert_eq!(entry.kind.as_str(), "queue_wait");
     assert!(entry.title.starts_with("排队 ") && entry.title.ends_with("还没开始"), "{}", entry.title);
     assert_eq!(entry.text, "在做的任务 1 个，最多同时做 1 个；排在它前面的 0 个");
     assert!(entry.can_wait && entry.label == "还在排队");
-    let en = h.app.inbox(Lang::En, now_ms()).unwrap();
+    let en = h.app.holding.inbox(Lang::En, now_ms()).unwrap();
     let entry_en = en.pending.iter().find(|e| e.run == second).unwrap();
     assert!(entry_en.title.starts_with("Queued for ") && entry_en.title.ends_with(", not started yet"));
     let note = super::steward::wait_note(&h.app, TeamMessageKind::Queued).await;
@@ -218,9 +223,9 @@ async fn a_long_wait_on_the_queue_is_told_once() {
     assert!(note.text.contains(&entry.text), "{}", note.text);
 
     // Started: its entry goes, and it is not told again.
-    assert!(h.app.request_action(&second, &req(json!({ "type": "start" }))).await.is_ok());
+    assert!(h.app.holding.request_action(&second, &req(json!({ "type": "start" }))).await.is_ok());
     wait_live(&h.app, &second).await;
-    assert!(!h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "queue_wait"));
+    assert!(!h.app.holding.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "queue_wait"));
     tokio::time::sleep(Duration::from_millis(900)).await;
     h.app.runs.watch_queue().unwrap();
     assert_eq!(told(&second), 1);

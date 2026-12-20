@@ -59,7 +59,7 @@ async fn a_conflict_at_delivery_goes_to_the_lead() {
     assert!(merge(1).1.contains("负责人这一轮之后仍是这样"), "{}", merge(1).1);
     assert_eq!(told(&events(&h.app, &run)).len(), 1, "not handed over again by its own delivery");
     assert!(
-        h.app.request_action(&run, &req(json!({ "type": "accept" }))).await.is_ok(),
+        h.app.holding.request_action(&run, &req(json!({ "type": "accept" }))).await.is_ok(),
         "handed to the lead, not refused"
     );
     assert!(!has(&events(&h.app, &run), "run.accepted"));
@@ -84,7 +84,7 @@ async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     wait_status(&h.app, &run, "delivered").await;
     let cwd = cwd_of(&h, &run);
     std::fs::write(cwd.join("draft.md"), "half done\n").unwrap();
-    let deleted = h.app.delete_record(&run).await.unwrap();
+    let deleted = h.app.holding.delete_record(&run).await.unwrap();
     assert!(!cwd.exists());
     let patch = h.app.k.cfg.layout.deleted_runs().join(format!("{run}.patch"));
     assert_eq!(deleted.patch.as_deref(), Some(patch.as_path()));
@@ -110,7 +110,7 @@ async fn deleting_a_run_keeps_commits_not_merged_back_in_its_patch() {
     git_out(&cwd, &["add", "committed.md"]);
     git_out(&cwd, &["commit", "-q", "-m", "lead's own commit"]);
     std::fs::write(cwd.join("draft.md"), "half done\n").unwrap();
-    let deleted = h.app.delete_record(&run).await.unwrap();
+    let deleted = h.app.holding.delete_record(&run).await.unwrap();
     let patch = std::fs::read_to_string(deleted.patch.unwrap()).unwrap();
     assert!(patch.contains("committed.md") && patch.contains("draft.md"), "{patch}");
     assert!(!patch.contains("notes.md"), "already on the branch: {patch}");
@@ -144,7 +144,7 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     wait_status(&h.app, &run, "delivered").await;
     assert!(sub.join("notes.md").exists(), "delivering brings it back into the folder");
 
-    let deleted = h.app.delete_record(&run).await.unwrap();
+    let deleted = h.app.holding.delete_record(&run).await.unwrap();
     assert!(deleted.note(Lang::En).is_none(), "nothing uncommitted, nothing to tell");
     assert!(!RecordKind::Goal.dirs(&h.app.k.cfg.layout, &run).work.exists(), "the whole worktree goes");
     assert_eq!(git_out(&h.repo, &["worktree", "list"]).lines().count(), 1);

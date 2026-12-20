@@ -546,7 +546,7 @@ impl Runs {
 }
 
 impl Runs {
-    /// Delete goal run `id` (`App::delete_record`). One still working is refused: its sessions
+    /// Delete goal run `id` (`Holding::delete_record`). One still working is refused: its sessions
     /// and attempts would keep writing. A queued one leaves the queue first, so it cannot start
     /// while it is deleted. A delivered run keeps its lead conversation open for more work: it is
     /// taken out of memory and that session stopped before its worktree and files go.

@@ -8,6 +8,7 @@
 
 pub mod actor;
 pub mod events;
+pub mod facts;
 pub mod glance;
 pub mod log;
 pub mod ops;

@@ -267,7 +267,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
 
     // The chat deleted, it goes again: to the Agent itself, in the folder the person picked.
     let agent = row.snapshot["members"][0]["agent"].as_str().unwrap().to_string();
-    h.app.delete_record(&chat).await.unwrap();
+    h.app.holding.delete_record(&chat).await.unwrap();
     let folder = h.dir.join("notes");
     std::fs::create_dir_all(&folder).unwrap();
     let to = json!({ "to": "agent", "agent": agent, "project": folder, "goal": "整理发布说明" });
@@ -282,7 +282,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
 
     // Done, it does not go.
     h.app.mark_follow_up(&id, Some(FollowUpState::Done)).unwrap();
-    h.app.delete_record(&again).await.unwrap();
+    h.app.holding.delete_record(&again).await.unwrap();
     let done = send(json!({ "to": "employee", "employee": "m1", "goal": "整理" })).unwrap_err();
     assert!(done.to_string().contains("已经处理过了"), "{done}");
     let _ = std::fs::remove_dir_all(&h.dir);

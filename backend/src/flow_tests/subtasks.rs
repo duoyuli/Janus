@@ -104,7 +104,11 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
         "not an unverified change by the verifier"
     );
     let view = json!(
-        h.app.record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default()).unwrap().unwrap()
+        h.app
+            .holding
+            .record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default())
+            .unwrap()
+            .unwrap()
     );
     let board = view["board"].to_string();
     assert!(!board.contains("和工作目录对不上") && !board.contains("\"trace\""), "{board}");
@@ -125,7 +129,11 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     wait_delivered(&h.app, &run).await;
     // On the delivery it is listed and marks nothing: no mismatch count, nothing unfinished.
     let view = json!(
-        h.app.record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default()).unwrap().unwrap()
+        h.app
+            .holding
+            .record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default())
+            .unwrap()
+            .unwrap()
     );
     let t1 = view["delivery"]["subtasks"].as_array().unwrap().iter().find(|a| a["subtask"] == "T1").unwrap().clone();
     assert!(t1["traceGaps"] == json!([]) && t1["traceNotes"] == json!([line(&scratch)]), "{t1}");

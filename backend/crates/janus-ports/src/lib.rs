@@ -17,6 +17,7 @@ use janus_model::inbox::InboxLists;
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
 use janus_model::pending::{LoggedPause, RecordAsks};
+use janus_model::record::facts::OpFacts;
 use janus_model::record::glance::RecordGlance;
 use janus_model::record::status::RunOrigin;
 use janus_model::run::glance::GoalGlance;
@@ -24,7 +25,8 @@ use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::Origin;
 use janus_model::session::SessionKey;
 use janus_model::tools::Tools;
-use janus_session::action::{ActionReply, ActionRequest, Refused};
+use janus_session::Deleted;
+use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
 use janus_session::serve::Caller;
 use serde_json::Value;
 use std::future::Future;
@@ -102,6 +104,42 @@ pub trait SoloStarts: Send + Sync {
 
     /// Wake Loop `id` now, as when the person wakes it; an error when there is no such Loop.
     fn wake_loop_now(&self, id: &str) -> Result<()>;
+
+    /// The Loop whose session Solo `solo` is; `None` for any other record.
+    fn loop_of(&self, solo: &str) -> Option<LoopGlance>;
+}
+
+/// What holding asks of a kind of record whose sessions are held in memory: goal runs and the
+/// Solos each answer it for their own records, and holding picks one by the record's owner
+/// (`LogOwner`), so it serves the person's lists, actions and deletions without naming either.
+pub trait Holds: Send + Sync {
+    /// Whether record `id` is in memory now.
+    fn live(&self, id: &str) -> bool;
+
+    /// What the action rule of its kind reads about record `row`: the memory of it when it is
+    /// live, its record otherwise.
+    fn facts(&self, row: &RecordRow) -> OpFacts;
+
+    /// Do the person's `action` on record `row`, once the session layer has checked the request.
+    fn act<'a>(&'a self, row: &'a RecordRow, action: &'a RecordAction) -> Boxed<'a, std::result::Result<(), Refused>>;
+
+    /// Delete record `id` and everything Janus kept for it, as the person asked; what to tell
+    /// them of what stayed.
+    fn delete<'a>(&'a self, id: &'a str) -> Boxed<'a, std::result::Result<Deleted, Refused>>;
+
+    /// The idlest main session that could close to free a seat: since when it is idle (ms) and
+    /// whose it is.
+    fn idlest(&self) -> Option<(i64, String)>;
+
+    /// Ask record `id`'s main session to close and give its seat back.
+    fn park(&self, id: &str);
+
+    /// The records whose agents are at work now, which restarting the server would cut off.
+    fn at_work(&self) -> Vec<String>;
+
+    /// Whether a record in memory holds agent `agent`: works with it or keeps a session of it
+    /// open.
+    fn holds_agent(&self, agent: &str) -> bool;
 }
 
 /// What the steward asks of the records the person works with: what one asks of the person now,

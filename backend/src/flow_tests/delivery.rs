@@ -34,7 +34,7 @@ async fn a_lead_that_exited_after_delivery_is_reopened_by_the_next_message() {
     }
     assert!(h.app.runs.run(&run).is_none(), "nothing listens in the run any more");
     let body = json!({ "type": "message", "member": "lead", "text": "还在吗？" });
-    assert!(matches!(h.app.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
+    assert!(matches!(h.app.holding.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &run, "the message in a reopened session", |e| {
         e.iter().any(|x| {
             x.kind.as_str() == "session.prompt"
@@ -118,16 +118,16 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     let body = json!({ "type": "answer", "key": "q-member", "subtask": "T1", "answer": "测试" });
     // The person is told it was withdrawn, and nothing is answered.
     assert!(matches!(
-        restarted.request_action(&run, &req(body)).await,
+        restarted.holding.request_action(&run, &req(body)).await,
         Ok(ActionReply::Settled(janus_session::action::Settled::Withdrawn))
     ));
     // The service no longer holds the run, and the lead's question can still be answered there.
-    let view = restarted.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+    let view = restarted.holding.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     assert!(!view.live);
     let card = view.cards.iter().find(|c| c.key == left).expect("the lead's question's card");
     assert!(card.answerable, "answering it reopens the run");
     let body = json!({ "type": "answer", "key": left, "subtask": "", "answer": "发" });
-    assert!(matches!(restarted.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
+    assert!(matches!(restarted.holding.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&restarted, &run, "the reopened lead's turn on the answer", |e| {
         let told = e
             .iter()
@@ -144,7 +144,10 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     assert!(!err, "{text}");
     let third =
         events(&restarted, &run).iter().rev().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
-    assert!(matches!(restarted.request_action(&run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
+    assert!(matches!(
+        restarted.holding.request_action(&run, &req(json!({ "type": "accept" }))).await,
+        Ok(ActionReply::Done)
+    ));
     assert!(settled(&events(&restarted, &run), &third));
     let live = restarted.runs.run(&run).expect("accepted while live");
     assert!(!live.hub.st.lock().unwrap().pending.contains_key(&third), "its card is gone");
@@ -187,7 +190,7 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
     told(&h.app, &mut notices, &run, 2, "the run out of memory").await;
     assert_eq!(status(&h.app, &run), "delivered");
     assert!(h.app.runs.run(&run).is_none(), "told once it left");
-    let view = h.app.record_view(&run, None, janus_base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
+    let view = h.app.holding.record_view(&run, None, janus_base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
     assert!(!serde_json::to_value(view).unwrap()["live"].as_bool().unwrap_or(true), "read as no longer live");
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -212,7 +215,7 @@ async fn each_answered_decision_leaves_the_inbox() {
         .collect();
     assert_eq!(keys.len(), 4);
     let counts = |h: &Harness| {
-        let inbox = serde_json::to_value(h.app.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
+        let inbox = serde_json::to_value(h.app.holding.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
         let mine: Vec<&Value> =
             inbox["pending"].as_array().unwrap().iter().filter(|e| e["run"] == run.as_str()).collect();
         let asks = mine.iter().filter(|e| e["kind"] == "question").count();
@@ -279,7 +282,7 @@ async fn decisions_answered_after_a_restart_leave_the_inbox() {
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let asks = |app: &App| {
-        let inbox = serde_json::to_value(app.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
+        let inbox = serde_json::to_value(app.holding.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
         inbox["pending"]
             .as_array()
             .unwrap()
@@ -294,7 +297,7 @@ async fn decisions_answered_after_a_restart_leave_the_inbox() {
     assert_eq!(asks(&app), 4, "they wait across the restart");
     for (i, key) in keys.iter().enumerate() {
         let body = json!({ "type": "answer", "key": key, "subtask": "", "answer": "A", "commandId": format!("c{i}") });
-        let reply = app.request_action(&run, &req(body)).await;
+        let reply = app.holding.request_action(&run, &req(body)).await;
         assert!(reply.is_ok(), "answer {}: {:?}", i + 1, reply.err());
         assert_eq!(asks(&app), 3 - i, "after answering {}", i + 1);
     }
@@ -305,7 +308,7 @@ async fn decisions_answered_after_a_restart_leave_the_inbox() {
 /// The lead's questions on the person's inbox, and in the run's and the team's counts, less
 /// everything else waiting there.
 fn lead_asks(app: &App, run: &str) -> (usize, u64, u64) {
-    let inbox = serde_json::to_value(app.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
+    let inbox = serde_json::to_value(app.holding.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
     let mine: Vec<&Value> = inbox["pending"].as_array().unwrap().iter().filter(|e| e["run"] == run).collect();
     let asks = mine.iter().filter(|e| e["kind"] == "question").count();
     let others = (mine.len() - asks) as u64;
@@ -427,7 +430,7 @@ async fn questions_replied_to_after_a_restart_are_settled_by_the_lead() {
     app.recover().unwrap();
     assert_eq!(lead_asks(&app, &run).0, 2, "they wait across the restart");
     let body = json!({ "type": "message", "member": "lead", "text": "两个都选 B", "commandId": "c1" });
-    let reply = app.request_action(&run, &req(body)).await;
+    let reply = app.holding.request_action(&run, &req(body)).await;
     assert!(reply.is_ok(), "{:?}", reply.err());
     assert_eq!(lead_asks(&app, &run).0, 2);
     let prompt = followup_prompt(&app, &run, "两个都选 B").await;
@@ -456,7 +459,7 @@ async fn only_the_lead_settles_its_own_questions() {
         .and_then(|e| e.data.as_ref()?["key"].as_str().map(str::to_owned))
         .unwrap();
     let approvals = |app: &App| {
-        let inbox = serde_json::to_value(app.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
+        let inbox = serde_json::to_value(app.holding.inbox(Lang::Zh, now_ms()).unwrap()).unwrap();
         inbox["pending"]
             .as_array()
             .unwrap()

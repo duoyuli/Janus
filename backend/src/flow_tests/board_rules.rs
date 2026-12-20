@@ -42,17 +42,17 @@ async fn a_retry_without_progress_pauses_the_run() {
         assert_eq!((t.status(), t.attempts - t.retry_base), (SubtaskStatus::Pending, 1), "not counted");
     }
     // The person hears why, with 「继续」; nothing starts meanwhile.
-    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "run_paused").unwrap();
     assert!(entry.title.contains("重试时还是断了") && entry.title.contains("T1"), "{}", entry.title);
     // The lists say so too, and do not count it as at work (D1).
-    let listed = h.app.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = h.app.holding.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!((listed[0].label.text.as_str(), listed[0].at_work), ("已暂停", false));
-    assert!(h.app.working_teams().unwrap().is_empty(), "the sidebar does not mark its team at work");
+    assert!(h.app.holding.working_teams().unwrap().is_empty(), "the sidebar does not mark its team at work");
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(started(&events(&h.app, &run), "T1").len(), 2, "paused: no attempt starts");
     act(&h, &run, json!({ "type": "resume" }));
-    let listed = h.app.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = h.app.holding.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!((listed[0].label.text.as_str(), listed[0].at_work), ("干活中", true));
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let opened = started(&events(&h.app, &run), "T1");
@@ -60,7 +60,7 @@ async fn a_retry_without_progress_pauses_the_run() {
     assert_eq!(opened[2]["session"], opened[0]["session"], "back into the session that broke off");
     let prompt = opened[2]["prompt"].as_str().unwrap();
     assert!(prompt.contains("上一次尝试因为"), "told why: {prompt}");
-    assert!(!h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "run_paused"));
+    assert!(!h.app.holding.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "run_paused"));
     finish_lead(&h);
     wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -86,11 +86,11 @@ async fn a_second_session_breaking_off_adds_to_the_pause() {
     let evs = events(&h.app, &run);
     assert_eq!(after_failures(&evs, "T2"), ["retry", "paused"]);
     assert_eq!(evs.iter().filter(|e| e.kind.as_str() == "run.paused").count(), 1, "paused once");
-    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap();
     let entries: Vec<_> = inbox.pending.iter().filter(|e| e.run == run && e.kind.as_str() == "run_paused").collect();
     assert_eq!(entries.len(), 1, "one entry for the pause");
     assert!(entries[0].title.contains("2 个会话"), "{}", entries[0].title);
-    let view = h.app.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+    let view = h.app.holding.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     let note = view.pause_note.as_ref().expect("a pause note");
     assert!(note.fix.contains("T1") && note.fix.contains("T2"), "each session with why: {}", note.fix);
     let fact = view.board.pending.iter().find(|o| o.kind == janus_model::pending::PendingKind::RunPaused).unwrap();
@@ -99,7 +99,7 @@ async fn a_second_session_breaking_off_adds_to_the_pause() {
     for t in ["T1", "T2"] {
         wait_until(&h.app, &run, "done", |e| subtask_event(e, "subtask.succeeded", t)).await;
     }
-    assert!(!h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "run_paused"));
+    assert!(!h.app.holding.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "run_paused"));
     finish_lead(&h);
     wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -126,10 +126,10 @@ async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
     assert_eq!(d["after"], "janus_paused", "it waits for the person");
     assert_eq!((d["causes"][0]["subtask"].as_str(), d["causes"][0]["member"].as_str()), (Some("T1"), Some("m1")));
     // Why, on the run's page and in the inbox; not as if the person had paused it.
-    let view = app2.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+    let view = app2.holding.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     let note = view.pause_note.as_ref().expect("a pause note after the restart");
     assert!(note.title.contains("T1") && note.fix.contains("从中断处继续"), "{note:?}");
-    let inbox = app2.inbox(Lang::Zh, now_ms()).unwrap();
+    let inbox = app2.holding.inbox(Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "interrupted").unwrap();
     assert!(entry.text.contains("Janus 暂停了任务") && entry.text.contains("T1"), "{}", entry.text);
     assert!(!entry.text.contains("你暂停"), "{}", entry.text);

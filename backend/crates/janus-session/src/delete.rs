@@ -1,7 +1,7 @@
 //! Deleting a record, the part every kind shares: stopping what its live holder still runs, then
 //! removing what Janus kept for it. Each kind decides whether it may go and what else goes with it:
 //! a goal run's place in the queue and its worktree (`Runs::delete_goal`), a Solo
-//! (`Solos::delete_solo`); `App::delete_record` picks the kind.
+//! (`Solos::delete_solo`); `Holding::delete_record` picks the kind.
 
 use super::Holder;
 use super::registry::Registry;

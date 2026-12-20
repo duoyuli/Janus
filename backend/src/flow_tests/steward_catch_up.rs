@@ -183,7 +183,7 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
         .clone();
     assert_eq!((card["solo"].as_str(), card["open"].as_str()), (Some(solo.as_str()), Some("打开值班")), "{card}");
     // The inbox has it as a run's wait.
-    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.run == solo).expect("the Loop's wait is in the inbox");
     assert_eq!(entry.kind.as_str(), "seat_wait");
     assert!(body.starts_with(&entry.title), "{body}");

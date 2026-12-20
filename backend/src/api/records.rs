@@ -90,7 +90,7 @@ fn listed(
         records::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
     let (runs, more) = app.k.db.records_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
-    reply(json!({ "runs": app.listed(runs, lang)?, "next": next }))
+    reply(json!({ "runs": app.holding.listed(runs, lang)?, "next": next }))
 }
 
 /// Every team that goal runs were made in, as their snapshots name it, deleted ones included
@@ -101,7 +101,7 @@ pub(super) async fn teams(State(app): State<Arc<App>>) -> ApiResult {
     for w in listed.iter_mut() {
         w["deleted"] = json!(!current.iter().any(|c| w["id"] == c.id.as_str()));
     }
-    reply(json!({ "teams": listed, "working": app.working_teams()? }))
+    reply(json!({ "teams": listed, "working": app.holding.working_teams()? }))
 }
 
 /// The session controls a chat would start with, at the values it would take (the picks in
@@ -119,7 +119,7 @@ pub(super) async fn remove(
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let deleted = app.delete_run_or_loop(&id).await?;
+    let deleted = app.holding.delete_record(&id).await?;
     reply(json!({ "ok": true, "note": deleted.note(lang) }))
 }
 
@@ -155,8 +155,8 @@ pub(super) async fn get(
     let seq = app.k.db.max_seq(&id)?;
     let events = if q.events == Some(0) { vec![] } else { app.k.db.events(&id, q.after.unwrap_or(0).max(0))? };
     let mut run = json!(record);
-    run["label"] = json!(app.row_label(&record, lang));
-    reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
+    run["label"] = json!(app.holding.row_label(&record, lang));
+    reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding.live(&id) }))
 }
 
 pub(super) async fn action(
@@ -169,7 +169,7 @@ pub(super) async fn action(
     // server drop this handler, and the action with it, between claiming its `commandId` and
     // recording how it ended: every retry with that id would then be refused as still running.
     let command_id = req.command_id.clone();
-    let done = detached(async move { app.request_action(&id, &req).await }).await?;
+    let done = detached(async move { app.holding.request_action(&id, &req).await }).await?;
     match done? {
         ActionReply::Done => ok(),
         ActionReply::Duplicate => reply(json!({ "ok": true, "duplicate": true, "commandId": command_id })),

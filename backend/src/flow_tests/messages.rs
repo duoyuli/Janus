@@ -49,7 +49,7 @@ async fn the_person_s_word_in_a_held_turn_can_be_taken_back() {
     let evs = events(&h.app, &run);
     let id = evs.iter().rfind(|e| e.kind.as_str() == "user.message").unwrap().data.as_ref().unwrap()["id"].clone();
     let taken = json!({ "type": "retract", "subtask": "T1", "id": id });
-    assert!(matches!(h.app.request_action(&run, &req(taken)).await, Ok(ActionReply::Done)));
+    assert!(matches!(h.app.holding.request_action(&run, &req(taken)).await, Ok(ActionReply::Done)));
     let unread = |e: &Event| {
         e.kind.as_str() == "message.retracted" && e.data.as_ref().is_some_and(|d| d["id"] == id && d["read"] == false)
     };

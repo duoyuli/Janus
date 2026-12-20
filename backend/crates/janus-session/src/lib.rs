@@ -26,6 +26,7 @@ pub mod delete;
 pub mod history;
 mod holder;
 pub mod hub;
+pub mod label;
 mod launch;
 pub mod live;
 mod log;

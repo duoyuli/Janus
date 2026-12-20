@@ -712,7 +712,7 @@ impl Agents {
 
     /// Delete an agent with everything Janus keeps for it, and tell what uses it
     /// (`Happened::AgentGone`: the employees bound to it are unbound). Whether a run still holds
-    /// it is asked first, where runs and Solos are known (`App::delete_agent`).
+    /// it is asked first, where runs and Solos are known (`Holding::delete_agent`).
     pub fn remove_agent(&self, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;

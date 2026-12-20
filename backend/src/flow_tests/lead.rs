@@ -299,18 +299,18 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     assert!(brief.contains("你和用户最近的对话"), "{brief}");
     assert!(evs[restart..].iter().any(|e| e.kind.as_str() == "member.status" && e.text.contains("新开会话")));
     // An app update waits for it: its lead is at work.
-    assert_eq!(app2.at_work(), vec![run.clone()]);
+    assert_eq!(app2.holding.at_work(), vec![run.clone()]);
 
     release(&h, "lead-go", "两步都完成了");
     wait_delivered(&app2, &run).await;
     // Delivered, its lead waiting for the person: nothing an update would cut off.
     for _ in 0..50 {
-        if app2.at_work().is_empty() {
+        if app2.holding.at_work().is_empty() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(app2.at_work().is_empty(), "{:?}", app2.at_work());
+    assert!(app2.holding.at_work().is_empty(), "{:?}", app2.holding.at_work());
     assert!(app2.runs.run(&run).is_some(), "its session is still open");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -342,10 +342,10 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
     assert!(!has(&evs, "run.failed"), "the run does not fail");
     assert_eq!(status(&h.app, &run), "running");
     // The person hears why, in the inbox and above the run card, with 「继续」.
-    let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "run_paused").unwrap();
     assert!(entry.title.contains("负责人重新打开会话后还是断了"), "{}", entry.title);
-    let view = h.app.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+    let view = h.app.holding.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     let note = view.pause_note.as_ref().expect("a pause note");
     assert_eq!(note.actions[0].label, "继续");
     // Dealt with: the lead goes back into its own session.
@@ -357,7 +357,7 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
         .find_map(|e| (e.actor == "lead").then(|| e.data.as_ref()?["session"].as_str().map(str::to_owned)).flatten())
         .unwrap();
     assert!(h.calls().contains(&format!("load {sid}")), "back into the lead's own session");
-    assert!(!h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "run_paused"));
+    assert!(!h.app.holding.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "run_paused"));
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let _ = std::fs::remove_dir_all(&h.dir);

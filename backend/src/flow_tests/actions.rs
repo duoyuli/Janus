@@ -1,4 +1,4 @@
-//! Flow tests of the person's actions as the HTTP API receives them (`App::request_action`,
+//! Flow tests of the person's actions as the HTTP API receives them (`Holding::request_action`,
 //! docs/interfaces/20261206-http_api_runs.md#run_actions).
 
 use super::*;
@@ -31,7 +31,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
     let send = |text: &'static str| {
         let (app, run) = (h.app.clone(), run.clone());
         tokio::spawn(async move {
-            app.request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": text }))).await
+            app.holding.request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": text }))).await
         })
     };
     let (a, b) = (send("第一条"), send("第二条"));
@@ -48,7 +48,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
     .await;
     assert_eq!(loads() - loaded_before, 1, "one lead session reopened");
 
-    h.app.delete_record(&run).await.unwrap();
+    h.app.holding.delete_record(&run).await.unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(h.app.k.db.events(&run, 0).unwrap().is_empty(), "nothing written after the delete");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -113,7 +113,7 @@ async fn a_stopped_run_lets_its_agent_go() {
     let h = harness("actions-agent", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let refused = h.app.delete_agent("fake").unwrap_err();
+    let refused = h.app.holding.delete_agent("fake").unwrap_err();
     assert!(format!("{refused:#}").contains("正在运行"), "{refused:#}");
     act(&h, &run, json!({ "type": "cancel" }));
     for _ in 0..100 {
@@ -122,7 +122,7 @@ async fn a_stopped_run_lets_its_agent_go() {
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    h.app.delete_agent("fake").unwrap();
+    h.app.holding.delete_agent("fake").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -184,7 +184,7 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
 
     let goal = json!({ "type": "goal", "text": "只加除法，\n先不做乘方" });
-    assert!(matches!(h.app.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));
+    assert!(matches!(h.app.holding.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));
     let sent: Vec<String> = events(&h.app, &run)
         .iter()
         .filter(|e| e.kind.as_str() == "user.message" && e.to.as_deref() == Some("lead"))
@@ -208,16 +208,20 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     let routed = evs.iter().find(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead")).unwrap();
     assert_eq!(routed.data.as_ref().unwrap()["delivery"], "interrupt", "it did not wait for the turn to end");
     assert!(evs.iter().any(|e| e.kind.as_str() == "message.delivered" && e.text.contains("新目标")));
-    let view =
-        h.app.record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+    let view = h
+        .app
+        .holding
+        .record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default())
+        .unwrap()
+        .unwrap();
     assert_eq!(view.state.run.goal_now.as_deref(), Some("只加除法， 先不做乘方"));
     assert_ne!(view.state.run.goal, "只加除法， 先不做乘方", "the run's first goal stays as it was");
 
     let empty = json!({ "type": "goal", "text": "  " });
-    assert!(matches!(h.app.request_action(&run, &req(empty)).await, Err(Refused::Invalid(_))));
+    assert!(matches!(h.app.holding.request_action(&run, &req(empty)).await, Err(Refused::Invalid(_))));
     let chat = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let to_chat = json!({ "type": "goal", "text": "换个目标" });
-    assert!(matches!(h.app.request_action(&chat, &req(to_chat)).await, Err(Refused::Invalid(_))));
+    assert!(matches!(h.app.holding.request_action(&chat, &req(to_chat)).await, Err(Refused::Invalid(_))));
     h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

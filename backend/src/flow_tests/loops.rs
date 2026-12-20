@@ -111,7 +111,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let asked = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
     let key = asked.data.unwrap()["key"].as_str().unwrap().to_string();
     // The team's page lists it under 待处理 as the Loop's row, a Solo's.
-    let inbox = h.app.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap();
+    let inbox = h.app.holding.inbox(janus_base::lang::Lang::Zh, now_ms()).unwrap();
     let row = inbox.by_team.values().flatten().find(|w| w.run == run).expect("the Loop's row on its team's page");
     assert_eq!((row.r#loop.as_deref(), row.owner), (Some(id.as_str()), LogOwner::Solo));
     let live = h.app.solos.solo(&run).unwrap();
@@ -197,7 +197,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     assert!(!events(&h.app, &a).iter().any(|e| e.kind.as_str() == "user.message" && e.text.contains("冒充")));
 
     // Cancelled by the person: the Loop wakes, told it was their decision.
-    h.app.request_action(&b, &req(json!({ "type": "cancel" }))).await.unwrap();
+    h.app.holding.request_action(&b, &req(json!({ "type": "cancel" }))).await.unwrap();
     wait_until(&h.app, &run, "the cancel's wake", |e| count(e, "loop.slept") == 2).await;
     let woke = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "loop.woke").unwrap();
     assert_eq!(woke.data.unwrap()["reason"], "dispatch");
@@ -256,7 +256,7 @@ async fn a_loop_hears_its_dispatched_run_is_paused() {
         e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
     })
     .await;
-    h.app.request_action(&a, &req(json!({ "type": "pause" }))).await.unwrap();
+    h.app.holding.request_action(&a, &req(json!({ "type": "pause" }))).await.unwrap();
     h.app.solos.wake_loop(&id, WakeReason::Manual).await.unwrap();
     wait_until(&h.app, &run, "the wake by hand", |e| count(e, "loop.slept") == 2).await;
     let prompt = wake_prompts(&h.dir).pop().unwrap();

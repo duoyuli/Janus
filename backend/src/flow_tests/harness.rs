@@ -5,7 +5,6 @@
 
 use super::*;
 use crate::app::Configs;
-use crate::engine::holding::{Holding, on_holding};
 pub(super) use janus_runs::testkit::flow::*;
 pub(super) use janus_session::serve::SessionServers;
 pub(super) use janus_session::testkit::flow::*;
@@ -54,7 +53,11 @@ impl SessionServers for App {
 
 impl Serving for App {
     fn secret(&self, id: &str) -> String {
-        self.holding(id).map(|r| on_holding!(&r, h => h.hub.st.lock().unwrap().mcp_token.clone())).unwrap_or_default()
+        match (self.runs.run(id), self.solos.solo(id)) {
+            (Some(r), _) => r.hub.st.lock().unwrap().mcp_token.clone(),
+            (None, Some(s)) => s.hub.st.lock().unwrap().mcp_token.clone(),
+            (None, None) => String::new(),
+        }
     }
 }
 
@@ -135,8 +138,9 @@ pub(super) async fn told(app: &App, notices: &mut Notices, id: &str, n: usize, w
 
 /// The person's action `a` on live run or Solo `run`.
 pub(super) fn act(h: &Harness, run: &str, a: Value) {
-    match h.app.holding(run).unwrap() {
-        Holding::Run(r) => h.app.runs.action(&r, &action_of(a)).unwrap(),
-        Holding::Solo(s) => h.app.solos.solo_action(&s, &action_of(a)).unwrap(),
+    match (h.app.runs.run(run), h.app.solos.solo(run)) {
+        (Some(r), _) => h.app.runs.action(&r, &action_of(a)).unwrap(),
+        (None, Some(s)) => h.app.solos.solo_action(&s, &action_of(a)).unwrap(),
+        (None, None) => panic!("{run} is not live"),
     }
 }

@@ -39,7 +39,7 @@ async fn unfinished_work_stays_off_the_branch_until_accepted() {
     assert_eq!(head(&h.repo), tip, "the branch did not move");
     assert!(!h.repo.join("notes.md").exists(), "the checkout did not change");
     // Its row in the lists says so in amber, as its card does.
-    let row = &h.app.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap()[0];
+    let row = &h.app.holding.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap()[0];
     assert_eq!((row.label.text.as_str(), row.label.tone), ("已交付 · 有没完成的", janus_base::pill::Tone::Amber));
 
     // A question answered: the files are as the delivery left them, so it stands as it was, with

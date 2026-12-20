@@ -83,6 +83,9 @@ pub struct App {
     /// The Solos: chats, team Loops and their sessions, team memory and its consolidations
     /// (`janus_solos::Solos`).
     pub solos: Arc<janus_solos::Solos>,
+    /// Where goal runs and Solos meet for the person: the lists, the inbox, a record's page,
+    /// actions, deleting (`engine::holding`).
+    pub holding: Arc<crate::engine::holding::Holding>,
     /// What each record's log comes to for the person, kept at the newest event read
     /// (`janus_view`); goal runs, the Loops and the steward ask it through `ports.views`.
     pub views: Arc<janus_view::Views>,
@@ -154,6 +157,19 @@ impl App {
             );
             let solos =
                 janus_solos::Solos::new(memories.clone(), agents.clone(), runs.clone(), views.clone(), worktree_writes);
+            let holding = crate::engine::holding::Holding::new(
+                k.clone(),
+                agents.clone(),
+                library.clone(),
+                sessions.clone(),
+                crate::engine::holding::HoldingPorts {
+                    runs: runs.clone(),
+                    solos: solos.clone(),
+                    goals: runs.clone(),
+                    loops: solos.clone(),
+                    views: views.clone(),
+                },
+            );
             App {
                 k: k.clone(),
                 sessions,
@@ -161,6 +177,7 @@ impl App {
                 me: me.clone(),
                 runs: runs.clone(),
                 solos: solos.clone(),
+                holding: holding.clone(),
                 views: views.clone(),
                 agents,
                 steward: Default::default(),
@@ -175,13 +192,7 @@ impl App {
                         }),
                     )
                 },
-                ports: Ports {
-                    runs,
-                    solos,
-                    records: Arc::new(crate::inbox::ports::RecordsOf(me.clone())),
-                    views,
-                    memory: memories,
-                },
+                ports: Ports { runs, solos, records: holding.clone(), views, memory: memories },
             }
         });
         k.listen(listeners(&app));
@@ -209,7 +220,7 @@ impl App {
 fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
     let me = Arc::downgrade(app);
     vec![
-        Arc::new(crate::engine::holding::HoldingListener(me.clone())),
+        janus_kernel::told::weakly(&app.holding),
         janus_kernel::told::weakly(&app.runs),
         janus_kernel::told::weakly(&app.library),
         janus_kernel::told::weakly(&app.solos),

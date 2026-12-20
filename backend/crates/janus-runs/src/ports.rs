@@ -1,16 +1,22 @@
 //! Goal runs as the other parts ask them (`janus_ports::GoalRuns`): a Loop and the steward queue a
 //! goal, a Loop and the team memory's consolidation read what a run delivered, a Loop passes news
-//! to the lead of a run it dispatched.
+//! to the lead of a run it dispatched; and as holding asks them (`janus_ports::Holds`).
 
 use crate::Runs;
 use crate::store::merge_backs::MergeBacksDb;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordRow;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
+use janus_model::record::facts::OpFacts;
+use janus_model::record::status::RecordStatus;
 use janus_model::run::merge::{MergeBack, delivery_text};
 use janus_model::run::origin::Origin;
-use janus_ports::{Boxed, GoalRuns};
+use janus_model::run::status::SubtaskStatus;
+use janus_ports::{Boxed, GoalRuns, Holds};
+use janus_session::action::{RecordAction, Refused};
+use janus_session::{Deleted, Parked};
 use janus_session::{SendTo, Sender, Steer};
 use serde_json::Value;
 
@@ -53,5 +59,64 @@ impl GoalRuns for Runs {
         let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text(run.hub.lang), &[]);
         self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
         Ok(true)
+    }
+}
+
+/// Goal runs as holding asks them.
+impl Holds for Runs {
+    fn live(&self, id: &str) -> bool {
+        self.run(id).is_some()
+    }
+
+    fn facts(&self, row: &RecordRow) -> OpFacts {
+        OpFacts::Goal(match self.run(&row.id) {
+            Some(run) => self.live_facts(&run),
+            None => self.stored_goal_facts(row),
+        })
+    }
+
+    fn act<'a>(&'a self, row: &'a RecordRow, action: &'a RecordAction) -> Boxed<'a, Result<(), Refused>> {
+        Box::pin(async move {
+            let runs = self.me.upgrade().ok_or_else(|| anyhow::anyhow!("Janus is stopping"))?;
+            runs.act_on_run(&row.id, action).await
+        })
+    }
+
+    fn delete<'a>(&'a self, id: &'a str) -> Boxed<'a, Result<Deleted, Refused>> {
+        Box::pin(async move {
+            let runs = self.me.upgrade().ok_or_else(|| anyhow::anyhow!("Janus is stopping"))?;
+            runs.delete_goal(id).await
+        })
+    }
+
+    fn idlest(&self) -> Option<(i64, String)> {
+        Runs::idlest(self).map(|(since, run)| (since, run.hub.id.clone()))
+    }
+
+    fn park(&self, id: &str) {
+        if let Some(run) = self.run(id) {
+            let _ = self.sessions.send_steer(&*run, SendTo::LEAD, Steer::Park(Parked::Full));
+        }
+    }
+
+    /// A goal not delivered yet (starting, or running, paused too), a subtask running or waiting
+    /// for its automatic retry, or the lead in a turn after delivery. A session open but waiting
+    /// for the person is not at work.
+    // @project-doc docs/architecture/20261031-frontend.md#auto_update
+    fn at_work(&self) -> Vec<String> {
+        self.all()
+            .iter()
+            .filter(|r| {
+                let st = r.hub.st.lock().unwrap();
+                st.main.in_turn()
+                    || st.subtasks.iter().any(|t| t.status() == SubtaskStatus::Running || t.retry_at.is_some())
+                    || matches!(st.status, RecordStatus::Starting | RecordStatus::Running)
+            })
+            .map(|r| r.hub.id.clone())
+            .collect()
+    }
+
+    fn holds_agent(&self, agent: &str) -> bool {
+        self.all().iter().any(|r| r.hub.members.iter().any(|m| m.agent == agent) && r.holds_agents())
     }
 }

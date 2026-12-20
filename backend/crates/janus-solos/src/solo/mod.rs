@@ -7,7 +7,6 @@ pub mod actions;
 pub mod conversation;
 pub mod create;
 pub mod kind;
-pub mod ops;
 
 use crate::Solos;
 use janus_model::record::SoloKind;
@@ -19,6 +18,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind};
 use janus_model::seats::Asker;
 use janus_model::session::SessionKey;
+use janus_model::solo::ops::SoloFacts;
 use janus_session::{Ctx, Holder, Hub, HubState, Log, Member, Own};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -88,8 +88,8 @@ impl Solo {
     }
 
     /// What the action rule reads about it live, from its state `st`, held by the caller.
-    pub fn facts(&self, st: &HubState<SoloState>) -> ops::SoloFacts {
-        ops::SoloFacts { kind: self.kind, status: st.status, live: true }
+    pub fn facts(&self, st: &HubState<SoloState>) -> SoloFacts {
+        SoloFacts { kind: self.kind, status: st.status, live: true }
     }
 }
 

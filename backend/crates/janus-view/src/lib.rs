@@ -59,7 +59,6 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub use board::BoardFacts;
-pub use card::{delivered_unfinished, pending, row_label};
 use janus_model::pending::{PauseCause, PendingFact, PendingKind};
 use janus_model::session::permission::PermissionKind;
 use janus_session::messages::visible_text;

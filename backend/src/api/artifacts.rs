@@ -221,7 +221,7 @@ pub(super) async fn comments(
         return Err(ApiError::forbidden("只能从 Janus 打开的页面发送"));
     }
     let message = app.sessions.artifact_comments(&row.id, &artifact, version, &c.comments)?;
-    app.request_action(&row.id, &message).await?;
+    app.holding.request_action(&row.id, &message).await?;
     ok()
 }
 
