@@ -7,6 +7,7 @@ import Foundation
 /// Starting a chat with a digital employee from a page that is not the new-chat page (the
 /// employee editor's 「试聊」, 招聘顾问): done by the chats' store, which remembers who the next new
 /// chat is with.
+// @project-doc docs/architecture/20261031-frontend.md#stores
 @MainActor
 protocol StartsChats: AnyObject {
     /// Open a chat of its own with digital employee `employee`; the person writes first.

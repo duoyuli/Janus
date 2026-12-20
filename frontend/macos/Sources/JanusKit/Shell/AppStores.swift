@@ -8,6 +8,7 @@ import Observation
 /// shared root every page reads, and each feature's store, registered with the root's global
 /// stream. The window's pages take from here the stores they use, and only those. The
 /// demonstration has stores of its own, assembled the same way on its recording (`Tour`).
+// @project-doc docs/architecture/20261031-frontend.md#stores
 @Observable @MainActor
 final class AppStores {
     /// Builds the stores on `api`, with `permissions` (none: macOS is not asked).

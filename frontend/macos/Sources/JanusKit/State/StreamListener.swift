@@ -51,6 +51,7 @@ enum StreamNotice: Equatable {
 /// A store that keeps what it shows up to date with the server's global stream. The composition
 /// root registers each feature's store once with the root (`AppStore.listen`); a store says itself
 /// which notices it reads again on, so the stream names no feature.
+// @project-doc docs/architecture/20261031-frontend.md#stores
 @MainActor
 protocol StreamListener: AnyObject {
     /// Read again what notice `notice` changed, of what this store has read.

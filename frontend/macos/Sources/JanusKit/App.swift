@@ -64,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// How the stores of a server are built: the shared root, then each feature's store on it,
     /// each registered once with the root's global stream. The app's and the demonstration's alike.
+    // @project-doc docs/architecture/20261031-frontend.md#stores
     static func assemble(_ services: AppServices) -> AppStores.Assemble {
         func build(_ api: API, _ permissions: MacPermissions?) -> AppStores {
             let root = AppStore(api: api, services: services, permissions: permissions)
