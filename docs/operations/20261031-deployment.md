@@ -114,7 +114,7 @@
 <a id="layout_paths"></a>
 ### 代码里的路径
 
-代码中的路径全部来自后端 `backend/crates/janus-base/src/layout/mod.rs` 的 `Layout`（`Kernel::cfg` 的 `layout`），应用中来自 `JanusHome`（`frontend/macos/Sources/JanusKit/Base/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RecordDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261206-http_api_runs.md#run_delete)。
+代码中的路径全部来自后端 `backend/crates/janus-base/src/layout/mod.rs` 的 `Layout`（`Kernel::cfg` 的 `layout`），应用中来自 `JanusHome`（`frontend/macos/Sources/JanusBase/JanusHome.swift`），两处的名字一致。删除 Run、对话、Agent 或资源时，删除的是 `Layout` 列出的属于它的全部路径（`RecordDirs`、`agent_paths`、`item_paths`），删除 Run 时还删掉 Agent 自己存下的会话记录，见[删除](../interfaces/20261206-http_api_runs.md#run_delete)。
 
 仓库中的 `backend/target`（可以是指向构建缓存的符号链接）、`frontend/macos/.build/`、`frontend/web/dist/`、`frontend/web/node_modules/` 和根目录的 `dist/` 是构建产物和依赖，都在根目录的 `.gitignore` 中，运行时不会写入仓库。删除仓库不影响任何数据。
 
@@ -177,7 +177,7 @@
 | `Contents/MacOS/janus-server` | Janus 服务（release 构建的 `janus`） |
 | `Contents/MacOS/janus-code-mode` | 代码模式运行脚本的程序（包 `janus-code-mode`），服务从自己旁边找它，见[安全边界：资源库](20261031-security.md#library) |
 | `Contents/MacOS/janus-apple` | 管家读日历、提醒事项和备忘录的程序（`frontend/macos/Sources/JanusApple`），由服务按需运行，见[管家：日历、提醒事项和备忘录](../domains/20261206-steward_sources.md#apple_apps) |
-| `Contents/Resources/{en,zh-Hans}.lproj/` | 打包脚本从 `frontend/macos/Sources/JanusKit/` 原样复制语言目录，保留语言标识的大小写，供 macOS 选择应用语言和本地化权限用途说明 |
+| `Contents/Resources/{en,zh-Hans}.lproj/` | 打包脚本从 `frontend/macos/Sources/JanusBase/` 原样复制语言目录，保留语言标识的大小写，供 macOS 选择应用语言和本地化权限用途说明 |
 | `Contents/Resources/node/` | Node.js 的 `node`、`npm`、`npx`，供运行组件运行和安装 |
 | `Contents/Resources/AppIcon.icns` | 应用图标 |
 | `Contents/Resources/update-parts.json` | 版本号和自带 Node.js 的内容哈希，应用内更新据此判断要不要重新下载 Node.js |

@@ -1,3 +1,6 @@
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 // The workbench's inspector, beside the conversation: the subtasks and the files while the lead's

@@ -1,4 +1,5 @@
 import Foundation
+import JanusBase
 
 /// One of the steps of 「开始使用 Janus」 (Get Started), as the server counts them (`getStarted` of
 /// `GET /api/setup`, `GetStartedStep` in `backend/crates/janus-setup/src/readiness.rs`): an Agent that passed

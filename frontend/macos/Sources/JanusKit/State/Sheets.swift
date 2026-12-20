@@ -1,4 +1,5 @@
 import Foundation
+import JanusBase
 
 /// The form sheet over the window: one at a time, each with what it opens on
 /// (docs/architecture/20261206-macos_ui_conventions.md#overlays). Every sheet the app opens is a

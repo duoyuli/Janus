@@ -1,6 +1,8 @@
 import Foundation
 import Testing
+@testable import JanusBase
 @testable import JanusKit
+@testable import JanusWire
 
 /// The store the tests' run models point at. `RecordModel.store` is unowned, as the app's store lives as
 /// long as the app; a store made inside a test would be freed while a view could still reach it, so

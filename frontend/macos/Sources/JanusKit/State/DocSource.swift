@@ -1,4 +1,5 @@
 import Foundation
+import JanusWire
 
 /// Where a document window reads its file. A run's documents and what they link to, and an
 /// runtime's log, come from the service (`GET /api/runs/{id}/doc` or `/api/solos/{id}/doc`, `/doc/asset`,

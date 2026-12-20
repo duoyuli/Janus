@@ -1,7 +1,9 @@
 import AppKit
 import SwiftUI
 import Testing
+@testable import JanusBase
 @testable import JanusKit
+@testable import JanusWire
 
 /// Whether the login session's screen is locked, or the display asleep (it sleeps before an idle
 /// screen locks): the window server then gives windows no display cycles, and scrolling a real

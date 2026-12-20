@@ -1,4 +1,5 @@
 import Foundation
+import JanusWire
 
 extension AppStore {
     /// Fetch the model prices again (`POST /api/prices/sync`).

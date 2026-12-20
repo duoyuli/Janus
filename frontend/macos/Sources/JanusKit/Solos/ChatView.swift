@@ -1,4 +1,6 @@
 import AppKit
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// A chat is talking while its session is open; otherwise the next message reopens it.

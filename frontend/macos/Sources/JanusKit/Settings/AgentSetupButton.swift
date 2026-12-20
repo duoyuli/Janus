@@ -1,3 +1,5 @@
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// 「让 Agent 来配置」: the line the person pastes into their own Claude Code or Codex, which then

@@ -1,6 +1,8 @@
 import Foundation
 import Testing
+@testable import JanusBase
 @testable import JanusKit
+@testable import JanusPlatform
 
 @Test func versionsCompareNumberByNumber() {
     #expect(Updater.isNewer("2026.11.02", than: "2026.11.01.9"))

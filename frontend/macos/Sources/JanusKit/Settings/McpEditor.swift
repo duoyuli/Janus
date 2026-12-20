@@ -1,3 +1,6 @@
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// Adding or editing an MCP server. The server is a form or, switched at the top, the same server

@@ -1,5 +1,7 @@
 import AppKit
 import Foundation
+import JanusBase
+import JanusWire
 
 /// Connecting an account to the steward, as its sheet goes through it: the preset it connects (a
 /// row of the view's `setup.presets`, with its steps), the connection on the server once begun

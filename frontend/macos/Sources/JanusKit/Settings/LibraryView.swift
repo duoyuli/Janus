@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// The resource library (Settings › 资源库), a tab each for skills and MCP servers. Everything in it

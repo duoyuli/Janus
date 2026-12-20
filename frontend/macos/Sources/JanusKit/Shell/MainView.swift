@@ -1,4 +1,8 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusPlatform
+import JanusWire
 import SwiftUI
 
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.

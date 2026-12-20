@@ -1,6 +1,8 @@
 import Foundation
 import Testing
+@testable import JanusBase
 @testable import JanusKit
+@testable import JanusWire
 
 /// The backend's Rust sources: the service's (`backend/src`) and its packages' (`backend/crates/*/src`).
 private let backend = URL(fileURLWithPath: #filePath).deletingLastPathComponent()

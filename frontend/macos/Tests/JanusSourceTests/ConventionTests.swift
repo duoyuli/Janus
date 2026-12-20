@@ -44,10 +44,10 @@ import Testing
     let window = "open a window with AppWindows"
     let one = "the app has one main window; others go through AppWindows"
     let places: [(name: String, allowed: [String], fix: String)] = [
-        ("NSHostingView(", ["JanusKit/Design/Layout.swift"], window),
-        ("NSHostingController(", ["JanusKit/Design/Layout.swift"], window),
-        ("NSWindow(", ["JanusKit/Design/Layout.swift"], window),
-        ("NSPanel(", ["JanusKit/Design/Layout.swift"], window),
+        ("NSHostingView(", ["JanusDesign/Layout.swift"], window),
+        ("NSHostingController(", ["JanusDesign/Layout.swift"], window),
+        ("NSWindow(", ["JanusDesign/Layout.swift"], window),
+        ("NSPanel(", ["JanusDesign/Layout.swift"], window),
         ("Window(", ["JanusKit/App.swift"], one),
         ("WindowGroup", ["JanusKit/App.swift"], one),
         (".sheet(", ["JanusKit/Shell/MainView.swift", "JanusKit/Shell/RootView.swift"], "make the sheet a kind of AppSheet, shown by SheetRouter"),
@@ -65,7 +65,7 @@ import Testing
         }
         // A popover says its width; only the helper and the picture shown large (sized by the
         // picture) call SwiftUI's own.
-        for at in calls(of: ".popover(", in: code) where !["JanusKit/Design/Sheet.swift", "JanusKit/Design/ZoomImage.swift"].contains(file.path) {
+        for at in calls(of: ".popover(", in: code) where !["JanusDesign/Sheet.swift", "JanusDesign/ZoomImage.swift"].contains(file.path) {
             var depth = 1
             let end = code[at...].indices.first { i in
                 depth += code[i] == "(" ? 1 : code[i] == ")" ? -1 : 0
@@ -104,7 +104,7 @@ private func calls(of name: String, in code: String) -> [String.Index] {
 @Test func onlyTheCompositionRootNamesTheDriver() throws {
     let driver = ["Snapshots", "QuietWindows", "DriverEffects", "DriverProbes", "TourRecorder", "MemoryLoginItem"]
     var found: [String] = []
-    for file in try sources("JanusKit") where !file.path.hasPrefix("JanusKit/Driver/") && file.path != "JanusKit/App.swift" {
+    for file in try sources() where !file.path.hasPrefix("JanusKit/Driver/") && file.path != "JanusKit/App.swift" {
         for (n, code) in file.code.enumerated() {
             for name in driver where code.range(of: "\\b\(name)\\b", options: .regularExpression) != nil {
                 found.append("\(file.path):\(n + 1) \(name)")

@@ -1,4 +1,6 @@
 import Foundation
+import JanusBase
+import JanusWire
 
 /// The demonstration's recording (docs/architecture/20261217-macos_onboarding.md#tour): what the
 /// server answered the app at each moment of one staged run, from the steward's follow-up to the

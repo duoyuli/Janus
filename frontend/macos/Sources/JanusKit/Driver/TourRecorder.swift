@@ -1,4 +1,6 @@
 import Foundation
+import JanusBase
+import JanusWire
 
 /// Records what the app reads, for `just tour` (frontend/macos/e2e/tour.py): between `mark` and
 /// `seal`, every answer read lands in the frame named; what is read after the seal (the run moving

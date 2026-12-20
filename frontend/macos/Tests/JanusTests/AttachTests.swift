@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+@testable import JanusDesign
 @testable import JanusKit
 
 /// A solid image of the given size, as PNG.

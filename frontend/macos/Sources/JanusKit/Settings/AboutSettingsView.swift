@@ -1,3 +1,5 @@
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// Settings › 关于: the app itself, apart from its preferences: the version and its updates, the

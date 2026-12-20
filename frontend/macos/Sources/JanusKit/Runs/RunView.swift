@@ -1,4 +1,6 @@
 import AppKit
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// An open goal run: the workbench, the audit log with replay, and each member's page, plus a

@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// `state <name>`: what the app shows, written to `<name>.json` for the end-to-end test.

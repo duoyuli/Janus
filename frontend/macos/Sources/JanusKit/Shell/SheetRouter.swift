@@ -1,3 +1,4 @@
+import JanusBase
 import SwiftUI
 
 /// The form sheet the window shows (`AppStore.sheet`), each by what it opens on. The window has

@@ -1,3 +1,6 @@
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// The agent's plan, as its own interface shows it: a checklist above the conversation, folded

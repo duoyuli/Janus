@@ -1,5 +1,6 @@
 import Testing
 @testable import JanusKit
+@testable import JanusPlatform
 
 /// 开机时打开 starts off and follows the switch.
 @MainActor @Test func launchAtLoginIsOffUntilTurnedOn() throws {

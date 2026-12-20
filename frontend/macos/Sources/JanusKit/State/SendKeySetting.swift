@@ -1,4 +1,5 @@
 import Foundation
+import JanusDesign
 import Observation
 
 /// The send key in use, one for the whole app (`AppServices.sendKey`): the settings pane writes it,

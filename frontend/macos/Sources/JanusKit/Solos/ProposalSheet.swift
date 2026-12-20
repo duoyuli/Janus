@@ -1,3 +1,6 @@
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// The digital employees a chat proposed, for the person to save: each one with its duty and

@@ -2,7 +2,9 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
+@testable import JanusBase
 @testable import JanusKit
+@testable import JanusWire
 
 // The workbench's density rules (W1 F2, F6, F9): the summary line, the delivery overview and
 // acceptance rows, and the width they wrap at, all read here without a screenshot.

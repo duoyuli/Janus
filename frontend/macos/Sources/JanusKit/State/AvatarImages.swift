@@ -1,4 +1,5 @@
 import AppKit
+import JanusWire
 
 /// Digital employees' own pictures, by employee id, as every `Avatar` shows them (`AppServices.avatars`,
 /// handed to the views as `EnvironmentValues.avatarImage`). An employee whose record

@@ -1,3 +1,5 @@
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 // The design's parts that read the open record or the store: its stored images, an event's `#seq`

@@ -1,4 +1,6 @@
 import AppKit
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// What the driver learns from the views (`Probes`), for `state` and `click`: where the

@@ -1,4 +1,6 @@
 import AppKit
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// The demonstration in the window (docs/architecture/20261217-macos_onboarding.md#tour): the app's

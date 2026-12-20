@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusPlatform
 import SwiftUI
 
 struct RootView: View {

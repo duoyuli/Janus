@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// The usage over a period, across every run: Agents and their models, the token total and its

@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import Testing
+@testable import JanusDesign
 @testable import JanusKit
 
 /// A Retina screenshot: 2880×1800 pixels, 1440×900 points.

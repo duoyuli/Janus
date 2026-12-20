@@ -1,7 +1,10 @@
 import Foundation
 import SwiftUI
 import Testing
+@testable import JanusBase
+@testable import JanusDesign
 @testable import JanusKit
+@testable import JanusWire
 
 // A conversation's rows, what sits beside it, the composer's suggestions and the live previews
 // are the server's (`backend/crates/janus-view/src/turns.rs`, `aside.rs`, `suggest.rs`, `preview.rs`); they

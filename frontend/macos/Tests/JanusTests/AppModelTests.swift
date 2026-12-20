@@ -1,6 +1,9 @@
 import Foundation
 import Testing
+@testable import JanusBase
 @testable import JanusKit
+@testable import JanusPlatform
+@testable import JanusWire
 
 /// The window shows the pages only while the server serves (`AppModel.kept`): a server that exits
 /// after start-up closes the store and the window goes back to the start-up page with its retry.

@@ -1,3 +1,5 @@
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// An open record, laid out by its kind: a chat, a Loop's session, a consolidation of the team

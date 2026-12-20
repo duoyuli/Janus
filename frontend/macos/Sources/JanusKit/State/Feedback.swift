@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import JanusBase
 
 /// Feedback from the app: what the person writes, or a problem they report with its logs, becomes a
 /// new issue on Janus's GitHub repository, filled in on GitHub's new-issue page in the browser, where

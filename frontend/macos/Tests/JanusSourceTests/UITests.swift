@@ -6,7 +6,7 @@ import Testing
 // (card borders at three strengths and four radii, popovers at five widths).
 
 /// The interface's sources: the shared components and every page.
-private let ui = ["Design", "Session", "Runs", "Solos", "Steward", "Settings", "Shell"].map { "JanusKit/" + $0 }
+private let ui = ["JanusDesign"] + ["Session", "Runs", "Solos", "Steward", "Settings", "Shell"].map { "JanusKit/" + $0 }
 
 /// A card is `Card`: one radius, one hairline. The floating panels over the run page (with their
 /// shadow) and the router guide's picture of its nodes are not cards.

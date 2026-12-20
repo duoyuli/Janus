@@ -1,4 +1,5 @@
 import Foundation
+import JanusBase
 
 /// What of the person's home folder agents and MCP servers do not see (`GET/PUT /api/host-env`):
 /// their HOME mirrors the person's but for a list of hidden paths, and a command can be tried both

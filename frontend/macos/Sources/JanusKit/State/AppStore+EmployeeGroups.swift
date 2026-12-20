@@ -1,5 +1,8 @@
 import AppKit
 import Foundation
+import JanusBase
+import JanusDesign
+import JanusWire
 
 /// Digital employees by group: how the lists order them, and renaming, binding and exporting a
 /// whole group at once.

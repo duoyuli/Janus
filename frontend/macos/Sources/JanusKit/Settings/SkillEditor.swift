@@ -1,3 +1,5 @@
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// A skill written in Janus: name, description and body when new; the whole SKILL.md when edited.

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import JanusPlatform
 
 /// The effects of an app a test drives (`SystemEffects`): nothing reaches the person's browser,
 /// clipboard, notifications, login items or GitHub. What the app would have opened or copied is

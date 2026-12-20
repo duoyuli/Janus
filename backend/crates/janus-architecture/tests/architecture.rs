@@ -1261,7 +1261,7 @@ fn the_service_does_not_list_the_kinds_by_hand() {
 /// same Chinese say one English, and a text that needs its own English gets its own Chinese key.
 #[test]
 fn localized_keys_are_written_once() {
-    let path = root().join("frontend/macos/Sources/JanusKit/en.lproj/Localizable.strings");
+    let path = root().join("frontend/macos/Sources/JanusBase/en.lproj/Localizable.strings");
     let text = fs::read_to_string(&path).unwrap();
     let mut seen = std::collections::HashMap::new();
     let mut found = Vec::new();

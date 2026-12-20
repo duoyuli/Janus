@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import JanusKit
+@testable import JanusWire
 
 /// 返回 and 前进 through the pages (docs/architecture/20261206-macos_ui_conventions.md#navigation). Each test has
 /// a store of its own; its API points at a closed port, and the pages used open no run.

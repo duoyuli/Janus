@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusPlatform
 import SwiftUI
 
 /// The same permission checklist is used in Settings › 权限 and after installation or an update.

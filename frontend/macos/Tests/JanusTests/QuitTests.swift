@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import JanusKit
+@testable import JanusWire
 
 /// Quitting asks the server what is at work now, not the lists, which may lag: a list row still
 /// marked at work does not hold quitting up once the server says nothing is.

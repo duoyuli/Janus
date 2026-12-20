@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// Every command in the window is also in the menu bar, with the standard shortcuts where one

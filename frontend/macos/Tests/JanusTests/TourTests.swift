@@ -1,6 +1,8 @@
 import Foundation
 import Testing
+@testable import JanusBase
 @testable import JanusKit
+@testable import JanusWire
 
 /// The demonstration plays back what `just tour` recorded (docs/architecture/20261217-macos_onboarding.md#tour).
 

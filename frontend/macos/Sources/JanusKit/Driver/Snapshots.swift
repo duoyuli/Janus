@@ -1,4 +1,8 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusPlatform
+import JanusWire
 import SwiftUI
 
 /// Development aid: with `JANUS_SNAPSHOT_DIR` set, the app reads one command per line from

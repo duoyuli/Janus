@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@testable import JanusBase
 @testable import JanusKit
 
 /// A stand-in for `GET /api/solos?kind=chat`: `total` runs newest first, paged by the cursor the server gives.

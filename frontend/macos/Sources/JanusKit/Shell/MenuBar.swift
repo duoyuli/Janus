@@ -1,4 +1,5 @@
 import AppKit
+import JanusBase
 import SwiftUI
 
 /// The menu bar icon carries the number of things waiting on the person, so there is no need to

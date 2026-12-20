@@ -1,4 +1,5 @@
 import Foundation
+import JanusBase
 
 /// The demonstration's commands (docs/operations/20261206-e2e_tests.md#tour), for the scenario that
 /// plays it and for `just tour`, which records it:

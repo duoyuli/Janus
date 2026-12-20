@@ -196,7 +196,7 @@ SERVER_BUILT = "JANUS_SERVER_BUILT"
 WEB = os.path.join(ROOT, "frontend", "web")
 # What the web client's build reads besides its own folder: the Mac app's English strings
 # (frontend/web/strings-plugin.ts).
-WEB_STRINGS = os.path.join(ROOT, "frontend", "macos", "Sources", "JanusKit", "en.lproj", "Localizable.strings")
+WEB_STRINGS = os.path.join(ROOT, "frontend", "macos", "Sources", "JanusBase", "en.lproj", "Localizable.strings")
 # Folders of frontend/web the build does not read: what it installs and writes, and its tests.
 NOT_BUILT_FROM = {"node_modules", "dist", "e2e", "tests"}
 

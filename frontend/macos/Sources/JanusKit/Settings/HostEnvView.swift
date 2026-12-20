@@ -1,4 +1,6 @@
 import AppKit
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// 本机环境, in Settings › 权限: every agent's and MCP server's HOME mirrors the person's home

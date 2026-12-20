@@ -79,7 +79,7 @@ jobs:
         run: swift --version
       # One build for both: `swift test` builds with testing enabled, which a plain `swift build`
       # does not share, so building first would compile everything twice. The tests depend on the
-      # library JanusKit, not on the executable, so this build compiles the app once.
+      # libraries, not on the executable, so this build compiles the app once.
       # The flags name Swift Testing's macro plugin where only the Command Line Tools are installed,
       # as on the local runner; with Xcode there are none.
       - name: Build

@@ -1,3 +1,5 @@
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// The settings panel (⌘,): a floating card in the middle of the window. Its sidebar groups the panes by what they

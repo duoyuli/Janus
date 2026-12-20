@@ -1,4 +1,6 @@
 import Foundation
+import JanusBase
+import JanusWire
 
 // A digital employee's versions: listed, one compared with the one before, one put back
 // (docs/domains/20261031-agents_and_employees.md#employee_history). Every word is the server's.

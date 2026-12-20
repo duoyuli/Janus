@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// Reviewing a subtask's changes, or the whole run's, inside Janus: the diff file by file, a comment on any line, and the

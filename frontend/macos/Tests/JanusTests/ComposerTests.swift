@@ -1,5 +1,6 @@
 import AppKit
 import Testing
+@testable import JanusDesign
 @testable import JanusKit
 
 /// A composer field holding an input method's composition of `text`.

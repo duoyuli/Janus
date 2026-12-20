@@ -1,6 +1,9 @@
 import Foundation
 import Testing
+@testable import JanusBase
+@testable import JanusDesign
 @testable import JanusKit
+@testable import JanusWire
 
 func expectedCopy(_ chinese: String, _ english: String) -> String {
     L.locale.identifier == "en" ? english : chinese
@@ -68,11 +71,11 @@ func expectedCopy(_ chinese: String, _ english: String) -> String {
     #expect(app.stringArray(forKey: "AppleLanguages") == ["en"])
 }
 
-@Test func bothLocalizationResourcesPreserveInterpolatedValues() throws {
-    let englishURL = try #require(Bundle.module.url(forResource: "en", withExtension: "lproj"))
-    let chineseURL = try #require(Bundle.module.url(forResource: "zh-Hans", withExtension: "lproj"))
-    let en = try #require(Bundle(url: englishURL))
-    let zh = try #require(Bundle(url: chineseURL))
+@Test func bothLocalizationResourcesPreserveInterpolatedValues() {
+    // The tables `L` reads (JanusBase's resources): each language's own `.lproj`.
+    let en = L.resources(for: .english).bundle
+    let zh = L.resources(for: .chinese).bundle
+    #expect(en.bundleURL.lastPathComponent == "en.lproj" && zh.bundleURL.lastPathComponent == "zh-Hans.lproj")
     #expect(L.text("收件箱", bundle: en) == "Inbox")
     #expect(L.text("收件箱", bundle: zh) == "收件箱")
     let name = "实现者"

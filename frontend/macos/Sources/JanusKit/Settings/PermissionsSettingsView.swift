@@ -1,3 +1,5 @@
+import JanusBase
+import JanusDesign
 import SwiftUI
 
 /// Settings › 权限: the macOS permissions Janus needs, then what of the person's home folder agents

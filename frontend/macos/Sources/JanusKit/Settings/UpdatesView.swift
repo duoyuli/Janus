@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusPlatform
 import SwiftUI
 
 /// The update section of Settings › 关于: whether updates install themselves, the version running,

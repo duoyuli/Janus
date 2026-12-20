@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// A team, all of it on one page (the sidebar only lists teams). The goal to start is

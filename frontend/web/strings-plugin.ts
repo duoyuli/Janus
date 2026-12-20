@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { parseStrings } from "./src/lib/strings.ts";
 
-export const STRINGS = fileURLToPath(new URL("../macos/Sources/JanusKit/en.lproj/Localizable.strings", import.meta.url));
+export const STRINGS = fileURLToPath(new URL("../macos/Sources/JanusBase/en.lproj/Localizable.strings", import.meta.url));
 
 const ID = "virtual:janus-strings";
 const RESOLVED = "\0" + ID;

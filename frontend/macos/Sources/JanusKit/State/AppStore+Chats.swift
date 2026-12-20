@@ -1,4 +1,6 @@
 import Foundation
+import JanusBase
+import JanusWire
 
 /// Who a new chat is with: an Agent itself (its id) or a digital employee. Kept in the
 /// app's settings as `agent:<id>` or `employee:<id>`.

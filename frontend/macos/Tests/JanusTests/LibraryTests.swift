@@ -1,5 +1,7 @@
 import Testing
+@testable import JanusBase
 @testable import JanusKit
+@testable import JanusWire
 
 /// An item as `GET /api/library` returns it.
 private let docs: JSON = [

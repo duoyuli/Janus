@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import Testing
+@testable import JanusDesign
 @testable import JanusKit
 
 /// `color` drawn in `appearance` over `ground` (what a translucent system color comes to on the

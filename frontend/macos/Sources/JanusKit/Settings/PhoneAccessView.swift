@@ -1,4 +1,7 @@
 import AppKit
+import JanusBase
+import JanusDesign
+import JanusWire
 import SwiftUI
 
 /// Settings › 手机访问: let phones on the local network and the tailnet reach Janus, pair a phone by

@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import JanusKit
+@testable import JanusPlatform
 
 @MainActor private final class PermissionSystem {
     var allowed: [MacPermission: Bool?] = [.fullDisk: false, .appManagement: false, .screenRecording: false]

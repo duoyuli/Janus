@@ -1,4 +1,6 @@
 import Foundation
+import JanusBase
+import JanusWire
 
 /// What 招聘顾问 proposes in a chat: the sheet the person creates the digital employees from.
 extension AppStore {

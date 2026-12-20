@@ -1,4 +1,7 @@
 import Foundation
+import JanusBase
+import JanusDesign
+import JanusWire
 
 /// A team memory: the memories its runs' agents keep for the runs after them, and their
 /// consolidation (`/api/teams/{id}/memories`). Read when the team's page shows, and
