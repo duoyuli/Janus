@@ -5,8 +5,8 @@ import Testing
 // these checks keep a page from drawing its own copy again, which is how the copies drifted apart
 // (card borders at three strengths and four radii, popovers at five widths).
 
-/// The interface's sources.
-private let ui = "JanusKit/UI"
+/// The interface's sources: the shared components and every page.
+private let ui = ["Design", "Session", "Runs", "Solos", "Steward", "Settings", "Shell"].map { "JanusKit/" + $0 }
 
 /// A card is `Card`: one radius, one hairline. The floating panels over the run page (with their
 /// shadow) and the router guide's picture of its nodes are not cards.
@@ -64,14 +64,14 @@ private let ui = "JanusKit/UI"
 /// A page asks the store or the run model, which sends the request: requests written in the views
 /// had drifted from escaping their ids (`API.q`). Pictures are read by the component given an `API`.
 @Test func pagesDoNotSendRequests() throws {
-    let found = try ["api.get(", "api.post(", "api.put(", "api.delete("].flatMap { try lines(containing: $0, in: ui) }
+    let found = try ["api.get(", "api.post(", "api.put(", "api.delete("].flatMap { call in try ui.flatMap { try lines(containing: call, in: $0) } }
     #expect(found.isEmpty, "move into the store: \(found)")
 }
 
 /// A page's busy flag goes up before the task starts (`Binding.run`, `AsyncButton`): raised
 /// inside the task, a second click before it ran sent the same thing twice.
 @Test func busyFlagsGoUpBeforeTheTask() throws {
-    let found = try ["busy = true", "saving = true"].flatMap { try lines(containing: $0, in: ui) }
+    let found = try ["busy = true", "saving = true"].flatMap { flag in try ui.flatMap { try lines(containing: flag, in: $0) } }
     #expect(found.isEmpty, "use $flag.run { … }: \(found)")
 }
 
@@ -87,7 +87,7 @@ private let ui = "JanusKit/UI"
 /// at once when cancelled, so what follows it checks (or `task(id:debounce:)` does the wait).
 @Test func sleepsCheckForCancellation() throws {
     var found: [String] = []
-    for file in try sources(ui) {
+    for file in try ui.flatMap(sources) {
         let lines = file.lines
         for (n, line) in lines.enumerated() where line.contains("try? await Task.sleep") {
             if !lines[(n + 1)...min(n + 2, lines.count - 1)].contains(where: { $0.contains("isCancelled") }) { found.append("\(file.name):\(n + 1)") }

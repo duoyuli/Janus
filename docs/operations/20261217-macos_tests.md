@@ -29,7 +29,7 @@
 <a id="quiet_app"></a>
 ## 测试时不打扰人
 
-端到端测试一轮会同时开十几个应用实例，在你的登录会话里运行。设置了 `JANUS_SNAPSHOT_DIR` 的应用不抢你的注意力（`QuietWindows`，`frontend/macos/Sources/JanusKit/Core/QuietWindows.swift`）：
+端到端测试一轮会同时开十几个应用实例，在你的登录会话里运行。设置了 `JANUS_SNAPSHOT_DIR` 的应用不抢你的注意力（`QuietWindows`，`frontend/macos/Sources/JanusKit/Driver/QuietWindows.swift`）：
 
 - 不激活、不出 Dock 图标和菜单（`.accessory`，自己从不激活；用 `.prohibited` 的话，打包的 `Janus.app` 根本不显示主窗口），不放菜单栏图标，也不发系统通知。
 - 每个窗口在显示之前就设成全透明、不接收鼠标（在测试模式下替换 `NSWindow` 的 `order(_:relativeTo:)`、`orderFrontRegardless` 和 `makeKeyAndOrderFront`，先隐藏再调用原来的方法），照常排版、绘制和响应快照命令；挪到屏幕外不行，系统会把带标题栏的窗口挪回来。

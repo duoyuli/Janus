@@ -5,7 +5,7 @@
 <a id="steward"></a>
 ## 管家的页面
 
-[管家](../domains/20261202-steward.md)（`UI/StewardView.swift`、`UI/StewardPages.swift`、`UI/StewardParts.swift`、`UI/StewardWiki.swift`、`UI/StewardWikiRemote.swift`、`UI/StewardFollowUps.swift`、`UI/StewardWechat.swift`、`UI/StewardTeams.swift`、`UI/StewardTidy.swift`、`UI/StewardConnect.swift`、`Core/Steward.swift`、`Core/AppStore+Connect.swift`）。各页面分在下面几个子章节：
+[管家](../domains/20261202-steward.md)（`Steward/StewardView.swift`、`Steward/StewardPages.swift`、`Steward/StewardParts.swift`、`Steward/StewardWiki.swift`、`Steward/StewardWikiRemote.swift`、`Steward/StewardFollowUps.swift`、`Steward/StewardWechat.swift`、`Steward/StewardTeams.swift`、`Steward/StewardTidy.swift`、`Steward/StewardConnect.swift`、`State/Steward.swift`、`State/AppStore+Connect.swift`）。各页面分在下面几个子章节：
 
 - [入口与设置好之前](#steward_entry)：侧栏里的入口、设置好之前的两步、工具栏的页面分段。
 - [对话](#steward_chat)：对话卡片、要你处理的草稿和收拾方案、消息、输入框。
@@ -41,12 +41,12 @@
 <a id="steward_follow_ups"></a>
 ### 跟进
 
-跟进页（`StewardFollowUpsPage`，`UI/StewardFollowUps.swift`）：页头的说明是视图的 `followUps.note`。「要跟进的」一张卡片列出 `followUps.open`，没有时写「没有要跟进的事」；有处理过的时下面是「处理过的」（`followUps.settled`，最近 30 天完成、撤销的和管家关掉的）。每条一行（`StewardFollowUpRow`）：勾选框（勾上是完成，完成的取消勾选是重新打开；撤销和管家关掉的在这里画一个灰色图标）、文字（完成的划掉，处理过的灰色）、Janus 记的写来源（`sourceLabel`，「团队记忆整理」）、截止时间（过期的红色）、相关的 Wiki 页、服务端写的了结方式（`closed`）；开着、没交出时右边是一个主按钮和「交给…」菜单（`StewardSendButton`：「团队」一节列出 `sendTo`，下面是「数字员工或 Agent…」）。主按钮是服务端建议的去处（`suggest`：「交给 招聘顾问」，开一个和它的对话），没有建议、管家认出了团队时是「派给 <团队>」；「数字员工或 Agent…」默认和建议的数字员工，没有时和 `followUps.chat.with`。点了打开 `StewardFollowUpSendSheet`（`AppStore.stewardSend`，去处是 `FollowUpTo`：团队，或对话的文件夹和和谁）：Janus 写好的目标放在可编辑的框里；交给对话时上面还有「在哪里做」和「和谁」两个菜单（`StewardChatPlace`，和草稿的表单共用，文件夹来自 `followUps.chat.projects`，默认新的空目录，和谁默认是打开表单时选的），按钮是「取消」和「派出」或「开始对话」；交出后写交给了谁和它现在的状态（`sent.to`、`sent.line`）和按钮（`sent.open`：「看任务」或「看对话」）；开着的还有「撤销」（不算跟进，管家以后不再记），撤销和管家关掉的有「重新打开」；最右边的 × 删除。见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups)。
+跟进页（`StewardFollowUpsPage`，`Steward/StewardFollowUps.swift`）：页头的说明是视图的 `followUps.note`。「要跟进的」一张卡片列出 `followUps.open`，没有时写「没有要跟进的事」；有处理过的时下面是「处理过的」（`followUps.settled`，最近 30 天完成、撤销的和管家关掉的）。每条一行（`StewardFollowUpRow`）：勾选框（勾上是完成，完成的取消勾选是重新打开；撤销和管家关掉的在这里画一个灰色图标）、文字（完成的划掉，处理过的灰色）、Janus 记的写来源（`sourceLabel`，「团队记忆整理」）、截止时间（过期的红色）、相关的 Wiki 页、服务端写的了结方式（`closed`）；开着、没交出时右边是一个主按钮和「交给…」菜单（`StewardSendButton`：「团队」一节列出 `sendTo`，下面是「数字员工或 Agent…」）。主按钮是服务端建议的去处（`suggest`：「交给 招聘顾问」，开一个和它的对话），没有建议、管家认出了团队时是「派给 <团队>」；「数字员工或 Agent…」默认和建议的数字员工，没有时和 `followUps.chat.with`。点了打开 `StewardFollowUpSendSheet`（`AppStore.stewardSend`，去处是 `FollowUpTo`：团队，或对话的文件夹和和谁）：Janus 写好的目标放在可编辑的框里；交给对话时上面还有「在哪里做」和「和谁」两个菜单（`StewardChatPlace`，和草稿的表单共用，文件夹来自 `followUps.chat.projects`，默认新的空目录，和谁默认是打开表单时选的），按钮是「取消」和「派出」或「开始对话」；交出后写交给了谁和它现在的状态（`sent.to`、`sent.line`）和按钮（`sent.open`：「看任务」或「看对话」）；开着的还有「撤销」（不算跟进，管家以后不再记），撤销和管家关掉的有「重新打开」；最右边的 × 删除。见[管家：跟进](../domains/20261206-steward_teams.md#follow_ups)。
 
 <a id="steward_handoffs"></a>
 ### 转交
 
-转交页（`StewardTeamsPage`，`UI/StewardTeams.swift`）：画视图的 `teams`，分三节。「怎么转交」是一张卡片，按编号列出服务端写的几步（`flow`）；「哪些团队可以协作」下面是服务端写的说明（`note`：管家看到什么、档位管什么），每个团队一行，名字、所选那档的说明和两段的选择（不能派、先问我，`choices`），选了即保存（`PUT /api/steward/settings` 的 `teams`，只改这一个团队）；团队下面一张卡片是「其他任务的动静也告诉我」的开关（`StewardSwitch`，视图的 `otherRuns`，切换即保存 `otherRuns`）；「最近转交的」列出最近 7 天派出的任务和开的对话（`dispatched`），每行标题、交给谁、从哪里说的和时间，右边是服务端给的状态胶囊，点它打开任务（`run`）或对话（`solo`），没有时写「还没有转交过」。派出的任务状态变了，全局事件流的 `steward` 通知让它重读。见[管家：团队](../domains/20261206-steward_teams.md#teams)。
+转交页（`StewardTeamsPage`，`Steward/StewardTeams.swift`）：画视图的 `teams`，分三节。「怎么转交」是一张卡片，按编号列出服务端写的几步（`flow`）；「哪些团队可以协作」下面是服务端写的说明（`note`：管家看到什么、档位管什么），每个团队一行，名字、所选那档的说明和两段的选择（不能派、先问我，`choices`），选了即保存（`PUT /api/steward/settings` 的 `teams`，只改这一个团队）；团队下面一张卡片是「其他任务的动静也告诉我」的开关（`StewardSwitch`，视图的 `otherRuns`，切换即保存 `otherRuns`）；「最近转交的」列出最近 7 天派出的任务和开的对话（`dispatched`），每行标题、交给谁、从哪里说的和时间，右边是服务端给的状态胶囊，点它打开任务（`run`）或对话（`solo`），没有时写「还没有转交过」。派出的任务状态变了，全局事件流的 `steward` 通知让它重读。见[管家：团队](../domains/20261206-steward_teams.md#teams)。
 
 <a id="steward_sources"></a>
 ### 上下文与信息源
@@ -73,14 +73,14 @@
 <a id="steward_settings"></a>
 ### 设置 › 管家
 
-「设置 › 管家」（`StewardSettingsView`，`UI/Settings/StewardSettingsView.swift`）：设置里「管家」一组的唯一一栏，放管家整体的设置，不属于哪一页的功能，每一项各自保存。读的是同一个管家视图（打开时读一次，之后随 `steward` 通知重读），从上到下：
+「设置 › 管家」（`StewardSettingsView`，`Steward/StewardSettingsView.swift`）：设置里「管家」一组的唯一一栏，放管家整体的设置，不属于哪一页的功能，每一项各自保存。读的是同一个管家视图（打开时读一次，之后随 `steward` 通知重读），从上到下：
 
 - 名字（`StewardNameRow`，留空用默认的，输入框灰字写现在的名字）。
 - 「模型」：模型表单，同意后多一个「试连」：试连时按钮左边按 0.1 秒计时，结束后在同一处写模型回了什么和用时，或没连上的原因（`AppStore.stewardTesting`、`stewardTest`）。下面一张卡片是思考级别（`StewardThinking`）：下拉菜单里是当前模型支持的级别，选项和说明来自视图的 `setup.thinkings`、`setup.thinkingNote`，没有可选的级别时只有说明；选了即经 `PUT /api/steward/settings` 存 `thinking`，见[管家：思考级别](../domains/20261202-steward.md#thinking)。
 - 「微信」，见下一条。
 - 「资源库」和「Shell」（都是 `StewardSwitch`）：各一个开关，标题和说明来自视图的 `setup.library`、`setup.shell`（`label`、`note`、`on`），拨动即经 `PUT /api/steward/settings` 存 `library` 或 `shell`，见[管家：资源库](../domains/20261202-steward.md#library)和[管家：Shell](../domains/20261202-steward.md#shell)。
 - 「隐私」：先是「关于你」的开关（`StewardSwitch`，视图的 `setup.aboutYou`，下面一行是服务端写的现在会带几条），拨动即存 `aboutYou`，见[关于你](../domains/20261206-steward_wiki.md#about_you)；再是「管家认得的你」（`StewardMe`，视图的 `setup.privacy.me`：连接的账号自动加上的写出处，自己加的能删，经 `PUT /api/steward/privacy` 整份存），再是 `StewardPrivacy`：同意或撤回（撤回的说明后面接 `setup.withdrawNote`）、「全部删除…」（删完回到管家页的对话）。
-- 「微信」（`StewardWechat`，`UI/StewardWechat.swift`）：画视图的 `wechat`（见[管家：微信](../domains/20261206-steward_wechat.md#wechat)），文字和按钮的字都是服务端给的。没连时一张卡片写连接前要知道的几行和「我知道了，连接微信」；正在连时左边是二维码（`QRCode.image` 用 CoreImage 画视图的 `binding.qr`，没取到时转圈），右边是接下来的几步和「取消」，要数字时换成输入框、「提交」和一行提示；已连接时写连接时间、最近收到、回复期限和「断开」（先确认）；失效时写原因、下一步和「重新连接」「断开」。上一次没连上的原因写在按钮上面。对话里微信来的消息在气泡里标绿色的「微信」（`viaLabel`），发回微信的回答下面写发回去没有，没回答的微信消息下面写原因（`delivery`，`StewardMessageVia`）。
+- 「微信」（`StewardWechat`，`Steward/StewardWechat.swift`）：画视图的 `wechat`（见[管家：微信](../domains/20261206-steward_wechat.md#wechat)），文字和按钮的字都是服务端给的。没连时一张卡片写连接前要知道的几行和「我知道了，连接微信」；正在连时左边是二维码（`QRCode.image` 用 CoreImage 画视图的 `binding.qr`，没取到时转圈），右边是接下来的几步和「取消」，要数字时换成输入框、「提交」和一行提示；已连接时写连接时间、最近收到、回复期限和「断开」（先确认）；失效时写原因、下一步和「重新连接」「断开」。上一次没连上的原因写在按钮上面。对话里微信来的消息在气泡里标绿色的「微信」（`viaLabel`），发回微信的回答下面写发回去没有，没回答的微信消息下面写原因（`delivery`，`StewardMessageVia`）。
 
 <a id="steward_e2e"></a>
 ### 端到端测试

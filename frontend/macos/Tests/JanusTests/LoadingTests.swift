@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import JanusKit
 
-/// Reading for a page and changing things on the server (`Core/Loading.swift`). The store's API
+/// Reading for a page and changing things on the server (`State/Loading.swift`). The store's API
 /// points at a closed port, so every request fails as the service gone does.
 @MainActor
 struct LoadingTests {

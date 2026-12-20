@@ -5,7 +5,7 @@ let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending
 
 /// A Swift file of the app's sources.
 struct Source {
-    /// Its path under `frontend/macos/Sources`, such as `JanusKit/UI/MainView.swift`.
+    /// Its path under `frontend/macos/Sources`, such as `JanusKit/Shell/MainView.swift`.
     let path: String
     let text: String
 
