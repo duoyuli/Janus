@@ -18,6 +18,7 @@ extension Snapshots {
         let library = stores.library
         let devices = stores.devices
         let agents = stores.agents
+        let teams = stores.teams
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
@@ -256,7 +257,7 @@ extension Snapshots {
             // Whether each team's consolidations read its repository's commits, as its switch shows.
             "readCommits": .object(Dictionary(uniqueKeysWithValues: store.teams.map { ($0.id, JSON($0.json["readCommits"].truthy)) })),
             // The run records each team page read, by team.
-            "histories": .object(store.histories.mapValues { runRows($0.runs) }),
+            "histories": .object(teams.histories.mapValues { runRows($0.runs) }),
             // Each team's count in the sidebar (its goals' and its Loops' open items).
             "sidebar": .object(Dictionary(uniqueKeysWithValues: store.teams.map { team in
                 (team.id, JSON(store.inbox.waiting(team: team.id)))
@@ -272,7 +273,7 @@ extension Snapshots {
                     let loop: JSON = w.loop?["id"] ?? .null
                     return ["run": JSON(w.id), "loop": loop, "title": JSON(w.title), "label": JSON(w.label), "items": JSON(w.entries.count)]
                 }
-                let history: [JSON] = store.histories[id]?.runs ?? []
+                let history: [JSON] = teams.histories[id]?.runs ?? []
                 let records: [JSON] = history.filter { !hidden.contains($0["id"].str) }.map { $0["id"] }
                 let loops: [JSON] = loops.loops(of: id).map { $0["id"] }
                 let focused = NSApp.windows.contains { $0.firstResponder is ComposerField.TextView && $0.isVisible && $0.canBecomeMain }

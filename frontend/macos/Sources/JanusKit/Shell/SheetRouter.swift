@@ -7,6 +7,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct SheetRouter: View {
     let stores: AppStores
+    private var teams: TeamsStore { stores.teams }
     private var agents: AgentsStore { stores.agents }
     private var library: LibraryStore { stores.library }
     private var memory: MemoryStore { stores.memory }
@@ -18,7 +19,7 @@ struct SheetRouter: View {
     var body: some View {
         switch sheet {
         case .guide: GuideSheet(stores: stores)
-        case .team(let t): TeamEditor(store: store, original: t)
+        case .team(let t): TeamEditor(store: store, teams: teams, original: t)
         case .sharedContext(let t): SharedContextEditor(store: store, original: t)
         case .loop(let l): LoopEditor(store: store, loops: loops, original: l)
         case .memory(let m): MemoryEditor(store: store, memory: memory, original: m)

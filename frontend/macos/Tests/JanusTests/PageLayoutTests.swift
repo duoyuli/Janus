@@ -159,8 +159,9 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
 @Test @MainActor func theSidebarDoesNotSetTheWindowsMinimumSize() {
     let stores = AppStores.forTests()
     let s = stores.root
+    let teams = stores.teams
     let chats = stores.chats
     let steward = stores.steward
     s.teams = [Team(["id": "t1", "name": JSON(longSummary), "path": JSON("/" + longSummary)])]
-    #expect(smallest(Sidebar(store: s, library: stores.library, loops: stores.loops, chats: chats, steward: steward)).height <= smallestWindow.height)
+    #expect(smallest(Sidebar(store: s, teams: teams, library: stores.library, loops: stores.loops, chats: chats, steward: steward)).height <= smallestWindow.height)
 }

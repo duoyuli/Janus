@@ -13,16 +13,17 @@ struct GoalTests {
     @Test func aGoalSentAgainWhileTheFirstIsGoingOutStartsNothing() async {
         let stores = self.stores()
         let s = stores.root
-        s.startingRun = true
-        await s.createRun(goal: "加个除法", team: "t")
+        let teams = stores.teams
+        teams.startingRun = true
+        await teams.createRun(goal: "加个除法", team: "t")
         // Nothing went out: no request failed, and the first one is still going.
         #expect(s.problems.isEmpty)
-        #expect(s.startingRun)
+        #expect(teams.startingRun)
 
-        s.startingRun = false
-        await s.createRun(goal: "加个除法", team: "t")
+        teams.startingRun = false
+        await teams.createRun(goal: "加个除法", team: "t")
         // This one went out (and met the closed port); once it is done, the button is back.
         #expect(!s.problems.isEmpty)
-        #expect(!s.startingRun)
+        #expect(!teams.startingRun)
     }
 }

@@ -75,9 +75,6 @@ final class AppStore {
     /// not part of any team.
     let chatList: RecordPager
     var chats: [JSON] { chatList.runs }
-    /// Each team's run records, newest first, read a page at a time once its page has shown
-    /// (`loadHistory`); refreshed with the other lists.
-    private(set) var histories: [String: RecordPager] = [:]
     /// Every run and chat that may need the person (working, delivered, stopped part-way), however
     /// many newer ones there are: what the inbox and the quit check read (`GET /api/runs?attention=1`).
     var attention: [JSON] = []
@@ -93,13 +90,6 @@ final class AppStore {
     var stewardPage: StewardPage = .conversation
     /// The part of the context page shown.
     var stewardBackstage: StewardBackstage = .wiki
-    /// Every team goal runs were made in, as their snapshots name it (`GET /api/runs/teams`).
-    var runTeams: [JSON] = []
-    /// Teams deleted since, whose runs stay (`deleted` as the server marks them): listed after
-    /// the others, so their runs are found.
-    var pastTeams: [JSON] { runTeams.filter { $0["deleted"].bool == true } }
-    /// The teams with something at work now (`working` of `GET /api/runs/teams`).
-    var workingTeams: Set<String> = []
     var employeeStats: JSON = .null
     var runtimes: JSON = .null
     /// The page the window shows.
@@ -109,12 +99,6 @@ final class AppStore {
     var toast: String?
     /// Why the server is not on its configured address (a taken port), if it is not.
     var serverNotice: String?
-    var goalDraft = ""
-    /// Images pasted into the goal, sent with it.
-    var goalImages: [PastedImage] = []
-    /// A goal being handed to the lead, from the check before it to the run created: 交给负责人
-    /// waits for it, so a second click or ⌘↩ does not start the same goal twice.
-    var startingRun = false
     /// The goal run or chat whose title is edited in place in a list (right click › 重命名), by id.
     var renaming: String?
     /// Starts chats for the pages that are not the chats' own (`StartsChats`), plugged in by the
@@ -224,14 +208,6 @@ final class AppStore {
         do { meta = try await api.get("/api/meta") } catch { fail(error) }
     }
 
-    /// Read a team's run records the first time its page shows; later reads come with `loadRuns`.
-    func loadHistory(_ team: String) async {
-        guard histories[team] == nil else { return }
-        let pager = RecordPager(list: "/api/runs?team=\(team.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")", api: api)
-        histories[team] = pager
-        await pager.refresh()
-    }
-
     func loadRuns() async {
         // Read again when the global stream says a run changed: an unchanged list leaves the sidebar
         // alone. Each read that fails says so under one context, so they show as one card.
@@ -240,18 +216,9 @@ final class AppStore {
         let runs: (JSON) -> [JSON] = { $0["runs"].array }
         await refresh(self, \.runs, "/api/runs", context: context, retry: again, runs)
         await chatList.refresh()
-        for pager in histories.values { await pager.refresh() }
         await refresh(self, \.attention, "/api/runs?attention=1&limit=500", context: context, retry: again, runs)
         await refresh(self, \.chatAttention, "/api/solos?kind=\(RecordKind.chat.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
         await refresh(self, \.loopAttention, "/api/solos?kind=\(RecordKind.loop.rawValue)&attention=1&limit=500", context: context, retry: again, runs)
-        do {
-            let r = try await api.get("/api/runs/teams")
-            if r["teams"].array != runTeams { runTeams = r["teams"].array }
-            let working = Set(r["working"].strings)
-            if working != workingTeams { workingTeams = working }
-        } catch {
-            if !Task.isCancelled { fail(error, context: context, retry: again) }
-        }
         // An open run waiting in the queue moves up when a run ahead of it starts or goes, which
         // writes nothing to its own log: read its place again.
         if let r = run, r.state.run.status == .queued { await r.read() }
@@ -407,12 +374,6 @@ final class AppStore {
     /// each is done).
     var getStarted: [GetStartedProgress] { servedGetStarted.compactMap(GetStartedProgress.init) }
 
-    /// What the service makes of folder `path` for a team (`GET /api/teams/inspect`); nil when it
-    /// cannot say.
-    func inspectFolder(_ path: String) async -> JSON? {
-        try? await api.get("/api/teams/inspect?path=\(API.q(path))")
-    }
-
     // MARK: Setup objects
 
     static let employeeColors = ["#c96442", "#7b6cc2", "#3f7d5b", "#b5852b", "#2f7f8c", "#b04d6d", "#5f6b7a", "#8a6a4f"]
@@ -453,31 +414,6 @@ final class AppStore {
     func delete(_ kind: SetupKind, _ id: String) async throws {
         try await api.delete("/api/setup/\(kind.rawValue)/\(API.q(id))")
         await loadSetup()
-    }
-
-    func createRun(goal: String, team: String, images: [PastedImage] = []) async {
-        guard !startingRun else { return }
-        startingRun = true
-        defer { startingRun = false }
-        do {
-            // What the person should know before it starts (changes not committed yet, which the
-            // run can start from too; another run in a directory outside git); they may go ahead.
-            let pre = try await api.get("/api/runs/preflight?team=\(team.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? team)")
-            let warnings = pre["warnings"].strings
-            var carry = false
-            if !pre["uncommitted"].strings.isEmpty {
-                guard let picked = choose(L.text("带上还没提交的改动吗？"), warnings.joined(separator: "\n\n"),
-                                          [L.text("带上这些改动"), L.text("不带，从最近的提交开始")]) else { return }
-                carry = picked == 0
-            } else if !warnings.isEmpty, !confirm(L.text("继续执行？"), warnings.joined(separator: "\n\n"), ok: L.text("继续"), destructive: false) {
-                return
-            }
-            let r = try await api.post("/api/runs", ["goal": JSON(goal), "team": JSON(team), "images": .array(images.map(\.json)), "carry": .bool(carry)], timeout: images.isEmpty ? nil : 120)
-            goalDraft = ""
-            goalImages = []
-            await loadRuns()
-            open(.run(r["id"].str))
-        } catch { fail(error, context: L.text("创建失败")) }
     }
 
     /// Delete a run with everything Janus kept for it. A run that is still working is refused by

@@ -17,6 +17,7 @@ extension Snapshots {
         let library = stores.library
         let devices = stores.devices
         let agents = stores.agents
+        let teams = stores.teams
         switch command {
         case "tour": stores.startTour()
         case "tour-next": stores.tour?.next()

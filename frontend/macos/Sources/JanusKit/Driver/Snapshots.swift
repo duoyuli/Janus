@@ -123,6 +123,7 @@ final class Snapshots {
         let library = stores.library
         let devices = stores.devices
         let agents = stores.agents
+        let teams = stores.teams
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -241,7 +242,7 @@ final class Snapshots {
         case "chat-in": chats.chatIn(arg)
         case "chat-draft": chats.chatDraft = arg
         // What is written in a team's goal box, as the person types it.
-        case "goal-draft": store.goalDraft = arg
+        case "goal-draft": teams.goalDraft = arg
         case "steward-draft": steward.stewardDraft = arg
         case "chat-send": await chats.startChat()
         case "try-chat": await chats.tryChat(employee: arg)
@@ -470,7 +471,7 @@ final class Snapshots {
         // An image about to be sent taken out, as the × on its thumbnail does (the goal's, a new
         // chat's or the steward's composer): `unattach <id>`.
         case "unattach":
-            store.goalImages.removeAll { $0.id.uuidString == arg }
+            teams.goalImages.removeAll { $0.id.uuidString == arg }
             chats.chatImages.removeAll { $0.id.uuidString == arg }
             steward.stewardImages.removeAll { $0.id.uuidString == arg }
         // A click on a button, by its accessibility label (`ClickProbe`): a thumbnail, to show its

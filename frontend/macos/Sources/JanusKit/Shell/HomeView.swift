@@ -12,6 +12,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
 struct HomeView: View {
     let store: AppStore
+    let teams: TeamsStore
     let agents: AgentsStore
     let loops: LoopsStore
     let memory: MemoryStore
@@ -61,7 +62,7 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 20) {
                             waitingBlock(waiting)
-                            TeamHistory(store: store, loops: loops, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
+                            TeamHistory(store: store, teams: teams, loops: loops, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
                         }
                         .frame(minWidth: 0, idealWidth: 480, maxWidth: .infinity, alignment: .leading)
                         LoopSection(store: store, loops: loops, team: team).frame(width: 270)
@@ -69,7 +70,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         waitingBlock(waiting)
                         LoopSection(store: store, loops: loops, team: team)
-                        TeamHistory(store: store, loops: loops, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
+                        TeamHistory(store: store, teams: teams, loops: loops, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
                     }
                 }
             }
@@ -96,23 +97,23 @@ struct HomeView: View {
     /// The goal to start: what the page is for, wide, with the keyboard in it as the page opens.
     /// The send button is in the box, at the end of its bar.
     private func composer(_ problems: [(text: String, action: String, tab: AppStore.SettingsTab)], runs: [JSON]) -> some View {
-        let empty = store.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && store.goalImages.isEmpty
+        let empty = teams.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && teams.goalImages.isEmpty
         return VStack(alignment: .leading, spacing: 10) {
-            Composer(text: Binding(get: { store.goalDraft }, set: { store.goalDraft = $0 }), images: Binding(get: { store.goalImages }, set: { store.goalImages = $0 }),
-                     placeholder: L.text("想要什么结果？"), disabled: store.startingRun, minHeight: 110, focusOnAppear: true) { start(problems) } footer: {
+            Composer(text: Binding(get: { teams.goalDraft }, set: { teams.goalDraft = $0 }), images: Binding(get: { teams.goalImages }, set: { teams.goalImages = $0 }),
+                     placeholder: L.text("想要什么结果？"), disabled: teams.startingRun, minHeight: 110, focusOnAppear: true) { start(problems) } footer: {
                 Text(L.text("可以 ⌘V 贴截图")).font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Text(verbatim: sendKey.symbol).font(.caption).foregroundStyle(.secondary)
-                Button(store.startingRun ? L.text("正在交给负责人…") : L.text("交给负责人")) { start(problems) }
+                Button(teams.startingRun ? L.text("正在交给负责人…") : L.text("交给负责人")) { start(problems) }
                     .buttonStyle(.primary)
-                    .disabled(!problems.isEmpty || empty || store.startingRun)
+                    .disabled(!problems.isEmpty || empty || teams.startingRun)
                     .help(!problems.isEmpty ? L.text("还有数字员工不能运行") : empty ? L.text("先写下你想要的结果") : sendKey.symbol)
             }
             // Examples only help before the first run.
             if runs.isEmpty {
                 HStack {
                     ForEach(suggestions, id: \.0) { s in
-                        Button(s.0) { store.goalDraft = s.1 }.buttonStyle(.bordered).controlSize(.small).help(s.1)
+                        Button(s.0) { teams.goalDraft = s.1 }.buttonStyle(.bordered).controlSize(.small).help(s.1)
                     }
                 }
             }
@@ -235,10 +236,10 @@ struct HomeView: View {
     }
 
     private func start(_ problems: [(text: String, action: String, tab: AppStore.SettingsTab)]) {
-        let goal = store.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let images = store.goalImages
-        guard !goal.isEmpty || !images.isEmpty, problems.isEmpty, !store.startingRun else { return }
-        Task { await store.createRun(goal: goal, team: team.id, images: images) }
+        let goal = teams.goalDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let images = teams.goalImages
+        guard !goal.isEmpty || !images.isEmpty, problems.isEmpty, !teams.startingRun else { return }
+        Task { await teams.createRun(goal: goal, team: team.id, images: images) }
     }
 }
 
@@ -289,6 +290,7 @@ struct KnowledgeTile<Content: View>: View {
 /// team, whose runs stay.
 struct TeamHistory: View {
     let store: AppStore
+    let teams: TeamsStore
     let loops: LoopsStore
     let steward: StewardStore
     let team: String
@@ -297,7 +299,7 @@ struct TeamHistory: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let history = store.histories[team], !history.runs.isEmpty {
+            if let history = teams.histories[team], !history.runs.isEmpty {
                 let shown = history.runs.filter { !hiding.contains($0["id"].str) }
                 if !shown.isEmpty {
                     SectionTitle(title: L.text("任务记录"))
@@ -311,11 +313,11 @@ struct TeamHistory: View {
                 // and its `task` would never run, so the records would never be read.
                 Color.clear.frame(height: 0)
             }
-            if let history = store.histories[team], let problem = history.problem {
+            if let history = teams.histories[team], let problem = history.problem {
                 ProblemNote(problem: problem, store: store) { await history.retry() }
             }
         }
-        .task(id: team) { await store.loadHistory(team) }
+        .task(id: team) { await teams.loadHistory(team) }
     }
 }
 
@@ -323,6 +325,7 @@ struct TeamHistory: View {
 /// and every one of its run records, to open, review or delete.
 struct PastTeamView: View {
     let store: AppStore
+    let teams: TeamsStore
     let loops: LoopsStore
     let steward: StewardStore
     let team: JSON
@@ -332,7 +335,7 @@ struct PastTeamView: View {
             VStack(alignment: .leading, spacing: 20) {
                 PageHeader(title: team["name"].str.isEmpty ? L.text("已删除的团队") : team["name"].str, subtitle: L.tilde(team["path"].str))
                 Note(text: L.text("团队已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个团队。"))
-                TeamHistory(store: store, loops: loops, steward: steward, team: team["id"].str)
+                TeamHistory(store: store, teams: teams, loops: loops, steward: steward, team: team["id"].str)
             }
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
@@ -483,6 +486,7 @@ struct RunRows: View {
 /// edited apart from it (`SharedContextEditor`); saving here keeps what is saved there.
 struct TeamEditor: View {
     let store: AppStore
+    let teams: TeamsStore
     let original: JSON
     @Environment(\.dismiss) private var dismiss
     @Local private var name = ""
@@ -529,7 +533,7 @@ struct TeamEditor: View {
         .onAppear(perform: setup)
         .task(id: path, debounce: .milliseconds(250)) {
             // Not `empty ? nil : …`: JSON takes nil literals, so that `nil` would be `JSON.null`.
-            if path.trimmingCharacters(in: .whitespaces).isEmpty { inspect = nil } else { inspect = await store.inspectFolder(path) }
+            if path.trimmingCharacters(in: .whitespaces).isEmpty { inspect = nil } else { inspect = await teams.inspectFolder(path) }
         }
     }
 

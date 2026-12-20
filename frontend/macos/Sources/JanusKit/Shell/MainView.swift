@@ -8,6 +8,7 @@ import SwiftUI
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
     let stores: AppStores
+    private var teams: TeamsStore { stores.teams }
     private var agents: AgentsStore { stores.agents }
     private var devices: DevicesStore { stores.devices }
     private var library: LibraryStore { stores.library }
@@ -58,7 +59,7 @@ struct MainView: View {
 
     private var split: some View {
         NavigationSplitView {
-            Sidebar(store: store, library: library, loops: loops, chats: chats, steward: steward)
+            Sidebar(store: store, teams: teams, library: library, loops: loops, chats: chats, steward: steward)
                 .probedPage(.sidebar)
                 .tourSpot(.sidebar, store.tourStage)
                 .tourLayer(tour, card: false)
@@ -97,8 +98,8 @@ struct MainView: View {
         case .steward:
             StewardView(store: store, steward: steward)
         case .home(let id):
-            if let team = store.team(id) { HomeView(store: store, agents: agents, loops: loops, memory: memory, chats: chats, steward: steward, team: team).id(id) }
-            else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, loops: loops, steward: steward, team: past) }
+            if let team = store.team(id) { HomeView(store: store, teams: teams, agents: agents, loops: loops, memory: memory, chats: chats, steward: steward, team: team).id(id) }
+            else if let past = teams.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, teams: teams, loops: loops, steward: steward, team: past) }
             else { NoTeamView(stores: stores) }
         case .run, .solo:
             if let run = store.run { RecordPage(run: run, loops: loops, memory: memory) }
@@ -117,6 +118,7 @@ struct MainView: View {
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct Sidebar: View {
     let store: AppStore
+    let teams: TeamsStore
     let library: LibraryStore
     let loops: LoopsStore
     let chats: ChatsStore
@@ -142,10 +144,10 @@ struct Sidebar: View {
                         store.editingTeam = AppStore.blankTeam
                     }
                     ForEach(store.teams, id: \.self) { team in
-                        TeamRow(store: store, loops: loops, chats: chats, team: team, current: team.id == current?.id)
+                        TeamRow(store: store, teams: teams, loops: loops, chats: chats, team: team, current: team.id == current?.id)
                     }
                     // Deleted teams whose runs stay, so those runs are still found.
-                    ForEach(store.pastTeams, id: \.self) { team in
+                    ForEach(teams.pastTeams, id: \.self) { team in
                         let open: Bool = { if case .home(let id) = store.screen { return id == team["id"].str } else { return false } }()
                         SidebarItem(title: L.text("\(team["name"].str)（已删除）"), selected: open, help: L.text("已删除的团队，留下 \(team["runs"].int ?? 0) 个任务记录"),
                                     action: { store.open(.home(team["id"].str)) }) {
@@ -409,6 +411,7 @@ struct StewardButton: View {
 /// one of its runs is open; how many things its runs wait on the person for is counted.
 struct TeamRow: View {
     let store: AppStore
+    let teams: TeamsStore
     let loops: LoopsStore
     let chats: ChatsStore
     let team: Team
@@ -427,7 +430,7 @@ struct TeamRow: View {
     // The sidebar lists teams only: a team's Loops are on its page, and count here.
     var body: some View {
         let waiting = store.inbox.waiting(team: team.id)
-        let working = store.workingTeams.contains(team.id)
+        let working = teams.workingTeams.contains(team.id)
         SidebarItem(title: team.name, selected: shown, waiting: waiting, live: working, help: L.tilde(team.path),
                     accessibility: waiting == 0 ? "" : L.text("\(waiting) 件待处理"),
                     action: { store.open(.home(team.id)) }) {
