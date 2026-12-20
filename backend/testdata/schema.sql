@@ -204,7 +204,7 @@ CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id
 CREATE UNIQUE INDEX steward_follow_ups_consolidation
            ON steward_follow_ups (consolidation) WHERE consolidation IS NOT NULL;
 CREATE INDEX steward_team_messages_message ON steward_team_messages (message);
-INSERT INTO "steward_conversation" VALUES(1,1797723806000,NULL,NULL,NULL,NULL);
-INSERT INTO "steward_team_watch" VALUES(1,1797723806531);
+INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
+INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
 PRAGMA user_version = 128;
 COMMIT;

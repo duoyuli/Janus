@@ -805,12 +805,42 @@ pub fn latest() -> u32 {
 }
 
 /// The database a fresh Janus ends up with, written out as SQL (`janus_store::dump`): what
-/// `testdata/schema.sql` holds, from which a test's database is made without migrating.
+/// `testdata/schema.sql` holds, from which a test's database is made without migrating. The few
+/// rows a migration writes on a fresh database carry the time it ran; they are written with one
+/// fixed time instead (`fixed_times`), so the file changes only when the database does.
 // @project-doc docs/operations/20261031-testing.md#test_db_template
 pub fn schema(defaults: &[EmployeeSeed]) -> Result<String> {
     let mut conn = Connection::open_in_memory()?;
     upgrade(&mut conn, None, defaults)?;
-    janus_store::dump::dump(&conn)
+    Ok(fixed_times(&janus_store::dump::dump(&conn)?))
+}
+
+/// The time the rows of a written-out fresh database carry: 2026-01-01 00:00 UTC, in milliseconds.
+const WRITTEN_AT: &str = "1767225600000";
+
+/// `sql` with every time in milliseconds (a number of 13 digits) in its rows (`INSERT` lines)
+/// written as `WRITTEN_AT`; the schema itself is left as it is.
+pub fn fixed_times(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len());
+    for line in sql.split_inclusive('\n') {
+        if !line.starts_with("INSERT INTO ") {
+            out.push_str(line);
+            continue;
+        }
+        let mut digits = String::new();
+        for c in line.chars().chain(['\0']) {
+            if c.is_ascii_digit() {
+                digits.push(c);
+                continue;
+            }
+            out.push_str(if digits.len() == WRITTEN_AT.len() { WRITTEN_AT } else { &digits });
+            digits.clear();
+            if c != '\0' {
+                out.push(c);
+            }
+        }
+    }
+    out
 }
 
 /// The tables as data version 0 has them, the first release with migrations. Never edit this:

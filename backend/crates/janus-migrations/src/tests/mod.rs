@@ -76,7 +76,7 @@ fn field_steps_apply_once() {
 /// in its home and is the one `testdata/schema.sql` writes out: the template a test's database is
 /// copied from (`janus_store::testkit::db`). A new migration changes it: refresh the file with
 /// `just data-shape`. The few rows a migration writes on a fresh database carry the time it ran,
-/// which is not compared (`without_times`).
+/// which the file writes as one fixed time (`fixed_times`).
 #[test]
 fn a_fresh_database_is_the_written_out_schema() {
     let home = janus_base::testkit::scratch::dir("migrate-schema");
@@ -91,30 +91,21 @@ fn a_fresh_database_is_the_written_out_schema() {
         !bytes.windows(home_path.len()).any(|w| w == home_path.as_bytes()),
         "a new database names no path in its home"
     );
-    let dumped = without_times(&dumped);
-    assert_eq!(
-        dumped,
-        without_times(&schema(defaults()).unwrap()),
-        "a database in a home and one in memory end up alike"
-    );
+    let schema = schema(defaults()).unwrap();
+    assert_eq!(fixed_times(&dumped), schema, "a database in a home and one in memory end up alike");
     let recorded = std::fs::read_to_string(janus_store::testkit::schema_path()).unwrap();
-    assert!(dumped == without_times(&recorded), "新数据库的结构变了：运行 just data-shape 更新 testdata/schema.sql。");
+    assert!(recorded == schema, "新数据库的结构变了：运行 just data-shape 更新 testdata/schema.sql。");
 }
 
-/// `sql` with every time in milliseconds (a number of 13 digits) written `<ms>`.
-fn without_times(sql: &str) -> String {
-    let (mut out, mut digits) = (String::new(), String::new());
-    for c in sql.chars().chain(['\n']) {
-        if c.is_ascii_digit() {
-            digits.push(c);
-            continue;
-        }
-        out.push_str(if digits.len() == 13 { "<ms>" } else { &digits });
-        digits.clear();
-        out.push(c);
-    }
-    out.pop();
-    out
+/// Only the times in rows are fixed: a 13-digit number in the schema stays.
+#[test]
+fn only_the_times_of_rows_are_fixed() {
+    let sql =
+        "CREATE TABLE t (a DEFAULT 1797723806531);\nINSERT INTO \"t\" VALUES(1797723806531,12,'x 1797723806000');\n";
+    assert_eq!(
+        fixed_times(sql),
+        "CREATE TABLE t (a DEFAULT 1797723806531);\nINSERT INTO \"t\" VALUES(1767225600000,12,'x 1767225600000');\n"
+    );
 }
 
 /// Every file under `dir`, as a path relative to `root`.
