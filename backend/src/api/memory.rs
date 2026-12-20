@@ -1,10 +1,10 @@
 //! A team memory: its memories and their consolidation, for the app. Agents reach the
 //! memories through the `janus` MCP tools, never here.
 
-use super::Wording;
-use super::{ApiError, ApiResult, Body, ok, reply};
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
+use janus_kernel::http::Wording;
+use janus_kernel::http::{ApiError, ApiResult, Body, ok, reply};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;

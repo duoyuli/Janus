@@ -4,7 +4,7 @@
 //! the person's API (the agents' MCP endpoints, sign-ins coming back and published pages stay on
 //! this Mac). Also the pairing routes and the network switch.
 
-use super::{ApiError, ApiResult, Body, Client, Via, from_local_app, ok, reply};
+use super::{Via, from_local_app};
 use crate::app::App;
 use crate::devices::{COOKIE, ClaimRefused};
 use axum::Json;
@@ -13,6 +13,7 @@ use axum::extract::{ConnectInfo, Extension, Path as UrlPath, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
+use janus_kernel::http::{ApiError, ApiResult, Body, Client, ok, reply};
 use serde_json::{Value, json};
 use std::future::Future;
 use std::net::SocketAddr;

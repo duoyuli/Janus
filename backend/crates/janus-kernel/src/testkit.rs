@@ -1,6 +1,6 @@
 //! What tests above the kernel share: a kernel or a database of their own, and the record-log
 //! writes only a test makes (a record that starts as it likes, a status set without the legal
-//! moves).
+//! moves), and a part's routes served as the service serves them (`serve`).
 
 use crate::records::RecordsDb;
 use crate::{Config, Kernel};
@@ -77,4 +77,17 @@ impl TestRecords for Db {
         self.conn().execute("UPDATE runs SET status = ?2 WHERE id = ?1", params![id, status.as_str()])?;
         Ok(())
     }
+}
+
+/// Serve a part's `routes` on a loopback port of their own, every request coming from `client` as
+/// the service's device guard would mark it; the base URL. Refusals are worded as the service
+/// words them (`http::word`).
+pub async fn serve(routes: axum::Router, k: Arc<Kernel>, client: crate::http::Client) -> String {
+    let app = routes.layer(axum::Extension(client)).layer(axum::middleware::from_fn_with_state(k, crate::http::word));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+    base
 }

@@ -12,6 +12,7 @@
 //! it.
 
 use crate::store::LibraryDb;
+pub mod api;
 pub mod artifacts;
 mod deliver;
 pub mod employee;

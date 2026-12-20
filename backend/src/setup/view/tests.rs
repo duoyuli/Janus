@@ -59,28 +59,6 @@ fn a_check_lists_its_steps_and_while_it_runs_the_ones_to_come() {
 }
 
 #[test]
-fn an_environment_reads_as_lines_and_a_template_only_adds() {
-    let env = json!({ "B": "two words", "A": "x", "TOKEN": null, "Q": "'quoted'", "H": "a#b" });
-    assert_eq!(env_text(&env), "A=x\nB=\"two words\"\nH=\"a#b\"\nQ=\"'quoted'\"\nTOKEN");
-    assert_eq!(env_text(&Value::Null), "");
-    let template = "export A=template\nexport C=new\n# a comment\n";
-    assert_eq!(with_template("A=mine\n", template), "A=mine\nexport C=new");
-    assert_eq!(with_template("", template), "export A=template\nexport C=new");
-    assert_eq!(with_template("export C\n", template), "export C\nexport A=template", "a bare name counts as set");
-    let template =
-        "export ANTHROPIC_BASE_URL=https://xxx.xxx.com\nexport ANTHROPIC_AUTH_TOKEN=sk-xxx\nexport ANTHROPIC_MODEL=m";
-    assert_eq!(with_template("  \n", template), template);
-    let typed = "# my gateway\nANTHROPIC_AUTH_TOKEN\nexport ANTHROPIC_MODEL=mine\n";
-    let once = with_template(typed, template);
-    assert_eq!(
-        once,
-        "# my gateway\nANTHROPIC_AUTH_TOKEN\nexport ANTHROPIC_MODEL=mine\nexport ANTHROPIC_BASE_URL=https://xxx.xxx.com"
-    );
-    assert_eq!(with_template(&once, template), once, "twice adds nothing more");
-    assert_eq!(env_name("KEY = value"), Some("KEY"));
-}
-
-#[test]
 fn a_permission_choice_gets_an_icon_by_what_it_says() {
     let icon = |v: &str, n: &str| permission_icon(&json!({ "value": v, "name": n }));
     assert_eq!(icon("read-only", "Read Only"), ("eye", false));
@@ -156,21 +134,6 @@ fn a_digital_employees_lines_say_what_it_does_and_runs_on() {
     assert_eq!(lines(reviewer, En), ("评".into(), "看代码 · Read · Plan Off".into(), Some("o3, high".into())));
     let (_, line, model) = lines(json!({ "id": "y", "name": "y", "agent": "" }), Zh);
     assert_eq!((line.as_str(), model), ("还没有填写职责", None));
-}
-
-#[test]
-fn a_stat_line_counts_what_went_well_and_what_did_not() {
-    assert_eq!(stat_line(&json!({ "subtasks": 0 }), 3, Zh), None);
-    let x = json!({ "subtasks": 10, "firstPass": 7, "failed": 2, "verificationFailed": 0, "avgMinutes": 5.2 });
-    assert_eq!(
-        stat_line(&x, 27, Zh).unwrap(),
-        "最近 27 个任务：10 个子任务 · 首次通过 70% · 失败 2 · 成功平均 5.2 分钟"
-    );
-    let y = json!({ "subtasks": 3, "firstPass": 1, "failed": 0, "verificationFailed": 1, "avgMinutes": 0.0 });
-    assert_eq!(
-        stat_line(&y, 5, En).unwrap(),
-        "Last 5 runs: Subtasks: 3 · Passed first time: 33% · Verification failures: 1"
-    );
 }
 
 /// The editor's draft: it may lead once bound to an Agent that runs /goal, and each control shows

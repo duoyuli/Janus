@@ -188,16 +188,28 @@ fn conversation_keys_are_made_in_one_place() {
     );
 }
 
-/// A route's `?lang=` is read by the `Wording` extractor alone, so that every route takes and
-/// refuses the same languages: no query of the HTTP handlers has a `lang` of its own.
+/// The HTTP routes' files: the service's `api/` and each package's `api.rs` (or `api/`). What they
+/// share, `janus_kernel::http`, is not one of them.
+fn route_sources() -> Vec<PathBuf> {
+    let mut files = sources("backend/src/api", &["rs"]);
+    for package in fs::read_dir(root().join("backend/crates")).unwrap().flatten() {
+        let src = package.path().join("src");
+        files.extend(src.join("api.rs").is_file().then(|| src.join("api.rs")));
+        if src.join("api").is_dir() {
+            files.extend(sources(&rel(&src.join("api")), &["rs"]));
+        }
+    }
+    files.sort();
+    files
+}
+
+/// A route's `?lang=` is read by the `Wording` extractor alone (`janus_kernel::http`), so that
+/// every route takes and refuses the same languages: no query of the HTTP handlers has a `lang` of
+/// its own.
 #[test]
 fn routes_read_the_language_through_wording() {
     let mut found = Vec::new();
-    for path in sources("backend/src/api", &["rs"]) {
-        // `api/mod.rs` is where `Wording` reads it.
-        if rel(&path) == "backend/src/api/mod.rs" {
-            continue;
-        }
+    for path in route_sources() {
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             if line.trim_start().starts_with("lang: Option<String>") || line.contains("Lang::parse(") {
@@ -213,7 +225,7 @@ fn routes_read_the_language_through_wording() {
 #[test]
 fn routes_read_bodies_and_queries_through_janus_extractors() {
     let mut found = Vec::new();
-    for path in sources("backend/src/api", &["rs"]) {
+    for path in route_sources() {
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             if [": Json<", ": Query<", "Option<Json<", "Option<Query<"].iter().any(|p| line.contains(p)) {
@@ -230,7 +242,7 @@ fn routes_read_bodies_and_queries_through_janus_extractors() {
 #[test]
 fn routes_name_the_body_fields_they_read() {
     let mut found = Vec::new();
-    for path in sources("backend/src/api", &["rs"]) {
+    for path in route_sources() {
         let text = fs::read_to_string(&path).unwrap();
         for (i, line) in production(&path, &text).lines().enumerate() {
             if ["body[", "body.get("].iter().any(|p| line.contains(p)) {
@@ -256,8 +268,7 @@ fn the_route_table_lists_every_route() {
             .collect()
     };
     let mut routes = std::collections::BTreeSet::new();
-    let files = sources("backend/src/api", &["rs"]);
-    for path in files {
+    for path in route_sources() {
         let text = fs::read_to_string(&path).unwrap();
         let code = production(&path, &text);
         let prefixes = literals(&code, ".nest(");

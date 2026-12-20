@@ -1312,6 +1312,7 @@ name = "janus-agents"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "axum",
  "janus-base",
  "janus-kernel",
  "janus-model",
@@ -1367,6 +1368,7 @@ name = "janus-kernel"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "axum",
  "janus-base",
  "janus-model",
  "janus-store",
@@ -1382,6 +1384,7 @@ name = "janus-library"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "axum",
  "base64 0.23.1",
  "image",
  "janus-agents",

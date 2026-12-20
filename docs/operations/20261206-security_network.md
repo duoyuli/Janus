@@ -51,7 +51,7 @@ Web 客户端（本机浏览器里的，或局域网里手机上的）先配对�
   - 读反馈问题时附上的日志（`POST /api/feedback/logs`）。
   - 把数字员工恢复到旧版本（`POST /api/employees/{id}/history/{version}/restore`），历史能看。
   
-  这些都返回 403，只能在 Mac 上做。限制写在路由表里（`backend/src/api/mod.rs` 的 `app_only` 层，挂在这些路由旁边；管家的路由在 `backend/src/api/steward.rs` 里整组挂上它），不在处理函数里各自判断；`devices/tests.rs` 用配对的手机和本机上配对的网页逐个请求它们，断言都被拒绝。其余操作和 Mac 应用相同，包括在编辑器里读 MCP 的值和 Agent 的环境变量（见[凭据保存](20261031-security.md#secrets)）。
+  这些都返回 403，只能在 Mac 上做。限制写在路由表里（`janus_kernel::http::app_only` 层，挂在这些路由旁边，路由在 `backend/src/api/mod.rs` 或功能包的 `api.rs`；管家的路由在 `backend/src/api/steward.rs` 里整组挂上它），不在处理函数里各自判断；`devices/tests.rs` 用配对的手机和本机上配对的网页逐个请求它们，断言都被拒绝。其余操作和 Mac 应用相同，包括在编辑器里读 MCP 的值和 Agent 的环境变量（见[凭据保存](20261031-security.md#secrets)）。
 - **吊销**：只有本机应用能取消设备的配对，配对的设备不能（403），包括它自己。取消后令牌立即失效，这台设备打开的事件流（`/api/stream`、`/api/runs/{id}/stream`）随即断开。关掉手机访问时，局域网监听上的事件流也断开。
 
 <a id="local_token"></a>
@@ -68,7 +68,7 @@ Web 客户端（本机浏览器里的，或局域网里手机上的）先配对�
 <a id="run_files"></a>
 ## 客户端读 Run 的文件
 
-客户端显示的文档、diff、图片和运行组件日志都经 HTTP 读（没有本机磁盘的 Web 客户端也要看），接口在 `backend/src/api/files.rs`，格式见 [HTTP API](../interfaces/20261031-http_api.md#run_files_read)。它们不扩大能读的范围，只读这个 Run 点名的或 Janus 为它存的文件；路径先解析符号链接，再按解析后的位置判断：
+客户端显示的文档、diff、图片和运行组件日志都经 HTTP 读（没有本机磁盘的 Web 客户端也要看），接口在 `backend/src/api/files.rs`（运行组件日志在 `backend/crates/janus-agents/src/api.rs`），格式见 [HTTP API](../interfaces/20261031-http_api.md#run_files_read)。它们不扩大能读的范围，只读这个 Run 点名的或 Janus 为它存的文件；路径先解析符号链接，再按解析后的位置判断：
 
 - `GET /api/runs/{id}/doc`：Run 视图 `docs` 里存在的 Markdown 文件（交付物、子任务输出、事件里提到的 `.md`），或这个 Run 自己的输出（`engine::record::is_output`，并且在这个 Run 的数据目录下）。别的 Run 的输出、工作目录里没有被提到的文件、非 Markdown 文件都拒绝。
 - `GET /api/runs/{id}/doc/asset`：上面某个文档里的链接或图片从文档所在目录解析出的那个文件，而且只能是图片（PNG、JPEG、GIF、WebP、SVG，按解析后的文件名）或 Markdown 文件。链接指到哪里由写文档的 Agent 决定，所以最多能读到这个 Run 的文档链到的图片和 Markdown。

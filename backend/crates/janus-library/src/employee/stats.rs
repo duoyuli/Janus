@@ -3,6 +3,8 @@
 
 use crate::Library;
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
@@ -122,4 +124,49 @@ pub(crate) fn subtask_outcomes(events: &[Event]) -> HashMap<String, SubtaskOutco
         }
     }
     out
+}
+
+/// The line under a digital employee's name in its editor: how its subtasks went in the recent
+/// runs, e.g. "最近 27 个任务：10 个子任务 · 首次通过 70% · 成功平均 5.2 分钟". None when it had none.
+pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
+    let subtasks = x["subtasks"].as_i64().filter(|t| *t > 0)?;
+    let pct = (x["firstPass"].as_i64().unwrap_or(0) as f64 / subtasks as f64 * 100.0).round() as i64;
+    let mut parts = vec![
+        tr!(lang, "{subtasks} 个子任务", "Subtasks: {subtasks}"),
+        tr!(lang, "首次通过 {pct}%", "Passed first time: {pct}%"),
+    ];
+    let failed = x["failed"].as_i64().unwrap_or(0);
+    if failed > 0 {
+        parts.push(tr!(lang, "失败 {failed}", "Failures: {failed}"));
+    }
+    let unverified = x["verificationFailed"].as_i64().unwrap_or(0);
+    if unverified > 0 {
+        parts.push(tr!(lang, "验证没通过 {unverified}", "Verification failures: {unverified}"));
+    }
+    if let Some(m) = x["avgMinutes"].as_f64().filter(|m| *m > 0.0) {
+        parts.push(tr!(lang, "成功平均 {m} 分钟", "Average successful run: {m} min"));
+    }
+    let parts = parts.join(" · ");
+    Some(tr!(lang, "最近 {runs} 个任务：{parts}", "Last {runs} runs: {parts}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use janus_base::lang::Lang::{En, Zh};
+
+    #[test]
+    fn a_stat_line_counts_what_went_well_and_what_did_not() {
+        assert_eq!(stat_line(&json!({ "subtasks": 0 }), 3, Zh), None);
+        let x = json!({ "subtasks": 10, "firstPass": 7, "failed": 2, "verificationFailed": 0, "avgMinutes": 5.2 });
+        assert_eq!(
+            stat_line(&x, 27, Zh).unwrap(),
+            "最近 27 个任务：10 个子任务 · 首次通过 70% · 失败 2 · 成功平均 5.2 分钟"
+        );
+        let y = json!({ "subtasks": 3, "firstPass": 1, "failed": 0, "verificationFailed": 1, "avgMinutes": 0.0 });
+        assert_eq!(
+            stat_line(&y, 5, En).unwrap(),
+            "Last 5 runs: Subtasks: 3 · Passed first time: 33% · Verification failures: 1"
+        );
+    }
 }

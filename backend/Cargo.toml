@@ -13,6 +13,7 @@ license = "MIT"
 
 [workspace.dependencies]
 anyhow = "1"
+axum = "0.8"
 base64 = "0.23"
 # Decoding the picture a person chose for a digital employee, to crop it square on the server
 # (`janus_library::employee::square_png`); only the still-image formats a browser or the Mac offers.
@@ -62,7 +63,7 @@ workspace = true
 [dependencies]
 agent-client-protocol = "5.3"
 anyhow.workspace = true
-axum = "0.8"
+axum.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

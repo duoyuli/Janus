@@ -1,10 +1,10 @@
 //! The logs that go with a problem the person reports (`App::feedback_logs`): only for the app on
 //! this Mac, which opens GitHub's new-issue page with them for the person to read and submit.
 
-use super::{ApiResult, Body, Wording, blocking, reply};
 use crate::app::App;
 use axum::extract::State;
 use janus_base::problem::Logs;
+use janus_kernel::http::{ApiResult, Body, Wording, blocking, reply};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;

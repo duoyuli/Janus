@@ -6,11 +6,11 @@
 
 use super::records::stored_record;
 use super::setup::PathQuery;
-use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_kernel::http::{ApiError, ApiResult, Body, Params, reply};
 use janus_kernel::records::RecordRow;
 use serde::Deserialize;
 use serde_json::json;
@@ -247,7 +247,7 @@ pub(super) async fn diff(
     if !stored_for(&app, &row, &real, false) {
         return Err(ApiError::forbidden("只能读取这个任务的 diff"));
     }
-    let reply_body = super::blocking(move || {
+    let reply_body = janus_kernel::http::blocking(move || {
         if let Some(want) = q.file {
             let file = read_diff(&real, |f| f.id == want)?.into_iter().find(|f| f.id == want);
             return Ok(json!({ "file": file.ok_or_else(|| ApiError::not_found("这个 diff 没有这个文件"))? }));
@@ -312,7 +312,7 @@ pub(super) async fn review_message(
         .flatten()
         .ok_or_else(|| ApiError::not_found("这个任务没有这个 diff"))?;
     let lang = janus_base::lang::Lang::of_snapshot(&row.snapshot);
-    let text = super::blocking(move || {
+    let text = janus_kernel::http::blocking(move || {
         let on: std::collections::HashSet<usize> = b.comments.iter().map(|c| c.line).collect();
         let files = read_diff(&real, |f| f.shown().any(|l| on.contains(&l.id)))?;
         let subject = (!output.subtask.is_empty()).then_some(output.subtask.as_str());
@@ -320,18 +320,6 @@ pub(super) async fn review_message(
     })
     .await?;
     reply(json!({ "text": text }))
-}
-
-/// What installing and updating one runtime printed (`logs/runtimes/<id>.log`).
-pub(super) async fn runtime_log(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    if janus_agents::kinds::AgentKind::parse(&id).is_none() {
-        return Err(ApiError::not_found(format!("没有这个运行组件：{id}")));
-    }
-    let path = app.k.cfg.layout.runtime_log(&id);
-    if !path.is_file() {
-        return Err(ApiError::not_found("还没有安装记录"));
-    }
-    text_reply(&path)
 }
 
 #[cfg(test)]

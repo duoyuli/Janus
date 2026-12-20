@@ -4,7 +4,9 @@
 //! part's state and waits; the parts above reach the agents through it.
 
 pub mod agent_records;
+pub mod api;
 pub mod catalog;
+pub mod env_text;
 pub mod environment;
 pub(crate) mod host_env;
 pub mod kinds;

@@ -1,12 +1,12 @@
 //! What a run's or a Solo's log comes to and what waits on the person, as `record_view` works them out: the app
 //! and any other client draw these and compute none of it.
 
-use super::Wording;
-use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
 use crate::engine::view::Layout;
 use crate::inbox::marks::InboxMark;
 use axum::extract::{Path as UrlPath, State};
+use janus_kernel::http::Wording;
+use janus_kernel::http::{ApiError, ApiResult, Body, Params, ok, reply};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
@@ -46,7 +46,8 @@ pub(super) async fn view(
 ) -> ApiResult {
     let layout =
         Layout { detail: q.detail == 1, session: q.session.clone(), events: q.events == 1, open: ids(&q.open) };
-    let view = super::blocking(move || Ok(app.record_view(&id, q.until, lang, layout)?.map(|v| json!(v)))).await?;
+    let view = janus_kernel::http::blocking(move || Ok(app.record_view(&id, q.until, lang, layout)?.map(|v| json!(v))))
+        .await?;
     match view {
         Some(view) => reply(view),
         None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
@@ -64,7 +65,9 @@ pub(super) async fn drawn(
     let Some(session) = q.session.clone() else { return Err(ApiError::bad_request("缺少 session")) };
     let layout = Layout { detail: q.detail == 1, session: Some(session), events: true, open: ids(&q.open) };
     let had = ids(&q.had);
-    let drawn = super::blocking(move || Ok(app.drawn(&id, q.until, lang, layout, &had)?.map(|d| json!(d)))).await?;
+    let drawn =
+        janus_kernel::http::blocking(move || Ok(app.drawn(&id, q.until, lang, layout, &had)?.map(|d| json!(d))))
+            .await?;
     match drawn {
         Some(d) => reply(d),
         None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
@@ -90,7 +93,8 @@ pub(super) async fn suggest(
     Wording(lang): Wording,
 ) -> ApiResult {
     // Listing a working directory's files is blocking work: on the threads kept for it, not the server's.
-    let s = super::blocking(move || Ok(app.suggest(&id, &q.key, &q.draft, lang)?.map(|s| json!(s)))).await?;
+    let s =
+        janus_kernel::http::blocking(move || Ok(app.suggest(&id, &q.key, &q.draft, lang)?.map(|s| json!(s)))).await?;
     match s {
         Some(s) => reply(s),
         None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
@@ -113,7 +117,8 @@ pub(super) async fn resources(
     Wording(lang): Wording,
 ) -> ApiResult {
     // Reading the library reads each skill's SKILL.md: on the threads kept for blocking work.
-    let r = super::blocking(move || Ok(app.session_resources(&id, &q.key, lang)?.map(|r| json!(r)))).await?;
+    let r =
+        janus_kernel::http::blocking(move || Ok(app.session_resources(&id, &q.key, lang)?.map(|r| json!(r)))).await?;
     match r {
         Some(r) => reply(r),
         None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
@@ -123,7 +128,7 @@ pub(super) async fn resources(
 /// Everything that waits on the person, across runs.
 // @project-doc docs/interfaces/20261206-http_api_run_views.md#inbox
 pub(super) async fn inbox(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    reply(super::blocking(move || Ok(json!(app.inbox(lang, janus_base::util::now_ms())?))).await?)
+    reply(janus_kernel::http::blocking(move || Ok(json!(app.inbox(lang, janus_base::util::now_ms())?))).await?)
 }
 
 #[derive(Deserialize)]
@@ -148,7 +153,7 @@ pub(super) async fn mark(State(app): State<Arc<App>>, Body(b): Body<MarkBody>) -
         (None, true) => Some(InboxMark::Ignored),
         (None, false) => None,
     };
-    super::blocking(move || match app.mark_inbox(&b.key, mark) {
+    janus_kernel::http::blocking(move || match app.mark_inbox(&b.key, mark) {
         Err(err) if err.is::<crate::inbox::NotInInbox>() => Err(ApiError::not_found(err.to_string())),
         r => Ok(r?),
     })

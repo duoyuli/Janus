@@ -122,47 +122,6 @@ pub fn check_steps(c: &Value, lang: Lang) -> Vec<Value> {
         .collect()
 }
 
-/// One `KEY=value` line, the value quoted when it has a space or a `#`, or is quoted already.
-fn env_line(k: &str, v: &str) -> String {
-    let needs = v.chars().any(|c| c.is_whitespace() || c == '#');
-    let quoted = v.chars().next().is_some_and(|q| (q == '"' || q == '\'') && v.ends_with(q));
-    if needs || quoted { format!("{k}=\"{v}\"") } else { format!("{k}={v}") }
-}
-
-/// An agent's environment as the editor's text: one line per variable, by name, a private value
-/// not shown (`null`) as its name alone, which keeps it when saved.
-pub fn env_text(env: &Value) -> String {
-    let mut vars: Vec<(&String, &Value)> = env.as_object().into_iter().flatten().collect();
-    vars.sort_by(|a, b| a.0.cmp(b.0));
-    vars.iter()
-        .map(|(k, v)| match v {
-            Value::Null => k.to_string(),
-            v => env_line(k, v.as_str().unwrap_or("")),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// The variable a line sets or keeps: `export KEY=value`, `KEY=value` or a bare `KEY`.
-fn env_name(line: &str) -> Option<&str> {
-    let l = line.trim();
-    if l.is_empty() || l.starts_with('#') {
-        return None;
-    }
-    let l = l.strip_prefix("export ").map(str::trim).unwrap_or(l);
-    let name = l.split('=').next().unwrap_or("").trim();
-    (!name.is_empty()).then_some(name)
-}
-
-/// The environment text with an auth's template brought in: its lines for variables the text does
-/// not set yet go after what is there, so a value already typed or pasted is never replaced.
-pub fn with_template(text: &str, template: &str) -> String {
-    let have: std::collections::HashSet<&str> = text.lines().filter_map(env_name).collect();
-    let add = template.lines().filter(|l| env_name(l).is_some_and(|n| !have.contains(n)));
-    let kept = text.trim();
-    (!kept.is_empty()).then_some(kept).into_iter().chain(add).collect::<Vec<_>>().join("\n")
-}
-
 /// The icon of a permission choice, and whether it lets the agent do more than the others; what a
 /// choice means is the agent's own call, so this reads its value and name.
 fn permission_icon(o: &Value) -> (&'static str, bool) {
@@ -250,7 +209,7 @@ pub fn dress_agent(c: &mut Value, kinds: &Value, lang: Lang) {
     c["problem"] = json!(check_problem(c, lang));
     c["summary"] = json!(agent_summary(c, kind, lang));
     c["checks"] = json!(check_steps(c, lang));
-    c["envText"] = json!(env_text(&c["env"]));
+    c["envText"] = json!(janus_agents::env_text::env_text(&c["env"]));
     let login = kind
         .and_then(|k| k["auths"].as_array())
         .and_then(|a| a.iter().find(|a| a["id"] == c["auth"] && a["login"] == true));
@@ -309,30 +268,6 @@ pub fn employee_lines(employee: &Employee, agents: &[AgentView], lang: Lang) -> 
         line: line.join(" · "),
         model_line,
     }
-}
-
-/// The line under a digital employee's name in its editor: how its subtasks went in the recent
-/// runs, e.g. "最近 27 个任务：10 个子任务 · 首次通过 70% · 成功平均 5.2 分钟". None when it had none.
-pub fn stat_line(x: &Value, runs: i64, lang: Lang) -> Option<String> {
-    let subtasks = x["subtasks"].as_i64().filter(|t| *t > 0)?;
-    let pct = (x["firstPass"].as_i64().unwrap_or(0) as f64 / subtasks as f64 * 100.0).round() as i64;
-    let mut parts = vec![
-        tr!(lang, "{subtasks} 个子任务", "Subtasks: {subtasks}"),
-        tr!(lang, "首次通过 {pct}%", "Passed first time: {pct}%"),
-    ];
-    let failed = x["failed"].as_i64().unwrap_or(0);
-    if failed > 0 {
-        parts.push(tr!(lang, "失败 {failed}", "Failures: {failed}"));
-    }
-    let unverified = x["verificationFailed"].as_i64().unwrap_or(0);
-    if unverified > 0 {
-        parts.push(tr!(lang, "验证没通过 {unverified}", "Verification failures: {unverified}"));
-    }
-    if let Some(m) = x["avgMinutes"].as_f64().filter(|m| *m > 0.0) {
-        parts.push(tr!(lang, "成功平均 {m} 分钟", "Average successful run: {m} min"));
-    }
-    let parts = parts.join(" · ");
-    Some(tr!(lang, "最近 {runs} 个任务：{parts}", "Last {runs} runs: {parts}"))
 }
 
 /// What the digital employee editor shows of the draft being edited (`POST /api/employees/draft`):

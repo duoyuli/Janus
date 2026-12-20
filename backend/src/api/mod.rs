@@ -1,23 +1,26 @@
 //! The HTTP API the app talks to, and the MCP endpoints the agents' sessions reach. Handlers only
 //! translate between HTTP and `App`: they read the request, call one `App` method and shape its
-//! answer. Every failure is an `ApiError`, a status with a message meant to be shown as it is.
+//! answer. Every failure is an `ApiError` (`janus_kernel::http`), a status with a message meant to
+//! be shown as it is.
 //!
-//! The routes are grouped by what they serve: `setup` (agents, employees, teams, runtimes),
-//! `library`, `runs` (runs and Solos, their usage; chats), `usage` (usage across runs) and `streams`
-//! (event streams and MCP).
+//! The parts that are packages of their own serve their routes over their service object
+//! (`janus_agents::api`, `janus_library::api`); `router` merges them with the routes of the parts
+//! still here: `setup` (saving agents, employees and teams, the setup pages), `records` (runs and
+//! Solos, their usage; chats), `steward`, `devices` and `streams` (event streams and MCP), and puts
+//! the device guard and the wording of refusals around them all.
 
 use crate::app::App;
 use crate::engine::action::Refused;
-use axum::extract::{Extension, RawPathParams, Request, State};
+use axum::Router;
+use axum::extract::{RawPathParams, Request, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
-use axum::{Json, Router};
-use janus_base::lang::Lang;
 use janus_base::problem::Problem;
+use janus_kernel::Kernel;
+use janus_kernel::http::{ApiError, HasKernel, app_only, word};
 use janus_model::record::LogOwner;
-use serde_json::json;
 use std::sync::Arc;
 
 mod artifacts;
@@ -26,7 +29,6 @@ mod feedback;
 pub(crate) mod feedback_logs;
 mod files;
 pub mod lan;
-mod library;
 mod loops;
 mod memory;
 mod records;
@@ -35,93 +37,12 @@ mod steward;
 mod streams;
 use janus_kernel::records::RecordsDb;
 pub(crate) use streams::{AgentNotice, StreamEvent};
-mod usage;
 mod views;
 mod web;
 
-/// A refused request: its status and what went wrong, worded for the person
-/// (`docs/interfaces/20261031-http_api.md#errors`). It is worded in the request's language once
-/// the handler is done (`word`): a handler that fails before it read the language, or an extractor
-/// that refused the request, is worded the same. Any `anyhow::Error` becomes a 400 read by
-/// `Problem::of_error`, so a handler can use `?` on what `App` returns.
-pub struct ApiError {
-    status: StatusCode,
-    problem: Wordable,
-}
-
-/// A problem not yet worded: written in the language `word` passes it.
-#[derive(Clone)]
-struct Wordable(Arc<dyn Fn(Lang) -> Problem + Send + Sync>);
-
-impl std::fmt::Debug for ApiError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ApiError({}, {})", self.status, (self.problem.0)(Lang::En).line())
-    }
-}
-
-impl ApiError {
-    fn worded(status: StatusCode, word: impl Fn(Lang) -> Problem + Send + Sync + 'static) -> ApiError {
-        ApiError { status, problem: Wordable(Arc::new(word)) }
-    }
-
-    /// A refusal Janus wrote itself, the same in every language.
-    fn new(status: StatusCode, message: impl Into<String>) -> ApiError {
-        let message = message.into();
-        ApiError::worded(status, move |_| Problem::refusal(message.clone()))
-    }
-
-    fn bad_request(message: impl Into<String>) -> ApiError {
-        ApiError::new(StatusCode::BAD_REQUEST, message)
-    }
-
-    fn not_found(message: impl Into<String>) -> ApiError {
-        ApiError::new(StatusCode::NOT_FOUND, message)
-    }
-
-    fn forbidden(message: impl Into<String>) -> ApiError {
-        ApiError::new(StatusCode::FORBIDDEN, message)
-    }
-
-    /// `err` with `status`: a refusal of the run-action rule in the request's language, a problem
-    /// the error was made as kept, anything else read by `Problem::of_error`.
-    fn of(status: StatusCode, err: anyhow::Error) -> ApiError {
-        let err = Arc::new(err);
-        ApiError::worded(status, move |l| match err.downcast_ref::<janus_model::record::ops::Why>() {
-            Some(why) => Problem::refusal(why.text(l)),
-            None => Problem::of_error(&err, l),
-        })
-    }
-
-    /// What it says in `l`, with a fix the status gives where it was written without one.
-    fn problem(&self, l: Lang) -> Problem {
-        let p = (self.problem.0)(l);
-        if !p.fix.is_empty() || p.owner != janus_base::problem::Owner::User {
-            return p;
-        }
-        let fix = match self.status {
-            StatusCode::NOT_FOUND => l.pick(
-                "它可能刚被删掉或改了名字，刷新一下再看。",
-                "It may have just been deleted or renamed; refresh and look again.",
-            ),
-            StatusCode::CONFLICT => l.pick(
-                "它的状态刚变了，看一下最新的状态再试。",
-                "Its state just changed; look at where it is now and try again.",
-            ),
-            _ => return p,
-        };
-        Problem { fix: fix.into(), ..p }
-    }
-}
-
-impl From<anyhow::Error> for ApiError {
-    fn from(err: anyhow::Error) -> ApiError {
-        ApiError::of(StatusCode::BAD_REQUEST, err)
-    }
-}
-
-impl From<Problem> for ApiError {
-    fn from(p: Problem) -> ApiError {
-        ApiError::worded(StatusCode::BAD_REQUEST, move |_| p.clone())
+impl HasKernel for App {
+    fn kernel(&self) -> &Kernel {
+        &self.k
     }
 }
 
@@ -136,54 +57,6 @@ impl From<Refused> for ApiError {
             Refused::Invalid(err) => err.into(),
         }
     }
-}
-
-/// The status alone, the problem left in the response's extensions for `word`.
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        let mut r = self.status.into_response();
-        r.extensions_mut().insert(self.problem);
-        r
-    }
-}
-
-/// Word a refused request in its language (`?lang=`, else the app's): the body is
-/// `{"error": Problem, "message": "<the problem as one line>"}`, for clients that show only text.
-async fn word(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
-    let asked = axum::extract::Query::<std::collections::HashMap<String, String>>::try_from_uri(req.uri())
-        .ok()
-        .and_then(|q| q.0.get("lang").and_then(|l| Lang::parse(l)));
-    let l = asked.unwrap_or_else(|| app.k.language());
-    let mut resp = next.run(req).await;
-    let Some(wordable) = resp.extensions_mut().remove::<Wordable>() else { return resp };
-    let status = resp.status();
-    let p = ApiError { status, problem: wordable }.problem(l);
-    let (mut parts, _) = resp.into_parts();
-    let body = json!({ "message": p.line(), "error": p }).to_string();
-    parts.headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static("application/json"));
-    parts.headers.remove(header::CONTENT_LENGTH);
-    Response::from_parts(parts, axum::body::Body::from(body))
-}
-
-type ApiResult = Result<Response, ApiError>;
-
-/// `work` on a thread meant for blocking work: reading SQLite and working out a run's view or its
-/// ledger take milliseconds to tens of them, and done on the async workers they held up every other
-/// request (the event streams, the app's other reads) meanwhile.
-async fn blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
-) -> Result<T, ApiError> {
-    tokio::task::spawn_blocking(work).await.map_err(|e| ApiError::from(anyhow::Error::from(e)))?
-}
-
-/// `v` as the JSON body of a 200 response.
-fn reply(v: impl serde::Serialize) -> ApiResult {
-    Ok(Json(v).into_response())
-}
-
-/// The body of a request that changed something and has nothing else to say.
-fn ok() -> ApiResult {
-    reply(json!({ "ok": true }))
 }
 
 /// A request from a program on this machine rather than a web page: the Host is a loopback name
@@ -220,124 +93,12 @@ pub(super) fn same_secret(given: &str, secret: &str) -> bool {
         && given.bytes().zip(secret.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
 }
 
-/// The language a request asks the service to write in: `?lang=zh|en`, the app's language
-/// (`PUT /api/language`) without it. An unknown one is refused with 400, at every route alike.
-pub(crate) struct Wording(pub janus_base::lang::Lang);
-
-impl axum::extract::FromRequestParts<Arc<App>> for Wording {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut axum::http::request::Parts, app: &Arc<App>) -> Result<Self, ApiError> {
-        #[derive(serde::Deserialize)]
-        struct Asked {
-            lang: Option<String>,
-        }
-        let Params(asked) = Params::<Asked>::from_request_parts(parts, app).await?;
-        match asked.lang {
-            None => Ok(Wording(app.k.language())),
-            Some(l) => janus_base::lang::Lang::parse(&l)
-                .map(Wording)
-                .ok_or_else(|| ApiError::bad_request(format!("未知的语言：{l}"))),
-        }
-    }
-}
-
-/// A request's JSON body. One that is not JSON, or not the shape the route reads, is refused with
-/// 400 and a message like every other refusal, not axum's English 415 or 422. `Option<Body<T>>`
-/// is `None` when the request has no body type at all.
-pub(crate) struct Body<T>(pub T);
-
-impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::FromRequest<S> for Body<T> {
-    type Rejection = ApiError;
-
-    async fn from_request(req: Request, state: &S) -> Result<Self, ApiError> {
-        Json::<T>::from_request(req, state).await.map(|Json(v)| Body(v)).map_err(body_refused)
-    }
-}
-
-impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::OptionalFromRequest<S> for Body<T> {
-    type Rejection = ApiError;
-
-    async fn from_request(req: Request, state: &S) -> Result<Option<Self>, ApiError> {
-        <Json<T> as axum::extract::OptionalFromRequest<S>>::from_request(req, state)
-            .await
-            .map(|b| b.map(|Json(v)| Body(v)))
-            .map_err(body_refused)
-    }
-}
-
-/// A body the route cannot read: the client sent what the service does not take, which no
-/// person did, so it is said as Janus's fault, with a way to report it.
-fn body_refused(r: axum::extract::rejection::JsonRejection) -> ApiError {
-    use axum::extract::rejection::JsonRejection as R;
-    let said = match r {
-        R::MissingJsonContentType(_) => "请求体要是 JSON（Content-Type: application/json）".to_string(),
-        R::JsonSyntaxError(_) => format!("请求体不是合法的 JSON：{}", detail(&r.body_text())),
-        R::JsonDataError(_) => format!("请求体的内容不对：{}", detail(&r.body_text())),
-        _ => format!("读不到请求体：{}", detail(&r.body_text())),
-    };
-    client_fault(said)
-}
-
-/// A request no person could have made wrong (a body or query of the wrong shape): `said` as the
-/// title, owned by Janus.
-fn client_fault(said: String) -> ApiError {
-    ApiError::worded(StatusCode::BAD_REQUEST, move |l| Problem::janus(said.clone(), "", l))
-}
-
-/// A route's query parameters. Ones that are missing or not the shape the route reads are refused
-/// with 400 and a message like every other refusal.
-pub(crate) struct Params<T>(pub T);
-
-impl<T: serde::de::DeserializeOwned, S: Send + Sync> axum::extract::FromRequestParts<S> for Params<T> {
-    type Rejection = ApiError;
-
-    async fn from_request_parts(parts: &mut axum::http::request::Parts, _: &S) -> Result<Self, ApiError> {
-        axum::extract::Query::<T>::try_from_uri(&parts.uri)
-            .map(|q| Params(q.0))
-            .map_err(|r| client_fault(format!("查询参数不对：{}", detail(&r.body_text()))))
-    }
-}
-
-/// What serde said was wrong, without the English sentence axum puts before it.
-fn detail(text: &str) -> &str {
-    ["into the target type: ", "query string: ", "JSON body: "]
-        .iter()
-        .find_map(|p| text.split_once(p).map(|(_, rest)| rest))
-        .unwrap_or(text)
-}
-
 /// Which listener a request came in on: this Mac's own address, or the local network's while the
 /// person lets phones reach Janus (`lan`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Via {
     Local,
     Lan,
-}
-
-/// Who a request is from, as `devices::guard` found: the app on this Mac (`from_local_app`, over
-/// the loopback listener from a loopback address), or a paired device.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Client {
-    App,
-    Device(String),
-}
-
-/// Refuse to any other client, paired devices too, what only the app on this Mac may do: make a
-/// pairing code, unpair, turn phone access on or off, read or change what of the home folder agents
-/// reach, the steward. A route is the app's where the router says so
-/// (`route_layer(from_fn_with_state("<what>", app_only))`), never by a check inside its handler.
-// @project-doc docs/operations/20261206-security_network.md#paired_devices
-async fn app_only(
-    State(what): State<&'static str>,
-    Extension(client): Extension<Client>,
-    req: Request,
-    next: Next,
-) -> Response {
-    match client {
-        Client::App => next.run(req).await,
-        Client::Device(_) => ApiError::forbidden(format!("{what}只给本机的 Janus 应用")).into_response(),
-    }
 }
 
 /// A record's routes answer only under its owner's prefix: a Solo's id under `/api/runs/` (and
@@ -398,7 +159,8 @@ fn record_pages() -> Router<Arc<App>> {
         .route("/{id}/drawn", get(views::drawn))
 }
 
-/// Every route Janus serves on listener `via`, each request through `devices::guard`.
+/// Every route Janus serves on listener `via`, the packages' own merged in, each request through
+/// `devices::guard` and every refusal worded in the request's language (`janus_kernel::http::word`).
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn router(app: Arc<App>, via: Via) -> Router {
     if via == Via::Local {
@@ -418,68 +180,18 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         )
         .route("/api/meta", get(setup::meta))
         .route("/api/teams/inspect", get(setup::inspect))
-        .route("/api/agents/local-config", get(setup::local_config))
-        .route("/api/runtimes", get(setup::runtimes))
-        .route("/api/runtimes/{id}/{action}", post(setup::runtime_action))
-        .route("/api/runtimes/{id}/log", get(files::runtime_log))
-        .route("/api/library", get(library::library))
-        .route("/api/library/resources/{id}", get(library::resource).delete(library::delete_resource))
-        .route("/api/library/resources/{id}/refresh", post(library::refresh_resource))
-        .route("/api/library/skills", post(library::create_skill))
-        .route("/api/library/skills/scan", post(library::scan_skill_folder))
-        .route("/api/library/skills/import", post(library::import_skill))
-        .route("/api/library/skills/{id}", put(library::edit_skill))
-        .route("/api/library/mcp", post(library::create_mcp))
-        .route("/api/library/code-mode", put(library::save_code_mode))
-        .route("/api/library/settings", put(library::save_settings))
-        .route("/api/library/mcp/import", post(library::import_mcp))
-        .route("/api/library/mcp/draft", post(library::edit_mcp_draft))
-        .route("/api/library/recommended", get(library::recommended))
-        .route("/api/library/recommended/add", post(library::add_recommended))
-        .route("/api/library/mcp/{id}", put(library::edit_mcp))
-        .route("/api/library/mcp/{id}/warm", post(library::warm_mcp))
-        .route("/api/library/mcp/{id}/draft", get(library::mcp_draft))
-        .route("/api/library/sources", post(library::add_source))
-        .route("/api/library/sources/check", post(library::check_sources))
-        .route("/api/library/sources/{id}", delete(library::delete_source))
-        .route("/api/library/sources/{id}/import", post(library::import_from_source))
-        .route("/api/library/sources/{id}/update", post(library::update_source))
-        .route("/api/agents/new-id", get(setup::suggest_id))
-        .route("/api/agents/env-template", post(setup::env_template))
         .route("/api/employees/draft", post(setup::employee_draft))
-        .route(
-            "/api/host-env",
-            get(setup::host_env).put(setup::save_host_env).route_layer(from_fn_with_state("本机环境", app_only)),
-        )
         .route("/api/feedback/logs", post(feedback::logs).route_layer(from_fn_with_state("问题的日志", app_only)))
         .route("/api/language", get(setup::language).put(setup::save_language))
         .route("/api/time-zone", get(setup::time_zone).put(setup::save_time_zone))
-        .route("/api/host-env/try", post(setup::try_host_command).route_layer(from_fn_with_state("试命令", app_only)))
         .route("/api/setup", get(setup::setup))
         .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
         .route("/api/setup/{kind}", post(setup::save))
         .route("/api/setup/{kind}/{id}", delete(setup::remove))
-        .route("/api/employees/{id}/seed", post(setup::seed_choice))
-        .route("/api/employees/{id}/file", get(setup::employee_file))
-        .route("/api/employee-groups/rename", post(setup::rename_employee_group))
-        .route("/api/employee-groups/bind", post(setup::bind_employee_group))
-        .route("/api/employees/{id}/bind", post(setup::bind_employee))
         .route("/api/employees/{id}/history", get(setup::employee_history))
         .route("/api/employees/{id}/history/{version}", get(setup::employee_revision))
-        .route(
-            "/api/employees/{id}/history/{version}/restore",
-            post(setup::restore_employee).route_layer(from_fn_with_state("恢复数字员工的历史版本", app_only)),
-        )
         .route("/api/agents/{id}/check", post(setup::check_agent))
-        .route("/api/agents/{id}/env", get(setup::agent_env))
-        .route(
-            "/api/employees/{id}/avatar",
-            get(setup::employee_avatar).put(setup::set_employee_avatar).delete(setup::remove_employee_avatar),
-        )
         .route("/api/agents/{id}/login", post(setup::login_agent))
-        .route("/api/employees/stats", get(setup::employee_stats))
-        .route("/api/usage", get(usage::usage))
-        .route("/api/prices/sync", post(usage::sync_prices))
         .route("/api/runs", get(records::list).post(records::create))
         .route("/api/solos", get(records::list_solos))
         .route("/api/chats", post(records::create_chat))
@@ -488,7 +200,6 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/chats/project", get(records::chat_project))
         .route("/api/loops", get(loops::list))
         .route("/api/loops/schedule", get(loops::schedule))
-        .route("/api/teams/{id}/shared-context/draft", post(setup::shared_context_draft))
         .route("/api/teams/{id}/loops", post(loops::create))
         .route("/api/loops/{id}", put(loops::update).delete(loops::remove))
         .route("/api/loops/{id}/{action}", post(loops::act))
@@ -518,9 +229,11 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .fallback(web::serve)
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
         .merge(steward::routes())
+        .merge(janus_agents::api::routes().with_state(app.agents.clone()))
+        .merge(janus_library::api::routes().with_state(app.library.clone()))
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state((app.clone(), via), devices::guard))
-        .layer(from_fn_with_state(app.clone(), word))
+        .layer(from_fn_with_state(app.k.clone(), word))
         .with_state(app)
 }
 
@@ -647,11 +360,12 @@ mod tests {
     /// the words stay as `App` wrote them, a refusal of the run-action rule in the asked language.
     #[test]
     fn refusals_keep_their_status_and_message() {
-        use super::{ApiError, Lang, Refused};
+        use super::{ApiError, Refused};
         use axum::http::StatusCode;
+        use janus_base::lang::Lang;
         let answer = |r: Refused, l: Lang| {
             let e = ApiError::from(r);
-            (e.status, e.problem(l).title)
+            (e.status(), e.problem(l).title)
         };
         assert_eq!(answer(Refused::NotFound, Lang::Zh), (StatusCode::NOT_FOUND, "任务不存在".into()));
         assert_eq!(answer(Refused::NotFound, Lang::En), (StatusCode::NOT_FOUND, "The run does not exist".into()));
@@ -665,7 +379,7 @@ mod tests {
         let invalid = Refused::Invalid(anyhow::anyhow!("没有这个子任务").context("重试失败"));
         let e = ApiError::from(invalid);
         let p = e.problem(Lang::Zh);
-        assert_eq!((e.status, p.title.as_str()), (StatusCode::BAD_REQUEST, "重试失败"));
+        assert_eq!((e.status(), p.title.as_str()), (StatusCode::BAD_REQUEST, "重试失败"));
         assert!(p.detail.contains("没有这个子任务"));
         assert!(!ApiError::not_found("记忆 n1 不存在").problem(Lang::Zh).fix.is_empty(), "a 404 says what to do");
     }

@@ -1,14 +1,14 @@
 //! The steward, for the app on this Mac only: what it holds is the person's most
 //! private material, so no paired browser or phone reaches any of these routes.
 
-use super::Wording;
-use super::{ApiError, ApiResult, Body, Params, app_only, ok, reply};
 use crate::app::App;
 use crate::steward;
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
 use axum::middleware::from_fn_with_state;
 use axum::routing::{delete, get, post, put};
+use janus_kernel::http::Wording;
+use janus_kernel::http::{ApiError, ApiResult, Body, Params, app_only, ok, reply};
 use serde::Deserialize;
 use std::sync::Arc;
 

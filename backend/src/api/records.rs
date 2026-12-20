@@ -1,8 +1,6 @@
 //! Runs and Solos: listing, creating, acting on and deleting them, their usage; a chat's
 //! proposals.
 
-use super::Wording;
-use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
 use crate::chat::NewChat;
 use crate::engine::action::{ActionReply, ActionRequest};
@@ -12,6 +10,8 @@ use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use janus_agents::usage;
+use janus_kernel::http::Wording;
+use janus_kernel::http::{ApiError, ApiResult, Body, Params, ok, reply};
 use janus_kernel::records;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
@@ -214,7 +214,7 @@ pub(super) async fn usage(
     Params(q): Params<Until>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let j = super::blocking(move || {
+    let j = janus_kernel::http::blocking(move || {
         let Some(ledger) = app.usage_ledger(&id, q.until)? else {
             return Err(ApiError::from(crate::engine::action::Refused::NotFound));
         };
