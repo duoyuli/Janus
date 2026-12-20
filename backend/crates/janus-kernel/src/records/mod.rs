@@ -1,5 +1,7 @@
-//! SQLite fact store. Events are the source of truth; `runs`, `solos`, `attempts` and `outputs`
-//! are indexes kept alongside them so the scheduler and UI can query without replaying.
+//! The record log every part reads: the rows of runs and Solos, their statuses and their events.
+//! Events are the source of truth; `runs` and `solos` are indexes kept alongside them so the
+//! scheduler and the lists can query without replaying. Each part's own tables and queries are in
+//! that part's module.
 
 use anyhow::Result;
 use janus_model::record::events::EventKind;
@@ -12,7 +14,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use serde_json::Value;
 
-pub(crate) mod solos;
+pub mod solos;
 
 /// Which records a list asks for (`Db::records_page`).
 pub struct RecordsPage {
@@ -31,7 +33,7 @@ pub struct RecordsPage {
 /// its run's log: the seq is given here, in the same statement, and comes back. `e.seq` is not
 /// read. One place numbers every run's events, so no two writers can take the same seq.
 // @project-doc docs/interfaces/20261031-events.md#event_shape
-pub(crate) fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
+pub fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
     Ok(conn.query_row(
         "INSERT INTO events (record_id, seq, ts, type, actor, to_member, subtask, attempt, text, data, owner)
          VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE record_id = ?1), ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
@@ -55,7 +57,7 @@ pub(crate) fn insert_event_in(conn: &Connection, e: &Event) -> Result<i64> {
 /// A query over `runs` that reads whole rows (`run_row`): `rest` follows `FROM runs`. A queued
 /// run's place in the dispatch queue is counted in the same statement, so it is of the same moment
 /// as its status.
-pub(crate) fn select_runs(rest: &str) -> String {
+pub fn select_runs(rest: &str) -> String {
     let queued = sql_status(RecordStatus::Queued.as_str());
     format!(
         "SELECT id, goal, workdir, snapshot, status, created_at, origin, loop_id, dispatch_key, source_url,
@@ -68,14 +70,14 @@ pub(crate) fn select_runs(rest: &str) -> String {
 }
 
 /// The statuses of a record `which` keeps, as an SQL list: `('starting', 'running')`.
-pub(crate) fn sql_statuses(which: impl Fn(RecordStatus) -> bool) -> String {
+pub fn sql_statuses(which: impl Fn(RecordStatus) -> bool) -> String {
     let names: Vec<String> =
         RecordStatus::ALL.iter().copied().filter(|s| which(*s)).map(|s| sql_status(s.as_str())).collect();
     format!("({})", names.join(", "))
 }
 
 /// A `runs` row as the API and the orchestrator read it.
-pub(crate) fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
+pub fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
     Ok(RecordRow {
         id: r.get(0)?,
         goal: r.get(1)?,
@@ -90,12 +92,12 @@ pub(crate) fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
 }
 
 /// A query over `solos` that reads whole rows (`solo_row`): `rest` follows `FROM solos`.
-pub(crate) fn select_solos(rest: &str) -> String {
+pub fn select_solos(rest: &str) -> String {
     format!("SELECT id, title, workdir, snapshot, status, created_at, kind, origin FROM solos {rest}")
 }
 
 /// A `solos` row as the API and the service read it.
-pub(crate) fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
+pub fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
     Ok(RecordRow {
         id: r.get(0)?,
         goal: r.get(1)?,
@@ -206,19 +208,19 @@ impl PartialEq<RunOrigin> for RecordOrigin {
 }
 
 /// Event kinds as a SQL list, `'a', 'b'`: queries name kinds through `EventKind`, never as text.
-pub(crate) fn sql_kinds(kinds: &[EventKind]) -> String {
+pub fn sql_kinds(kinds: &[EventKind]) -> String {
     kinds.iter().map(|k| format!("'{}'", k.as_str())).collect::<Vec<_>>().join(", ")
 }
 
 /// An `events` row.
-pub(crate) fn event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
+pub fn event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
     let (e, data) = raw_event_row(r)?;
     Ok(with_data(e, data))
 }
 
 /// An event row with its `data` still as stored: parsed after the connection is let go
 /// (`Db::read_events`).
-pub(crate) fn raw_event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Event, Option<String>)> {
+pub fn raw_event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Event, Option<String>)> {
     let e = Event {
         record_id: r.get(0)?,
         seq: r.get(1)?,
@@ -235,7 +237,7 @@ pub(crate) fn raw_event_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<(Event, O
     Ok((e, r.get(9)?))
 }
 
-pub(crate) fn with_data(mut e: Event, data: Option<String>) -> Event {
+pub fn with_data(mut e: Event, data: Option<String>) -> Event {
     e.data = data.and_then(|s| serde_json::from_str(&s).ok());
     e
 }
@@ -243,19 +245,6 @@ pub(crate) fn with_data(mut e: Event, data: Option<String>) -> Event {
 /// The queries of the records: goal runs and Solos as every part reads them (a row, its status) and
 /// their events. Each part's own tables and columns are that part's (`team::run::store`, `chat::store`, …).
 pub trait RecordsDb {
-    /// A record that starts now, for a test: a goal run into `runs`, a Solo the person started
-    /// into `solos`. `goal` is a run's goal or a Solo's title.
-    #[cfg(test)]
-    fn insert_record(
-        &self,
-        id: &str,
-        kind: RecordKind,
-        goal: &str,
-        workdir: &str,
-        snapshot: &Value,
-        now: i64,
-    ) -> Result<()>;
-
     /// A Solo that starts now, with who it was started by (the person, or the steward for a chat
     /// it handed work off to) in the same row.
     fn insert_solo(
@@ -277,10 +266,6 @@ pub trait RecordsDb {
     /// left alone.
     // @project-doc docs/domains/20261031-run_lifecycle.md#run_statuses
     fn set_run_status(&self, id: &str, status: RecordStatus) -> Result<()>;
-
-    /// Set run `id`'s status whatever it was, for a test that starts from a given status.
-    #[cfg(test)]
-    fn force_run_status(&self, id: &str, status: RecordStatus) -> Result<()>;
 
     /// Append `e` to its run's log; the seq it was given comes back (see `insert_event_in`).
     fn insert_event(&self, e: &Event) -> Result<i64>;
@@ -348,28 +333,6 @@ pub trait RecordsDb {
 }
 
 impl RecordsDb for Db {
-    #[cfg(test)]
-    fn insert_record(
-        &self,
-        id: &str,
-        kind: RecordKind,
-        goal: &str,
-        workdir: &str,
-        snapshot: &Value,
-        now: i64,
-    ) -> Result<()> {
-        match kind {
-            RecordKind::Goal => self.conn().execute(
-                "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-                params![id, goal, workdir, snapshot.to_string(), RecordStatus::Starting.as_str(), now],
-            )?,
-            RecordKind::Solo(kind) => {
-                return self.insert_solo(id, (kind, RunOrigin::User), goal, workdir, snapshot, now);
-            }
-        };
-        Ok(())
-    }
-
     fn insert_solo(
         &self,
         id: &str,
@@ -420,12 +383,6 @@ impl RecordsDb for Db {
         {
             anyhow::bail!("任务 {id} 的状态不能从 {now} 改为 {status}");
         }
-        Ok(())
-    }
-
-    #[cfg(test)]
-    fn force_run_status(&self, id: &str, status: RecordStatus) -> Result<()> {
-        self.conn().execute("UPDATE runs SET status = ?2 WHERE id = ?1", params![id, status.as_str()])?;
         Ok(())
     }
 
@@ -652,7 +609,7 @@ fn read_events(db: &Db, filter: &str, params: impl rusqlite::Params) -> Result<V
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::testkit::temp_db;
+    use crate::testkit::{TestRecords, temp_db};
     use serde_json::json;
 
     /// Paging walks every run once, newest first, also through runs created in the same

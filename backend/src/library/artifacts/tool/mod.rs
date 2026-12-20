@@ -12,7 +12,6 @@ use crate::engine::action::Refused;
 use crate::engine::action::SessionTarget;
 use crate::engine::session::Holder;
 use crate::library::artifacts::{self as store, NewFile, Publish, Version};
-use crate::store::db::RecordsDb;
 use anyhow::Result;
 use anyhow::anyhow;
 use base64::Engine;
@@ -22,6 +21,7 @@ use janus_base::text::clip;
 use janus_base::text::one_line;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -506,11 +506,11 @@ impl App {
         version: u32,
         comments: &[PageComment],
     ) -> Result<ActionRequest, Refused> {
-        let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
+        let Some(row) = self.k.db.record(run_id)? else { return Err(Refused::NotFound) };
         if let Some(why) = comments_refused(comments) {
             return Err(Refused::Invalid(anyhow!(why)));
         }
-        let published = self.db.events_of(run_id, EventKind::ArtifactPublished, 0)?;
+        let published = self.k.db.events_of(run_id, EventKind::ArtifactPublished, 0)?;
         let of = |e: &&Event| {
             let d = e.data.as_ref();
             d.is_some_and(|d| d["artifact"] == artifact && d["version"].as_u64() == Some(u64::from(version)))

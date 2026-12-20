@@ -560,7 +560,7 @@ impl App {
         }
         let mut total = 0;
         let mut news = false;
-        for source in self.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind())) {
+        for source in self.k.db.list::<Source>()?.into_iter().filter(|s| s.enabled && kinds.contains(&s.kind())) {
             if let Some((n, changed)) = self.collect_and_note(&source.id, pace).await? {
                 total += n;
                 news |= changed;
@@ -578,8 +578,8 @@ impl App {
             self.steward_changed();
         }
         let note = match total {
-            0 => tr!(self.language(), "没有新内容", "Nothing new"),
-            _ => tr!(self.language(), "收进 {total} 条新内容", "Collected {total} new items"),
+            0 => tr!(self.k.language(), "没有新内容", "Nothing new"),
+            _ => tr!(self.k.language(), "收进 {total} 条新内容", "Collected {total} new items"),
         };
         Ok(json!({ "new": total, "note": note }))
     }
@@ -587,7 +587,7 @@ impl App {
     /// Collect source `id` once, but a connected account (`collect_accounts` collects those
     /// together), and note how it went.
     async fn collect_and_note(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<(usize, bool)>> {
-        let Some(source) = self.db.get::<Source>(id)? else { return Ok(None) };
+        let Some(source) = self.k.db.get::<Source>(id)? else { return Ok(None) };
         let result = match source.connector().map(|c| &c.way) {
             Some(Way::Apple) => self.collect_apple(id, pace).await,
             Some(Way::Mail | Way::Mcp { .. }) => return Ok(None),
@@ -614,7 +614,7 @@ impl App {
         };
         // Kept only while the source is: one removed while it was read leaves no state behind.
         let mut all = self.steward.collected.lock().unwrap();
-        if self.db.get::<Source>(id)?.is_none() {
+        if self.k.db.get::<Source>(id)?.is_none() {
             return Ok(None);
         }
         let before = all.insert(id.to_string(), collected.clone());
@@ -625,7 +625,7 @@ impl App {
 
     /// Collect source `id` now, as its first collection once it was connected.
     pub(crate) async fn collect_steward_one(self: &Arc<Self>, id: &str) -> Result<()> {
-        let account = self.db.get::<Source>(id)?.is_some_and(|s| s.connector().is_some_and(|c| c.way != Way::Apple));
+        let account = self.k.db.get::<Source>(id)?.is_some_and(|s| s.connector().is_some_and(|c| c.way != Way::Apple));
         let mut news = false;
         if account {
             for (id, result) in self.collect_accounts(Some(id), Pace::Now).await? {
@@ -647,7 +647,7 @@ impl App {
     /// when it was not collected.
     fn collect_source(&self, id: &str) -> Result<Option<usize>> {
         let _one = self.steward.sources.hold(id);
-        let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
+        let Some(source) = self.k.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
         if self.steward_settings()?.consented_at.is_none() {
             return Ok(None);
         }
@@ -655,24 +655,24 @@ impl App {
             // Collected on its own (`collect_apple`, `collect_accounts`).
             Reads::Connector(_) => return Ok(None),
             Reads::Folder { path, .. } => {
-                let known = self.db.item_keys(&source.id)?;
+                let known = self.k.db.item_keys(&source.id)?;
                 let (items, whole) = folder(&source.id, path, &known)?;
                 // A file is gone only when the whole folder was read: past the most it reads,
                 // what it did not get to is not taken for removed.
                 if whole {
                     let present: std::collections::HashSet<&str> = items.iter().map(|i| i.key.as_str()).collect();
                     let gone: Vec<String> = known.keys().filter(|k| !present.contains(k.as_str())).cloned().collect();
-                    self.db.drop_items(&source.id, &gone)?;
+                    self.k.db.drop_items(&source.id, &gone)?;
                 }
                 // A file unchanged since it was kept is not read again.
                 let items: Vec<_> = items.into_iter().filter(|i| !i.body.is_empty()).collect();
-                self.db.keep_items(&source.id, &items, &[])?
+                self.k.db.keep_items(&source.id, &items, &[])?
             }
             Reads::Sessions { janus, records } => {
-                let known = self.db.item_keys(&source.id)?;
+                let known = self.k.db.item_keys(&source.id)?;
                 let mut items = self.janus_items(&source.id, janus)?;
                 items.extend(sessions(&source.id, records, &known));
-                self.db.keep_items(&source.id, &items, &[])?
+                self.k.db.keep_items(&source.id, &items, &[])?
             }
             Reads::Notifications { path, .. } => self.collect_notifications(&source, Path::new(path))?,
         };
@@ -684,11 +684,11 @@ impl App {
     /// `/goal` is Janus wrapping the goal) or what they took back. Each is compared whole on
     /// saving, so only a run with something new is written again.
     fn janus_items(&self, source: &str, janus: &[JanusRecords]) -> Result<Vec<Item>> {
-        let l = self.language();
+        let l = self.k.language();
         let mut items = vec![];
         for &records in janus {
             let label = records.label(l);
-            for w in self.db.person_words(records.record_kind(), SESSIONS_MAX)? {
+            for w in self.k.db.person_words(records.record_kind(), SESSIONS_MAX)? {
                 let goal = (records == JanusRecords::Runs).then(|| (w.goal.clone(), w.created_at));
                 let said: Vec<(String, i64)> = goal
                     .into_iter()
@@ -722,13 +722,13 @@ impl App {
         let _acting = self.steward.acting.lock().unwrap();
         let kind = ask.kind;
         // One of each: two would read the same sessions or notifications, and tell each twice.
-        if kind.only_one() && self.db.list::<Source>()?.iter().any(|s| s.kind() == kind) {
+        if kind.only_one() && self.k.db.list::<Source>()?.iter().any(|s| s.kind() == kind) {
             match kind {
                 SourceKind::Notifications => bail!("已经有一个系统通知信息源了：在它上面选要读的应用"),
                 _ => bail!("已经有一个 Agent 会话信息源了：在它上面添加目录"),
             }
         }
-        let home = &self.cfg.host_home;
+        let home = &self.k.cfg.host_home;
         let reads = match kind {
             SourceKind::Folder => Reads::Folder { path: String::new(), tidy: crate::steward::TidyEvery::Off },
             // The usual places, where they are; others (another profile's) the person adds.
@@ -759,7 +759,7 @@ impl App {
             created_at: janus_base::util::now_ms(),
         };
         self.edit_source(&mut source, ask.edit)?;
-        self.db.put(&source, janus_base::util::now_ms())?;
+        self.k.db.put(&source, janus_base::util::now_ms())?;
         self.steward_changed();
         Ok(serde_json::to_value(&source)?)
     }
@@ -771,12 +771,12 @@ impl App {
         // what it read before what is no longer read goes; the next reads it as changed.
         // A connected account's collection is a run of its agent: a change does not wait for it
         // (what it keeps is checked against the source as it is then).
-        let local = self.db.get::<Source>(id)?.is_some_and(|s| s.kind() != SourceKind::Connector);
+        let local = self.k.db.get::<Source>(id)?.is_some_and(|s| s.kind() != SourceKind::Connector);
         let _collecting = local.then(|| self.steward.sources.hold(id));
-        let Some(mut source) = self.db.get::<Source>(id)? else { return Ok(None) };
+        let Some(mut source) = self.k.db.get::<Source>(id)? else { return Ok(None) };
         let was = source.connector().map(|c| c.uses);
         self.edit_source(&mut source, ask)?;
-        if !self.db.replace(&source, janus_base::util::now_ms())? {
+        if !self.k.db.replace(&source, janus_base::util::now_ms())? {
             return Ok(None);
         }
         // Switched to collecting: the first collection starts now, not at its next turn.
@@ -787,7 +787,7 @@ impl App {
         // What came from a directory or a kind of Janus conversation no longer read goes with
         // it, by the place each item came from; the rest stays, however old.
         if let Reads::Sessions { janus, records } = &source.reads {
-            self.db.drop_items_unread(&source.id, janus, records)?;
+            self.k.db.drop_items_unread(&source.id, janus, records)?;
         }
         self.steward_changed();
         Ok(Some(serde_json::to_value(&source)?))
@@ -814,7 +814,7 @@ impl App {
         if let (Some(c), Some(want)) = (source.connector_mut(), ask.want) {
             c.want = crate::steward::connectors::checked_want(&want)?;
             if c.want.is_empty() {
-                c.want = c.preset.default_want(self.language());
+                c.want = c.preset.default_want(self.k.language());
             }
         }
         // The apps it collects as they are, for one turned on or off.
@@ -822,7 +822,7 @@ impl App {
         match &mut source.reads {
             Reads::Folder { path: folder, tidy } => {
                 if let Some(path) = &ask.path {
-                    let p = janus_base::util::expand_home(path.trim(), &self.cfg.host_home);
+                    let p = janus_base::util::expand_home(path.trim(), &self.k.cfg.host_home);
                     if !p.is_absolute() || !p.is_dir() {
                         anyhow::bail!("文件夹 {} 不存在", p.display());
                     }
@@ -839,7 +839,7 @@ impl App {
                 if let Some(asked) = ask.records {
                     records.clear();
                     for r in asked {
-                        let r = records_dir(r, &self.cfg.host_home)?;
+                        let r = records_dir(r, &self.k.cfg.host_home)?;
                         if !records.contains(&r) {
                             records.push(r);
                         }
@@ -880,13 +880,13 @@ impl App {
     /// Remove a source, every item it collected and what it skipped, and its sign-in.
     pub fn remove_steward_source(&self, id: &str) -> Result<bool> {
         let _acting = self.steward.acting.lock().unwrap();
-        if !self.db.remove_source(id)? {
+        if !self.k.db.remove_source(id)? {
             return Ok(false);
         }
         self.steward.collected.lock().unwrap().remove(id);
         // Its sign-in goes with it; the service's own grant the person revokes there.
         self.steward.connectors.drop_source(id);
-        crate::steward::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
+        crate::steward::remove_kept(&self.k.cfg.layout.steward_source_secrets(id))?;
         self.steward_changed();
         Ok(true)
     }
@@ -895,8 +895,8 @@ impl App {
     /// collects; then those it collects that have none left (count 0), so they stay in sight.
     /// `line` says when Notification Center has none at all; `note` what collecting one means.
     pub fn notification_apps(&self, id: &str) -> Result<Value> {
-        let l = self.language();
-        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+        let l = self.k.language();
+        let source = self.k.db.get::<Source>(id)?.context("没有这个信息源")?;
         let Reads::Notifications { path, .. } = &source.reads else { bail!("这不是系统通知信息源") };
         let mut apps = notifications::apps(Path::new(path), l)?;
         let line =

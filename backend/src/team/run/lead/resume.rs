@@ -5,11 +5,11 @@
 use crate::app::App;
 use crate::engine::session::history::Speakers;
 use crate::engine::session::history::recent_exchanges;
-use crate::store::db::RecordsDb;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -18,7 +18,7 @@ use janus_model::run::status::SubtaskStatus;
 impl App {
     /// What the lead did in run `run` after event `seq`.
     pub(crate) fn lead_work_since(&self, run: &Run, seq: i64) -> LeadWork {
-        let evs = janus_base::config::logged(self.db.events(&run.hub.id, seq), "reading what the lead did")
+        let evs = janus_base::config::logged(self.k.db.events(&run.hub.id, seq), "reading what the lead did")
             .unwrap_or_default();
         let kinds = || evs.iter().filter(|e| e.actor() == Actor::Lead).map(|e| e.kind());
         if kinds().any(EventKind::is_agent_action) {

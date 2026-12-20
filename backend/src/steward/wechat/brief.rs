@@ -23,7 +23,7 @@ impl App {
     /// The context of the person's latest WeChat message on connection `link`, and when it was
     /// sent; none when not kept (or the file is another connection's).
     fn wechat_context(&self, link: &str) -> Option<(String, i64)> {
-        let text = std::fs::read_to_string(self.cfg.layout.steward_wechat()).ok()?;
+        let text = std::fs::read_to_string(self.k.cfg.layout.steward_wechat()).ok()?;
         let v: Value = serde_json::from_str(&text).ok()?;
         if v["link"] != link {
             return None;
@@ -43,7 +43,7 @@ impl App {
         if receiving.as_ref().is_none_or(|r| r.era != conn.era) {
             return;
         }
-        let file = self.cfg.layout.steward_wechat();
+        let file = self.k.cfg.layout.steward_wechat();
         let Some(mut v) = std::fs::read_to_string(&file).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok())
         else {
             return;
@@ -70,7 +70,7 @@ impl App {
             // Under the receiving lock a disconnect takes before it notes what waited as unsent.
             let receiving = self.steward.wechat.receiving.lock().unwrap();
             let outcome = if receiving.is_some() { WechatDelivery::Pending } else { WechatDelivery::Disconnected };
-            self.db.put_outbox(id, OutboxKind::Brief, outcome, now)?;
+            self.k.db.put_outbox(id, OutboxKind::Brief, outcome, now)?;
         }
         self.queue_wechat_waiting()
     }
@@ -81,7 +81,7 @@ impl App {
     pub(crate) fn queue_wechat_waiting(&self) -> Result<()> {
         let receiving = self.steward.wechat.receiving.lock().unwrap();
         let Some(r) = receiving.as_ref() else { return Ok(()) };
-        let Some(link) = self.db.wechat_link()? else { return Ok(()) };
+        let Some(link) = self.k.db.wechat_link()? else { return Ok(()) };
         let Some((context, at)) = self.wechat_context(&link.id).filter(|(_, at)| now_ms() - at < REPLY_WINDOW) else {
             return Ok(());
         };
@@ -101,20 +101,20 @@ impl App {
     pub(crate) fn resume_wechat(&self) -> Result<()> {
         self.queue_wechat_waiting()?;
         let receiving = self.steward.wechat.receiving.lock().unwrap();
-        let link = self.db.wechat_link()?;
+        let link = self.k.db.wechat_link()?;
         let context = link.and_then(|l| self.wechat_context(&l.id)).filter(|(_, at)| now_ms() - at < REPLY_WINDOW);
         let (Some(r), Some((context, at))) = (receiving.as_ref(), context) else {
-            return self.db.outbox_not_sent(&[OutboxKind::Answer], WechatDelivery::Interrupted, now_ms());
+            return self.k.db.outbox_not_sent(&[OutboxKind::Answer], WechatDelivery::Interrupted, now_ms());
         };
-        for id in self.db.wechat_answers_to_go()? {
+        for id in self.k.db.wechat_answers_to_go()? {
             if r.tx.send(Reply::Waiting { id, context: context.clone(), at }).is_err() {
                 janus_base::config::log("微信：写好的回答没排上发送");
             }
         }
-        for said in self.db.wechat_pending()? {
+        for said in self.k.db.wechat_pending()? {
             // Only pictures, and none of them fetched: nothing to answer.
             if said.text.trim().is_empty() && said.images.is_empty() {
-                self.db.set_outbox(&said.id, WechatDelivery::Interrupted, now_ms())?;
+                self.k.db.set_outbox(&said.id, WechatDelivery::Interrupted, now_ms())?;
                 continue;
             }
             if r.tx.send(Reply::Answer { said, pictures: vec![], context: context.clone(), at }).is_err() {
@@ -132,7 +132,7 @@ impl App {
         let now = now_ms();
         let mut out = vec![];
         for (kind, latest_only) in [(OutboxKind::Brief, true), (OutboxKind::Team, false), (OutboxKind::Due, false)] {
-            match self.db.outbox_waiting(kind, now - REPLY_WINDOW, now, latest_only) {
+            match self.k.db.outbox_waiting(kind, now - REPLY_WINDOW, now, latest_only) {
                 Ok(ids) if kind == OutboxKind::Team && ids.len() > 1 => {
                     out.push(Reply::Digest { ids, context: context.to_string(), at })
                 }
@@ -152,9 +152,9 @@ impl App {
     /// waiting for the person's next message. What the database could not say or keep is an
     /// error: nothing is sent on a guess.
     pub(super) async fn send_wechat_waiting(&self, conn: &Conn, id: &str, context: &str, at: i64) -> Result<()> {
-        let Some((kind, m)) = self.db.outbox_to_go(id)? else { return Ok(()) };
+        let Some((kind, m)) = self.k.db.outbox_to_go(id)? else { return Ok(()) };
         if kind == OutboxKind::Team && !self.team_message_current(id)? {
-            self.db.set_outbox(id, WechatDelivery::Settled, now_ms())?;
+            self.k.db.set_outbox(id, WechatDelivery::Settled, now_ms())?;
             self.steward_changed();
             return Ok(());
         }
@@ -166,7 +166,7 @@ impl App {
         if self.keeps_waiting(kind, outcome)? {
             return Ok(());
         }
-        self.db.set_outbox(id, outcome, now_ms()).context("没记下发到微信的结果")?;
+        self.k.db.set_outbox(id, outcome, now_ms()).context("没记下发到微信的结果")?;
         self.steward_changed();
         Ok(())
     }
@@ -178,11 +178,11 @@ impl App {
     pub(super) async fn send_wechat_digest(&self, conn: &Conn, ids: &[String], context: &str, at: i64) -> Result<()> {
         let mut going = vec![];
         for id in ids {
-            let Some((_, m)) = self.db.outbox_to_go(id)? else { continue };
+            let Some((_, m)) = self.k.db.outbox_to_go(id)? else { continue };
             if self.team_message_current(id)? {
                 going.push(m);
             } else {
-                self.db.set_outbox(id, WechatDelivery::Settled, now_ms())?;
+                self.k.db.set_outbox(id, WechatDelivery::Settled, now_ms())?;
                 self.steward_changed();
             }
         }
@@ -198,7 +198,7 @@ impl App {
         }
         let each = if outcome == WechatDelivery::Sent { WechatDelivery::Merged } else { outcome };
         for m in &going {
-            self.db.set_outbox(&m.id, each, now_ms()).context("没记下发到微信的结果")?;
+            self.k.db.set_outbox(&m.id, each, now_ms()).context("没记下发到微信的结果")?;
         }
         self.steward_changed();
         Ok(())
@@ -208,10 +208,10 @@ impl App {
     /// what it is with its number, the run), then how to answer one.
     fn wechat_digest(&self, notes: &[Message]) -> Result<String> {
         use crate::steward::store::teams::TeamMessageKind::*;
-        let l = self.language();
+        let l = self.k.language();
         let ids: Vec<&str> = notes.iter().map(|m| m.id.as_str()).collect();
         let asked =
-            self.db.team_messages_of(&ids)?.into_iter().filter(|t| matches!(t.kind, Question | Approval | Input));
+            self.k.db.team_messages_of(&ids)?.into_iter().filter(|t| matches!(t.kind, Question | Approval | Input));
         let first = asked.map(|t| t.n).min();
         // A line for each thing, a message caught up with several telling of each of them.
         let lines: Vec<String> = self.team_message_heads(notes, l)?.into_iter().map(|h| format!("- {h}")).collect();
@@ -241,6 +241,7 @@ impl App {
             (OutboxKind::Answer, _) => false,
             (_, WechatDelivery::Expired) => true,
             (_, WechatDelivery::Lapsed) => self
+                .k
                 .db
                 .wechat_link()?
                 .is_some_and(|l| l.lapse.is_some_and(|x| x.how == crate::steward::store::wechat::Lapse::Paused)),
@@ -250,7 +251,7 @@ impl App {
 
     /// The brief as WeChat gets it: a line naming it and when it was written, then its words.
     fn brief_for_wechat(&self, b: &Message) -> String {
-        let (c, l) = (self.clock(), self.language());
+        let (c, l) = (self.k.clock(), self.k.language());
         let title = crate::steward::briefs::title(b.at, &c, l);
         let time = c.time(b.at);
         tr!(l, "{title} · {time}\n\n{}", "{title} · {time}\n\n{}", b.text)

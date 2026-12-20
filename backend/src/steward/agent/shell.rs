@@ -94,7 +94,7 @@ impl App {
             bail!(tr!(l, "command 不能是空的", "command cannot be empty"));
         }
         let secs = args["timeout_secs"].as_u64().unwrap_or(TIMEOUT_DEFAULT).clamp(1, TIMEOUT_MAX);
-        let home = &self.cfg.host_home;
+        let home = &self.k.cfg.host_home;
         let mut cmd = tokio::process::Command::new(login_shell());
         cmd.args(["-ilc", command])
             .current_dir(home)

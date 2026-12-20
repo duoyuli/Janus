@@ -5,9 +5,9 @@
 //!   system's. Every clock time follows it: when a Loop wakes, when the steward writes its brief,
 //!   and the times the service writes for the app.
 
-use crate::app::told::Happened;
-use crate::app::{App, Change};
-use crate::store::db::RecordsDb;
+use crate::records::RecordsDb;
+use crate::told::Happened;
+use crate::{Change, Kernel};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
@@ -30,7 +30,7 @@ impl AppSetting for AppLanguage {
     const KIND: ConfigKind = ConfigKind::Language;
 }
 
-impl App {
+impl Kernel {
     /// The language the person last used the app in; Chinese until the app says.
     // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
     pub fn language(&self) -> Lang {
@@ -64,7 +64,7 @@ impl AppSetting for AppZone {
     const KIND: ConfigKind = ConfigKind::TimeZone;
 }
 
-impl App {
+impl Kernel {
     /// The zone Janus keeps time in: the chosen one, or the system's when none is chosen (or the
     /// chosen one is no longer known).
     // @project-doc docs/domains/20261202-time_zone.md#rules

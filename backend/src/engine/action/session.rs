@@ -6,8 +6,8 @@ use super::{By, SessionAction, SessionTarget};
 use crate::app::App;
 use crate::engine::session::messages::ReadWith;
 use crate::engine::session::{ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer};
-use crate::store::db::RecordsDb;
 use anyhow::{Result, anyhow, bail};
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, ev};
@@ -153,7 +153,7 @@ impl App {
             return vec![];
         }
         let asked = janus_base::config::logged(
-            self.db.events_of(&h.hub().id, EventKind::QuestionEscalated, 0),
+            self.k.db.events_of(&h.hub().id, EventKind::QuestionEscalated, 0),
             "reading the questions handed to the person",
         )
         .unwrap_or_default();

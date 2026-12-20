@@ -259,7 +259,7 @@ impl App {
     /// module's comment for who decides what.
     // @project-doc docs/domains/20261206-steward_wiki.md#remote
     pub(crate) fn merge_in(&self, store: &Store, theirs: &str, a: &Answers) -> Result<Merged> {
-        let l = self.language();
+        let l = self.k.language();
         let dir = &store.dir;
         let is_ancestor =
             |a: &str, b: &str| janus_base::git::read(dir, &["merge-base", "--is-ancestor", a, b]).is_some();
@@ -297,7 +297,7 @@ impl App {
         // The merge is made in a worktree of its own: the wiki's files (which the app, Obsidian
         // and the steward read meanwhile) never hold conflict marks, and only move to the merge
         // once it is whole.
-        let at = self.cfg.layout.wiki_merge_tmp();
+        let at = self.k.cfg.layout.wiki_merge_tmp();
         let path = at.to_string_lossy().into_owned();
         let _ = std::fs::remove_dir_all(&at);
         janus_base::git::write(dir, &["worktree", "prune"])?;
@@ -367,7 +367,7 @@ impl App {
         removed: &[String],
     ) -> Result<Option<Vec<PageConflict>>> {
         let Sides { base, head, theirs } = *sides;
-        let l = self.language();
+        let l = self.k.language();
         let dir = &store.dir;
         let unmerged =
             janus_base::git::output(dir, &["-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=U"]);

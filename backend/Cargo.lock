@@ -1285,6 +1285,7 @@ dependencies = [
  "janus-assets",
  "janus-base",
  "janus-code-mode",
+ "janus-kernel",
  "janus-migrations",
  "janus-model",
  "janus-store",
@@ -1335,6 +1336,21 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "rquickjs",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "janus-kernel"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "janus-base",
+ "janus-model",
+ "janus-store",
+ "jiff 1.1.1",
+ "rusqlite",
  "serde",
  "serde_json",
  "tokio",

@@ -4,12 +4,12 @@
 
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::employee::Employee;
 use crate::engine::session::Member;
-use crate::store::db::RecordsDb;
 use anyhow::{Context, Result};
 use janus_base::util::now_ms;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::told::Happened;
 use janus_model::record::RecordKind;
 use janus_model::record::status::{RecordStatus, RunOrigin};
 use janus_model::seats::Asker;
@@ -21,7 +21,7 @@ impl App {
     /// The working directory of a Solo that has its own (a chat, a consolidation), made now: the
     /// path the agent's own tools report, so the files it names resolve against it.
     pub(crate) fn own_workdir(&self, kind: SoloKind, id: &str) -> Result<PathBuf> {
-        let dir = RecordKind::Solo(kind).dirs(&self.cfg.layout, id).work;
+        let dir = RecordKind::Solo(kind).dirs(&self.k.cfg.layout, id).work;
         std::fs::create_dir_all(&dir).with_context(|| format!("创建目录 {} 失败", dir.display()))?;
         Ok(dir.canonicalize().unwrap_or(dir))
     }
@@ -48,14 +48,14 @@ impl App {
         goal: &str,
         extra: Value,
     ) -> Result<Arc<Solo>> {
-        let lang = self.language();
-        self.bundle_members(&RecordKind::Solo(kind).dirs(&self.cfg.layout, id), std::slice::from_ref(&member), lang)?;
+        let lang = self.k.language();
+        self.bundle_members(&RecordKind::Solo(kind).dirs(&self.k.cfg.layout, id), std::slice::from_ref(&member), lang)?;
         let mut config = json!({ "members": [member], "git": false, "baseRef": "", "language": lang });
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
         }
-        self.db.insert_solo(id, (kind, origin), goal, &workdir.to_string_lossy(), &config, now_ms())?;
-        self.tell(Happened::Relisted(id));
+        self.k.db.insert_solo(id, (kind, origin), goal, &workdir.to_string_lossy(), &config, now_ms())?;
+        self.k.tell(Happened::Relisted(id));
         Ok(Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,

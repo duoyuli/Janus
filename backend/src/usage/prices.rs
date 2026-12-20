@@ -276,7 +276,7 @@ impl crate::app::App {
         if let Some(t) = self.prices.0.read().unwrap().clone() {
             return Some(t);
         }
-        let t: Table = serde_json::from_slice(&std::fs::read(self.cfg.layout.prices()).ok()?).ok()?;
+        let t: Table = serde_json::from_slice(&std::fs::read(self.k.cfg.layout.prices()).ok()?).ok()?;
         let t = Arc::new(t);
         *self.prices.0.write().unwrap() = Some(t.clone());
         Some(t)
@@ -291,7 +291,7 @@ impl crate::app::App {
         {
             return Ok(t);
         }
-        let file = self.cfg.layout.prices();
+        let file = self.k.cfg.layout.prices();
         let bytes = download(SOURCE).await?;
         let table = Arc::new(tokio::task::spawn_blocking(move || keep(&file, &bytes, now)).await??);
         *self.prices.0.write().unwrap() = Some(table.clone());
@@ -480,7 +480,7 @@ mod tests {
     fn each_janus_reads_its_own_price_table() {
         let base = janus_base::testkit::scratch::dir("prices");
         let (one, other) = (crate::app::test_app(&base.join("a")), crate::app::test_app(&base.join("b")));
-        let file = one.cfg.layout.prices();
+        let file = one.k.cfg.layout.prices();
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, serde_json::to_vec(&Table::from_models_dev(&api(), 1)).unwrap()).unwrap();
         assert!(one.prices().is_some_and(|t| t.fetched_at == 1));

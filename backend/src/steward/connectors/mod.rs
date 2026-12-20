@@ -744,14 +744,14 @@ pub(crate) async fn call(b: &Backend, name: &str, args: Value) -> Result<Value> 
 impl App {
     /// Where OAuth sends the person's browser back: the loopback listener's callback.
     pub(crate) fn oauth_redirect(&self) -> String {
-        let port = self.cfg.addr.rsplit(':').next().unwrap_or("7878");
+        let port = self.k.cfg.addr.rsplit(':').next().unwrap_or("7878");
         format!("http://127.0.0.1:{port}/oauth/steward/callback")
     }
 
     /// What connector source `id`, signing in by `login`, signs in with; nothing when it has
     /// none saved.
     pub(crate) fn connector_secrets(&self, id: &str, login: Login) -> Result<Secrets> {
-        match std::fs::read(self.cfg.layout.steward_source_secrets(id)) {
+        match std::fs::read(self.k.cfg.layout.steward_source_secrets(id)) {
             Ok(bytes) => {
                 let f = serde_json::from_slice(&bytes).context("这个账号的登录文件读不懂，请重新连接")?;
                 Ok(Secrets::of_file(f, login))
@@ -762,7 +762,7 @@ impl App {
     }
 
     pub(crate) fn save_connector_secrets(&self, id: &str, s: &Secrets) -> Result<()> {
-        janus_base::util::write_private(&self.cfg.layout.steward_source_secrets(id), &s.to_vec()?)
+        janus_base::util::write_private(&self.k.cfg.layout.steward_source_secrets(id), &s.to_vec()?)
     }
 
     /// Reach the MCP server at `url` over `transport` with `headers` and initialize it.
@@ -773,9 +773,9 @@ impl App {
             Transport::Sse => crate::library::McpServer::Sse { url: url.to_string(), header_keys: keys },
         };
         let values = crate::library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
-        let tmp = self.cfg.layout.steward_tmp();
+        let tmp = self.k.cfg.layout.steward_tmp();
         let sandbox = janus_base::layout::Sandbox { home: tmp.clone(), tmp: tmp.clone() };
-        let log = self.cfg.layout.steward_log();
+        let log = self.k.cfg.layout.steward_log();
         Backend::start(&server, &values, &sandbox, &tmp, || janus_base::util::open_log(&log), WAIT).await
     }
 
@@ -809,7 +809,7 @@ impl App {
         access: Option<String>,
     ) -> Result<Arc<Backend>> {
         let Way::Mcp { transport, login } = &c.way else {
-            bail!("{} 没有可查的工具", c.preset.name(self.language()));
+            bail!("{} 没有可查的工具", c.preset.name(self.k.language()));
         };
         let access = match (login, access, whose) {
             (McpLogin::Oauth, None, ReadFor::Source(id)) => Some(self.access_token(id, c, secrets).await?),
@@ -837,6 +837,7 @@ impl App {
 
     pub(crate) fn connector_sources(&self) -> Result<Vec<(Source, Connector)>> {
         Ok(self
+            .k
             .db
             .list::<Source>()?
             .into_iter()
@@ -853,7 +854,7 @@ impl App {
         for (s, c) in self.connector_sources()? {
             for m in &c.me {
                 if !out.iter().any(|(x, _)| x.eq_ignore_ascii_case(m)) {
-                    out.push((m.clone(), Some(s.label(self.language()))));
+                    out.push((m.clone(), Some(s.label(self.k.language()))));
                 }
             }
         }
@@ -868,12 +869,12 @@ impl App {
     /// Sign a connector source out: its sign-in file goes, what it collected stays, and it waits
     /// for the person to sign in again, not collected (its card says so from its sign-in).
     pub fn sign_out_connector(&self, id: &str) -> Result<Value> {
-        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+        let source = self.k.db.get::<Source>(id)?.context("没有这个信息源")?;
         let c = source.connector().context("这个信息源不是连接的账号")?;
         if c.way == Way::Apple {
             bail!("macOS 的授权在「系统设置 › 隐私与安全性」里收回，不用退出登录");
         }
-        crate::steward::remove_kept(&self.cfg.layout.steward_source_secrets(id))?;
+        crate::steward::remove_kept(&self.k.cfg.layout.steward_source_secrets(id))?;
         self.steward.connectors.drop_source(id);
         self.steward.collected.lock().unwrap().remove(id);
         self.steward_changed();
@@ -906,7 +907,7 @@ impl App {
     /// where the last collection got to. None when it was not collected (not due, collecting
     /// already, paused, consent withdrawn); how many items are new or changed otherwise.
     pub(crate) async fn collect_apple(self: &Arc<Self>, id: &str, pace: Pace) -> Result<Option<usize>> {
-        let Some(source) = self.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
+        let Some(source) = self.k.db.get::<Source>(id)?.filter(|s| s.enabled) else { return Ok(None) };
         let Some(c) = source.connector().cloned().filter(|c| c.uses == Use::Collect && c.way == Way::Apple) else {
             return Ok(None);
         };
@@ -915,9 +916,9 @@ impl App {
         }
         let Some(_busy) = self.steward.sources.try_hold(id) else { return Ok(None) };
         let now = janus_base::util::now_ms();
-        let since = self.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
+        let since = self.k.db.latest_item_at(id)?.map_or(now - FIRST_MS, |t| t.max(now - FIRST_MS));
         let items = apple::gather(self, id, c.preset, since).await?;
-        Ok(Some(self.db.keep_items(id, &items, &[])?))
+        Ok(Some(self.k.db.keep_items(id, &items, &[])?))
     }
 }
 
@@ -969,8 +970,8 @@ mod tests {
             reads: crate::steward::Reads::Connector(Connector::sample(Preset::Gmail)),
             created_at: 0,
         };
-        app.db.put(&source, 0).unwrap();
-        let file = app.cfg.layout.steward_source_secrets("s-gmail");
+        app.k.db.put(&source, 0).unwrap();
+        let file = app.k.cfg.layout.steward_source_secrets("s-gmail");
         let dir = file.parent().unwrap();
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(&file, "{}").unwrap();

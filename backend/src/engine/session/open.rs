@@ -3,11 +3,11 @@
 
 use crate::agents::kinds::AgentKind;
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::engine::acp::client::{AcpConn, Incoming};
 use crate::engine::session::*;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::now_ms;
+use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -370,7 +370,7 @@ pub(crate) fn enforcement(applied: &Value) -> String {
 impl App {
     /// The places of a run or chat (`Layout::record`).
     pub(crate) fn dirs<H: Holder + ?Sized>(&self, h: &H) -> janus_base::layout::RecordDirs {
-        h.dirs(&self.cfg.layout)
+        h.dirs(&self.k.cfg.layout)
     }
 
     /// A seat for an agent of `run` (`owner`'s session), waiting in line as `asker` when every
@@ -398,7 +398,7 @@ impl App {
             .also(json!({ "seats": seats }));
         e.attempt = attempt;
         self.emit(h, e);
-        self.tell(Happened::SeatWanted);
+        self.k.tell(Happened::SeatWanted);
         // The wait is timed from its own `member.status`: a restart ends it, and the session
         // waits anew, from a new one, once it opens again.
         let since = now_ms();
@@ -434,7 +434,7 @@ impl App {
                         return Err(Cancelled.into());
                     }
                     // A session may have gone idle since.
-                    self.tell(Happened::SeatWanted);
+                    self.k.tell(Happened::SeatWanted);
                 }
             }
         }

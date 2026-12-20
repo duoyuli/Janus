@@ -13,14 +13,14 @@ fn app(name: &str) -> (Arc<App>, PathBuf) {
     let dir = janus_base::testkit::scratch::dir(&format!("employee-history-{name}"));
     let app = test_app(&dir);
     for (id, kind) in [("cc", "claude"), ("cx", "codex")] {
-        app.db.put_config(ConfigKind::Agent, id, &crate::agents::test_agent(id, kind, json!({})), 1).unwrap();
+        app.k.db.put_config(ConfigKind::Agent, id, &crate::agents::test_agent(id, kind, json!({})), 1).unwrap();
     }
     (app, dir)
 }
 
 /// Each version of `id`: its number and who saved it.
 fn versions(app: &App, id: &str) -> Vec<(i64, Editor)> {
-    app.db.employee_revisions(id).unwrap().into_iter().map(|r| (r.version, r.by)).collect()
+    app.k.db.employee_revisions(id).unwrap().into_iter().map(|r| (r.version, r.by)).collect()
 }
 
 /// Every way an employee is saved keeps a version when something changed, and says who: the
@@ -61,7 +61,7 @@ fn every_save_that_changes_an_employee_keeps_a_version() {
             (6, Editor::User)
         ]
     );
-    assert_eq!(app.db.employee_version("a").unwrap(), Some(6));
+    assert_eq!(app.k.db.employee_version("a").unwrap(), Some(6));
 
     app.delete_employee("a").unwrap();
     assert!(versions(&app, "a").is_empty(), "the history goes with the employee");
@@ -167,7 +167,7 @@ fn an_earlier_version_is_put_back_as_a_new_one() {
     // An Agent deleted since: the version comes back unbound, as deleting the Agent left it.
     app.save_employee(&input(json!({ "id": "a", "name": "A", "agent": "cx" }))).unwrap();
     app.save_employee(&input(json!({ "id": "a", "name": "A" }))).unwrap();
-    app.db.delete_config(ConfigKind::Agent, "cx").unwrap();
+    app.k.db.delete_config(ConfigKind::Agent, "cx").unwrap();
     let unbound = app.restore_employee("a", 5).unwrap().unwrap();
     assert_eq!((unbound.agent.as_str(), unbound.name.as_str()), ("", "A"));
     let _ = std::fs::remove_dir_all(&dir);
@@ -190,7 +190,7 @@ fn a_save_taken_back_leaves_no_version() {
     ];
     let saved = app.put_employees(&saving).unwrap();
     assert_eq!(versions(&app, "a"), [(1, Editor::User), (2, chat.clone())]);
-    assert_eq!(app.db.employee_revisions("a").unwrap()[1].reason, "补上职责");
+    assert_eq!(app.k.db.employee_revisions("a").unwrap()[1].reason, "补上职责");
     assert_eq!(versions(&app, "n"), [(1, chat)]);
     app.take_back_employees(&saved);
     assert_eq!(versions(&app, "a"), [(1, Editor::User)]);
@@ -208,6 +208,6 @@ fn a_save_taken_back_leaves_no_version() {
     app.take_back_employees(&saved);
     assert_eq!(app.employee("a").unwrap().duty, "终端改的");
     assert_eq!(versions(&app, "a").last(), Some(&(3, Editor::Cli)));
-    assert_eq!(app.db.employee_version("a").unwrap(), Some(3));
+    assert_eq!(app.k.db.employee_version("a").unwrap(), Some(3));
     let _ = std::fs::remove_dir_all(&dir);
 }

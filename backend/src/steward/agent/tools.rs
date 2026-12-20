@@ -375,8 +375,8 @@ pub(in crate::steward) fn items_text(app: &App, items: &[Item], more: usize, l: 
     if items.is_empty() {
         return Ok(String::new());
     }
-    let sources = app.db.list::<Source>()?;
-    let c = app.clock();
+    let sources = app.k.db.list::<Source>()?;
+    let c = app.k.clock();
     let notified = |it: &Item| sources.iter().any(|s| s.id == it.source && s.kind() == SourceKind::Notifications);
     let mut threads: Vec<Vec<&Item>> = vec![];
     let mut thread_of: HashMap<(&str, &str), usize> = HashMap::new();
@@ -424,7 +424,7 @@ pub(in crate::steward) fn log(app: &App, wake: &Wake, data: ActivityData) -> Res
 
 /// Log what was done, shown under message `by` (none: under no message).
 pub(in crate::steward) fn log_by(app: &App, data: ActivityData, by: Option<String>) -> Result<()> {
-    app.db.add_activity(&Activity::new(data, by, now_ms()))
+    app.k.db.add_activity(&Activity::new(data, by, now_ms()))
 }
 
 /// A due date as the agent writes it, in Janus's time zone.
@@ -548,17 +548,17 @@ impl App {
         match tool {
             Tool::SearchItems => {
                 let since = args["since_days"].as_i64().map(|d| now_ms() - d * 24 * 3600 * 1000);
-                let found = self.db.find_items(&s("words"), since, FOUND_MAX)?;
+                let found = self.k.db.find_items(&s("words"), since, FOUND_MAX)?;
                 if found.is_empty() {
                     return Ok(tr!(l, "没有找到。", "Nothing found."));
                 }
-                let sources = self.db.list::<Source>()?;
+                let sources = self.k.db.list::<Source>()?;
                 wake.note_read(&found);
-                let c = self.clock();
+                let c = self.k.clock();
                 Ok(found.iter().map(|it| item_line(it, &sources, &c, l)).collect::<Vec<_>>().join("\n"))
             }
             Tool::ReadItem => {
-                let it = self.db.item(&s("id"))?.context("没有这个条目")?;
+                let it = self.k.db.item(&s("id"))?.context("没有这个条目")?;
                 wake.note_read([&it]);
                 let summary = match it.summary.is_empty() {
                     true => String::new(),
@@ -566,7 +566,7 @@ impl App {
                 };
                 Ok(format!(
                     "{} · {}\n\n{summary}{}",
-                    when(it.at, &self.clock()),
+                    when(it.at, &self.k.clock()),
                     it.title,
                     janus_base::text::clip(&it.body, READ_MAX)
                 ))

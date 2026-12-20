@@ -224,7 +224,7 @@ impl RunTalk<'_> {
                 pages,
             };
             let others: Vec<String> = said[..said.len() - 1].iter().map(|&i| self.given[i].said.id.clone()).collect();
-            let kept = self.app.db.add_reply(&to.id, &others, &m)?;
+            let kept = self.app.k.db.add_reply(&to.id, &others, &m)?;
             // An answer went well, whatever comes after it in the run.
             self.app.note_failure(Job::Reply, None);
             for (n, &i) in said.iter().enumerate() {
@@ -375,7 +375,7 @@ impl App {
             doing.front = Some(crate::steward::agent::work::Begun { job: job_of(&batch), at: now_ms() });
         }
         let _done = self.awake(true);
-        let l = self.language();
+        let l = self.k.language();
         let said = batch.iter().rev().find(|a| !a.is_brief()).map(|a| a.said.clone());
         let mut talk = RunTalk {
             app: self,
@@ -466,7 +466,7 @@ impl App {
                     tokio::task::spawn_blocking(move || app.ensure_sidecar(crate::steward::sidecar::NeededBy::Person))
                         .await??;
                 let mut process = self.spawn_sidecar(&dir)?;
-                let summary = self.db.conversation()?.summary.map(|s| s.text);
+                let summary = self.k.db.conversation()?.summary.map(|s| s.text);
                 let start = self
                     .sidecar_start(
                         settings,
@@ -496,9 +496,9 @@ impl App {
         }
         let given: HashSet<String> = talk.given.iter().map(|a| a.said.id.clone()).collect();
         let newest = talk.given.iter().map(|a| (a.said.at, a.said.id.clone())).max().unwrap_or_default();
-        let conversation = self.db.conversation()?;
+        let conversation = self.k.db.conversation()?;
         let mut before = vec![];
-        for m in self.db.conversation_messages(&conversation)? {
+        for m in self.k.db.conversation_messages(&conversation)? {
             // A message the person wrote after these waits for its own turn.
             let later = m.kind == MessageKind::User && (m.at, m.id.clone()) > newest;
             if given.contains(&m.id) || later || !session.known.insert(m.id.clone()) {
@@ -541,7 +541,7 @@ impl App {
     /// Whether `a` is still to be given to the agent: the person's message is still there (not
     /// cleared) and the caller still wants its answer. The ask for the brief always is.
     fn still_asked(&self, a: &Asking) -> bool {
-        a.is_brief() || (self.db.has_message(&a.said.id).unwrap_or(false) && (a.still)())
+        a.is_brief() || (self.k.db.has_message(&a.said.id).unwrap_or(false) && (a.still)())
     }
 
     /// A message as the agent takes it: the person's words (with where they came from and how

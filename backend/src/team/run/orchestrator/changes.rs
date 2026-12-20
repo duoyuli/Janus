@@ -182,7 +182,7 @@ impl App {
         let path = dir.join(name);
         std::fs::write(&path, bytes)?;
         let sha = janus_base::util::hex(&Sha256::digest(bytes));
-        self.db.insert_output(&OutputRow {
+        self.k.db.insert_output(&OutputRow {
             run_id: &run.hub.id,
             // The table's column has no empty value of its own: the whole run's has kind `run_changes`.
             subtask: subtask.unwrap_or_default(),

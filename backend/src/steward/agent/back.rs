@@ -103,7 +103,7 @@ impl App {
             BackJob::Merge => self.steward_merge().await,
             BackJob::FoldCopies => {
                 let _one = self.steward.busy.lock().await;
-                self.fold_kind_copies(&mut Wake::new(Task::Revisit, None, None), self.language());
+                self.fold_kind_copies(&mut Wake::new(Task::Revisit, None, None), self.k.language());
                 Ok(())
             }
             BackJob::Brief => {

@@ -12,10 +12,10 @@ fn on_pi(h: &Harness, employee: &str) {
         "pi",
         json!({ "name": "Pi", "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),
     );
-    h.app.db.put_config(ConfigKind::Agent, "pi", &pi, now_ms()).unwrap();
-    let mut r = h.app.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
+    h.app.k.db.put_config(ConfigKind::Agent, "pi", &pi, now_ms()).unwrap();
+    let mut r = h.app.k.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
     r["agent"] = json!("pi");
-    h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
 /// Nothing the person sees carries the runtime's startup banner.

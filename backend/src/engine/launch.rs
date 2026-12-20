@@ -16,7 +16,7 @@ impl App {
     // @project-doc docs/interfaces/20261031-configuration.md#agent_env
     pub fn spec_for(&self, id: &str) -> Result<AgentSpec> {
         let c = self.agent(id)?;
-        let s = read_secrets(&self.cfg.layout.agent_secrets(id))?;
+        let s = read_secrets(&self.k.cfg.layout.agent_secrets(id))?;
         let secret = |k: &str| s[k].as_str().unwrap_or("").to_string();
         let home = self.agent_config(id).to_string_lossy().to_string();
         // Sandbox first, then the runtime's defaults and the variables configured on this agent
@@ -39,21 +39,21 @@ impl App {
         kind.driver().prepare_config(
             &c,
             &self.agent_config(id),
-            &self.cfg.layout.agent_sandbox(id).home,
-            &self.cfg.host_home,
+            &self.k.cfg.layout.agent_sandbox(id).home,
+            &self.k.cfg.host_home,
         )?;
         if let Some(var) = kind.profile().config_dir_var() {
             env.push((var.to_string(), home.clone()));
         }
         // The runtime bundles the agent's CLI. A path chosen on the agent overrides it.
-        if let (Some(b), Some(var)) = (c.configured_command(&self.cfg.host_home), kind.profile().command_var) {
+        if let (Some(b), Some(var)) = (c.configured_command(&self.k.cfg.host_home), kind.profile().command_var) {
             env.push((var.to_string(), b));
         }
         env.extend(kind.profile().launch_env(&c, &secret).into_iter().map(|(k, v)| (k.to_string(), v)));
         let (entry, version) = self.runtime_entry(kind)?;
         env.extend(self.runtime_env(kind, &entry));
         let runtime = kind.profile().runtime;
-        let (program, mut args) = runtime.command(&entry, &self.cfg.node, runtime.acp_args());
+        let (program, mut args) = runtime.command(&entry, &self.k.cfg.node, runtime.acp_args());
         if let ConfigDir::Flag(flag) = kind.profile().config_dir {
             args.extend([flag.to_string(), home]);
         }

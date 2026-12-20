@@ -305,7 +305,7 @@ impl App {
         let app = self.clone();
         let dir = tokio::task::spawn_blocking(move || app.ensure_sidecar(by)).await??;
         let stop = (by == NeededBy::Background).then_some(&self.steward.back.stop);
-        let l = self.language();
+        let l = self.k.language();
         let (system, tools) = match &wake.task {
             Task::Collect(c) => (self.collect_system(c, &settings, l)?, c.definitions(l)),
             _ => self.steward_system(wake.job(), &settings, l).await?,
@@ -353,8 +353,8 @@ impl App {
         settings: &crate::steward::Settings,
         l: janus_base::lang::Lang,
     ) -> Result<(String, Value)> {
-        let c = self.clock();
-        let sources = self.db.list::<Source>()?;
+        let c = self.k.clock();
+        let sources = self.k.db.list::<Source>()?;
         let mut system = prompts::system(l, settings.name(), &sources, &c.now_line());
         // Who the person is in their accounts, to tell them from others mentioning them.
         let me: Vec<String> = self.steward_me(settings)?.into_iter().map(|(m, _)| m).collect();
@@ -404,7 +404,7 @@ impl App {
         if !self.steward_settings().is_ok_and(|s| self.steward_ready(&s)) {
             return;
         }
-        match self.db.keep_summary(summary, through, now_ms()) {
+        match self.k.db.keep_summary(summary, through, now_ms()) {
             Ok(true) => self.steward_changed(),
             Ok(false) => {}
             Err(e) => janus_base::config::log(format!("管家的对话摘要没有存下：{e:#}")),
@@ -414,7 +414,7 @@ impl App {
     /// Delete a brief the person no longer wants; its activity row stays, so today's is not
     /// written again. Whether there was one.
     pub fn drop_steward_brief(&self, id: &str) -> Result<bool> {
-        let dropped = self.db.drop_brief(id)?;
+        let dropped = self.k.db.drop_brief(id)?;
         if dropped {
             self.steward_changed();
         }
@@ -432,8 +432,8 @@ impl App {
             if doing.front.is_some() {
                 bail!("它正在回复，等回完再清空");
             }
-            self.db.clear_conversation()?;
-            janus_base::layout::remove(&self.cfg.layout.steward_images());
+            self.k.db.clear_conversation()?;
+            janus_base::layout::remove(&self.k.cfg.layout.steward_images());
         }
         // Its agent ends with it: the next message begins anew.
         self.end_steward_conversation();
@@ -447,7 +447,7 @@ impl App {
         let images = janus_model::attachments::decode(&ask.images)?;
         let mut said = Self::steward_said(&ask.text, Via::App, images.len()).context("消息是空的")?;
         said.images = self.keep_steward_images(&said.id, images.into_iter().map(|(c, _)| c).collect())?;
-        self.db.add_message(&said)?;
+        self.k.db.add_message(&said)?;
         self.steward_changed();
         let answer = self.steward_answer(&said, || true).await?.context("对话清空了，这句不再回答")?;
         Ok(json!({ "id": answer.reply.id }))
@@ -474,7 +474,7 @@ impl App {
         if images.is_empty() {
             return Ok(vec![]);
         }
-        let dir = self.cfg.layout.steward_images().join(id);
+        let dir = self.k.cfg.layout.steward_images().join(id);
         std::fs::create_dir_all(&dir)?;
         let mut out = vec![];
         for (i, c) in images.into_iter().enumerate() {
@@ -488,12 +488,12 @@ impl App {
     /// The `n`th picture (from 1) of message `id`, its type and bytes: only a file the message
     /// names, read from its own folder.
     pub fn steward_image(&self, id: &str, n: usize) -> Result<Option<(&'static str, Vec<u8>)>> {
-        let Some(m) = self.db.message(id)? else { return Ok(None) };
+        let Some(m) = self.k.db.message(id)? else { return Ok(None) };
         let Some(p) = n.checked_sub(1).and_then(|i| m.images.get(i)) else { return Ok(None) };
         if p.file.contains(['/', '\\']) || p.file.starts_with('.') {
             return Ok(None);
         }
-        let Ok(bytes) = std::fs::read(self.cfg.layout.steward_images().join(&m.id).join(&p.file)) else {
+        let Ok(bytes) = std::fs::read(self.k.cfg.layout.steward_images().join(&m.id).join(&p.file)) else {
             return Ok(None);
         };
         Ok(janus_model::attachments::sniff(&bytes).map(|(mime, _)| (mime, bytes)))
@@ -502,7 +502,7 @@ impl App {
     /// The pictures of `m` as pi's image content, read back and checked again; one gone or
     /// changed is left out.
     pub(in crate::steward) fn steward_images_of(&self, m: &Message) -> Vec<Value> {
-        let dir = self.cfg.layout.steward_images().join(&m.id);
+        let dir = self.k.cfg.layout.steward_images().join(&m.id);
         m.images
             .iter()
             .filter_map(|p| {
@@ -517,7 +517,7 @@ impl App {
     /// answer, and how long it took, to the tenth of a second, so the person sees how fast the
     /// model is. Neither lane waits for it, and what went wrong is only said here.
     pub async fn test_steward(self: &Arc<Self>) -> Result<Value> {
-        let l = self.language();
+        let l = self.k.language();
         let settings = self.steward_set_up()?;
         let key = self.steward_key(&settings)?;
         let start = std::time::Instant::now();
@@ -582,7 +582,7 @@ impl App {
     /// Where the next look over what came in reads from: up to where the last one that went
     /// well read; none before the first.
     pub(crate) fn organized_until(&self) -> Result<Option<i64>> {
-        Ok(self.db.latest_activity(ActivityKind::Organized)?.and_then(|e| match e.data {
+        Ok(self.k.db.latest_activity(ActivityKind::Organized)?.and_then(|e| match e.data {
             ActivityData::Organized(o) => Some(o.until),
             _ => None,
         }))
@@ -598,7 +598,7 @@ impl App {
     /// steward proposes a tidy plan for it in an organizing pass, which takes in what came in
     /// since the last one too, as the folder's turn at its interval does.
     pub fn steward_tidy_now(self: &Arc<Self>, id: &str) -> Result<Value> {
-        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+        let source = self.k.db.get::<Source>(id)?.context("没有这个信息源")?;
         if source.tidy() == crate::steward::TidyEvery::Off {
             bail!("先在这个文件夹上选每天或每周收拾");
         }
@@ -626,6 +626,7 @@ impl App {
     fn last_revisit(&self) -> Result<Option<i64>> {
         let since = now_ms() - FIRST_LOOK_MS;
         Ok(self
+            .k
             .db
             .activity_between(since, i64::MAX)?
             .iter()
@@ -640,7 +641,7 @@ impl App {
     /// night. Looked into once a night, whatever it finds.
     // @project-doc docs/domains/20261206-steward_wiki.md#wiki_organize
     fn revisit_due(&self, s: &crate::steward::Settings) -> Result<Option<i64>> {
-        let (midnight, minute) = self.clock().today();
+        let (midnight, minute) = self.k.clock().today();
         self.revisit_due_for(revisit_slot(midnight, minute, s.revisit_at))
     }
 
@@ -668,8 +669,8 @@ impl App {
     /// follow-ups true, with Janus's checks. Logged, and appended to `log.md` even when nothing
     /// needed changing.
     pub async fn steward_revisit(self: &Arc<Self>, since: i64) -> Result<()> {
-        let l = self.language();
-        let c = self.clock();
+        let l = self.k.language();
+        let c = self.k.clock();
         let started = now_ms();
         let heading = tr!(l, "{} 回看", "{} revisit", c.format(started, "%Y-%m-%d %H:%M"));
         let era = self.back_era();
@@ -692,7 +693,7 @@ impl App {
             self.append_wiki_lines(&wake, &heading, &woke, Some(tr!(l, "没有要改的", "Nothing needed changing")))?;
         drop(one);
         woke?;
-        self.db.add_activity(&Activity::new(
+        self.k.db.add_activity(&Activity::new(
             ActivityData::Revisited(RevisitedLog { changed: lines }),
             None,
             now_ms(),
@@ -710,7 +711,7 @@ impl App {
         woke: &Result<String>,
         nothing: Option<String>,
     ) -> Result<usize> {
-        let lines = wake.wiki_log(self.language());
+        let lines = wake.wiki_log(self.k.language());
         let written = match (lines.is_empty(), &nothing, woke) {
             (false, _, _) => lines.clone(),
             (true, Some(n), Ok(_)) => vec![n.clone()],
@@ -735,11 +736,11 @@ impl App {
         let era = self.back_era();
         *self.steward.organized.lock().unwrap() = Some(started);
         self.collect_steward(SourceKind::ALL, Pace::Now).await?;
-        let l = self.language();
-        let c = self.clock();
+        let l = self.k.language();
+        let c = self.k.clock();
         // New is what came in since (when collected), not what happened since: a file copied
         // with its old date, a notification read after the service was down, are new too.
-        let look = self.db.items_to_look(since, LOOK_MAX)?;
+        let look = self.k.db.items_to_look(since, LOOK_MAX)?;
         let until = look.until.unwrap_or_else(now_ms);
         let folder = match folder {
             Some(id) => Some(id),
@@ -785,7 +786,7 @@ impl App {
         // Read up to where this look's items end: the next reads on from there. A look that
         // failed leaves it, and the next tries the same again.
         let count = look.items.len();
-        self.db.add_activity(&Activity::new(
+        self.k.db.add_activity(&Activity::new(
             ActivityData::Organized(OrganizedLog { since, until, count }),
             None,
             now_ms(),

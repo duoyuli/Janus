@@ -8,15 +8,14 @@ mod employee;
 mod engine;
 mod inbox;
 mod library;
-mod prefs;
 mod setup;
 mod steward;
-mod store;
 mod team;
 mod usage;
 
-use crate::app::{App, Config, Configs};
+use crate::app::{App, Configs};
 use anyhow::Result;
+use janus_kernel::Config;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -252,12 +251,12 @@ async fn main() -> Result<()> {
         |app| async move { app.sync_prices(false).await.map(drop) },
     );
 
-    let addr = app.cfg.addr.clone();
+    let addr = app.k.cfg.addr.clone();
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     // Where the `janus` command finds this Janus (`cli::Janus::find`).
     let bound = listener.local_addr()?.to_string();
     janus_base::config::logged(
-        janus_base::util::write_whole(&app.cfg.layout.addr_file(), bound.as_bytes()),
+        janus_base::util::write_whole(&app.k.cfg.layout.addr_file(), bound.as_bytes()),
         "address not written down",
     );
     // Only once nothing can stop the start: goals the restart broke off go on by themselves, and
@@ -268,7 +267,7 @@ async fn main() -> Result<()> {
     app.start_loops()?;
     // A git team with no memories yet gets its first consolidation from its commits.
     app.first_consolidations();
-    janus_base::config::log(format!("{VERSION} · http://{addr}  ·  home {}", app.cfg.layout.home().display()));
+    janus_base::config::log(format!("{VERSION} · http://{addr}  ·  home {}", app.k.cfg.layout.home().display()));
     // Phones on the local network, if the person let them in (`devices`).
     crate::api::lan::apply(&app);
     let service =

@@ -13,14 +13,14 @@ pub(crate) mod store;
 pub(crate) mod views;
 
 use crate::app::App;
-use crate::app::Change;
-use crate::app::told::{Happened, Listener};
 use crate::engine::session::mcp::session_token;
 use crate::engine::solo::Solo;
 use crate::engine::solo::ops::SoloFacts;
-use crate::store::db::RecordRow;
 use crate::team::run::orchestrator::Run;
 use anyhow::{Context, Result, bail};
+use janus_kernel::Change;
+use janus_kernel::records::RecordRow;
+use janus_kernel::told::{Happened, Listener};
 use janus_model::record::LogOwner;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
@@ -49,7 +49,7 @@ macro_rules! on_holding {
         }
     };
 }
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 pub(crate) use on_holding;
 
 /// What the action rule reads about a record, for the rule of its kind.
@@ -85,10 +85,11 @@ impl Holding {
 /// What holding does on what happened (`Happened`): the global stream and the steward hear of a
 /// record's status and of its deletion, a library item's servers stop in every router, and a
 /// session waiting for a seat gets one from the idlest.
-pub(crate) struct HoldingListener;
+pub(crate) struct HoldingListener(pub(crate) std::sync::Weak<App>);
 
 impl Listener for HoldingListener {
-    fn heard(&self, app: &App, what: Happened<'_>) {
+    fn heard(&self, what: Happened<'_>) {
+        let Some(app) = self.0.upgrade() else { return };
         match what {
             Happened::Status { id, status, .. } => app.record_changed(id, status),
             Happened::Gone(row) => app.status_told(row, row.status),
@@ -108,7 +109,7 @@ impl Listener for HoldingListener {
 impl App {
     /// Tell the global stream a record's status changed, with the Loop that dispatched it.
     pub(crate) fn record_changed(&self, record_id: &str, status: RecordStatus) {
-        if let Some(row) = self.db.record(record_id).ok().flatten() {
+        if let Some(row) = self.k.db.record(record_id).ok().flatten() {
             self.status_told(&row, status);
         }
     }
@@ -116,7 +117,7 @@ impl App {
     /// Tell the global stream record `row` is now `status` (or gone, after its deletion).
     pub(crate) fn status_told(&self, row: &RecordRow, status: RecordStatus) {
         let (run, owner, loop_id) = (row.id.to_string(), row.kind.owner(), row.origin.loop_id().map(str::to_string));
-        let _ = self.changes.send(Change::Run { run, owner, status, loop_id });
+        let _ = self.k.changes.send(Change::Run { run, owner, status, loop_id });
     }
 
     /// Tell the global stream the lists show record `id` differently while its status stays
@@ -124,7 +125,7 @@ impl App {
     /// events.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     fn relisted(&self, id: &str) {
-        if let Some(row) = self.db.record(id).ok().flatten() {
+        if let Some(row) = self.k.db.record(id).ok().flatten() {
             self.status_told(&row, row.status);
         }
     }
@@ -175,7 +176,7 @@ impl App {
     /// Whether run `run_id`'s latest delivery left work unfinished or its result held off the
     /// branch (`left_unfinished`). Unreadable, it does not.
     fn delivery_left_unfinished(&self, run_id: &str) -> bool {
-        janus_base::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading a run's delivery")
+        janus_base::config::logged(self.k.db.latest_event(run_id, EventKind::RunDelivered), "reading a run's delivery")
             .flatten()
             .and_then(|e| e.data)
             .is_some_and(|d| crate::engine::view::left_unfinished(&d))

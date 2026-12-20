@@ -32,7 +32,7 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     fn forget_run(&self, run: &Run) {
         if self.runs.remove(&run.hub.id).is_some() {
-            self.tell(Happened::Relisted(&run.hub.id));
+            self.k.tell(Happened::Relisted(&run.hub.id));
         }
     }
 }

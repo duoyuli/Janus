@@ -1,6 +1,6 @@
 //! The language Janus speaks to agents in, and `tr!` that picks a text's version in it. Which
-//! language that is, is the person's choice kept in `prefs`; each run takes it when it is created
-//! and keeps it, so a run's sessions never change language halfway.
+//! language that is, is the person's choice kept in `janus_kernel::prefs`; each run takes it when
+//! it is created and keeps it, so a run's sessions never change language halfway.
 
 use serde_json::Value;
 

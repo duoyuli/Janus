@@ -234,7 +234,7 @@ impl App {
             Way::Mail => {
                 let a = mail::Account { url: &c.url, address: &c.account, password: secrets.password() };
                 mail::check(&a).await?;
-                (None, mail::tools(self.language()))
+                (None, mail::tools(self.k.language()))
             }
             Way::Mcp { .. } => {
                 let b = self.open_signed(&whose, &c, &secrets, access).await?;
@@ -284,7 +284,7 @@ impl App {
         settings: &crate::steward::Settings,
         l: Lang,
     ) -> Result<String> {
-        let clock = self.clock();
+        let clock = self.k.clock();
         let me: Vec<String> = self.steward_me(settings)?.into_iter().map(|(m, _)| m).collect();
         let others: Vec<String> =
             self.connector_sources()?.into_iter().filter(|(s, _)| s.enabled).map(|(s, _)| s.label(l)).collect();
@@ -294,7 +294,8 @@ impl App {
                 None => (None, vec![]),
                 Some(id) => (
                     self.last_collected(id)?,
-                    self.db
+                    self.k
+                        .db
                         .latest_items(id, KNOWN_MAX)?
                         .iter()
                         .map(|it| {
@@ -342,7 +343,7 @@ impl App {
         let at = self.steward.collected.lock().unwrap().get(id).filter(|c| c.error().is_none()).map(|c| c.at);
         Ok(match at {
             Some(at) => Some(at),
-            None => self.db.latest_item_at(id)?,
+            None => self.k.db.latest_item_at(id)?,
         })
     }
 
@@ -445,7 +446,7 @@ impl App {
         run: CollectionRun<'_>,
         reading: Vec<Reading>,
     ) -> (Vec<Reading>, Result<String>) {
-        let l = self.language();
+        let l = self.k.language();
         let prompt = prompts::collect_now(l, matches!(run, CollectionRun::Preview));
         let mut wake = Wake::new(Task::Collect(Collecting { reading }), None, None);
         let woke = match run {
@@ -479,7 +480,7 @@ impl App {
         if !self.steward_ready(&settings) {
             return Ok(vec![]);
         }
-        let l = self.language();
+        let l = self.k.language();
         let mut held = vec![];
         let mut due = vec![];
         for (s, c) in self.connector_sources()? {
@@ -520,10 +521,10 @@ impl App {
         for r in reading {
             let (kept, skipped) = (r.kept.len(), r.skipped.len());
             let ReadFor::Source(id) = r.whose else { continue };
-            let new = self.db.keep_items(&id, &r.kept, &r.skipped);
+            let new = self.k.db.keep_items(&id, &r.kept, &r.skipped);
             if new.is_ok() && kept + skipped > 0 {
                 let log = CollectedLog { source: id.clone(), name: r.name.clone(), kept, skipped };
-                self.db.add_activity(&Activity::new(ActivityData::Collected(log), None, now_ms()))?;
+                self.k.db.add_activity(&Activity::new(ActivityData::Collected(log), None, now_ms()))?;
             }
             // What it kept before the agent failed stays; the card says it failed.
             let result = match (&failed, new) {
@@ -533,7 +534,7 @@ impl App {
             };
             out.push((id, result));
         }
-        self.db.expire_skipped(now_ms() - SKIPPED_MS)?;
+        self.k.db.expire_skipped(now_ms() - SKIPPED_MS)?;
         drop(held);
         Ok(out)
     }
@@ -546,7 +547,7 @@ impl App {
         secrets: Secrets,
         access: Option<String>,
     ) -> Result<(Vec<Item>, Vec<Skipped>)> {
-        let l = self.language();
+        let l = self.k.language();
         let name = c.preset.name(l);
         // A preview reads as if never collected: what is there is told of, not what was kept.
         let r = self.open_reading(ReadFor::Preview, name, c, secrets, access).await?;

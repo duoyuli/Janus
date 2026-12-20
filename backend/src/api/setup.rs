@@ -5,12 +5,12 @@ use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::agents::kinds::AgentKind;
 use crate::app::App;
-use crate::store::db::RecordsDb;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
 use janus_base::util::expand_home;
 use janus_base::wire_enum;
+use janus_kernel::records::RecordsDb;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -46,10 +46,10 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({
         "kinds": crate::agents::catalog::kinds(),
         "version": crate::VERSION,
-        "dataVersion": app.db.data_version().unwrap_or_default(),
-        "home": app.cfg.layout.home(),
+        "dataVersion": app.k.db.data_version().unwrap_or_default(),
+        "home": app.k.cfg.layout.home(),
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
-        "agentsDir": crate::engine::view::docs::tilde(&app.cfg.layout.agents().to_string_lossy()),
+        "agentsDir": crate::engine::view::docs::tilde(&app.k.cfg.layout.agents().to_string_lossy()),
         // An app update waits until this is empty: restarting the server would cut these runs off.
         "atWork": app.at_work(),
         // The audit log's filter each event kind shows under (`EventKind::audit_category`).
@@ -102,21 +102,21 @@ pub(super) async fn host_env(State(app): State<Arc<App>>) -> ApiResult {
 
 // @project-doc docs/domains/20261031-goal_mode.md#prompt_language
 pub(super) async fn language(State(app): State<Arc<App>>) -> ApiResult {
-    reply(json!({ "language": app.language() }))
+    reply(json!({ "language": app.k.language() }))
 }
 
 pub(super) async fn save_language(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.save_language(&body)?)
+    reply(app.k.save_language(&body)?)
 }
 
 /// The time zone Janus keeps time in, and the zones to choose from.
 // @project-doc docs/domains/20261202-time_zone.md#rules
 pub(super) async fn time_zone(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    reply(app.time_zone_view(lang)?)
+    reply(app.k.time_zone_view(lang)?)
 }
 
 pub(super) async fn save_time_zone(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.save_time_zone(&body)?)
+    reply(app.k.save_time_zone(&body)?)
 }
 
 pub(super) async fn save_host_env(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
@@ -274,7 +274,7 @@ pub(super) async fn employee_history(
 
 /// A chat's title as its list shows it, for the history naming where a proposal came from.
 fn chat_title(app: &App, chat: &str) -> Option<String> {
-    app.db.record(chat).ok().flatten().map(|row| crate::engine::view::goal_title(&row.goal))
+    app.k.db.record(chat).ok().flatten().map(|row| crate::engine::view::goal_title(&row.goal))
 }
 
 /// One version of a digital employee with what it changed from the one before.
@@ -316,14 +316,14 @@ pub(super) struct LocalConfigQuery {
 /// What 「复制本机配置」 would bring into an Agent of `kind`: the files and variable names, never
 /// their values.
 pub(super) async fn local_config(State(app): State<Arc<App>>, Params(q): Params<LocalConfigQuery>) -> ApiResult {
-    reply(crate::agents::local_config::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.cfg.host_home)?)
+    reply(crate::agents::local_config::local_preview(&q.kind, q.source.as_deref().unwrap_or(""), &app.k.cfg.host_home)?)
 }
 
 /// The ACP runtimes: installed versions, the newest known one, and any install in progress.
 /// The runtimes, each with its runtime line in `lang` (`setup_view::runtimes`).
 fn runtimes_in(app: &App, lang: janus_base::lang::Lang) -> Value {
     let list = crate::agents::runtimes::view::dress(app.runtimes(), janus_base::util::now_ms(), lang);
-    json!({ "runtimes": list, "dir": app.cfg.layout.runtimes() })
+    json!({ "runtimes": list, "dir": app.k.cfg.layout.runtimes() })
 }
 
 pub(super) async fn runtimes(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
@@ -381,7 +381,7 @@ pub(super) async fn inspect(
     Params(q): Params<InspectQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    reply(crate::setup::view::folder(&expand_home(q.path.trim(), &app.cfg.host_home), lang).await)
+    reply(crate::setup::view::folder(&expand_home(q.path.trim(), &app.k.cfg.host_home), lang).await)
 }
 
 /// How each employee's subtasks went in recent runs, with the line its editor shows (`line`).

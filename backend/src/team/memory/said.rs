@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::engine::session::RecordSnapshot;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::log::Event;
 
 /// How much of what was said in one run is told, and of one thing said, in characters.
@@ -109,10 +109,12 @@ impl App {
     /// then, else the member it was sent to, by their names in the run's members. Only what
     /// `keep` keeps of who said it, up to `SAID_MAX` characters of that.
     pub(crate) fn said_in(&self, run_id: &str, keep: fn(Speaker) -> bool) -> Vec<Said> {
-        let events =
-            janus_base::config::logged(self.db.events_of_kinds(run_id, SAID_EVENTS), "reading what was said in a run")
-                .unwrap_or_default();
-        let row = self.db.record(run_id).ok().flatten();
+        let events = janus_base::config::logged(
+            self.k.db.events_of_kinds(run_id, SAID_EVENTS),
+            "reading what was said in a run",
+        )
+        .unwrap_or_default();
+        let row = self.k.db.record(run_id).ok().flatten();
         let goal = row.as_ref().map(|r| r.goal.trim().to_string()).unwrap_or_default();
         let members =
             row.and_then(|r| RecordSnapshot::of(&r.snapshot).ok()).map(|s| s.members().to_vec()).unwrap_or_default();

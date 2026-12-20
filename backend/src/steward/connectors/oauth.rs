@@ -178,7 +178,7 @@ impl App {
         let m = match kept {
             Some(m) => m,
             None => {
-                let file = self.cfg.layout.steward_source_secrets(id);
+                let file = self.k.cfg.layout.steward_source_secrets(id);
                 let store = Store { secrets: Arc::new(Mutex::new(secrets.clone())), file: Some(file) };
                 let mut m = manager(c, None, store).await?;
                 if !m.initialize_from_store().await? {

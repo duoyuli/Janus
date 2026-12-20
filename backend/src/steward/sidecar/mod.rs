@@ -131,7 +131,7 @@ impl Drop for Installing<'_> {
 
 impl App {
     fn sidecar_dir(&self) -> PathBuf {
-        self.cfg.layout.steward_sidecar().join(version())
+        self.k.cfg.layout.steward_sidecar().join(version())
     }
 
     /// Whether this Janus's sidecar is installed, being installed, or failed to.
@@ -173,10 +173,10 @@ impl App {
     }
 
     fn install_sidecar(&self, dir: &Path) -> Result<()> {
-        let parent = self.cfg.layout.steward_sidecar();
+        let parent = self.k.cfg.layout.steward_sidecar();
         std::fs::create_dir_all(&parent)?;
-        let log = self.cfg.layout.steward_log();
-        crate::agents::runtimes::check_node(&self.cfg.node, "管家")?;
+        let log = self.k.cfg.layout.steward_log();
+        crate::agents::runtimes::check_node(&self.k.cfg.node, "管家")?;
         let staging = parent.join(format!(".staging-{}", janus_base::util::now_ms()));
         std::fs::create_dir_all(&staging)?;
         let result = (|| -> Result<()> {
@@ -212,10 +212,10 @@ impl App {
     /// Start a sidecar process from install `dir`: a built environment (no variables of Janus's
     /// own beyond the path and the proxy), its own empty working directory, killed when dropped.
     pub(crate) fn spawn_sidecar(&self, dir: &Path) -> Result<Process> {
-        let work = self.cfg.layout.steward_tmp();
+        let work = self.k.cfg.layout.steward_tmp();
         std::fs::create_dir_all(&work)?;
-        let log = janus_base::util::open_log(&self.cfg.layout.steward_log())?;
-        let mut cmd = tokio::process::Command::new(&self.cfg.node);
+        let log = janus_base::util::open_log(&self.k.cfg.layout.steward_log())?;
+        let mut cmd = tokio::process::Command::new(&self.k.cfg.node);
         cmd.arg(dir.join("sidecar.mjs"))
             .current_dir(&work)
             .env_clear()
@@ -298,7 +298,7 @@ impl App {
                     p.send(&v).await?;
                     continue;
                 }
-                Next::Line(None) => bail!("管家的进程意外退出了，详见 {}", self.cfg.layout.steward_log().display()),
+                Next::Line(None) => bail!("管家的进程意外退出了，详见 {}", self.k.cfg.layout.steward_log().display()),
                 Next::Line(Some(line)) => line,
             };
             let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };

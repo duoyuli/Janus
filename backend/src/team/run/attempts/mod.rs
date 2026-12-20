@@ -22,7 +22,6 @@ use crate::engine::session::converse::standing_instructions;
 use crate::engine::session::converse::system_layer;
 use crate::engine::session::messages::{HandingBack, Taken};
 use crate::engine::session::open::*;
-use crate::store::db::RecordsDb;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::member::{Handed, Question};
 use crate::team::run::orchestrator::prompts::*;
@@ -38,6 +37,7 @@ use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -265,7 +265,7 @@ impl App {
     fn retried_without_progress(&self, run: &Run, id: &str, n: i64) -> bool {
         let read = || -> Result<bool> {
             let kinds = [EventKind::AttemptLaunchRequested, EventKind::AttemptFailed, EventKind::SubtaskReopened];
-            let events = self.db.events_of_kinds(&run.hub.id, &kinds)?;
+            let events = self.k.db.events_of_kinds(&run.hub.id, &kinds)?;
             let mine: Vec<&Event> = events.iter().filter(|e| e.subtask.as_deref() == Some(id)).collect();
             let Some(at) =
                 mine.iter().rposition(|e| e.kind() == EventKind::AttemptLaunchRequested && e.attempt == Some(n))
@@ -283,7 +283,7 @@ impl App {
             if !retried {
                 return Ok(false);
             }
-            let since = self.db.events(&run.hub.id, mine[at].seq)?;
+            let since = self.k.db.events(&run.hub.id, mine[at].seq)?;
             Ok(!since
                 .iter()
                 .any(|e| e.subtask.as_deref() == Some(id) && e.attempt == Some(n) && e.kind().is_agent_progress()))
@@ -296,6 +296,7 @@ impl App {
     fn held_by_person(&self, run: &Run, id: &str) -> bool {
         let read = || -> Result<bool> {
             let Some(opened) = self
+                .k
                 .db
                 .events_of(&run.hub.id, EventKind::AttemptStarted, 0)?
                 .into_iter()
@@ -303,7 +304,7 @@ impl App {
             else {
                 return Ok(false);
             };
-            let since = self.db.events(&run.hub.id, opened.seq)?;
+            let since = self.k.db.events(&run.hub.id, opened.seq)?;
             Ok(crate::engine::session::history::held_when_stopped(&since, |e| e.subtask.as_deref() == Some(id)))
         };
         janus_base::config::logged(read(), "reading whether the person holds a session").unwrap_or(false)
@@ -313,7 +314,7 @@ impl App {
     /// logged, never turned into another outcome.
     fn store_attempt_end(&self, run: &Run, id: &str, n: i64, status: AttemptStatus, error: Option<&str>) {
         janus_base::config::logged(
-            self.db.update_attempt(
+            self.k.db.update_attempt(
                 &run.hub.id,
                 id,
                 n,
@@ -346,7 +347,7 @@ impl App {
             spec = opening().at_launch(member.kind, spec)?;
         }
         let started_ms = now_ms();
-        self.db.start_attempt(&run.hub.id, id, n, member_id, &spec.id, started_ms)?;
+        self.k.db.start_attempt(&run.hub.id, id, n, member_id, &spec.id, started_ms)?;
 
         let workdir = run.hub.workdir.clone();
         let log = self.dirs(run).log(&format!("{id}-a{n}.log"));
@@ -382,7 +383,7 @@ impl App {
             };
             let prompt =
                 (!held).then(|| first_prompt(run, id, n, &start, resumed.as_ref(), followup_from.as_deref(), &notes));
-            self.db.update_attempt(
+            self.k.db.update_attempt(
                 &run.hub.id,
                 id,
                 n,
@@ -1027,7 +1028,7 @@ impl App {
         // into another outcome.
         let store = |status: &str, details: Value| {
             janus_base::config::logged(
-                self.db.insert_verification(&VerificationRow {
+                self.k.db.insert_verification(&VerificationRow {
                     run_id: &run.hub.id,
                     subtask: id,
                     attempt: n,
@@ -1087,7 +1088,7 @@ impl App {
     /// since (and was retried by the person) starts fresh, not from an old error.
     pub(crate) fn db_last_error(&self, run_id: &str, subtask: &str) -> Option<String> {
         let ends = [EventKind::AttemptFailed, EventKind::SubtaskSucceeded];
-        janus_base::config::logged(self.db.events_of_kinds(run_id, &ends), "reading a subtask's last error")?
+        janus_base::config::logged(self.k.db.events_of_kinds(run_id, &ends), "reading a subtask's last error")?
             .into_iter()
             .rev()
             .find(|e| e.subtask.as_deref() == Some(subtask))

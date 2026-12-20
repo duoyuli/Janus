@@ -217,7 +217,7 @@ async fn mcp_values_stay_out_of_records() {
     assert_eq!(app.mcp_values(&item.id).env["GITHUB_TOKEN"], "ghp-secret");
     let view = app.library_view().unwrap().to_string();
     assert!(!view.contains("ghp-secret") && view.contains("\"set\":true"), "{view}");
-    let db = std::fs::read(app.cfg.layout.db()).unwrap();
+    let db = std::fs::read(app.k.cfg.layout.db()).unwrap();
     assert!(!String::from_utf8_lossy(&db).contains("ghp-secret"));
     use std::os::unix::fs::PermissionsExt;
     let mode = std::fs::metadata(app.values_path(&item.id).unwrap()).unwrap().permissions().mode();
@@ -277,7 +277,7 @@ async fn deleting_a_server_being_prepared_leaves_nothing_behind() {
     app.delete_item(&item.id).await.unwrap();
     assert!(!app.library.warm.lock().unwrap().contains_key(&item.id), "no result kept for it");
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    for path in app.cfg.layout.item_paths(&item.id) {
+    for path in app.k.cfg.layout.item_paths(&item.id) {
         assert!(!path.exists(), "{} came back", path.display());
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -410,7 +410,7 @@ async fn sources_with_news_update_on_their_own() {
     assert!(dressed["problem"].to_string().contains("自动更新失败"), "{dressed}");
     assert_eq!(app.library_view().unwrap()["autoUpdate"], false);
     assert!(app.save_library_settings(&json!({ "autoUpdate": "yes" })).is_err());
-    let mut changes = app.changes.subscribe();
+    let mut changes = app.k.changes.subscribe();
     app.save_library_settings(&json!({ "autoUpdate": true })).unwrap();
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
         while app.sources().unwrap()[0].has_news() {
@@ -425,9 +425,9 @@ async fn sources_with_news_update_on_their_own() {
     );
     // Checking touches no source's folder: one deleted while it was being asked leaves none.
     let id = app.sources().unwrap()[0].id.clone();
-    std::fs::remove_dir_all(app.cfg.layout.source(&id)).unwrap();
+    std::fs::remove_dir_all(app.k.cfg.layout.source(&id)).unwrap();
     app.check_sources().await.unwrap();
-    assert!(!app.cfg.layout.source(&id).exists(), "the check made no folder");
+    assert!(!app.k.cfg.layout.source(&id).exists(), "the check made no folder");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

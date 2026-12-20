@@ -71,7 +71,7 @@ impl App {
         let mut failures = 0;
         let mut started = false;
         loop {
-            let Some(link) = self.db.wechat_link()?.filter(|l| l.id == conn.link.id) else { return Ok(()) };
+            let Some(link) = self.k.db.wechat_link()?.filter(|l| l.id == conn.link.id) else { return Ok(()) };
             match link.lapse {
                 Some(Lapsed { how: Lapse::Stopped, .. }) => return Ok(()),
                 Some(Lapsed { how: Lapse::Paused, at }) => {
@@ -99,7 +99,7 @@ impl App {
                 Ok(Some(u)) if u.error == Some(STALE_TOKEN) => {
                     let next = if link.lapse.is_none() { Lapse::Paused } else { Lapse::Stopped };
                     janus_base::config::log(format!("微信：凭据失效（{}）", next.as_str()));
-                    self.db.set_wechat_lapse(&link.id, Some(Lapsed { how: next, at: now_ms() }))?;
+                    self.k.db.set_wechat_lapse(&link.id, Some(Lapsed { how: next, at: now_ms() }))?;
                     self.steward_changed();
                     continue;
                 }
@@ -122,7 +122,7 @@ impl App {
             failures = 0;
             if link.lapse.is_some() {
                 janus_base::config::log("微信：凭据又能用了");
-                self.db.set_wechat_lapse(&link.id, None)?;
+                self.k.db.set_wechat_lapse(&link.id, None)?;
                 started = false;
                 // What waited while it was paused goes now, if WeChat still takes it.
                 self.queue_wechat_waiting()?;
@@ -161,7 +161,7 @@ impl App {
         }
         let batch: Vec<WechatIn> =
             kept.iter().map(|(key, said, _)| WechatIn { key: key.clone(), said: said.as_ref() }).collect();
-        let Some(fresh) = self.db.wechat_received(&conn.link.id, &batch, &u.cursor, last_in, now_ms())? else {
+        let Some(fresh) = self.k.db.wechat_received(&conn.link.id, &batch, &u.cursor, last_in, now_ms())? else {
             return Ok(None);
         };
         let mut replies = vec![];
@@ -197,7 +197,7 @@ impl App {
         let mut answering = tokio::task::JoinSet::new();
         while let Some(r) = rx.recv().await {
             while answering.try_join_next().is_some() {}
-            let l = self.language();
+            let l = self.k.language();
             match r {
                 Reply::NotText { context, at } => {
                     let text = tr!(
@@ -247,7 +247,7 @@ impl App {
     /// Note what became of the answer to message `id`, when anything did.
     fn wechat_answered(&self, id: &str, outcome: Option<WechatDelivery>) {
         if let Some(d) = outcome
-            && let Err(e) = self.db.set_outbox(id, d, now_ms())
+            && let Err(e) = self.k.db.set_outbox(id, d, now_ms())
         {
             janus_base::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
         }
@@ -261,7 +261,7 @@ impl App {
         if pictures.is_empty() {
             return true;
         }
-        let l = self.language();
+        let l = self.k.language();
         let words = !said.text.trim().is_empty();
         let (mut kept, mut notes) = (vec![], vec![]);
         for (i, m) in pictures.iter().enumerate() {
@@ -278,7 +278,7 @@ impl App {
                 vec![]
             }
         };
-        match self.db.set_message_pictures(&said.id, &images, note.as_deref()) {
+        match self.k.db.set_message_pictures(&said.id, &images, note.as_deref()) {
             Ok(Some(m)) => *said = m,
             Ok(None) => {}
             Err(e) => janus_base::config::log(format!("微信：没记下图片：{e:#}")),
@@ -312,7 +312,7 @@ impl App {
             Ok(Some(a)) if a.deliver => {
                 let d = self.send_wechat(conn, &a.reply.text, context, at).await;
                 for id in &a.with {
-                    if let Err(e) = self.db.set_outbox(id, d, now_ms()) {
+                    if let Err(e) = self.k.db.set_outbox(id, d, now_ms()) {
                         janus_base::config::log(format!("微信：没记下回答发回的结果：{e:#}"));
                     }
                 }
@@ -329,7 +329,7 @@ impl App {
                 if !self.wechat_live(conn.era) {
                     return Some(WechatDelivery::Disconnected);
                 }
-                let l = self.language();
+                let l = self.k.language();
                 let text = tr!(
                     l,
                     "这次没能回答，原因写在 Mac 上管家的页面里。",
@@ -364,7 +364,7 @@ impl App {
             Some(WechatDelivery::Disconnected)
         } else if now_ms() - at > REPLY_WINDOW {
             Some(WechatDelivery::Expired)
-        } else if self.db.wechat_link().ok().flatten().is_none_or(|l| l.id != conn.link.id || l.lapse.is_some()) {
+        } else if self.k.db.wechat_link().ok().flatten().is_none_or(|l| l.id != conn.link.id || l.lapse.is_some()) {
             Some(WechatDelivery::Lapsed)
         } else {
             None

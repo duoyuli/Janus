@@ -81,7 +81,7 @@ impl CommandsDb for Db {
 mod tests {
     use super::*;
     use crate::app::testkit::temp_db;
-    use crate::store::db::RecordsDb;
+    use janus_kernel::testkit::TestRecords;
     use janus_model::record::RecordKind;
     use serde_json::json;
 

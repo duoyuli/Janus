@@ -14,7 +14,7 @@ use crate::steward::tests::typed;
 use janus_base::lang::Lang;
 
 fn notes(app: &App) -> usize {
-    app.db.messages(0).unwrap().iter().filter(|m| m.kind == MessageKind::Team).count()
+    app.k.db.messages(0).unwrap().iter().filter(|m| m.kind == MessageKind::Team).count()
 }
 
 /// The person's own run asks: written into the steward's conversation and answered there; once
@@ -43,10 +43,10 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     let waiting = |seen: String, part: &str| seen.split_once(part).map(|(_, w)| w.to_string()).unwrap_or_default();
     let zh = waiting(say(&h.app, "call overview {}").await, "等用户处理的");
     assert!(zh.contains(&format!("- {run} · 「ws」团队 · 人自己提的 · ")) && zh.contains("#1"), "{zh}");
-    h.app.save_language(&json!({ "language": "en" })).unwrap();
+    h.app.k.save_language(&json!({ "language": "en" })).unwrap();
     let en = waiting(say(&h.app, "call overview {}").await, "Waiting on the person");
     assert!(en.contains(&format!("- {run} · the ws team · ")), "{en}");
-    h.app.save_language(&json!({ "language": "zh" })).unwrap();
+    h.app.k.save_language(&json!({ "language": "zh" })).unwrap();
     let answer = say(&h.app, &format!("#1 用 A\ncall answer_run {}", json!({ "n": 1, "answer": "用 A" }))).await;
     assert!(answer.contains("已把 #1 的回复转给「ws」团队：用 A"), "{answer}");
     assert!(has(&events(&h.app, &run), "question.answered"));
@@ -56,11 +56,11 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     let (text, err) = ask("要不要发版？").await;
     assert!(!err, "{text}");
     let off = wait_for(&h.app, |n| n == 2).await;
-    let off = h.app.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).nth(off).unwrap();
+    let off = h.app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).nth(off).unwrap();
     assert!(off.text.contains("要不要发版？"), "{}", off.text);
     assert!(off.text.trim_end().ends_with("在 Mac 上的 Janus 或手机网页里处理。"), "{}", off.text);
     assert!(!off.text.contains("回复时带上"), "{}", off.text);
-    let n = h.app.db.team_message(&off.id).unwrap().unwrap().n;
+    let n = h.app.k.db.team_message(&off.id).unwrap().unwrap().n;
     let refused = say(&h.app, &format!("#{n} 发\ncall answer_run {}", json!({ "n": n, "answer": "发" }))).await;
     assert!(refused.contains("设成了「不能派」"), "{refused}");
     assert_eq!(events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "question.answered").count(), 1);
@@ -74,14 +74,14 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     })
     .await;
     tokio::time::sleep(Duration::from_millis(800)).await;
-    assert_eq!(notes(&h.app), 2, "{:?}", h.app.db.messages(0).unwrap());
+    assert_eq!(notes(&h.app), 2, "{:?}", h.app.k.db.messages(0).unwrap());
 
     // Back on: a delivery of the person's run is theirs to read, not written.
     h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     tokio::time::sleep(Duration::from_millis(800)).await;
-    assert_eq!(notes(&h.app), 2, "{:?}", h.app.db.messages(0).unwrap());
+    assert_eq!(notes(&h.app), 2, "{:?}", h.app.k.db.messages(0).unwrap());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -105,7 +105,7 @@ async fn a_team_cannot_answer_for_the_person() {
     assert!(!has(&events(&h.app, &run), "question.answered"));
     // The model read the question as Janus's notice, not as the person's words nor its own.
     let start: Value =
-        serde_json::from_str(&std::fs::read_to_string(h.app.cfg.layout.steward_tmp().join("start.json")).unwrap())
+        serde_json::from_str(&std::fs::read_to_string(h.app.k.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap();
     let history = start["history"].as_array().unwrap();
     let notice = history.iter().find(|m| m["text"].as_str().unwrap_or("").contains("用户已同意")).unwrap();
@@ -140,7 +140,7 @@ async fn what_the_listener_missed_is_caught_up_once() {
     assert_eq!(notes(&h.app), 0, "asked before it listened");
     h.app.catch_up_team_messages(before).unwrap();
     h.app.catch_up_team_messages(before).unwrap();
-    assert_eq!(notes(&h.app), 1, "{:?}", h.app.db.messages(0).unwrap());
+    assert_eq!(notes(&h.app), 1, "{:?}", h.app.k.db.messages(0).unwrap());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -153,7 +153,7 @@ async fn wait_for(app: &App, done: impl Fn(usize) -> bool) -> usize {
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("team messages: {:?}", app.db.messages(0).unwrap());
+    panic!("team messages: {:?}", app.k.db.messages(0).unwrap());
 }
 
 /// A run Janus paused, its lead broken off again with nothing done, is written into the
@@ -203,7 +203,7 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
     let went = say(&h.app, &format!("重试\ncall retry_run {}", json!({ "run": run }))).await;
     assert!(went.contains("从中断处继续"), "{went}");
     wait_until(&h.app, &run, "it goes on", |e| has(e, "run.recovered")).await;
-    let kinds: Vec<ActivityKind> = h.app.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
+    let kinds: Vec<ActivityKind> = h.app.k.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
     assert!(kinds.contains(&ActivityKind::Retried), "{kinds:?}");
 
     let view = h
@@ -223,7 +223,7 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
     let woke = say(&h.app, &format!("叫醒值班\ncall wake_loop {}", json!({ "loop": id }))).await;
     assert!(woke.contains("现在醒来"), "{woke}");
     wait_until(&h.app, &solo, "the Loop wakes", |e| has(e, "loop.woke")).await;
-    let kinds: Vec<ActivityKind> = h.app.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
+    let kinds: Vec<ActivityKind> = h.app.k.db.activity(50).unwrap().iter().map(|e| e.kind()).collect();
     assert!(kinds.contains(&ActivityKind::LoopWoken), "{kinds:?}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -254,7 +254,7 @@ async fn a_quiet_lead_is_told_in_the_conversation() {
         "the lead moved again"
     );
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(notes(&h.app), 1, "moving again is not told: {:?}", h.app.db.messages(0).unwrap());
+    assert_eq!(notes(&h.app), 1, "moving again is not told: {:?}", h.app.k.db.messages(0).unwrap());
 
     // The switch off: another run's quiet lead is not told.
     std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
@@ -263,7 +263,7 @@ async fn a_quiet_lead_is_told_in_the_conversation() {
     let other = other.unwrap();
     wait_until(&h.app, &other, "the lead stalls", |e| has(e, "lead.stalled")).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(notes(&h.app), 1, "{:?}", h.app.db.messages(0).unwrap());
+    assert_eq!(notes(&h.app), 1, "{:?}", h.app.k.db.messages(0).unwrap());
     act(&h, &other, json!({ "type": "cancel" }));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

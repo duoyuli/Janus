@@ -83,7 +83,8 @@ async fn a_folder_changes_only_once_the_person_runs_the_plan_and_it_all_undoes()
     assert!(app.run_tidy_plan(&pid, RunTidyPlan::default()).is_err(), "a plan runs once");
     assert!(app.steward_view(Lang::Zh, None).unwrap()["today"]["tidyPlans"].as_array().unwrap().is_empty());
 
-    let tidied = app.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
+    let tidied =
+        app.k.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
     let undone = app.undo_steward(&tidied.id).await.unwrap();
     assert_eq!(undone["left"], json!([]));
     assert!(dl.join("app.dmg").exists() && dl.join("shot.png").exists(), "all back where it was");
@@ -103,7 +104,7 @@ async fn running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left
     let id = folder(&app, &dl);
     app.update_steward_source(&id, typed(json!({ "tidy": "daily" }))).unwrap();
     look(&app, &id).await;
-    let plan = app.db.open_tidy_plans().unwrap().remove(0);
+    let plan = app.k.db.open_tidy_plans().unwrap().remove(0);
     let at = |op: &str, path: &str| {
         plan.changes
             .iter()
@@ -124,9 +125,9 @@ async fn running_a_plan_leaves_alone_what_changed_since_and_what_the_person_left
 
     // Another plan, set aside: nothing changes.
     look(&app, &id).await;
-    let next = app.db.open_tidy_plans().unwrap().remove(0);
+    let next = app.k.db.open_tidy_plans().unwrap().remove(0);
     app.dismiss_tidy_plan(&next.id).unwrap();
-    assert_eq!(app.db.tidy_plan(&next.id).unwrap().unwrap().state, PlanState::Dismissed);
+    assert_eq!(app.k.db.tidy_plan(&next.id).unwrap().unwrap().state, PlanState::Dismissed);
     assert!(dl.join("old.dmg").exists());
     assert!(app.run_tidy_plan(&next.id, RunTidyPlan::default()).is_err());
 }
@@ -144,12 +145,12 @@ async fn one_plan_waits_per_folder_and_a_look_reaches_only_its_own() {
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     app.update_steward_source(&other, typed(json!({ "tidy": "weekly" }))).unwrap();
     look(&app, &id).await;
-    let first = app.db.open_tidy_plans().unwrap().remove(0);
+    let first = app.k.db.open_tidy_plans().unwrap().remove(0);
     look(&app, &id).await;
-    let open = app.db.open_tidy_plans().unwrap();
+    let open = app.k.db.open_tidy_plans().unwrap();
     assert_eq!(open.len(), 1);
     assert_ne!(open[0].id, first.id);
-    assert_eq!(app.db.tidy_plan(&first.id).unwrap().unwrap().state, PlanState::Replaced);
+    assert_eq!(app.k.db.tidy_plan(&first.id).unwrap().unwrap().state, PlanState::Replaced);
     // The prompt said a plan was waiting.
     assert!(
         crate::steward::tests::started(&app)["prompt"]
@@ -195,7 +196,7 @@ async fn a_plan_stays_in_its_folder_and_keeps_what_is_recent() {
         let answer = say(&app, &propose(changes)).await;
         assert!(answer.contains(says), "{says}: {answer}");
     }
-    assert!(app.db.open_tidy_plans().unwrap().is_empty(), "none kept");
+    assert!(app.k.db.open_tidy_plans().unwrap().is_empty(), "none kept");
     // The same checks on the folder alone: a folder holding something new is recent too.
     std::fs::create_dir_all(dl.join("old")).unwrap();
     std::fs::write(dl.join("old/fresh.txt"), "x").unwrap();
@@ -213,37 +214,39 @@ async fn undo_names_what_it_could_not_put_back() {
     let id = folder(&app, &dl);
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     look(&app, &id).await;
-    let plan = app.db.open_tidy_plans().unwrap().remove(0);
+    let plan = app.k.db.open_tidy_plans().unwrap().remove(0);
     app.run_tidy_plan(&plan.id, RunTidyPlan::default()).unwrap();
     std::fs::write(dl.join("app.dmg"), "another").unwrap();
-    let tidied = app.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
+    let tidied =
+        app.k.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
     let undone = app.undo_steward(&tidied.id).await.unwrap();
     assert_eq!(undone["left"], json!(["「app.dmg」那里已经有了别的，它留在废纸篓里"]));
     assert!(dl.join("shot.png").exists(), "the rest came back");
     // What is left stays on the row, to be tried again once its place is free.
-    let row = app.db.activity_entry(&tidied.id).unwrap().unwrap();
+    let row = app.k.db.activity_entry(&tidied.id).unwrap().unwrap();
     assert!(row.undone_at.is_none(), "not undone while something is left");
     let ActivityData::Tidied(t) = &row.data else { panic!("a tidied row") };
     assert_eq!(t.done.len(), 1, "only what is left: {t:?}");
     std::fs::remove_file(dl.join("app.dmg")).unwrap();
     assert_eq!(app.undo_steward(&tidied.id).await.unwrap()["left"], json!([]));
     assert!(dl.join("app.dmg").exists(), "back from the Trash");
-    assert!(app.db.activity_entry(&tidied.id).unwrap().unwrap().undone_at.is_some());
+    assert!(app.k.db.activity_entry(&tidied.id).unwrap().unwrap().undone_at.is_some());
     assert!(app.undo_steward(&tidied.id).await.is_err(), "undone once");
     // Two undos of a row at once: one claims it, the other finds it taken.
-    assert!(!app.db.claim_undo(&tidied.id, 1).unwrap());
+    assert!(!app.k.db.claim_undo(&tidied.id, 1).unwrap());
     // A source moved to another folder cannot be undone at all.
     let (app, d) = ready("tidy-undo-moved");
     let dl = downloads(&d);
     let id = folder(&app, &dl);
     app.update_steward_source(&id, typed(json!({ "tidy": "weekly" }))).unwrap();
     look(&app, &id).await;
-    let plan = app.db.open_tidy_plans().unwrap().remove(0);
+    let plan = app.k.db.open_tidy_plans().unwrap().remove(0);
     app.run_tidy_plan(&plan.id, RunTidyPlan::default()).unwrap();
     let elsewhere = d.join("Elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
     app.update_steward_source(&id, typed(json!({ "path": elsewhere }))).unwrap();
-    let tidied = app.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
+    let tidied =
+        app.k.db.activity(10).unwrap().into_iter().find(|e| matches!(e.data, ActivityData::Tidied(_))).unwrap();
     assert!(app.undo_steward(&tidied.id).await.is_err());
 }
 

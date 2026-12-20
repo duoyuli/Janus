@@ -27,7 +27,7 @@ impl App {
     ) -> RecordsTurn<'a, H> {
         let reader = h.hub().records.lock().unwrap().remove(sid).or_else(|| {
             let member = h.hub().member(ctx.member)?;
-            crate::agents::agent_records::Reader::new(member.kind, self.cfg.layout.agent_config(&member.agent), sid)
+            crate::agents::agent_records::Reader::new(member.kind, self.k.cfg.layout.agent_config(&member.agent), sid)
         });
         let next = tokio::time::Instant::now() + crate::agents::agent_records::EVERY;
         RecordsTurn { app: self, h, ctx, reader, next }

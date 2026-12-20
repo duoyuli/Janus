@@ -32,6 +32,7 @@ toml = "1.2"
 unicode-normalization = "0.1"
 janus-assets = { path = "crates/janus-assets" }
 janus-base = { path = "crates/janus-base" }
+janus-kernel = { path = "crates/janus-kernel" }
 janus-migrations = { path = "crates/janus-migrations" }
 janus-model = { path = "crates/janus-model" }
 janus-store = { path = "crates/janus-store" }
@@ -60,6 +61,7 @@ serde.workspace = true
 serde_json.workspace = true
 janus-assets.workspace = true
 janus-base.workspace = true
+janus-kernel.workspace = true
 janus-migrations.workspace = true
 janus-model.workspace = true
 janus-store.workspace = true

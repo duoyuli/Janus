@@ -1,7 +1,7 @@
 //! What a period's usage reads from the records: the runs and Solos at work in it.
 
-use crate::store::db::sql_kinds;
 use anyhow::Result;
+use janus_kernel::records::sql_kinds;
 use janus_model::record::events::EventKind;
 use janus_store::Db;
 use rusqlite::params;

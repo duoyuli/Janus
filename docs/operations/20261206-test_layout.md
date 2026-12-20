@@ -27,7 +27,8 @@
 | `backend/crates/janus-base/src/config.rs` 的 `tests` | 日志时间格式；局域网监听地址是一个地址或所有接口；并发和 token 的设置按范围收紧，忽略非正数 |
 | `backend/crates/janus-base/src/process.rs` 的 `tests` | 结束 Agent 的进程组时，组长先退出、它启动的忽略 TERM 的进程也被结束 |
 | `backend/crates/janus-base/src/search.rs` 的 `tests` | 切词（中日韩切相邻两字、全角折成半角、数字自成一词）、少见的词和标题命中排前面、FTS5 查询给每个词加引号；评测集 `testdata/search_eval.json` 的每条查询要找的记录都在前 3 |
-| `backend/crates/janus-base/src/text.rs`、`lang.rs`、`prefs.rs`、`front_matter.rs` 的 `tests` | 中日韩文字一字算一个 token，写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；时区偏移写成 GMT；front matter 的字段读回和写出的一样 |
+| `backend/crates/janus-base/src/text.rs`、`lang.rs`、`front_matter.rs` 的 `tests` | 中日韩文字一字算一个 token，写给人看的数字只有一种写法，斜杠命令是斜杠加名字，摘录取第一段正文，截断按字符计并标出；`tr` 按语言挑出版本并取出名字；front matter 的字段读回和写出的一样 |
+| `backend/crates/janus-kernel/src/told.rs`、`prefs.rs` 的 `tests` | 登记的监听者按登记的顺序听到发生的事，登记之前说的没人听到，监听者只登记一次；时区偏移写成 GMT |
 | `backend/crates/janus-architecture/tests/architecture.rs`，文档库那几条在它的子模块 `architecture/doc_library.rs` | 能对着源码核对的约定，一条一个测试，列表见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules) |
 
 <a id="tests_storage"></a>
@@ -35,11 +36,11 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `backend/src/store/db/mod.rs` 的 `tests` | Run 列表分页时每个 Run 只出现一次、最新 50 个以外的 Run 仍找得到；事件日志读到某个位置或按种类读 |
+| `backend/crates/janus-kernel/src/records/mod.rs` 的 `tests` | Run 列表分页时每个 Run 只出现一次、最新 50 个以外的 Run 仍找得到；事件日志读到某个位置或按种类读 |
 | `backend/src/team/run/store/mod.rs` 的 `tests` | Run 的状态只按合法的转移写入、在干活的 Run 和 Solo 正是 `is_active` 说的那些；团队删掉后它的 Run 仍记着团队；删除 Run 的行，其他 Run 不受影响 |
 | `backend/src/engine/action/store.rs` 的 `tests` | `commandId` 在释放前只能领一次 |
 | `backend/crates/janus-migrations/src/relocate/tests.rs` | 数据版本 14 把一个旧布局的 home（任务在真实的 worktree 中、对话、Agent、资源库各一个）整理进新布局：每个文件到了新位置，数据库、事件、Agent 的会话记录和设置、它在 HOME 里装的工具（文本和符号链接）里的旧路径改成新路径（只替换完整的名字），Claude Code 的项目目录跟着改名，原仓库知道 worktree 的新位置，再执行一次什么都不改 |
-| `backend/crates/janus-migrations/src/tests/mod.rs` 和 `tests/` 下按领域分的文件（`agents`、`employees`、`runs`、`steward`），`steward_tests.rs`；`backend/src/store/tests/` 下同样按领域分的文件 | 见[数据升级测试](20261206-e2e_tests.md#upgrade_tests)；新迁移的测试放进对应领域的文件或新建一个，只看数据库的放迁移包，要用今天的代码读的放 `janus`；另外检查版本 11 从资源和 Run 快照中的资源删掉 `reach`、数字员工不再有 `resources`、版本 28 移出通用数字员工（没用也没改的删除连同头像，改过或团队在用的留给用户）并把「产品上线」改名「产品研发」、版本 15 加上「老友」（用户自己的同 id 数字员工保留，文本完全一样时才认作默认数字员工）、版本 7 把预设类型的 Agent 改为 Claude Code 并保留用户改过的变量、版本 10 给 worktree 中的旧 Run 记下检出的分支（分支的历史不含 Run 的起点时为 `null`） |
+| `backend/crates/janus-migrations/src/tests/mod.rs` 和 `tests/` 下按领域分的文件（`agents`、`employees`、`runs`、`steward`），`steward_tests.rs`；`backend/src/app/tests/` 下同样按领域分的文件 | 见[数据升级测试](20261206-e2e_tests.md#upgrade_tests)；新迁移的测试放进对应领域的文件或新建一个，只看数据库的放迁移包，要用今天的代码读的放 `janus`；另外检查版本 11 从资源和 Run 快照中的资源删掉 `reach`、数字员工不再有 `resources`、版本 28 移出通用数字员工（没用也没改的删除连同头像，改过或团队在用的留给用户）并把「产品上线」改名「产品研发」、版本 15 加上「老友」（用户自己的同 id 数字员工保留，文本完全一样时才认作默认数字员工）、版本 7 把预设类型的 Agent 改为 Claude Code 并保留用户改过的变量、版本 10 给 worktree 中的旧 Run 记下检出的分支（分支的历史不含 Run 的起点时为 `null`） |
 
 <a id="tests_setup"></a>
 ### 设置、Agent、数字员工与资源库

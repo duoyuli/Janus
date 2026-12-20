@@ -40,7 +40,7 @@ pub struct Words {
     pub title: String,
     /// A Loop's session: the Loop's name as it is now (`LoopDef::title`), while the Loop exists.
     pub loop_title: Option<String>,
-    /// The time zone the reader's times are written in (`App::time_zone`).
+    /// The time zone the reader's times are written in (`Kernel::time_zone`).
     pub zone: jiff::tz::TimeZone,
 }
 

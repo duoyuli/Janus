@@ -9,7 +9,7 @@ use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 /// When a Loop wakes by itself, as stored with it. It is read in Janus's time zone
-/// (`App::time_zone`), so changing that zone moves every Loop's clock with it.
+/// (`Kernel::time_zone`), so changing that zone moves every Loop's clock with it.
 // @project-doc docs/domains/20261121-loops.md#schedule
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Schedule {

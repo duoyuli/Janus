@@ -88,7 +88,7 @@ impl App {
             employee_prompt: employee.prompt.clone(),
             resources: library.to_vec(),
             employee: employee.id.clone(),
-            employee_version: self.db.employee_version(&employee.id)?,
+            employee_version: self.k.db.employee_version(&employee.id)?,
             agent_name: agent.name,
             propose_employees: employee.propose_employees,
         })
@@ -103,7 +103,7 @@ impl App {
         members: &[Member],
         lang: janus_base::lang::Lang,
     ) -> Result<()> {
-        let uses = self.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect();
+        let uses = self.k.db.skill_uses()?.into_iter().map(|(id, (n, _))| (id, n)).collect();
         for m in members {
             crate::library::bundle(&self.store_dir(), m.kind, &m.resources, &uses, &dirs.bundle(&m.id), lang)?;
         }

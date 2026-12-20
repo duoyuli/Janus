@@ -25,13 +25,13 @@ pub(super) async fn usage(
     Params(q): Params<PeriodQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let zone = app.time_zone();
+    let zone = app.k.time_zone();
     let now = janus_base::util::now_ms();
     let period = summary::Period::parse(&q.period)
         .ok_or_else(|| ApiError::bad_request(format!("没有这个区间：{}", q.period)))?;
     let (from, to) = summary::range(period, now, &zone).ok_or_else(|| ApiError::bad_request("算不出这个区间"))?;
     let prices = app.prices();
-    let usage = period_usage::of(&app.db, from, to, &zone, prices.as_deref())?;
+    let usage = period_usage::of(&app.k.db, from, to, &zone, prices.as_deref())?;
     reply(json!({ "summary": summary::summary(&usage, now, &zone, lang), "usage": usage }))
 }
 

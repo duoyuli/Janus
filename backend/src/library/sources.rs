@@ -195,11 +195,12 @@ async fn fetch(dir: &Path, clone_url: &str, git_ref: &str) -> Result<String> {
 impl App {
     fn source_dir(&self, id: &str) -> Result<PathBuf> {
         janus_base::util::check_id(id)?;
-        Ok(self.cfg.layout.source(id))
+        Ok(self.k.cfg.layout.source(id))
     }
 
     pub(super) fn sources(&self) -> Result<Vec<Source>> {
-        self.db
+        self.k
+            .db
             .list_config(ConfigKind::LibrarySource)?
             .into_iter()
             .map(|v| serde_json::from_value(v).context("来源记录无法读取"))
@@ -207,12 +208,12 @@ impl App {
     }
 
     fn source(&self, id: &str) -> Result<Source> {
-        let v = self.db.get_config(ConfigKind::LibrarySource, id)?.ok_or_else(|| anyhow!("来源 {id} 不存在"))?;
+        let v = self.k.db.get_config(ConfigKind::LibrarySource, id)?.ok_or_else(|| anyhow!("来源 {id} 不存在"))?;
         serde_json::from_value(v).context("来源记录无法读取")
     }
 
     pub(super) fn put_source(&self, s: &Source) -> Result<()> {
-        self.db.put_config(ConfigKind::LibrarySource, &s.id, &serde_json::to_value(s)?, now_ms())
+        self.k.db.put_config(ConfigKind::LibrarySource, &s.id, &serde_json::to_value(s)?, now_ms())
     }
 
     /// A source as the app shows it: whether the remote moved on, and which offers are imported.
@@ -358,14 +359,14 @@ impl App {
     /// Whether a source the check finds news in is updated on its own; on until the person turns
     /// it off.
     pub fn auto_update_sources(&self) -> bool {
-        self.db.app_setting_or_default::<LibrarySettings>().auto_update
+        self.k.db.app_setting_or_default::<LibrarySettings>().auto_update
     }
 
     /// Turn auto-update on or off. Turned on, the sources already waiting are updated now, in the
     /// background: the app hears of it on the global stream.
     pub fn save_library_settings(self: &Arc<Self>, body: &Value) -> Result<Value> {
         let auto_update = body["autoUpdate"].as_bool().ok_or_else(|| anyhow!("autoUpdate 只能是 true 或 false"))?;
-        self.db.put_app_setting(&LibrarySettings { auto_update }, now_ms())?;
+        self.k.db.put_app_setting(&LibrarySettings { auto_update }, now_ms())?;
         if auto_update {
             let app = self.clone();
             tokio::spawn(async move { app.update_waiting_sources().await });
@@ -394,7 +395,7 @@ impl App {
                 }
             }
         }
-        let _ = self.changes.send(crate::app::Change::Library);
+        let _ = self.k.changes.send(janus_kernel::Change::Library);
         updated
     }
 
@@ -408,7 +409,7 @@ impl App {
         let mut answers = vec![];
         for s in self.sources()? {
             let target = if s.git_ref.is_empty() { "HEAD".to_string() } else { s.git_ref.clone() };
-            let home = self.cfg.layout.home();
+            let home = self.k.cfg.layout.home();
             let out = janus_base::git::fetch(home, &["ls-remote", "--", &s.clone_url, &target], CLONE_TIMEOUT).await;
             answers.push((s.id, target, out.map(|o| remote_head(&o, &s.git_ref))));
         }
@@ -425,7 +426,7 @@ impl App {
         }
         drop(_guard);
         // The periodic check runs with nobody asking: the app hears of it and shows any update.
-        let _ = self.changes.send(crate::app::Change::Library);
+        let _ = self.k.changes.send(janus_kernel::Change::Library);
         let auto_updated = if self.auto_update_sources() { self.update_waiting_sources().await } else { vec![] };
         let sources: Vec<Value> = self.sources()?.iter().map(|s| self.source_json(s)).collect::<Result<_>>()?;
         Ok(json!({ "sources": sources, "autoUpdated": auto_updated }))
@@ -443,7 +444,7 @@ impl App {
         if from > 0 {
             bail!("资源库中还有 {from} 项资源来自 {}，请先删除它们", s.url);
         }
-        self.db.delete_config(ConfigKind::LibrarySource, id)?;
+        self.k.db.delete_config(ConfigKind::LibrarySource, id)?;
         let _ = std::fs::remove_dir_all(self.source_dir(id)?);
         Ok(())
     }

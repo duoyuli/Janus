@@ -3,14 +3,14 @@
 
 use super::SessionTarget;
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::engine::session::messages::{Taken, retracted_event};
 use crate::engine::session::registry::Registry;
 use crate::engine::session::{Holder, SendTo, Steer};
 use crate::engine::view::{MsgView, Retraction};
-use crate::store::db::RecordsDb;
-use crate::store::db::solos::SolosDb;
 use anyhow::{Result, anyhow, bail};
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::solos::SolosDb;
+use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 
 impl App {
@@ -47,8 +47,8 @@ impl App {
             self.retracted(h, &recipient, &to.subtask, 0, Taken { id, read: !unread, stopped: false });
         }
         if first {
-            self.db.set_solo_title(&h.hub().id, "")?;
-            self.tell(Happened::Relisted(&h.hub().id));
+            self.k.db.set_solo_title(&h.hub().id, "")?;
+            self.k.tell(Happened::Relisted(&h.hub().id));
         }
         Ok(())
     }
@@ -73,8 +73,8 @@ impl App {
         let read = m.delivered_seq.is_some() || m.delivery.reached_turn();
         self.record(record_id, retracted_event(&m.to, &m.to, &to.subtask, 0, Taken { id, read, stopped: false }))?;
         if first {
-            self.db.set_solo_title(record_id, "")?;
-            self.tell(Happened::Relisted(record_id));
+            self.k.db.set_solo_title(record_id, "")?;
+            self.k.tell(Happened::Relisted(record_id));
         }
         Ok(())
     }
@@ -92,7 +92,7 @@ impl App {
             m.map(|m| (m, first))
         })?;
         let Some(Some((m, first))) = found else { bail!("只能撤回你在这个会话里最近发的一条消息") };
-        let titled = self.db.record(record_id)?.is_some_and(|r| r.kind.titled_by_first_message());
+        let titled = self.k.db.record(record_id)?.is_some_and(|r| r.kind.titled_by_first_message());
         Ok((m, first && titled))
     }
 

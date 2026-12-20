@@ -4,15 +4,15 @@
 
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::engine::session::SendTo;
 use crate::engine::session::converse::{Conversant, Next};
 use crate::engine::session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
 use crate::engine::session::{Ask, Cancelled, Member, Msg, Owner, Parked, Steer, status_ev};
-use crate::store::db::RecordsDb;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -66,7 +66,7 @@ impl App {
         if let Some(solo) = self.solo(id) {
             return Ok(solo);
         }
-        let row = self.db.record(id)?.context("run not found")?;
+        let row = self.k.db.record(id)?.context("run not found")?;
         let kind = row.kind.solo().context("这不是对话、值班或整理")?;
         super::ops::resumes_after(kind, row.status)?;
         let snapshot = crate::engine::session::RecordSnapshot::of(&row.snapshot)?;
@@ -78,13 +78,13 @@ impl App {
             workdir: PathBuf::from(row.workdir.as_str()),
             member,
             lang: snapshot.language,
-            last_seq: self.db.max_seq(id)?,
+            last_seq: self.k.db.max_seq(id)?,
             status: row.status,
             asker,
         }));
         // Messages that were sent or left for it but never reached it survive the restart, and
         // the questions it asked the person wait again.
-        let events = self.db.events(id, 0)?;
+        let events = self.k.db.events(id, 0)?;
         restore_notes(&mut solo.hub.st.lock().unwrap(), &events, solo.hub.lang);
         for (key, _) in open_lead_questions(&events) {
             let _ = self.add_pending(&*solo, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
@@ -153,7 +153,7 @@ impl Conversant for Solo {
     // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
     fn leave(self: &Arc<Self>, app: &Arc<App>, _opened: bool) {
         if app.solos.remove(&self.hub.id).is_some() {
-            app.tell(Happened::Relisted(&self.hub.id));
+            app.k.tell(Happened::Relisted(&self.hub.id));
         }
     }
 

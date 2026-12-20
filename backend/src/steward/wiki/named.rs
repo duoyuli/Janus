@@ -164,7 +164,7 @@ impl App {
             return Ok((String::new(), vec![]));
         }
         let follow_ups: Vec<FollowUp> =
-            self.db.follow_ups(janus_base::util::now_ms())?.into_iter().filter(FollowUp::is_open).collect();
+            self.k.db.follow_ups(janus_base::util::now_ms())?.into_iter().filter(FollowUp::is_open).collect();
         let resolved: Vec<Option<String>> =
             follow_ups.iter().map(|f| f.page.as_deref().and_then(|n| store.resolve(n))).collect();
         let mut parts = vec![tr!(

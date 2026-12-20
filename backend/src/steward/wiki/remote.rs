@@ -261,7 +261,7 @@ impl App {
     /// Test `url` and, when it passes, keep the wiki in sync with it: the lines of the test, and
     /// whether it is now connected. A wiki the repository holds comes to a Mac with no page yet.
     pub async fn connect_wiki_remote(self: &Arc<Self>, ask: RemoteAsk) -> Result<Value> {
-        let l = self.language();
+        let l = self.k.language();
         let url = ask.url.trim().to_string();
         let mut checks: Vec<Value> = vec![];
         let failed = |checks: Vec<Value>| Ok(json!({ "connected": false, "checks": checks }));
@@ -364,7 +364,7 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.wiki_remote = Some(url);
-            self.db.put_app_setting(&s, now_ms())?;
+            self.k.db.put_app_setting(&s, now_ms())?;
         }
         *self.steward.wiki_sync.state.lock().unwrap() = SyncState::default();
         {
@@ -388,7 +388,7 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.wiki_remote = None;
-            self.db.put_app_setting(&s, now_ms())?;
+            self.k.db.put_app_setting(&s, now_ms())?;
         }
         let store = self.wiki();
         if store.exists() {
@@ -458,7 +458,7 @@ impl App {
         let settings = self.steward_settings()?;
         let Some(url) = settings.wiki_remote.clone() else { return Ok(()) };
         let store = self.wiki();
-        store.ensure(self.language())?;
+        store.ensure(self.k.language())?;
         self.sync_wiki()?;
         let sync = &self.steward.wiki_sync;
         let era = sync.era();
@@ -614,7 +614,7 @@ impl App {
         let Some(w) = self.steward.wiki_sync.state.lock().unwrap().waiting.clone().filter(|w| w.picks.is_none()) else {
             return Ok(());
         };
-        let l = self.language();
+        let l = self.k.language();
         let merging = Merging::new(w.conflicts.clone());
         let prompt = crate::steward::agent::prompts::merge(l, &self.conflicts_text(&merging, l));
         let done = {

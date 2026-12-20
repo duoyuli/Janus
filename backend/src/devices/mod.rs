@@ -5,12 +5,13 @@
 //! the token's SHA-256, in an owner-only file per device, so neither the database nor a backup of
 //! it holds anything a request could be made with.
 
-use crate::app::{App, Change};
+use crate::app::App;
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::tr;
 use janus_base::util::{hex, now_ms, random_bytes};
+use janus_kernel::Change;
 use janus_store::AppSetting;
 use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
@@ -216,7 +217,7 @@ impl App {
         let mut inner = self.devices.inner.lock().unwrap();
         if !inner.loaded {
             inner.loaded = true;
-            let dir = self.cfg.layout.devices();
+            let dir = self.k.cfg.layout.devices();
             for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
                 let read = std::fs::read_to_string(entry.path()).ok();
                 match read.and_then(|t| serde_json::from_str::<DeviceFile>(&t).ok()) {
@@ -239,7 +240,7 @@ impl App {
         if let Some(t) = self.with_devices(|inner| inner.local.clone()) {
             return Ok(t);
         }
-        let file = self.cfg.layout.local_token();
+        let file = self.k.cfg.layout.local_token();
         let read = std::fs::read_to_string(&file).unwrap_or_default().trim().to_string();
         let token = if read.len() == 64 && read.bytes().all(|b| b.is_ascii_hexdigit()) {
             read
@@ -253,7 +254,7 @@ impl App {
 
     fn write_device(&self, d: &DeviceFile) -> Result<()> {
         janus_base::util::write_private(
-            &self.cfg.layout.device(&d.device.id),
+            &self.k.cfg.layout.device(&d.device.id),
             serde_json::to_string_pretty(d)?.as_bytes(),
         )
     }
@@ -298,7 +299,7 @@ impl App {
 
     /// The port Janus listens on, on this Mac and (with the switch on) on the network.
     pub fn port(&self) -> u16 {
-        self.cfg.addr.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or(7878)
+        self.k.cfg.addr.rsplit(':').next().and_then(|p| p.parse().ok()).unwrap_or(7878)
     }
 
     /// Pair a device with `code`: a new device and the token its requests carry from now on.
@@ -339,7 +340,7 @@ impl App {
         let file = DeviceFile { device: device.clone(), token_sha256: hash(&token) };
         self.write_device(&file).map_err(|e| ClaimRefused::Invalid(format!("保存设备失败：{e:#}")))?;
         self.with_devices(|inner| inner.devices.insert(file.token_sha256.clone(), file));
-        let _ = self.changes.send(Change::Devices);
+        let _ = self.k.changes.send(Change::Devices);
         Ok((device, token))
     }
 
@@ -384,19 +385,19 @@ impl App {
         if !self.with_devices(|inner| inner.devices.values().any(|d| d.device.id == id)) {
             return Ok(false);
         }
-        std::fs::remove_file(self.cfg.layout.device(id)).or_else(|e| match e.kind() {
+        std::fs::remove_file(self.k.cfg.layout.device(id)).or_else(|e| match e.kind() {
             std::io::ErrorKind::NotFound => Ok(()),
             _ => Err(e),
         })?;
         self.with_devices(|inner| inner.devices.retain(|_, d| d.device.id != id));
         self.devices.epoch.send_modify(|e| *e += 1);
-        let _ = self.changes.send(Change::Devices);
+        let _ = self.k.changes.send(Change::Devices);
         Ok(true)
     }
 
     /// Whether the person let phones on the local network reach Janus.
     pub fn lan_enabled(&self) -> bool {
-        self.db.app_setting_or_default::<PhoneAccess>().enabled
+        self.k.db.app_setting_or_default::<PhoneAccess>().enabled
     }
 
     /// Whether the listener on the local network runs now.
@@ -416,13 +417,13 @@ impl App {
             *lan = LanListener::Failed(why);
         }
         self.devices.epoch.send_modify(|e| *e += 1);
-        let _ = self.changes.send(Change::Devices);
+        let _ = self.k.changes.send(Change::Devices);
     }
 
     /// Keep the switch; the caller starts or stops the listener (`http::lan::apply`).
     pub fn save_phone_access(&self, body: &Value) -> Result<()> {
         let enabled = body["enabled"].as_bool().context("enabled 必须是 true 或 false")?;
-        self.db.put_app_setting(&PhoneAccess { enabled }, now_ms())?;
+        self.k.db.put_app_setting(&PhoneAccess { enabled }, now_ms())?;
         Ok(())
     }
 

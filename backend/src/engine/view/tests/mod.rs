@@ -2,6 +2,7 @@
 //! messages, deliveries; the board and the review are in the submodules. The event-log builders are
 //! the view's test kit (`testkit`), which the inbox's tests use too.
 
+use janus_kernel::testkit::TestRecords;
 mod aside;
 mod audit;
 mod board;
@@ -22,7 +23,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use serde_json::json;
 
 use crate::engine::view::testkit::*;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 
 fn status(s: &RunState, subtask: &str) -> SubtaskShown {
     s.subtask(subtask).unwrap().status
@@ -618,13 +619,13 @@ fn pruning_the_folds_keeps_the_runs_last_asked_about() {
 fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
     let dir = janus_base::testkit::scratch::dir("ledger");
     let app = crate::app::test_app(&dir);
-    app.db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
+    app.k.db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
     let mut log = goal_run();
     let usage = |n: i64| ev("session.usage").actor("lead").data(json!({ "used": n, "size": 1000, "inputTokens": n }));
     log.add(usage(100));
     log.add(usage(300));
     for e in &log.events {
-        app.db.insert_event(e).unwrap();
+        app.k.db.insert_event(e).unwrap();
     }
     let at = |until: Option<i64>| serde_json::to_value(app.usage_ledger("r1", until).unwrap().unwrap()).unwrap();
     let counted = |log: &Log, n: usize| serde_json::to_value(crate::usage::ledger(&log.events[..n])).unwrap();
@@ -633,7 +634,7 @@ fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
     assert_eq!(at(None), counted(&log, newest));
     assert_eq!(at(Some(newest as i64 - 1)), counted(&log, newest - 1));
     log.add(usage(900));
-    app.db.insert_event(log.events.last().unwrap()).unwrap();
+    app.k.db.insert_event(log.events.last().unwrap()).unwrap();
     assert_eq!(at(Some(newest as i64)), counted(&log, newest), "an event written since does not count");
     assert_eq!(at(Some(newest as i64 + 1)), counted(&log, newest + 1));
     // A session's first record leaves the running ledger to be made again: the live page's next
@@ -642,9 +643,9 @@ fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
     log.add(
         ev("session.usage").actor("lead").data(json!({ "source": "records", "session": "s-9", "inputTokens": 50 })),
     );
-    app.db.insert_event(log.events.last().unwrap()).unwrap();
+    app.k.db.insert_event(log.events.last().unwrap()).unwrap();
     let kept =
-        || app.views.current_mut("r1", |after| app.db.events("r1", after), |f| f.usage.ledger().is_some()).unwrap();
+        || app.views.current_mut("r1", |after| app.k.db.events("r1", after), |f| f.usage.ledger().is_some()).unwrap();
     let last = log.events.len();
     assert!(!kept(), "the record made it stale");
     assert_eq!(at(Some(last as i64)), counted(&log, last));

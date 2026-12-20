@@ -19,6 +19,7 @@ async fn tool_names(app: &Arc<crate::app::App>, job: Job) -> Vec<String> {
 
 fn ran(app: &crate::app::App) -> Vec<(Option<String>, RanLog)> {
     let mut rows: Vec<(Option<String>, RanLog)> = app
+        .k
         .db
         .activity(50)
         .unwrap()
@@ -76,7 +77,7 @@ async fn the_conversation_alone_gets_the_shell_while_the_person_lets_it() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
     let (app, _d) = ready("shell-run");
-    let home = &app.cfg.host_home;
+    let home = &app.k.cfg.host_home;
     std::fs::create_dir_all(home).unwrap();
     let mut w = Wake::new(Task::Reply, Some("m1".into()), None);
     let (text, error) = app
@@ -118,7 +119,7 @@ async fn a_command_runs_in_the_persons_home_and_is_logged_under_the_reply() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_command_stops_at_its_time_when_turned_off_and_with_the_conversation() {
     let (app, _d) = ready("shell-stop");
-    std::fs::create_dir_all(&app.cfg.host_home).unwrap();
+    std::fs::create_dir_all(&app.k.cfg.host_home).unwrap();
     let mut w = Wake::new(Task::Reply, None, None);
     let started = Instant::now();
     let (text, error) =

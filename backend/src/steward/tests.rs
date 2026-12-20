@@ -5,9 +5,10 @@ use crate::app::{App, test_app};
 use crate::steward::store::wiki::FollowUpState;
 use crate::steward::store::wiki::WikiDb;
 use crate::steward::*;
-use crate::store::db::RecordsDb;
 use crate::team::run::store::RunsDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::testkit::TestRecords;
 use janus_model::record::{RecordKind, SoloKind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,7 +20,7 @@ use std::sync::Arc;
 async fn a_body_of_the_wrong_shape_is_refused() {
     let (app, _d) = ready("bodies");
     say(&app, r#"call add_follow_up {"text":"回复王总"}"#).await;
-    let f = app.db.follow_ups(0).unwrap()[0].id.clone();
+    let f = app.k.db.follow_ups(0).unwrap()[0].id.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let service = crate::api::router(app.clone(), crate::api::Via::Local)
@@ -28,7 +29,7 @@ async fn a_body_of_the_wrong_shape_is_refused() {
         let _ = axum::serve(listener, service).await;
     });
     // As the app asks: the local token read from Janus home.
-    let token = std::fs::read_to_string(app.cfg.layout.local_token()).unwrap().trim().to_string();
+    let token = std::fs::read_to_string(app.k.cfg.layout.local_token()).unwrap().trim().to_string();
     let send = |method: reqwest::Method, path: &str, body: Value| {
         let req = reqwest::Client::new()
             .request(method, format!("{base}{path}"))
@@ -65,10 +66,10 @@ async fn a_body_of_the_wrong_shape_is_refused() {
         assert!(text.contains("请求体的内容不对"), "{path}: {text}");
     }
     assert_eq!(serde_json::to_value(app.steward_settings().unwrap()).unwrap(), before, "nothing changed");
-    assert!(app.db.follow_up(&f).unwrap().unwrap().is_open(), "still open");
+    assert!(app.k.db.follow_up(&f).unwrap().unwrap().is_open(), "still open");
     let (status, text) = send(M::PUT, &tick, json!({ "state": "done" })).await;
     assert!(status.is_success(), "{text}");
-    assert_eq!(app.db.follow_up(&f).unwrap().unwrap().state(), FollowUpState::Done);
+    assert_eq!(app.k.db.follow_up(&f).unwrap().unwrap().state(), FollowUpState::Done);
     let (status, text) = send(M::PUT, "/api/steward/settings", json!({ "name": "小管" })).await;
     assert!(status.is_success(), "{text}");
     assert_eq!(app.steward_settings().unwrap().name, "小管");
@@ -110,7 +111,7 @@ impl crate::steward::agent::work::Wake {
 
 /// The record directories sessions source `id` reads.
 fn records_of(app: &App, id: &str) -> Vec<Records> {
-    match app.db.get::<Source>(id).unwrap().unwrap().reads {
+    match app.k.db.get::<Source>(id).unwrap().unwrap().reads {
         crate::steward::Reads::Sessions { records, .. } => records,
         _ => panic!("not a sessions source"),
     }
@@ -132,7 +133,7 @@ fn a_source_s_default_name_follows_the_language() {
     let notes = d.join("notes");
     std::fs::create_dir_all(&notes).unwrap();
     folder(&app, &notes);
-    assert!(app.db.list::<Source>().unwrap().iter().all(|s| s.name.is_empty()), "nothing stored");
+    assert!(app.k.db.list::<Source>().unwrap().iter().all(|s| s.name.is_empty()), "nothing stored");
     let names = |l: Lang| -> Vec<String> {
         let v = app.steward_view(l, None).unwrap();
         v["sources"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap().to_string()).collect()
@@ -150,7 +151,7 @@ pub(super) fn folder(app: &App, path: &Path) -> String {
 
 /// What the stand-in sidecar was started with last.
 pub(super) fn started(app: &App) -> Value {
-    serde_json::from_str(&std::fs::read_to_string(app.cfg.layout.steward_tmp().join("start.json")).unwrap()).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap()).unwrap()
 }
 
 /// Write `text` to the steward and wait for its answer and for its run to end (the answer comes
@@ -158,7 +159,7 @@ pub(super) fn started(app: &App) -> Value {
 pub(super) async fn say(app: &Arc<App>, text: &str) -> String {
     app.steward_message(typed(json!({ "text": text }))).await.unwrap();
     idle(app).await;
-    app.db.messages(0).unwrap().last().unwrap().text.clone()
+    app.k.db.messages(0).unwrap().last().unwrap().text.clone()
 }
 
 /// Wait until the steward is at nothing, in either lane.
@@ -191,7 +192,8 @@ fn settings_that_cannot_be_read_are_not_taken_for_the_defaults() {
     assert_eq!(app.steward_settings().unwrap().name, "", "the defaults before any save");
     app.save_steward_settings(typed(json!({ "name": "小管" }))).unwrap();
     assert_eq!(app.steward_settings().unwrap().name, "小管");
-    app.db
+    app.k
+        .db
         .conn()
         .execute_batch("UPDATE configs SET data = json_set(data, '$.name', 1) WHERE kind = 'steward'")
         .unwrap();
@@ -225,10 +227,10 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
 
     let view = app.steward_view(Lang::Zh, None).unwrap().to_string();
     assert!(!view.contains("sk-very-secret-value"), "the view never carries the key");
-    let row = app.db.get_config(janus_store::ConfigKind::Steward, "app").unwrap().unwrap();
+    let row = app.k.db.get_config(janus_store::ConfigKind::Steward, "app").unwrap().unwrap();
     assert!(!row.to_string().contains("sk-very-secret-value"), "nor does the database");
     use std::os::unix::fs::PermissionsExt;
-    let mode = std::fs::metadata(app.cfg.layout.steward_key()).unwrap().permissions().mode();
+    let mode = std::fs::metadata(app.k.cfg.layout.steward_key()).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 
     assert!(app.save_steward_settings(typed(json!({ "baseUrl": "ftp://x" }))).is_err());
@@ -238,7 +240,7 @@ fn setting_up_goes_model_then_consent_then_sources_and_the_key_stays_secret() {
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     assert_eq!(brief_at(&app), "", "turned off, it stays off");
     app.save_steward_settings(typed(json!({ "key": "" }))).unwrap();
-    assert!(!app.cfg.layout.steward_key().exists(), "an emptied key is removed");
+    assert!(!app.k.cfg.layout.steward_key().exists(), "an emptied key is removed");
 }
 
 #[tokio::test]
@@ -251,12 +253,12 @@ async fn nothing_is_read_or_sent_before_the_person_consents() {
     folder(&app, &f);
     assert!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.is_err());
     assert!(app.steward_message(typed(json!({ "text": "hi" }))).await.is_err());
-    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap().len(), 0);
-    assert!(!app.cfg.layout.steward_tmp().join("start.json").exists(), "no wake happened");
+    assert_eq!(app.k.db.item_counts(0, i64::MAX).unwrap().len(), 0);
+    assert!(!app.k.cfg.layout.steward_tmp().join("start.json").exists(), "no wake happened");
 
     app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
-    assert_eq!(app.db.item_counts(0, i64::MAX).unwrap().values().sum::<i64>(), 1);
+    assert_eq!(app.k.db.item_counts(0, i64::MAX).unwrap().values().sum::<i64>(), 1);
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     assert!(
         app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.is_err(),
@@ -275,9 +277,9 @@ async fn a_look_with_nothing_new_tells_the_app_once_its_minute_changes() {
     let id = folder(&app, &f);
     app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at -= 60_000;
-    let mut heard = app.changes.subscribe();
+    let mut heard = app.k.changes.subscribe();
     assert_eq!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"], 0);
-    assert!(matches!(heard.try_recv(), Ok(crate::app::Change::Steward)), "the shown time moved");
+    assert!(matches!(heard.try_recv(), Ok(janus_kernel::Change::Steward)), "the shown time moved");
 
     let at = |ms: i64, error: Option<&str>| sources::Collected {
         at: ms,
@@ -309,7 +311,7 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     let id = folder(&app, &f);
     let got = app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     assert_eq!((got["new"].as_i64(), got["note"].as_str()), (Some(2), Some("收进 2 条新内容")));
-    let items = app.db.find_items("", None, 10).unwrap();
+    let items = app.k.db.find_items("", None, 10).unwrap();
     let plan = items.iter().find(|i| i.key == "work/plan.md").unwrap();
     assert!(plan.body.contains("季度计划"), "a text file's beginning is kept");
     let photo = items.iter().find(|i| i.key == "photo.jpg").unwrap();
@@ -323,7 +325,7 @@ async fn a_folder_is_collected_file_by_file_and_follows_changes() {
     );
     std::fs::remove_file(f.join("photo.jpg")).unwrap();
     app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
-    assert_eq!(app.db.item_keys(&id).unwrap().len(), 1, "a file gone from the folder is dropped");
+    assert_eq!(app.k.db.item_keys(&id).unwrap().len(), 1, "a file gone from the folder is dropped");
 
     std::fs::remove_dir_all(&f).unwrap();
     app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
@@ -343,11 +345,11 @@ async fn a_folder_past_the_most_it_reads_keeps_what_it_did_not_get_to() {
     }
     let id = folder(&app, &f);
     app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
-    assert_eq!(app.db.item_keys(&id).unwrap().len(), 3000);
+    assert_eq!(app.k.db.item_keys(&id).unwrap().len(), 3000);
     // One more, first by name: the last by name is not read now, and is not taken for removed.
     std::fs::write(f.join("a.txt"), "").unwrap();
     app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
-    let keys = app.db.item_keys(&id).unwrap();
+    let keys = app.k.db.item_keys(&id).unwrap();
     assert_eq!(keys.len(), 3001);
     assert!(keys.contains_key("a.txt") && keys.contains_key("b2999.txt"));
 }
@@ -412,7 +414,7 @@ async fn sessions_keep_only_what_the_person_said() {
         .unwrap();
     assert_eq!(v["records"][2]["path"], json!(d.join("pi/agent/sessions")), "Pi's own directory reads its sessions");
     assert_eq!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"], 3);
-    let items = app.db.find_items("", None, 10).unwrap();
+    let items = app.k.db.find_items("", None, 10).unwrap();
     let c = items.iter().find(|i| i.title.starts_with("Claude Code")).unwrap();
     assert!(c.body.contains("/Users/me/shop") && c.body.contains("结账页") && c.body.contains("顺便把测试补上"));
     for not in ["好的，我来改", "npm test passed", "/clear", "system-reminder", "subagent prompt"] {
@@ -470,7 +472,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
     assert!(err.to_string().contains("已经有一个 Agent 会话信息源了"), "{err}");
     app.remove_steward_source(&empty).unwrap();
     // Where an agent keeps its sessions is there, a new source reads it.
-    let pi = app.cfg.host_home.join(".pi/agent/sessions");
+    let pi = app.k.cfg.host_home.join(".pi/agent/sessions");
     std::fs::create_dir_all(&pi).unwrap();
     let usual = app.add_steward_source(typed(json!({ "kind": "sessions" }))).unwrap();
     assert_eq!(usual["records"], json!([{ "of": "pi", "path": pi }]), "{usual}");
@@ -521,7 +523,7 @@ async fn session_folders_can_be_another_profiles_and_a_removed_one_takes_its_ite
 
     app.update_steward_source(&id, typed(json!({ "records": [{ "of": "codex", "path": d.join("codex-home") }] })))
         .unwrap();
-    let left = app.db.find_items("", None, 10).unwrap();
+    let left = app.k.db.find_items("", None, 10).unwrap();
     assert!(left.len() == 1 && left[0].body.contains("另一个账号"), "the removed folder's items go: {left:?}");
 }
 
@@ -686,11 +688,11 @@ async fn a_follow_up_settled_twice_at_once_keeps_the_first() {
     use crate::steward::store::wiki::Standing;
     let (app, _d) = ready("follow-up-race");
     say(&app, r#"call add_follow_up {"text":"给王总发报价"}"#).await;
-    let read = app.db.follow_ups(0).unwrap().remove(0);
+    let read = app.k.db.follow_ups(0).unwrap().remove(0);
     app.mark_follow_up(&read.id, Some(FollowUpState::Done)).unwrap();
     let closed = Standing::Closed { at: 1, why: "已经发了".into() };
-    assert!(!app.db.settle_follow_up(&read.id, read.state(), &closed).unwrap());
-    assert_eq!(app.db.follow_up(&read.id).unwrap().unwrap().state(), FollowUpState::Done);
+    assert!(!app.k.db.settle_follow_up(&read.id, read.state(), &closed).unwrap());
+    assert_eq!(app.k.db.follow_up(&read.id).unwrap().unwrap().state(), FollowUpState::Done);
     let again = say(&app, &format!(r#"call close_follow_up {{"id":"{}","why":"已经发了"}}"#, read.id)).await;
     assert!(again.contains("已经关掉了"), "{again}");
 }
@@ -702,12 +704,13 @@ async fn a_follow_up_settled_twice_at_once_keeps_the_first() {
 async fn what_the_person_settles_stays_settled() {
     let (app, _d) = ready("follow-up-settled");
     say(&app, "call add_follow_up {\"text\":\"给王总发报价\"}\ncall add_follow_up {\"text\":\"参加周会\"}\ncall add_follow_up {\"text\":\"回复广告邮件\"}").await;
-    let id = |text: &str| app.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == text).unwrap().id;
+    let id = |text: &str| app.k.db.follow_ups(0).unwrap().into_iter().find(|f| f.text == text).unwrap().id;
     let (done, dismissed, deleted) = (id("给王总发报价"), id("参加周会"), id("回复广告邮件"));
     // All three due an hour ago, after they were noted: each would be reminded of.
     let now = janus_base::util::now_ms();
     for f in [&done, &dismissed, &deleted] {
-        app.db
+        app.k
+            .db
             .conn()
             .execute(
                 "UPDATE steward_follow_ups SET created_at = ?2, due = ?3 WHERE id = ?1",
@@ -725,7 +728,7 @@ async fn what_the_person_settles_stays_settled() {
 
     app.remind_due_follow_ups().unwrap();
     assert!(
-        app.db.messages(0).unwrap().iter().all(|m| m.kind != crate::steward::store::MessageKind::Due),
+        app.k.db.messages(0).unwrap().iter().all(|m| m.kind != crate::steward::store::MessageKind::Due),
         "no reminder"
     );
     let materials = app.brief_materials(0, Lang::Zh).unwrap();
@@ -758,7 +761,7 @@ async fn what_the_person_settles_stays_settled() {
         let again = say(&app, &format!("call add_follow_up {{\"text\":\"{text}\"}}")).await;
         assert!(again.contains("不要再记"), "{text}: {again}");
     }
-    assert_eq!(app.db.follow_ups(0).unwrap().len(), 2, "nothing new noted");
+    assert_eq!(app.k.db.follow_ups(0).unwrap().len(), 2, "nothing new noted");
 
     // Opened again, it is open: listed and on the button's line.
     app.mark_follow_up(&dismissed, Some(FollowUpState::Open)).unwrap();
@@ -835,7 +838,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     folder(&app, &f);
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     app.steward_tick_done().await.unwrap();
-    assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
+    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "turned off, no brief");
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     // A brief that failed today is not tried again every minute; one that failed yesterday is.
     let failed = |at: i64| {
@@ -844,20 +847,20 @@ async fn the_brief_comes_at_its_time_once_a_day() {
     };
     failed(janus_base::util::now_ms());
     app.steward_tick_done().await.unwrap();
-    assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "failed today: not again today");
-    failed(app.clock().today().0 - 1);
+    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "failed today: not again today");
+    failed(app.k.clock().today().0 - 1);
     app.steward_tick_done().await.unwrap();
-    janus_base::testkit::until("the brief", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
-    let brief = app.db.brief_before(i64::MAX).unwrap().unwrap();
+    janus_base::testkit::until("the brief", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    let brief = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
     assert!(brief.text.starts_with("今日简报：") && brief.text.contains("meeting.md"), "{}", brief.text);
     app.steward_tick_done().await.unwrap();
-    assert_eq!(app.db.messages(0).unwrap().len(), 1, "once a day");
+    assert_eq!(app.k.db.messages(0).unwrap().len(), 1, "once a day");
 
     // Deleted, it is gone from the list but not written again today; the activity still says it was.
     assert!(app.drop_steward_brief(&brief.id).unwrap());
     assert!(!app.drop_steward_brief(&brief.id).unwrap(), "no brief to delete twice");
     app.steward_tick_done().await.unwrap();
-    assert!(app.db.brief_before(i64::MAX).unwrap().is_none(), "a deleted brief is not written again the same day");
+    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none(), "a deleted brief is not written again the same day");
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert!(view["briefs"].as_array().unwrap().is_empty(), "{view}");
     let row = &view["activity"][0]["rows"][0];
@@ -867,7 +870,7 @@ async fn the_brief_comes_at_its_time_once_a_day() {
 /// How many looks over what came in went well.
 fn looks(app: &App) -> usize {
     use crate::steward::store::activity::ActivityKind;
-    app.db.activity_between(0, i64::MAX).unwrap().iter().filter(|e| e.kind() == ActivityKind::Organized).count()
+    app.k.db.activity_between(0, i64::MAX).unwrap().iter().filter(|e| e.kind() == ActivityKind::Organized).count()
 }
 
 /// An app with a folder holding one item, and no brief to write.
@@ -943,13 +946,14 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     old.set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(5 * 3600)).unwrap();
     folder(&app, &f);
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
-    let start = app.cfg.layout.steward_tmp().join("start.json");
+    let start = app.k.cfg.layout.steward_tmp().join("start.json");
     let minutes_ago =
         |m: i64| *app.steward.organized.lock().unwrap() = Some(janus_base::util::now_ms() - m * 60 * 1000);
     // A look went well before (the old file was in it): the next reads on from it, not the
     // month back (`wiki::tests`).
     app.collect_steward(crate::steward::SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
-    app.db
+    app.k
+        .db
         .add_activity(&crate::steward::store::activity::Activity::new(
             crate::steward::store::activity::ActivityData::Organized(crate::steward::store::activity::OrganizedLog {
                 since: 0,
@@ -994,7 +998,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     let prompt = started(&app)["prompt"].as_str().unwrap().to_string();
     assert!(prompt.starts_with("归纳新收进的内容") && prompt.contains("不写简报"), "{prompt}");
     assert!(prompt.contains("new.md") && !prompt.contains("old.md"), "what came in is listed: {prompt}");
-    assert!(app.db.messages(0).unwrap().is_empty(), "no brief, no message");
+    assert!(app.k.db.messages(0).unwrap().is_empty(), "no brief, no message");
     std::fs::remove_file(&start).unwrap();
     app.steward_tick_done().await.unwrap();
     assert!(!start.exists(), "not again before the next interval");
@@ -1032,7 +1036,7 @@ async fn it_looks_over_what_came_in_at_the_interval_chosen() {
     app.save_steward_settings(typed(json!({ "briefAt": "00:00" }))).unwrap();
     app.steward_tick_done().await.unwrap();
     janus_base::testkit::until("the brief is written after a failed look", || {
-        app.db.brief_before(i64::MAX).unwrap().is_some()
+        app.k.db.brief_before(i64::MAX).unwrap().is_some()
     })
     .await;
 }
@@ -1048,7 +1052,7 @@ async fn a_brief_asked_for_by_a_request_that_went_away_does_not_hold_the_next() 
     };
     janus_base::testkit::until("the brief is asked for", || app.steward.briefing.is_up()).await;
     asked.abort();
-    janus_base::testkit::until("the brief is written", || app.db.brief_before(i64::MAX).unwrap().is_some()).await;
+    janus_base::testkit::until("the brief is written", || app.k.db.brief_before(i64::MAX).unwrap().is_some()).await;
     janus_base::testkit::until("another may be asked for", || !app.steward.briefing.is_up()).await;
     app.steward_brief().await.unwrap();
 }
@@ -1091,11 +1095,11 @@ async fn forgetting_the_steward_removes_everything_it_keeps() {
     say(&app, r#"call add_follow_up {"text":"回复王总"}"#).await;
     assert!(app.wiki().exists());
     app.forget_steward().unwrap();
-    assert!(!app.cfg.layout.steward_key().exists());
-    assert!(app.db.list::<Source>().unwrap().is_empty());
-    assert!(app.db.item_counts(0, i64::MAX).unwrap().is_empty() && app.db.follow_ups(0).unwrap().is_empty());
-    assert!(!app.cfg.layout.steward_wiki().exists(), "the wiki's files and history go too");
-    assert!(app.db.messages(0).unwrap().is_empty() && app.db.activity(10).unwrap().is_empty());
+    assert!(!app.k.cfg.layout.steward_key().exists());
+    assert!(app.k.db.list::<Source>().unwrap().is_empty());
+    assert!(app.k.db.item_counts(0, i64::MAX).unwrap().is_empty() && app.k.db.follow_ups(0).unwrap().is_empty());
+    assert!(!app.k.cfg.layout.steward_wiki().exists(), "the wiki's files and history go too");
+    assert!(app.k.db.messages(0).unwrap().is_empty() && app.k.db.activity(10).unwrap().is_empty());
     assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["step"], "model");
 }
 
@@ -1118,7 +1122,7 @@ async fn forgetting_the_steward_empties_the_conversation_s_line() {
     let _ = answering.await.unwrap();
     let brief = brief.await.unwrap();
     assert!(!brief.as_ref().is_ok_and(|v| !v["id"].is_null()), "not answered: {brief:?}");
-    assert!(app.db.brief_before(i64::MAX).unwrap().is_none());
+    assert!(app.k.db.brief_before(i64::MAX).unwrap().is_none());
     janus_base::testkit::until("the next may be asked for", || !app.steward.briefing.is_up()).await;
 }
 
@@ -1128,7 +1132,7 @@ async fn forgetting_the_steward_empties_the_conversation_s_line() {
 async fn a_key_that_cannot_be_removed_is_not_said_gone() {
     use std::os::unix::fs::PermissionsExt;
     let (app, _) = ready("forget-stuck");
-    let key = app.cfg.layout.steward_key();
+    let key = app.k.cfg.layout.steward_key();
     let dir = key.parent().unwrap();
     let lock = |mode| std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
     lock(0o555);
@@ -1151,7 +1155,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     folder(&app, &f);
     app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
     app.steward_brief().await.unwrap();
-    let first = app.db.brief_before(i64::MAX).unwrap().unwrap();
+    let first = app.k.db.brief_before(i64::MAX).unwrap().unwrap();
 
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let b = &view["brief"];
@@ -1165,7 +1169,7 @@ async fn every_brief_is_kept_with_what_it_did_and_what_happened_after() {
     // After it: the person tells it something in the conversation and ticks the follow-up off.
     say(&app, r#"call edit_page {"page":"我","kind":"me","add":[{"section":"习惯","text":"下周三到周五在上海出差"}]}"#)
         .await;
-    let f = app.db.follow_ups(0).unwrap()[0].id.clone();
+    let f = app.k.db.follow_ups(0).unwrap()[0].id.clone();
     app.mark_follow_up(&f, Some(FollowUpState::Done)).unwrap();
     let brief = app.steward_view(Lang::Zh, None).unwrap()["brief"].clone();
     let after: Vec<&str> = brief["after"].as_array().unwrap().iter().map(|l| l.as_str().unwrap()).collect();
@@ -1334,7 +1338,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     let (text, error) =
         app.steward_tool(w.with(Job::Revisit), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(error && text.contains("add_follow_up"), "{text}");
-    assert!(app.db.follow_ups(0).unwrap().is_empty(), "nothing noted");
+    assert!(app.k.db.follow_ups(0).unwrap().is_empty(), "nothing noted");
     let (_, error) =
         app.steward_tool(w.with(Job::Brief), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(!error, "the brief notes follow-ups");
@@ -1343,7 +1347,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
     assert!(error && text.contains("已经记着"), "the same one is not noted twice: {text}");
     // Moving a run on needs the person's message this turn: the brief's ask is not one, whatever
     // the run, and nothing is done or logged.
-    let before = app.db.activity(100).unwrap().len();
+    let before = app.k.db.activity(100).unwrap().len();
     for (tool, args) in [
         ("tell_run", json!({ "run": "r-x", "text": "停下" })),
         ("answer_run", json!({ "n": 1, "choice": "A" })),
@@ -1354,7 +1358,7 @@ async fn the_conversation_has_one_set_of_tools_and_each_wake_its_own() {
         let (text, error) = app.steward_tool(w.with(Job::Brief), tool, &args, Lang::Zh).await;
         assert!(error && text.contains("只有回答用户的消息时"), "{tool}: {text}");
     }
-    assert_eq!(app.db.activity(100).unwrap().len(), before);
+    assert_eq!(app.k.db.activity(100).unwrap().len(), before);
 }
 
 /// A wake may look and keep as much as its work needs: no count holds it back. Only a call that
@@ -1401,15 +1405,15 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
             text: String::new(),
             data: Some(data),
         };
-        app.db.insert_event(&e).unwrap();
+        app.k.db.insert_event(&e).unwrap();
     };
-    app.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
+    app.k.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
     said("c1", 1, "user", "user.message", json!({ "id": "m1", "text": "周报怎么写" }));
     said("c1", 2, "user", "user.message", json!({ "id": "m2", "text": "我习惯用表格，别写长段落" }));
     said("c1", 3, "user", "user.message", json!({ "id": "m3", "text": "删掉的那句" }));
     said("c1", 4, "user", "message.retracted", json!({ "id": "m3" }));
     let team = json!({ "team": { "id": "w1", "name": "官网" } });
-    app.db.insert_record("g1", RecordKind::Goal, "把结账页改成两步，周五前上线", "/work/site", &team, 800).unwrap();
+    app.k.db.insert_record("g1", RecordKind::Goal, "把结账页改成两步，周五前上线", "/work/site", &team, 800).unwrap();
     said("g1", 1, "user", "user.message", json!({ "id": "m4", "text": "/goal 把结账页改成两步（Janus 的包装）" }));
     said("g1", 2, "janus", "user.message", json!({ "id": "m5", "text": "Janus 给负责人的说明" }));
     said("g1", 3, "user", "user.message", json!({ "id": "m6", "text": "顺便把测试补上" }));
@@ -1428,9 +1432,9 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
         (rows[0]["tag"].as_str(), rows[0]["reads"].as_str()),
         (Some("Janus 数据库"), Some("你在对话里发的消息"))
     );
-    assert_eq!(rows[1]["path"], json!(app.cfg.layout.db()));
+    assert_eq!(rows[1]["path"], json!(app.k.cfg.layout.db()));
     assert_eq!(app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap()["new"], 2);
-    let items = app.db.find_items("", None, 10).unwrap();
+    let items = app.k.db.find_items("", None, 10).unwrap();
     let chat = items.iter().find(|i| i.title.starts_with("Janus 对话")).unwrap();
     assert!(chat.body.contains("我习惯用表格") && chat.body.contains("/tmp/chat"), "{}", chat.body);
     assert!(!chat.body.contains("删掉的那句"), "taken back: {}", chat.body);
@@ -1454,7 +1458,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
 
     // Leaving the chats out takes their items; added back, they are listed first again.
     app.update_steward_source(&id, typed(json!({ "janus": ["runs"] }))).unwrap();
-    let left = app.db.find_items("", None, 10).unwrap();
+    let left = app.k.db.find_items("", None, 10).unwrap();
     assert_eq!(
         left.iter().map(|i| i.title.as_str()).collect::<Vec<_>>(),
         ["Janus 任务 · 把结账页改成两步，周五前上线"]
@@ -1470,7 +1474,7 @@ async fn janus_chats_and_teams_are_read_from_janus_records() {
 #[tokio::test]
 async fn janus_chats_left_out_during_a_collection_stay_out() {
     let (app, _d) = ready("janus-left-out");
-    app.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
+    app.k.db.insert_record("c1", RecordKind::Solo(SoloKind::Chat), "周报怎么写", "/tmp/chat", &json!({}), 900).unwrap();
     let e = janus_model::record::log::Event {
         owner: janus_model::record::LogOwner::Run,
         record_id: "c1".into(),
@@ -1484,11 +1488,11 @@ async fn janus_chats_left_out_during_a_collection_stay_out() {
         text: String::new(),
         data: Some(json!({ "id": "m1", "text": "周报怎么写" })),
     };
-    app.db.insert_event(&e).unwrap();
+    app.k.db.insert_event(&e).unwrap();
     let v = app.add_steward_source(typed(json!({ "kind": "sessions", "records": [] }))).unwrap();
     let id = v["id"].as_str().unwrap().to_string();
     app.collect_steward(SourceKind::ALL, crate::steward::sources::Pace::Now).await.unwrap();
-    let read = app.db.find_items("", None, 10).unwrap();
+    let read = app.k.db.find_items("", None, 10).unwrap();
     assert_eq!(read.len(), 1);
 
     // A collection under way: it read the chat while it was in, and keeps it once it is done.
@@ -1499,10 +1503,10 @@ async fn janus_chats_left_out_during_a_collection_stay_out() {
     };
     std::thread::sleep(std::time::Duration::from_millis(100));
     assert!(!leaving.is_finished(), "the change waits for the collection under way");
-    app.db.keep_items(&id, &read, &[]).unwrap();
+    app.k.db.keep_items(&id, &read, &[]).unwrap();
     drop(collecting);
     assert!(leaving.join().unwrap());
-    assert!(app.db.find_items("", None, 10).unwrap().is_empty(), "what it kept goes with the chats");
+    assert!(app.k.db.find_items("", None, 10).unwrap().is_empty(), "what it kept goes with the chats");
 }
 
 /// Saving the settings while the consent is withdrawn: the save reads and writes under `acting`
@@ -1546,7 +1550,7 @@ async fn a_tool_after_the_consent_went_keeps_nothing() {
     let (text, error) =
         app.steward_tool(w.with(Job::Reply), "add_follow_up", &json!({ "text": "回复王总" }), Lang::Zh).await;
     assert!(error && text.contains("同意已经撤回"), "{text}");
-    assert!(app.db.follow_ups(0).unwrap().is_empty(), "nothing kept after the steward was forgotten");
+    assert!(app.k.db.follow_ups(0).unwrap().is_empty(), "nothing kept after the steward was forgotten");
 
     let (app, _d) = ready("acting-consent");
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
@@ -1574,14 +1578,14 @@ async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversati
     let refused =
         app.steward_message(typed(json!({ "text": "看看", "images": [{ "data": data }, { "data": not_png }] }))).await;
     assert!(refused.unwrap_err().to_string().contains("第 2 张"));
-    assert!(app.db.messages(0).unwrap().is_empty() && !app.cfg.layout.steward_images().exists());
+    assert!(app.k.db.messages(0).unwrap().is_empty() && !app.k.cfg.layout.steward_images().exists());
 
     // A picture alone is a message; the model is shown it, the prompt says it came.
     app.steward_message(typed(json!({ "text": "", "images": [{ "data": data, "name": "截图.png" }] }))).await.unwrap();
     let s = started(&app);
     assert_eq!(s["images"], json!([{ "type": "image", "mimeType": "image/png", "data": data }]));
     assert_eq!(s["prompt"], "[图片 1 张]");
-    let said = app.db.messages(0).unwrap()[0].clone();
+    let said = app.k.db.messages(0).unwrap()[0].clone();
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert_eq!(
         view["messages"][0]["images"],
@@ -1599,7 +1603,7 @@ async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversati
     assert!(s["history"].to_string().contains("[图片 1 张]"), "{}", s["history"]);
 
     app.clear_steward_messages().unwrap();
-    assert!(!app.cfg.layout.steward_images().exists(), "cleared with the conversation");
+    assert!(!app.k.cfg.layout.steward_images().exists(), "cleared with the conversation");
     assert_eq!(app.steward_image(&said.id, 1).unwrap(), None);
 }
 
@@ -1608,7 +1612,7 @@ async fn a_picture_goes_with_its_own_message_only_and_stays_until_the_conversati
 /// at work here, so nothing else moves on the stream.
 #[tokio::test]
 async fn the_runs_it_dispatched_change_its_view() {
-    use crate::app::told::Happened;
+    use janus_kernel::told::Happened;
     use janus_model::record::LogOwner;
     use janus_model::record::status::{RecordStatus, RunOrigin};
     let dir = janus_base::testkit::scratch::dir("steward-sent");
@@ -1617,14 +1621,14 @@ async fn the_runs_it_dispatched_change_its_view() {
         let mut first = crate::engine::view::testkit::ev("run.queued").0;
         (first.record_id, first.seq) = (id.into(), 1);
         let origin = crate::team::run::store::OriginRow { origin, loop_id: None, key: None, source: None };
-        app.db.insert_queued_run("修 A", "/tmp/x", &serde_json::json!({}), &origin, &first).unwrap();
+        app.k.db.insert_queued_run("修 A", "/tmp/x", &serde_json::json!({}), &origin, &first).unwrap();
     }
-    let mut rx = app.changes.subscribe();
+    let mut rx = app.k.changes.subscribe();
     let mut told = |id: &str| {
-        app.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Running });
+        app.k.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Running });
         let mut seen = vec![];
         while let Ok(c) = rx.try_recv() {
-            seen.push(matches!(c, crate::app::Change::Steward));
+            seen.push(matches!(c, janus_kernel::Change::Steward));
         }
         seen
     };
@@ -1658,18 +1662,18 @@ async fn items_are_searched_by_terms_best_first_and_follow_changes() {
         item("b", "测试端口被占用", "7878 一直被开发服务占着", 2),
         item("c", "Lunch", "Order the oat latte", 1),
     ];
-    app.db.keep_items(&source, &items, &[]).unwrap();
-    let ids = |q: &str| app.db.find_items(q, None, 10).unwrap().into_iter().map(|i| i.key).collect::<Vec<_>>();
+    app.k.db.keep_items(&source, &items, &[]).unwrap();
+    let ids = |q: &str| app.k.db.find_items(q, None, 10).unwrap().into_iter().map(|i| i.key).collect::<Vec<_>>();
     assert_eq!(ids("端口被占用"), ["b", "a"], "the title first, then the text");
     assert_eq!(ids("LATTE"), ["c"]);
     assert!(ids("数据库").is_empty());
     assert_eq!(ids(""), ["a", "b", "c"], "no words: the newest first");
-    assert_eq!(app.db.find_items("端口", Some(3), 10).unwrap().len(), 1, "since keeps the later ones");
+    assert_eq!(app.k.db.find_items("端口", Some(3), 10).unwrap().len(), 1, "since keeps the later ones");
 
-    app.db.keep_items(&source, &[item("c", "Lunch", "Order the matcha", 1)], &[]).unwrap();
+    app.k.db.keep_items(&source, &[item("c", "Lunch", "Order the matcha", 1)], &[]).unwrap();
     assert!(ids("latte").is_empty(), "found by its words now");
     assert_eq!(ids("matcha"), ["c"]);
-    app.db.drop_items(&source, &["b".into()]).unwrap();
+    app.k.db.drop_items(&source, &["b".into()]).unwrap();
     assert_eq!(ids("端口被占用"), ["a"]);
 }
 
@@ -1740,9 +1744,9 @@ fn changing_a_sessions_source_keeps_what_it_still_reads_however_old() {
     };
     let old = item("janus:chats:r-long-ago", crate::steward::store::Place::Janus(JanusRecords::Chats));
     let file = item("/elsewhere/x.jsonl", crate::steward::store::Place::Records("/elsewhere".into()));
-    app.db.keep_items(&id, &[old, file], &[]).unwrap();
+    app.k.db.keep_items(&id, &[old, file], &[]).unwrap();
     let keys = |app: &App| {
-        let mut k: Vec<String> = app.db.item_keys(&id).unwrap().into_keys().collect();
+        let mut k: Vec<String> = app.k.db.item_keys(&id).unwrap().into_keys().collect();
         k.sort();
         k
     };

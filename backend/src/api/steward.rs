@@ -327,7 +327,7 @@ pub(super) struct CallbackQuery {
 
 async fn oauth_callback(State(app): State<Arc<App>>, Params(q): Params<CallbackQuery>) -> axum::response::Html<String> {
     let ok = !q.code.is_empty() && app.oauth_callback(&q.code, &q.state, q.iss.as_deref()).await;
-    axum::response::Html(crate::steward::connectors::callback_page(ok, app.language()))
+    axum::response::Html(crate::steward::connectors::callback_page(ok, app.k.language()))
 }
 
 async fn connect_remote(State(app): State<Arc<App>>, Body(ask): Body<steward::RemoteAsk>) -> ApiResult {

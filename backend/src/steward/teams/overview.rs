@@ -7,7 +7,7 @@ use super::*;
 use crate::inbox::InboxEntry;
 use crate::inbox::entries::InboxKind;
 use crate::steward::store::teams::StewardTeamsDb;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::SoloKind;
 use std::collections::HashSet;
 
@@ -59,7 +59,7 @@ impl App {
                 before: None,
                 limit: COUNTED_MAX,
             };
-            let (mut rows, more) = self.db.records_page(&page)?;
+            let (mut rows, more) = self.k.db.records_page(&page)?;
             let total = rows.len();
             rows.truncate(PART_MAX);
             Ok((self.listed(rows, l)?, total, more))
@@ -75,7 +75,7 @@ impl App {
             })
             .collect();
         let mut runs_total = goals_total;
-        for def in self.db.list::<crate::team::loops::LoopDef>()? {
+        for def in self.k.db.list::<crate::team::loops::LoopDef>()? {
             if !self.loop_awake(&def) {
                 continue;
             }
@@ -95,7 +95,7 @@ impl App {
         let (chat_rows, chats_total, more_chats) = at(RecordKind::Solo(SoloKind::Chat), vec![Starting, Running])?;
         let mut chats = vec![];
         for r in &chat_rows {
-            let whose = self.chat_words(self.db.dispatch_of_run(&r.row.id)?.as_ref(), l);
+            let whose = self.chat_words(self.k.db.dispatch_of_run(&r.row.id)?.as_ref(), l);
             chats.push(format!("- {} · {whose} · {} · {}", r.row.id, r.title, r.label.text));
         }
         let inbox = self.inbox(l, now_ms())?;
@@ -105,7 +105,7 @@ impl App {
         let entry = |e: &InboxEntry| -> Result<String> {
             let (place, off) = match e.run_kind {
                 RecordKind::Solo(SoloKind::Chat) => {
-                    (self.chat_words(self.db.dispatch_of_run(&e.run)?.as_ref(), l), String::new())
+                    (self.chat_words(self.k.db.dispatch_of_run(&e.run)?.as_ref(), l), String::new())
                 }
                 kind => {
                     let off = SeenOnly::of(kind, movable(&e.team)).map(|s| s.words(l)).unwrap_or_default();
@@ -154,7 +154,7 @@ impl App {
         if !matches!(e.kind, InboxKind::Pending(_)) || e.decision.is_empty() {
             return Ok(None);
         }
-        self.db.team_message_about(&e.run, &e.decision)
+        self.k.db.team_message_about(&e.run, &e.decision)
     }
 }
 

@@ -10,10 +10,10 @@ use super::*;
 use crate::engine::action::store::CommandsDb;
 use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 use crate::engine::view::PauseCause;
-use crate::store::db::RecordsDb;
-use crate::store::db::solos::SolosDb;
 use crate::team::run::store::RunsDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::solos::SolosDb;
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
 use janus_model::run::event_data::AfterAttempt;
@@ -53,7 +53,7 @@ impl App {
         if let Some(run) = self.run(run_id) {
             return first(&run).map(|()| run);
         }
-        let row = self.db.record(run_id)?.context("run not found")?;
+        let row = self.k.db.record(run_id)?.context("run not found")?;
         if row.kind != RecordKind::Goal {
             bail!("对话、值班和整理不是目标任务");
         }
@@ -62,7 +62,7 @@ impl App {
         // rebuild the board and continue the goal.
         let conversation = matches!(previous, RecordStatus::Delivered | RecordStatus::Accepted);
         janus_model::run::ops::resumes_after(previous)?;
-        let events = self.db.events(run_id, 0)?;
+        let events = self.k.db.events(run_id, 0)?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
         let mut members = snapshot.members.clone().context("这个任务还没有准备好团队")?;
         for m in members.iter_mut() {
@@ -99,7 +99,7 @@ impl App {
             shared_context: snapshot.team.as_ref().map(|t| t.shared_context.trim().to_string()).unwrap_or_default(),
             goal_images: snapshot.goal_images.clone(),
             lang: snapshot.language,
-            last_seq: self.db.max_seq(run_id)?,
+            last_seq: self.k.db.max_seq(run_id)?,
             status: if conversation { previous } else { RecordStatus::Running },
             asker,
         }));
@@ -193,7 +193,7 @@ impl App {
         // or a continue ended does not hold.
         let (paused, janus) = self.views.current(
             run_id,
-            |after| self.db.events(run_id, after),
+            |after| self.k.db.events(run_id, after),
             |f| (f.state.run.paused, f.janus_paused()),
         )?;
         if let Some(causes) = janus {
@@ -202,10 +202,10 @@ impl App {
         if paused {
             return Ok((AfterRestart::Paused, vec![]));
         }
-        let recovered = self.db.latest_event(run_id, EventKind::RunRecovered)?;
+        let recovered = self.k.db.latest_event(run_id, EventKind::RunRecovered)?;
         let since = recovered.as_ref().map(|e| e.seq).unwrap_or(0);
         if recovered.is_some_and(|e| e.data.is_some_and(|d| d["auto"] == true)) {
-            let worked = self.db.events(run_id, since)?.iter().any(|e| e.kind().is_agent_progress());
+            let worked = self.k.db.events(run_id, since)?.iter().any(|e| e.kind().is_agent_progress());
             if !worked {
                 return Ok((AfterRestart::NoProgress, vec![]));
             }
@@ -248,7 +248,7 @@ impl App {
     /// `run.interrupted` to clear it): it is withdrawn. The lead's questions to the person wait
     /// for their answer across restarts (`open_lead_questions`).
     fn withdraw_stale_requests(&self) -> Result<()> {
-        for asked in self.db.open_requests()? {
+        for asked in self.k.db.open_requests()? {
             if is_lead_question(&asked) {
                 continue;
             }
@@ -271,10 +271,10 @@ impl App {
     /// others are recovered all the same, and the service starts. Only the database failing to
     /// list them stops it.
     pub fn recover(&self) -> Result<()> {
-        self.db.interrupt_commands()?;
-        for (run_id, subtask, n) in self.db.orphaned_attempts()? {
+        self.k.db.interrupt_commands()?;
+        for (run_id, subtask, n) in self.k.db.orphaned_attempts()? {
             janus_base::config::logged(
-                self.db.update_attempt(
+                self.k.db.update_attempt(
                     &run_id,
                     &subtask,
                     n,
@@ -284,18 +284,18 @@ impl App {
                 &format!("run {run_id}: closing attempt {n} of {subtask} after the restart"),
             );
         }
-        for run_id in self.db.unfinished_runs()? {
+        for run_id in self.k.db.unfinished_runs()? {
             janus_base::config::logged(self.recover_run(&run_id), &format!("recovering run {run_id}"));
         }
         // A chat, a Loop's session or a consolidation waits for the person, or its Loop's next wake.
-        for id in self.db.unfinished_solos()? {
+        for id in self.k.db.unfinished_solos()? {
             let recovered = self
                 .record(
                     &id,
                     ev(EventKind::RunInterrupted, Actor::Janus, AfterRestart::Person.text(Lang::Zh, ""))
                         .data(json!({ "after": AfterRestart::Person })),
                 )
-                .and_then(|_| self.db.set_solo_status(&id, RecordStatus::Interrupted));
+                .and_then(|_| self.k.db.set_solo_status(&id, RecordStatus::Interrupted));
             janus_base::config::logged(recovered, &format!("recovering {id}"));
         }
         self.withdraw_stale_requests()?;
@@ -304,7 +304,7 @@ impl App {
         // worked on files after the acceptance keeps that work and is delivered again, which
         // merges it. Any other worktree git cannot read (Janus home moved and its repair failed
         // then) is repaired.
-        for row in self.db.worktree_runs()? {
+        for row in self.k.db.worktree_runs()? {
             let id = row.id.as_str();
             let Some(snapshot) =
                 janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
@@ -324,7 +324,7 @@ impl App {
                 janus_base::git::heal_worktree(repo, &self.worktree_root(id));
                 continue;
             }
-            let kept = self.cfg.layout.deleted_runs();
+            let kept = self.k.cfg.layout.deleted_runs();
             if let Err(err) = janus_model::worktrees::remove(repo, &self.worktree_root(id), &kept, id, "HEAD") {
                 janus_base::config::log(format!("could not remove the worktree of accepted run {id}: {err:#}"));
             }
@@ -336,7 +336,7 @@ impl App {
     /// otherwise interrupted, and set aside to go on by itself when it may (`goes_on_after_restart`).
     fn recover_run(&self, run_id: &str) -> Result<()> {
         // Taken off the queue but not set up yet: it goes back in its place.
-        if self.db.record(run_id)?.is_some_and(|r| never_started(&r)) {
+        if self.k.db.record(run_id)?.is_some_and(|r| never_started(&r)) {
             return self.requeue(run_id, "服务重启时这个任务还在准备，重新排队");
         }
         let (goes_on, causes) = self.goes_on_after_restart(run_id)?;
@@ -346,7 +346,7 @@ impl App {
         }
         let text = goes_on.text(Lang::Zh, &AfterRestart::causes(&data, Lang::Zh));
         self.record(run_id, ev(EventKind::RunInterrupted, Actor::Janus, text).data(data))?;
-        self.db.set_run_status(run_id, RecordStatus::Interrupted)?;
+        self.k.db.set_run_status(run_id, RecordStatus::Interrupted)?;
         if goes_on == AfterRestart::GoesOn {
             self.queue.continue_later(run_id.to_string());
         }

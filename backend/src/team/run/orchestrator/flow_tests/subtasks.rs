@@ -9,9 +9,9 @@ use super::*;
 #[tokio::test(flavor = "multi_thread")]
 async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     let h = harness("shared-context", &[("lead", false), ("m1", false)], json!({}));
-    let mut ws = h.app.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
+    let mut ws = h.app.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["sharedContext"] = json!("目标用户是独立开发者");
-    h.app.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let memory = |title: &str, line: &str| json!({ "kind": "fact", "title": title, "hook": title, "body": title, "shared_context": line });
     for (title, line) in [

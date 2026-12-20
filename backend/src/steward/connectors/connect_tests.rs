@@ -78,7 +78,7 @@ fn flow_of(view: &Value) -> String {
 
 /// The items source `id` keeps, by title.
 fn titles(app: &App, id: &str) -> Vec<String> {
-    let mut t: Vec<String> = app.db.latest_items(id, 100).unwrap().into_iter().map(|i| i.title).collect();
+    let mut t: Vec<String> = app.k.db.latest_items(id, 100).unwrap().into_iter().map(|i| i.title).collect();
     t.sort();
     t
 }
@@ -86,7 +86,7 @@ fn titles(app: &App, id: &str) -> Vec<String> {
 /// What source `id` left aside, by title, with the agent's reason.
 fn skipped(app: &App, id: &str) -> Vec<(String, String)> {
     let mut s: Vec<(String, String)> =
-        app.db.skipped(id, 0, 100).unwrap().into_iter().map(|k| (k.title, k.reason)).collect();
+        app.k.db.skipped(id, 0, 100).unwrap().into_iter().map(|k| (k.title, k.reason)).collect();
     s.sort();
     s
 }
@@ -151,7 +151,7 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["Add the Gmail connector", "Fix race in session pool"]);
-    let pr = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("Fix")).unwrap();
+    let pr = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("Fix")).unwrap();
     assert_eq!(pr.link, "https://github.com/acme/shop/pull/482");
     assert!(pr.body.contains("\"mention\"") && pr.body.contains("pulls/482"), "its entry in the answer: {}", pr.body);
     assert_eq!(pr.summary, "mention：Fix race in session pool");
@@ -207,13 +207,13 @@ async fn github_signs_in_in_the_browser_and_collects_what_concerns_the_person() 
     assert!(card(&app, &id)["use"].is_null());
 
     // The tokens are in the sign-in file only, readable by the person alone.
-    let file = app.cfg.layout.steward_source_secrets(&id);
+    let file = app.k.cfg.layout.steward_source_secrets(&id);
     let secrets = std::fs::read_to_string(&file).unwrap();
     let token = secrets.split("\"refresh_token\":\"").nth(1).unwrap().split('"').next().unwrap();
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     let shown = app.steward_view(janus_base::lang::Lang::Zh, None).unwrap().to_string();
-    let stored = serde_json::to_string(&app.db.get::<crate::steward::Source>(&id).unwrap().unwrap()).unwrap();
+    let stored = serde_json::to_string(&app.k.db.get::<crate::steward::Source>(&id).unwrap().unwrap()).unwrap();
     assert!(!shown.contains(token) && !stored.contains(token));
 
     // Removing the source removes its sign-in.
@@ -242,14 +242,14 @@ async fn notion_signs_in_with_oauth_and_the_state_is_taken_once() {
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["Q1 路线图", "客户访谈记录"]);
     assert_eq!(skipped(&app, &id), pairs(&[("周会模板", "空白的模板页")]));
-    let roadmap = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title == "Q1 路线图").unwrap();
+    let roadmap = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title == "Q1 路线图").unwrap();
     assert_eq!(roadmap.link, "https://www.notion.so/p1");
     assert!(
         roadmap.body.contains("连接器、隐私规则"),
         "the fullest answer about it, the page fetched: {}",
         roadmap.body
     );
-    let secrets = std::fs::read_to_string(app.cfg.layout.steward_source_secrets(&id)).unwrap();
+    let secrets = std::fs::read_to_string(app.k.cfg.layout.steward_source_secrets(&id)).unwrap();
     assert!(secrets.contains("dcr-secret") && secrets.contains("refresh_token"), "kept to refresh later");
     // Who the person is, for the rules and the steward.
     let me = app.steward_view(janus_base::lang::Lang::Zh, None).unwrap()["setup"]["privacy"]["me"].clone();
@@ -304,7 +304,7 @@ async fn a_sign_in_whose_server_was_not_reached_cannot_be_saved() {
     let view = app.connect_view(&flow).unwrap();
     assert_eq!((view["signed"].as_str(), view["problem"].as_str()), (Some("done"), None));
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
-    let saved = |app: &App| app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().unwrap().clone();
+    let saved = |app: &App| app.k.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().unwrap().clone();
     let c = saved(&app);
     assert!(c.known.contains(&"create_issue".to_string()) && c.tools.contains(&"list_notifications".to_string()));
     assert_eq!(c.account, "@wanglei");
@@ -361,7 +361,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["周五评审改到下午", "回复：季度计划"]);
-    let review = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("周五")).unwrap();
+    let review = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title.starts_with("周五")).unwrap();
     assert!(review.body.contains("三点见"), "the newest message's text: {}", review.body);
     assert!(review.link.starts_with("https://mail.google.com/mail/u/me%40example.com/#search/rfc822msgid"));
     assert_eq!(
@@ -381,7 +381,7 @@ async fn gmail_signs_in_with_an_app_password_and_reads_what_concerns_the_person(
         "what is left aside is not fetched: {bodies:?}"
     );
     assert_eq!(card(&app, &id)["status"]["kind"], "ok");
-    let secrets = std::fs::read_to_string(app.cfg.layout.steward_source_secrets(&id)).unwrap();
+    let secrets = std::fs::read_to_string(app.k.cfg.layout.steward_source_secrets(&id)).unwrap();
     assert!(secrets.contains("abcdefghijklmnop"));
     let shown = app.steward_view(janus_base::lang::Lang::Zh, None).unwrap().to_string();
     assert!(!shown.contains("abcdefghijklmnop"));
@@ -433,7 +433,7 @@ async fn an_account_is_collected_as_often_as_its_card_says() {
 
     let last = |app: &App| app.steward.collected.lock().unwrap().get(&id).unwrap().at;
     let now = janus_base::util::now_ms();
-    let c = app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().cloned().unwrap();
+    let c = app.k.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().cloned().unwrap();
     app.steward.collected.lock().unwrap().get_mut(&id).unwrap().at = now - 5 * 60 * 1000;
     assert!(!app.connector_due(&id, &c, Pace::WhenDue), "five minutes after: not due an hour on");
     app.collect_steward(crate::steward::agent::work::CONNECTOR_SOURCES, Pace::WhenDue).await.unwrap();
@@ -528,7 +528,7 @@ async fn a_custom_server_is_looked_into_or_collected_with_the_tools_turned_on_on
     let c = card(&app, &id);
     assert_eq!((c["use"]["collect"].as_bool(), c["status"]["kind"].as_str()), (Some(false), Some("lookup")), "{c}");
     assert!(c["want"].is_null() && c["today"].is_null(), "{c}");
-    let saved = app.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().unwrap().clone();
+    let saved = app.k.db.get::<crate::steward::Source>(&id).unwrap().unwrap().connector().unwrap().clone();
     assert_eq!(saved.want, "团队知识库里的发布流程");
     assert!(!servers.log().contains("kb_delete"));
 }
@@ -665,10 +665,10 @@ async fn calendar_is_read_once_macos_allows_it() {
     assert!(c["every"].is_null() && !c["status"]["line"].as_str().unwrap().contains("收一次"), "{c}");
     let refused = app.update_steward_source(&id, typed(json!({ "every": "1h" }))).unwrap_err();
     assert!(refused.to_string().contains("本机应用按固定的间隔收"), "{refused}");
-    let first = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.body.contains("3F")).unwrap();
+    let first = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.body.contains("3F")).unwrap();
     assert!(first.body.contains("8 人参加 · 组织者 王磊"), "{}", first.body);
     assert!(skipped(&app, &id).is_empty(), "left out by rule, not listed");
-    assert!(!app.cfg.layout.steward_source_secrets(&id).exists(), "nothing kept to sign in with");
+    assert!(!app.k.cfg.layout.steward_source_secrets(&id).exists(), "nothing kept to sign in with");
     let c = card(&app, &id);
     assert_eq!((c["status"]["kind"].as_str(), c["canSignOut"].as_bool()), (Some("ok"), Some(false)));
     assert!(c["revoke"].as_str().unwrap().contains("隐私与安全性 › 日历"), "{c}");
@@ -724,7 +724,7 @@ async fn reminders_and_notes_are_read_once_macos_allows_them() {
 
     let id = connect_on_this_mac(&app, "reminders").await;
     until("the first collection", || titles(&app, &id).len() == 2).await;
-    let open = app.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title == "给小王回合同意见").unwrap();
+    let open = app.k.db.latest_items(&id, 10).unwrap().into_iter().find(|i| i.title == "给小王回合同意见").unwrap();
     assert!(open.body.starts_with("工作 · 截止 "), "{}", open.body);
     assert!(open.body.contains("优先级高"));
 
@@ -746,7 +746,7 @@ async fn reminders_and_notes_are_read_once_macos_allows_them() {
     let id = app.connect_finish(&flow, choice(json!({}))).unwrap()["id"].as_str().unwrap().to_string();
     until("the first collection", || !titles(&app, &id).is_empty()).await;
     assert_eq!(titles(&app, &id), ["2027 年计划"]);
-    assert_eq!(app.db.latest_items(&id, 10).unwrap()[0].body, "个人\n\n1. 跑一次半马");
+    assert_eq!(app.k.db.latest_items(&id, 10).unwrap()[0].body, "个人\n\n1. 跑一次半马");
     let calls = std::fs::read_to_string(&log).unwrap();
     assert!(calls.lines().any(|l| l.starts_with("notes read ") && l.ends_with(" 50")), "{calls}");
 }

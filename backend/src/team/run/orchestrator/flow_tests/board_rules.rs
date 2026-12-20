@@ -3,8 +3,8 @@
 //! pause before a failed attempt is tried again (`docs/review/20261120-agent_team_collaboration.md`).
 
 use super::*;
-use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
 use janus_model::run::status::SubtaskStatus;
 
 /// Two orchestrations submitted at once with the same subtask id: one goes on the board, the other is
@@ -358,13 +358,13 @@ async fn a_retry_without_progress_pauses_the_run() {
     let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "run_paused").unwrap();
     assert!(entry.title.contains("重试时还是断了") && entry.title.contains("T1"), "{}", entry.title);
     // The lists say so too, and do not count it as at work (D1).
-    let listed = h.app.listed(vec![h.app.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = h.app.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!((listed[0].label.text.as_str(), listed[0].at_work), ("已暂停", false));
     assert!(h.app.working_teams().unwrap().is_empty(), "the sidebar does not mark its team at work");
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(started(&events(&h.app, &run), "T1").len(), 2, "paused: no attempt starts");
     act(&h, &run, json!({ "type": "resume" }));
-    let listed = h.app.listed(vec![h.app.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = h.app.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap();
     assert_eq!((listed[0].label.text.as_str(), listed[0].at_work), ("干活中", true));
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let opened = started(&events(&h.app, &run), "T1");

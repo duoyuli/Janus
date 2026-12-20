@@ -2,12 +2,12 @@
 //! it, its place), what a Loop or the steward dispatched (`dispatch_key`), where the lead read the
 //! board to, the worktree runs, the teams runs were made in, and each subtask's attempts, outputs
 //! and verifications. What every record has (its row, status and log) is the records' own
-//! (`store::db::RecordsDb`).
+//! (`janus_kernel::records::RecordsDb`).
 
 pub(crate) mod merge_backs;
 
-use crate::store::db::{RecordRow, insert_event_in, run_row, select_runs, sql_statuses};
 use anyhow::Result;
+use janus_kernel::records::{RecordRow, insert_event_in, run_row, select_runs, sql_statuses};
 use janus_model::record::log::Event;
 use janus_model::record::status::{AttemptStatus, RecordStatus, RunOrigin};
 use janus_store::{Db, sql_status};
@@ -337,8 +337,9 @@ mod tests {
     use super::*;
     use crate::app::testkit::temp_db;
     use crate::engine::action::store::CommandsDb;
-    use crate::store::db::RecordsDb;
-    use crate::store::db::solos::SolosDb;
+    use janus_kernel::records::RecordsDb;
+    use janus_kernel::records::solos::SolosDb;
+    use janus_kernel::testkit::TestRecords;
     use janus_model::record::{LogOwner, RecordKind, SoloKind};
     use serde_json::json;
 

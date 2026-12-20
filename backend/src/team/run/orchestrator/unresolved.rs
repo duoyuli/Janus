@@ -4,8 +4,8 @@
 
 use super::lifecycle::round_subtasks;
 use super::*;
-use crate::store::db::RecordsDb;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
 
 /// What a subtask of the round leaves unresolved.
 enum Unresolved {
@@ -62,7 +62,7 @@ impl App {
             None => since,
         };
         let Some(events) =
-            janus_base::config::logged(self.db.events(&run.hub.id, from), "reading the round before delivery")
+            janus_base::config::logged(self.k.db.events(&run.hub.id, from), "reading the round before delivery")
         else {
             return false;
         };

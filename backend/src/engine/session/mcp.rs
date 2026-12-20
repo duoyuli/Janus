@@ -29,7 +29,8 @@ impl App {
     pub(crate) fn session_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey, name: &str, path: &str) -> Value {
         let token = session_token(&h.hub().st.lock().unwrap().mcp_token, seat);
         let hub = h.hub();
-        let url = format!("http://{}/mcp/{}/{}/{token}/{}{path}", self.cfg.addr, hub.log.owner(), hub.id, seat.path());
+        let url =
+            format!("http://{}/mcp/{}/{}/{token}/{}{path}", self.k.cfg.addr, hub.log.owner(), hub.id, seat.path());
         json!({ "type": "http", "name": name, "url": url, "headers": [] })
     }
 

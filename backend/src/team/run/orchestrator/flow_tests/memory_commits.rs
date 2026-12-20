@@ -6,21 +6,22 @@
 
 use super::memory::{layer, remember, write_memory};
 use super::*;
-use crate::store::db::RecordsDb;
-use crate::store::db::solos::SolosDb;
 use crate::team::memory::store::MemoryDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::solos::SolosDb;
+use janus_kernel::testkit::TestRecords;
 use janus_model::record::log::ev;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 
 /// Team `ws` reads its repository's commits, or not, in folder `path` (none: as it is).
 fn set_team(h: &Harness, read_commits: bool, path: Option<&Path>) {
-    let mut team = h.app.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
+    let mut team = h.app.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     team["readCommits"] = json!(read_commits);
     if let Some(path) = path {
         team["path"] = json!(path);
     }
-    h.app.db.put_config(ConfigKind::Team, "ws", &team, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Team, "ws", &team, now_ms()).unwrap();
 }
 
 /// A commit in the team's repository, as the person makes it outside Janus; its full id.
@@ -53,8 +54,8 @@ fn head(repo: &Path) -> String {
 fn brought_back(h: &Harness, run: &str, team: &str, days_ago: i64, onto: &str, result: &str) {
     let config = json!({ "team": { "id": team, "name": team } });
     let at = now_ms() - days_ago * 24 * 3600 * 1000;
-    h.app.db.insert_record(run, RecordKind::Goal, "目标", "/tmp", &config, at).unwrap();
-    h.app.db.set_run_status(run, RecordStatus::Delivered).unwrap();
+    h.app.k.db.insert_record(run, RecordKind::Goal, "目标", "/tmp", &config, at).unwrap();
+    h.app.k.db.set_run_status(run, RecordStatus::Delivered).unwrap();
     let merged = json!({ "repo": h.repo, "branch": "main", "commit": result, "result": result, "onto": onto });
     h.app.record(run, ev(EventKind::RunMerged, Actor::Janus, "交付时把结果合并到 main").data(merged)).unwrap();
 }
@@ -63,12 +64,12 @@ fn brought_back(h: &Harness, run: &str, team: &str, days_ago: i64, onto: &str, r
 /// where it began when `head` is none (one from before that was recorded).
 fn consolidated(h: &Harness, id: &str, head: Option<&str>) {
     let config = json!({ "team": { "id": "ws", "name": "ws" } });
-    h.app.db.insert_record(id, RecordKind::Solo(SoloKind::Consolidation), "整理", "/tmp", &config, now_ms()).unwrap();
+    h.app.k.db.insert_record(id, RecordKind::Solo(SoloKind::Consolidation), "整理", "/tmp", &config, now_ms()).unwrap();
     if let Some(head) = head {
         let data = json!({ "runs": 0, "commits": 0, "head": head });
         h.app.record(id, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data)).unwrap();
     }
-    h.app.db.set_solo_status(id, RecordStatus::Delivered).unwrap();
+    h.app.k.db.set_solo_status(id, RecordStatus::Delivered).unwrap();
 }
 
 /// The consolidations of team `ws`, newest first.
@@ -123,7 +124,7 @@ async fn a_git_team_with_no_memories_starts_its_first_consolidation_from_its_com
     assert!(err && said.contains("不能写 checked"), "{said}");
     let (said, err) = tool(&h.app, &first, "lead", "remember", remember("发布先打日期标签")).await;
     assert!(!err, "{said}");
-    let kept = h.app.db.memories("ws").unwrap().remove(0);
+    let kept = h.app.k.db.memories("ws").unwrap().remove(0);
     assert!(kept.external && kept.basis == crate::team::memory::store::MemoryBasis::Inferred, "{kept:?}");
 
     // Once: saving the team again, or Janus starting again, does not start another.
@@ -144,8 +145,12 @@ async fn a_later_consolidation_is_told_only_the_commits_made_outside_janus() {
     tokio::time::sleep(second).await;
     let config = json!({ "team": { "id": "ws", "name": "ws" } });
     let last = "r-last";
-    h.app.db.insert_record(last, RecordKind::Solo(SoloKind::Consolidation), "整理", "/tmp", &config, now_ms()).unwrap();
-    h.app.db.set_solo_status(last, RecordStatus::Delivered).unwrap();
+    h.app
+        .k
+        .db
+        .insert_record(last, RecordKind::Solo(SoloKind::Consolidation), "整理", "/tmp", &config, now_ms())
+        .unwrap();
+    h.app.k.db.set_solo_status(last, RecordStatus::Delivered).unwrap();
     write_memory(&h, "ws", "m-a", "测试命令");
     tokio::time::sleep(second).await;
     let mine = commit(&h, "src/a.rs", "The person's change outside Janus");
@@ -153,8 +158,8 @@ async fn a_later_consolidation_is_told_only_the_commits_made_outside_janus() {
     commit(&h, "src/b.rs", "The run's own commit");
     let result = commit(&h, "src/c.rs", "什么都没留下\n\nJanus 任务 r-run");
     let run = "r-run";
-    h.app.db.insert_record(run, RecordKind::Goal, "目标", "/tmp", &config, now_ms() - 1000).unwrap();
-    h.app.db.set_run_status(run, RecordStatus::Delivered).unwrap();
+    h.app.k.db.insert_record(run, RecordKind::Goal, "目标", "/tmp", &config, now_ms() - 1000).unwrap();
+    h.app.k.db.set_run_status(run, RecordStatus::Delivered).unwrap();
     let merged = json!({ "repo": h.repo, "branch": "main", "commit": result, "result": result, "onto": mine });
     h.app.record(run, ev(EventKind::RunMerged, Actor::Janus, "交付时把结果合并到 main").data(merged)).unwrap();
     commit(&h, "docs/x.md", "Another change of the person's");
@@ -272,7 +277,7 @@ async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commit
     sh(&h.repo, &["checkout", "-q", "old"]);
     brought_back(&h, "r-old", "ws", 200, &onto, &run);
     let long_ago = now_ms() - 199 * 24 * 3600 * 1000;
-    h.app.db.conn().execute_batch(&format!("UPDATE events SET ts = {long_ago} WHERE record_id = 'r-old'")).unwrap();
+    h.app.k.db.conn().execute_batch(&format!("UPDATE events SET ts = {long_ago} WHERE record_id = 'r-old'")).unwrap();
     let at = format!("@{}", now_ms() / 1000 - 150 * 24 * 3600);
     janus_base::testkit::git_as(&h.repo, &["cherry-pick", &run], &[("GIT_COMMITTER_DATE", &at)]);
     assert!(head(&h.repo) != run);
@@ -334,11 +339,11 @@ async fn first_consolidations_start_one_at_a_time() {
     std::fs::write(repo2.join("README.md"), "two\n").unwrap();
     sh(&repo2, &["add", "-A"]);
     sh(&repo2, &["commit", "-q", "-m", "init two"]);
-    let mut two = h.app.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
+    let mut two = h.app.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     two["id"] = json!("ws2");
     two["name"] = json!("ws2");
     two["path"] = json!(repo2.canonicalize().unwrap());
-    h.app.db.put_config(ConfigKind::Team, "ws2", &two, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Team, "ws2", &two, now_ms()).unwrap();
     let all = |h: &Harness| {
         let mut ids = h.app.consolidations("ws").unwrap();
         ids.extend(h.app.consolidations("ws2").unwrap());

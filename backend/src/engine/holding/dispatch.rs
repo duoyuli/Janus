@@ -5,10 +5,10 @@
 use crate::app::App;
 use crate::engine::action::store::CommandsDb;
 use crate::engine::action::{ActionReply, ActionRequest, Refused, Settled};
-use crate::store::db::RecordRow;
-use crate::store::db::RecordsDb;
 use anyhow::anyhow;
 use janus_base::util::now_ms;
+use janus_kernel::records::RecordRow;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::CommandState;
@@ -29,14 +29,14 @@ impl App {
         record_id: &str,
         req: &ActionRequest,
     ) -> Result<ActionReply, Refused> {
-        let Some(row) = self.db.record(record_id)? else { return Err(Refused::NotFound) };
+        let Some(row) = self.k.db.record(record_id)? else { return Err(Refused::NotFound) };
         // Answered twice, from two places: the second one is told what became of it, not refused.
         if let Some(how) = self.request_settled(record_id, req)? {
             return Ok(ActionReply::Settled(how));
         }
         let command = req.command_id.as_deref().filter(|s| !s.trim().is_empty());
         if let Some(id) = command {
-            match self.db.claim_command(record_id, id, &json!({ "type": req.action.name() }), now_ms())? {
+            match self.k.db.claim_command(record_id, id, &json!({ "type": req.action.name() }), now_ms())? {
                 None => {}
                 Some(CommandState::Done) => return Ok(ActionReply::Duplicate),
                 Some(CommandState::Running) => {
@@ -52,9 +52,9 @@ impl App {
         let done = self.act(&row, req).await;
         if let Some(id) = command {
             let recorded = if done.is_ok() {
-                self.db.finish_command(record_id, id)
+                self.k.db.finish_command(record_id, id)
             } else {
-                self.db.release_command(record_id, id)
+                self.k.db.release_command(record_id, id)
             };
             if let Err(err) = recorded {
                 janus_base::config::log(format!("could not record command {id} of {record_id}: {err:#}"));
@@ -73,6 +73,7 @@ impl App {
     fn request_settled(&self, record_id: &str, req: &ActionRequest) -> Result<Option<Settled>, Refused> {
         let Some(key) = req.action.request_key() else { return Ok(None) };
         Ok(self
+            .k
             .db
             .request_settled(record_id, key)?
             .map(|kind| if kind == EventKind::DecisionWithdrawn { Settled::Withdrawn } else { Settled::Answered }))
@@ -80,7 +81,7 @@ impl App {
 
     async fn act(self: &Arc<Self>, row: &RecordRow, req: &ActionRequest) -> Result<(), Refused> {
         if let Some(expected) = req.expected_sequence {
-            let actual = self.db.max_seq(&row.id)?;
+            let actual = self.k.db.max_seq(&row.id)?;
             if expected != actual {
                 return Err(Refused::Conflict(anyhow!("状态已变化：expectedSequence={expected}，当前为 {actual}")));
             }

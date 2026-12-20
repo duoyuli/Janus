@@ -2,14 +2,14 @@
 //! docs/interfaces/20261206-http_api_runs.md#run_actions).
 
 use super::*;
-use crate::app::Change;
 use crate::chat::NewChat;
 use crate::engine::action::ActionReply;
 use crate::engine::action::ActionRequest;
 use crate::engine::action::Settled;
 use crate::engine::action::store::CommandsDb;
-use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
+use janus_kernel::Change;
+use janus_kernel::records::RecordsDb;
 
 /// One `commandId` acts once even when two requests carry it at the same time, a repeat after it
 /// took effect is a duplicate, one whose first request a restart cut off is refused instead of
@@ -50,8 +50,8 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
 
     // A restart between claiming an id and the action taking effect: the outcome is unknown, so
     // the same id is refused rather than answered as done, and nothing is said.
-    h.app.db.claim_command(&run, "c-3", &json!({ "type": "message" }), now_ms()).unwrap();
-    h.app.db.interrupt_commands().unwrap();
+    h.app.k.db.claim_command(&run, "c-3", &json!({ "type": "message" }), now_ms()).unwrap();
+    h.app.k.db.interrupt_commands().unwrap();
     let cut_off = json!({ "type": "message", "member": "lead", "text": "第三次", "commandId": "c-3" });
     assert!(matches!(h.app.request_action(&run, &req(cut_off)).await, Err(Refused::Conflict(_))));
     assert_eq!(said("第三次"), 0);
@@ -129,7 +129,7 @@ async fn runs_created_together_get_distinct_ids() {
     assert_eq!(ids.len(), 8);
     for id in &ids {
         // With free slots every request's own run is set up before it is answered.
-        let row = serde_json::to_value(h.app.db.record(id).unwrap().unwrap()).unwrap();
+        let row = serde_json::to_value(h.app.k.db.record(id).unwrap().unwrap()).unwrap();
         assert!(row["snapshot"]["members"].is_array(), "{id} has its team when its request returns");
         h.app.action(&h.app.run(id).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
@@ -179,7 +179,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
 
     h.app.delete_record(&run).await.unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert!(h.app.db.events(&run, 0).unwrap().is_empty(), "nothing written after the delete");
+    assert!(h.app.k.db.events(&run, 0).unwrap().is_empty(), "nothing written after the delete");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -188,7 +188,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
 #[tokio::test(flavor = "multi_thread")]
 async fn status_changes_reach_the_global_stream() {
     let h = harness("actions-changes", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let mut rx = h.app.changes.subscribe();
+    let mut rx = h.app.k.changes.subscribe();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     finish_lead(&h);
@@ -210,7 +210,7 @@ async fn status_changes_reach_the_global_stream() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_new_chat_and_its_title_reach_the_global_stream() {
     let h = harness("actions-relisted", &[("lead", false), ("m1", true)], json!({}));
-    let mut rx = h.app.changes.subscribe();
+    let mut rx = h.app.k.changes.subscribe();
     let id = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let told = |rx: &mut tokio::sync::broadcast::Receiver<Change>| -> Vec<&'static str> {
         std::iter::from_fn(|| rx.try_recv().ok())
@@ -267,7 +267,7 @@ async fn a_move_decided_before_a_cancel_does_not_undo_it() {
     for late in [RecordStatus::Running, RecordStatus::Delivered, RecordStatus::Failed] {
         h.app.set_status(&r, late).unwrap();
         assert_eq!(r.hub.st.lock().unwrap().status, RecordStatus::Cancelled, "{late:?}");
-        assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Cancelled, "{late:?}");
+        assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Cancelled, "{late:?}");
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -281,6 +281,7 @@ async fn a_cancel_that_cannot_be_stored_changes_nothing() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     h.app
+        .k
         .db
         .conn()
         .execute_batch(
@@ -293,12 +294,12 @@ async fn a_cancel_that_cannot_be_stored_changes_nothing() {
     assert!(format!("{refused:#}").contains("disk full"), "{refused:#}");
     assert_eq!(r.hub.st.lock().unwrap().status, RecordStatus::Running);
     assert!(!r.hub.st.lock().unwrap().sessions.is_empty(), "its sessions go on");
-    assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Running);
-    let events = h.app.db.events(&run, 0).unwrap();
+    assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Running);
+    let events = h.app.k.db.events(&run, 0).unwrap();
     assert!(!events.iter().any(|e| e.kind == "run.cancelled"), "no cancel on record");
-    h.app.db.conn().execute_batch("DROP TRIGGER no_cancel;").unwrap();
+    h.app.k.db.conn().execute_batch("DROP TRIGGER no_cancel;").unwrap();
     act(&h, &run, json!({ "type": "cancel" }));
-    assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Cancelled);
+    assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Cancelled);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -313,8 +314,8 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
     h.app.set_status(&r, RecordStatus::Failed).unwrap();
     let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("不能停止"), "{refused:#}");
-    assert_eq!(h.app.db.record(&run).unwrap().unwrap().status, RecordStatus::Failed);
-    let events = h.app.db.events(&run, 0).unwrap();
+    assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Failed);
+    let events = h.app.k.db.events(&run, 0).unwrap();
     assert!(!events.iter().any(|e| e.kind == "run.cancelled"), "no cancel on record");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -326,6 +327,7 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let h = harness("actions-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     h.app
+        .k
         .db
         .conn()
         .execute_batch(
@@ -339,7 +341,7 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!subtask_event(&events(&h.app, &run), "attempt.started", "T1"), "nothing started");
 
-    h.app.db.conn().execute_batch("DROP TRIGGER fail_orchestration;").unwrap();
+    h.app.k.db.conn().execute_batch("DROP TRIGGER fail_orchestration;").unwrap();
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": subtasks })).await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;

@@ -8,10 +8,10 @@ use super::records::stored_record;
 use super::setup::PathQuery;
 use super::{ApiError, ApiResult, Body, Params, reply};
 use crate::app::App;
-use crate::store::db::RecordRow;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_kernel::records::RecordRow;
 use serde::Deserialize;
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -33,7 +33,7 @@ fn inside(real: &Path, dir: &Path) -> bool {
 /// A file Janus stored for run `row` itself: an output or a diff of its subtasks (`outputs`), or
 /// an image pasted into it (`attachment`).
 fn stored_for(app: &App, row: &RecordRow, real: &Path, attachment: bool) -> bool {
-    let layout = &app.cfg.layout;
+    let layout = &app.k.cfg.layout;
     let ok = if attachment {
         janus_model::record::is_attachment(layout, real)
     } else {
@@ -49,8 +49,8 @@ fn run_doc(app: &App, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> 
     if stored_for(app, row, &real, false) {
         return Ok(real);
     }
-    let work = row.kind.dirs(&app.cfg.layout, &row.id).work;
-    let docs = app.with_fold(&row.id, None, |f| f.docs(&work, &app.cfg.host_home))?.unwrap_or_default();
+    let work = row.kind.dirs(&app.k.cfg.layout, &row.id).work;
+    let docs = app.with_fold(&row.id, None, |f| f.docs(&work, &app.k.cfg.host_home))?.unwrap_or_default();
     let listed = docs.iter().any(|d| Path::new(&d.path).canonicalize().is_ok_and(|p| p == real));
     if !listed {
         return Err(ApiError::forbidden("只能读取这个任务交付、保存或提到的文档"));
@@ -61,7 +61,7 @@ fn run_doc(app: &App, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> 
 
 /// In Janus home only what is the run's own: its working copy and what Janus stored for it.
 fn own_in_home(app: &App, row: &RecordRow, real: &Path) -> Result<(), ApiError> {
-    let layout = &app.cfg.layout;
+    let layout = &app.k.cfg.layout;
     let own = inside(real, &row.kind.dirs(layout, &row.id).work)
         || stored_for(app, row, real, false)
         || stored_for(app, row, real, true);
@@ -187,7 +187,7 @@ pub(super) async fn doc_asset(
     let source = std::fs::read_to_string(&doc).unwrap_or_default();
     let linked = link_targets(&source)
         .iter()
-        .any(|t| resolve(&doc, t, &app.cfg.host_home).canonicalize().is_ok_and(|p| p == real));
+        .any(|t| resolve(&doc, t, &app.k.cfg.host_home).canonicalize().is_ok_and(|p| p == real));
     if !linked {
         return Err(ApiError::forbidden("文档里没有链到这个文件"));
     }
@@ -327,7 +327,7 @@ pub(super) async fn runtime_log(State(app): State<Arc<App>>, UrlPath(id): UrlPat
     if crate::agents::kinds::AgentKind::parse(&id).is_none() {
         return Err(ApiError::not_found(format!("没有这个运行组件：{id}")));
     }
-    let path = app.cfg.layout.runtime_log(&id);
+    let path = app.k.cfg.layout.runtime_log(&id);
     if !path.is_file() {
         return Err(ApiError::not_found("还没有安装记录"));
     }

@@ -6,14 +6,14 @@ use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
 use crate::chat::NewChat;
 use crate::engine::action::{ActionReply, ActionRequest};
-use crate::store::db;
-use crate::store::db::RecordsDb;
 use crate::team::run::orchestrator::NewRun;
 use crate::team::run::store::RunsDb;
 use crate::usage;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
+use janus_kernel::records;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -89,8 +89,9 @@ fn listed(
         ),
     };
     let statuses = (q.attention == Some(1)).then(|| janus_model::record::status::RecordStatus::ASKING.to_vec());
-    let page = db::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
-    let (runs, more) = app.db.records_page(&page)?;
+    let page =
+        records::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
+    let (runs, more) = app.k.db.records_page(&page)?;
     let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
     reply(json!({ "runs": app.listed(runs, lang)?, "next": next }))
 }
@@ -99,7 +100,7 @@ fn listed(
 /// and marked (`deleted`), and the teams with something at work now (`working`).
 pub(super) async fn teams(State(app): State<Arc<App>>) -> ApiResult {
     let current = app.teams()?;
-    let mut listed = app.db.run_teams()?;
+    let mut listed = app.k.db.run_teams()?;
     for w in listed.iter_mut() {
         w["deleted"] = json!(!current.iter().any(|c| w["id"] == c.id.as_str()));
     }
@@ -117,7 +118,7 @@ pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<New
 /// `controls`, else the employee's or the Agent's own), labelled as a session's.
 pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     let options = app.chat_options(&req)?;
-    reply(json!({ "controls": crate::engine::view::session_controls(&options, app.language()) }))
+    reply(json!({ "controls": crate::engine::view::session_controls(&options, app.k.language()) }))
 }
 
 /// The projects the new-chat page offers.
@@ -168,8 +169,8 @@ pub(super) struct After {
 }
 
 /// The stored record of run or Solo `id`, or 404.
-pub(super) fn stored_record(app: &App, id: &str) -> Result<db::RecordRow, ApiError> {
-    app.db.record(id)?.ok_or_else(|| ApiError::from(crate::engine::action::Refused::NotFound))
+pub(super) fn stored_record(app: &App, id: &str) -> Result<records::RecordRow, ApiError> {
+    app.k.db.record(id)?.ok_or_else(|| ApiError::from(crate::engine::action::Refused::NotFound))
 }
 
 #[derive(Deserialize)]
@@ -191,8 +192,8 @@ pub(super) async fn get(
     Wording(lang): Wording,
 ) -> ApiResult {
     let record = stored_record(&app, &id)?;
-    let seq = app.db.max_seq(&id)?;
-    let events = if q.events == Some(0) { vec![] } else { app.db.events(&id, q.after.unwrap_or(0).max(0))? };
+    let seq = app.k.db.max_seq(&id)?;
+    let events = if q.events == Some(0) { vec![] } else { app.k.db.events(&id, q.after.unwrap_or(0).max(0))? };
     let mut run = json!(record);
     run["label"] = json!(app.row_label(&record, lang));
     reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
@@ -310,7 +311,7 @@ async fn detached<T: Send + 'static>(work: impl Future<Output = T> + Send + 'sta
 }
 
 pub(super) async fn export(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    let lines: Vec<String> = app.db.events(&id, 0)?.iter().map(|e| serde_json::to_string(e).unwrap()).collect();
+    let lines: Vec<String> = app.k.db.events(&id, 0)?.iter().map(|e| serde_json::to_string(e).unwrap()).collect();
     Ok((
         [
             (header::CONTENT_TYPE, "application/x-ndjson; charset=utf-8"),

@@ -94,6 +94,7 @@ async fn a_library_tool_runs_at_once_and_is_logged_under_the_reply() {
     assert!(!error);
     // Each call of the agent's is a row under its reply; finding a tool is not.
     let used: Vec<(Option<String>, Vec<UsedTool>)> = app
+        .k
         .db
         .activity(10)
         .unwrap()
@@ -117,10 +118,10 @@ async fn a_library_tool_runs_at_once_and_is_logged_under_the_reply() {
     assert_eq!(starts_in(&starts), 2, "a new process after the library was turned off");
 
     // A tool no server has is the tool's error, which the model can act on; nothing is logged.
-    let rows = app.db.activity(100).unwrap().len();
+    let rows = app.k.db.activity(100).unwrap().len();
     let (text, error) = app.steward_tool(&mut w, "call_tool", &json!({ "name": "probe__nope" }), Lang::Zh).await;
     assert!(error && !text.is_empty(), "{text}");
-    assert_eq!(app.db.activity(100).unwrap().len(), rows);
+    assert_eq!(app.k.db.activity(100).unwrap().len(), rows);
 
     // Clearing the conversation stops them too.
     app.end_steward_conversation();

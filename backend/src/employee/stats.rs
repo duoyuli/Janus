@@ -2,8 +2,8 @@
 //! instructions.
 
 use crate::app::App;
-use crate::store::db::RecordsDb;
 use anyhow::Result;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -18,7 +18,7 @@ impl App {
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_stats
     pub fn employee_stats(&self) -> Result<Value> {
         let mut out: HashMap<String, EmployeeStat> = HashMap::new();
-        let runs = self.db.records(RecordKind::Goal)?;
+        let runs = self.k.db.records(RecordKind::Goal)?;
         for r in &runs {
             let run_id = r.id.as_str();
             let employee_of: HashMap<String, String> = r.snapshot["members"]
@@ -28,7 +28,7 @@ impl App {
                 .filter(|m| m["lead"] != true)
                 .filter_map(|m| Some((m["id"].as_str()?.to_string(), m["employee"].as_str()?.to_string())))
                 .collect();
-            let events = self.db.events_of_kinds(run_id, OUTCOME_EVENTS)?;
+            let events = self.k.db.events_of_kinds(run_id, OUTCOME_EVENTS)?;
             for stat in subtask_outcomes(&events).into_values() {
                 let Some(employee) = stat.member.as_ref().and_then(|a| employee_of.get(a)) else { continue };
                 let s = out.entry(employee.clone()).or_default();

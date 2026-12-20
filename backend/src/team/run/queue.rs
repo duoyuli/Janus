@@ -4,11 +4,9 @@
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
 
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::engine::action::Refused;
 use crate::engine::session::Member;
 use crate::engine::session::RecordSnapshot;
-use crate::store::db::RecordsDb;
 use crate::team::Team;
 use crate::team::run::orchestrator::*;
 use crate::team::run::store::RunsDb;
@@ -16,6 +14,8 @@ use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
 use janus_base::turn::Turns;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::RecordKind;
@@ -202,12 +202,12 @@ impl App {
     ) -> Result<()> {
         let team = self.team(team)?;
         let (workdir, _) = self.startable_members(&team)?;
-        let dirs = RecordKind::Goal.dirs(&self.cfg.layout, id);
+        let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
         let goal_images = janus_model::attachments::save(&dirs, images).inspect_err(|_| {
             janus_base::layout::remove(&dirs.data);
         })?;
         let reference = token_reference.filter(|&n| n > 0).or(self.runs_cfg.run_token_reference).unwrap_or(0);
-        let mut config = json!({ "team": team, "goalImages": goal_images, "language": self.language() });
+        let mut config = json!({ "team": team, "goalImages": goal_images, "language": self.k.language() });
         if reference > 0 {
             config["tokenReference"] = json!(reference);
         }
@@ -223,14 +223,14 @@ impl App {
         if hold {
             self.queue.hold(id);
         }
-        let queued = self.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin.row(), &first);
+        let queued = self.k.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin.row(), &first);
         if let Err(err) = queued {
             self.queue.release(id);
             janus_base::layout::remove(&dirs.data);
             return Err(err);
         }
-        let _ = self.tx.send(first);
-        self.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Queued });
+        let _ = self.k.events.send(first);
+        self.k.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Queued });
         Ok(())
     }
 
@@ -262,14 +262,14 @@ impl App {
     /// minute while Janus runs; a run leaving the queue meanwhile is not told.
     pub(crate) fn watch_queue(&self) -> Result<()> {
         let after = self.sessions_cfg.wait_notice_after.as_millis() as i64;
-        let queued = self.db.queued_runs()?;
+        let queued = self.k.db.queued_runs()?;
         if queued.is_empty() {
             return Ok(());
         }
-        let running = self.db.working_goal_runs()?.len();
+        let running = self.k.db.working_goal_runs()?.len();
         let kinds = [EventKind::RunQueued, EventKind::RunRequeued, EventKind::RunQueueWaited];
         for (ahead, id) in queued.iter().enumerate() {
-            let events = self.db.events_of_kinds(id, &kinds)?;
+            let events = self.k.db.events_of_kinds(id, &kinds)?;
             let Some(since) = events.iter().rev().find(|e| e.kind() != EventKind::RunQueueWaited) else { continue };
             let waited = janus_base::util::now_ms() - since.ts;
             if waited < after || events.last().is_some_and(|e| e.kind() == EventKind::RunQueueWaited) {
@@ -282,8 +282,8 @@ impl App {
                     "waitedMs": waited, "ahead": ahead, "running": running, "maxRunning": self.runs_cfg.max_running_runs.max(1),
                 }))
                 .into_event(id, LogOwner::Run);
-            if let Some(e) = self.db.note_queued(id, e)? {
-                let _ = self.tx.send(e);
+            if let Some(e) = self.k.db.note_queued(id, e)? {
+                let _ = self.k.events.send(e);
             }
         }
         Ok(())
@@ -295,7 +295,7 @@ impl App {
     /// counted.
     fn take_slots(&self, own: Option<&str>) -> Vec<String> {
         let _turn = self.queue.turns.take();
-        let counted = self.db.queued_runs().and_then(|q| Ok((q, self.db.working_goal_runs()?)));
+        let counted = self.k.db.queued_runs().and_then(|q| Ok((q, self.k.db.working_goal_runs()?)));
         let (queued, working) = match counted {
             Ok(c) => c,
             Err(err) => {
@@ -344,10 +344,10 @@ impl App {
     /// Take queued run `id` off the queue into `to`, recording `e` with it: `false` when it was no
     /// longer queued. The event and the new status reach the app.
     fn claim(&self, id: &str, to: RecordStatus, e: Ev) -> Result<bool> {
-        let Some(event) = self.db.leave_queue(id, to, e.into_event(id, LogOwner::Run))? else { return Ok(false) };
-        let _ = self.tx.send(event);
+        let Some(event) = self.k.db.leave_queue(id, to, e.into_event(id, LogOwner::Run))? else { return Ok(false) };
+        let _ = self.k.events.send(event);
         // A queued run cancelled before it started also ends a Loop's dispatch.
-        self.tell(Happened::Status { id, owner: LogOwner::Run, status: to });
+        self.k.tell(Happened::Status { id, owner: LogOwner::Run, status: to });
         Ok(true)
     }
 
@@ -390,8 +390,8 @@ impl App {
     /// are handed out by whoever asked, when it is ready to (not during recovery).
     pub(crate) fn requeue(&self, id: &str, why: &str) -> Result<()> {
         self.record(id, ev(EventKind::RunRequeued, Actor::Janus, why))?;
-        self.db.set_run_status(id, RecordStatus::Queued)?;
-        self.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Queued });
+        self.k.db.set_run_status(id, RecordStatus::Queued)?;
+        self.k.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Queued });
         Ok(())
     }
 
@@ -412,7 +412,7 @@ impl App {
     /// base commit), make its worktree and start its lead.
     // @project-doc docs/domains/20261206-run_workdir.md#workdir_worktree
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
-        let row = self.db.record(id)?.context("任务不存在")?;
+        let row = self.k.db.record(id)?.context("任务不存在")?;
         let queued = RecordSnapshot::of(&row.snapshot)?;
         let team = self.team(queued.team_id().unwrap_or_default())?;
         let (workdir, members) = self.startable_members(&team)?;
@@ -435,7 +435,7 @@ impl App {
                     janus_model::worktrees::remove(
                         &top,
                         &self.worktree_root(id),
-                        &self.cfg.layout.deleted_runs(),
+                        &self.k.cfg.layout.deleted_runs(),
                         id,
                         "HEAD",
                     )?;
@@ -446,7 +446,7 @@ impl App {
                         if let Err(err) = janus_model::worktrees::remove(
                             &top,
                             &self.worktree_root(id),
-                            &self.cfg.layout.deleted_runs(),
+                            &self.k.cfg.layout.deleted_runs(),
                             id,
                             "HEAD",
                         ) {
@@ -466,10 +466,10 @@ impl App {
             (workdir, None)
         };
         // A run that cannot start leaves no worktree behind.
-        let dirs = RecordKind::Goal.dirs(&self.cfg.layout, id);
+        let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
         if let Err(err) = self.bundle_members(&dirs, &members, queued.language) {
             if let Some(w) = &worktree {
-                let kept = self.cfg.layout.deleted_runs();
+                let kept = self.k.cfg.layout.deleted_runs();
                 let _writing = self.worktree_writes.take();
                 if let Err(e) = janus_model::worktrees::remove(&w.repo, &self.worktree_root(id), &kept, id, "HEAD") {
                     janus_base::config::log(format!("could not take back the worktree of {id}: {e:#}"));
@@ -487,7 +487,7 @@ impl App {
         if let Some(w) = &worktree {
             config["worktree"] = json!({ "repo": w.repo, "branch": w.branch });
         }
-        self.db.start_run(id, &workdir.to_string_lossy(), &config)?;
+        self.k.db.start_run(id, &workdir.to_string_lossy(), &config)?;
         let run = Arc::new(Run::new(RunRecord {
             id: id.to_string(),
             goal: row.goal.as_str().to_string(),
@@ -499,7 +499,7 @@ impl App {
             shared_context: team.shared_context.trim().to_string(),
             goal_images,
             lang,
-            last_seq: self.db.max_seq(id)?,
+            last_seq: self.k.db.max_seq(id)?,
             status: RecordStatus::Starting,
             asker: Asker::Schedule,
         }));

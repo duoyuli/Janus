@@ -70,15 +70,15 @@ impl App {
         if wanted.is_empty() {
             return Ok(0);
         }
-        let (conn, file) = notifications::open_file(db, self.language())?;
+        let (conn, file) = notifications::open_file(db, self.k.language())?;
         let window = Mark::at(now - AGAIN_MS);
         let keep = |read: &[Notification], cursor: Option<&NotificationCursor>| -> Result<usize> {
             let items: Vec<Item> =
                 read.iter().filter(|n| n.delivered >= keep_from).map(|n| item(&source.id, n, file)).collect();
-            self.db.keep_notifications(&source.id, &items, cursor)
+            self.k.db.keep_notifications(&source.id, &items, cursor)
         };
         let mut changed = 0;
-        let mut after = match self.db.notification_cursor(&source.id)? {
+        let mut after = match self.k.db.notification_cursor(&source.id)? {
             // The same file: the last half hour again, for notifications changed in place.
             Some(c) if c.file == file => {
                 let after = Mark { delivered: c.delivered, rec_id: c.rec_id };
@@ -90,7 +90,7 @@ impl App {
             Some(_) => window,
             // Never read: from the newest item it has on, or the last half hour if that is
             // earlier; with none, from the start.
-            None => self.db.latest_item_at(&source.id)?.map_or(Mark::START, |at| Mark::at(at.min(now - AGAIN_MS))),
+            None => self.k.db.latest_item_at(&source.id)?.map_or(Mark::START, |at| Mark::at(at.min(now - AGAIN_MS))),
         };
         for _ in 0..PAGES_MAX {
             let page = notifications::page(&conn, after, PAGE_ROWS, &wanted)?;
@@ -109,13 +109,14 @@ impl App {
     /// or not the source is on or consent given; the app hears of it when anything went.
     pub(in crate::steward) fn expire_steward_notifications(&self) -> Result<()> {
         let sources: Vec<String> = self
+            .k
             .db
             .list::<Source>()?
             .into_iter()
             .filter(|s| s.kind() == SourceKind::Notifications)
             .map(|s| s.id)
             .collect();
-        if self.db.expire_notifications(&sources, now_ms() - KEEP_MS)? > 0 {
+        if self.k.db.expire_notifications(&sources, now_ms() - KEEP_MS)? > 0 {
             self.steward_changed();
         }
         Ok(())

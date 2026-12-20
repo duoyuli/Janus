@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::engine::session::Deleted;
-use crate::store::db::RecordsDb;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::status::MergeState;
 
@@ -22,7 +22,7 @@ impl App {
             if uncommitted.is_empty() {
                 return Ok(Preflight::default());
             }
-            let l = self.language();
+            let l = self.k.language();
             let n = uncommitted.len();
             let shown = uncommitted.iter().take(5).map(String::as_str).collect::<Vec<_>>().join(l.pick("、", ", "));
             let more = if n > 5 { tr!(l, " 等 {n} 个文件", " and more, {n} files in all") } else { String::new() };
@@ -33,7 +33,7 @@ impl App {
             )];
             return Ok(Preflight { warnings, uncommitted });
         }
-        let l = self.language();
+        let l = self.k.language();
         let warnings = self
             .at_work_in(&cwd, l)?
             .into_iter()
@@ -111,7 +111,7 @@ impl App {
 
     /// Where a run's worktree lives (see `janus_model::worktrees`): its `work` directory.
     pub(crate) fn worktree_dir(&self, run_id: &str) -> PathBuf {
-        RecordKind::Goal.dirs(&self.cfg.layout, run_id).work
+        RecordKind::Goal.dirs(&self.k.cfg.layout, run_id).work
     }
 
     /// The top of a run's worktree as the agents' tools report it. The run's `workdir` is a folder in
@@ -363,7 +363,7 @@ impl App {
         let result = {
             // Where a finished subtask's result disagreed with the working directory, from its own event.
             // Delivered whatever: without its events the note leaves out the round's subtasks.
-            let events = janus_base::config::logged(self.db.events(&run.hub.id, 0), "reading the round to deliver")
+            let events = janus_base::config::logged(self.k.db.events(&run.hub.id, 0), "reading the round to deliver")
                 .unwrap_or_default();
             let traces = |id: &str, field: &str| -> Vec<String> {
                 events
@@ -550,7 +550,7 @@ impl App {
     /// taken out of memory and that session stopped before its worktree and files go.
     pub(crate) async fn delete_goal(self: &Arc<Self>, id: &str) -> Result<Deleted, Refused> {
         let _runs = self.runs.revival().await;
-        let Some(row) = self.db.record(id)? else { return Err(Refused::NotFound) };
+        let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         self.stored_goal_facts(&row).allowed(RecordOp::Delete)?;
         if row.status == RecordStatus::Queued && !self.leave_queue_for_delete(id)? {
             return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
@@ -569,7 +569,7 @@ impl App {
         let run_id = row.id.as_str();
         let snapshot = RecordSnapshot::of(&row.snapshot).map_err(Refused::Invalid)?;
         let Some(w) = WorktreeOf::of_snapshot(&snapshot) else { return Ok(None) };
-        let kept = self.cfg.layout.deleted_runs();
+        let kept = self.k.cfg.layout.deleted_runs();
         let from = self.changes_from(run_id, &w, &snapshot.base_ref);
         let _writing = self.worktree_writes.take();
         janus_model::worktrees::remove(&w.repo, &self.worktree_root(run_id), &kept, run_id, &from)

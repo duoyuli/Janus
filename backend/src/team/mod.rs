@@ -6,7 +6,6 @@ pub(crate) mod memory;
 pub(crate) mod run;
 
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::employee::Employee;
 use crate::engine::session::Member;
 use anyhow::Result;
@@ -16,6 +15,7 @@ use janus_base::util::check_id;
 use janus_base::util::expand_home;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
+use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_store::ConfigKind;
 use janus_store::Setting;
@@ -84,7 +84,7 @@ pub struct TeamInput {
 
 impl App {
     pub fn teams(&self) -> Result<Vec<Team>> {
-        self.db.list::<Team>()
+        self.k.db.list::<Team>()
     }
 
     pub fn team(&self, id: &str) -> Result<Team> {
@@ -94,7 +94,7 @@ impl App {
     /// Team `id`, or `None` when it was deleted: for work that goes on without it, so that a
     /// failed read is not taken for a deleted team.
     pub fn find_team(&self, id: &str) -> Result<Option<Team>> {
-        self.db.get::<Team>(id)
+        self.k.db.get::<Team>(id)
     }
 
     /// The team whose folder is `dir`, a real path: a chat working there may search its memory.
@@ -115,7 +115,7 @@ impl App {
     /// The folder the person typed or picked (a team's, a chat's project), as the real path
     /// of a directory that is there: `~` is their home as Janus knows it (`host_home`).
     pub fn existing_folder(&self, typed: &str) -> Result<PathBuf> {
-        let path = expand_home(typed.trim(), &self.cfg.host_home);
+        let path = expand_home(typed.trim(), &self.k.cfg.host_home);
         if !path.is_dir() {
             bail!("目录不存在：{}", path.display());
         }
@@ -145,7 +145,7 @@ impl App {
         if !members.iter().any(|m| m.employee == lead) {
             bail!("请从成员中选择一个负责人");
         }
-        let lead_employee = self.db.get::<Employee>(lead)?.unwrap_or_default();
+        let lead_employee = self.k.db.get::<Employee>(lead)?.unwrap_or_default();
         if !lead_employee.lead {
             bail!("数字员工「{}」没有开启「可以担任负责人」", lead_employee.name);
         }
@@ -175,16 +175,16 @@ impl App {
             about_you: true,
             read_commits: true,
         };
-        let before = self.db.get::<Team>(&team.id)?;
+        let before = self.k.db.get::<Team>(&team.id)?;
         let made = before.is_none();
         team.about_you = input.about_you.unwrap_or(before.as_ref().is_none_or(|t| t.about_you));
         team.read_commits = input.read_commits.unwrap_or(before.as_ref().is_none_or(|t| t.read_commits));
-        self.db.put(&team, now_ms())?;
-        let _ = self.changes.send(crate::app::Change::Teams);
+        self.k.db.put(&team, now_ms())?;
+        let _ = self.k.changes.send(janus_kernel::Change::Teams);
         if made {
-            self.tell(Happened::TeamMade(&team.id));
+            self.k.tell(Happened::TeamMade(&team.id));
         }
-        self.tell(Happened::TeamSaved(&team.id));
+        self.k.tell(Happened::TeamSaved(&team.id));
         Ok(team)
     }
 
@@ -202,9 +202,9 @@ impl App {
     /// consolidations; the runs its Loops dispatched are the person's work. A Loop made meanwhile
     /// deletes itself when it finds its team gone (`create_loop`).
     pub fn delete_team(&self, id: &str) -> Result<()> {
-        self.db.delete_config(ConfigKind::Team, id)?;
-        let _ = self.changes.send(crate::app::Change::Teams);
-        self.tell(Happened::TeamGone(id));
+        self.k.db.delete_config(ConfigKind::Team, id)?;
+        let _ = self.k.changes.send(janus_kernel::Change::Teams);
+        self.k.tell(Happened::TeamGone(id));
         Ok(())
     }
 
@@ -230,7 +230,7 @@ impl App {
         let library = self.items()?;
         for m in &team.members {
             let employee =
-                self.db.get::<Employee>(&m.employee)?.ok_or_else(|| anyhow!("数字员工 {} 已被删除", m.employee))?;
+                self.k.db.get::<Employee>(&m.employee)?.ok_or_else(|| anyhow!("数字员工 {} 已被删除", m.employee))?;
             let lead = m.employee == team.lead;
             if lead && !employee.lead {
                 bail!("数字员工「{}」没有开启「可以担任负责人」，请在团队设置里换一个负责人", employee.name);
@@ -300,7 +300,7 @@ mod team_tests {
     fn a_team_folder_with_tilde_is_in_the_persons_home() {
         let dir = janus_base::testkit::scratch::dir("team-tilde");
         let app = test_app(&dir);
-        std::fs::create_dir_all(app.cfg.host_home.join("proj")).unwrap();
+        std::fs::create_dir_all(app.k.cfg.host_home.join("proj")).unwrap();
         let err = |path: &str| {
             app.save_team(&janus_base::testkit::input(json!({ "name": "W", "path": path }))).unwrap_err().to_string()
         };
@@ -308,7 +308,7 @@ mod team_tests {
         assert!(err("~/proj").contains("负责人"), "{}", err("~/proj"));
         let missing = err("~/elsewhere");
         assert!(
-            missing.contains(&format!("目录不存在：{}", app.cfg.host_home.join("elsewhere").display())),
+            missing.contains(&format!("目录不存在：{}", app.k.cfg.host_home.join("elsewhere").display())),
             "{missing}"
         );
     }
@@ -320,7 +320,7 @@ mod team_tests {
         let dir = janus_base::testkit::scratch::dir("team-keeps-employee");
         let app = test_app(&dir);
         let agent = test_agent("codex-1", "codex", json!({ "name": "Codex", "options": { "controls": [] } }));
-        app.db.put_config(ConfigKind::Agent, "codex-1", &agent, now_ms()).unwrap();
+        app.k.db.put_config(ConfigKind::Agent, "codex-1", &agent, now_ms()).unwrap();
         for (id, lead) in [("lead", true), ("dev", false)] {
             app.save_employee(&janus_base::testkit::input(
                 json!({ "id": id, "name": id, "agent": "codex-1", "lead": lead }),
@@ -329,9 +329,9 @@ mod team_tests {
         }
         let members = json!([{ "employee": "lead" }, { "employee": "dev" }]);
         // The app hears of a team saved or deleted by any client.
-        let mut heard = app.changes.subscribe();
-        let teams_heard = |heard: &mut tokio::sync::broadcast::Receiver<crate::app::Change>| {
-            std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::app::Change::Teams))
+        let mut heard = app.k.changes.subscribe();
+        let teams_heard = |heard: &mut tokio::sync::broadcast::Receiver<janus_kernel::Change>| {
+            std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, janus_kernel::Change::Teams))
         };
         let team = app
             .save_team(&janus_base::testkit::input(json!({
@@ -354,7 +354,8 @@ mod team_tests {
         let dir = janus_base::testkit::scratch::dir("team-lead");
         let app = test_app(&dir);
         // An agent written directly: copying the user's own agent config is not the subject.
-        app.db
+        app.k
+            .db
             .put_config(
                 ConfigKind::Agent,
                 "codex-1",
@@ -399,7 +400,7 @@ mod team_tests {
         // recorded with it anyway (written straight to the database) leads neither a team
         // nor a run.
         let pi = test_agent("pi-1", "pi", json!({ "name": "Pi", "options": { "controls": [] } }));
-        app.db.put_config(ConfigKind::Agent, "pi-1", &pi, now_ms()).unwrap();
+        app.k.db.put_config(ConfigKind::Agent, "pi-1", &pi, now_ms()).unwrap();
         let err = app
             .save_employee(&janus_base::testkit::input(
                 json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": true }),
@@ -412,7 +413,7 @@ mod team_tests {
                 json!({ "id": "pi-lead", "name": "派", "agent": "pi-1", "lead": false }),
             ))
             .unwrap();
-        app.db.put(&crate::employee::Employee { lead: true, ..member }, now_ms()).unwrap();
+        app.k.db.put(&crate::employee::Employee { lead: true, ..member }, now_ms()).unwrap();
         let members = json!([{ "employee": "pi-lead" }, { "employee": cannot.id }]);
         let err = app
             .save_team(&janus_base::testkit::input(
@@ -438,7 +439,8 @@ mod team_tests {
     fn collaborator_clones_expand_with_shared_employee_and_avoid_id_collisions() {
         let dir = janus_base::testkit::scratch::dir("team-clones");
         let app = test_app(&dir);
-        app.db
+        app.k
+            .db
             .put_config(
                 ConfigKind::Agent,
                 "codex-1",
@@ -478,7 +480,8 @@ mod team_tests {
     fn a_member_never_takes_a_word_the_log_uses_for_someone_else() {
         let dir = janus_base::testkit::scratch::dir("team-reserved");
         let app = test_app(&dir);
-        app.db
+        app.k
+            .db
             .put_config(
                 ConfigKind::Agent,
                 "codex-1",

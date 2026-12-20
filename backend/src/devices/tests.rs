@@ -54,7 +54,7 @@ fn http() -> Http {
 
 /// What the app on this Mac sends: the local token, read from Janus home as the app reads it.
 fn mac(app: &App) -> Http {
-    crate::api::as_this_mac(&app.cfg.layout)
+    crate::api::as_this_mac(&app.k.cfg.layout)
 }
 
 /// A page Janus served at `base` asks: with the `Origin` and `Sec-Fetch-Site` a browser adds.
@@ -100,7 +100,7 @@ async fn status(req: reqwest::RequestBuilder) -> StatusCode {
 #[tokio::test]
 async fn only_the_local_token_makes_a_program_the_app() {
     let (app, base) = served("local-token", Via::Local).await;
-    let file = app.cfg.layout.local_token();
+    let file = app.k.cfg.layout.local_token();
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     let wrong = |req: reqwest::RequestBuilder| req.header("authorization", format!("Bearer {}", "0".repeat(64)));
@@ -116,7 +116,7 @@ async fn only_the_local_token_makes_a_program_the_app() {
     }
     assert_eq!(status(mac(&app).get(format!("{base}/api/steward"))).await, StatusCode::OK);
     let token = std::fs::read_to_string(&file).unwrap();
-    let again = test_app(app.cfg.layout.home());
+    let again = test_app(app.k.cfg.layout.home());
     assert_eq!(again.local_token().unwrap(), token.trim(), "kept across restarts");
 }
 
@@ -156,12 +156,12 @@ async fn a_browser_needs_its_device_cookie() {
     assert_eq!(listed[0]["id"], me["id"]);
     assert!(listed[0]["lastSeenAt"].as_i64().unwrap() > 0);
     // Only its hash is kept, in an owner-only file.
-    let file = app.cfg.layout.device(me["id"].as_str().unwrap());
+    let file = app.k.cfg.layout.device(me["id"].as_str().unwrap());
     let kept = std::fs::read_to_string(&file).unwrap();
     assert!(!kept.contains(&token), "{kept}");
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
-    assert!(!std::fs::read(app.cfg.layout.db()).unwrap().windows(token.len()).any(|w| w == token.as_bytes()));
+    assert!(!std::fs::read(app.k.cfg.layout.db()).unwrap().windows(token.len()).any(|w| w == token.as_bytes()));
 }
 
 /// A code works once and not after it expires; wrong guesses void every open code.
@@ -383,7 +383,7 @@ async fn paired_devices_read_the_editors_credentials() {
     app.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
     let agent = crate::agents::test_agent("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
-    app.db.put_config(janus_store::ConfigKind::Agent, "c1", &agent, 1).unwrap();
+    app.k.db.put_config(janus_store::ConfigKind::Agent, "c1", &agent, 1).unwrap();
     let env = "/api/agents/c1/env";
     let values = "/api/library/mcp/nope/draft";
     assert_eq!(
@@ -477,7 +477,7 @@ fn a_listener_that_ends_on_its_own_stops_offering_its_links() {
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let (_, older) = tokio::sync::watch::channel(false);
     *app.devices.lan.lock().unwrap() = super::LanListener::Listening { stop };
-    let mut heard = app.changes.subscribe();
+    let mut heard = app.k.changes.subscribe();
     app.lan_ended(&older, std::io::Error::other("old"));
     assert!(app.lan_listening(), "an older listener's end changes nothing");
     app.lan_ended(&stopped, std::io::Error::other("网络断了"));
@@ -486,7 +486,7 @@ fn a_listener_that_ends_on_its_own_stops_offering_its_links() {
     let view = app.phone_access(janus_base::lang::Lang::Zh);
     assert_eq!((view["listening"].as_bool(), view["urls"].as_array().map(Vec::len)), (Some(false), Some(1)));
     assert!(view["problem"].to_string().contains("网络断了"), "{view}");
-    assert!(matches!(heard.try_recv(), Ok(crate::app::Change::Devices)));
+    assert!(matches!(heard.try_recv(), Ok(janus_kernel::Change::Devices)));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -605,7 +605,7 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     assert_eq!(app.employee("pm").unwrap().prompt, "二", "the phone put nothing back");
     let back: Value = mac(&app).post(format!("{local}{restore}")).send().await.unwrap().read().await;
     assert_eq!(back["prompt"], "一", "the app puts it back: {back}");
-    assert_eq!(app.db.employee_version("pm").unwrap(), Some(3), "as a new version");
+    assert_eq!(app.k.db.employee_version("pm").unwrap(), Some(3), "as a new version");
     let missing = mac(&app).post(format!("{local}/api/employees/pm/history/9/restore")).send().await.unwrap();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
 }
@@ -619,7 +619,7 @@ async fn unpairing_is_all_or_nothing() {
     assert_eq!(status(mac(&app).delete(format!("{base}/api/devices/nobody"))).await, StatusCode::NOT_FOUND);
     let (_, token) = claim(&base, &code(&app, &base).await).await;
     let id = app.devices()[0].id.clone();
-    let dir = app.cfg.layout.device(&id).parent().unwrap().to_path_buf();
+    let dir = app.k.cfg.layout.device(&id).parent().unwrap().to_path_buf();
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
     let refused = status(mac(&app).delete(format!("{base}/api/devices/{id}"))).await;
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();

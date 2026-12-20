@@ -14,7 +14,7 @@ use crate::steward::tests::typed;
 use janus_base::lang::Lang;
 
 fn team_messages(app: &App) -> Vec<crate::steward::store::Message> {
-    app.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect()
+    app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect()
 }
 
 /// Wait until the conversation has `n` team messages.
@@ -26,7 +26,7 @@ async fn wait_team_messages(app: &App, n: usize) -> Vec<crate::steward::store::M
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    panic!("team messages: {:?}", app.db.messages(0).unwrap());
+    panic!("team messages: {:?}", app.k.db.messages(0).unwrap());
 }
 
 /// Two asks of the person's own run, written while nothing listened, come as one message once
@@ -39,7 +39,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     crate::app::testkit::stand_in_steward(&h.app);
     crate::app::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": false }));
     let before = now_ms();
-    h.app.db.set_team_events_read_to(before).unwrap();
+    h.app.k.db.set_team_events_read_to(before).unwrap();
     let run = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
@@ -59,7 +59,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
 
     // Started again, the switch on, from where it read before: one message for both.
     h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
-    h.app.db.set_team_events_read_to(before).unwrap();
+    h.app.k.db.set_team_events_read_to(before).unwrap();
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
     crate::app::testkit::stand_in_steward(&app2);
@@ -71,7 +71,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     assert_eq!(head, "期间有 2 件事：", "{text}");
     assert!(rest.starts_with("「ws」团队 · 提问 #1 · 人自己提的\n用 A 还是 B？"), "{text}");
     assert!(rest.contains("\n\n「ws」团队 · 提问 #2 · 人自己提的\n要不要发版？"), "{text}");
-    let numbered: Vec<i64> = app2.db.team_messages_of(&[got[0].id.as_str()]).unwrap().iter().map(|t| t.n).collect();
+    let numbered: Vec<i64> = app2.k.db.team_messages_of(&[got[0].id.as_str()]).unwrap().iter().map(|t| t.n).collect();
     assert_eq!(numbered, [1, 2]);
     // The conversation shows it as one card naming the team, with no one run to open.
     let view = app2.steward_view(Lang::Zh, None).unwrap();
@@ -80,20 +80,20 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     assert_eq!(card["parts"]["src"], "期间有 2 件事", "{card}");
     assert!(card["parts"]["open"].is_null() && card["parts"]["run"].is_null(), "{card}");
     // Each keeps its own number to answer by, in that one message.
-    let (second, _, _) = app2.db.team_message_numbered(2).unwrap().unwrap();
+    let (second, _, _) = app2.k.db.team_message_numbered(2).unwrap().unwrap();
     assert_eq!((second.run.as_str(), second.message.as_str()), (run.as_str(), got[0].id.as_str()));
 
     // Started twice more from before: what was written is not written again.
     let mut app = app2;
     for _ in 0..2 {
-        app.db.set_team_events_read_to(before).unwrap();
+        app.k.db.set_team_events_read_to(before).unwrap();
         stop(&app).await;
         app = served_app(&h.dir, |_| {});
         crate::app::testkit::stand_in_steward(&app);
         app.watch_team_messages();
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(team_messages(&app).len(), 1, "{:?}", team_messages(&app));
-        assert!(app.db.team_events_read_to().unwrap().unwrap() > before, "it read to where it started");
+        assert!(app.k.db.team_events_read_to().unwrap().unwrap() > before, "it read to where it started");
     }
     stop(&app).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -118,7 +118,7 @@ async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
 
     // Started with its place past the ask (as if read to just after it): starting finds nothing,
     // and its first tick notes it has read to now, a moment after the ask was stamped.
-    h.app.db.set_team_events_read_to(asked + 10_000).unwrap();
+    h.app.k.db.set_team_events_read_to(asked + 10_000).unwrap();
     h.app.watch_team_messages();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(team_messages(&h.app).is_empty(), "nothing on starting: {:?}", team_messages(&h.app));
@@ -128,7 +128,7 @@ async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     // More news than the listener keeps: it falls behind and catches up from its place.
     let filler = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.created").unwrap();
     for _ in 0..50_000 {
-        let _ = h.app.tx.send(filler.clone());
+        let _ = h.app.k.events.send(filler.clone());
     }
     let got = wait_team_messages(&h.app, 1).await;
     assert!(got[0].text.contains("用 A 还是 B？"), "{:?}", got[0].text);
@@ -165,7 +165,7 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
         .await;
     let solo = view.unwrap()["solo"].as_str().unwrap().to_string();
     let told = wait_note(&h.app, TeamMessageKind::SeatWait).await;
-    let t = h.app.db.team_message(&told.id).unwrap().unwrap();
+    let t = h.app.k.db.team_message(&told.id).unwrap().unwrap();
     assert_eq!(t.run, solo, "the Loop's wait, not another: {}", told.text);
     let (head, body) = told.text.split_once('\n').unwrap();
     assert!(head.starts_with("「ws」团队 · 等空位 · "), "{}", told.text);
@@ -199,7 +199,7 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
     tokio::time::sleep(Duration::from_millis(500)).await;
     let waits: Vec<_> = team_messages(&h.app)
         .into_iter()
-        .filter(|m| h.app.db.team_message(&m.id).unwrap().is_some_and(|t| t.run == solo))
+        .filter(|m| h.app.k.db.team_message(&m.id).unwrap().is_some_and(|t| t.run == solo))
         .collect();
     assert_eq!(waits.len(), 1, "once a wait: {waits:?}");
     let _ = std::fs::remove_dir_all(&h.dir);

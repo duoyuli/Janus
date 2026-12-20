@@ -123,7 +123,7 @@ async fn an_answer_is_given_the_pages_named_and_lists_them() {
     assert!(!about.contains("给李四打电话"), "{about}");
     assert!(system.contains("「alex」不只对上这一页，还有：Alex 陈"), "{system}");
     assert!(system.contains("「alex」不只对上这一页，还有：Alex Wang"), "{system}");
-    let answer = app.db.messages(0).unwrap().into_iter().rev().find(|m| !m.pages.is_empty()).unwrap();
+    let answer = app.k.db.messages(0).unwrap().into_iter().rev().find(|m| !m.pages.is_empty()).unwrap();
     assert_eq!(answer.pages, ["人/张三", "人/Alex Wang", "人/Alex 陈"]);
     let view = app.steward_view(Lang::Zh, None).unwrap();
     let row = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == answer.id.as_str()).unwrap().clone();
@@ -136,7 +136,7 @@ async fn an_answer_is_given_the_pages_named_and_lists_them() {
     assert_eq!(row["pages"]["pages"].as_array().unwrap().len(), 2);
     say(&app, "今天天气怎样").await;
     assert!(!started(&app)["system"].as_str().unwrap().contains("Wiki 里有这几页"));
-    assert!(app.db.messages(0).unwrap().last().unwrap().pages.is_empty());
+    assert!(app.k.db.messages(0).unwrap().last().unwrap().pages.is_empty());
 }
 
 /// Once the person makes clear whom they meant, the steward adds another name to a page there is:

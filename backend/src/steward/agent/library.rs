@@ -59,7 +59,7 @@ impl Reach for Steward {
     }
 
     fn server_log(&self, app: &App, server: &str) -> Result<std::fs::File> {
-        janus_base::util::open_log(&app.cfg.layout.steward_server_log(server))
+        janus_base::util::open_log(&app.k.cfg.layout.steward_server_log(server))
     }
 
     fn routed(&self, _app: &App, tool: &Routed, _ms: i64, error: Option<String>) {
@@ -143,7 +143,7 @@ fn answer_text(v: &Value) -> (String, bool) {
 impl App {
     /// The steward reaching the router, in `l`.
     fn steward_reach(&self, l: Lang) -> Result<Arc<Steward>> {
-        let work = self.cfg.layout.steward_servers_work();
+        let work = self.k.cfg.layout.steward_servers_work();
         std::fs::create_dir_all(&work)?;
         Ok(Arc::new(Steward { router: self.steward.router.clone(), lang: l, work, used: Mutex::default() }))
     }
@@ -151,7 +151,7 @@ impl App {
     /// The library's skills, most read in runs first, then by name, each with what the catalog
     /// says of it.
     fn steward_skills(&self) -> Result<Vec<(Resource, Entry)>> {
-        let uses = self.db.skill_uses()?;
+        let uses = self.k.db.skill_uses()?;
         let mut out = vec![];
         for item in self.items()?.into_iter().filter(|i| i.kind() == ResourceKind::Skill) {
             let md = self.skill_text(&item).unwrap_or_default();

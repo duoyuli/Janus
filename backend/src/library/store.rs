@@ -1,7 +1,7 @@
 //! What the library reads from the records: how often each skill was read.
 
-use crate::store::db::sql_kinds;
 use anyhow::Result;
+use janus_kernel::records::sql_kinds;
 use janus_model::record::events::EventKind;
 use janus_store::Db;
 

@@ -102,12 +102,12 @@ impl App {
     /// when none or unknown).
     // @project-doc docs/interfaces/20261206-http_api_steward.md#steward_view
     pub fn steward_view(&self, l: Lang, brief: Option<&str>) -> Result<Value> {
-        let c = self.clock();
+        let c = self.k.clock();
         let now = c.now;
         let s = self.steward_settings()?;
         let key_set = self.steward_key_set();
         let thinking = self.thinking_row(&s, l);
-        let sources = self.db.list::<Source>()?;
+        let sources = self.k.db.list::<Source>()?;
         let presets = self.connector_presets(&s, l)?;
         let step = if s.model.is_empty() || !key_set {
             Some("model")
@@ -141,7 +141,7 @@ impl App {
         let failure = match &install {
             Install::Failed { error: e, .. } => {
                 let title = l.pick("管家的运行组件没装好", "The steward's runtime did not install");
-                let log = janus_base::util::file_tail(&self.cfg.layout.steward_log(), 15);
+                let log = janus_base::util::file_tail(&self.k.cfg.layout.steward_log(), 15);
                 let p = janus_base::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);
                 Some(
                     Problem { title: title.into(), ..p }
@@ -158,26 +158,26 @@ impl App {
         let names: std::collections::HashMap<&str, String> =
             sources.iter().map(|s| (s.id.as_str(), s.label(l))).collect();
         let (midnight, _) = c.today();
-        let entries = self.db.activity(ACTIVITY_MAX)?;
+        let entries = self.k.db.activity(ACTIVITY_MAX)?;
 
         // The conversation: the person's messages and the replies, each reply with what its run
         // kept; a brief as a line that opens it on its own page.
         let since = now - MESSAGES_DAYS * DAY_MS;
-        let week = self.db.activity_between(since, i64::MAX)?;
+        let week = self.k.db.activity_between(since, i64::MAX)?;
         let look = self.undo_look();
         // What became of the person's WeChat messages: under the answer, or under the message
         // when it got none.
         let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
-        for (said, reply, d) in self.db.wechat_outcomes(since)? {
+        for (said, reply, d) in self.k.db.wechat_outcomes(since)? {
             match reply {
                 Some(r) => sent.insert(r, delivery(d, l)),
                 None => unanswered.insert(said, unanswered_because(d, l)),
             };
         }
         // A brief from before the conversation was cleared stays on its own page only.
-        let begun = self.db.conversation()?.since;
+        let begun = self.k.db.conversation()?.since;
         let rows: Vec<crate::steward::store::Message> =
-            self.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
+            self.k.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
         let parts = self.team_message_parts_of(&rows, l)?;
         let mut messages: Vec<Value> = rows
             .iter()
@@ -224,7 +224,7 @@ impl App {
             .collect::<Result<_>>()?;
         // Where the older conversation was folded into a summary: a row after the last message
         // it reaches, the summary under it for the person to open.
-        if let Some(sum) = self.db.conversation()?.summary {
+        if let Some(sum) = self.k.db.conversation()?.summary {
             let at = rows.iter().position(|m| (m.at, m.id.as_str()) > (sum.upto_at, sum.upto_id.as_str()));
             let row = json!({
                 "id": "summary",
@@ -245,8 +245,8 @@ impl App {
         }
 
         let plans = self.tidy_plans_view(&sources, &c, l)?;
-        let counts = self.db.item_counts(0, i64::MAX)?;
-        let today = self.db.item_counts(midnight, i64::MAX)?;
+        let counts = self.k.db.item_counts(0, i64::MAX)?;
+        let today = self.k.db.item_counts(midnight, i64::MAX)?;
         let collected = self.steward.collected.lock().unwrap().clone();
         let source_rows: Vec<Value> = sources
             .iter()
@@ -290,7 +290,7 @@ impl App {
                                 "label": r.label(l),
                                 "tag": tr!(l, "Janus 数据库", "Janus database"),
                                 "reads": r.reads(l),
-                                "path": self.cfg.layout.db(),
+                                "path": self.k.cfg.layout.db(),
                                 "on": janus.contains(&r),
                             }))
                             .collect::<Vec<_>>()
@@ -318,14 +318,14 @@ impl App {
             .filter(|s| s.enabled)
             .filter_map(|s| collected.get(&s.id).filter(|c| c.error().is_none()).map(|c| c.at))
             .max();
-        let briefs = self.db.briefs()?;
+        let briefs = self.k.db.briefs()?;
         let brief_at = s.brief_at.map(crate::steward::DayMinute::text);
         let no_brief = match &brief_at {
             None => tr!(l, "还没有简报", "No brief yet"),
             Some(at) => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
         };
         // Briefs in WeChat are turned on only while connected; off, always.
-        let brief_wechat_enabled = s.brief_wechat || self.db.wechat_link()?.is_some();
+        let brief_wechat_enabled = s.brief_wechat || self.k.db.wechat_link()?.is_some();
         let (wiki, pages) = self.wiki_view(&c, l)?;
         let did_today = entries.iter().filter(|e| e.at >= midnight && kind_label(e.kind(), l).is_some()).count();
         let reading = sources.iter().filter(|s| s.enabled).count();

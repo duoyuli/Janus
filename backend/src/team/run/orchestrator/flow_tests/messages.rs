@@ -4,7 +4,7 @@
 use super::*;
 use crate::engine::action::ActionReply;
 use crate::engine::session::SendTo;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 
 /// A message shows the moment it is sent (`pending`), then says how it went in: queued while
 /// the agent waits on a request, delivered by id when the turn ends; a note for an agent with
@@ -556,7 +556,7 @@ async fn lead_held_after_restart(name: &str) -> (Harness, Arc<App>, String) {
     let left = ev(EventKind::UserMessage, Actor::User, "重启期间的留言")
         .to(Actor::Lead)
         .data(json!({ "id": "left-1", "text": "重启期间的留言" }));
-    app2.db.insert_event(&left.into_event(&run, LogOwner::Run)).unwrap();
+    app2.k.db.insert_event(&left.into_event(&run, LogOwner::Run)).unwrap();
     app2.recover().unwrap();
     app2.resume_run(&run).await.unwrap();
     wait_until(&app2, &run, "the lead held again", |e| e.iter().any(held_by_janus)).await;

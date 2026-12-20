@@ -3,11 +3,11 @@
 //! arrive while it is awake wait for the turn and merge; its clock follows `loop.scheduled`.
 
 use super::*;
-use crate::store::db::RecordsDb;
 use crate::team::loops::LoopTool;
 use crate::team::loops::WakeReason;
 use crate::team::memory::store::MemoryDb;
 use crate::team::run::store::RunsDb;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::record::SoloKind;
 use janus_model::record::status::RunOrigin;
@@ -31,10 +31,10 @@ async fn new_loop(h: &Harness, prompt: &str, schedule: Value, wake_now: bool) ->
 async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let h = harness("loops", &[("lead", false), ("m1", false)], json!({}));
     let (id, run) = new_loop(&h, "看看有什么新 issue", cron("0 * * * *"), true).await;
-    assert_eq!(serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["kind"], "loop");
+    assert_eq!(serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["kind"], "loop");
     assert_eq!(h.app.loop_of(&run).map(|d| d.id).as_deref(), Some(id.as_str()), "found from the Loop");
     assert!(
-        h.app.db.record(&run).unwrap().unwrap().origin.loop_id().is_none(),
+        h.app.k.db.record(&run).unwrap().unwrap().origin.loop_id().is_none(),
         "loop_id names only a dispatching Loop"
     );
 
@@ -83,7 +83,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
         json!({ "name": "  issue 分拣\n多余的行", "prompt": "看看有什么新 issue", "schedule": cron("0 * * * *") });
     h.app.update_loop(&id, &named).unwrap();
     assert_eq!(h.app.loop_def(&id).unwrap().name, "issue 分拣");
-    assert_eq!(serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["goal"], "issue 分拣");
+    assert_eq!(serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["goal"], "issue 分拣");
     let unnamed = json!({ "name": "", "prompt": "看看有什么新 issue", "schedule": cron("0 * * * *") });
     assert_eq!(h.app.update_loop(&id, &unnamed).unwrap()["title"], "看看有什么新 issue");
 
@@ -101,12 +101,12 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     )
     .await;
     assert!(!err, "{text}");
-    let made = h.app.db.dispatched_runs(&id, None, 10).unwrap();
+    let made = h.app.k.db.dispatched_runs(&id, None, 10).unwrap();
     assert_eq!(made.len(), 1);
     let goal_run = made[0].id.clone();
     assert_eq!(
         made[0].origin,
-        crate::store::db::RecordOrigin::Loop {
+        janus_kernel::records::RecordOrigin::Loop {
             loop_id: id.clone(),
             dispatch_key: "github:o/r#1".into(),
             source_url: Some("https://example.com/1".into())
@@ -118,7 +118,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     let (text, err) =
         tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "再修一次", "key": "github:o/r#1" })).await;
     assert!(!err && text.contains(&goal_run), "{text}");
-    assert_eq!(h.app.db.dispatched_runs(&id, None, 10).unwrap().len(), 1, "one run per key");
+    assert_eq!(h.app.k.db.dispatched_runs(&id, None, 10).unwrap().len(), 1, "one run per key");
     let (_, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "", "key": "k" })).await;
     assert!(err, "a dispatch needs a goal");
     // A question to the person does not hold the Loop; the answer wakes it.
@@ -163,8 +163,8 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
 
     // Deleting the Loop removes its session; the run it dispatched stays.
     h.app.delete_loop(&id).await.unwrap();
-    assert!(h.app.db.record(&run).unwrap().is_none());
-    assert!(h.app.db.record(&goal_run).unwrap().is_some());
+    assert!(h.app.k.db.record(&run).unwrap().is_none());
+    assert!(h.app.k.db.record(&goal_run).unwrap().is_some());
     assert!(h.app.loops(None).unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -191,14 +191,16 @@ async fn wakes_while_awake_merge_and_a_paused_loop_only_wakes_by_hand() {
     assert_eq!(count(&events(&h.app, &run), "loop.woke"), 2, "the two waiting wakes were one");
     // It works in its own copy of the repository: the file it wrote is noticed there, and the
     // person's folder never had it.
-    let copy = RecordKind::Solo(SoloKind::Loop).dirs(&h.app.cfg.layout, &run).work;
+    let copy = RecordKind::Solo(SoloKind::Loop).dirs(&h.app.k.cfg.layout, &run).work;
     let touched = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "loop.touched").unwrap();
     assert_eq!(touched.data.unwrap()["files"], json!(["loop-notes.md"]));
     assert!(!h.repo.join("loop-notes.md").exists(), "the team is untouched");
     // Each wake starts from a clean copy: the second one wrote the file again, it did not add to it.
     assert_eq!(std::fs::read_to_string(copy.join("loop-notes.md")).unwrap(), "loop\n");
-    let session_cwd =
-        serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap().to_string();
+    let session_cwd = serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["workdir"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert_eq!(PathBuf::from(&session_cwd), copy.canonicalize().unwrap(), "its session works in the copy");
     // The person commits meanwhile: the next wake starts from that commit, without its old file.
     std::fs::write(h.repo.join("new.md"), "new\n").unwrap();
@@ -277,7 +279,7 @@ async fn a_loop_goes_by_its_prompt_until_its_agent_names_it() {
     let changed = h.app.update_loop(id, &json!({ "prompt": "看 CI", "schedule": null })).unwrap();
     assert_eq!(changed["title"], "看 CI");
     assert_eq!(
-        serde_json::to_value(h.app.db.record(view["solo"].as_str().unwrap()).unwrap().unwrap()).unwrap()["goal"],
+        serde_json::to_value(h.app.k.db.record(view["solo"].as_str().unwrap()).unwrap().unwrap()).unwrap()["goal"],
         "看 CI"
     );
     let refused = h.app.create_loop("ws", &json!({ "prompt": "  ", "schedule": null })).await;
@@ -449,7 +451,7 @@ async fn a_loop_read_on_the_event_that_ends_its_wake_is_no_longer_awake() {
     let h = harness("loops-read-on-end", &[("lead", false), ("m1", false)], json!({}));
     let ended = |app: &App, solo: &str| {
         let ends = [EventKind::LoopFailed, EventKind::LoopSlept];
-        ends.into_iter().filter(|k| app.db.latest_event(solo, *k).unwrap().is_some()).count()
+        ends.into_iter().filter(|k| app.k.db.latest_event(solo, *k).unwrap().is_some()).count()
     };
     let watch = |id: String, solo: String| {
         let app = h.app.clone();
@@ -528,7 +530,7 @@ async fn a_restart_keeps_when_it_wakes_after_a_new_schedule_or_a_pause() {
 #[tokio::test(flavor = "multi_thread")]
 async fn loops_wake_by_janus_time_zone() {
     let h = harness("loops-zone", &[("lead", false), ("m1", false)], json!({}));
-    h.app.save_time_zone(&json!({ "zone": "Etc/UTC" })).unwrap();
+    h.app.k.save_time_zone(&json!({ "zone": "Etc/UTC" })).unwrap();
     let (id, _) = new_loop(&h, "早报", cron("0 9 * * *"), false).await;
     let next = || h.app.loop_view(&h.app.loop_def(&id).unwrap()).unwrap()["status"]["nextWakeAt"].as_i64().unwrap();
     let wall = |zone: &str| {
@@ -538,21 +540,21 @@ async fn loops_wake_by_janus_time_zone() {
             .time()
     };
     assert_eq!(wall("UTC"), jiff::civil::time(9, 0, 0, 0));
-    h.app.save_time_zone(&json!({ "zone": "Asia/Shanghai" })).unwrap();
+    h.app.k.save_time_zone(&json!({ "zone": "Asia/Shanghai" })).unwrap();
     assert_eq!(wall("Asia/Shanghai"), jiff::civil::time(9, 0, 0, 0), "nine in Shanghai now");
-    let view = h.app.time_zone_view(janus_base::lang::Lang::Zh).unwrap();
+    let view = h.app.k.time_zone_view(janus_base::lang::Lang::Zh).unwrap();
     assert_eq!((view["zone"].as_str(), view["using"].as_str()), (Some("Asia/Shanghai"), Some("Asia/Shanghai")));
     assert!(view["zones"].as_array().unwrap().iter().any(|z| z["label"] == "GMT+08:00 Asia/Shanghai"), "{view}");
-    assert!(h.app.save_time_zone(&json!({ "zone": "Mars/Olympus" })).is_err(), "no such zone");
+    assert!(h.app.k.save_time_zone(&json!({ "zone": "Mars/Olympus" })).is_err(), "no such zone");
     assert_eq!(
-        h.app.time_zone_view(janus_base::lang::Lang::Zh).unwrap()["zone"],
+        h.app.k.time_zone_view(janus_base::lang::Lang::Zh).unwrap()["zone"],
         "Asia/Shanghai",
         "a refused zone changes nothing"
     );
-    h.app.save_time_zone(&json!({ "zone": "" })).unwrap();
+    h.app.k.save_time_zone(&json!({ "zone": "" })).unwrap();
     assert_eq!(
-        h.app.time_zone_view(janus_base::lang::Lang::Zh).unwrap()["using"],
-        crate::prefs::zone_name(&jiff::tz::TimeZone::system())
+        h.app.k.time_zone_view(janus_base::lang::Lang::Zh).unwrap()["using"],
+        janus_kernel::prefs::zone_name(&jiff::tz::TimeZone::system())
     );
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -572,7 +574,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
                 tool(&app, &run, "lead", "dispatch", json!({ "goal": format!("处理 {key}"), "key": key })).await;
             assert!(!err, "{text}");
             let team = app.loop_def(&app.loop_of(&run).unwrap().id).unwrap().team;
-            app.db.dispatched(&team, RunOrigin::Loop, &key).unwrap().unwrap().0
+            app.k.db.dispatched(&team, RunOrigin::Loop, &key).unwrap().unwrap().0
         }
     };
     let (a, b) = (dispatch("a").await, dispatch("b").await);
@@ -590,7 +592,7 @@ async fn a_dispatched_runs_end_wakes_its_loop_with_what_it_came_to() {
     assert_eq!((note.actor.as_str(), note.to.as_deref()), ("janus", Some("lead")));
     let said = note.data.unwrap()["text"].as_str().unwrap().to_string();
     assert!(said.contains("来自团队的值班") && said.contains("UTF-8 BOM"), "says who it is from: {said}");
-    assert_eq!(h.app.db.dispatched_runs(&id, None, 10).unwrap().len(), 2, "a and b");
+    assert_eq!(h.app.k.db.dispatched_runs(&id, None, 10).unwrap().len(), 2, "a and b");
     // Only to its own runs: another Loop of the team with the same key passes nothing on.
     let (_, other) = new_loop(&h, "盯着别的", Value::Null, true).await;
     wait_until(&h.app, &other, "the other wake", |e| has(e, "loop.slept")).await;
@@ -653,7 +655,7 @@ async fn a_loop_hears_its_dispatched_run_is_paused() {
     let (text, err) = tool(&h.app, &run, "lead", "dispatch", json!({ "goal": "处理 a", "key": "a" })).await;
     assert!(!err, "{text}");
     let team = h.app.loop_def(&id).unwrap().team;
-    let a = h.app.db.dispatched(&team, RunOrigin::Loop, "a").unwrap().unwrap().0;
+    let a = h.app.k.db.dispatched(&team, RunOrigin::Loop, "a").unwrap().unwrap().0;
     wait_until(&h.app, &a, "a's lead works", |e| {
         e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.text.contains("目标提示"))
     })
@@ -674,7 +676,7 @@ async fn a_loop_hears_its_dispatched_run_is_paused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_loop_in_english_is_told_everything_in_english() {
     let h = harness("loops-english", &[("lead", false)], json!({}));
-    h.app.save_language(&json!({ "language": "en" })).unwrap();
+    h.app.k.save_language(&json!({ "language": "en" })).unwrap();
     let (_, run) = new_loop(&h, "Watch the queue", Value::Null, true).await;
     wait_until(&h.app, &run, "the first wake ends", |e| has(e, "loop.slept")).await;
     let live = h.app.solo(&run).unwrap();
@@ -713,9 +715,9 @@ async fn a_deleted_teams_loop_and_memories_go_with_it() {
     let (id, solo) = new_loop(&h, "看看有什么新 issue", Value::Null, false).await;
     super::memory::write_memory(&h, "ws", "n1", "先装依赖");
     h.app.delete_team("ws").unwrap();
-    assert!(h.app.db.memories("ws").unwrap().is_empty(), "the memories go at once");
+    assert!(h.app.k.db.memories("ws").unwrap().is_empty(), "the memories go at once");
     let gone = settle(&h.app, Duration::from_secs(10), || {
-        h.app.loop_def(&id).is_err() && h.app.db.record(&solo).unwrap().is_none()
+        h.app.loop_def(&id).is_err() && h.app.k.db.record(&solo).unwrap().is_none()
     })
     .await;
     assert!(gone, "the Loop and its session go");
@@ -730,12 +732,12 @@ async fn a_loop_whose_team_is_gone_goes_at_the_next_start() {
     let (id, solo) = new_loop(&h, "看看有什么新 issue", Value::Null, false).await;
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
-    restarted.db.delete_config(janus_store::ConfigKind::Team, "ws").unwrap();
+    restarted.k.db.delete_config(janus_store::ConfigKind::Team, "ws").unwrap();
     restarted.recover().unwrap();
     assert!(restarted.loop_def(&id).is_ok(), "it outlived its team");
     restarted.start_loops().unwrap();
     let gone = settle(&restarted, Duration::from_secs(10), || {
-        restarted.loop_def(&id).is_err() && restarted.db.record(&solo).unwrap().is_none()
+        restarted.loop_def(&id).is_err() && restarted.k.db.record(&solo).unwrap().is_none()
     })
     .await;
     assert!(gone, "the Loop and its session go");

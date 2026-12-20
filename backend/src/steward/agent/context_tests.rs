@@ -29,16 +29,17 @@ fn texts(history: &Value) -> Vec<String> {
 async fn an_answer_goes_on_from_the_whole_conversation_across_days() {
     let (app, _d) = ready("context-days");
     let week = now_ms() - 7 * DAY;
-    app.db.add_message(&old("b-older", MessageKind::Brief, "更早的简报", week - DAY)).unwrap();
-    app.db.add_message(&old("u-old", MessageKind::User, "周五去上海", week)).unwrap();
-    app.db.add_message(&old("a-old", MessageKind::Reply, "记下了", week + 1)).unwrap();
+    app.k.db.add_message(&old("b-older", MessageKind::Brief, "更早的简报", week - DAY)).unwrap();
+    app.k.db.add_message(&old("u-old", MessageKind::User, "周五去上海", week)).unwrap();
+    app.k.db.add_message(&old("a-old", MessageKind::Reply, "记下了", week + 1)).unwrap();
     for i in 0..50 {
-        app.db
+        app.k
+            .db
             .add_message(&old(&format!("u{i:02}"), MessageKind::User, &format!("第 {i} 句"), now_ms() - DAY + i))
             .unwrap();
     }
     // As an upgraded conversation: it began with its oldest message.
-    app.db.begin_conversation_at(week);
+    app.k.db.begin_conversation_at(week);
     say(&app, "我周五去哪").await;
     let s = started(&app);
     let history = texts(&s["history"]);
@@ -57,10 +58,10 @@ async fn after_a_clear_nothing_from_before_goes_into_the_context() {
     say(&app, "第一句").await;
     app.steward_brief().await.unwrap();
     say(&app, "compact 第一句和简报的摘要").await;
-    assert!(app.db.conversation().unwrap().summary.is_some());
+    assert!(app.k.db.conversation().unwrap().summary.is_some());
     app.clear_steward_messages().unwrap();
-    assert_eq!(app.db.conversation().unwrap().summary, None, "the summary goes with the conversation");
-    assert_eq!(app.db.briefs().unwrap().len(), 1, "the brief stays on its page");
+    assert_eq!(app.k.db.conversation().unwrap().summary, None, "the summary goes with the conversation");
+    assert_eq!(app.k.db.briefs().unwrap().len(), 1, "the brief stays on its page");
     say(&app, "重新开始").await;
     let s = started(&app);
     assert_eq!(s["summary"], Value::Null);
@@ -76,9 +77,9 @@ async fn a_fold_is_kept_and_the_next_answer_goes_on_from_it() {
     say(&app, "第一句").await;
     say(&app, "第二句").await;
     say(&app, "compact 用户说了两句").await;
-    let sum = app.db.conversation().unwrap().summary.unwrap();
+    let sum = app.k.db.conversation().unwrap().summary.unwrap();
     assert_eq!(sum.text, "用户说了两句");
-    let reply = app.db.messages(0).unwrap();
+    let reply = app.k.db.messages(0).unwrap();
     assert_eq!(sum.upto_id, reply[3].id, "it reaches the newest message of the history: the second answer");
 
     say(&app, "第三句").await;
@@ -96,12 +97,12 @@ async fn a_fold_is_kept_and_the_next_answer_goes_on_from_it() {
 
     // A fold that reached less far than the one before keeps the summary, not the boundary.
     let earlier = reply[0].id.clone();
-    assert!(app.db.keep_summary("更新的摘要", Some(&earlier), now_ms()).unwrap());
-    let again = app.db.conversation().unwrap().summary.unwrap();
+    assert!(app.k.db.keep_summary("更新的摘要", Some(&earlier), now_ms()).unwrap());
+    let again = app.k.db.conversation().unwrap().summary.unwrap();
     assert_eq!((again.text.as_str(), again.upto_id.as_str()), ("更新的摘要", sum.upto_id.as_str()));
     // One without any of the history (only the wake's own words) replaces the summary in place.
-    assert!(app.db.keep_summary("只有这次的", None, now_ms()).unwrap());
-    assert_eq!(app.db.conversation().unwrap().summary.unwrap().upto_id, sum.upto_id);
+    assert!(app.k.db.keep_summary("只有这次的", None, now_ms()).unwrap());
+    assert_eq!(app.k.db.conversation().unwrap().summary.unwrap().upto_id, sum.upto_id);
 }
 
 /// What is not kept: one without any of the history and no summary before, one reaching a
@@ -110,12 +111,12 @@ async fn a_fold_is_kept_and_the_next_answer_goes_on_from_it() {
 async fn folds_that_are_not_kept() {
     let (app, _d) = ready("context-not-kept");
     say(&app, "第一句").await;
-    let first = app.db.messages(0).unwrap()[0].id.clone();
-    assert!(!app.db.keep_summary("没有历史", None, now_ms()).unwrap(), "nothing of the history, nothing before");
-    assert!(!app.db.keep_summary("清空前的", Some("u-gone"), now_ms()).unwrap(), "a message the clear took");
+    let first = app.k.db.messages(0).unwrap()[0].id.clone();
+    assert!(!app.k.db.keep_summary("没有历史", None, now_ms()).unwrap(), "nothing of the history, nothing before");
+    assert!(!app.k.db.keep_summary("清空前的", Some("u-gone"), now_ms()).unwrap(), "a message the clear took");
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
     app.keep_steward_summary("撤回后的", Some(&first));
-    assert_eq!(app.db.conversation().unwrap().summary, None, "nothing kept once the consent is withdrawn");
+    assert_eq!(app.k.db.conversation().unwrap().summary, None, "nothing kept once the consent is withdrawn");
 }
 
 /// Deleting all the steward's data takes the summary too.
@@ -124,9 +125,9 @@ async fn forgetting_the_steward_takes_the_summary() {
     let (app, _d) = ready("context-forget");
     say(&app, "第一句").await;
     say(&app, "compact 摘要").await;
-    assert!(app.db.conversation().unwrap().summary.is_some());
+    assert!(app.k.db.conversation().unwrap().summary.is_some());
     app.forget_steward().unwrap();
-    let c = app.db.conversation().unwrap();
+    let c = app.k.db.conversation().unwrap();
     assert_eq!((c.since, c.summary), (0, None), "as if it began at the start, with nothing summarized");
 }
 
@@ -318,9 +319,9 @@ async fn a_message_written_while_it_answers_goes_into_the_same_run() {
         tokio::spawn(async move { app.steward_message(typed(json!({ "text": "再加一句" }))).await.unwrap() })
     };
     // Put in while the first waits: the first goes on once the stand-in has taken it in.
-    let steered = app.cfg.layout.steward_tmp().join("steered");
+    let steered = app.k.cfg.layout.steward_tmp().join("steered");
     let taken = || {
-        let second = app.db.messages(0).unwrap().get(1).map(|m| m.id.clone());
+        let second = app.k.db.messages(0).unwrap().get(1).map(|m| m.id.clone());
         second.is_some_and(|id| std::fs::read_to_string(&steered).unwrap_or_default().lines().any(|l| l == id))
     };
     for _ in 0..600 {
@@ -334,7 +335,7 @@ async fn a_message_written_while_it_answers_goes_into_the_same_run() {
     let (a, b) = (first.await.unwrap(), second.await.unwrap());
     assert_eq!(a["id"], b["id"], "one answer for both");
     crate::steward::tests::idle(&app).await;
-    let msgs = app.db.messages(0).unwrap();
+    let msgs = app.k.db.messages(0).unwrap();
     let kinds: Vec<MessageKind> = msgs.iter().map(|m| m.kind).collect();
     assert_eq!(kinds, [MessageKind::User, MessageKind::User, MessageKind::Reply], "{msgs:?}");
     let s = started(&app);
@@ -362,7 +363,7 @@ async fn words_to_a_draft_wait_for_the_run_to_end() {
     std::fs::write(&go, "").unwrap();
     let (a, b) = (first.await.unwrap(), second.await.unwrap());
     assert_ne!(a["id"], b["id"], "answered apart");
-    let texts: Vec<String> = app.db.messages(0).unwrap().into_iter().map(|m| m.text).collect();
+    let texts: Vec<String> = app.k.db.messages(0).unwrap().into_iter().map(|m| m.text).collect();
     assert_eq!(texts[2], "收到", "the run's answer first: {texts:?}");
     assert!(texts[3].contains("没有编号 1 的草稿"), "then Janus's: {texts:?}");
 }

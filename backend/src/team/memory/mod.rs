@@ -11,11 +11,8 @@
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
 
 use crate::app::App;
-use crate::app::Change;
-use crate::app::told::{Happened, Listener};
 use crate::employee::Employee;
 use crate::engine::session::Holder;
-use crate::store::db::RecordsDb;
 use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{Memory, MemoryBasis, MemoryKind, MemoryRevision};
 use anyhow::Result;
@@ -27,6 +24,9 @@ use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_kernel::Change;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::told::{Happened, Listener};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, SoloKind};
@@ -139,7 +139,7 @@ fn kind_tone(kind: MemoryKind) -> Tone {
 }
 
 /// Whether a consolidation run is still at work.
-fn working(run: &crate::store::db::RecordRow) -> bool {
+fn working(run: &janus_kernel::records::RecordRow) -> bool {
     run.status.is_active()
 }
 
@@ -265,12 +265,13 @@ fn external_line(lang: Lang) -> &'static str {
 
 /// What team memory does on what happened (`Happened`): a deleted team takes its memories and
 /// their versions with it.
-pub(crate) struct MemoryListener;
+pub(crate) struct MemoryListener(pub(crate) std::sync::Weak<App>);
 
 impl Listener for MemoryListener {
-    fn heard(&self, app: &App, what: Happened<'_>) {
+    fn heard(&self, what: Happened<'_>) {
+        let Some(app) = self.0.upgrade() else { return };
         if let Happened::TeamGone(team) = what {
-            janus_base::config::logged(app.db.delete_team_memories(team), "deleting a deleted team's memories");
+            janus_base::config::logged(app.k.db.delete_team_memories(team), "deleting a deleted team's memories");
         }
     }
 }
@@ -279,13 +280,13 @@ impl App {
     /// The team a run belongs to (a goal run, a Loop's session, a consolidation), from its
     /// snapshot; a chat has none.
     pub(crate) fn run_team(&self, run_id: &str) -> Option<String> {
-        let row = self.db.record(run_id).ok()??;
+        let row = self.k.db.record(run_id).ok()??;
         crate::engine::session::RecordSnapshot::of(&row.snapshot).ok()?.team_id().map(str::to_owned)
     }
 
     /// What Janus knows about a team's memories besides the memories themselves.
     fn memory_facts(&self, team: &str) -> Result<MemoryFacts> {
-        let (delivered, _) = self.db.records_page(&crate::store::db::RecordsPage {
+        let (delivered, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
             kind: RecordKind::Goal,
             team: Some(team.to_string()),
             statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
@@ -294,19 +295,20 @@ impl App {
             limit: 500,
         })?;
         Ok(MemoryFacts {
-            zone: self.time_zone(),
-            recalls: self.db.memory_recalls(team)?,
+            zone: self.k.time_zone(),
+            recalls: self.k.db.memory_recalls(team)?,
             delivered: delivered.iter().map(|r| r.created_at).collect(),
-            first: self.db.first_memory_versions(team)?,
-            merged: self.db.merged_into(team)?,
+            first: self.k.db.first_memory_versions(team)?,
+            merged: self.k.db.merged_into(team)?,
         })
     }
 
     /// A team's consolidation runs, newest first.
-    pub(crate) fn consolidations(&self, team: &str) -> Result<Vec<crate::store::db::RecordRow>> {
+    pub(crate) fn consolidations(&self, team: &str) -> Result<Vec<janus_kernel::records::RecordRow>> {
         Ok(self
+            .k
             .db
-            .records_page(&crate::store::db::RecordsPage {
+            .records_page(&janus_kernel::records::RecordsPage {
                 kind: RecordKind::Solo(SoloKind::Consolidation),
                 team: Some(team.to_string()),
                 statuses: None,
@@ -319,7 +321,7 @@ impl App {
 
     /// What consolidation (or any run) `run` was created with: its `run.created` `data`.
     fn created_data(&self, run: &str) -> Option<Value> {
-        janus_base::config::logged(self.db.events_of(run, EventKind::RunCreated, 0), "reading how a run was created")
+        janus_base::config::logged(self.k.db.events_of(run, EventKind::RunCreated, 0), "reading how a run was created")
             .and_then(|e| e.into_iter().next().and_then(|e| e.data))
     }
 
@@ -333,10 +335,10 @@ impl App {
     pub(crate) fn delivered_runs_since(
         &self,
         team: &str,
-        last: Option<&crate::store::db::RecordRow>,
-    ) -> Result<Vec<crate::store::db::RecordRow>> {
+        last: Option<&janus_kernel::records::RecordRow>,
+    ) -> Result<Vec<janus_kernel::records::RecordRow>> {
         let since = last.map_or(0, |d| d.created_at);
-        let (runs, _) = self.db.records_page(&crate::store::db::RecordsPage {
+        let (runs, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
             kind: RecordKind::Goal,
             team: Some(team.to_string()),
             statuses: Some(vec![RecordStatus::Delivered, RecordStatus::Accepted]),
@@ -355,7 +357,7 @@ impl App {
     // @project-doc docs/domains/20261123-team_memory.md#memory_read
     pub(crate) fn memory_section<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> String {
         let Some(team) = self.run_team(&h.hub().id) else { return String::new() };
-        let memories = self.db.memories(&team).unwrap_or_default();
+        let memories = self.k.db.memories(&team).unwrap_or_default();
         let lang = h.hub().lang;
         if access == MemoryAccess::Write {
             let n = memories.iter().filter(|m| m.in_use()).count();

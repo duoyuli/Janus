@@ -6,8 +6,8 @@
 use super::*;
 use crate::steward::store::StewardDb;
 use crate::steward::store::teams::StewardTeamsDb;
-use crate::store::db::RecordsDb;
 use crate::team::run::store::RunsDb;
+use janus_kernel::records::RecordsDb;
 
 /// Whether `said` may be words to the drafts, which Janus answers, not the model: read in their
 /// turn, after what came before them.
@@ -154,7 +154,7 @@ impl App {
         if goal.chars().count() > GOAL_MAX || context.chars().count() > CONTEXT_MAX {
             bail!("goal 最多 {GOAL_MAX} 字，context 最多 {CONTEXT_MAX} 字：只写用得上的");
         }
-        if let Some(d) = self.db.dispatch_for(&said.id, to.team())? {
+        if let Some(d) = self.k.db.dispatch_for(&said.id, to.team())? {
             let again = match d.to {
                 DispatchTo::Team(_) => {
                     tr!(l, "这条消息已经交给过这个团队了。", "This message went to this team already. ")
@@ -167,7 +167,7 @@ impl App {
         }
         // One past those of the drafts written within a draft's life, sent or not: a number the
         // person read is not another draft's while it could still be sent.
-        let top = self.db.dispatches(now_ms() - DRAFT_LIFE)?.iter().filter_map(|d| d.code).max();
+        let top = self.k.db.dispatches(now_ms() - DRAFT_LIFE)?.iter().filter_map(|d| d.code).max();
         let code = top.unwrap_or(0) + 1;
         let d = Dispatch {
             id: new_id("d"),
@@ -182,7 +182,7 @@ impl App {
             decided_at: None,
             chat_sends: 0,
         };
-        self.db.put_dispatch(&d)?;
+        self.k.db.put_dispatch(&d)?;
         let drafted = DraftedLog { dispatch: d.id.clone(), to: self.passed(&d), goal: goal_title(goal), code };
         log(self, wake, ActivityData::Drafted(drafted))?;
         self.steward_changed();
@@ -195,11 +195,11 @@ impl App {
         let DispatchTo::Team(team) = &d.to else { bail!("这份草稿是给对话的") };
         let Some(asked) = d.asked.said() else { bail!("跟进不经草稿派给团队") };
         let key = format!("steward:{}", asked.id);
-        if self.db.dispatched(team, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
+        if self.k.db.dispatched(team, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
             bail!("这条消息已经交给过这个团队了");
         }
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
-        let text = goal_text(d, &self.clock(), self.language());
+        let text = goal_text(d, &self.k.clock(), self.k.language());
         self.enqueue_now(run, team, &text, &images, Origin::Steward { key })
     }
 
@@ -212,7 +212,7 @@ impl App {
         };
         Ok(match (d.state, &d.run, d.code) {
             (DispatchState::Sending | DispatchState::Dispatched, Some(run), _) => {
-                let state = self.db.record(run)?.map(|r| self.state_line(&r, l)).unwrap_or_default();
+                let state = self.k.db.record(run)?.map(|r| self.state_line(&r, l)).unwrap_or_default();
                 match d.to {
                     DispatchTo::Team(_) => tr!(
                         l,
@@ -268,7 +268,7 @@ impl App {
     /// Where draft `d` went as run or chat `run`, and how that stands: 「交给「X」团队（任务 r），排队中。」.
     pub(super) fn went_to(&self, d: &Dispatch, run: &str, l: Lang) -> Result<String> {
         let to = self.passed(d).words(l);
-        let state = match self.db.record(run)? {
+        let state = match self.k.db.record(run)? {
             Some(r) => self.state_line(&r, l),
             None => tr!(l, "已经删了", "deleted since"),
         };
@@ -303,7 +303,7 @@ impl App {
     /// The drafts that may still go, oldest first.
     pub(in crate::steward) fn open_drafts(&self, s: &Settings) -> Result<Vec<Dispatch>> {
         let now = now_ms();
-        Ok(self.db.drafts()?.into_iter().filter(|d| self.draft_open(d, s, now)).collect())
+        Ok(self.k.db.drafts()?.into_iter().filter(|d| self.draft_open(d, s, now)).collect())
     }
 
     /// Send draft `d` (with what the person edited, if anything), logged under message `by`; the
@@ -315,7 +315,7 @@ impl App {
             bail!("管家的同意已经撤回");
         }
         // As it is now, not as the caller read it: declined meanwhile, it does not go.
-        let mut d = self.db.dispatch(&d.id)?.context("没有这个草稿")?;
+        let mut d = self.k.db.dispatch(&d.id)?.context("没有这个草稿")?;
         if !self.draft_open(&d, &s, now_ms()) {
             bail!("这个草稿已经过期或处理过了");
         }
@@ -345,11 +345,11 @@ impl App {
         // to start waits again, and one that started is never started twice, even when what
         // follows is not written down (`settle_sending_drafts` finds it by that id).
         let run = new_id("r");
-        if !self.db.claim_draft(&d, &run, now_ms())? {
+        if !self.k.db.claim_draft(&d, &run, now_ms())? {
             bail!("这个草稿已经处理过了");
         }
         let said = match d.asked.said() {
-            Some(m) => self.db.message(&m.id)?,
+            Some(m) => self.k.db.message(&m.id)?,
             None => None,
         };
         let started = match d.to {
@@ -357,10 +357,10 @@ impl App {
             DispatchTo::Chat { .. } => self.start_dispatch_chat(&d, &run, said.as_ref()),
         };
         if let Err(e) = started {
-            janus_base::config::logged(self.db.reopen_draft(&d.id), "draft not reopened");
+            janus_base::config::logged(self.k.db.reopen_draft(&d.id), "draft not reopened");
             return Err(e);
         }
-        self.db.draft_went(&d.id)?;
+        self.k.db.draft_went(&d.id)?;
         let goal = goal_title(&d.goal);
         let dispatched =
             DispatchedLog { from: DispatchedFrom::Dispatch(d.id.clone()), run: run.clone(), to: self.passed(&d), goal };
@@ -372,11 +372,11 @@ impl App {
     /// Janus's in the conversation says so, as it does for 「派N」, so the agent, which reads the
     /// conversation, does not take the draft for one still waiting.
     pub fn send_steward_draft(self: &Arc<Self>, id: &str, edit: DraftSend) -> Result<Value> {
-        let d = self.db.dispatch(id)?.context("没有这个草稿")?;
+        let d = self.k.db.dispatch(id)?.context("没有这个草稿")?;
         let note = new_id("a");
         let run = self.send_draft(&d, &edit, Some(note.clone()))?;
-        let d = self.db.dispatch(id)?.context("没有这个草稿")?;
-        let l = self.language();
+        let d = self.k.db.dispatch(id)?.context("没有这个草稿")?;
+        let l = self.k.language();
         let code = d.code.unwrap_or_default();
         let m = Message {
             id: note,
@@ -394,7 +394,7 @@ impl App {
             pages: vec![],
         };
         // The draft went whatever becomes of the line: its run is there.
-        if let Err(e) = self.db.add_message(&m) {
+        if let Err(e) = self.k.db.add_message(&m) {
             janus_base::config::log(format!("派出草稿的消息没有存下：{e:#}"));
         }
         self.steward_changed();
@@ -403,7 +403,7 @@ impl App {
 
     /// The person does not want draft `id` sent.
     pub fn decline_steward_draft(&self, id: &str) -> Result<Value> {
-        let d = self.db.dispatch(id)?.context("没有这个草稿")?;
+        let d = self.k.db.dispatch(id)?.context("没有这个草稿")?;
         if !self.decline_draft(&d)? {
             bail!("这个草稿已经处理过了");
         }
@@ -415,14 +415,14 @@ impl App {
     /// it went: dispatched when their run or chat is there, waiting again when it is not.
     pub fn settle_sending_drafts(&self) -> Result<()> {
         let _one = self.steward.dispatching.lock().unwrap();
-        self.db.settle_sending_drafts()?;
+        self.k.db.settle_sending_drafts()?;
         Ok(())
     }
 
     /// Draft `d` does not go: whether it was still waiting.
     pub(super) fn decline_draft(&self, d: &Dispatch) -> Result<bool> {
         let _one = self.steward.dispatching.lock().unwrap();
-        self.db.decline_draft(d, now_ms())
+        self.k.db.decline_draft(d, now_ms())
     }
 
     /// When the person's message `said` sends a draft or says not to (「派3」, 「不派3」; a bare
@@ -438,13 +438,13 @@ impl App {
         // Under `doing`'s lock, as clearing the conversation is: the message is there from this
         // check until its answer is kept.
         let _doing = self.steward.doing.lock().unwrap();
-        if !(self.db.has_message(&said.id)? && still()) {
+        if !(self.k.db.has_message(&said.id)? && still()) {
             return Ok(None);
         }
         let s = self.steward_settings()?;
         let now = now_ms();
-        let recent = self.db.dispatches(now - DISPATCHED_DAYS * DAY)?;
-        let earlier = self.db.messages(said.at - DRAFT_LIFE)?;
+        let recent = self.k.db.dispatches(now - DISPATCHED_DAYS * DAY)?;
+        let earlier = self.k.db.messages(said.at - DRAFT_LIFE)?;
         let before = earlier.iter().rev().find(|m| m.kind == MessageKind::User && m.at < said.at && m.id != said.id);
         // A bare yes answers only the answer to the message before, said where that was, and
         // only when that answer asked nothing else.
@@ -459,7 +459,7 @@ impl App {
         let before = before.filter(|b| b.via == said.via && !asked(b));
         let open = |d: &Dispatch| self.draft_open(d, &s, now);
         let Some(d) = draft_meant(recent, open, code, said, before.map(|m| m.id.as_str())) else { return Ok(None) };
-        let l = self.language();
+        let l = self.k.language();
         let id = new_id("a");
         let text = match (d, go) {
             (None, _) => tr!(l, "没有编号 {} 的草稿。", "There is no draft {}.", code.unwrap_or_default()),
@@ -493,7 +493,7 @@ impl App {
             looked: vec![],
             pages: vec![],
         };
-        let kept = self.db.add_reply(&said.id, &[], &m)?;
+        let kept = self.k.db.add_reply(&said.id, &[], &m)?;
         self.steward_changed();
         Ok(kept.then_some(m))
     }

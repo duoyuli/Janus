@@ -2,7 +2,7 @@
 //! (docs/interfaces/20261213-usage.md#usage_accounting).
 
 use super::*;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 
 /// The usage ledger over a real run. T1's agent reports tokens with a subagent in its quota rows, a
 /// cost and three context snapshots; T2's reports context only; T3's reports two turns that grow,
@@ -89,7 +89,7 @@ async fn usage_ledger_covers_a_run_and_survives_a_restart() {
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
     app2.recover().unwrap();
-    let replayed: Vec<Event> = app2.db.events(&run, 0).unwrap().into_iter().filter(|e| e.seq <= last).collect();
+    let replayed: Vec<Event> = app2.k.db.events(&run, 0).unwrap().into_iter().filter(|e| e.seq <= last).collect();
     assert_eq!(
         serde_json::to_value(&before).unwrap(),
         serde_json::to_value(crate::usage::ledger(&replayed)).unwrap(),

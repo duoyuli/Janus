@@ -159,7 +159,7 @@ enum Reached {
 /// Reach `c` with `headers` and list its tools; a custom server is tried over Streamable HTTP
 /// first, then SSE. A refusal to sign in comes back as such, not as an error.
 async fn reach_and_list(app: &App, c: &Connector, headers: Vec<(String, String)>) -> Result<Reached> {
-    let Way::Mcp { transport, .. } = &c.way else { bail!("{} 不是 MCP 服务器", c.preset.name(app.language())) };
+    let Way::Mcp { transport, .. } = &c.way else { bail!("{} 不是 MCP 服务器", c.preset.name(app.k.language())) };
     let tries: &[Transport] =
         if c.preset == Preset::Custom { &[Transport::Http, Transport::Sse] } else { std::slice::from_ref(transport) };
     let mut first: Option<anyhow::Error> = None;
@@ -234,7 +234,7 @@ impl App {
         self.sweep_pending();
         let (source, connector, secrets) = match &ask.source {
             Some(id) => {
-                let s = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+                let s = self.k.db.get::<Source>(id)?.context("没有这个信息源")?;
                 let c = s.connector().cloned().context("这个信息源不是连接的账号")?;
                 let secrets = self.connector_secrets(id, c.login())?;
                 (Some(id.clone()), c, secrets)
@@ -253,7 +253,7 @@ impl App {
                     read_only: vec![],
                     account: String::new(),
                     me: vec![],
-                    want: preset.default_want(self.language()),
+                    want: preset.default_want(self.k.language()),
                     signed_at: 0,
                     every: preset.default_every(),
                 };
@@ -345,7 +345,7 @@ impl App {
     /// first time only), and note what it said.
     async fn connect_allow(&self, flow: &str, preset: Preset) {
         let allowed = apple::allow(self, preset).await;
-        let l = self.language();
+        let l = self.k.language();
         let st = &self.steward.connectors;
         let mut all = st.pending.lock().unwrap();
         let Some(p) = all.get_mut(flow) else { return };
@@ -365,7 +365,7 @@ impl App {
     async fn connect_check_mail(&self, flow: &str, c: &Connector, secrets: &Secrets) {
         let a = mail::Account { url: &c.url, address: &c.account, password: secrets.password() };
         let checked = mail::check(&a).await;
-        let l = self.language();
+        let l = self.k.language();
         let st = &self.steward.connectors;
         let mut all = st.pending.lock().unwrap();
         let Some(p) = all.get_mut(flow) else { return };
@@ -413,7 +413,7 @@ impl App {
             }
             _ => false,
         };
-        let l = self.language();
+        let l = self.k.language();
         let st = &self.steward.connectors;
         let mut all = st.pending.lock().unwrap();
         let Some(p) = all.get_mut(flow) else { return };
@@ -503,7 +503,7 @@ impl App {
             let mut all = st.pending.lock().unwrap();
             let Some(p) = all.get_mut(&flow) else { return false };
             if let Err(e) = &exchanged {
-                let l = self.language();
+                let l = self.k.language();
                 let raw = e.to_string();
                 let error = account::failed(&raw, &p.connector.preset.name(l), l).unwrap_or_else(|| {
                     Problem::unknown(
@@ -525,7 +525,7 @@ impl App {
 
     /// How sign-in `flow` stands, for the sheet.
     pub fn connect_view(&self, flow: &str) -> Result<Value> {
-        let l = self.language();
+        let l = self.k.language();
         let all = self.steward.connectors.pending.lock().unwrap();
         let p = all.get(flow).context("这次连接已经过期了，重新开始")?;
         let c = &p.connector;
@@ -583,7 +583,7 @@ impl App {
                 checks.push(json!({ "ok": true, "line": tr!(l, "提供 {} 个工具，{} 个标了只读", "{} tools, {} marked read-only", tools.len(), tools.len() - locked) }));
             }
         }
-        let saved = p.source.as_ref().and_then(|id| self.db.get::<Source>(id).ok().flatten()).map(|s| s.label(l));
+        let saved = p.source.as_ref().and_then(|id| self.k.db.get::<Source>(id).ok().flatten()).map(|s| s.label(l));
         Ok(json!({
             "flow": flow,
             "source": p.source,
@@ -645,7 +645,7 @@ impl App {
             c.want = super::checked_want(want)?;
         }
         if c.want.is_empty() {
-            c.want = c.preset.default_want(self.language());
+            c.want = c.preset.default_want(self.k.language());
         }
         if let Some(u) = choice.uses {
             c.uses = u;
@@ -696,13 +696,13 @@ impl App {
     /// changed. A preset is collected at once, the first time a week back.
     pub fn connect_finish(self: &Arc<Self>, flow: &str, choice: ConnectChoice) -> Result<Value> {
         let Chosen { source, connector: mut c, secrets, tools, said } = self.chosen(flow, &choice)?;
-        let l = self.language();
+        let l = self.k.language();
         let id = {
             let _acting = self.steward.acting.lock().unwrap();
             c.signed_at = now_ms();
             match &source {
                 Some(id) => {
-                    let mut s = self.db.get::<Source>(id)?.context("这个信息源已经删了")?;
+                    let mut s = self.k.db.get::<Source>(id)?.context("这个信息源已经删了")?;
                     if let Some(name) = choice.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
                         s.name = given_name(&c, name, l);
                     }
@@ -710,7 +710,7 @@ impl App {
                     if c.way != Way::Apple {
                         self.save_connector_secrets(id, &secrets)?;
                     }
-                    self.db.replace(&s, now_ms())?;
+                    self.k.db.replace(&s, now_ms())?;
                     id.clone()
                 }
                 None => {
@@ -738,7 +738,7 @@ impl App {
                     if c.way != Way::Apple {
                         self.save_connector_secrets(&s.id, &secrets)?;
                     }
-                    self.db.put(&s, now_ms())?;
+                    self.k.db.put(&s, now_ms())?;
                     s.id
                 }
             }

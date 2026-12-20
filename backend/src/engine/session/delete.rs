@@ -6,12 +6,12 @@
 use super::Holder;
 use super::registry::Registry;
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
-use crate::store::db::RecordRow;
-use crate::store::db::RecordsDb;
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordRow;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::told::Happened;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -66,11 +66,11 @@ impl App {
     pub(crate) fn remove_record(&self, row: &RecordRow) -> Result<()> {
         let snapshot = super::RecordSnapshot::of(&row.snapshot)?;
         let agents: HashSet<&str> = snapshot.members().iter().map(|m| m.agent.as_str()).collect();
-        let sessions = self.db.record_sessions(&row.id)?;
+        let sessions = self.k.db.record_sessions(&row.id)?;
         for agent in agents {
             self.forget_sessions(agent, &sessions)?;
         }
-        let dirs = row.kind.dirs(&self.cfg.layout, &row.id);
+        let dirs = row.kind.dirs(&self.k.cfg.layout, &row.id);
         for path in [&dirs.data, &dirs.work, &dirs.logs] {
             if let Err(err) = std::fs::remove_dir_all(path)
                 && err.kind() != std::io::ErrorKind::NotFound
@@ -78,8 +78,8 @@ impl App {
                 return Err(anyhow!("删除 {} 失败：{err}", path.display()));
             }
         }
-        self.db.delete_record(&row.id, row.kind.owner())?;
-        self.tell(Happened::Gone(row));
+        self.k.db.delete_record(&row.id, row.kind.owner())?;
+        self.k.tell(Happened::Gone(row));
         Ok(())
     }
 }

@@ -5,14 +5,15 @@
 use super::Wording;
 use super::records::After;
 use super::{ApiError, ApiResult, Body, Params, reply};
-use crate::app::{App, Change};
+use crate::app::App;
 use crate::engine::view::preview::Previews;
-use crate::store::db::RecordsDb;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use janus_base::lang::Lang;
+use janus_kernel::Change;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::LogOwner;
 use janus_model::session::SessionKey;
 use serde_json::{Value, json};
@@ -92,10 +93,10 @@ fn run_events(
     lang: Lang,
 ) -> anyhow::Result<ReceiverStream<Result<SseEvent, Infallible>>> {
     // Subscribe before reading the backlog so nothing falls between the two.
-    let mut events = app.tx.subscribe();
-    let mut frames = app.live.subscribe();
-    let workdir = app.db.record(&id)?.map(|r| r.workdir).unwrap_or_default();
-    let backlog = app.db.events(&id, after)?;
+    let mut events = app.k.events.subscribe();
+    let mut frames = app.k.live.subscribe();
+    let workdir = app.k.db.record(&id)?.map(|r| r.workdir).unwrap_or_default();
+    let backlog = app.k.db.events(&id, after)?;
     let last = backlog.last().map(|e| e.seq).unwrap_or(after);
     let (out, rx) = tokio::sync::mpsc::channel::<Result<SseEvent, Infallible>>(256);
     tokio::spawn(async move {
@@ -174,11 +175,11 @@ fn event_notice(e: &janus_model::record::log::Event) -> Value {
 pub(super) async fn all(
     State(app): State<Arc<App>>,
 ) -> Sse<impl tokio_stream::Stream<Item = Result<SseEvent, Infallible>>> {
-    let events = BroadcastStream::new(app.tx.subscribe()).map(move |msg| match msg {
+    let events = BroadcastStream::new(app.k.events.subscribe()).map(move |msg| match msg {
         Ok(e) => message(StreamEvent::Event, event_notice(&e).to_string()),
         Err(_) => lagged(),
     });
-    let changes = BroadcastStream::new(app.changes.subscribe()).map(move |msg| match msg {
+    let changes = BroadcastStream::new(app.k.changes.subscribe()).map(move |msg| match msg {
         Ok(Change::Run { run, owner, status, loop_id }) => {
             let mut notice = json!({ "run": run, "owner": owner, "status": status });
             // A run a Loop dispatched names its Loop, whose page counts and lists it.

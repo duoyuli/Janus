@@ -7,11 +7,11 @@
 //! conversations around them.
 //! See `docs/interfaces/20261213-usage.md#period_usage`.
 
-use crate::store::db::RecordsDb;
 use crate::usage::prices::{Estimate, Table};
 use crate::usage::store::UsageDb;
 use crate::usage::{self, Cost, Tokens, UsageGroup};
 use anyhow::Result;
+use janus_kernel::records::RecordsDb;
 use janus_store::Db;
 use jiff::Timestamp;
 use jiff::civil::Date;
@@ -103,6 +103,7 @@ fn agent_of(config: &Value, actor: &str) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use janus_kernel::testkit::TestRecords;
     use janus_model::record::{RecordKind, SoloKind};
 
     const DAY_MS: i64 = 24 * 60 * 60 * 1000;

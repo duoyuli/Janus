@@ -113,8 +113,8 @@ pub(super) fn settings_url(preset: Preset) -> &'static str {
 /// collection of Notes goes back to.
 // @project-doc docs/domains/20261206-steward_sources.md#apple_apps
 pub(super) async fn gather(app: &App, source: &str, preset: Preset, since: i64) -> Result<Vec<Item>> {
-    let clock = app.clock();
-    let l = app.language();
+    let clock = app.k.clock();
+    let l = app.k.language();
     let item = |key: String, title: String, body: String, at: i64| Item {
         id: janus_base::util::new_id("i"),
         source: source.to_string(),

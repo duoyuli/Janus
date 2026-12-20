@@ -58,7 +58,7 @@ impl App {
     /// went with the old process (and `kill_on_drop` took the login command with it). The check
     /// reads as "not checked" again and the login as failed, so the next login starts a new one.
     pub fn reset_stale_checks(&self) -> Result<()> {
-        for mut c in self.db.list::<Agent>()? {
+        for mut c in self.k.db.list::<Agent>()? {
             let testing = matches!(c.check_state(), AgentCheck::Checking { .. });
             let logging_in = c.login_state() == Some(LoginState::Running);
             if !testing && !logging_in {
@@ -79,7 +79,7 @@ impl App {
     /// checks read each model's effort: the new-chat page would offer no effort on a model that
     /// has one. Each is checked again, once, in the background.
     pub fn check_outdated_agents(self: &Arc<Self>) -> Result<()> {
-        for c in self.db.list::<Agent>()?.into_iter().filter(Agent::outdated) {
+        for c in self.k.db.list::<Agent>()?.into_iter().filter(Agent::outdated) {
             self.start_check(&c.id)?;
         }
         Ok(())
@@ -100,7 +100,7 @@ impl App {
     /// What the chosen auth method needs before the agent can start, checked without launching it.
     pub(crate) fn credential_check(&self, c: &Agent) -> (bool, String) {
         let home = self.agent_config(&c.id);
-        let secrets = match crate::agents::environment::read_secrets(&self.cfg.layout.agent_secrets(&c.id)) {
+        let secrets = match crate::agents::environment::read_secrets(&self.k.cfg.layout.agent_secrets(&c.id)) {
             Ok(s) => s,
             Err(_) => return (false, "无法读取 Agent 凭据文件".into()),
         };
@@ -109,7 +109,7 @@ impl App {
             AuthMethod::Import => {
                 // What the kind copies, as it is now in the agent's home.
                 let files: Vec<String> =
-                    c.kind.driver().import_plan(&home, &self.cfg.host_home).into_iter().map(|(f, _)| f).collect();
+                    c.kind.driver().import_plan(&home, &self.k.cfg.host_home).into_iter().map(|(f, _)| f).collect();
                 let env: Vec<String> =
                     secrets["importedEnv"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
                 if files.is_empty() && env.is_empty() {
@@ -147,9 +147,9 @@ impl App {
     /// one real reply. A check that a newer one or a save of the agent replaced records nothing.
     async fn run_check(self: &Arc<Self>, id: &str, started: i64) -> Result<()> {
         // The session the check opens works in an empty folder of its own.
-        let probe = self.cfg.layout.agent_tmp(id).join("probe");
+        let probe = self.k.cfg.layout.agent_tmp(id).join("probe");
         std::fs::create_dir_all(&probe)?;
-        let logs = self.cfg.layout.agent_logs(id);
+        let logs = self.k.cfg.layout.agent_logs(id);
         std::fs::create_dir_all(&logs)?;
         let log = logs.join("check.log");
         let _ = std::fs::remove_file(&log);
@@ -315,8 +315,8 @@ impl App {
         }
         let spec = self.spec_for(id)?;
         let (entry, _pin) = self.runtime_entry(c.kind)?;
-        let (program, args) = c.kind.profile().runtime.command(&entry, &self.cfg.node, login.args);
-        let logs = self.cfg.layout.agent_logs(id);
+        let (program, args) = c.kind.profile().runtime.command(&entry, &self.k.cfg.node, login.args);
+        let logs = self.k.cfg.layout.agent_logs(id);
         std::fs::create_dir_all(&logs)?;
         let log = std::fs::File::create(logs.join("login.log"))?;
         let mut cmd = tokio::process::Command::new(&program);
@@ -457,7 +457,7 @@ mod tests {
             serde_json::from_value(crate::agents::test_agent(id, base, extra)).unwrap()
         };
         let check = |c: &Agent, secrets: Value| {
-            crate::agents::environment::write_secrets(&app.cfg.layout.agent_secrets(&c.id), &secrets).unwrap();
+            crate::agents::environment::write_secrets(&app.k.cfg.layout.agent_secrets(&c.id), &secrets).unwrap();
             app.credential_check(c)
         };
         let no = |why: &str| (false, why.to_string());
@@ -497,7 +497,7 @@ mod tests {
         assert_eq!(files, ["auth.json", "config.toml"], "{said}");
         assert!(said.ends_with("，$OPENAI_API_KEY") && !said.contains("sk"), "{said}");
 
-        std::fs::write(app.cfg.layout.agent_secrets("cx"), "not json").unwrap();
+        std::fs::write(app.k.cfg.layout.agent_secrets("cx"), "not json").unwrap();
         assert_eq!(app.credential_check(&codex), no("无法读取 Agent 凭据文件"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -513,13 +513,13 @@ mod tests {
         let settled = json!({ "status": "ok", "login": { "state": "done", "at": 1 } });
         for (id, extra) in [("logging-in", login), ("checking", check), ("settled", settled)] {
             let c = crate::agents::test_agent(id, "codex", extra);
-            app.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
+            app.k.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
 
-        let mut heard = app.changes.subscribe();
+        let mut heard = app.k.changes.subscribe();
         app.reset_stale_checks().unwrap();
         let mut changed = vec![];
-        while let Ok(crate::app::Change::Agents(id)) = heard.try_recv() {
+        while let Ok(janus_kernel::Change::Agents(id)) = heard.try_recv() {
             changed.push(id);
         }
         changed.sort();
@@ -548,7 +548,7 @@ mod tests {
             ("never", json!({ "status": "unchecked" })),
         ];
         for (id, extra) in agents {
-            app.db.put_config(ConfigKind::Agent, id, &crate::agents::test_agent(id, "opencode", extra), 1).unwrap();
+            app.k.db.put_config(ConfigKind::Agent, id, &crate::agents::test_agent(id, "opencode", extra), 1).unwrap();
         }
         // The checks it starts run once this test yields; their states are read before.
         app.check_outdated_agents().unwrap();
@@ -571,7 +571,7 @@ mod tests {
         std::fs::write(fake.join("mute"), "").unwrap();
         let slow =
             crate::agents::test_agent("slow", "claude", json!({ "env": { "FAKE_DIR": fake.to_string_lossy() } }));
-        app.db.put_config(ConfigKind::Agent, "slow", &slow, 1).unwrap();
+        app.k.db.put_config(ConfigKind::Agent, "slow", &slow, 1).unwrap();
         let first = app.start_check("slow").unwrap();
         let again = app.start_check("slow").unwrap();
         assert_eq!(again.check_started_at(), first.check_started_at(), "the running check is returned");
@@ -587,7 +587,7 @@ mod tests {
             "claude",
             json!({ "status": "checking", "checkStartedAt": 2, "check": [] }),
         );
-        app.db.put_config(ConfigKind::Agent, "gone", &gone, 1).unwrap();
+        app.k.db.put_config(ConfigKind::Agent, "gone", &gone, 1).unwrap();
         app.run_check("gone", 1).await.unwrap();
         let after = app.agent("gone").unwrap();
         assert_eq!(
@@ -611,7 +611,7 @@ mod tests {
         let app = test_app(&dir);
         for id in ["signed-in", "gave-up", "no-account"] {
             let c = crate::agents::test_agent(id, "codex", json!({ "auth": "chatgpt", "status": "unchecked" }));
-            app.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
+            app.k.db.put_config(ConfigKind::Agent, id, &c, 1).unwrap();
         }
         let home = app.agent_config("signed-in");
         std::fs::create_dir_all(&home).unwrap();

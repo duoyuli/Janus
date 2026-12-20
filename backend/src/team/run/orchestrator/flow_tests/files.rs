@@ -6,16 +6,16 @@
 use super::*;
 use crate::chat::NewChat;
 use crate::engine::view::Layout;
-use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
 
 /// A client that asks as the app on this Mac asks.
 fn mac(app: &App) -> reqwest::Client {
-    crate::api::as_this_mac(&app.cfg.layout)
+    crate::api::as_this_mac(&app.k.cfg.layout)
 }
 
 async fn get(app: &App, path: &str) -> (u16, String) {
-    let r = mac(app).get(format!("http://{}{path}", app.cfg.addr)).send().await.unwrap();
+    let r = mac(app).get(format!("http://{}{path}", app.k.cfg.addr)).send().await.unwrap();
     (r.status().as_u16(), r.text().await.unwrap())
 }
 
@@ -82,7 +82,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
 
     // Nothing else: a file of the working directory no event names, the database, a file elsewhere, and
     // a run's file asked for as another run's.
-    let db = h.app.cfg.layout.db().to_string_lossy().into_owned();
+    let db = h.app.k.cfg.layout.db().to_string_lossy().into_owned();
     let readme = h.repo.join("README.md").to_string_lossy().into_owned();
     for path in [&readme, &db, &"/etc/hosts".to_string()] {
         let (code, _) = get(&h.app, &format!("/api/runs/{run}/doc?path={}", q(path))).await;
@@ -118,7 +118,7 @@ async fn a_run_serves_its_conversations_and_only_its_files() {
     // A review of the diff comes back as one message in the run's language.
     let line = files["files"][0]["hunks"][0]["lines"][0]["id"].clone();
     let r = mac(&h.app)
-        .post(format!("http://{}/api/runs/{run}/diff/message", h.app.cfg.addr))
+        .post(format!("http://{}/api/runs/{run}/diff/message", h.app.k.cfg.addr))
         .header("content-type", "application/json")
         .body(
             json!({ "path": diff, "summary": "整体可以", "comments": [{ "line": line, "text": "看一下" }] })
@@ -142,12 +142,15 @@ async fn the_stream_sends_each_conversations_preview() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let last = events(&h.app, &run).last().unwrap().seq;
-    let mut stream =
-        mac(&h.app).get(format!("http://{}/api/runs/{run}/stream?after={last}", h.app.cfg.addr)).send().await.unwrap();
+    let mut stream = mac(&h.app)
+        .get(format!("http://{}/api/runs/{run}/stream?after={last}", h.app.k.cfg.addr))
+        .send()
+        .await
+        .unwrap();
     // The stream is open once its first keep-alive or event could come; give it a moment.
     tokio::time::sleep(Duration::from_millis(300)).await;
     let frame = json!({ "kind": "say", "actor": "m1", "subtask": "T1", "attempt": 1, "seq": last, "text": "正在写", "thought": "" });
-    h.app.live.send(janus_model::session::Live { run: run.clone(), data: frame }).unwrap();
+    h.app.k.live.send(janus_model::session::Live { run: run.clone(), data: frame }).unwrap();
     let mut seen = String::new();
     while !seen.contains("正在写") {
         let chunk = tokio::time::timeout(Duration::from_secs(5), stream.chunk()).await.unwrap().unwrap().unwrap();
@@ -169,14 +172,14 @@ async fn a_stream_whose_backlog_cannot_be_read_is_refused() {
     let h = harness("stream-unread", &[("lead", false), ("m1", true)], json!({ "T1": ["done"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
-    let url = format!("http://{}/api/runs/{run}/stream?after=0", h.app.cfg.addr);
+    let url = format!("http://{}/api/runs/{run}/stream?after=0", h.app.k.cfg.addr);
     h.app
-        .db
+        .k.db
         .conn().execute_batch(&format!("INSERT INTO events (record_id, seq, ts, type, actor, text, owner) VALUES ('{run}', 100000, 'not a time', 'run.note', 'janus', '', 'run')"))
         .unwrap();
     let refused = mac(&h.app).get(&url).send().await.unwrap();
     assert_eq!(refused.status(), 400, "an unreadable backlog is not an empty one");
-    h.app.db.conn().execute_batch(&format!("DELETE FROM events WHERE record_id = '{run}' AND seq = 100000")).unwrap();
+    h.app.k.db.conn().execute_batch(&format!("DELETE FROM events WHERE record_id = '{run}' AND seq = 100000")).unwrap();
     let ok = mac(&h.app).get(&url).send().await.unwrap();
     assert_eq!(ok.status(), 200);
     drop(ok);
@@ -203,9 +206,9 @@ async fn runs_and_solos_are_each_reached_under_their_own_prefix() {
     ] {
         assert_eq!(get(&h.app, &path).await.0, code, "{path}");
     }
-    let deleted = mac(&h.app).delete(format!("http://{}/api/runs/{chat}", h.app.cfg.addr)).send().await.unwrap();
+    let deleted = mac(&h.app).delete(format!("http://{}/api/runs/{chat}", h.app.k.cfg.addr)).send().await.unwrap();
     assert_eq!(deleted.status(), 404, "a chat is not deleted as a run");
-    assert!(h.app.db.record(&chat).unwrap().is_some());
+    assert!(h.app.k.db.record(&chat).unwrap().is_some());
     let (_, goals) = get(&h.app, "/api/runs").await;
     let (_, chats) = get(&h.app, "/api/solos?kind=chat").await;
     assert!(goals.contains(&run) && !goals.contains(&chat), "{goals}");

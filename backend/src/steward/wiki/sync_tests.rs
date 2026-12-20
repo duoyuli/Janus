@@ -55,7 +55,7 @@ fn push_from(dir: &Path, email: &str, what: &str) {
 /// Page `name` written and committed on this Mac as `author`.
 fn write(app: &App, name: &str, text: &str, author: Author) {
     let store = app.wiki();
-    store.ensure(app.language()).unwrap();
+    store.ensure(app.k.language()).unwrap();
     store.write(name, text).unwrap();
     store.commit(&[&format!("{name}.md")], author, "改了").unwrap().unwrap();
 }
@@ -228,7 +228,7 @@ async fn the_steward_picks_between_two_stewards() {
             .is_empty()
     );
     assert_eq!(git(&wiki, &["worktree", "list"]).lines().count(), 1);
-    assert!(!app.cfg.layout.wiki_merge_tmp().exists());
+    assert!(!app.k.cfg.layout.wiki_merge_tmp().exists());
     let view = remote_view(&app);
     assert!(view["line"].as_str().unwrap().contains("「张三」"), "{view}");
     // The steward may not change the page meanwhile.
@@ -243,7 +243,7 @@ async fn the_steward_picks_between_two_stewards() {
     let text = page(&app, "人/张三");
     assert!(text.contains("周会在周三，以仓库为准 ^i2") && !text.contains("周四"), "{text}");
     assert!(!app.merge_due());
-    let rows = app.db.activity(20).unwrap();
+    let rows = app.k.db.activity(20).unwrap();
     let merged = rows.iter().find_map(|e| match &e.data {
         ActivityData::Wiki(w) if w.line.contains("合并了和仓库里的冲突") => Some(w.clone()),
         _ => None,
@@ -396,12 +396,12 @@ async fn a_push_in_another_minute_tells_the_app() {
     write(&app, "我", "# 我\n\n## 偏好\n- 早起 ^i1\n", Author::Person);
     app.steward.wiki_sync.age(60_000);
     let before = remote_view(&app);
-    let mut heard = app.changes.subscribe();
+    let mut heard = app.k.changes.subscribe();
     app.wiki_sync(false).await.unwrap();
     let after = remote_view(&app);
     assert!(after["tone"] == "green" && after["detail"] != before["detail"], "{before} → {after}");
     assert!(
-        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::app::Change::Steward)),
+        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, janus_kernel::Change::Steward)),
         "the app hears that the time it pushed moved: {after}"
     );
 }

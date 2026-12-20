@@ -3,7 +3,8 @@
 //! boundary on recovery, a rework across a restart and what it names downstream.
 
 use super::*;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::testkit::TestRecords;
 use janus_model::record::RecordKind;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -169,11 +170,12 @@ async fn recovery_uses_the_recorded_plan_boundary_and_preserves_legacy_holds() {
     let original = start(&h, json!([subtask("SEED", "m1", json!({}))])).await;
     finish_lead(&h);
     wait_until(&h.app, &original, "seed delivered", |e| has(e, "run.delivered")).await;
-    let row = serde_json::to_value(h.app.db.record(&original).unwrap().unwrap()).unwrap();
+    let row = serde_json::to_value(h.app.k.db.record(&original).unwrap().unwrap()).unwrap();
     let id = "replay-order";
     let mut config = row["snapshot"].clone();
     config["costLimitUsd"] = json!(4.0);
     h.app
+        .k
         .db
         .insert_record(id, RecordKind::Goal, "恢复交错序列", row["workdir"].as_str().unwrap(), &config, now_ms())
         .unwrap();
@@ -193,6 +195,7 @@ async fn recovery_uses_the_recorded_plan_boundary_and_preserves_legacy_holds() {
     ];
     for (i, (kind, subtask, data)) in facts.into_iter().enumerate() {
         h.app
+            .k
             .db
             .insert_event(&crate::usage::event_from_json(
                 id,
@@ -408,9 +411,10 @@ async fn a_rework_survives_a_restart() {
     let original = start(&h, json!([subtask("SEED", "m1", json!({}))])).await;
     finish_lead(&h);
     wait_until(&h.app, &original, "seed delivered", |e| has(e, "run.delivered")).await;
-    let row = serde_json::to_value(h.app.db.record(&original).unwrap().unwrap()).unwrap();
+    let row = serde_json::to_value(h.app.k.db.record(&original).unwrap().unwrap()).unwrap();
     let id = "replay-rework";
     h.app
+        .k
         .db
         .insert_record(id, RecordKind::Goal, "返工后重启", row["workdir"].as_str().unwrap(), &row["snapshot"], now_ms())
         .unwrap();
@@ -432,6 +436,7 @@ async fn a_rework_survives_a_restart() {
     ];
     for (i, (kind, subtask, data)) in facts.into_iter().enumerate() {
         h.app
+            .k
             .db
             .insert_event(&crate::usage::event_from_json(
                 id,
@@ -699,9 +704,10 @@ async fn a_retry_whose_session_never_opened_survives_a_restart() {
     let original = start(&h, json!([subtask("SEED", "m1", json!({}))])).await;
     finish_lead(&h);
     wait_until(&h.app, &original, "seed delivered", |e| has(e, "run.delivered")).await;
-    let row = serde_json::to_value(h.app.db.record(&original).unwrap().unwrap()).unwrap();
+    let row = serde_json::to_value(h.app.k.db.record(&original).unwrap().unwrap()).unwrap();
     let id = "replay-retry-unopened";
     h.app
+        .k
         .db
         .insert_record(
             id,
@@ -725,7 +731,7 @@ async fn a_retry_whose_session_never_opened_survives_a_restart() {
     for (i, (kind, attempt, data)) in facts.into_iter().enumerate() {
         let subtask = (kind != "orchestration.accepted").then_some("T1");
         h.app
-            .db
+            .k.db
             .insert_event(&crate::usage::event_from_json(
                 id,
                 &json!({"seq":i+1,"ts":now_ms(),"type":kind,"subtask":subtask,"attempt":attempt,"actor":"janus","data":data}),

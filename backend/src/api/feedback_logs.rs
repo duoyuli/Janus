@@ -4,11 +4,11 @@
 //! person reads them there before submitting, and nothing leaves the Mac without that.
 
 use crate::app::App;
-use crate::store::db::RecordsDb;
 use anyhow::{Result, anyhow};
 use janus_base::lang::Lang;
 use janus_base::problem::Logs;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
 use std::path::{Path, PathBuf};
 
 /// Lines kept from the end of each log.
@@ -34,11 +34,11 @@ impl App {
     /// each, as a folded Markdown section for the issue's body. Empty when there are none.
     // @project-doc docs/interfaces/20261031-http_api.md#feedback_logs
     pub fn feedback_logs(&self, of: Option<&Logs>, l: Lang) -> Result<String> {
-        let layout = &self.cfg.layout;
+        let layout = &self.k.cfg.layout;
         let mut files: Vec<(PathBuf, usize)> = match of {
             None => vec![],
             Some(Logs::Run { id }) => {
-                let row = self.db.record(id)?.ok_or_else(|| anyhow!("任务 {id} 不存在"))?;
+                let row = self.k.db.record(id)?.ok_or_else(|| anyhow!("任务 {id} 不存在"))?;
                 newest(&row.kind.dirs(layout, &row.id).logs, RUN_LOGS).into_iter().map(|p| (p, LINES)).collect()
             }
             Some(Logs::Agent { id }) => {
@@ -56,7 +56,7 @@ impl App {
         };
         files.push((layout.janus_log(), JANUS_LINES));
 
-        let hide = Hide::new(&layout.secrets(), &self.cfg.host_home);
+        let hide = Hide::new(&layout.secrets(), &self.k.cfg.host_home);
         let logs = layout.logs();
         let sections: Vec<String> = files
             .iter()
@@ -225,8 +225,8 @@ mod tests {
     fn reported_logs_leave_credentials_and_the_home_folder_behind() {
         let app = test_app(&resolved_dir("reported_logs_leave_credentials"));
         set_up_steward(&app, serde_json::json!({}));
-        let layout = &app.cfg.layout;
-        let home = app.cfg.host_home.display().to_string();
+        let layout = &app.k.cfg.layout;
+        let home = app.k.cfg.host_home.display().to_string();
         write(&layout.steward_log(), "wake failed: 401 for key sk-secret-key-123\n");
         let early: String = (0..100).map(|i| format!("line {i}\n")).collect();
         write(&layout.janus_log(), &format!("{early}reading {home}/proj/a.rs with ghp_0123456789abcdefghij\n"));

@@ -31,9 +31,10 @@ pub use release::Release;
 pub(crate) mod view;
 
 use crate::agents::kinds::AgentKind;
-use crate::app::{App, Change};
+use crate::app::App;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::now_ms;
+use janus_kernel::Change;
 use jobs::{JobAction, JobGuard, JobView};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -215,7 +216,7 @@ pub(crate) struct RuntimeView {
 
 impl App {
     fn runtimes_dir(&self) -> PathBuf {
-        self.cfg.layout.runtimes()
+        self.k.cfg.layout.runtimes()
     }
 
     fn runtime_dir(&self, kind: AgentKind) -> PathBuf {
@@ -223,7 +224,7 @@ impl App {
     }
 
     fn runtime_log(&self, kind: AgentKind) -> PathBuf {
-        self.cfg.layout.runtime_log(kind.as_str())
+        self.k.cfg.layout.runtime_log(kind.as_str())
     }
 
     /// The version directory `current` points to, if the runtime is installed.
@@ -253,19 +254,19 @@ impl App {
     /// as `runtime_entry` gave it): only a fixed runtime has any.
     pub fn runtime_env(&self, kind: AgentKind, entry: &Path) -> Vec<(String, String)> {
         let (Some(f), Some(dir)) = (kind.profile().runtime.fixed(), version_dir(entry)) else { return vec![] };
-        (f.env)(dir, &self.cfg.node)
+        (f.env)(dir, &self.k.cfg.node)
     }
 
     /// Whether the person pinned the current version: they switched to it by hand, and automatic
     /// updates leave it alone. The pin file names the version they picked, and holds only while
     /// that version is current: any install that switches away ends it.
     fn runtime_pinned(&self, kind: AgentKind) -> bool {
-        let pin = std::fs::read_to_string(self.cfg.layout.runtime_pin(kind.as_str())).unwrap_or_default();
+        let pin = std::fs::read_to_string(self.k.cfg.layout.runtime_pin(kind.as_str())).unwrap_or_default();
         !pin.trim().is_empty() && self.runtime_version(kind).as_deref() == Some(pin.trim())
     }
 
     fn unpin_runtime(&self, kind: AgentKind) {
-        let _ = std::fs::remove_file(self.cfg.layout.runtime_pin(kind.as_str()));
+        let _ = std::fs::remove_file(self.k.cfg.layout.runtime_pin(kind.as_str()));
     }
 
     /// The version `current` points to, if the runtime is installed.
@@ -414,12 +415,12 @@ impl App {
         {
             let mut jobs = self.runtime_state.slot(kind)?;
             switch_current(&dir, version)?;
-            std::fs::write(self.cfg.layout.runtime_pin(kind.as_str()), version)?;
+            std::fs::write(self.k.cfg.layout.runtime_pin(kind.as_str()), version)?;
             // The person picked a version: the last job's failure mark goes.
             jobs.remove(&kind);
         }
         self.runtime_note(kind, &format!("切换到 {version} 并固定，不再自动更新"));
-        let _ = self.changes.send(Change::Runtimes);
+        let _ = self.k.changes.send(Change::Runtimes);
         Ok(())
     }
 
@@ -453,7 +454,7 @@ impl App {
     fn latest_runtime_version(&self, kind: AgentKind) -> Result<String> {
         let v = newest_version(kind)?;
         self.runtime_state.latest.lock().unwrap().insert(kind, (v.clone(), now_ms()));
-        let _ = self.changes.send(Change::Runtimes);
+        let _ = self.k.changes.send(Change::Runtimes);
         Ok(v)
     }
 
@@ -494,7 +495,7 @@ impl App {
             match newest(kind) {
                 Ok(v) => {
                     self.runtime_state.latest.lock().unwrap().insert(kind, (v.clone(), now_ms()));
-                    let _ = self.changes.send(Change::Runtimes);
+                    let _ = self.k.changes.send(Change::Runtimes);
                     // Whether to update is decided holding the job slot, so a version the person
                     // picks meanwhile is never installed over.
                     let wanted = |app: &App| {
@@ -529,7 +530,7 @@ impl App {
                 Source::Npm(package) | Source::NpmProgram { package, .. } => package,
                 Source::NpmPacked(p) => p.package,
             };
-            check_node(&self.cfg.node, d.name)?;
+            check_node(&self.k.cfg.node, d.name)?;
             std::fs::write(staging.join("package.json"), r#"{ "name": "janus-runtime", "private": true }"#)?;
             let specs: Vec<String> = match d.fixed() {
                 Some(f) => f.packages.iter().map(|p| p.to_string()).collect(),
@@ -537,7 +538,7 @@ impl App {
             };
             npm_install(&staging, Npm::Packages(&specs), &log_path)?;
             if let Source::NpmPacked(p) = &d.source {
-                packed::unpack(p, &self.cfg.node, &staging, &log_path)?;
+                packed::unpack(p, &self.k.cfg.node, &staging, &log_path)?;
             }
             if let Some(f) = d.fixed() {
                 write_fixed_files(f, &staging)?;
@@ -870,7 +871,7 @@ mod tests {
         }
         let asked = Mutex::new(vec![]);
         let installed = Mutex::new(vec![]);
-        let mut heard = app.changes.subscribe();
+        let mut heard = app.k.changes.subscribe();
         app.check_runtime_updates_with(
             |kind| {
                 asked.lock().unwrap().push(kind.as_str());
@@ -938,10 +939,10 @@ mod tests {
     fn a_pin_naming_another_version_is_ignored() {
         let dir = janus_base::testkit::scratch::dir("runtime-stale-pin");
         let app = crate::app::test_app(&dir);
-        std::fs::write(app.cfg.layout.runtime_pin("claude"), "8.0.0").unwrap();
+        std::fs::write(app.k.cfg.layout.runtime_pin("claude"), "8.0.0").unwrap();
         assert_eq!(listed(&app, "claude")["pinned"], false);
         add_version(&app, "claude", "9.0.0");
-        std::fs::write(app.cfg.layout.runtime_pin("claude"), "9.0.0").unwrap();
+        std::fs::write(app.k.cfg.layout.runtime_pin("claude"), "9.0.0").unwrap();
         assert_eq!(listed(&app, "claude")["pinned"], false, "an installed version that is not current");
         let installed = Mutex::new(vec![]);
         app.check_runtime_updates_with(
@@ -1020,7 +1021,7 @@ mod tests {
         app.use_runtime_version(Claude, "9.9.9").unwrap();
         let claude = listed(&app, "claude");
         assert_eq!((claude["current"].as_str(), claude["pinned"].as_bool()), (Some("9.9.9"), Some(true)));
-        assert_eq!(std::fs::read_to_string(app.cfg.layout.runtime_pin("claude")).unwrap().trim(), "9.9.9");
+        assert_eq!(std::fs::read_to_string(app.k.cfg.layout.runtime_pin("claude")).unwrap().trim(), "9.9.9");
         assert!(claude["job"].is_null(), "picking a version clears the last job's failure mark");
 
         app.check_runtime_updates_with(
@@ -1058,7 +1059,7 @@ mod tests {
         );
         app.install_requested(Claude, None).unwrap();
         assert_eq!(app.runtime_version(Claude).as_deref(), Some("10.0.0"));
-        assert!(!app.cfg.layout.runtime_pin("claude").exists());
+        assert!(!app.k.cfg.layout.runtime_pin("claude").exists());
         let claude = listed(&app, "claude");
         assert_eq!((claude["current"].as_str(), claude["pinned"].as_bool()), (Some("10.0.0"), Some(false)));
         assert!(
@@ -1093,7 +1094,7 @@ mod tests {
         for bad in ["npm", "@agentclientprotocol", "node_modules"] {
             assert!(!detail.to_lowercase().contains(bad), "`{bad}` shown in the reason: {detail}");
         }
-        let log = std::fs::read_to_string(app.cfg.layout.runtime_log("claude")).unwrap();
+        let log = std::fs::read_to_string(app.k.cfg.layout.runtime_log("claude")).unwrap();
         let notes: Vec<&str> = log.lines().filter(|l| l.starts_with("== ")).collect();
         assert!(notes.iter().any(|l| l.contains("开始安装 10.0.0")), "the step is in the log: {notes:?}");
         assert!(!notes.iter().any(|l| l.to_lowercase().contains("npm") || l.contains("@agentclientprotocol")));
@@ -1113,7 +1114,7 @@ mod tests {
         let version = app.runtimes_dir().join("pi").join(fixed.version).canonicalize().unwrap();
         let env: HashMap<String, String> = app.runtime_env(Pi, &entry).into_iter().collect();
         assert_eq!(env["PI_ACP_PI_COMMAND"], version.join("janus-pi").to_string_lossy());
-        assert_eq!(env["JANUS_NODE"], app.cfg.node);
+        assert_eq!(env["JANUS_NODE"], app.k.cfg.node);
         assert!(app.runtime_env(Claude, &app.runtime_entry(Claude).unwrap().0).is_empty());
         let pi = listed(&app, "pi");
         assert_eq!((pi["fixed"].as_bool(), pi["updateAvailable"].as_bool()), (Some(true), Some(false)));

@@ -3,8 +3,8 @@
 //! lead that falls silent.
 
 use super::*;
-use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
 
 /// Goal mode end to end: the lead (a fake Codex) gets the collaboration text and `/goal`; it orchestrates
 /// through the board tools, which validate before anything runs; collaborators report back
@@ -243,7 +243,7 @@ async fn goal_mode_orchestrates_through_the_board() {
     let delivered = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap();
     assert!(delivered.data.as_ref().unwrap()["summary"].as_str().unwrap().contains("笔记写好了"));
     let cwd = PathBuf::from(
-        serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap(),
+        serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap(),
     );
     assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "T1\n");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -728,9 +728,9 @@ async fn a_goal_command_is_carried_on_in_a_turn_of_its_own() {
     let h = harness_with("goal-command", &[("lead", false), ("m1", true)], json!({}), |c| {
         c.sessions.goal_settle = Duration::from_secs(1)
     });
-    let mut agent = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    let mut agent = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     agent["kind"] = json!("opencode");
-    h.app.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     std::fs::write(h.dir.join("fake/goal-command"), "").unwrap();
     let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "carried on", |e| {

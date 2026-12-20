@@ -34,7 +34,7 @@ async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {
     assert!(!err, "{said}");
     let (said, err) = tool(&h.app, &consolidation, "lead", "remember", remember("整理时补上的")).await;
     assert!(!err, "{said}");
-    let added = h.app.db.memories("ws").unwrap().into_iter().find(|m| m.title == "整理时补上的").unwrap().id;
+    let added = h.app.k.db.memories("ws").unwrap().into_iter().find(|m| m.title == "整理时补上的").unwrap().id;
     // A memory taken out is nobody's to read any more, until the person brings it back.
     let (said, err) = tool(&h.app, &consolidation, "lead", "recall", json!({ "id": "m-b" })).await;
     assert!(err, "{said}");
@@ -64,11 +64,11 @@ async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {
     assert_eq!((c["still"].as_bool(), c["state"].as_str()), (Some(false), Some("之后又改过，撤销时不动它")));
     let undone = h.app.undo_consolidation(&consolidation).unwrap();
     assert_eq!((undone["restored"].as_u64(), undone["left"].clone()), (Some(3), json!(["2026-11-16 换成了 Postgres"])));
-    let a = h.app.db.memory("m-a").unwrap().unwrap();
+    let a = h.app.k.db.memory("m-a").unwrap().unwrap();
     assert_eq!((a.title.as_str(), a.body.as_str(), a.who.as_str(), a.record_id), ("测试命令", "正文", "lead", None));
-    assert_eq!(h.app.db.memory("m-b").unwrap().unwrap().title, "测试命令（重复）");
-    assert!(h.app.db.memory(&added).unwrap().is_none(), "what it wrote is taken out");
-    assert_eq!(h.app.db.memory("m-c").unwrap().unwrap().body, "用的是 Postgres 16", "the person's change stays");
+    assert_eq!(h.app.k.db.memory("m-b").unwrap().unwrap().title, "测试命令（重复）");
+    assert!(h.app.k.db.memory(&added).unwrap().is_none(), "what it wrote is taken out");
+    assert_eq!(h.app.k.db.memory("m-c").unwrap().unwrap().body, "用的是 Postgres 16", "the person's change stays");
     let view = h.app.consolidation_changes(&consolidation, Lang::Zh).unwrap();
     assert_eq!(view["canUndo"], false);
     assert!(view["undone"].as_str().unwrap().starts_with("撤销了这次整理：恢复了 3 条；1 条之后又改过"), "{view}");
@@ -111,19 +111,19 @@ async fn a_memory_keeps_its_versions_and_one_can_be_put_back() {
         ChangeBy {
             change: MemoryChange::Removed, changed_in: Some("r-consolidation"), reason: "过时", into_id: None
         };
-    h.app.db.take_out_memory("m-b", &out, now_ms()).unwrap();
+    h.app.k.db.take_out_memory("m-b", &out, now_ms()).unwrap();
     assert_eq!(h.app.memories("ws", Lang::Zh).unwrap()["takenOut"][0]["id"], "m-b");
     assert!(h.app.memory_history("m-b", Lang::Zh).unwrap().unwrap()["current"].is_null());
     assert_eq!(h.app.restore_memory("m-b", None).unwrap().unwrap().title, "过时的记忆");
     assert!(h.app.memories("ws", Lang::Zh).unwrap()["takenOut"].as_array().unwrap().is_empty());
-    h.app.db.take_out_memory("m-b", &out, now_ms() - 31 * 24 * 3600 * 1000).unwrap();
-    assert_eq!(h.app.db.purge_taken_out_memories(now_ms() - 30 * 24 * 3600 * 1000).unwrap(), 2);
+    h.app.k.db.take_out_memory("m-b", &out, now_ms() - 31 * 24 * 3600 * 1000).unwrap();
+    assert_eq!(h.app.k.db.purge_taken_out_memories(now_ms() - 30 * 24 * 3600 * 1000).unwrap(), 2);
     assert!(h.app.memory_history("m-b", Lang::Zh).unwrap().is_none());
 
     // What the person deletes goes with its versions; only its title waits for the consolidation.
     assert!(h.app.delete_memory("m-a").unwrap());
     assert!(h.app.memory_history("m-a", Lang::Zh).unwrap().is_none());
     assert!(h.app.restore_memory("m-a", Some(first)).unwrap().is_none());
-    assert_eq!(h.app.db.user_deleted_memories("ws").unwrap(), ["测试命令"]);
+    assert_eq!(h.app.k.db.user_deleted_memories("ws").unwrap(), ["测试命令"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

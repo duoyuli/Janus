@@ -208,8 +208,8 @@ impl App {
     /// The bound ClawBot and its token, if the steward is connected to WeChat: the row and a
     /// secret file written for the same connection. A file that cannot be read is no connection.
     pub(crate) fn wechat_creds(&self) -> Result<Option<Creds>> {
-        let Some(link) = self.db.wechat_link()? else { return Ok(None) };
-        let Ok(text) = std::fs::read_to_string(self.cfg.layout.steward_wechat()) else { return Ok(None) };
+        let Some(link) = self.k.db.wechat_link()? else { return Ok(None) };
+        let Ok(text) = std::fs::read_to_string(self.k.cfg.layout.steward_wechat()) else { return Ok(None) };
         let Ok(v) = serde_json::from_str::<Value>(&text) else {
             janus_base::config::log("微信：凭据文件读不懂，当作没有连接");
             return Ok(None);
@@ -319,9 +319,9 @@ impl App {
             }
             drop(finishing);
             // The token first: when it cannot be removed, the connection stays to disconnect again.
-            remove_secret(&self.cfg.layout.steward_wechat())?;
-            self.db.drop_wechat_link()?;
-            self.db.outbox_not_sent(
+            remove_secret(&self.k.cfg.layout.steward_wechat())?;
+            self.k.db.drop_wechat_link()?;
+            self.k.db.outbox_not_sent(
                 crate::steward::store::wechat::OutboxKind::ALL,
                 WechatDelivery::Disconnected,
                 now_ms(),
@@ -355,7 +355,7 @@ impl App {
     /// disconnecting).
     pub fn wechat_resume(self: &Arc<Self>) -> Result<()> {
         if self.steward_settings()?.consented_at.is_none() {
-            self.db.outbox_not_sent(
+            self.k.db.outbox_not_sent(
                 &[crate::steward::store::wechat::OutboxKind::Answer],
                 WechatDelivery::Interrupted,
                 now_ms(),
@@ -368,13 +368,13 @@ impl App {
                 self.resume_wechat()?;
             }
             None => {
-                self.db.outbox_not_sent(
+                self.k.db.outbox_not_sent(
                     &[crate::steward::store::wechat::OutboxKind::Answer],
                     WechatDelivery::Interrupted,
                     now_ms(),
                 )?;
-                self.db.drop_wechat_link()?;
-                remove_secret(&self.cfg.layout.steward_wechat())?;
+                self.k.db.drop_wechat_link()?;
+                remove_secret(&self.k.cfg.layout.steward_wechat())?;
             }
         }
         Ok(())
@@ -386,7 +386,7 @@ impl App {
     fn start_receiving(self: &Arc<Self>, c: Creds) -> Result<()> {
         let ilink = self.ilink()?;
         let mut receiving = self.steward.wechat.receiving.lock().unwrap();
-        if self.db.wechat_link()?.is_none_or(|l| l.id != c.link.id) {
+        if self.k.db.wechat_link()?.is_none_or(|l| l.id != c.link.id) {
             return Ok(());
         }
         let era = self.next_era();
@@ -396,7 +396,7 @@ impl App {
         if let Some(old) = receiving.take() {
             old.poll.abort();
             old.answer.abort();
-            self.db.outbox_not_sent(
+            self.k.db.outbox_not_sent(
                 &[crate::steward::store::wechat::OutboxKind::Answer],
                 WechatDelivery::Disconnected,
                 now_ms(),
@@ -527,10 +527,10 @@ impl App {
         // The token names its connection: a row of another (a write that failed half way, or
         // an earlier connection of the same ClawBot) reads as no connection, never as this one.
         crate::agents::environment::write_secrets(
-            &self.cfg.layout.steward_wechat(),
+            &self.k.cfg.layout.steward_wechat(),
             &json!({ "link": link.id, "botId": link.bot_id, "botToken": token }),
         )?;
-        self.db.put_wechat_link(&link)?;
+        self.k.db.put_wechat_link(&link)?;
         *bind = Bind::Idle;
         janus_base::config::log(format!("管家连上了微信（协议 {PROTOCOL}）"));
         // Still under the binding's lock, so nothing comes between keeping it and receiving.

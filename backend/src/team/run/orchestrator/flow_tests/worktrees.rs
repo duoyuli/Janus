@@ -7,12 +7,12 @@
 //! runs still working in a directory outside git.
 
 use super::*;
-use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 
 fn cwd_of(h: &Harness, run: &str) -> PathBuf {
-    PathBuf::from(serde_json::to_value(h.app.db.record(run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap())
+    PathBuf::from(serde_json::to_value(h.app.k.db.record(run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap())
 }
 
 fn git_out(dir: &Path, args: &[&str]) -> String {
@@ -313,7 +313,7 @@ async fn deleting_a_run_keeps_its_uncommitted_work_as_a_patch() {
     std::fs::write(cwd.join("draft.md"), "half done\n").unwrap();
     let deleted = h.app.delete_record(&run).await.unwrap();
     assert!(!cwd.exists());
-    let patch = h.app.cfg.layout.deleted_runs().join(format!("{run}.patch"));
+    let patch = h.app.k.cfg.layout.deleted_runs().join(format!("{run}.patch"));
     assert_eq!(deleted.patch.as_deref(), Some(patch.as_path()));
     assert!(deleted.note(Lang::Zh).unwrap().ends_with(&patch.display().to_string()));
     assert!(std::fs::read_to_string(patch).unwrap().contains("draft.md"));
@@ -404,11 +404,11 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
         assert!(h.app.create_run(bad).await.is_err());
     }
     assert_eq!(count(), before, "git has no worktree left from the failed runs");
-    let left: Vec<_> = std::fs::read_dir(h.app.cfg.layout.home().join("work/goals"))
+    let left: Vec<_> = std::fs::read_dir(h.app.k.cfg.layout.home().join("work/goals"))
         .map(|d| d.flatten().map(|e| e.file_name()).collect())
         .unwrap_or_default();
     assert!(left.is_empty(), "no worktree directory left: {left:?}");
-    assert!(h.app.db.records(RecordKind::Goal).unwrap().is_empty());
+    assert!(h.app.k.db.records(RecordKind::Goal).unwrap().is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -426,7 +426,7 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     sh(&h.repo, &["commit", "-q", "-m", "client"]);
     let mut ws = h.app.team("ws").unwrap();
     ws.path = sub.canonicalize().unwrap().to_string_lossy().into();
-    h.app.db.put(&ws, now_ms()).unwrap();
+    h.app.k.db.put(&ws, now_ms()).unwrap();
 
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let cwd = cwd_of(&h, &run);
@@ -441,7 +441,7 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
 
     let deleted = h.app.delete_record(&run).await.unwrap();
     assert!(deleted.note(Lang::En).is_none(), "nothing uncommitted, nothing to tell");
-    assert!(!RecordKind::Goal.dirs(&h.app.cfg.layout, &run).work.exists(), "the whole worktree goes");
+    assert!(!RecordKind::Goal.dirs(&h.app.k.cfg.layout, &run).work.exists(), "the whole worktree goes");
     assert_eq!(git_out(&h.repo, &["worktree", "list"]).lines().count(), 1);
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -455,7 +455,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1", |e| has(e, "subtask.succeeded")).await;
     let cwd = PathBuf::from(
-        serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap(),
+        serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap(),
     );
     assert_ne!(cwd, h.repo.canonicalize().unwrap());
     assert_eq!(std::fs::read_to_string(cwd.join("notes.md")).unwrap(), "T1\n", "written in the worktree");

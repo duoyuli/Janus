@@ -3,10 +3,10 @@
 //! consolidation to look at).
 
 use crate::engine::view::{Asks, PendingKind, QuickAction, ReviewStage, Words};
-use crate::store::db::RecordRow;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::tr;
+use janus_kernel::records::RecordRow;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use serde::Serialize;

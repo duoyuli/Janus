@@ -4,10 +4,10 @@
 
 use super::{Holder, HubState, Own};
 use crate::app::App;
-use crate::app::told::Happened;
-use crate::store::db::RecordsDb;
-use crate::store::db::solos::SolosDb;
 use anyhow::{Context, Result};
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::solos::SolosDb;
+use janus_kernel::told::Happened;
 use janus_model::record::LogOwner;
 use janus_model::record::status::RecordStatus;
 
@@ -56,8 +56,8 @@ impl App {
             return Ok(Moved::Dropped);
         }
         match hub.log.owner() {
-            LogOwner::Run => self.db.set_run_status(&hub.id, status),
-            LogOwner::Solo => self.db.set_solo_status(&hub.id, status),
+            LogOwner::Run => self.k.db.set_run_status(&hub.id, status),
+            LogOwner::Solo => self.k.db.set_solo_status(&hub.id, status),
         }
         .with_context(|| format!("storing the status of {}", hub.id))?;
         st.take_status(status);
@@ -77,7 +77,7 @@ impl App {
             hub.router.close();
         }
         if moved == Moved::Changed {
-            self.tell(Happened::Status { id: &hub.id, owner: hub.log.owner(), status });
+            self.k.tell(Happened::Status { id: &hub.id, owner: hub.log.owner(), status });
             holder.status_changed(self);
         }
     }

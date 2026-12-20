@@ -20,11 +20,12 @@
 //! Nothing here runs before the person has configured a model and accepted, in words, that what
 //! the sources hold is sent to that model (`consented_at`).
 
-use crate::app::told::{Happened, Listener};
-use crate::app::{App, Change};
+use crate::app::App;
 use anyhow::{Context, Result, bail};
 use janus_base::util::{new_id, now_ms};
 use janus_base::wire_enum;
+use janus_kernel::Change;
+use janus_kernel::told::{Happened, Listener};
 use janus_model::record::LogOwner;
 use janus_model::record::status::{RecordStatus, RunOrigin};
 use janus_model::record::{RecordKind, SoloKind};
@@ -59,8 +60,8 @@ pub mod wiki;
 use crate::steward::store::StewardDb;
 use crate::steward::store::teams::StewardTeamsDb;
 use crate::steward::store::wechat::WechatDb;
-use crate::store::db::RecordsDb;
 pub use agent::work::MessageAsk;
+use janus_kernel::records::RecordsDb;
 pub use wiki::{AnswerAsk, PageRestore, PageSave, RemoteAsk};
 
 pub use config::StewardConfig;
@@ -712,22 +713,22 @@ pub struct ConsentAsk {
 /// Hears when a goal run the steward dispatched changes or goes: its teams page lists how each
 /// stands, so the steward's view changes too. A consolidation delivered may leave a follow-up
 /// (`note_consolidation_follow_up`, in the background), and one undone takes it back.
-pub(crate) struct StewardListener;
+pub(crate) struct StewardListener(pub(crate) std::sync::Weak<App>);
 
 impl Listener for StewardListener {
-    fn heard(&self, app: &App, what: Happened<'_>) {
+    fn heard(&self, what: Happened<'_>) {
+        let Some(app) = self.0.upgrade() else { return };
         let dispatched = match what {
             Happened::Status { id, owner: LogOwner::Solo, status: RecordStatus::Delivered } => {
                 let consolidation = app
+                    .k
                     .db
                     .record(id)
                     .ok()
                     .flatten()
                     .is_some_and(|r| r.kind == RecordKind::Solo(SoloKind::Consolidation));
-                if let (true, Some(me), Ok(rt)) =
-                    (consolidation, app.me.upgrade(), tokio::runtime::Handle::try_current())
-                {
-                    let id = id.to_string();
+                if let (true, Ok(rt)) = (consolidation, tokio::runtime::Handle::try_current()) {
+                    let (me, id) = (app.clone(), id.to_string());
                     rt.spawn_blocking(move || {
                         janus_base::config::logged(
                             me.note_consolidation_follow_up(&id),
@@ -745,7 +746,7 @@ impl Listener for StewardListener {
                 false
             }
             Happened::Status { id, owner: LogOwner::Run, .. } => {
-                app.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
+                app.k.db.record(id).ok().flatten().is_some_and(|row| row.origin == RunOrigin::Steward)
             }
             Happened::Gone(row) => row.origin == RunOrigin::Steward,
             // A team made since: the steward may draft for it, as for the teams already open.
@@ -770,12 +771,12 @@ impl App {
     /// The steward's settings; the defaults until the person saves some. A row that cannot be
     /// read is an error, not the defaults.
     pub fn steward_settings(&self) -> Result<Settings> {
-        self.db.app_setting::<Settings>()
+        self.k.db.app_setting::<Settings>()
     }
 
     /// Whether a key for the model is saved.
     fn steward_key_set(&self) -> bool {
-        self.cfg.layout.steward_key().exists()
+        self.k.cfg.layout.steward_key().exists()
     }
 
     /// The key for the model saved with settings `s`, read when a session starts; never returned
@@ -787,7 +788,7 @@ impl App {
             key: String,
             version: String,
         }
-        let text = std::fs::read_to_string(self.cfg.layout.steward_key()).context("还没有填写模型的 API Key")?;
+        let text = std::fs::read_to_string(self.k.cfg.layout.steward_key()).context("还没有填写模型的 API Key")?;
         let file: KeyFile = serde_json::from_str(&text).context("模型的 API Key 文件读不懂，重新填一次")?;
         if s.key_version.is_empty() || file.version != s.key_version {
             bail!("模型的 API Key 刚改过，和这次读到的设置对不上");
@@ -837,7 +838,7 @@ impl App {
             };
         }
         if let Some(on) = ask.brief_wechat {
-            if on && !before.brief_wechat && self.db.wechat_link()?.is_none() {
+            if on && !before.brief_wechat && self.k.db.wechat_link()?.is_none() {
                 bail!("先在「微信」页签连上微信，再让简报发到微信");
             }
             s.brief_wechat = on;
@@ -874,7 +875,7 @@ impl App {
         // What the change sets off, now that it is saved.
         if before.brief_wechat && !s.brief_wechat {
             // What waited to go is not sent.
-            self.db.forget_unsent_wechat_briefs()?;
+            self.k.db.forget_unsent_wechat_briefs()?;
         }
         if before.library && !s.library {
             // Its servers stop now; turned on again, the next call starts them.
@@ -891,7 +892,7 @@ impl App {
         }
         for id in &teams_off {
             // Its drafts do not go, nor come back if the team is turned on again.
-            self.db.decline_drafts_of(id, now_ms())?;
+            self.k.db.decline_drafts_of(id, now_ms())?;
         }
         drop(acting);
         self.steward_changed();
@@ -903,17 +904,17 @@ impl App {
     /// read before nor those read after use it with the other's endpoint. Settings that could not
     /// be saved leave the key that was there.
     fn save_steward_key(&self, s: &mut Settings, key: Option<&str>) -> Result<()> {
-        let file = self.cfg.layout.steward_key();
-        let Some(key) = key.map(str::trim) else { return self.db.put_app_setting(s, now_ms()) };
+        let file = self.k.cfg.layout.steward_key();
+        let Some(key) = key.map(str::trim) else { return self.k.db.put_app_setting(s, now_ms()) };
         if key.is_empty() {
             remove_kept(&file)?;
             s.key_version = String::new();
-            return self.db.put_app_setting(s, now_ms());
+            return self.k.db.put_app_setting(s, now_ms());
         }
         let was = std::fs::read(&file).ok();
         s.key_version = new_id("k");
         crate::agents::environment::write_secrets(&file, &json!({ "key": key, "version": s.key_version }))?;
-        let saved = self.db.put_app_setting(s, now_ms());
+        let saved = self.k.db.put_app_setting(s, now_ms());
         if saved.is_err() {
             let back = match was {
                 Some(bytes) => janus_base::util::write_private(&file, &bytes),
@@ -932,7 +933,7 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = ask.agree.then(now_ms);
-            self.db.put_app_setting(&s, now_ms())?;
+            self.k.db.put_app_setting(&s, now_ms())?;
             s
         };
         if s.consented_at.is_none() {
@@ -962,7 +963,7 @@ impl App {
 
     /// Tell the app's global stream the steward changed; the app reads its view again.
     pub(crate) fn steward_changed(&self) {
-        let _ = self.changes.send(Change::Steward);
+        let _ = self.k.changes.send(Change::Steward);
     }
 
     /// Remove everything the steward keeps: settings, key, sources, items, the wiki (its files
@@ -976,20 +977,20 @@ impl App {
             let _acting = self.steward.acting.lock().unwrap();
             let mut s = self.steward_settings()?;
             s.consented_at = None;
-            self.db.put_app_setting(&s, now_ms())?;
+            self.k.db.put_app_setting(&s, now_ms())?;
             self.stop_back();
             self.wechat_stop()?;
-            self.db.forget_steward()?;
+            self.k.db.forget_steward()?;
             self.end_steward_conversation();
             // The messages waiting for its answer go unanswered, the brief's ask with them.
             self.drop_steward_line();
             self.steward.connectors.clear();
             // What could not be removed is said, and removing again goes on from there.
-            remove_kept(&self.cfg.layout.steward_key())?;
-            remove_kept(&self.cfg.layout.steward_sources_secrets())?;
-            remove_kept(&self.cfg.layout.steward_images())?;
+            remove_kept(&self.k.cfg.layout.steward_key())?;
+            remove_kept(&self.k.cfg.layout.steward_sources_secrets())?;
+            remove_kept(&self.k.cfg.layout.steward_images())?;
             let _wiki = self.steward.wiki.lock().unwrap();
-            remove_kept(&self.cfg.layout.steward_wiki())?;
+            remove_kept(&self.k.cfg.layout.steward_wiki())?;
         }
         self.steward.collected.lock().unwrap().clear();
         self.steward.failure.lock().unwrap().clear();

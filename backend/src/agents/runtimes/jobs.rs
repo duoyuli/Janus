@@ -3,11 +3,12 @@
 //! no stale "running" to clear.
 
 use crate::agents::kinds::AgentKind;
-use crate::app::{App, Change};
+use crate::app::App;
 use anyhow::{Result, bail};
 use janus_base::problem::install::Fault;
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_kernel::Change;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::ops::Deref;
@@ -165,7 +166,7 @@ impl<A: Deref<Target = App>> JobGuard<A> {
             }
             jobs.insert(kind, Job::Running { action, started: now_ms() });
         }
-        let _ = app.changes.send(Change::Runtimes);
+        let _ = app.k.changes.send(Change::Runtimes);
         Ok(Some(JobGuard { app, kind, ended: false }))
     }
 
@@ -176,7 +177,7 @@ impl<A: Deref<Target = App>> JobGuard<A> {
     /// End the job with what it came to; a failure keeps what it comes down to (`install::fault`).
     pub(super) fn finish(mut self, r: std::result::Result<String, &anyhow::Error>) {
         let outcome = r.map_err(|err| {
-            let log = janus_base::util::file_tail(&self.app.cfg.layout.runtime_log(self.kind.as_str()), 15);
+            let log = janus_base::util::file_tail(&self.app.k.cfg.layout.runtime_log(self.kind.as_str()), 15);
             Failure { detail: format!("{err:#}"), fault: janus_base::problem::install::fault(err, &log) }
         });
         self.end(outcome);
@@ -185,7 +186,7 @@ impl<A: Deref<Target = App>> JobGuard<A> {
     fn end(&mut self, outcome: std::result::Result<String, Failure>) {
         self.ended = true;
         self.app.runtime_state.end(self.kind, outcome);
-        let _ = self.app.changes.send(Change::Runtimes);
+        let _ = self.app.k.changes.send(Change::Runtimes);
     }
 }
 

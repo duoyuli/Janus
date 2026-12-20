@@ -30,7 +30,6 @@ use crate::engine::session::mcp::random_token;
 use crate::engine::session::messages::HandingBack;
 use crate::engine::session::messages::Peeked;
 use crate::engine::session::status_ev;
-use crate::store::db::RecordsDb;
 use crate::team::run::board::entries::*;
 use crate::team::run::lead::report::*;
 use crate::team::run::lead::resume::*;
@@ -41,6 +40,7 @@ use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -69,7 +69,7 @@ impl App {
         let token = random_token()?;
         // Continuing after a restart: `wait` brings what came in since the lead last read the
         // board, the questions and answers that waited for it meanwhile included.
-        let read_to = if resumed { self.db.lead_read_to(&run.hub.id)? } else { 0 };
+        let read_to = if resumed { self.k.db.lead_read_to(&run.hub.id)? } else { 0 };
         {
             let mut st = run.hub.st.lock().unwrap();
             st.lead.pursue();
@@ -86,7 +86,7 @@ impl App {
         // Where the board stood when Janus stopped, taken before the scheduler starts subtasks again.
         let board = match resumed {
             true => Some(LeadResume {
-                board: board_on_resume(run, &self.db.events(&run.hub.id, 0)?),
+                board: board_on_resume(run, &self.k.db.events(&run.hub.id, 0)?),
                 broke: BrokeOff::Restart,
             }),
             false => None,
@@ -166,7 +166,7 @@ impl App {
                 since = Some(r.hub.log.last_seq());
                 // It is told where the board stands now; `wait` and the pushes go on from where it
                 // last read, so what came in while it was away still reaches it.
-                outcome = match app.db.events(&r.hub.id, 0) {
+                outcome = match app.k.db.events(&r.hub.id, 0) {
                     Ok(events) => {
                         let board = board_on_resume(&r, &events);
                         app.lead_goal(&r, Some(LeadResume { board, broke: BrokeOff::Failure(error) })).await
@@ -220,7 +220,7 @@ impl App {
 
     /// The seq of the run's last delivery; 0 before the first one.
     pub(crate) fn last_delivery_seq(&self, run_id: &str) -> i64 {
-        janus_base::config::logged(self.db.latest_event(run_id, EventKind::RunDelivered), "reading the last delivery")
+        janus_base::config::logged(self.k.db.latest_event(run_id, EventKind::RunDelivered), "reading the last delivery")
             .flatten()
             .map_or(0, |e| e.seq)
     }
@@ -239,7 +239,7 @@ impl App {
     pub(crate) fn collaborators_worked_since_delivery(&self, run: &Run) -> bool {
         let since = self.last_delivery_seq(&run.hub.id);
         [EventKind::OrchestrationAccepted, EventKind::SubtaskReopened].into_iter().any(|kind| {
-            janus_base::config::logged(self.db.events_of(&run.hub.id, kind, since), "reading the round's subtasks")
+            janus_base::config::logged(self.k.db.events_of(&run.hub.id, kind, since), "reading the round's subtasks")
                 .is_some_and(|e| !e.is_empty())
         })
     }
@@ -314,7 +314,8 @@ impl App {
             )
         };
         let (Some(tx), Some(sid)) = (tx, sid) else { return };
-        let Some(events) = janus_base::config::logged(self.db.events(&run.hub.id, cursor), "reading the board to push")
+        let Some(events) =
+            janus_base::config::logged(self.k.db.events(&run.hub.id, cursor), "reading the board to push")
         else {
             return;
         };
@@ -386,7 +387,10 @@ impl App {
     /// Keep where the lead read the board for a restart (`runs.lead_read_to`). Failing to costs
     /// only entries brought twice once Janus restarts.
     pub(crate) fn keep_lead_read(&self, run: &Run, seq: i64) {
-        janus_base::config::logged(self.db.set_lead_read_to(&run.hub.id, seq), "keeping where the lead read the board");
+        janus_base::config::logged(
+            self.k.db.set_lead_read_to(&run.hub.id, seq),
+            "keeping where the lead read the board",
+        );
     }
 
     /// Goal mode: once the lead is off duty (its goal ended and it is not working on a message,
@@ -394,7 +398,7 @@ impl App {
     /// for the lead goes to the person instead.
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     pub(crate) fn escalate_open_questions(&self, run: &Run) {
-        let Some(events) = janus_base::config::logged(self.db.events(&run.hub.id, 0), "reading the open questions")
+        let Some(events) = janus_base::config::logged(self.k.db.events(&run.hub.id, 0), "reading the open questions")
         else {
             return;
         };
@@ -448,7 +452,7 @@ impl App {
         // Continuing after a restart: the lead's own session comes back when its agent can load it,
         // with everything it did and was told; otherwise a new one is told where things stand.
         // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
-        let events = if resumed { self.db.events(&run.hub.id, 0)? } else { vec![] };
+        let events = if resumed { self.k.db.events(&run.hub.id, 0)? } else { vec![] };
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.

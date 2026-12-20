@@ -4,9 +4,10 @@
 //! same cards (`engine::session::router`).
 
 use super::client::{Backend, Said};
-use crate::app::{App, Change};
+use crate::app::App;
 use crate::library::{McpServer, Resource, Warm, Warming};
 use anyhow::Result;
+use janus_kernel::Change;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -58,12 +59,12 @@ impl App {
         let app = self.clone();
         let preparing = Warm::Preparing { revision: revision.clone() };
         let task = tokio::spawn(async move {
-            let sandbox = app.cfg.layout.server_sandbox(&item.id);
+            let sandbox = app.k.cfg.layout.server_sandbox(&item.id);
             let cwd = sandbox.tmp.join("warm");
             if let Err(e) = app.link_host(&sandbox) {
                 janus_base::config::log(format!("没能读出共享的本机环境：{e:#}"));
             }
-            let log = app.cfg.layout.library_log(&item.id);
+            let log = app.k.cfg.layout.library_log(&item.id);
             let got: Result<Card> = async {
                 // Only a command runs here; a URL server needs no folder on this machine.
                 if matches!(server, McpServer::Stdio { .. }) {
@@ -100,7 +101,7 @@ impl App {
                 && w.state.revision() == revision
             {
                 w.state = done;
-                let _ = app.changes.send(Change::Library);
+                let _ = app.k.changes.send(Change::Library);
             }
         });
         warm.insert(id.to_string(), Warming { state: preparing, task });
@@ -109,7 +110,7 @@ impl App {
     /// The card a server last gave, kept for its revision: what describing and listing show without
     /// starting it.
     fn card_path(&self, item: &Resource) -> PathBuf {
-        self.cfg.layout.mcp_tools(&item.id).join(format!("{}.json", item.revision))
+        self.k.cfg.layout.mcp_tools(&item.id).join(format!("{}.json", item.revision))
     }
 
     pub(crate) fn card(&self, item: &Resource) -> Option<Card> {
@@ -134,7 +135,7 @@ impl App {
     /// time. Only the current revision's card is kept: an older one is never read again.
     pub(crate) fn remember_card(&self, item: &Resource, card: &Card) {
         let path = self.card_path(item);
-        let dir = self.cfg.layout.mcp_tools(&item.id);
+        let dir = self.k.cfg.layout.mcp_tools(&item.id);
         // Written whole: a run reading it meanwhile never sees half a card.
         if let Err(err) = janus_base::util::write_whole(&path, &serde_json::to_vec(card).unwrap_or_default()) {
             janus_base::config::log(format!("记不下 {} 的工具列表：{err:#}", item.name));

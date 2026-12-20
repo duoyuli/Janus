@@ -1,38 +1,22 @@
-//! The app: everything Janus holds while it runs (`App`), what it reads about where it lives and
-//! how it runs (`Config`) and what the app's global stream tells clients besides each new event
-//! (`Change`). Each part of Janus keeps its state in a type of its own and adds its own `impl App`
-//! in its own module.
+//! The app: everything Janus holds while it runs (`App`): the kernel every part shares
+//! (`janus_kernel::Kernel`) and each part's state and waits (`Configs`), and the listeners it
+//! registers with the kernel at start. Each part of Janus keeps its state in a type of its own and
+//! adds its own `impl App` in its own module.
 
 pub(crate) mod about_you;
 pub(crate) mod data_shape;
 #[cfg(test)]
 pub(crate) mod testkit;
-pub(crate) mod told;
+#[cfg(test)]
+mod tests;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
 use crate::team::run::orchestrator::Run;
-use janus_model::record::LogOwner;
-use janus_model::record::log::Event;
-use janus_model::record::status::RecordStatus;
+use janus_kernel::told::Listener;
+use janus_kernel::{Config, Kernel};
 use janus_store::Db;
-use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::broadcast;
-
-/// What every part reads about where Janus lives and how it runs. Code reads these, never the
-/// process's settings, so an `App` over another home (a test's) stays inside it. Each part's own
-/// waits and limits are that part's (`Configs`).
-pub struct Config {
-    /// Where everything in Janus home (~/.janus) lives: every path comes from here.
-    pub layout: janus_base::layout::Layout,
-    /// Where this Janus listens, for the MCP URLs handed to agents.
-    pub addr: String,
-    /// The Node executable the ACP runtimes run on and are installed with.
-    pub node: String,
-    /// The person's own home folder, mirrored into every sandbox's HOME but what is hidden (`host_env`).
-    pub host_home: PathBuf,
-}
 
 /// Everything `App` is built with: what every part reads (`Config`) and each part's own waits and
 /// limits, which the composition root builds from the settings (`main`) or a test's (`testkit`).
@@ -64,20 +48,14 @@ impl Configs {
 /// inside it (its maps, its locks); `App` only puts them together, and each part adds its own
 /// `impl App` for what it does across the others.
 pub struct App {
-    pub db: Db,
-    pub cfg: Config,
+    /// What every part shares: the database, where Janus lives, the broadcasts, the listeners.
+    pub k: Arc<Kernel>,
     /// Each part's own waits and limits (`Configs`).
     pub(crate) sessions_cfg: crate::engine::session::SessionsConfig,
     pub(crate) runs_cfg: crate::team::run::RunsConfig,
     pub(crate) agents_cfg: crate::agents::AgentsConfig,
     pub(crate) steward_cfg: crate::steward::StewardConfig,
     pub(crate) devices_cfg: crate::devices::DevicesConfig,
-    pub tx: broadcast::Sender<Event>,
-    /// What the app's global stream tells it besides each new event (a run's status, a Loop, a
-    /// team memory), so its lists follow without polling.
-    pub changes: broadcast::Sender<Change>,
-    /// Previews of what sessions are writing and running, before it is on record (`live`).
-    pub live: broadcast::Sender<janus_model::session::Live>,
     /// The `Arc` this `App` lives in, for work a status change starts in the background (the next
     /// queued run, a Loop's wake).
     pub(crate) me: std::sync::Weak<App>,
@@ -126,61 +104,20 @@ pub struct App {
     pub devices: crate::devices::DeviceState,
 }
 
-/// Something the app lists changed, as the global stream tells it (`GET /api/stream`) besides each
-/// new event; the app then reads just that one.
-#[derive(Clone, Debug)]
-pub enum Change {
-    /// A run or a Solo (`owner` says which) changed as the lists show it: made, deleted, or given
-    /// another status (`status` is its status now) or title; `loop_id` names the Loop that
-    /// dispatched a goal run, whose page counts and lists it.
-    Run { run: String, owner: LogOwner, status: RecordStatus, loop_id: Option<String> },
-    /// A Loop: its settings, its clock, what it dispatched.
-    Loop(String),
-    /// A team memory: one of its memories, its consolidation.
-    Memory { team: String },
-    /// The library changed without the app asking: an agent saved a script as a skill
-    /// (`run_code`'s `save_as`), a server finished being prepared, a check of the Git sources
-    /// came back.
-    Library,
-    /// An Agent's record: its check or login moved on.
-    Agents(String),
-    /// A digital employee was saved, renamed into a group, bound or deleted, by any client or the
-    /// `janus` command.
-    Employees,
-    /// A team was saved or deleted, by any client: the app reads the teams again with the setup.
-    Teams,
-    /// A runtime's install or update started or ended, or a newer version became known.
-    Runtimes,
-    /// The person put an inbox entry off, brought it back or ignored it, from some client.
-    Inbox,
-    /// A device was paired or unpaired, or the network switch turned (`devices`).
-    Devices,
-    /// The steward: its settings, sources, what it did or is doing (`steward`).
-    Steward,
-    /// The time zone Janus keeps time in was chosen (`zone`).
-    TimeZone,
-}
-
 impl App {
     /// An `App` over an open database: no run in memory, nothing in progress.
     pub fn new(db: Db, cfg: Configs) -> Arc<App> {
         let Configs { shared, sessions, runs, agents, steward, devices } = cfg;
-        let (tx, _) = broadcast::channel(4096);
-        let (changes, _) = broadcast::channel(1024);
-        let (live, _) = broadcast::channel(1024);
+        let k = Kernel::new(db, shared);
         // Working leads hold their seats while their collaborators need some: never all of them.
         let seats = janus_model::seats::Seats::new(sessions.max_agent_sessions.max(runs.max_running_runs + 1));
-        Arc::new_cyclic(|me| App {
-            db,
-            cfg: shared,
+        let app = Arc::new_cyclic(|me| App {
+            k: k.clone(),
             sessions_cfg: sessions,
             runs_cfg: runs,
             agents_cfg: agents,
             steward_cfg: steward,
             devices_cfg: devices,
-            tx,
-            changes,
-            live,
             me: me.clone(),
             runs: Default::default(),
             solos: Default::default(),
@@ -204,10 +141,27 @@ impl App {
             library: Default::default(),
             prices: Default::default(),
             devices: Default::default(),
-        })
+        });
+        k.listen(listeners(&app));
+        app
     }
 
     pub fn run(&self, id: &str) -> Option<Arc<Run>> {
         self.runs.get(id)
     }
+}
+
+/// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
+/// the inbox and the sessions first (`engine::holding`), then the employees, the Loops, team
+/// memory and its consolidation, and the steward. Each acts through the `App` it was made for.
+fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
+    let me = Arc::downgrade(app);
+    vec![
+        Arc::new(crate::engine::holding::HoldingListener(me.clone())),
+        Arc::new(crate::employee::EmployeeListener(me.clone())),
+        Arc::new(crate::team::loops::LoopListener(me.clone())),
+        Arc::new(crate::team::memory::MemoryListener(me.clone())),
+        Arc::new(crate::team::memory::consolidation::ConsolidationListener(me.clone())),
+        Arc::new(crate::steward::StewardListener(me)),
+    ]
 }

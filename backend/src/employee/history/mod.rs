@@ -87,7 +87,7 @@ impl App {
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
     pub fn employee_history(&self, id: &str, lang: Lang, chat: ChatTitle) -> Result<Value> {
         self.employee(id)?;
-        let revisions = self.db.employee_revisions(id)?;
+        let revisions = self.k.db.employee_revisions(id)?;
         let versions: Vec<Value> = revisions
             .iter()
             .enumerate()
@@ -104,7 +104,7 @@ impl App {
     /// such version.
     pub fn employee_revision(&self, id: &str, version: i64, lang: Lang, chat: ChatTitle) -> Result<Option<Value>> {
         self.employee(id)?;
-        let revisions = self.db.employee_revisions(id)?;
+        let revisions = self.k.db.employee_revisions(id)?;
         let Some(i) = revisions.iter().position(|r| r.version == version) else { return Ok(None) };
         let (r, before) = (&revisions[i], i.checked_sub(1).map(|p| &revisions[p]));
         let mut v = self.version_line(r, before, i + 1 == revisions.len(), lang, chat);
@@ -132,11 +132,11 @@ impl App {
     /// since leaves it unbound, as deleting the Agent did. `None` when there is no such version.
     pub fn restore_employee(&self, id: &str, version: i64) -> Result<Option<Employee>> {
         self.employee(id)?;
-        let Some(r) = self.db.employee_revisions(id)?.into_iter().find(|r| r.version == version) else {
+        let Some(r) = self.k.db.employee_revisions(id)?.into_iter().find(|r| r.version == version) else {
             return Ok(None);
         };
         let mut input = EmployeeInput::from(&r.employee);
-        if !input.agent.is_empty() && self.db.get_config(ConfigKind::Agent, &input.agent)?.is_none() {
+        if !input.agent.is_empty() && self.k.db.get_config(ConfigKind::Agent, &input.agent)?.is_none() {
             input = EmployeeInput {
                 agent: String::new(),
                 model: String::new(),
@@ -174,7 +174,7 @@ impl App {
         json!({
             "version": r.version,
             "title": tr!(lang, "第 {} 版", "Version {}", r.version),
-            "when": self.clock().format(r.at, "%Y-%m-%d %H:%M"),
+            "when": self.k.clock().format(r.at, "%Y-%m-%d %H:%M"),
             "by": editor_words(&r.by, lang, chat),
             "reason": r.reason,
             "changed": changed,

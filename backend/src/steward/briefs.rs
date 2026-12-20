@@ -71,11 +71,11 @@ impl App {
     /// or by hand).
     pub(super) fn brief_due(&self, s: &crate::steward::Settings) -> Result<bool> {
         let Some(at) = s.brief_at.map(crate::steward::DayMinute::get) else { return Ok(false) };
-        let (midnight, minute) = self.clock().today();
+        let (midnight, minute) = self.k.clock().today();
         if minute < at || self.steward.briefing.is_up() {
             return Ok(false);
         }
-        let done_today = self.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
+        let done_today = self.k.db.latest_activity(ActivityKind::Brief)?.is_some_and(|e| e.at >= midnight);
         let failed = self.steward.failure.lock().unwrap().get(&Job::Brief).is_some_and(|f| f.at >= midnight);
         Ok(!done_today && !failed)
     }
@@ -105,10 +105,10 @@ impl App {
         // Held by the ask in line: let go once it is answered or leaves the line, however that
         // ends, even when the person's request went away first.
         let Some(briefing) = self.steward.briefing.raise() else { return Ok(None) };
-        let l = self.language();
+        let l = self.k.language();
         // Since the brief before today's: one written again today covers the whole day again.
-        let (midnight, _) = self.clock().today();
-        let since = self.db.brief_before(midnight)?.map(|b| b.at).unwrap_or_else(|| now_ms() - DAY_MS);
+        let (midnight, _) = self.k.clock().today();
+        let since = self.k.db.brief_before(midnight)?.map(|b| b.at).unwrap_or_else(|| now_ms() - DAY_MS);
         let materials = self.brief_materials(since, l)?;
         let ask = Message {
             id: new_id("b"),
@@ -128,12 +128,12 @@ impl App {
     /// journal pages. A follow-up the person settled (done, taken back, deleted) is left out: it
     /// is not brought up again.
     pub(super) fn brief_materials(&self, since: i64, l: Lang) -> Result<String> {
-        let c = self.clock();
+        let c = self.k.clock();
         let now = c.now;
         let none = || tr!(l, "- 没有", "- none");
-        let settled = |id: &str| -> Result<bool> { Ok(self.db.follow_up(id)?.is_none_or(|f| f.state().by_person())) };
+        let settled = |id: &str| -> Result<bool> { Ok(self.k.db.follow_up(id)?.is_none_or(|f| f.state().by_person())) };
         let mut changed: Vec<String> = vec![];
-        for e in self.db.activity_between(since, now + 1)?.iter().filter(|e| e.undone_at.is_none()) {
+        for e in self.k.db.activity_between(since, now + 1)?.iter().filter(|e| e.undone_at.is_none()) {
             let follow_up = match &e.data {
                 ActivityData::FollowUp(f) => &f.follow_up,
                 ActivityData::FollowUpChanged(f) => &f.follow_up,
@@ -151,6 +151,7 @@ impl App {
             });
         }
         let due: Vec<String> = self
+            .k
             .db
             .follow_ups(now)?
             .iter()
@@ -199,16 +200,18 @@ impl App {
     /// when the person chose so.
     pub(super) fn keep_brief(&self, m: &Message) -> Result<()> {
         // A day has one brief: today's written again takes the earlier one's place.
-        let (midnight, _) = self.clock().today();
-        self.db.drop_briefs_since(midnight)?;
-        let from = self.db.brief_before(midnight)?.map(|b| b.at).unwrap_or(m.at - DAY_MS);
+        let (midnight, _) = self.k.clock().today();
+        self.k.db.drop_briefs_since(midnight)?;
+        let from = self.k.db.brief_before(midnight)?.map(|b| b.at).unwrap_or(m.at - DAY_MS);
         let names: HashMap<String, String> = self
+            .k
             .db
             .list::<crate::steward::Source>()?
             .into_iter()
-            .map(|s| (s.id.clone(), s.label(self.language())))
+            .map(|s| (s.id.clone(), s.label(self.k.language())))
             .collect();
         let collected: Vec<SourceCount> = self
+            .k
             .db
             .item_counts(from, m.at + 1)?
             .into_iter()
@@ -217,8 +220,8 @@ impl App {
                 SourceCount { source, name, count: count as usize }
             })
             .collect();
-        self.db.add_message(m)?;
-        self.db.add_activity(&Activity::new(
+        self.k.db.add_message(m)?;
+        self.k.db.add_activity(&Activity::new(
             ActivityData::Brief(BriefLog { brief: m.id.clone(), collected }),
             None,
             m.at,
@@ -248,7 +251,7 @@ impl App {
         let start = older.map(|o| o.at).unwrap_or(b.at - DAY_MS);
 
         // What came in for it since the brief before, as its activity row kept it.
-        let collected = self.db.activity_between(b.at, b.at + 1)?.into_iter().find_map(|e| match e.data {
+        let collected = self.k.db.activity_between(b.at, b.at + 1)?.into_iter().find_map(|e| match e.data {
             ActivityData::Brief(brief) if brief.brief == b.id => Some(brief.collected),
             _ => None,
         });
@@ -263,7 +266,7 @@ impl App {
         });
 
         // What its own run did, and what happened until the next brief.
-        let after = self.db.activity_between(start, end)?;
+        let after = self.k.db.activity_between(start, end)?;
         let alive = |e: &&Activity| e.undone_at.is_none();
         let by_it = |e: &&Activity| e.by.as_deref() == Some(b.id.as_str());
         let noted = after.iter().filter(alive).filter(by_it).filter(|e| e.kind() == ActivityKind::FollowUp).count();
@@ -277,7 +280,7 @@ impl App {
         let noted: Vec<crate::steward::store::wiki::FollowUp> = since
             .iter()
             .filter_map(|e| match &e.data {
-                ActivityData::FollowUp(f) => self.db.follow_up(&f.follow_up).ok().flatten(),
+                ActivityData::FollowUp(f) => self.k.db.follow_up(&f.follow_up).ok().flatten(),
                 _ => None,
             })
             .filter(|f| !matches!(f.state(), FollowUpState::Dismissed | FollowUpState::Deleted))
@@ -317,7 +320,7 @@ impl App {
             "meta": meta,
             "text": b.text,
             // Whether it went to WeChat; none when it was not to go there.
-            "sent": self.db.outbox(&b.id)?.map(|(d, _)| crate::steward::view::brief_delivery(d, l)),
+            "sent": self.k.db.outbox(&b.id)?.map(|(d, _)| crate::steward::view::brief_delivery(d, l)),
             "result": result,
             "after": lines,
             // What changed in the wiki in its time, and, under the latest brief, what waits on

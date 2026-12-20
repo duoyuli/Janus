@@ -3,9 +3,9 @@
 
 use super::*;
 use crate::engine::view::Layout;
-use crate::store::db::RecordsDb;
 use crate::team::run::store::RunsDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
 
 async fn new_run(app: &Arc<App>, goal: &str) -> String {
     app.create_run(NewRun { goal: goal.into(), team: "ws".into(), ..Default::default() }).await.unwrap()
@@ -41,10 +41,10 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(queued.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), ["run.queued"]);
     assert_eq!(queued[0].data.as_ref().unwrap()["goal"], "第二个");
     assert!(
-        serde_json::to_value(app.db.record(&second).unwrap().unwrap()).unwrap()["snapshot"]["members"].is_null(),
+        serde_json::to_value(app.k.db.record(&second).unwrap().unwrap()).unwrap()["snapshot"]["members"].is_null(),
         "no team snapshot while queued"
     );
-    assert_eq!(app.db.queued_runs().unwrap(), [second.clone(), third.clone()], "oldest first");
+    assert_eq!(app.k.db.queued_runs().unwrap(), [second.clone(), third.clone()], "oldest first");
 
     // A queued run can only start now or be cancelled, and the clients read the same rule from
     // its view; the run at work is paused or stopped, not deleted.
@@ -56,10 +56,10 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     assert_eq!(ok(&first), ["cancel", "pause"], "it is not paused, so it does not resume");
     let view = app.record_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
-    let listed = app.listed(vec![app.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
+    let listed = app.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
     // A list shows the snapshot's team and who its members are, not each member's setup.
-    let full = app.db.record(&first).unwrap().unwrap().snapshot;
+    let full = app.k.db.record(&first).unwrap().unwrap().snapshot;
     let shown = &listed[0].row.snapshot;
     assert_eq!(shown["team"]["id"], full["team"]["id"]);
     let named = app.teams().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].team.as_ref());
@@ -72,9 +72,9 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
         "{keys:?}"
     );
     assert!(full["members"][0].as_object().unwrap().len() > keys.len(), "the record keeps the whole member");
-    let queued = app.listed(vec![app.db.record(&second).unwrap().unwrap()], Lang::En).unwrap();
+    let queued = app.listed(vec![app.k.db.record(&second).unwrap().unwrap()], Lang::En).unwrap();
     assert_eq!((queued[0].title.as_str(), queued[0].label.text.as_str()), ("第二个", "Queued · #1"));
-    assert_eq!(app.listed(vec![app.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text, "干活中");
+    assert_eq!(app.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap()[0].label.text, "干活中");
     // At work is the running one, not the one still waiting for a slot: lists and views agree.
     assert!(listed[0].at_work && !queued[0].at_work);
     assert!(view.at_work && !app.record_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work);
@@ -89,7 +89,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // Pausing the working run frees its slot: the second one starts, with its members taken now.
     act_on(&app, &first, json!({ "type": "pause" }));
     wait_live(&app, &second).await;
-    let started = serde_json::to_value(app.db.record(&second).unwrap().unwrap()).unwrap();
+    let started = serde_json::to_value(app.k.db.record(&second).unwrap().unwrap()).unwrap();
     assert!(started["snapshot"]["members"].is_array(), "the team is taken when the run starts");
     let log: Vec<String> = events(&app, &second).into_iter().map(|e| e.kind).collect();
     assert_eq!(log[..2], ["run.queued", "run.starting"], "leaving the queue is on record before the setup");
@@ -107,7 +107,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     let fifth = new_run(&app, "第五个").await;
     assert_eq!(status(&app, &fifth), "queued");
     app.delete_record(&fifth).await.map_err(|e| format!("{e:?}")).unwrap();
-    assert!(app.db.record(&fifth).unwrap().is_none());
+    assert!(app.k.db.record(&fifth).unwrap().is_none());
 
     // The queue survives a restart: queued runs stay queued, working ones are interrupted.
     let sixth = new_run(&app, "第六个").await;
@@ -149,6 +149,7 @@ async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
     stop(&app).await;
     let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
     restarted
+        .k
         .db
         .conn()
         .execute_batch(&format!(
@@ -167,7 +168,7 @@ async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
     // The next start recovers it.
     stop(&restarted).await;
     let again = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
-    again.db.conn().execute_batch("DROP TRIGGER no_events;").unwrap();
+    again.k.db.conn().execute_batch("DROP TRIGGER no_events;").unwrap();
     again.recover().unwrap();
     assert_eq!(status(&again, &first), "interrupted");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -188,7 +189,7 @@ async fn a_run_that_never_got_set_up_queues_again() {
     let first = new_run(&app, "占着位置").await;
     let second = new_run(&app, "被领走但没准备好").await;
     // As if a pump took it off the queue and the service stopped before its setup.
-    app.db.set_run_status(&second, RecordStatus::Starting).unwrap();
+    app.k.db.set_run_status(&second, RecordStatus::Starting).unwrap();
     stop(&app).await;
     // Two slots after the restart: the first run goes on in one, the second may take the other.
     let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
@@ -198,12 +199,12 @@ async fn a_run_that_never_got_set_up_queues_again() {
     // Its team's agent cannot run now: it fails to start, and stays failed. Broken before
     // continuing, whose own pump may take the run off the queue at once: broken after, the run
     // sometimes started with the agent that still worked and never failed.
-    let mut agent = restarted.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    let mut agent = restarted.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     agent["commandPath"] = json!("/nonexistent/claude-acp");
-    restarted.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
-    let mut ws = restarted.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
+    restarted.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
+    let mut ws = restarted.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["path"] = json!(h.dir.join("gone").to_string_lossy());
-    restarted.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
+    restarted.k.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
     restarted.continue_after_restart();
     assert!(has(&events(&restarted, &second), "run.requeued"));
     restarted.pump();
@@ -212,9 +213,9 @@ async fn a_run_that_never_got_set_up_queues_again() {
         restarted.request_action(&second, &req(json!({ "type": "message", "member": "lead", "text": "继续" }))).await;
     assert!(matches!(talk, Err(Refused::Conflict(_))), "nothing to talk to");
     // Continuing it puts it back on the queue.
-    let mut ws = restarted.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
+    let mut ws = restarted.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["path"] = json!(h.repo.canonicalize().unwrap().to_string_lossy());
-    restarted.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
+    restarted.k.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
     restarted
         .request_action(&second, &req(json!({ "type": "resumeRun" })))
         .await
@@ -250,7 +251,7 @@ async fn a_pause_does_not_outlive_the_delivery_after_a_restart() {
         ),
     ] {
         let e = json!({ "ts": now_ms(), "type": kind, "actor": "lead", "data": data });
-        restarted.db.insert_event(&crate::usage::event_from_json(&run, &e)).unwrap();
+        restarted.k.db.insert_event(&crate::usage::event_from_json(&run, &e)).unwrap();
     }
     restarted.recover().unwrap();
     assert_eq!(left_to(&restarted, &run), "goes_on");
@@ -299,6 +300,7 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
     stop(&restarted).await;
     let again = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
     again
+        .k
         .db
         .insert_event(&crate::usage::event_from_json(
             &working,
@@ -384,15 +386,15 @@ fn a_wait_on_the_queue_is_timed_by_its_events() {
         let mut e =
             ev(EventKind::RunQueued, Actor::User, "排队").data(json!({ "goal": id })).into_event(id, LogOwner::Run);
         e.ts = now_ms() - minutes_ago * 60_000;
-        app.db.insert_queued_run(id, "/tmp", &json!({}), &origin, &e).unwrap();
+        app.k.db.insert_queued_run(id, "/tmp", &json!({}), &origin, &e).unwrap();
     };
     queue("r-29", 29);
     queue("r-31", 31);
     queue("r-back", 50);
     let mut back = ev(EventKind::RunRequeued, Actor::Janus, "重新排队").into_event("r-back", LogOwner::Run);
     back.ts = now_ms() - 5 * 60_000;
-    app.db.insert_event(&back).unwrap();
-    let told = |id: &str| app.db.events_of(id, EventKind::RunQueueWaited, 0).unwrap();
+    app.k.db.insert_event(&back).unwrap();
+    let told = |id: &str| app.k.db.events_of(id, EventKind::RunQueueWaited, 0).unwrap();
     app.watch_queue().unwrap();
     app.watch_queue().unwrap();
     assert!(told("r-29").is_empty(), "29 minutes is not long yet");

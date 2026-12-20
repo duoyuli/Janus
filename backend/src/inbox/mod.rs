@@ -15,11 +15,11 @@ use crate::engine::holding::views::team_of;
 use crate::engine::view::{Words, pending};
 use crate::inbox::marks::InboxMark;
 use crate::inbox::marks::InboxMarksDb;
-use crate::store::db::RecordsDb;
-use crate::store::db::{RecordRow, RecordsPage};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsPage};
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
@@ -112,7 +112,7 @@ impl App {
                 before: None,
                 limit: 500,
             };
-            candidates.extend(self.db.records_page(&page)?.0);
+            candidates.extend(self.k.db.records_page(&page)?.0);
         }
         let teams = self.teams()?;
         let names: HashMap<String, String> = teams.iter().map(|team| (team.id.clone(), team.name.clone())).collect();
@@ -132,7 +132,7 @@ impl App {
             }
         }
         self.views.keep_only(&read);
-        let marks = self.db.inbox_marks()?;
+        let marks = self.k.db.inbox_marks()?;
         let (mut pending, mut later) = (vec![], vec![]);
         for mut e in all {
             match marks.get(&e.key) {
@@ -179,6 +179,7 @@ impl App {
         };
         let why = match (row.kind, row.status) {
             (RecordKind::Goal, RecordStatus::Failed | RecordStatus::Interrupted) => self
+                .k
                 .db
                 .last_event_of(&row.id, &[EventKind::RunFailed, EventKind::RunInterrupted])?
                 .map(|e| crate::engine::view::said(&e, lang))
@@ -186,7 +187,7 @@ impl App {
             _ => String::new(),
         };
         let c = Candidate { row, team_name, why };
-        let words = Words::of(lang, &row.snapshot, self.time_zone());
+        let words = Words::of(lang, &row.snapshot, self.k.time_zone());
         let asks = if reads_events(row) { Some(self.run_asks(row, lang)?) } else { None };
         let reply = asks.as_ref().and_then(|a| Alert::reply(row, a, lang));
         Ok((inbox_entries(&c, asks.as_ref(), &words), reply))
@@ -198,13 +199,13 @@ impl App {
     /// however many runs there are.
     pub fn forget_gone_inbox_marks(&self, run: Option<&str>) -> Result<()> {
         let names: HashMap<String, String> = self.teams()?.into_iter().map(|t| (t.id, t.name)).collect();
-        for (run, keys) in self.db.inbox_marks_by_run(run)? {
-            let present: HashSet<String> = match self.db.record(&run)? {
+        for (run, keys) in self.k.db.inbox_marks_by_run(run)? {
+            let present: HashSet<String> = match self.k.db.record(&run)? {
                 Some(row) => self.record_entries(&row, &names, Lang::Zh)?.0.into_iter().map(|e| e.key).collect(),
                 None => HashSet::new(),
             };
             let gone: Vec<String> = keys.into_iter().filter(|k| !present.contains(k)).collect();
-            self.db.forget_inbox_marks(&gone)?;
+            self.k.db.forget_inbox_marks(&gone)?;
         }
         Ok(())
     }
@@ -213,7 +214,7 @@ impl App {
     /// changes, and all again when the stream of changes ran ahead of this.
     pub fn watch_inbox_marks(self: &Arc<Self>) {
         let app = self.clone();
-        let mut changes = self.changes.subscribe();
+        let mut changes = self.k.changes.subscribe();
         tokio::spawn(async move {
             let mut run: Option<String> = None;
             loop {
@@ -226,7 +227,7 @@ impl App {
                 );
                 run = loop {
                     match changes.recv().await {
-                        Ok(crate::app::Change::Run { run, .. }) => break Some(run),
+                        Ok(janus_kernel::Change::Run { run, .. }) => break Some(run),
                         Ok(_) => continue,
                         Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => break None,
                         Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
@@ -302,11 +303,11 @@ impl App {
                 let inbox = self.inbox(Lang::Zh, janus_base::util::now_ms())?;
                 let entry = inbox.pending.iter().chain(&inbox.later).find(|e| e.key == key);
                 let Some(entry) = entry else { anyhow::bail!(NotInInbox) };
-                self.db.set_inbox_mark(key, &entry.run, mark)?;
+                self.k.db.set_inbox_mark(key, &entry.run, mark)?;
             }
-            None => self.db.clear_inbox_mark(key)?,
+            None => self.k.db.clear_inbox_mark(key)?,
         }
-        let _ = self.changes.send(crate::app::Change::Inbox);
+        let _ = self.k.changes.send(janus_kernel::Change::Inbox);
         Ok(())
     }
 }

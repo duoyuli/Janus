@@ -168,7 +168,7 @@ async fn with_items(name: &str, files: &[(&str, &str)]) -> (Arc<App>, std::path:
 }
 
 fn item_id(app: &App, word: &str) -> String {
-    app.db.find_items(word, None, 1).unwrap()[0].id.clone()
+    app.k.db.find_items(word, None, 1).unwrap()[0].id.clone()
 }
 
 /// Call tool `name` in `w`, as a wake doing `job`.
@@ -180,7 +180,7 @@ async fn tool(app: &Arc<App>, w: &mut Wake, job: Job, name: &str, args: Value) -
 }
 
 fn wiki_log(app: &App) -> Vec<crate::steward::store::activity::Activity> {
-    app.db.activity(100).unwrap().into_iter().filter(|e| e.kind() == ActivityKind::Wiki).collect()
+    app.k.db.activity(100).unwrap().into_iter().filter(|e| e.kind() == ActivityKind::Wiki).collect()
 }
 
 /// The change of the wiki a row of `wiki_log` records.
@@ -203,7 +203,7 @@ async fn a_failed_wake_leaves_nothing_to_the_next() {
         r#"call edit_page {{"page":"张三","kind":"person","add":[{{"section":"是谁","text":"主持设计评审","refs":[{{"item":"{item}","quote":"张三来主持"}}]}}]}}"#
     );
     app.steward_message(typed(json!({ "text": cite }))).await.unwrap();
-    let reply = app.db.messages(0).unwrap().last().unwrap().text.clone();
+    let reply = app.k.db.messages(0).unwrap().last().unwrap().text.clone();
     assert!(reply.contains("这次没有读到"), "{reply}");
     assert!(!app.wiki().dir.join("人/张三.md").exists(), "nothing written");
 }
@@ -245,7 +245,7 @@ async fn what_it_writes_rests_on_what_it_read() {
     assert!(!p.text.contains("kind:"), "the folder says its kind: {}", p.text);
     let it = &p.parsed.items[0];
     assert_eq!((it.id.as_str(), it.text.as_str()), ("i1", "主持设计评审"));
-    let cite = app.db.citation(&it.refs[0]).unwrap().unwrap();
+    let cite = app.k.db.citation(&it.refs[0]).unwrap().unwrap();
     assert!(cite.quote == "张三来主持" && cite.body.contains("三楼") && cite.source == "notes", "{cite:?}");
     assert!(p.parsed.footnote(&it.refs[0]).unwrap().starts_with("「张三来主持」——notes · "), "{}", p.text);
     // One commit by the steward, logged and undone by putting the page back.
@@ -313,7 +313,7 @@ async fn what_the_person_wrote_is_theirs() {
     let (text, error) = tool(&app, &mut w, Job::Organize, "edit_page", rewrite("下个月起改管发布")).await;
     assert!(!error && text.contains("建议"), "{text}");
     assert_eq!(app.wiki().read("人/张三").unwrap().unwrap().parsed.items[0].text, "管设计评审", "their words stay");
-    let open = app.db.open_suggestions().unwrap();
+    let open = app.k.db.open_suggestions().unwrap();
     assert_eq!((open.len(), open[0].was.as_str(), open[0].text.as_str()), (1, "管设计评审", "管发布"));
     let (text, _) = tool(
         &app,
@@ -324,12 +324,12 @@ async fn what_the_person_wrote_is_theirs() {
     )
     .await;
     assert!(text.contains("建议"), "{text}");
-    assert_eq!(app.db.open_suggestions().unwrap().len(), 1, "a newer one on the same item replaces it");
-    app.dismiss_suggestion(&app.db.open_suggestions().unwrap()[0].id).unwrap();
+    assert_eq!(app.k.db.open_suggestions().unwrap().len(), 1, "a newer one on the same item replaces it");
+    app.dismiss_suggestion(&app.k.db.open_suggestions().unwrap()[0].id).unwrap();
 
     // Adopted, the change is made as theirs.
     tool(&app, &mut w, Job::Organize, "edit_page", rewrite("下个月起改管发布")).await;
-    let g = app.db.open_suggestions().unwrap()[0].clone();
+    let g = app.k.db.open_suggestions().unwrap()[0].clone();
     let view = app.steward_view(Lang::Zh, None).unwrap();
     assert_eq!(view["wiki"]["suggestions"][0]["id"], g.id.as_str(), "{}", view["wiki"]);
     assert_eq!(g.page, "人/张三", "a suggestion names the page by its path");
@@ -350,7 +350,7 @@ async fn what_the_person_wrote_is_theirs() {
     )
     .await;
     assert!(text.contains("建议"), "{text}");
-    let g = app.db.open_suggestions().unwrap()[0].clone();
+    let g = app.k.db.open_suggestions().unwrap()[0].clone();
     app.dismiss_suggestion(&g.id).unwrap();
     let (text, _) = tool(
         &app,
@@ -361,7 +361,7 @@ async fn what_the_person_wrote_is_theirs() {
     )
     .await;
     assert!(text.contains("不要过"), "{text}");
-    assert!(app.db.open_suggestions().unwrap().is_empty(), "turned down once is enough");
+    assert!(app.k.db.open_suggestions().unwrap().is_empty(), "turned down once is enough");
 
     // Answering the person, what they wrote themselves is still theirs: a suggestion.
     let (text, error) = tool(
@@ -599,7 +599,7 @@ async fn the_first_look_goes_a_month_back() {
     app.add_steward_source(typed(json!({ "kind": "folder", "path": f }))).unwrap();
     app.save_steward_settings(typed(json!({ "briefAt": "" }))).unwrap();
     app.steward_tick_done().await.unwrap();
-    let start = app.cfg.layout.steward_tmp().join("start.json");
+    let start = app.k.cfg.layout.steward_tmp().join("start.json");
     let prompt: Value = serde_json::from_str(&std::fs::read_to_string(&start).unwrap()).unwrap();
     assert!(prompt["prompt"].as_str().unwrap().contains("「我」"), "{prompt}");
 }
@@ -1056,10 +1056,10 @@ async fn pages_fold_and_hold_what_the_person_wrote() {
     )
     .await;
     assert!(!error);
-    assert_eq!(app.db.open_suggestions().unwrap()[0].page, "人/张三");
+    assert_eq!(app.k.db.open_suggestions().unwrap()[0].page, "人/张三");
     app.delete_wiki_page("人/老张").unwrap();
     app.delete_wiki_page("人/张三").unwrap();
-    assert!(app.db.open_suggestions().unwrap().is_empty(), "void with the page");
+    assert!(app.k.db.open_suggestions().unwrap().is_empty(), "void with the page");
 }
 
 /// A kind written after a name (`张三（人）`) is no part of it: the page list gives the kind as a
@@ -1253,7 +1253,7 @@ async fn about_you_holds_only_what_the_person_said() {
         link: String::new(),
         place: crate::steward::store::Place::Whole,
     };
-    app.db.keep_items(&sessions, &[said], &[]).unwrap();
+    app.k.db.keep_items(&sessions, &[said], &[]).unwrap();
     let said = item_id(&app, "客套话");
     let mut w = Wake::new(Task::Organize { first_look: false }, None, None);
     tool(&app, &mut w, Job::Organize, "read_item", json!({ "id": file })).await;

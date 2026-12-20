@@ -7,9 +7,10 @@ use super::*;
 use crate::steward::store::teams::DispatchTarget;
 use crate::steward::store::wiki::WikiDb;
 use crate::steward::store::wiki::{NotedBy, Sent};
-use crate::store::db::RecordsDb;
-use crate::store::db::solos::SolosDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::solos::SolosDb;
+use janus_kernel::testkit::TestRecords;
 use janus_model::record::RecordKind;
 
 /// A delivered goal run of team `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
@@ -25,8 +26,8 @@ fn delivered_with_words(h: &Harness, id: &str) {
     };
     let config =
         json!({ "team": { "id": "ws", "name": "ws" }, "members": [member("lead", "李雷"), member("m1", "张小龙")] });
-    h.app.db.insert_record(id, RecordKind::Goal, "改版首页", "/tmp", &config, now_ms() - 1000).unwrap();
-    h.app.db.set_run_status(id, RecordStatus::Delivered).unwrap();
+    h.app.k.db.insert_record(id, RecordKind::Goal, "改版首页", "/tmp", &config, now_ms() - 1000).unwrap();
+    h.app.k.db.set_run_status(id, RecordStatus::Delivered).unwrap();
     // More than all that is said in a run is given: the person's words are picked out first.
     for _ in 0..6 {
         let failure = "cargo test 失败：".to_string() + &"x".repeat(400);
@@ -80,18 +81,18 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
         "recruiter",
         json!({ "name": "招聘顾问", "agent": "fake", "proposeEmployees": true }),
     );
-    h.app.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
     for (id, name) in [("lead", "李雷"), ("m1", "张小龙")] {
-        let mut e = h.app.db.get_config(ConfigKind::Employee, id).unwrap().unwrap();
+        let mut e = h.app.k.db.get_config(ConfigKind::Employee, id).unwrap().unwrap();
         e["name"] = json!(name);
-        h.app.db.put_config(ConfigKind::Employee, id, &e, now_ms()).unwrap();
+        h.app.k.db.put_config(ConfigKind::Employee, id, &e, now_ms()).unwrap();
     }
     delivered_with_words(&h, "r-done");
     write_memory(&h, "ws", "m-a", "测试命令");
 
     // It wrote a preference: a follow-up, from Janus, for the team, with the steward never set up.
     let first = consolidate(&h, &[preference("先给计划再动手"), remember("怎么跑测试")]).await;
-    let of = |c: &str| h.app.db.follow_up_of_consolidation(c).unwrap();
+    let of = |c: &str| h.app.k.db.follow_up_of_consolidation(c).unwrap();
     assert!(settle(&h.app, Duration::from_secs(30), || of(&first).is_some()).await, "a follow-up is noted");
     let f = of(&first).unwrap();
     assert_eq!(f.text, "看看要不要按「ws」团队最近的纠正调整数字员工的做法（2 条：先给计划再动手、怎么跑测试）");
@@ -114,7 +115,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
 
     // It ends again: still one.
     h.app.note_consolidation_follow_up(&first).unwrap();
-    assert_eq!(h.app.db.follow_ups(0).unwrap().len(), 1);
+    assert_eq!(h.app.k.db.follow_ups(0).unwrap().len(), 1);
 
     // On the follow-ups page: where it came from, suggested to the recruiter, its goal whole.
     let view = h.app.steward_view(Lang::Zh, None).unwrap();
@@ -125,9 +126,9 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     // A recruiter with no Agent to run on is suggested to none.
     let mut idle = recruiter.clone();
     idle["agent"] = json!("");
-    h.app.db.put_config(ConfigKind::Employee, "recruiter", &idle, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &idle, now_ms()).unwrap();
     assert!(h.app.steward_view(Lang::Zh, None).unwrap()["followUps"]["open"][0]["suggest"].is_null());
-    h.app.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
     assert!(goal.starts_with(&f.text) && goal.contains(detail) && goal.ends_with("拿不准的地方问用户。"), "{goal}");
     assert!(goal.chars().count() <= 2000, "it can be sent as it is");
 
@@ -152,6 +153,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     assert!(settle(&h.app, Duration::from_secs(30), || of(&undone).is_some()).await, "a follow-up is noted");
     // Passed on to a chat that then failed: not out, so it goes all the same.
     h.app
+        .k
         .db
         .insert_record(
             "c-failed",
@@ -162,14 +164,14 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
             now_ms(),
         )
         .unwrap();
-    h.app.db.set_solo_status("c-failed", RecordStatus::Failed).unwrap();
+    h.app.k.db.set_solo_status("c-failed", RecordStatus::Failed).unwrap();
     let failed = Sent { to: DispatchTarget::Chat, run: "c-failed".into() };
     let left = of(&undone).unwrap().id;
-    assert!(h.app.db.follow_up_sent(&left, (Some("ws"), Some(&failed)), None).unwrap());
+    assert!(h.app.k.db.follow_up_sent(&left, (Some("ws"), Some(&failed)), None).unwrap());
     h.app.undo_consolidation(&undone).unwrap();
     assert!(of(&undone).is_none(), "it goes with the consolidation");
     h.app.note_consolidation_follow_up(&undone).unwrap();
     assert!(of(&undone).is_none(), "an undone consolidation leaves none");
-    assert_eq!(h.app.db.follow_ups(0).unwrap().len(), 1, "the one passed on stays");
+    assert_eq!(h.app.k.db.follow_ups(0).unwrap().len(), 1, "the one passed on stays");
     let _ = std::fs::remove_dir_all(&h.dir);
 }

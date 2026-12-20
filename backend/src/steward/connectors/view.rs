@@ -226,6 +226,7 @@ impl App {
             .map(|t| t.name.clone())
             .collect();
         let looked_today: usize = self
+            .k
             .db
             .messages(midnight)?
             .iter()
@@ -336,6 +337,7 @@ impl App {
         };
         // What was skipped this week, newest first, each with collecting its kind from then on.
         let skipped: Vec<Value> = self
+            .k
             .db
             .skipped(&s.id, 0, SKIPPED)?
             .iter()
@@ -350,7 +352,7 @@ impl App {
             })
             .collect();
         let recent: Vec<Value> = self
-            .db
+            .k.db
             .latest_items(&s.id, RECENT)?
             .iter()
             .map(|it| json!({ "title": it.title, "meta": format!("{} · {}", item_meta(it), clock.date_time(it.at, l)), "link": it.link }))
@@ -541,7 +543,7 @@ impl App {
             }
         }
         s.me = kept;
-        self.db.put_app_setting(&s, janus_base::util::now_ms())?;
+        self.k.db.put_app_setting(&s, janus_base::util::now_ms())?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -550,9 +552,9 @@ impl App {
     /// what the person wants of it, and the skipped thing no longer listed.
     pub fn collect_kind(&self, id: &str, ask: CollectKindAsk) -> Result<Value> {
         let _acting = self.steward.acting.lock().unwrap();
-        let l = self.language();
-        let mut s = self.db.get::<Source>(id)?.context("没有这个信息源")?;
-        let skipped = self.db.skipped(id, 0, SKIPPED)?;
+        let l = self.k.language();
+        let mut s = self.k.db.get::<Source>(id)?.context("没有这个信息源")?;
+        let skipped = self.k.db.skipped(id, 0, SKIPPED)?;
         let k = skipped.iter().find(|k| k.key == ask.key).context("这一条已经不在跳过的列表里了")?;
         let c = s.connector_mut().context("这个信息源不是连接的账号")?;
         let more = tr!(
@@ -563,8 +565,8 @@ impl App {
             k.reason
         );
         c.want = super::checked_want(&format!("{}{}{more}", c.want.trim_end(), l.pick("", " ")))?;
-        self.db.replace(&s, janus_base::util::now_ms())?;
-        self.db.forget_skipped(id, &ask.key)?;
+        self.k.db.replace(&s, janus_base::util::now_ms())?;
+        self.k.db.forget_skipped(id, &ask.key)?;
         self.steward_changed();
         Ok(json!({ "ok": true, "line": tr!(l, "从下一次收集起生效", "From the next collection on") }))
     }
@@ -572,7 +574,7 @@ impl App {
     /// What a preview found, as the sheet shows it: how many would come in and be skipped, a few
     /// of each, and what happens next.
     pub(crate) fn preview_view(&self, c: &Connector, kept: &[Item], skipped: &[Skipped]) -> Result<Value> {
-        let l = self.language();
+        let l = self.k.language();
         let (n, skip) = (kept.len(), skipped.len());
         let every = c.every.words(l);
         let (line, note) = match c.preset {

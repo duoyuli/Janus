@@ -102,11 +102,11 @@ impl App {
         for s in saved {
             let taken = match &s.before {
                 None => self.remove_employee(&s.id),
-                Some(before) => self.db.take_back_employee(before, s.version, now_ms()),
+                Some(before) => self.k.db.take_back_employee(before, s.version, now_ms()),
             };
             janus_base::config::logged(taken, &format!("taking back the save of digital employee {}", s.id));
         }
-        let _ = self.changes.send(crate::app::Change::Employees);
+        let _ = self.k.changes.send(janus_kernel::Change::Employees);
     }
 
     /// `base`, or `base-2`, `base-3`, … when a saved digital employee or one of `also` has it, or
@@ -116,7 +116,7 @@ impl App {
             let id = if n == 1 { base.to_string() } else { format!("{base}-{n}") };
             if !Actor::RESERVED.contains(&id.as_str())
                 && !also.iter().any(|employee| employee.id == id)
-                && self.db.get::<Employee>(&id)?.is_none()
+                && self.k.db.get::<Employee>(&id)?.is_none()
             {
                 return Ok(id);
             }
@@ -136,7 +136,7 @@ impl App {
             bail!("分组需要一个名字");
         }
         let mut moved = 0;
-        for mut employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == from) {
+        for mut employee in self.k.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == from) {
             employee.group = to.clone();
             self.put_employee(&employee, &Edit::user())?;
             moved += 1;
@@ -150,7 +150,7 @@ impl App {
     pub fn bind_employee_group(&self, group: &str, agent: &str) -> Result<Vec<Employee>> {
         self.agent(agent)?;
         let mut out = vec![];
-        for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == group) {
+        for employee in self.k.db.list::<Employee>()?.into_iter().filter(|employee| employee.group == group) {
             out.push(self.save_employee(&on_agent(&employee, agent))?);
         }
         Ok(out)
@@ -293,7 +293,7 @@ mod tests {
         assert_eq!(app.employee("a").unwrap().group, "新 组");
         assert!(app.rename_employee_group("新 组", " ").is_err(), "a group keeps a name");
         assert!(app.bind_employee_group("新 组", "missing").is_err());
-        app.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", json!({})), 1).unwrap();
+        app.k.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", json!({})), 1).unwrap();
         let bound = app.bind_employee_group("新 组", "cc").unwrap();
         assert_eq!(bound.len(), 2);
         assert!(bound.iter().all(|employee| employee.agent == "cc"));
@@ -310,8 +310,11 @@ mod tests {
         let app = test_app(&home);
         let permission = json!({ "options": { "controls": [{ "id": "mode", "permission": true, "type": "select",
             "options": [{ "value": "ask" }, { "value": "auto" }] }] } });
-        app.db.put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", permission), 1).unwrap();
-        app.db.put_config(ConfigKind::Agent, "cx", &crate::agents::test_agent("cx", "codex", json!({})), 1).unwrap();
+        app.k
+            .db
+            .put_config(ConfigKind::Agent, "cc", &crate::agents::test_agent("cc", "claude", permission), 1)
+            .unwrap();
+        app.k.db.put_config(ConfigKind::Agent, "cx", &crate::agents::test_agent("cx", "codex", json!({})), 1).unwrap();
         app.save_employee(&janus_base::testkit::input(json!({ "id": "a", "name": "A", "prompt": "做事" }))).unwrap();
         assert!(app.bind_employee("a", &Binding::default()).unwrap_err().to_string().contains("还没有 Agent"));
         let b = Binding {

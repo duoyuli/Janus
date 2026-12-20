@@ -30,14 +30,14 @@ pub(super) async fn schedule(
     Params(q): Params<ScheduleQuery>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let zone = app.time_zone();
+    let zone = app.k.time_zone();
     let s = Schedule::new(&q.cron, &zone)?;
     let next = s.upcoming(janus_base::util::now_ms(), 3, &zone);
     let shape = words::shape(&s.cron);
     let words = words::words(&shape, lang);
-    let upcoming = words::upcoming(&next, &app.clock(), lang);
+    let upcoming = words::upcoming(&next, &app.k.clock(), lang);
     reply(json!({
-        "cron": s.cron, "tz": crate::prefs::zone_name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
+        "cron": s.cron, "tz": janus_kernel::prefs::zone_name(&zone), "next": next, "upcoming": upcoming, "shape": shape, "words": words,
     }))
 }
 
@@ -50,7 +50,7 @@ pub(super) async fn list(
     Wording(lang): Wording,
 ) -> ApiResult {
     let loops: Vec<Value> =
-        app.loops(q.team.as_deref())?.into_iter().map(|l| words::shown(l, lang, &app.clock())).collect();
+        app.loops(q.team.as_deref())?.into_iter().map(|l| words::shown(l, lang, &app.k.clock())).collect();
     reply(json!({ "loops": loops }))
 }
 

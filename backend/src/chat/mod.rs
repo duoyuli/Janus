@@ -142,7 +142,7 @@ impl App {
     /// session controls the person last chatted with it in, or its defaults when they never did.
     pub(crate) fn agent_as_last_chatted(&self, agent: &str) -> Result<Employee> {
         let mut employee = self.bare_agent(agent)?;
-        if let Some(row) = self.db.last_chat_with_agent(agent)?
+        if let Some(row) = self.k.db.last_chat_with_agent(agent)?
             && let Some(member) =
                 crate::engine::session::RecordSnapshot::of(&row.snapshot)?.members.and_then(|m| m.into_iter().next())
         {

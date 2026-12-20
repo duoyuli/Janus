@@ -16,10 +16,10 @@ fn on_kind(h: &Harness, employee: &str, kind: &str) {
         kind,
         json!({ "name": kind, "env": { "FAKE_DIR": h.dir.join("fake").to_string_lossy() }, "options": { "controls": [] } }),
     );
-    h.app.db.put_config(ConfigKind::Agent, kind, &agent, now_ms()).unwrap();
-    let mut r = h.app.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
+    h.app.k.db.put_config(ConfigKind::Agent, kind, &agent, now_ms()).unwrap();
+    let mut r = h.app.k.db.get_config(ConfigKind::Employee, employee).unwrap().unwrap();
     r["agent"] = json!(kind);
-    h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
 /// The system layers sessions were opened with (`layer new <session> <json>`).

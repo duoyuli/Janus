@@ -33,7 +33,7 @@ mod records;
 mod setup;
 mod steward;
 mod streams;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 pub(crate) use streams::{AgentNotice, StreamEvent};
 mod usage;
 mod views;
@@ -153,7 +153,7 @@ async fn word(State(app): State<Arc<App>>, req: Request, next: Next) -> Response
     let asked = axum::extract::Query::<std::collections::HashMap<String, String>>::try_from_uri(req.uri())
         .ok()
         .and_then(|q| q.0.get("lang").and_then(|l| Lang::parse(l)));
-    let l = asked.unwrap_or_else(|| app.language());
+    let l = asked.unwrap_or_else(|| app.k.language());
     let mut resp = next.run(req).await;
     let Some(wordable) = resp.extensions_mut().remove::<Wordable>() else { return resp };
     let status = resp.status();
@@ -234,7 +234,7 @@ impl axum::extract::FromRequestParts<Arc<App>> for Wording {
         }
         let Params(asked) = Params::<Asked>::from_request_parts(parts, app).await?;
         match asked.lang {
-            None => Ok(Wording(app.language())),
+            None => Ok(Wording(app.k.language())),
             Some(l) => janus_base::lang::Lang::parse(&l)
                 .map(Wording)
                 .ok_or_else(|| ApiError::bad_request(format!("未知的语言：{l}"))),
@@ -349,7 +349,7 @@ async fn owned_by(
     next: Next,
 ) -> Response {
     let id = params.iter().find(|(name, _)| *name == "id").map_or("", |(_, v)| v);
-    match app.db.record(id) {
+    match app.k.db.record(id) {
         Ok(Some(r)) if r.kind.owner() == owner => next.run(req).await,
         Ok(_) => ApiError::from(Refused::NotFound).into_response(),
         Err(e) => ApiError::from(e).into_response(),
@@ -686,7 +686,7 @@ mod tests {
     /// A test app served on loopback; its base URL and a client that reaches it as the local app.
     async fn serve_local(name: &str) -> (String, reqwest::Client) {
         let app = crate::app::test_app(&janus_base::testkit::scratch::dir(name));
-        let layout = app.cfg.layout.clone();
+        let layout = app.k.cfg.layout.clone();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let service =

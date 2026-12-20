@@ -6,7 +6,7 @@ use crate::chat::NewChat;
 use crate::employee::history::Editor;
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::engine::action::ActionReply;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::{RecordKind, SoloKind};
 
@@ -46,7 +46,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     assert!(h.calls().contains("chat session"), "the session opens before anything is said");
     assert!(!has(&events(&h.app, &id), "member.message"), "the agent says nothing before the person writes");
     assert_eq!(
-        serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap()["goal"],
+        serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap()["goal"],
         "",
         "untitled until the first message"
     );
@@ -59,13 +59,16 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
             .any(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().is_some_and(|d| d["delivery"] == "prompt")),
         "the first message is a turn of the open session"
     );
-    let row = serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap();
+    let row = serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap();
     assert_eq!(row["goal"], "你好\n第二行", "the first message titles the chat");
     assert_eq!(row["kind"], "chat");
     assert_eq!(row["status"], "running", "the session is open");
-    let dir = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.cfg.layout, &id).work.canonicalize().unwrap();
+    let dir = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id).work.canonicalize().unwrap();
     assert_eq!(row["workdir"], json!(dir), "the chat works in its own directory under Janus home");
-    assert!(dir.starts_with(h.app.cfg.layout.home().join("work/chats").canonicalize().unwrap()), "apart from the runs");
+    assert!(
+        dir.starts_with(h.app.k.cfg.layout.home().join("work/chats").canonicalize().unwrap()),
+        "apart from the runs"
+    );
     let members = row["snapshot"]["members"].as_array().unwrap();
     assert_eq!(members.len(), 1, "the employee is the only member");
     assert_eq!(members[0]["employee"], "m1");
@@ -90,7 +93,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     wait_until(&h.app, &id, "the second reply", |e| replied(e, "第二条")).await;
     assert_eq!(log.matches("chat session").count(), h.calls().matches("chat session").count(), "the same session");
     assert_eq!(
-        serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap()["goal"],
+        serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap()["goal"],
         "你好\n第二行",
         "later messages keep the title"
     );
@@ -100,8 +103,8 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
         "after each turn the session waits for the person"
     );
 
-    let goals = h.app.db.records(RecordKind::Goal).unwrap();
-    let chats = h.app.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap();
+    let goals = h.app.k.db.records(RecordKind::Goal).unwrap();
+    let chats = h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap();
     assert!(!goals.iter().any(|r| r.id == id), "a chat is not on a team's list");
     assert!(chats.iter().any(|r| r.id == id));
     assert!(
@@ -224,7 +227,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert_eq!(data["edited"], json!(["1"]), "only what the person changed");
     // Each begins its history as the person's saving of this chat's proposal, with its reason.
     for (made, reason) in [(&made[0], ""), (&made[1], "律所要有人牵头")] {
-        let kept = h.app.db.employee_revisions(&made.id).unwrap();
+        let kept = h.app.k.db.employee_revisions(&made.id).unwrap();
         let kept: Vec<(i64, Editor, &str)> =
             kept.iter().map(|r| (r.version, r.by.clone(), r.reason.as_str())).collect();
         assert_eq!(kept, [(1, Editor::Proposal { chat: id.clone() }, reason)], "{}", made.name);
@@ -270,6 +273,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(!err);
     let fifth = h.app.open_proposal(&id).unwrap().unwrap().proposal;
     h.app
+        .k
         .db
         .conn()
         .execute_batch(
@@ -283,13 +287,13 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
         !h.app.employees().unwrap().iter().any(|r| r.employee.name == "Counsel" || r.employee.name == "Clerk"),
         "taken back"
     );
-    assert!(h.app.db.employee_revisions("counsel").unwrap().is_empty(), "with the history it began");
+    assert!(h.app.k.db.employee_revisions("counsel").unwrap().is_empty(), "with the history it began");
     assert_eq!(h.app.open_proposal(&id).unwrap().map(|p| p.proposal), Some(fifth), "still open");
-    h.app.db.conn().execute_batch("DROP TRIGGER no_created;").unwrap();
+    h.app.k.db.conn().execute_batch("DROP TRIGGER no_created;").unwrap();
     let made = h.app.create_proposed(&id, fifth, &picks, &none, "fake").unwrap();
     let ids: Vec<&str> = made.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["counsel", "clerk"], "made once");
-    assert_eq!(h.app.db.employee_revisions("counsel").unwrap().len(), 1);
+    assert_eq!(h.app.k.db.employee_revisions("counsel").unwrap().len(), 1);
 
     // Created and declined at the same moment (two devices): it is settled once.
     let (_, err) = call("propose_employees", json!({ "employees": [employee("顾问", false)] })).await;
@@ -325,7 +329,7 @@ pub(super) struct ToolChat<'a> {
 
 pub(super) async fn tool_chat(h: &Harness, proposes: bool) -> ToolChat<'_> {
     let r = crate::employee::test_employee("m1", json!({ "agent": "fake", "proposeEmployees": proposes }));
-    h.app.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
     let id = chat(h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     let log = h.calls();
@@ -420,7 +424,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     assert_eq!(data["updated"], json!([{ "id": "counsel", "name": "首席法务" }]));
     assert_eq!(data["edited"], json!(["2"]));
     // The change is counsel's next version: the person saved this chat's proposal, for its reason.
-    let kept = h.app.db.employee_revisions("counsel").unwrap();
+    let kept = h.app.k.db.employee_revisions("counsel").unwrap();
     let kept: Vec<(i64, Editor, &str)> = kept.iter().map(|r| (r.version, r.by.clone(), r.reason.as_str())).collect();
     assert_eq!(kept, [(1, Editor::User, ""), (2, Editor::Proposal { chat: id.clone() }, "要逐条审")]);
 
@@ -428,7 +432,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let (_, err) = call("propose_employees", json!({ "employees": [{ "id": "clerk", "lead": true }] })).await;
     assert!(!err);
     let only = h.app.open_proposal(&id).unwrap().unwrap();
-    h.app.db.delete_config(ConfigKind::Employee, "clerk").unwrap();
+    h.app.k.db.delete_config(ConfigKind::Employee, "clerk").unwrap();
     let gone = h.app.open_proposal(&id).unwrap().unwrap();
     let c = gone.employees[0].change.as_ref().unwrap();
     assert!(c.was.is_none() && c.summary(janus_base::lang::Lang::Zh).contains("已经删除"));
@@ -457,7 +461,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
 /// Give `employee` standing instructions, so its sessions have a system layer of the person's own.
 fn with_instructions(h: &Harness, employee: &str) {
     let r = crate::employee::test_employee(employee, json!({ "agent": "fake", "prompt": "像朋友一样聊" }));
-    h.app.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
 /// Lose the chat's live session the way a restart does: only the event log survives.
@@ -467,7 +471,7 @@ pub(super) async fn restart(h: &Harness, id: &str) {
     for c in conns {
         c.kill().await;
     }
-    h.app.db.set_run_status(id, RecordStatus::Interrupted).unwrap();
+    h.app.k.db.set_run_status(id, RecordStatus::Interrupted).unwrap();
 }
 
 /// The system layers the stand-in agent saw, in order: (`new` or `load`, session, layer).
@@ -532,9 +536,9 @@ async fn a_chat_reopens_with_the_next_message() {
 async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
     for kind in ["claude", "codex"] {
         let h = harness(&format!("chat-fresh-{kind}"), &[("lead", false), ("m1", true)], json!({}));
-        let mut c = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+        let mut c = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
         c["kind"] = json!(kind);
-        h.app.db.put_config(ConfigKind::Agent, "fake", &c, now_ms()).unwrap();
+        h.app.k.db.put_config(ConfigKind::Agent, "fake", &c, now_ms()).unwrap();
         with_instructions(&h, "m1");
         let id = chat(&h, "m1", "你好").await;
         wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -569,7 +573,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     let h = harness("chat-delete", &[("lead", false), ("m1", true)], json!({}));
     let id = chat(&h, "m1", "写个文件").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "写个文件")).await;
-    let dirs = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.cfg.layout, &id);
+    let dirs = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id);
     std::fs::write(dirs.work.join("notes.md"), "scratch").unwrap();
     // What the agent itself kept of the chat's session, beside another session's.
     let sid = events(&h.app, &id)
@@ -579,7 +583,7 @@ async fn a_chat_is_deleted_with_its_directory() {
         })
         .unwrap();
     let agent = h.app.solo(&id).unwrap().hub.members[0].agent.clone();
-    let config = h.app.cfg.layout.agent_config(&agent);
+    let config = h.app.k.cfg.layout.agent_config(&agent);
     let transcript = config.join("projects/-chat").join(format!("{sid}.jsonl"));
     let other = config.join("projects/-chat/00000000-0000-4000-8000-000000000000.jsonl");
     std::fs::create_dir_all(transcript.parent().unwrap()).unwrap();
@@ -596,18 +600,18 @@ async fn a_chat_is_deleted_with_its_directory() {
         "the agent's record of it goes too"
     );
     assert!(other.exists(), "another session's record stays");
-    assert!(h.app.db.record(&id).unwrap().is_none());
+    assert!(h.app.k.db.record(&id).unwrap().is_none());
     assert!(h.app.solo(&id).is_none());
 
     let mut unbound = crate::employee::test_employee("m2", json!({ "agent": "" }));
     unbound["agent"] = json!("");
-    h.app.db.put_config(ConfigKind::Employee, "m2", &unbound, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, "m2", &unbound, now_ms()).unwrap();
     let refused = h.app.create_chat(NewChat { employee: "m2".into(), ..NewChat::default() }).await;
     assert!(format!("{:#}", refused.unwrap_err()).contains("还没有绑定 Agent"));
     let missing = h.app.create_chat(NewChat { employee: "nobody".into(), ..NewChat::default() }).await;
     assert!(missing.is_err());
     assert_eq!(
-        h.app.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().len(),
+        h.app.k.db.records(RecordKind::Solo(SoloKind::Chat)).unwrap().len(),
         0,
         "nothing was created for a refused chat"
     );
@@ -623,7 +627,7 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     let id = chat(&h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     let run = h.app.solo(&id).unwrap();
-    let dirs = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.cfg.layout, &id);
+    let dirs = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id);
 
     // Something of the run making its log, on a thread of its own as the real ones are brief and
     // never wait on the runtime while they hold the lock.
@@ -658,9 +662,9 @@ async fn a_refused_message_does_not_title_a_chat() {
     let r = h.app.solo(&id).unwrap();
     let bad = json!({ "type": "message", "member": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
     assert!(h.app.solo_action(&r, &action_of(bad)).is_err());
-    assert_eq!(serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "");
+    assert_eq!(serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "");
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "正式的问题" }));
-    assert_eq!(serde_json::to_value(h.app.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "正式的问题");
+    assert_eq!(serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "正式的问题");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -912,7 +916,7 @@ async fn a_first_message_that_cannot_go_leaves_the_chat_and_says_so() {
         ..NewChat::default()
     };
     let id = h.app.create_chat(req).await.expect("the chat is there all the same");
-    assert!(h.app.db.record(&id).unwrap().is_some());
+    assert!(h.app.k.db.record(&id).unwrap().is_some());
     let evs = events(&h.app, &id);
     let notice = evs.iter().find(|e| e.kind.as_str() == "session.notice").expect("the chat says it");
     let d = notice.data.as_ref().unwrap();

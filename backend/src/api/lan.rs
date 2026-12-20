@@ -9,8 +9,9 @@
 //! streams.
 
 use super::{Via, router};
-use crate::app::{App, Change};
+use crate::app::App;
 use crate::devices::LanListener;
+use janus_kernel::Change;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 
@@ -32,7 +33,7 @@ pub fn apply(app: &Arc<App>) {
         }
     }
     app.devices.epoch.send_modify(|e| *e += 1);
-    let _ = app.changes.send(Change::Devices);
+    let _ = app.k.changes.send(Change::Devices);
 }
 
 /// Bind and serve: listening, or why it could not. A listener that ends without being told to

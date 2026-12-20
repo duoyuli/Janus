@@ -5,13 +5,13 @@
 use super::ops::SoloFacts;
 use super::{Solo, SoloKind};
 use crate::app::App;
-use crate::app::told::Happened;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::action::{RecordAction, Refused, Said, SessionAction};
-use crate::store::db::RecordRow;
-use crate::store::db::RecordsDb;
-use crate::store::db::solos::SolosDb;
 use anyhow::{Result, anyhow, bail};
+use janus_kernel::records::RecordRow;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::solos::SolosDb;
+use janus_kernel::told::Happened;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -93,7 +93,7 @@ impl App {
     /// while it talks, its session stopped first.
     pub(crate) async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
         let _solos = self.solos.revival().await;
-        let Some(row) = self.db.record(id)? else { return Err(Refused::NotFound) };
+        let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         self.views.forget(id);
         self.stop_for_delete(&self.solos, id).await;
         Ok(self.remove_record(&row)?)
@@ -127,7 +127,7 @@ impl App {
     /// A stopped chat stays as it is. Only a chat opens this way.
     // @project-doc docs/domains/20261120-chats.md#chat_session
     async fn open_chat(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
-        let Some(row) = self.db.record(id)? else { return Err(Refused::NotFound) };
+        let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         if row.kind.solo() != Some(SoloKind::Chat) {
             return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
         }
@@ -149,15 +149,15 @@ impl App {
     /// A Solo its kind lists by its first message (a chat): the first one the person sends titles
     /// it.
     pub(crate) fn title_by_first_message(&self, solo: &Solo, text: &str) -> Result<()> {
-        if !solo.kind.titled_by_first_message() || self.db.record(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
+        if !solo.kind.titled_by_first_message() || self.k.db.record(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
             return Ok(());
         }
         let title = match text.trim() {
             "" => "看看这些图片",
             t => t,
         };
-        self.db.set_solo_title(&solo.hub.id, title)?;
-        self.tell(Happened::Relisted(&solo.hub.id));
+        self.k.db.set_solo_title(&solo.hub.id, title)?;
+        self.k.tell(Happened::Relisted(&solo.hub.id));
         Ok(())
     }
 }

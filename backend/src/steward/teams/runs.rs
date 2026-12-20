@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::steward::store::teams::StewardTeamsDb;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 
 /// A refusal of a run's action, as the steward reads it.
 pub(super) fn refused(r: Refused) -> anyhow::Error {
@@ -151,9 +151,9 @@ impl App {
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub(super) fn held(&self, s: &Settings, run: &str) -> Result<Held> {
         let id = run.trim();
-        let row = self.db.record(id)?.context("没有这个任务或对话：用 overview 看在做的和等用户处理的")?;
+        let row = self.k.db.record(id)?.context("没有这个任务或对话：用 overview 看在做的和等用户处理的")?;
         let whose = match row.kind {
-            RecordKind::Solo(janus_model::record::SoloKind::Chat) => match self.db.dispatch_of_run(id)? {
+            RecordKind::Solo(janus_model::record::SoloKind::Chat) => match self.k.db.dispatch_of_run(id)? {
                 Some(d) => Whose::StewardChat(Box::new(d)),
                 None => Whose::PersonChat,
             },
@@ -200,7 +200,7 @@ impl App {
         match &h.whose {
             Whose::Team { name, .. } => PassedTo::Team { team: name.clone() },
             Whose::StewardChat(d) => self.passed(d),
-            Whose::PersonChat => PassedTo::Chat { with: tr!(self.language(), "你", "you") },
+            Whose::PersonChat => PassedTo::Chat { with: tr!(self.k.language(), "你", "you") },
         }
     }
 
@@ -307,7 +307,7 @@ impl App {
         if text.is_empty() {
             bail!("text 要写");
         }
-        let words = quoted(&said.text, said.via, said.at, &self.clock(), l);
+        let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
         let message = tr!(
             l,
             "来自用户的管家，转述用户的话：{text}\n\n用户的原话：{words}",
@@ -322,14 +322,14 @@ impl App {
         // Counted before it is sent: the chat's turn may end before this returns, and the message
         // is the steward's, not the person's taking the chat over.
         if let Some(d) = &chat {
-            self.db.add_chat_send(d, 1)?;
+            self.k.db.add_chat_send(d, 1)?;
         }
         let sent = self
             .request_action(&held.row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await;
         if let Err(e) = sent {
             if let Some(d) = &chat {
-                self.db.add_chat_send(d, -1)?;
+                self.k.db.add_chat_send(d, -1)?;
             }
             return Err(refused(e));
         }
@@ -349,7 +349,7 @@ impl App {
         use crate::steward::store::teams::TeamMessageKind;
         let said = answering(wake)?;
         let n = r.n;
-        let (note, at, wechat_at) = self.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
+        let (note, at, wechat_at) = self.k.db.team_message_numbered(n)?.with_context(|| format!("对话里没有 #{n}"))?;
         let event = match note.kind {
             TeamMessageKind::Question => EventKind::QuestionEscalated,
             TeamMessageKind::Approval => EventKind::ApprovalRequested,
@@ -376,9 +376,9 @@ impl App {
             .iter()
             .find(|o| o.decision == key)
             .with_context(|| format!("#{n} 已经有人处理过了，或者团队撤回了"))?;
-        let e = self.db.events_of_kinds(&row.id, &[event])?.into_iter().find(|e| e.seq == note.seq);
+        let e = self.k.db.events_of_kinds(&row.id, &[event])?.into_iter().find(|e| e.seq == note.seq);
         let subtask = e.as_ref().and_then(|e| e.subtask.clone()).unwrap_or_default();
-        let words = quoted(&said.text, said.via, said.at, &self.clock(), l);
+        let words = quoted(&said.text, said.via, said.at, &self.k.clock(), l);
         let options = crate::steward::teams::messages::choices(o, l);
         let picked = match r.choice.as_str() {
             "" => None,
@@ -511,7 +511,7 @@ impl App {
     /// stop. None while it can.
     pub(in crate::steward) fn stop_blocked(&self, to: DispatchTarget, row: &RecordRow) -> Option<String> {
         use RecordStatus::*;
-        let l = self.language();
+        let l = self.k.language();
         match to {
             DispatchTarget::Team => (!matches!(row.status, Queued | Starting | Running | Interrupted)).then(|| {
                 tr!(l, "这个任务{}，不能再停止", "This run {}, and cannot be stopped", self.state_line(row, l))
@@ -591,7 +591,7 @@ impl App {
     ) -> Result<String> {
         answering(wake)?;
         let teams = self.teams()?;
-        let defs = self.db.list::<crate::team::loops::LoopDef>()?;
+        let defs = self.k.db.list::<crate::team::loops::LoopDef>()?;
         let def = pick_loop(defs, name, team, &teams, s)?;
         let team = teams.into_iter().find(|t| t.id == def.team).context("这个值班的团队已经删掉了")?;
         self.wake_loop_now(&def.id)?;
@@ -614,9 +614,9 @@ impl App {
     pub(super) fn dispatched_lately(&self) -> Result<Vec<(Dispatch, RecordRow)>> {
         let since = now_ms() - DISPATCHED_DAYS * DAY;
         let mut out = vec![];
-        for d in self.db.dispatches(since)?.into_iter().rev() {
+        for d in self.k.db.dispatches(since)?.into_iter().rev() {
             let Some(run) = d.run.as_deref() else { continue };
-            if let Some(row) = self.db.record(run)? {
+            if let Some(row) = self.k.db.record(run)? {
                 out.push((d, row));
             }
         }

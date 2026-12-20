@@ -4,11 +4,11 @@
 use super::review::{Review, ReviewStage};
 use super::words::Words;
 use super::{RunState, SubtaskShown, goal_title};
-use crate::store::db::RecordRow;
-use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::tr;
+use janus_kernel::records::RecordRow;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::status::MemberStatus;
@@ -231,7 +231,7 @@ impl crate::app::App {
         cwd: &std::path::Path,
         lang: janus_base::lang::Lang,
     ) -> anyhow::Result<Vec<(RecordKind, String)>> {
-        let rows = self.db.active_in(&cwd.to_string_lossy())?;
+        let rows = self.k.db.active_in(&cwd.to_string_lossy())?;
         Ok(rows.iter().map(|r| (r.kind, row_title(r, lang))).collect())
     }
 }

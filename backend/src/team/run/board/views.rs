@@ -2,13 +2,13 @@
 //! and a collaborator's view of the others (`board`).
 
 use crate::app::App;
-use crate::store::db::RecordsDb;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::BoardPostKind;
@@ -25,7 +25,7 @@ impl App {
     pub(crate) fn subtask_detail(&self, run: &Run, subtask: &str) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let sep = lang.list_sep();
-        let events = self.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
+        let events = self.k.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
         // The usage ledger is read-only and never a reason to fail: a subtask without usage still
         // answers, saying 「未上报」.
         let usage = crate::usage::ledger(&events);
@@ -165,7 +165,7 @@ impl App {
         }
         let lang = run.hub.lang;
         let sep = lang.list_sep();
-        let events = self.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
+        let events = self.k.db.events(&run.hub.id, 0).map_err(|e| format!("{e:#}"))?;
         let st = run.hub.st.lock().unwrap();
         let deps: Vec<String> =
             st.subtasks.iter().find(|t| t.def.id == me).map(|t| t.def.deps.clone()).unwrap_or_default();

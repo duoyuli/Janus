@@ -4,10 +4,10 @@
 
 ## 导航
 
-- [入口、接口与组合根](#files_entry)：找 `main.rs`、`cli/`、`api/`、`janus-assets` 和 `app/` 下某项职责在哪个文件时阅读。
+- [入口、接口与组合根](#files_entry)：找 `main.rs`、`cli/`、`api/`、`janus-assets`、`janus-kernel` 和 `app/` 下某项职责在哪个文件时阅读。
 - [基础机制](#files_base)：找 `janus-base` 包里某项职责在哪个文件时阅读。
-- [Agent、设置与设备](#files_agents)：找 `agents/`、`engine/checks.rs`、`engine/launch.rs`、`devices/`、`prefs/` 和 `setup/` 下某项职责在哪个文件时阅读。
-- [数字员工、团队、资源库与存储](#files_resources)：找 `employee/`、`team/mod.rs`、`library/`、`usage/`、`store/` 和 `janus-model` 的 `attachments/`、`worktrees/` 下某项职责在哪个文件时阅读。
+- [Agent、设置与设备](#files_agents)：找 `agents/`、`engine/checks.rs`、`engine/launch.rs`、`devices/` 和 `setup/` 下某项职责在哪个文件时阅读。
+- [数字员工、团队、资源库与存储](#files_resources)：找 `employee/`、`team/mod.rs`、`library/`、`usage/`、`janus-store` 和 `janus-model` 的 `attachments/`、`worktrees/` 下某项职责在哪个文件时阅读。
 - [测试替身与 macOS 应用](#files_tests_app)：找 `backend/testdata/` 和 `frontend/macos/` 下某项职责在哪个文件时阅读。
 
 <a id="files_entry"></a>
@@ -20,10 +20,15 @@
 | `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：全部路由（`router`）、统一的错误（`ApiError`：状态码加直接显示的中文信息，`App` 返回的 `anyhow::Error` 是 400，`Refused` 按种类是 404、409 或 400）、每个请求先过的鉴权（`devices::guard`，请求来自本机应用还是配对的设备：`Client`；从哪个监听进来：`Via`）和只给本机应用的内容的判断（`from_local_app`、`local_app_only`）。处理函数只做 HTTP 和 `App` 之间的转换，按服务对象分在子模块：`steward`（管家，只回答本机应用）、`setup`（Agent、数字员工、团队、运行组件）、`library`（资源库）、`runs`（Run、对话、用量、文件）、`loops`（值班）、`memory`（团队记忆）、`views`（Run 的视图、输入框的建议和收件箱）、`files`（客户端读 Run 的文档、图片、diff 和运行组件日志）、`streams`（事件流和它的实时预览、MCP）、`devices`（配对、设备和手机访问的开关）、`lan`（局域网监听）、`web`（其余路径：编译时嵌进来的 [Web 客户端](20261126-web.md#serving)） |
 | `backend/crates/janus-assets/src/lib.rs` | 编译进 `janus` 的非 Rust 文件：默认数字员工的文件和头像（`EMPLOYEE_FILES`）、Pi 的启动器和扩展（`PI_FILES`）、管家的 sidecar（`sidecar`）、Artifact 的外壳（`artifact_frame`）、`janus guide` 的说明（`cli`）；只有 `janus` 依赖它，改了这些文件只重编它和 `janus` |
 | `backend/crates/janus-assets/build.rs` | 编译时把 `frontend/web/dist` 的文件嵌进 `janus-assets`（`api/web.rs` 读它生成的 `web::FILES`）；没有构建时什么也不嵌 |
-| `backend/src/app/data_shape.rs` | 每类存储对象登记的字段和检查（`problems`，`janus migrate --dry-run` 由 `main.rs` 把它传给 `dry_run`），以及 `testdata/data_shape.json` 的快照。登记表引用各领域的类型，所以放在组合根，`store` 不认领域 |
-| `backend/src/app/mod.rs` | `App`、各部分共用的配置 `Config`（布局、监听地址、Node 路径、用户的主目录）和装配 `App` 用的 `Configs`（`Config` 加上各部分自己的时限和上限：`SessionsConfig`、`RunsConfig`、`AgentsConfig`、`StewardConfig`、`DevicesConfig`，各自定义在所属的模块里，`Configs::shorten` 让测试的设置调短等待）的定义，给应用全局事件流的变化（`Change`：Run 的状态、值班、团队记忆、没经应用改动的资源库、Agent、运行组件、收件箱标记、配对的设备、管家、时区，一条广播），各部分的状态都是该部分自己的类型（`Registry`、`DispatchQueue`、`WorktreeWrites` 等），锁和表在类型里，只有所属模块拿得到，`App` 只负责把它们装在一起 |
+| `backend/src/app/data_shape.rs` | 每类存储对象登记的字段和检查（`problems`，`janus migrate --dry-run` 由 `main.rs` 把它传给 `dry_run`），以及 `testdata/data_shape.json` 的快照。登记表引用各领域的类型，所以放在组合根，`janus-store` 和 `janus-kernel` 不认领域 |
+| `backend/src/app/tests/` | 用今天的代码读升级后的数据：升级完的库只有服务登记的对象（`data_shape::problems`），行读得成各领域的类型，见[数据升级测试](../operations/20261206-e2e_tests.md#upgrade_tests) |
+| `backend/src/app/mod.rs` | `App` 和装配它用的 `Configs`（共享的 `Config` 加上各部分自己的时限和上限：`SessionsConfig`、`RunsConfig`、`AgentsConfig`、`StewardConfig`、`DevicesConfig`，各自定义在所属的模块里，`Configs::shorten` 让测试的设置调短等待）的定义；`App::new` 先建 `Kernel`，最后按顺序登记监听者（`listeners`）：`engine::holding` 的 `HoldingListener`（全局事件流、停掉条目的服务器、关掉最闲的会话）、`employee` 的 `EmployeeListener`（Agent 删了时绑定它的数字员工改为未绑定）、`team::loops` 的 `LoopListener`（派出的 Run 结束时唤醒值班，团队删了时在后台删掉它的值班，换了时区时重排下次开工）、`team::memory` 的 `MemoryListener`（团队删了时删掉它的记忆）、整理的 `ConsolidationListener`（交付够数时开始整理）、`steward` 的 `StewardListener`（管家派出的 Run 变了或删了时，管家的视图跟着变），每个监听者持有它所在的 `App`（`Weak<App>`）。`App` 持有 kernel（`k`），各部分的状态都是该部分自己的类型（`Registry`、`DispatchQueue`、`WorktreeWrites` 等），锁和表在类型里，只有所属模块拿得到，`App` 只负责把它们装在一起 |
 | `backend/src/app/about_you.rs` | 会话开始时给不给「关于你」（`App::about_you`）：团队关了就不给，否则问管家；在组合根是因为问的一方（目标 Run、Solo）在管家之下，见[关于你](../domains/20261206-steward_wiki.md#about_you) |
-| `backend/src/app/told.rs` | 部分之间的事件：发生了什么（`Happened`：记录的状态变了、记录删了、团队删了、Agent 删了、资源库条目改了、会话在等座位、用户换了时区），由 `App::tell` 依次交给 `LISTENERS` 里的每个监听者（`Listener`）。现有的监听者：`engine::holding` 的 `HoldingListener`（全局事件流、停掉条目的服务器、关掉最闲的会话）、`employee` 的 `EmployeeListener`（Agent 删了时绑定它的数字员工改为未绑定）、`team::loops` 的 `LoopListener`（派出的 Run 结束时唤醒值班，团队删了时在后台删掉它的值班，换了时区时重排下次开工）、`team::memory` 的 `MemoryListener`（团队删了时删掉它的记忆）、整理的 `ConsolidationListener`（交付够数时开始整理）、`steward` 的 `StewardListener`（管家派出的 Run 变了或删了时，管家的视图跟着变）。监听者当场处理，耗时的事放到后台 |
+| `backend/crates/janus-kernel/src/lib.rs` | 各部分共用、又不属于任何一部分的东西（`Kernel`，见 [Kernel](20261116-modules.md#kernel)）：数据库、共享的配置 `Config`（布局、监听地址、Node 路径、用户的主目录）、新事件的广播（`events`）、给应用全局事件流的变化（`Change`：Run 的状态、值班、团队记忆、没经应用改动的资源库、Agent、运行组件、收件箱标记、配对的设备、管家、时区，一条广播）、会话预览的广播（`live`）和监听者的总线 |
+| `backend/crates/janus-kernel/src/told.rs` | 部分之间的事件：发生了什么（`Happened`：记录的状态变了、记录删了、团队删了、Agent 删了、资源库条目改了、会话在等座位、用户换了时区），由 `Kernel::tell` 依次交给登记的每个监听者（`Listener`）。服务在启动时登记一次（`Kernel::listen`），之前说的没人听到；总线不认识任何监听者所在的模块。监听者当场处理，耗时的事放到后台 |
+| `backend/crates/janus-kernel/src/prefs.rs` | 用户的全局选择，各是 `configs` 里自己一类的一行：应用语言（`/api/language`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)）和 Janus 的时区（`/api/time-zone`，`Kernel::time_zone`、`Kernel::clock`，见 [Janus 的时区](../domains/20261202-time_zone.md)） |
+| `backend/crates/janus-kernel/src/records/mod.rs` | 每部分都读的记录（`RecordsDb`）：`runs`、`solos` 的一行是 `RecordRow`，记录的状态、事件日志和请求、删除一条记录连同它的索引；子模块 `solos.rs` 是 Solo 自己的列。各部分自己的表和只有它问的查询跟着它放：目标 Run 的派发队列、尝试、输出和验证（`team/run/store/`，合并回分支的记录在 `merge_backs.rs`），命令（`engine/action/store.rs`），对话（`chat/store.rs`），收件箱的推迟和忽略（`inbox/marks.rs`），用量（`usage/store.rs`），Skill 被读的次数（`library/store.rs`），Agent 最近给的命令（`engine/holding/store.rs`），团队记忆的 `memories` 表和记忆的类型（`MemoryKind`）在 `team/memory/store.rs`，管家的表在 `steward/store/`。`Db` 在 `janus-store`，Rust 不让别的包给它加方法，所以每处的查询是一个 trait（`RecordsDb`、`MemoryDb`、`StewardDb` 这类），用的地方 `use` 它 |
+| `backend/crates/janus-kernel/src/testkit.rs` | 一直编译、只有测试用：kernel 自己的测试用的 `kernel`、测试数据库 `temp_db`，以及只有测试才做的写入（`TestRecords`：直接插入一条记录、不按合法的状态变化改状态） |
 
 <a id="files_base"></a>
 ## 基础机制
@@ -33,7 +38,7 @@
 | `backend/crates/janus-base/src/wire.rs` | `wire_enum!`：存储和传输时用固定字符串的枚举，每个值的字符串只写一次，`as_str`、`parse`、`ALL`、`Display` 和 serde 都由它生成 |
 | `backend/crates/janus-base/src/config.rs` | Janus home、配置项（环境变量与 `config.toml`）、Janus 日志。配置只在启动时读一次，写进 `Configs`（共用的 home、监听地址、Node 路径，各部分的并发上限、时限等）；其余代码只读这些配置，所以指向另一个 home 的 `App`（例如测试的）不会碰到用户的 `~/.janus` |
 | `backend/crates/janus-base/src/git/mod.rs` | Janus 运行的每个 `git` 的入口，都从 `command` 起步（不继承启动环境里指向别处的变量、不等终端输入、关掉文件系统监视程序）：只读查询（`read_only`、`output`、`scoped_output`、`read`、`query`）设置 `GIT_OPTIONAL_LOCKS=0`，不与同一工作目录中 Agent 的 git 操作抢 `index.lock`，和 HEAD 比较用 `git diff-index`，因为 `git diff` 不受这个变量控制，仍会刷新索引；写入（`write`）关掉仓库的钩子；`fetch` 给资源库的 Git 来源用，带超时；`state` 是一个目录的分支和未提交改动数（团队编辑器和对话选项目时都用）；`repair_worktree` 和 `heal_worktree` 在 worktree 或原仓库搬过家后重新接上两边的链接（恢复和搬 Janus home 时用）；`git/new_files.rs` 把未跟踪的文件写成相对空文件的 diff，一次 `git hash-object` 算出全部对象 id，不为每个文件起一个 `git` |
-| `backend/crates/janus-base/src/text.rs` | 估算 token（`tokens`：中日韩文字一字一个，其他 3.5 个字符一个）；截断文字的唯一规则（按字符数，截掉时加 `…`）：`clip`、`one_line`、`squash`（并成一行，不截）、`cut_at_word`（在词边界截，给 Agent 读的说明用）、`tail`（输出的最后一段）、`first_line`、`short_sha`；时长的文字：粗略的 `span` 和到秒的 `duration`，都按语言写；按 Janus 的时区写日期和时刻的 `Clock`（由 `App::clock` 给出）；写给人看的数字：带千分位的 `num`、三位有效数字的 `compact`、Agent 报来的金额 `money`；以及做文件名和 id 用的 `slug` |
+| `backend/crates/janus-base/src/text.rs` | 估算 token（`tokens`：中日韩文字一字一个，其他 3.5 个字符一个）；截断文字的唯一规则（按字符数，截掉时加 `…`）：`clip`、`one_line`、`squash`（并成一行，不截）、`cut_at_word`（在词边界截，给 Agent 读的说明用）、`tail`（输出的最后一段）、`first_line`、`short_sha`；时长的文字：粗略的 `span` 和到秒的 `duration`，都按语言写；按 Janus 的时区写日期和时刻的 `Clock`（由 `Kernel::clock` 给出）；写给人看的数字：带千分位的 `num`、三位有效数字的 `compact`、Agent 报来的金额 `money`；以及做文件名和 id 用的 `slug` |
 | `backend/crates/janus-base/src/turn.rs` | 只管「轮到谁」、不保护数据的锁（`Turns`）：一种改动一次只做一件，各领域用它定义自己的锁（`WorktreeWrites`、`Settling` 等）并写明它隔开什么 |
 | `backend/crates/janus-base/src/front_matter.rs` | Markdown 开头的 YAML 元数据：Skill 的 `SKILL.md` 和[数字员工文件](../domains/20261031-agents_and_employees.md#employee_files)共用的读法（`field`、`body`）和写法（`quote`） |
 | `backend/crates/janus-base/src/util.rs` | 当前时间（`now_ms`）、由时间生成的唯一 id（`new_id`，同一毫秒内也不重复）、展开 `~`、整个写入一个文件（`write_whole`：先写旁边的临时文件再改名，文件只有自己能读写）、凭据文件（`write_private`：同样整个写入，所在目录也设成只有自己能进）、字节写成十六进制（`hex`，所有哈希和令牌的文字形式）、系统随机数（`random_bytes`，读不到时报错，由调用方说明做不成什么）、日志文件的最后几行（`file_tail`，给出错时看原因） |
@@ -43,7 +48,7 @@
 | `backend/crates/janus-base/src/testkit/scratch.rs` | 只有测试用：测试的文件夹（`dir`），都在 `<系统临时目录>/janus-tests-<进程号>/` 下，下一次运行删掉已结束的进程留下的；同一个名字在一个进程里只能取一次 |
 | `backend/crates/janus-base/src/testkit/mod.rs` | 一直编译、只有测试用（`testkit_is_used_only_by_tests`）：各包测试共用的小工具，解析过的测试文件夹（`resolved_dir`）、连同文件夹写文件（`write`）、以测试身份运行 `git`、等条件成立（`until`）；建 `App` 的 `test_app`、带数据结构检查的测试数据库 `db` 和装好替身 sidecar 的管家（`stand_in_steward`、`set_up_steward`）在 `app/testkit.rs` |
 | `backend/crates/janus-base/src/process.rs` | 结束 Janus 启动的进程组（`stop_group`：先 TERM，`STOP_GRACE` 后 KILL，组长先退出也不放过它启动的进程）：ACP 运行组件和它启动的 Agent、命令方式的 MCP 服务器都用 |
-| `backend/crates/janus-base/src/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `App.cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `janus-model` 的 `record`），见[目录规范](../operations/20261031-deployment.md#layout) |
+| `backend/crates/janus-base/src/layout/mod.rs` | Janus home 中每个位置的唯一来源（`Layout`，由 `Kernel::cfg` 持有）：顶层分类 `TOP`、Agent / 资源 / Run 和对话各自的路径与删除时要删的全部路径、沙箱的 `HOME` 和 `TMPDIR`（`Sandbox`）；只认路径，不认记录的种类（种类到目录组的对应在 `janus-model` 的 `record`），见[目录规范](../operations/20261031-deployment.md#layout) |
 
 <a id="files_agents"></a>
 ## Agent、设置与设备
@@ -52,12 +57,11 @@
 | --- | --- |
 | `backend/src/devices/mod.rs` | 配对的浏览器和手机：一次性配对码、设备令牌（只存 SHA-256，`data/secrets/devices/`）、本机令牌（`data/secrets/local-token`，本机应用要带它）、取消配对，以及手机访问的开关（`configs` 的 `phone_access`）；HTTP 一侧的鉴权在 `api/devices.rs` 的 `guard`，局域网监听在 `api/lan.rs`，见[配对的设备](../operations/20261206-security_network.md#paired_devices) |
 | `backend/src/agents/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
-| `backend/src/prefs/mod.rs` | 用户的全局选择，各是 `configs` 里自己一类的一行：应用语言（`/api/language`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)）和 Janus 的时区（`/api/time-zone`，`App::time_zone`、`App::clock`，见 [Janus 的时区](../domains/20261202-time_zone.md)） |
 | `backend/src/agents/runtimes/mod.rs` | `App` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
 | `backend/src/agents/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |
 | `backend/src/agents/runtimes/packed.rs` | npm 包里压缩的程序（Grok 的 `grok`）：用 Janus 的 Node 解压到版本目录，核对发布方的签名，见 [npm 里压缩的程序](20261031-runtimes.md#packed_programs) |
 | `backend/src/agents/runtimes/view.rs` | Agent 卡片上运行组件那一行的文字：版本后的状态、版本菜单、上次安装失败时 Janus 的说明和悬停提示（`GET /api/runtimes`） |
-| `backend/src/setup/mod.rs` | 设置页读到的东西（`GET /api/setup` 和它下面的各页）：能不能开工（`readiness.rs`）和各页的文字（`view/`）。设置对象本身归各自的模块：Agent、数字员工、团队、资源库；语言和时区在 `prefs/` |
+| `backend/src/setup/mod.rs` | 设置页读到的东西（`GET /api/setup` 和它下面的各页）：能不能开工（`readiness.rs`）和各页的文字（`view/`）。设置对象本身归各自的模块：Agent、数字员工、团队、资源库；语言和时区在 `janus-kernel` 的 `prefs.rs` |
 | `backend/src/agents/catalog.rs` | Agent 类型和登录方式 |
 | `backend/src/agents/kinds/` | Agent 的类型（`AgentKind`）和每种的 Profile 与驱动（[ADR](../decisions/20261211-agent_profiles.md)）：`codex.rs`、`claude.rs`、`pi/`、`opencode.rs`、`antigravity.rs`、`grok.rs` 各写一个 `static PROFILE` 和一个 `Driver`，`AgentKind::profile()` 是唯一按类型分支的地方。`Profile`（`profile.rs`）是事实：「添加 Agent」里的条目、运行组件（Pi 锁定的版本和随它写入的启动器、扩展在 `pi/`）、本机配置目录、隔离目录的变量或启动参数、CLI 路径的变量、默认变量和固定变量、API Key 的变量、环境变量是否可能带凭据、Janus 替它登录的方式、自定义 API 要填什么、默认权限模式和各模式的设置、`/goal`（`Goal`：在哪里报告、是否在这一轮之后推进、怎样清除）、系统层的通道、启动时的开场、是否先信任工作区、何时连 HTTP MCP、Skill 包的目录和形式、会话记录（`Records`：布局、读一行、累计用量）和每个会话留下的目录。能否当负责人、哪些通知是会话更新、目标状态在哪里、启动时的变量和会话记录的位置都由 `Profile` 的方法推出。`Driver` 只有每种 Agent 自己的代码：登录方式带来的变量、启动前整理隔离配置、打开会话和加载资源包的 `_meta`、复制本机配置的四步。服务说出的 Agent 名单由 `kinds::names` 和 `AgentKind::leads` 拼出 |
 | `backend/src/agents/mod.rs` | Agent 的记录（`Agent`，登录方式、配置检查和登录的状态都是枚举）、保存与删除（`remove_agent` 删掉记录和目录后说一声 `Happened::AgentGone`）、隔离目录和密钥 |
@@ -81,7 +85,7 @@
 | `backend/crates/janus-model/src/worktrees/mod.rs` | 用户 Git 仓库上的 worktree，目标 Run 和团队值班都用：Run 各自的 worktree、值班的副本对齐到团队目录的提交（`move_to`）；创建、重建和移除，交付或验收时把结果带回开始时的分支（`accept`），读出目录在 Git 中的位置（`Checkout`），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `backend/src/employee/mod.rs` | 数字员工（`Employee`，编辑器送来的是 `EmployeeInput`）、默认数字员工的写入和随版本更新（`sync_seeds`）；数字员工的头像（`set_employee_avatar`）；听到 Agent 删了（`EmployeeListener`）时把绑定它的数字员工改为未绑定 |
 | `backend/crates/janus-model/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `janus-base`，迁移也可以用 |
-| `backend/src/employee/seeds.rs` | 默认数字员工（`SEEDS`）：`janus_assets::EMPLOYEE_FILES` 读一次，由 `janus-model` 的 `EmployeeSeed::all` 解析；是放在 `store` 之下的数据 |
+| `backend/src/employee/seeds.rs` | 默认数字员工（`SEEDS`）：`janus_assets::EMPLOYEE_FILES` 读一次，由 `janus-model` 的 `EmployeeSeed::all` 解析；是放在各部分之下的数据 |
 | `backend/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
 | `backend/src/team/mod.rs` | 团队（`Team`，编辑器送来的是 `TeamInput`）和由它展开的 Run 成员，删除团队连同它的值班和团队记忆；团队里还有某个数字员工时不能删它（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`）；数字员工到成员快照的转换在会话层（`engine/session/member.rs`） |
 | `backend/src/library/mod.rs` | `App` 的资源库部分：资源（Skill、MCP 服务器）的类型、新建、编辑、导入、删除和应用读到的列表。子模块 `offers` 扫描本机目录和 Git 来源可导入的资源，`store` 和 `skill` 管理 Skill 内容，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`skill_list` 决定 Skill 页签的顺序和按来源的分组，`deliver` 生成资源包和会话参数，`skill_router` 生成唯一交给 Agent 的 `janus-skills` 和它的目录，`quality` 给出 Skill 描述好不好找的提示。见[资源库](../domains/20261116-resource_library.md) |
@@ -99,7 +103,6 @@
 | `backend/crates/janus-store/src/shape.rs` | 按普通 JSON 存的设置对象登记的字段（`SHAPES`）；按结构体存的种类和 Agent 种类多出的字段由 `app/data_shape.rs` 检查 |
 | `backend/crates/janus-store/src/dump.rs` | 把一个数据库写成重建它的 SQL（`dump`）：`testdata/schema.sql` 就是这样写出的 |
 | `backend/crates/janus-store/src/testkit.rs` | 一直编译、只有测试用：测试的数据库（`db`，从 `schema.sql` 建的模板复制，见[测试数据库](../operations/20261031-testing.md#test_db_template)），让一个库失效（`detach`） |
-| `backend/src/store/db/mod.rs` | 每部分都读的记录（`RecordsDb`）：`runs`、`solos` 的一行是 `RecordRow`，记录的状态、事件日志和请求、删除一条记录连同它的索引；子模块 `solos.rs` 是 Solo 自己的列。各部分自己的表和只有它问的查询跟着它放：目标 Run 的派发队列、尝试、输出和验证（`team/run/store/`，合并回分支的记录在 `merge_backs.rs`），命令（`engine/action/store.rs`），对话（`chat/store.rs`），收件箱的推迟和忽略（`inbox/marks.rs`），用量（`usage/store.rs`），Skill 被读的次数（`library/store.rs`），Agent 最近给的命令（`engine/holding/store.rs`），团队记忆的 `memories` 表和记忆的类型（`MemoryKind`）在 `team/memory/store.rs`，管家的表在 `steward/store/`。`Db` 在 `janus-store`，Rust 不让别的包给它加方法，所以每处的查询是一个 trait（`RecordsDb`、`MemoryDb`、`StewardDb` 这类），用的地方 `use` 它 |
 
 <a id="files_tests_app"></a>
 ## 测试替身与 macOS 应用

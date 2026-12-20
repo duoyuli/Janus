@@ -8,7 +8,6 @@ pub(crate) mod stats;
 
 use crate::agents::session_options::employee_session;
 use crate::app::App;
-use crate::app::told::{Happened, Listener};
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::employee::history::{Edit, Editor};
 use crate::employee::seeds::SEEDS;
@@ -19,6 +18,7 @@ use anyhow::bail;
 use janus_base::util::check_id;
 use janus_base::util::new_id;
 use janus_base::util::now_ms;
+use janus_kernel::told::{Happened, Listener};
 use janus_model::employee::file::EmployeeFile;
 use janus_model::employee::seeds::EmployeeSeed;
 use janus_store::ConfigKind;
@@ -223,6 +223,7 @@ impl App {
     /// Employees as the app sees them (`EmployeeView`).
     pub(crate) fn employees(&self) -> Result<Vec<EmployeeView>> {
         Ok(self
+            .k
             .db
             .list::<Employee>()?
             .into_iter()
@@ -236,15 +237,15 @@ impl App {
     /// made, if any.
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
     pub(crate) fn put_employee(&self, employee: &Employee, edit: &Edit) -> Result<Option<i64>> {
-        let version = self.db.put_employee(employee, edit, now_ms())?;
-        let _ = self.changes.send(crate::app::Change::Employees);
+        let version = self.k.db.put_employee(employee, edit, now_ms())?;
+        let _ = self.k.changes.send(janus_kernel::Change::Employees);
         Ok(version)
     }
 
     /// Unbind the employees bound to agent `agent`: each comes out as an employee saved without an
     /// agent, nothing chosen for one, by the person who deleted the agent.
     fn unbind_agent(&self, agent: &str) -> Result<()> {
-        for employee in self.db.list::<Employee>()?.into_iter().filter(|employee| employee.agent == agent) {
+        for employee in self.k.db.list::<Employee>()?.into_iter().filter(|employee| employee.agent == agent) {
             let unbound = Employee {
                 agent: String::new(),
                 model: String::new(),
@@ -259,7 +260,7 @@ impl App {
 
     /// The employee `id`.
     pub fn employee(&self, id: &str) -> Result<Employee> {
-        self.db.get::<Employee>(id)?.ok_or_else(|| anyhow!("数字员工 {id} 不存在"))
+        self.k.db.get::<Employee>(id)?.ok_or_else(|| anyhow!("数字员工 {id} 不存在"))
     }
 
     /// Save the digital employee `input` as the person saves it in the editor.
@@ -299,7 +300,7 @@ impl App {
             "" => name.chars().filter(|c| !c.is_whitespace()).take(2).collect::<String>().to_uppercase(),
             i => i.to_string(),
         };
-        let prev = self.db.get::<Employee>(&id)?;
+        let prev = self.k.db.get::<Employee>(&id)?;
         let employee = Employee {
             id: id.clone(),
             name: name.to_string(),
@@ -339,11 +340,11 @@ impl App {
     /// it is asked first by the caller, which knows the users (`delete_employee`, with the teams).
     pub(crate) fn remove_employee(&self, id: &str) -> Result<()> {
         check_id(id)?;
-        self.db.delete_employee(id)?;
-        for path in self.cfg.layout.employee_paths(id) {
+        self.k.db.delete_employee(id)?;
+        for path in self.k.cfg.layout.employee_paths(id) {
             janus_base::layout::remove(&path);
         }
-        let _ = self.changes.send(crate::app::Change::Employees);
+        let _ = self.k.changes.send(janus_kernel::Change::Employees);
         Ok(())
     }
 
@@ -357,7 +358,7 @@ impl App {
         use base64::Engine;
         check_id(id)?;
         let mut employee = self.employee(id)?;
-        let file = self.cfg.layout.employee_avatar(id);
+        let file = self.k.cfg.layout.employee_avatar(id);
         match image {
             Some(data) => {
                 let data = data.split_once(";base64,").map_or(data, |(_, d)| d).trim();
@@ -383,7 +384,7 @@ impl App {
     /// The digital employee's picture, if it has one.
     pub fn employee_avatar(&self, id: &str) -> Result<Option<Vec<u8>>> {
         check_id(id)?;
-        match std::fs::read(self.cfg.layout.employee_avatar(id)) {
+        match std::fs::read(self.k.cfg.layout.employee_avatar(id)) {
             Ok(bytes) => Ok(Some(bytes)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e.into()),
@@ -424,7 +425,7 @@ impl App {
     /// stays deleted.
     // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
     pub fn sync_seeds(&self) -> Result<()> {
-        if self.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
+        if self.k.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
             for default in SEEDS.iter() {
                 let mut employee = self.employee_of(&EmployeeInput {
                     propose_employees: default.propose_employees,
@@ -439,7 +440,7 @@ impl App {
                 self.ship_avatar(default, &mut employee)?;
                 self.put_employee(&employee, &Edit::by(Editor::Default))?;
             }
-            return self.db.put_config(ConfigKind::Meta, "seeded", &json!(true), now_ms());
+            return self.k.db.put_config(ConfigKind::Meta, "seeded", &json!(true), now_ms());
         }
         for (default, mut employee) in self.seeded_employees()? {
             let mut changed = false;
@@ -474,7 +475,7 @@ impl App {
 
     /// Give a default employee the picture this build ships, recording it as the one it was given.
     fn ship_avatar(&self, default: &EmployeeSeed, employee: &mut Employee) -> Result<()> {
-        janus_base::util::write_whole(&self.cfg.layout.employee_avatar(&default.file.id), default.avatar)?;
+        janus_base::util::write_whole(&self.k.cfg.layout.employee_avatar(&default.file.id), default.avatar)?;
         let hash = avatar_hash(default.avatar);
         employee.avatar = hash.clone();
         if let Some(seed) = employee.seed.as_mut() {
@@ -488,7 +489,7 @@ impl App {
         Ok(SEEDS
             .iter()
             .filter_map(|default| {
-                let employee = self.db.get::<Employee>(&default.file.id).ok().flatten()?;
+                let employee = self.k.db.get::<Employee>(&default.file.id).ok().flatten()?;
                 employee.seed.as_ref().is_some_and(|s| s.id == default.file.id).then_some((default, employee))
             })
             .collect())
@@ -563,10 +564,11 @@ pub(crate) fn text_hash(text: &str) -> String {
 }
 
 /// What employees do on what happened (`Happened`): a deleted agent's employees are unbound.
-pub(crate) struct EmployeeListener;
+pub(crate) struct EmployeeListener(pub(crate) std::sync::Weak<App>);
 
 impl Listener for EmployeeListener {
-    fn heard(&self, app: &App, what: Happened<'_>) {
+    fn heard(&self, what: Happened<'_>) {
+        let Some(app) = self.0.upgrade() else { return };
         if let Happened::AgentGone(agent) = what {
             janus_base::config::logged(app.unbind_agent(agent), "unbinding a deleted agent's employees");
         }
@@ -608,7 +610,7 @@ mod seed_tests {
     }
 
     fn employee(app: &App, id: &str) -> Option<Value> {
-        app.db.get_config(ConfigKind::Employee, id).unwrap()
+        app.k.db.get_config(ConfigKind::Employee, id).unwrap()
     }
 
     /// An image file of `w`×`h` pixels in `format`: the left half red, the rest blue.
@@ -664,10 +666,13 @@ mod seed_tests {
         assert_eq!(employee(&app, "pic").unwrap()["avatar"], json!(saved.avatar), "editing keeps the picture");
 
         assert_eq!(app.set_employee_avatar("pic", None).unwrap().avatar, "");
-        assert!(app.employee_avatar("pic").unwrap().is_none() && !app.cfg.layout.employee_avatar("pic").exists());
+        assert!(app.employee_avatar("pic").unwrap().is_none() && !app.k.cfg.layout.employee_avatar("pic").exists());
         app.set_employee_avatar("pic", Some(&b64(&wide))).unwrap();
         app.delete_employee("pic").unwrap();
-        assert!(app.cfg.layout.employee_paths("pic").iter().all(|p| !p.exists()), "the picture goes with the employee");
+        assert!(
+            app.k.cfg.layout.employee_paths("pic").iter().all(|p| !p.exists()),
+            "the picture goes with the employee"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -692,8 +697,8 @@ mod seed_tests {
         let mut old = employee(&app, "qiu-bojun").unwrap();
         old["avatar"] = json!("");
         old["seed"].as_object_mut().unwrap().remove("avatar");
-        app.db.put_config(ConfigKind::Employee, "qiu-bojun", &old, 1).unwrap();
-        std::fs::remove_file(app.cfg.layout.employee_avatar("qiu-bojun")).unwrap();
+        app.k.db.put_config(ConfigKind::Employee, "qiu-bojun", &old, 1).unwrap();
+        std::fs::remove_file(app.k.cfg.layout.employee_avatar("qiu-bojun")).unwrap();
         // One the person took back to initials, one they gave their own picture.
         app.set_employee_avatar("lei-jun", None).unwrap();
         let mine = picture(64, 64, image::ImageFormat::Png);
@@ -755,7 +760,7 @@ mod seed_tests {
             );
         }
         // A deleted default employee stays deleted on the next start.
-        app.db.delete_config(ConfigKind::Employee, "lei-jun").unwrap();
+        app.k.db.delete_config(ConfigKind::Employee, "lei-jun").unwrap();
         app.sync_seeds().unwrap();
         assert!(employee(&app, "lei-jun").is_none());
         let _ = std::fs::remove_dir_all(&dir);
@@ -768,7 +773,7 @@ mod seed_tests {
         stored["prompt"] = json!(prompt);
         stored["seed"]["duty"] = json!(text_hash("旧职责"));
         stored["seed"]["prompt"] = json!(text_hash("旧指令"));
-        app.db.put_config(ConfigKind::Employee, id, &stored, 1).unwrap();
+        app.k.db.put_config(ConfigKind::Employee, id, &stored, 1).unwrap();
     }
 
     /// A newer build moves untouched default text forward and leaves edited text alone, offering
@@ -868,12 +873,13 @@ mod id_tests {
             "bound",
             json!({ "agent": "gone", "model": "m", "effort": "high", "session": { "mode": "full" } }),
         );
-        app.db.put_config(ConfigKind::Employee, "bound", &bound, 1).unwrap();
-        app.db
+        app.k.db.put_config(ConfigKind::Employee, "bound", &bound, 1).unwrap();
+        app.k
+            .db
             .put_config(ConfigKind::Agent, "gone", &crate::agents::test_agent("gone", "claude", json!({})), 1)
             .unwrap();
         app.delete_agent("gone").unwrap();
-        let employee = app.db.get_config(ConfigKind::Employee, "bound").unwrap().unwrap();
+        let employee = app.k.db.get_config(ConfigKind::Employee, "bound").unwrap().unwrap();
         assert_eq!(
             [&employee["agent"], &employee["model"], &employee["effort"], &employee["session"]],
             [&json!(""), &json!(""), &json!(""), &json!({})]

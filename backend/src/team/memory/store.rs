@@ -506,7 +506,8 @@ fn after_keeping_version(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::store::db::RecordsDb;
+    use janus_kernel::records::RecordsDb;
+    use janus_kernel::testkit::TestRecords;
 
     /// A rewrite keeps the version it replaces as a revision, and taking a memory out keeps its last
     /// version, so either can be brought back; a memory that is not there is neither rewritten nor

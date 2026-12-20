@@ -126,7 +126,7 @@ mod tests {
         let shown = app.agent_env(id).unwrap();
         assert_eq!(shown["env"]["ANTHROPIC_AUTH_TOKEN"], "test-token-value");
         assert_eq!(shown["env"]["ANTHROPIC_MODEL"], "deepseek-v4.1-flash");
-        let file = app.cfg.layout.agent_secrets("gateway");
+        let file = app.k.cfg.layout.agent_secrets("gateway");
         assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
         assert_eq!(app.redact(id, "token=test-token-value"), "token=<secret>");
 

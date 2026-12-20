@@ -1,7 +1,7 @@
 //! What holding reads across every record: the commands an agent's sessions offered last.
 
-use crate::store::db::sql_kinds;
 use anyhow::Result;
+use janus_kernel::records::sql_kinds;
 use janus_model::record::events::EventKind;
 use janus_store::Db;
 use rusqlite::{OptionalExtension, params};

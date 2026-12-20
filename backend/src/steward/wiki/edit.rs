@@ -259,7 +259,7 @@ pub(in crate::steward) fn skip_page(args: &Value, wake: &mut Wake, l: Lang) -> R
 impl App {
     /// The wiki's folder and history.
     pub(crate) fn wiki(&self) -> Store {
-        Store::new(self.cfg.layout.steward_wiki(), self.language())
+        Store::new(self.k.cfg.layout.steward_wiki(), self.k.language())
     }
 
     /// Make each citation `refs` names (`[{item, quote}]`): items read in this wake, the quote
@@ -269,7 +269,7 @@ impl App {
         if need && refs.is_empty() {
             bail!("每一条都要有依据：refs 写这次读到的条目 id 和从条目原文里摘的一句");
         }
-        let sources = self.db.list::<crate::steward::Source>()?;
+        let sources = self.k.db.list::<crate::steward::Source>()?;
         let mut out = vec![];
         for r in refs {
             let id = r["item"].as_str().unwrap_or_default().trim();
@@ -277,7 +277,7 @@ impl App {
             if !read.contains(id) {
                 bail!("条目 {id} 这次没有读到：先用 search_items 或 read_item 读它，再引用");
             }
-            let it = self.db.item(id)?.with_context(|| format!("没有条目 {id}"))?;
+            let it = self.k.db.item(id)?.with_context(|| format!("没有条目 {id}"))?;
             if quote.is_empty() || quote.chars().count() > QUOTE_MAX {
                 bail!("quote 要从条目 {id} 的原文里摘一句，最多 {QUOTE_MAX} 字");
             }
@@ -286,7 +286,7 @@ impl App {
                 bail!("条目 {id} 里没有「{quote}」：quote 要逐字摘自原文");
             }
             let source =
-                sources.iter().find(|s| s.id == it.source).map(|s| s.label(self.language())).unwrap_or_default();
+                sources.iter().find(|s| s.id == it.source).map(|s| s.label(self.k.language())).unwrap_or_default();
             out.push(Citation {
                 id: new_id("e"),
                 item: it.id.clone(),
@@ -306,10 +306,10 @@ impl App {
     /// the section goes to every chat and team.
     // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     fn only_said(&self, refs: &[Citation], section: &str, l: Lang) -> Result<()> {
-        let sources = self.db.list::<crate::steward::Source>()?;
+        let sources = self.k.db.list::<crate::steward::Source>()?;
         for c in refs {
             let kind =
-                self.db.item(&c.item)?.and_then(|it| sources.iter().find(|s| s.id == it.source).map(|s| s.kind()));
+                self.k.db.item(&c.item)?.and_then(|it| sources.iter().find(|s| s.id == it.source).map(|s| s.kind()));
             if kind != Some(crate::steward::SourceKind::Sessions) {
                 bail!(
                     "{}",
@@ -327,7 +327,7 @@ impl App {
 
     /// A citation's footnote: the quote, where and when.
     fn footnote(&self, c: &Citation) -> String {
-        format!("「{}」——{} · {}", c.quote, c.source, self.clock().format(c.at, "%Y-%m-%d"))
+        format!("「{}」——{} · {}", c.quote, c.source, self.k.clock().format(c.at, "%Y-%m-%d"))
     }
 
     /// Commit the person's own changes to `name` (written in their editor) before the steward
@@ -858,7 +858,7 @@ impl App {
         let mut commit = None;
         if !words.is_empty() {
             for c in cited.iter().filter(|c| lines.text().contains(&format!("[^{}]", c.id))) {
-                self.db.put_citation(c)?;
+                self.k.db.put_citation(c)?;
             }
             if folded {
                 store.remove(&name)?;
@@ -882,7 +882,7 @@ impl App {
                     // every page would be.
                     let gone = folded && *page == name;
                     if author == Author::Steward && !gone && !wake.first_look() {
-                        self.db.wiki_changed(page, now)?;
+                        self.k.db.wiki_changed(page, now)?;
                     }
                 }
                 if folded {
@@ -895,13 +895,13 @@ impl App {
             }
         }
         for g in &done.suggested {
-            if self.db.suggestion_dismissed(g)? {
+            if self.k.db.suggestion_dismissed(g)? {
                 continue;
             }
             for c in cited.iter().filter(|c| g.refs.contains(&c.id)) {
-                self.db.put_citation(c)?;
+                self.k.db.put_citation(c)?;
             }
-            self.db.put_suggestion(g)?;
+            self.k.db.put_suggestion(g)?;
             let text =
                 if g.text.is_empty() { tr!(l, "撤回「{}」", "Retract \"{}\"", g.was) } else { g.text.clone() };
             let suggested = SuggestedLog { suggestion: g.id.clone(), page: title.to_string(), text };
@@ -911,7 +911,7 @@ impl App {
             (true, _) => tr!(l, "已改「{title}」：{words}。", "Changed {title}: {words}."),
             _ => String::new(),
         };
-        let declined = done.suggested.iter().filter(|g| self.db.suggestion_dismissed(g).unwrap_or(false)).count();
+        let declined = done.suggested.iter().filter(|g| self.k.db.suggestion_dismissed(g).unwrap_or(false)).count();
         if declined > 0 {
             out.push_str(&tr!(
                 l,
@@ -936,7 +936,7 @@ impl App {
     /// Commit pages the person changed outside Janus, as theirs: bullets without a block id get
     /// one first. One commit a page, logged.
     pub(crate) fn commit_person_pages(&self, store: &Store, names: &[String]) -> Result<usize> {
-        let l = self.language();
+        let l = self.k.language();
         let mut n = 0;
         for name in names {
             let page = store.read(name)?;

@@ -8,10 +8,11 @@ use crate::engine::session::requests::cancelled_reply;
 use crate::engine::session::requests::is_user_request;
 use crate::engine::session::state::MainSession;
 use crate::engine::session::turn::edited_paths;
-use crate::store::db::RecordsDb;
 use crate::team::run::board::lead::wait_limit;
 use crate::team::run::board::tools::LeadTool;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::testkit::TestRecords;
 use janus_model::record::{RecordKind, SoloKind};
 use tokio::sync::mpsc;
 
@@ -387,8 +388,8 @@ fn a_commands_terminal_output_is_its_output() {
     let dir = janus_base::testkit::scratch::dir("terminal-output");
     let app = test_app(&dir);
     let run = test_run(1);
-    app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
-    let mut rx = app.tx.subscribe();
+    app.k.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    let mut rx = app.k.events.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: None };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
     let mut update = |u: Value, turn: &mut crate::engine::acp::updates::Turn| {
@@ -428,8 +429,8 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
     let dir = janus_base::testkit::scratch::dir("calls-cancelled");
     let app = test_app(&dir);
     let run = test_run(1);
-    app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
-    let mut rx = app.tx.subscribe();
+    app.k.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    let mut rx = app.k.events.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: None };
     let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
     for id in ["c1", "c2"] {
@@ -510,7 +511,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     let dir = janus_base::testkit::scratch::dir("after-last-turn");
     let app = test_app(&dir);
     let run = test_run(2);
-    app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    app.k.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let def = SubtaskDef {
         id: "T1".into(),
         title: "t".into(),
@@ -541,7 +542,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     let notes = run.hub.st.lock().unwrap().notes.remove("m1").unwrap();
     let kept: Vec<(&str, bool)> = notes.iter().map(|n| (n.msg.id.as_str(), n.goes_with(Some("T2")))).collect();
     assert_eq!(kept, [("a", true), ("b", false)], "the redirect is about T1 only");
-    let evs = app.db.events(&run.hub.id, 0).unwrap();
+    let evs = app.k.db.events(&run.hub.id, 0).unwrap();
     let routed: Vec<_> = evs
         .iter()
         .filter(|e| e.kind() == EventKind::MessageRouted)
@@ -621,8 +622,8 @@ fn concurrent_events_are_broadcast_in_seq_order() {
     let dir = janus_base::testkit::scratch::dir("unit-emit-order");
     let app = test_app(&dir);
     let run = Arc::new(test_run(2));
-    app.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
-    let mut rx = app.tx.subscribe();
+    app.k.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
+    let mut rx = app.k.events.subscribe();
     let threads: Vec<_> = (0..8)
         .map(|_| {
             let (app, run) = (app.clone(), run.clone());
@@ -646,8 +647,8 @@ fn concurrent_events_are_broadcast_in_seq_order() {
 fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast() {
     let dir = janus_base::testkit::scratch::dir("store");
     let app = test_app(&dir);
-    app.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
-    let mut rx = app.tx.subscribe();
+    app.k.db.insert_record("r1", RecordKind::Goal, "g", "/tmp", &json!({}), 1).unwrap();
+    let mut rx = app.k.events.subscribe();
     let event = |text: &str| Event {
         owner: janus_model::record::LogOwner::Run,
         record_id: "r1".into(),
@@ -663,13 +664,13 @@ fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast(
     };
     assert_eq!(app.store(event("first")).map(|e| e.seq), Some(1));
     // Another writer of the same log (a queued run leaving the queue, say) takes the next seq...
-    assert_eq!(app.db.insert_event(&event("elsewhere")).unwrap(), 2);
+    assert_eq!(app.k.db.insert_event(&event("elsewhere")).unwrap(), 2);
     // ...and the next event after it, not the same seq again.
     assert_eq!(app.store(event("third")).map(|e| e.seq), Some(3));
     let heard: Vec<(i64, String)> = std::iter::from_fn(|| rx.try_recv().ok()).map(|e| (e.seq, e.text)).collect();
     assert_eq!(heard, [(1, "first".to_string()), (3, "third".to_string())]);
     // The database is gone: nothing is written, and nobody hears of it.
-    janus_store::testkit::detach(&app.db);
+    janus_store::testkit::detach(&app.k.db);
     assert!(app.store(event("refused")).is_none());
     assert!(rx.try_recv().is_err(), "a refused event is not broadcast");
     let _ = std::fs::remove_dir_all(&dir);

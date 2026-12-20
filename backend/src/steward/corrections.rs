@@ -8,13 +8,13 @@ use super::follow_ups::{GOAL_MAX, TEXT_MAX};
 use crate::app::App;
 use crate::steward::store::wiki::WikiDb;
 use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
-use crate::store::db::RecordsDb;
 use crate::team::memory::consolidation::Corrections;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
 use serde_json::{Value, json};
 
@@ -38,11 +38,11 @@ impl App {
     /// (`note_follow_up`).
     // @project-doc docs/domains/20261123-team_memory.md#consolidation_follow_up
     pub(crate) fn note_consolidation_follow_up(&self, run: &str) -> Result<()> {
-        if self.db.follow_up_of_consolidation(run)?.is_some() {
+        if self.k.db.follow_up_of_consolidation(run)?.is_some() {
             return Ok(());
         }
         let Some(c) = self.consolidation_corrections(run)? else { return Ok(()) };
-        let l = self.language();
+        let l = self.k.language();
         let titles: Vec<&str> = c.memories.iter().map(|m| m.title.as_str()).collect();
         let (team, n, titles) = (&c.team, titles.len(), titles.join(l.pick("、", ", ")));
         let text = tr!(
@@ -64,7 +64,7 @@ impl App {
         match self.note_follow_up(&f) {
             // Undone while it was being noted: undoing writes that before it tells, so either
             // this or `consolidation_undone` sees the other.
-            Ok(true) if !self.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() => {
+            Ok(true) if !self.k.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() => {
                 self.consolidation_undone(run)?
             }
             Ok(true) => self.steward_changed(),
@@ -78,9 +78,9 @@ impl App {
     /// is open and not out (never passed on, or its chat was cancelled or failed), so a later
     /// consolidation that keeps the same may note it again.
     pub(crate) fn consolidation_undone(&self, run: &str) -> Result<()> {
-        if let Some(f) = self.db.follow_up_of_consolidation(run)?
+        if let Some(f) = self.k.db.follow_up_of_consolidation(run)?
             && !self.follow_up_out(&f)?
-            && self.db.drop_open_follow_up(&f.id)?
+            && self.k.db.drop_open_follow_up(&f.id)?
         {
             self.steward_changed();
         }
@@ -91,7 +91,7 @@ impl App {
     /// recruiter while it is there with an Agent to run on, as a chat in a folder of its own.
     pub(super) fn suggested_for(&self, by: &NotedBy, l: Lang) -> Option<Value> {
         let NotedBy::Consolidation { .. } = by else { return None };
-        let e = self.db.get::<crate::employee::Employee>(RECRUITER).ok().flatten().filter(|e| !e.agent.is_empty())?;
+        let e = self.k.db.get::<crate::employee::Employee>(RECRUITER).ok().flatten().filter(|e| !e.agent.is_empty())?;
         let name = &e.name;
         Some(json!({ "employee": e.id, "name": name, "label": tr!(l, "交给 {name}", "Pass to {name}") }))
     }

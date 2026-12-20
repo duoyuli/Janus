@@ -281,7 +281,7 @@ impl App {
     /// The paths hidden from every sandbox: the person's list (the defaults until they change it),
     /// and Janus home when it is in the home folder.
     pub fn host_hidden(&self) -> Result<Vec<String>> {
-        let mut hidden: Vec<String> = match self.db.get_config(ConfigKind::HostEnv, ID)? {
+        let mut hidden: Vec<String> = match self.k.db.get_config(ConfigKind::HostEnv, ID)? {
             Some(v) => {
                 v["paths"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_owned)).collect()
             }
@@ -294,9 +294,9 @@ impl App {
     /// Janus home, relative to the home folder when it is in it: never mirrored, or a sandbox
     /// (which lives in it) would hold itself.
     fn janus_home_in_host(&self) -> Option<String> {
-        let home = self.cfg.layout.home();
+        let home = self.k.cfg.layout.home();
         let home = home.canonicalize().unwrap_or_else(|_| home.to_path_buf());
-        let host = self.cfg.host_home.canonicalize().unwrap_or_else(|_| self.cfg.host_home.clone());
+        let host = self.k.cfg.host_home.canonicalize().unwrap_or_else(|_| self.k.cfg.host_home.clone());
         home.strip_prefix(&host).ok().map(|r| r.to_string_lossy().to_string()).filter(|r| !r.is_empty())
     }
 
@@ -306,7 +306,7 @@ impl App {
         if !path.starts_with('/') {
             return Ok(path.to_string());
         }
-        let host = &self.cfg.host_home;
+        let host = &self.k.cfg.host_home;
         let real = host.canonicalize().unwrap_or_else(|_| host.clone());
         let p = Path::new(path);
         match p.strip_prefix(host).or_else(|_| p.strip_prefix(&real)) {
@@ -321,7 +321,7 @@ impl App {
     pub fn link_host(&self, sandbox: &Sandbox) -> Result<()> {
         let hidden = self.host_hidden()?;
         let _one = self.host_mirror.0.take();
-        for p in mirror(&sandbox.home, &self.cfg.host_home, hidden) {
+        for p in mirror(&sandbox.home, &self.k.cfg.host_home, hidden) {
             janus_base::config::log(format!("没能把 {p} 链接进 {}", sandbox.home.display()));
         }
         Ok(())
@@ -331,7 +331,7 @@ impl App {
     /// (`agent`, `sensitive`, or `custom` for one the person added) and whether it is on this Mac;
     /// Janus home, hidden always; whether the list is still the defaults.
     pub fn host_env(&self) -> Result<Value> {
-        let stored = self.db.get_config(ConfigKind::HostEnv, ID)?;
+        let stored = self.k.db.get_config(ConfigKind::HostEnv, ID)?;
         let defaults: Vec<(String, Why)> = DEFAULT_HIDDEN.iter().map(|(p, w)| (p.to_string(), *w)).collect();
         let listed: Vec<String> = match &stored {
             Some(v) => {
@@ -343,7 +343,7 @@ impl App {
             .iter()
             .map(|p| {
                 let why = defaults.iter().find(|(d, _)| d == p).map_or("custom", |(_, w)| w.as_str());
-                json!({ "path": p, "why": why, "here": present(&self.cfg.host_home.join(p)) })
+                json!({ "path": p, "why": why, "here": present(&self.k.cfg.host_home.join(p)) })
             })
             .collect();
         Ok(json!({ "hidden": hidden, "janusHome": self.janus_home_in_host(), "defaults": stored.is_none() }))
@@ -354,7 +354,7 @@ impl App {
     /// running see it too.
     pub fn save_host_env(&self, body: &Value) -> Result<Value> {
         if body["paths"].is_null() {
-            self.db.delete_config(ConfigKind::HostEnv, ID)?;
+            self.k.db.delete_config(ConfigKind::HostEnv, ID)?;
         } else {
             let mut wanted: Vec<String> = vec![];
             for p in body["paths"].as_array().into_iter().flatten() {
@@ -371,9 +371,9 @@ impl App {
                     bail!("~/{b} 在 ~/{a} 里面，挡住 ~/{a} 就够了");
                 }
             }
-            self.db.put_config(ConfigKind::HostEnv, ID, &json!({ "paths": wanted }), now_ms())?;
+            self.k.db.put_config(ConfigKind::HostEnv, ID, &json!({ "paths": wanted }), now_ms())?;
         }
-        for home in self.cfg.layout.sandbox_homes() {
+        for home in self.k.cfg.layout.sandbox_homes() {
             let sandbox = Sandbox { home: home.clone(), tmp: PathBuf::new() };
             self.link_host(&sandbox)?;
         }
@@ -387,13 +387,13 @@ impl App {
         if command.trim().is_empty() {
             bail!("请填写要试的命令，例如 gh auth status");
         }
-        let probe = self.cfg.layout.host_probe();
+        let probe = self.k.cfg.layout.host_probe();
         let env = crate::agents::sandbox::sandbox_vars(&probe)?;
         self.link_host(&probe)?;
         let mut mine: Vec<(String, String)> = std::env::vars().filter(|(k, _)| k != "HOME").collect();
-        mine.push(("HOME".into(), self.cfg.host_home.to_string_lossy().to_string()));
+        mine.push(("HOME".into(), self.k.cfg.host_home.to_string_lossy().to_string()));
         let (host, agent) =
-            tokio::join!(run(command, Some(&mine), &self.cfg.host_home), run(command, Some(&env), &probe.home));
+            tokio::join!(run(command, Some(&mine), &self.k.cfg.host_home), run(command, Some(&env), &probe.home));
         Ok(json!({ "host": host, "agent": agent }))
     }
 }
@@ -490,7 +490,7 @@ mod tests {
     fn the_hidden_list_starts_as_the_defaults_and_applies_everywhere() {
         let dir = janus_base::testkit::scratch::dir("the_hidden_list_starts_as_the_defaults_and_applies_everywhere");
         let app = crate::app::test_app_with(&dir.join("janus"), |_| {});
-        let home = app.cfg.host_home.clone();
+        let home = app.k.cfg.host_home.clone();
         for p in [".codex", ".aws", ".config/gh", KEYCHAIN] {
             std::fs::create_dir_all(home.join(p)).unwrap();
         }
@@ -500,7 +500,7 @@ mod tests {
         assert_eq!((codex["why"].as_str(), codex["here"].as_bool()), (Some("agent"), Some(true)));
         assert!(v["hidden"].as_array().unwrap().iter().any(|h| h["path"] == ".aws" && h["why"] == "sensitive"));
 
-        let agent = app.cfg.layout.agent_sandbox("a1");
+        let agent = app.k.cfg.layout.agent_sandbox("a1");
         app.link_host(&agent).unwrap();
         assert!(ours(&agent.home.join(".config/gh"), &home.join(".config/gh")));
         assert!(!present(&agent.home.join(".codex")) && !present(&agent.home.join(".aws")));
@@ -536,7 +536,7 @@ mod tests {
             c.shared.host_home = dir.join("host-home");
         });
         assert_eq!(app.host_hidden().unwrap().last().unwrap(), ".janus");
-        let agent = app.cfg.layout.agent_sandbox("a1");
+        let agent = app.k.cfg.layout.agent_sandbox("a1");
         app.link_host(&agent).unwrap();
         assert!(!present(&agent.home.join(".janus")));
         let err = app.save_host_env(&json!({ "paths": [".janus/data"] })).unwrap_err().to_string();
@@ -548,9 +548,9 @@ mod tests {
     async fn a_command_runs_as_the_person_and_as_an_agent() {
         let dir = janus_base::testkit::scratch::dir("a_command_runs_as_the_person_and_as_an_agent");
         let app = crate::app::test_app(&dir);
-        std::fs::create_dir_all(app.cfg.host_home.join(".aws")).unwrap();
-        std::fs::write(app.cfg.host_home.join(".aws/config"), "aws").unwrap();
-        std::fs::write(app.cfg.host_home.join(".gitconfig"), "git").unwrap();
+        std::fs::create_dir_all(app.k.cfg.host_home.join(".aws")).unwrap();
+        std::fs::write(app.k.cfg.host_home.join(".aws/config"), "aws").unwrap();
+        std::fs::write(app.k.cfg.host_home.join(".gitconfig"), "git").unwrap();
         let v = app.try_host_command("cat ~/.gitconfig && cat ~/.aws/config").await.unwrap();
         assert_eq!((v["host"]["code"].as_i64(), v["host"]["output"].as_str()), (Some(0), Some("gitaws")));
         assert_eq!(v["agent"]["code"].as_i64(), Some(1), "~/.aws is hidden by default: {v}");

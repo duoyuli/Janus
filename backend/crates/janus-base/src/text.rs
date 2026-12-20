@@ -131,7 +131,7 @@ pub fn duration(ms: i64, lang: Lang) -> String {
     }
 }
 
-/// Now, and the time zone the person reads times in (`App::clock`): what writing a moment for
+/// Now, and the time zone the person reads times in (`Kernel::clock`): what writing a moment for
 /// them takes.
 pub struct Clock {
     pub now: i64,

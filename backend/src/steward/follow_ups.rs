@@ -19,7 +19,6 @@ use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, Disp
 use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wiki::WikiDb;
 use crate::steward::store::wiki::{FollowUp, FollowUpState, NotedBy, Sent, Standing};
-use crate::store::db::RecordsDb;
 use crate::team::run::queue::Origin;
 use crate::team::run::store::RunsDb;
 use anyhow::{Context, Result, bail};
@@ -27,6 +26,7 @@ use janus_base::lang::Lang;
 use janus_base::text::Clock;
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_kernel::records::RecordsDb;
 use janus_model::record::status::RecordStatus;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -117,7 +117,7 @@ impl App {
         }
         let due = match s("due").as_str() {
             "" => None,
-            raw => Some(crate::steward::agent::tools::due_ms(raw, &self.time_zone())?),
+            raw => Some(crate::steward::agent::tools::due_ms(raw, &self.k.time_zone())?),
         };
         let team = match s("team").as_str() {
             "" => None,
@@ -166,6 +166,7 @@ impl App {
     pub(crate) fn note_follow_up(&self, f: &FollowUp) -> Result<bool> {
         let same = |t: &str| t.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
         if let Some(was) = self
+            .k
             .db
             .follow_ups_not_to_repeat(now_ms() - SETTLED_MS)?
             .into_iter()
@@ -179,7 +180,7 @@ impl App {
                 FollowUpState::Done | FollowUpState::Closed => bail!("这一条已经处理完了：「{}」，不要再记", was.text),
             }
         }
-        self.db.add_follow_up(f)
+        self.k.db.add_follow_up(f)
     }
 
     /// The open follow-up a tool names (`id`: its id, or its words as listed), one the steward
@@ -189,9 +190,10 @@ impl App {
         if id.is_empty() {
             bail!("id 要写：跟进列表里的 id");
         }
-        let f = match self.db.follow_up(id)? {
+        let f = match self.k.db.follow_up(id)? {
             Some(f) => f,
             None => self
+                .k
                 .db
                 .follow_ups(now_ms())?
                 .into_iter()
@@ -219,12 +221,12 @@ impl App {
         match args["due"].as_str().map(str::trim) {
             None | Some("") => {}
             Some("none") => f.due = None,
-            Some(raw) => f.due = Some(crate::steward::agent::tools::due_ms(raw, &self.time_zone())?),
+            Some(raw) => f.due = Some(crate::steward::agent::tools::due_ms(raw, &self.k.time_zone())?),
         }
         if was.text == f.text && was.due == f.due {
             bail!("text 和 due 都没变：要改就给出新的");
         }
-        if !self.db.reword_follow_up(&f.id, (&f.text, f.due), (&was.text, was.due))? {
+        if !self.k.db.reword_follow_up(&f.id, (&f.text, f.due), (&was.text, was.due))? {
             bail!("这条跟进刚被用户处理或改过，重新看一遍再说");
         }
         crate::steward::agent::tools::log(
@@ -261,7 +263,7 @@ impl App {
     /// steward settled meanwhile is not settled over. Every change of where a follow-up stands
     /// goes through here.
     fn settle_follow_up(&self, f: &FollowUp, to: Standing) -> Result<()> {
-        if !self.db.settle_follow_up(&f.id, f.state(), &to)? {
+        if !self.k.db.settle_follow_up(&f.id, f.state(), &to)? {
             bail!("这条跟进刚被处理过，重新看一遍再说");
         }
         Ok(())
@@ -270,10 +272,10 @@ impl App {
     /// Undo what the steward did to follow-up `id`: put back its words and due time (`was`, while
     /// they are still as `now` left them), or open it again while it is still closed.
     pub(super) fn undo_follow_up(&self, id: &str, did: &ActivityData) -> Result<()> {
-        let f = self.db.follow_up(id)?.context("这条跟进已经删了")?;
+        let f = self.k.db.follow_up(id)?.context("这条跟进已经删了")?;
         match did {
             ActivityData::FollowUpChanged(c) => {
-                if !self.db.reword_follow_up(id, (&c.was.text, c.was.due), (&c.text, c.due))? {
+                if !self.k.db.reword_follow_up(id, (&c.was.text, c.was.due), (&c.text, c.due))? {
                     bail!("这条跟进之后又改过");
                 }
                 Ok(())
@@ -289,13 +291,13 @@ impl App {
     /// Undo the steward's noting follow-up `id`: the person takes it back, as from the
     /// follow-ups page, so it is not noted again.
     pub(super) fn take_back_follow_up(&self, id: &str) -> Result<()> {
-        let f = self.db.follow_up(id)?.context("这条跟进已经删了")?;
+        let f = self.k.db.follow_up(id)?.context("这条跟进已经删了")?;
         self.settle_follow_up(&f, Standing::Dismissed { at: now_ms() })
     }
 
     /// Why undoing the steward's noting follow-up `id` cannot be done now; none when it can.
     pub(super) fn take_back_blocked(&self, id: &str) -> Result<Option<String>> {
-        Ok(match self.db.follow_up(id)? {
+        Ok(match self.k.db.follow_up(id)? {
             None => Some("这条跟进已经删了".into()),
             Some(f) if f.state() == FollowUpState::Deleted => Some("这条跟进已经删了".into()),
             Some(f) if f.state() == FollowUpState::Dismissed => Some("这条跟进已经撤销了".into()),
@@ -308,7 +310,7 @@ impl App {
     /// A change is undone while the follow-up is as the change left it; a close while it is still
     /// closed by it. Neither once the follow-up is out with a team or a chat.
     pub(super) fn follow_up_undo_blocked(&self, id: &str, did: &ActivityData) -> Result<Option<String>> {
-        let Some(f) = self.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted) else {
+        let Some(f) = self.k.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted) else {
             return Ok(Some("这条跟进已经删了".into()));
         };
         if self.follow_up_out(&f)? {
@@ -330,6 +332,7 @@ impl App {
     pub(super) fn follow_ups_text(&self, l: Lang) -> Result<String> {
         let mut text = self.open_follow_ups_text(l)?;
         let settled: Vec<String> = self
+            .k
             .db
             .closed_follow_ups(now_ms() - SETTLED_MS)?
             .iter()
@@ -349,9 +352,10 @@ impl App {
 
     /// The follow-ups still open, for a wake's system prompt.
     fn open_follow_ups_text(&self, l: Lang) -> Result<String> {
-        let c = self.clock();
+        let c = self.k.clock();
         let teams = self.teams()?;
         let open: Vec<String> = self
+            .k
             .db
             .follow_ups(now_ms())?
             .iter()
@@ -399,10 +403,11 @@ impl App {
     /// model, and to WeChat while it is connected.
     pub(super) fn remind_due_follow_ups(&self) -> Result<()> {
         let now = now_ms();
-        let (c, l) = (self.clock(), self.language());
-        let wechat = self.db.wechat_link()?.is_some().then_some(crate::steward::store::wechat::WechatDelivery::Pending);
+        let (c, l) = (self.k.clock(), self.k.language());
+        let wechat =
+            self.k.db.wechat_link()?.is_some().then_some(crate::steward::store::wechat::WechatDelivery::Pending);
         let mut told = false;
-        for f in self.db.follow_ups_due(now, now - DUE_LATE_MS)? {
+        for f in self.k.db.follow_ups_due(now, now - DUE_LATE_MS)? {
             let Some(due) = f.due.filter(|d| *d > f.created_at) else { continue };
             let m = crate::steward::store::Message {
                 id: new_id("d"),
@@ -420,7 +425,7 @@ impl App {
                 looked: vec![],
                 pages: vec![],
             };
-            told |= self.db.add_due_note(&m, &f.id, due, wechat)?;
+            told |= self.k.db.add_due_note(&m, &f.id, due, wechat)?;
         }
         if told {
             if wechat.is_some() {
@@ -460,7 +465,7 @@ impl App {
     /// again; with none, deletes it. A deleted one is kept, out of every list, so the steward does
     /// not note it again.
     pub fn mark_follow_up(&self, id: &str, state: Option<FollowUpState>) -> Result<Value> {
-        let f = self.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted).context("没有这条跟进")?;
+        let f = self.k.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted).context("没有这条跟进")?;
         let to = Standing::by_person(state.unwrap_or(FollowUpState::Deleted), now_ms())
             .context("state 只能是 open、done 或 dismissed")?;
         self.settle_follow_up(&f, to)?;
@@ -474,7 +479,7 @@ impl App {
     /// the activity row, so two clicks at once send it once.
     pub fn send_follow_up(self: &Arc<Self>, id: &str, ask: FollowUpSend) -> Result<Value> {
         let _one = self.steward.dispatching.lock().unwrap();
-        let f = self.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted).context("没有这条跟进")?;
+        let f = self.k.db.follow_up(id)?.filter(|f| f.state() != FollowUpState::Deleted).context("没有这条跟进")?;
         if !f.is_open() {
             bail!("这条跟进已经处理过了");
         }
@@ -524,15 +529,15 @@ impl App {
             None => format!("follow-up:{}", f.id),
             Some(was) => format!("follow-up:{}:{was}", f.id),
         };
-        if self.db.dispatched(&team.id, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
+        if self.k.db.dispatched(&team.id, janus_model::record::status::RunOrigin::Steward, &key)?.is_some() {
             bail!("这条跟进已经派给这个团队了");
         }
         let sent = Sent { to: DispatchTarget::Team, run: new_id("r") };
-        if !self.db.follow_up_sent(&f.id, (Some(&team.id), Some(&sent)), was)? {
+        if !self.k.db.follow_up_sent(&f.id, (Some(&team.id), Some(&sent)), was)? {
             bail!("这条跟进已经交出去了");
         }
         if let Err(e) = self.enqueue_now(&sent.run, &team.id, goal, &[], Origin::Steward { key }) {
-            let back = self.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
+            let back = self.k.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
             janus_base::config::logged(back, "follow-up not put back");
             return Err(e);
         }
@@ -571,13 +576,13 @@ impl App {
             chat_sends: 1,
         };
         let was = f.sent.as_ref().map(|t| t.run.as_str());
-        if !self.db.follow_up_sent(&f.id, (f.team.as_deref(), Some(&sent)), was)? {
+        if !self.k.db.follow_up_sent(&f.id, (f.team.as_deref(), Some(&sent)), was)? {
             bail!("这条跟进已经交出去了");
         }
-        let started = self.db.put_dispatch(&d).and_then(|()| self.start_dispatch_chat(&d, &sent.run, None));
+        let started = self.k.db.put_dispatch(&d).and_then(|()| self.start_dispatch_chat(&d, &sent.run, None));
         if let Err(e) = started {
-            janus_base::config::logged(self.db.drop_dispatch(&d.id), "follow-up's dispatch not dropped");
-            let back = self.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
+            janus_base::config::logged(self.k.db.drop_dispatch(&d.id), "follow-up's dispatch not dropped");
+            let back = self.k.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
             janus_base::config::logged(back, "follow-up not put back");
             return Err(e);
         }
@@ -589,6 +594,7 @@ impl App {
     pub(super) fn follow_up_out(&self, f: &FollowUp) -> Result<bool> {
         let Some(sent) = &f.sent else { return Ok(false) };
         Ok(self
+            .k
             .db
             .record(&sent.run)?
             .is_some_and(|r| !matches!(r.status, RecordStatus::Cancelled | RecordStatus::Failed)))
@@ -643,14 +649,15 @@ impl App {
     pub(super) fn follow_up_rows(&self, c: &Clock, l: Lang) -> Result<Vec<Value>> {
         let now = c.now;
         let teams = self.teams()?;
-        self.db
+        self.k
+            .db
             .follow_ups(now - SETTLED_MS)?
             .iter()
             .map(|f| {
                 let team = f.team.as_deref().and_then(|t| teams.iter().find(|team| team.id == t));
                 let sent = match &f.sent {
                     Some(sent) => {
-                        self.db.record(&sent.run)?.map(|row| self.sent_row(sent, &row, team, l)).transpose()?
+                        self.k.db.record(&sent.run)?.map(|row| self.sent_row(sent, &row, team, l)).transpose()?
                     }
                     None => None,
                 };
@@ -694,7 +701,7 @@ impl App {
     fn sent_row(
         &self,
         sent: &Sent,
-        row: &crate::store::db::RecordRow,
+        row: &janus_kernel::records::RecordRow,
         team: Option<&crate::team::Team>,
         l: Lang,
     ) -> Result<Value> {
@@ -704,7 +711,7 @@ impl App {
                     team.map_or_else(|| crate::engine::view::text(&row.snapshot["team"]["name"]), |t| t.name.clone());
                 PassedTo::Team { team: name }
             }
-            DispatchTarget::Chat => match self.db.dispatch_of_run(&sent.run)? {
+            DispatchTarget::Chat => match self.k.db.dispatch_of_run(&sent.run)? {
                 Some(d) => self.passed(&d),
                 None => PassedTo::Chat { with: crate::engine::view::row_title(row, l) },
             },
@@ -765,7 +772,7 @@ impl App {
     /// the person picks), and whom it is with unless they pick another (the Agent of their last
     /// chat; none while no Agent can run).
     fn follow_up_chat(&self) -> Result<Value> {
-        let l = self.language();
+        let l = self.k.language();
         let projects = self.steward_projects(&self.steward_settings()?)?;
         let with = match self.steward_chat_who("") {
             Ok(ChatWho::Agent(id)) => json!({ "agent": id }),

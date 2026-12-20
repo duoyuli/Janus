@@ -19,12 +19,12 @@ use crate::steward::store::teams::{Dispatch, DispatchTo, TeamMessage, TeamMessag
 use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
-use crate::store::db::RecordsDb;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::text::{clip, one_line};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::{Actor, RecordKind, SoloKind};
@@ -225,7 +225,7 @@ impl App {
     /// else to the last event it handled. The logs are read off the async workers.
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub fn watch_team_messages(self: &Arc<Self>) {
-        let mut rx = self.tx.subscribe();
+        let mut rx = self.k.events.subscribe();
         let app = Arc::downgrade(self);
         tokio::spawn(async move {
             let Some(first) = app.upgrade() else { return };
@@ -260,7 +260,7 @@ impl App {
                         let Some(app) = app.upgrade() else { return };
                         // Read to now only with nothing waiting: what waits may be older.
                         read_to = if rx.is_empty() { now_ms() } else { handled };
-                        janus_base::config::logged(app.db.set_team_events_read_to(read_to), "team messages' place not kept");
+                        janus_base::config::logged(app.k.db.set_team_events_read_to(read_to), "team messages' place not kept");
                     }
                 }
             }
@@ -271,10 +271,10 @@ impl App {
     /// listened: from now), and keep that they are read to now; when that was.
     fn catch_up_since_last_read(&self) -> i64 {
         let now = now_ms();
-        let read = janus_base::config::logged(self.db.team_events_read_to(), "team messages' place not read");
+        let read = janus_base::config::logged(self.k.db.team_events_read_to(), "team messages' place not read");
         let since = read.flatten().map_or(now, |at| at - READ_TO_MARGIN);
         janus_base::config::logged(self.catch_up_team_messages(since), "team messages not caught up");
-        janus_base::config::logged(self.db.set_team_events_read_to(now), "team messages' place not kept");
+        janus_base::config::logged(self.k.db.set_team_events_read_to(now), "team messages' place not kept");
         now
     }
 
@@ -285,14 +285,14 @@ impl App {
     pub(crate) fn catch_up_team_messages(&self, since: i64) -> Result<()> {
         let week = now_ms() - CATCH_UP_DAYS * 24 * 3600 * 1000;
         let since = since.max(week);
-        let mut events = self.db.all_events_of_kinds_since(RUN_KINDS, since)?;
-        for d in self.db.dispatches(week)? {
+        let mut events = self.k.db.all_events_of_kinds_since(RUN_KINDS, since)?;
+        for d in self.k.db.dispatches(week)? {
             if let (None, Some(chat)) = (d.to.team(), d.run.as_deref()) {
-                events.extend(self.db.events_of_kinds_since(chat, CHAT_KINDS, since)?);
+                events.extend(self.k.db.events_of_kinds_since(chat, CHAT_KINDS, since)?);
             }
         }
         events.sort_by(|a, b| (a.ts, &a.record_id, a.seq).cmp(&(b.ts, &b.record_id, b.seq)));
-        let mut n = self.db.next_team_message()?;
+        let mut n = self.k.db.next_team_message()?;
         let mut notes = vec![];
         for e in events {
             if let Some(note) = self.team_message_of_event(&e, n)? {
@@ -311,9 +311,9 @@ impl App {
         s: &crate::steward::Settings,
         e: &Event,
         kind: TeamMessageKind,
-        row: &crate::store::db::RecordRow,
+        row: &janus_kernel::records::RecordRow,
     ) -> Result<Option<Noted>> {
-        let d = self.db.dispatch_of_run(&e.record_id)?;
+        let d = self.k.db.dispatch_of_run(&e.record_id)?;
         if let Some(d) = d {
             let open = match &d.to {
                 // A run's team, while the steward may draft for it, even once it is deleted.
@@ -334,7 +334,7 @@ impl App {
 
     /// Write event `e` of a run into the steward's conversation (`team_message_of_event`).
     pub(crate) fn note_team_event(&self, e: &Event) -> Result<()> {
-        let n = self.db.next_team_message()?;
+        let n = self.k.db.next_team_message()?;
         match self.team_message_of_event(e, n)? {
             Some(note) => self.keep_team_messages(vec![note]),
             None => Ok(()),
@@ -351,14 +351,14 @@ impl App {
     fn team_message_of_event(&self, e: &Event, n: i64) -> Result<Option<Note>> {
         let Some(kind) = message_kind(e) else { return Ok(None) };
         // Written once: an event seen again (caught up, or twice on the stream) costs one read.
-        if self.db.team_message_noted(&e.record_id, e.seq)? {
+        if self.k.db.team_message_noted(&e.record_id, e.seq)? {
             return Ok(None);
         }
         let s = self.steward_settings()?;
         if !self.steward_ready(&s) {
             return Ok(None);
         }
-        let Some(row) = self.db.record(&e.record_id)? else { return Ok(None) };
+        let Some(row) = self.k.db.record(&e.record_id)? else { return Ok(None) };
         let Some(noted) = self.noted(&s, e, kind, &row)? else { return Ok(None) };
         let chat = matches!(&noted, Noted::Dispatched(d) if d.to.team().is_none());
         // A run's lead ends turns too: of a run, only what it asks of the person and how it ends;
@@ -372,7 +372,7 @@ impl App {
         {
             return Ok(None);
         }
-        let l = self.language();
+        let l = self.k.language();
         let data = e.data.clone().unwrap_or(Value::Null);
         let key = data["key"].as_str().map(str::to_string);
         let body = match kind {
@@ -472,7 +472,7 @@ impl App {
                 )
             }
         };
-        let connected = self.db.wechat_link()?.is_some();
+        let connected = self.k.db.wechat_link()?.is_some();
         // Where it is told: where the person asked for the run; another run goes to WeChat
         // whenever WeChat is connected.
         let (to, via) = match &noted {
@@ -497,7 +497,7 @@ impl App {
 
     /// Keep team messages `notes`, all told by `via`, in one message of the conversation.
     fn keep_in_one(&self, notes: Vec<Note>, via: Via) -> Result<()> {
-        let l = self.language();
+        let l = self.k.language();
         let text = match notes.as_slice() {
             [] => return Ok(()),
             [one] => format!("{}\n{}", one.head, one.body),
@@ -506,7 +506,7 @@ impl App {
                 format!("{}\n{}", meanwhile(many.len(), l), each.join("\n\n"))
             }
         };
-        let connected = self.db.wechat_link()?.is_some();
+        let connected = self.k.db.wechat_link()?.is_some();
         let wechat = (via == Via::Wechat && connected).then_some(WechatDelivery::Pending);
         let m = Message {
             id: new_id("n"),
@@ -520,7 +520,7 @@ impl App {
         };
         let ts: Vec<TeamMessage> =
             notes.into_iter().map(|n| TeamMessage { message: m.id.clone(), wechat, ..n.team }).collect();
-        if self.db.add_team_messages(&m, &ts)? {
+        if self.k.db.add_team_messages(&m, &ts)? {
             if wechat.is_some() {
                 self.queue_wechat_waiting()?;
             }
@@ -533,7 +533,7 @@ impl App {
     /// of does (a question, an approval or a form only while it waits on the person, what holds
     /// a run up only while it lasts, anything else always).
     pub(in crate::steward) fn team_message_current(&self, message: &str) -> Result<bool> {
-        for t in self.db.team_messages_of(&[message])? {
+        for t in self.k.db.team_messages_of(&[message])? {
             if self.one_team_message_current(t)? {
                 return Ok(true);
             }
@@ -546,8 +546,8 @@ impl App {
         if !asks && holdup(t.kind).is_none() {
             return Ok(true);
         }
-        let Some(row) = self.db.record(&t.run)? else { return Ok(false) };
-        let pending = self.run_asks(&row, self.language())?.pending;
+        let Some(row) = self.k.db.record(&t.run)? else { return Ok(false) };
+        let pending = self.run_asks(&row, self.k.language())?.pending;
         Ok(match holdup(t.kind) {
             Some(kind) => pending.iter().any(|o| o.seq == Some(t.seq) && o.kind == kind),
             None => {
@@ -563,7 +563,7 @@ impl App {
     pub(in crate::steward) fn team_message_parts_of(&self, messages: &[Message], l: Lang) -> Result<TeamMessageParts> {
         let ids: Vec<&str> = messages.iter().filter(|m| m.kind == MessageKind::Team).map(|m| m.id.as_str()).collect();
         let mut notes: HashMap<String, Vec<TeamMessage>> = HashMap::new();
-        for t in self.db.team_messages_of(&ids)? {
+        for t in self.k.db.team_messages_of(&ids)? {
             notes.entry(t.message.clone()).or_default().push(t);
         }
         let mut runs: Vec<&str> = notes.values().flatten().map(|t| t.run.as_str()).collect();
@@ -571,9 +571,9 @@ impl App {
         runs.dedup();
         let teams = if runs.is_empty() { vec![] } else { self.teams()? };
         let dispatches: HashMap<String, Dispatch> =
-            self.db.dispatches_of_runs(&runs)?.into_iter().filter_map(|d| Some((d.run.clone()?, d))).collect();
+            self.k.db.dispatches_of_runs(&runs)?.into_iter().filter_map(|d| Some((d.run.clone()?, d))).collect();
         let mut about = HashMap::new();
-        for row in self.db.records_of(&runs)? {
+        for row in self.k.db.records_of(&runs)? {
             let to = match dispatches.get(&row.id) {
                 Some(d) => self.passed_among(d, &teams).words(l),
                 // Another run: its team, as it is named now, or as the run has it once it is gone.

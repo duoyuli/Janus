@@ -32,7 +32,7 @@ impl App {
     // @project-doc docs/domains/20261120-chats.md#chat_app
     pub fn chat_projects(&self) -> Result<Vec<Project>> {
         let teams = self.teams()?;
-        let recent = self.db.chat_projects(OFFERED_PROJECTS)?;
+        let recent = self.k.db.chat_projects(OFFERED_PROJECTS)?;
         let mut seen = HashSet::new();
         let projects = recent
             .into_iter()
@@ -51,7 +51,7 @@ impl App {
     /// they start it.
     pub async fn project_note(&self, typed: &str) -> Result<ProjectNote> {
         let path = self.existing_folder(typed)?;
-        let l = self.language();
+        let l = self.k.language();
         let mut line =
             vec![l.pick("直接在这个文件夹里改，不另建副本", "Works in this folder itself, no copy").to_string()];
         match janus_base::git::state(&path).await {

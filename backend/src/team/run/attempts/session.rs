@@ -5,12 +5,12 @@ use crate::app::App;
 use crate::engine::acp::client::AcpConn;
 use crate::engine::acp::client::Incoming;
 use crate::engine::session::open::*;
-use crate::store::db::RecordsDb;
 use crate::team::run::orchestrator::*;
 use crate::usage::Context;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::wire_enum;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
 use serde::Serialize;
 use serde_json::Value;
@@ -197,7 +197,7 @@ impl App {
     /// Last non-empty ACP `sessionId` opened for `subtask` in this run.
     pub(crate) fn last_subtask_session(&self, run_id: &str, subtask: &str) -> Option<String> {
         janus_base::config::logged(
-            self.db.events_of(run_id, EventKind::AttemptStarted, 0),
+            self.k.db.events_of(run_id, EventKind::AttemptStarted, 0),
             "reading a subtask's last session",
         )?
         .into_iter()

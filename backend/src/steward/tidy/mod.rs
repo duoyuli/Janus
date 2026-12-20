@@ -148,6 +148,7 @@ impl App {
     /// Whether the steward may tidy any folder: the conversation and a look get the tools then.
     pub(super) fn tidies_any(&self) -> Result<bool> {
         Ok(self
+            .k
             .db
             .list::<Source>()?
             .iter()
@@ -157,7 +158,7 @@ impl App {
     /// Folder source `id` and its folder, when the steward may tidy it: a folder, on, that the
     /// person lets it tidy.
     fn tidy_source(&self, id: &str) -> Result<(Source, String)> {
-        let source = self.db.get::<Source>(id)?.context("没有这个信息源")?;
+        let source = self.k.db.get::<Source>(id)?.context("没有这个信息源")?;
         let Some(path) = source.folder().filter(|_| source.enabled).map(str::to_string) else {
             bail!("这不是一个开着的文件夹信息源");
         };
@@ -174,7 +175,7 @@ impl App {
         let root = Path::new(&path);
         match tool {
             Tool::ListFolder => {
-                let c = self.clock();
+                let c = self.k.clock();
                 let when = |ms: i64| c.format(ms, "%Y-%m-%d");
                 let names = ops::list(root, &s("path"), LIST_MAX, &when, l)?;
                 Ok(if names.is_empty() { tr!(l, "（空）", "(empty)") } else { names.join("\n") })
@@ -205,7 +206,7 @@ impl App {
                     created_at: now_ms(),
                     decided_at: None,
                 };
-                self.db.add_tidy_plan(&p)?;
+                self.k.db.add_tidy_plan(&p)?;
                 wake.planned = Some(p.id.clone());
                 let looked = TidyLookedLog {
                     source: source.id.clone(),
@@ -229,13 +230,14 @@ impl App {
     pub(super) fn tidy_due(&self) -> Result<Option<String>> {
         let now = now_ms();
         let mut looked: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
-        for e in self.db.activity_between(now - 8 * 24 * 3600 * 1000, i64::MAX)? {
+        for e in self.k.db.activity_between(now - 8 * 24 * 3600 * 1000, i64::MAX)? {
             if let ActivityData::TidyLooked(t) = &e.data {
                 let at = looked.entry(t.source.clone()).or_insert(e.at);
                 *at = (*at).max(e.at);
             }
         }
         Ok(self
+            .k
             .db
             .list::<Source>()?
             .into_iter()
@@ -253,7 +255,7 @@ impl App {
         let (source, path) = self.tidy_source(id)?;
         let when = |ms: i64| c.format(ms, "%Y-%m-%d");
         let listing = ops::list(Path::new(&path), "", LIST_MAX, &when, l)?.join("\n");
-        let waiting = self.db.open_tidy_plans()?.into_iter().find(|p| p.source == source.id).map(|p| p.title);
+        let waiting = self.k.db.open_tidy_plans()?.into_iter().find(|p| p.source == source.id).map(|p| p.title);
         let prompt =
             crate::steward::agent::prompts::tidy(l, &source.label(l), &source.id, &path, &listing, waiting.as_deref());
         Ok(TidyPart { source: source.id.clone(), name: source.label(l), prompt })
@@ -262,7 +264,7 @@ impl App {
     /// Folder source `id` could not be listed for a look: noted as looked at, with no plan, so
     /// it is not due again before its period.
     pub(super) fn tidy_unlisted(&self, id: &str) -> Result<()> {
-        let name = self.db.get::<Source>(id)?.map(|s| s.label(self.language())).unwrap_or_default();
+        let name = self.k.db.get::<Source>(id)?.map(|s| s.label(self.k.language())).unwrap_or_default();
         let looked = TidyLookedLog { source: id.to_string(), name, plan: None, count: 0 };
         crate::steward::agent::tools::log_by(self, ActivityData::TidyLooked(looked), None)
     }
@@ -271,7 +273,7 @@ impl App {
     /// logged too, so the folder is not due again before its period.
     pub(super) fn tidy_looked(&self, part: &TidyPart, wake: &Wake) -> Result<()> {
         let planned = match &wake.planned {
-            Some(id) => self.db.tidy_plan(id)?.is_some_and(|p| p.source == part.source),
+            Some(id) => self.k.db.tidy_plan(id)?.is_some_and(|p| p.source == part.source),
             None => false,
         };
         if !planned {
@@ -287,12 +289,12 @@ impl App {
     // @project-doc docs/domains/20261206-steward_sources.md#tidy
     pub fn run_tidy_plan(&self, id: &str, ask: RunTidyPlan) -> Result<Value> {
         let _one = self.steward.tidying.lock().unwrap();
-        let l = self.language();
-        let p = self.db.tidy_plan(id)?.context("没有这个方案")?;
+        let l = self.k.language();
+        let p = self.k.db.tidy_plan(id)?.context("没有这个方案")?;
         if p.state != PlanState::Open {
             bail!("这个方案已经处理过了");
         }
-        let source = self.db.get::<Source>(&p.source)?.context("这个方案的文件夹信息源已经删了")?;
+        let source = self.k.db.get::<Source>(&p.source)?.context("这个方案的文件夹信息源已经删了")?;
         if source.folder() != Some(p.path.as_str()) {
             bail!("这个信息源换了文件夹，方案不再适用");
         }
@@ -301,7 +303,7 @@ impl App {
         if picked.is_empty() {
             bail!("一项都没有选");
         }
-        if !self.db.decide_tidy_plan(id, PlanState::Done, now_ms())? {
+        if !self.k.db.decide_tidy_plan(id, PlanState::Done, now_ms())? {
             bail!("这个方案已经处理过了");
         }
         // The row is written before the first change and again after each: what was done is
@@ -317,7 +319,7 @@ impl App {
             })
         };
         let mut row = Activity::new(tidied(&[], &[]), None, now_ms());
-        self.db.add_activity(&row)?;
+        self.k.db.add_activity(&row)?;
         let bin = trash::of(&self.steward_cfg.trash_dir);
         let root = Path::new(&p.path);
         let (mut done, mut skipped) = (vec![], vec![]);
@@ -327,12 +329,12 @@ impl App {
                 Err(why) => skipped.push(why),
             }
             row.data = tidied(&done, &skipped);
-            self.db.put_activity(&row)?;
+            self.k.db.put_activity(&row)?;
         }
         let n = done.len();
         // Nothing done is nothing to undo.
         if n == 0 {
-            self.db.remove_activity(&row.id)?;
+            self.k.db.remove_activity(&row.id)?;
         }
         self.steward_changed();
         let line = match skipped.len() {
@@ -345,7 +347,7 @@ impl App {
     /// Set plan `id` aside: nothing in the folder changes.
     pub fn dismiss_tidy_plan(&self, id: &str) -> Result<Value> {
         let _one = self.steward.tidying.lock().unwrap();
-        if !self.db.decide_tidy_plan(id, PlanState::Dismissed, now_ms())? {
+        if !self.k.db.decide_tidy_plan(id, PlanState::Dismissed, now_ms())? {
             bail!("这个方案已经处理过了");
         }
         self.steward_changed();
@@ -356,7 +358,7 @@ impl App {
     /// and why in words. Nothing put back is no undo.
     pub(super) fn undo_tidied(&self, t: &TidiedLog) -> Result<Vec<(TidyDone, String)>> {
         let _one = self.steward.tidying.lock().unwrap();
-        let left = ops::undo(Path::new(&t.path), &t.done, self.language());
+        let left = ops::undo(Path::new(&t.path), &t.done, self.k.language());
         if !t.done.is_empty() && left.len() == t.done.len() {
             let why: Vec<&str> = left.iter().map(|(_, w)| w.as_str()).collect();
             bail!("一项都没能还原：{}", why.join("；"));
@@ -366,7 +368,7 @@ impl App {
 
     /// Why a plan that was run cannot be undone now; none when it can.
     pub(super) fn tidied_undo_blocked(&self, t: &TidiedLog) -> Result<Option<String>> {
-        Ok(match self.db.get::<Source>(&t.source)? {
+        Ok(match self.k.db.get::<Source>(&t.source)? {
             None => Some("这个文件夹信息源已经删了，没法撤销".into()),
             Some(s) if s.folder() != Some(t.path.as_str()) => Some("这个文件夹信息源换了文件夹，没法撤销".into()),
             Some(_) => None,
@@ -377,7 +379,7 @@ impl App {
     /// as the steward grouped them, with what running it never does.
     pub(super) fn tidy_plans_view(&self, sources: &[Source], c: &Clock, l: Lang) -> Result<Vec<Value>> {
         Ok(self
-            .db
+            .k.db
             .open_tidy_plans()?
             .iter()
             .map(|p| {
@@ -431,6 +433,7 @@ impl App {
             return Ok(Value::Null);
         }
         let last = self
+            .k
             .db
             .activity_between(c.now - 8 * 24 * 3600 * 1000, i64::MAX)?
             .into_iter()

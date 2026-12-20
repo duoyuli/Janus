@@ -13,7 +13,6 @@ use crate::engine::session::Owner;
 use crate::engine::session::Sender;
 use crate::engine::session::Steer;
 use crate::engine::session::Withdrawal;
-use crate::store::db::RecordsDb;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
@@ -26,6 +25,7 @@ use janus_base::text::clip;
 use janus_base::text::span;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -273,7 +273,7 @@ impl App {
         // call returns, like one steered in while it waits.
         let from = run.hub.st.lock().unwrap().lead.called_at;
         let steered =
-            from > 0 && self.db.events(&run.hub.id, from).map_err(|e| format!("{e:#}"))?.iter().any(steered_to_lead);
+            from > 0 && self.k.db.events(&run.hub.id, from).map_err(|e| format!("{e:#}"))?.iter().any(steered_to_lead);
         // Where the board stood when the call began: a message routed before it went into the
         // lead's turn already, or waits for the turn to end.
         let mut began: Option<i64> = None;
@@ -292,7 +292,7 @@ impl App {
                 }
                 st.lead.cursor
             };
-            let events = self.db.events(&run.hub.id, cursor).map_err(|e| format!("{e:#}"))?;
+            let events = self.k.db.events(&run.hub.id, cursor).map_err(|e| format!("{e:#}"))?;
             let last = events.last().map(|e| e.seq).unwrap_or(cursor);
             let mut entries = vec![];
             let mut urgent = false;
@@ -791,7 +791,7 @@ impl App {
     ) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
         let kinds = [EventKind::SubtaskFailed, EventKind::ResultSubmitted];
-        let events = self.db.events_of_kinds(&run.hub.id, &kinds).map_err(|e| format!("{e:#}"))?;
+        let events = self.k.db.events_of_kinds(&run.hub.id, &kinds).map_err(|e| format!("{e:#}"))?;
         let mine =
             |kind: EventKind| events.iter().rev().find(|e| e.kind() == kind && e.subtask.as_deref() == Some(subtask));
         let failed = mine(EventKind::SubtaskFailed)
@@ -849,7 +849,7 @@ impl App {
     /// rebuilds it, and its conclusion on the earlier result stays in the log.
     // @project-doc docs/domains/20261031-goal_mode.md#team_structure
     pub(crate) fn recheck_verifications(&self, run: &Arc<Run>, subtask: &str, n: i64, seq: i64) {
-        let starts = self.db.events_of(&run.hub.id, EventKind::AttemptStarted, 0);
+        let starts = self.k.db.events_of(&run.hub.id, EventKind::AttemptStarted, 0);
         let started = janus_base::config::logged(starts, "reading when a subtask started")
             .unwrap_or_default()
             .iter()

@@ -4,8 +4,9 @@ use super::*;
 use crate::engine::view::fold;
 use crate::engine::view::testkit::*;
 use crate::inbox::marks::InboxMark;
-use crate::store::db::RecordsDb;
 use janus_base::pill::Tone;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::testkit::TestRecords;
 use janus_model::record::log::Event;
 use serde_json::{Value, json};
 
@@ -18,7 +19,7 @@ fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {
         status,
         created_at: 1_000_000,
         kind,
-        origin: crate::store::db::RecordOrigin::User,
+        origin: janus_kernel::records::RecordOrigin::User,
         queue_position: None,
     }
 }
@@ -300,7 +301,7 @@ fn a_consolidation_asks_to_be_looked_at() {
 fn the_service_keeps_what_the_person_did_with_each_entry() {
     let dir = janus_base::testkit::scratch::dir("inbox");
     let app = crate::app::test_app(&dir);
-    let db = &app.db;
+    let db = &app.k.db;
     db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
     db.set_run_status("r1", RecordStatus::Running).unwrap();
     db.insert_record("r2", RecordKind::Goal, "修复", "/tmp/x", &snapshot(), 2_000_000).unwrap();
@@ -381,7 +382,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
 fn the_inbox_says_what_to_notify_of() {
     let dir = janus_base::testkit::scratch::dir("inbox-alerts");
     let app = crate::app::test_app(&dir);
-    let db = &app.db;
+    let db = &app.k.db;
     db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &snapshot(), 1_000_000).unwrap();
     db.set_run_status("r1", RecordStatus::Running).unwrap();
     let chat = json!({ "members": [{ "id": "lead", "name": "小林" }] });
@@ -437,7 +438,7 @@ fn the_inbox_says_what_to_notify_of() {
 fn marks_outlive_the_inbox_page_and_a_broken_record_leaves_only_itself_out() {
     let dir = janus_base::testkit::scratch::dir("inbox-marks-kept");
     let app = crate::app::test_app(&dir);
-    let db = &app.db;
+    let db = &app.k.db;
     db.insert_record("old", RecordKind::Goal, "很早的任务", "/tmp/x", &snapshot(), 1).unwrap();
     db.set_run_status("old", RecordStatus::Interrupted).unwrap();
     app.mark_inbox("old/interrupted", Some(InboxMark::Ignored)).unwrap();

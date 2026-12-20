@@ -6,7 +6,7 @@
 //! is reached by Janus with the values saved on it.
 
 use super::*;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 
 /// Where a session reaches the router, as its URL says: owner, id, token, seat.
@@ -153,8 +153,10 @@ async fn command_servers_are_served_by_the_runs_router() {
     let near = tool(&h, &at, "call_tool", json!({ "name": "probe__ecko" })).await;
     assert!(near["isError"] == true && text(&near).contains("probe__echo"), "a near name: {near}");
 
-    let cwd =
-        serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["workdir"].as_str().unwrap().to_string();
+    let cwd = serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["workdir"]
+        .as_str()
+        .unwrap()
+        .to_string();
     assert_eq!(text(&tool(&h, &at, "probe__cwd", json!({})).await), cwd, "it runs in the run's working directory");
     assert_eq!(
         text(&tool(&h, &at, "probe__roots", json!({})).await),
@@ -169,7 +171,7 @@ async fn command_servers_are_served_by_the_runs_router() {
         std::env::var("CARGO_PKG_NAME").is_ok() && env["CARGO_PKG_NAME"].is_null(),
         "Janus's variables stay out: {env}"
     );
-    assert_eq!(env["HOME"], json!(h.app.cfg.layout.server_home(&probe.id)), "a HOME of its own");
+    assert_eq!(env["HOME"], json!(h.app.k.cfg.layout.server_home(&probe.id)), "a HOME of its own");
     let own: Value = serde_json::from_str(&text(&tool(&h, &at, "probe__env", json!({ "name": "OWN" })).await)).unwrap();
     assert_eq!(own["OWN"], "mine", "its own values are there");
     unknown(&h, &at, "probe__nope").await;
@@ -258,7 +260,10 @@ async fn command_servers_are_served_by_the_runs_router() {
     assert!(process_alive(&shared_child), "the run's server keeps going");
 
     // Another run finds from the card the server last gave, starting nothing.
-    assert!(h.app.cfg.layout.home().join("cache/mcp-tools").read_dir().unwrap().count() >= 1, "cards are written down");
+    assert!(
+        h.app.k.cfg.layout.home().join("cache/mcp-tools").read_dir().unwrap().count() >= 1,
+        "cards are written down"
+    );
     let second = start(&h, json!([subtask("T2", "m1", json!({}))])).await;
     wait_until(&h.app, &second, "T2 running", |e| subtask_event(e, "attempt.started", "T2")).await;
     let other = router_url(&h, "T2").await;
@@ -275,8 +280,8 @@ async fn command_servers_are_served_by_the_runs_router() {
     h.app.action(&second_run, &action_of(json!({ "type": "cancel" }))).unwrap();
 
     // Deleting the item takes its sandbox and remembered lists along.
-    let owned = h.app.cfg.layout.item_paths(&probe.id);
-    assert!(h.app.cfg.layout.server_home(&probe.id).exists() && h.app.cfg.layout.mcp_tools(&probe.id).exists());
+    let owned = h.app.k.cfg.layout.item_paths(&probe.id);
+    assert!(h.app.k.cfg.layout.server_home(&probe.id).exists() && h.app.k.cfg.layout.mcp_tools(&probe.id).exists());
     h.app.delete_item(&probe.id).await.unwrap();
     assert!(owned.iter().all(|p| !p.exists()), "everything it owned goes: {owned:?}");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -523,7 +528,7 @@ async fn servers_are_prepared_when_added() {
     assert_eq!(tools.len(), 8);
     assert!(tools.iter().all(|t| t["name"].is_string() && t["description"].is_string()), "{tools:?}");
     assert_eq!(std::fs::read_to_string(&starts).unwrap().lines().count(), 1, "started once");
-    assert!(app.cfg.layout.server_home(&probe.id).is_dir(), "in its own sandbox, which runs reuse");
+    assert!(app.k.cfg.layout.server_home(&probe.id).is_dir(), "in its own sandbox, which runs reuse");
     eventually("the broken one says why", || warm(&broken.id)["state"] == "failed").await;
     assert!(warm(&broken.id)["error"].as_str().unwrap().contains("janus-no-such-command"), "{}", warm(&broken.id));
     // A server that only speaks a protocol version Janus doesn't is not used, and says which.
@@ -612,10 +617,10 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
     for server in ["fetch", "docs", "local"] {
         assert!(via.contains(&(server.into(), "mcpRouter".into())), "{server}: {via:?}");
     }
-    let bundle = RecordKind::Goal.dirs(&h.app.cfg.layout, &run).bundle("lead");
+    let bundle = RecordKind::Goal.dirs(&h.app.k.cfg.layout, &run).bundle("lead");
     assert!(bundle.join("skills/janus-skills/.skills/notes/SKILL.md").is_file());
     assert!(!bundle.join("skills/notes").exists(), "the skill is not loaded on its own");
-    let record = serde_json::to_string(&serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap())
+    let record = serde_json::to_string(&serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap())
         .unwrap()
         + &serde_json::to_string(&evs).unwrap();
     for secret in ["own-env-secret", "lib-env-secret", "lib-header-secret"] {
@@ -646,9 +651,9 @@ async fn a_session_shows_the_resources_it_was_given() {
     assert_eq!(text(&tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await), "hi");
     wait_until(&h.app, &run, "T1 read notes", |e| subtask_event(e, "skill.used", "T1")).await;
 
-    let base = format!("http://{}", h.app.cfg.addr);
+    let base = format!("http://{}", h.app.k.cfg.addr);
     let url = |key: &str| format!("{base}/api/runs/{run}/resources?key={key}&lang=zh");
-    let mac = crate::api::as_this_mac(&h.app.cfg.layout);
+    let mac = crate::api::as_this_mac(&h.app.k.cfg.layout);
     let read = |key: &'static str| {
         let (mac, url) = (mac.clone(), url(key));
         async move {

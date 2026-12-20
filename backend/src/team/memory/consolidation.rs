@@ -4,7 +4,6 @@
 //! its one turn ends, what it changed memory by memory, and undoing it.
 
 use super::*;
-use crate::app::told::{Happened, Listener};
 use crate::engine::action::Refused;
 use crate::engine::session::SendTo;
 use crate::engine::session::Sender;
@@ -12,7 +11,6 @@ use crate::engine::session::Steer;
 use crate::engine::session::converse::Next;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
-use crate::store::db::RecordsDb;
 use crate::team::Team;
 use crate::team::memory::commits::{self, Commit, Span};
 use crate::team::memory::said::{Said, Speaker};
@@ -21,6 +19,8 @@ use crate::team::memory::store::{ChangeBy, MemoryChange};
 use crate::team::run::store::merge_backs::MergeBacksDb;
 use janus_base::pill::Tone;
 use janus_base::turn::Turns;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::told::{Happened, Listener};
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::log::ev;
@@ -133,6 +133,7 @@ impl App {
         let run_id = run_id.to_string();
         tokio::spawn(async move {
             let Some(team) = app
+                .k
                 .db
                 .record(&run_id)
                 .ok()
@@ -142,7 +143,7 @@ impl App {
             else {
                 return;
             };
-            if let Err(e) = app.db.purge_taken_out_memories(now_ms() - KEEP_TAKEN_OUT_MS) {
+            if let Err(e) = app.k.db.purge_taken_out_memories(now_ms() - KEEP_TAKEN_OUT_MS) {
                 janus_base::config::log(format!("dropping memories taken out long ago failed: {e:?}"));
             }
             let due = (|| -> Result<bool> {
@@ -196,7 +197,7 @@ impl App {
     /// them, was never consolidated, has no memories, and there are some.
     fn first_due(&self, team_id: &str) -> Result<Option<Outside>> {
         let Some(team) = self.find_team(team_id)? else { return Ok(None) };
-        if !team.read_commits || !self.consolidations(team_id)?.is_empty() || !self.db.memories(team_id)?.is_empty() {
+        if !team.read_commits || !self.consolidations(team_id)?.is_empty() || !self.k.db.memories(team_id)?.is_empty() {
             return Ok(None);
         }
         let outside = self.outside_commits(&team, None);
@@ -211,7 +212,7 @@ impl App {
             let ended = self.consolidation_starts.ended.notified();
             tokio::pin!(ended);
             ended.as_mut().enable();
-            let row = janus_base::config::logged(self.db.record(solo), "reading a consolidation").flatten();
+            let row = janus_base::config::logged(self.k.db.record(solo), "reading a consolidation").flatten();
             if !row.is_some_and(|r| working(&r)) {
                 return;
             }
@@ -235,7 +236,7 @@ impl App {
     /// made (`janus_commits`), the latest `COMMITS_MAX` of them. None when the team does not read
     /// them, or is not in a repository with a commit (nothing is logged then). Runs git: off the
     /// async runtime's threads.
-    fn outside_commits(&self, team: &Team, last: Option<&crate::store::db::RecordRow>) -> Outside {
+    fn outside_commits(&self, team: &Team, last: Option<&janus_kernel::records::RecordRow>) -> Outside {
         let dir = Path::new(&team.path);
         let Some(checkout) = team.read_commits.then(|| commits::checkout(dir)).flatten() else {
             return Outside::default();
@@ -285,7 +286,7 @@ impl App {
             repo == top || real(repo) == real(top)
         };
         let merges =
-            janus_base::config::logged(self.db.merge_backs_since(merges_since), "reading what runs brought back")
+            janus_base::config::logged(self.k.db.merge_backs_since(merges_since), "reading what runs brought back")
                 .unwrap_or_default();
         let merges: Vec<_> = merges.into_iter().filter(|m| m.brought && same(&m.repo)).collect();
         // Commit times are in seconds.
@@ -293,7 +294,7 @@ impl App {
         let ranges: Vec<(String, String)> = merges.into_iter().filter_map(|m| Some((m.onto?, m.result))).collect();
         let brought = commits::of_runs(dir, &ranges);
         let is_run = |id: &str| {
-            janus_base::config::logged(self.db.record(id), "reading a run a commit names")
+            janus_base::config::logged(self.k.db.record(id), "reading a run a commit names")
                 .flatten()
                 .is_some_and(|r| r.kind == RecordKind::Goal)
         };
@@ -352,7 +353,7 @@ impl App {
         read: Option<(Option<String>, Outside)>,
     ) -> std::result::Result<String, Refused> {
         let team = self.team(team_id)?;
-        let last_id = |c: &[crate::store::db::RecordRow]| c.first().map(|d| d.id.clone());
+        let last_id = |c: &[janus_kernel::records::RecordRow]| c.first().map(|d| d.id.clone());
         // The commits are read before the turn is taken: git can take a while, and the turn holds
         // every team's start up.
         let mut read = match read {
@@ -375,14 +376,14 @@ impl App {
         }
         let outside = read.1;
         let runs = self.delivered_runs_since(team_id, consolidations.first())?;
-        if !worth_consolidating(self.db.memories(team_id)?.len(), runs.len(), || outside.total) {
+        if !worth_consolidating(self.k.db.memories(team_id)?.len(), runs.len(), || outside.total) {
             return Err(anyhow!("还没有团队记忆，上次整理以来也没有交付的任务和仓库的新提交，没有可整理的").into());
         }
-        let employee = self.db.get::<Employee>(&team.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
+        let employee = self.k.db.get::<Employee>(&team.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
         // The lead's agent, model, Skills and MCP do the consolidation, but not the employee's own
         // instructions: they say how it does its work, and consolidating is not that work.
         let member = crate::team::Member { employee_prompt: String::new(), ..self.single_member(&employee)? };
-        let deleted = self.db.user_deleted_memories(team_id)?;
+        let deleted = self.k.db.user_deleted_memories(team_id)?;
         let id = janus_base::util::new_id("r");
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
         let config = json!({ "team": { "id": team.id, "name": team.name } });
@@ -399,7 +400,7 @@ impl App {
         }
         self.emit(&run, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data));
         self.open_solo(run.clone());
-        let clock = self.clock();
+        let clock = self.k.clock();
         let day = |t| clock.format(t, "%Y-%m-%d");
         let told = Told { day: &day, delivery: &|r| self.delivery_of(r), said: &|r| self.said_in(r, |_| true) };
         let commits = commits::told(&outside.commits, outside.total, outside.span, &day, run.hub.lang);
@@ -412,8 +413,8 @@ impl App {
             &[],
         );
         self.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
-        self.db.forget_user_deleted_memories(team_id)?;
-        let _ = self.changes.send(Change::Memory { team: team_id.to_string() });
+        self.k.db.forget_user_deleted_memories(team_id)?;
+        let _ = self.k.changes.send(Change::Memory { team: team_id.to_string() });
         Ok(id)
     }
 
@@ -433,6 +434,7 @@ impl App {
         let root = Path::new(&path);
         let outside = lang.pick("写的时候读过外部内容", "Written after reading outside content");
         let memories: Vec<Value> = self
+            .k
             .db
             .memories(team)?
             .into_iter()
@@ -454,7 +456,7 @@ impl App {
             })
             .collect();
         let taken_out: Vec<Value> =
-            self.db.taken_out_memories(team)?.iter().map(|r| self.taken_out_view(r, lang)).collect();
+            self.k.db.taken_out_memories(team)?.iter().map(|r| self.taken_out_view(r, lang)).collect();
         let n = memories.len();
         let delivered_since = self.delivered_runs_since(team, consolidations.first())?.len();
         // The same as starting one asks (`worth_consolidating`); the commits only matter, and git
@@ -548,7 +550,7 @@ When you finish: send a message whose first line says what you changed (how many
     /// A consolidation's one turn ended: on record with what changed, and delivered for the
     /// person to look at. Its session closes after it.
     pub(crate) fn consolidation_turn_ended(&self, run: &Solo, text: &str) -> Result<()> {
-        let events = self.db.events(&run.hub.id, 0)?;
+        let events = self.k.db.events(&run.hub.id, 0)?;
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemoryRemembered), count(EventKind::MemoryForgotten));
         let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").trim_start_matches('#').trim();
@@ -559,7 +561,7 @@ When you finish: send a message whose first line says what you changed (how many
         );
         self.set_status(run, RecordStatus::Delivered)?;
         if let Some(team) = self.run_team(&run.hub.id) {
-            let _ = self.changes.send(Change::Memory { team });
+            let _ = self.k.changes.send(Change::Memory { team });
         }
         Ok(())
     }
@@ -571,10 +573,10 @@ When you finish: send a message whose first line says what you changed (how many
     /// it wrote or rewrote such a memory.
     // @project-doc docs/domains/20261123-team_memory.md#consolidation_follow_up
     pub(crate) fn consolidation_corrections(&self, run: &str) -> Result<Option<Corrections>> {
-        let delivered = self.db.record(run)?.is_some_and(|r| {
+        let delivered = self.k.db.record(run)?.is_some_and(|r| {
             r.kind == RecordKind::Solo(SoloKind::Consolidation) && r.status == RecordStatus::Delivered
         });
-        if !delivered || !self.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
+        if !delivered || !self.k.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
             return Ok(None);
         }
         let Some(team) = self.run_team(run).map(|t| self.find_team(&t)).transpose()?.flatten() else {
@@ -598,21 +600,21 @@ When you finish: send a message whose first line says what you changed (how many
             .into_iter()
             .filter_map(|id| {
                 let said: Vec<Said> = self.said_in(&id, Speaker::person);
-                let goal = self.db.record(&id).ok().flatten()?.goal;
+                let goal = self.k.db.record(&id).ok().flatten()?.goal;
                 (!said.is_empty()).then_some(CorrectedIn { id, goal, said })
             })
             .collect();
         let lead = std::iter::once(&team.lead);
         let ids = lead.chain(team.members.iter().map(|m| &m.employee).filter(|e| **e != team.lead));
         let employees = ids
-            .filter_map(|id| self.db.get::<Employee>(id).ok().flatten().map(|e| (e.name, *id == team.lead)))
+            .filter_map(|id| self.k.db.get::<Employee>(id).ok().flatten().map(|e| (e.name, *id == team.lead)))
             .collect();
         Ok(Some(Corrections { team: team.name, memories, runs, employees }))
     }
 
     /// A consolidation run, or why it is not one.
-    fn consolidation_row(&self, run: &str) -> std::result::Result<crate::store::db::RecordRow, Refused> {
-        match self.db.record(run)? {
+    fn consolidation_row(&self, run: &str) -> std::result::Result<janus_kernel::records::RecordRow, Refused> {
+        match self.k.db.record(run)? {
             Some(row) if row.kind == RecordKind::Solo(SoloKind::Consolidation) => Ok(row),
             _ => Err(Refused::NotFound),
         }
@@ -620,9 +622,9 @@ When you finish: send a message whose first line says what you changed (how many
 
     /// The memories consolidation `run` changed, in the order it first touched them.
     fn changed_memories(&self, run: &str) -> Result<Vec<ConsolidationChange>> {
-        let events = self.db.events(run, 0)?;
-        let ended = self.db.memory_revisions_changed_in(run)?;
-        let written = self.db.memory_revisions_written_in(run)?;
+        let events = self.k.db.events(run, 0)?;
+        let ended = self.k.db.memory_revisions_changed_in(run)?;
+        let written = self.k.db.memory_revisions_written_in(run)?;
         let mut ids: Vec<String> = vec![];
         let mut created: HashSet<String> = HashSet::new();
         let mut taken: HashMap<String, (String, Option<String>)> = HashMap::new();
@@ -648,8 +650,8 @@ When you finish: send a message whose first line says what you changed (how many
         for id in ids {
             let mine: Vec<&MemoryRevision> = ended.iter().filter(|r| r.memory.id == id).collect();
             let before = (!created.contains(&id)).then(|| mine.first().map(|r| (*r).clone())).flatten();
-            let current = self.db.memory(&id)?;
-            let last = self.db.memory_revisions(&id)?.into_iter().last();
+            let current = self.k.db.memory(&id)?;
+            let last = self.k.db.memory_revisions(&id)?.into_iter().last();
             let (did, still) = match taken.get(&id) {
                 Some((reason, into)) => {
                     let reason = reason.clone();
@@ -685,7 +687,7 @@ When you finish: send a message whose first line says what you changed (how many
     pub fn consolidation_changes(&self, run: &str, lang: Lang) -> std::result::Result<Value, Refused> {
         let row = self.consolidation_row(run)?;
         let changes = self.changed_memories(run)?;
-        let undone = self.db.events_of(run, EventKind::MemoryUndone, 0)?.into_iter().last();
+        let undone = self.k.db.events_of(run, EventKind::MemoryUndone, 0)?.into_iter().last();
         let titles: HashMap<String, String> = changes.iter().map(|c| (c.id.clone(), c.title.clone())).collect();
         let items: Vec<Value> = changes
             .iter()
@@ -697,7 +699,7 @@ When you finish: send a message whose first line says what you changed (how many
                         let into = titles
                             .get(i)
                             .cloned()
-                            .or_else(|| self.db.memory(i).ok().flatten().map(|m| m.title))
+                            .or_else(|| self.k.db.memory(i).ok().flatten().map(|m| m.title))
                             .unwrap_or_else(|| i.clone());
                         tr!(lang, "并进「{into}」", "Merged into \"{into}\"")
                     }
@@ -739,7 +741,7 @@ When you finish: send a message whose first line says what you changed (how many
         if working(&row) {
             return Err(Refused::Conflict(anyhow::anyhow!("这次整理还没结束")));
         }
-        if !self.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
+        if !self.k.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
             return Err(Refused::Conflict(anyhow::anyhow!("这次整理已经撤销过了")));
         }
         let by = ChangeBy { change: MemoryChange::Restored, changed_in: None, reason: "撤销整理", into_id: None };
@@ -752,10 +754,10 @@ When you finish: send a message whose first line says what you changed (how many
             let back = match (c.did, c.before) {
                 (Did::Wrote(_), _) => {
                     let out = ChangeBy { change: MemoryChange::Removed, ..by };
-                    self.db.take_out_memory(&c.id, &out, now_ms())
+                    self.k.db.take_out_memory(&c.id, &out, now_ms())
                 }
                 // The version the memory had when the consolidation first changed it.
-                (_, Some(before)) => self.db.restore_memory(&before, &by, now_ms()),
+                (_, Some(before)) => self.k.db.restore_memory(&before, &by, now_ms()),
                 (_, None) => continue,
             };
             back?;
@@ -772,9 +774,9 @@ When you finish: send a message whose first line says what you changed (how many
             ev(EventKind::MemoryUndone, Actor::User, text.clone()).data(json!({ "restored": restored, "left": left })),
         )?;
         if let Some(team) = crate::engine::session::RecordSnapshot::of(&row.snapshot)?.team_id() {
-            let _ = self.changes.send(Change::Memory { team: team.to_string() });
+            let _ = self.k.changes.send(Change::Memory { team: team.to_string() });
         }
-        self.tell(Happened::ConsolidationUndone(run));
+        self.k.tell(Happened::ConsolidationUndone(run));
         Ok(json!({ "restored": restored, "left": left, "text": text }))
     }
 }
@@ -810,7 +812,7 @@ struct Told<'a> {
 /// `PROMPT_RUNS`), each with what was said in it, the repository's commits as `commits::told`
 /// lists them, and the memories the person deleted since.
 fn consolidation_prompt(
-    runs: &[crate::store::db::RecordRow],
+    runs: &[janus_kernel::records::RecordRow],
     told: &Told<'_>,
     commits: &str,
     deleted: &[String],
@@ -862,10 +864,11 @@ fn consolidation_prompt(
 /// What consolidation does on what happened (`Happened`): a delivered goal run may start one
 /// (`run_delivered`), and so may a saved team, from its commits (`first_from_commits`); a Solo
 /// that stops working may let the next first one in line start.
-pub(crate) struct ConsolidationListener;
+pub(crate) struct ConsolidationListener(pub(crate) std::sync::Weak<App>);
 
 impl Listener for ConsolidationListener {
-    fn heard(&self, app: &App, what: Happened<'_>) {
+    fn heard(&self, what: Happened<'_>) {
+        let Some(app) = self.0.upgrade() else { return };
         match what {
             Happened::Status { id, owner: LogOwner::Run, status } => app.run_delivered(id, status),
             // A first consolidation waiting in line looks again whether the one before it ended.
@@ -903,8 +906,8 @@ mod tests {
     use super::*;
     use crate::team::memory::said::SaidTo;
 
-    fn delivered(id: &str, goal: &str) -> crate::store::db::RecordRow {
-        crate::store::db::RecordRow {
+    fn delivered(id: &str, goal: &str) -> janus_kernel::records::RecordRow {
+        janus_kernel::records::RecordRow {
             id: id.into(),
             goal: goal.into(),
             workdir: String::new(),
@@ -912,7 +915,7 @@ mod tests {
             status: RecordStatus::Delivered,
             created_at: 0,
             kind: RecordKind::Goal,
-            origin: crate::store::db::RecordOrigin::User,
+            origin: janus_kernel::records::RecordOrigin::User,
             queue_position: None,
         }
     }

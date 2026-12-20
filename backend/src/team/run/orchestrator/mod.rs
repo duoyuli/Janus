@@ -13,16 +13,16 @@
 //! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is `engine::holding`.
 
 use crate::app::App;
-use crate::app::told::Happened;
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
 use crate::engine::acp::client::AcpConn;
-use crate::store::db::RecordRow;
 use crate::team::run::store::{AttemptUpdate, OutputRow};
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::text::{clip, short_sha};
 use janus_base::util::now_ms;
 use janus_base::wire_enum;
+use janus_kernel::records::RecordRow;
+use janus_kernel::told::Happened;
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -85,7 +85,7 @@ use crate::engine::session::RecordSnapshot;
 use crate::engine::session::converse::*;
 use crate::engine::session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
 use crate::engine::session::{Cancelled, Msg, Sender, Steer};
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
@@ -106,8 +106,8 @@ pub(crate) struct NewOutput<'a> {
 impl App {
     /// The status of a run that is not live changes: stored, and told to the global stream.
     pub(crate) fn set_stored_status(&self, run_id: &str, status: RecordStatus) -> Result<()> {
-        self.db.set_run_status(run_id, status)?;
-        self.tell(Happened::Status { id: run_id, owner: LogOwner::Run, status });
+        self.k.db.set_run_status(run_id, status)?;
+        self.k.tell(Happened::Status { id: run_id, owner: LogOwner::Run, status });
         self.pump();
         Ok(())
     }

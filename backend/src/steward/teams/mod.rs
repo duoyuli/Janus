@@ -37,8 +37,6 @@ use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, Disp
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::{Settings, TeamAccess};
-use crate::store::db::RecordsDb;
-use crate::store::db::{RecordRow, RecordsPage};
 use crate::team::Team;
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, anyhow, bail};
@@ -47,6 +45,8 @@ use janus_base::lang::Lang;
 use janus_base::text::{Clock, clip};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsPage};
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
@@ -244,7 +244,7 @@ impl App {
                 return Ok(false);
             }
             s.teams.insert(id.to_string(), TeamAccess::Ask);
-            self.db.put_app_setting(&s, now_ms())?;
+            self.k.db.put_app_setting(&s, now_ms())?;
             Ok(true)
         })();
         match opened {
@@ -321,7 +321,7 @@ impl App {
         if teams.is_empty() {
             return Ok(tr!(l, "用户还没有团队。", "The person has no team yet."));
         }
-        let loops = self.db.list::<crate::team::loops::LoopDef>()?;
+        let loops = self.k.db.list::<crate::team::loops::LoopDef>()?;
         let mut out = vec![];
         for team in &teams {
             let folder = std::path::Path::new(&team.path).file_name().map(|f| f.to_string_lossy().to_string());
@@ -362,6 +362,7 @@ impl App {
                 limit: RECENT_GOALS,
             };
             let recent: Vec<String> = self
+                .k
                 .db
                 .records_page(&page)?
                 .0
@@ -392,6 +393,7 @@ impl App {
         let projects: Vec<String> =
             self.steward_projects(s)?.into_iter().map(|(path, name)| format!("- {name} · {path}")).collect();
         let employees: Vec<String> = self
+            .k
             .db
             .list::<crate::employee::Employee>()?
             .into_iter()
@@ -639,25 +641,25 @@ mod tests {
             created_at: janus_base::util::now_ms(),
             ..draft(1, "u1", 1)
         };
-        app.db.put_dispatch(&draft).unwrap();
+        app.k.db.put_dispatch(&draft).unwrap();
         // Its employee is gone: no chat, and the draft still waits for the person.
         assert!(app.send_steward_draft("d1", Default::default()).is_err());
-        let now = app.db.dispatch("d1").unwrap().unwrap();
+        let now = app.k.db.dispatch("d1").unwrap().unwrap();
         assert_eq!((now.state, now.run, now.decided_at, now.chat_sends), (DispatchState::Draft, None, None, 0));
         // Claimed once only: a second send finds it taken and starts nothing.
-        assert!(app.db.claim_draft(&draft, "r1", 5).unwrap());
-        assert!(!app.db.claim_draft(&draft, "r2", 6).unwrap());
+        assert!(app.k.db.claim_draft(&draft, "r1", 5).unwrap());
+        assert!(!app.k.db.claim_draft(&draft, "r2", 6).unwrap());
         let refused = app.send_steward_draft("d1", Default::default()).unwrap_err();
         assert!(refused.to_string().contains("处理过"), "{refused}");
         // Left claimed by a Janus that stopped before starting it: the next check reopens it.
         app.settle_sending_drafts().unwrap();
-        let now = app.db.dispatch("d1").unwrap().unwrap();
+        let now = app.k.db.dispatch("d1").unwrap().unwrap();
         assert_eq!((now.state, now.run), (DispatchState::Draft, None));
         // Once it went, nothing reopens it.
-        assert!(app.db.claim_draft(&draft, "r1", 7).unwrap());
-        app.db.draft_went("d1").unwrap();
+        assert!(app.k.db.claim_draft(&draft, "r1", 7).unwrap());
+        app.k.db.draft_went("d1").unwrap();
         app.settle_sending_drafts().unwrap();
-        let went = app.db.dispatch("d1").unwrap().unwrap();
+        let went = app.k.db.dispatch("d1").unwrap().unwrap();
         assert_eq!((went.state, went.run.as_deref()), (DispatchState::Dispatched, Some("r1")));
     }
 
@@ -667,19 +669,19 @@ mod tests {
     #[test]
     fn a_stored_state_janus_does_not_know_is_an_error_not_a_default() {
         let (app, _) = crate::steward::tests::ready("steward-unknown-state");
-        app.db.put_dispatch(&draft(1, "u1", 1)).unwrap();
-        app.db.add_message(&said(2)).unwrap();
-        assert_eq!(app.db.drafts().unwrap().len(), 1);
-        assert_eq!(app.db.messages(0).unwrap().len(), 1);
-        let poke = |sql: &str| app.db.conn().execute(sql, []).unwrap();
+        app.k.db.put_dispatch(&draft(1, "u1", 1)).unwrap();
+        app.k.db.add_message(&said(2)).unwrap();
+        assert_eq!(app.k.db.drafts().unwrap().len(), 1);
+        assert_eq!(app.k.db.messages(0).unwrap().len(), 1);
+        let poke = |sql: &str| app.k.db.conn().execute(sql, []).unwrap();
         poke("UPDATE steward_dispatches SET via = 'fax'");
-        assert!(app.db.dispatch("d1").is_err());
+        assert!(app.k.db.dispatch("d1").is_err());
         poke("UPDATE steward_dispatches SET via = 'app', state = 'later'");
-        assert!(app.db.dispatch("d1").is_err());
+        assert!(app.k.db.dispatch("d1").is_err());
         poke("UPDATE steward_messages SET kind = 'aside'");
-        assert!(app.db.messages(0).is_err());
+        assert!(app.k.db.messages(0).is_err());
         poke("UPDATE steward_messages SET kind = 'user', images = 'not json'");
-        assert!(app.db.messages(0).is_err());
+        assert!(app.k.db.messages(0).is_err());
     }
 
     /// The steward sees every team, each with its folder, whether it may draft for it, its members
@@ -692,7 +694,7 @@ mod tests {
         let dir = janus_base::testkit::scratch::dir("steward-list-teams");
         let app = crate::app::test_app(&dir);
         let agent = crate::agents::test_agent("codex-1", "codex", json!({ "options": { "controls": [] } }));
-        app.db.put_config(janus_store::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
+        app.k.db.put_config(janus_store::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });
             app.save_employee(&janus_base::testkit::input(body)).unwrap();
@@ -733,14 +735,14 @@ mod tests {
             decided_at: None,
             chat_sends: 0,
         };
-        app.db.put_dispatch(&draft).unwrap();
+        app.k.db.put_dispatch(&draft).unwrap();
         let mut wrong = ask.clone();
         wrong.insert("zz-gone".into(), super::TeamAccess::Ask);
         assert!(app.save_steward_settings(crate::steward::tests::typed(json!({ "teams": wrong }))).is_err());
-        assert_eq!(app.db.drafts().unwrap().len(), 1, "the draft is still there");
+        assert_eq!(app.k.db.drafts().unwrap().len(), 1, "the draft is still there");
         assert_eq!(app.steward_settings().unwrap().team(&hidden.id), super::TeamAccess::Ask);
         app.save_steward_settings(crate::steward::tests::typed(json!({ "teams": ask }))).unwrap();
-        assert!(app.db.drafts().unwrap().is_empty(), "turned off, its drafts go");
+        assert!(app.k.db.drafts().unwrap().is_empty(), "turned off, its drafts go");
         let again = json!({ "id": hidden.id, "name": "Secret", "path": folder.to_string_lossy(), "lead": "ada",
             "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": "", "aboutYou": true });
         app.save_team(&janus_base::testkit::input(again)).unwrap();
@@ -748,7 +750,7 @@ mod tests {
         let mut settings = super::Settings::default();
         settings.teams.insert(seen.id.clone(), super::TeamAccess::Ask);
         settings.teams.insert(hidden.id.clone(), super::TeamAccess::Off);
-        app.db.delete_config(janus_store::ConfigKind::Employee, "bob").unwrap();
+        app.k.db.delete_config(janus_store::ConfigKind::Employee, "bob").unwrap();
         let listed = app.list_teams(&settings, Lang::En).unwrap();
         assert_eq!(
             listed,

@@ -8,9 +8,9 @@ use super::*;
 
 /// The run's agent is Codex, which takes steering.
 fn on_codex(h: &Harness) {
-    let mut agent = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    let mut agent = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     agent["kind"] = json!("codex");
-    h.app.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
 }
 

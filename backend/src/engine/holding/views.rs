@@ -7,11 +7,11 @@ use crate::engine::holding::store::HoldingDb;
 use crate::engine::session::RecordSnapshot;
 use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_title};
 use crate::engine::view::{resources, suggest};
-use crate::store::db::RecordsDb;
-use crate::store::db::{RecordRow, RecordsPage};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsPage};
 use janus_model::chat::{ChatDir, ChatPlace};
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
@@ -133,6 +133,7 @@ impl App {
         };
         let teams = self.teams()?;
         let mut out: Vec<String> = self
+            .k
             .db
             .records_page(&page)?
             .0
@@ -154,8 +155,8 @@ impl App {
     /// laid out as `layout` asks. `None` when there is no such run.
     // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
     pub fn record_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RecordView>> {
-        let Some(row) = self.db.record(id)? else { return Ok(None) };
-        let mut words = Words::of(lang, &row.snapshot, self.time_zone());
+        let Some(row) = self.k.db.record(id)? else { return Ok(None) };
+        let mut words = Words::of(lang, &row.snapshot, self.k.time_zone());
         let token_reference =
             janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
                 .and_then(|s| s.token_reference);
@@ -166,11 +167,11 @@ impl App {
         // A replayed position has no live session to work or to be held.
         let live = until.is_none() && self.holding(id).is_some();
         let facts = self.facts(&row);
-        let work = row.kind.dirs(&self.cfg.layout, id).work;
+        let work = row.kind.dirs(&self.k.cfg.layout, id).work;
         let show = |f: &Fold, replaying: bool| {
             let mut view = f.view(live, replaying, &words, layout.clone());
             view.state.report_problems_with_logs(id);
-            view.docs = f.docs(&work, &self.cfg.host_home);
+            view.docs = f.docs(&work, &self.k.cfg.host_home);
             view.title = words.title.clone();
             view.token_note = words.token_note(token_reference);
             view.page = f.page(&view, &words, layout.session.as_deref());
@@ -178,7 +179,7 @@ impl App {
         };
         let mut view = match until {
             Some(until) => show(&self.fold_until(id, until)?, true),
-            None => self.views.current(id, |after| self.db.events(id, after), |f| show(f, false))?,
+            None => self.views.current(id, |after| self.k.db.events(id, after), |f| show(f, false))?,
         };
         view.actions = ops::answers(|op| facts.allowed(op), until.is_some(), lang);
         Ok(Some(view))
@@ -204,7 +205,7 @@ impl App {
     /// conversation that is not there.
     // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
     pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
-        let Some(row) = self.db.record(id)? else { return Ok(None) };
+        let Some(row) = self.k.db.record(id)? else { return Ok(None) };
         let live = self.holding(id).is_some();
         // The run's fold only for the agent's commands: a working directory listed after `@` does not
         // hold up the run's view.
@@ -214,7 +215,7 @@ impl App {
         {
             let snapshot = RecordSnapshot::of(&row.snapshot)?;
             let agent = snapshot.members().iter().find(|m| m.id == member).map(|m| m.agent.as_str());
-            if let Some(d) = agent.map(|c| self.db.last_commands(c)).transpose()?.flatten() {
+            if let Some(d) = agent.map(|c| self.k.db.last_commands(c)).transpose()?.flatten() {
                 menu = suggest::Menu { commands: crate::engine::view::commands_in(&d), said: suggest::Said::Elsewhere };
             }
         }
@@ -229,7 +230,7 @@ impl App {
     pub fn session_resources(&self, id: &str, key: &str, lang: Lang) -> Result<Option<resources::Resources>> {
         let Some(Some((whose, agent_mcp))) = self.with_fold(id, None, |f| f.whose(key))? else { return Ok(None) };
         use EventKind::{AttemptStarted, McpRouted, MemberStatus, SkillUsed};
-        let evs = self.db.events_of_kinds(id, &[AttemptStarted, MemberStatus, McpRouted, SkillUsed])?;
+        let evs = self.k.db.events_of_kinds(id, &[AttemptStarted, MemberStatus, McpRouted, SkillUsed])?;
         let own: Vec<&Event> = evs.iter().filter(|e| whose.holds(e)).collect();
         // The newest opening of this session says what it was given.
         let delivered = own
@@ -250,8 +251,8 @@ impl App {
     /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it
     /// (`Fold::asks`); the steward reads it for the runs it dispatched.
     pub(crate) fn run_asks(&self, row: &RecordRow, lang: Lang) -> Result<Asks> {
-        let words = Words::of(lang, &row.snapshot, self.time_zone());
+        let words = Words::of(lang, &row.snapshot, self.k.time_zone());
         let live = self.holding(&row.id).is_some();
-        self.views.current(&row.id, |after| self.db.events(&row.id, after), |f| f.asks(live, &words))
+        self.views.current(&row.id, |after| self.k.db.events(&row.id, after), |f| f.asks(live, &words))
     }
 }

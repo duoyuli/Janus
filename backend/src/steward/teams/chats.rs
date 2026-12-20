@@ -8,7 +8,7 @@ use crate::agents::Agent;
 use crate::chat::ChatStart;
 use crate::chat::store::ChatsDb;
 use crate::employee::Employee;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 use janus_model::chat::ChatWith;
 use janus_model::record::Actor;
 use janus_model::record::log::Event;
@@ -39,6 +39,7 @@ impl App {
         let teams = self.open_teams(s)?;
         let mut seen = HashSet::new();
         Ok(self
+            .k
             .db
             .chat_projects(CHATTED_PROJECTS)?
             .into_iter()
@@ -74,6 +75,7 @@ impl App {
         let employee = employee.trim();
         if !employee.is_empty() {
             let found = self
+                .k
                 .db
                 .list::<Employee>()?
                 .into_iter()
@@ -84,10 +86,11 @@ impl App {
             }
             return Ok(ChatWho::Employee(found.id));
         }
-        if let Some(agent) = self.db.last_chat_agent()?.filter(|a| self.spec_for(a).is_ok()) {
+        if let Some(agent) = self.k.db.last_chat_agent()?.filter(|a| self.spec_for(a).is_ok()) {
             return Ok(ChatWho::Agent(agent));
         }
-        self.db
+        self.k
+            .db
             .list::<Agent>()?
             .into_iter()
             .find(|a| self.spec_for(&a.id).is_ok())
@@ -138,7 +141,7 @@ impl App {
             ChatWho::Agent(id) => (ChatWith::Agent, self.agent_as_last_chatted(id)?),
         };
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
-        let text = goal_text(d, &self.clock(), self.language());
+        let text = goal_text(d, &self.k.clock(), self.k.language());
         let start = ChatStart { id: run.to_string(), with, employee, project: project.clone(), text, images };
         self.start_chat(start, janus_model::record::status::RunOrigin::Steward)?;
         Ok(())
@@ -148,6 +151,7 @@ impl App {
     /// the steward put in. From then on, it is theirs, and its turns stay out of the conversation.
     pub(super) fn chat_taken_over(&self, d: &Dispatch, run: &str) -> Result<bool> {
         let said = self
+            .k
             .db
             .events_of_kinds(run, &[EventKind::UserMessage])?
             .into_iter()
@@ -160,6 +164,7 @@ impl App {
     /// tool call), since the message that began the turn; none when it said nothing.
     pub(super) fn chat_last_words(&self, run: &str, upto: i64) -> Result<Option<String>> {
         let said: Vec<Event> = self
+            .k
             .db
             .events_of_kinds(run, &[EventKind::UserMessage, EventKind::MemberMessage])?
             .into_iter()

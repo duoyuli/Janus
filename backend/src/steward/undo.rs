@@ -10,9 +10,9 @@ use crate::app::App;
 use crate::steward::store::StewardDb;
 use crate::steward::store::activity::{Activity, ActivityData, DispatchedLog, PassedTo, TidiedLog};
 use crate::steward::store::teams::DispatchTarget;
-use crate::store::db::RecordsDb;
 use anyhow::{Context, Result, bail};
 use janus_base::util::now_ms;
+use janus_kernel::records::RecordsDb;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -84,7 +84,7 @@ impl<'a> Undo<'a> {
             }
             Undo::Noted(id) => app.take_back_blocked(id)?,
             Undo::FollowUp { id, did } => app.follow_up_undo_blocked(id, did)?,
-            Undo::Dispatched(d) => match (&d.to, app.db.record(&d.run)?) {
+            Undo::Dispatched(d) => match (&d.to, app.k.db.record(&d.run)?) {
                 (PassedTo::Chat { .. }, _) => Some("对话不能撤销：要停下这一轮就在对话里停".into()),
                 (PassedTo::Team { .. }, None) => Some("这个任务已经删了".into()),
                 (PassedTo::Team { .. }, Some(row)) => app.stop_blocked(DispatchTarget::Team, &row),
@@ -99,7 +99,7 @@ impl<'a> Undo<'a> {
             Undo::Noted(id) => app.take_back_follow_up(id)?,
             Undo::FollowUp { id, did } => app.undo_follow_up(id, did)?,
             Undo::Dispatched(d) => {
-                let row = app.db.record(&d.run)?.context("这个任务已经删了")?;
+                let row = app.k.db.record(&d.run)?.context("这个任务已经删了")?;
                 app.stop_run_or_turn(DispatchTarget::Team, &row).await?;
             }
             Undo::Tidied(t) => {
@@ -122,23 +122,23 @@ impl App {
     /// to close.
     // @project-doc docs/domains/20261202-steward.md#wakes
     pub async fn undo_steward(self: &Arc<Self>, id: &str) -> Result<Value> {
-        let e = self.db.activity_entry(id)?.context("没有这条记录")?;
+        let e = self.k.db.activity_entry(id)?.context("没有这条记录")?;
         if let Some(why) = self.undo_blocked(&e, &self.undo_look()) {
             bail!(why);
         }
         let undo = Undo::of(&e.data).context("这一步没有可以撤销的")?;
         // Claimed before it is done: a second undo of the row at once finds it taken.
-        if !self.db.claim_undo(id, now_ms())? {
+        if !self.k.db.claim_undo(id, now_ms())? {
             bail!("这一步已经撤销过了");
         }
         let left = match undo.run(self).await {
             Ok(Undone::Whole) => vec![],
             Ok(Undone::Part { left, rest }) => {
-                self.db.release_undo(&Activity { data: rest, undone_at: None, ..e.clone() })?;
+                self.k.db.release_undo(&Activity { data: rest, undone_at: None, ..e.clone() })?;
                 left
             }
             Err(err) => {
-                self.db.release_undo(&e)?;
+                self.k.db.release_undo(&e)?;
                 return Err(err);
             }
         };

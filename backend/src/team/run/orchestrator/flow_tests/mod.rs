@@ -51,14 +51,14 @@ mod worktrees;
 #[tokio::test(flavor = "multi_thread")]
 async fn agent_requests_reach_the_person() {
     let h = harness("requests", &[("lead", false), ("m1", false)], json!({ "T1": ["permission"], "T2": ["elicit"] }));
-    let mut agent = h.app.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
+    let mut agent = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     agent["options"]["controls"].as_array_mut().unwrap().push(json!({ "id": "plan_mode", "name": "Plan", "type": "boolean", "via": "config", "current": false, "permission": true, "options": [] }));
-    h.app.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     // The agent starts in Plan mode and the employee asks for it: Janus switches it off.
     std::fs::write(h.dir.join("fake/plan-on"), "").unwrap();
-    let mut employee = h.app.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
+    let mut employee = h.app.k.db.get_config(ConfigKind::Employee, "m1").unwrap().unwrap();
     employee["session"] = json!({ "mode": "full", "plan_mode": true });
-    h.app.db.put_config(ConfigKind::Employee, "m1", &employee, now_ms()).unwrap();
+    h.app.k.db.put_config(ConfigKind::Employee, "m1", &employee, now_ms()).unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
 
     wait_until(&h.app, &run, "permission request", |e| has(e, "approval.requested")).await;

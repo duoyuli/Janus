@@ -20,7 +20,6 @@ use crate::agents::local_config::import_local;
 use crate::agents::local_config::local_source;
 use crate::agents::session_options::mark_defaults;
 use crate::app::App;
-use crate::app::told::Happened;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
@@ -29,6 +28,7 @@ use janus_base::lang::Lang;
 use janus_base::util::check_id;
 use janus_base::util::expand_home;
 use janus_base::util::now_ms;
+use janus_kernel::told::Happened;
 use janus_store::ConfigKind;
 use janus_store::Setting;
 use serde::{Deserialize, Serialize};
@@ -452,12 +452,12 @@ pub(crate) fn test_view(id: &str, kind: &str, phase: AgentPhase, extra: Value) -
 impl App {
     /// What Janus keeps for one agent (`Layout::agent`): its configuration directory and HOME.
     pub(crate) fn agent_dir(&self, id: &str) -> PathBuf {
-        self.cfg.layout.agent(id)
+        self.k.cfg.layout.agent(id)
     }
 
     /// The agent's configuration directory (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`).
     pub(crate) fn agent_config(&self, id: &str) -> PathBuf {
-        self.cfg.layout.agent_config(id)
+        self.k.cfg.layout.agent_config(id)
     }
 
     /// For an account login, whether the account's credentials are in its home; `None` for an
@@ -468,7 +468,7 @@ impl App {
 
     pub(crate) fn redact(&self, id: &str, text: &str) -> String {
         let mut out = text.to_string();
-        let Ok(secrets) = read_secrets(&self.cfg.layout.agent_secrets(id)) else { return "<secret>".into() };
+        let Ok(secrets) = read_secrets(&self.k.cfg.layout.agent_secrets(id)) else { return "<secret>".into() };
         let mut values: Vec<_> = secrets
             .as_object()
             .into_iter()
@@ -501,7 +501,7 @@ impl App {
     /// Everywhere else a private value is only its name.
     pub fn agent_env(&self, id: &str) -> Result<Value> {
         let c = self.agent(id)?;
-        let secrets = read_secrets(&self.cfg.layout.agent_secrets(id))?;
+        let secrets = read_secrets(&self.k.cfg.layout.agent_secrets(id))?;
         let env: BTreeMap<&String, &str> = c
             .env
             .iter()
@@ -511,20 +511,20 @@ impl App {
     }
 
     pub fn agent(&self, id: &str) -> Result<Agent> {
-        self.db.get::<Agent>(id)?.ok_or_else(|| anyhow!("Agent {id} 不存在"))
+        self.k.db.get::<Agent>(id)?.ok_or_else(|| anyhow!("Agent {id} 不存在"))
     }
 
     /// Agents as the UI sees them (`AgentView`): the record plus derived state, never
     /// secret values.
     pub(crate) fn agents(&self) -> Result<Vec<AgentView>> {
         let mut out = vec![];
-        for mut agent in self.db.list::<Agent>()? {
+        for mut agent in self.k.db.list::<Agent>()? {
             let id = agent.id.clone();
-            let secrets = read_secrets(&self.cfg.layout.agent_secrets(&id))?;
+            let secrets = read_secrets(&self.k.cfg.layout.agent_secrets(&id))?;
             let home = self.agent_config(&id);
             let logged_in = self.logged_in(&agent);
             let login_log = agent.login_state().is_some().then(|| {
-                self.redact(&id, &janus_base::util::file_tail(&self.cfg.layout.agent_logs(&id).join("login.log"), 12))
+                self.redact(&id, &janus_base::util::file_tail(&self.k.cfg.layout.agent_logs(&id).join("login.log"), 12))
             });
             let mut options = agent.options.take().unwrap_or_default();
             mark_defaults(&mut options, agent.kind);
@@ -555,7 +555,8 @@ impl App {
         let auth = auth_desc.id;
         // Editing keeps its id. A new agent gets the id asked for (`newId`, or an `id` no agent has)
         // if no agent or folder goes by it, else a readable one that also names its folder.
-        let editing = !input.id.trim().is_empty() && self.db.get_config(ConfigKind::Agent, input.id.trim())?.is_some();
+        let editing =
+            !input.id.trim().is_empty() && self.k.db.get_config(ConfigKind::Agent, input.id.trim())?.is_some();
         let id = match (editing, input.id.trim(), input.new_id.trim()) {
             (true, id, _) => id.to_string(),
             (false, "", "") => self.suggest_agent_id(kind.as_str(), input.name.trim())?,
@@ -568,7 +569,7 @@ impl App {
                 wanted.to_string()
             }
         };
-        let prev = self.db.get::<Agent>(&id)?;
+        let prev = self.k.db.get::<Agent>(&id)?;
         if let Some(p) = &prev
             && p.kind != kind
         {
@@ -579,7 +580,7 @@ impl App {
             n => n.to_string(),
         };
         let dir = self.agent_dir(&id);
-        let secrets_file = self.cfg.layout.agent_secrets(&id);
+        let secrets_file = self.k.cfg.layout.agent_secrets(&id);
         let mut secrets = read_secrets(&secrets_file)?;
         let mut env = parse_env(&input.env_text, |name| {
             if kind.profile().env_holds_secrets { private_env_value(&secrets, name) } else { None }
@@ -640,8 +641,8 @@ impl App {
     /// Write an agent's record and tell the app it changed: a check or a login moves on in
     /// the background, and the app reads the agent again when it hears.
     pub(crate) fn put_agent(&self, c: &Agent) -> Result<()> {
-        self.db.put(c, now_ms())?;
-        let _ = self.changes.send(crate::app::Change::Agents(c.id.clone()));
+        self.k.db.put(c, now_ms())?;
+        let _ = self.k.changes.send(janus_kernel::Change::Agents(c.id.clone()));
         Ok(())
     }
 
@@ -651,8 +652,8 @@ impl App {
         if c.auth != AuthMethod::Import {
             return Ok(None);
         }
-        let src = local_source(c.kind, c.source.as_deref().unwrap_or_default(), &self.cfg.host_home);
-        let (copied, env) = import_local(c.kind, &src, home, &self.cfg.host_home)?;
+        let src = local_source(c.kind, c.source.as_deref().unwrap_or_default(), &self.k.cfg.host_home);
+        let (copied, env) = import_local(c.kind, &src, home, &self.k.cfg.host_home)?;
         if copied.is_empty() && env.is_empty() {
             bail!("在 {} 和你的 shell 环境中都没有找到可以复制的配置", src.display());
         }
@@ -662,7 +663,7 @@ impl App {
     /// Whether an agent has `id`, or a folder already goes by it.
     // Taken and written under `agent_saves`: two new agents never get one id.
     fn agent_id_taken(&self, id: &str) -> Result<bool> {
-        Ok(self.db.get_config(ConfigKind::Agent, id)?.is_some() || self.agent_dir(id).exists())
+        Ok(self.k.db.get_config(ConfigKind::Agent, id)?.is_some() || self.agent_dir(id).exists())
     }
 
     /// `codex`, then `codex-magpie` (from the name) or `codex-2`: short, readable, unique.
@@ -687,11 +688,11 @@ impl App {
     pub(crate) fn remove_agent(&self, id: &str) -> Result<()> {
         // The id names the paths removed below.
         check_id(id)?;
-        self.db.delete_config(ConfigKind::Agent, id)?;
-        for path in self.cfg.layout.agent_paths(id) {
+        self.k.db.delete_config(ConfigKind::Agent, id)?;
+        for path in self.k.cfg.layout.agent_paths(id) {
             janus_base::layout::remove(&path);
         }
-        self.tell(Happened::AgentGone(id));
+        self.k.tell(Happened::AgentGone(id));
         Ok(())
     }
 }
@@ -755,7 +756,7 @@ mod tests {
         let app = crate::app::test_app(&dir);
         let stored = written_as_json();
         for c in &stored {
-            app.db.put_config(ConfigKind::Agent, str_of(c, "id"), c, 1).unwrap();
+            app.k.db.put_config(ConfigKind::Agent, str_of(c, "id"), c, 1).unwrap();
         }
         let views: Vec<Value> = app.agents().unwrap().iter().map(|v| json!(v)).collect();
         for (c, v) in stored.iter().zip(&views) {
@@ -824,7 +825,7 @@ mod tests {
         assert_eq!(suggest("", ""), "agent");
         let mut stored = written_as_json().into_iter().find(|c| c["kind"] == "codex").unwrap();
         stored["id"] = json!("codex");
-        app.db.put_config(ConfigKind::Agent, "codex", &stored, 1).unwrap();
+        app.k.db.put_config(ConfigKind::Agent, "codex", &stored, 1).unwrap();
         assert_eq!(suggest("codex", "Magpie"), "codex-magpie");
         assert_eq!(suggest("codex", "Codex Work"), "codex-work");
         assert_eq!(suggest("codex", "codex"), "codex-2");

@@ -3,8 +3,8 @@
 //! then does; a clean round is delivered without it.
 
 use super::*;
-use crate::store::db::RecordsDb;
 use janus_base::lang::Lang;
+use janus_kernel::records::RecordsDb;
 
 fn held(evs: &[Event]) -> Vec<&Event> {
     evs.iter().filter(|e| e.kind.as_str() == "run.delivery_held").collect()
@@ -174,7 +174,7 @@ async fn unfinished_work_stays_off_the_branch_until_accepted() {
     assert_eq!(head(&h.repo), tip, "the branch did not move");
     assert!(!h.repo.join("notes.md").exists(), "the checkout did not change");
     // Its row in the lists says so in amber, as its card does.
-    let row = &h.app.listed(vec![h.app.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap()[0];
+    let row = &h.app.listed(vec![h.app.k.db.record(&run).unwrap().unwrap()], Lang::Zh).unwrap()[0];
     assert_eq!((row.label.text.as_str(), row.label.tone), ("已交付 · 有没完成的", janus_base::pill::Tone::Amber));
 
     // A question answered: the files are as the delivery left them, so it stands as it was, with
@@ -324,7 +324,7 @@ async fn a_rejection_of_merged_work_holds_what_came_after() {
     let tip = head(&h.repo);
 
     // The lead's own edit after the delivery, then a verification of T1 that rejects it.
-    let workdir = serde_json::to_value(h.app.db.record(&run).unwrap().unwrap()).unwrap()["workdir"]
+    let workdir = serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["workdir"]
         .as_str()
         .map(PathBuf::from)
         .unwrap();

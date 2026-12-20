@@ -26,14 +26,14 @@ impl App {
     /// made: the app shows a frame only while no newer record of the same output has reached it.
     // @project-doc docs/interfaces/20261031-acp_integration.md#live_frames
     pub(crate) fn live<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, mut data: Value) {
-        if self.live.receiver_count() == 0 {
+        if self.k.live.receiver_count() == 0 {
             return;
         }
         data["actor"] = json!(ctx.member);
         data["subtask"] = json!(ctx.subtask);
         data["attempt"] = json!(ctx.attempt);
         data["seq"] = json!(h.hub().log.last_seq());
-        let _ = self.live.send(Live { run: h.hub().id.clone(), data });
+        let _ = self.k.live.send(Live { run: h.hub().id.clone(), data });
     }
 
     /// The preview of what changed since the last frame: the text and thought not yet recorded,

@@ -677,7 +677,7 @@ impl App {
     /// A message's ACP prompt: its text, the images pasted with it, and the working-directory files it
     /// mentions as `@path` (`acp_view::resource_links`).
     pub(crate) fn prompt_blocks<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, text: &str) -> Vec<Value> {
-        let mut blocks = janus_model::attachments::prompt_blocks(&self.cfg.layout, text, takes_images(conn));
+        let mut blocks = janus_model::attachments::prompt_blocks(&self.k.cfg.layout, text, takes_images(conn));
         blocks.extend(crate::engine::acp::updates::resource_links(text, &h.hub().workdir));
         blocks
     }

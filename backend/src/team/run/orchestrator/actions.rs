@@ -4,8 +4,8 @@
 use super::*;
 use crate::engine::action::{Said, SessionTarget};
 use crate::engine::session::{SendTo, Withdrawal};
-use crate::store::db::RecordsDb;
 use crate::team::run::lead;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::run::event_data::PauseReason;
 
@@ -59,7 +59,7 @@ impl App {
         let kinds =
             [EventKind::RunMergeHandedBack, EventKind::RunDelivered, EventKind::RunMerged, EventKind::RunAccepted];
         let Some(events) =
-            janus_base::config::logged(self.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")
+            janus_base::config::logged(self.k.db.events_of_kinds(run_id, &kinds), "reading the last merge stop")
         else {
             return vec![];
         };
@@ -88,7 +88,7 @@ impl App {
     /// operation left unfinished there) goes to the lead: it resolves that, not the person.
     pub(crate) async fn act_on_run(self: &Arc<Self>, run_id: &str, action: &RecordAction) -> Result<(), Refused> {
         match self.run_action(run_id, action).await {
-            Err(Refused::Invalid(err)) => match merge_handback(&err, MergeAt::Acceptance, self.run_lang(run_id)) {
+            Err(Refused::Invalid(err)) => match merge_handback(&err, MergeAt::Acceptance, self.k.run_lang(run_id)) {
                 Some(hand) => self.hand_back_to_lead(run_id, &hand).await,
                 None => Err(Refused::Invalid(err)),
             },
@@ -108,7 +108,7 @@ impl App {
             // The service holds it: `action` asks the rule with what the service knows.
             Some(run) => run,
             None => {
-                let Some(row) = self.db.record(run_id)? else { return Err(Refused::NotFound) };
+                let Some(row) = self.k.db.record(run_id)? else { return Err(Refused::NotFound) };
                 let facts = self.stored_goal_facts(&row);
                 if let Some(op) = action.op() {
                     facts.allowed(op)?;
@@ -264,7 +264,7 @@ impl App {
     /// What the lead's question `key` asked the person (`question.escalated`).
     fn asked_question(&self, run_id: &str, key: &str) -> String {
         let asked = janus_base::config::logged(
-            self.db.events_of(run_id, EventKind::QuestionEscalated, 0),
+            self.k.db.events_of(run_id, EventKind::QuestionEscalated, 0),
             "reading a question",
         );
         asked
@@ -294,7 +294,7 @@ impl App {
         run.wake.notify_one();
         run.unpaused.notify_waiters();
         // The lists show it paused or at work again while its status stays (D1).
-        self.tell(Happened::Relisted(&run.hub.id));
+        self.k.tell(Happened::Relisted(&run.hub.id));
         // A paused run gives its slot to the queue; resuming takes one again.
         self.pump();
         Ok(())
@@ -348,7 +348,7 @@ impl App {
     /// paused, and the slot goes to the queue meanwhile, as with the person's pause.
     pub(crate) fn after_janus_pause(&self, run: &Run) {
         run.wake.notify_one();
-        self.tell(Happened::Relisted(&run.hub.id));
+        self.k.tell(Happened::Relisted(&run.hub.id));
         self.pump();
     }
 
@@ -402,7 +402,7 @@ impl App {
     /// the delivery withdrawn. A live run's lead keeps its conversation open in the worktree, so
     /// the worktree stays; the next start removes it once nothing works there (`recover`).
     fn accept(&self, run_id: &str, live: Option<&Run>) -> Result<()> {
-        let row = self.db.record(run_id)?.context("run not found")?;
+        let row = self.k.db.record(run_id)?.context("run not found")?;
         if row.status != RecordStatus::Delivered {
             bail!("只有已交付的任务 可以验收");
         }
@@ -415,7 +415,7 @@ impl App {
             Some(run) => self.set_status(run, RecordStatus::Accepted)?,
             None => self.set_stored_status(run_id, RecordStatus::Accepted)?,
         }
-        for (key, _) in crate::engine::session::history::open_lead_questions(&self.db.events(run_id, 0)?) {
+        for (key, _) in crate::engine::session::history::open_lead_questions(&self.k.db.events(run_id, 0)?) {
             if let Some(run) = live {
                 run.hub.st.lock().unwrap().pending.remove(&key);
             }

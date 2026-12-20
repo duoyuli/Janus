@@ -374,7 +374,7 @@ impl App {
         latest: &std::collections::HashMap<String, String>,
         pending: Option<&[String]>,
     ) -> Option<String> {
-        let l = self.language();
+        let l = self.k.language();
         let Some(pending) = pending else {
             return Some(tr!(
                 l,
@@ -396,7 +396,7 @@ impl App {
     /// since; committed as the person's, and every activity row of the commit undone. What the person
     /// put back is theirs from then on: the steward suggests, and does not write it again.
     pub(crate) fn restore_wiki(&self, name: &str, commit: &str) -> Result<()> {
-        let l = self.language();
+        let l = self.k.language();
         let _wiki = self.steward.wiki.lock().unwrap();
         let store = self.wiki();
         let latest = store.latest_commits();
@@ -428,7 +428,7 @@ impl App {
                 }
             }
         }
-        self.db.set_wiki_commit_undone(commit, now_ms())?;
+        self.k.db.set_wiki_commit_undone(commit, now_ms())?;
         Ok(())
     }
 
@@ -437,13 +437,13 @@ impl App {
     pub(crate) fn wiki_page_gone(&self, store: &Store, name: &str) -> Result<()> {
         let t = title(name);
         let left = store.resolve(t).is_some();
-        self.db.wiki_page_gone(name, (!left).then_some(t), now_ms())
+        self.k.db.wiki_page_gone(name, (!left).then_some(t), now_ms())
     }
 
     /// The person writes page `name` (its path) whole (`text`), or makes a new one titled
     /// `name` of `kind` when it has no text; committed as theirs.
     pub fn save_wiki_page(&self, ask: PageSave) -> Result<Value> {
-        let l = self.language();
+        let l = self.k.language();
         let name = ask.name.trim().to_string();
         let store = self.wiki();
         store.ensure(l)?;
@@ -487,7 +487,7 @@ impl App {
 
     /// The person removes page `name`.
     pub fn delete_wiki_page(&self, name: &str) -> Result<Value> {
-        let l = self.language();
+        let l = self.k.language();
         let _wiki = self.steward.wiki.lock().unwrap();
         let store = self.wiki();
         store.remove(name)?;
@@ -506,7 +506,7 @@ impl App {
 
     /// Commit page `name` as `author` with `line` saying what changed, and log it.
     fn commit_page(&self, store: &Store, name: &str, author: Author, line: &str) -> Result<Option<String>> {
-        let l = self.language();
+        let l = self.k.language();
         let t = title(name);
         let sha = store.commit(&[&format!("{name}.md")], author, &tr!(l, "「{t}」：{line}", "{t}: {line}"))?;
         if let Some(sha) = &sha {
@@ -519,8 +519,8 @@ impl App {
     /// The person takes suggestion `id`: the change is made to their words, as theirs, while
     /// those are still what was suggested against.
     pub fn adopt_suggestion(&self, id: &str) -> Result<Value> {
-        let l = self.language();
-        let mut g = self.db.suggestion(id)?.context("没有这条建议")?;
+        let l = self.k.language();
+        let mut g = self.k.db.suggestion(id)?.context("没有这条建议")?;
         if g.state != SuggestionState::Open {
             bail!("这条建议已经处理过了");
         }
@@ -530,7 +530,7 @@ impl App {
         let void = |g: &mut Suggestion, why: &str| -> Result<Value> {
             g.state = SuggestionState::Void;
             g.decided_at = Some(now_ms());
-            self.db.put_suggestion(g)?;
+            self.k.db.put_suggestion(g)?;
             self.steward_changed();
             bail!("{why}")
         };
@@ -556,10 +556,10 @@ impl App {
                 let refs = if g.refs.is_empty() { it.refs.clone() } else { g.refs.clone() };
                 lines.replace_item(item, page::render_item(item, &g.text, &refs));
                 for r in &g.refs {
-                    if let Some(c) = self.db.citation(r)? {
+                    if let Some(c) = self.k.db.citation(r)? {
                         lines.add_note(
                             r,
-                            &format!("「{}」——{} · {}", c.quote, c.source, self.clock().format(c.at, "%Y-%m-%d")),
+                            &format!("「{}」——{} · {}", c.quote, c.source, self.k.clock().format(c.at, "%Y-%m-%d")),
                         );
                     }
                 }
@@ -576,20 +576,20 @@ impl App {
         self.commit_page(&store, &path, Author::Person, &tr!(l, "采纳了管家的建议", "Took the steward's suggestion"))?;
         g.state = SuggestionState::Adopted;
         g.decided_at = Some(now_ms());
-        self.db.put_suggestion(&g)?;
+        self.k.db.put_suggestion(&g)?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
 
     /// The person leaves suggestion `id` be.
     pub fn dismiss_suggestion(&self, id: &str) -> Result<Value> {
-        let mut g = self.db.suggestion(id)?.context("没有这条建议")?;
+        let mut g = self.k.db.suggestion(id)?.context("没有这条建议")?;
         if g.state != SuggestionState::Open {
             bail!("这条建议已经处理过了");
         }
         g.state = SuggestionState::Dismissed;
         g.decided_at = Some(now_ms());
-        self.db.put_suggestion(&g)?;
+        self.k.db.put_suggestion(&g)?;
         self.steward_changed();
         Ok(json!({ "ok": true }))
     }
@@ -598,6 +598,7 @@ impl App {
     /// steward would write instead and why.
     pub(super) fn suggestion_rows(&self, page: Option<&str>, l: Lang) -> Result<Vec<Value>> {
         Ok(self
+            .k
             .db
             .open_suggestions()?
             .iter()
@@ -667,6 +668,7 @@ impl App {
             // The last look that went well, as its activity row says: kept over a restart, and a
             // look that failed is not one.
             let looked = self
+                .k
                 .db
                 .latest_activity(crate::steward::store::activity::ActivityKind::Organized)?
                 .map(|e| tr!(l, "{} 归纳过", "Organized {}", when(e.at)));
@@ -704,7 +706,7 @@ impl App {
     pub(super) fn wiki_view(&self, c: &Clock, l: Lang) -> Result<(Value, usize)> {
         let store = self.wiki();
         let pages = store.pages();
-        let unseen = self.db.wiki_unseen()?;
+        let unseen = self.k.db.wiki_unseen()?;
         let row = |p: &Page| {
             json!({
                 "name": p.name,
@@ -769,12 +771,12 @@ impl App {
     /// follow-ups about it, its own text for editing, its history, and the suggestions on it.
     /// Opening it is the person seeing what the steward changed.
     pub fn wiki_page_view(&self, name: &str, l: Lang) -> Result<Value> {
-        let c = self.clock();
+        let c = self.k.clock();
         let store = self.wiki();
         let pages = store.pages();
         let path = store.resolve(name).with_context(|| format!("没有「{name}」这一页"))?;
         let p = pages.iter().find(|p| p.name == path).cloned().with_context(|| format!("没有「{name}」这一页"))?;
-        if self.db.wiki_seen(&path, now_ms())? {
+        if self.k.db.wiki_seen(&path, now_ms())? {
             self.steward_changed();
         }
         let t = title(&path).to_string();
@@ -812,7 +814,7 @@ impl App {
                         .iter()
                         .map(|r| {
                             let n = numbered.iter().position(|x| x == r).map_or(0, |i| i + 1);
-                            match self.db.citation(r).ok().flatten() {
+                            match self.k.db.citation(r).ok().flatten() {
                                 Some(ct) => json!({
                                     "id": r,
                                     "n": n,

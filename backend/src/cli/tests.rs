@@ -17,7 +17,7 @@ async fn served(name: &str) -> (Arc<App>, impl Fn() -> Janus) {
     tokio::spawn(async move {
         let _ = axum::serve(listener, service).await;
     });
-    let token = std::fs::read_to_string(app.cfg.layout.local_token()).unwrap().trim().to_string();
+    let token = std::fs::read_to_string(app.k.cfg.layout.local_token()).unwrap().trim().to_string();
     (app, move || Janus::at(base.clone(), token.clone()))
 }
 
@@ -104,7 +104,7 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
     assert_eq!(code, 0);
     assert_eq!((agent["id"].as_str(), agent["baseUrl"].as_str()), (Some("cx"), Some("https://gw.example/v1")));
     assert!(!agent.to_string().contains("sk-cli-secret-1"), "{agent}");
-    let kept = std::fs::read_to_string(app.cfg.layout.agent_secrets("cx")).unwrap();
+    let kept = std::fs::read_to_string(app.k.cfg.layout.agent_secrets("cx")).unwrap();
     assert!(kept.contains("sk-cli-secret-1"), "the key is in the agent's secrets file");
 
     // Standing instructions given in the app, which the command has no option for.
@@ -118,17 +118,17 @@ async fn the_command_sets_up_the_three_and_prints_no_credential() {
             .await
             .unwrap();
     assert_eq!((agent["name"].as_str(), agent["baseUrl"].as_str()), (Some("Codex2"), Some("https://gw.example/v1")));
-    assert!(std::fs::read_to_string(app.cfg.layout.agent_secrets("cx")).unwrap().contains("sk-cli-secret-1"));
+    assert!(std::fs::read_to_string(app.k.cfg.layout.agent_secrets("cx")).unwrap().contains("sk-cli-secret-1"));
     assert!(agent["envText"].as_str().unwrap().contains("FAKE_DIR=/x"), "{agent}");
     assert_eq!(agent["prompt"], "Answer in French.", "a field the command does not name is kept");
 
     // Bound, as a lead: Codex can lead. The app hears of it and reads the employees again.
-    let mut heard = app.changes.subscribe();
+    let mut heard = app.k.changes.subscribe();
     let (employee, code) =
         janus(j(), "employee bind recruiter --agent cx --model gpt-x --lead", "", &no_env).await.unwrap();
     assert_eq!(code, 0);
     assert!(
-        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, crate::app::Change::Employees)),
+        std::iter::from_fn(|| heard.try_recv().ok()).any(|c| matches!(c, janus_kernel::Change::Employees)),
         "an employee bound from the command reaches the app"
     );
     assert_eq!(
@@ -178,7 +178,7 @@ async fn usage_and_a_wrong_token_are_told_apart() {
 #[tokio::test]
 async fn janus_is_found_where_it_wrote_its_address() {
     let (app, j) = served("find").await;
-    let layout = &app.cfg.layout;
+    let layout = &app.k.cfg.layout;
     let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().to_string();
     let err = Janus::find_in(layout, &closed).await.err().unwrap();
     assert!(err.to_string().contains("连不上 Janus"), "{err}");

@@ -578,7 +578,7 @@ fn only_config_rs_reads_home() {
             }
         }
     }
-    assert!(direct.is_empty(), "take the person's home from app.cfg.host_home:\n{}", direct.join("\n"));
+    assert!(direct.is_empty(), "take the person's home from app.k.cfg.host_home:\n{}", direct.join("\n"));
 }
 
 /// A test's files go in `scratch::dir`, which keeps one folder per test process and removes the
@@ -731,8 +731,6 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
 /// from their parents. Each source file belongs to the longest part its path starts with. `App`
 /// holds every part's state, so every part names it; that is not counted.
 const PARTS: &[&str] = &[
-    "store",
-    "prefs",
     "employee::seeds",
     "agents",
     "engine::launch",
@@ -957,8 +955,7 @@ fn the_parts_name_each_other_in_one_direction() {
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
     &["employee::seeds"],
-    &["store"],
-    &["devices", "prefs", "usage"],
+    &["devices", "usage"],
     &["agents"],
     &["employee", "engine::acp", "library"],
     &["engine::launch"],
@@ -1153,8 +1150,20 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-base", &[]),
     ("janus-model", &["janus-base"]),
     ("janus-store", &["janus-base"]),
+    ("janus-kernel", &["janus-base", "janus-model", "janus-store"]),
     ("janus-migrations", &["janus-base", "janus-model", "janus-store"]),
-    ("janus", &["janus-assets", "janus-base", "janus-code-mode", "janus-migrations", "janus-model", "janus-store"]),
+    (
+        "janus",
+        &[
+            "janus-assets",
+            "janus-base",
+            "janus-code-mode",
+            "janus-kernel",
+            "janus-migrations",
+            "janus-model",
+            "janus-store",
+        ],
+    ),
 ];
 
 /// The packages of Janus that the manifest at `path` depends on.
@@ -1242,11 +1251,12 @@ fn only_main_and_lan_listen_on_the_network() {
     );
 }
 
-/// Rule 10 of the merge checklist: running state is held by `App`, not by a process-wide global.
+/// Rule 10 of the merge checklist: running state is held by the kernel (`janus_kernel::Kernel`) or
+/// by `App`, not by a process-wide global.
 /// The statics that may change are listed with their reason; constant data (`LazyLock` of values
 /// that never change) is not state.
 #[test]
-fn running_state_is_held_by_app() {
+fn running_state_is_held_by_the_kernel_or_app() {
     let allowed = [
         // The ids made from the clock only go up within the process.
         ("backend/crates/janus-base/src/util.rs", "LAST"),
@@ -1266,7 +1276,7 @@ fn running_state_is_held_by_app() {
             }
         }
     }
-    assert!(found.is_empty(), "keep running state on App (rule 10):\n{}", found.join("\n"));
+    assert!(found.is_empty(), "keep running state on the Kernel or App (rule 10):\n{}", found.join("\n"));
 }
 
 /// `App` only puts the parts' state together: a lock, a map or a counter belongs to the part that
@@ -1794,7 +1804,7 @@ fn names(line: &str, name: &str, whole: bool) -> bool {
 
 /// A name the glossary retired stays retired: the service, the Mac app and the web client do not
 /// bring it back. Migrations are history and keep the names of their time, and so do the
-/// service's tests of upgraded data (`store/tests/`).
+/// service's tests of upgraded data (`app/tests/`).
 #[test]
 fn retired_names_stay_retired() {
     let mut found = Vec::new();
@@ -1803,7 +1813,7 @@ fn retired_names_stay_retired() {
     files.extend(sources("frontend/web/src", &["ts", "tsx"]));
     for path in files {
         if rel(&path).starts_with("backend/crates/janus-migrations/")
-            || rel(&path).starts_with("backend/src/store/tests/")
+            || rel(&path).starts_with("backend/src/app/tests/")
         {
             continue;
         }

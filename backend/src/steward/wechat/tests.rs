@@ -10,12 +10,13 @@ use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wechat::{Lapse, Lapsed};
 use crate::steward::store::wiki::WikiDb;
 use crate::steward::tests::typed;
-use crate::store::db::RecordsDb;
 use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use janus_base::lang::Lang;
 use janus_base::testkit::until;
+use janus_kernel::records::RecordsDb;
+use janus_kernel::testkit::TestRecords;
 use janus_model::record::RecordKind;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
@@ -219,11 +220,11 @@ async fn binding_shows_the_code_then_keeps_the_token_secret_and_receives() {
     assert_eq!(wechat(&app)["tone"], "green");
     until("receiving", || s.lock().unwrap().notices.contains(&"start")).await;
 
-    let link = app.db.wechat_link().unwrap().unwrap();
+    let link = app.k.db.wechat_link().unwrap().unwrap();
     assert_eq!((link.user_id.as_str(), link.bot_id.as_str(), link.protocol.as_str()), ("me", "bot-1", "2.4.10"));
     assert!(link.consented_at <= link.connected_at, "the consent is when the person clicked to connect");
     use std::os::unix::fs::PermissionsExt;
-    let file = app.cfg.layout.steward_wechat();
+    let file = app.k.cfg.layout.steward_wechat();
     assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(std::fs::read_to_string(&file).unwrap().contains("bt-very-secret"));
     let view = app.steward_view(Lang::Zh, None).unwrap().to_string();
@@ -294,20 +295,20 @@ async fn a_redirect_moves_the_polls_and_a_bound_bot_is_said_so() {
     app.wechat_connect().unwrap();
     until("connected", || wechat(&app)["state"] == "connected").await;
     assert!(!s2.lock().unwrap().polls.is_empty(), "polled where it was sent");
-    assert_eq!(app.db.wechat_link().unwrap().unwrap().base_url, other);
+    assert_eq!(app.k.db.wechat_link().unwrap().unwrap().base_url, other);
     app.wechat_disconnect().unwrap();
 
     s.lock().unwrap().statuses.push_back(json!({ "status": "binded_redirect" }));
     app.wechat_connect().unwrap();
     until("refused", || wechat(&app)["problem"].is_object()).await;
     assert!(wechat(&app)["problem"].to_string().contains("已经连在别处"));
-    assert!(!app.cfg.layout.steward_wechat().exists());
+    assert!(!app.k.cfg.layout.steward_wechat().exists());
 
     // A confirmation whose address is not HTTPS is not kept.
     s.lock().unwrap().statuses.push_back(confirmed("http://ilinkai.example.test", "me"));
     app.wechat_connect().unwrap();
     until("refused", || wechat(&app)["problem"].is_object()).await;
-    assert!(app.db.wechat_link().unwrap().is_none());
+    assert!(app.k.db.wechat_link().unwrap().is_none());
 }
 
 #[tokio::test]
@@ -318,7 +319,7 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
     let mut bots = said(7, "bot-1", "我自己", "ctx-x");
     bots["message_type"] = json!(2);
     // The answer waits until "typing" shows: one that comes sooner shows none.
-    let go = app.cfg.layout.home().join("go");
+    let go = app.k.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [
         said(5, "stranger", "call add_follow_up {\"text\":\"陌生人的跟进\"}", "ctx-x"),
@@ -337,10 +338,10 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
     assert!(base["channel_version"].as_str().unwrap().starts_with("2.4.10/janus-"));
     assert_eq!(s.lock().unwrap().sent_headers.as_ref().unwrap()["Authorization"], "Bearer bt-very-secret");
 
-    let texts: Vec<String> = app.db.messages(0).unwrap().into_iter().map(|m| m.text).collect();
+    let texts: Vec<String> = app.k.db.messages(0).unwrap().into_iter().map(|m| m.text).collect();
     assert_eq!(texts, [slow.as_str(), "收到"], "nobody else's words reach the steward");
-    assert!(app.db.follow_ups(0).unwrap().is_empty(), "nor wake it");
-    let prompt = std::fs::read_to_string(app.cfg.layout.steward_tmp().join("start.json")).unwrap();
+    assert!(app.k.db.follow_ups(0).unwrap().is_empty(), "nor wake it");
+    let prompt = std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap();
     assert!(prompt.contains("微信"), "it is told to answer in plain text for WeChat");
     until("typing hidden", || s.lock().unwrap().typing.ends_with(&[2])).await;
 
@@ -349,7 +350,7 @@ async fn only_the_person_who_scanned_is_answered_in_wechat() {
     assert_eq!(msgs[0]["via"], "wechat");
     assert_eq!(msgs[0]["viaLabel"], "微信");
     assert_eq!(msgs[1]["delivery"]["text"], "已发回微信");
-    assert_eq!(app.db.wechat_link().unwrap().unwrap().cursor, "c1");
+    assert_eq!(app.k.db.wechat_link().unwrap().unwrap().cursor, "c1");
     assert!(wechat(&app)["rows"][2]["value"].as_str().unwrap().contains("24 小时内能回你"));
 }
 
@@ -369,13 +370,13 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     // Sent as far as Janus knows too: stopped before that, the answer is still `sending`, and the
     // restart sends it again by design (as a loaded machine showed, 2026-12-07).
-    let said_id = app.db.messages(0).unwrap().into_iter().find(|m| m.text == "第一句").unwrap().id;
+    let said_id = app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == "第一句").unwrap().id;
     until("recorded as sent", || {
-        app.db.outbox(&said_id).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
+        app.k.db.outbox(&said_id).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
     })
     .await;
     // A restart: the same home, receiving again from where it was kept.
-    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
+    let again = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     crate::app::testkit::stand_in_steward(&again);
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
@@ -390,7 +391,7 @@ async fn a_message_fetched_again_is_answered_once_and_receiving_resumes_from_the
     assert_eq!(s.lock().unwrap().cursors[before], "c1", "it goes on from the cursor kept");
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().sent.len(), 1, "the same message is not answered twice");
-    assert_eq!(again.db.messages(0).unwrap().iter().filter(|m| m.text == "第一句").count(), 1);
+    assert_eq!(again.k.db.messages(0).unwrap().iter().filter(|m| m.text == "第一句").count(), 1);
 }
 
 #[tokio::test]
@@ -403,7 +404,7 @@ async fn files_are_not_read_and_a_late_answer_stays_on_the_mac() {
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [file] }));
     until("said so", || s.lock().unwrap().sent.len() == 1).await;
     assert!(s.lock().unwrap().sent[0].to_string().contains("暂时只能看文字、语音和图片"));
-    assert!(app.db.messages(0).unwrap().is_empty(), "nothing woke the steward");
+    assert!(app.k.db.messages(0).unwrap().is_empty(), "nothing woke the steward");
 
     let mut old = said(12, "me", "昨天的问题", "ctx");
     old["create_time_ms"] = json!(janus_base::util::now_ms() - 25 * 3600 * 1000);
@@ -452,13 +453,14 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "nothing is asked during the hour");
 
     // The hour is over: one more try, which lapses again, and it stops.
-    let id = app.db.wechat_link().unwrap().unwrap().id;
-    app.db
+    let id = app.k.db.wechat_link().unwrap().unwrap().id;
+    app.k
+        .db
         .set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: janus_base::util::now_ms() - 2 * 3600 * 1000 }))
         .unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "errcode": -14 }));
     app.wechat_resume().unwrap();
-    until("stopped", || app.db.wechat_link().unwrap().unwrap().lapse.is_some_and(|x| x.how == Lapse::Stopped)).await;
+    until("stopped", || app.k.db.wechat_link().unwrap().unwrap().lapse.is_some_and(|x| x.how == Lapse::Stopped)).await;
     let polled = s.lock().unwrap().cursors.len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "stopped for good");
@@ -466,7 +468,7 @@ async fn a_lapsed_token_pauses_an_hour_then_stops_after_one_more_try() {
 
     // Connecting again replaces it.
     connected(&app, &url, &s).await;
-    assert_eq!(app.db.wechat_link().unwrap().unwrap().lapse, None);
+    assert_eq!(app.k.db.wechat_link().unwrap().unwrap().lapse, None);
 }
 
 /// A lapse is kept with its time, both or neither: one stored without its time, or a lapse
@@ -476,16 +478,16 @@ async fn a_lapse_is_read_with_its_time_or_not_at_all() {
     let (url, s) = stand_in().await;
     let app = ready("lapse-pair", &url);
     connected(&app, &url, &s).await;
-    let id = app.db.wechat_link().unwrap().unwrap().id;
-    app.db.set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: 7 })).unwrap();
-    assert_eq!(app.db.wechat_link().unwrap().unwrap().lapse, Some(Lapsed { how: Lapse::Paused, at: 7 }));
-    app.db.set_wechat_lapse(&id, None).unwrap();
-    let raw = |sql: &str| app.db.conn().query_row(sql, [], |r| r.get::<_, Option<i64>>(0)).unwrap();
+    let id = app.k.db.wechat_link().unwrap().unwrap().id;
+    app.k.db.set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: 7 })).unwrap();
+    assert_eq!(app.k.db.wechat_link().unwrap().unwrap().lapse, Some(Lapsed { how: Lapse::Paused, at: 7 }));
+    app.k.db.set_wechat_lapse(&id, None).unwrap();
+    let raw = |sql: &str| app.k.db.conn().query_row(sql, [], |r| r.get::<_, Option<i64>>(0)).unwrap();
     assert_eq!(raw("SELECT lapsed_at FROM steward_wechat"), None, "no time left behind");
-    app.db.conn().execute("UPDATE steward_wechat SET lapse = 'paused'", []).unwrap();
-    assert!(app.db.wechat_link().is_err());
-    app.db.conn().execute("UPDATE steward_wechat SET lapse = 'gone', lapsed_at = 1", []).unwrap();
-    assert!(app.db.wechat_link().is_err());
+    app.k.db.conn().execute("UPDATE steward_wechat SET lapse = 'paused'", []).unwrap();
+    assert!(app.k.db.wechat_link().is_err());
+    app.k.db.conn().execute("UPDATE steward_wechat SET lapse = 'gone', lapsed_at = 1", []).unwrap();
+    assert!(app.k.db.wechat_link().is_err());
 }
 
 #[tokio::test]
@@ -497,23 +499,23 @@ async fn disconnecting_withdrawing_consent_or_forgetting_stops_and_removes_the_t
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     app.wechat_disconnect().unwrap();
     until("told iLink", || s.lock().unwrap().notices.contains(&"stop")).await;
-    assert!(!app.cfg.layout.steward_wechat().exists());
-    assert!(app.db.wechat_link().unwrap().is_none());
+    assert!(!app.k.cfg.layout.steward_wechat().exists());
+    assert!(app.k.db.wechat_link().unwrap().is_none());
     assert_eq!(wechat(&app)["state"], "off");
-    assert!(app.db.messages(0).unwrap().iter().any(|m| m.text == "记住这句"), "the conversation stays");
+    assert!(app.k.db.messages(0).unwrap().iter().any(|m| m.text == "记住这句"), "the conversation stays");
     let polled = s.lock().unwrap().cursors.len();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().cursors.len(), polled, "no longer receiving");
 
     connected(&app, &url, &s).await;
     app.steward_consent(typed(json!({ "agree": false }))).unwrap();
-    assert!(app.db.wechat_link().unwrap().is_none() && !app.cfg.layout.steward_wechat().exists());
+    assert!(app.k.db.wechat_link().unwrap().is_none() && !app.k.cfg.layout.steward_wechat().exists());
     assert!(app.wechat_connect().is_err(), "not without the steward's consent");
 
     app.steward_consent(typed(json!({ "agree": true }))).unwrap();
     connected(&app, &url, &s).await;
     app.forget_steward().unwrap();
-    assert!(app.db.wechat_link().unwrap().is_none() && !app.cfg.layout.steward_wechat().exists());
+    assert!(app.k.db.wechat_link().unwrap().is_none() && !app.k.cfg.layout.steward_wechat().exists());
 }
 
 #[tokio::test]
@@ -526,7 +528,7 @@ async fn cancelling_a_binding_leaves_nothing() {
     assert_eq!(wechat(&app)["state"], "off");
     s.lock().unwrap().statuses.push_back(confirmed(&url, "me"));
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(app.db.wechat_link().unwrap().is_none(), "the cancelled binding no longer polls");
+    assert!(app.k.db.wechat_link().unwrap().is_none(), "the cancelled binding no longer polls");
 }
 
 /// Approving, undoing and settings are the app's requests: a message from WeChat that asks for
@@ -558,13 +560,13 @@ async fn a_batch_of_strangers_wakes_nothing() {
         said(51, "stranger", "call add_follow_up {\"text\":\"陌生人的跟进\"}", "ctx-x"),
         own,
     ]}));
-    until("kept the cursor", || app.db.wechat_link().unwrap().unwrap().cursor == "c9").await;
+    until("kept the cursor", || app.k.db.wechat_link().unwrap().unwrap().cursor == "c9").await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(app.db.messages(0).unwrap().is_empty());
-    assert!(app.db.follow_ups(0).unwrap().is_empty());
-    assert!(!app.cfg.layout.steward_tmp().join("start.json").exists(), "no wake at all");
+    assert!(app.k.db.messages(0).unwrap().is_empty());
+    assert!(app.k.db.follow_ups(0).unwrap().is_empty());
+    assert!(!app.k.cfg.layout.steward_tmp().join("start.json").exists(), "no wake at all");
     assert!(s.lock().unwrap().sent.is_empty() && s.lock().unwrap().typing.is_empty());
-    assert_eq!(app.db.wechat_link().unwrap().unwrap().last_in, None, "nor does the 24 hours start");
+    assert_eq!(app.k.db.wechat_link().unwrap().unwrap().last_in, None, "nor does the 24 hours start");
 }
 
 /// Two messages that come together go to the steward together and are answered together: one
@@ -588,9 +590,9 @@ async fn messages_that_come_together_are_answered_together() {
     .await;
     let texts: Vec<String> = wechat_messages(&app).iter().map(|m| m["text"].as_str().unwrap().to_string()).collect();
     assert_eq!(texts, ["甲", "乙", "收到"]);
-    for m in app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::steward::store::MessageKind::User) {
+    for m in app.k.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::steward::store::MessageKind::User) {
         assert_eq!(
-            app.db.outbox(&m.id).unwrap().map(|(d, _)| d),
+            app.k.db.outbox(&m.id).unwrap().map(|(d, _)| d),
             Some(crate::steward::store::wechat::WechatDelivery::Sent),
             "{}",
             m.text
@@ -599,7 +601,7 @@ async fn messages_that_come_together_are_answered_together() {
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(63, "me", "丙", "c3")] }));
     until("answered again", || s.lock().unwrap().sent.len() == 2).await;
     let start: Value =
-        serde_json::from_str(&std::fs::read_to_string(app.cfg.layout.steward_tmp().join("start.json")).unwrap())
+        serde_json::from_str(&std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap();
     let history: Vec<&str> = start["history"].as_array().unwrap().iter().map(|m| m["text"].as_str().unwrap()).collect();
     assert_eq!(history.len(), 3, "both and their answer: {history:?}");
@@ -620,18 +622,18 @@ async fn a_cleared_conversation_does_not_come_back_from_wechat() {
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(71, "me", "旧话", "ctx")] }));
     let polled = s.lock().unwrap().cursors.len();
     until("polled", || s.lock().unwrap().cursors.len() > polled + 1).await;
-    assert!(app.db.messages(0).unwrap().is_empty(), "the replay stays out");
+    assert!(app.k.db.messages(0).unwrap().is_empty(), "the replay stays out");
     assert_eq!(s.lock().unwrap().sent.len(), 1);
 
     // A message is kept, then the conversation is cleared before it is answered.
     let said_now = App::steward_said("清空前的", crate::steward::store::Via::Wechat, 0).unwrap();
-    app.db.add_message(&said_now).unwrap();
-    app.db.clear_conversation().unwrap();
+    app.k.db.add_message(&said_now).unwrap();
+    app.k.db.clear_conversation().unwrap();
     assert!(
         app.steward_answer(&said_now, || true).await.unwrap().is_none(),
         "not answered into a cleared conversation"
     );
-    assert!(app.db.messages(0).unwrap().is_empty());
+    assert!(app.k.db.messages(0).unwrap().is_empty());
 }
 
 /// Disconnecting while an answer is being written: it is kept on the Mac, not sent, and says why.
@@ -640,7 +642,7 @@ async fn an_answer_half_written_when_disconnected_stays_on_the_mac() {
     let (url, s) = stand_in().await;
     let app = ready("half", &url);
     connected(&app, &url, &s).await;
-    let go = app.cfg.layout.home().join("go");
+    let go = app.k.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(81, "me", &slow, "c1")] }));
     until("answering", || {
@@ -664,7 +666,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     let (url, s) = stand_in().await;
     let app = ready("restart", &url);
     connected(&app, &url, &s).await;
-    let go = app.cfg.layout.home().join("go");
+    let go = app.k.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(91, "me", &slow, "c1")] }));
     until("answering", || {
@@ -676,7 +678,7 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     old.poll.abort();
     old.answer.abort();
     app.end_steward_conversation();
-    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
+    let again = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
     std::fs::write(&go, "").unwrap();
     until("answered after the restart", || !s.lock().unwrap().sent.is_empty()).await;
@@ -698,11 +700,11 @@ async fn a_message_waiting_when_janus_stops_is_answered_after() {
     old.poll.abort();
     old.answer.abort();
     again.end_steward_conversation();
-    let file = again.cfg.layout.steward_wechat();
+    let file = again.k.cfg.layout.steward_wechat();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     v["contextAt"] = json!(janus_base::util::now_ms() - 25 * 3600 * 1000);
     crate::agents::environment::write_secrets(&file, &v).unwrap();
-    let third = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
+    let third = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     third.wechat_resume().unwrap();
     let msgs = wechat_messages(&third);
     assert_eq!(msgs.last().unwrap()["delivery"]["text"], "没回答：Janus 中途停了，这条不再回答");
@@ -728,18 +730,18 @@ async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
         old.answer.abort();
         let mut kept = App::steward_said("帮我查一下", Via::Wechat, 0).unwrap();
         kept.at -= 2;
-        app.db.add_message(&kept).unwrap();
-        app.db.put_outbox(&kept.id, OutboxKind::Answer, WechatDelivery::Pending, kept.at).unwrap();
+        app.k.db.add_message(&kept).unwrap();
+        app.k.db.put_outbox(&kept.id, OutboxKind::Answer, WechatDelivery::Pending, kept.at).unwrap();
         kept
     };
     let kept = stop_with_answer_kept(&app);
     let reply = app.steward_answer(&kept, || true).await.unwrap().unwrap();
-    assert_eq!(app.db.outbox(&kept.id).unwrap().map(|(d, _)| d), Some(WechatDelivery::Sending));
+    assert_eq!(app.k.db.outbox(&kept.id).unwrap().map(|(d, _)| d), Some(WechatDelivery::Sending));
     let waiting = App::steward_said("还在吗", Via::Wechat, 0).unwrap();
-    app.db.add_message(&waiting).unwrap();
-    app.db.put_outbox(&waiting.id, OutboxKind::Answer, WechatDelivery::Pending, waiting.at).unwrap();
+    app.k.db.add_message(&waiting).unwrap();
+    app.k.db.put_outbox(&waiting.id, OutboxKind::Answer, WechatDelivery::Pending, waiting.at).unwrap();
 
-    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
+    let again = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
     until("both sent", || s.lock().unwrap().sent.len() == 3).await;
     let texts = texts_sent(&s);
@@ -748,7 +750,7 @@ async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
     until("noted", || {
         [&kept.id, &waiting.id]
             .iter()
-            .all(|id| again.db.outbox(id).unwrap().map(|(d, _)| d) == Some(WechatDelivery::Sent))
+            .all(|id| again.k.db.outbox(id).unwrap().map(|(d, _)| d) == Some(WechatDelivery::Sent))
     })
     .await;
     let under = |app: &App, id: &str| {
@@ -760,9 +762,9 @@ async fn an_answer_kept_but_not_sent_when_janus_stops_goes_after() {
     let kept = stop_with_answer_kept(&again);
     let reply = again.steward_answer(&kept, || true).await.unwrap().unwrap();
     context_aged(&again, 25);
-    let third = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
+    let third = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     third.wechat_resume().unwrap();
-    assert_eq!(third.db.outbox(&kept.id).unwrap().map(|(d, _)| d), Some(WechatDelivery::Interrupted));
+    assert_eq!(third.k.db.outbox(&kept.id).unwrap().map(|(d, _)| d), Some(WechatDelivery::Interrupted));
     assert_eq!(under(&third, &reply.reply.id), Some(json!("没发回微信：Janus 中途停了")));
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(s.lock().unwrap().sent.len(), 3, "nothing more went");
@@ -789,10 +791,10 @@ async fn a_late_confirmation_of_an_old_binding_keeps_nothing() {
     let third = app.steward.wechat.binding_era().unwrap();
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
-    app.db.put_app_setting(&settings, janus_base::util::now_ms()).unwrap();
+    app.k.db.put_app_setting(&settings, janus_base::util::now_ms()).unwrap();
     let e = app.bound(third, &ilink, &confirmed(&url, "me"), &url).unwrap_err();
     assert!(format!("{e:#}").contains("同意"), "{e:#}");
-    assert!(app.db.wechat_link().unwrap().is_none() && !app.cfg.layout.steward_wechat().exists());
+    assert!(app.k.db.wechat_link().unwrap().is_none() && !app.k.cfg.layout.steward_wechat().exists());
     assert!(s.lock().unwrap().notices.is_empty(), "nothing started receiving");
 }
 
@@ -805,14 +807,17 @@ async fn a_start_after_the_consent_went_does_not_receive() {
     connected(&app, &url, &s).await;
     let mut settings = app.steward_settings().unwrap();
     settings.consented_at = None;
-    app.db.put_app_setting(&settings, janus_base::util::now_ms()).unwrap();
+    app.k.db.put_app_setting(&settings, janus_base::util::now_ms()).unwrap();
     let old = app.steward.wechat.receiving.lock().unwrap().take().unwrap();
     old.poll.abort();
     old.answer.abort();
-    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
+    let again = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
     assert!(again.steward.wechat.receiving.lock().unwrap().is_none(), "nothing receives");
-    assert!(again.db.wechat_link().unwrap().is_none() && !again.cfg.layout.steward_wechat().exists(), "both removed");
+    assert!(
+        again.k.db.wechat_link().unwrap().is_none() && !again.k.cfg.layout.steward_wechat().exists(),
+        "both removed"
+    );
 }
 
 /// The token's file and the row go together: a file of another bot, or one that cannot be read,
@@ -822,17 +827,17 @@ async fn a_token_and_a_row_that_do_not_match_are_no_connection() {
     let (url, s) = stand_in().await;
     let app = ready("mismatch", &url);
     connected(&app, &url, &s).await;
-    let file = app.cfg.layout.steward_wechat();
+    let file = app.k.cfg.layout.steward_wechat();
     crate::agents::environment::write_secrets(&file, &json!({ "botId": "another-bot", "botToken": "t" })).unwrap();
     assert_eq!(wechat(&app)["state"], "off", "a token of another bot is not this connection's");
-    let again = test_app_with(app.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
+    let again = test_app_with(app.k.cfg.layout.home(), |c| c.steward.wechat_url = url.clone());
     again.wechat_resume().unwrap();
-    assert!(again.db.wechat_link().unwrap().is_none() && !file.exists(), "both removed");
+    assert!(again.k.db.wechat_link().unwrap().is_none() && !file.exists(), "both removed");
 
     connected(&app, &url, &s).await;
     std::fs::write(&file, "not json").unwrap();
     app.wechat_disconnect().unwrap();
-    assert!(app.db.wechat_link().unwrap().is_none() && !file.exists(), "an unreadable file is removed too");
+    assert!(app.k.db.wechat_link().unwrap().is_none() && !file.exists(), "an unreadable file is removed too");
 }
 
 /// A batch as iLink sends it, holding message `id` from the person who scanned.
@@ -857,19 +862,19 @@ async fn an_old_connection_writes_nothing_once_it_is_gone() {
         super::receive::Conn { era: 0, ilink: app.ilink().unwrap(), link: old.link.clone(), token: old.token };
     app.forget_steward().unwrap();
     assert!(app.keep_wechat(&old_conn, &batch_of(101)).unwrap().is_none());
-    assert!(app.db.messages(0).unwrap().is_empty(), "nothing comes back after everything was deleted");
+    assert!(app.k.db.messages(0).unwrap().is_empty(), "nothing comes back after everything was deleted");
 
     // The same ClawBot connected again: the earlier connection's batch, lapse and start do nothing.
     let app = ready("stale-2", &url);
     connected(&app, &url, &s).await;
-    let now = app.db.wechat_link().unwrap().unwrap();
+    let now = app.k.db.wechat_link().unwrap().unwrap();
     let earlier = crate::steward::store::wechat::WechatLink { id: "wx-earlier".into(), ..now.clone() };
     let old_conn = super::receive::Conn { link: earlier.clone(), ..old_conn };
     assert!(app.keep_wechat(&old_conn, &batch_of(102)).unwrap().is_none());
-    app.db.set_wechat_lapse(&earlier.id, Some(Lapsed { how: Lapse::Stopped, at: 1 })).unwrap();
-    let after = app.db.wechat_link().unwrap().unwrap();
+    app.k.db.set_wechat_lapse(&earlier.id, Some(Lapsed { how: Lapse::Stopped, at: 1 })).unwrap();
+    let after = app.k.db.wechat_link().unwrap().unwrap();
     assert_eq!((after.cursor.as_str(), after.lapse), (now.cursor.as_str(), None), "the new connection is untouched");
-    assert!(app.db.messages(0).unwrap().is_empty());
+    assert!(app.k.db.messages(0).unwrap().is_empty());
 
     let era = app.steward.wechat.receiving.lock().unwrap().as_ref().unwrap().era;
     app.start_receiving(super::Creds { link: earlier, token: "t".into() }).unwrap();
@@ -890,7 +895,7 @@ async fn typing_stops_when_the_answer_is_stopped() {
     let (url, s) = stand_in().await;
     let app = ready("typing", &url);
     connected(&app, &url, &s).await;
-    let go = app.cfg.layout.home().join("go");
+    let go = app.k.cfg.layout.home().join("go");
     let slow = format!("wait {}", go.display());
     s.lock()
         .unwrap()
@@ -916,11 +921,11 @@ async fn an_answer_is_decided_when_its_turn_comes() {
     let app = ready("turn", &url);
     let mut old = App::steward_said("昨天的", crate::steward::store::Via::Wechat, 0).unwrap();
     old.at -= 30 * 3600 * 1000;
-    app.db.add_message(&old).unwrap();
-    app.db.begin_conversation_at(old.at);
+    app.k.db.add_message(&old).unwrap();
+    app.k.db.begin_conversation_at(old.at);
     assert!(app.steward_answer(&old, || true).await.unwrap().is_some(), "a message from a day before is answered");
     let later = App::steward_said("断开前收到的", crate::steward::store::Via::Wechat, 0).unwrap();
-    app.db.add_message(&later).unwrap();
+    app.k.db.add_message(&later).unwrap();
     assert!(app.steward_answer(&later, || false).await.unwrap().is_none(), "not when the caller no longer wants it");
 }
 
@@ -955,7 +960,7 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
         let (url, s) = stand_in().await;
         let app = ready(if forget { "left-forget" } else { "left-consent" }, &url);
         connected(&app, &url, &s).await;
-        let go = app.cfg.layout.home().join("go");
+        let go = app.k.cfg.layout.home().join("go");
         let slow = format!("wait {}", go.display());
         s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [said(121, "me", &slow, "c1")] }));
         until("answering", || {
@@ -971,7 +976,7 @@ async fn an_answer_left_by_a_disconnect_stops_when_consent_goes() {
         until("stopped", || *app.steward.doing.lock().unwrap() == crate::steward::agent::work::Doing::default()).await;
         std::fs::write(&go, "").unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;
-        let msgs = app.db.messages(0).unwrap();
+        let msgs = app.k.db.messages(0).unwrap();
         assert!(
             msgs.iter().all(|m| m.kind != crate::steward::store::MessageKind::Reply),
             "no answer is kept: {msgs:?}"
@@ -986,7 +991,7 @@ async fn a_clear_as_an_answer_begins_waits_for_it() {
     let (url, _s) = stand_in().await;
     let app = ready("clear-begin", &url);
     let said = App::steward_said("清空前", crate::steward::store::Via::App, 0).unwrap();
-    app.db.add_message(&said).unwrap();
+    app.k.db.add_message(&said).unwrap();
     let clearing = Arc::new(Mutex::new(None));
     let (a, c) = (app.clone(), clearing.clone());
     let still = move || {
@@ -1015,9 +1020,10 @@ async fn two_messages_without_an_id_in_one_millisecond_are_one() {
         m["create_time_ms"] = json!(1_700_000_000_000_i64);
     }
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "msgs": [a, b] }));
-    until("kept", || !app.db.messages(0).unwrap().is_empty()).await;
+    until("kept", || !app.k.db.messages(0).unwrap().is_empty()).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
     let texts: Vec<String> = app
+        .k
         .db
         .messages(0)
         .unwrap()
@@ -1057,8 +1063,8 @@ async fn forgetting_while_a_binding_completes_leaves_no_token() {
     release.0.send(()).unwrap();
     tool.join().unwrap();
     assert!(tokio::task::spawn_blocking(move || forgetting.join().unwrap()).await.unwrap());
-    assert!(!app.cfg.layout.steward_wechat().exists(), "the token kept meanwhile is removed");
-    assert!(app.db.wechat_link().unwrap().is_none());
+    assert!(!app.k.cfg.layout.steward_wechat().exists(), "the token kept meanwhile is removed");
+    assert!(app.k.db.wechat_link().unwrap().is_none());
     assert!(app.steward.wechat.receiving.lock().unwrap().is_none());
     assert!(app.wechat_connect().is_err(), "nothing connects after");
 }
@@ -1101,11 +1107,11 @@ async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message(
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     assert_eq!(s.lock().unwrap().fetched, ["encrypted_query_param=p1"]);
     let start: Value =
-        serde_json::from_str(&std::fs::read_to_string(app.cfg.layout.steward_tmp().join("start.json")).unwrap())
+        serde_json::from_str(&std::fs::read_to_string(app.k.cfg.layout.steward_tmp().join("start.json")).unwrap())
             .unwrap();
     let data = base64::engine::general_purpose::STANDARD.encode(&png);
     assert_eq!(start["images"], json!([{ "type": "image", "mimeType": "image/png", "data": data }]));
-    let asked = app.db.messages(0).unwrap().into_iter().find(|m| m.text == "这是什么").unwrap();
+    let asked = app.k.db.messages(0).unwrap().into_iter().find(|m| m.text == "这是什么").unwrap();
     assert_eq!(app.steward_image(&asked.id, 1).unwrap(), Some(("image/png", png.clone())));
 
     // Pictures alone that do not come through: a wrong key (base64 of the raw 16 bytes) and an
@@ -1121,11 +1127,11 @@ async fn a_picture_is_fetched_from_the_cdn_decrypted_and_shown_with_its_message(
     until("said so", || s.lock().unwrap().sent.len() == 2).await;
     assert!(s.lock().unwrap().sent[1].to_string().contains("图片没收下来"));
     assert_eq!(s.lock().unwrap().fetched.len(), 2, "nothing is fetched off Tencent's addresses");
-    let last = app.db.messages(0).unwrap().into_iter().last().unwrap();
+    let last = app.k.db.messages(0).unwrap().into_iter().last().unwrap();
     assert!(last.images.is_empty());
     assert!(last.text.contains("解密失败") && last.text.contains("地址不是微信的"), "{}", last.text);
     assert!(!last.text.contains("example.com") && !last.text.contains("p2"), "{}", last.text);
-    assert!(!app.cfg.layout.steward_images().join(&last.id).exists());
+    assert!(!app.k.cfg.layout.steward_images().join(&last.id).exists());
 }
 
 /// The brief page's word on whether brief `id` went to WeChat.
@@ -1146,7 +1152,7 @@ fn texts_sent(s: &Shared) -> Vec<(String, String)> {
 
 /// Make the person's latest message, as the brief knows it, `hours` old.
 fn context_aged(app: &App, hours: i64) {
-    let file = app.cfg.layout.steward_wechat();
+    let file = app.k.cfg.layout.steward_wechat();
     let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     v["contextAt"] = json!(janus_base::util::now_ms() - hours * 3600 * 1000);
     crate::agents::environment::write_secrets(&file, &v).unwrap();
@@ -1171,13 +1177,13 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
         .updates
         .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
-    let file = std::fs::read_to_string(app.cfg.layout.steward_wechat()).unwrap();
+    let file = std::fs::read_to_string(app.k.cfg.layout.steward_wechat()).unwrap();
     assert!(file.contains("ctx-1"), "the latest message's context is kept with the token");
     assert!(!app.steward_view(Lang::Zh, None).unwrap().to_string().contains("ctx-1"), "never in the view");
 
     // Off, as it starts: the brief stays on the Mac.
     let first = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
-    assert_eq!(app.db.outbox(&first).unwrap().map(|(d, _)| d), None);
+    assert_eq!(app.k.db.outbox(&first).unwrap().map(|(d, _)| d), None);
     assert!(brief_sent(&app, &first).is_null());
 
     // Chosen, within the 24 hours: it goes at once, in the latest message's context.
@@ -1185,7 +1191,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     let second = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     until("the brief sent", || s.lock().unwrap().sent.len() == 2).await;
     let (context, text) = texts_sent(&s)[1].clone();
-    let brief = app.db.message(&second).unwrap().unwrap();
+    let brief = app.k.db.message(&second).unwrap().unwrap();
     assert_eq!(context, "ctx-1");
     assert!(text.starts_with("今天的简报 · ") && text.ends_with(&brief.text), "named, then whole: {text}");
     until("noted", || brief_sent(&app, &second)["text"] == "已发到微信").await;
@@ -1193,7 +1199,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     // Past them: it waits, and goes first when the person next writes, then the answer.
     context_aged(&app, 25);
     let third = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
-    assert_eq!(app.db.outbox(&third).unwrap().map(|(d, _)| d), Some(WechatDelivery::Pending));
+    assert_eq!(app.k.db.outbox(&third).unwrap().map(|(d, _)| d), Some(WechatDelivery::Pending));
     assert!(brief_sent(&app, &third)["text"].as_str().unwrap().starts_with("还没发到微信"));
     s.lock()
         .unwrap()
@@ -1202,10 +1208,10 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     until("the brief and the answer", || s.lock().unwrap().sent.len() == 4).await;
     let sent = texts_sent(&s);
     assert_eq!(sent[2].0, "ctx-2");
-    assert!(sent[2].1.ends_with(&app.db.message(&third).unwrap().unwrap().text), "the brief first");
+    assert!(sent[2].1.ends_with(&app.k.db.message(&third).unwrap().unwrap().text), "the brief first");
     assert_eq!(sent[3], ("ctx-2".to_string(), "收到".to_string()), "then the answer");
     until("noted", || {
-        app.db.outbox(&third).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
+        app.k.db.outbox(&third).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
     })
     .await;
 
@@ -1213,7 +1219,7 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     context_aged(&app, 25);
     let fourth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     app.save_steward_settings(typed(json!({ "briefWechat": false }))).unwrap();
-    assert_eq!(app.db.outbox(&fourth).unwrap().map(|(d, _)| d), None);
+    assert_eq!(app.k.db.outbox(&fourth).unwrap().map(|(d, _)| d), None);
     s.lock()
         .unwrap()
         .updates
@@ -1226,12 +1232,12 @@ async fn a_brief_goes_to_wechat_only_when_chosen_within_24_hours_and_else_when_t
     context_aged(&app, 25);
     let fifth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     app.wechat_disconnect().unwrap();
-    assert_eq!(app.db.outbox(&fifth).unwrap().map(|(d, _)| d), Some(WechatDelivery::Disconnected));
+    assert_eq!(app.k.db.outbox(&fifth).unwrap().map(|(d, _)| d), Some(WechatDelivery::Disconnected));
     assert_eq!(brief_sent(&app, &fifth)["text"], "没发到微信：微信已断开");
-    assert!(!app.cfg.layout.steward_wechat().exists());
+    assert!(!app.k.cfg.layout.steward_wechat().exists());
     let sixth = app.steward_brief().await.unwrap()["id"].as_str().unwrap().to_string();
     assert_eq!(
-        app.db.outbox(&sixth).unwrap().map(|(d, _)| d),
+        app.k.db.outbox(&sixth).unwrap().map(|(d, _)| d),
         Some(WechatDelivery::Disconnected),
         "chosen but not connected"
     );
@@ -1257,9 +1263,9 @@ async fn the_brief_written_again_today_is_the_one_that_goes_when_the_person_writ
         .updates
         .push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [said(2, "me", "在吗", "ctx-2")] }));
     until("the brief and the answer", || s.lock().unwrap().sent.len() == 3).await;
-    assert!(texts_sent(&s)[1].1.ends_with(&app.db.message(&newer).unwrap().unwrap().text));
+    assert!(texts_sent(&s)[1].1.ends_with(&app.k.db.message(&newer).unwrap().unwrap().text));
     assert!(
-        app.db.outbox(&older).unwrap().is_none() && app.db.message(&older).unwrap().is_none(),
+        app.k.db.outbox(&older).unwrap().is_none() && app.k.db.message(&older).unwrap().is_none(),
         "written again the same day, the earlier one is gone, and does not go"
     );
 
@@ -1271,7 +1277,7 @@ async fn the_brief_written_again_today_is_the_one_that_goes_when_the_person_writ
     until("sent after the start", || s.lock().unwrap().sent.len() == 4).await;
     assert_eq!(texts_sent(&s)[3].0, "ctx-2", "in the context kept");
     until("noted", || {
-        app.db.outbox(&waiting).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
+        app.k.db.outbox(&waiting).unwrap().map(|(d, _)| d) == Some(crate::steward::store::wechat::WechatDelivery::Sent)
     })
     .await;
 }
@@ -1289,7 +1295,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     // The team is one the steward may see: notes of a team turned off are not written.
     let mut settings = app.steward_settings().unwrap();
     settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
-    app.db.put_app_setting(&settings, 0).unwrap();
+    app.k.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1297,7 +1303,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         .push_back(json!({ "ret": 0, "get_updates_buf": "c1", "msgs": [said(1, "me", "你好", "ctx-1")] }));
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     let passed = |run: &str, via: Via| {
-        app.db.insert_record(run, RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
+        app.k.db.insert_record(run, RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
             asked: crate::steward::store::teams::Asked::Message(crate::steward::store::teams::Said {
@@ -1316,7 +1322,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
             decided_at: Some(1),
             chat_sends: 0,
         };
-        app.db.put_dispatch(&d).unwrap();
+        app.k.db.put_dispatch(&d).unwrap();
     };
     let delivered = |run: &str, seq: i64| Event {
         owner: janus_model::record::LogOwner::Run,
@@ -1333,10 +1339,10 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
                           "decisions": ["要不要加进 CI？"], "merge": { "note": "已合并到 main。" } })),
     };
     let note_of = |run: &str| {
-        let m = app.db.messages(0).unwrap().into_iter().find(|m| {
-            app.db.team_message(&m.id).unwrap().is_some_and(|n| n.run == run && n.kind == TeamMessageKind::Delivered)
+        let m = app.k.db.messages(0).unwrap().into_iter().find(|m| {
+            app.k.db.team_message(&m.id).unwrap().is_some_and(|n| n.run == run && n.kind == TeamMessageKind::Delivered)
         });
-        m.map(|m| (m.clone(), app.db.team_message(&m.id).unwrap().unwrap()))
+        m.map(|m| (m.clone(), app.k.db.team_message(&m.id).unwrap().unwrap()))
     };
 
     passed("r-wx", Via::Wechat);
@@ -1351,7 +1357,7 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
         .await;
     app.note_team_event(&delivered("r-wx", 5)).unwrap();
     assert_eq!(
-        app.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::steward::store::MessageKind::Team).count(),
+        app.k.db.messages(0).unwrap().iter().filter(|m| m.kind == crate::steward::store::MessageKind::Team).count(),
         1,
         "once"
     );
@@ -1378,16 +1384,16 @@ async fn a_team_delivery_goes_back_where_it_was_asked() {
     assert_eq!(s.lock().unwrap().sent.len(), 4);
 
     // The conversation cleared, an event seen again is not noted again, and numbers go on.
-    let top = app.db.next_team_message().unwrap();
+    let top = app.k.db.next_team_message().unwrap();
     app.clear_steward_messages().unwrap();
     app.note_team_event(&delivered("r-app", 5)).unwrap();
     assert!(note_of("r-app").is_none(), "not written again");
-    assert_eq!(app.db.next_team_message().unwrap(), top);
+    assert_eq!(app.k.db.next_team_message().unwrap(), top);
 
     // A team turned off is not the steward's to see: nothing of it is noted.
     let mut settings = app.steward_settings().unwrap();
     settings.teams.clear();
-    app.db.put_app_setting(&settings, 0).unwrap();
+    app.k.db.put_app_setting(&settings, 0).unwrap();
     passed("r-off", Via::App);
     app.note_team_event(&delivered("r-off", 5)).unwrap();
     assert!(note_of("r-off").is_none());
@@ -1405,7 +1411,7 @@ async fn a_note_waits_out_a_paused_token() {
     let app = ready("paused-note", &url);
     let mut settings = app.steward_settings().unwrap();
     settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
-    app.db.put_app_setting(&settings, 0).unwrap();
+    app.k.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1415,7 +1421,7 @@ async fn a_note_waits_out_a_paused_token() {
     s.lock().unwrap().updates.push_back(json!({ "ret": -14, "errmsg": "session timeout" }));
     until("lapsed", || wechat(&app)["state"] == "lapsed").await;
 
-    app.db.insert_record("r-p", RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
+    app.k.db.insert_record("r-p", RecordKind::Goal, "修好白屏", "/tmp", &json!({}), 1).unwrap();
     let d = Dispatch {
         id: "d-p".into(),
         asked: crate::steward::store::teams::Asked::Message(crate::steward::store::teams::Said {
@@ -1434,7 +1440,7 @@ async fn a_note_waits_out_a_paused_token() {
         decided_at: Some(1),
         chat_sends: 0,
     };
-    app.db.put_dispatch(&d).unwrap();
+    app.k.db.put_dispatch(&d).unwrap();
     let e = Event {
         owner: janus_model::record::LogOwner::Run,
         record_id: "r-p".into(),
@@ -1451,21 +1457,23 @@ async fn a_note_waits_out_a_paused_token() {
     app.note_team_event(&e).unwrap();
     let note = || {
         let m = app
+            .k
             .db
             .messages(0)
             .unwrap()
             .into_iter()
             .find(|m| m.kind == crate::steward::store::MessageKind::Team)
             .unwrap();
-        app.db.team_message(&m.id).unwrap().unwrap()
+        app.k.db.team_message(&m.id).unwrap().unwrap()
     };
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!((note().kind, note().wechat), (TeamMessageKind::Delivered, Some(WechatDelivery::Pending)));
     assert_eq!(s.lock().unwrap().sent.len(), 1, "nothing goes while paused");
 
     // The hour is over and WeChat takes the token again: the note goes.
-    let id = app.db.wechat_link().unwrap().unwrap().id;
-    app.db
+    let id = app.k.db.wechat_link().unwrap().unwrap().id;
+    app.k
+        .db
         .set_wechat_lapse(&id, Some(Lapsed { how: Lapse::Paused, at: janus_base::util::now_ms() - 2 * 3600 * 1000 }))
         .unwrap();
     s.lock().unwrap().updates.push_back(json!({ "ret": 0, "get_updates_buf": "c2", "msgs": [] }));
@@ -1486,7 +1494,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     let app = ready("team-digest", &url);
     let mut settings = app.steward_settings().unwrap();
     settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
-    app.db.put_app_setting(&settings, 0).unwrap();
+    app.k.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1495,7 +1503,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
     until("answered", || s.lock().unwrap().sent.len() == 1).await;
     context_aged(&app, 30);
     for run in ["r-a", "r-b"] {
-        app.db.insert_record(run, RecordKind::Goal, &format!("修 {run}"), "/tmp", &json!({}), 1).unwrap();
+        app.k.db.insert_record(run, RecordKind::Goal, &format!("修 {run}"), "/tmp", &json!({}), 1).unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
             asked: crate::steward::store::teams::Asked::Message(crate::steward::store::teams::Said {
@@ -1514,7 +1522,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
             decided_at: Some(1),
             chat_sends: 0,
         };
-        app.db.put_dispatch(&d).unwrap();
+        app.k.db.put_dispatch(&d).unwrap();
         let e = Event {
             owner: janus_model::record::LogOwner::Run,
             record_id: run.into(),
@@ -1531,8 +1539,8 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         app.note_team_event(&e).unwrap();
     }
     // A question that was answered on the Mac before WeChat took anything: it asks no more.
-    app.db.insert_record("r-q", RecordKind::Goal, "问", "/tmp", &json!({}), 1).unwrap();
-    let n = app.db.next_team_message().unwrap();
+    app.k.db.insert_record("r-q", RecordKind::Goal, "问", "/tmp", &json!({}), 1).unwrap();
+    let n = app.k.db.next_team_message().unwrap();
     let m = Message {
         id: "n-q".into(),
         kind: MessageKind::Team,
@@ -1552,7 +1560,7 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         key: Some("q-1".into()),
         wechat: Some(WechatDelivery::Pending),
     };
-    app.db.add_team_messages(&m, &[t]).unwrap();
+    app.k.db.add_team_messages(&m, &[t]).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert_eq!(s.lock().unwrap().sent.len(), 1, "nothing goes past the 24 hours");
 
@@ -1568,9 +1576,10 @@ async fn notes_that_waited_go_as_one_and_what_was_dealt_with_stays() {
         "{digest}"
     );
     assert!(!digest.contains("用 A 还是 B"), "{digest}");
-    let outcome = |id: &str| app.db.outbox(id).unwrap().map(|(d, _)| d);
+    let outcome = |id: &str| app.k.db.outbox(id).unwrap().map(|(d, _)| d);
     until("noted", || {
-        app.db
+        app.k
+            .db
             .messages(0)
             .unwrap()
             .iter()
@@ -1594,7 +1603,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     let app = ready("team-catch-up", &url);
     let mut settings = app.steward_settings().unwrap();
     settings.teams.insert("ws".into(), crate::steward::TeamAccess::Ask);
-    app.db.put_app_setting(&settings, 0).unwrap();
+    app.k.db.put_app_setting(&settings, 0).unwrap();
     connected(&app, &url, &s).await;
     s.lock()
         .unwrap()
@@ -1616,7 +1625,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
         data: Some(json!({ "error": "坏了" })),
     };
     for (run, via) in [("r-d", Via::Wechat), ("r-a", Via::Wechat), ("r-b", Via::Wechat), ("r-c", Via::App)] {
-        app.db.insert_record(run, RecordKind::Goal, &format!("修 {run}"), "/tmp", &json!({}), 1).unwrap();
+        app.k.db.insert_record(run, RecordKind::Goal, &format!("修 {run}"), "/tmp", &json!({}), 1).unwrap();
         let d = Dispatch {
             id: format!("d-{run}"),
             asked: Asked::Message(Said { id: "u1".into(), via, at: 1, words: "修".into() }),
@@ -1630,16 +1639,16 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
             decided_at: Some(1),
             chat_sends: 0,
         };
-        app.db.put_dispatch(&d).unwrap();
+        app.k.db.put_dispatch(&d).unwrap();
     }
     // One told as it happened, the others written while nothing listened.
     app.note_team_event(&failed("r-d", 1)).unwrap();
     let now = janus_base::util::now_ms();
     for run in ["r-a", "r-b", "r-c"] {
-        app.db.insert_event(&failed(run, now)).unwrap();
+        app.k.db.insert_event(&failed(run, now)).unwrap();
     }
     app.catch_up_team_messages(now - 1000).unwrap();
-    let teams: Vec<_> = app.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect();
+    let teams: Vec<_> = app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect();
     assert_eq!(teams.len(), 3, "{teams:?}");
     let both = teams.iter().find(|m| m.text.starts_with("期间有 2 件事：")).expect("the two told in WeChat as one");
     assert!(
@@ -1650,7 +1659,7 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
     assert_eq!(both.via, Via::Wechat);
     let alone = teams.iter().find(|m| m.text.contains("修 r-c")).unwrap();
     assert!(alone.text.starts_with("「ws」团队 · 失败 · 修 r-c"), "{}", alone.text);
-    assert_eq!((alone.via, app.db.outbox(&alone.id).unwrap()), (Via::App, None), "the app's alone, not to WeChat");
+    assert_eq!((alone.via, app.k.db.outbox(&alone.id).unwrap()), (Via::App, None), "the app's alone, not to WeChat");
 
     s.lock()
         .unwrap()
@@ -1665,5 +1674,5 @@ async fn caught_up_notes_keep_wechat_and_the_app_apart() {
         "{digest}"
     );
     assert!(!digest.contains("修 r-c") && !digest.contains("期间有 2 件事"), "{digest}");
-    until("noted", || app.db.outbox(&both.id).unwrap().map(|(d, _)| d) == Some(WechatDelivery::Merged)).await;
+    until("noted", || app.k.db.outbox(&both.id).unwrap().map(|(d, _)| d) == Some(WechatDelivery::Merged)).await;
 }

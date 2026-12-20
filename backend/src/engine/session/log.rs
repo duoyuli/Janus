@@ -4,8 +4,8 @@
 use crate::app::App;
 use crate::engine::session::Holder;
 use crate::engine::session::registry::Registry;
-use crate::store::db::RecordsDb;
 use anyhow::{Context, Result};
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
@@ -70,10 +70,10 @@ impl App {
     /// Write an event as the next in its log, then broadcast it with the seq it was given. The log
     /// is the source of truth: an event that could not be written is not broadcast either.
     pub(crate) fn store(&self, event: Event) -> Option<Event> {
-        match self.db.insert_event(&event) {
+        match self.k.db.insert_event(&event) {
             Ok(seq) => {
                 let stored = Event { seq, ..event };
-                let _ = self.tx.send(stored.clone());
+                let _ = self.k.events.send(stored.clone());
                 Some(stored)
             }
             Err(err) => {
@@ -112,7 +112,7 @@ impl App {
     /// Write an event to a run or Solo that is not live (queued, interrupted, delivered before a
     /// restart, a chat whose session closed).
     pub(crate) fn record(&self, record_id: &str, e: Ev) -> Result<i64> {
-        let owner = self.db.record(record_id)?.with_context(|| format!("没有记录 {record_id}"))?.kind.owner();
+        let owner = self.k.db.record(record_id)?.with_context(|| format!("没有记录 {record_id}"))?.kind.owner();
         self.store(e.into_event(record_id, owner))
             .map(|e| e.seq)
             .with_context(|| format!("记录 {record_id} 的事件没有写入"))

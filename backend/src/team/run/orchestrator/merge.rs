@@ -52,9 +52,9 @@ impl DeliveryMerge {
 use super::lifecycle::round_subtasks;
 use crate::engine::session::SendTo;
 use crate::engine::view::Unfinished;
-use crate::store::db::RecordsDb;
 use crate::team::run::store::merge_backs::MergeBacksDb;
 use janus_base::tr;
+use janus_kernel::records::RecordsDb;
 use janus_model::run::status::MergeState;
 use janus_model::worktrees::own_branch;
 
@@ -69,7 +69,7 @@ impl App {
     /// A choice that cannot be read is an error: going on without it would put the result on a
     /// branch the person moved it away from.
     pub(super) fn merge_target(&self, run_id: &str, w: &WorktreeOf) -> Result<String> {
-        let chosen = self.db.latest_event(run_id, EventKind::RunMergeTarget)?.and_then(|e| {
+        let chosen = self.k.db.latest_event(run_id, EventKind::RunMergeTarget)?.and_then(|e| {
             let d = e.data?;
             d["branch"].as_str().map(str::to_owned)
         });
@@ -79,7 +79,7 @@ impl App {
     /// The person chooses where the run's result goes from its next merge-back on: the branch it
     /// started on, or its own new branch (`run.merge_target`). Any time, live or not.
     pub(super) fn set_merge_target(&self, run_id: &str, branch: &str) -> Result<()> {
-        let row = self.db.record(run_id)?.context("run not found")?;
+        let row = self.k.db.record(run_id)?.context("run not found")?;
         let Some(w) = WorktreeOf::of_snapshot(&RecordSnapshot::of(&row.snapshot)?) else {
             bail!("这个任务不在 Git 仓库的独立副本里，没有合并目标");
         };
@@ -183,7 +183,7 @@ impl App {
         let since = self.last_merge_back_seq(run_id);
         // Unreadable, the work is brought back as before, and the log says why.
         let events =
-            janus_base::config::logged(self.db.events(run_id, since), "reading the work since the last merge-back")?;
+            janus_base::config::logged(self.k.db.events(run_id, since), "reading the work since the last merge-back")?;
         let worked = round_subtasks(&events, since);
         let records: Vec<Value> = {
             let st = run.hub.st.lock().unwrap();
@@ -223,7 +223,7 @@ impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#delivery_conditions
     pub(crate) fn held_as_delivered(&self, run: &Run) -> bool {
         let Some(d) = janus_base::config::logged(
-            self.db.latest_event(&run.hub.id, EventKind::RunDelivered),
+            self.k.db.latest_event(&run.hub.id, EventKind::RunDelivered),
             "reading the last delivery",
         )
         .flatten()
@@ -247,7 +247,8 @@ impl App {
         [EventKind::RunMerged, EventKind::RunAccepted]
             .into_iter()
             .filter_map(|kind| {
-                janus_base::config::logged(self.db.latest_event(run_id, kind), "reading the last merge-back").flatten()
+                janus_base::config::logged(self.k.db.latest_event(run_id, kind), "reading the last merge-back")
+                    .flatten()
             })
             .map(|e| e.seq)
             .max()
@@ -268,7 +269,7 @@ impl App {
                 };
                 DeliveryMerge::Merged { text, data: merged_data(w, &m), set_aside }
             }
-            Err(err) => match merge_handback(&err, MergeAt::Delivery, self.run_lang(run_id)) {
+            Err(err) => match merge_handback(&err, MergeAt::Delivery, self.k.run_lang(run_id)) {
                 Some(hand) => DeliveryMerge::HandBack(hand),
                 None => DeliveryMerge::Failed(format!("{err:#}")),
             },
@@ -311,7 +312,7 @@ impl App {
             }
             DeliveryMerge::Failed(err) => err.clone(),
             DeliveryMerge::Held(what) => {
-                let lang = self.run_lang(run_id);
+                let lang = self.k.run_lang(run_id);
                 tr!(
                     lang,
                     "这次交付有没完成的（{what}），结果还在任务的副本里，没有放进 {place}：看过后验收就放进去；要负责人接着做，在对话里告诉它；不要这个结果，删除任务。负责人按你的要求推送过的，远端已经有了。",
@@ -367,7 +368,7 @@ impl App {
     /// could not merge, put nothing there. Unreadable, it counts as brought.
     pub(crate) fn result_brought(&self, run_id: &str, in_worktree: bool) -> bool {
         match in_worktree {
-            true => janus_base::config::logged(self.db.merge_backs_of(run_id), "reading a run's merge-backs")
+            true => janus_base::config::logged(self.k.db.merge_backs_of(run_id), "reading a run's merge-backs")
                 .is_none_or(|m| !m.is_empty()),
             false => self.last_delivery_seq(run_id) > 0,
         }
@@ -376,12 +377,12 @@ impl App {
     /// The commit holding the run's result as last brought back, by a delivery (`run.merged`) or
     /// the person accepting (`run.accepted`): its `data.result`.
     pub(super) fn last_merged(&self, run_id: &str) -> Result<Option<String>> {
-        Ok(self.db.merge_backs_of(run_id)?.pop().map(|m| m.result))
+        Ok(self.k.db.merge_backs_of(run_id)?.pop().map(|m| m.result))
     }
 
     /// `last_merged`, to `branch` alone: where the next merge-back to it starts.
     fn last_merged_to(&self, run_id: &str, branch: &str) -> Result<Option<String>> {
-        Ok(self.db.merge_backs_of(run_id)?.into_iter().rfind(|m| m.branch == branch).map(|m| m.result))
+        Ok(self.k.db.merge_backs_of(run_id)?.into_iter().rfind(|m| m.branch == branch).map(|m| m.result))
     }
 
     /// Where the run's own changes in its worktree start, for the diff of the whole run: past the
@@ -429,7 +430,7 @@ impl App {
     /// again), so the turn cut off is the lead's own.
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     pub(super) fn redeliver_after_restart(&self, run_id: &str) -> Result<()> {
-        let row = self.db.record(run_id)?.context("run not found")?;
+        let row = self.k.db.record(run_id)?.context("run not found")?;
         let snapshot = RecordSnapshot::of(&row.snapshot)?;
         let w = WorktreeOf::of_snapshot(&snapshot).context("the run has no worktree")?;
         let base_ref = snapshot.base_ref.as_str();

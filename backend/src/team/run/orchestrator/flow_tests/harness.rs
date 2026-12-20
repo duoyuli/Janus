@@ -6,7 +6,7 @@ use crate::app::Configs;
 use crate::engine::action::ActionRequest;
 use crate::engine::holding::Holding;
 use crate::engine::holding::on_holding;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 
 pub(super) struct Harness {
     pub(super) app: Arc<App>,
@@ -72,7 +72,7 @@ pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<App>
 /// and it reads and writes the database no more. The real service's home lock lets a new one start
 /// only then, so a restart in these tests stops the old `App` before making the new one.
 pub(super) async fn stop(app: &App) {
-    janus_store::testkit::detach(&app.db);
+    janus_store::testkit::detach(&app.k.db);
     for run in app.runs.drain() {
         stop_hub(&run.hub).await;
     }
@@ -115,13 +115,14 @@ pub(super) fn harness_with(
     let modes: Vec<Value> =
         ["read-only", "ask", "agent", "full"].iter().map(|v| json!({ "value": v, "name": v })).collect();
     // The scripted agent, through the stand-in Claude Code runtime (`stand_in_runtimes`).
-    app.db.put_config(ConfigKind::Agent, "fake", &crate::agents::test_agent("fake", "claude", json!({
+    app.k.db.put_config(ConfigKind::Agent, "fake", &crate::agents::test_agent("fake", "claude", json!({
         "name": "Fake",
         "env": { "FAKE_DIR": fake.to_string_lossy() },
         "options": { "controls": [{ "id": "mode", "name": "Mode", "category": "mode", "type": "select", "via": "config", "current": "ask", "permission": true, "options": modes }] }
     })), now_ms()).unwrap();
     for (i, (id, writable)) in members.iter().enumerate() {
-        app.db
+        app.k
+            .db
             .put_config(
                 ConfigKind::Employee,
                 id,
@@ -138,7 +139,7 @@ pub(super) fn harness_with(
             .unwrap();
     }
     let ms: Vec<Value> = members.iter().map(|(id, _)| json!({ "employee": id })).collect();
-    app.db
+    app.k.db
         .put_config(
             ConfigKind::Team,
             "ws",
@@ -154,15 +155,15 @@ pub(super) fn harness_with(
 }
 
 pub(super) fn events(app: &App, run: &str) -> Vec<Event> {
-    app.db.events(run, 0).unwrap()
+    app.k.db.events(run, 0).unwrap()
 }
 
 /// Wait until `ok` holds, for `limit` at most: looking again as soon as the app records an event
 /// or a run's status changes, and every 50 ms for what has no signal (`calls.log`, a run's
 /// state). Whether it came to hold.
 pub(super) async fn settle(app: &App, limit: Duration, mut ok: impl FnMut() -> bool) -> bool {
-    let mut events = app.tx.subscribe();
-    let mut changes = app.changes.subscribe();
+    let mut events = app.k.events.subscribe();
+    let mut changes = app.k.changes.subscribe();
     let deadline = tokio::time::Instant::now() + limit;
     loop {
         if ok() {
@@ -207,19 +208,19 @@ pub(super) async fn wait_logged(h: &Harness, line: &str) {
 /// The global stream's `run` notices, as a client hears them: how many it has had of each record
 /// since `Notices::new`.
 pub(super) struct Notices {
-    rx: tokio::sync::broadcast::Receiver<crate::app::Change>,
+    rx: tokio::sync::broadcast::Receiver<janus_kernel::Change>,
     heard: HashMap<String, usize>,
 }
 
 impl Notices {
     pub(super) fn new(app: &App) -> Self {
-        Notices { rx: app.changes.subscribe(), heard: HashMap::new() }
+        Notices { rx: app.k.changes.subscribe(), heard: HashMap::new() }
     }
 
     /// How many notices of record `id` have come so far.
     pub(super) fn of(&mut self, id: &str) -> usize {
         while let Ok(c) = self.rx.try_recv() {
-            if let crate::app::Change::Run { run, .. } = c {
+            if let janus_kernel::Change::Run { run, .. } = c {
                 *self.heard.entry(run).or_default() += 1;
             }
         }
@@ -250,7 +251,7 @@ pub(super) fn has(evs: &[Event], kind: &str) -> bool {
 }
 
 pub(super) fn status(app: &App, run: &str) -> String {
-    serde_json::to_value(app.db.record(run).unwrap().unwrap()).unwrap()["status"].as_str().unwrap().to_string()
+    serde_json::to_value(app.k.db.record(run).unwrap().unwrap()).unwrap()["status"].as_str().unwrap().to_string()
 }
 
 /// Wait for a delivery: its event, then the run's stored status, which is set just after the

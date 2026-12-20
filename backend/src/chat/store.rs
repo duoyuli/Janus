@@ -1,8 +1,8 @@
 //! What the chats' own lists read from `solos`: the projects chats were started in, and whom the
 //! person chatted with last.
 
-use crate::store::db::{RecordRow, select_solos, solo_row};
 use anyhow::Result;
+use janus_kernel::records::{RecordRow, select_solos, solo_row};
 use janus_model::chat::{ChatDir, ChatWith};
 use janus_model::record::SoloKind;
 use janus_model::record::status::RunOrigin;

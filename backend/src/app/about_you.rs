@@ -15,7 +15,7 @@ impl App {
     // @project-doc docs/domains/20261206-steward_wiki.md#about_you
     pub(crate) fn about_you(&self, team: Option<&str>, l: Lang) -> Option<AboutYou> {
         if let Some(team) = team
-            && self.db.get::<Team>(team).ok().flatten().is_some_and(|t| !t.about_you)
+            && self.k.db.get::<Team>(team).ok().flatten().is_some_and(|t| !t.about_you)
         {
             return None;
         }

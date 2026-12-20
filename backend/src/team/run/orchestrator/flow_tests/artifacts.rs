@@ -5,7 +5,7 @@ use super::chats::{replied, tool_chat};
 use super::*;
 use crate::engine::action::{By, RecordAction};
 use crate::library::artifacts::tool::PageComment;
-use crate::store::db::RecordsDb;
+use janus_kernel::records::RecordsDb;
 
 /// A chat publishes a page with a stylesheet, then a new version giving only the page, then one
 /// made by an edit; each is on record in its conversation (`artifact.published`), listed and
@@ -94,8 +94,8 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     let (text, _) = c.call("publish_artifact", page).await;
     let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
 
-    let base = format!("http://{}/api/solos/{}/artifacts/{artifact}", h.app.cfg.addr, c.id);
-    let mac = crate::api::as_this_mac(&h.app.cfg.layout);
+    let base = format!("http://{}/api/solos/{}/artifacts/{artifact}", h.app.k.cfg.addr, c.id);
+    let mac = crate::api::as_this_mac(&h.app.k.cfg.layout);
     let link = |v: u32| {
         let mac = mac.clone();
         let url = format!("{base}/{v}/link");
@@ -108,9 +108,9 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     let v1 = link(1).await;
     assert!(v1.starts_with(&format!("/artifact/solo/{}/{artifact}/1/", c.id)) && v1.ends_with('/'), "{v1}");
     let browser = reqwest::Client::builder().no_proxy().build().unwrap();
-    let at = |path: &str| format!("http://{}{path}", h.app.cfg.addr);
+    let at = |path: &str| format!("http://{}{path}", h.app.k.cfg.addr);
     // A chat is a Solo: under a run's prefix neither its page's address nor its page is there.
-    let as_run = format!("http://{}/api/runs/{}/artifacts/{artifact}/1/link", h.app.cfg.addr, c.id);
+    let as_run = format!("http://{}/api/runs/{}/artifacts/{artifact}/1/link", h.app.k.cfg.addr, c.id);
     assert_eq!(mac.get(as_run).send().await.unwrap().status(), 404);
     let swapped = v1.replacen("/artifact/solo/", "/artifact/run/", 1);
     assert_eq!(browser.get(at(&swapped)).send().await.unwrap().status(), 404);
@@ -179,7 +179,7 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
         { "kind": "comment", "text": "标题再大一点", "anchor": { "selector": "h1", "quote": "Q4", "html": "<h1>Q4</h1>" } },
         { "kind": "form", "label": "确认", "data": { "ok": "yes" } }
     ] });
-    let addr = h.app.cfg.addr.to_string();
+    let addr = h.app.k.cfg.addr.to_string();
     let post = |path: &str, origin: Option<&str>| {
         let mut r = browser.post(at(path)).header("content-type", "application/json").body(comments.to_string());
         if let Some(o) = origin {
@@ -232,7 +232,7 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
 async fn a_chat_publishes_files_from_its_working_directory() {
     let h = harness("chat-artifact-from", &[("lead", false), ("m1", true)], json!({}));
     let c = tool_chat(&h, false).await;
-    let work = std::path::PathBuf::from(h.app.db.record(&c.id).unwrap().unwrap().workdir);
+    let work = std::path::PathBuf::from(h.app.k.db.record(&c.id).unwrap().unwrap().workdir);
     std::fs::create_dir_all(work.join("report")).unwrap();
     let html =
         format!("<title>分析报告</title><img src=chart.png><table>{}</table>", "<tr><td>1</td></tr>".repeat(40_000));
@@ -260,12 +260,12 @@ async fn a_chat_publishes_files_from_its_working_directory() {
     assert_eq!(published(), 1);
     let artifact = text.split_whitespace().find(|w| w.starts_with('a') && w.len() == 17).unwrap().to_string();
 
-    let mac = crate::api::as_this_mac(&h.app.cfg.layout);
-    let link = format!("http://{}/api/solos/{}/artifacts/{artifact}/1/link", h.app.cfg.addr, c.id);
+    let mac = crate::api::as_this_mac(&h.app.k.cfg.layout);
+    let link = format!("http://{}/api/solos/{}/artifacts/{artifact}/1/link", h.app.k.cfg.addr, c.id);
     let r = mac.get(link).send().await.unwrap();
     let path = r.json::<Value>().await.unwrap()["path"].as_str().unwrap().to_string();
     let browser = reqwest::Client::builder().no_proxy().build().unwrap();
-    let get = |file: &str| browser.get(format!("http://{}{path}{file}", h.app.cfg.addr)).send();
+    let get = |file: &str| browser.get(format!("http://{}{path}{file}", h.app.k.cfg.addr)).send();
     let got = get("chart.png").await.unwrap();
     assert_eq!(got.headers()["content-type"], "image/png");
     assert_eq!(got.bytes().await.unwrap().to_vec(), png, "the image as it is");

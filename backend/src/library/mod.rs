@@ -21,11 +21,11 @@ pub use mcp::{McpServer, McpValues};
 pub use sources::{CHECK_EVERY, Source};
 
 use crate::app::App;
-use crate::app::told::Happened;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::new_id;
 use janus_base::util::str_of;
 use janus_base::util::{expand_home, now_ms};
+use janus_kernel::told::Happened;
 use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -184,16 +184,17 @@ fn mcp_revision(server: &McpServer) -> String {
 impl App {
     /// Skill contents, by hash (`Layout::skills`).
     pub(crate) fn store_dir(&self) -> PathBuf {
-        self.cfg.layout.skills()
+        self.k.cfg.layout.skills()
     }
 
     fn values_path(&self, id: &str) -> Result<PathBuf> {
         janus_base::util::check_id(id)?;
-        Ok(self.cfg.layout.mcp_values(id))
+        Ok(self.k.cfg.layout.mcp_values(id))
     }
 
     pub fn items(&self) -> Result<Vec<Resource>> {
-        self.db
+        self.k
+            .db
             .list_config(ConfigKind::Resource)?
             .into_iter()
             .map(|v| serde_json::from_value(v).context("资源记录无法读取"))
@@ -201,12 +202,12 @@ impl App {
     }
 
     pub fn item(&self, id: &str) -> Result<Resource> {
-        let v = self.db.get_config(ConfigKind::Resource, id)?.ok_or_else(|| anyhow!("资源 {id} 不存在"))?;
+        let v = self.k.db.get_config(ConfigKind::Resource, id)?.ok_or_else(|| anyhow!("资源 {id} 不存在"))?;
         serde_json::from_value(v).context("资源记录无法读取")
     }
 
     fn put_item(&self, item: &Resource) -> Result<()> {
-        self.db.put_config(ConfigKind::Resource, &item.id, &serde_json::to_value(item)?, now_ms())
+        self.k.db.put_config(ConfigKind::Resource, &item.id, &serde_json::to_value(item)?, now_ms())
     }
 
     /// A server's values; none when it has no file (or the id is not one).
@@ -315,12 +316,12 @@ impl App {
     /// Copy a skill folder the person picked into the library.
     pub async fn import_skill_folder(&self, path: &str) -> Result<Resource> {
         let _guard = self.library.lock.lock().await;
-        self.import_local_skill(&resolve_skill_folder(path.trim(), &self.cfg.host_home)?)
+        self.import_local_skill(&resolve_skill_folder(path.trim(), &self.k.cfg.host_home)?)
     }
 
     /// Preview the skills in a selected local folder without copying them.
     pub fn scan_skill_folder(&self, path: &str) -> Result<Value> {
-        let root = resolve_skill_folder(path, &self.cfg.host_home)?;
+        let root = resolve_skill_folder(path, &self.k.cfg.host_home)?;
         let (offers, warnings) = offers::discover(&root, &root);
         if offers.is_empty() && warnings.is_empty() {
             bail!("所选文件夹中没有找到 Skill（SKILL.md）");
@@ -336,7 +337,7 @@ impl App {
     /// Copy the selected skills. A failed copy is reported separately so it can be retried.
     pub async fn import_skill_selection(&self, path: &str, paths: &[String]) -> Result<Value> {
         let _guard = self.library.lock.lock().await;
-        let root = resolve_skill_folder(path, &self.cfg.host_home)?;
+        let root = resolve_skill_folder(path, &self.k.cfg.host_home)?;
         if paths.is_empty() {
             bail!("请至少选择一个 Skill");
         }
@@ -451,7 +452,7 @@ impl App {
         self.check_free_name(ResourceKind::Skill, &name, None)?;
         let key = name.replace('-', "_");
         let body = janus_base::tr!(
-            self.language(),
+            self.k.language(),
             "用 Janus 的 MCP 路由运行：它的 run_code 工具以 `skills.{key}(args)` 调用这个 Skill，args 按上面的描述；代码自己调用路由的工具。代码是这个目录里的 {SKILL_CODE}。",
             "Run it through Janus's MCP router: its run_code tool calls this skill as `skills.{key}(args)`, with the args its description names, and the code calls the router's tools itself. Its code is {SKILL_CODE}, in this folder."
         );
@@ -460,19 +461,19 @@ impl App {
             crate::library::skill::store::put_text(&self.store_dir(), &[("SKILL.md", &text), (SKILL_CODE, code)])?;
         let item = self.new_item(name, skill::short(description), Origin::Created, revision, Body::Skill);
         self.put_item(&item)?;
-        let _ = self.changes.send(crate::app::Change::Library);
+        let _ = self.k.changes.send(janus_kernel::Change::Library);
         Ok(item)
     }
 
     /// Whether the MCP router gives `run_code` (code mode); on until the person turns it off.
     pub fn code_mode(&self) -> bool {
-        self.db.app_setting_or_default::<CodeMode>().enabled
+        self.k.db.app_setting_or_default::<CodeMode>().enabled
     }
 
     /// Turn code mode on or off, for the sessions that start from now on.
     pub fn save_code_mode(&self, body: &Value) -> Result<Value> {
         let enabled = body["enabled"].as_bool().ok_or_else(|| anyhow!("enabled 只能是 true 或 false"))?;
-        self.db.put_app_setting(&CodeMode { enabled }, now_ms())?;
+        self.k.db.put_app_setting(&CodeMode { enabled }, now_ms())?;
         Ok(json!({ "enabled": enabled }))
     }
 
@@ -517,7 +518,7 @@ impl App {
                 if parts.first().is_none_or(|c| c.is_empty()) {
                     bail!("MCP {name} 没有启动命令");
                 }
-                let command = expand_home(&parts.remove(0), &self.cfg.host_home).to_string_lossy().into_owned();
+                let command = expand_home(&parts.remove(0), &self.k.cfg.host_home).to_string_lossy().into_owned();
                 McpServer::Stdio { command, args: parts, env_keys: keys }
             }
             transport => McpServer::remote(transport, str_of(body, "url").to_string(), keys)?,
@@ -551,7 +552,7 @@ impl App {
         item.body = Body::Mcp { server };
         self.put_item(&item)?;
         // A server running in a run picks up its new values or command on its next start.
-        self.tell(Happened::ItemChanged(&item.id));
+        self.k.tell(Happened::ItemChanged(&item.id));
         Ok(item)
     }
 
@@ -586,17 +587,17 @@ impl App {
     pub async fn delete_item(&self, id: &str) -> Result<()> {
         let _guard = self.library.lock.lock().await;
         self.item(id)?;
-        self.db.delete_config(ConfigKind::Resource, id)?;
+        self.k.db.delete_config(ConfigKind::Resource, id)?;
         janus_base::util::check_id(id)?;
         // Its servers stop before the sandbox they run in goes, the one being prepared too; then
         // everything it owns goes, and nothing writes into it afterwards.
-        self.tell(Happened::ItemChanged(id));
+        self.k.tell(Happened::ItemChanged(id));
         let warming = self.library.warm.lock().unwrap().remove(id);
         if let Some(w) = warming {
             w.task.abort();
             let _ = w.task.await;
         }
-        for path in self.cfg.layout.item_paths(id) {
+        for path in self.k.cfg.layout.item_paths(id) {
             janus_base::layout::remove(&path);
         }
         self.sweep_store()
@@ -647,9 +648,9 @@ impl App {
             let md = self.skill_text(item).unwrap_or_default();
             entries.push((item.id.clone(), crate::library::skill::router::Entry::read(item, &md)));
         }
-        let listed = crate::library::skill::router::listed(entries.iter().map(|(_, e)| e), self.language());
+        let listed = crate::library::skill::router::listed(entries.iter().map(|(_, e)| e), self.k.language());
         Ok(SkillNotes {
-            uses: self.db.skill_uses()?,
+            uses: self.k.db.skill_uses()?,
             hints: crate::library::skill::quality::skill_hints(&entries),
             listed,
         })

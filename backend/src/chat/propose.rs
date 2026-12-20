@@ -4,8 +4,8 @@
 use super::*;
 use crate::employee::employee_files::Saving;
 use crate::employee::history::{Edit, Editor};
-use crate::store::db::RecordsDb;
 use janus_base::turn::Turns;
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
 use janus_model::tools::{act_hints, read_hints};
@@ -167,7 +167,7 @@ impl App {
         if list.len() > MAX_PROPOSED {
             return Err(tr!(lang, "一次最多 {MAX_PROPOSED} 位", "At most {MAX_PROPOSED} at a time"));
         }
-        let saved = self.db.list::<Employee>().map_err(|e| e.to_string())?;
+        let saved = self.k.db.list::<Employee>().map_err(|e| e.to_string())?;
         let mut employees: Vec<ProposedEmployee> = vec![];
         for (i, e) in list.iter().enumerate() {
             let n = i + 1;
@@ -250,7 +250,7 @@ impl App {
     /// `ids`, only those, with their instructions.
     pub(crate) fn list_employees(&self, run: &Solo, args: &Value) -> std::result::Result<String, String> {
         let lang = run.hub.lang;
-        let saved = self.db.list::<Employee>().map_err(|e| e.to_string())?;
+        let saved = self.k.db.list::<Employee>().map_err(|e| e.to_string())?;
         let one = |employee: &Employee, full: bool| {
             let mut v = json!({
                 "id": employee.id, "name": employee.name, "duty": employee.duty, "group": employee.group, "color": employee.color, "initials": employee.initials, "lead": employee.lead,
@@ -278,11 +278,12 @@ impl App {
 
     /// The chat's open proposal, if any (`Proposal`).
     pub fn open_proposal(&self, run_id: &str) -> Result<Option<Proposal>> {
-        let Some(asked) = self.db.latest_event(run_id, EventKind::EmployeesProposed)? else { return Ok(None) };
+        let Some(asked) = self.k.db.latest_event(run_id, EventKind::EmployeesProposed)? else { return Ok(None) };
         let settled =
             [EventKind::EmployeesCreated, EventKind::EmployeesDeclined].into_iter().try_fold(false, |done, kind| {
                 Ok::<_, anyhow::Error>(
                     done || self
+                        .k
                         .db
                         .events_of(run_id, kind, asked.seq)?
                         .iter()
@@ -294,7 +295,7 @@ impl App {
         }
         let employees: Vec<ProposedEmployee> =
             asked.data.as_ref().and_then(|d| serde_json::from_value(d["employees"].clone()).ok()).unwrap_or_default();
-        let saved = self.db.list::<Employee>()?;
+        let saved = self.k.db.list::<Employee>()?;
         let employees = employees
             .into_iter()
             .enumerate()
@@ -367,8 +368,11 @@ impl App {
             match change {
                 None => new.push((employee, edit(reason))),
                 Some(EmployeeChange { id, .. }) => {
-                    let saved =
-                        self.db.get::<Employee>(&id)?.ok_or_else(|| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
+                    let saved = self
+                        .k
+                        .db
+                        .get::<Employee>(&id)?
+                        .ok_or_else(|| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
                     if employee.lead {
                         self.check_lead_runtime(&employee.name, &saved.agent)?;
                     }

@@ -4,9 +4,9 @@
 
 use super::*;
 use crate::engine::session::Holder;
-use crate::store::db::RecordsDb;
 use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{ChangeBy, MemoryBasis, MemoryChange, MemoryRef, MemoryWrite};
+use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
@@ -53,7 +53,7 @@ impl App {
 
     /// A memory of this session's team; a memory of another team is as good as missing.
     fn own_memory(&self, team: &str, id: &str, lang: Lang) -> std::result::Result<Memory, String> {
-        match self.db.memory(id).map_err(|e| format!("{e:#}"))? {
+        match self.k.db.memory(id).map_err(|e| format!("{e:#}"))? {
             Some(m) if m.team == team => Ok(m),
             _ => Err(tr!(lang, "这个团队没有记忆 {id}", "This team has no memory {id}")),
         }
@@ -88,7 +88,7 @@ impl App {
             SessionKey::Subtask(id) => e.subtask.as_deref() == Some(id.as_str()),
         };
         let read =
-            |kind| janus_base::config::logged(self.db.events_of(&h.hub().id, kind, 0), "reading what a session read");
+            |kind| janus_base::config::logged(self.k.db.events_of(&h.hub().id, kind, 0), "reading what a session read");
         let (Some(calls), Some(routed)) = (read(EventKind::ToolCall), read(EventKind::McpRouted)) else {
             return true;
         };
@@ -148,6 +148,7 @@ impl App {
             return Ok(full(&m));
         }
         let memories: Vec<Memory> = self
+            .k
             .db
             .memories(&team)
             .map_err(|e| format!("{e:#}"))?
@@ -303,11 +304,11 @@ impl App {
                     reason: "",
                     into_id: None,
                 };
-                self.db.update_memory(id, &write, &by, now_ms()).map_err(failed)?;
+                self.k.db.update_memory(id, &write, &by, now_ms()).map_err(failed)?;
                 (id.to_string(), false, vec![])
             }
             None => {
-                let memories = self.db.memories(&team).map_err(failed)?;
+                let memories = self.k.db.memories(&team).map_err(failed)?;
                 if memories.len() >= MEMORIES_MAX {
                     return Err(tr!(
                         lang,
@@ -329,7 +330,7 @@ impl App {
                     author: &author,
                 };
                 let id = janus_base::util::new_id("m");
-                self.db.insert_memory(&id, &team, &write, now_ms()).map_err(failed)?;
+                self.k.db.insert_memory(&id, &team, &write, now_ms()).map_err(failed)?;
                 let alike: Vec<Memory> = memories
                     .into_iter()
                     .filter(|m| m.in_use() && on_same_topic(&title, &hook, m))
@@ -344,7 +345,7 @@ impl App {
             data["sharedContext"] = json!(shared_context);
         }
         self.emit(h, ev(EventKind::MemoryRemembered, member, format!("{verb}团队记忆：{title}")).data(data));
-        let _ = self.changes.send(Change::Memory { team });
+        let _ = self.k.changes.send(Change::Memory { team });
         let suggested = if shared_context.is_empty() {
             ""
         } else {
@@ -396,17 +397,17 @@ impl App {
         let change = if into.is_some() { MemoryChange::Merged } else { MemoryChange::Removed };
         let into_id = into.as_ref().map(|m| m.id.as_str());
         let by = ChangeBy { change, changed_in: Some(h.hub().id.as_str()), reason, into_id };
-        self.db.take_out_memory(id, &by, now_ms()).map_err(|e| format!("{e:#}"))?;
+        self.k.db.take_out_memory(id, &by, now_ms()).map_err(|e| format!("{e:#}"))?;
         // What the merged memory read from outside goes with what it adds to the other.
         if let Some(target) = into.as_ref().filter(|_| memory.external) {
-            self.db.mark_memory_external(&target.id).map_err(|e| format!("{e:#}"))?;
+            self.k.db.mark_memory_external(&target.id).map_err(|e| format!("{e:#}"))?;
         }
         self.emit(
             h,
             ev(EventKind::MemoryForgotten, Actor::Lead, format!("删掉团队记忆：{}", memory.title))
                 .data(json!({ "id": id, "title": memory.title, "reason": reason, "into": into_id })),
         );
-        let _ = self.changes.send(Change::Memory { team });
+        let _ = self.k.changes.send(Change::Memory { team });
         Ok(match into_id {
             Some(into) => tr!(lang, "把记忆 {id} 并进了 {into}。", "Merged memory {id} into {into}."),
             None => tr!(lang, "删掉了记忆 {id}。", "Removed memory {id}."),
