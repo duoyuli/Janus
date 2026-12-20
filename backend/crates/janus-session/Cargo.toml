@@ -22,7 +22,6 @@ janus-code-mode.workspace = true
 janus-kernel.workspace = true
 janus-library.workspace = true
 janus-model.workspace = true
-janus-ports.workspace = true
 janus-store.workspace = true
 rusqlite.workspace = true
 serde.workspace = true

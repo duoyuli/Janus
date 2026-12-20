@@ -1444,7 +1444,6 @@ dependencies = [
  "janus-kernel",
  "janus-library",
  "janus-model",
- "janus-ports",
  "janus-store",
  "rusqlite",
  "serde",

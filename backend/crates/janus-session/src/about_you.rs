@@ -1,5 +1,5 @@
 //! 「关于你」 for a session starting now: the person's wiki page answers it through a port
-//! (`janus_ports::AboutYou`, the steward's), unless the team the session works for turned it off.
+//! (`AboutYouSource`, the steward's), unless the team the session works for turned it off.
 
 use crate::Sessions;
 use janus_base::lang::Lang;

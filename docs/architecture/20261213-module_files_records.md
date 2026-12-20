@@ -30,13 +30,14 @@ ACP 客户端和会话层的文件分成两张表。
 | 文件 | 职责 |
 | --- | --- |
 | `backend/crates/janus-model/src/session/delivery.rs` | 说的话怎样进到会话：Janus 记下的提示是系统层的哪一部分或为什么发（`PromptChannel`），用户的消息怎样进的会话（`Delivery`） |
-| `backend/crates/janus-model/src/session/message.rs` | 会话里的一条消息在视图里的样子（`MsgView`）、它能不能撤回（`Retraction`），以及撤回前经端口 `RecordViews` 读到的最后一条（`LastSaid`） |
-| `backend/crates/janus-session/src/lib.rs` | 会话层：一名 Agent 的一个 ACP 会话，不认识 Run 和 Solo，见 [ADR](../decisions/20261210-solos_and_session_layer.md)；服务对象 `Sessions`（kernel、`Agents`、`Library`、时限、座位、文件清单、检查，以及端口 `AboutYou`、`RecordViews` 的实现）；子模块如下 |
+| `backend/crates/janus-model/src/session/message.rs` | 会话里的一条消息在视图里的样子（`MsgView`）、它能不能撤回（`Retraction`），以及撤回前经 `SaidSource` 读到的最后一条（`LastSaid`） |
+| `backend/crates/janus-session/src/lib.rs` | 会话层：一名 Agent 的一个 ACP 会话，不认识 Run 和 Solo，见 [ADR](../decisions/20261210-solos_and_session_layer.md)；服务对象 `Sessions`（kernel、`Agents`、`Library`、时限、座位、文件清单、检查，以及 `AboutYouSource`、`SaidSource` 的实现）；子模块如下 |
 | `backend/crates/janus-session/src/config.rs` | 会话层的时限和上限（`SessionsConfig`：停滞多久报告、等多久告诉用户、目标静下来多久再问、插话等确认多久、闲置多久关进程、同时开着的 Agent 进程和对话数），由组合根从设置构造 |
-| `backend/crates/janus-session/src/about_you.rs` | 会话开始时给不给「关于你」（`Sessions::about_you`）：团队关了就不给，否则经端口 `AboutYou` 问管家，见[关于你](../domains/20261206-steward_wiki.md#about_you)；目标 Run 属于哪个团队（`run_team`） |
+| `backend/crates/janus-session/src/about_you.rs` | 会话开始时给不给「关于你」（`Sessions::about_you`）：团队关了就不给，否则经 `AboutYouSource` 问管家，见[关于你](../domains/20261206-steward_wiki.md#about_you)；目标 Run 属于哪个团队（`run_team`） |
+| `backend/crates/janus-session/src/above.rs` | 会话层往持有者以外的上层问的两件事：会话开始时的「关于你」（`AboutYouSource`，管家的 Wiki 回答）、撤回前用户在会话里最后说的话（`SaidSource`，视图回答），见[端口](../decisions/20261219-ports_between_packages.md) |
 | `backend/crates/janus-session/src/ask_user.rs` | 持有者交给用户的提问，负责人和值班共用：交出（`escalate`，工具 `ask_user`）和撤回用户在对话里答了的（`settle_questions`） |
 | `backend/crates/janus-session/src/testkit.rs` | 上层测试共用的会话层：测试的 `SessionsConfig`、建在测试资源库上的 `Sessions`（端口给空实现）、取出登记表里全部持有者的 `drain` |
-| `backend/crates/janus-ports/src/lib.rs` | 包之间的端口（[ADR](../decisions/20261219-ports_between_packages.md)）：签名只用 `janus-base` 和 `janus-model` 的类型，由上层实现、组合根装配 |
+| `backend/crates/janus-ports/src/lib.rs` | 功能之间的端口（[ADR](../decisions/20261219-ports_between_packages.md)）：签名只用功能之下各包的类型，由另一个功能实现、组合根装配 |
 | `backend/crates/janus-session/src/log.rs` | 持有者的事件记录（`Log`：序号，删除后不再写）和写入（`Sessions::write`、`Sessions::store`：给 `Ev` 加上记录 id、时间和序号），成员状态的事件（`status_ev`） |
 | `backend/crates/janus-session/src/history.rs` | 持有者的日志里会话的过去，给重新打开的会话用：最近说过的话（`recent_exchanges`）、没送到 Agent 的消息（`restore_notes`）、交给用户还没回答的提问（`open_lead_questions`）、Janus 停下时用户是否接管着会话（`held_when_stopped`）；目标 Run 和 Solo 共用 |
 | `backend/crates/janus-session/src/hub.rs` | 一个持有者的会话共用的东西（`Hub`）：id 和记录、语言、工作目录、成员、座位顺序、资源库的 MCP 路由，以及会话状态的锁 |

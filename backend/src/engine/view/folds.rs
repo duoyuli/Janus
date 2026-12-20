@@ -64,10 +64,10 @@ impl App {
 }
 
 /// The record view as the session layer asks it what the person said last in a conversation
-/// (`janus_ports::RecordViews`), to take it back.
+/// (`janus_session::SaidSource`), to take it back.
 pub(crate) struct ViewsOf(pub(crate) std::sync::Weak<App>);
 
-impl janus_ports::RecordViews for ViewsOf {
+impl janus_session::SaidSource for ViewsOf {
     fn last_said(&self, record_id: &str, subtask: Option<&str>, member: Option<&str>) -> Result<Option<LastSaid>> {
         let Some(app) = self.0.upgrade() else { return Ok(None) };
         let said = app.with_fold(record_id, None, |f| {

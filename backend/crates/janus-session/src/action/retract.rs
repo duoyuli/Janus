@@ -83,7 +83,7 @@ impl Sessions {
     /// in a run titled by it.
     fn check_retract(&self, record_id: &str, id: &str, to: &SessionTarget) -> Result<(MsgView, bool)> {
         let (subtask, member) = to.conversation();
-        let said = self.views.last_said(record_id, subtask, member)?;
+        let said = self.said.last_said(record_id, subtask, member)?;
         let Some(said) = said.filter(|s| s.retractable && s.msg.id == id) else {
             bail!("只能撤回你在这个会话里最近发的一条消息")
         };
@@ -96,7 +96,7 @@ impl Sessions {
     /// (`post_from_person`).
     pub(crate) fn read_and_taken_back(&self, record_id: &str, to: &SessionTarget) -> Result<Option<(String, String)>> {
         let (subtask, member) = to.conversation();
-        let said = self.views.last_said(record_id, subtask, member)?;
+        let said = self.said.last_said(record_id, subtask, member)?;
         Ok(said.map(|s| s.msg).filter(|m| m.retracted == Some(Retraction::Read)).map(|m| (m.id, m.text)))
     }
 }

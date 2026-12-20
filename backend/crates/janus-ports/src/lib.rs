@@ -1,20 +1,18 @@
-//! The ports between Janus's parts: what a part asks of a part above it or beside it, as a trait
-//! that names only the data types of `janus-model`. The part that knows the answer implements it,
-//! and the service hands the implementation to the part that asks where it puts them together
-//! (`Sessions::new`), so neither package depends on the other
+//! The ports between Janus's parts: what a part asks of a part beside it, as a trait that names
+//! only the types of the packages below (the session layer and under it), never a part's own. The
+//! part that knows the answer implements it, and the service hands the implementation to the part
+//! that asks where it puts them together, so neither depends on the other
 //! (docs/decisions/20261219-ports_between_packages.md).
 //!
 //! A port says which way a call goes, not what kinds there are: a closed set (the kinds of a
 //! record, of an agent) is still one `match` listing each.
 
 use anyhow::Result;
-use janus_base::lang::Lang;
 use janus_model::chat::ChatOpening;
 use janus_model::loops::LoopGlance;
 use janus_model::record::status::RunOrigin;
 use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::Origin;
-use janus_model::session::message::LastSaid;
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
@@ -22,24 +20,6 @@ use std::pin::Pin;
 /// What a port's `async` method returns: a future the caller awaits, boxed so the port stays a
 /// trait object.
 pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
-
-/// 「关于你」 as the person's wiki has it now, which a session starts with: the steward's wiki
-/// answers it; the session layer asks (`Sessions::about_you`).
-// @project-doc docs/domains/20261206-steward_wiki.md#about_you
-pub trait AboutYou: Send + Sync {
-    /// The section in `l`; `None` when the person turned it off for every session (设置 › 管家 ›
-    /// 隐私) or their page has nothing for it.
-    fn about_you(&self, l: Lang) -> Option<janus_model::session::AboutYou>;
-}
-
-/// What a record's log comes to for the person, as the record view folds it: the view answers it;
-/// the session layer, the lists and the steward ask.
-pub trait RecordViews: Send + Sync {
-    /// The person's newest message in the conversation of `subtask` (or of `member` outside any
-    /// subtask) in record `record_id`; `None` when there is no such record or they said nothing
-    /// there.
-    fn last_said(&self, record_id: &str, subtask: Option<&str>, member: Option<&str>) -> Result<Option<LastSaid>>;
-}
 
 /// What the other parts ask of goal runs: a Loop and the steward put a goal on a team's queue, a
 /// Loop and the team memory's consolidation read what a run delivered. Goal runs answer it.

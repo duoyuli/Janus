@@ -2,7 +2,7 @@
 //! its collaborators, a chat, a Loop, a consolidation). It starts the agent, opens or reloads the
 //! session, runs its turns and records what happens in its holder's log. It knows nothing of runs
 //! or boards: what only a holder knows it is given (`Holder`, `converse::Conversant`), and what a
-//! part above knows it asks through a port (`janus_ports`).
+//! part above knows it asks through `above` (「关于你」, what the person said last).
 //!
 //! The package also holds what the session layer stands on and what stands only on it: the Agent
 //! Client Protocol (`acp`) and how an agent process starts (`launch`), an Agent's checks and
@@ -10,6 +10,7 @@
 //! holds one `Sessions`, which keeps this part's state.
 
 mod about_you;
+mod above;
 pub mod acp;
 pub mod action;
 mod ask;
@@ -43,6 +44,7 @@ pub mod testkit;
 pub mod turn;
 pub mod watch;
 
+pub use above::{AboutYouSource, SaidSource};
 pub use ask::{Ask, Decision, Owner, Pending};
 pub use ask::{InputAction, Withdrawal};
 pub use config::SessionsConfig;
@@ -81,21 +83,21 @@ pub struct Sessions {
     /// Configuration checks running now, see `start_check`.
     pub checks: checks::CheckState,
     /// 「关于你」, from the steward's wiki.
-    about_you: Arc<dyn janus_ports::AboutYou>,
-    /// What a record's log comes to for the person, from the record view.
-    views: Arc<dyn janus_ports::RecordViews>,
+    about_you: Arc<dyn AboutYouSource>,
+    /// What the person said last in a conversation, from the record view.
+    said: Arc<dyn SaidSource>,
 }
 
 impl Sessions {
-    /// The session layer over `k`, `agents` and `library`, asking `about_you` and `views`; no
+    /// The session layer over `k`, `agents` and `library`, asking `about_you` and `said`; no
     /// session open.
     pub fn new(
         k: Arc<Kernel>,
         agents: Arc<Agents>,
         library: Arc<Library>,
         cfg: SessionsConfig,
-        about_you: Arc<dyn janus_ports::AboutYou>,
-        views: Arc<dyn janus_ports::RecordViews>,
+        about_you: Arc<dyn AboutYouSource>,
+        said: Arc<dyn SaidSource>,
     ) -> Arc<Sessions> {
         let seats = janus_model::seats::Seats::new(cfg.max_agent_sessions);
         Arc::new(Sessions {
@@ -107,7 +109,7 @@ impl Sessions {
             files: Default::default(),
             checks: Default::default(),
             about_you,
-            views,
+            said,
         })
     }
 }

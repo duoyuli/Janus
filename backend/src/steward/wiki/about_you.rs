@@ -91,10 +91,10 @@ pub(super) fn lint(page: &Page, l: Lang) -> Vec<String> {
     out
 }
 
-/// The steward's wiki as the session layer asks it for 「关于你」 (`janus_ports::AboutYou`).
+/// The steward's wiki as the session layer asks it for 「关于你」 (`janus_session::AboutYouSource`).
 pub(crate) struct WikiAboutYou(pub(crate) std::sync::Weak<App>);
 
-impl janus_ports::AboutYou for WikiAboutYou {
+impl janus_session::AboutYouSource for WikiAboutYou {
     fn about_you(&self, l: Lang) -> Option<AboutYou> {
         self.0.upgrade()?.about_you_now(l)
     }

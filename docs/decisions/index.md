@@ -39,7 +39,7 @@ ADR 记录决策当时的背景、取舍和后果，回答「为什么这样做�
 - [每种 Agent 是一个驱动，差异只写在它自己的目录里](20261211-agent_drivers.md)（部分被取代：第 1、3 条见[Profile](20261211-agent_profiles.md)）：想知道为什么按种类分模块时。
 - [每种 Agent 的事实写成 Profile，驱动只留自己的代码](20261211-agent_profiles.md)：接入新 Agent 或为某种 Agent 特殊处理之前。
 - [Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md)：修改会话层、Run 或 Solo 的结构和存储之前。
-- [包之间的调用朝上或平级时经端口](20261219-ports_between_packages.md)：让一个包用上层或平级的包、新加或修改 `janus-ports` 的端口，或把还在 `janus` 里的部分分成包之前。
+- [功能包之间经端口调用](20261219-ports_between_packages.md)：让一个功能用另一个功能、新加或修改 `janus-ports` 的端口，或把还在 `janus` 里的部分分成包之前。
 - [工作区值班派发独立的 Run](20261121-workspace_loops.md)（部分被取代：第 5、9 条见[精简工具](20261125-fewer_agent_tools.md)，第 2 条见[Solo](20261210-solos_and_session_layer.md)）：想让值班带团队、改文件或等 Run 结束之前。
 - [对话可以直接用 Agent，在用户的项目文件夹里做](20261204-chats_with_agents_in_folders.md)：修改对话的对象、目录或新对话页之前。
 - [打开对话就打开会话，同时开着的对话有上限](20261202-chat_session_pool.md)：修改 `max_open_chats` 之前。

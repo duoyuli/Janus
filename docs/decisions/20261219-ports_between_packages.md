@@ -1,6 +1,6 @@
-# ADR：包之间的调用朝上或平级时经端口
+# ADR：功能包之间经端口调用
 
-- 状态：已采纳（accepted），记录于 2026-12-19。补充 [Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md)的取舍「会话层用一个小接口往上问」：那里列出的两类为分层而设的接口之外，加上第四类。
+- 状态：已采纳（accepted），记录于 2026-12-19。补充 [Run 只做团队编排，对话、值班和整理是 Solo，两者共用会话层](20261210-solos_and_session_layer.md)的取舍「会话层用一个小接口往上问」：那里的三类为分层而设的接口之外，加上第四类。
 - 相关文档：[模块与启动顺序：包](../architecture/20261116-modules.md#packages)、[编排器的各部分](../architecture/20261116-modules.md#agent_parts)、[管家的 Wiki：关于你](../domains/20261206-steward_wiki.md#about_you)。
 
 ## 背景
@@ -11,34 +11,33 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 
 ## 决策
 
-1. **端口是 `janus-ports` 里的 trait。** 下层要问上层、平级的功能包要用对方时，用的一方只认端口，不点实现方的名字。端口的签名只用 `janus-base` 和 `janus-model` 的类型，签名要用的数据类型先移到 `janus-model`。`janus-ports` 只依赖这两个包，在会话层之下，所以会话层自己也能用端口。
-2. **组合根装配。** 用的一方持有 `Arc<dyn 端口>`，建它的服务对象时由组合根传进来（`Sessions::new` 收 `AboutYou` 和 `RecordViews`）。实现的一方在上层；还在 `janus` 包里的上层用一个持有 `Weak<App>` 的小结构体实现端口（`WikiAboutYou`、`ViewsOf`），在 `App::new` 的 `Arc::new_cyclic` 里建，上层分成包以后由它的服务对象实现。
+1. **端口是 `janus-ports` 里的 trait。** 一个功能（目标 Run、Solo、视图、交汇处、管家）要用另一个它不在其上的功能时，用的一方只认端口，不点实现方的名字。端口的签名只用功能之下各包的类型（`janus-model`、`janus-kernel`、`janus-session` 这些），不用任何一个功能自己的类型；签名要用功能自己的数据类型时，先把它移到 `janus-model`。`janus-ports` 在会话层之上、各功能之下。
+2. **组合根装配。** 用的一方持有 `Arc<dyn 端口>`，由组合根交给它。实现的一方在另一个功能里；还在 `janus` 包里的功能用一个持有 `Weak<App>` 的小结构体实现端口（`GoalRunsOf` 这类），在 `App::new` 的 `Arc::new_cyclic` 里建，还在 `janus` 包里的用的一方经 `App.ports` 问；功能分成包以后，实现和端口的持有都移到它的服务对象。
 3. **有这几个端口：**
 
    | 端口 | 谁用 | 谁实现 |
    | --- | --- | --- |
-   | `AboutYou` | 会话层（会话开始时） | 管家的 Wiki |
-   | `RecordViews` | 会话层（撤回）、交汇处、管家 | 由事件推出的视图 |
    | `GoalRuns` | Solo 的各种类（值班、整理）、管家 | 目标 Run |
    | `SoloStarts` | 管家 | Solo |
    | `Records` | 管家 | 交汇处和收件箱 |
+   | `RecordViews` | 值班、管家 | 由事件推出的视图 |
 
-4. **会话层自己的接口留在会话层。** `Holder`、`Conversant`、`Reach` 的签名里有会话层的类型（`Hub`、`HubState`、`Sessions`），放在 `janus-session`，和它们服务的代码在一起；`KindHooks` 跟着 Solo。持有者的回调不再收 `&App`：`Run`、`Solo` 自己持有上层的 `Weak`，回调里先取它，服务停了就什么都不做。
-5. **交汇处直接用目标 Run 和 Solo。** 交汇处（`engine/holding`）按具体类型分派用户的操作、`janus` 工具和资源库路由，泛型地调会话层，本来就在两者之上；它直接依赖两者，不经端口。
+4. **会话层往上问的接口留在会话层。** 会话层要问上面的事，接口的签名里有会话层自己的类型，或者只有会话层问，所以和它服务的代码放在 `janus-session`：问持有者的 `Holder`、`Conversant`，路由的使用者 `Reach`，会话开始时问「关于你」的 `AboutYouSource`（管家的 Wiki 回答），撤回前问用户最后说的话的 `SaidSource`（视图回答）。`KindHooks` 跟着 Solo。持有者的回调不再收 `&App`：`Run`、`Solo` 自己持有上层的 `Weak`，回调里先取它，服务停了就什么都不做；`AboutYouSource`、`SaidSource` 的实现由组合根交给 `Sessions::new`。
+5. **交汇处直接用它交汇的功能。** 交汇处（`engine/holding`、收件箱）按具体类型分派目标 Run 和 Solo 的操作、`janus` 工具和资源库路由，泛型地调会话层，并且组出整条记录的视图，本来就在目标 Run、Solo 和视图之上；它直接依赖这三者，不经端口。它只有约两千行，跟着它们重编的代价小。
 6. **端口只表达调用的方向，不表达种类。** 这是仓库里第四类为分层而设的接口（前三类是测试替身的 `Io`、`Talk` 和会话层的 `Holder`）。「封闭的集合用列出每一项的 `match`」仍然成立：Solo 的三种、Agent 的种类仍用 `match`，不为它们建端口。
 
 ## 取舍
 
-- **端口在会话层之下，不在它之上**：会话层自己要问上层（开始时的「关于你」，撤回前读视图里最后一条消息），放在会话层之上它就用不到。端口只用 model 的类型，放得低不会把上层的代码拉下来。
+- **端口在会话层之上**：管家要对记录做的操作（`ActionRequest`）、要读的行（`RecordRow`）是会话层和 kernel 的类型，端口在它们之上就能直接用，不用把它们搬进 `janus-model`。会话层自己往上问的两件事不放进 `janus-ports`，和 `Holder` 一起放在会话层。
 - **`dyn` 而不是泛型**：给 `Sessions` 加类型参数会让每个用到它的类型都带上参数，改一个实现就要重编所有用的一方，和分包少编译的目的相反。端口的调用不在热路径上，虚调用的开销可以忽略。
 - **不经 `Happened` 的总线**：总线用来说「发生了什么」，说的一方不要回答，各监听者自己处理。端口用来问问题和下命令，要拿到回答。两者并存：状态变了、记录删了仍然 `Kernel::tell`。
 - **上层还在 `janus` 包里时由持有 `Weak<App>` 的结构体实现**：这是实现方现在所在的位置，不是兼容层；上层成包后实现移到它的服务对象，用的一方和端口都不改。
 
 ## 后果
 
-- 新包 `janus-ports`；`app/about_you.rs` 移到 `janus-session`（`Sessions::about_you` 先看团队的开关，再经 `AboutYou` 问管家）。
-- 撤回读视图经 `RecordViews::last_said`，返回的 `LastSaid` 和消息的类型 `MsgView`、`Retraction` 移到 `janus-model` 的 `session::message`。
+- 新包 `janus-ports`；`app/about_you.rs` 移到 `janus-session`（`Sessions::about_you` 先看团队的开关，再经 `AboutYouSource` 问管家）。
+- 撤回经 `SaidSource::last_said` 读视图，返回的 `LastSaid` 和消息的类型 `MsgView`、`Retraction` 移到 `janus-model` 的 `session::message`。
 - `Holder`、`Conversant`、`Reach` 的方法不再收 `&App`；`Reach` 改收 `&Sessions`。
 - 值班、整理和管家经 `GoalRuns` 排目标、读交付的文字和合并回分支的记录。端口签名要的 `Origin`、`MergeBack`，以及纯函数 `delivery_text`、`runs_named` 移到 `janus-model` 的 `run`；派出的 Run 的查询（`dispatched` 这类）移到 `janus-kernel` 的 `RecordsDb`；负责人和值班共用的 `escalate`、`settle_questions` 只碰会话，移到 `janus-session`；团队共享资料的一节移到 `janus-library` 的 `team.rs`。纯函数和数据类型不做成端口，放到两边都在其上的包里。
 - 管家经 `SoloStarts` 开对话（`ChatOpening`，和谁是 `ChatWho`）、看各团队的值班（`LoopGlance`，带醒没醒）和叫醒值班；对话的查询（`ChatsDb`）移到 `janus-kernel` 的 `records/chats.rs`，项目的名字（`project_name`）移到 `janus-model` 的 `chat`。
-- 架构测试的 `PACKAGES` 加上 `janus-ports`，会话层不认识上层由包的依赖保证，原来按文本检查的那条测试删掉。
+- 架构测试的 `PACKAGES` 加上 `janus-ports` 和 `janus-session`，会话层不认识上层由包的依赖保证，原来按文本检查的那条测试删掉。

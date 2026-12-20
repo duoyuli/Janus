@@ -29,16 +29,16 @@ pub fn sessions(dir: &Path) -> Arc<Sessions> {
     Sessions::new(library.k.clone(), library.agents.clone(), library, config(), Arc::new(Nothing), Arc::new(Nothing))
 }
 
-/// Ports that answer nothing: no 「关于你」, no record.
+/// What the parts above answer, when nothing does: no 「关于你」, no record.
 struct Nothing;
 
-impl janus_ports::AboutYou for Nothing {
+impl crate::AboutYouSource for Nothing {
     fn about_you(&self, _l: janus_base::lang::Lang) -> Option<janus_model::session::AboutYou> {
         None
     }
 }
 
-impl janus_ports::RecordViews for Nothing {
+impl crate::SaidSource for Nothing {
     fn last_said(&self, _: &str, _: Option<&str>, _: Option<&str>) -> anyhow::Result<Option<LastSaid>> {
         Ok(None)
     }
