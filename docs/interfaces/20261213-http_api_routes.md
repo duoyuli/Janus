@@ -19,7 +19,7 @@
 
 下面各表之外的路径不是接口：`/api/` 和 `/mcp/` 下没有的返回 404，其余返回 [Web 客户端](../architecture/20261126-web.md#serving) 的文件或页面。
 
-路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、团队，数字员工的头像、文件、分组、绑定、历史版本和统计，团队的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、团队目录的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，一条记录的用量账本在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），其余在 `backend/src/api/`（删除 Agent 要先问有没有 Run 或 Solo 还占着它，所以在这里）；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
+路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、团队，数字员工的头像、文件、分组、绑定、历史版本和统计，团队的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，设置页、团队目录的检查和数字员工编辑器的草稿在 `backend/crates/janus-setup/src/api.rs`，创建目标 Run 和创建前的提醒在 `backend/crates/janus-runs/src/api.rs`，一条记录的用量账本在 `backend/crates/janus-view/src/api.rs`（由服务挂在 `/api/runs`、`/api/solos` 两个前缀下），其余在 `backend/src/api/`（删除 Agent 要先问有没有 Run 或 Solo 还占着它，所以在这里）；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
 
 一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261210-solos_and_session_layer.md)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现，路由也只写一份（`record_pages`，分别挂在两个前缀下）；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
 

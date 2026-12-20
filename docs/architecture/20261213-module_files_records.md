@@ -131,6 +131,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），可以关的里面最闲的一个（`idlest`），以及记下它关了（`session.parked`） |
 | `backend/crates/janus-runs/src/config.rs` | 目标 Run 的时限和上限（`RunsConfig`：失败后重试的等待、同时进行的尝试和 Run 的上限、用量的参考值），由组合根从设置构造 |
 | `backend/crates/janus-runs/src/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
+| `backend/crates/janus-runs/src/api.rs` | 目标 Run 自己的 HTTP 路由：创建（`POST /api/runs`）和创建前的提醒（`/api/runs/preflight`），由服务合并；列表、记录页和操作在交汇处 |
 | `backend/crates/janus-runs/src/ports.rs` | 别的部分经端口 `GoalRuns` 问的目标 Run（`Runs` 实现）：排进团队的队列、最后一次交付的文字、是否暂停、合并回分支的记录；由组合根交给 `App.ports`，见[端口](../decisions/20261219-ports_between_packages.md) |
 | `backend/crates/janus-runs/src/orchestrator/lifecycle.rs` | 驱动 Run：开始前的提醒、调度循环、交付，删除时去掉它的 worktree |
 | `backend/crates/janus-runs/src/lead/mod.rs` | 负责人：目标会话（`lead_goal`）、负责人说明（`goal_collaboration`）、推送进会话的看板消息，交付之后的一轮怎样收尾，以及记下系统层和发出的提示（`record_system`、`record_session_prompt`） |

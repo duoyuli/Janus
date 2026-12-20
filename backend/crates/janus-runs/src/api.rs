@@ -1,0 +1,35 @@
+//! Goal runs' own HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): making one,
+//! and what to remind the person of before it starts. The lists, a run's pages and the actions on
+//! it are served where goal runs and Solos meet, which knows both.
+
+use crate::Runs;
+use crate::orchestrator::NewRun;
+use axum::Router;
+use axum::extract::State;
+use axum::routing::{get, post};
+use janus_kernel::http::{ApiResult, Body, Params, reply};
+use serde::Deserialize;
+use serde_json::json;
+use std::sync::Arc;
+
+/// Goal runs' routes; the service merges them with the rest.
+// @project-doc docs/interfaces/20261213-http_api_routes.md#routes
+pub fn routes() -> Router<Arc<Runs>> {
+    Router::new().route("/api/runs", post(create)).route("/api/runs/preflight", get(preflight))
+}
+
+/// A new goal run in a team, queued for its turn.
+async fn create(State(runs): State<Arc<Runs>>, Body(req): Body<NewRun>) -> ApiResult {
+    reply(json!({ "id": runs.create_run(req).await? }))
+}
+
+#[derive(Deserialize)]
+struct PreflightQuery {
+    team: String,
+}
+
+/// What to remind the person of before a run starts in a team (they may go ahead anyway).
+// @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
+async fn preflight(State(runs): State<Arc<Runs>>, Params(q): Params<PreflightQuery>) -> ApiResult {
+    reply(json!(runs.preflight(&q.team).await?))
+}

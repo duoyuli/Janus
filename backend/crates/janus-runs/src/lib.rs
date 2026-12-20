@@ -9,6 +9,7 @@
 //! `janus_ports::GoalRuns`, which `Runs` answers; goal runs ask the view and the team memory
 //! through their ports (docs/architecture/20261116-modules.md#packages).
 
+pub mod api;
 pub mod attempts;
 pub mod board;
 pub mod config;

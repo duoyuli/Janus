@@ -10,7 +10,6 @@ use janus_kernel::http::{ApiError, ApiResult, Body, Params, ok, reply};
 use janus_kernel::records;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
-use janus_runs::orchestrator::NewRun;
 use janus_runs::store::RunsDb;
 use janus_session::action::{ActionReply, ActionRequest};
 use serde::Deserialize;
@@ -132,21 +131,6 @@ pub(super) struct ProjectQuery {
 /// What a chat in a project will do there, and what else is at work in it.
 pub(super) async fn chat_project(State(app): State<Arc<App>>, Params(q): Params<ProjectQuery>) -> ApiResult {
     reply(json!(app.project_note(&q.path).await?))
-}
-
-#[derive(Deserialize)]
-pub(super) struct PreflightQuery {
-    team: String,
-}
-
-/// What to remind the person of before a run starts in a team (they may go ahead anyway).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
-pub(super) async fn preflight(State(app): State<Arc<App>>, Params(q): Params<PreflightQuery>) -> ApiResult {
-    reply(json!(app.runs.preflight(&q.team).await?))
-}
-
-pub(super) async fn create(State(app): State<Arc<App>>, Body(req): Body<NewRun>) -> ApiResult {
-    reply(json!({ "id": app.runs.create_run(req).await? }))
 }
 
 /// Remove a run with every record and file Janus kept for it. Only a run that is not working can
