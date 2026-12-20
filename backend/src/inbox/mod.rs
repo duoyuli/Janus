@@ -1,5 +1,5 @@
 //! The inbox: everything that waits on the person, across every goal run and Solo, from the same
-//! facts the run page shows (`engine::view`), so the two never disagree. Each record's entries are
+//! facts the run page shows (`janus_view`), so the two never disagree. Each record's entries are
 //! `entries`; here they are gathered, folded by team and by run for the lists and the sidebar, and
 //! put off or let go as the person marked them (`inbox_marks`).
 
@@ -13,7 +13,6 @@ pub use entries::{Alert, Candidate, inbox_entries, reads_events};
 use janus_model::inbox::InboxEntry;
 
 use crate::app::App;
-use crate::engine::view::{Words, pending};
 use crate::inbox::marks::InboxMark;
 use crate::inbox::marks::InboxMarksDb;
 use anyhow::Result;
@@ -25,6 +24,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_session::team_of;
+use janus_view::{Words, pending};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;

@@ -2,11 +2,11 @@
 //! and any other client draw these and compute none of it.
 
 use crate::app::App;
-use crate::engine::view::Layout;
 use crate::inbox::marks::InboxMark;
 use axum::extract::{Path as UrlPath, State};
 use janus_kernel::http::Wording;
 use janus_kernel::http::{ApiError, ApiResult, Body, Params, ok, reply};
+use janus_view::Layout;
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;

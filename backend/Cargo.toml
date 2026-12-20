@@ -50,6 +50,7 @@ janus-ports = { path = "crates/janus-ports" }
 janus-session = { path = "crates/janus-session" }
 janus-setup = { path = "crates/janus-setup" }
 janus-store = { path = "crates/janus-store" }
+janus-view = { path = "crates/janus-view" }
 
 # Every package takes its lints from here (`lints.workspace = true`), so they are set once.
 [workspace.lints.rust]
@@ -83,6 +84,7 @@ janus-ports.workspace = true
 janus-session.workspace = true
 janus-setup.workspace = true
 janus-store.workspace = true
+janus-view.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
 toml.workspace = true

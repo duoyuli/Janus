@@ -1,14 +1,20 @@
-//! What a record's event log (a goal run's or a Solo's) comes to for the person: its subtasks and their attempts, what each agent
-//! is doing, the requests that wait on someone, the messages on their way, the deliveries, the
-//! shared board's facts and where a delivery's review stands. One fold over the events, here and
-//! nowhere else: the app shows what this serves and computes none of it
-//! (docs/decisions/20261126-backend_owns_derived_state.md).
+//! `janus-view`: what a record's event log (a goal run's or a Solo's) comes to for the person: its
+//! subtasks and their attempts, what each agent is doing, the requests that wait on someone, the
+//! messages on their way, the deliveries, the shared board's facts and where a delivery's review
+//! stands. One fold over the events, here and nowhere else: the app shows what this serves and
+//! computes none of it (docs/decisions/20261126-backend_owns_derived_state.md).
 //!
 //! The fold takes events one at a time (`Fold::apply`), so a run that gains events is brought up
 //! to date from where it stood (`Views`), and a replayed position is the same fold over the first
 //! events (`?until=`). It serves facts, not wording: kinds, ids, numbers and the agents' own text;
 //! the app writes them in the person's language.
+//!
+//! A leaf package: only the service depends on it. Goal runs, the Loops and the steward read it
+//! through `janus_ports::RecordViews`, which `Views` answers; the session layer asks what the
+//! person said last through `janus_session::SaidSource`; where goal runs and Solos meet puts a
+//! record's page together from it (docs/architecture/20261116-modules.md#packages).
 
+pub mod api;
 mod aside;
 pub use aside::{commands_in, last_from_person, retractable, session_controls};
 mod audit;
@@ -30,8 +36,7 @@ mod sessions;
 pub use sessions::Whose;
 mod state;
 pub mod suggest;
-#[cfg(test)]
-pub(crate) mod testkit;
+pub mod testkit;
 #[cfg(test)]
 mod tests;
 mod turns;

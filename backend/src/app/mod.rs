@@ -89,8 +89,8 @@ pub struct App {
     /// What each kind of Solo does that only its own module knows (`KindHooks`).
     pub(crate) solo_kinds: crate::engine::solo::kind::SoloKinds,
     /// What each record's log comes to for the person, kept at the newest event read
-    /// (`engine::view`); goal runs, the Loops and the steward ask it through `ports.views`.
-    pub views: Arc<crate::engine::view::Views>,
+    /// (`janus_view`); goal runs, the Loops and the steward ask it through `ports.views`.
+    pub views: Arc<janus_view::Views>,
     /// Goal runs' turns at the slots (`queue`).
     pub(crate) queue: crate::team::run::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).
@@ -143,7 +143,7 @@ impl App {
         let k = Kernel::new(db, shared, &ASSETS);
         let agents = janus_agents::Agents::new(k.clone(), agents_cfg);
         let library = janus_library::Library::new(k.clone(), agents.clone());
-        let views = crate::engine::view::Views::new(k.clone());
+        let views = janus_view::Views::new(k.clone());
         // Working leads hold their seats while their collaborators need some: never all of them.
         sessions.max_agent_sessions = sessions.max_agent_sessions.max(runs.max_running_runs + 1);
         let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| App {

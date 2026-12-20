@@ -19,7 +19,7 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
         "dataVersion": app.k.db.data_version().unwrap_or_default(),
         "home": app.k.cfg.layout.home(),
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
-        "agentsDir": crate::engine::view::docs::tilde(&app.k.cfg.layout.agents().to_string_lossy()),
+        "agentsDir": janus_view::docs::tilde(&app.k.cfg.layout.agents().to_string_lossy()),
         // An app update waits until this is empty: restarting the server would cut these runs off.
         "atWork": app.at_work(),
         // The audit log's filter each event kind shows under (`EventKind::audit_category`).

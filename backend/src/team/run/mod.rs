@@ -2,7 +2,7 @@
 //! Solos (`engine::solo`) on the session layer, and knowing nothing of them. `model` holds a run's
 //! types and rules, `orchestrator` drives runs, `queue` dispatches them, `lead` is the lead's
 //! session, `board` the board's tools and what it shows, `attempts` a subtask's attempts; what its
-//! log comes to for the person is the record view (`engine::view`), which a Solo's log comes to as
+//! log comes to for the person is the record view (`janus_view`), which a Solo's log comes to as
 //! well.
 
 pub(crate) mod attempts;

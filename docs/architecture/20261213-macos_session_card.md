@@ -16,9 +16,9 @@
 <a id="session_view"></a>
 ## 会话卡片
 
-会话卡片照着 coding agent 自己的界面显示会话（`UI/Run/SessionParts.swift`）。会话旁边的状态由服务端从会话的事件读出，随视图的 `sessions` 给出（`backend/src/engine/view/aside.rs`，应用解码成 `SessionInfo`，事件见[会话中能看到什么](../interfaces/20261031-acp_integration.md#session_view)）：Agent 最新的计划，它提供的控制项和当前值（`value` 是当前选项的名字，`label` 写成「模型：…」；输入框下每个控制项一个菜单，名字灰、值白，值最宽 120pt，再长末尾省略，`ControlMenu`），斜杠命令，这个会话的用量（圆环的数字、标签和悬停提示都已写好），子任务最近一次尝试的 Git 信息，每段开头事件的说明（`notes`），还在路上的消息（`pending`，徽标文字已写好）和停在输入框上方的请求（`requests`）：
+会话卡片照着 coding agent 自己的界面显示会话（`UI/Run/SessionParts.swift`）。会话旁边的状态由服务端从会话的事件读出，随视图的 `sessions` 给出（`backend/crates/janus-view/src/aside.rs`，应用解码成 `SessionInfo`，事件见[会话中能看到什么](../interfaces/20261031-acp_integration.md#session_view)）：Agent 最新的计划，它提供的控制项和当前值（`value` 是当前选项的名字，`label` 写成「模型：…」；输入框下每个控制项一个菜单，名字灰、值白，值最宽 120pt，再长末尾省略，`ControlMenu`），斜杠命令，这个会话的用量（圆环的数字、标签和悬停提示都已写好），子任务最近一次尝试的 Git 信息，每段开头事件的说明（`notes`），还在路上的消息（`pending`，徽标文字已写好）和停在输入框上方的请求（`requests`）：
 
-- 每个会话显示哪些事件、会话开着没有、用户是否接管、这一轮是否结束、是不是对话，以及输入框现在提供什么（回放、接管、托管、从中断处继续、对话、留言、已结束），由服务端给出（视图的 `sessions`，`backend/src/engine/view/sessions.rs`；应用的 `RunState.session`、`SessionInfo`）。输入框的样子也由服务端写好（`mode`）：标题栏的状态和颜色、按钮（发送、插话、打断、接管、交还托管、以当前结果完成、从中断处继续，带文字，哪个是主按钮、哪个会打断）、占位文字，以及是否在占位文字后加上这台设备怎样贴图和发送（`keys`：Mac 加「⌘V 贴截图 · ⌘↩ 发送」，手机不加）。子任务的会话是它的各次尝试，另一个子任务的改动冲突也显示在这里；Agent 的会话是它在这个 Run 里做的一切，负责人的会话还带 Run 的创建和值班的开工、摸鱼；对话、值班和团队记忆整理的会话是对话，发消息时会话不在就重新打开，没有接管。
+- 每个会话显示哪些事件、会话开着没有、用户是否接管、这一轮是否结束、是不是对话，以及输入框现在提供什么（回放、接管、托管、从中断处继续、对话、留言、已结束），由服务端给出（视图的 `sessions`，`backend/crates/janus-view/src/sessions.rs`；应用的 `RunState.session`、`SessionInfo`）。输入框的样子也由服务端写好（`mode`）：标题栏的状态和颜色、按钮（发送、插话、打断、接管、交还托管、以当前结果完成、从中断处继续，带文字，哪个是主按钮、哪个会打断）、占位文字，以及是否在占位文字后加上这台设备怎样贴图和发送（`keys`：Mac 加「⌘V 贴截图 · ⌘↩ 发送」，手机不加）。子任务的会话是它的各次尝试，另一个子任务的改动冲突也显示在这里；Agent 的会话是它在这个 Run 里做的一切，负责人的会话还带 Run 的创建和值班的开工、摸鱼；对话、值班和团队记忆整理的会话是对话，发消息时会话不在就重新打开，没有接管。
 
 - 标题栏下是 Agent 的计划清单（`PlanStrip`），已完成的划掉，进行中的用品牌色；全部完成后折叠成一行。
 - 对话按轮显示，见下面的[一轮怎样显示](#session_turns)；会话正在写的回复和运行中的命令输出先以[实时预览](#live_preview)出现。
@@ -31,7 +31,7 @@
 <a id="session_composer"></a>
 ### 输入框的建议和撤回
 
-- 输入框上方：开头输入 `/` 时列出 Agent 提供的斜杠命令，最后一个词以 `@` 开头时列出工作目录中匹配的文件。草稿一变（停顿 120 毫秒后），应用就问服务端这时该建议什么（`GET /api/runs/{id}/suggest`，`backend/src/engine/view/suggest.rs`，见[输入框的建议](../interfaces/20261206-http_api_run_views.md#run_suggest)），每一行带选中后的草稿（`completion`），只显示针对当前草稿的回答。命令取这个会话最新的 `session.commands`：会话已关闭时是它上一次的，列表上方写「上次会话的命令，接上后可能有变」；这个会话还没给过命令时（会话还没起来，或 Agent 还没发），取同一个 Agent 在本机任何 Run 里最近一次的（`Db::last_commands`），上方写「这个 Agent 上次会话的命令，会话打开后可能有变」（回答里的 `note`）。菜单开着时会话发来新的命令，应用从 Run 的事件流收到 `session.commands` 就为以 `/` 开头的草稿重新问一次，不轮询。命令按来源分组（`suggest::Source`，由 Janus 定）：Agent 自己的命令、Agent 作为命令提供的 Skill（`session.commands` 的 `skill`）和 Janus 自己的命令（`/janus:mcp`、`/janus:skills`，见[会话的资源](#session_resources)）各成一组，每行名字后面用灰色小字写来源（`from`，不参与匹配）。组内按 Lody 的六档排序（`suggest::command_rows`）：名字本身、名字的前缀、某个词的前缀（按 `-` `_` `/` `:` `.` 分词）、名字中任意位置、按顺序包含这些字母，最后是只有说明里出现；同档内位置靠前、名字短的在前。最匹配的一条在哪组，哪组排在前面；只输入 `/` 时按来源的固定顺序。每组各自最多 30 条，长长的 Skill 列表不会挤掉 Agent 自己的命令；有两组以上时每组上方有标题。↑ ↓ 移动，Tab 或不带修饰键的 ↩ 选中，Esc 关闭到草稿再变化为止（`SuggestionPicker`，键由 `ComposerField` 交给它，见 `ComposerNav`），点按也能选中；选中补全这个词。选中的命令有参数提示时，补全后在输入框里 `/name ` 后面用灰字显示参数（回答里的 `ghost`），开始输入参数后消失。草稿以 `/` 开头、读得出命令（`text::is_command`，`/Users/...` 这样的路径不算），但名字不在命令列表里时，回答带上 `blocked`：输入框下写「没有这个命令，想发普通消息就在 / 前加空格」，发送按钮变灰，悬停说明原因；发出前还没拿到这份草稿的回答时（打字比建议快），应用先问一次再决定。没有命令列表（会话没给过，这个 Agent 也没有记录）时不检查。`/` 前带空格的消息服务端保留这个空格（`text::message`），Agent 当它是普通文字。`@路径` 随消息作为文件引用交给 Agent。会话正在进行一轮时发出的斜杠命令不插话，排到这一轮结束再单独发出，见[插话](../interfaces/20261031-acp_integration.md#steering)。
+- 输入框上方：开头输入 `/` 时列出 Agent 提供的斜杠命令，最后一个词以 `@` 开头时列出工作目录中匹配的文件。草稿一变（停顿 120 毫秒后），应用就问服务端这时该建议什么（`GET /api/runs/{id}/suggest`，`backend/crates/janus-view/src/suggest.rs`，见[输入框的建议](../interfaces/20261206-http_api_run_views.md#run_suggest)），每一行带选中后的草稿（`completion`），只显示针对当前草稿的回答。命令取这个会话最新的 `session.commands`：会话已关闭时是它上一次的，列表上方写「上次会话的命令，接上后可能有变」；这个会话还没给过命令时（会话还没起来，或 Agent 还没发），取同一个 Agent 在本机任何 Run 里最近一次的（`Db::last_commands`），上方写「这个 Agent 上次会话的命令，会话打开后可能有变」（回答里的 `note`）。菜单开着时会话发来新的命令，应用从 Run 的事件流收到 `session.commands` 就为以 `/` 开头的草稿重新问一次，不轮询。命令按来源分组（`suggest::Source`，由 Janus 定）：Agent 自己的命令、Agent 作为命令提供的 Skill（`session.commands` 的 `skill`）和 Janus 自己的命令（`/janus:mcp`、`/janus:skills`，见[会话的资源](#session_resources)）各成一组，每行名字后面用灰色小字写来源（`from`，不参与匹配）。组内按 Lody 的六档排序（`suggest::command_rows`）：名字本身、名字的前缀、某个词的前缀（按 `-` `_` `/` `:` `.` 分词）、名字中任意位置、按顺序包含这些字母，最后是只有说明里出现；同档内位置靠前、名字短的在前。最匹配的一条在哪组，哪组排在前面；只输入 `/` 时按来源的固定顺序。每组各自最多 30 条，长长的 Skill 列表不会挤掉 Agent 自己的命令；有两组以上时每组上方有标题。↑ ↓ 移动，Tab 或不带修饰键的 ↩ 选中，Esc 关闭到草稿再变化为止（`SuggestionPicker`，键由 `ComposerField` 交给它，见 `ComposerNav`），点按也能选中；选中补全这个词。选中的命令有参数提示时，补全后在输入框里 `/name ` 后面用灰字显示参数（回答里的 `ghost`），开始输入参数后消失。草稿以 `/` 开头、读得出命令（`text::is_command`，`/Users/...` 这样的路径不算），但名字不在命令列表里时，回答带上 `blocked`：输入框下写「没有这个命令，想发普通消息就在 / 前加空格」，发送按钮变灰，悬停说明原因；发出前还没拿到这份草稿的回答时（打字比建议快），应用先问一次再决定。没有命令列表（会话没给过，这个 Agent 也没有记录）时不检查。`/` 前带空格的消息服务端保留这个空格（`text::message`），Agent 当它是普通文字。`@路径` 随消息作为文件引用交给 Agent。会话正在进行一轮时发出的斜杠命令不插话，排到这一轮结束再单独发出，见[插话](../interfaces/20261031-acp_integration.md#steering)。
 - 撤回：视图给出这个会话可以撤回的消息（`retract`）、输入框能发消息又是空的时，占位文字后面加「Esc 撤回上一条」，按 Esc 撤回它（`ComposerArea.takeBack`，`retract` 操作）；建议列表开着时 Esc 先关闭列表，没有可撤回的消息时 Esc 照旧（子任务和成员页返回工作台）。服务端接受后，正文（服务端去掉了点名图片的行）回到输入框、光标在末尾，图片从 `GET /api/runs/{id}/image` 读回放进附件；这期间又输入的内容接在后面。规则见[撤回消息](../domains/20261031-run_lifecycle.md#retract)。对话的第一条消息撤回后标题清空，服务端在全局事件流上发 `run`，应用重读对话列表。
 
 <a id="session_window"></a>
@@ -47,9 +47,9 @@
 <a id="session_turns"></a>
 ### 一轮怎样显示
 
-每条事件在会话里写成的那一行也由服务端写好，按 seq 放在视图的 `lines`（`backend/src/engine/view/lines.rs`，应用解码成 `ServedLine`）：一段开头的分隔线（目标、对话和它的工作目录、团队记忆整理、值班第几次开工），尝试的标题和 Git 信息，Janus 的旁注（带符号和颜色），注入的提示叫什么、一句说明，消息气泡和它是怎样送进去的，提交的结果和通过数、风险数，审批和表单还在等时用卡片、处理完是一行，工具调用的动词、对象和返回的第一行，Janus 看板工具做了什么。时间按服务所在机器的时区写成「今天 20:16」（`text::date_time`）。Agent 的回复没有这一行，就是它自己的文字；思考的这一行是它想了多久（「想了 12 秒」，`member.thought` 的 `data.ms`；不到 1 秒写「想了一下」，没记时长的旧记录写「思考」），点开看全文，点开后一直开着。
+每条事件在会话里写成的那一行也由服务端写好，按 seq 放在视图的 `lines`（`backend/crates/janus-view/src/lines.rs`，应用解码成 `ServedLine`）：一段开头的分隔线（目标、对话和它的工作目录、团队记忆整理、值班第几次开工），尝试的标题和 Git 信息，Janus 的旁注（带符号和颜色），注入的提示叫什么、一句说明，消息气泡和它是怎样送进去的，提交的结果和通过数、风险数，审批和表单还在等时用卡片、处理完是一行，工具调用的动词、对象和返回的第一行，Janus 看板工具做了什么。时间按服务所在机器的时区写成「今天 20:16」（`text::date_time`）。Agent 的回复没有这一行，就是它自己的文字；思考的这一行是它想了多久（「想了 12 秒」，`member.thought` 的 `data.ms`；不到 1 秒写「想了一下」，没记时长的旧记录写「思考」），点开看全文，点开后一直开着。
 
-会话按 Lody 的样子分成一轮一轮。行由服务端在视图的显示档位上排好（每个会话的 `rows`，`backend/src/engine/view/turns.rs`），应用解码后只加上用户自己的点按（`Conversation.rows`，`Core/Conversation.swift`），行的视图在 `UI/Run/SessionRows.swift`。每行带它的类型、事件、所在的一轮（`turn`）、上方的间距（`gap`），可以展开收起的行带开始时的状态（`open`）：一轮的行（`head`）收起时，标了 `fold` 的行不显示。会话里显示什么也由服务端决定：计划、控制项、命令和用量放在会话旁边，Agent 对 Janus 看板工具的回显和已经返回的「等待返回」行不显示，插进这一轮的消息只在插入处显示一次，越界已经覆盖的同文件冲突不再单列。发给 Agent 的东西开始新的一轮：你的消息、作为新一轮发出或排队后送达的消息、Janus 发的提示（目标、继续、提醒交结果等）。每次尝试、Run 的开头和值班的每次开工是一段的开头，「详细」档里 Janus 注入的系统层（团队协作说明、数字员工的指令、之前的对话）和带入的上游结果紧接着列在它下面，每项一行，点开看全文，方便看到注入了什么；「摘要」档不列（段的 `injected` 为空）。
+会话按 Lody 的样子分成一轮一轮。行由服务端在视图的显示档位上排好（每个会话的 `rows`，`backend/crates/janus-view/src/turns.rs`），应用解码后只加上用户自己的点按（`Conversation.rows`，`Core/Conversation.swift`），行的视图在 `UI/Run/SessionRows.swift`。每行带它的类型、事件、所在的一轮（`turn`）、上方的间距（`gap`），可以展开收起的行带开始时的状态（`open`）：一轮的行（`head`）收起时，标了 `fold` 的行不显示。会话里显示什么也由服务端决定：计划、控制项、命令和用量放在会话旁边，Agent 对 Janus 看板工具的回显和已经返回的「等待返回」行不显示，插进这一轮的消息只在插入处显示一次，越界已经覆盖的同文件冲突不再单列。发给 Agent 的东西开始新的一轮：你的消息、作为新一轮发出或排队后送达的消息、Janus 发的提示（目标、继续、提醒交结果等）。每次尝试、Run 的开头和值班的每次开工是一段的开头，「详细」档里 Janus 注入的系统层（团队协作说明、数字员工的指令、之前的对话）和带入的上游结果紧接着列在它下面，每项一行，点开看全文，方便看到注入了什么；「摘要」档不列（段的 `injected` 为空）。
 
 一轮从上到下是：
 
@@ -72,7 +72,7 @@
 <a id="live_preview"></a>
 ### 实时预览
 
-事件写入前，Run 的事件流先送来[实时帧](../interfaces/20261031-acp_integration.md#live_frames)。哪些帧还该显示由服务端为每条事件流算好（`backend/src/engine/view/preview.rs`），帧里是变了的那些会话（`subtask:<id>`、`member:<id>`）各自完整的预览，或者 `null`；应用原样放进 `RunModel.preview`（`LivePreview`），不自己合并或丢弃：
+事件写入前，Run 的事件流先送来[实时帧](../interfaces/20261031-acp_integration.md#live_frames)。哪些帧还该显示由服务端为每条事件流算好（`backend/crates/janus-view/src/preview.rs`），帧里是变了的那些会话（`subtask:<id>`、`member:<id>`）各自完整的预览，或者 `null`；应用原样放进 `RunModel.preview`（`LivePreview`），不自己合并或丢弃：
 
 - 正在写的回复显示在对话的最后一行（`LiveRow`，和其他行在同一个 `ForEach` 里），逐字出现；它上方的留白和服务端给一轮进行中的文字行的一样（`Gap.loose`），记录换上来时位置不变。「详细」档一轮进行中时（会话的 `working`：`busy` 并且是「详细」档）最后一行之下还有一行「在干活」（`WorkingLine`）：一个转圈和正在想的内容，不思考时只有转圈；「摘要」档没有这一行，Agent 那一行的扫光和最后一步说明它在干活。思考最多显示四行高（72 点），放不下时只留最新的几行，顶部渐隐：思考记下来后收成一行「想了 N 秒」，这一行变回一行高，高度限死就把跟随在底部的会话的跳动限制在几行以内；不限高时整段思考先长高再消失，会话每一步都上下跳。这一行自己读预览，每帧只重画它，不重算整段对话。跟随到底时，有预览就滚到这一行，没有就滚到最后一条记录的行：空的预览行只有 1 点高，滚向它会落在列表估算的位置，而不是真正的底部。
 - 运行中的工具调用那一行取最新的帧：Agent 后来补上的标题和输入（帧里已按事件流的语言写好动词和对象，`verb`、`what`），以及命令到目前为止输出的最后 16 行，更早的写「更早的输出没有显示」。
@@ -84,7 +84,7 @@
 
 输入框的 `/janus:mcp` 和 `/janus:skills` 是 Janus 自己的命令，不发给 Agent：选中或发出时草稿清空，从输入框弹出这个会话从资源库拿到了什么（`SessionResources`，`UI/Run/SessionResources.swift`），对话里不多任何东西，也不排队。它们总在斜杠菜单里，另成「Janus 命令」一组；`/mcp`、`/skills` 也能匹配到，和 Agent 自己的 `/mcp` 各列各的。服务端在建议的回答里说明草稿就是哪条 Janus 命令（`janus`），应用据此打开面板。
 
-面板的内容全由服务端写好（`GET /api/runs/{id}/resources`，`backend/src/engine/view/resources.rs`，见[会话的资源](../interfaces/20261206-http_api_run_views.md#run_resources)），给了哪些资源取会话最近一次打开时记下的 `config.resources`：
+面板的内容全由服务端写好（`GET /api/runs/{id}/resources`，`backend/crates/janus-view/src/resources.rs`，见[会话的资源](../interfaces/20261206-http_api_run_views.md#run_resources)），给了哪些资源取会话最近一次打开时记下的 `config.resources`：
 
 - `/janus:mcp`（宽度 `Popover.wide`）：经 `janus-tools` 接入这个会话的每个服务器，名字旁的「准备中…」「启动失败」和下面一行准备状态与资源库是同一段文字（`warm_status`，`WarmLine`），可以「重新准备」（复用资源库的 `POST /api/library/mcp/{id}/warm`）；这个会话调用过几次和上次的错误（只数这个会话的 `mcp.routed`）；「N 个工具」点开列出它上次列出的工具和说明（`McpToolList`）。没给这个会话的写原因，已从资源库删除的写明。Agent 自己提供 `/mcp` 时最后一行写「Agent 自己配的服务器，用 /mcp 看」。
 - `/janus:skills`（宽度 `Popover.table`）：给这个会话的每个 Skill，一行说明、来源和这个会话用过几次（只数这个会话的 `skill.used`），没给的写原因；「查看」在文档窗口里只读打开它现在的 `SKILL.md`（`DocSource.skill`，取资源库当前的版本，可能比会话拿到的那一版新）。

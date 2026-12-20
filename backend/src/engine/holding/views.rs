@@ -1,11 +1,9 @@
 //! What the person's clients read about records, goal runs and Solos, from the record view
-//! (`engine::view`): one record's view at a position of its log, the lists, and what a run asks
+//! (`janus_view`): one record's view at a position of its log, the lists, and what a run asks
 //! of the person now (`run_asks`: the inbox reads it, the steward through `janus_ports::Records`).
 
 use crate::app::App;
 use crate::engine::holding::store::HoldingDb;
-use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words};
-use crate::engine::view::{resources, suggest};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
@@ -19,6 +17,8 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_session::RecordSnapshot;
 use janus_session::{row_title, team_of};
+use janus_view::{Asks, Drawn, Fold, Layout, RecordView, Words};
+use janus_view::{resources, suggest};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -204,7 +204,7 @@ impl App {
             let snapshot = RecordSnapshot::of(&row.snapshot)?;
             let agent = snapshot.members().iter().find(|m| m.id == member).map(|m| m.agent.as_str());
             if let Some(d) = agent.map(|c| self.k.db.last_commands(c)).transpose()?.flatten() {
-                menu = suggest::Menu { commands: crate::engine::view::commands_in(&d), said: suggest::Said::Elsewhere };
+                menu = suggest::Menu { commands: janus_view::commands_in(&d), said: suggest::Said::Elsewhere };
             }
         }
         let cwd = Path::new(&row.workdir);

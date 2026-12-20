@@ -35,7 +35,7 @@ fn a_subtasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     let e = &v.evidence["T2"];
     assert_eq!((e.criteria, e.passed), (2, 1));
     assert_eq!(e.counts, "测试 1 条、推理判断 1 条、未说明 1 条");
-    let row = |r: &crate::engine::view::evidence::CheckRow| v.check_table.check_lines[r.line].clone();
+    let row = |r: &crate::evidence::CheckRow| v.check_table.check_lines[r.line].clone();
     assert_eq!(
         e.rows.iter().map(|r| (r.n, row(r).criterion)).collect::<Vec<_>>(),
         [(1, "测试通过".to_string()), (2, "有除零保护".to_string()), (3, "多写的一条".to_string())]
@@ -60,7 +60,7 @@ fn a_subtasks_checks_pair_with_its_criteria_and_its_verifier_concludes_on_it() {
     assert_eq!(pill, Some(("判定：通过", Tone::Green)), "the verdict comes worded, in its colour");
     assert_eq!(
         row(&v.evidence["T1"].rows[0]).mark,
-        crate::engine::view::checks::Mark::Unchecked,
+        crate::checks::Mark::Unchecked,
         "a criterion nothing answered yet still has its row"
     );
 }

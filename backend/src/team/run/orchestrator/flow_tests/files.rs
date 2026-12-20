@@ -5,9 +5,9 @@
 
 use super::*;
 use crate::chat::NewChat;
-use crate::engine::view::Layout;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
+use janus_view::Layout;
 
 /// A client that asks as the app on this Mac asks.
 fn mac(app: &App) -> reqwest::Client {

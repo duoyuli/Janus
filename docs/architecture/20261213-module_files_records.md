@@ -6,7 +6,7 @@
 
 - [ACP 与会话层](#files_session)：找 `janus-session` 的 `acp/` 和会话层的文件里某项职责在哪个文件时阅读。子章节是 [ACP](#files_acp) 和[会话层](#files_session_layer)。
 - [记录、操作与持有者](#files_records)：找 `janus-model` 的 `record/`、`tools.rs`、`janus-session` 的 `action/` 和 `engine/holding/` 下某项职责在哪个文件时阅读。
-- [Solo 与视图](#files_solo_view)：找 `engine/solo/` 和 `engine/view/` 下某项职责在哪个文件时阅读。
+- [Solo 与视图](#files_solo_view)：找 `engine/solo/` 和 `janus-view` 包里某项职责在哪个文件时阅读。
 - [目标 Run](#files_goal_run)：找 `team/run/` 下某项职责在哪个文件时阅读。
 - [对话、收件箱、团队记忆、值班与管家](#files_features)：找 `chat/`、`inbox/`、`team/memory/`、`team/loops/` 和 `steward/` 下某项职责在哪个文件时阅读。
 
@@ -101,8 +101,8 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/src/engine/solo/create.rs` | 建一个 Solo：自己的工作目录（`own_workdir`）、唯一的成员（`single_member`）、记录（`new_solo`）和 `run.created` 的数据（`created_data`）；对话、值班和整理都这样建 |
 | `backend/src/engine/solo/conversation.rs` | Solo 的会话：新开的会话带上的最近对话（`said_so_far`），打开（`open_solo`）、服务重启或闲置关掉后重新打开（`resume_solo`）、状态，和 Solo 对每一轮的处理（`Conversant for Solo`：对话的上限、关掉闲置的会话） |
 | `backend/src/engine/solo/actions.rs` | 用户对 Solo 的操作（`solo_action`）和停止（`cancel_solo`）；不在内存里的 Solo 先重新打开再处理（`dispatch_stored_solo`）；新对话页打开对话（`open_chat`） |
-| `backend/src/engine/view/mod.rs` | 客户端看到的一条记录（目标 Run 或 Solo，`engine::view`）：从事件日志逐条折叠出子任务、尝试、Agent、等人处理的请求、消息和交付（`state.rs` 的 `RunState`），`board.rs` 是看板事实，`review.rs` 是交付的审阅阶段和需要看的信号，`sessions.rs` 是每个会话的事件、轮次和输入框模式，`turns.rs` 把会话排成按轮显示的行，`lines.rs` 是每个事件在会话里的一行字，`aside.rs` 是会话旁边的计划、控制项、命令、用量、Git 信息和待发送的消息，`feed.rs` 是任务页上团队的动态，`card.rs` 是 Run 卡片和团队面板的状态，`cards.rs` 是等人处理的请求卡片（含表单的字段和回答的骨架），`checks.rs` 和 `evidence.rs` 是验收标准、检查和证据给人看的样子，`page.rs` 是任务页看板以外的内容（交付、改动、文件、输出），`audit.rs` 是审计页的系统规则检查，`suggest.rs` 是输入框的建议，`preview.rs` 是事件流发出的实时预览，`docs.rs` 是 Run 的 Markdown 文档清单，`words.rs` 按中文或英文写出这些条目的文字，`testkit.rs`（只在测试中）造事件日志并读回视图，视图和收件箱的测试共用；`Views` 为每个被问到的 Run 留一个折叠，只折叠新事件。只读，不改调度，见 [ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md) |
-| `backend/src/engine/view/folds.rs` | 视图的服务对象 `Views`：为被问到的每条记录留一个折叠，下次只折叠新事件（`current`），或从日志读出回放到某个位置的（`with_fold`、`fold_until`），以及它的用量账本（`usage_ledger`）；记录页、撤回消息（`SaidSource`）和别的部分经端口 `RecordViews` 问的（目标 Run 的概况、谁暂停了一条记录、用量）都从这里读，目标 Run 和 Solo 一样；记录删了（`Happened::Gone`）就放掉它的折叠 |
+| `backend/crates/janus-view/src/lib.rs` | 客户端看到的一条记录（目标 Run 或 Solo，叶子包 `janus-view`）：从事件日志逐条折叠出子任务、尝试、Agent、等人处理的请求、消息和交付（`state.rs` 的 `RunState`），`board.rs` 是看板事实，`review.rs` 是交付的审阅阶段和需要看的信号，`sessions.rs` 是每个会话的事件、轮次和输入框模式，`turns.rs` 把会话排成按轮显示的行，`lines.rs` 是每个事件在会话里的一行字，`aside.rs` 是会话旁边的计划、控制项、命令、用量、Git 信息和待发送的消息，`feed.rs` 是任务页上团队的动态，`card.rs` 是 Run 卡片和团队面板的状态，`cards.rs` 是等人处理的请求卡片（含表单的字段和回答的骨架），`checks.rs` 和 `evidence.rs` 是验收标准、检查和证据给人看的样子，`page.rs` 是任务页看板以外的内容（交付、改动、文件、输出），`audit.rs` 是审计页的系统规则检查，`suggest.rs` 是输入框的建议，`preview.rs` 是事件流发出的实时预览，`docs.rs` 是 Run 的 Markdown 文档清单，`words.rs` 按中文或英文写出这些条目的文字，`testkit.rs`（一直编译、只有测试用）把 `janus_model::testkit` 造的事件日志折叠回视图，视图和收件箱的测试共用，`api.rs` 是包自己的记录页路由（用量），由服务挂在 `/api/runs`、`/api/solos` 下；`Views` 为每个被问到的 Run 留一个折叠，只折叠新事件。只读，不改调度，见 [ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md) |
+| `backend/crates/janus-view/src/folds.rs` | 视图的服务对象 `Views`：为被问到的每条记录留一个折叠，下次只折叠新事件（`current`），或从日志读出回放到某个位置的（`with_fold`、`fold_until`），以及它的用量账本（`usage_ledger`）；记录页、撤回消息（`SaidSource`）和别的部分经端口 `RecordViews` 问的（目标 Run 的概况、谁暂停了一条记录、用量）都从这里读，目标 Run 和 Solo 一样；记录删了（`Happened::Gone`）就放掉它的折叠 |
 
 <a id="files_goal_run"></a>
 ## 目标 Run

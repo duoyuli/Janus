@@ -164,7 +164,7 @@ fn ended_by_person(events: &[Event]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::view::testkit::{Log, ev};
+    use janus_model::testkit::{Log, ev};
 
     /// A lead whose turn the person took over or stopped is not told; one they handed back, or
     /// that a collaborator's takeover never touched, is.

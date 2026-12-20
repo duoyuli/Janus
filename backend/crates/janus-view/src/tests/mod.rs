@@ -23,8 +23,9 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::message::MsgView;
 use serde_json::json;
 
-use crate::engine::view::testkit::*;
+use crate::testkit::*;
 use janus_kernel::records::RecordsDb;
+use janus_model::testkit::{E, Log, ev};
 
 fn status(s: &RunState, subtask: &str) -> SubtaskShown {
     s.subtask(subtask).unwrap().status

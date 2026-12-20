@@ -168,8 +168,8 @@ impl App {
     /// work unfinished says so as its card does (`delivered_unfinished`).
     pub(crate) fn row_label(&self, row: &RecordRow, lang: janus_base::lang::Lang) -> janus_base::pill::Pill {
         match row.status == RecordStatus::Delivered && self.delivery_left_unfinished(&row.id) {
-            true => crate::engine::view::delivered_unfinished(lang),
-            false => crate::engine::view::row_label(row, self.paused(&row.id), lang),
+            true => janus_view::delivered_unfinished(lang),
+            false => janus_view::row_label(row, self.paused(&row.id), lang),
         }
     }
 

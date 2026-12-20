@@ -3,12 +3,12 @@
 
 use super::chats::{chat, replied, restart};
 use super::*;
-use crate::engine::view::Layout;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_session::action::ActionReply;
 use janus_session::history::Speakers;
 use janus_session::history::recent_exchanges;
+use janus_view::Layout;
 
 /// What the conversation `key` offers to take back, as the app reads it.
 fn offered(h: &Harness, run: &str, key: &str) -> Value {

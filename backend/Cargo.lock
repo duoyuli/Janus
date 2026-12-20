@@ -1283,6 +1283,7 @@ dependencies = [
  "janus-session",
  "janus-setup",
  "janus-store",
+ "janus-view",
  "jiff 1.1.1",
  "mail-parser",
  "objc2-foundation",
@@ -1477,6 +1478,24 @@ dependencies = [
  "anyhow",
  "janus-base",
  "rusqlite",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "janus-view"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "janus-agents",
+ "janus-base",
+ "janus-kernel",
+ "janus-library",
+ "janus-model",
+ "janus-ports",
+ "janus-session",
+ "jiff 1.1.1",
  "serde",
  "serde_json",
 ]

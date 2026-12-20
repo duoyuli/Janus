@@ -1618,7 +1618,7 @@ async fn the_runs_it_dispatched_change_its_view() {
     let dir = janus_base::testkit::scratch::dir("steward-sent");
     let app = test_app(&dir);
     for (id, origin) in [("sent", RunOrigin::Steward), ("own", RunOrigin::User)] {
-        let mut first = crate::engine::view::testkit::ev("run.queued").0;
+        let mut first = janus_model::testkit::ev("run.queued").0;
         (first.record_id, first.seq) = (id.into(), 1);
         let origin = crate::team::run::store::OriginRow { origin, loop_id: None, key: None, source: None };
         app.k.db.insert_queued_run("修 A", "/tmp/x", &serde_json::json!({}), &origin, &first).unwrap();

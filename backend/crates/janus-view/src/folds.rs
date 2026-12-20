@@ -22,8 +22,8 @@ use std::sync::Arc;
 /// (`RecordViews`, the session layer's `SaidSource`); it forgets a record when the record is
 /// gone (`Happened::Gone`).
 pub struct Views {
-    k: Arc<Kernel>,
-    pub(super) folds: Folds,
+    pub(crate) k: Arc<Kernel>,
+    pub(crate) folds: Folds,
 }
 
 impl Views {

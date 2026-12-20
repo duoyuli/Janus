@@ -1,6 +1,6 @@
 import Foundation
 
-/// One conversation as the server lays it out (`backend/src/engine/view/turns.rs` and `aside.rs`):
+/// One conversation as the server lays it out (`backend/crates/janus-view/src/turns.rs` and `aside.rs`):
 /// its rows in turns at the display level the app asked for, the agent's plan, the controls and
 /// commands it offers, this session's usage, its Git facts, the messages on their way to it and
 /// the requests waiting above its composer. The app decodes them and applies only the person's own
@@ -54,7 +54,7 @@ enum Conversation {
         let open: Bool
     }
 
-    /// What a served row is (`Row` in `backend/src/engine/view/turns.rs`, its `kind`).
+    /// What a served row is (`Row` in `backend/crates/janus-view/src/turns.rs`, its `kind`).
     enum RowKind: String, CaseIterable {
         case section, item, head, activity, text, edits, post
     }
@@ -204,7 +204,7 @@ enum Conversation {
     }
 
     /// The person's message Esc takes back into the composer: its words as written and the
-    /// stored paths of its images (`backend/src/engine/view/aside.rs`, `Retract`).
+    /// stored paths of its images (`backend/crates/janus-view/src/aside.rs`, `Retract`).
     struct Retract: Equatable {
         let id: String
         let text: String
@@ -217,7 +217,7 @@ enum Conversation {
     }
 
     /// A command Janus answers itself in a session's composer (`JanusCommand` in
-    /// `backend/src/engine/view/suggest.rs`): it opens a panel of what the session has.
+    /// `backend/crates/janus-view/src/suggest.rs`): it opens a panel of what the session has.
     enum JanusCommand: String, CaseIterable {
         case mcp, skills
     }
@@ -296,7 +296,7 @@ struct RunDoc: Equatable {
 }
 
 /// What a conversation's session is writing and running right now, before it is on record, as
-/// the run's stream sends it (`live` frames: `backend/src/engine/view/preview.rs`).
+/// the run's stream sends it (`live` frames: `backend/crates/janus-view/src/preview.rs`).
 // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 struct LivePreview: Equatable {
     struct Tool: Equatable {
@@ -325,10 +325,10 @@ struct LivePreview: Equatable {
     }
 }
 
-/// One event of a conversation in one line, as the server words it (`backend/src/engine/view/lines.rs`).
+/// One event of a conversation in one line, as the server words it (`backend/crates/janus-view/src/lines.rs`).
 /// A reply has none: it is the agent's own text.
 enum ServedLine {
-    /// What a served line is (`Line` in `backend/src/engine/view/lines.rs`, its `kind`).
+    /// What a served line is (`Line` in `backend/crates/janus-view/src/lines.rs`, its `kind`).
     enum Kind: String, CaseIterable {
         case divider, attempt, note, prompt, bubbles, result, request, tool, thought, proposal, artifact
     }
@@ -409,7 +409,7 @@ enum ServedLine {
 }
 
 /// The card a request waiting on the person is answered with, as the server words it
-/// (`backend/src/engine/view/cards.rs`), its form already read into fields.
+/// (`backend/crates/janus-view/src/cards.rs`), its form already read into fields.
 // @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 struct ServedCard {
     enum Kind: String { case question, decision, approval, link, form, session }

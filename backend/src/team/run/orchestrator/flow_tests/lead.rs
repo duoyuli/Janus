@@ -624,7 +624,7 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
     let inbox = h.app.inbox(Lang::Zh, now_ms()).unwrap();
     let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "run_paused").unwrap();
     assert!(entry.title.contains("负责人重新打开会话后还是断了"), "{}", entry.title);
-    let view = h.app.record_view(&run, None, Lang::Zh, crate::engine::view::Layout::default()).unwrap().unwrap();
+    let view = h.app.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     let note = view.pause_note.as_ref().expect("a pause note");
     assert_eq!(note.actions[0].label, "继续");
     // Dealt with: the lead goes back into its own session.

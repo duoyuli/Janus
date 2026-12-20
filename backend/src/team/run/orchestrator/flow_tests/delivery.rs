@@ -333,7 +333,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
         Ok(ActionReply::Settled(janus_session::action::Settled::Withdrawn))
     ));
     // The service no longer holds the run, and the lead's question can still be answered there.
-    let view = restarted.record_view(&run, None, Lang::Zh, crate::engine::view::Layout::default()).unwrap().unwrap();
+    let view = restarted.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     assert!(!view.live);
     let card = view.cards.iter().find(|c| c.key == left).expect("the lead's question's card");
     assert!(card.answerable, "answering it reopens the run");

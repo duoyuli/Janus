@@ -402,7 +402,7 @@ async fn a_second_session_breaking_off_adds_to_the_pause() {
     let entries: Vec<_> = inbox.pending.iter().filter(|e| e.run == run && e.kind.as_str() == "run_paused").collect();
     assert_eq!(entries.len(), 1, "one entry for the pause");
     assert!(entries[0].title.contains("2 个会话"), "{}", entries[0].title);
-    let view = h.app.record_view(&run, None, Lang::Zh, crate::engine::view::Layout::default()).unwrap().unwrap();
+    let view = h.app.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     let note = view.pause_note.as_ref().expect("a pause note");
     assert!(note.fix.contains("T1") && note.fix.contains("T2"), "each session with why: {}", note.fix);
     let fact = view.board.pending.iter().find(|o| o.kind == janus_model::pending::PendingKind::RunPaused).unwrap();
@@ -463,7 +463,7 @@ async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
     assert_eq!(d["after"], "janus_paused", "it waits for the person");
     assert_eq!((d["causes"][0]["subtask"].as_str(), d["causes"][0]["member"].as_str()), (Some("T1"), Some("m1")));
     // Why, on the run's page and in the inbox; not as if the person had paused it.
-    let view = app2.record_view(&run, None, Lang::Zh, crate::engine::view::Layout::default()).unwrap().unwrap();
+    let view = app2.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     let note = view.pause_note.as_ref().expect("a pause note after the restart");
     assert!(note.title.contains("T1") && note.fix.contains("从中断处继续"), "{note:?}");
     let inbox = app2.inbox(Lang::Zh, now_ms()).unwrap();

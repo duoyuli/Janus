@@ -182,14 +182,14 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// What a conversation's rows and lines are.
 @Test func conversationKindsMatchTheBackend() throws {
-    #expect(Set(Conversation.RowKind.allCases.map(\.rawValue)) == (try backendVariants("src/engine/view/turns.rs", "Row")))
-    #expect(Set(ServedLine.Kind.allCases.map(\.rawValue)) == (try backendVariants("src/engine/view/lines.rs", "Line")))
+    #expect(Set(Conversation.RowKind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-view/src/turns.rs", "Row")))
+    #expect(Set(ServedLine.Kind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-view/src/lines.rs", "Line")))
 }
 
 /// The symbols an event is drawn with: the names `event_mark` gives.
 @Test func eventIconsMatchTheBackend() throws {
     let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/engine/view/page.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-view/src/page.rs").standardizedFileURL, encoding: .utf8)
     let fn = try #require(page.firstMatch(of: try Regex(#"(?s)pub fn event_mark\(.*?EventMark \{ icon"#)))
     let icons = Set(page[fn.range].matches(of: try Regex(#"=> "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(EventMark.Icon.allCases.map(\.rawValue)) == icons)
@@ -198,7 +198,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 /// What a trace row shows under its text: the kinds `page.rs` writes.
 @Test func traceDetailsMatchTheBackend() throws {
     let page = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/engine/view/page.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-view/src/page.rs").standardizedFileURL, encoding: .utf8)
     let kinds = Set(page.matches(of: try Regex(#"(?:plain\(|Detail \{ kind: )"(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(TraceRow.DetailKind.allCases.map(\.rawValue)) == kinds)
 }
@@ -206,7 +206,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 /// Who says a delivery's signal: the sources `review.rs` writes.
 @Test func reviewSignalSourcesMatchTheBackend() throws {
     let review = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/engine/view/review.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-view/src/review.rs").standardizedFileURL, encoding: .utf8)
     let sources = Set(review.matches(of: try Regex(#"source: "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(ReviewSignal.Source.allCases.map(\.rawValue)) == sources)
 }
@@ -250,7 +250,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 }
 
 /// A card's answer is filled where the server's reply says and is ready only when every need is
-/// filled: the app knows no card's rules (`backend/src/engine/view/cards.rs`, `Reply`; the web client
+/// filled: the app knows no card's rules (`backend/crates/janus-view/src/cards.rs`, `Reply`; the web client
 /// fills it the same way, `frontend/web/src/lib/reply.ts`).
 @Test func cardRepliesAreFilledWhereTheServerSays() {
     let question = ServedCard.Reply(["body": ["type": "answer", "key": "q1", "subtask": "T1", "answer": "", "note": ""],

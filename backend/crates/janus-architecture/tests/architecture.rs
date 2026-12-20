@@ -169,13 +169,13 @@ fn no_binding_is_kept_alive_with_a_placeholder() {
     assert!(kept.is_empty(), "delete what is not used (AGENTS.md rule 7):\n{}", kept.join("\n"));
 }
 
-/// A conversation's key (`subtask:<id>`, `member:<id>`) is written in `engine/view/sessions.rs` alone, and
+/// A conversation's key (`subtask:<id>`, `member:<id>`) is written in `janus-view`'s `sessions.rs` alone, and
 /// never taken apart again: code that knows the subtask or the member keeps it as such (rule 10).
 #[test]
 fn conversation_keys_are_made_in_one_place() {
     let mut found = Vec::new();
     for path in service_sources() {
-        if rel(&path) == "backend/src/engine/view/sessions.rs" {
+        if rel(&path) == "backend/crates/janus-view/src/sessions.rs" {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -262,7 +262,8 @@ fn routes_name_the_body_fields_they_read() {
 #[test]
 fn the_route_table_lists_every_route() {
     // A route is served as written, but one under an id (`/{id}/…`, a record's pages,
-    // `record_pages`): that one is served under each prefix its file nests routes under.
+    // `record_pages`): that one is served under each prefix its file nests routes under, or, in a
+    // package that nests none (`janus_view::api`), under each the service nests record pages under.
     let literals = |code: &str, call: &str| -> Vec<String> {
         code.split(call)
             .skip(1)
@@ -271,11 +272,16 @@ fn the_route_table_lists_every_route() {
             })
             .collect()
     };
+    let service = root().join("backend/src/api/mod.rs");
+    let service_prefixes = literals(&production(&service, &fs::read_to_string(&service).unwrap()), ".nest(");
     let mut routes = std::collections::BTreeSet::new();
     for path in route_sources() {
         let text = fs::read_to_string(&path).unwrap();
         let code = production(&path, &text);
-        let prefixes = literals(&code, ".nest(");
+        let mut prefixes = literals(&code, ".nest(");
+        if prefixes.is_empty() && rel(&path).starts_with("backend/crates/") {
+            prefixes = service_prefixes.clone();
+        }
         for route in literals(&code, ".route(") {
             if route.starts_with("/{") {
                 routes.extend(prefixes.iter().map(|p| format!("{p}{route}")));
@@ -658,7 +664,7 @@ fn every_place_names_one_node_floor() {
 }
 
 /// A goal run and a Solo stand side by side on the session layer, and neither names the other:
-/// what both use is below them (`janus_session`, `janus_model::record`, `engine::view`), and
+/// what both use is below them (`janus_session`, `janus_model::record`, `janus_ports`), and
 /// where the two meet (an action's dispatch, the `janus` MCP server, the
 /// lists and the inbox, deleting, closing idle sessions) is `engine::holding`, above both
 /// (ADR 20261210-solos_and_session_layer).
@@ -696,35 +702,11 @@ fn a_run_and_a_solo_do_not_name_each_other() {
     );
 }
 
-/// What a goal run and a Solo both stand on, below `engine::holding`: none of it names where the
-/// two meet. Something that has to tell a run from a Solo is `engine::holding`'s, or is handed what
-/// it needs by the holder that calls it (ADR 20261210-solos_and_session_layer).
-const BELOW_HOLDING: &[&str] = &["backend/src/engine/view"];
-
-#[test]
-fn what_runs_and_solos_stand_on_does_not_name_holding() {
-    let mut up = Vec::new();
-    for dir in BELOW_HOLDING {
-        for path in sources(dir, &["rs"]) {
-            let text = fs::read_to_string(&path).unwrap();
-            for used in crate_paths(&production(&path, &text)) {
-                if used == "engine::holding" || used.starts_with("engine::holding::") {
-                    up.push(format!("{} uses crate::{used}", rel(&path)));
-                }
-            }
-        }
-    }
-    up.sort();
-    up.dedup();
-    assert!(up.is_empty(), "take what it needs from the caller instead:\n{}", up.join("\n"));
-}
-
 /// The parts the service is cut into: every top-level module but the root that puts them together
 /// (`app`, `api`, `cli`, `main.rs`; `COMPOSITION`), and some modules inside one that stand apart
 /// from their parents. Each source file belongs to the longest part its path starts with. `App`
 /// holds every part's state, so every part names it; that is not counted.
 const PARTS: &[&str] = &[
-    "engine::view",
     "team::run",
     "engine::solo",
     "engine::holding",
@@ -936,7 +918,6 @@ fn the_parts_name_each_other_in_one_direction() {
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
     &["devices"],
-    &["engine::view"],
     &["team::memory"],
     &["artifact_tool", "engine::solo", "team::run"],
     &["chat", "team::loops", "team::memory::consolidation"],
@@ -1185,6 +1166,10 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library"]),
     ("janus-ports", &["janus-agents", "janus-base", "janus-kernel", "janus-model", "janus-session"]),
     (
+        "janus-view",
+        &["janus-agents", "janus-base", "janus-kernel", "janus-library", "janus-model", "janus-ports", "janus-session"],
+    ),
+    (
         "janus",
         &[
             "janus-agents",
@@ -1199,6 +1184,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-session",
             "janus-setup",
             "janus-store",
+            "janus-view",
         ],
     ),
 ];
@@ -1242,6 +1228,54 @@ fn packages_depend_only_on_the_packages_below_them() {
         }
     }
     assert!(wrong.is_empty(), "keep the dependencies pointing down (PACKAGES):\n{}", wrong.join("\n"));
+}
+
+/// The leaf packages: only `janus` depends on each, so a change to one rebuilds it and the service
+/// alone; and no leaf depends on another (docs/architecture/20261116-modules.md#packages). A part
+/// another part asks reads it through a port (`janus_ports`), answered by the leaf where the
+/// service puts them together.
+const LEAVES: &[&str] = &["janus-migrations", "janus-setup", "janus-view"];
+
+#[test]
+fn only_the_service_depends_on_a_leaf() {
+    let mut wrong = Vec::new();
+    for entry in fs::read_dir(root().join("backend/crates")).unwrap().flatten() {
+        let package = entry.file_name().to_string_lossy().to_string();
+        for dep in janus_dependencies(&entry.path().join("Cargo.toml")) {
+            if LEAVES.contains(&dep.as_str()) {
+                wrong.push(format!("{package} depends on {dep}"));
+            }
+        }
+    }
+    let service = janus_dependencies(&root().join("backend/Cargo.toml"));
+    let unused: Vec<&&str> = LEAVES.iter().filter(|leaf| !service.iter().any(|d| d == *leaf)).collect();
+    assert!(wrong.is_empty(), "a leaf is the service's alone; ask it through a port:\n{}", wrong.join("\n"));
+    assert!(unused.is_empty(), "not a package the service depends on; take it out of LEAVES: {unused:?}");
+}
+
+/// Where in `janus` the view (`janus_view`) may be named, and why: the composition root, which
+/// builds it and serves its pages, and where goal runs and Solos meet, which puts a record's page
+/// together from it (ADR 20261219-ports_between_packages, decision 5). Goal runs, the Solos and the
+/// steward ask it through `janus_ports::RecordViews`, so it can stay a leaf when they are packages.
+const VIEW_NAMED_BY: &[&str] =
+    &["backend/src/app/", "backend/src/api/", "backend/src/engine/holding/", "backend/src/inbox/"];
+
+#[test]
+fn the_view_is_asked_through_its_port() {
+    let mut found = Vec::new();
+    for path in sources("backend/src", &["rs"]) {
+        let file = rel(&path);
+        if VIEW_NAMED_BY.iter().any(|dir| file.starts_with(dir)) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains("janus_view::") && !line.trim_start().starts_with("//") {
+                found.push(format!("{file}:{}: {}", i + 1, line.trim()));
+            }
+        }
+    }
+    assert!(found.is_empty(), "ask the view through janus_ports::RecordViews:\n{}", found.join("\n"))
 }
 
 /// A package's `testkit` (a scratch folder, a test database, a test agent) is always compiled, so

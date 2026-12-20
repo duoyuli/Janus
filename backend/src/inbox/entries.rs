@@ -2,7 +2,6 @@
 //! its record view's facts (`Asks`), and what its own record asks of them (a run that stopped, a
 //! consolidation to look at).
 
-use crate::engine::view::{Asks, ReviewStage, Words};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::tr;
@@ -11,6 +10,7 @@ use janus_model::inbox::{InboxEntry, InboxKind};
 use janus_model::pending::PendingKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_view::{Asks, ReviewStage, Words};
 use serde::Serialize;
 
 /// What a system notification says of something new that waits on the person

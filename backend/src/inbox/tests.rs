@@ -1,13 +1,14 @@
 //! The inbox: what each run waits on the person for, and what the person did with its entries.
 
 use super::*;
-use crate::engine::view::fold;
-use crate::engine::view::testkit::*;
 use crate::inbox::marks::InboxMark;
 use janus_base::pill::Tone;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::log::Event;
+use janus_model::testkit::{Log, ev};
+use janus_view::fold;
+use janus_view::testkit::*;
 use serde_json::{Value, json};
 
 fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {

@@ -2,7 +2,7 @@
 //! answers one click gives (`QuickAction`); how an approval request reads as the agent put it
 //! (`Approval`); a session Janus paused the run over (`PauseCause`) and who has a record paused
 //! (`LoggedPause`); and what a record asks of the person now (`RecordAsks`). The view works them
-//! out from the events (`engine::view`); the inbox, goal runs, the Loops and the steward read them.
+//! out from the events (`janus_view`); the inbox, goal runs, the Loops and the steward read them.
 
 use crate::json::{list, text, truthy};
 use crate::session::permission::PermissionKind;

@@ -5,10 +5,11 @@
 //!
 //! The parts that are packages of their own serve their routes over their service object
 //! (`janus_kernel::api`, `janus_agents::api`, `janus_library::api`, `janus_session::api`,
-//! `janus_setup::api`); `router` merges them with the routes of the parts still here: `setup` (the
-//! service's meta, `janus status`, deleting an agent), `records` (runs and Solos, their usage;
-//! chats), `steward`, `devices` and `streams` (event streams and MCP), and puts the device guard and
-//! the wording of refusals around them all.
+//! `janus_setup::api`, and the view's record pages, `janus_view::api`); `router` merges them with
+//! the routes of the parts still here: `setup` (the service's meta, `janus status`, deleting an
+//! agent), `records` (runs and Solos; chats), `views` (a record's page put together, the inbox),
+//! `steward`, `devices` and `streams` (event streams and MCP), and puts the device guard and the
+//! wording of refusals around them all.
 
 use crate::app::App;
 use axum::Router;
@@ -115,9 +116,9 @@ fn records(app: &Arc<App>) -> Router<Arc<App>> {
     let link = |owner| {
         get(artifacts::link).route_layer(owned(owner)).route_layer(from_fn_with_state("Artifact 的地址", app_only))
     };
-    let runs = Router::new().nest("/api/runs", record_pages()).route_layer(owned(LogOwner::Run));
+    let runs = Router::new().nest("/api/runs", record_pages(app)).route_layer(owned(LogOwner::Run));
     let solos = Router::new()
-        .nest("/api/solos", record_pages())
+        .nest("/api/solos", record_pages(app))
         .route("/api/chats/{id}/proposal", get(records::proposal).post(records::create_proposed))
         .route("/api/chats/{id}/proposal/decline", post(records::decline_proposed))
         .route_layer(owned(LogOwner::Solo));
@@ -127,8 +128,8 @@ fn records(app: &Arc<App>) -> Router<Arc<App>> {
 }
 
 /// The pages every record has, under its id: written once, nested under the goal runs' prefix
-/// and the Solos' (`records`).
-fn record_pages() -> Router<Arc<App>> {
+/// and the Solos' (`records`), the view's own among them (`janus_view::api`).
+fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
     Router::new()
         .route("/{id}", get(records::get).delete(records::remove))
         .route("/{id}/stream", get(streams::record))
@@ -141,9 +142,9 @@ fn record_pages() -> Router<Arc<App>> {
         .route("/{id}/diff/message", post(files::review_message))
         .route("/{id}/actions", post(records::action))
         .route("/{id}/export", get(records::export))
-        .route("/{id}/usage", get(records::usage))
         .route("/{id}/view", get(views::view))
         .route("/{id}/drawn", get(views::drawn))
+        .merge(janus_view::api::record_pages().with_state(app.views.clone()))
 }
 
 /// Every route Janus serves on listener `via`, the packages' own merged in, each request through

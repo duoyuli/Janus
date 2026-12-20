@@ -201,7 +201,7 @@ pub(super) async fn doc_asset(
         let bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
         return Ok(([(header::CONTENT_TYPE, mime)], bytes).into_response());
     }
-    if crate::engine::view::docs::is_markdown(&real.to_string_lossy()) {
+    if janus_view::docs::is_markdown(&real.to_string_lossy()) {
         return text_reply(&real);
     }
     Err(ApiError::forbidden("文档里只能打开图片和 Markdown 文件"))

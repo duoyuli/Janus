@@ -75,7 +75,7 @@ enum ReviewStage: Equatable {
     case unknown(String)
 }
 
-/// The latest delivery's review as the server works it out (`backend/src/engine/view/review.rs`):
+/// The latest delivery's review as the server works it out (`backend/crates/janus-view/src/review.rs`):
 /// its stage, what the person should look at, and what they asked for in its round.
 struct ServedReview {
     let stage: ReviewStage
@@ -121,7 +121,7 @@ extension ReviewStage {
 
 /// One thing in a delivery the person should look at before accepting, and who says so.
 struct ReviewSignal: Equatable, Identifiable {
-    /// Who says so (`Signal.source` in `backend/src/engine/view/review.rs`): the lead's own
+    /// Who says so (`Signal.source` in `backend/crates/janus-view/src/review.rs`): the lead's own
     /// question, or what Janus found.
     enum Source: String, CaseIterable { case lead, janus }
     let source: Source

@@ -1,5 +1,4 @@
-//! Runs and Solos: listing, creating, acting on and deleting them, their usage; a chat's
-//! proposals.
+//! Runs and Solos: listing, creating, acting on and deleting them; a chat's proposals.
 
 use crate::app::App;
 use crate::chat::NewChat;
@@ -8,7 +7,6 @@ use crate::team::run::store::RunsDb;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use janus_agents::usage;
 use janus_kernel::http::Wording;
 use janus_kernel::http::{ApiError, ApiResult, Body, Params, ok, reply};
 use janus_kernel::records;
@@ -118,7 +116,7 @@ pub(super) async fn create_chat(State(app): State<Arc<App>>, Body(req): Body<New
 /// `controls`, else the employee's or the Agent's own), labelled as a session's.
 pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     let options = app.chat_options(&req)?;
-    reply(json!({ "controls": crate::engine::view::session_controls(&options, app.k.language()) }))
+    reply(json!({ "controls": janus_view::session_controls(&options, app.k.language()) }))
 }
 
 /// The projects the new-chat page offers.
@@ -197,33 +195,6 @@ pub(super) async fn get(
     let mut run = json!(record);
     run["label"] = json!(app.row_label(&record, lang));
     reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding(&id).is_some() }))
-}
-
-#[derive(Deserialize)]
-pub(super) struct Until {
-    until: Option<i64>,
-}
-
-/// The run's read-only usage ledger over its event log up to and including seq `until` (all of it
-/// without), from `backend/crates/janus-agents/src/usage/mod.rs`: the app reads it for the live run and for each replayed
-/// position. A run always has its `run.created` event, so no events means no such run.
-// @project-doc docs/interfaces/20261213-usage.md#run_usage
-pub(super) async fn usage(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Params(q): Params<Until>,
-    Wording(lang): Wording,
-) -> ApiResult {
-    let j = janus_kernel::http::blocking(move || {
-        let Some(ledger) = app.views.usage_ledger(&id, q.until)? else {
-            return Err(ApiError::from(janus_session::action::Refused::NotFound));
-        };
-        let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;
-        j["words"] = serde_json::to_value(usage::words::words(&ledger, lang)).map_err(anyhow::Error::from)?;
-        Ok(j)
-    })
-    .await?;
-    reply(j)
 }
 
 /// The digital employees a chat proposed and the person has not acted on yet (`null`: none),

@@ -408,11 +408,8 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     let routed = evs.iter().find(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead")).unwrap();
     assert_eq!(routed.data.as_ref().unwrap()["delivery"], "interrupt", "it did not wait for the turn to end");
     assert!(evs.iter().any(|e| e.kind.as_str() == "message.delivered" && e.text.contains("新目标")));
-    let view = h
-        .app
-        .record_view(&run, None, janus_base::lang::Lang::Zh, crate::engine::view::Layout::default())
-        .unwrap()
-        .unwrap();
+    let view =
+        h.app.record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     assert_eq!(view.state.run.goal_now.as_deref(), Some("只加除法， 先不做乘方"));
     assert_ne!(view.state.run.goal, "只加除法， 先不做乘方", "the run's first goal stays as it was");
 

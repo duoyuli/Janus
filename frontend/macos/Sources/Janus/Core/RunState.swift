@@ -1,7 +1,7 @@
 import Foundation
 
 // A run as the server works it out from its event log (`GET /api/runs/{id}/view`,
-// `backend/src/engine/view/mod.rs`): its subtasks, agents, requests, messages, deliveries, the shared board
+// `backend/crates/janus-view/src/lib.rs`): its subtasks, agents, requests, messages, deliveries, the shared board
 // and where its delivery's review stands, with the board's words already written in the app's
 // language. The app decodes it and computes none of it
 // (docs/decisions/20261126-backend_owns_derived_state.md).
@@ -453,7 +453,7 @@ struct RunState {
     }
 }
 
-/// One member's row in the members panel, as the server works it out (`backend/src/engine/view/card.rs`):
+/// One member's row in the members panel, as the server works it out (`backend/crates/janus-view/src/card.rs`):
 /// what it is doing, what it is on, and how its work in this run went.
 struct MemberLine {
     let id: String
@@ -568,7 +568,7 @@ struct BoardFacts {
     }
 }
 /// What the run page shows around the board, as the server writes it (`page` of the view,
-/// `backend/src/engine/view/page.rs`): the delivery in one line and as text to copy, what the round
+/// `backend/crates/janus-view/src/page.rs`): the delivery in one line and as text to copy, what the round
 /// changed, the deliveries before, the inspector's lists, each subtask page's trace and setting.
 struct ServedPage {
     struct Earlier { let n: Int; let seq: Int; let line: String; let accepted: Bool }
@@ -647,7 +647,7 @@ struct ServedPage {
 }
 
 /// One row of a subtask's execution trace, as the server writes it (`TraceRow` in
-/// `backend/src/engine/view/page.rs`): an attempt's header, or an event with its mark, who did it, its
+/// `backend/crates/janus-view/src/page.rs`): an attempt's header, or an event with its mark, who did it, its
 /// text and what it shows under that.
 struct TraceRow: Identifiable {
     struct Attempt { let title, agentName, session, place: String }
@@ -681,7 +681,7 @@ struct TraceRow: Identifiable {
 
 /// An event kind's symbol and colour, as the server names them (`event_mark`).
 struct EventMark {
-    /// The symbol's name (`event_mark` in `backend/src/engine/view/page.rs`).
+    /// The symbol's name (`event_mark` in `backend/crates/janus-view/src/page.rs`).
     enum Icon: String, CaseIterable {
         case created, stop, pause, start, next, assign, fail, retry, reopen, submit, done, output, handoff
         case question, escalate, reply, flag, delivered, blocked, forward, waiting, tool, route, quote

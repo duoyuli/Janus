@@ -4,7 +4,6 @@
 
 use super::records::After;
 use crate::app::App;
-use crate::engine::view::preview::Previews;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
@@ -16,6 +15,7 @@ use janus_kernel::http::{ApiError, ApiResult, Body, Params, reply};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::LogOwner;
 use janus_model::session::SessionKey;
+use janus_view::preview::Previews;
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use std::sync::Arc;
