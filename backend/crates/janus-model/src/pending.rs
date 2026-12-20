@@ -1,8 +1,8 @@
 //! What holds a record's work up until someone acts (an open item, `PendingFact`), with the
 //! answers one click gives (`QuickAction`); how an approval request reads as the agent put it
-//! (`Approval`); a session Janus paused the run over (`PauseCause`); and what a record asks of the
-//! person now (`RecordAsks`). The view works them out from the events (`engine::view`); the inbox
-//! and the steward read them.
+//! (`Approval`); a session Janus paused the run over (`PauseCause`) and who has a record paused
+//! (`LoggedPause`); and what a record asks of the person now (`RecordAsks`). The view works them
+//! out from the events (`engine::view`); the inbox, goal runs, the Loops and the steward read them.
 
 use crate::json::{list, text, truthy};
 use crate::session::permission::PermissionKind;
@@ -201,6 +201,16 @@ pub struct PauseCause {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub subtask: String,
     pub error: String,
+}
+
+/// Who has a record paused, as its log replays it: the person, or Janus itself over the sessions
+/// that broke off again (`PauseCause`). A pause the run moved on from (delivered, then a message)
+/// or that a continue ended does not hold. It outlives a restart; whether the person paused a run
+/// since the service started is the service's memory (`GoalRuns::paused`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum LoggedPause {
+    Person,
+    Janus(Vec<PauseCause>),
 }
 
 /// An approval request as the agent put it (`approval.requested`): the call's title, and what

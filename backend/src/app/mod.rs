@@ -88,8 +88,9 @@ pub struct App {
     pub(crate) solos: janus_session::registry::Registry<crate::engine::solo::Solo>,
     /// What each kind of Solo does that only its own module knows (`KindHooks`).
     pub(crate) solo_kinds: crate::engine::solo::kind::SoloKinds,
-    /// What each run's log comes to for the person, kept at the newest event read (`record_view`).
-    pub views: crate::engine::view::Views,
+    /// What each record's log comes to for the person, kept at the newest event read
+    /// (`engine::view`); goal runs, the Loops and the steward ask it through `ports.views`.
+    pub views: Arc<crate::engine::view::Views>,
     /// Goal runs' turns at the slots (`queue`).
     pub(crate) queue: crate::team::run::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).
@@ -130,7 +131,8 @@ pub(crate) struct Ports {
     /// What the records ask of the person, their states, the inbox and actions on them, for the
     /// steward.
     pub(crate) records: Arc<dyn janus_ports::Records>,
-    /// What a record's view shows, for the steward.
+    /// What a record's view shows, for the steward; who has a record paused and what a run used,
+    /// for goal runs and the Loops.
     pub(crate) views: Arc<dyn janus_ports::RecordViews>,
 }
 
@@ -141,6 +143,7 @@ impl App {
         let k = Kernel::new(db, shared, &ASSETS);
         let agents = janus_agents::Agents::new(k.clone(), agents_cfg);
         let library = janus_library::Library::new(k.clone(), agents.clone());
+        let views = crate::engine::view::Views::new(k.clone());
         // Working leads hold their seats while their collaborators need some: never all of them.
         sessions.max_agent_sessions = sessions.max_agent_sessions.max(runs.max_running_runs + 1);
         let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| App {
@@ -151,7 +154,7 @@ impl App {
                 library.clone(),
                 sessions,
                 Arc::new(crate::steward::wiki::about_you::WikiAboutYou(me.clone())),
-                Arc::new(crate::engine::view::ViewsOf(me.clone())),
+                views.clone(),
             ),
             runs_cfg: runs,
             steward_cfg: steward,
@@ -163,7 +166,7 @@ impl App {
                 loops: &crate::team::loops::LoopHooks,
                 consolidation: &crate::team::memory::consolidation::ConsolidationHooks,
             },
-            views: Default::default(),
+            views: views.clone(),
             queue: Default::default(),
             worktree_writes: Default::default(),
             agents,
@@ -177,7 +180,7 @@ impl App {
                 runs: Arc::new(crate::team::run::ports::GoalRunsOf(me.clone())),
                 solos: Arc::new(ports::SoloStartsOf(me.clone())),
                 records: Arc::new(crate::inbox::ports::RecordsOf(me.clone())),
-                views: Arc::new(crate::engine::holding::ports::RecordViewsOf(me.clone())),
+                views,
             },
         });
         k.listen(listeners(&app));
@@ -191,7 +194,8 @@ impl App {
 
 /// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
 /// the inbox and the sessions first (`engine::holding`), then the employees, the Loops, team
-/// memory and its consolidation, and the steward. Each acts through the `App` it was made for,
+/// memory and its consolidation, the steward, and last the views, which forget a record that is
+/// gone once nothing before them reads it. Each acts through the `App` it was made for,
 /// or is a service object the kernel holds weakly (`told::weakly`).
 fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
     let me = Arc::downgrade(app);
@@ -202,5 +206,6 @@ fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
         Arc::new(crate::team::memory::MemoryListener(me.clone())),
         Arc::new(crate::team::memory::consolidation::ConsolidationListener(me.clone())),
         Arc::new(crate::steward::StewardListener(me)),
+        janus_kernel::told::weakly(&app.views),
     ]
 }

@@ -9,7 +9,7 @@ use crate::app::App;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use janus_library::team::{Wins, shared_context_section};
-use janus_model::pending::PauseCause;
+use janus_model::pending::{LoggedPause, PauseCause};
 
 use anyhow::Context;
 use anyhow::Result;
@@ -1160,14 +1160,10 @@ Decisions:
     /// Whether dispatched run `id` is paused, and by whom: Janus's pause is the run's view's (it
     /// outlives a restart), the person's the service's memory.
     fn dispatch_pause(&self, id: &str) -> Option<DispatchPause> {
-        let janus = janus_base::config::logged(
-            self.views.current(id, |after| self.k.db.events(id, after), |f| f.janus_paused()),
-            "reading why a dispatched run is paused",
-        )
-        .flatten();
-        match janus {
-            Some(causes) => Some(DispatchPause::Janus(causes)),
-            None => self.ports.runs.paused(id).then_some(DispatchPause::Person),
+        match janus_base::config::logged(self.ports.views.pause(id), "reading why a dispatched run is paused").flatten()
+        {
+            Some(LoggedPause::Janus(causes)) => Some(DispatchPause::Janus(causes)),
+            _ => self.ports.runs.paused(id).then_some(DispatchPause::Person),
         }
     }
 

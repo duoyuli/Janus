@@ -8,7 +8,6 @@ use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::tr;
 use janus_kernel::records::RecordRow;
-use janus_kernel::records::RecordsDb;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::status::MemberStatus;
@@ -209,20 +208,6 @@ pub(super) fn members(st: &RunState, failed_checks: &BTreeMap<String, usize>, w:
             }
         })
         .collect()
-}
-
-impl crate::app::App {
-    /// The runs at work in folder `cwd` itself, each with what the lists call it: a goal of a
-    /// team outside Git, a chat open in a project. (A goal in a Git repository works
-    /// in its own copy, not in the folder.)
-    pub(crate) fn at_work_in(
-        &self,
-        cwd: &std::path::Path,
-        lang: janus_base::lang::Lang,
-    ) -> anyhow::Result<Vec<(RecordKind, String)>> {
-        let rows = self.k.db.active_in(&cwd.to_string_lossy())?;
-        Ok(rows.iter().map(|r| (r.kind, janus_session::row_title(r, lang))).collect())
-    }
 }
 
 /// A run's state as its row in the lists shows it: a chat is in session or ended; a queued run

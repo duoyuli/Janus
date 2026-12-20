@@ -112,6 +112,16 @@ pub fn row_title(row: &RecordRow, lang: Lang) -> String {
     janus_model::record::goal_title(&row.goal)
 }
 
+impl crate::Sessions {
+    /// The records at work in folder `cwd` itself, each with what the lists call it: a goal of a
+    /// team outside Git, a chat open in a project. (A goal in a Git repository works in its own
+    /// copy, not in the folder.)
+    pub fn at_work_in(&self, cwd: &std::path::Path, lang: Lang) -> Result<Vec<(RecordKind, String)>> {
+        let rows = janus_kernel::records::RecordsDb::active_in(&self.k.db, &cwd.to_string_lossy())?;
+        Ok(rows.iter().map(|r| (r.kind, row_title(r, lang))).collect())
+    }
+}
+
 /// The team run `row` is one of: the one its record names, or (an older record that names
 /// none) the one working in its folder. Every client groups runs by it.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home

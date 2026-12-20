@@ -215,7 +215,7 @@ pub(super) async fn usage(
     Wording(lang): Wording,
 ) -> ApiResult {
     let j = janus_kernel::http::blocking(move || {
-        let Some(ledger) = app.usage_ledger(&id, q.until)? else {
+        let Some(ledger) = app.views.usage_ledger(&id, q.until)? else {
             return Err(ApiError::from(janus_session::action::Refused::NotFound));
         };
         let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;

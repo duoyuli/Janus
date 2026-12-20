@@ -87,7 +87,6 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/tools.rs` | 一个会话在 `janus` 服务上有哪些工具（`Tools`）：自己的一组工具 `Toolset`（负责人、协作者、值班、提议数字员工）、对团队记忆的权限 `MemoryAccess`、能否发布 Artifact；由目标的席位（`team::run::tools`）或 Solo 的种类（`SoloKind::tools`）给出。还有各组工具共用的提示（`read_hints`、`act_hints`、`remove_hints`）和负责人与值班共用的 `ask_user` 参数；视图读的调用记录是哪个 `janus` 工具的（`CalledTool`、`JanusTool`，记录名是 `janus.<工具名>`） |
 | `backend/src/engine/holding/janus.rs` | `janus` MCP 服务：按会话的 `Tools` 给出说明和工具列表，记录工具调用并分派给各组工具所在的模块 |
 | `backend/src/engine/holding/views.rs` | 一条记录的视图（`App::record_view`，回放时按事件前缀重算）、列表的行（`App::listed`，所属团队按 `janus_session::team_of`），以及一条 Run 现在等你处理什么（`App::run_asks`，收件箱和管家都读它） |
-| `backend/src/engine/holding/ports.rs` | 管家经端口 `RecordViews` 读的视图（`RecordViewsOf`）：目标 Run 的概况（`GoalGlance`，按显示负责人会话的记录页读）；由组合根交给 `App.ports`，见[端口](../decisions/20261219-ports_between_packages.md) |
 | `backend/src/engine/holding/delete.rs` | 删除一条记录（`App::delete_record`）：按种类交给目标 Run（`delete_goal`：先离开队列、做事时拒绝、去掉 worktree）或 Solo（`delete_solo`）；值班的会话随值班一起删（`delete_run_or_loop`）；删除 Agent（`delete_agent`）：有 Run 或 Solo 还占着它时拒绝，否则交给 Agent 自己删（`remove_agent`） |
 | `backend/src/engine/holding/parking.rs` | 闲置的会话关掉 Agent 进程、还回座位（`session.parked`）：有人在等座位时，Run 和 Solo 里最闲的先关（`park_idlest`，会话层说一声 `Happened::SeatWanted`）。关掉时记下的话（`parked_text`）在会话层的 `steer.rs` |
 | `backend/src/engine/holding/router.rs` | 会话带着持有者的令牌请求资源库路由时，按令牌找到目标 Run 或 Solo，交给它的路由（`App::mcp_tools`）；资源库里的条目改了或删了时，各 Run 和 Solo 的路由停掉它的服务器（`stop_item_servers`，资源库说一声 `Happened::ItemChanged`） |
@@ -103,7 +102,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/src/engine/solo/conversation.rs` | Solo 的会话：新开的会话带上的最近对话（`said_so_far`），打开（`open_solo`）、服务重启或闲置关掉后重新打开（`resume_solo`）、状态，和 Solo 对每一轮的处理（`Conversant for Solo`：对话的上限、关掉闲置的会话） |
 | `backend/src/engine/solo/actions.rs` | 用户对 Solo 的操作（`solo_action`）和停止（`cancel_solo`）；不在内存里的 Solo 先重新打开再处理（`dispatch_stored_solo`）；新对话页打开对话（`open_chat`） |
 | `backend/src/engine/view/mod.rs` | 客户端看到的一条记录（目标 Run 或 Solo，`engine::view`）：从事件日志逐条折叠出子任务、尝试、Agent、等人处理的请求、消息和交付（`state.rs` 的 `RunState`），`board.rs` 是看板事实，`review.rs` 是交付的审阅阶段和需要看的信号，`sessions.rs` 是每个会话的事件、轮次和输入框模式，`turns.rs` 把会话排成按轮显示的行，`lines.rs` 是每个事件在会话里的一行字，`aside.rs` 是会话旁边的计划、控制项、命令、用量、Git 信息和待发送的消息，`feed.rs` 是任务页上团队的动态，`card.rs` 是 Run 卡片和团队面板的状态，`cards.rs` 是等人处理的请求卡片（含表单的字段和回答的骨架），`checks.rs` 和 `evidence.rs` 是验收标准、检查和证据给人看的样子，`page.rs` 是任务页看板以外的内容（交付、改动、文件、输出），`audit.rs` 是审计页的系统规则检查，`suggest.rs` 是输入框的建议，`preview.rs` 是事件流发出的实时预览，`docs.rs` 是 Run 的 Markdown 文档清单，`words.rs` 按中文或英文写出这些条目的文字，`testkit.rs`（只在测试中）造事件日志并读回视图，视图和收件箱的测试共用；`Views` 为每个被问到的 Run 留一个折叠，只折叠新事件。只读，不改调度，见 [ADR：由事件推导的状态只在服务端算](../decisions/20261126-backend_owns_derived_state.md) |
-| `backend/src/engine/view/folds.rs` | 从日志读出一条记录的折叠（`App::with_fold`：现在的，或回放到某个位置的）和它的用量账本（`App::usage_ledger`）；视图、撤回消息和 Run 的用量都从这里读，目标 Run 和 Solo 一样 |
+| `backend/src/engine/view/folds.rs` | 视图的服务对象 `Views`：为被问到的每条记录留一个折叠，下次只折叠新事件（`current`），或从日志读出回放到某个位置的（`with_fold`、`fold_until`），以及它的用量账本（`usage_ledger`）；记录页、撤回消息（`SaidSource`）和别的部分经端口 `RecordViews` 问的（目标 Run 的概况、谁暂停了一条记录、用量）都从这里读，目标 Run 和 Solo 一样；记录删了（`Happened::Gone`）就放掉它的折叠 |
 
 <a id="files_goal_run"></a>
 ## 目标 Run

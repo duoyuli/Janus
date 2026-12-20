@@ -55,7 +55,7 @@ fn run_doc(app: &App, row: &RecordRow, path: &str) -> Result<PathBuf, ApiError> 
         return Ok(real);
     }
     let work = row.kind.dirs(&app.k.cfg.layout, &row.id).work;
-    let docs = app.with_fold(&row.id, None, |f| f.docs(&work, &app.k.cfg.host_home))?.unwrap_or_default();
+    let docs = app.views.with_fold(&row.id, None, |f| f.docs(&work, &app.k.cfg.host_home))?.unwrap_or_default();
     let listed = docs.iter().any(|d| Path::new(&d.path).canonicalize().is_ok_and(|p| p == real));
     if !listed {
         return Err(ApiError::forbidden("只能读取这个任务交付、保存或提到的文档"));
@@ -313,6 +313,7 @@ pub(super) async fn review_message(
         return Err(ApiError::forbidden("只能审阅这个任务的 diff"));
     }
     let output = app
+        .views
         .with_fold(&id, None, |f| f.state.outputs.iter().find(|a| a.path == b.path).cloned())?
         .flatten()
         .ok_or_else(|| ApiError::not_found("这个任务没有这个 diff"))?;

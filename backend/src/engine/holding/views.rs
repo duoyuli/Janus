@@ -166,8 +166,8 @@ impl App {
             view
         };
         let mut view = match until {
-            Some(until) => show(&self.fold_until(id, until)?, true),
-            None => self.views.current(id, |after| self.k.db.events(id, after), |f| show(f, false))?,
+            Some(until) => show(&self.views.fold_until(id, until)?, true),
+            None => self.views.current(id, |f| show(f, false))?,
         };
         view.actions = ops::answers(|op| facts.allowed(op), until.is_some(), lang);
         Ok(Some(view))
@@ -197,7 +197,7 @@ impl App {
         let live = self.holding(id).is_some();
         // The run's fold only for the agent's commands: a working directory listed after `@` does not
         // hold up the run's view.
-        let Some((mut menu, member)) = self.with_fold(id, None, |f| f.menu(key, live))? else { return Ok(None) };
+        let Some((mut menu, member)) = self.views.with_fold(id, None, |f| f.menu(key, live))? else { return Ok(None) };
         if menu.commands.is_empty()
             && let Some(member) = member
         {
@@ -216,7 +216,7 @@ impl App {
     /// and each item as the library has it now. `None` for a run or a conversation that is not there.
     // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_resources
     pub fn session_resources(&self, id: &str, key: &str, lang: Lang) -> Result<Option<resources::Resources>> {
-        let Some(Some((whose, agent_mcp))) = self.with_fold(id, None, |f| f.whose(key))? else { return Ok(None) };
+        let Some(Some((whose, agent_mcp))) = self.views.with_fold(id, None, |f| f.whose(key))? else { return Ok(None) };
         use EventKind::{AttemptStarted, McpRouted, MemberStatus, SkillUsed};
         let evs = self.k.db.events_of_kinds(id, &[AttemptStarted, MemberStatus, McpRouted, SkillUsed])?;
         let own: Vec<&Event> = evs.iter().filter(|e| whose.holds(e)).collect();
@@ -241,6 +241,6 @@ impl App {
     pub(crate) fn run_asks(&self, row: &RecordRow, lang: Lang) -> Result<Asks> {
         let words = Words::of(lang, &row.snapshot, self.k.time_zone());
         let live = self.holding(&row.id).is_some();
-        self.views.current(&row.id, |after| self.k.db.events(&row.id, after), |f| f.asks(live, &words))
+        self.views.current(&row.id, |f| f.asks(live, &words))
     }
 }

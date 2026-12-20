@@ -1427,6 +1427,7 @@ name = "janus-ports"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "janus-agents",
  "janus-base",
  "janus-kernel",
  "janus-model",

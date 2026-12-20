@@ -94,7 +94,6 @@ impl App {
     pub(crate) async fn delete_solo(self: &Arc<Self>, id: &str) -> Result<(), Refused> {
         let _solos = self.solos.revival().await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
-        self.views.forget(id);
         self.sessions.stop_for_delete(&self.solos, id).await;
         Ok(self.sessions.remove_record(&row)?)
     }

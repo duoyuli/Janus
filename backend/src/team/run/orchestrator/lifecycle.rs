@@ -35,6 +35,7 @@ impl App {
         }
         let l = self.k.language();
         let warnings = self
+            .sessions
             .at_work_in(&cwd, l)?
             .into_iter()
             .map(|(kind, title)| match kind {
@@ -556,7 +557,6 @@ impl App {
         if row.status == RecordStatus::Queued && !self.leave_queue_for_delete(id)? {
             return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
         }
-        self.views.forget(id);
         self.sessions.stop_for_delete(&self.runs, id).await;
         let patch = self.remove_worktree_for_delete(&row)?;
         self.sessions.remove_record(&row)?;

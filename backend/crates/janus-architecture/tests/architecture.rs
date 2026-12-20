@@ -1183,7 +1183,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library"]),
-    ("janus-ports", &["janus-base", "janus-kernel", "janus-model", "janus-session"]),
+    ("janus-ports", &["janus-agents", "janus-base", "janus-kernel", "janus-model", "janus-session"]),
     (
         "janus",
         &[

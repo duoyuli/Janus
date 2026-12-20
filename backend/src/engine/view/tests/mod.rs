@@ -556,7 +556,7 @@ fn the_lines_naming_images_are_hidden() {
 #[test]
 fn a_kept_fold_brought_up_to_date_equals_a_fresh_one() {
     let log = goal_run();
-    let views = Views::default();
+    let views = Folds::default();
     let first = views.current("r1", |after| Ok(log.events[after as usize..2].to_vec()), Fold::clone).unwrap();
     assert_eq!(first.seq(), 2);
     let all = views.current("r1", |after| Ok(log.events[after as usize..].to_vec()), Fold::clone).unwrap();
@@ -581,7 +581,7 @@ fn a_kept_fold_brought_up_to_date_equals_a_fresh_one() {
 }
 
 /// Asked whether run `id`'s fold is kept: the read it makes starts after the events it has seen.
-fn kept(views: &Views, id: &str) -> bool {
+fn kept(views: &Folds, id: &str) -> bool {
     let mut from = -1;
     views
         .current(
@@ -602,15 +602,15 @@ fn kept(views: &Views, id: &str) -> bool {
 #[test]
 fn pruning_the_folds_keeps_the_runs_last_asked_about() {
     let log = goal_run();
-    let views = Views::default();
-    let ids: Vec<String> = (0..=Views::RECENT).map(|i| format!("r{i}")).collect();
+    let views = Folds::default();
+    let ids: Vec<String> = (0..=Folds::RECENT).map(|i| format!("r{i}")).collect();
     for id in ids.iter().chain(["inbox".to_string()].iter()) {
         views.current(id, |after| Ok(log.events[after as usize..].to_vec()), |_| ()).unwrap();
     }
     views.keep_only(&std::collections::HashSet::from(["inbox".to_string()]));
     assert!(kept(&views, "inbox"), "a run the inbox reads stays");
     assert!(!kept(&views, "r0"), "the one asked about longest ago goes");
-    assert!(ids[1..].iter().all(|id| kept(&views, id)), "the {} last asked about stay", Views::RECENT);
+    assert!(ids[1..].iter().all(|id| kept(&views, id)), "the {} last asked about stay", Folds::RECENT);
 }
 
 /// The usage ledger at the newest event, the live page's ask, is the kept fold's running ledger,
@@ -618,24 +618,24 @@ fn pruning_the_folds_keeps_the_runs_last_asked_about() {
 /// after the position asked for, it is still the ledger at exactly that position.
 #[test]
 fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
-    let dir = janus_base::testkit::scratch::dir("ledger");
-    let app = crate::app::test_app(&dir);
-    app.k.db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
+    let k = janus_kernel::testkit::kernel("ledger");
+    let views = Views::new(k.clone());
+    k.db.insert_record("r1", RecordKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
     let mut log = goal_run();
     let usage = |n: i64| ev("session.usage").actor("lead").data(json!({ "used": n, "size": 1000, "inputTokens": n }));
     log.add(usage(100));
     log.add(usage(300));
     for e in &log.events {
-        app.k.db.insert_event(e).unwrap();
+        k.db.insert_event(e).unwrap();
     }
-    let at = |until: Option<i64>| serde_json::to_value(app.usage_ledger("r1", until).unwrap().unwrap()).unwrap();
+    let at = |until: Option<i64>| serde_json::to_value(views.usage_ledger("r1", until).unwrap().unwrap()).unwrap();
     let counted = |log: &Log, n: usize| serde_json::to_value(janus_agents::usage::ledger(&log.events[..n])).unwrap();
     let newest = log.events.len();
     assert_eq!(at(Some(newest as i64)), counted(&log, newest));
     assert_eq!(at(None), counted(&log, newest));
     assert_eq!(at(Some(newest as i64 - 1)), counted(&log, newest - 1));
     log.add(usage(900));
-    app.k.db.insert_event(log.events.last().unwrap()).unwrap();
+    k.db.insert_event(log.events.last().unwrap()).unwrap();
     assert_eq!(at(Some(newest as i64)), counted(&log, newest), "an event written since does not count");
     assert_eq!(at(Some(newest as i64 + 1)), counted(&log, newest + 1));
     // A session's first record leaves the running ledger to be made again: the live page's next
@@ -644,15 +644,74 @@ fn the_ledger_at_a_position_counts_exactly_the_events_up_to_it() {
     log.add(
         ev("session.usage").actor("lead").data(json!({ "source": "records", "session": "s-9", "inputTokens": 50 })),
     );
-    app.k.db.insert_event(log.events.last().unwrap()).unwrap();
+    k.db.insert_event(log.events.last().unwrap()).unwrap();
     let kept =
-        || app.views.current_mut("r1", |after| app.k.db.events("r1", after), |f| f.usage.ledger().is_some()).unwrap();
+        || views.folds.current_mut("r1", |after| k.db.events("r1", after), |f| f.usage.ledger().is_some()).unwrap();
     let last = log.events.len();
     assert!(!kept(), "the record made it stale");
     assert_eq!(at(Some(last as i64)), counted(&log, last));
     assert!(kept(), "made again and kept");
     assert_eq!(at(Some(last as i64)), counted(&log, last));
-    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The other parts read a record off its kept fold through `RecordViews`: a goal run at a glance
+/// as its page shows it, and who has it paused as its log replays it (nobody, the person, or
+/// Janus with the sessions it paused for).
+#[test]
+fn the_port_reads_a_glance_and_a_pause_off_the_fold() {
+    use janus_model::pending::{LoggedPause, PauseCause};
+    use janus_ports::RecordViews;
+    let k = janus_kernel::testkit::kernel("record-views");
+    let views = Views::new(k.clone());
+    let store = |id: &str, log: &Log| {
+        k.db.insert_record(id, RecordKind::Goal, "给 divide 增加除零保护", "/tmp/x", &json!({}), 1_000_000).unwrap();
+        for e in &log.events {
+            k.db.insert_event(&Event { record_id: id.into(), ..e.clone() }).unwrap();
+        }
+    };
+    let log = goal_run();
+    store("r1", &log);
+    let glance = views.goal_glance("r1", Lang::Zh).unwrap().unwrap();
+    let page = log.view().state;
+    let pills: Vec<(String, String)> =
+        page.subtasks.iter().map(|t| (t.title.clone(), t.pill.clone().unwrap().text)).collect();
+    assert_eq!(glance.subtasks.into_iter().map(|t| (t.title, t.state)).collect::<Vec<_>>(), pills);
+    assert_eq!(glance.goal, page.run.goal);
+    assert_eq!(glance.lead_said, None);
+    assert!(views.goal_glance("r9", Lang::Zh).unwrap().is_none(), "no such run");
+    assert_eq!(views.pause("r1").unwrap(), None);
+
+    let mut by_person = goal_run();
+    by_person.add(ev("run.paused").actor("user"));
+    store("r2", &by_person);
+    assert_eq!(views.pause("r2").unwrap(), Some(LoggedPause::Person));
+
+    let mut by_janus = goal_run();
+    by_janus.add(ev("run.paused").actor("janus").to("user").data(json!({
+        "reason": "no_progress", "subtask": "T1", "member": "researcher", "error": "429"
+    })));
+    store("r3", &by_janus);
+    let cause = PauseCause { member: "researcher".into(), subtask: "T1".into(), error: "429".into() };
+    assert_eq!(views.pause("r3").unwrap(), Some(LoggedPause::Janus(vec![cause])));
+}
+
+/// A record that is gone (`Happened::Gone`) takes its kept fold with it; the others stay.
+#[test]
+fn a_record_gone_takes_its_fold_with_it() {
+    use janus_kernel::told::{Happened, Listener};
+    let k = janus_kernel::testkit::kernel("views-gone");
+    let views = Views::new(k.clone());
+    for id in ["r1", "r2"] {
+        k.db.insert_record(id, RecordKind::Goal, "上线支付页", "/tmp/x", &json!({}), 1_000_000).unwrap();
+        for e in &goal_run().events {
+            k.db.insert_event(&Event { record_id: id.into(), ..e.clone() }).unwrap();
+        }
+        views.current(id, |_| ()).unwrap();
+    }
+    let row = k.db.record("r1").unwrap().unwrap();
+    views.heard(Happened::Gone(&row));
+    assert!(!kept(&views.folds, "r1"), "the gone record's fold is forgotten");
+    assert!(kept(&views.folds, "r2"), "another record's stays");
 }
 
 /// A consolidation's page says what it changed, as its last `memory.consolidated` says, in the

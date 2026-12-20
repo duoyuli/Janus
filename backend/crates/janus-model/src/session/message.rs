@@ -1,6 +1,6 @@
 //! A message the person sent to a session, as its record follows it from being sent to its
 //! delivery (`MsgView`), and the newest one they said in a conversation, as taking it back reads it
-//! (`LastSaid`, which the record view answers through `janus_ports::RecordViews`).
+//! (`LastSaid`, which the record view answers through `janus_session::SaidSource`).
 
 use crate::record::Actor;
 use crate::session::delivery::Delivery;

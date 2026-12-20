@@ -66,6 +66,7 @@ impl App {
             None => line.push(l.pick("不是 Git 仓库", "not a Git repository").into()),
         }
         let warnings = self
+            .sessions
             .at_work_in(&path, l)?
             .into_iter()
             .map(|(kind, title)| match kind {

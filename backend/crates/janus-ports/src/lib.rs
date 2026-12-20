@@ -8,13 +8,14 @@
 //! record, of an agent) is still one `match` listing each.
 
 use anyhow::Result;
+use janus_agents::usage::Ledger;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::ChatOpening;
 use janus_model::inbox::InboxLists;
 use janus_model::loops::LoopGlance;
-use janus_model::pending::RecordAsks;
+use janus_model::pending::{LoggedPause, RecordAsks};
 use janus_model::record::glance::RecordGlance;
 use janus_model::record::status::RunOrigin;
 use janus_model::run::glance::GoalGlance;
@@ -91,9 +92,17 @@ pub trait Records: Send + Sync {
     ) -> Boxed<'a, std::result::Result<ActionReply, Refused>>;
 }
 
-/// What the steward reads off a record's view: where a goal run is, and what an event says. The
-/// view answers it.
+/// What the other parts read off a record's view: where a goal run is (the steward), who has a
+/// record paused (goal runs at a restart, a Loop over the runs it dispatched), and what a run used
+/// (goal runs, for the lead). The view answers it, from the fold it keeps of each record's log.
 pub trait RecordViews: Send + Sync {
     /// Goal run `id` at a glance, in `l`; `None` when there is no such run.
     fn goal_glance(&self, id: &str, l: Lang) -> Result<Option<GoalGlance>>;
+
+    /// Who has record `id` paused as its log replays it; `None` while it is not paused.
+    fn pause(&self, id: &str) -> Result<Option<LoggedPause>>;
+
+    /// Run `id`'s usage ledger up to and including seq `until` (all of it without); `None` when
+    /// there is no such run.
+    fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<Ledger>>;
 }

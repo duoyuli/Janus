@@ -20,14 +20,14 @@ pub mod docs;
 mod evidence;
 pub mod feed;
 mod folds;
-pub(crate) use folds::ViewsOf;
+pub use folds::Views;
 pub mod lines;
 mod page;
 pub mod preview;
 pub mod resources;
 mod review;
 mod sessions;
-pub use sessions::{Whose, member_key};
+pub use sessions::Whose;
 mod state;
 pub mod suggest;
 #[cfg(test)]
@@ -539,13 +539,12 @@ impl Consolidated {
     }
 }
 
-/// The folds of the runs someone asked about, each kept at the newest event it has seen, so the
-/// next ask reads only the events after it.
+/// The folds of the records someone asked about, each kept at the newest event it has seen, so
+/// the next ask reads only the events after it (`Views` holds them). Each record's fold is behind
+/// a lock of its own: the map's lock is held only to find it, so one record's view being worked
+/// out (a big run takes tens of milliseconds) does not hold up another's or the inbox.
 #[derive(Default)]
-/// Each run's fold behind a lock of its own: the map's lock is held only to find it, so one run's
-/// view being worked out (a big run takes tens of milliseconds) does not hold up another's or the
-/// inbox.
-pub struct Views {
+pub(crate) struct Folds {
     kept: std::sync::Mutex<HashMap<String, Kept>>,
     /// Counts the asks, so the last one is the highest.
     asks: std::sync::atomic::AtomicU64,
@@ -557,7 +556,7 @@ struct Kept {
     used: u64,
 }
 
-impl Views {
+impl Folds {
     /// Runs kept besides the ones the inbox reads: the last asked about, such as a finished run
     /// whose page is open. Forgotten at every read of the inbox, such a run's next view folded its
     /// whole log again, six times the time of the kept fold's.
@@ -565,7 +564,7 @@ impl Views {
 
     /// `with` over run `id`'s fold, brought up to its newest stored event by `read` (the events
     /// after a seq) first. The fold is not copied.
-    pub fn current<R>(
+    pub(crate) fn current<R>(
         &self,
         id: &str,
         read: impl FnOnce(i64) -> anyhow::Result<Vec<Event>>,
@@ -575,7 +574,7 @@ impl Views {
     }
 
     /// As `current`, able to change what the fold keeps (a ledger made again from the log).
-    pub fn current_mut<R>(
+    pub(crate) fn current_mut<R>(
         &self,
         id: &str,
         read: impl FnOnce(i64) -> anyhow::Result<Vec<Event>>,
@@ -596,7 +595,7 @@ impl Views {
     }
 
     /// Forget the runs `keep` does not name, but for the `RECENT` last asked about.
-    pub fn keep_only(&self, keep: &std::collections::HashSet<String>) {
+    pub(crate) fn keep_only(&self, keep: &std::collections::HashSet<String>) {
         let mut map = self.kept.lock().unwrap();
         let mut others: Vec<(u64, String)> =
             map.iter().filter(|(id, _)| !keep.contains(*id)).map(|(id, k)| (k.used, id.clone())).collect();
@@ -607,7 +606,7 @@ impl Views {
     }
 
     /// Forget run `id` (deleted).
-    pub fn forget(&self, id: &str) {
+    pub(crate) fn forget(&self, id: &str) {
         self.kept.lock().unwrap().remove(id);
     }
 }

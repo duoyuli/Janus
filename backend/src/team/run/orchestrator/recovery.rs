@@ -11,7 +11,7 @@ use crate::team::run::store::RunsDb;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
-use janus_model::pending::PauseCause;
+use janus_model::pending::{LoggedPause, PauseCause};
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
 use janus_model::run::event_data::AfterAttempt;
@@ -193,16 +193,10 @@ impl App {
         // Paused as the run's view replays it: the same rule as the service's memory
         // (`RecordStatus::holds_pause`), so a pause the run moved on from (delivered, then a message)
         // or a continue ended does not hold.
-        let (paused, janus) = self.views.current(
-            run_id,
-            |after| self.k.db.events(run_id, after),
-            |f| (f.state.run.paused, f.janus_paused()),
-        )?;
-        if let Some(causes) = janus {
-            return Ok((AfterRestart::JanusPaused, causes));
-        }
-        if paused {
-            return Ok((AfterRestart::Paused, vec![]));
+        match self.ports.views.pause(run_id)? {
+            Some(LoggedPause::Janus(causes)) => return Ok((AfterRestart::JanusPaused, causes)),
+            Some(LoggedPause::Person) => return Ok((AfterRestart::Paused, vec![])),
+            None => {}
         }
         let recovered = self.k.db.latest_event(run_id, EventKind::RunRecovered)?;
         let since = recovered.as_ref().map(|e| e.seq).unwrap_or(0);

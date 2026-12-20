@@ -118,7 +118,7 @@ impl App {
     /// read the log gives an empty ledger, never an error, so nothing a person or the lead does
     /// depends on usage being available.
     pub(crate) fn usage(&self, run: &Run) -> janus_agents::usage::Ledger {
-        match self.usage_ledger(&run.hub.id, None) {
+        match self.ports.views.usage_ledger(&run.hub.id, None) {
             Ok(Some(ledger)) => ledger,
             Ok(None) => janus_agents::usage::ledger(&[]),
             Err(err) => {
