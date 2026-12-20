@@ -35,7 +35,7 @@ def checker_png(w, h, cell=40):
 
 
 FAKE_PI = os.path.join(ROOT, "backend", "testdata", "fake_pi.py")
-SIDECAR = os.path.join(ROOT, "backend", "src", "steward", "sidecar")
+SIDECAR = os.path.join(ROOT, "backend", "crates", "janus-assets", "sidecar")
 
 
 def stand_in_sidecar(home, python, lines=None):
