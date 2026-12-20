@@ -15,6 +15,17 @@ impl Runs {
         st.lead.phase().ended() && !run.hub.driving.active()
     }
 
+    /// The parkable run whose lead has been idle longest, with when it went idle: the one to close
+    /// first when someone waits for a seat.
+    pub fn idlest(&self) -> Option<(i64, Arc<Run>)> {
+        let idle_since = |r: &Arc<Run>| r.hub.st.lock().unwrap().main.idle_since();
+        self.all()
+            .into_iter()
+            .filter(|r| self.parkable(r))
+            .filter_map(|r| Some((idle_since(&r)?, r)))
+            .min_by_key(|(t, _)| *t)
+    }
+
     /// Record that the session closes for `why`; the caller closes it. The run keeps its status.
     /// Until it leaves memory the run is marked parked, so the next message waits for it to go and
     /// opens it anew (`resume_run_by`).

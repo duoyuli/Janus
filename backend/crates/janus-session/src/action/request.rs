@@ -1,0 +1,95 @@
+//! A person's action on a record as the HTTP API receives it: checked once (settled already,
+//! sent twice, the log moved on) for a goal run and a Solo alike, then done by its holder.
+
+use super::store::CommandsDb;
+use super::{ActionReply, ActionRequest, Refused, Settled};
+use crate::Sessions;
+use anyhow::anyhow;
+use janus_base::util::now_ms;
+use janus_kernel::records::{RecordRow, RecordsDb};
+use janus_model::record::events::EventKind;
+use janus_model::record::status::CommandState;
+use serde_json::json;
+
+impl Sessions {
+    /// A person's action on record `record_id`, which `act` does once the request passed. With a
+    /// `commandId` it acts at most once: the id is claimed before anything happens and marked done
+    /// once the action took effect. A later request with the id is a duplicate when the action is
+    /// done, and refused while it is still running or when a restart cut it off, because then
+    /// nobody knows yet whether it took effect. An action that fails gives the id back so it can be
+    /// retried. `expectedSequence`, when given, must still be the record's last event.
+    // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_request
+    pub async fn request_action<F, Fut>(
+        &self,
+        record_id: &str,
+        req: &ActionRequest,
+        act: F,
+    ) -> Result<ActionReply, Refused>
+    where
+        F: FnOnce(RecordRow) -> Fut,
+        Fut: Future<Output = Result<(), Refused>>,
+    {
+        let Some(row) = self.k.db.record(record_id)? else { return Err(Refused::NotFound) };
+        // Answered twice, from two places: the second one is told what became of it, not refused.
+        if let Some(how) = self.request_settled(record_id, req)? {
+            return Ok(ActionReply::Settled(how));
+        }
+        let command = req.command_id.as_deref().filter(|s| !s.trim().is_empty());
+        if let Some(id) = command {
+            match self.k.db.claim_command(record_id, id, &json!({ "type": req.action.name() }), now_ms())? {
+                None => {}
+                Some(CommandState::Done) => return Ok(ActionReply::Duplicate),
+                Some(CommandState::Running) => {
+                    return Err(Refused::Conflict(anyhow!("commandId {id} 的操作还在执行，结束前无法确认是否生效")));
+                }
+                Some(CommandState::Interrupted) => {
+                    return Err(Refused::Conflict(anyhow!(
+                        "commandId {id} 的操作在服务重启时中断，无法确认是否生效：先查看任务的事件，需要时换一个 commandId 重试"
+                    )));
+                }
+            }
+        }
+        let done = match self.expected(record_id, req) {
+            Ok(()) => act(row).await,
+            Err(refused) => Err(refused),
+        };
+        if let Some(id) = command {
+            let recorded = if done.is_ok() {
+                self.k.db.finish_command(record_id, id)
+            } else {
+                self.k.db.release_command(record_id, id)
+            };
+            if let Err(err) = recorded {
+                janus_base::config::log(format!("could not record command {id} of {record_id}: {err:#}"));
+            }
+        }
+        // Answered from two places at the same moment: the one that came second is told so too.
+        if done.is_err()
+            && let Some(how) = self.request_settled(record_id, req)?
+        {
+            return Ok(ActionReply::Settled(how));
+        }
+        done.map(|()| ActionReply::Done)
+    }
+
+    /// Whether the record's last event is still the one the request expected, when it says.
+    fn expected(&self, record_id: &str, req: &ActionRequest) -> Result<(), Refused> {
+        if let Some(expected) = req.expected_sequence {
+            let actual = self.k.db.max_seq(record_id)?;
+            if expected != actual {
+                return Err(Refused::Conflict(anyhow!("状态已变化：expectedSequence={expected}，当前为 {actual}")));
+            }
+        }
+        Ok(())
+    }
+
+    /// What became of the request `req` answers, once it is settled: answered, or withdrawn.
+    fn request_settled(&self, record_id: &str, req: &ActionRequest) -> Result<Option<Settled>, Refused> {
+        let Some(key) = req.action.request_key() else { return Ok(None) };
+        Ok(self
+            .k
+            .db
+            .request_settled(record_id, key)?
+            .map(|kind| if kind == EventKind::DecisionWithdrawn { Settled::Withdrawn } else { Settled::Answered }))
+    }
+}

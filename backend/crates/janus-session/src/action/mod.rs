@@ -4,6 +4,7 @@
 //! each holder's own (`Runs::action` for a run, `App::solo_action` for a Solo). Taking a message
 //! back is in `retract`.
 
+mod request;
 pub mod retract;
 pub mod session;
 pub mod store;

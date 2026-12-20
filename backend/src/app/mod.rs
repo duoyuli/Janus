@@ -197,7 +197,7 @@ impl App {
 }
 
 /// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
-/// the inbox and the sessions first (`engine::holding`), then the employees, the Loops, team
+/// the inbox and the sessions first (`engine::holding`), then goal runs, the employees, the Loops, team
 /// memory and its consolidation, the steward, and last the views, which forget a record that is
 /// gone once nothing before them reads it. Each acts through the `App` it was made for,
 /// or is a service object the kernel holds weakly (`told::weakly`).
@@ -205,6 +205,7 @@ fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
     let me = Arc::downgrade(app);
     vec![
         Arc::new(crate::engine::holding::HoldingListener(me.clone())),
+        janus_kernel::told::weakly(&app.runs),
         janus_kernel::told::weakly(&app.library),
         Arc::new(crate::team::loops::LoopListener(me.clone())),
         Arc::new(crate::team::memory::MemoryListener(me.clone())),

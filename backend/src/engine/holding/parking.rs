@@ -7,18 +7,21 @@
 
 use super::{Holding, on_holding};
 use crate::app::App;
+use crate::engine::solo::Solo;
 use janus_session::SendTo;
 use janus_session::converse::Conversant;
 use janus_session::{Parked, Steer};
+use std::sync::Arc;
 
 impl App {
     /// Ask the idlest parkable main session, a run's or a Solo's, to close, to free a seat.
     // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
     pub(crate) fn park_idlest(&self) {
-        let runs = self.runs.all().into_iter().filter(|r| self.runs.parkable(r)).map(Holding::Run);
-        let solos = self.solos.all().into_iter().filter(|s| s.parkable()).map(Holding::Solo);
-        let idle_since = |h: &Holding| on_holding!(h, h => h.hub.st.lock().unwrap().main.idle_since());
-        if let Some(idlest) = runs.chain(solos).min_by_key(idle_since) {
+        let run = self.runs.idlest().map(|(since, r)| (since, Holding::Run(r)));
+        let idle_since = |s: &Arc<Solo>| s.hub.st.lock().unwrap().main.idle_since();
+        let solos = self.solos.all().into_iter().filter(|s| s.parkable());
+        let solo = solos.filter_map(|s| Some((idle_since(&s)?, Holding::Solo(s)))).min_by_key(|(since, _)| *since);
+        if let Some((_, idlest)) = run.into_iter().chain(solo).min_by_key(|(since, _)| *since) {
             let _ = on_holding!(&idlest, h => self.sessions.send_steer(&**h, SendTo::LEAD, Steer::Park(Parked::Full)));
         }
     }

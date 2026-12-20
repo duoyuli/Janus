@@ -1,7 +1,7 @@
 //! The `janus` MCP server of every held session, a goal run's or a Solo's: which tools each session
-//! has (`Tools`), what the server tells it, and how a call is recorded and handed to the tool's
-//! own module (`janus_runs::board`, `team::loops`, `team::memory`, `chat`,
-//! `library::artifacts`).
+//! has (`Tools`), what the server tells it of them, and which module a call goes to
+//! (`janus_runs::board`, `team::loops`, `team::memory`, `chat`, `artifact_tool`). The server
+//! itself, and how a call is recorded, is the session layer's (`Sessions::serve_janus`).
 
 use super::{Holding, on_holding};
 use crate::app::App;
@@ -12,28 +12,20 @@ use crate::team::memory::MemoryTool;
 use anyhow::Result;
 use janus_agents::kinds::BoardWait;
 use janus_base::lang::Lang;
-use janus_base::text::clip;
 use janus_base::tr;
-use janus_code_mode::tool_text;
-use janus_library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
-use janus_model::record::Actor;
 use janus_model::record::LogOwner;
-use janus_model::record::events::EventKind;
-use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
 use janus_model::tools::{MemoryAccess, Tools, Toolset};
-use janus_runs::board::tools::{LeadTool, MemberTool};
-use janus_session::calls::CallEnd;
-use janus_session::turn::summarize_input;
-use serde_json::{Value, json};
+use janus_runs::board;
+use janus_session::mcp::JanusTools;
+use serde_json::Value;
 use std::sync::Arc;
 
 /// The tools of `set`, described in `lang`; `attempts` is how many subtasks a run works on at
 /// once, which the lead's `orchestrate` states, and `wait` how its lead waits for the board.
 fn definitions(set: Toolset, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
     match set {
-        Toolset::Lead => LeadTool::ALL.iter().map(|t| t.definition(lang, attempts, wait)).collect(),
-        Toolset::Member => MemberTool::ALL.iter().map(|t| t.definition(lang)).collect(),
+        Toolset::Lead | Toolset::Member => board::definitions(set, lang, attempts, wait),
         Toolset::Loop => LoopTool::ALL.iter().map(|t| t.definition(lang)).collect(),
         Toolset::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
     }
@@ -42,8 +34,7 @@ fn definitions(set: Toolset, lang: Lang, attempts: usize, wait: &BoardWait) -> V
 /// What `initialize` says of the tools of `set`, one line each.
 fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
     match set {
-        Toolset::Lead => LeadTool::LINES,
-        Toolset::Member => MemberTool::LINES,
+        Toolset::Lead | Toolset::Member => board::lines(set),
         Toolset::Loop => LoopTool::LINES,
         Toolset::Proposer => ChatTool::LINES,
     }
@@ -82,11 +73,32 @@ pub(crate) fn tool_instructions(tools: Tools, lang: Lang) -> String {
     format!("{head}\n{}", lines.join("\n"))
 }
 
+/// The `janus` tools of one session of a run or a Solo, as its server serves them.
+struct Served<'a> {
+    app: &'a Arc<App>,
+    holding: &'a Holding,
+    seat: &'a SessionKey,
+    tools: Tools,
+}
+
+impl JanusTools for Served<'_> {
+    fn instructions(&self) -> String {
+        tool_instructions(self.tools, self.holding.lang())
+    }
+
+    fn list(&self) -> Vec<Value> {
+        let attempts = self.app.runs.cfg.attempt_slots();
+        tool_list(self.tools, self.holding.lang(), attempts, self.holding.board_wait())
+    }
+
+    async fn call(&self, name: &str, args: &Value) -> std::result::Result<String, String> {
+        self.app.janus_tool(self.holding, self.seat, self.tools, name, args).await
+    }
+}
+
 impl App {
-    /// One MCP request (streamable HTTP, JSON responses) from a session of a run or a Solo. Its
-    /// `seat`, with its holder, says which tools the session has (`Tools`). Notifications get no
-    /// response.
-    // @project-doc docs/interfaces/20261031-board_mcp.md#transport
+    /// One MCP request to the `janus` server from a session of a run or a Solo, let in by its
+    /// token. Its `seat`, with its holder, says which tools the session has (`Tools`).
     pub async fn mcp(
         self: &Arc<Self>,
         owner: LogOwner,
@@ -100,58 +112,8 @@ impl App {
         // not have, nor a tool its digital employee lacks.
         // @project-doc docs/domains/20261120-chats.md#chat_model
         let tools = self.session_tools(&holding, seat);
-        let lang = holding.lang();
-        let Some(id) = req.get("id").cloned() else {
-            return Ok(None);
-        };
-        let result = match req["method"].as_str().unwrap_or("") {
-            "initialize" => initialize(&req, "janus", &tool_instructions(tools, lang)),
-            "ping" => json!({}),
-            "tools/list" => {
-                json!({ "tools": tool_list(tools, lang, self.runs.cfg.attempt_slots(), holding.board_wait()) })
-            }
-            "tools/call" => {
-                let name = req["params"]["name"].as_str().unwrap_or("");
-                self.janus_tool_call(&holding, seat, tools, name, &req["params"]["arguments"], &id.to_string()).await
-            }
-            m => {
-                return Ok(Some(rpc_error(id, METHOD_NOT_FOUND, tr!(lang, "不支持 {m}", "{m} is not supported"))));
-            }
-        };
-        Ok(Some(rpc_result(id, result)))
-    }
-
-    /// A call of one of the `janus` server's tools, recorded in the caller's session as it starts
-    /// and ends (`tool.started`, `tool.completed`).
-    async fn janus_tool_call(
-        self: &Arc<Self>,
-        holding: &Holding,
-        seat: &SessionKey,
-        tools: Tools,
-        name: &str,
-        args: &Value,
-        call_id: &str,
-    ) -> Value {
-        let who = seat.who();
-        let tool = janus_model::tools::CalledTool::janus_name(if name.is_empty() { "工具" } else { name });
-        let input = summarize_input(args, name);
-        let started = ev(EventKind::ToolStarted, Actor::of(who), format!("调用 {tool}，等待返回")).data(json!({
-            "callId": call_id, "tool": tool, "input": input, "args": args, "status": "pending"
-        }));
-        self.emit_in(holding, started.in_session(seat));
-        let result = match self.janus_tool(holding, seat, tools, name, args).await {
-            Ok(text) => tool_text(&text, false),
-            Err(text) => tool_text(&text, true),
-        };
-        let failed = result["isError"] == true;
-        let output = result["content"][0]["text"].as_str().unwrap_or("");
-        let text = if failed { format!("{tool} 失败") } else { format!("{tool} 返回结果") };
-        let completed = ev(EventKind::ToolCompleted, Actor::of(who), text).data(json!({
-            "callId": call_id, "tool": tool, "input": input, "args": args, "output": clip(output, 8000),
-            "status": if failed { CallEnd::Failed } else { CallEnd::Completed }
-        }));
-        self.emit_in(holding, completed.in_session(seat));
-        result
+        let served = Served { app: self, holding: &holding, seat, tools };
+        Ok(on_holding!(&holding, h => self.sessions.serve_janus(&**h, seat, &served, req).await))
     }
 
     /// Run one of the session's tools; its error is the text the agent reads. A goal's board is
@@ -191,30 +153,8 @@ impl App {
                 Some(tool) => self.loop_tool(solo, tool, args).await,
                 None => missing(),
             },
-            (Some(Toolset::Lead), Holding::Run(run)) => match LeadTool::parse(name) {
-                Some(LeadTool::Board) => match args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-                    Some(subtask) => self.runs.subtask_detail(run, subtask),
-                    None => Ok(self.runs.board_members(run)),
-                },
-                Some(LeadTool::Orchestrate) => self.runs.board_orchestrate(run, args),
-                Some(LeadTool::Wait) => self.runs.board_wait(run, args).await,
-                Some(LeadTool::Reply) => self.runs.board_reply(run, args),
-                Some(LeadTool::Retry) => self.runs.board_retry(run, args),
-                Some(LeadTool::Amend) => self.runs.board_amend(run, args),
-                Some(LeadTool::Cancel) => self.runs.board_cancel(run, args),
-                Some(LeadTool::AskUser) => self.runs.board_ask_user(run, args),
-                Some(LeadTool::SettleQuestions) => self.sessions.settle_questions(&**run, args),
-                None => missing(),
-            },
-            (Some(Toolset::Member), Holding::Run(run)) => {
-                let SessionKey::Subtask(subtask) = seat else { return missing() };
-                match MemberTool::parse(name) {
-                    Some(MemberTool::BoardPost) => self.runs.board_post(run, subtask, args),
-                    Some(MemberTool::Board) => self.runs.board_peers(run, subtask, args),
-                    Some(MemberTool::Submit) => self.runs.board_submit(run, subtask, args),
-                    Some(MemberTool::Ask) => self.runs.board_ask(run, subtask, args),
-                    None => missing(),
-                }
+            (Some(set @ (Toolset::Lead | Toolset::Member)), Holding::Run(run)) => {
+                self.runs.board_tool(run, seat, set, name, args).await.unwrap_or_else(missing)
             }
             // Each holder gives its sessions only its own sets (`Holding::tools`).
             (None, _)
@@ -263,6 +203,7 @@ impl Holding {
 mod spelling_tests {
     use super::*;
     use janus_model::tools::{CalledTool, JanusTool};
+    use janus_runs::board::tools::LeadTool;
 
     /// The view reads a `janus` tool's recorded calls by the names its own set gives them: a
     /// name changed there changes here, or this fails.

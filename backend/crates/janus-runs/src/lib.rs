@@ -25,6 +25,7 @@ use crate::orchestrator::Run;
 use crate::queue::DispatchQueue;
 use anyhow::Result;
 use janus_kernel::Kernel;
+use janus_kernel::told::{Happened, Listener};
 use janus_library::Library;
 use janus_model::record::log::Event;
 use janus_model::session::SessionKey;
@@ -115,6 +116,18 @@ impl Runs {
     /// What a working session of `run` is told of its team's memory; nothing outside a team.
     pub fn memory_note(&self, run: &Run) -> String {
         self.sessions.run_team(&run.hub.id).map(|team| self.memory.note(&team, run.hub.lang)).unwrap_or_default()
+    }
+}
+
+/// What goal runs do on what happened: a library item changed or was deleted, so every run in
+/// memory stops its server, and the next use starts it as it is now (or not at all).
+impl Listener for Runs {
+    fn heard(&self, what: Happened<'_>) {
+        if let Happened::ItemChanged(id) = what {
+            for run in self.all() {
+                run.hub.router.stop_item(id);
+            }
+        }
     }
 }
 

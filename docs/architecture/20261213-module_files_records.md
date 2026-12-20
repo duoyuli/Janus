@@ -53,7 +53,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-session/src/ctx.rs` | 会话代表谁说话（`Ctx`：成员、子任务和尝试，以及是否跟随 Agent 的 `/goal`）和一轮所在的会话（`PromptSession`） |
 | `backend/crates/janus-session/src/watch.rs` | 看门狗对每个开着的会话知道的事（`Watch`）、等人时的守卫（`Held`），判断工具调用在原地打转的指纹和记录（`call_fingerprint`、`CallLoop`），以及报告会话停滞（`Sessions::watchdog`、`Sessions::watch_call`，原因 `StallReason`） |
 | `backend/crates/janus-session/src/calls.rs` | 一次工具调用的记录（`tool.call` 的 `data`）：完整的输入、输出的结尾、退出码、文件位置和 MCP 工具 |
-| `backend/crates/janus-session/src/mcp.rs` | 会话怎样连到 Janus 的 MCP 服务（`janus` 工具和资源库路由）：会话令牌（`session_token`，由持有者的密钥和会话的席位 `SessionKey` 派生）、持有者的密钥（`random_token`）和会话拿到的服务地址（`session_server`、`tools_server`） |
+| `backend/crates/janus-session/src/mcp.rs` | 会话怎样连到 Janus 的 MCP 服务（`janus` 工具和资源库路由）：会话令牌（`session_token`，由持有者的密钥和会话的席位 `SessionKey` 派生）、持有者的密钥（`random_token`）和会话拿到的服务地址（`session_server`、`tools_server`），按令牌放进会话（`let_in`），以及 `janus` 服务本身（`serve_janus`：`initialize`、`tools/list`、`tools/call`，每次调用在会话里记下开始和结束），工具由持有者的上层给出（`JanusTools`） |
 | `backend/crates/janus-session/src/converse.rs` | 主会话作为对话：打开时能加载旧会话就加载，否则新开并带上系统层（`open_conversation`，含持有者给的「关于你」`AboutYou`，由 `record_about_you` 记下），打开后的准备（`main_session_ready`）、系统层各部分的记录（`record_system`），一轮一轮的循环（`converse`：新目标、排队的消息、人接管时等人，再等下一条消息）和收尾（`end_main_session`），整段由 `hold_conversation` 驱动；持有者经 `Conversant` 说系统层带什么、打开和离开时做什么、每一轮结束对它意味着什么。系统层和启动参数（`standing_instructions`、`system_layer`、`member_spec`）也在这里 |
 | `backend/crates/janus-session/src/live.rs` | 实时预览（`Live`）：Agent 正在写、正在想、正在跑的内容，在成为事件之前随 Run 的事件流（`event: live`）送给应用；不存储，事件仍是记录 |
 | `backend/crates/janus-session/src/messages.rs` | 用户和负责人发给会话的消息：记录、插入正在进行的一轮或排队 |
@@ -75,6 +75,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/record/actor.rs` | 事件里是谁做的、写给谁（`Actor`：用户、Janus、管家、负责人或某名成员），按文字保存；这几个词保留给它们，成员的 id 不会取到（`Actor::RESERVED`） |
 | `backend/crates/janus-model/src/record/log.rs` | 写进记录日志之前的事件（`Ev`、`ev`）：类型、谁做的、说了什么，以及子任务、尝试和数据；序号、时间和记录 id 由会话层写入时加上 |
 | `backend/crates/janus-session/src/action/mod.rs` | 用户对一条记录（目标 Run 或 Solo）的操作请求：`RecordAction`（整条记录的操作，加上会话上的 `SessionAction`）、请求的结果 `ActionReply` 和拒绝的原因 `Refused` |
+| `backend/crates/janus-session/src/action/request.rs` | 用户的操作请求进来后先统一检查一次（已经在别处回答、`commandId` 重复、`expectedSequence` 不符），再交给调用方给的持有者去做（`Sessions::request_action`） |
 | `backend/crates/janus-session/src/action/store.rs` | 带 id 的命令（`CommandsDb`，`commands` 表）：同一个 id 只生效一次，失败后交还可以重试，重启时进行中的记为中断 |
 | `backend/crates/janus-session/src/action/session.rs` | 用户对一个会话的操作，目标 Run 和 Solo 走同一套：发消息、回答、审批和表单、切换控制项、打断、接管和交还；交给开着的会话（`Steer`），没有开着的会话时留给下一个 |
 | `backend/crates/janus-session/src/action/retract.rs` | 用户撤回自己发给会话的消息：经开着的会话撤回，或对服务没有持有的记录只记在事件里 |
@@ -83,13 +84,13 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/record/ops.rs` | 用户对整条记录（目标 Run 或 Solo）能做的操作（`RecordOp`：暂停、继续、停止、立即开始、验收、从中断处继续、删除）、拒绝的原因（`Why`，各种类的原因实现 `Reason`，两种都有的是 `Common`）和给客户端的回答（`answers`）。现在能不能做由各种类自己的规则判断：目标 Run 在 `janus-model` 的 `run/ops.rs`（`GoalFacts::allowed`），Solo 在 `engine/solo/ops.rs`（`SoloFacts::allowed`），`engine/holding` 按记录的种类分派。执行操作时和给客户端的视图（`RecordView::actions`）用同一条规则，见 [Run 操作](../interfaces/20261206-http_api_runs.md#run_actions) |
 | `backend/src/engine/holding/mod.rs` | 一个 id 在内存里对应的持有者（`Holding`：Run 或 Solo），给按 id 进来的请求（动作、MCP、资源库路由、Artifact）用；按 URL 里的令牌找到持有者（`session_holder`）。目标 Run 和 Solo 交汇的代码放在这里，两边彼此不引用 |
 | `backend/src/engine/holding/store.rs` | 跨记录的查询（`HoldingDb`）：一个 Agent 的会话最近给出的命令列表（`last_commands`），对话的输入框在自己的会话说话之前用它 |
-| `backend/src/engine/holding/dispatch.rs` | 用户的操作请求进来后先统一检查一次（已经在别处回答、`commandId` 重复、`expectedSequence` 不符），再按属主交给目标 Run（`act_on_run`）或 Solo（`act_on_solo`） |
+| `backend/src/engine/holding/dispatch.rs` | 用户的操作请求经会话层检查后，按属主交给目标 Run（`act_on_run`）或 Solo（`act_on_solo`） |
 | `backend/crates/janus-model/src/tools.rs` | 一个会话在 `janus` 服务上有哪些工具（`Tools`）：自己的一组工具 `Toolset`（负责人、协作者、值班、提议数字员工）、对团队记忆的权限 `MemoryAccess`、能否发布 Artifact；由目标的席位（`janus_runs::tools`）或 Solo 的种类（`SoloKind::tools`）给出。还有各组工具共用的提示（`read_hints`、`act_hints`、`remove_hints`）和负责人与值班共用的 `ask_user` 参数；视图读的调用记录是哪个 `janus` 工具的（`CalledTool`、`JanusTool`，记录名是 `janus.<工具名>`） |
-| `backend/src/engine/holding/janus.rs` | `janus` MCP 服务：按会话的 `Tools` 给出说明和工具列表，记录工具调用并分派给各组工具所在的模块 |
+| `backend/src/engine/holding/janus.rs` | 会话在 `janus` MCP 服务上的工具（`JanusTools`，服务本身在会话层的 `mcp.rs`）：按会话的 `Tools` 给出说明和工具列表，把调用分派给各组工具所在的模块，看板的交给 `Runs::board_tool` |
 | `backend/src/engine/holding/views.rs` | 一条记录的视图（`App::record_view`，回放时按事件前缀重算）、列表的行（`App::listed`，所属团队按 `janus_session::team_of`），以及一条 Run 现在等你处理什么（`App::run_asks`，收件箱和管家都读它） |
 | `backend/src/engine/holding/delete.rs` | 删除一条记录（`App::delete_record`）：按种类交给目标 Run（`delete_goal`：先离开队列、做事时拒绝、去掉 worktree）或 Solo（`delete_solo`）；值班的会话随值班一起删（`delete_run_or_loop`）；删除 Agent（`delete_agent`）：有 Run 或 Solo 还占着它时拒绝，否则交给 Agent 自己删（`remove_agent`） |
-| `backend/src/engine/holding/parking.rs` | 闲置的会话关掉 Agent 进程、还回座位（`session.parked`）：有人在等座位时，Run 和 Solo 里最闲的先关（`park_idlest`，会话层说一声 `Happened::SeatWanted`）。关掉时记下的话（`parked_text`）在会话层的 `steer.rs` |
-| `backend/src/engine/holding/router.rs` | 会话带着持有者的令牌请求资源库路由时，按令牌找到目标 Run 或 Solo，交给它的路由（`App::mcp_tools`）；资源库里的条目改了或删了时，各 Run 和 Solo 的路由停掉它的服务器（`stop_item_servers`，资源库说一声 `Happened::ItemChanged`） |
+| `backend/src/engine/holding/parking.rs` | 闲置的会话关掉 Agent 进程、还回座位（`session.parked`）：有人在等座位时，Run（`Runs::idlest`）和 Solo 里最闲的先关（`park_idlest`，会话层说一声 `Happened::SeatWanted`）。关掉时记下的话（`parked_text`）在会话层的 `steer.rs` |
+| `backend/src/engine/holding/router.rs` | 会话带着持有者的令牌请求资源库路由时，按令牌找到目标 Run 或 Solo，交给它的路由（`App::mcp_tools`）；资源库里的条目改了或删了时，各 Solo 的路由停掉它的服务器（`stop_item_servers`，资源库说一声 `Happened::ItemChanged`；目标 Run 的由 `Runs` 自己听到后停掉） |
 
 <a id="files_solo_view"></a>
 ## Solo 与视图
@@ -127,7 +128,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/orchestrator/run_state.rs` | Run、子任务和尝试的内存状态（`Run`、`Subtask`、`RunState`、成员快照 `Member`）和它们用到的时间常量 |
 | `backend/crates/janus-runs/src/orchestrator/merge.rs` | 把 worktree 里的结果带回用户的分支：每次交付时（`run.merged`；上次合并之后还有没完成的子任务时先不带回，`held`），以及验收一次没能带回的交付时（`run.accepted`）；记下这次留下的提交，下一次从它开始 |
 | `backend/crates/janus-runs/src/store/mod.rs` | 目标 Run 自己的表和列的查询（`RunsDb`）：派发队列、负责人读到的位置、worktree 里的 Run、Run 所在的团队，子任务的尝试、输出和验证；`merge_backs.rs` 是每次合并回分支的记录（`MergeBacksDb`，记录的类型 `MergeBack` 在 `janus-model` 的 `run/merge.rs`） |
-| `backend/crates/janus-runs/src/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），以及记下它关了（`session.parked`） |
+| `backend/crates/janus-runs/src/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），可以关的里面最闲的一个（`idlest`），以及记下它关了（`session.parked`） |
 | `backend/crates/janus-runs/src/config.rs` | 目标 Run 的时限和上限（`RunsConfig`：失败后重试的等待、同时进行的尝试和 Run 的上限、用量的参考值），由组合根从设置构造 |
 | `backend/crates/janus-runs/src/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
 | `backend/crates/janus-runs/src/ports.rs` | 别的部分经端口 `GoalRuns` 问的目标 Run（`Runs` 实现）：排进团队的队列、最后一次交付的文字、是否暂停、合并回分支的记录；由组合根交给 `App.ports`，见[端口](../decisions/20261219-ports_between_packages.md) |
@@ -139,6 +140,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/board/lead.rs` | 负责人的看板工具：编排、`wait`、回答、返工（`retry`）、修订或接受结果（`amend`）、取消、交给用户决定（`ask_user`，经会话层的 `Sessions::escalate`），以及被验证子任务有新结果后的自动复审 |
 | `backend/crates/janus-runs/src/board/views.rs` | 看板给会话看的内容：一个子任务的全部信息（`board` 带 `subtask`）和协作者眼里的其他子任务（`board`） |
 | `backend/crates/janus-runs/src/board/member.rs` | 协作者的看板工具：交结果（`janus.submit`，交来时就核对，不合格的同一轮退回）、给负责人的提问（`janus.ask`，`Question`，可附拆分提议）、写进展（`board_post`）；交的东西在这一轮结束时由尝试取走 |
+| `backend/crates/janus-runs/src/board/mod.rs` | `janus` 服务上的看板工具：负责人和协作者那一组的定义和说明（`definitions`、`lines`），一次调用交给哪个看板方法（`Runs::board_tool`） |
 | `backend/crates/janus-runs/src/board/tools.rs` | 看板提供的工具：负责人和协作者的工具（`LeadTool`、`MemberTool`，名字和定义在同一个枚举上）、编排校验 |
 | `backend/crates/janus-runs/src/board/entries.rs` | 负责人读到的看板消息：哪些事件叫醒或结束 `wait`、推进负责人会话，每个事件写成一条看板消息（`board_entry`） |
 | `backend/crates/janus-runs/src/attempts/mod.rs` | 子任务的一次尝试：提示、一轮轮做到交结果、结果核对，以及尝试结束后子任务的去向（重试、失败、完成） |

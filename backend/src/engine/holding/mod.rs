@@ -17,21 +17,20 @@ pub(crate) mod views;
 use crate::app::App;
 use crate::engine::solo::Solo;
 use crate::engine::solo::ops::SoloFacts;
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use janus_kernel::Change;
 use janus_kernel::records::RecordRow;
 use janus_kernel::told::{Happened, Listener};
 use janus_model::record::LogOwner;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
-use janus_model::record::log::Ev;
 use janus_model::record::ops::{RecordOp, Why};
 use janus_model::record::status::RecordStatus;
 use janus_model::run::ops::GoalFacts;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::SessionKey;
 use janus_runs::orchestrator::Run;
-use janus_session::mcp::session_token;
+use janus_session::mcp::let_in;
 use std::sync::Arc;
 
 /// A live holder of sessions.
@@ -85,7 +84,7 @@ impl Holding {
 }
 
 /// What holding does on what happened (`Happened`): the global stream and the steward hear of a
-/// record's status and of its deletion, a library item's servers stop in every router, and a
+/// record's status and of its deletion, a library item's servers stop in every Solo's router, and a
 /// session waiting for a seat gets one from the idlest.
 pub(crate) struct HoldingListener(pub(crate) std::sync::Weak<App>);
 
@@ -198,16 +197,8 @@ impl App {
     /// token for it.
     pub(crate) fn session_holder(&self, owner: LogOwner, id: &str, token: &str, seat: &SessionKey) -> Result<Holding> {
         let holding = self.holding(id).filter(|h| h.owner() == owner).context("这个任务不在运行")?;
-        let secret = on_holding!(&holding, h => h.hub.st.lock().unwrap().mcp_token.clone());
-        if secret.is_empty() || token != session_token(&secret, seat) {
-            bail!("token 不对");
-        }
+        on_holding!(&holding, h => let_in(&**h, token, seat))?;
         Ok(holding)
-    }
-
-    /// Write `e` to the log of whichever holds the session.
-    pub(crate) fn emit_in(&self, holding: &Holding, e: Ev) -> i64 {
-        on_holding!(holding, h => self.sessions.emit(&**h, e))
     }
 
     /// The live run or Solo `id` names.
