@@ -11,6 +11,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261217-macos_settings.md#phone_access
 struct PhoneAccessView: View {
     let store: AppStore
+    let devices: DevicesStore
     /// The code the QR code shows, read anew before it expires; a code that could not be made
     /// says why and is asked for again.
     @Local private var pairing: Loadable<JSON> = .idle
@@ -20,7 +21,7 @@ struct PhoneAccessView: View {
     /// The address picked for the QR code, by its host; none: the first, the tailnet's when there is one.
     @Local private var picked: String?
 
-    private var access: JSON { store.phoneAccess.value ?? .null }
+    private var access: JSON { devices.phoneAccess.value ?? .null }
     private var on: Bool { access["enabled"].bool ?? false }
     private var listening: Bool { access["listening"].bool ?? false }
     /// The pairing links on the tailnet and the local network, the tailnet's first.
@@ -37,13 +38,13 @@ struct PhoneAccessView: View {
             VStack(alignment: .leading, spacing: 18) {
                 SettingRow(title: L.text("允许局域网里的手机访问"),
                            detail: L.text("打开后，同一局域网或同一 Tailscale 里的手机扫码配对后能用 Janus 的 Web 版。局域网里是明文传输，只在家里、公司这类可信的网络上打开；在外面经 Tailscale 连回来，不要把端口转发到外网。")) {
-                    Toggle(L.text("允许局域网里的手机访问"), isOn: Binding(get: { on }, set: { v in $busy.run { await store.setPhoneAccess(v) } }))
+                    Toggle(L.text("允许局域网里的手机访问"), isOn: Binding(get: { on }, set: { v in $busy.run { await devices.setPhoneAccess(v) } }))
                         .labelsHidden()
                         .toggleStyle(.switch)
-                        .disabled(busy || store.phoneAccess.value == nil)
+                        .disabled(busy || devices.phoneAccess.value == nil)
                 }
-                if let problem = store.phoneAccess.problem {
-                    ProblemNote(problem: problem, store: store) { await store.loadDevices() }
+                if let problem = devices.phoneAccess.problem {
+                    ProblemNote(problem: problem, store: store) { await devices.loadDevices() }
                 }
                 if let problem = Problem(access["problem"]) {
                     ProblemNote(problem: problem, store: store, here: .phoneAccess)
@@ -57,11 +58,11 @@ struct PhoneAccessView: View {
                 }
                 Divider()
                 Text(L.text("已配对的设备")).font(.headline)
-                if store.devices.isEmpty {
+                if devices.devices.isEmpty {
                     EmptyNote(L.text("还没有配对的设备"))
                 } else {
                     VStack(spacing: 0) {
-                        ForEach(Array(store.devices.enumerated()), id: \.offset) { i, d in
+                        ForEach(Array(devices.devices.enumerated()), id: \.offset) { i, d in
                             if i > 0 { Divider() }
                             deviceRow(d)
                         }
@@ -70,7 +71,7 @@ struct PhoneAccessView: View {
             }
             .padding(20)
         }
-        .task { await store.loadDevices() }
+        .task { await devices.loadDevices() }
         .task(id: [listening, codeAsks] as [AnyHashable]) { await keepCodeFresh() }
     }
 
@@ -132,7 +133,7 @@ struct PhoneAccessView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            Button(L.text("取消配对")) { Task { await store.revokeDevice(d["id"].str) } }
+            Button(L.text("取消配对")) { Task { await devices.revokeDevice(d["id"].str) } }
         }
         .padding(.vertical, 8)
     }
@@ -143,7 +144,7 @@ struct PhoneAccessView: View {
         guard listening else { pairing = .idle; return }
         var failures = 0
         while !Task.isCancelled {
-            guard let read = await Loadable.read(L.text("没拿到配对码"), { try await store.newPairing() }) else { return }
+            guard let read = await Loadable.read(L.text("没拿到配对码"), { try await devices.newPairing() }) else { return }
             pairing = read
             let wait: Duration
             if let p = read.value {
@@ -160,7 +161,7 @@ struct PhoneAccessView: View {
     /// Open the web client in the default browser on this Mac's own address, with a code to pair it.
     private func openInBrowser() async {
         do {
-            let p = try await store.newPairing()
+            let p = try await devices.newPairing()
             if let url = p["urls"].array.last?.string.flatMap(URL.init(string:)) {
                 NSWorkspace.shared.open(url)
             }

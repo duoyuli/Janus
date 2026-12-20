@@ -59,7 +59,6 @@ extension AppStore {
             if let r = run, r.id == id { r.relisted() }
         // Read again if it has shown.
         case .library: libraryChanges += 1
-        case .devices: if phoneAccess.asked { await loadDevices() }
         case .agent(let id): await agentChanged(id)
         case .employees, .teams: await loadSetup()
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
@@ -74,7 +73,7 @@ extension AppStore {
             // What the lists show changes with a `run` notice of its own.
             note(lists: false)
         // What the features' stores read again.
-        case .loop, .memory, .steward: break
+        case .loop, .memory, .steward, .devices: break
         }
     }
 
@@ -131,7 +130,6 @@ extension AppStore {
         await loadSetup()
         await loadRuns()
         await inbox.refresh(self)
-        if phoneAccess.asked { await loadDevices() }
         // A `runtimes` notice sent while the stream was away is gone: what the settings page
         // shows is read again, or a version installed just after a restart stays unseen.
         if runtimes != .null { await loadRuntimes(quiet: true) }

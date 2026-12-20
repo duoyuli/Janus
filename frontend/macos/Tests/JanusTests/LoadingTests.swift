@@ -95,9 +95,10 @@ struct LoadingTests {
     @Test func phoneAccessNotReadSaysWhy() async {
         let stores = self.stores()
         let s = stores.root
-        await s.loadDevices()
-        #expect(s.phoneAccess.problem?.context == L.text("读取手机访问失败") && s.phoneAccess.asked)
-        await s.setPhoneAccess(true)
+        let devices = stores.devices
+        await devices.loadDevices()
+        #expect(devices.phoneAccess.problem?.context == L.text("读取手机访问失败") && devices.phoneAccess.asked)
+        await devices.setPhoneAccess(true)
         #expect(s.problems.contains { $0.context == L.text("切换手机访问失败") })
     }
 

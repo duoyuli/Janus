@@ -17,19 +17,20 @@ struct StreamTests {
     @Test func readingAllCoversWhatTheNoticesWouldHaveRead() async throws {
         let stores = try stores()
         let s = stores.root
+        let devices = stores.devices
         let library = stores.library
         let memory = stores.memory
         library.library = ["resources": [["id": "old"]]]
         memory.memories["t1"] = ["memories": [["id": "m1"]]]
         memory.consolidationChanges["c1"] = ["changes": [["id": "m1"]]]
-        s.phoneAccess = .loaded(["enabled": true])
-        s.devices = [["id": "d1"]]
+        devices.phoneAccess = .loaded(["enabled": true])
+        devices.devices = [["id": "d1"]]
         s.employees = [Employee(["id": "e1"])]
         await s.readAll()
         #expect(library.library == [:], "the library shown")
         #expect(memory.memories["t1"] == [:], "a team memory shown")
         #expect(memory.consolidationChanges["c1"] == [:], "a consolidation's changes shown")
-        #expect(s.devices.isEmpty && s.phoneAccess == .loaded([:]), "the paired devices shown")
+        #expect(devices.devices.isEmpty && devices.phoneAccess == .loaded([:]), "the paired devices shown")
         #expect(s.employees.isEmpty, "the setup")
     }
 

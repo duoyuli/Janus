@@ -121,6 +121,7 @@ final class Snapshots {
         let loops = stores.loops
         let memory = stores.memory
         let library = stores.library
+        let devices = stores.devices
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -273,10 +274,10 @@ final class Snapshots {
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
             let p = arg.split(separator: " ").map(String.init)
-            if store.hostEnv.value == nil { await store.loadHostEnv() }
-            if let path = p.first { await store.hideFromAgents(HostEnv.with(store.hostHidden, path, hide: p.last == "on")) }
-        case "host-defaults": await store.hideFromAgents(nil)
-        case "host-try": _ = await store.tryOnHost(arg)
+            if devices.hostEnv.value == nil { await devices.loadHostEnv() }
+            if let path = p.first { await devices.hideFromAgents(HostEnv.with(devices.hostHidden, path, hide: p.last == "on")) }
+        case "host-defaults": await devices.hideFromAgents(nil)
+        case "host-try": _ = await devices.tryOnHost(arg)
         // Team `arg`'s shared context, in its own sheet.
         case "shared-context": store.editingSharedContext = store.team(arg)?.json
         // The form for a new Loop in team `arg`.

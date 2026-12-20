@@ -16,6 +16,7 @@ extension Snapshots {
         let loops = stores.loops
         let memory = stores.memory
         let library = stores.library
+        let devices = stores.devices
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
@@ -48,10 +49,10 @@ extension Snapshots {
             // Which sheet of a team is open: its settings or its shared context.
             "editingTeam": store.editingTeam?["id"] ?? .null, "editingSharedContext": store.editingSharedContext?["id"] ?? .null,
             // 本机环境 as the settings page shows it: tools found, others found, what is shared.
-            "hostEnv": store.hostEnv.value.map { ["hidden": JSON.array(store.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
+            "hostEnv": devices.hostEnv.value.map { ["hidden": JSON.array(devices.hostHidden.map(JSON.init)), "defaults": $0["defaults"], "janusHome": $0["janusHome"]] } ?? .null,
             // 手机访问 as the settings page shows it: the switch and the paired devices.
-            "phoneAccess": store.phoneAccess.value ?? .null, "devices": JSON.array(store.devices),
-            "hostTry": store.hostTry ?? .null, "permissionsReview": JSON(model.permissions.reviewPresented),
+            "phoneAccess": devices.phoneAccess.value ?? .null, "devices": JSON.array(devices.devices),
+            "hostTry": devices.hostTry ?? .null, "permissionsReview": JSON(model.permissions.reviewPresented),
             "pending": entries(store.inbox.pending), "later": entries(store.inbox.later),
             // The inbox's 「干活中」 group, by run id.
             "working": JSON.array(store.goalsAtWork.map { $0["id"] }),

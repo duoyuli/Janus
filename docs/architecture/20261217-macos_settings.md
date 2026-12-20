@@ -85,16 +85,16 @@ MCP 服务器没有来源，不分组：「已添加」下是一张卡片，每�
 <a id="host_env"></a>
 ## 本机环境
 
-「设置 › 权限」的第二节「本机环境」（`HostEnvView`，`Settings/HostEnvView.swift`；`State/HostEnv.swift`；`AppStore.openSettings(.hostEnv)` 打开权限页并滚到这里），见[安全边界：本机环境](../operations/20261031-security.md#host_env)。打开时读 `GET /api/host-env`（`AppStore.hostEnv`），读不出来时写明原因并可以重试。
+「设置 › 权限」的第二节「本机环境」（`HostEnvView`，`Settings/HostEnvView.swift`；`Settings/HostEnv.swift`、`Settings/DevicesStore.swift`；`AppStore.openSettings(.hostEnv)` 打开权限页并滚到这里），见[安全边界：本机环境](../operations/20261031-security.md#host_env)。打开时读 `GET /api/host-env`（`DevicesStore.hostEnv`），读不出来时写明原因并可以重试。
 
 - 顶部一句说明：Agent 和 MCP 服务器用的是你用户目录的镜像，登录、钥匙串、工具链直接能用，只有列出的路径被挡住，改动立即生效（正在运行的会话也一样）。
 - 「挡住的路径」：标题旁是「恢复默认」（已是默认时不可用）和「+」（「添加要挡住的路径」）：「+」打开系统的选择窗口，从用户目录开始、显示隐藏的文件和文件夹、可以多选，选中的完整路径交给服务端换算成用户目录下的路径，用户目录以外的被拒；一段说明默认挡住常见 Agent 的配置和敏感数据，可以删也可以加，文件夹和单个文件都能挡（挡住深处的一个文件时，服务端把它上面的文件夹逐项镜像）。下面的列表只做展示，每个路径一行：等宽的路径、来由（「Agent 的配置」「敏感」「你加的」）和行尾的 × 按钮（点一下就不再挡住）；在用户目录里的 Janus home 排在最前，写「Janus 的数据」，不能移除。只列本机有的路径（`HostEnv.shown`）：默认清单里本机没有的不出现，你自己加的即使本机还没有也列出，标「本机没有」。每次增删都 `PUT` 整份清单，以服务端返回的为准，被拒时把原因显示在提示条里。
-- 「试一条命令」：等宽输入框和「试一下」（`POST /api/host-env/try`，`AppStore.hostTry`），结果并排两块：「本机」和「Agent」，各有「成功」或「退出码 N」（没跑完时写「没有跑完」）和可以选择复制的输出。
+- 「试一条命令」：等宽输入框和「试一下」（`POST /api/host-env/try`，`DevicesStore.hostTry`），结果并排两块：「本机」和「Agent」，各有「成功」或「退出码 N」（没跑完时写「没有跑完」）和可以选择复制的输出。
 
 <a id="phone_access"></a>
 ## 手机访问
 
-设置的「手机访问」（`PhoneAccessView`，`Settings/PhoneAccessView.swift`，`AppStore.SettingsTab.phoneAccess`；`State/AppStore+Devices.swift`）让浏览器和局域网里的手机配对后使用 Web 版，规则见[安全边界：配对的设备](../operations/20261206-security_network.md#paired_devices)，接口见 [HTTP API](../interfaces/20261031-http_api.md#devices)。打开时读 `GET /api/phone-access` 和 `GET /api/devices`（`AppStore.phoneAccess`、`devices`）；之后全局事件流的 `devices` 通知（配对、取消配对、开关变化）让它重读。
+设置的「手机访问」（`PhoneAccessView`，`Settings/PhoneAccessView.swift`，`AppStore.SettingsTab.phoneAccess`；`Settings/DevicesStore.swift`）让浏览器和局域网里的手机配对后使用 Web 版，规则见[安全边界：配对的设备](../operations/20261206-security_network.md#paired_devices)，接口见 [HTTP API](../interfaces/20261031-http_api.md#devices)。打开时读 `GET /api/phone-access` 和 `GET /api/devices`（`DevicesStore.phoneAccess`、`devices`）；之后全局事件流的 `devices` 通知（配对、取消配对、开关变化）让它重读。
 
 - 最上面是「允许局域网里的手机访问」开关（`PUT /api/phone-access`，默认关），说明写明同一局域网或同一 Tailscale 里的手机能用，局域网明文传输、只在家里或公司这类可信的网络上打开，在外面经 Tailscale、不做端口转发。服务没能在局域网上监听时（端口在网络一侧被占用，或监听自己停了），原因显示在开关下。
 - 开关打开、服务在局域网上监听时，显示配对二维码（`QRCode.image`，CoreImage 的 `CIQRCodeGenerator`，和微信页签共用）和它的链接：每次显示都取一个新的一次性配对码（`POST /api/devices/pairing`），过期前 20 秒换一个。有多个地址时，上面的下拉菜单选二维码用哪个地址，每段写「Tailscale · 地址」或「局域网 · 地址」，默认是第一个，即 tailnet 的（`links` 中 `network` 不是 `local` 的那些）；下面一行说明用哪个地址配对，手机以后就从那个地址打开，Tailscale 的地址在家里和外面都能用。

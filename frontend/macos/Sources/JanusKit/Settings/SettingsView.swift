@@ -12,6 +12,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct SettingsView<StewardPane: View>: View {
     let store: AppStore
+    let devices: DevicesStore
     let library: LibraryStore
     /// The steward's pane, which the steward's views draw.
     @ViewBuilder let steward: () -> StewardPane
@@ -94,8 +95,8 @@ struct SettingsView<StewardPane: View>: View {
     @ViewBuilder private var pane: some View {
         switch store.settingsTab {
         case .general: GeneralSettingsView(store: store)
-        case .permissions: PermissionsSettingsView(store: store)
-        case .phoneAccess: PhoneAccessView(store: store)
+        case .permissions: PermissionsSettingsView(store: store, devices: devices)
+        case .phoneAccess: PhoneAccessView(store: store, devices: devices)
         case .agents: AgentsSettingsView(store: store)
         case .employees: EmployeesSettingsView(store: store)
         case .library: LibraryView(store: store, library: library)

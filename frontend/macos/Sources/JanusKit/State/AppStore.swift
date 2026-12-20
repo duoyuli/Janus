@@ -141,14 +141,6 @@ final class AppStore {
     @ObservationIgnored var problemRetries: [UUID: @MainActor () async -> Void] = [:]
     /// The GitHub new-issue page the last feedback or reported problem opened.
     var feedbackLink: URL?
-    /// What of the person's home agents do not see, as the settings page last read it.
-    var hostEnv: Loadable<JSON> = .idle
-    /// The phone access switch and the paired devices, once the settings page showed them
-    /// (`AppStore+Devices.swift`).
-    var phoneAccess: Loadable<JSON> = .idle
-    var devices: [JSON] = []
-    /// The last command tried as the person and as an agent (`tryOnHost`).
-    var hostTry: JSON?
     /// Each chat's sheet as the person left it without creating (`closeSheet`).
     @ObservationIgnored var proposalDrafts: [String: ProposalSheet] = [:]
     /// Counts the clicks that open a proposal's sheet: only the latest one opens it.

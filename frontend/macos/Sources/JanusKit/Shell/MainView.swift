@@ -8,6 +8,7 @@ import SwiftUI
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
     let stores: AppStores
+    private var devices: DevicesStore { stores.devices }
     private var library: LibraryStore { stores.library }
     private var loops: LoopsStore { stores.loops }
     private var memory: MemoryStore { stores.memory }
@@ -24,7 +25,7 @@ struct MainView: View {
             // Settings float over the window in a centered panel instead of opening another one;
             // closing them shows the screen that was there, unchanged.
             if store.showingSettings {
-                SettingsView(store: store, library: library) { StewardSettingsView(store: store, steward: steward) }
+                SettingsView(store: store, devices: devices, library: library) { StewardSettingsView(store: store, steward: steward) }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
         }
