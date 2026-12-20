@@ -5,7 +5,7 @@
 <a id="steward"></a>
 ## 管家的页面
 
-[管家](../domains/20261202-steward.md)（`JanusSteward/StewardView.swift`、`JanusSteward/StewardPages.swift`、`JanusSteward/StewardParts.swift`、`JanusSteward/StewardWiki.swift`、`JanusSteward/StewardWikiRemote.swift`、`JanusSteward/StewardFollowUps.swift`、`JanusSteward/StewardWechat.swift`、`JanusSteward/StewardTeams.swift`、`JanusSteward/StewardTidy.swift`、`JanusSteward/StewardConnect.swift`、`JanusState/Steward.swift`、`State/AppStore+Connect.swift`）。各页面分在下面几个子章节：
+[管家](../domains/20261202-steward.md)（`JanusSteward/StewardView.swift`、`JanusSteward/StewardPages.swift`、`JanusSteward/StewardParts.swift`、`JanusSteward/StewardWiki.swift`、`JanusSteward/StewardWikiRemote.swift`、`JanusSteward/StewardFollowUps.swift`、`JanusSteward/StewardWechat.swift`、`JanusSteward/StewardTeams.swift`、`JanusSteward/StewardTidy.swift`、`JanusSteward/StewardConnect.swift`、`JanusSteward/StewardStore.swift`、`State/AppStore+Connect.swift`）。各页面分在下面几个子章节：
 
 - [入口与设置好之前](#steward_entry)：侧栏里的入口、设置好之前的两步、工具栏的页面分段。
 - [对话](#steward_chat)：对话卡片、要你处理的草稿和收拾方案、消息、输入框。
