@@ -1,5 +1,6 @@
-//! Where goal runs and Solos meet for the person (`Holding`): the lists (`lists`), the inbox, where an action on either goes (`dispatch`), deleting one or an agent
-//! (`delete`), and closing the idlest session when someone waits for a seat. Each kind answers
+//! Where goal runs and Solos meet for the person (`Holding`): the lists (`lists`), the inbox,
+//! where an action on either goes (`dispatch`), deleting one or an agent (`delete`), and closing
+//! the idlest session when someone waits for a seat. Each kind answers
 //! for its own records through `janus_ports::Holds`, and serves its own sessions' MCP servers
 //! (`janus_session::serve::SessionServers`).
 
@@ -27,9 +28,9 @@ use janus_session::Sessions;
 use std::sync::Arc;
 
 /// Where goal runs and Solos meet for the person: the lists, the inbox, whether a record is in
-/// memory and what can be done to it (a record's page asks through `Records`), an action on a record, deleting one or an agent, closing the idlest session. It
-/// names neither kind: each answers for its own records through `Holds`, picked by the record's
-/// owner (`LogOwner`).
+/// memory and what can be done to it (a record's page asks through `Records`), an action on a
+/// record, deleting one or an agent, closing the idlest session. It names neither kind: each
+/// answers for its own records through `Holds`, picked by the record's owner (`LogOwner`).
 pub struct Holding {
     pub(crate) k: Arc<Kernel>,
     pub(crate) agents: Arc<Agents>,

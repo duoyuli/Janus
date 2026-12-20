@@ -1,7 +1,7 @@
 //! The inbox: everything that waits on the person, across every goal run and Solo, from the same
 //! facts the run page shows, so the two never disagree. Each record's entries are its view's
-//! (`janus_ports::RecordViews::inbox_entries`); here they are gathered, folded by team and by run for the lists and the sidebar, and
-//! put off or let go as the person marked them (`inbox_marks`).
+//! (`janus_ports::RecordViews::inbox_entries`); here they are gathered, folded by team and by run
+//! for the lists and the sidebar, and put off or let go as the person marked them (`inbox_marks`).
 
 pub mod marks;
 mod ports;

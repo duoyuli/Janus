@@ -176,7 +176,8 @@ pub trait Records: Send + Sync {
 
 /// What the other parts read off a record's view: where a goal run is (the steward), who has a
 /// record paused (goal runs at a restart, a Loop over the runs it dispatched), what a run used
-/// (goal runs, for the lead), and what a record asks of the person (the inbox). The view answers it, from the fold it keeps of each record's log.
+/// (goal runs, for the lead), and what a record asks of the person (the inbox). The view answers
+/// it, from the fold it keeps of each record's log.
 pub trait RecordViews: Send + Sync {
     /// Goal run `id` at a glance, in `l`; `None` when there is no such run.
     fn goal_glance(&self, id: &str, l: Lang) -> Result<Option<GoalGlance>>;
