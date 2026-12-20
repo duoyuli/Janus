@@ -113,10 +113,7 @@ pub(crate) fn temp_db(name: &str) -> (janus_store::Db, std::path::PathBuf) {
 
 /// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `app`.
 pub(crate) fn stand_in_steward(app: &App) {
-    crate::steward::sidecar::stand_in(
-        &app.k.cfg.layout,
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"),
-    );
+    crate::steward::sidecar::stand_in(app, &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"));
 }
 
 /// `app`'s steward set up as the app's setup sheet leaves it: a model and its key, and consent;

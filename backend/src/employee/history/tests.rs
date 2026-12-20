@@ -2,9 +2,9 @@
 //! version back.
 
 use super::*;
+use crate::app::ASSETS;
 use crate::app::test_app;
 use crate::employee::employee_files::{Binding, Saving};
-use crate::employee::seeds::SEEDS;
 use janus_base::testkit::input;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -76,7 +76,7 @@ fn every_save_that_changes_an_employee_keeps_a_version() {
 fn default_employees_keep_versions_by_janus() {
     let (app, dir) = app("defaults");
     app.sync_seeds().unwrap();
-    for default in SEEDS.iter() {
+    for default in ASSETS.employees.iter() {
         assert_eq!(versions(&app, &default.file.id), [(1, Editor::Default)], "{}", default.file.id);
     }
     app.sync_seeds().unwrap();

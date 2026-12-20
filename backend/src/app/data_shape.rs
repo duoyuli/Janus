@@ -217,7 +217,7 @@ fn key_paths(v: &Value, at: &str, out: &mut std::collections::BTreeSet<String>) 
 /// as a typed struct.
 pub fn snapshot() -> anyhow::Result<Value> {
     let mut conn = rusqlite::Connection::open_in_memory()?;
-    janus_migrations::upgrade(&mut conn, None, &crate::employee::seeds::SEEDS)?;
+    janus_migrations::upgrade(&mut conn, None, &crate::app::ASSETS.employees)?;
     let tables: Vec<String> = conn
         .prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY type, name")?
         .query_map([], |r| r.get::<_, String>(0))?

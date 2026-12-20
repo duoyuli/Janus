@@ -3,14 +3,12 @@
 
 pub(crate) mod employee_files;
 pub(crate) mod history;
-pub(crate) mod seeds;
 pub(crate) mod stats;
 
 use crate::agents::session_options::employee_session;
 use crate::app::App;
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::employee::history::{Edit, Editor};
-use crate::employee::seeds::SEEDS;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::anyhow;
@@ -227,7 +225,7 @@ impl App {
             .db
             .list::<Employee>()?
             .into_iter()
-            .map(|employee| EmployeeView { seed_updates: seed_updates(&employee), employee })
+            .map(|employee| EmployeeView { seed_updates: seed_updates(&employee, &self.k.assets.employees), employee })
             .collect())
     }
 
@@ -426,7 +424,7 @@ impl App {
     // @project-doc docs/domains/20261031-agents_and_employees.md#product_launch_employees
     pub fn sync_seeds(&self) -> Result<()> {
         if self.k.db.get_config(ConfigKind::Meta, "seeded")?.is_none() {
-            for default in SEEDS.iter() {
+            for default in self.k.assets.employees.iter() {
                 let mut employee = self.employee_of(&EmployeeInput {
                     propose_employees: default.propose_employees,
                     ..EmployeeInput::from(&default.file)
@@ -486,7 +484,10 @@ impl App {
 
     /// The default employees that still exist, each with the default it came from.
     fn seeded_employees(&self) -> Result<Vec<(&'static EmployeeSeed, Employee)>> {
-        Ok(SEEDS
+        Ok(self
+            .k
+            .assets
+            .employees
             .iter()
             .filter_map(|default| {
                 let employee = self.k.db.get::<Employee>(&default.file.id).ok().flatten()?;
@@ -517,10 +518,10 @@ impl App {
 
 /// The newer default text a default employee's edited fields could take, `{field: text}`; empty when
 /// there is none. Shown in the employee editor.
-fn seed_updates(employee: &Employee) -> serde_json::Map<String, Value> {
+fn seed_updates(employee: &Employee, defaults: &[EmployeeSeed]) -> serde_json::Map<String, Value> {
     let mut out = serde_json::Map::new();
     let Some(seed) = &employee.seed else { return out };
-    if let Some(default) = SEEDS.iter().find(|default| seed.id == default.file.id) {
+    if let Some(default) = defaults.iter().find(|default| seed.id == default.file.id) {
         for field in SeedText::ALL {
             let text = field.of(&default.file);
             let shipped = text_hash(text);
@@ -600,6 +601,7 @@ pub(crate) fn test_employee(id: &str, extra: Value) -> Value {
 #[cfg(test)]
 mod seed_tests {
     use super::*;
+    use crate::app::ASSETS;
     use crate::app::{App, test_app};
     use std::path::PathBuf;
     use std::sync::Arc;
@@ -684,7 +686,7 @@ mod seed_tests {
         use base64::Engine;
         let (app, dir) = app("seed-avatars");
         app.sync_seeds().unwrap();
-        for default in SEEDS.iter() {
+        for default in ASSETS.employees.iter() {
             assert_eq!(
                 employee(&app, &default.file.id).unwrap()["avatar"],
                 json!(avatar_hash(default.avatar)),
@@ -707,7 +709,8 @@ mod seed_tests {
         let mine = app.employee_avatar("zhang-yiming").unwrap();
 
         app.sync_seeds().unwrap();
-        let shipped = |id: &str| avatar_hash(SEEDS.iter().find(|default| default.file.id == id).unwrap().avatar);
+        let shipped =
+            |id: &str| avatar_hash(ASSETS.employees.iter().find(|default| default.file.id == id).unwrap().avatar);
         assert_eq!(
             employee(&app, "qiu-bojun").unwrap()["avatar"],
             json!(shipped("qiu-bojun")),
@@ -722,18 +725,19 @@ mod seed_tests {
     /// name, ids are unique, and a file that breaks the format says what is wrong.
     #[test]
     fn every_employee_file_reads() {
-        for ((file, _, _), default) in janus_assets::EMPLOYEE_FILES.iter().zip(SEEDS.iter()) {
+        for ((file, _, _), default) in janus_assets::EMPLOYEE_FILES.iter().zip(ASSETS.employees.iter()) {
             assert_eq!(default.file.id, *file, "the id is the file's name");
             check_id(&default.file.id).unwrap();
         }
-        let ids: std::collections::HashSet<_> = SEEDS.iter().map(|default| default.file.id.as_str()).collect();
-        assert_eq!(ids.len(), SEEDS.len());
+        let ids: std::collections::HashSet<_> =
+            ASSETS.employees.iter().map(|default| default.file.id.as_str()).collect();
+        assert_eq!(ids.len(), ASSETS.employees.len());
         assert!(EmployeeSeed::parse("---\nid: x\n---\n\n指令", b"").err().is_some_and(|e| e.contains("name")));
         assert!(
             EmployeeSeed::parse("---\nid: x\nname: n\n---\n\n指令", b"").err().is_some_and(|e| e.contains("缺少 duty"))
         );
         assert!(EmployeeSeed::parse("id: x", b"").is_err());
-        for default in SEEDS.iter() {
+        for default in ASSETS.employees.iter() {
             assert!(
                 default.avatar.starts_with(b"\x89PNG\r\n\x1a\n") && default.avatar.len() <= 1024 * 1024,
                 "{}.png",
@@ -746,7 +750,7 @@ mod seed_tests {
     fn a_first_start_seeds_every_default_employee() {
         let (app, dir) = app("fresh");
         app.sync_seeds().unwrap();
-        for default in SEEDS.iter() {
+        for default in ASSETS.employees.iter() {
             let employee = employee(&app, &default.file.id).unwrap();
             assert_eq!(
                 (employee["prompt"].as_str().unwrap(), employee["seed"]["prompt"].as_str().unwrap()),
@@ -782,7 +786,7 @@ mod seed_tests {
     fn new_default_text_replaces_only_what_the_person_never_edited() {
         let (app, dir) = app("sync");
         app.sync_seeds().unwrap();
-        let developer = SEEDS.iter().find(|default| default.file.id == "qiu-bojun").unwrap();
+        let developer = ASSETS.employees.iter().find(|default| default.file.id == "qiu-bojun").unwrap();
         given(&app, "qiu-bojun", "旧职责", "旧指令");
         given(&app, "lei-jun", "旧职责", "我改过的指令");
         app.sync_seeds().unwrap();
@@ -792,13 +796,13 @@ mod seed_tests {
             (stored["duty"].as_str().unwrap(), stored["prompt"].as_str().unwrap()),
             (developer.file.duty.as_str(), developer.file.prompt.as_str())
         );
-        assert!(seed_updates(&janus_base::testkit::input(stored.clone())).is_empty());
-        let qa = SEEDS.iter().find(|default| default.file.id == "lei-jun").unwrap();
+        assert!(seed_updates(&janus_base::testkit::input(stored.clone()), &ASSETS.employees).is_empty());
+        let qa = ASSETS.employees.iter().find(|default| default.file.id == "lei-jun").unwrap();
         let stored = employee(&app, "lei-jun").unwrap();
         assert_eq!(stored["prompt"], "我改过的指令", "edited text is the person's");
         assert_eq!(stored["duty"], qa.file.duty, "the untouched field still moves");
         assert_eq!(
-            Value::Object(seed_updates(&janus_base::testkit::input(stored.clone()))),
+            Value::Object(seed_updates(&janus_base::testkit::input(stored.clone()), &ASSETS.employees)),
             json!({ "prompt": qa.file.prompt })
         );
         let listed =
@@ -817,7 +821,7 @@ mod seed_tests {
         app.sync_seeds().unwrap();
         let stored = employee(&app, "lei-jun").unwrap();
         assert_eq!(stored["prompt"], "我改过的指令");
-        assert!(seed_updates(&janus_base::testkit::input(stored.clone())).is_empty());
+        assert!(seed_updates(&janus_base::testkit::input(stored.clone()), &ASSETS.employees).is_empty());
 
         // Taking the new text replaces it.
         given(&app, "lei-jun", &qa.file.duty, "又改了一次");

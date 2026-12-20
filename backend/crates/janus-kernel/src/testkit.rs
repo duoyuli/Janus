@@ -21,7 +21,7 @@ pub fn temp_db(name: &str) -> (Db, PathBuf) {
     (janus_store::testkit::db(&Layout::new(&home), |_, _| Vec::new()), home)
 }
 
-/// A kernel over a test's database of its own, with no listener.
+/// A kernel over a test's database of its own, with no listener and no built-in files.
 pub fn kernel(name: &str) -> Arc<Kernel> {
     let (db, home) = temp_db(name);
     let cfg = Config {
@@ -30,7 +30,7 @@ pub fn kernel(name: &str) -> Arc<Kernel> {
         node: "node".into(),
         host_home: home.join("host-home"),
     };
-    Kernel::new(db, cfg)
+    Kernel::new(db, cfg, Box::leak(Box::default()))
 }
 
 /// The record-log writes only a test makes.

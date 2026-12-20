@@ -2,14 +2,17 @@
 //! queries on it (`records`), what every part reads about where Janus lives and how it runs
 //! (`Config`), the broadcasts of each new event, of what the app lists (`Change`) and of what
 //! sessions are writing, the bus that tells the parts what happened (`told`), and the person's
-//! app-wide choices (`prefs`). The service builds one at start and registers the listeners once
-//! (`Kernel::listen`); nothing here names a part above it.
+//! app-wide choices (`prefs`), and the files built into Janus (`assets`). The service builds one
+//! at start, handing it the files, and registers the listeners once (`Kernel::listen`); nothing
+//! here names a part above it.
 
+pub mod assets;
 pub mod prefs;
 pub mod records;
 pub mod testkit;
 pub mod told;
 
+use assets::Assets;
 use janus_model::record::LogOwner;
 use janus_model::record::log::Event;
 use janus_model::record::status::RecordStatus;
@@ -33,8 +36,8 @@ pub struct Config {
     pub host_home: PathBuf,
 }
 
-/// What every part shares: the database, where Janus lives, the broadcasts the app's streams
-/// follow, and the listeners of what happened.
+/// What every part shares: the database, where Janus lives, the files built into it, the
+/// broadcasts the app's streams follow, and the listeners of what happened.
 // @project-doc docs/architecture/20261116-modules.md#kernel
 pub struct Kernel {
     pub db: Db,
@@ -46,16 +49,19 @@ pub struct Kernel {
     pub changes: broadcast::Sender<Change>,
     /// Previews of what sessions are writing and running, before it is on record.
     pub live: broadcast::Sender<Live>,
+    /// The files built into Janus, handed in by the service.
+    pub assets: &'static Assets,
     bus: told::Bus,
 }
 
 impl Kernel {
-    /// A kernel over an open database, with no listener yet (`listen`).
-    pub fn new(db: Db, cfg: Config) -> Arc<Kernel> {
+    /// A kernel over an open database with the files built into Janus, and no listener yet
+    /// (`listen`).
+    pub fn new(db: Db, cfg: Config, assets: &'static Assets) -> Arc<Kernel> {
         let (events, _) = broadcast::channel(4096);
         let (changes, _) = broadcast::channel(1024);
         let (live, _) = broadcast::channel(1024);
-        Arc::new(Kernel { db, cfg, events, changes, live, bus: Default::default() })
+        Arc::new(Kernel { db, cfg, events, changes, live, assets, bus: Default::default() })
     }
 }
 

@@ -731,7 +731,6 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
 /// from their parents. Each source file belongs to the longest part its path starts with. `App`
 /// holds every part's state, so every part names it; that is not counted.
 const PARTS: &[&str] = &[
-    "employee::seeds",
     "agents",
     "engine::launch",
     "engine::checks",
@@ -954,7 +953,6 @@ fn the_parts_name_each_other_in_one_direction() {
 /// (docs/architecture/20261116-modules.md#agent_parts): a part names only parts on a level below
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
-    &["employee::seeds"],
     &["devices", "usage"],
     &["agents"],
     &["employee", "engine::acp", "library"],
@@ -1224,6 +1222,29 @@ fn testkit_is_used_only_by_tests() {
         }
     }
     assert!(found.is_empty(), "use a testkit only in tests (under #[cfg(test)]):\n{}", found.join("\n"));
+}
+
+/// The files built into Janus reach the parts through the kernel (`Kernel::assets`), which the
+/// service fills from `janus-assets` where it puts the app together (`app/mod.rs`); besides it,
+/// only what serves the web client (`api/web.rs`) and prints the command line's guide (`cli/`)
+/// name the package. A part that named it would be rebuilt whenever a script or a default
+/// employee changes (docs/architecture/20261116-modules.md#packages).
+#[test]
+fn the_built_in_files_reach_the_parts_through_the_kernel() {
+    let allowed = ["backend/src/app/mod.rs", "backend/src/api/web.rs", "backend/src/cli/mod.rs"];
+    let mut found = Vec::new();
+    for path in service_sources() {
+        if allowed.contains(&rel(&path).as_str()) {
+            continue;
+        }
+        let text = fs::read_to_string(&path).unwrap();
+        for (i, line) in production(&path, &text).lines().enumerate() {
+            if line.contains("janus_assets::") && !line.trim_start().starts_with("//") {
+                found.push(format!("{}:{}", rel(&path), i + 1));
+            }
+        }
+    }
+    assert!(found.is_empty(), "read the built-in files from `app.k.assets`:\n{}", found.join("\n"));
 }
 
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service

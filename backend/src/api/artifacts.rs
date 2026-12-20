@@ -1,7 +1,7 @@
 //! Artifacts in the person's browser on this Mac. The app asks for a version's address
 //! (`app_only`); whoever holds it gets, on this Mac's loopback listener only (`devices::guard`):
 //! Janus's frame around the page (`shell`), the page's files in a sandbox (`page`), with a small
-//! script put into each HTML file that lets the page talk to the frame (`janus_assets::artifact_frame`),
+//! script put into each HTML file that lets the page talk to the frame (`Assets::artifact_frame`),
 //! and the way to send the person's comments on the page to the agent (`comments`).
 
 use super::records::stored_record;
@@ -23,8 +23,6 @@ use std::sync::Arc;
 /// What a page is served with: a sandbox without `allow-same-origin` gives it an origin of its
 /// own, so it reaches neither Janus's address as Janus nor what the browser keeps for it.
 const SANDBOX: &str = "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads";
-/// The frame's parts, served inline under this response's nonce.
-use janus_assets::artifact_frame::{BRIDGE_JS, SHELL_CSS, SHELL_JS};
 
 /// The secret in a version's address: derived from the local token, so it holds across restarts
 /// without being kept anywhere, opens that one version and nothing else, and gives nothing of
@@ -117,11 +115,13 @@ pub(super) async fn shell(
     let data = data.to_string().replace('<', "\\u003c");
     let html = format!(
         "<!DOCTYPE html>\n<html lang=\"{lang}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <title>{title} · v{version}</title><style nonce=\"{nonce}\">{SHELL_CSS}</style></head>\
+         <title>{title} · v{version}</title><style nonce=\"{nonce}\">{shell_css}</style></head>\
          <body><script id=\"janus-page\" type=\"application/json\" nonce=\"{nonce}\">{data}</script>\
-         <script nonce=\"{nonce}\">{SHELL_JS}</script></body></html>",
+         <script nonce=\"{nonce}\">{shell_js}</script></body></html>",
         lang = lang.pick("zh-CN", "en"),
         title = escape(&v.title),
+        shell_css = app.k.assets.artifact_frame.shell_css,
+        shell_js = app.k.assets.artifact_frame.shell_js,
     );
     let csp = format!(
         "default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; frame-src 'self'; connect-src 'self'; \
@@ -144,7 +144,7 @@ fn escape(s: &str) -> String {
 
 /// `html` with the frame's script put in ahead of the page's own: right after `<head>`, else after
 /// `<html>`, else after the doctype, else first.
-fn with_bridge(html: &[u8]) -> Vec<u8> {
+fn with_bridge(html: &[u8], bridge: &str) -> Vec<u8> {
     let text = String::from_utf8_lossy(html);
     let lower = text.to_ascii_lowercase();
     let after = |tag: &str| {
@@ -159,10 +159,10 @@ fn with_bridge(html: &[u8]) -> Vec<u8> {
         None
     };
     let at = after("<head").or_else(|| after("<html")).or_else(|| after("<!doctype")).unwrap_or(0);
-    let mut out = String::with_capacity(text.len() + BRIDGE_JS.len() + 20);
+    let mut out = String::with_capacity(text.len() + bridge.len() + 20);
     out.push_str(&text[..at]);
     out.push_str("<script>");
-    out.push_str(BRIDGE_JS);
+    out.push_str(bridge);
     out.push_str("</script>");
     out.push_str(&text[at..]);
     out.into_bytes()
@@ -180,7 +180,7 @@ pub(super) async fn page(
     let mut bytes = std::fs::read(&real).map_err(anyhow::Error::from)?;
     let kind = super::content_type(&real);
     if kind.starts_with("text/html") {
-        bytes = with_bridge(&bytes);
+        bytes = with_bridge(&bytes, app.k.assets.artifact_frame.bridge_js);
     }
     let headers = [
         (header::CONTENT_TYPE, kind),
@@ -232,7 +232,7 @@ mod tests {
     /// else first; the page is otherwise as stored.
     #[test]
     fn the_bridge_goes_ahead_of_the_page() {
-        let put = |html: &str| String::from_utf8(with_bridge(html.as_bytes())).unwrap();
+        let put = |html: &str| String::from_utf8(with_bridge(html.as_bytes(), "bridge()")).unwrap();
         let at = |out: &str| out.find("<script>").unwrap();
         let out =
             put("<!DOCTYPE html><HTML lang=zh><Head><title>x</title></head><body><header>h</header></body></html>");

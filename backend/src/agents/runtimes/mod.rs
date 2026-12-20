@@ -35,6 +35,7 @@ use crate::app::App;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::now_ms;
 use janus_kernel::Change;
+use janus_kernel::assets::Assets;
 use jobs::{JobAction, JobGuard, JobView};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -132,8 +133,9 @@ pub struct Fixed {
     pub version: &'static str,
     /// Every package installed, `name@version`, the runtime's first.
     pub packages: &'static [&'static str],
-    /// Janus's own files written beside them: (name, content, executable).
-    pub files: &'static [(&'static str, &'static str, bool)],
+    /// Janus's own files written beside them, from the files built into Janus: (name, content,
+    /// executable).
+    pub files: fn(&Assets) -> &'static [(&'static str, &'static str, bool)],
     /// Variables a session of it starts with, given the version directory and Janus's Node.
     pub env: fn(&Path, &str) -> Vec<(String, String)>,
 }
@@ -541,7 +543,7 @@ impl App {
                 packed::unpack(p, &self.k.cfg.node, &staging, &log_path)?;
             }
             if let Some(f) = d.fixed() {
-                write_fixed_files(f, &staging)?;
+                write_fixed_files(f, self.k.assets, &staging)?;
                 return Ok(f.version.to_string());
             }
             let installed: Value = serde_json::from_str(&std::fs::read_to_string(
@@ -587,9 +589,9 @@ impl App {
 }
 
 /// Janus's own files of a fixed runtime, written into its staged version directory.
-fn write_fixed_files(f: &Fixed, dir: &Path) -> Result<()> {
+fn write_fixed_files(f: &Fixed, assets: &Assets, dir: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    for (name, body, executable) in f.files {
+    for (name, body, executable) in (f.files)(assets) {
         let path = dir.join(name);
         std::fs::write(&path, body)?;
         if *executable {
@@ -1137,7 +1139,7 @@ mod tests {
     fn a_fixed_runtime_gets_janus_files() {
         use std::os::unix::fs::PermissionsExt;
         let dir = janus_base::testkit::scratch::dir("runtime-files");
-        write_fixed_files(Pi.profile().runtime.fixed().unwrap(), &dir).unwrap();
+        write_fixed_files(Pi.profile().runtime.fixed().unwrap(), &crate::app::ASSETS, &dir).unwrap();
         let mode = |f: &str| std::fs::metadata(dir.join(f)).unwrap().permissions().mode() & 0o111;
         assert_ne!(mode("janus-pi"), 0, "pi-acp runs it as a command");
         assert!(std::fs::read_to_string(dir.join("janus-pi.mjs")).unwrap().contains("--no-approve"));

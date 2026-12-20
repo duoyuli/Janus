@@ -25,7 +25,7 @@ use std::process::Stdio;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
-use janus_assets::sidecar::{CONTEXT, LOCK, PACKAGE, SCRIPT};
+use janus_kernel::assets::Sidecar;
 /// The marker of a finished install.
 const MARKER: &str = ".janus-sidecar.json";
 /// How long a run may go with no sign of work: no line from the sidecar (it writes `working` while
@@ -34,9 +34,9 @@ const MARKER: &str = ".janus-sidecar.json";
 const QUIET_LIMIT: Duration = Duration::from_secs(300);
 
 /// The sidecar's version: the hash of its files, so a changed sidecar installs anew.
-pub fn version() -> String {
+pub fn version(files: &Sidecar) -> String {
     let mut h = Sha256::new();
-    for part in [SCRIPT, CONTEXT, PACKAGE, LOCK] {
+    for part in [files.script, files.context, files.package, files.lock] {
         h.update(part.as_bytes());
         h.update([0]);
     }
@@ -131,7 +131,7 @@ impl Drop for Installing<'_> {
 
 impl App {
     fn sidecar_dir(&self) -> PathBuf {
-        self.k.cfg.layout.steward_sidecar().join(version())
+        self.k.cfg.layout.steward_sidecar().join(version(&self.k.assets.sidecar))
     }
 
     /// Whether this Janus's sidecar is installed, being installed, or failed to.
@@ -180,15 +180,17 @@ impl App {
         let staging = parent.join(format!(".staging-{}", janus_base::util::now_ms()));
         std::fs::create_dir_all(&staging)?;
         let result = (|| -> Result<()> {
-            std::fs::write(staging.join("sidecar.mjs"), SCRIPT)?;
-            std::fs::write(staging.join("context.mjs"), CONTEXT)?;
-            std::fs::write(staging.join("package.json"), PACKAGE)?;
-            std::fs::write(staging.join("package-lock.json"), LOCK)?;
+            let files = &self.k.assets.sidecar;
+            std::fs::write(staging.join("sidecar.mjs"), files.script)?;
+            std::fs::write(staging.join("context.mjs"), files.context)?;
+            std::fs::write(staging.join("package.json"), files.package)?;
+            std::fs::write(staging.join("package-lock.json"), files.lock)?;
             // The lockfile pins every package and its hash.
             crate::agents::runtimes::npm_install(&staging, crate::agents::runtimes::Npm::Lockfile, &log)?;
             std::fs::write(
                 staging.join(MARKER),
-                json!({ "version": version(), "installedAt": janus_base::util::now_ms() }).to_string(),
+                json!({ "version": version(&self.k.assets.sidecar), "installedAt": janus_base::util::now_ms() })
+                    .to_string(),
             )?;
             if dir.exists() {
                 janus_base::layout::remove(dir);
@@ -360,11 +362,11 @@ pub(crate) enum Ended {
     Failed(String),
 }
 
-/// Put a stand-in for the sidecar where this Janus's version would be installed: the script
-/// `script` (run by the test's `node`, which is Python), for tests.
+/// Put a stand-in for the sidecar where `app`'s version would be installed: the script `script`
+/// (run by the test's `node`, which is Python), for tests.
 #[cfg(test)]
-pub(crate) fn stand_in(layout: &janus_base::layout::Layout, script: &Path) {
-    let dir = layout.steward_sidecar().join(version());
+pub(crate) fn stand_in(app: &App, script: &Path) {
+    let dir = app.k.cfg.layout.steward_sidecar().join(version(&app.k.assets.sidecar));
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::copy(script, dir.join("sidecar.mjs")).unwrap();
     std::fs::write(dir.join(MARKER), "{}").unwrap();

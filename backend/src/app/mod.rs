@@ -13,10 +13,29 @@ mod tests;
 pub(crate) use testkit::{test_app, test_app_with};
 
 use crate::team::run::orchestrator::Run;
+use janus_kernel::assets::{ArtifactFrame, Assets, Sidecar};
 use janus_kernel::told::Listener;
 use janus_kernel::{Config, Kernel};
 use janus_store::Db;
 use std::sync::Arc;
+
+/// The files built into this Janus (`janus-assets`), handed to the kernel: the parts read them
+/// there, so only the service depends on the package that holds them.
+pub(crate) static ASSETS: std::sync::LazyLock<Assets> = std::sync::LazyLock::new(|| Assets {
+    employees: janus_model::employee::seeds::EmployeeSeed::all(janus_assets::EMPLOYEE_FILES),
+    pi: janus_assets::PI_FILES,
+    sidecar: Sidecar {
+        script: janus_assets::sidecar::SCRIPT,
+        context: janus_assets::sidecar::CONTEXT,
+        package: janus_assets::sidecar::PACKAGE,
+        lock: janus_assets::sidecar::LOCK,
+    },
+    artifact_frame: ArtifactFrame {
+        shell_js: janus_assets::artifact_frame::SHELL_JS,
+        shell_css: janus_assets::artifact_frame::SHELL_CSS,
+        bridge_js: janus_assets::artifact_frame::BRIDGE_JS,
+    },
+});
 
 /// Everything `App` is built with: what every part reads (`Config`) and each part's own waits and
 /// limits, which the composition root builds from the settings (`main`) or a test's (`testkit`).
@@ -108,7 +127,7 @@ impl App {
     /// An `App` over an open database: no run in memory, nothing in progress.
     pub fn new(db: Db, cfg: Configs) -> Arc<App> {
         let Configs { shared, sessions, runs, agents, steward, devices } = cfg;
-        let k = Kernel::new(db, shared);
+        let k = Kernel::new(db, shared, &ASSETS);
         // Working leads hold their seats while their collaborators need some: never all of them.
         let seats = janus_model::seats::Seats::new(sessions.max_agent_sessions.max(runs.max_running_runs + 1));
         let app = Arc::new_cyclic(|me| App {
