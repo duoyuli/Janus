@@ -6,8 +6,9 @@ use crate::team::run::lead;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::run::event_data::PauseReason;
+use janus_model::session::withdrawal::Withdrawal;
+use janus_session::SendTo;
 use janus_session::action::{Said, SessionTarget};
-use janus_session::{SendTo, Withdrawal};
 
 impl App {
     /// Accepting stopped on something that takes judgement (`janus_model::worktrees::Stop`). Nothing

@@ -4,19 +4,15 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
 use super::board::BoardFacts;
-use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind, Unfinished};
+use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind};
 use super::{PermissionKind, RunState, text, truthy};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
 use janus_base::text::{clip, span};
 use janus_base::tr;
-use janus_model::pending::{Approval, InputMode, PendingFact, PendingKind, QuickAction};
-use janus_model::record::events::EventKind;
-use janus_model::record::log::Event;
-use janus_model::record::status::{AfterRestart, RecordFailure};
+use janus_model::pending::{InputMode, PendingFact, PendingKind, QuickAction};
 use janus_model::session::status::MemberStatus;
-use janus_session::Withdrawal;
 use janus_session::watch::StallReason;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -671,7 +667,7 @@ impl Words {
     /// A delivery's review in words: what it left unfinished, and each thing to look at.
     pub fn review(&self, r: &mut Review) {
         let l = self.lang;
-        r.unfinished.text = unfinished(&r.unfinished, l);
+        r.unfinished.text = r.unfinished.words(l);
         for s in &mut r.signals {
             self.signal(s);
         }
@@ -747,21 +743,6 @@ impl Words {
     }
 }
 
-/// What a delivery left unfinished (`Unfinished`) in words: 「1 个子任务失败、1 个验证没通过」;
-/// empty when there is nothing.
-pub fn unfinished(u: &Unfinished, l: Lang) -> String {
-    [
-        (u.failed, tr!(l, "{} 个子任务失败", "Subtasks failed: {}", u.failed)),
-        (u.not_run, tr!(l, "{} 个子任务没执行", "Subtasks not run: {}", u.not_run)),
-        (u.verifications, tr!(l, "{} 个验证没通过", "Verifications not passed: {}", u.verifications)),
-    ]
-    .into_iter()
-    .filter(|(n, _)| *n > 0)
-    .map(|(_, t)| t)
-    .collect::<Vec<_>>()
-    .join(l.pick("、", " · "))
-}
-
 /// One of an approval's options, as the person reads it.
 pub struct PermissionOption {
     /// The agent's `optionId`.
@@ -790,53 +771,4 @@ fn setup_line(m: &Value, lang: Lang) -> String {
         .filter(|p| !p.is_empty())
         .collect::<Vec<_>>()
         .join(" · ")
-}
-
-/// What an event says in `l`, for the kinds whose words are worked out from their data rather
-/// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
-/// restart interrupted. Any other event says its own text.
-pub fn said(e: &Event, l: Lang) -> String {
-    let null = Value::Null;
-    let d = e.data.as_ref().unwrap_or(&null);
-    match e.kind() {
-        EventKind::ApprovalRequested => {
-            let what = clip(&Approval::of(d).title(l), 50);
-            tr!(l, "请求批准：{what}", "Asks for approval: {what}")
-        }
-        EventKind::InputRequested => {
-            let what = clip(&text(&d["message"]), 50);
-            tr!(l, "请求输入：{what}", "Asks for input: {what}")
-        }
-        EventKind::AttemptFailed => {
-            let (subtask, n) = (e.subtask.clone().unwrap_or_default(), e.attempt.unwrap_or(1));
-            tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
-        }
-        EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
-        // Janus's own pause: who broke off again; the person's own reads as written.
-        EventKind::RunPaused if e.actor() == janus_model::record::Actor::Janus => {
-            let raw = clip(&text(&d["error"]), 120);
-            match text(&d["subtask"]) {
-                s if s.is_empty() => tr!(
-                    l,
-                    "负责人重新打开会话后还是断了，任务暂停：{raw}",
-                    "The lead broke off again after it was reopened; the run is paused: {raw}"
-                ),
-                s => tr!(
-                    l,
-                    "{s} 重试时还是断了，任务暂停：{raw}",
-                    "{s} broke off again on its retry; the run is paused: {raw}"
-                ),
-            }
-        }
-        EventKind::RunInterrupted => match AfterRestart::of(d) {
-            Some(after @ AfterRestart::JanusPaused) => after.text(l, &AfterRestart::causes(d, l)),
-            Some(after) => after.text(l, &text(&d["error"])),
-            None => e.text.clone(),
-        },
-        EventKind::DecisionWithdrawn => match d["reason"].as_str().and_then(Withdrawal::parse) {
-            Some(why) => why.text(l).to_string(),
-            None => e.text.clone(),
-        },
-        _ => e.text.clone(),
-    }
 }

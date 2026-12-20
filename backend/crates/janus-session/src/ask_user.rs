@@ -2,13 +2,14 @@
 //! (`ask_user`) and withdrawing the ones the person answered in the conversation
 //! (`settle_questions`).
 
-use crate::{Ask, Holder, Owner, Sessions, Withdrawal};
+use crate::{Ask, Holder, Owner, Sessions};
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
+use janus_model::session::withdrawal::Withdrawal;
 use serde_json::{Value, json};
 
 impl Sessions {

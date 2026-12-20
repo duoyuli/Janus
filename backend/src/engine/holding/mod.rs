@@ -180,7 +180,7 @@ impl App {
         janus_base::config::logged(self.k.db.latest_event(run_id, EventKind::RunDelivered), "reading a run's delivery")
             .flatten()
             .and_then(|e| e.data)
-            .is_some_and(|d| crate::engine::view::left_unfinished(&d))
+            .is_some_and(|d| janus_model::run::unfinished::left_unfinished(&d))
     }
 
     /// What the action rule of its kind reads about the run or Solo `row` records, from the record.

@@ -478,7 +478,7 @@ fn a_stopped_run_says_why() {
     assert_eq!(Alert::of(&e[0]).body, "上线支付页 · 任务失败：Agent 进程退出", "the notification says why too");
     let interrupted = ev("run.interrupted").text("编排器重启……").data(json!({ "after": "paused" })).0;
     assert_eq!(
-        crate::engine::view::said(&interrupted, Lang::En),
+        janus_model::record::said::said(&interrupted, Lang::En),
         "Janus restarted and closed the agent sessions at work. You paused it before the restart; it waits for you to resume it"
     );
 }

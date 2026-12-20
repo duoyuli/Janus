@@ -1,5 +1,6 @@
 //! What a session gives the rest of Janus that is only data: how its delivery is told
-//! (`delivery`), how a goal settles (`goal_settle`), a message the person sent it (`message`), the statuses of its parts (`status`), a live
+//! (`delivery`), how a goal settles (`goal_settle`), a message the person sent it (`message`), the
+//! statuses of its parts (`status`), why a question it asked was withdrawn (`withdrawal`), a live
 //! frame of its output (`Live`), 「关于你」 as it starts with it (`AboutYou`), and whose session
 //! something belongs to (`SessionKey`).
 
@@ -8,6 +9,7 @@ pub mod goal_settle;
 pub mod message;
 pub mod permission;
 pub mod status;
+pub mod withdrawal;
 
 use serde_json::Value;
 

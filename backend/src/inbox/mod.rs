@@ -184,7 +184,7 @@ impl App {
                 .k
                 .db
                 .last_event_of(&row.id, &[EventKind::RunFailed, EventKind::RunInterrupted])?
-                .map(|e| crate::engine::view::said(&e, lang))
+                .map(|e| janus_model::record::said::said(&e, lang))
                 .unwrap_or_default(),
             _ => String::new(),
         };

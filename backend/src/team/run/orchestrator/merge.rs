@@ -50,11 +50,11 @@ impl DeliveryMerge {
 }
 
 use super::lifecycle::round_subtasks;
-use crate::engine::view::Unfinished;
 use crate::team::run::store::merge_backs::MergeBacksDb;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::run::status::MergeState;
+use janus_model::run::unfinished::Unfinished;
 use janus_model::worktrees::own_branch;
 use janus_session::SendTo;
 
@@ -219,7 +219,7 @@ impl App {
                 .collect()
         };
         let unfinished = Unfinished::of_records(&records);
-        unfinished.any().then(|| crate::engine::view::unfinished(&unfinished, run.hub.lang))
+        unfinished.any().then(|| unfinished.words(run.hub.lang))
     }
 
     /// Whether the run's last delivery held its result off the branch and still stands as it was:

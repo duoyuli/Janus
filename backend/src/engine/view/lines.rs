@@ -626,7 +626,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
             let key = text(&d["key"]);
             let (icon, tone) = mark(kind);
             let who = w.name(&e.actor);
-            let said = super::words::said(e, l);
+            let said = janus_model::record::said::said(e, l);
             Some(Line::Request {
                 open: st.inbox.iter().any(|r| r.key == key),
                 key,
@@ -648,7 +648,7 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         _ => {
             let (icon, tone) = mark(kind);
             let who = w.name(&e.actor);
-            let said = super::words::said(e, l);
+            let said = janus_model::record::said::said(e, l);
             note(tr!(l, "{icon} {who}：{said}", "{icon} {who}: {said}"), tone)
         }
     }

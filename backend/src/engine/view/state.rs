@@ -9,8 +9,8 @@ use janus_model::record::Actor;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::message::{MsgView, Retraction};
+use janus_model::session::withdrawal::Withdrawal;
 use janus_model::tools::{CalledTool, JanusTool};
-use janus_session::Withdrawal;
 
 wire_enum! {
     /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps

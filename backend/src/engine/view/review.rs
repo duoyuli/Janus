@@ -4,9 +4,9 @@
 use super::{DeliveryView, RequestKind, RunState, SessionTurn, list, text, texts, truthy};
 use janus_base::pill::Tone;
 use janus_model::record::status::RecordStatus;
-use janus_model::run::status::{MergeState, SubtaskStatus};
+use janus_model::run::status::MergeState;
+use janus_model::run::unfinished::Unfinished;
 use serde::Serialize;
-use std::collections::BTreeSet;
 
 janus_base::wire_enum! {
     /// Where a run stands after a delivery: the delivery is reviewed in full only while it waits
@@ -91,79 +91,6 @@ impl Signal {
             lines: vec![],
         }
     }
-}
-
-/// What a delivery left unfinished, from its acceptance records: the reminders that colour its
-/// status and are counted in the inbox. The others (no independent verification, the lead's own
-/// edits, files outside the working directory, …) are listed and colour nothing.
-#[derive(Clone, Debug, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Unfinished {
-    /// Subtasks that failed (a verification's own subtask counts among `verifications`).
-    pub failed: usize,
-    /// Subtasks that never ran: still waiting, or blocked by a dependency.
-    pub not_run: usize,
-    /// Independent verifications that did not pass: rejected, inconclusive, or not done. One the
-    /// lead cancelled (with the subtask it checks, or on its own) is the lead's call, not work left.
-    pub verifications: usize,
-    /// The three in the person's words (`words`); empty when there is nothing.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub text: String,
-    /// The subtasks they are about: a risk or a failed check about one of them is serious.
-    #[serde(skip)]
-    subtasks: BTreeSet<String>,
-}
-
-impl Unfinished {
-    pub fn any(&self) -> bool {
-        self.failed + self.not_run + self.verifications > 0
-    }
-
-    fn of(d: &serde_json::Value) -> Unfinished {
-        Unfinished::of_records(list(&d["acceptance"]))
-    }
-
-    /// From acceptance records as a delivery writes them (`subtask`, `status`, and each of its
-    /// `verifications` with its `subtask`, `status` and whether it `passed`). A delivery counts its round's;
-    /// bringing the result back counts every subtask since the last merge-back.
-    pub(crate) fn of_records(records: &[serde_json::Value]) -> Unfinished {
-        let verifiers: BTreeSet<String> =
-            records.iter().flat_map(|a| list(&a["verifications"]).iter().map(|v| text(&v["subtask"]))).collect();
-        let mut u = Unfinished::default();
-        let mut unpassed = BTreeSet::new();
-        for a in records {
-            let id = text(&a["subtask"]);
-            if !verifiers.contains(&id) {
-                let counted = match SubtaskStatus::parse(&text(&a["status"])) {
-                    Some(SubtaskStatus::Failed) => Some(&mut u.failed),
-                    Some(SubtaskStatus::Pending | SubtaskStatus::Running | SubtaskStatus::Blocked) => {
-                        Some(&mut u.not_run)
-                    }
-                    _ => None,
-                };
-                if let Some(n) = counted {
-                    *n += 1;
-                    u.subtasks.insert(id.clone());
-                }
-            }
-            let cancelled = |v: &serde_json::Value| {
-                SubtaskStatus::parse(&text(&v["status"])) == Some(SubtaskStatus::SkippedByDecision)
-            };
-            for v in list(&a["verifications"]).iter().filter(|v| v["passed"] != true && !cancelled(v)) {
-                unpassed.insert(text(&v["subtask"]));
-                u.subtasks.insert(id.clone());
-            }
-        }
-        u.verifications = unpassed.len();
-        u
-    }
-}
-
-/// Whether delivery `d`, not accepted yet, left work unfinished or its result held off the
-/// branch: what turns a delivery waiting for acceptance amber (`Review::left_unfinished`), for a
-/// list that reads the delivery alone.
-pub fn left_unfinished(d: &serde_json::Value) -> bool {
-    Unfinished::of(d).any() || MergeState::parse(&text(&d["merge"]["state"])) == Some(MergeState::Held)
 }
 
 /// The accept button of a delivery under review, in the person's words (`words`).
@@ -319,7 +246,7 @@ fn signals(r: &DeliveryView, unfinished: &Unfinished) -> Vec<Signal> {
         let says = text(&risk["text"]);
         if !says.is_empty() {
             let subtask = risk["subtask"].as_str().map(str::to_owned);
-            let serious = subtask.as_ref().is_some_and(|t| unfinished.subtasks.contains(t));
+            let serious = subtask.as_ref().is_some_and(|t| unfinished.is_about(t));
             out.push(Signal { text: says, subtask, serious, ..Signal::janus(SignalKind::Risk) });
         }
     }
@@ -329,7 +256,7 @@ fn signals(r: &DeliveryView, unfinished: &Unfinished) -> Vec<Signal> {
         let failed = a["criteria"].as_i64().unwrap_or(0) - a["passed"].as_i64().unwrap_or(0);
         if failed > 0 || list(&a["checks"]).iter().any(|c| c["passed"] != true) {
             out.push(Signal {
-                serious: unfinished.subtasks.contains(&subtask),
+                serious: unfinished.is_about(&subtask),
                 subtask: Some(subtask.clone()),
                 count: failed.max(1) as usize,
                 ..Signal::janus(SignalKind::FailedChecks)

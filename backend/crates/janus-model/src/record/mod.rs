@@ -2,7 +2,8 @@
 //! events in the one `events` table, whose `owner` says which (`LogOwner`); the ids are unique
 //! across both. What a Solo's kind does lives with the Solo (`engine::solo::kind`); here is only
 //! what storage, the layout and the views read about a record: its kind, where it stands
-//! (`status`) and what the person may do to it now (`ops`), and how a list names it (`glance`). What a chat's record keeps is the
+//! (`status`) and what the person may do to it now (`ops`), how a list names it (`glance`), and
+//! what an event says when the log keeps no words for it (`said`). What a chat's record keeps is the
 //! chat's (`crate::chat`).
 
 pub mod actor;
@@ -10,6 +11,7 @@ pub mod events;
 pub mod glance;
 pub mod log;
 pub mod ops;
+pub mod said;
 pub mod status;
 
 use crate::session::status::StatusNote;

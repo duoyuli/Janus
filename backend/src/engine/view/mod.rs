@@ -58,9 +58,9 @@ pub use card::{delivered_unfinished, pending, row_label};
 use janus_model::pending::{PauseCause, PendingFact, PendingKind};
 use janus_model::session::permission::PermissionKind;
 use janus_session::messages::visible_text;
-pub use review::{Review, ReviewStage, Unfinished, left_unfinished};
+pub use review::{Review, ReviewStage};
 pub use state::*;
-pub use words::{Words, said, unfinished};
+pub use words::Words;
 
 /// Everything one fold keeps: the run's state, what the board needs besides it, the events the
 /// conversations show, the lines each of their changes shows, and the run's Markdown files.

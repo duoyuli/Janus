@@ -5,7 +5,6 @@ use crate::app::App;
 use crate::engine::view::{Layout, member_key};
 use anyhow::Result;
 use janus_base::lang::Lang;
-use janus_model::record::log::Event;
 use janus_model::run::glance::{GoalGlance, SubtaskGlance};
 use janus_ports::RecordViews;
 use std::sync::Weak;
@@ -31,9 +30,5 @@ impl RecordViews for RecordViewsOf {
             subtasks,
             lead_said: state.lead_reply.map(|r| r.text),
         }))
-    }
-
-    fn said(&self, e: &Event, l: Lang) -> String {
-        crate::engine::view::said(e, l)
     }
 }

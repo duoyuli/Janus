@@ -813,7 +813,7 @@ fn trace_row(e: &Event, note: Option<&SectionNote>, w: &Words) -> TraceRow {
         attempt,
         mark: event_mark(kind),
         who: w.name(&e.actor),
-        text: super::words::said(e, l),
+        text: janus_model::record::said::said(e, l),
         detail,
     }
 }

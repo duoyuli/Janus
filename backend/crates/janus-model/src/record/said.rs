@@ -1,0 +1,63 @@
+//! What an event says in the person's language when the log keeps no words for it: the run's
+//! lists, the inbox, the lead's board and the steward's messages read it the same way.
+
+use crate::json::text;
+use crate::pending::Approval;
+use crate::record::Actor;
+use crate::record::events::EventKind;
+use crate::record::log::Event;
+use crate::record::status::{AfterRestart, RecordFailure};
+use crate::session::withdrawal::Withdrawal;
+use janus_base::lang::Lang;
+use janus_base::text::clip;
+use janus_base::tr;
+use serde_json::Value;
+
+/// What an event says in `l`, for the kinds whose words are worked out from their data rather
+/// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
+/// restart interrupted. Any other event says its own text.
+pub fn said(e: &Event, l: Lang) -> String {
+    let null = Value::Null;
+    let d = e.data.as_ref().unwrap_or(&null);
+    match e.kind() {
+        EventKind::ApprovalRequested => {
+            let what = clip(&Approval::of(d).title(l), 50);
+            tr!(l, "请求批准：{what}", "Asks for approval: {what}")
+        }
+        EventKind::InputRequested => {
+            let what = clip(&text(&d["message"]), 50);
+            tr!(l, "请求输入：{what}", "Asks for input: {what}")
+        }
+        EventKind::AttemptFailed => {
+            let (subtask, n) = (e.subtask.clone().unwrap_or_default(), e.attempt.unwrap_or(1));
+            tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
+        }
+        EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
+        // Janus's own pause: who broke off again; the person's own reads as written.
+        EventKind::RunPaused if e.actor() == Actor::Janus => {
+            let raw = clip(&text(&d["error"]), 120);
+            match text(&d["subtask"]) {
+                s if s.is_empty() => tr!(
+                    l,
+                    "负责人重新打开会话后还是断了，任务暂停：{raw}",
+                    "The lead broke off again after it was reopened; the run is paused: {raw}"
+                ),
+                s => tr!(
+                    l,
+                    "{s} 重试时还是断了，任务暂停：{raw}",
+                    "{s} broke off again on its retry; the run is paused: {raw}"
+                ),
+            }
+        }
+        EventKind::RunInterrupted => match AfterRestart::of(d) {
+            Some(after @ AfterRestart::JanusPaused) => after.text(l, &AfterRestart::causes(d, l)),
+            Some(after) => after.text(l, &text(&d["error"])),
+            None => e.text.clone(),
+        },
+        EventKind::DecisionWithdrawn => match d["reason"].as_str().and_then(Withdrawal::parse) {
+            Some(why) => why.text(l).to_string(),
+            None => e.text.clone(),
+        },
+        _ => e.text.clone(),
+    }
+}

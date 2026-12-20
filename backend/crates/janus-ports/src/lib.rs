@@ -16,7 +16,6 @@ use janus_model::inbox::InboxLists;
 use janus_model::loops::LoopGlance;
 use janus_model::pending::RecordAsks;
 use janus_model::record::glance::RecordGlance;
-use janus_model::record::log::Event;
 use janus_model::record::status::RunOrigin;
 use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
@@ -97,7 +96,4 @@ pub trait Records: Send + Sync {
 pub trait RecordViews: Send + Sync {
     /// Goal run `id` at a glance, in `l`; `None` when there is no such run.
     fn goal_glance(&self, id: &str, l: Lang) -> Result<Option<GoalGlance>>;
-
-    /// What event `e` says in `l`, its words worked out from its data where the log keeps none.
-    fn said(&self, e: &Event, l: Lang) -> String;
 }

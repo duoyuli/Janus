@@ -448,7 +448,7 @@ impl App {
                     l,
                     "{}\n回到 Mac 上处理。",
                     "{}\nIt is dealt with on the Mac.",
-                    one_line(&self.ports.views.said(e, l), 400)
+                    one_line(&janus_model::record::said::said(e, l), 400)
                 )
             }
             TeamMessageKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),
