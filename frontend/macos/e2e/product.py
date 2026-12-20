@@ -129,7 +129,7 @@ class Apps:
         st = app.do(*Apps.RESET)
         left = {k: st.get(k) for k in ("sheets", "settings", "screen", "timeZoneMatches", "stewardScheduleOpen",
                                        "sendKey", "updateChannel")}
-        if left != {"sheets": 0, "settings": False, "screen": "Optional(JanusKit.Screen.inbox)", "timeZoneMatches": None, "stewardScheduleOpen": False,
+        if left != {"sheets": 0, "settings": False, "screen": "inbox", "timeZoneMatches": None, "stewardScheduleOpen": False,
                     "sendKey": "return", "updateChannel": "stable"}:
             raise Failure(f"应用没能回到干净的状态：{left}")
 

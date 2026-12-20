@@ -24,13 +24,13 @@ extension Snapshots {
             return row
         }) }
         var j: JSON = [
-            "screen": JSON(String(describing: store.screen)), "settings": JSON(store.showingSettings),
+            "screen": JSON(store.screen?.driverName), "settings": JSON(store.showingSettings),
             "toast": store.toast.map { JSON($0) } ?? .null,
             // What went wrong, shown until closed (`AppStore.fail`).
             "problems": JSON.array(store.problems.map(\.json)),
             // 返回 and 前进: the pages each way, as the screen above is written.
-            "history": ["back": JSON.array(store.backStack.map { JSON(String(describing: Optional($0))) }),
-                        "forward": JSON.array(store.forwardStack.map { JSON(String(describing: Optional($0))) }), "canGoBack": JSON(store.canGoBack)],
+            "history": ["back": JSON.array(store.backStack.map { JSON($0.driverName) }),
+                        "forward": JSON.array(store.forwardStack.map { JSON($0.driverName) }), "canGoBack": JSON(store.canGoBack)],
             "settingsTab": JSON(store.settingsTab.rawValue),
             // The demonstration over the window, if it shows (`tourState`).
             "tour": tourState(store),
@@ -576,6 +576,22 @@ extension Snapshots {
         case .table(let header, _, _): return "table:" + header.joined(separator: ",")
         case .rule: return "rule"
         case .image: return "image"
+        }
+    }
+}
+
+extension Screen {
+    /// The page as `open` names it (`inbox`, `home:<team>`, `run:<id>`, `solo:<id>`), for `state`:
+    /// the same whatever the app's module and types are called.
+    var driverName: String {
+        switch self {
+        case .inbox: "inbox"
+        case .newChat: "new-chat"
+        case .steward: "steward"
+        case .home(let team): "home:\(team)"
+        case .run(let id): "run:\(id)"
+        case .solo(let id): "solo:\(id)"
+        case .newTeam: "new-team"
         }
     }
 }

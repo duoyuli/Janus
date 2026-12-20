@@ -63,7 +63,7 @@ extension Snapshots {
         return [
             "on": true, "step": JSON(t.step.id.rawValue), "at": JSON(t.at), "steps": JSON(t.steps.count),
             "title": JSON(t.step.title), "text": JSON(t.step.text),
-            "screen": JSON(String(describing: t.store.screen)),
+            "screen": JSON(t.store.screen?.driverName),
             "target": target.map { JSON(String(describing: $0)) } ?? .null,
             "spot": JSON(t.store.tourStage?.hole(target) != nil),
             // Where it is in the window.
