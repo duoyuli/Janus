@@ -3,7 +3,7 @@
 //! comes in, so a malformed one goes straight back to the agent in the same turn; what the agent
 //! handed in is taken by the attempt when the turn ends.
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::board::tools::no_subtask;
 use crate::team::run::board::tools::*;
 use crate::team::run::orchestrator::prompts::result_from_json;
@@ -67,7 +67,7 @@ impl Question {
     }
 }
 
-impl App {
+impl Runs {
     /// The attempt subtask `subtask` is on, and its definition, for a tool call from its session.
     fn running(&self, run: &Run, subtask: &str) -> std::result::Result<(String, SubtaskDef), String> {
         let st = run.hub.st.lock().unwrap();
@@ -203,7 +203,7 @@ impl App {
     }
 }
 
-impl App {
+impl Runs {
     /// A collaborator writes progress or a note to the board while it works; what it has to wait on
     /// the lead for is a question (`ask`), which ends its turn.
     pub(crate) fn board_post(&self, run: &Run, subtask: &str, args: &Value) -> std::result::Result<String, String> {

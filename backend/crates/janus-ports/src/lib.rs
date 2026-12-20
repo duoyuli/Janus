@@ -54,6 +54,14 @@ pub trait GoalRuns: Send + Sync {
     fn merge_backs_since(&self, since: i64) -> Result<Vec<MergeBack>>;
 }
 
+/// What goal runs ask of the team memory: what a session that may write it is told of it. The team
+/// memory answers it.
+pub trait TeamMemory: Send + Sync {
+    /// The part of a session's system layer about team `team`'s memory, in `l`, for a session
+    /// that may write it: how many memories earlier runs kept, and how to weigh them.
+    fn note(&self, team: &str, l: Lang) -> String;
+}
+
 /// What the steward asks of the Solos: start a chat, see the teams' Loops, wake one. The Solo
 /// kinds (chats, Loops) answer it.
 pub trait SoloStarts: Send + Sync {

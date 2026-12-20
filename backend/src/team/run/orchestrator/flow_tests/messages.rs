@@ -144,9 +144,10 @@ async fn a_historical_delivered_run_reopens_for_chat() {
     wait_delivered(&h.app, &run).await;
 
     // Only the event log survives: the live Run is gone.
-    h.app.runs.remove(&run);
-    let reopened = h.app.resume_run(&run).await.expect("a delivered run reopens");
+    h.app.runs.registry.remove(&run);
+    let reopened = h.app.runs.resume_run(&run).await.expect("a delivered run reopens");
     h.app
+        .runs
         .action(&reopened, &action_of(json!({ "type": "message", "member": "lead", "text": "历史子任务继续" })))
         .unwrap();
     wait_until(&h.app, &run, "reopened prompt", |evs| {
@@ -175,10 +176,10 @@ async fn a_goal_left_for_a_reopened_conversation_goes_alone() {
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
-    h.app.runs.remove(&run);
-    let reopened = h.app.resume_run(&run).await.expect("a delivered run reopens");
+    h.app.runs.registry.remove(&run);
+    let reopened = h.app.runs.resume_run(&run).await.expect("a delivered run reopens");
     for text in ["先看一下现状", "/goal 补上除法"] {
-        h.app.action(&reopened, &action_of(json!({ "type": "message", "member": "lead", "text": text }))).unwrap();
+        h.app.runs.action(&reopened, &action_of(json!({ "type": "message", "member": "lead", "text": text }))).unwrap();
     }
     let prompt = |channel: &str, text: &str| {
         let (channel, text) = (channel.to_string(), text.to_string());
@@ -326,8 +327,8 @@ async fn a_takeover_outlives_a_restart() {
 
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     wait_until(&app2, &run, "T1 held again", |e| {
         e.iter().any(|e| {
             e.kind.as_str() == "session.taken_over" && e.actor == "janus" && e.subtask.as_deref() == Some("T1")
@@ -341,15 +342,17 @@ async fn a_takeover_outlives_a_restart() {
     assert!(!subtask_event(&evs, "subtask.succeeded", "T1"), "the agent does not carry on alone");
     assert!(watched_as_held(&app2, &run, "T1"), "the watchdog knows it waits for the person");
 
-    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "subtask": "T1" }))).unwrap();
+    app2.runs
+        .action(&app2.runs.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "subtask": "T1" })))
+        .unwrap();
     wait_until(&app2, &run, "T1 after release", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// Whether the watchdog counts `subtask`'s session as waiting for the person (`Watch::human`).
 fn watched_as_held(app: &App, run: &str, subtask: &str) -> bool {
-    let run = app.run(run).unwrap();
+    let run = app.runs.run(run).unwrap();
     let watch = run.hub.watch.lock().unwrap();
     watch.get(&SessionKey::Subtask(subtask.into())).is_some_and(|w| w.human)
 }
@@ -507,7 +510,8 @@ async fn a_message_left_for_a_held_retry_goes_in_on_hand_back() {
 async fn a_message_while_the_lead_starts_goes_in() {
     let h = harness("lead-starting-note", &[("lead", false)], json!({}));
     std::fs::write(h.dir.join("fake/start-hold"), "").unwrap();
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_logged(&h, "start held").await;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "启动时发的话" }));
     let evs = events(&h.app, &run);
@@ -557,8 +561,8 @@ async fn lead_held_after_restart(name: &str) -> (Harness, Arc<App>, String) {
         .to(Actor::Lead)
         .data(json!({ "id": "left-1", "text": "重启期间的留言" }));
     app2.k.db.insert_event(&left.into_event(&run, LogOwner::Run)).unwrap();
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     wait_until(&app2, &run, "the lead held again", |e| e.iter().any(held_by_janus)).await;
     let said = events(&app2, &run).into_iter().find(held_by_janus).unwrap().text;
     assert!(said.starts_with("服务重启前你接管了负责人的会话"), "{said}");
@@ -590,11 +594,13 @@ const BOARD_WHEN_STOPPED: &str = "Janus 停下时看板上的子任务";
 #[tokio::test(flavor = "multi_thread")]
 async fn a_leads_takeover_outlives_a_restart() {
     let (h, app2, run) = lead_held_after_restart("lead-held-restart").await;
-    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
+    app2.runs
+        .action(&app2.runs.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" })))
+        .unwrap();
     wait_until(&app2, &run, "the lead told after the hand-back", |e| !prompts_after_hold(e).is_empty()).await;
     let first = &prompts_after_hold(&events(&app2, &run))[0];
     assert!(first.contains(BOARD_WHEN_STOPPED) && first.contains("重启期间的留言"), "{first}");
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -604,12 +610,12 @@ async fn a_leads_takeover_outlives_a_restart() {
 async fn the_persons_first_word_after_a_restart_brings_what_the_lead_missed() {
     let (h, app2, run) = lead_held_after_restart("lead-held-restart-word").await;
     let word = json!({ "type": "message", "member": "lead", "text": "先看看这个" });
-    app2.action(&app2.run(&run).unwrap(), &action_of(word)).unwrap();
+    app2.runs.action(&app2.runs.run(&run).unwrap(), &action_of(word)).unwrap();
     wait_until(&app2, &run, "the person's word in", |e| !prompts_after_hold(e).is_empty()).await;
     let first = &prompts_after_hold(&events(&app2, &run))[0];
     assert!(first.contains(BOARD_WHEN_STOPPED) && first.contains("重启期间的留言"), "{first}");
     assert!(first.ends_with("先看看这个"), "the person's words last: {first}");
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -620,7 +626,7 @@ async fn the_persons_first_word_after_a_restart_brings_what_the_lead_missed() {
 async fn a_slash_command_first_after_a_restart_goes_alone() {
     let (h, app2, run) = lead_held_after_restart("lead-held-restart-command").await;
     let word = json!({ "type": "message", "member": "lead", "text": "/compact" });
-    app2.action(&app2.run(&run).unwrap(), &action_of(word)).unwrap();
+    app2.runs.action(&app2.runs.run(&run).unwrap(), &action_of(word)).unwrap();
     wait_until(&app2, &run, "the command in", |e| !prompts_after_hold(e).is_empty()).await;
     assert_eq!(prompts_after_hold(&events(&app2, &run))[0], "/compact", "the command alone");
     finish_lead(&h);
@@ -638,11 +644,13 @@ async fn a_slash_command_first_after_a_restart_goes_alone() {
     })
     .await;
     assert_eq!(prompts_after_hold(&events(&app2, &run)).len(), 1, "nothing more until the hand-back");
-    app2.action(&app2.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
+    app2.runs
+        .action(&app2.runs.run(&run).unwrap(), &action_of(json!({ "type": "handBack", "member": "lead" })))
+        .unwrap();
     wait_until(&app2, &run, "the hand-back in", |e| prompts_after_hold(e).len() >= 2).await;
     let next = &prompts_after_hold(&events(&app2, &run))[1];
     assert!(next.contains("重启期间的留言"), "{next}");
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -651,12 +659,12 @@ async fn a_slash_command_first_after_a_restart_goes_alone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn janus_s_word_waits_while_the_person_holds_the_lead() {
     let (h, app2, run) = lead_held_after_restart("lead-held-restart-janus").await;
-    let live = app2.run(&run).unwrap();
+    let live = app2.runs.run(&run).unwrap();
     let m = app2.sessions.post_message(&*live, Sender::Janus, "lead", "", "Janus 的提醒", &[]);
     app2.sessions.send_steer(&*live, SendTo::LEAD, Steer::Message(m)).unwrap();
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert!(prompts_after_hold(&events(&app2, &run)).is_empty(), "no turn while the person holds it");
-    app2.action(&live, &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
+    app2.runs.action(&live, &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();
     wait_until(&app2, &run, "the hand-back in", |e| !prompts_after_hold(e).is_empty()).await;
     let first = &prompts_after_hold(&events(&app2, &run))[0];
     assert!(first.contains("Janus 的提醒") && first.contains("重启期间的留言"), "{first}");
@@ -679,7 +687,7 @@ async fn a_new_goal_after_a_restart_leaves_the_lead_its_messages() {
     assert_eq!(prompts[0], "/goal 补上除法", "the goal alone first");
     assert!(prompts[1].contains("重启期间的留言"), "{}", prompts[1]);
     assert!(!prompts[1].contains(BOARD_WHEN_STOPPED), "not the board as it stood: {}", prompts[1]);
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -712,7 +720,7 @@ async fn new_goal_after_a_restart(name: &str, goal: Value) {
 
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
+    app2.runs.recover().unwrap();
     assert!(matches!(app2.request_action(&run, &req(goal)).await, Ok(ActionReply::Done)));
     let new_goal = |e: &Event| {
         e.kind.as_str() == "session.prompt"
@@ -726,7 +734,7 @@ async fn new_goal_after_a_restart(name: &str, goal: Value) {
     assert!(handed.is_some_and(|i| i < at), "handed back before the goal goes in");
     let held = |e: &Event| e.kind.as_str() == "session.taken_over" && e.actor == "janus";
     assert!(!evs.iter().any(held), "not held for the person");
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -778,11 +786,11 @@ async fn a_new_goal_hands_a_held_lead_back() {
 
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     wait_until(&app2, &run, "the lead goes on after the restart", |e| resumed(e) == 2).await;
     assert!(!events(&app2, &run).iter().any(held), "not held for the person after a restart");
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -808,7 +816,7 @@ async fn a_new_goal_hands_back_a_lead_taken_over_in_its_turn() {
     assert!(evs.iter().any(|e| e.kind.as_str() == "session.handed_back" && e.to.as_deref() == Some("lead")));
     let routed = evs.iter().rfind(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead")).unwrap();
     assert_eq!(routed.data.as_ref().unwrap()["delivery"], "interrupt", "the turn on the old goal stops");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -823,6 +831,7 @@ async fn pasted_images_reach_the_agent() {
     let shot = base64::engine::general_purpose::STANDARD.encode(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR-message");
     let run = h
         .app
+        .runs
         .create_run(NewRun {
             goal: "照着图改".into(),
             team: "ws".into(),
@@ -879,12 +888,12 @@ async fn pasted_images_reach_the_agent() {
     assert!(h.calls().contains(&format!("images image/png:{}", shot.len())));
 
     // Not an image: refused, nothing recorded.
-    let bad = h.app.action(
-        &h.app.run(&run).unwrap(),
+    let bad = h.app.runs.action(
+        &h.app.runs.run(&run).unwrap(),
         &action_of(json!({ "type": "message", "member": "lead", "text": "x", "images": [{ "data": "aGVsbG8=" }] })),
     );
     assert!(bad.is_err());
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -939,7 +948,7 @@ async fn a_message_sent_while_the_session_opens_joins_the_first_turn() {
 
 /// Wait until `subtask`'s agent is up and takes steering (its session may still be opening).
 async fn wait_steerable(h: &Harness, run: &str, subtask: &str) {
-    let r = h.app.run(run).unwrap();
+    let r = h.app.runs.run(run).unwrap();
     for _ in 0..600 {
         if r.hub.st.lock().unwrap().sessions.get(&SessionKey::subtask(subtask)).is_some_and(|s| s.steerable()) {
             return;
@@ -990,6 +999,6 @@ async fn a_queued_command_runs_before_the_session_is_handed_back() {
     assert!(sent[1].starts_with("人工介入结束"), "then the words handing it back: {sent:?}");
     // The lead holds the goal: handing back does not send it again (TA-24).
     assert!(sent[1].contains("继续推进目标") && !sent[1].contains("测试"), "{sent:?}");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -2,7 +2,7 @@
 //! subtasks stand and what broke it off, in its collaboration text (a new session) or its next prompt (its own
 //! session loaded again).
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_base::text::clip;
@@ -15,7 +15,7 @@ use janus_model::run::status::SubtaskStatus;
 use janus_session::history::Speakers;
 use janus_session::history::recent_exchanges;
 
-impl App {
+impl Runs {
     /// What the lead did in run `run` after event `seq`.
     pub(crate) fn lead_work_since(&self, run: &Run, seq: i64) -> LeadWork {
         let evs = janus_base::config::logged(self.k.db.events(&run.hub.id, seq), "reading what the lead did")

@@ -42,7 +42,7 @@ async fn a_codex_lead_sleeps_until_the_board_wakes_it() {
     assert!(!err && began.elapsed() < Duration::from_secs(5), "{told} after {:?}", began.elapsed());
     assert!(told.contains("sleep 工具") && told.contains("子任务"), "{told}");
 
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     quiet_long(&r);
     h.app.sessions.watchdog(&*r);
     assert!(!has(&events(&h.app, &run), "lead.stalled"), "a sleeping lead is not silent");
@@ -126,7 +126,7 @@ async fn a_claude_lead_monitors_its_events_file_until_the_board_wakes_it() {
     assert!(cmd.starts_with("tail -n +1 -F '") && cmd.contains("lead-events"), "{told}");
     assert!(told.contains("Monitor") && told.contains("1800000"), "{told}");
     release(&h, "monitor-go", &cmd);
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     for _ in 0..100 {
         if r.lead_monitors() {
             break;
@@ -169,7 +169,7 @@ async fn a_monitor_on_another_file_is_not_a_wait() {
     release(&h, "monitor-go", &format!("tail -n +1 -F '{}'", other.display()));
     wait_until(&h.app, &run, "the Monitor call", |_| h.calls().contains("monitor tail")).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(!h.app.run(&run).unwrap().lead_monitors());
+    assert!(!h.app.runs.run(&run).unwrap().lead_monitors());
     release(&h, "t1-go", "");
     wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     tokio::time::sleep(Duration::from_secs(3)).await;
@@ -187,7 +187,7 @@ async fn arm_monitor(h: &Harness, run: &str) -> Arc<Run> {
     let cmd = told.split('`').nth(1).unwrap_or_default().to_string();
     assert!(cmd.contains("lead-events"), "{told}");
     release(h, "monitor-go", &cmd);
-    let r = h.app.run(run).unwrap();
+    let r = h.app.runs.run(run).unwrap();
     for _ in 0..100 {
         if r.lead_monitors() {
             break;
@@ -212,7 +212,7 @@ async fn a_finish_while_the_monitor_is_set_up_reaches_the_file() {
     assert!(cmd.contains("lead-events"), "{told}");
 
     // ToolSearch loading Monitor: a call that is not `wait`.
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     r.tell_lead_rests(false);
     release(&h, "t1-go", "");
     wait_until(&h.app, &run, "T1 finished", |e| subtask_event(e, "subtask.succeeded", "T1")).await;

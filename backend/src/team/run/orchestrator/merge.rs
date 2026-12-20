@@ -63,7 +63,7 @@ fn on_branch(w: &WorktreeOf, branch: &str) -> String {
     format!("{} 的分支 {branch}", w.repo.display())
 }
 
-impl App {
+impl Runs {
     /// Where the run's result goes: the branch the person chose for it (`run.merge_target`), else
     /// the one they were on when it started, else the run's own new branch.
     /// A choice that cannot be read is an error: going on without it would put the result on a
@@ -97,7 +97,7 @@ impl App {
             format!("结果改合并回分支 {branch}")
         };
         self.sessions.note(
-            &self.runs,
+            &self.registry,
             run_id,
             ev(EventKind::RunMergeTarget, Actor::User, text).data(json!({ "branch": branch })),
         )?;
@@ -145,7 +145,7 @@ impl App {
         if branch != own && !janus_model::worktrees::has_branch(&w.repo, &branch) {
             let text = format!("分支 {branch} 已经不存在，结果改放到新分支 {own}");
             self.sessions.note(
-                &self.runs,
+                &self.registry,
                 run_id,
                 ev(EventKind::RunMergeTarget, Actor::Janus, text).data(json!({ "branch": own, "gone": branch })),
             )?;

@@ -36,7 +36,7 @@ async fn work_after_acceptance_is_delivered_again() {
     .await;
     assert_eq!((status(&h.app, &run).as_str(), deliveries(&h, &run)), ("accepted", 1), "a question changes nothing");
     // A note about the delivered T1 (a late stall reminder) does not bring it into the next round.
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     h.app.sessions.emit(
         &r,
         ev(EventKind::SubtaskStalled, Actor::Janus, "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
@@ -77,12 +77,12 @@ async fn acceptance_waits_for_the_lead() {
             .any(|x| x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
     })
     .await;
-    let r = h.app.run(&run).unwrap();
-    let refused = h.app.action(&r, &action_of(json!({ "type": "accept" }))).unwrap_err();
+    let r = h.app.runs.run(&run).unwrap();
+    let refused = h.app.runs.action(&r, &action_of(json!({ "type": "accept" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("负责人还在处理"), "{refused:#}");
     assert_eq!(status(&h.app, &run), "delivered");
     // The result is on the branch already: stopping would only end the conversation, so it is refused.
-    let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
+    let refused = h.app.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("已经放进你的分支"), "{refused:#}");
     assert_eq!(status(&h.app, &run), "delivered");
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -96,6 +96,7 @@ async fn a_lead_that_exited_after_delivery_is_reopened_by_the_next_message() {
     let run = delivered(&h).await;
     let conn = h
         .app
+        .runs
         .run(&run)
         .unwrap()
         .hub
@@ -108,12 +109,12 @@ async fn a_lead_that_exited_after_delivery_is_reopened_by_the_next_message() {
         .unwrap();
     conn.kill().await;
     for _ in 0..100 {
-        if h.app.run(&run).is_none() {
+        if h.app.runs.run(&run).is_none() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
-    assert!(h.app.run(&run).is_none(), "nothing listens in the run any more");
+    assert!(h.app.runs.run(&run).is_none(), "nothing listens in the run any more");
     let body = json!({ "type": "message", "member": "lead", "text": "还在吗？" });
     assert!(matches!(h.app.request_action(&run, &req(body)).await, Ok(ActionReply::Done)));
     wait_until(&h.app, &run, "the message in a reopened session", |e| {
@@ -141,7 +142,7 @@ async fn a_run_delivered_before_a_restart_is_accepted() {
     let h = harness("deliver-restart", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = delivered(&h).await;
     // Only the stored run is left, as after a restart.
-    let old = h.app.runs.remove(&run).unwrap();
+    let old = h.app.runs.registry.remove(&run).unwrap();
     let conns: Vec<Arc<AcpConn>> = old.hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
     for c in conns {
         c.kill().await;
@@ -157,7 +158,7 @@ async fn a_run_delivered_before_a_restart_is_accepted() {
     assert!(matches!(h.app.request_action(&run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
     assert_eq!(status(&h.app, &run), "accepted");
     assert!(has(&events(&h.app, &run), "run.accepted"));
-    assert!(h.app.run(&run).is_none() && loads() == before, "accepting opened no session");
+    assert!(h.app.runs.run(&run).is_none() && loads() == before, "accepting opened no session");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -220,6 +221,7 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
     // The lead's agent exits: the next message reopens the run as a conversation.
     let conn = h
         .app
+        .runs
         .run(&run)
         .unwrap()
         .hub
@@ -232,7 +234,7 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
         .unwrap();
     conn.kill().await;
     for _ in 0..100 {
-        if h.app.run(&run).is_none() {
+        if h.app.runs.run(&run).is_none() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -245,7 +247,7 @@ async fn an_interrupted_turn_after_delivery_waits_for_the_person() {
         })
     })
     .await;
-    let cwd = h.app.run(&run).unwrap().hub.workdir.clone();
+    let cwd = h.app.runs.run(&run).unwrap().hub.workdir.clone();
     std::fs::write(cwd.join("half.md"), "half\n").unwrap();
     act(&h, &run, json!({ "type": "interrupt", "member": "lead" }));
     wait_until(&h.app, &run, "the person holds the lead", |e| {
@@ -323,7 +325,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
         .unwrap();
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     let evs = events(&restarted, &run);
     assert!(settled(&evs, "q-member") && !settled(&evs, &left));
     let body = json!({ "type": "answer", "key": "q-member", "subtask": "T1", "answer": "测试" });
@@ -357,7 +359,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
         events(&restarted, &run).iter().rev().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
     assert!(matches!(restarted.request_action(&run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
     assert!(settled(&events(&restarted, &run), &third));
-    let live = restarted.run(&run).expect("accepted while live");
+    let live = restarted.runs.run(&run).expect("accepted while live");
     assert!(!live.hub.st.lock().unwrap().pending.contains_key(&third), "its card is gone");
     stop(&restarted).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -375,8 +377,8 @@ async fn accepting_a_stored_delivery_withdraws_its_questions() {
     wait_delivered(&h.app, &run).await;
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
-    restarted.recover().unwrap();
-    assert!(restarted.run(&run).is_none(), "a delivered run comes back only when something needs it");
+    restarted.runs.recover().unwrap();
+    assert!(restarted.runs.run(&run).is_none(), "a delivered run comes back only when something needs it");
     assert!(matches!(restarted.request_action(&run, &req(json!({ "type": "accept" }))).await, Ok(ActionReply::Done)));
     let evs = events(&restarted, &run);
     let asked = evs.iter().find(|e| e.kind.as_str() == "question.escalated").unwrap();
@@ -457,11 +459,11 @@ async fn a_round_after_delivery_is_delivered_when_the_lead_ends_it() {
 async fn a_delivery_from_a_turn_is_accepted_as_soon_as_it_shows() {
     let h = harness("deliver-turn-over", &[("lead", false), ("m1", true)], json!({ "T1": ["ok"] }));
     let run = delivered(&h).await;
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     r.hub.driving.idle().await;
     // A turn with a new goal ends: it delivers at once, no driver being left.
     r.hub.st.lock().unwrap().main.set_in_turn(true);
-    h.app.turn_after_delivery(&r, "新的目标完成了", true);
+    h.app.runs.turn_after_delivery(&r, "新的目标完成了", true);
     assert_eq!((status(&h.app, &run).as_str(), deliveries(&h, &run)), ("delivered", 2));
     act(&h, &run, json!({ "type": "accept" }));
     assert_eq!(status(&h.app, &run), "accepted");
@@ -475,7 +477,7 @@ async fn a_delivery_from_a_turn_is_accepted_as_soon_as_it_shows() {
 async fn work_handed_out_as_the_scheduler_ends_still_starts() {
     let h = harness("deliver-driver-ending", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"], "T2": ["ok"] }));
     let run = delivered(&h).await;
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     r.hub.driving.idle().await;
     // A driver still alive, about to return.
     assert!(r.hub.driving.claim());
@@ -483,7 +485,7 @@ async fn work_handed_out_as_the_scheduler_ends_still_starts() {
         tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [subtask("T2", "m1", json!({}))] })).await;
     assert!(!err, "{text}");
     assert!(!subtask_event(&events(&h.app, &run), "attempt.launch_requested", "T2"), "left to the driver alive");
-    h.app.driver_ended(&r, Ok(()));
+    h.app.runs.driver_ended(&r, Ok(()));
     wait_until(&h.app, &run, "T2", |e| subtask_event(e, "subtask.succeeded", "T2")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -512,6 +514,7 @@ async fn a_question_left_by_a_lead_that_exited_mid_round_goes_to_the_person() {
     assert!(!subtask_event(&events(&h.app, &run), "question.escalated", "T2"), "the lead is on the board");
     let conn = h
         .app
+        .runs
         .run(&run)
         .unwrap()
         .hub
@@ -552,18 +555,18 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
     assert!(!err, "{text}");
     wait_logged(&h, "T2 hold:t2-go").await;
     let mut notices = Notices::new(&h.app);
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     let conn = r.hub.st.lock().unwrap().sessions.get(&SessionKey::Lead).map(|s| s.conn.clone()).unwrap();
     conn.kill().await;
     wait_until(&h.app, &run, "the lead's session over", |e| has(e, "lead.failed")).await;
-    assert!(h.app.run(&run).is_some() && r.hub.driving.active(), "it stays while T2 runs");
+    assert!(h.app.runs.run(&run).is_some() && r.hub.driving.active(), "it stays while T2 runs");
     assert_eq!(notices.of(&run), 0);
     std::fs::write(h.dir.join("fake/t2-go"), "").unwrap();
     // The round is delivered as T2 ends, while the run is still in memory; it leaves once the
     // scheduler is done, and is told of again then.
     told(&h.app, &mut notices, &run, 2, "the run out of memory").await;
     assert_eq!(status(&h.app, &run), "delivered");
-    assert!(h.app.run(&run).is_none(), "told once it left");
+    assert!(h.app.runs.run(&run).is_none(), "told once it left");
     let view = h.app.record_view(&run, None, janus_base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
     assert!(!serde_json::to_value(view).unwrap()["live"].as_bool().unwrap_or(true), "read as no longer live");
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
@@ -667,7 +670,7 @@ async fn decisions_answered_after_a_restart_leave_the_inbox() {
     assert_eq!(asks(&h.app), 4);
     stop(&h.app).await;
     let app = served_app(&h.dir, |_| {});
-    app.recover().unwrap();
+    app.runs.recover().unwrap();
     assert_eq!(asks(&app), 4, "they wait across the restart");
     for (i, key) in keys.iter().enumerate() {
         let body = json!({ "type": "answer", "key": key, "subtask": "", "answer": "A", "commandId": format!("c{i}") });
@@ -801,7 +804,7 @@ async fn questions_replied_to_after_a_restart_are_settled_by_the_lead() {
     wait_delivered(&h.app, &run).await;
     stop(&h.app).await;
     let app = served_app(&h.dir, |_| {});
-    app.recover().unwrap();
+    app.runs.recover().unwrap();
     assert_eq!(lead_asks(&app, &run).0, 2, "they wait across the restart");
     let body = json!({ "type": "message", "member": "lead", "text": "两个都选 B", "commandId": "c1" });
     let reply = app.request_action(&run, &req(body)).await;
@@ -861,7 +864,7 @@ async fn only_the_lead_settles_its_own_questions() {
         to: SessionTarget { member: "lead".into(), subtask: String::new() },
         by: By::Page,
     };
-    h.app.action(&h.app.run(&run).unwrap(), &page).unwrap();
+    h.app.runs.action(&h.app.runs.run(&run).unwrap(), &page).unwrap();
     assert!(carried(&h.app).iter().all(Value::is_null), "none of these is the person's reply to the lead");
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "进度怎样？" }));
     assert_eq!(carried(&h.app).last().unwrap().as_array().map(Vec::len), Some(1), "a chat carries the open one");
@@ -875,6 +878,6 @@ async fn only_the_lead_settles_its_own_questions() {
     assert!(err && text.contains(approval.as_str()), "{text}");
     assert_eq!((lead_asks(&h.app, &run).0, approvals(&h.app)), (1, 1), "neither is withdrawn");
     assert!(withdrawn(&h.app, &run).is_empty());
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

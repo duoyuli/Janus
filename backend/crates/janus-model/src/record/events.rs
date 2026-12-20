@@ -17,7 +17,7 @@ wire_enum! {
         RunStarting = "run.starting",
         RunRequeued = "run.requeued",
         /// A queued goal run has waited `wait_notice_after` without starting: told once per spell
-        /// on the queue (`App::watch_queue`).
+        /// on the queue (`Runs::watch_queue`).
         RunQueueWaited = "run.queue_waited",
         RunCreated = "run.created",
         RunDelivered = "run.delivered",

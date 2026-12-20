@@ -233,13 +233,13 @@ async fn a_freed_subtask_stays_freed_across_a_restart() {
 
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     let recovered = events(&app2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.recovered").unwrap();
     let d1 = recovered.data.unwrap()["subtasks"].as_array().unwrap().iter().find(|t| t["id"] == "D1").unwrap().clone();
     assert_ne!(d1["status"], "blocked", "{d1}");
     assert!(d1["blockedBy"].is_null(), "{d1}");
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -431,8 +431,8 @@ async fn traces_check_results_and_mark_stale_conclusions() {
     // The traces outlive the process.
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    let r = app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    let r = app2.runs.resume_run(&run).await.unwrap();
     while r.hub.st.lock().unwrap().mcp_token.is_empty() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
@@ -504,7 +504,7 @@ async fn a_result_records_the_files_it_was_taken_on() {
     let h = harness("files-at-take", &[("lead", false), ("m1", true)], json!({ "T1": ["submit-hold:t1-go"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_logged(&h, "submit T1 taken").await;
-    let workdir = h.app.run(&run).unwrap().hub.workdir.clone();
+    let workdir = h.app.runs.run(&run).unwrap().hub.workdir.clone();
     std::fs::write(workdir.join("later.txt"), "after the result\n").unwrap();
     std::fs::write(h.dir.join("fake").join("t1-go"), "").unwrap();
     wait_until(&h.app, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
@@ -532,7 +532,7 @@ async fn a_taken_result_survives_janus_failing_to_keep_its_diff() {
     );
     let run = start(&h, json!([subtask("T0", "m1", json!({})), subtask("T1", "m1", json!({ "deps": ["T0"] }))])).await;
     wait_logged(&h, "submit T0 taken").await;
-    let outputs = h.app.sessions.dirs(&*h.app.run(&run).unwrap()).outputs("T1");
+    let outputs = h.app.sessions.dirs(&*h.app.runs.run(&run).unwrap()).outputs("T1");
     std::fs::create_dir_all(&outputs).unwrap();
     std::fs::set_permissions(&outputs, std::fs::Permissions::from_mode(0o555)).unwrap();
     std::fs::write(h.dir.join("fake").join("t0-go"), "").unwrap();

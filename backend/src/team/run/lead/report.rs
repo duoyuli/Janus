@@ -4,7 +4,7 @@
 //! The split is for showing the report in parts: a section not found stays empty and the whole
 //! reply is still the delivery (docs/decisions/20261126-lead_report_in_prose.md).
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::orchestrator::*;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
@@ -13,7 +13,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::merge::delivery_text;
 
-impl App {
+impl Runs {
     /// What the lead reports when a turn of it delivers: its last reply, since the earlier ones
     /// narrated the work, without the marker a lead that confirmed its goal to Janus starts with.
     /// The whole turn's text only when no reply was recorded.

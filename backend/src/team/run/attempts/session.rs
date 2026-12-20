@@ -1,7 +1,7 @@
 //! The session an attempt works in: back in the one a restart or a failure broke off, in the one
 //! a follow-up continues, or a new one, with how a continuation that was asked for went.
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::orchestrator::*;
 use anyhow::Result;
 use janus_agents::usage::Context;
@@ -81,7 +81,7 @@ pub(crate) enum SessionResume {
     Missing { from: String },
 }
 
-/// The session an attempt opened (`App::attempt_session`).
+/// The session an attempt opened (`Runs::attempt_session`).
 pub(crate) struct Opened {
     pub(crate) session: Value,
     /// What broke off the session it went back into, when it did.
@@ -92,7 +92,7 @@ pub(crate) struct Opened {
     pub(crate) continuation: Option<Continuation>,
 }
 
-impl App {
+impl Runs {
     /// The earlier session attempt `n` of `id` asks to go back into: the one a restart or a failure
     /// broke off; else, for a retry the lead sent back into the subtask's own session (`session:
     /// "continue"`) or a verification checking reworked work, the subtask's last one; else, for the

@@ -61,7 +61,7 @@ async fn verifier_receives_targeted_evidence_and_drives_warm_fix_and_reverify() 
 
     let v1_done =
         evs.iter().find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("V1")).unwrap();
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.runs.run(&run).unwrap();
     let guidance = board_entry(&live, v1_done).unwrap();
     assert!(guidance.contains("受这个判定阻塞的下游：SHIP"), "{guidance}");
     let (note, invalid) = tool(&h.app, &run, "lead", "cancel", json!({"subtasks":["V1"],"reason":"过时"})).await;
@@ -203,8 +203,8 @@ async fn recovery_uses_the_recorded_plan_boundary_and_preserves_legacy_holds() {
             ))
             .unwrap();
     }
-    h.app.recover().unwrap();
-    let live = h.app.resume_run(id).await.unwrap();
+    h.app.runs.recover().unwrap();
+    let live = h.app.runs.resume_run(id).await.unwrap();
     wait_until(&h.app, id, "repair completed", |e| subtask_event(e, "subtask.succeeded", "FIX")).await;
     {
         let st = live.hub.st.lock().unwrap();
@@ -323,7 +323,7 @@ async fn rework_goes_back_into_the_original_session_and_is_rechecked() {
     let v1_done = events(&h.app, &run)
         .into_iter()
         .find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("V1"));
-    let guidance = board_entry(&h.app.run(&run).unwrap(), &v1_done.unwrap()).unwrap();
+    let guidance = board_entry(&h.app.runs.run(&run).unwrap(), &v1_done.unwrap()).unwrap();
     assert!(guidance.contains("janus.retry") && guidance.contains("from 填 V1"), "{guidance}");
 
     // The lead has to choose the session, and `from` has to be a verification with a verdict.
@@ -447,8 +447,8 @@ async fn a_rework_survives_a_restart() {
     // The fake agent keeps what each session was told; T0's session was opened before the restart.
     std::fs::write(h.dir.join("fake/session-s-t0.json"), json!({ "subtask": "T0", "criteria": ["完成"] }).to_string())
         .unwrap();
-    h.app.recover().unwrap();
-    h.app.resume_run(id).await.unwrap();
+    h.app.runs.recover().unwrap();
+    h.app.runs.resume_run(id).await.unwrap();
     wait_until(&h.app, id, "V1 checked again", |e| {
         e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("V1")).count() == 2
     })
@@ -596,7 +596,7 @@ async fn a_verification_of_an_old_result_checks_again_after_the_rework() {
     );
     // The lead reads each event as it was: the rejection with its rework hint, though V1 has been
     // reopened since, and then that V1 checks again.
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.runs.run(&run).unwrap();
     let rejected =
         evs.iter().find(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("V1")).unwrap();
     let entry = board_entry(&live, rejected).unwrap();
@@ -654,7 +654,7 @@ async fn a_retry_that_would_share_owned_files_with_open_work_is_refused() {
     wait_until(&h.app, &run, "U1 done", |e| subtask_event(e, "subtask.succeeded", "U1")).await;
     let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T1", "session": "new" })).await;
     assert!(!err, "{text}");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -738,8 +738,8 @@ async fn a_retry_whose_session_never_opened_survives_a_restart() {
             ))
             .unwrap();
     }
-    h.app.recover().unwrap();
-    h.app.resume_run(id).await.unwrap();
+    h.app.runs.recover().unwrap();
+    h.app.runs.resume_run(id).await.unwrap();
     wait_until(&h.app, id, "T1 done again", |e| {
         e.iter().filter(|e| e.kind.as_str() == "subtask.succeeded" && e.subtask.as_deref() == Some("T1")).count() == 2
     })
@@ -751,6 +751,6 @@ async fn a_retry_whose_session_never_opened_survives_a_restart() {
     assert_eq!((d["resumed"].as_bool(), d["reopen"]["reason"].as_str()), (Some(false), Some("lead.retry")), "{d}");
     assert!(d["prompt"].as_str().unwrap().contains("改用方案B"), "the lead's note goes in: {d}");
     assert!(!h.calls().contains("load s-old"), "{}", h.calls());
-    h.app.run(id).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(id).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

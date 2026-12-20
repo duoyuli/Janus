@@ -2,7 +2,7 @@
 //! sending work back, correcting or accepting results, cancelling, and handing decisions to the
 //! person. Each tool's usage is in its description (`LeadTool::definition`).
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
@@ -102,7 +102,7 @@ impl Takers {
 }
 
 // @project-doc docs/interfaces/20261031-board_mcp.md#lead_tools
-impl App {
+impl Runs {
     pub(crate) fn board_members(&self, run: &Run) -> String {
         let lang = run.hub.lang;
         let st = run.hub.st.lock().unwrap();
@@ -338,7 +338,7 @@ impl App {
                     tr!(lang, "看板上的新消息：\n{entries}", "New on the board:\n{entries}")
                 };
                 let pulse = if open && !urgent && !called {
-                    running_pulse(run, self.runs_cfg.attempt_slots())
+                    running_pulse(run, self.cfg.attempt_slots())
                 } else {
                     String::new()
                 };
@@ -381,7 +381,7 @@ impl App {
             }
             if timed_out && (tell || told) {
                 // Told now, or told again after holding it: the lead rests until the board wakes it.
-                let pulse = running_pulse(run, self.runs_cfg.attempt_slots());
+                let pulse = running_pulse(run, self.cfg.attempt_slots());
                 let mut text = if pulse.is_empty() {
                     tr!(
                         lang,
@@ -401,7 +401,7 @@ impl App {
                 return Ok(text);
             }
             if timed_out {
-                let (secs, pulse) = (limit.as_secs(), running_pulse(run, self.runs_cfg.attempt_slots()));
+                let (secs, pulse) = (limit.as_secs(), running_pulse(run, self.cfg.attempt_slots()));
                 return Ok(if pulse.is_empty() {
                     tr!(
                         lang,

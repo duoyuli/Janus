@@ -71,7 +71,7 @@ async fn runs_work_apart_and_delivering_brings_the_result_back_to_the_branch() {
     // A restart removes it; working again brings it back on the branch.
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
+    app2.runs.recover().unwrap();
     assert!(!cwd.exists(), "nothing works there after a restart");
     app2.request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": "再补一份说明" })))
         .await
@@ -130,7 +130,7 @@ async fn the_persons_files_in_the_way_go_to_the_lead_who_asks_them() {
     // Janus restarts; a turn that still leaves it as it was is not handed it again.
     stop(&h.app).await;
     let app = served_app(&h.dir, |_| {});
-    app.recover().unwrap();
+    app.runs.recover().unwrap();
     app.request_action(&run, &req(json!({ "type": "message", "member": "lead", "text": "再看看" })))
         .await
         .ok()
@@ -351,16 +351,17 @@ async fn deleting_a_run_keeps_commits_not_merged_back_in_its_patch() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_person_is_reminded_before_a_run_starts_and_can_bring_their_changes() {
     let h = harness("worktree-preflight", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
-    let clean = h.app.preflight("ws").await.unwrap();
+    let clean = h.app.runs.preflight("ws").await.unwrap();
     assert!(clean.warnings.is_empty() && clean.uncommitted.is_empty(), "a clean checkout needs no reminder");
     std::fs::write(h.repo.join("draft.md"), "half done\n").unwrap();
     std::fs::write(h.repo.join("README.md"), "edited\n").unwrap();
-    let dirty = h.app.preflight("ws").await.unwrap();
+    let dirty = h.app.runs.preflight("ws").await.unwrap();
     assert!(dirty.warnings.len() == 1 && dirty.warnings[0].contains("draft.md"), "{:?}", dirty.warnings);
     assert_eq!(dirty.uncommitted, ["README.md", "draft.md"]);
 
     let carried = h
         .app
+        .runs
         .create_run(NewRun { goal: "带上改动".into(), team: "ws".into(), carry: true, ..Default::default() })
         .await
         .unwrap();
@@ -378,7 +379,7 @@ async fn the_person_is_reminded_before_a_run_starts_and_can_bring_their_changes(
     std::fs::remove_dir_all(h.repo.join(".git")).unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     assert_eq!(cwd_of(&h, &run), h.repo.canonicalize().unwrap(), "outside git a run works in place");
-    let outside = h.app.preflight("ws").await.unwrap();
+    let outside = h.app.runs.preflight("ws").await.unwrap();
     assert!(outside.warnings.len() == 1 && outside.warnings[0].contains("正在运行的任务"), "{:?}", outside.warnings);
     assert!(outside.uncommitted.is_empty());
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -401,7 +402,7 @@ async fn a_run_that_fails_to_start_leaves_no_worktree() {
             images: vec![json!({ "data": "not base64!", "name": "x.png" })],
             ..Default::default()
         };
-        assert!(h.app.create_run(bad).await.is_err());
+        assert!(h.app.runs.create_run(bad).await.is_err());
     }
     assert_eq!(count(), before, "git has no worktree left from the failed runs");
     let left: Vec<_> = std::fs::read_dir(h.app.k.cfg.layout.home().join("work/goals"))
@@ -501,7 +502,7 @@ async fn subtasks_work_in_the_runs_own_worktree() {
 /// The run's worktree, after waiting for the lead's turn to end.
 async fn lead_idle(h: &Harness, run: &str) {
     for _ in 0..100 {
-        if h.app.run(run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
+        if h.app.runs.run(run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -547,7 +548,7 @@ async fn work_after_acceptance_committed_or_cut_off_is_delivered_again() {
     std::fs::write(cwd.join("cut.md"), "cut off\n").unwrap();
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
+    app2.runs.recover().unwrap();
     assert_eq!(status(&app2, &run), "delivered");
     let again = events(&app2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.delivered").unwrap();
     assert!(again.data.unwrap()["summary"].as_str().unwrap().contains("服务重启"), "{}", again.text);

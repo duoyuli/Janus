@@ -142,11 +142,11 @@ pub(super) struct PreflightQuery {
 /// What to remind the person of before a run starts in a team (they may go ahead anyway).
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
 pub(super) async fn preflight(State(app): State<Arc<App>>, Params(q): Params<PreflightQuery>) -> ApiResult {
-    reply(json!(app.preflight(&q.team).await?))
+    reply(json!(app.runs.preflight(&q.team).await?))
 }
 
 pub(super) async fn create(State(app): State<Arc<App>>, Body(req): Body<NewRun>) -> ApiResult {
-    reply(json!({ "id": app.create_run(req).await? }))
+    reply(json!({ "id": app.runs.create_run(req).await? }))
 }
 
 /// Remove a run with every record and file Janus kept for it. Only a run that is not working can

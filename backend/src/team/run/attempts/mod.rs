@@ -4,7 +4,7 @@
 use crate::team::run::store::RunsDb;
 pub(crate) mod session;
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::member::{Handed, Question};
 use crate::team::run::orchestrator::prompts::*;
@@ -37,7 +37,6 @@ use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::delivery::PromptChannel;
-use janus_model::tools::MemoryAccess;
 use janus_session::Ask;
 use janus_session::Cancelled;
 use janus_session::Control;
@@ -96,7 +95,7 @@ enum AfterFailure {
     Failed,
 }
 
-impl App {
+impl Runs {
     pub(crate) async fn run_attempt(self: &Arc<Self>, run: &Arc<Run>, id: &str, n: i64, attempt_id: &str) {
         if let Err(err) = self.attempt(run, id, n, attempt_id).await {
             self.attempt_failed(run, id, n, attempt_id, &err);
@@ -128,7 +127,7 @@ impl App {
         // in the same step: a cancel or retry by the lead in between must not be overwritten. A
         // retry is recorded now and waits in the scheduler (`retry_at`): the board shows the
         // failure at once, and a cancel by the lead meanwhile reaches a pending subtask (AT-10).
-        let retry_at = std::time::Instant::now() + self.runs_cfg.retry_after;
+        let retry_at = std::time::Instant::now() + self.cfg.retry_after;
         let mut paused_by = None;
         let (next, max_attempts) = {
             let mut st = run.hub.st.lock().unwrap();
@@ -221,7 +220,7 @@ impl App {
         if matches!(next, AfterFailure::Paused) {
             self.after_janus_pause(run);
         } else if matches!(next, AfterFailure::Retry) {
-            let wait = self.runs_cfg.retry_after;
+            let wait = self.cfg.retry_after;
             self.sessions.emit(
                 run,
                 ev(
@@ -334,7 +333,7 @@ impl App {
         // The collaborator rules, then the person's standing rules, in the system layer. Codex and
         // Claude Code both take HTTP MCP servers, so their sessions always have the board.
         // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
-        let rules = format!("{}{}", collaborator_rules(run.hub.lang), self.memory_section(run, MemoryAccess::Write));
+        let rules = format!("{}{}", collaborator_rules(run.hub.lang), self.memory_note(run));
         let about = self.sessions.about_you(self.sessions.run_team(&run.hub.id).as_deref(), run.hub.lang);
         let system_text = system_layer(&[&rules, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let system = (channel == InstructionChannel::System).then_some(system_text.as_str());

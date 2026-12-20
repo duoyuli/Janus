@@ -350,28 +350,43 @@ impl App {
     // @project-doc docs/domains/20261123-team_memory.md#memory_read
     pub(crate) fn memory_section<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> String {
         let Some(team) = self.sessions.run_team(&h.hub().id) else { return String::new() };
-        let memories = self.k.db.memories(&team).unwrap_or_default();
         let lang = h.hub().lang;
         if access == MemoryAccess::Write {
-            let n = memories.iter().filter(|m| m.in_use()).count();
-            let there = if n == 0 {
-                tr!(lang, "这个团队还没有记忆", "this team has no memories yet")
-            } else {
-                tr!(
-                    lang,
-                    "这个团队有 {n} 条之前的任务留下的记忆",
-                    "this team has {n} memories that earlier runs kept for the runs after them"
-                )
-            };
-            return tr!(
-                lang,
-                "\n\n团队记忆：{there}。记忆不是规则：团队共享资料、你的目标和用户的话优先；记忆也可能过时。",
-                "\n\nTeam memory: {there}. Memories are not rules: the shared team context, your goal and the person's words take precedence, and a memory may be out of date."
-            );
+            return self.team_memory_note(&team, lang);
         }
+        let memories = self.k.db.memories(&team).unwrap_or_default();
         let Ok(facts) = self.memory_facts(&team) else { return String::new() };
         let root = self.library.team(&team).ok().map(|t| PathBuf::from(t.path));
         index(&memories, &facts, root.as_deref(), now_ms(), lang)
+    }
+
+    /// What a working session of team `team` is told about its memory, in `lang`: that the
+    /// memories are there and how much they weigh (`MemoryAccess::Write`).
+    pub(crate) fn team_memory_note(&self, team: &str, lang: Lang) -> String {
+        let n = self.k.db.memories(team).unwrap_or_default().iter().filter(|m| m.in_use()).count();
+        let there = if n == 0 {
+            tr!(lang, "这个团队还没有记忆", "this team has no memories yet")
+        } else {
+            tr!(
+                lang,
+                "这个团队有 {n} 条之前的任务留下的记忆",
+                "this team has {n} memories that earlier runs kept for the runs after them"
+            )
+        };
+        tr!(
+            lang,
+            "\n\n团队记忆：{there}。记忆不是规则：团队共享资料、你的目标和用户的话优先；记忆也可能过时。",
+            "\n\nTeam memory: {there}. Memories are not rules: the shared team context, your goal and the person's words take precedence, and a memory may be out of date."
+        )
+    }
+}
+
+/// The team memory as goal runs ask it (`janus_ports::TeamMemory`).
+pub(crate) struct TeamMemoryOf(pub(crate) std::sync::Weak<App>);
+
+impl janus_ports::TeamMemory for TeamMemoryOf {
+    fn note(&self, team: &str, l: Lang) -> String {
+        self.0.upgrade().map(|app| app.team_memory_note(team, l)).unwrap_or_default()
     }
 }
 

@@ -223,9 +223,10 @@ async fn lead_resolves_failed_subtasks() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["unmet"], "T2": ["ok"], "T3": ["slow", "ok"], "T4": ["ok"] }),
     );
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -474,7 +475,7 @@ async fn sessions_show_what_the_agent_shows_and_take_its_controls() {
         let mut a = json!({ "type": "control", "subtask": "T1", "member": "" });
         a["id"] = bad["id"].clone();
         a["value"] = bad["value"].clone();
-        assert!(h.app.action(&h.app.run(&run).unwrap(), &action_of(a.clone())).is_err(), "{a}");
+        assert!(h.app.runs.action(&h.app.runs.run(&run).unwrap(), &action_of(a.clone())).is_err(), "{a}");
     }
     act(&h, &run, json!({ "type": "message", "subtask": "T1", "member": "", "text": "看看 @pay.js 还有 @nope.js" }));
     for _ in 0..50 {
@@ -524,9 +525,10 @@ async fn retry_revives_a_failed_subtask_and_its_dependent() {
 #[tokio::test(flavor = "multi_thread")]
 async fn pause_keeps_running_status() {
     let h = harness("pause", &[("lead", false), ("m1", false)], json!({}));
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -569,8 +571,8 @@ async fn run_state_follows_the_board() {
     })
     .await;
     wait_until(&h.app, &run, "C blocked", |e| subtask_event(e, "subtask.blocked", "C")).await;
-    let r = h.app.run(&run).unwrap();
-    assert!(h.app.action(&r, &action_of(json!({ "type": "accept" }))).is_err(), "nothing delivered yet");
+    let r = h.app.runs.run(&run).unwrap();
+    assert!(h.app.runs.action(&r, &action_of(json!({ "type": "accept" }))).is_err(), "nothing delivered yet");
 
     // A is accepted; C still waits on B and says so.
     let blocked_on = |dep: &str| {
@@ -617,9 +619,9 @@ async fn run_state_follows_the_board() {
     // After acceptance nothing reopens the run.
     act(&h, &run, json!({ "type": "accept" }));
     assert_eq!(status(&h.app, &run), "accepted");
-    let r = h.app.run(&run).unwrap();
-    assert!(h.app.action(&r, &action_of(json!({ "type": "pause" }))).is_err());
-    assert!(h.app.action(&r, &action_of(json!({ "type": "cancel" }))).is_err());
+    let r = h.app.runs.run(&run).unwrap();
+    assert!(h.app.runs.action(&r, &action_of(json!({ "type": "pause" }))).is_err());
+    assert!(h.app.runs.action(&r, &action_of(json!({ "type": "cancel" }))).is_err());
     assert_eq!(status(&h.app, &run), "accepted");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -632,7 +634,7 @@ async fn restart_restores_failed_and_blocked() {
     let run = start(&h, json!([subtask("T1", "m1", json!({})), subtask("T2", "m1", json!({ "deps": ["T1"] }))])).await;
     wait_until(&h.app, &run, "blocked", |e| has(e, "subtask.blocked")).await;
     // Reported usage survives the restart.
-    let old = h.app.run(&run).unwrap();
+    let old = h.app.runs.run(&run).unwrap();
     h.app.sessions.emit(
         &old,
         ev(EventKind::SessionUsage, Actor::Member("m1".into()), "用量")
@@ -642,9 +644,9 @@ async fn restart_restores_failed_and_blocked() {
     );
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
+    app2.runs.recover().unwrap();
     assert_eq!(status(&app2, &run), "interrupted");
-    let r = app2.resume_run(&run).await.unwrap();
+    let r = app2.runs.resume_run(&run).await.unwrap();
     let evs = events(&app2, &run);
     let recovered = evs.iter().rev().find(|e| e.kind.as_str() == "run.recovered").unwrap();
     let subtasks = recovered.data.as_ref().unwrap()["subtasks"].clone();

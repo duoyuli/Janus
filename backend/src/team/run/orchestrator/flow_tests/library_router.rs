@@ -249,7 +249,7 @@ async fn command_servers_are_served_by_the_runs_router() {
     let noted: Vec<Value> =
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "lead.routed").filter_map(|e| e.data).collect();
     assert_eq!(noted.iter().filter(|d| d["tool"] == "probe__echo").count(), 1, "once per tool: {noted:?}");
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.runs.run(&run).unwrap();
     assert!(live.hub.st.lock().unwrap().traces.lead_tools_after_plan().contains("probe__echo"));
 
     // A session that closes leaves the run's server, and what it spawned, to the run.
@@ -272,12 +272,12 @@ async fn command_servers_are_served_by_the_runs_router() {
     assert_eq!(count(), b, "found from what it gave last time");
 
     // Stopping the run stops the rest at once, shared ones too, and starts nothing more.
-    h.app.action(&live, &action_of(json!({ "type": "cancel" }))).unwrap();
+    h.app.runs.action(&live, &action_of(json!({ "type": "cancel" }))).unwrap();
     eventually("the shared server and its child stop with the run", || !process_alive(&shared_child)).await;
     let after = tool(&h, &lead, "probe__cwd", json!({})).await;
     assert!(after["isError"] == true, "a stopped run starts nothing: {after}");
-    let second_run = h.app.run(&second).unwrap();
-    h.app.action(&second_run, &action_of(json!({ "type": "cancel" }))).unwrap();
+    let second_run = h.app.runs.run(&second).unwrap();
+    h.app.runs.action(&second_run, &action_of(json!({ "type": "cancel" }))).unwrap();
 
     // Deleting the item takes its sandbox and remembered lists along.
     let owned = h.app.k.cfg.layout.item_paths(&probe.id);
@@ -367,8 +367,8 @@ async fn url_servers_are_reached_by_the_router_with_their_values() {
     assert!(text(&back).contains("Bearer good"), "{back}");
     assert_eq!(lines().iter().filter(|l| *l == "init").count(), 2);
 
-    let live = h.app.run(&run).unwrap();
-    h.app.action(&live, &action_of(json!({ "type": "cancel" }))).unwrap();
+    let live = h.app.runs.run(&run).unwrap();
+    h.app.runs.action(&live, &action_of(json!({ "type": "cancel" }))).unwrap();
     eventually("stopping the run ends the server's session", || lines().contains(&"delete".to_string())).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -445,7 +445,7 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     assert!(!init["instructions"].as_str().unwrap().contains("run_code"));
     assert_eq!(h.app.library.library_view().unwrap()["codeMode"], false);
     for r in [&run, &second] {
-        h.app.action(&h.app.run(r).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
+        h.app.runs.action(&h.app.runs.run(r).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -564,8 +564,8 @@ async fn a_server_deleted_from_the_library_is_gone_from_running_runs() {
     h.app.library.delete_item(&probe.id).await.unwrap();
     assert!(!found(&h, &lead).await.iter().any(|t| t.starts_with("probe__")), "no longer found");
     unknown(&h, &lead, "probe__echo").await;
-    let r = h.app.run(&run).unwrap();
-    h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
+    h.app.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -593,8 +593,12 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         .await
         .unwrap();
 
-    let run =
-        h.app.create_run(NewRun { goal: "带上 MCP".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h
+        .app
+        .runs
+        .create_run(NewRun { goal: "带上 MCP".into(), team: "ws".into(), ..Default::default() })
+        .await
+        .unwrap();
     let mut line = String::new();
     for _ in 0..100 {
         if let Some(l) = h.calls().lines().find(|l| l.starts_with("mcp ")) {
@@ -634,7 +638,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         assert!(!record.contains(secret), "the run record and its events hold no values: {secret}");
     }
     assert!(record.contains(&local.id), "the items the member uses are pinned in the run");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

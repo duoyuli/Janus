@@ -17,8 +17,12 @@ async fn goal_mode_orchestrates_through_the_board() {
         &[("lead", false), ("m1", true), ("m2", true)],
         json!({ "T1": ["write:notes.md"], "T2": ["ask", "ok"] }),
     );
-    let run =
-        h.app.create_run(NewRun { goal: "写一份笔记".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h
+        .app
+        .runs
+        .create_run(NewRun { goal: "写一份笔记".into(), team: "ws".into(), ..Default::default() })
+        .await
+        .unwrap();
     let calls = h.dir.join("fake/calls.log");
     for _ in 0..100 {
         if h.calls().contains("goal 写一份笔记") {
@@ -52,7 +56,7 @@ async fn goal_mode_orchestrates_through_the_board() {
     }));
 
     // The board's MCP surface, and its token.
-    let secret = h.app.run(&run).unwrap().hub.st.lock().unwrap().mcp_token.clone();
+    let secret = h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().mcp_token.clone();
     let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
     let token = session_token(&secret, &lead);
     let member_token = session_token(&secret, &t1);
@@ -162,7 +166,7 @@ async fn goal_mode_orchestrates_through_the_board() {
     )
     .await;
     assert!(err && text.contains("nobody") && text.contains("T9") && text.contains("子任务 T3：缺少 accept"), "{text}");
-    assert!(h.app.run(&run).unwrap().hub.st.lock().unwrap().subtasks.is_empty());
+    assert!(h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().subtasks.is_empty());
 
     let (text, err) = tool(&h.app, &run, "lead", "orchestrate", json!({ "subtasks": [
         { "id": "T1", "title": "写笔记", "description": "在 notes.md 写笔记", "member": "m1", "accept": ["notes.md 里有笔记"] },
@@ -254,10 +258,14 @@ async fn goal_mode_orchestrates_through_the_board() {
 #[tokio::test(flavor = "multi_thread")]
 async fn questions_left_by_the_lead_go_to_the_person() {
     let h = harness("goal-left", &[("lead", false), ("m1", true)], json!({ "T1": ["ask", "ok"] }));
-    let run =
-        h.app.create_run(NewRun { goal: "定个名字".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h
+        .app
+        .runs
+        .create_run(NewRun { goal: "定个名字".into(), team: "ws".into(), ..Default::default() })
+        .await
+        .unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -292,8 +300,12 @@ async fn goal_mode_resumes_the_leads_own_session() {
     let h = harness("goal-resume", &[("lead", false), ("m1", true)], json!({ "T1": ["ok", "hold:t1-go"] }));
     // Left over from earlier work: not this run's change.
     std::fs::write(h.repo.join("leftover.txt"), "old\n").unwrap();
-    let run =
-        h.app.create_run(NewRun { goal: "两步完成".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h
+        .app
+        .runs
+        .create_run(NewRun { goal: "两步完成".into(), team: "ws".into(), ..Default::default() })
+        .await
+        .unwrap();
     let calls = h.dir.join("fake/calls.log");
     let logged = |needle: &'static str| {
         let calls = calls.clone();
@@ -337,8 +349,8 @@ async fn goal_mode_resumes_the_leads_own_session() {
     // The process goes away while the lead and T1 are still working.
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     let evs = events(&app2, &run);
     let recovered = evs.iter().rev().find(|e| e.kind.as_str() == "run.recovered").unwrap();
     assert_eq!(recovered.data.as_ref().unwrap()["subtasks"][0]["status"], "pending");
@@ -396,8 +408,12 @@ async fn goal_mode_resumes_the_leads_own_session() {
 #[tokio::test(flavor = "multi_thread")]
 async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     let h = harness("goal-resume-new", &[("lead", false), ("m1", true)], json!({}));
-    let run =
-        h.app.create_run(NewRun { goal: "两步完成".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run = h
+        .app
+        .runs
+        .create_run(NewRun { goal: "两步完成".into(), team: "ws".into(), ..Default::default() })
+        .await
+        .unwrap();
     let calls = h.dir.join("fake/calls.log");
     let lead_started = |n: usize| {
         let calls = calls.clone();
@@ -419,8 +435,8 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
     stop(&h.app).await;
     std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     lead_started(2).await;
     assert!(h.calls().contains("collaboration ok resumed"), "the lead is told it continues");
     let evs = events(&app2, &run);
@@ -449,7 +465,7 @@ async fn goal_mode_resumes_in_a_new_session_when_the_lead_cannot_load() {
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     assert!(app2.at_work().is_empty(), "{:?}", app2.at_work());
-    assert!(app2.run(&run).is_some(), "its session is still open");
+    assert!(app2.runs.run(&run).is_some(), "its session is still open");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -514,7 +530,8 @@ async fn a_goal_that_never_settles_is_confirmed_with_the_lead() {
         c.sessions.goal_settle = Duration::from_secs(1)
     });
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "goal active", |e| {
         e.iter().any(|e| e.kind.as_str() == "goal.status" && e.data.as_ref().unwrap()["status"] == "active")
     })
@@ -544,7 +561,8 @@ async fn a_silent_lead_is_reported_to_the_person() {
     let h = harness_with("leadstall", &[("lead", false), ("m1", true)], json!({}), |c| {
         c.sessions.stall_after = Duration::from_secs(1)
     });
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let stalls = |e: &[Event], resolved: bool| {
         e.iter()
             .filter(|e| {
@@ -571,7 +589,8 @@ async fn a_lead_that_breaks_off_goes_back_into_its_session() {
         c.runs.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-exit"), "").unwrap();
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "the lead reopened", |e| has(e, "lead.failed")).await;
     for _ in 0..100 {
         if h.calls().contains("lead resumed") {
@@ -605,7 +624,8 @@ async fn a_lead_that_keeps_breaking_off_pauses_the_run() {
         c.runs.retry_after = Duration::from_millis(300)
     });
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
     let evs = events(&h.app, &run);
     let next: Vec<String> = evs
@@ -650,7 +670,8 @@ async fn a_lead_that_only_thinks_before_breaking_off_pauses_the_run() {
         c.runs.retry_after = Duration::from_millis(200)
     });
     std::fs::write(h.dir.join("fake/lead-thinks-dies"), "").unwrap();
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
     let evs = events(&h.app, &run);
     let failed: Vec<&Event> = evs.iter().filter(|e| e.kind == "lead.failed").collect();
@@ -660,7 +681,7 @@ async fn a_lead_that_only_thinks_before_breaking_off_pauses_the_run() {
     assert!(failed[3].text.contains("连续 3 次只思考"), "{}", failed[3].text);
     assert!(evs.iter().filter(|e| e.kind == "member.thought" && e.actor == "lead").count() >= 4);
     assert_eq!(status(&h.app, &run), "running");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -669,7 +690,8 @@ async fn a_lead_that_only_thinks_before_breaking_off_pauses_the_run() {
 async fn a_lead_that_refuses_the_goal_stops() {
     let h = harness("lead-refuses", &[("lead", false), ("m1", true)], json!({}));
     std::fs::write(h.dir.join("fake/goal-refuse"), "").unwrap();
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_status(&h.app, &run, "failed").await;
     let evs = events(&h.app, &run);
     let failed = evs.iter().find(|e| e.kind == "lead.failed").unwrap();
@@ -689,7 +711,8 @@ async fn a_lead_silent_in_a_round_after_delivery_is_reported() {
         |c| c.sessions.stall_after = Duration::from_secs(1),
     );
     finish_lead(&h);
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_delivered(&h.app, &run).await;
     let stalls = |e: &[Event]| {
         e.iter().filter(|e| e.kind.as_str() == "lead.stalled" && e.data.as_ref().unwrap()["resolved"] != true).count()
@@ -711,7 +734,8 @@ async fn a_bare_confirmation_keeps_the_report_before_it() {
     std::fs::write(h.dir.join("fake/goal-sticky"), "").unwrap();
     std::fs::write(h.dir.join("fake/goal-check-bare"), "").unwrap();
     release(&h, "lead-go", "## 结论\n目标已完成，报告在这里");
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_delivered(&h.app, &run).await;
     let evs = events(&h.app, &run);
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
@@ -732,7 +756,8 @@ async fn a_goal_command_is_carried_on_in_a_turn_of_its_own() {
     agent["kind"] = json!("opencode");
     h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
     std::fs::write(h.dir.join("fake/goal-command"), "").unwrap();
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     wait_until(&h.app, &run, "carried on", |e| {
         e.iter().any(|e| e.kind.as_str() == "session.prompt" && e.data.as_ref().unwrap()["channel"] == "followup")
     })
@@ -804,12 +829,12 @@ async fn a_restarted_lead_reads_from_where_it_left_the_board() {
     wait_until(&h.app, &run, "T2 failed", |e| subtask_event(e, "subtask.failed", "T2")).await;
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     let (board, _) = tool(&app2, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[失败]") && board.contains("T2"), "what came in before the restart: {board}");
     assert!(!board.contains("T1「"), "what the lead read before stays read: {board}");
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -873,9 +898,9 @@ async fn a_new_session_pursues_the_goal_set_last() {
     stop(&h.app).await;
     std::fs::write(h.dir.join("fake/no-load"), "").unwrap();
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     assert!(settle(&app2, Duration::from_secs(30), || given() == 2).await, "{}", h.calls());
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

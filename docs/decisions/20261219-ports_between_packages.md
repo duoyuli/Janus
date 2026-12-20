@@ -12,7 +12,7 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 ## 决策
 
 1. **端口是 `janus-ports` 里的 trait。** 一个功能（目标 Run、Solo、视图、交汇处、管家）要用另一个它不在其上的功能时，用的一方只认端口，不点实现方的名字。端口的签名只用功能之下各包的类型（`janus-model`、`janus-kernel`、`janus-session` 这些），不用任何一个功能自己的类型；签名要用功能自己的数据类型时，先把它移到 `janus-model`。`janus-ports` 在会话层之上、各功能之下。
-2. **组合根装配。** 用的一方持有 `Arc<dyn 端口>`，由组合根交给它。实现的一方在另一个功能里；还在 `janus` 包里的功能用一个持有 `Weak<App>` 的小结构体实现端口（`GoalRunsOf` 这类），在 `App::new` 的 `Arc::new_cyclic` 里建，还在 `janus` 包里的用的一方经 `App.ports` 问；功能分成包以后，实现和端口的持有都移到它的服务对象。
+2. **组合根装配。** 用的一方持有 `Arc<dyn 端口>`，由组合根交给它。实现的一方在另一个功能里，由它的服务对象实现（目标 Run 的 `Runs` 实现 `GoalRuns`）；还在 `janus` 包里的功能用一个持有 `Weak<App>` 的小结构体实现端口（`SoloStartsOf`、`TeamMemoryOf` 这类），在 `App::new` 的 `Arc::new_cyclic` 里建，还在 `janus` 包里的用的一方经 `App.ports` 问；功能分成包以后，实现和端口的持有都移到它的服务对象。
 3. **有这几个端口：**
 
    | 端口 | 谁用 | 谁实现 |
@@ -21,6 +21,7 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
    | `SoloStarts` | 管家 | Solo |
    | `Records` | 管家 | 交汇处和收件箱 |
    | `RecordViews` | 管家、目标 Run、值班 | 视图（`Views`，从它为每条记录留着的折叠读） |
+   | `TeamMemory` | 目标 Run | 团队记忆 |
 
 4. **会话层往上问的接口留在会话层。** 会话层要问上面的事，接口的签名里有会话层自己的类型，或者只有会话层问，所以和它服务的代码放在 `janus-session`：问持有者的 `Holder`、`Conversant`，路由的使用者 `Reach`，会话开始时问「关于你」的 `AboutYouSource`（管家的 Wiki 回答），撤回前问用户最后说的话的 `SaidSource`（视图回答）。`KindHooks` 跟着 Solo。持有者的回调不再收 `&App`：`Run`、`Solo` 自己持有上层的 `Weak`，回调里先取它，服务停了就什么都不做；`AboutYouSource`、`SaidSource` 的实现由组合根交给 `Sessions::new`。
 5. **交汇处直接用它交汇的功能。** 交汇处（`engine/holding`、收件箱）按具体类型分派目标 Run 和 Solo 的操作、`janus` 工具和资源库路由，泛型地调会话层，并且组出整条记录的视图，本来就在目标 Run、Solo 和视图之上；它直接依赖这三者，不经端口。它只有约两千行，跟着它们重编的代价小。
@@ -45,3 +46,4 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 - 视图成了叶子包 `janus-view`：只有服务（`janus` 包）依赖它，叶子包之间不互相依赖（架构测试 `only_the_service_depends_on_a_leaf`）；服务里只有组装处（`app/`、`api/`）和交汇处（`engine/holding`、收件箱）点它的名，别的部分经 `RecordViews` 问（`the_view_is_asked_through_its_port`）。它自己的路由只有用量账本（`api.rs`），记录页的其余路由要现场的状态、操作和值班的标题，留在交汇处。
 - 还没换成端口的：管家在整理团队记忆后记跟进时直接读整理留下的纠正（`team::memory`），列在架构测试的 `STEWARD_NAMES` 里，随 Solo 成包时换掉。
 - 架构测试的 `PACKAGES` 加上 `janus-ports` 和 `janus-session`，会话层不认识上层由包的依赖保证，原来按文本检查的那条测试删掉；新加的两条测试守住 Solo 的各种类和管家不点目标 Run 的名（`goal_runs_are_asked_through_their_port`）、管家只经端口问其他部分（`the_steward_asks_the_other_parts_through_ports`）。
+- 目标 Run 的服务对象 `Runs` 持有内存里的 Run、派发队列和它的时限（`RunsConfig`），实现 `GoalRuns`；`App` 只持有它的 `Arc`，不再有目标 Run 的方法。负责人和协作者的会话说明末尾的团队记忆一节（有几条记忆、怎样看待）经 `TeamMemory::note` 问团队记忆。worktree 的写锁（`WorktreeWrites`）是目标 Run 和值班共用的一把锁，组合根建一份 `Arc` 交给两边，不是端口。

@@ -17,7 +17,7 @@
 <a id="create_run"></a>
 ## 创建 Run
 
-每个目标 Run 都先进[派发队列](#dispatch_queue)，有名额时立即开始。`App::create_run`（`orchestrator/queue.rs`）依次执行：
+每个目标 Run 都先进[派发队列](#dispatch_queue)，有名额时立即开始。`Runs::create_run`（`orchestrator/queue.rs`）依次执行：
 
 1. 目标不能为空（只附了图片时目标记为「按附图完成」），团队和工作目录必须存在，每个成员都能构建运行环境（`spec_for`）；缺少 CLI 或运行组件没有安装时直接报错，不排队。
 2. 保存随目标粘贴的图片，写入状态为 `queued` 的 Run（快照只有团队、`goalImages` 和可选的 Token 展示参考值 `tokenReference`），记一条 `run.queued`。
@@ -108,7 +108,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 <a id="attempt"></a>
 ## 一次尝试
 
-每次尝试是一个新的 ACP 子进程和会话（`App::attempt`）：
+每次尝试是一个新的 ACP 子进程和会话（`Runs::attempt`）：
 
 1. 打开会话（或续接原会话），默认调用 `session/new`，有两种续接：
    - 回到断掉的会话（`SessionResume::BrokeOff`）：服务重启时正在执行的尝试，Agent 支持 `loadSession` 时直接 `session/load` 加载被中断的会话，不看上下文占用；上一次尝试失败的，原会话上下文不超过 75% 时加载它（见[重试、返工与失败](#retry)）。加载失败或不支持时新建会话。要回到的会话记在子任务上（`Subtask.reload`），属于断掉的那次尝试：子任务进入终态（成功、失败、取消）或被负责人 `retry`、复审重新打开时一并丢掉，所以负责人重新派这个子任务时，按它选的 `session` 开会话，说明也照样送到。
@@ -222,7 +222,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 | 同上，但这一轮（worktree 中的 Run 是上次合并之后，先前交付留下、还没放进分支的也算）还有失败的子任务，或判定「需要修改」「证据不足」、没有在复审的独立验证，这一轮还没提醒过，负责人的会话开着、这一轮不是用户接管或结束的 | 先不交付，把这些事实告诉负责人（`run.delivery_held`，每一轮一次，从事件推出）；负责人回答的这一轮结束前不交付（它的会话断了就按上一份报告交付），结束后照常判定：返工的等返工跑完，剩下的照旧列为风险。见 [ADR：交付前把没处理的失败和否决告诉负责人一次](../decisions/20261217-tell_lead_unresolved_before_delivery.md) |
 | 交付后的对话里，负责人通过看板提交了新子任务或返工 | 回到运行；子任务完成时负责人这一轮还没结束的，调度循环不交付，等这一轮结束后用这一轮的回复再次交付（只交付一次）。应用在新子任务开始时就不再提供上一次交付的验收 |
 | 交付后的一轮里负责人的会话异常结束，没有可执行子任务 | 交付这一轮的子任务，不带负责人的报告（上一次的报告不是这一轮的） |
-| 已交付或已验收的 Run，对话中的一轮改了文件：worktree 中的 Run 有未提交的改动或做了提交（`worktrees::moved_on`：`HEAD` 不再是上次合并带到的提交或任务开始的提交），不是 Git 目录的 Run 负责人在上一次交付之后有编辑工具调用（`Traces::lead_edited_since`） | 再次交付，审的是这一轮；worktree 中的 Run 交付时把新改动合并回源分支，等用户再验收。只是问问结果、没有改文件的一轮不再次交付，这一轮结束时记一条 `member.status`（`turn` 为 `idle`，「这一轮已结束，等待你的消息」），应用据此知道交付仍然有效。上一次交付没能合并（用户那边挡住、仍然冲突）时，之后每一轮结束都会再次交付、再判断一次；因为有没完成的事先没合并（`held`）时，只有副本里的改动和那次交付列出的整个任务的 diff 不同了，或没完成的事已经处理掉（返工成功、取消并写明理由）才再次交付，只是问问的一轮让那次交付照旧等验收（`App::held_as_delivered`） |
+| 已交付或已验收的 Run，对话中的一轮改了文件：worktree 中的 Run 有未提交的改动或做了提交（`worktrees::moved_on`：`HEAD` 不再是上次合并带到的提交或任务开始的提交），不是 Git 目录的 Run 负责人在上一次交付之后有编辑工具调用（`Traces::lead_edited_since`） | 再次交付，审的是这一轮；worktree 中的 Run 交付时把新改动合并回源分支，等用户再验收。只是问问结果、没有改文件的一轮不再次交付，这一轮结束时记一条 `member.status`（`turn` 为 `idle`，「这一轮已结束，等待你的消息」），应用据此知道交付仍然有效。上一次交付没能合并（用户那边挡住、仍然冲突）时，之后每一轮结束都会再次交付、再判断一次；因为有没完成的事先没合并（`held`）时，只有副本里的改动和那次交付列出的整个任务的 diff 不同了，或没完成的事已经处理掉（返工成功、取消并写明理由）才再次交付，只是问问的一轮让那次交付照旧等验收（`Runs::held_as_delivered`） |
 | 交付后的一轮通过看板提交过新子任务或返工（`orchestration.accepted`、`subtask.reopened` 在上次交付之后） | 这一轮结束时再次交付，即使没有改文件 |
 | 交付或验收时合并不下去，Janus 交给了负责人 | 之后负责人的每一轮结束都再次交付（`merge_stop`，从 `run.merge_handed_back` 推出），交付时合并，直到合并成功；验收时停下的，这期间的交付不因为有没完成的事先不合并（`accepted_unmerged`，用户已经验收过） |
 | 用户暂停或 Janus 暂停（重开后没有进展又断了），且没有子任务在执行 | 暂停 |
@@ -265,7 +265,7 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 
 - **回答与审批**：`answer`、`approve`、`input`。
 - **介入会话**：`message`、`retract`、`interrupt`、`takeOver`、`handBack`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。
-- **控制 Run**：`pause`、`resume`、`cancel`（界面上叫「停止」）、`accept`、`resumeRun`。结果放进过用户的分支或目录之后（worktree 中的 Run 有过 `run.merged` 或 `run.accepted`；不在 worktree 中的 Run 交付过一次，`App::result_brought`）`cancel` 返回错误：停止只会关掉负责人的对话、把 Run 记为已取消，撤不回结果；要停下负责人这一轮用 `interrupt`，不想要这个结果就让负责人回退（新的一轮）。交付了但结果没进分支（先不合并的 `held`，或合并不下去）时可以停止，停止后可以删除任务。
+- **控制 Run**：`pause`、`resume`、`cancel`（界面上叫「停止」）、`accept`、`resumeRun`。结果放进过用户的分支或目录之后（worktree 中的 Run 有过 `run.merged` 或 `run.accepted`；不在 worktree 中的 Run 交付过一次，`Runs::result_brought`）`cancel` 返回错误：停止只会关掉负责人的对话、把 Run 记为已取消，撤不回结果；要停下负责人这一轮用 `interrupt`，不想要这个结果就让负责人回退（新的一轮）。交付了但结果没进分支（先不合并的 `held`，或合并不下去）时可以停止，停止后可以删除任务。
 - **删除 Run**：应用里删除一个已结束的 Run（`DELETE /api/runs/{id}`，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)）。删除会移除它的事件、派生索引，以及 `~/.janus` 下的输出、日志、附件和成员资源包，不可恢复；工作目录中的文件不动。`starting`、`running` 的 Run 不能删除，要先停止；排队中的 Run 可以删除，先离开队列（记 `run.cancelled`），不会在删除期间开始。删除不是取消，也不影响其他 Run。
 
 取消 Run（`run.cancelled`）和取消子任务（`subtask.skipped_by_decision`）在用量账本里的范围不同：前者把取消时刻仍在跑的所有尝试记「已取消」，备注「任务被取消」；后者只影响那个子任务的尝试，备注「负责人取消了这个子任务」，同一个 Run 里其他子任务的尝试保持「未完成」。两者都不改动取消前已经结束的尝试（失败、验证没通过、过期保持原状态），已经上报的用量照常计入。Janus 不为这两类取消写尝试级事件，杀连接后可能还有一条失败事件，也不算真的失败。见[用量口径](../interfaces/20261213-usage.md#usage_accounting)。
@@ -294,7 +294,7 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 - 等待中的决定只在服务进程里，重启后没有人再等：日志中仍未回答或撤回的提问、审批和表单（`Db::open_requests`）一律撤回（`decision.withdrawn`，`withdraw_stale_requests`），包括没有 `run.interrupted` 的已交付 Run 留下的。负责人和值班用 `ask_user` 交出的提问除外（`question.escalated` 的 `data.from` 为 `lead`），它们重启后重新等待回答，回答时先把 Run 重新打开，见[提问的流转](20261031-goal_mode.md#question_routing)。
 - 已验收的 Run 留下的 worktree 被移除（结果已经合并回源分支）。worktree 里有上次合并之后的改动或提交时保留，Run 再次交付（`redeliver_after_restart`，带上一次交付的内容）并合并回源分支，等用户验收。
 
-自动继续、用户「从中断处继续」（`resumeRun`），或直接给某个 Agent 发消息时，`resume_run_by` 从 `runs.snapshot` 重建团队，从事件日志重建子任务；在 worktree 中的 Run，worktree 不在了就先重建。恢复、验收（`App::accept`，运行中和不在运行的 Run 走同一个流程）和删除一个不在运行的 Run 先拿 Run 登记表的恢复锁（`Runs::revival`），一次只做一件：两条消息同时发给已中断或已交付的 Run 时，第二条等第一条把 Run 恢复好，再发进同一个 Run，不会各自恢复出一个负责人会话；恢复期间到达的验收按运行中的 Run 处理：
+自动继续、用户「从中断处继续」（`resumeRun`），或直接给某个 Agent 发消息时，`resume_run_by` 从 `runs.snapshot` 重建团队，从事件日志重建子任务；在 worktree 中的 Run，worktree 不在了就先重建。恢复、验收（`Runs::accept`，运行中和不在运行的 Run 走同一个流程）和删除一个不在运行的 Run 先拿 Run 登记表的恢复锁（`Runs::revival`），一次只做一件：两条消息同时发给已中断或已交付的 Run 时，第二条等第一条把 Run 恢复好，再发进同一个 Run，不会各自恢复出一个负责人会话；恢复期间到达的验收按运行中的 Run 处理：
 
 - 从所有 `orchestration.accepted` 事件重建看板上的子任务（含 `owns`、`verifies`、`continues`）。编排事件的 `plannedSeq` 保存子任务加入看板时的事件序号，恢复后沿用同一序号判断依赖的验证结论。旧事件缺少该字段时采用接纳前的序号，若已有明确的验证阻塞记录则保留该阻塞。Token 参考值只用于显示。已成功的子任务从它的 `subtask.succeeded` 读回完整结果（摘要、`handoff`、验证判定 `verdict`、证据、风险、`traceGaps`、`traceNotes`、`checks` 及每条的证据方法，负责人用 `amend` 接受的还有接受理由），证据方法计数和提醒随之重建，所以重启后看板、`board` 的子任务详情和交付给出的证据汇总不变；没有完成的子任务读回最后一次 `result.submitted`。失败和阻塞的子任务保持原状态（子任务的状态取它最后一条结论事件，`subtask.unblocked` 之后的子任务不算阻塞），尝试次数按 `attempt.launch_requested` 计数（会话没开起来的尝试也占一个编号），被连带取消的子任务记住是因哪个上游取消的，未完成的子任务重新开始（负责人重试时选的会话和 `from`、复审的对象都从最后一条 `subtask.reopened` 重建，复审对象被加回验证的依赖）；重启前仍在进行的尝试，以及失败后还在等重试的尝试（最后一条是 `next` 为 `retry` 的 `attempt.failed`），Agent 支持 `session/load` 时重新打开原会话，后者告诉它上一次因为什么中断；这次尝试里用户接管或打断后还没交还（最后一条 `session.taken_over`、`session.handed_back`、`session.interrupted` 是前两者之一，以当前结果完成的打断除外，`held_when_stopped`），会话重新打开后仍由用户接管：不发继续的提示，记一条 `actor` 为 `janus` 的 `session.taken_over`，等用户发消息或交还。协作者和负责人的文件改动痕迹（`Actor::Subtask` 与 `Actor::Lead`）及已报告的冲突一并从事件日志恢复。
 - 排队但还没送达的消息保留下来，用户撤回的除外。

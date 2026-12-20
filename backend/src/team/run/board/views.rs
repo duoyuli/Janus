@@ -1,7 +1,7 @@
 //! What the board shows a session about its subtasks: one subtask in full (`board` with `subtask`),
 //! and a collaborator's view of the others (`board`).
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
 use crate::team::run::orchestrator::*;
@@ -17,7 +17,7 @@ use janus_model::run::status::SubtaskStatus;
 use serde_json::Value;
 use serde_json::json;
 
-impl App {
+impl Runs {
     /// Everything the board knows about one subtask, by id: what the board messages and handoffs only
     /// summarise. Its upstream and downstream subtasks are named, so a caller can follow the chain
     /// one subtask at a time.

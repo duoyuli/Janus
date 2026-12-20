@@ -4,7 +4,7 @@
 use super::*;
 use janus_base::tr;
 
-impl App {
+impl Runs {
     /// A collaborator's tool call edited these files. Two kinds of trace are reported to the lead
     /// on the board (`subtask.conflict`), each once per pair and file:
     /// - another subtask running at the same time edited one of them: both work in the same

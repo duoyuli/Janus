@@ -73,7 +73,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     assert_eq!((lead_memory.who.as_str(), lead_memory.record_id.as_deref()), ("lead", Some(run.as_str())));
     let member_memory = memories.iter().find(|m| m.title == "端口被占用").unwrap();
     assert_eq!((member_memory.who.as_str(), member_memory.kind), ("m1", MemoryKind::Pitfall));
-    assert_eq!(member_memory.author, h.app.run(&run).unwrap().hub.member("m1").unwrap().name);
+    assert_eq!(member_memory.author, h.app.runs.run(&run).unwrap().hub.member("m1").unwrap().name);
     assert_eq!(events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "memory.remembered").count(), 2);
 
     // Updating by id changes that memory instead of adding one.
@@ -123,7 +123,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     assert_eq!(h.app.k.db.memory(&pref.id).unwrap().unwrap().body, "动手改代码之前先给我看计划。");
 
     // A memory rests on files of the working directory; reading it says whether they changed since.
-    let cwd = h.app.run(&run).unwrap().hub.workdir.clone();
+    let cwd = h.app.runs.run(&run).unwrap().hub.workdir.clone();
     std::fs::write(cwd.join("ports.md"), "测试用空闲端口\n").unwrap();
     std::fs::write(cwd.join("hosts.md"), "127.0.0.1\n").unwrap();
     let (said, err) = tool(
@@ -161,7 +161,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
 
     // A session that read the web marks what it writes after; the others do not.
     h.app.sessions.emit(
-        &h.app.run(&run).unwrap(),
+        &h.app.runs.run(&run).unwrap(),
         ev(EventKind::ToolCall, Actor::Member("m1".into()), "Fetch https://example.com")
             .subtask("T1")
             .data(json!({ "tool": "fetch", "status": "completed" })),
@@ -279,7 +279,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
             "{tools:?}"
         );
     }
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.runs.run(&run).unwrap();
     let section = h.app.memory_section(&live, MemoryAccess::Write);
     assert!(section.contains("有 2 条之前的任务留下的记忆") && section.contains("记忆不是规则"), "{section}");
     assert!(
@@ -297,6 +297,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
     let cancelled = h
         .app
+        .runs
         .create_run(NewRun { goal: "试试另一条路".into(), team: "ws".into(), ..Default::default() })
         .await
         .unwrap();
@@ -453,7 +454,7 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     // It is one turn: once its session has closed and it has left memory, it does not go on as
     // a conversation.
     assert!(settle(&h.app, Duration::from_secs(60), || h.app.solo(&consolidation).is_none()).await, "it leaves memory");
-    assert!(h.app.resume_run(&consolidation).await.is_err());
+    assert!(h.app.runs.resume_run(&consolidation).await.is_err());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -552,7 +553,7 @@ async fn a_run_in_english_hears_about_its_memories_in_english() {
     write_memory(&h, "ws", "m-a", "测试命令");
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 starts", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.runs.run(&run).unwrap();
     let section = h.app.memory_section(&live, MemoryAccess::Write);
     assert!(
         section.contains("Team memory: this team has 1 memories") && section.contains("Memories are not rules"),

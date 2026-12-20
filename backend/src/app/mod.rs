@@ -1,6 +1,7 @@
 //! The app: everything Janus holds while it runs (`App`): the kernel every part shares
 //! (`janus_kernel::Kernel`), the service objects of the parts that are packages of their own
-//! (`janus_agents::Agents`, `janus_library::Library`, `janus_session::Sessions`), each other
+//! (`janus_agents::Agents`, `janus_library::Library`, `janus_session::Sessions`, `janus_view::Views`)
+//! and of goal runs (`team::run::Runs`), each other
 //! part's state and waits (`Configs`), the ports it hands each part (`janus_ports`), and the
 //! listeners it registers with the kernel at start. A part still in this package keeps its state
 //! in a type of its own and adds its own `impl App` in its own module.
@@ -14,7 +15,6 @@ mod tests;
 #[cfg(test)]
 pub(crate) use testkit::{test_app, test_app_with};
 
-use crate::team::run::orchestrator::Run;
 use janus_kernel::assets::{ArtifactFrame, Assets, Sidecar};
 use janus_kernel::told::Listener;
 use janus_kernel::{Config, Kernel};
@@ -72,18 +72,17 @@ pub struct App {
     /// What every part shares: the database, where Janus lives, the broadcasts, the listeners.
     pub k: Arc<Kernel>,
     /// Each part's own waits and limits (`Configs`).
-    pub(crate) runs_cfg: crate::team::run::RunsConfig,
     pub(crate) steward_cfg: crate::steward::StewardConfig,
     pub(crate) devices_cfg: crate::devices::DevicesConfig,
-    /// The `Arc` this `App` lives in, for work a status change starts in the background (the next
-    /// queued run, a Loop's wake).
+    /// The `Arc` this `App` lives in, for work a status change starts in the background (a
+    /// Loop's wake, a consolidation).
     pub(crate) me: std::sync::Weak<App>,
 
     // Runs.
     /// The session layer: agent sessions for whoever holds them (`janus_session`).
     pub sessions: Arc<janus_session::Sessions>,
-    /// The goal runs in memory, and the turns of bringing one back (`registry`).
-    pub(crate) runs: janus_session::registry::Registry<Run>,
+    /// Goal runs (`team::run::Runs`).
+    pub runs: Arc<crate::team::run::Runs>,
     /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
     pub(crate) solos: janus_session::registry::Registry<crate::engine::solo::Solo>,
     /// What each kind of Solo does that only its own module knows (`KindHooks`).
@@ -91,10 +90,9 @@ pub struct App {
     /// What each record's log comes to for the person, kept at the newest event read
     /// (`janus_view`); goal runs, the Loops and the steward ask it through `ports.views`.
     pub views: Arc<janus_view::Views>,
-    /// Goal runs' turns at the slots (`queue`).
-    pub(crate) queue: crate::team::run::queue::DispatchQueue,
-    /// One write to worktrees and their repositories at a time (`worktrees`).
-    pub(crate) worktree_writes: janus_model::worktrees::WorktreeWrites,
+    /// One write to worktrees and their repositories at a time, shared with goal runs
+    /// (`worktrees`).
+    pub(crate) worktree_writes: Arc<janus_model::worktrees::WorktreeWrites>,
 
     // Agents.
     /// The agents, their runtimes and what their sessions used (`janus_agents`).
@@ -146,49 +144,55 @@ impl App {
         let views = janus_view::Views::new(k.clone());
         // Working leads hold their seats while their collaborators need some: never all of them.
         sessions.max_agent_sessions = sessions.max_agent_sessions.max(runs.max_running_runs + 1);
-        let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| App {
-            k: k.clone(),
-            sessions: janus_session::Sessions::new(
+        let worktree_writes = Arc::new(janus_model::worktrees::WorktreeWrites::default());
+        let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| {
+            let sessions = janus_session::Sessions::new(
                 k.clone(),
                 agents.clone(),
                 library.clone(),
                 sessions,
                 Arc::new(crate::steward::wiki::about_you::WikiAboutYou(me.clone())),
                 views.clone(),
-            ),
-            runs_cfg: runs,
-            steward_cfg: steward,
-            devices_cfg: devices,
-            me: me.clone(),
-            runs: Default::default(),
-            solos: Default::default(),
-            solo_kinds: crate::engine::solo::kind::SoloKinds {
-                loops: &crate::team::loops::LoopHooks,
-                consolidation: &crate::team::memory::consolidation::ConsolidationHooks,
-            },
-            views: views.clone(),
-            queue: Default::default(),
-            worktree_writes: Default::default(),
-            agents,
-            settling: Default::default(),
-            loops: Default::default(),
-            consolidation_starts: Default::default(),
-            steward: Default::default(),
-            library,
-            devices: Default::default(),
-            ports: Ports {
-                runs: Arc::new(crate::team::run::ports::GoalRunsOf(me.clone())),
-                solos: Arc::new(ports::SoloStartsOf(me.clone())),
-                records: Arc::new(crate::inbox::ports::RecordsOf(me.clone())),
-                views,
-            },
+            );
+            let runs = crate::team::run::Runs::new(
+                sessions.clone(),
+                library.clone(),
+                runs,
+                views.clone(),
+                Arc::new(crate::team::memory::TeamMemoryOf(me.clone())),
+                worktree_writes.clone(),
+            );
+            App {
+                k: k.clone(),
+                sessions,
+                steward_cfg: steward,
+                devices_cfg: devices,
+                me: me.clone(),
+                runs: runs.clone(),
+                solos: Default::default(),
+                solo_kinds: crate::engine::solo::kind::SoloKinds {
+                    loops: &crate::team::loops::LoopHooks,
+                    consolidation: &crate::team::memory::consolidation::ConsolidationHooks,
+                },
+                views: views.clone(),
+                worktree_writes,
+                agents,
+                settling: Default::default(),
+                loops: Default::default(),
+                consolidation_starts: Default::default(),
+                steward: Default::default(),
+                library,
+                devices: Default::default(),
+                ports: Ports {
+                    runs,
+                    solos: Arc::new(ports::SoloStartsOf(me.clone())),
+                    records: Arc::new(crate::inbox::ports::RecordsOf(me.clone())),
+                    views,
+                },
+            }
         });
         k.listen(listeners(&app));
         app
-    }
-
-    pub fn run(&self, id: &str) -> Option<Arc<Run>> {
-        self.runs.get(id)
     }
 }
 

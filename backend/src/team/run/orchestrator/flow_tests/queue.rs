@@ -8,12 +8,12 @@ use janus_kernel::records::RecordsDb;
 use janus_view::Layout;
 
 async fn new_run(app: &Arc<App>, goal: &str) -> String {
-    app.create_run(NewRun { goal: goal.into(), team: "ws".into(), ..Default::default() }).await.unwrap()
+    app.runs.create_run(NewRun { goal: goal.into(), team: "ws".into(), ..Default::default() }).await.unwrap()
 }
 
 async fn wait_live(app: &App, run: &str) {
     for _ in 0..300 {
-        if app.run(run).is_some_and(|r| r.hub.st.lock().unwrap().status == RecordStatus::Running) {
+        if app.runs.run(run).is_some_and(|r| r.hub.st.lock().unwrap().status == RecordStatus::Running) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -28,15 +28,15 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
 
     // The first run takes the one slot and is set up before create_run returns.
     let first = new_run(&app, "第一个").await;
-    assert!(app.run(&first).is_some(), "a run with a free slot starts at once");
+    assert!(app.runs.run(&first).is_some(), "a run with a free slot starts at once");
     wait_live(&app, &first).await;
 
     // The next ones wait, with nothing of them started: no worktree, no members, no session.
     let second = new_run(&app, "第二个").await;
     let third = new_run(&app, "第三个").await;
     assert_eq!(status(&app, &second), "queued");
-    assert!(app.run(&second).is_none());
-    assert!(!app.worktree_dir(&second).exists(), "a queued run has no worktree yet");
+    assert!(app.runs.run(&second).is_none());
+    assert!(!app.runs.worktree_dir(&second).exists(), "a queued run has no worktree yet");
     let queued = events(&app, &second);
     assert_eq!(queued.iter().map(|e| e.kind.as_str()).collect::<Vec<_>>(), ["run.queued"]);
     assert_eq!(queued[0].data.as_ref().unwrap()["goal"], "第二个");
@@ -121,12 +121,12 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // The process goes away, with the sixth's setup cut off.
     stop(&app).await;
     let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     assert_eq!(status(&restarted, &sixth), "interrupted");
     assert_eq!(status(&restarted, &seventh), "queued");
     // The interrupted run goes on by itself and keeps its slot; the queued one waits behind it.
-    restarted.continue_after_restart();
-    restarted.pump();
+    restarted.runs.continue_after_restart();
+    restarted.runs.pump();
     wait_live(&restarted, &sixth).await;
     assert_eq!(status(&restarted, &seventh), "queued");
     // Once it is stopped, the queued run gets the slot.
@@ -157,26 +157,26 @@ async fn a_run_that_cannot_be_recovered_does_not_hold_up_the_others() {
              BEGIN SELECT RAISE(ABORT, 'disk full'); END;"
         ))
         .unwrap();
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     assert_eq!(status(&restarted, &first), "running", "left as it was");
     assert_eq!(status(&restarted, &second), "interrupted");
-    restarted.continue_after_restart();
-    restarted.pump();
+    restarted.runs.continue_after_restart();
+    restarted.runs.pump();
     wait_live(&restarted, &second).await;
-    assert!(restarted.run(&first).is_none(), "not continued without its record");
+    assert!(restarted.runs.run(&first).is_none(), "not continued without its record");
 
     // The next start recovers it.
     stop(&restarted).await;
     let again = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
     again.k.db.conn().execute_batch("DROP TRIGGER no_events;").unwrap();
-    again.recover().unwrap();
+    again.runs.recover().unwrap();
     assert_eq!(status(&again, &first), "interrupted");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
 /// A person's action on a live run of `app`.
 fn act_on(app: &Arc<App>, run: &str, a: Value) {
-    app.action(&app.run(run).unwrap(), &action_of(a)).unwrap();
+    app.runs.action(&app.runs.run(run).unwrap(), &action_of(a)).unwrap();
 }
 
 /// A run taken off the queue whose setup never finished (the service stopped, its agent could not
@@ -193,7 +193,7 @@ async fn a_run_that_never_got_set_up_queues_again() {
     stop(&app).await;
     // Two slots after the restart: the first run goes on in one, the second may take the other.
     let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 2);
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     assert_eq!(status(&restarted, &first), "interrupted");
     assert_eq!(status(&restarted, &second), "queued", "back on the queue, not interrupted");
     // Its team's agent cannot run now: it fails to start, and stays failed. Broken before
@@ -205,9 +205,9 @@ async fn a_run_that_never_got_set_up_queues_again() {
     let mut ws = restarted.k.db.get_config(ConfigKind::Team, "ws").unwrap().unwrap();
     ws["path"] = json!(h.dir.join("gone").to_string_lossy());
     restarted.k.db.put_config(ConfigKind::Team, "ws", &ws, now_ms()).unwrap();
-    restarted.continue_after_restart();
+    restarted.runs.continue_after_restart();
     assert!(has(&events(&restarted, &second), "run.requeued"));
-    restarted.pump();
+    restarted.runs.pump();
     wait_status(&restarted, &second, "failed").await;
     let talk =
         restarted.request_action(&second, &req(json!({ "type": "message", "member": "lead", "text": "继续" }))).await;
@@ -253,7 +253,7 @@ async fn a_pause_does_not_outlive_the_delivery_after_a_restart() {
         let e = json!({ "ts": now_ms(), "type": kind, "actor": "lead", "data": data });
         restarted.k.db.insert_event(&janus_agents::testkit::event_from_json(&run, &e)).unwrap();
     }
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     assert_eq!(left_to(&restarted, &run), "goes_on");
     stop(&restarted).await;
     let _ = std::fs::remove_dir_all(&h.dir);
@@ -280,14 +280,14 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
     // The process goes away (its runs stop writing before the restarted service writes).
     stop(&app).await;
     let restarted = served_app(&h.dir, |c| c.runs.max_running_runs = 1);
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     assert_eq!(status(&restarted, &working), "interrupted");
     assert_eq!(left_to(&restarted, &working), "goes_on");
     assert_eq!(left_to(&restarted, &paused), "paused");
 
     // The queue counts the continuing run as working while it is set up again.
-    restarted.continue_after_restart();
-    restarted.pump();
+    restarted.runs.continue_after_restart();
+    restarted.runs.pump();
     wait_live(&restarted, &working).await;
     assert_eq!(status(&restarted, &queued), "queued", "the slot went back to the run that held it");
     assert_eq!(status(&restarted, &paused), "interrupted", "a paused run waits for the person");
@@ -307,10 +307,10 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
             &json!({ "ts": now_ms(), "type": "run.recovered", "actor": "janus", "data": { "auto": true } }),
         ))
         .unwrap();
-    again.recover().unwrap();
+    again.runs.recover().unwrap();
     assert_eq!(left_to(&again, &working), "no_progress");
-    again.continue_after_restart();
-    again.pump();
+    again.runs.continue_after_restart();
+    again.runs.pump();
     // With nothing continuing, the queued run gets the slot.
     wait_status(&again, &queued, "running").await;
     assert_eq!(status(&again, &working), "interrupted");
@@ -332,11 +332,11 @@ async fn a_long_wait_on_the_queue_is_told_once() {
     wait_live(&h.app, &first).await;
     let second = new_run(&h.app, "排队的").await;
     let told = |run: &str| events(&h.app, run).iter().filter(|e| e.kind.as_str() == "run.queue_waited").count();
-    h.app.watch_queue().unwrap();
+    h.app.runs.watch_queue().unwrap();
     assert_eq!(told(&second), 0, "not waited long enough yet");
     tokio::time::sleep(Duration::from_millis(900)).await;
-    h.app.watch_queue().unwrap();
-    h.app.watch_queue().unwrap();
+    h.app.runs.watch_queue().unwrap();
+    h.app.runs.watch_queue().unwrap();
     assert_eq!((told(&second), told(&first)), (1, 0), "told once, and only of the queued run");
     let e = events(&h.app, &second).into_iter().find(|e| e.kind.as_str() == "run.queue_waited").unwrap();
     let d = e.data.unwrap();
@@ -360,7 +360,7 @@ async fn a_long_wait_on_the_queue_is_told_once() {
     wait_live(&h.app, &second).await;
     assert!(!h.app.inbox(Lang::Zh, now_ms()).unwrap().pending.iter().any(|e| e.kind.as_str() == "queue_wait"));
     tokio::time::sleep(Duration::from_millis(900)).await;
-    h.app.watch_queue().unwrap();
+    h.app.runs.watch_queue().unwrap();
     assert_eq!(told(&second), 1);
     for run in [&first, &second] {
         act(&h, run, json!({ "type": "cancel" }));
@@ -395,8 +395,8 @@ fn a_wait_on_the_queue_is_timed_by_its_events() {
     back.ts = now_ms() - 5 * 60_000;
     app.k.db.insert_event(&back).unwrap();
     let told = |id: &str| app.k.db.events_of(id, EventKind::RunQueueWaited, 0).unwrap();
-    app.watch_queue().unwrap();
-    app.watch_queue().unwrap();
+    app.runs.watch_queue().unwrap();
+    app.runs.watch_queue().unwrap();
     assert!(told("r-29").is_empty(), "29 minutes is not long yet");
     assert!(told("r-back").is_empty(), "back on the queue 5 minutes ago: a new spell");
     let once = told("r-31");

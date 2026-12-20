@@ -3,7 +3,7 @@
 
 use super::*;
 
-impl App {
+impl Runs {
     /// Whether run `run`'s lead session may close now: between turns, and nothing in the run
     /// needs it (a goal's lead works until its goal ends, and answers its collaborators while they work).
     // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats

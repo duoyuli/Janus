@@ -1,6 +1,6 @@
 //! A run's state as the orchestrator holds it: its members and subtasks, what each subtask stands at,
 //! the lead's and sessions' state, what waits for the person, and the timing constants they go by.
-//! `App` and its core stay in `orchestrator.rs`; this is what it holds per run.
+//! `Runs` and its core stay in `orchestrator`; this is what it holds per run.
 
 use super::*;
 use crate::team::run::board::member;
@@ -100,7 +100,7 @@ pub struct NewRun {
     pub carry: bool,
 }
 
-/// What the person should know before a run starts in a team (`App::preflight`).
+/// What the person should know before a run starts in a team (`Runs::preflight`).
 #[derive(Serialize, Default)]
 pub struct Preflight {
     /// Reminders, each a sentence.
@@ -481,7 +481,7 @@ impl DepGate {
 }
 
 /// Who paused a run: the person, or Janus when a session it reopened broke off again with nothing
-/// done (`App::janus_pause`).
+/// done (`Runs::janus_pause`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PausedBy {
     Person,
@@ -566,7 +566,7 @@ pub(crate) struct LeadState {
     /// while any is, they hand it the board themselves and nothing is pushed.
     pub(crate) waits: usize,
     /// Janus held the report waiting and told the lead what its round leaves unresolved
-    /// (`App::deliver_unless_unresolved`); the turn that answers ends it (`ready`). Memory only:
+    /// (`Runs::deliver_unless_unresolved`); the turn that answers ends it (`ready`). Memory only:
     /// that the round was told comes from its event, so a restart does not tell it again.
     answering: bool,
 }
@@ -703,7 +703,7 @@ impl LeadState {
 pub(crate) struct WorktreeOf {
     pub(crate) repo: PathBuf,
     /// The branch checked out in `repo` when the run started, where its result goes back unless
-    /// the person chose another (`App::merge_target`); `None` when `repo` was on a detached
+    /// the person chose another (`Runs::merge_target`); `None` when `repo` was on a detached
     /// `HEAD`, whose result goes to the run's own new branch.
     pub(crate) branch: Option<String>,
     /// The ignored files `.worktreeinclude` brought along when the worktree was made (only known
@@ -738,14 +738,14 @@ pub(crate) struct RunRecord {
     pub(crate) last_seq: i64,
     pub(crate) status: RecordStatus,
     pub(crate) asker: Asker,
-    /// The app that holds it (`App::me`).
-    pub(crate) app: std::sync::Weak<App>,
+    /// The goal runs that hold it (`Runs::me`).
+    pub(crate) runs: std::sync::Weak<Runs>,
 }
 
 pub struct Run {
-    /// The app that holds it, which its sessions' hooks act through (`Holder`, `Conversant`):
-    /// the session layer calls them with nothing of the app.
-    app: std::sync::Weak<App>,
+    /// The goal runs that hold it, which its sessions' hooks act through (`Holder`,
+    /// `Conversant`): the session layer calls them with nothing of the service.
+    runs: std::sync::Weak<Runs>,
     /// What its sessions share (`session::Hub`): its id and log, language, working directory,
     /// members and library servers.
     pub(crate) hub: Hub<RunState>,
@@ -767,14 +767,14 @@ pub struct Run {
     /// Any board-relevant event or subtask terminal change arrived (wakes `board_wait` immediately).
     pub(crate) board_wake: Notify,
     /// The person continued a paused run, or stopped it: a lead waiting for that goes on
-    /// (`App::until_continued`).
+    /// (`Runs::until_continued`).
     pub(crate) unpaused: Notify,
 }
 
 impl Run {
-    /// The app that holds it; `None` once the service is going away.
-    pub(crate) fn app(&self) -> Option<Arc<App>> {
-        self.app.upgrade()
+    /// The goal runs that hold it; `None` once the service is going away.
+    pub(crate) fn runs(&self) -> Option<Arc<Runs>> {
+        self.runs.upgrade()
     }
 
     /// The Git facts a session of this run works with, for the person to see (`data.git` of
@@ -799,7 +799,7 @@ impl Run {
                 janus_session::Log::new(janus_model::record::LogOwner::Run, r.last_seq),
                 RunState { status: r.status, ..Default::default() },
             ),
-            app: r.app,
+            runs: r.runs,
             goal: r.goal,
             worktree: r.worktree,
             git: r.git,
@@ -846,11 +846,11 @@ impl Run {
 
     /// The lead's call `entry` started a Monitor on its events file: until when it runs, by the
     /// timeout it asked for (Claude Code's default 5 minutes, at most 30).
-    fn monitor_until(&self, app: &App, entry: &Value) -> Option<i64> {
+    fn monitor_until(&self, runs: &Runs, entry: &Value) -> Option<i64> {
         const DEFAULT_MS: i64 = 5 * 60 * 1000;
         const MAX_MS: i64 = 30 * 60 * 1000;
         let input = &entry["rawInput"];
-        let file = app.sessions.dirs(self).lead_events();
+        let file = runs.sessions.dirs(self).lead_events();
         let watches = entry["_meta"]["claudeCode"]["toolName"] == "Monitor"
             && entry["status"] == "completed"
             && input["command"].as_str().is_some_and(|c| c.contains(&*file.to_string_lossy()));
@@ -905,16 +905,16 @@ impl Holder for Run {
     /// finished while it set it up. Stopping a background task may stop that Monitor: pushes go
     /// into its session again, and the next `wait` says how to start another.
     fn call_ended(&self, ctx: &Ctx<'_>, entry: &Value, edited: &[String], seq: i64) {
-        let Some(app) = self.app() else { return };
+        let Some(runs) = self.runs() else { return };
         if ctx.subtask.is_some() || !janus_session::calls::janus_own(entry) {
-            app.sessions.watch_call(self, &ctx.session(), entry);
+            runs.sessions.watch_call(self, &ctx.session(), entry);
         }
         if ctx.subtask.is_none() {
             self.hub.st.lock().unwrap().lead.called_at = seq;
         }
         if ctx.subtask.is_none() && !janus_session::calls::board_wait(entry) {
             self.tell_lead_rests(false);
-            if let Some(until) = self.monitor_until(&app, entry) {
+            if let Some(until) = self.monitor_until(&runs, entry) {
                 self.hub.with_watch(&SessionKey::Lead, 0, |w| w.monitor_until_ms = until);
                 self.lead_nudge.notify_one();
             } else if stops_task(entry) {
@@ -923,8 +923,8 @@ impl Holder for Run {
         }
         if !edited.is_empty() {
             match ctx.subtask {
-                Some(subtask) => app.record_edits(self, subtask, edited, seq),
-                None if Actor::of(ctx.member) == Actor::Lead => app.record_lead_edits(self, edited, seq),
+                Some(subtask) => runs.record_edits(self, subtask, edited, seq),
+                None if Actor::of(ctx.member) == Actor::Lead => runs.record_lead_edits(self, edited, seq),
                 None => {}
             }
         }
@@ -943,12 +943,12 @@ impl Holder for Run {
     /// in front of it on the board, once per tool a round, and goes on the delivery as a risk.
     // @project-doc docs/domains/20261031-goal_mode.md#lead_role
     fn routed_call_ended(&self, seat: &SessionKey, tool: &str, server: &str) {
-        let Some(app) = self.app() else { return };
+        let Some(runs) = self.runs() else { return };
         let after_plan = *seat == SessionKey::Lead
-            && app.collaborators_worked_since_delivery(self)
+            && runs.collaborators_worked_since_delivery(self)
             && self.hub.st.lock().unwrap().traces.record_lead_tool_after_plan(tool);
         if after_plan {
-            app.sessions.emit(
+            runs.sessions.emit(
                 self,
                 ev(EventKind::LeadRouted, Actor::Janus, format!("负责人派出子任务后调用了 {tool}"))
                     .to(Actor::Lead)
@@ -959,8 +959,8 @@ impl Holder for Run {
 
     /// A run that stops working frees its slot for the next queued one.
     fn status_changed(&self) {
-        let Some(app) = self.app() else { return };
-        app.pump();
+        let Some(runs) = self.runs() else { return };
+        runs.pump();
     }
 
     /// The lead rests (`Run::lead_rests`) while subtasks are still open, or one that finished has

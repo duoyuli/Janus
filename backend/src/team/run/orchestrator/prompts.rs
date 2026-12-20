@@ -76,7 +76,7 @@ fn last_failure(err: &str, lang: Lang) -> String {
     tr!(lang, "\n\n上一次尝试失败：{err}。", "\n\nThe last attempt failed: {err}.")
 }
 
-/// Where the run's result goes (`target`, `App::merge_target`), for the lead: the user's branch,
+/// Where the run's result goes (`target`, `Runs::merge_target`), for the lead: the user's branch,
 /// or the run's own new one.
 fn result_home(w: &WorktreeOf, target: &str, lang: Lang) -> String {
     match (w.branch.as_deref() == Some(target), lang) {
@@ -102,7 +102,7 @@ fn push_rule(w: &WorktreeOf, target: &str, lang: Lang) -> String {
 }
 
 /// What the lead is told when the person sends the result somewhere else from the next merge-back
-/// on (`App::set_merge_target`).
+/// on (`Runs::set_merge_target`).
 pub(super) fn merge_target_note(w: &WorktreeOf, target: &str, lang: Lang) -> String {
     let (home, push) = (result_home(w, target, lang), push_rule(w, target, lang));
     tr!(

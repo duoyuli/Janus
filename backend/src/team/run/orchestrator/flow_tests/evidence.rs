@@ -60,8 +60,8 @@ async fn evidence_methods_are_summarised_and_survive_a_restart() {
     // The process goes away; the board is rebuilt from the event log.
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     let (detail, _) = tool(&app2, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     for method in ["[测试]", "[命令]", "[检查]", "[推理判断]", "[未核实]"] {
         assert!(detail.contains(method), "{method} survives a restart: {detail}");
@@ -198,8 +198,8 @@ async fn a_failed_check_is_told_kept_and_cleared_by_a_retry() {
 
     stop(&h.app).await;
     let app = served_app(&h.dir, |_| {});
-    app.recover().unwrap();
-    app.resume_run(&run).await.unwrap();
+    app.runs.recover().unwrap();
+    app.runs.resume_run(&run).await.unwrap();
     let (detail, _) = tool(&app, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(detail.contains("最近一次没通过验收核对") && detail.contains(&format!("- {gap}")), "{detail}");
 
@@ -211,6 +211,6 @@ async fn a_failed_check_is_told_kept_and_cleared_by_a_retry() {
     .await;
     let (detail, _) = tool(&app, &run, "lead", "board", json!({ "subtask": "T1" })).await;
     assert!(!detail.contains("最近一次没通过验收核对"), "sent back, the old check is not this result's: {detail}");
-    app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

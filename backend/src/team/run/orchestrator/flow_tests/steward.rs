@@ -79,7 +79,7 @@ pub(super) async fn wait_note(app: &App, kind: TeamMessageKind) -> crate::stewar
 
 pub(super) async fn lead_ready(app: &App, run: &str) {
     for _ in 0..300 {
-        if app.run(run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
+        if app.runs.run(run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -360,7 +360,8 @@ async fn it_sees_every_team_and_moves_on_only_the_open_ones() {
     assert!(start()["system"].to_string().contains("：不能派，只能看"), "{}", start()["system"]);
 
     // A run the person started in it: seen in the overview and on its own, moved on not at all.
-    let theirs = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
+    let theirs =
+        h.app.runs.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
     let theirs = theirs.unwrap();
     lead_ready(&h.app, &theirs).await;
     let seen = say(&h.app, "call overview {}").await;

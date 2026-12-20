@@ -2,9 +2,9 @@
 //! *when* and *by whom*, coding agents decide *how*. Only the orchestrator changes subtask state,
 //! and every change is written to SQLite as an event before anything else happens.
 //!
-//! This file holds the goal run's side of `App` (events, waiters, status; `App` itself is
-//! `crate::app`, sessions are `janus_session`); `run_state` holds what it keeps of each
-//! run. Each other child module adds one part of `App`: `lifecycle` drives runs, `conversation`
+//! This file holds the core of `Runs` (events, waiters, status; `Runs` itself is in the package's
+//! root, sessions are `janus_session`); `run_state` holds what it keeps of each run. Each other
+//! child module adds one part of `Runs`: `lifecycle` drives runs, `conversation`
 //! is the lead's conversation after delivery, `parking` says when a lead's session may close,
 //! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
 //! results, `changes` keeps what the work changed, `merge` brings a worktree's result back,
@@ -12,9 +12,9 @@
 //! after a restart. The lead's session, the board and the attempts are `lead`, `board` and
 //! `attempts` beside it. Chats, Loops and consolidations are Solos, beside runs and not named here; where the two meet is `engine::holding`.
 
-use crate::app::App;
 #[cfg(test)]
-use crate::app::{test_app, test_app_with};
+use crate::app::{App, test_app, test_app_with};
+use crate::team::run::Runs;
 use crate::team::run::store::{AttemptUpdate, OutputRow};
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::text::{clip, short_sha};
@@ -103,7 +103,7 @@ pub(crate) struct NewOutput<'a> {
     pub(crate) desc: &'a str,
 }
 
-impl App {
+impl Runs {
     /// The status of a run that is not live changes: stored, and told to the global stream.
     pub(crate) fn set_stored_status(&self, run_id: &str, status: RecordStatus) -> Result<()> {
         self.k.db.set_run_status(run_id, status)?;
@@ -113,12 +113,12 @@ impl App {
     }
 }
 
-impl App {
+impl Runs {
     /// The run's usage ledger, from its events (rules live in `usage`). Read-only: a failure to
     /// read the log gives an empty ledger, never an error, so nothing a person or the lead does
     /// depends on usage being available.
     pub(crate) fn usage(&self, run: &Run) -> janus_agents::usage::Ledger {
-        match self.ports.views.usage_ledger(&run.hub.id, None) {
+        match self.views.usage_ledger(&run.hub.id, None) {
             Ok(Some(ledger)) => ledger,
             Ok(None) => janus_agents::usage::ledger(&[]),
             Err(err) => {

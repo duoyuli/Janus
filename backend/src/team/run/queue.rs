@@ -3,7 +3,7 @@
 //! is only its record and its `run.queued` event; its team, library, base commit and worktree are
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::orchestrator::*;
 use crate::team::run::store::RunsDb;
 use anyhow::Context;
@@ -76,7 +76,7 @@ impl DispatchQueue {
     }
 }
 
-impl App {
+impl Runs {
     /// Put the person's goal on the queue of its team.
     // @project-doc docs/domains/20261031-run_lifecycle.md#create_run
     pub async fn create_run(self: &Arc<Self>, req: NewRun) -> Result<String> {
@@ -153,7 +153,7 @@ impl App {
         let goal_images = janus_model::attachments::save(&dirs, images).inspect_err(|_| {
             janus_base::layout::remove(&dirs.data);
         })?;
-        let reference = token_reference.filter(|&n| n > 0).or(self.runs_cfg.run_token_reference).unwrap_or(0);
+        let reference = token_reference.filter(|&n| n > 0).or(self.cfg.run_token_reference).unwrap_or(0);
         let mut config = json!({ "team": team, "goalImages": goal_images, "language": self.k.language() });
         if reference > 0 {
             config["tokenReference"] = json!(reference);
@@ -227,7 +227,7 @@ impl App {
             let e = ev(EventKind::RunQueueWaited, Actor::Janus, text)
                 .to(Actor::User)
                 .data(json!({
-                    "waitedMs": waited, "ahead": ahead, "running": running, "maxRunning": self.runs_cfg.max_running_runs.max(1),
+                    "waitedMs": waited, "ahead": ahead, "running": running, "maxRunning": self.cfg.max_running_runs.max(1),
                 }))
                 .into_event(id, LogOwner::Run);
             if let Some(e) = self.k.db.note_queued(id, e)? {
@@ -263,7 +263,7 @@ impl App {
             .chain(&continuing)
             .map(String::as_str)
             .collect();
-        let mut free = self.runs_cfg.max_running_runs.max(1).saturating_sub(held.len());
+        let mut free = self.cfg.max_running_runs.max(1).saturating_sub(held.len());
         let fresh = self.queue.fresh.lock().unwrap().clone();
         let mut starting = vec![];
         for id in queued {
@@ -301,8 +301,8 @@ impl App {
 
     /// Start a run that left the queue, in the background.
     fn spawn_start(&self, id: String) {
-        let Some(app) = self.me.upgrade() else { return };
-        tokio::spawn(async move { app.start_queued(&id).await });
+        let Some(runs) = self.me.upgrade() else { return };
+        tokio::spawn(async move { runs.start_queued(&id).await });
     }
 
     /// Start queued run `id` now, past the slots: the person decided it should not wait.
@@ -451,9 +451,9 @@ impl App {
             last_seq: self.k.db.max_seq(id)?,
             status: RecordStatus::Starting,
             asker: Asker::Schedule,
-            app: self.me.clone(),
+            runs: self.me.clone(),
         }));
-        self.runs.insert(run.clone());
+        self.registry.insert(run.clone());
         self.launch(run, Phase::Start);
         Ok(())
     }

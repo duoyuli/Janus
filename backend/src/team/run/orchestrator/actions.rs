@@ -10,7 +10,7 @@ use janus_model::session::withdrawal::Withdrawal;
 use janus_session::SendTo;
 use janus_session::action::{Said, SessionTarget};
 
-impl App {
+impl Runs {
     /// Accepting stopped on something that takes judgement (`janus_model::worktrees::Stop`). Nothing
     /// changed on the person's side, so the run stays delivered and its lead deals with it
     /// (`hand_merge_to_lead`), as often as the person accepts.
@@ -128,7 +128,7 @@ impl App {
                     // restart. Under the registry's revival turn, so no message brings it back
                     // halfway; one that did meanwhile is accepted as a live run.
                     RecordAction::Accept => {
-                        let _turn = self.runs.revival().await;
+                        let _turn = self.registry.revival().await;
                         match self.run(run_id) {
                             Some(run) => run,
                             None => return Ok(self.accept(run_id, None)?),
@@ -140,7 +140,7 @@ impl App {
                             // Nothing has to run to take a message back: on record, it never
                             // reaches the agent, or its next message says to go by the new one.
                             RecordAction::Session(SessionAction::Retract { id, to }) => {
-                                return Ok(self.sessions.retract_stored(&self.runs, run_id, id, to).await?);
+                                return Ok(self.sessions.retract_stored(&self.registry, run_id, id, to).await?);
                             }
                             // Talking to an agent brings an interrupted run back first, and so does
                             // answering the lead's question, the one kind of card that outlives the
@@ -411,7 +411,7 @@ impl App {
         let worktree = WorktreeOf::of_snapshot(&snapshot);
         let (text, data) =
             self.accept_worktree(run_id, worktree.as_ref(), &snapshot.base_ref, row.goal.as_str(), live.is_none())?;
-        self.sessions.note(&self.runs, run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
+        self.sessions.note(&self.registry, run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
         match live {
             Some(run) => self.sessions.set_status(run, RecordStatus::Accepted)?,
             None => self.set_stored_status(run_id, RecordStatus::Accepted)?,
@@ -420,7 +420,7 @@ impl App {
             if let Some(run) = live {
                 run.hub.st.lock().unwrap().pending.remove(&key);
             }
-            self.sessions.note(&self.runs, run_id, Withdrawal::Accepted.event(&key))?;
+            self.sessions.note(&self.registry, run_id, Withdrawal::Accepted.event(&key))?;
         }
         Ok(())
     }

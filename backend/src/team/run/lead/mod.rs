@@ -6,7 +6,7 @@ use janus_library::team::{Wins, shared_context_section};
 pub(crate) mod report;
 pub(crate) mod resume;
 
-use crate::app::App;
+use crate::team::run::Runs;
 use crate::team::run::board::entries::*;
 use crate::team::run::lead::report::*;
 use crate::team::run::lead::resume::*;
@@ -29,7 +29,6 @@ use janus_model::session::delivery::PromptChannel;
 use janus_model::session::goal_settle::GoalState;
 use janus_model::session::status::MemberStatus;
 use janus_model::session::status::StatusNote;
-use janus_model::tools::MemoryAccess;
 use janus_session::Cancelled;
 use janus_session::Ctx;
 use janus_session::Hold;
@@ -59,7 +58,7 @@ use serde_json::json;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-impl App {
+impl Runs {
     /// Goal mode: the lead pursues the goal in its own session (Claude Code and Codex `/goal`) and
     /// does it alone or brings in its collaborators. Bringing them in means submitting an orchestration
     /// (subtasks, assignees, dependencies) through Janus's MCP tools; Janus validates it, runs it
@@ -91,11 +90,11 @@ impl App {
             }),
             false => None,
         };
-        let (app, r) = (self.clone(), run.clone());
-        tokio::spawn(async move { app.push_loop(&r).await });
-        let (app, r) = (self.clone(), run.clone());
+        let (runs, r) = (self.clone(), run.clone());
+        tokio::spawn(async move { runs.push_loop(&r).await });
+        let (runs, r) = (self.clone(), run.clone());
         tokio::spawn(async move {
-            let mut outcome = app.lead_goal(&r, board).await;
+            let mut outcome = runs.lead_goal(&r, board).await;
             // A lead whose session broke off before the goal was done goes back into it, as after a
             // restart, after a pause for whatever made it fail (a dropped connection, an error from
             // the provider). Broken off again without having done anything since, it is not reopened
@@ -110,7 +109,7 @@ impl App {
                 if r.hub.st.lock().unwrap().cancelled() || err.downcast_ref::<Cancelled>().is_some() {
                     return;
                 }
-                let work = since.map(|seq| app.lead_work_since(&r, seq));
+                let work = since.map(|seq| runs.lead_work_since(&r, seq));
                 let worked = work.is_none_or(|w| streak.worked(w));
                 let next = {
                     let st = r.hub.st.lock().unwrap();
@@ -129,7 +128,7 @@ impl App {
                     LeadNext::Reopen => format!(
                         "负责人的会话异常结束：{}。{} 秒后回到它的会话继续推进目标",
                         clip(&error, 120),
-                        app.runs_cfg.retry_after.as_secs()
+                        runs.cfg.retry_after.as_secs()
                     ),
                     LeadNext::Pause if work == Some(LeadWork::Thought) => format!(
                         "负责人重新打开会话后连续 {THOUGHT_ONLY_REOPENS} 次只思考、没有动手就断了：{}。任务暂停，你点「继续」后它回到原来的会话",
@@ -141,20 +140,20 @@ impl App {
                     ),
                     LeadNext::Stop => format!("负责人的会话异常结束：{}", clip(&error, 120)),
                 };
-                app.sessions.emit(
+                runs.sessions.emit(
                     &r,
                     ev(EventKind::LeadFailed, Actor::Janus, text).data(json!({ "error": error, "next": next })),
                 );
                 match next {
                     LeadNext::Stop => break,
-                    LeadNext::Reopen => tokio::time::sleep(app.runs_cfg.retry_after).await,
+                    LeadNext::Reopen => tokio::time::sleep(runs.cfg.retry_after).await,
                     LeadNext::Pause => {
                         // Checked under the lock above; a pause that could not be set is a stop.
-                        if !app.janus_pause(&r, &mut r.hub.st.lock().unwrap(), None, "lead", &error) {
+                        if !runs.janus_pause(&r, &mut r.hub.st.lock().unwrap(), None, "lead", &error) {
                             break;
                         }
-                        app.after_janus_pause(&r);
-                        if !app.until_continued(&r).await {
+                        runs.after_janus_pause(&r);
+                        if !runs.until_continued(&r).await {
                             return;
                         }
                         streak.reset();
@@ -166,10 +165,10 @@ impl App {
                 since = Some(r.hub.log.last_seq());
                 // It is told where the board stands now; `wait` and the pushes go on from where it
                 // last read, so what came in while it was away still reaches it.
-                outcome = match app.k.db.events(&r.hub.id, 0) {
+                outcome = match runs.k.db.events(&r.hub.id, 0) {
                     Ok(events) => {
                         let board = board_on_resume(&r, &events);
-                        app.lead_goal(&r, Some(LeadResume { board, broke: BrokeOff::Failure(error) })).await
+                        runs.lead_goal(&r, Some(LeadResume { board, broke: BrokeOff::Failure(error) })).await
                     }
                     Err(err) => Err(err),
                 };
@@ -178,7 +177,7 @@ impl App {
                 return;
             }
             let done = match outcome {
-                Ok(text) => LeadPhase::Ready(app.lead_report(&r, &text)),
+                Ok(text) => LeadPhase::Ready(runs.lead_report(&r, &text)),
                 Err(err) if err.downcast_ref::<Cancelled>().is_some() => return,
                 Err(err) => LeadPhase::Failed(format!("{err:#}")),
             };
@@ -186,12 +185,12 @@ impl App {
             // conversation. Do not replace the delivered summary with a later chat reply.
             let first = r.hub.st.lock().unwrap().lead.end_goal(done);
             if first {
-                app.lead_off_turn(&r);
+                runs.lead_off_turn(&r);
             } else {
                 // The conversation after delivery ended (the agent exited): nothing listens in
                 // this run any more, so it leaves memory once no driver is left, and the next
                 // message reopens it as a conversation (`resume_run`) with what waited for it.
-                app.forget_once_idle(&r).await;
+                runs.forget_once_idle(&r).await;
             }
             r.lead_nudge.notify_one();
             r.wake.notify_one();
@@ -461,11 +460,8 @@ impl App {
             .as_ref()
             .map(|r| resume_collaboration(&r.board, &r.broke, &events, run.hub.lang))
             .unwrap_or_default();
-        let collaboration = format!(
-            "{}{told}{}{notes}",
-            goal_collaboration(run, &self.run_merge_target(run)?),
-            self.memory_section(run, MemoryAccess::Write)
-        );
+        let collaboration =
+            format!("{}{told}{}{notes}", goal_collaboration(run, &self.run_merge_target(run)?), self.memory_note(run));
         // 「关于你」 after the collaboration text and the shared context in it.
         // @project-doc docs/domains/20261206-steward_wiki.md#about_you
         let about = self.sessions.about_you(self.sessions.run_team(&run.hub.id).as_deref(), run.hub.lang);
@@ -749,7 +745,7 @@ pub(crate) fn goal_now(run: &Run, events: &[Event]) -> String {
         .unwrap_or_else(|| run.goal.clone())
 }
 
-impl App {
+impl Runs {
     /// A turn of the lead's after a delivery ended. A new goal is a new result, and so is work on
     /// files after a delivery or a conflict resolved for one: deliver it like the first one. So is
     /// the turn answering what its round left unresolved: its reply is the report now. Otherwise

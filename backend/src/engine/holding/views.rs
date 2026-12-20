@@ -96,7 +96,7 @@ impl App {
                     now.unwrap_or_else(|| RecordSnapshot::team_in(&row.snapshot).map(|t| t.name).unwrap_or_default())
                 });
                 // A paused run is not at work: nothing starts in it until the person continues it.
-                let at_work = row.status.is_active() && !self.paused(&row.id);
+                let at_work = row.status.is_active() && !self.runs.paused(&row.id);
                 let (title, label) = (row_title(&row, lang), self.row_label(&row, lang));
                 let project = chat_project(&row);
                 let row = RecordRow { snapshot: listed_snapshot(&row.snapshot), ..row };
@@ -126,7 +126,7 @@ impl App {
             .records_page(&page)?
             .0
             .iter()
-            .filter(|r| !self.paused(&r.id))
+            .filter(|r| !self.runs.paused(&r.id))
             .filter_map(|r| team_of(r, &teams))
             .collect();
         for l in self.loops(None)? {

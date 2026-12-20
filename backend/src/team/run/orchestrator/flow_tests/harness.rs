@@ -73,7 +73,7 @@ pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<App>
 /// only then, so a restart in these tests stops the old `App` before making the new one.
 pub(super) async fn stop(app: &App) {
     janus_store::testkit::detach(&app.k.db);
-    for run in janus_session::testkit::drain(&app.runs) {
+    for run in janus_session::testkit::drain(&app.runs.registry) {
         stop_hub(&run.hub).await;
     }
     // A chat's, a Loop's or a consolidation's agent too: one left running beside the new app's
@@ -274,9 +274,10 @@ pub(super) async fn wait_status(app: &App, run: &str, want: &str) {
 /// A real lead submits from its open session, so its agent already holds a seat when the
 /// subtasks ask for theirs: the orchestration waits for that, not just for the lead's token.
 pub(super) async fn start(h: &Harness, subtasks: Value) -> String {
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let open = settle(&h.app, Duration::from_secs(60), || {
-        h.app.run(&run).is_some_and(|r| r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead))
+        h.app.runs.run(&run).is_some_and(|r| r.hub.st.lock().unwrap().sessions.contains_key(&SessionKey::Lead))
     })
     .await;
     assert!(open, "the lead's session of {run} never opened");
@@ -288,7 +289,7 @@ pub(super) async fn start(h: &Harness, subtasks: Value) -> String {
 /// The scripted lead (Claude Code) was already told how to wait in its own way and has done
 /// nothing since: its `wait` holds as any lead's does (`NativeWait`).
 pub(super) fn holding_lead(h: &Harness, run: &str) {
-    h.app.run(run).unwrap().tell_lead_rests(true);
+    h.app.runs.run(run).unwrap().tell_lead_rests(true);
 }
 
 pub(super) fn finish_lead(h: &Harness) {
@@ -306,7 +307,7 @@ pub(super) fn release(h: &Harness, name: &str, text: &str) {
 /// The person's action `a` on live run or Solo `run`.
 pub(super) fn act(h: &Harness, run: &str, a: Value) {
     match h.app.holding(run).unwrap() {
-        Holding::Run(r) => h.app.action(&r, &action_of(a)).unwrap(),
+        Holding::Run(r) => h.app.runs.action(&r, &action_of(a)).unwrap(),
         Holding::Solo(s) => h.app.solo_action(&s, &action_of(a)).unwrap(),
     }
 }

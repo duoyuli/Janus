@@ -75,7 +75,8 @@ async fn a_grok_collaborator_gets_its_rules_and_its_plugin() {
 async fn a_grok_lead_reports_its_goal_in_its_own_notification() {
     let h = harness("grok-lead", &[("lead", false), ("m1", true)], json!({}));
     on_kind(&h, "lead", "grok");
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     let active = |e: &[Event]| e.iter().any(|e| e.kind.as_str() == "goal.status" && e.text == "目标进行中");
     wait_until(&h.app, &run, "goal active", active).await;
     release(&h, "lead-go", "目标已完成：Grok 交付");

@@ -70,7 +70,7 @@ async fn a_message_steered_in_before_the_wait_ends_it() {
     holding_lead(&h, &run);
     // The lead's last call ended here.
     let ended = events(&h.app, &run).last().unwrap().seq;
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().lead.called_at = ended;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().lead.called_at = ended;
     act(&h, &run, json!({ "type": "message", "member": "lead", "text": "顺便把 README 也改了" }));
     wait_until(&h.app, &run, "steered in", |evs| {
         evs.iter().any(|e| e.kind == "message.routed" && e.data.as_ref().is_some_and(|d| d["delivery"] == "steer"))
@@ -195,13 +195,13 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
     assert!(!err);
     wait_until(&h.app, &run, "T3 asks", |e| subtask_event(e, "question.asked", "T3")).await;
 
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     let seq = h.app.sessions.emit(
         &r,
         ev(EventKind::ToolCall, Actor::Lead, "Edit owned.rs & api.rs")
             .data(json!({ "tool": "edit", "status": "completed", "paths": ["owned.rs", "api.rs", "later.rs"] })),
     );
-    h.app.record_lead_edits(&r, &["owned.rs".into(), "api.rs".into(), "later.rs".into()], seq);
+    h.app.runs.record_lead_edits(&r, &["owned.rs".into(), "api.rs".into(), "later.rs".into()], seq);
     assert!(
         !events(&h.app, &run)
             .iter()
@@ -353,6 +353,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         harness("collab-token-budget", &[("lead", false), ("m1", true)], json!({ "T1": ["handoff"], "T2": ["ok"] }));
     let run = h
         .app
+        .runs
         .create_run(NewRun {
             goal: "受控预算".into(),
             team: "ws".into(),
@@ -362,7 +363,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
         .await
         .unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -382,8 +383,8 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
 
     wait_until(&h.app, &run, "T2 finishes past the token reference", |e| subtask_event(e, "subtask.succeeded", "T2"))
         .await;
-    let live = h.app.run(&run).unwrap();
-    assert!(h.app.usage(&live).run.tokens.total.unwrap() >= 1_200);
+    let live = h.app.runs.run(&run).unwrap();
+    assert!(h.app.runs.usage(&live).run.tokens.total.unwrap() >= 1_200);
     assert_eq!(
         serde_json::to_value(h.app.k.db.record(&run).unwrap().unwrap()).unwrap()["snapshot"]["tokenReference"],
         1_000
@@ -500,7 +501,7 @@ async fn tokens_come_from_the_agents_records_even_when_the_turn_crashes() {
         readings.iter().all(|e| e.data.as_ref().unwrap()["turnEnded"] == true),
         "turns this short end before the first poll: {readings:?}"
     );
-    let ledger = h.app.usage(&h.app.run(&run).unwrap());
+    let ledger = h.app.runs.usage(&h.app.runs.run(&run).unwrap());
     // 300 + 80 + 100 for the main response's last line, 80 for the subagent's.
     assert_eq!(ledger.subtask("T_CRASH").unwrap().tokens.total, Some(560), "the crashed turn is counted");
     assert_eq!(ledger.subtask("T_OK").unwrap().tokens.total, Some(560), "the prompt response's 1500 is not added");
@@ -527,21 +528,22 @@ async fn the_lead_only_manages_once_it_delegates() {
         &[("lead", false), ("m1", true)],
         json!({ "T1": ["fail", "work-fail"], "T2": ["hold:t2"], "unknown": ["hold:round-go"] }),
     );
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
+        if h.app.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().mcp_token.is_empty()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     let edit = |paths: &[&str]| {
         let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
         let seq = h
             .app
             .sessions
             .emit(&r, ev(EventKind::ToolCall, Actor::Lead, "Edit").data(json!({ "tool": "edit", "paths": paths })));
-        h.app.record_lead_edits(&r, &paths, seq);
+        h.app.runs.record_lead_edits(&r, &paths, seq);
     };
     edit(&["small.rs"]);
     assert!(!has(&events(&h.app, &run), "lead.edited"), "before delegating the lead may do the work itself");
@@ -578,7 +580,7 @@ async fn the_lead_only_manages_once_it_delegates() {
     edit(&["small.rs"]);
     let last = events(&h.app, &run).into_iter().rfind(|e| e.kind.as_str() == "lead.edited").unwrap();
     assert_eq!((edited(), last.data.unwrap()), (2, json!({ "paths": ["small.rs"] })), "reported again this round");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

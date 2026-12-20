@@ -59,7 +59,7 @@ async fn a_command_id_acts_once_and_a_failed_action_can_be_retried() {
     assert!(matches!(h.app.request_action("no-such-run", &req(body)).await, Err(Refused::NotFound)));
     // An action Janus does not have is refused before anything is claimed.
     assert!(serde_json::from_value::<ActionRequest>(json!({ "type": "nonsense", "commandId": "c-4" })).is_err());
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -97,7 +97,7 @@ async fn answering_again_says_the_request_was_settled() {
 
     // Withdrawn requests read as such.
     h.app.sessions.emit(
-        &h.app.run(&run).unwrap(),
+        &h.app.runs.run(&run).unwrap(),
         ev(EventKind::DecisionWithdrawn, Actor::Janus, "撤回").data(json!({ "key": "q-gone" })),
     );
     let late = json!({ "type": "answer", "key": "q-gone", "answer": "好" });
@@ -105,7 +105,7 @@ async fn answering_again_says_the_request_was_settled() {
     // Nobody asked: refused as before.
     let unknown = json!({ "type": "approve", "key": "nobody-asked", "allow": true });
     assert!(matches!(h.app.request_action(&run, &req(unknown)).await, Err(Refused::Invalid(_))));
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -118,7 +118,7 @@ async fn runs_created_together_get_distinct_ids() {
         .map(|i| {
             let app = h.app.clone();
             tokio::spawn(async move {
-                app.create_run(NewRun { goal: format!("目标 {i}"), team: "ws".into(), ..Default::default() }).await
+                app.runs.create_run(NewRun { goal: format!("目标 {i}"), team: "ws".into(), ..Default::default() }).await
             })
         })
         .collect();
@@ -131,7 +131,7 @@ async fn runs_created_together_get_distinct_ids() {
         // With free slots every request's own run is set up before it is answered.
         let row = serde_json::to_value(h.app.k.db.record(id).unwrap().unwrap()).unwrap();
         assert!(row["snapshot"]["members"].is_array(), "{id} has its team when its request returns");
-        h.app.action(&h.app.run(id).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
+        h.app.runs.action(&h.app.runs.run(id).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -148,7 +148,7 @@ async fn a_run_that_is_not_live_comes_back_once() {
     wait_delivered(&h.app, &run).await;
 
     // Only the event log is left, as after a restart.
-    let old = h.app.runs.remove(&run).unwrap();
+    let old = h.app.runs.registry.remove(&run).unwrap();
     let conns: Vec<Arc<AcpConn>> = old.hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
     for c in conns {
         c.kill().await;
@@ -246,7 +246,7 @@ async fn a_stopped_run_lets_its_agent_go() {
     assert!(format!("{refused:#}").contains("正在运行"), "{refused:#}");
     act(&h, &run, json!({ "type": "cancel" }));
     for _ in 0..100 {
-        if !h.app.run(&run).unwrap().holds_agents() {
+        if !h.app.runs.run(&run).unwrap().holds_agents() {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -263,7 +263,7 @@ async fn a_move_decided_before_a_cancel_does_not_undo_it() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     act(&h, &run, json!({ "type": "cancel" }));
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     for late in [RecordStatus::Running, RecordStatus::Delivered, RecordStatus::Failed] {
         h.app.sessions.set_status(&r, late).unwrap();
         assert_eq!(r.hub.st.lock().unwrap().status, RecordStatus::Cancelled, "{late:?}");
@@ -289,8 +289,8 @@ async fn a_cancel_that_cannot_be_stored_changes_nothing() {
              BEGIN SELECT RAISE(ABORT, 'disk full'); END;",
         )
         .unwrap();
-    let r = h.app.run(&run).unwrap();
-    let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
+    let r = h.app.runs.run(&run).unwrap();
+    let refused = h.app.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("disk full"), "{refused:#}");
     assert_eq!(r.hub.st.lock().unwrap().status, RecordStatus::Running);
     assert!(!r.hub.st.lock().unwrap().sessions.is_empty(), "its sessions go on");
@@ -310,9 +310,9 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
     let h = harness("actions-cancel-after", &[("lead", false), ("m1", false)], json!({ "T1": ["slow"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     h.app.sessions.set_status(&r, RecordStatus::Failed).unwrap();
-    let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
+    let refused = h.app.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("不能停止"), "{refused:#}");
     assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Failed);
     let events = h.app.k.db.events(&run, 0).unwrap();
@@ -325,7 +325,8 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_orchestration_that_could_not_be_stored_does_not_start() {
     let h = harness("actions-unstored", &[("lead", false), ("m1", false)], json!({ "T1": ["ok"] }));
-    let run = h.app.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
+    let run =
+        h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     h.app
         .k
         .db
@@ -350,8 +351,8 @@ async fn an_orchestration_that_could_not_be_stored_does_not_start() {
         .filter(|e| e.kind.as_str() == "attempt.started" && e.subtask.as_deref() == Some("T1"))
         .count();
     assert_eq!(started, 1, "the subtask runs once");
-    let r = h.app.run(&run).unwrap();
-    h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
+    h.app.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -370,7 +371,7 @@ async fn a_goal_typed_to_the_lead_stops_its_turn() {
     let evs = events(&h.app, &run);
     let routed = evs.iter().find(|e| e.kind.as_str() == "message.routed" && e.to.as_deref() == Some("lead")).unwrap();
     assert_eq!(routed.data.as_ref().unwrap()["delivery"], "interrupt", "it did not wait for the turn to end");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -418,6 +419,6 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     let chat = h.app.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     let to_chat = json!({ "type": "goal", "text": "换个目标" });
     assert!(matches!(h.app.request_action(&chat, &req(to_chat)).await, Err(Refused::Invalid(_))));
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

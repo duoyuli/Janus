@@ -1,5 +1,5 @@
 //! Where a person's action on a record goes: the request is checked once (settled already, sent
-//! twice, the log moved on), then the goal run (`App::act_on_run`) or the Solo
+//! twice, the log moved on), then the goal run (`Runs::act_on_run`) or the Solo
 //! (`App::act_on_solo`) does it.
 
 use crate::app::App;
@@ -87,7 +87,7 @@ impl App {
             }
         }
         match row.kind.owner() {
-            LogOwner::Run => self.act_on_run(&row.id, &req.action).await,
+            LogOwner::Run => self.runs.act_on_run(&row.id, &req.action).await,
             LogOwner::Solo => self.act_on_solo(row, &req.action).await,
         }
     }

@@ -7,7 +7,7 @@ use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::status::MergeState;
 use janus_session::Deleted;
 
-impl App {
+impl Runs {
     /// What the person is reminded of before a run starts in `team`; they may go ahead
     /// anyway. A git repository's run starts in its own worktree from `HEAD`, and from the changes
     /// not committed yet only when the person chooses to bring them (`Preflight::uncommitted`); a
@@ -56,14 +56,14 @@ impl App {
 
     pub(crate) fn launch(self: &Arc<Self>, run: Arc<Run>, phase: Phase) {
         run.hub.driving.set(true);
-        let app = self.clone();
+        let runs = self.clone();
         tokio::spawn(async move {
             let result = match phase {
-                Phase::Start => app.drive(&run).await,
-                Phase::Execute => app.execute(&run).await,
-                Phase::Goal { resumed } => app.goal(&run, resumed).await,
+                Phase::Start => runs.drive(&run).await,
+                Phase::Execute => runs.execute(&run).await,
+                Phase::Goal { resumed } => runs.goal(&run, resumed).await,
             };
-            app.driver_ended(&run, result);
+            runs.driver_ended(&run, result);
         });
     }
 
@@ -91,7 +91,7 @@ impl App {
                 self.sessions.emit(run, janus_model::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
                 self.sessions.move_status(run, &mut st, RecordStatus::Failed)
             };
-            self.runs.remove(&run.hub.id);
+            self.registry.remove(&run.hub.id);
             if let Some(moved) = janus_base::config::logged(moved, "failing a run") {
                 self.sessions.status_moved(run, RecordStatus::Failed, moved);
             }
@@ -153,7 +153,7 @@ impl App {
             if run.hub.st.lock().unwrap().cancelled() {
                 return Err(Cancelled.into());
             }
-            let cap = self.runs_cfg.attempt_slots();
+            let cap = self.cfg.attempt_slots();
             let now = std::time::Instant::now();
             let (starts, blocked, unblocked, outcome, next_due) = {
                 let mut st = run.hub.st.lock().unwrap();
@@ -293,8 +293,8 @@ impl App {
                         .attempt(n)
                         .data(json!({ "attemptId": attempt_id })),
                 );
-                let (app, run, id) = (self.clone(), run.clone(), id.clone());
-                tokio::spawn(async move { app.run_attempt(&run, &id, n, &attempt_id).await });
+                let (runs, run, id) = (self.clone(), run.clone(), id.clone());
+                tokio::spawn(async move { runs.run_attempt(&run, &id, n, &attempt_id).await });
             }
             match outcome {
                 Outcome::Deliver => {
@@ -545,19 +545,19 @@ impl App {
     }
 }
 
-impl App {
+impl Runs {
     /// Delete goal run `id` (`App::delete_record`). One still working is refused: its sessions
     /// and attempts would keep writing. A queued one leaves the queue first, so it cannot start
     /// while it is deleted. A delivered run keeps its lead conversation open for more work: it is
     /// taken out of memory and that session stopped before its worktree and files go.
     pub(crate) async fn delete_goal(self: &Arc<Self>, id: &str) -> Result<Deleted, Refused> {
-        let _runs = self.runs.revival().await;
+        let _runs = self.registry.revival().await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         self.stored_goal_facts(&row).allowed(RecordOp::Delete)?;
         if row.status == RecordStatus::Queued && !self.leave_queue_for_delete(id)? {
             return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
         }
-        self.sessions.stop_for_delete(&self.runs, id).await;
+        self.sessions.stop_for_delete(&self.registry, id).await;
         let patch = self.remove_worktree_for_delete(&row)?;
         self.sessions.remove_record(&row)?;
         Ok(Deleted { patch })
@@ -583,7 +583,7 @@ impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
     pub(crate) fn watch_lead_turn(&self, run: &Run) {
         self.sessions.watch_session(run, &SessionKey::Lead, 0);
-        let (Some(app), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id)) else { return };
+        let (Some(runs), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id)) else { return };
         tokio::spawn(async move {
             loop {
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -593,7 +593,7 @@ impl App {
                     return;
                 }
                 if !run.hub.driving.active() {
-                    app.sessions.watchdog(&run);
+                    runs.sessions.watchdog(&run);
                 }
             }
         });

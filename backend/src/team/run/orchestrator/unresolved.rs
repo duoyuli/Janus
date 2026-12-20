@@ -30,7 +30,7 @@ impl Unresolved {
     }
 }
 
-impl App {
+impl Runs {
     /// Deliver `run`'s round, unless it is the round's first time here and it leaves failures or
     /// rejections unresolved: then the lead is told them and the delivery waits for its turn.
     /// Returns whether it delivered. The scheduler and a round after delivery both come here;

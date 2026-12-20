@@ -40,7 +40,8 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     crate::app::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": false }));
     let before = now_ms();
     h.app.k.db.set_team_events_read_to(before).unwrap();
-    let run = h.app.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
+    let run =
+        h.app.runs.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
     for q in ["用 A 还是 B？", "要不要发版？"] {
@@ -107,7 +108,8 @@ async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     let h = harness("steward-lagged", &[("lead", false)], json!({}));
     crate::app::testkit::stand_in_steward(&h.app);
     crate::app::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": true }));
-    let run = h.app.create_run(NewRun { goal: "落后时补上".into(), team: "ws".into(), ..Default::default() }).await;
+    let run =
+        h.app.runs.create_run(NewRun { goal: "落后时补上".into(), team: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
     lead_ready(&h.app, &run).await;
     let (text, err) =

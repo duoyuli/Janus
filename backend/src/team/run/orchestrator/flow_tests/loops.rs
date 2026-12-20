@@ -249,7 +249,7 @@ async fn a_loop_that_missed_its_time_wakes_once_after_a_restart() {
     );
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     assert_eq!(status(&restarted, &run), "interrupted");
     restarted.start_loops().unwrap();
     wait_until(&restarted, &run, "it wakes once after the restart", |e| count(e, "loop.woke") == 2).await;
@@ -333,7 +333,7 @@ async fn answers_come_in_the_next_wake_and_questions_outlive_the_session() {
     let second = ask("要不要发版？").await;
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     restarted.start_loops().unwrap();
     let body = json!({ "type": "answer", "key": second, "answer": "发" });
     restarted.request_action(&run, &req(body)).await.unwrap();
@@ -732,7 +732,7 @@ async fn a_loop_whose_team_is_gone_goes_at_the_next_start() {
     stop(&h.app).await;
     let restarted = served_app(&h.dir, |_| {});
     restarted.k.db.delete_config(janus_store::ConfigKind::Team, "ws").unwrap();
-    restarted.recover().unwrap();
+    restarted.runs.recover().unwrap();
     assert!(restarted.loop_def(&id).is_ok(), "it outlived its team");
     restarted.start_loops().unwrap();
     let gone = settle(&restarted, Duration::from_secs(10), || {

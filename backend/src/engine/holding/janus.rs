@@ -108,7 +108,7 @@ impl App {
             "initialize" => initialize(&req, "janus", &tool_instructions(tools, lang)),
             "ping" => json!({}),
             "tools/list" => {
-                json!({ "tools": tool_list(tools, lang, self.runs_cfg.attempt_slots(), holding.board_wait()) })
+                json!({ "tools": tool_list(tools, lang, self.runs.cfg.attempt_slots(), holding.board_wait()) })
             }
             "tools/call" => {
                 let name = req["params"]["name"].as_str().unwrap_or("");
@@ -193,26 +193,26 @@ impl App {
             },
             (Some(Toolset::Lead), Holding::Run(run)) => match LeadTool::parse(name) {
                 Some(LeadTool::Board) => match args["subtask"].as_str().map(str::trim).filter(|t| !t.is_empty()) {
-                    Some(subtask) => self.subtask_detail(run, subtask),
-                    None => Ok(self.board_members(run)),
+                    Some(subtask) => self.runs.subtask_detail(run, subtask),
+                    None => Ok(self.runs.board_members(run)),
                 },
-                Some(LeadTool::Orchestrate) => self.board_orchestrate(run, args),
-                Some(LeadTool::Wait) => self.board_wait(run, args).await,
-                Some(LeadTool::Reply) => self.board_reply(run, args),
-                Some(LeadTool::Retry) => self.board_retry(run, args),
-                Some(LeadTool::Amend) => self.board_amend(run, args),
-                Some(LeadTool::Cancel) => self.board_cancel(run, args),
-                Some(LeadTool::AskUser) => self.board_ask_user(run, args),
+                Some(LeadTool::Orchestrate) => self.runs.board_orchestrate(run, args),
+                Some(LeadTool::Wait) => self.runs.board_wait(run, args).await,
+                Some(LeadTool::Reply) => self.runs.board_reply(run, args),
+                Some(LeadTool::Retry) => self.runs.board_retry(run, args),
+                Some(LeadTool::Amend) => self.runs.board_amend(run, args),
+                Some(LeadTool::Cancel) => self.runs.board_cancel(run, args),
+                Some(LeadTool::AskUser) => self.runs.board_ask_user(run, args),
                 Some(LeadTool::SettleQuestions) => self.sessions.settle_questions(&**run, args),
                 None => missing(),
             },
             (Some(Toolset::Member), Holding::Run(run)) => {
                 let SessionKey::Subtask(subtask) = seat else { return missing() };
                 match MemberTool::parse(name) {
-                    Some(MemberTool::BoardPost) => self.board_post(run, subtask, args),
-                    Some(MemberTool::Board) => self.board_peers(run, subtask, args),
-                    Some(MemberTool::Submit) => self.board_submit(run, subtask, args),
-                    Some(MemberTool::Ask) => self.board_ask(run, subtask, args),
+                    Some(MemberTool::BoardPost) => self.runs.board_post(run, subtask, args),
+                    Some(MemberTool::Board) => self.runs.board_peers(run, subtask, args),
+                    Some(MemberTool::Submit) => self.runs.board_submit(run, subtask, args),
+                    Some(MemberTool::Ask) => self.runs.board_ask(run, subtask, args),
                     None => missing(),
                 }
             }

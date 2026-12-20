@@ -8,7 +8,7 @@ use crate::team::run::store::RunsDb;
 /// tree, so a subtask that wrote thousands of files still keeps one.
 const PATHSPECS_MAX: usize = 1000;
 
-impl App {
+impl Runs {
     /// Working in place there is nothing to commit. In a Git directory, keep what the attempt
     /// changed as a diff output. Subtasks share the working tree, so the diff is limited to the
     /// files the subtask owns and edited (`traces::scope`). Without a record of either (it wrote

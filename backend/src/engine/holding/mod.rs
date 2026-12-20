@@ -158,7 +158,7 @@ impl App {
     /// memory of it when it is live, its record otherwise.
     pub(crate) fn facts(&self, row: &RecordRow) -> OpFacts {
         match self.holding(&row.id) {
-            Some(Holding::Run(run)) => OpFacts::Goal(self.live_facts(&run)),
+            Some(Holding::Run(run)) => OpFacts::Goal(self.runs.live_facts(&run)),
             Some(Holding::Solo(solo)) => OpFacts::Solo(solo.facts(&solo.hub.st.lock().unwrap())),
             None => self.stored_facts(row),
         }
@@ -169,7 +169,7 @@ impl App {
     pub(crate) fn row_label(&self, row: &RecordRow, lang: janus_base::lang::Lang) -> janus_base::pill::Pill {
         match row.status == RecordStatus::Delivered && self.delivery_left_unfinished(&row.id) {
             true => janus_view::delivered_unfinished(lang),
-            false => janus_view::row_label(row, self.paused(&row.id), lang),
+            false => janus_view::row_label(row, self.runs.paused(&row.id), lang),
         }
     }
 
@@ -185,7 +185,7 @@ impl App {
     /// What the action rule of its kind reads about the run or Solo `row` records, from the record.
     pub(crate) fn stored_facts(&self, row: &RecordRow) -> OpFacts {
         match row.kind {
-            RecordKind::Goal => OpFacts::Goal(self.stored_goal_facts(row)),
+            RecordKind::Goal => OpFacts::Goal(self.runs.stored_goal_facts(row)),
             RecordKind::Solo(kind) => OpFacts::Solo(SoloFacts { kind, status: row.status, live: false }),
         }
     }
@@ -210,7 +210,7 @@ impl App {
 
     /// The live run or Solo `id` names.
     pub(crate) fn holding(&self, id: &str) -> Option<Holding> {
-        match self.run(id) {
+        match self.runs.run(id) {
             Some(run) => Some(Holding::Run(run)),
             None => self.solo(id).map(Holding::Solo),
         }

@@ -535,7 +535,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     ] {
         tx.send(steer).unwrap();
     }
-    app.check_aborted(&run, "T1", &mut ctl).unwrap();
+    app.runs.check_aborted(&run, "T1", &mut ctl).unwrap();
 
     let notes = run.hub.st.lock().unwrap().notes.remove("m1").unwrap();
     let kept: Vec<(&str, bool)> = notes.iter().map(|n| (n.msg.id.as_str(), n.goes_with(Some("T2")))).collect();
@@ -555,7 +555,7 @@ fn what_arrives_after_the_last_turn_waits_for_the_next_session() {
     assert_eq!(retracted, [(json!("c"), json!(false)), (json!("read-before"), json!(true))]);
 
     run.hub.st.lock().unwrap().status = RecordStatus::Cancelled;
-    let stopped = app.check_aborted(&run, "T1", &mut ctl).unwrap_err();
+    let stopped = app.runs.check_aborted(&run, "T1", &mut ctl).unwrap_err();
     assert!(stopped.downcast_ref::<Cancelled>().is_some(), "{stopped:#}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -597,7 +597,7 @@ fn test_run(team_size: usize) -> Run {
         last_seq: 0,
         status: RecordStatus::Starting,
         asker: Asker::Person,
-        app: std::sync::Weak::new(),
+        runs: std::sync::Weak::new(),
     })
 }
 
@@ -1111,7 +1111,7 @@ fn settings_shorten_only_the_waits_they_name() {
         janus_base::config::Timers { retry_after: Some(short), steward_tick: Some(short), ..Default::default() };
     let dir = janus_base::testkit::scratch::dir("shortened-waits");
     let app = test_app_with(&dir, |c| c.shorten(&timers));
-    assert_eq!((app.runs_cfg.retry_after, app.steward_cfg.tick), (short, short));
+    assert_eq!((app.runs.cfg.retry_after, app.steward_cfg.tick), (short, short));
     assert_eq!(app.agents.cfg.runtime_check_after, janus_agents::runtimes::FIRST_CHECK_AFTER);
     assert_eq!(app.sessions.cfg.stall_after, janus_session::config::STALL_AFTER);
 }

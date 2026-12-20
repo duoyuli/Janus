@@ -1070,7 +1070,7 @@ Decisions:
         let status = row.status;
         let mine = row.origin.loop_id() == Some(def.id.as_str());
         let live = match status {
-            RecordStatus::Starting | RecordStatus::Running if mine => self.run(id),
+            RecordStatus::Starting | RecordStatus::Running if mine => self.runs.run(id),
             _ => None,
         };
         if let Some(run) = live {

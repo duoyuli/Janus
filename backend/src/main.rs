@@ -175,7 +175,7 @@ async fn main() -> Result<()> {
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
-    app.recover()?;
+    app.runs.recover()?;
     app.library.sync_seeds()?;
     app.sessions.reset_stale_checks()?;
     app.sessions.check_outdated_agents()?;
@@ -228,7 +228,7 @@ async fn main() -> Result<()> {
     // test shortens the wait), each told once.
     let queue_every = Duration::from_secs(60).min(app.sessions.cfg.wait_notice_after);
     periodic(&app, "dispatch queue not looked over", queue_every, queue_every, |app| async move {
-        tokio::task::spawn_blocking(move || app.watch_queue()).await?
+        tokio::task::spawn_blocking(move || app.runs.watch_queue()).await?
     });
     // What the runs the steward dispatched ask and deliver, into its conversation.
     app.watch_team_messages();
@@ -255,8 +255,8 @@ async fn main() -> Result<()> {
     );
     // Only once nothing can stop the start: goals the restart broke off go on by themselves, and
     // runs queued before the restart start when slots are free, as they did before it.
-    app.continue_after_restart();
-    app.pump();
+    app.runs.continue_after_restart();
+    app.runs.pump();
     // Each Loop wakes when it last said; one that missed its time while Janus was down wakes once now.
     app.start_loops()?;
     // A git team with no memories yet gets its first consolidation from its commits.

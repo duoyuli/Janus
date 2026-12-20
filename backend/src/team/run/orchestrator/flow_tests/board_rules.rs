@@ -20,7 +20,7 @@ async fn orchestrations_are_checked_one_at_a_time() {
         tokio::join!(tool(&h.app, &run, "lead", "orchestrate", one), tool(&h.app, &run, "lead", "orchestrate", other));
     assert!(a.1 != b.1, "exactly one is refused: {a:?} {b:?}");
     let ids: Vec<String> =
-        h.app.run(&run).unwrap().hub.st.lock().unwrap().subtasks.iter().map(|t| t.def.id.clone()).collect();
+        h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().subtasks.iter().map(|t| t.def.id.clone()).collect();
     assert_eq!(ids.iter().filter(|id| *id == "T1").count(), 1, "{ids:?}");
 
     let (text, err) = tool(
@@ -34,6 +34,7 @@ async fn orchestrations_are_checked_one_at_a_time() {
     assert!(!err, "{text}");
     let deps = h
         .app
+        .runs
         .run(&run)
         .unwrap()
         .hub
@@ -294,8 +295,8 @@ async fn a_restart_during_the_retry_pause_goes_back_into_the_session() {
     wait_until(&h.app, &run, "T1 failed once", |e| subtask_event(e, "subtask.retry_scheduled", "T1")).await;
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     wait_until(&app2, &run, "T1 done", |e| subtask_event(e, "subtask.succeeded", "T1")).await;
     let opened: Vec<Value> = events(&app2, &run)
         .into_iter()
@@ -347,7 +348,7 @@ async fn a_retry_without_progress_pauses_the_run() {
     assert_eq!((d["subtask"].as_str(), d["member"].as_str()), (Some("T1"), Some("m1")));
     assert!(d["error"].as_str().unwrap().contains("scripted failure"), "{d}");
     {
-        let r = h.app.run(&run).unwrap();
+        let r = h.app.runs.run(&run).unwrap();
         let st = r.hub.st.lock().unwrap();
         assert!(st.paused());
         let t = st.subtasks.iter().find(|t| t.def.id == "T1").unwrap();
@@ -457,7 +458,7 @@ async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
     wait_until(&h.app, &run, "the run paused", |e| has(e, "run.paused")).await;
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
+    app2.runs.recover().unwrap();
     let interrupted = events(&app2, &run).into_iter().rfind(|e| e.kind.as_str() == "run.interrupted").unwrap();
     let d = interrupted.data.unwrap();
     assert_eq!(d["after"], "janus_paused", "it waits for the person");
@@ -470,7 +471,7 @@ async fn a_restart_keeps_the_pause_and_the_uncounted_attempt() {
     let entry = inbox.pending.iter().find(|e| e.run == run && e.kind.as_str() == "interrupted").unwrap();
     assert!(entry.text.contains("Janus 暂停了任务") && entry.text.contains("T1"), "{}", entry.text);
     assert!(!entry.text.contains("你暂停"), "{}", entry.text);
-    let r = app2.resume_run(&run).await.unwrap();
+    let r = app2.runs.resume_run(&run).await.unwrap();
     {
         let st = r.hub.st.lock().unwrap();
         let t = st.subtasks.iter().find(|t| t.def.id == "T1").unwrap();
@@ -544,7 +545,7 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     std::fs::write(h.dir.join("fake/steer"), "").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 started", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     let ready = || {
         let st = r.hub.st.lock().unwrap();
         st.sessions.get(&SessionKey::Lead).is_some_and(|s| s.steerable()) && st.main.sid().is_some()
@@ -566,7 +567,7 @@ async fn a_push_that_does_not_arrive_stays_unread() {
         ev(EventKind::SubtaskStalled, Actor::Janus, "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
     );
     let before = r.hub.st.lock().unwrap().lead.cursor;
-    h.app.push_board(&r);
+    h.app.runs.push_board(&r);
     assert_eq!(r.hub.st.lock().unwrap().lead.cursor, before, "nothing counts as read");
     let (board, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(board.contains("[停滞]"), "{board}");
@@ -613,7 +614,7 @@ async fn parallel_waits_hand_over_each_message_once() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
     holding_lead(&h, &run);
-    let live = h.app.run(&run).unwrap();
+    let live = h.app.runs.run(&run).unwrap();
     let waits = || live.hub.st.lock().unwrap().lead.waits;
     let slow = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 3 }));
     let fast = async {
@@ -638,7 +639,7 @@ async fn a_wait_from_a_session_gone_takes_nothing() {
     let h = harness("wait-session-gone", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 at work", |e| subtask_event(e, "attempt.started", "T1")).await;
-    let r = h.app.run(&run).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
     let conns = || {
         let st = r.hub.st.lock().unwrap();
         let conn = |k: &SessionKey| st.sessions.get(k).map(|s| s.conn.clone());

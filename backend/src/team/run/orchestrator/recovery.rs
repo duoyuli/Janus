@@ -18,7 +18,7 @@ use janus_model::run::event_data::AfterAttempt;
 use janus_session::action::store::CommandsDb;
 use janus_session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 
-impl App {
+impl Runs {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
     /// Open run `run_id` again for the person (`resume_run_by`).
     pub async fn resume_run(self: &Arc<Self>, run_id: &str) -> Result<Arc<Run>> {
@@ -48,8 +48,8 @@ impl App {
         asker: Asker,
         first: impl FnOnce(&Arc<Run>) -> Result<()>,
     ) -> Result<Arc<Run>> {
-        self.runs.parked_gone(run_id).await?;
-        let _turn = self.runs.revival().await;
+        self.registry.parked_gone(run_id).await?;
+        let _turn = self.registry.revival().await;
         if let Some(run) = self.run(run_id) {
             return first(&run).map(|()| run);
         }
@@ -102,7 +102,7 @@ impl App {
             last_seq: self.k.db.max_seq(run_id)?,
             status: if conversation { previous } else { RecordStatus::Running },
             asker,
-            app: self.me.clone(),
+            runs: self.me.clone(),
         }));
 
         // The board's subtasks are every orchestration the lead got accepted.
@@ -146,7 +146,7 @@ impl App {
         if conversation {
             run.hub.st.lock().unwrap().lead.restore_delivered(delivery_summary(&events));
         }
-        self.runs.insert(run.clone());
+        self.registry.insert(run.clone());
         if conversation {
             // No scheduler and no automatic goal: the lead session comes back for a regular
             // conversation, and the message that asked for it is queued as a note.
@@ -193,7 +193,7 @@ impl App {
         // Paused as the run's view replays it: the same rule as the service's memory
         // (`RecordStatus::holds_pause`), so a pause the run moved on from (delivered, then a message)
         // or a continue ended does not hold.
-        match self.ports.views.pause(run_id)? {
+        match self.views.pause(run_id)? {
             Some(LoggedPause::Janus(causes)) => return Ok((AfterRestart::JanusPaused, causes)),
             Some(LoggedPause::Person) => return Ok((AfterRestart::Paused, vec![])),
             None => {}
@@ -213,15 +213,15 @@ impl App {
     /// schedule started it: they take their slots back before the queue hands out new ones.
     pub fn continue_after_restart(self: &Arc<Self>) {
         let ids = self.queue.continuing();
-        let app = self.clone();
+        let runs = self.clone();
         tokio::spawn(async move {
             for id in ids {
-                let resumed = app.resume_run_by(&id, Asker::Schedule).await;
+                let resumed = runs.resume_run_by(&id, Asker::Schedule).await;
                 // Working again (it holds its slot as a running run now), or waiting for the person.
-                app.queue.continued(&id);
+                runs.queue.continued(&id);
                 if let Err(err) = resumed {
                     janus_base::config::logged(
-                        app.sessions.record(
+                        runs.sessions.record(
                             &id,
                             ev(
                                 EventKind::RunInterrupted,
@@ -234,7 +234,7 @@ impl App {
                     );
                     janus_base::config::log(format!("could not continue run {id} after the restart: {err:#}"));
                 }
-                app.pump();
+                runs.pump();
             }
         });
     }

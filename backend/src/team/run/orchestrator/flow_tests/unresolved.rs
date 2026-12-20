@@ -56,7 +56,7 @@ async fn failures_left_alone_are_told_to_the_lead_once() {
     assert!(d["headline"].as_str().unwrap().contains("核对过了"), "{d}");
     let risks = d["risks"].to_string();
     assert!(risks.contains("T1：失败，没有交付结果") && risks.contains("独立验证 V2 判定为「需要修改」"), "{risks}");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -85,7 +85,7 @@ async fn a_lead_told_before_delivery_can_send_the_work_back() {
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert!(d["headline"].as_str().unwrap().contains("返工后完成"), "{d}");
     assert!(!d["risks"].to_string().contains("T1："), "{d}");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -101,8 +101,8 @@ async fn a_restart_does_not_tell_the_lead_again() {
 
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    app2.recover().unwrap();
-    app2.resume_run(&run).await.unwrap();
+    app2.runs.recover().unwrap();
+    app2.runs.resume_run(&run).await.unwrap();
     wait_delivered(&app2, &run).await;
     let evs = events(&app2, &run);
     assert_eq!(held(&evs).len(), 1, "told once across the restart");
@@ -112,7 +112,7 @@ async fn a_restart_does_not_tell_the_lead_again() {
             .to_string()
             .contains("T1：失败")
     );
-    app2.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    app2.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -127,7 +127,7 @@ async fn a_clean_round_is_delivered_without_a_word() {
     wait_delivered(&h.app, &run).await;
     assert!(held(&events(&h.app, &run)).is_empty());
     assert!(!h.calls().contains("delivery check"), "{}", h.calls());
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -201,7 +201,7 @@ async fn unfinished_work_stays_off_the_branch_until_accepted() {
 
     // Accepting brings it back.
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
+        if h.app.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -476,7 +476,7 @@ async fn cancelling_a_concluded_rejection_with_others_says_it_stands() {
     let (text, err) =
         tool(&h.app, &run, "lead", "cancel", json!({ "subtasks": ["V1", "T5"], "reason": "不需要" })).await;
     assert!(!err && text.contains("已取消：T5") && text.contains("V1") && text.contains("原判定保留"), "{text}");
-    h.app.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
+    h.app.runs.run(&run).unwrap().hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -497,7 +497,7 @@ async fn an_accepted_held_result_is_not_held_again_after_the_lead_deals_with_the
     let first = events(&h.app, &run).into_iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.unwrap();
     assert_eq!(merge_of(&first).0, "held", "{first}");
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
+        if h.app.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -519,7 +519,7 @@ async fn an_accepted_held_result_is_not_held_again_after_the_lead_deals_with_the
     // The person clears it and accepts: the result is on the branch.
     std::fs::remove_file(h.repo.join("notes.md")).unwrap();
     for _ in 0..100 {
-        if h.app.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
+        if h.app.runs.run(&run).is_some_and(|r| !r.hub.st.lock().unwrap().main.in_turn()) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -529,7 +529,7 @@ async fn an_accepted_held_result_is_not_held_again_after_the_lead_deals_with_the
     assert_eq!(std::fs::read_to_string(h.repo.join("notes.md")).unwrap(), "T1\n");
     // Brought back by the acceptance: the stops handed over before no longer count, so later
     // work that leaves something unfinished is held again, and a new stop goes to the lead.
-    assert!(!h.app.accepted_unmerged(&run) && h.app.merge_stop(&run).is_none());
+    assert!(!h.app.runs.accepted_unmerged(&run) && h.app.runs.merge_stop(&run).is_none());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -550,8 +550,8 @@ async fn a_held_run_at_work_again_can_be_stopped() {
     let (text, err) = tool(&h.app, &run, "lead", "retry", json!({ "subtask": "T2", "session": "new" })).await;
     assert!(!err, "{text}");
     wait_status(&h.app, &run, "running").await;
-    let r = h.app.run(&run).unwrap();
-    h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
+    let r = h.app.runs.run(&run).unwrap();
+    h.app.runs.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap();
     assert_eq!(status(&h.app, &run), "cancelled");
     assert!(!h.repo.join("notes.md").exists(), "nothing reached the branch");
     let _ = std::fs::remove_dir_all(&h.dir);
