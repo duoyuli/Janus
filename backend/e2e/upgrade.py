@@ -27,6 +27,7 @@ Usage: backend/e2e/upgrade.py [--from TAG ...] [--keep] [--dump-fixture PATH]
 """
 
 import argparse
+import fcntl
 import json
 import os
 import shutil
@@ -40,7 +41,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from lib import (HOMES, ROOT, ApiError, Checks, Fake, Server, build_server, foreign, free_addr, home_db, http, lower_priority, machine_lock, run,  # noqa: E402
+from lib import (HOMES, ROOT, ApiError, Checks, Failure, Fake, Server, build_server, foreign, free_addr, home_db, http, lower_priority, machine_lock, run,  # noqa: E402
                  say, stand_in_runtimes)
 
 check = Checks("升级")
@@ -125,6 +126,31 @@ class Fresh(Server):
         HOMES[self.addr] = self.home
         SERVING[0] = self.addr
         return super().start()
+
+
+class Release(Fresh):
+    """A release's server. Releases up to 2026.12.20 lock Janus home with `flock`, which belongs to
+    the open file: a process the server had just started (the chat's agent) keeps a copy of it
+    until its `exec`, so a release stopped in that moment leaves the home locked a moment after it
+    exits (docs/operations/20261031-deployment.md#single_instance). Its stop waits for the lock to
+    go, as the app waits for it before starting its own (`Backend.start`). The current build's lock
+    goes with its process: its stop does not wait, so a start refused after it still fails."""
+
+    def stop(self):
+        super().stop()
+        pid_file = os.path.join(self.home, "janus.pid")
+        if not os.path.exists(pid_file):
+            return
+        with open(pid_file) as f:
+            for _ in range(500):
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    time.sleep(0.01)
+                    continue
+                fcntl.flock(f, fcntl.LOCK_UN)
+                return
+        raise Failure(f"{self.binary} 退出 5 秒后 Janus home 还被锁着")
 
 
 # The address of the server started last: the one `api` talks to.
@@ -426,7 +452,7 @@ def upgrade_from(tag, tmp, new_bin, latest, current_seeds, dump):
     run(["git", "-C", ws, "-c", "user.name=e2e", "-c", "user.email=e2e@e2e", "commit", "-q", "--allow-empty", "-m", "init"])
     log = os.path.join(tmp, f"janus-{tag}.log")
     fake = Fake(os.path.join(tmp, "fake-" + tag))
-    old = Fresh(old_bin, home, log, env=QUIET)
+    old = Release(old_bin, home, log, env=QUIET)
     old.start()
     try:
         conn, custom, tester, ids = write_old_data(ws, fake)
