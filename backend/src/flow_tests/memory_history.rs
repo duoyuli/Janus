@@ -1,22 +1,23 @@
-//! What a consolidation changed, memory by memory, and undoing it; the versions of a memory, putting one
-//! back, and bringing back a memory a consolidation took out.
+//! What a consolidation changed, memory by memory, and undoing it; bringing back a memory a
+//! consolidation took out.
 
-use super::memory::{layer, remember, write_memory};
 use super::*;
 use janus_base::lang::Lang;
 use janus_solos::memory::store::MemoryDb;
-use janus_solos::memory::store::{ChangeBy, MemoryChange};
+use janus_solos::testkit::{remember, write_memory};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {
     let h = harness("memory-undo", &[("lead", false), ("m1", true)], json!({}));
-    write_memory(&h, "ws", "m-a", "测试命令");
-    write_memory(&h, "ws", "m-b", "测试命令（重复）");
-    write_memory(&h, "ws", "m-c", "上周换了数据库");
-    write_memory(&h, "other", "m-x", "别的团队的记忆");
+    write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
+    write_memory(&h.app.k.db, "ws", "m-b", "测试命令（重复）");
+    write_memory(&h.app.k.db, "ws", "m-c", "上周换了数据库");
+    write_memory(&h.app.k.db, "other", "m-x", "别的团队的记忆");
     let consolidation = h.app.solos.consolidate("ws").await.unwrap();
-    wait_until(&h.app, &consolidation, "the consolidation's layer", |_| !layer(&h, &consolidation, None).is_empty())
-        .await;
+    wait_until(&h.app, &consolidation, "the consolidation's layer", |_| {
+        !layer(&h.app, &consolidation, None).is_empty()
+    })
+    .await;
 
     let mut merged = remember("测试命令（合并后）");
     merged["id"] = json!("m-a");
@@ -79,52 +80,5 @@ async fn a_consolidation_is_listed_memory_by_memory_and_undone_whole() {
     let goal =
         h.app.runs.create_run(NewRun { goal: "目标".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
     assert!(matches!(h.app.solos.undo_consolidation(&goal), Err(Refused::NotFound)), "only a consolidation is undone");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_memory_keeps_its_versions_and_one_can_be_put_back() {
-    let h = harness("memory-versions", &[("lead", false)], json!({}));
-    write_memory(&h, "ws", "m-a", "测试命令");
-    h.app.solos.memories.edit_memory("m-a", &json!({ "body": "第二版" })).unwrap();
-    h.app.solos.memories.edit_memory("m-a", &json!({ "body": "第三版" })).unwrap();
-    let history = h.app.solos.memories.memory_history("m-a", Lang::Zh).unwrap().unwrap();
-    assert_eq!(history["current"]["body"], "第三版");
-    let versions = history["versions"].as_array().unwrap();
-    assert_eq!(versions.iter().map(|v| v["body"].as_str().unwrap()).collect::<Vec<_>>(), ["第二版", "正文"]);
-    assert!(
-        versions[1]["ended"].as_str().unwrap().ends_with(" 你改写") && versions[1]["source"] == "负责人 · 已删除的任务"
-    );
-
-    // The first version comes back with who wrote it; the one it replaces is kept.
-    let first = versions[1]["seq"].as_i64().unwrap();
-    let back = h.app.solos.memories.restore_memory("m-a", Some(first)).unwrap().unwrap();
-    assert_eq!((back.body.as_str(), back.who.as_str()), ("正文", "lead"));
-    let history = h.app.solos.memories.memory_history("m-a", Lang::Zh).unwrap().unwrap();
-    assert_eq!(history["versions"][0]["body"], "第三版");
-    assert!(history["versions"][0]["ended"].as_str().unwrap().ends_with("你恢复了更早的版本"));
-    assert!(h.app.solos.memories.restore_memory("m-a", None).is_err(), "a memory still there is not brought back");
-    assert!(h.app.solos.memories.restore_memory("m-a", Some(9999)).unwrap().is_none());
-
-    // A memory a consolidation took out comes back; one taken out long ago is gone for good.
-    write_memory(&h, "ws", "m-b", "过时的记忆");
-    let out =
-        ChangeBy {
-            change: MemoryChange::Removed, changed_in: Some("r-consolidation"), reason: "过时", into_id: None
-        };
-    h.app.k.db.take_out_memory("m-b", &out, now_ms()).unwrap();
-    assert_eq!(h.app.solos.memories("ws", Lang::Zh).unwrap()["takenOut"][0]["id"], "m-b");
-    assert!(h.app.solos.memories.memory_history("m-b", Lang::Zh).unwrap().unwrap()["current"].is_null());
-    assert_eq!(h.app.solos.memories.restore_memory("m-b", None).unwrap().unwrap().title, "过时的记忆");
-    assert!(h.app.solos.memories("ws", Lang::Zh).unwrap()["takenOut"].as_array().unwrap().is_empty());
-    h.app.k.db.take_out_memory("m-b", &out, now_ms() - 31 * 24 * 3600 * 1000).unwrap();
-    assert_eq!(h.app.k.db.purge_taken_out_memories(now_ms() - 30 * 24 * 3600 * 1000).unwrap(), 2);
-    assert!(h.app.solos.memories.memory_history("m-b", Lang::Zh).unwrap().is_none());
-
-    // What the person deletes goes with its versions; only its title waits for the consolidation.
-    assert!(h.app.solos.memories.delete_memory("m-a").unwrap());
-    assert!(h.app.solos.memories.memory_history("m-a", Lang::Zh).unwrap().is_none());
-    assert!(h.app.solos.memories.restore_memory("m-a", Some(first)).unwrap().is_none());
-    assert_eq!(h.app.k.db.user_deleted_memories("ws").unwrap(), ["测试命令"]);
     let _ = std::fs::remove_dir_all(&h.dir);
 }

@@ -57,8 +57,8 @@ impl CalledTool {
 }
 
 /// One session's tools on the `janus` server: the set of its own, what it may do with the team's
-/// memories, and whether it publishes artifacts. Its holder gives each session one
-/// (`Holding::tools`); the tool list, the server's `instructions` and every call read the same one,
+/// memories, and whether it publishes artifacts. Its holder gives each session one (a goal by its
+/// seat, `janus_runs::tools`; a Solo by its kind, `Solos::session_tools`); the tool list, the server's `instructions` and every call read the same one,
 /// so a session is never offered a tool it cannot call.
 // @project-doc docs/interfaces/20261031-board_mcp.md#transport
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -47,7 +47,7 @@ mod history;
 mod refs;
 pub mod said;
 pub mod store;
-mod tools;
+pub mod tools;
 
 /// The longest title, hook and body a memory may have, in characters.
 // @project-doc docs/domains/20261123-team_memory.md#memory_model

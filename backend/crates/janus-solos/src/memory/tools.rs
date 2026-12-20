@@ -9,17 +9,48 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
+use janus_model::tools::{Tools, Toolset};
 use janus_model::tools::{act_hints, read_hints, remove_hints};
 use janus_session::Holder;
+use janus_session::mcp::no_such_tool;
 
 /// How many memories on the same topic a new memory is pointed at.
 const ALIKE_MAX: usize = 3;
 
+/// The memory tools a session with `tools` has, described in `lang`. A goal's lead's suggest what
+/// to keep for the team.
+pub fn definitions(tools: Tools, lang: Lang) -> Vec<Value> {
+    let suggests = tools.own == Some(Toolset::Lead);
+    MemoryTool::ALL
+        .iter()
+        .filter(|t| tools.memory.is_some_and(|access| t.allowed(access)))
+        .map(|t| t.definition(lang, suggests))
+        .collect()
+}
+
 impl Memories {
+    /// Memory tool `name` called by the session `seat` of `h`, which has `tools`; `None` when
+    /// `name` is no memory tool. A session whose access does not reach the tool is told there is
+    /// no such tool.
+    pub fn janus_tool<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        seat: &SessionKey,
+        tools: Tools,
+        name: &str,
+        args: &Value,
+    ) -> Option<std::result::Result<String, String>> {
+        let tool = MemoryTool::parse(name)?;
+        Some(match tools.memory.filter(|access| tool.allowed(*access)) {
+            Some(access) => self.memory_tool(h, seat, access, tools.own == Some(Toolset::Lead), tool, args),
+            None => Err(no_such_tool(h.hub().lang, name)),
+        })
+    }
+
     /// One of the memory tools, called by the session `seat` with `access` to the memories.
     /// `suggests` says whether the caller is a goal's lead, the one session that suggests lines
     /// for the team's shared context (`remember`'s `shared_context`).
-    pub fn memory_tool<H: Holder + ?Sized>(
+    fn memory_tool<H: Holder + ?Sized>(
         &self,
         h: &H,
         seat: &SessionKey,

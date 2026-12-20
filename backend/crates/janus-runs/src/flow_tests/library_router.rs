@@ -6,9 +6,9 @@
 //! is reached by Janus with the values saved on it.
 
 use super::*;
-use crate::testkit::router::*;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
+use janus_session::testkit::router::*;
 
 /// The scripted HTTP MCP server (`testdata/fake_mcp_http.py`) on a free port, stopped when this
 /// is dropped.

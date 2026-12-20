@@ -1,7 +1,8 @@
 //! A team memory: members keep memories through the `janus` tools, every session of the
 //! team is handed their index, a memory never crosses to another team, only a
-//! consolidation removes memories, and enough delivered runs start one. What a consolidation changed,
-//! the versions of a memory and bringing them back are in `memory_history`.
+//! consolidation removes memories, and enough delivered runs start one. What a consolidation changed
+//! and bringing back what it took out are in `memory_history`; what the person edits, and the versions
+//! of a memory, are tested with the Solos alone (`janus-solos`).
 
 use super::*;
 use janus_base::lang::Lang;
@@ -12,47 +13,13 @@ use janus_model::record::RecordKind;
 use janus_model::tools::MemoryAccess;
 use janus_solos::memory::MemoryTool;
 use janus_solos::memory::store::MemoryDb;
-use janus_solos::memory::store::MemoryWrite;
-
-/// A memory the lead of no run in particular wrote.
-pub(super) fn write_memory(h: &Harness, team: &str, id: &str, title: &str) {
-    let write = MemoryWrite {
-        kind: MemoryKind::Fact,
-        title,
-        hook: "一句话",
-        body: "正文",
-        refs: &[],
-        external: false,
-        basis: Default::default(),
-        record_id: None,
-        who: janus_model::record::Actor::Lead,
-        author: "负责人",
-    };
-    h.app.k.db.insert_memory(id, team, &write, now_ms()).unwrap();
-}
-
-pub(super) fn remember(title: &str) -> Value {
-    json!({ "kind": "howto", "title": title, "hook": "跑测试之前先装依赖", "body": "先运行 just setup，再运行 just test。" })
-}
-
-/// The system layer a session of `subtask` (empty: the lead) of `run` was opened with.
-pub(super) fn layer(h: &Harness, run: &str, subtask: Option<&str>) -> String {
-    events(&h.app, run)
-        .iter()
-        .find(|e| {
-            e.kind.as_str() == "session.prompt"
-                && e.subtask.as_deref() == subtask
-                && e.data.as_ref().is_some_and(|d| d["channel"] == "collaboration")
-        })
-        .and_then(|e| e.data.as_ref().unwrap()["prompt"].as_str().map(str::to_owned))
-        .unwrap_or_default()
-}
+use janus_solos::testkit::{remember, write_memory};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     let h = harness("memory", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     // A memory of another team, which no session of `ws` may read or change.
-    write_memory(&h, "other", "m-other", "别的团队的事");
+    write_memory(&h.app.k.db, "other", "m-other", "别的团队的事");
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 starts", |e| subtask_event(e, "attempt.started", "T1")).await;
 
@@ -269,9 +236,9 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     // The sessions of the team are told the memories are there, not handed them; the tools are
     // named in the server's instructions, and their descriptions say how to use them.
     let tool_line = "- recall、remember：";
-    let lead_layer = layer(&h, &run, None);
+    let lead_layer = layer(&h.app, &run, None);
     assert!(lead_layer.contains("团队记忆：") && !lead_layer.contains("janus.remember"), "{lead_layer}");
-    let subtask_layer = layer(&h, &run, Some("T1"));
+    let subtask_layer = layer(&h.app, &run, Some("T1"));
     assert!(subtask_layer.contains("团队记忆：") && !subtask_layer.contains("janus.recall"), "{subtask_layer}");
     for seat in [SessionKey::Lead, SessionKey::Subtask("T1".into())] {
         let tools = janus_runs::tools(&seat);
@@ -342,13 +309,13 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     let h = harness("memory-consolidation", &[("lead", false), ("m1", true)], json!({}));
     let err = h.app.solos.consolidate("ws").await.unwrap_err();
     assert!(format!("{err:?}").contains("还没有团队记忆"), "nothing to consolidate yet");
-    write_memory(&h, "ws", "m-a", "测试命令");
-    write_memory(&h, "ws", "m-b", "测试命令（重复）");
-    write_memory(&h, "ws", "m-c", "上周换了数据库");
+    write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
+    write_memory(&h.app.k.db, "ws", "m-b", "测试命令（重复）");
+    write_memory(&h.app.k.db, "ws", "m-c", "上周换了数据库");
     // The person's own memory, and one they deleted: neither is the consolidation's to touch.
-    write_memory(&h, "ws", "m-u", "发布要先打标签");
+    write_memory(&h.app.k.db, "ws", "m-u", "发布要先打标签");
     h.app.solos.memories.edit_memory("m-u", &json!({ "body": "发布前先打日期标签" })).unwrap();
-    write_memory(&h, "ws", "m-d", "旧的部署方式");
+    write_memory(&h.app.k.db, "ws", "m-d", "旧的部署方式");
     h.app.solos.memories.delete_memory("m-d").unwrap();
     // The lead's agent settings go along; its employee's instructions do not.
     let mut agent = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
@@ -405,7 +372,7 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
         })
     };
     wait_until(&h.app, &consolidation, "the consolidation's instructions", |e| instructions(e).is_some()).await;
-    let layer = layer(&h, &consolidation, None);
+    let layer = layer(&h.app, &consolidation, None);
     assert!(layer.contains("你在整理团队记忆") && layer.contains("m-a") && layer.contains("m-c"), "{layer}");
     assert!(layer.contains("发布要先打标签 — 一句话［用户改过］ · 还没被检索过 · 写于 "), "{layer}");
     let standing = instructions(&events(&h.app, &consolidation)).unwrap();
@@ -535,32 +502,13 @@ async fn enough_delivered_runs_start_a_consolidation() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// The person's changes: a memory they rewrite is theirs from then on; one they delete is gone.
-#[tokio::test(flavor = "multi_thread")]
-async fn the_person_edits_and_deletes_memories() {
-    let h = harness("memory-person", &[("lead", false)], json!({}));
-    write_memory(&h, "ws", "m-a", "测试命令");
-    let edited =
-        h.app.solos.memories.edit_memory("m-a", &json!({ "body": "用 just test", "kind": "howto" })).unwrap().unwrap();
-    assert_eq!((edited.body.as_str(), edited.kind, edited.who.as_str()), ("用 just test", MemoryKind::HowTo, "user"));
-    assert_eq!(edited.basis, MemoryBasis::Said, "the person vouches for what they wrote");
-    assert_eq!(edited.title, "测试命令", "what is not sent stays");
-    assert!(h.app.solos.memories.edit_memory("m-a", &json!({ "title": "" })).is_err());
-    assert!(h.app.solos.memories.edit_memory("m-a", &json!({ "kind": "rumor" })).is_err());
-    assert!(h.app.solos.memories.edit_memory("missing", &json!({})).unwrap().is_none());
-    assert!(h.app.solos.memories.delete_memory("m-a").unwrap());
-    assert!(!h.app.solos.memories.delete_memory("m-a").unwrap());
-    assert!(h.app.k.db.memories("ws").unwrap().is_empty());
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
 /// A run in English is told about its team memory in English, and so are its tools' answers; a
 /// consolidation in English is asked in English.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_run_in_english_hears_about_its_memories_in_english() {
     let h = harness("memory-english", &[("lead", false), ("m1", true)], json!({ "T1": ["hold:go"] }));
     h.app.k.save_language(&json!({ "language": "en" })).unwrap();
-    write_memory(&h, "ws", "m-a", "测试命令");
+    write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 starts", |e| subtask_event(e, "attempt.started", "T1")).await;
     let live = h.app.runs.run(&run).unwrap();
@@ -585,9 +533,11 @@ async fn a_run_in_english_hears_about_its_memories_in_english() {
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     let consolidation = h.app.solos.consolidate("ws").await.unwrap();
-    wait_until(&h.app, &consolidation, "the consolidation's layer", |_| !layer(&h, &consolidation, None).is_empty())
-        .await;
-    let brief = layer(&h, &consolidation, None);
+    wait_until(&h.app, &consolidation, "the consolidation's layer", |_| {
+        !layer(&h.app, &consolidation, None).is_empty()
+    })
+    .await;
+    let brief = layer(&h.app, &consolidation, None);
     assert!(brief.contains("You are consolidating") && brief.contains("Memory index (1):"), "{brief}");
     let sent = events(&h.app, &consolidation).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     assert!(sent.data.unwrap()["text"].as_str().unwrap().starts_with("Consolidate the team memory now."));

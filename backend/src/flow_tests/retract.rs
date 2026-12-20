@@ -1,13 +1,13 @@
 //! Flow tests of taking back the person's newest message (`Sessions::retract`,
 //! docs/domains/20261031-run_lifecycle.md#retract).
 
-use super::chats::{chat, replied, restart};
 use super::*;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_session::action::ActionReply;
 use janus_session::history::Speakers;
 use janus_session::history::recent_exchanges;
+use janus_solos::testkit::{chat, restart};
 use janus_view::Layout;
 
 /// What the conversation `key` offers to take back, as the app reads it.
@@ -56,7 +56,7 @@ async fn retract(h: &Harness, run: &str, to: Value, id: &str) -> Result<ActionRe
 #[tokio::test(flavor = "multi_thread")]
 async fn taking_back_the_message_at_work_stops_the_turn() {
     let h = harness("retract-running", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "[slow] 写错了").await;
+    let id = chat(&h.app.solos, "m1", "[slow] 写错了").await;
     wait_until(&h.app, &id, "the turn at work", |e| !prompts(e).is_empty()).await;
     let offer = offered(&h, &id, "member:lead");
     assert_eq!(offer["text"], "[slow] 写错了", "{offer}");
@@ -111,7 +111,7 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
 #[tokio::test(flavor = "multi_thread")]
 async fn taking_back_a_queued_message_leaves_the_turn_alone() {
     let h = harness("retract-queued", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "[slow] 先想想").await;
+    let id = chat(&h.app.solos, "m1", "[slow] 先想想").await;
     wait_until(&h.app, &id, "the turn at work", |e| !prompts(e).is_empty()).await;
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第二条" }));
     let second = sent(&events(&h.app, &id), "第二条");
@@ -150,7 +150,7 @@ async fn taking_back_a_queued_message_leaves_the_turn_alone() {
 #[tokio::test(flavor = "multi_thread")]
 async fn only_the_newest_message_can_be_taken_back() {
     let h = harness("retract-refused", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "第一条").await;
+    let id = chat(&h.app.solos, "m1", "第一条").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "第一条")).await;
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第二条" }));
     wait_until(&h.app, &id, "the second reply", |e| replied(e, "第二条")).await;
@@ -187,9 +187,9 @@ async fn only_the_newest_message_can_be_taken_back() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_closed_chat_takes_a_message_back_on_record() {
     let h = harness("retract-stored", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "旧的说法").await;
+    let id = chat(&h.app.solos, "m1", "旧的说法").await;
     wait_until(&h.app, &id, "the reply", |e| replied(e, "旧的说法")).await;
-    restart(&h, &id).await;
+    restart(&h.app.solos, &id).await;
     let old = sent(&events(&h.app, &id), "旧的说法");
     assert_eq!(offered(&h, &id, "member:lead")["id"], old.as_str(), "offered while the session is closed");
 

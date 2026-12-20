@@ -9,24 +9,7 @@ use janus_model::employee::file::EmployeeFile;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_session::action::ActionReply;
 use janus_solos::chat::NewChat;
-
-pub(super) fn replied(evs: &[Event], text: &str) -> bool {
-    evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
-}
-
-/// A command server in the library, so sessions get the library router (`janus-tools`).
-pub(super) async fn with_library_server(h: &Harness) {
-    let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
-    let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
-    h.app.library.import_mcp_config(&config.to_string()).await.unwrap();
-}
-
-/// Start a chat with `employee` and send it `text` once its session is open, as the app does.
-pub(super) async fn chat(h: &Harness, employee: &str, text: &str) -> String {
-    let id = h.app.solos.create_chat(NewChat { employee: employee.into(), ..NewChat::default() }).await.unwrap();
-    act(h, &id, json!({ "type": "message", "member": "lead", "text": text }));
-    id
-}
+use janus_solos::testkit::{chat, restart, with_library_server};
 
 /// A chat is a run of its own kind: its session opens right away with the system layer and waits
 /// for the person; the chosen employee answers in it, works in a fresh directory under Janus home,
@@ -35,7 +18,7 @@ pub(super) async fn chat(h: &Harness, employee: &str, text: &str) -> String {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     let h = harness("chat", &[("lead", false), ("m1", true)], json!({}));
-    with_library_server(&h).await;
+    with_library_server(&h.app.library).await;
     let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
     wait_until(&h.app, &id, "the session waiting for the person", |evs| {
         evs.iter().any(|e| {
@@ -120,7 +103,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_agent_cannot_reach_a_board() {
     let h = harness("chat-board", &[("lead", false), ("m1", true)], json!({}));
-    with_library_server(&h).await;
+    with_library_server(&h.app.library).await;
     let c = tool_chat(&h, false).await;
     let list = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
     assert!(
@@ -340,7 +323,7 @@ pub(super) struct ToolChat<'a> {
 pub(super) async fn tool_chat(h: &Harness, proposes: bool) -> ToolChat<'_> {
     let r = janus_library::testkit::test_employee("m1", json!({ "agent": "fake", "proposeEmployees": proposes }));
     h.app.k.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
-    let id = chat(h, "m1", "你好").await;
+    let id = chat(&h.app.solos, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     let log = h.calls();
     let mcp: Value = serde_json::from_str(log.lines().find(|l| l.starts_with("mcp ")).unwrap()[4..].trim()).unwrap();
@@ -471,120 +454,12 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
-/// Give `employee` standing instructions, so its sessions have a system layer of the person's own.
-fn with_instructions(h: &Harness, employee: &str) {
-    let r = janus_library::testkit::test_employee(employee, json!({ "agent": "fake", "prompt": "像朋友一样聊" }));
-    h.app.k.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
-}
-
-/// Lose the chat's live session the way a restart does: only the event log survives.
-pub(super) async fn restart(h: &Harness, id: &str) {
-    let old = h.app.solos.registry.remove(id).unwrap();
-    let conns: Vec<_> = old.hub.st.lock().unwrap().sessions.values().map(|s| s.conn.clone()).collect();
-    for c in conns {
-        c.kill().await;
-    }
-    h.app.k.db.set_run_status(id, RecordStatus::Interrupted).unwrap();
-}
-
-/// The system layers the stand-in agent saw, in order: (`new` or `load`, session, layer).
-fn layers(h: &Harness) -> Vec<(String, String, String)> {
-    h.calls()
-        .lines()
-        .filter_map(|l| l.strip_prefix("layer "))
-        .map(|l| {
-            let mut p = l.splitn(3, ' ');
-            let (m, s, t) = (p.next().unwrap(), p.next().unwrap(), p.next().unwrap());
-            (m.to_string(), s.to_string(), serde_json::from_str::<String>(t).unwrap())
-        })
-        .collect()
-}
-
-/// What Janus recorded as going into the system layer (`session.prompt` with a `via`), by channel.
-fn recorded_layer(evs: &[Event]) -> Vec<String> {
-    evs.iter()
-        .filter(|e| e.kind.as_str() == "session.prompt")
-        .filter_map(|e| e.data.as_ref().filter(|d| d["via"].is_string()))
-        .map(|d| d["channel"].as_str().unwrap_or_default().to_string())
-        .collect()
-}
-
-/// After a restart the chat is not live; the next message reopens it, back in the session it had.
-/// The session is loaded with exactly the system layer it opened with, so the agent is told
-/// nothing again: no history, no second copy of the instructions, and nothing new recorded.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_chat_reopens_with_the_next_message() {
-    let h = harness("chat-reopen", &[("lead", false), ("m1", true)], json!({}));
-    with_instructions(&h, "m1");
-    let id = chat(&h, "m1", "你好").await;
-    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    let sid = events(&h.app, &id)
-        .iter()
-        .find_map(|e| {
-            e.data.as_ref()?["session"].as_str().filter(|_| e.kind.as_str() == "member.status").map(str::to_owned)
-        })
-        .unwrap();
-    let before = recorded_layer(&events(&h.app, &id));
-    assert_eq!(before, vec!["instructions".to_string()], "a new chat records only the employee's instructions");
-
-    restart(&h, &id).await;
-    let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
-    assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
-    wait_until(&h.app, &id, "the reply after reopening", |e| replied(e, "还在吗")).await;
-    assert!(h.calls().contains(&format!("load {sid}")), "the old session is loaded");
-    assert_eq!(status(&h.app, &id), "running");
-    let seen = layers(&h);
-    assert_eq!(seen.len(), 2, "{seen:?}");
-    assert_eq!((seen[1].0.as_str(), seen[1].1.as_str()), ("load", sid.as_str()));
-    assert_eq!(seen[1].2, seen[0].2, "the loaded session gets the system layer it opened with");
-    assert!(seen[1].2.contains("像朋友一样聊") && !seen[1].2.contains("最近的对话"), "{}", seen[1].2);
-    assert_eq!(recorded_layer(&events(&h.app, &id)), before, "nothing new went into the loaded session");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A chat whose old session cannot be loaded goes on in a new one that gets the conversation so
-/// far, recorded as history and never as Janus's collaboration instructions. Codex reads its
-/// system layer from its environment, so it gets a new runtime started with the history in it.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_chat_that_cannot_load_its_session_starts_one_with_its_history() {
-    for kind in ["claude", "codex"] {
-        let h = harness(&format!("chat-fresh-{kind}"), &[("lead", false), ("m1", true)], json!({}));
-        let mut c = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
-        c["kind"] = json!(kind);
-        h.app.k.db.put_config(ConfigKind::Agent, "fake", &c, now_ms()).unwrap();
-        with_instructions(&h, "m1");
-        let id = chat(&h, "m1", "你好").await;
-        wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-
-        restart(&h, &id).await;
-        std::fs::write(h.dir.join("fake").join("fail-load"), "").unwrap();
-        let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
-        assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
-        wait_until(&h.app, &id, "the reply in a new session", |e| replied(e, "还在吗")).await;
-        let seen = layers(&h);
-        let (method, _, layer) = seen.last().unwrap();
-        assert_eq!(method, "new", "{kind}: {seen:?}");
-        assert!(layer.contains("最近的对话") && layer.contains("你好"), "{kind}: {layer}");
-        assert!(layer.contains("像朋友一样聊") && !layer.contains("还在吗"), "{kind}: {layer}");
-        let channels = recorded_layer(&events(&h.app, &id));
-        assert_eq!(channels, vec!["instructions", "history", "instructions"], "{kind}");
-        // A chat in English gets its history in English.
-        let english = janus_solos::solo::conversation::said_so_far(&events(&h.app, &id), janus_base::lang::Lang::En);
-        assert!(
-            english.starts_with("This conversation with the user continues")
-                && english.contains("Recent conversation:\n"),
-            "{english}"
-        );
-        let _ = std::fs::remove_dir_all(&h.dir);
-    }
-}
-
 /// Deleting a chat stops its session and removes its directory with everything Janus kept; a
 /// employee without an agent cannot be chatted with.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_is_deleted_with_its_directory() {
     let h = harness("chat-delete", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "写个文件").await;
+    let id = chat(&h.app.solos, "m1", "写个文件").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "写个文件")).await;
     let dirs = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id);
     std::fs::write(dirs.work.join("notes.md"), "scratch").unwrap();
@@ -637,7 +512,7 @@ async fn a_chat_is_deleted_with_its_directory() {
 #[tokio::test(flavor = "multi_thread")]
 async fn deleting_a_chat_waits_for_a_log_being_made() {
     let h = harness("chat-delete-opening", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "你好").await;
+    let id = chat(&h.app.solos, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
     let run = h.app.solos.solo(&id).unwrap();
     let dirs = RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id);
@@ -663,203 +538,6 @@ async fn deleting_a_chat_waits_for_a_log_being_made() {
     assert!(run.hub.log.closed(), "what still opens for it sees the mark and makes no log");
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert!(!dirs.logs.exists(), "nothing writes there again");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A first message the service refuses (an image that is not one) does not title the chat; the
-/// first one it takes does (FL-15).
-#[tokio::test(flavor = "multi_thread")]
-async fn a_refused_message_does_not_title_a_chat() {
-    let h = harness("chat-title", &[("lead", false), ("m1", true)], json!({}));
-    let id = h.app.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
-    let r = h.app.solos.solo(&id).unwrap();
-    let bad = json!({ "type": "message", "member": "lead", "text": "草稿", "images": [{ "data": "not base64!", "name": "x.png" }] });
-    assert!(h.app.solos.solo_action(&r, &action_of(bad)).is_err());
-    assert_eq!(serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "");
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "正式的问题" }));
-    assert_eq!(serde_json::to_value(h.app.k.db.record(&id).unwrap().unwrap()).unwrap()["goal"], "正式的问题");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// Switching the model (or any control) of an open chat keeps the chat working: the next message
-/// is answered in the same session.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_chat_takes_messages_after_a_control_switch() {
-    let h = harness("chat-control", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "你好").await;
-    wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
-    act(&h, &id, json!({ "type": "control", "member": "lead", "id": "mode", "value": "full", "via": "config" }));
-    wait_until(&h.app, &id, "the switch", |e| has(e, "session.control")).await;
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "换了之后" }));
-    wait_until(&h.app, &id, "the reply after the switch", |e| replied(e, "换了之后")).await;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// Stopping a chat's turn leaves the chat waiting for the next message: no takeover, and the next
-/// message is answered in the same session.
-#[tokio::test(flavor = "multi_thread")]
-async fn stopping_a_chat_turn_waits_for_the_next_message() {
-    let h = harness("chat-stop", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "[slow] 想一想").await;
-    wait_until(&h.app, &id, "the turn at work", |e| {
-        e.iter()
-            .any(|x| x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
-    })
-    .await;
-    act(&h, &id, json!({ "type": "interrupt", "member": "lead" }));
-    wait_until(&h.app, &id, "the stop", |e| has(e, "session.interrupted")).await;
-    let stop = events(&h.app, &id).into_iter().find(|e| e.kind.as_str() == "session.interrupted").unwrap();
-    assert!(stop.text.contains("停止") && !stop.text.contains("接管"), "{}", stop.text);
-    assert!(!has(&events(&h.app, &id), "session.taken_over"));
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "下一条" }));
-    wait_until(&h.app, &id, "the next reply", |e| replied(e, "下一条")).await;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// Messages queued behind a running turn go in as the person sent them: a slash command as a turn
-/// of its own (joined to other words, the agent reads it as words), the plain messages before it
-/// together. A sentence and `/compact` queued together make two turns, the second `/compact` alone.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_queued_slash_command_goes_in_as_a_turn_of_its_own() {
-    let h = harness("chat-queued-command", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "[hold] 先等等").await;
-    wait_until(&h.app, &id, "the turn at work", |e| {
-        e.iter()
-            .any(|x| x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup"))
-    })
-    .await;
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "先看 README" }));
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "/compact" }));
-    wait_until(&h.app, &id, "both queued", |e| {
-        e.iter()
-            .filter(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().unwrap()["delivery"] == "queued")
-            .count()
-            == 2
-    })
-    .await;
-    std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
-    wait_until(&h.app, &id, "the command's own turn", |e| replied(e, "/compact")).await;
-    let evs = events(&h.app, &id);
-    let replies: Vec<&str> = evs
-        .iter()
-        .filter(|e| e.kind.as_str() == "member.message")
-        .map(|e| e.data.as_ref().unwrap()["text"].as_str().unwrap())
-        .collect();
-    assert_eq!(replies, ["回复：[hold] 先等等", "回复：先看 README", "回复：/compact"], "two turns, the command alone");
-    let delivered: Vec<usize> = evs
-        .iter()
-        .filter(|e| e.kind.as_str() == "message.delivered")
-        .map(|e| e.data.as_ref().unwrap()["ids"].as_array().unwrap().len())
-        .collect();
-    assert_eq!(delivered, [1, 1], "each turn delivers its own");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A steered message the agent never confirms may still have reached it: it is on record as cut
-/// into the turn, unconfirmed, and not sent again when the turn ends. One the agent turns down
-/// with an error waits for the turn to end and goes in then.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_steer_without_an_answer_is_not_sent_again() {
-    let h = harness_with("chat-steer-unsure", &[("lead", false), ("m1", true)], json!({}), |c| {
-        c.sessions.steer_timeout = Duration::from_millis(300)
-    });
-    std::fs::write(h.dir.join("fake/steer"), "").unwrap();
-    std::fs::write(h.dir.join("fake/steer-mute"), "").unwrap();
-    let at_work = |e: &[Event]| {
-        e.iter()
-            .filter(|x| {
-                x.kind.as_str() == "session.prompt" && x.data.as_ref().is_some_and(|d| d["channel"] == "followup")
-            })
-            .count()
-    };
-    let id = chat(&h, "m1", "[hold] 先等等").await;
-    wait_until(&h.app, &id, "the turn at work", |e| at_work(e) == 1).await;
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "补一句" }));
-    let routed = |e: &[Event], how: &str| {
-        e.iter().any(|x| x.kind.as_str() == "message.routed" && x.data.as_ref().is_some_and(|d| d["delivery"] == how))
-    };
-    wait_until(&h.app, &id, "routed", |e| routed(e, "steer")).await;
-    let evs = events(&h.app, &id);
-    let steer = evs
-        .iter()
-        .find(|e| e.kind.as_str() == "message.routed" && e.data.as_ref().unwrap()["delivery"] == "steer")
-        .unwrap();
-    assert_eq!(steer.data.as_ref().unwrap()["unconfirmed"], true, "no answer: it may have gone in");
-    assert!(!has(&evs, "message.delivered"), "not on record as read");
-    std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
-    wait_until(&h.app, &id, "the turn's reply", |e| replied(e, "[hold] 先等等")).await;
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "下一条" }));
-    wait_until(&h.app, &id, "the next turn", |e| replied(e, "下一条")).await;
-    let evs = events(&h.app, &id);
-    assert!(!replied(&evs, "补一句"), "the steered message did not go in again as a turn");
-    assert_eq!(h.calls().matches("steer 补一句").count(), 1, "steered once");
-
-    // Turned down: it waits for the turn and goes in then.
-    std::fs::remove_file(h.dir.join("fake/steer-mute")).unwrap();
-    std::fs::write(h.dir.join("fake/steer-refuse"), "").unwrap();
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "[hold] 再等等" }));
-    wait_until(&h.app, &id, "the third turn at work", |e| at_work(e) == 3).await;
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "再补一句" }));
-    wait_until(&h.app, &id, "queued", |e| routed(e, "queued")).await;
-    std::fs::write(h.dir.join("fake/chat-go"), "").unwrap();
-    wait_until(&h.app, &id, "the refused message as a turn", |e| replied(e, "再补一句")).await;
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A long reply is recorded whole, its end included: only the event's one-line text is cut.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_long_reply_is_kept_whole() {
-    let h = harness("chat-long-reply", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "[long] 写长一点").await;
-    wait_until(&h.app, &id, "the reply", |e| {
-        e.iter().any(|x| {
-            x.kind.as_str() == "member.message" && x.data.as_ref().unwrap()["text"].as_str().unwrap().contains("回复：")
-        })
-    })
-    .await;
-    let said: String = events(&h.app, &id)
-        .iter()
-        .filter(|e| e.kind.as_str() == "member.message")
-        .map(|e| e.data.as_ref().unwrap()["text"].as_str().unwrap().to_string())
-        .collect();
-    assert!(said.chars().count() > 12_000, "{}", said.chars().count());
-    assert!(said.contains("第 500 行：") && said.ends_with("回复：[long] 写长一点"), "the end is kept");
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A turn the agent ends short of done (its reply at the length limit, its steps at their limit,
-/// a refusal) is on record with the reason, for the conversation to say what happened; the chat
-/// goes on as usual.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_turn_stopped_short_is_on_record_with_its_reason() {
-    let h = harness("chat-stopped", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "[stop:max_tokens] 写长一点").await;
-    wait_until(&h.app, &id, "the stop", |e| has(e, "turn.stopped")).await;
-    let evs = events(&h.app, &id);
-    let stop = evs.iter().find(|e| e.kind.as_str() == "turn.stopped").unwrap();
-    assert_eq!(stop.data.as_ref().unwrap()["reason"], "max_tokens");
-    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "接着写" }));
-    wait_until(&h.app, &id, "the next turn", |e| replied(e, "接着写")).await;
-    assert_eq!(
-        events(&h.app, &id).iter().filter(|e| e.kind.as_str() == "turn.stopped").count(),
-        1,
-        "end_turn says nothing"
-    );
-    let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A notice the agent sends (Janus offers `session.notices`) is on record for the session to
-/// show; it does not go back to the agent.
-#[tokio::test(flavor = "multi_thread")]
-async fn an_agents_notice_is_on_record() {
-    let h = harness("chat-notice", &[("lead", false), ("m1", true)], json!({}));
-    let id = chat(&h, "m1", "[notice] 你好").await;
-    wait_until(&h.app, &id, "the reply", |e| replied(e, "[notice] 你好")).await;
-    let evs = events(&h.app, &id);
-    let notice = evs.iter().find(|e| e.kind.as_str() == "session.notice").expect("the notice");
-    let d = notice.data.as_ref().unwrap();
-    assert_eq!((d["severity"].as_str(), d["title"].as_str()), (Some("warning"), Some("MCP server unavailable")));
-    assert_eq!(d["description"], "Continuing without it.");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -895,7 +573,7 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     let open = menu(&id);
     assert!(open.rows.iter().any(|r| r.label == "/found-skill") && open.note.is_none(), "{open:?}");
 
-    restart(&h, &id).await;
+    restart(&h.app.solos, &id).await;
     assert_eq!(menu(&id).note.as_deref(), Some("上次会话的命令，接上后可能有变"), "a closed session's list");
     let body = json!({ "type": "message", "member": "lead", "text": "还在吗" });
     assert!(matches!(h.app.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
@@ -914,27 +592,4 @@ async fn a_chat_keeps_the_commands_its_session_offers() {
     assert_eq!(labels, newest);
     assert_eq!(borrowed.note.as_deref(), Some("这个 Agent 上次会话的命令，会话打开后可能有变"));
     let _ = std::fs::remove_dir_all(&h.dir);
-}
-
-/// A first message that cannot be sent (a picture that is not one) leaves the chat started: its
-/// id comes back, so the page opens on it, and the chat says why the message did not go and what
-/// it said, so the person can send it again.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_first_message_that_cannot_go_leaves_the_chat_and_says_so() {
-    let h = harness("chat-unsent", &[("lead", false), ("m1", true)], json!({}));
-    let req = NewChat {
-        employee: "m1".into(),
-        text: "看看这张图".into(),
-        images: vec![json!({ "data": "not base64!", "name": "a.png" })],
-        ..NewChat::default()
-    };
-    let id = h.app.solos.create_chat(req).await.expect("the chat is there all the same");
-    assert!(h.app.k.db.record(&id).unwrap().is_some());
-    let evs = events(&h.app, &id);
-    let notice = evs.iter().find(|e| e.kind.as_str() == "session.notice").expect("the chat says it");
-    let d = notice.data.as_ref().unwrap();
-    assert_eq!((d["severity"].as_str(), notice.actor.as_str()), (Some("warning"), "janus"));
-    let said = d["description"].as_str().unwrap();
-    assert!(said.contains("base64") && said.contains("看看这张图"), "{said}");
-    assert!(!has(&evs, "user.message"), "nothing was sent");
 }

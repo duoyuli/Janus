@@ -12,11 +12,14 @@
 
 pub mod api;
 pub mod chat;
+#[cfg(test)]
+mod flow_tests;
 pub mod loops;
 pub mod memory;
 pub mod ports;
 pub mod solo;
 pub mod testkit;
+pub mod tools;
 
 use crate::chat::Settling;
 use crate::loops::LoopClock;

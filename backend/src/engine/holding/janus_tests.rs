@@ -19,7 +19,7 @@ use janus_session::converse::{member_spec, standing_instructions, system_layer};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
-/// The tools a run or a Solo of `kind` gives `seat` (`Holding::tools`), a Solo's one member
+/// The tools a run or a Solo of `kind` gives `seat` (`App::session_tools`), a Solo's one member
 /// proposing digital employees or not.
 fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     match kind.solo() {

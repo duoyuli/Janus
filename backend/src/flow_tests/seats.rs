@@ -7,10 +7,6 @@ use janus_session::action::ActionReply;
 use janus_solos::chat::NewChat;
 use janus_view::Layout;
 
-fn replied(evs: &[Event], text: &str) -> bool {
-    evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))
-}
-
 fn parked(evs: &[Event], why: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "session.parked" && e.data.as_ref().is_some_and(|d| d["reason"] == why))
 }

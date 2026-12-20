@@ -2,7 +2,6 @@
 //! follow-up, suggested to the recruiter, whose goal has the memories, the person's words and to
 //! whom, and the runs they were said in; one that kept none, or was undone, leaves none.
 
-use super::memory::{remember, write_memory};
 use super::*;
 use crate::steward::store::teams::DispatchTarget;
 use crate::steward::store::wiki::WikiDb;
@@ -12,6 +11,7 @@ use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::RecordKind;
+use janus_solos::testkit::{remember, write_memory};
 
 /// A delivered goal run of team `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
 /// in which checks failed at length, then the person said things to both and turned down a
@@ -88,7 +88,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
         h.app.k.db.put_config(ConfigKind::Employee, id, &e, now_ms()).unwrap();
     }
     delivered_with_words(&h, "r-done");
-    write_memory(&h, "ws", "m-a", "测试命令");
+    write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
 
     // It wrote a preference: a follow-up, from Janus, for the team, with the steward never set up.
     let first = consolidate(&h, &[preference("先给计划再动手"), remember("怎么跑测试")]).await;

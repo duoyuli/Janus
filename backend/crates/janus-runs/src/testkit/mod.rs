@@ -1,10 +1,10 @@
 //! What tests of goal runs, and of the service above them, share: `Runs` over a fresh home with
 //! the stand-in runtimes, the ports to the parts beside it answering nothing, and a run in memory
-//! with no service behind it; what flow tests share is in `flow`. Always compiled, used only by
+//! with no service behind it; what goal runs' flow tests add to the session layer's
+//! (`janus_session::testkit::flow`) is in `flow`. Always compiled, used only by
 //! tests (`testkit_is_used_only_by_tests`).
 
 pub mod flow;
-pub mod router;
 
 use crate::orchestrator::{Run, RunRecord};
 use crate::{Runs, RunsConfig};

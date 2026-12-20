@@ -1,20 +1,16 @@
 //! Goal runs' flow tests' harness: goal runs alone over a fresh home, served on a local port as
 //! a real Janus serves them, with the board as the `janus` server their agents call, over the
-//! scene and the waits every flow test shares (`testkit::flow`).
+//! scene and the waits every flow test shares (`janus_session::testkit::flow`) and what goal
+//! runs' flows add (`testkit::flow`).
 
 use super::*;
 use crate::board;
 use crate::testkit::Setup;
 pub(super) use crate::testkit::flow::*;
-use axum::Router;
-use axum::extract::{Path as UrlPath, State};
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
-use axum::routing::post;
-use janus_kernel::http::{ApiError, ApiResult, Body, reply};
 use janus_model::tools::Toolset;
 use janus_session::action::{ActionReply, ActionRequest};
 use janus_session::mcp::{JanusTools, let_in, no_such_tool};
+pub(super) use janus_session::testkit::flow::*;
 
 pub(super) struct Harness {
     pub(super) runs: Arc<Runs>,
@@ -61,12 +57,14 @@ impl JanusTools for Board<'_> {
     }
 }
 
-/// Goal runs serve their board alone.
-impl Serving for Runs {
+impl GoalServing for Runs {
     fn goal_runs(&self) -> Arc<Runs> {
         self.me.upgrade().unwrap()
     }
+}
 
+/// Goal runs serve their board alone.
+impl Serving for Runs {
     fn secret(&self, id: &str) -> String {
         self.run(id).map(|r| r.hub.st.lock().unwrap().mcp_token.clone()).unwrap_or_default()
     }
@@ -84,55 +82,6 @@ impl Serving for Runs {
         let_in(&*run, token, seat)?;
         self.sessions.router_request(&run, seat, req).await
     }
-}
-
-/// The answer to one MCP message, as the service gives it.
-fn mcp_reply(answer: Result<Option<Value>>) -> ApiResult {
-    match answer {
-        Ok(Some(response)) => reply(response),
-        Ok(None) => Ok(StatusCode::ACCEPTED.into_response()),
-        Err(err) => Err(ApiError::forbidden(format!("{err:#}"))),
-    }
-}
-
-/// The sessions' MCP servers at the paths the service serves them at: the board and the library's
-/// router.
-fn router(runs: Arc<Runs>) -> Router {
-    type Seat = (String, String, String);
-    async fn lead(
-        State(r): State<Arc<Runs>>,
-        UrlPath((_, id, token)): UrlPath<Seat>,
-        Body(b): Body<Value>,
-    ) -> ApiResult {
-        mcp_reply(r.janus(&id, &token, &SessionKey::Lead, b).await)
-    }
-    async fn subtask(
-        State(r): State<Arc<Runs>>,
-        UrlPath((_, id, token, s)): UrlPath<(String, String, String, String)>,
-        Body(b): Body<Value>,
-    ) -> ApiResult {
-        mcp_reply(r.janus(&id, &token, &SessionKey::Subtask(s), b).await)
-    }
-    async fn lead_tools(
-        State(r): State<Arc<Runs>>,
-        UrlPath((_, id, token)): UrlPath<Seat>,
-        Body(b): Body<Value>,
-    ) -> ApiResult {
-        mcp_reply(r.routed(&id, &token, &SessionKey::Lead, b).await)
-    }
-    async fn subtask_tools(
-        State(r): State<Arc<Runs>>,
-        UrlPath((_, id, token, s)): UrlPath<(String, String, String, String)>,
-        Body(b): Body<Value>,
-    ) -> ApiResult {
-        mcp_reply(r.routed(&id, &token, &SessionKey::Subtask(s), b).await)
-    }
-    Router::new()
-        .route("/mcp/{owner}/{id}/{token}/lead", post(lead))
-        .route("/mcp/{owner}/{id}/{token}/subtask/{subtask}", post(subtask))
-        .route("/mcp/{owner}/{id}/{token}/lead/tools", post(lead_tools))
-        .route("/mcp/{owner}/{id}/{token}/subtask/{subtask}/tools", post(subtask_tools))
-        .with_state(runs)
 }
 
 /// `members`: (employee id, writable). The first one leads.
@@ -161,7 +110,7 @@ pub(super) fn served_runs(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Runs>
         s.shared.addr = addr;
         set(s)
     });
-    serve(listener, router(runs.clone()));
+    serve(listener, mcp_router(runs.clone()));
     runs
 }
 

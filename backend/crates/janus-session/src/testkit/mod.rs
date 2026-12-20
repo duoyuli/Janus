@@ -1,5 +1,10 @@
 //! What tests of the session layer, and of the parts above, share: a `Sessions` over a fresh home
-//! with the stand-in runtimes and today's default employees, its ports answering nothing.
+//! with the stand-in runtimes and today's default employees, its ports answering nothing; what
+//! flow tests share is in `flow`, reaching the library's router as a session does in `router`.
+//! Always compiled, used only by tests (`testkit_is_used_only_by_tests`).
+
+pub mod flow;
+pub mod router;
 
 use crate::Sessions;
 use crate::config::{IDLE_AFTER, STALL_AFTER, SessionsConfig};

@@ -1,7 +1,7 @@
 //! Artifacts in a run: a chat's agent publishes a page and new versions of it, finds and reads
 //! them, and what the person leaves on a version's page comes back to it as one message.
 
-use super::chats::{replied, tool_chat};
+use super::chats::tool_chat;
 use super::*;
 use crate::engine::holding::artifact_tool::PageComment;
 use janus_kernel::records::RecordsDb;

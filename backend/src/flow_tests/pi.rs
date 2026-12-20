@@ -4,6 +4,7 @@
 //! behind the stand-in Pi runtime acts as `pi-acp` does (`as_pi` in testdata/fake_acp.py).
 
 use super::*;
+use janus_solos::testkit::chat;
 
 /// A chat with an employee on Pi opens the same way, and its first reply is the agent's answer
 /// alone.
@@ -11,8 +12,8 @@ use super::*;
 async fn a_chat_on_pi_answers_without_the_startup_banner() {
     let h = harness("pi-chat", &[("lead", false), ("m1", true)], json!({}));
     on_pi(&h, "m1");
-    let id = super::chats::chat(&h, "m1", "你好").await;
-    wait_until(&h.app, &id, "the reply", |e| super::chats::replied(e, "你好")).await;
+    let id = chat(&h.app.solos, "m1", "你好").await;
+    wait_until(&h.app, &id, "the reply", |e| replied(e, "你好")).await;
     let evs = events(&h.app, &id);
     assert!(no_banner(&evs), "the startup banner is not the agent's words");
     let reply = evs.iter().find(|e| e.kind.as_str() == "member.message").unwrap();

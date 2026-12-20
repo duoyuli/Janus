@@ -7,7 +7,7 @@
 
 use super::*;
 use janus_kernel::records::RecordsDb;
-use janus_runs::testkit::router::*;
+use janus_session::testkit::router::*;
 
 /// The tools the session is given: the router's own, never the servers'.
 async fn listed(h: &Harness, at: &Credential) -> Vec<String> {

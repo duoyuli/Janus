@@ -1,5 +1,6 @@
 //! The service's flow tests' harness: an app served as a real Janus serves one, over the scene
-//! and the waits every flow test shares (`janus_runs::testkit::flow`), and what only the service
+//! and the waits every flow test shares (`janus_session::testkit::flow`) with what goal runs' flows
+//! add (`janus_runs::testkit::flow`), and what only the service
 //! does there: reach a Solo's sessions, hear the global stream, stop every holder at a restart.
 
 use super::*;
@@ -7,6 +8,7 @@ use crate::app::Configs;
 use crate::engine::holding::Holding;
 use crate::engine::holding::on_holding;
 pub(super) use janus_runs::testkit::flow::*;
+pub(super) use janus_session::testkit::flow::*;
 
 pub(super) struct Harness {
     pub(super) app: Arc<App>,
@@ -26,12 +28,14 @@ impl Stage for Harness {
     }
 }
 
-/// The service serves the `janus` tools of a run's and a Solo's sessions alike.
-impl Serving for App {
+impl GoalServing for App {
     fn goal_runs(&self) -> Arc<janus_runs::Runs> {
         self.runs.clone()
     }
+}
 
+/// The service serves the `janus` tools of a run's and a Solo's sessions alike.
+impl Serving for App {
     fn secret(&self, id: &str) -> String {
         self.holding(id).map(|r| on_holding!(&r, h => h.hub.st.lock().unwrap().mcp_token.clone())).unwrap_or_default()
     }

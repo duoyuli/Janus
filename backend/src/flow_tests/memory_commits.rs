@@ -4,7 +4,6 @@
 //! rebased or squashed too); a team that does not read them, or is not in a repository,
 //! consolidates as before.
 
-use super::memory::{layer, remember, write_memory};
 use super::*;
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
@@ -13,6 +12,7 @@ use janus_kernel::testkit::TestRecords;
 use janus_model::record::log::ev;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_solos::memory::store::MemoryDb;
+use janus_solos::testkit::{remember, write_memory};
 
 /// Team `ws` reads its repository's commits, or not, in folder `path` (none: as it is).
 fn set_team(h: &Harness, read_commits: bool, path: Option<&Path>) {
@@ -110,8 +110,8 @@ async fn a_git_team_with_no_memories_starts_its_first_consolidation_from_its_com
         assert!(!prompt.contains(leak), "{leak}: {prompt}");
     }
     assert_eq!(h.app.solos.memories.told_commits(&first), 2);
-    wait_until(&h.app, &first, "its layer", |_| !layer(&h, &first, None).is_empty()).await;
-    assert!(layer(&h, &first, None).contains("提示里有仓库的提交记录"));
+    wait_until(&h.app, &first, "its layer", |_| !layer(&h.app, &first, None).is_empty()).await;
+    assert!(layer(&h.app, &first, None).contains("提示里有仓库的提交记录"));
     // What it keeps from the commits is marked as written after outside content, and inferred:
     // it checked nothing.
     let mut checked = remember("发布先打日期标签");
@@ -147,7 +147,7 @@ async fn a_later_consolidation_is_told_only_the_commits_made_outside_janus() {
         .insert_record(last, RecordKind::Solo(SoloKind::Consolidation), "整理", "/tmp", &config, now_ms())
         .unwrap();
     h.app.k.db.set_solo_status(last, RecordStatus::Delivered).unwrap();
-    write_memory(&h, "ws", "m-a", "测试命令");
+    write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
     tokio::time::sleep(second).await;
     let mine = commit(&h, "src/a.rs", "The person's change outside Janus");
     // A run of Janus's brought two commits back onto the person's one.
@@ -179,7 +179,7 @@ async fn a_later_consolidation_is_told_only_the_commits_made_outside_janus() {
 async fn a_later_consolidation_reads_by_the_branch_and_leaves_out_every_run_s_commits() {
     let h = harness("memory-commits-graph", &[("lead", false), ("m1", true)], json!({}));
     set_team(&h, true, None);
-    write_memory(&h, "ws", "m-a", "测试命令");
+    write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
     commit(&h, "src/p0.rs", "The person's change before");
     let began = head(&h.repo);
     consolidated(&h, "r-last", Some(&began));
@@ -296,7 +296,7 @@ async fn an_old_repository_starts_its_first_consolidation_from_its_latest_commit
     wait_until(&h.app, &first, "it ends", |_| status(&h.app, &first) == "delivered").await;
 
     // Consolidated once, the next is told the commits since it: none, not the latest again.
-    write_memory(&h, "ws", "m-a", "测试命令");
+    write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
     let id = h.app.solos.consolidate("ws").await.unwrap();
     let prompt = prompt_of(&h, &id).await;
     assert!(!prompt.contains("提交记录"), "{prompt}");
@@ -383,12 +383,12 @@ async fn a_team_that_reads_no_commits_consolidates_as_before() {
     h.app.solos.first_from_commits("ws");
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(consolidations(&h).is_empty());
-    write_memory(&h, "ws", "m-a", "测试命令");
+    write_memory(&h.app.k.db, "ws", "m-a", "测试命令");
     let id = h.app.solos.consolidate("ws").await.unwrap();
     let prompt = prompt_of(&h, &id).await;
     assert!(prompt.starts_with("现在整理团队记忆。") && !prompt.contains("提交记录"), "{prompt}");
     assert_eq!(h.app.solos.memories.told_commits(&id), 0);
-    wait_until(&h.app, &id, "its layer", |_| !layer(&h, &id, None).is_empty()).await;
-    assert!(!layer(&h, &id, None).contains("提交记录"));
+    wait_until(&h.app, &id, "its layer", |_| !layer(&h.app, &id, None).is_empty()).await;
+    assert!(!layer(&h.app, &id, None).contains("提交记录"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

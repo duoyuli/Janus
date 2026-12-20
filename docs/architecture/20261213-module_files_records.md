@@ -36,7 +36,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-session/src/about_you.rs` | 会话开始时给不给「关于你」（`Sessions::about_you`）：团队关了就不给，否则经 `AboutYouSource` 问管家，见[关于你](../domains/20261206-steward_wiki.md#about_you)；目标 Run 属于哪个团队（`run_team`） |
 | `backend/crates/janus-session/src/above.rs` | 会话层往持有者以外的上层问的两件事：会话开始时的「关于你」（`AboutYouSource`，管家的 Wiki 回答）、撤回前用户在会话里最后说的话（`SaidSource`，视图回答），见[端口](../decisions/20261219-ports_between_packages.md) |
 | `backend/crates/janus-session/src/ask_user.rs` | 持有者交给用户的提问，负责人和值班共用：交出（`escalate`，工具 `ask_user`）和撤回用户在对话里答了的（`settle_questions`） |
-| `backend/crates/janus-session/src/testkit.rs` | 上层测试共用的会话层：测试的 `SessionsConfig`、建在测试资源库上的 `Sessions`（端口给空实现）、取出登记表里全部持有者的 `drain` |
+| `backend/crates/janus-session/src/testkit/mod.rs` | 上层测试共用的会话层：测试的 `SessionsConfig`、建在测试资源库上的 `Sessions`（端口给空实现）、取出登记表里全部持有者的 `drain`；`flow.rs` 是各包流程测试共用的夹具（`Serving`、`Stage`、场景、替身 Agent、等待、经 HTTP 调用 `janus` 工具的 `mcp_router`），`router.rs` 是资源库路由的流程测试用的替身服务器 |
 | `backend/crates/janus-ports/src/lib.rs` | 功能之间的端口（[ADR](../decisions/20261219-ports_between_packages.md)）：签名只用功能之下各包的类型，由另一个功能实现、组合根装配 |
 | `backend/crates/janus-session/src/log.rs` | 持有者的事件记录（`Log`：序号，删除后不再写）和写入（`Sessions::write`、`Sessions::store`：给 `Ev` 加上记录 id、时间和序号），成员状态的事件（`status_ev`） |
 | `backend/crates/janus-session/src/history.rs` | 持有者的日志里会话的过去，给重新打开的会话用：最近说过的话（`recent_exchanges`）、没送到 Agent 的消息（`restore_notes`）、交给用户还没回答的提问（`open_lead_questions`）、Janus 停下时用户是否接管着会话（`held_when_stopped`）；目标 Run 和 Solo 共用 |
@@ -98,7 +98,7 @@ ACP 客户端和会话层的文件分成两张表。
 
 | 文件 | 职责 |
 | --- | --- |
-| `backend/crates/janus-solos/src/lib.rs` | Solo 的服务对象 `Solos`（叶子包 `janus-solos`）：持有内存里的 Solo、按种类的 `KindHooks`、值班的时钟、整理的先后、提议的锁和它往外问的端口（`GoalRuns`、`RecordViews`），自己听总线（值班、团队记忆、整理，资源库条目改了时停掉各 Solo 的服务器）；`ports.rs` 是它实现的 `SoloStarts` 和 `Memories` 实现的 `TeamMemory`，`api.rs` 是这部分的 HTTP 路由，`testkit/` 是上层测试用的测试数据库和看值班时钟的函数 |
+| `backend/crates/janus-solos/src/lib.rs` | Solo 的服务对象 `Solos`（叶子包 `janus-solos`）：持有内存里的 Solo、按种类的 `KindHooks`、值班的时钟、整理的先后、提议的锁和它往外问的端口（`GoalRuns`、`RecordViews`），自己听总线（值班、团队记忆、整理，资源库条目改了时停掉各 Solo 的服务器）；`ports.rs` 是它实现的 `SoloStarts` 和 `Memories` 实现的 `TeamMemory`，`api.rs` 是这部分的 HTTP 路由，`tools.rs` 是 Solo 会话的 `janus` 工具（按种类给出、在团队目录里的对话加上只读的团队记忆，以及按种类调用），`testkit/` 是上层测试用的测试数据库、建在它上面的 `Solos`、看值班时钟的函数和流程测试的辅助函数 |
 | `backend/crates/janus-solos/src/solo/mod.rs` | Solo：一名 Agent 单独做的事（`Solo`、`SoloRecord`），持有一个 `Hub`，是会话层的另一个持有者 |
 | `backend/crates/janus-solos/src/solo/kind.rs` | Solo 的种类（`SoloKind`：对话、值班的会话、整理团队记忆）和按种类不同的地方：只看种类的规则是列出三种的 `match`（`janus` 工具、会话日志、打开时的状态说明、闲置时是否关掉）；只有种类自己的模块知道的事是 `KindHooks`（系统层里的协作说明、一轮结束和会话出错后的收尾、用户回答提问之后），由 `Solos::kinds` 交给各种类，值班的在 `loops`（`LoopHooks`），整理的在 `memory::consolidation`（`ConsolidationHooks`），对话没有 |
 | `backend/crates/janus-solos/src/solo/create.rs` | 建一个 Solo：自己的工作目录（`own_workdir`）、唯一的成员（`single_member`）、记录（`new_solo`）和 `run.created` 的数据（`created_data`）；对话、值班和整理都这样建 |
@@ -154,8 +154,8 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-runs/src/orchestrator/prompts.rs` | 发给会话的说明和子任务提示，以及结构化结果的解析 |
 | `backend/crates/janus-runs/src/orchestrator/actions.rs` | 用户对目标 Run 的操作、验收归档的交付 |
 | `backend/crates/janus-runs/src/orchestrator/recovery.rs` | 重新打开 Run（`resume_run`）、重启后的恢复（`recover`）与继续：从事件日志重建子任务和痕迹 |
-| `backend/crates/janus-runs/src/orchestrator/tests.rs`、`backend/crates/janus-runs/src/testkit/mod.rs` | 编排器的单元测试；`testkit/`（一直编译、只有测试用）是建在测试数据库上的 `Runs`（端口给空实现，有人等座位时停掉最闲的 Run）、测试用的 Run（`test_run`）和成员（`member_with`），`flow.rs` 和 `router.rs` 是两处流程测试共用的夹具 |
-| `backend/crates/janus-runs/src/flow_tests/`、`backend/src/flow_tests/`、`backend/src/app/testkit.rs` | 端到端流程测试：只靠目标 Run 的在 `janus-runs` 包里，要用到整个服务的在 `backend/src/flow_tests/`，两边各自的夹具在 `flow_tests/harness.rs`，见[测试夹具](../operations/20261031-testing.md#harness)；`app/testkit.rs` 是各模块测试共用的 `test_app`（新的 Janus home 加上替身运行组件） |
+| `backend/crates/janus-runs/src/orchestrator/tests.rs`、`backend/crates/janus-runs/src/testkit/mod.rs` | 编排器的单元测试；`testkit/`（一直编译、只有测试用）是建在测试数据库上的 `Runs`（端口给空实现，有人等座位时停掉最闲的 Run）、测试用的 Run（`test_run`）和成员（`member_with`），`flow.rs` 是目标 Run 的流程测试夹具（`GoalServing`：开 Run、等交付、子任务），通用的在会话层的 `testkit/flow.rs` |
+| `backend/crates/janus-runs/src/flow_tests/`、`backend/crates/janus-solos/src/flow_tests/`、`backend/src/flow_tests/`、`backend/src/app/testkit.rs` | 端到端流程测试：只靠目标 Run 的在 `janus-runs` 包里，只靠 Solo 的在 `janus-solos` 包里，要用到整个服务的在 `backend/src/flow_tests/`，三处各自的夹具在 `flow_tests/harness.rs`，见[测试夹具](../operations/20261031-testing.md#harness)；`app/testkit.rs` 是各模块测试共用的 `test_app`（新的 Janus home 加上替身运行组件） |
 | `backend/crates/janus-model/src/run/subtasks.rs` | 编排中的团队结构：看板上的子任务（`SubtaskDef`）和每个子任务的尝试次数上限（`MAX_ATTEMPTS`）、子任务负责的文件（`owns`）和独立验证（`verifies`）的校验、谁负责某个文件、`amend` 不能改验证子任务（`amend_refused`）、协作者提示中的对应段落、负责人说明中「团队怎么组织」一节 |
 | `backend/crates/janus-model/src/run/evidence.rs` | 验收证据：check 的证据方法、结果核对（`gaps`）、证据汇总（`Summary`）和交付中每个子任务的验收记录 |
 | `backend/crates/janus-model/src/run/diff/mod.rs` | 改动怎样给人看：保存的 diff 输出按文件、代码块和行解析（两边的行号），一次编辑的改动行加前后各 3 行，增删行数（最短编辑），以及把对 diff 的审阅意见写成一条消息 |

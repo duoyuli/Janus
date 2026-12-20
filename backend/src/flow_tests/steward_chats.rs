@@ -4,7 +4,6 @@
 //! Janus, until the person speaks in the chat and takes it over. The steward is the stand-in
 //! sidecar (testdata/fake_pi.py), which calls the tools its prompt names (`call <tool> <args>`).
 
-use super::chats::replied;
 use super::steward::{say, steward};
 use super::*;
 use crate::steward::DraftSend;

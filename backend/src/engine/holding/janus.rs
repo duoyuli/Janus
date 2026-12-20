@@ -1,6 +1,6 @@
 //! The `janus` MCP server of every held session, a goal run's or a Solo's: which tools each session
 //! has (`Tools`), what the server tells it of them, and which module a call goes to
-//! (`janus_runs::board`, `janus_solos`'s `loops`, `memory` and `chat`, `artifact_tool`). The server
+//! (`janus_runs::board`, `janus_solos::tools` and the team memory's, `artifact_tool`). The server
 //! itself, and how a call is recorded, is the session layer's (`Sessions::serve_janus`).
 
 use super::artifact_tool::ArtifactTool;
@@ -15,9 +15,6 @@ use janus_model::session::SessionKey;
 use janus_model::tools::{MemoryAccess, Tools, Toolset};
 use janus_runs::board;
 use janus_session::mcp::{JanusTools, no_such_tool};
-use janus_solos::chat::ChatTool;
-use janus_solos::loops::LoopTool;
-use janus_solos::memory::MemoryTool;
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -26,8 +23,7 @@ use std::sync::Arc;
 fn definitions(set: Toolset, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
     match set {
         Toolset::Lead | Toolset::Member => board::definitions(set, lang, attempts, wait),
-        Toolset::Loop => LoopTool::ALL.iter().map(|t| t.definition(lang)).collect(),
-        Toolset::Proposer => ChatTool::ALL.iter().map(|t| t.definition(lang)).collect(),
+        Toolset::Loop | Toolset::Proposer => janus_solos::tools::definitions(set, lang),
     }
 }
 
@@ -35,8 +31,7 @@ fn definitions(set: Toolset, lang: Lang, attempts: usize, wait: &BoardWait) -> V
 fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
     match set {
         Toolset::Lead | Toolset::Member => board::lines(set),
-        Toolset::Loop => LoopTool::LINES,
-        Toolset::Proposer => ChatTool::LINES,
+        Toolset::Loop | Toolset::Proposer => janus_solos::tools::lines(set),
     }
 }
 
@@ -46,11 +41,7 @@ fn lines(set: Toolset) -> &'static [(&'static str, &'static str)] {
 /// (`max_concurrent_attempts`), and `wait` how a goal's lead waits for its board.
 pub(crate) fn tool_list(tools: Tools, lang: Lang, attempts: usize, wait: &BoardWait) -> Vec<Value> {
     let own = tools.own.map(|set| definitions(set, lang, attempts, wait)).unwrap_or_default();
-    let lead = tools.own == Some(Toolset::Lead);
-    let memory = MemoryTool::ALL
-        .iter()
-        .filter(|t| tools.memory.is_some_and(|access| t.allowed(access)))
-        .map(|t| t.definition(lang, lead));
+    let memory = janus_solos::memory::tools::definitions(tools, lang);
     let artifacts = ArtifactTool::ALL.iter().filter(|_| tools.artifacts).map(|t| t.definition(lang));
     own.into_iter().chain(memory).chain(artifacts).collect()
 }
@@ -127,14 +118,8 @@ impl App {
         args: &Value,
     ) -> std::result::Result<String, String> {
         let missing = || Err(no_such_tool(holding.lang(), name));
-        if let Some(tool) = MemoryTool::parse(name) {
-            return match tools.memory.filter(|access| tool.allowed(*access)) {
-                Some(access) => {
-                    let suggests = tools.own == Some(Toolset::Lead);
-                    on_holding!(holding, h => self.solos.memories.memory_tool(&**h, seat, access, suggests, tool, args))
-                }
-                None => missing(),
-            };
+        if let Some(answer) = on_holding!(holding, h => self.solos.memories.janus_tool(&**h, seat, tools, name, args)) {
+            return answer;
         }
         if let Some(tool) = ArtifactTool::parse(name) {
             return if tools.artifacts {
@@ -144,19 +129,13 @@ impl App {
             };
         }
         match (tools.own, holding) {
-            (Some(Toolset::Proposer), Holding::Solo(solo)) => match ChatTool::parse(name) {
-                Some(ChatTool::ListEmployees) => self.solos.list_employees(solo, args),
-                Some(ChatTool::ProposeEmployees) => self.solos.propose_employees(solo, args),
-                None => missing(),
-            },
-            (Some(Toolset::Loop), Holding::Solo(solo)) => match LoopTool::parse(name) {
-                Some(tool) => self.solos.loop_tool(solo, tool, args).await,
-                None => missing(),
-            },
+            (Some(set @ (Toolset::Proposer | Toolset::Loop)), Holding::Solo(solo)) => {
+                self.solos.own_tool(solo, set, name, args).await.unwrap_or_else(missing)
+            }
             (Some(set @ (Toolset::Lead | Toolset::Member)), Holding::Run(run)) => {
                 self.runs.board_tool(run, seat, set, name, args).await.unwrap_or_else(missing)
             }
-            // Each holder gives its sessions only its own sets (`Holding::tools`).
+            // Each holder gives its sessions only its own sets (`App::session_tools`).
             (None, _)
             | (Some(Toolset::Proposer | Toolset::Loop), Holding::Run(_))
             | (Some(Toolset::Lead | Toolset::Member), Holding::Solo(_)) => missing(),
@@ -165,31 +144,17 @@ impl App {
 }
 
 impl App {
-    /// The `janus` tools of the session in `seat`: its holder's, and for a chat working in a
-    /// team's folder, searching that team's memory (`MemoryAccess::Read`).
-    // @project-doc docs/domains/20261123-team_memory.md#memory_read
+    /// The `janus` tools of the session in `seat`: a goal's board for its lead or a collaborator,
+    /// or what a Solo gives its one session.
     fn session_tools(&self, holding: &Holding, seat: &SessionKey) -> Tools {
-        let mut tools = holding.tools(seat);
-        if let Holding::Solo(solo) = holding
-            && solo.kind == janus_model::record::SoloKind::Chat
-            && self.library.team_at(&solo.hub.workdir).is_some()
-        {
-            tools.memory = Some(MemoryAccess::Read);
+        match holding {
+            Holding::Run(_) => janus_runs::tools(seat),
+            Holding::Solo(solo) => self.solos.session_tools(solo),
         }
-        tools
     }
 }
 
 impl Holding {
-    /// The `janus` tools of the session in `seat`: a goal's board for its lead or a collaborator,
-    /// or what a Solo's kind gives its one session.
-    pub(crate) fn tools(&self, seat: &SessionKey) -> Tools {
-        match self {
-            Holding::Run(_) => janus_runs::tools(seat),
-            Holding::Solo(solo) => solo.kind.tools(solo.hub.members[0].propose_employees),
-        }
-    }
-
     /// How a goal's lead waits for its board; a Solo has no board.
     pub(crate) fn board_wait(&self) -> &'static BoardWait {
         match self {
