@@ -88,7 +88,7 @@
 | `backend/crates/janus-model/src/solo/ops.rs` 的 `tests` | Solo 能做的操作和原因：只有目标 Run 能暂停和验收；值班的会话在值班页停止；对话停止后不能继续，整理只有一轮；对话在说话时也能删 |
 | `backend/crates/janus-model/src/record/ops.rs` 的 `tests` | 回放的位置什么都不能做，并用客户端的语言写明原因；拒绝的原因说出被拒的操作。两种规则的每条原因说法互不相同在 `backend/crates/janus-model/src/record/facts.rs` 的 `tests` |
 | `backend/crates/janus-session/src/watch.rs` 的 `loop_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次 |
-| `backend/src/engine/holding/delete.rs` 的 `delete_tests` | 还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
+| `backend/src/flow_tests/deleting.rs` | 还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
 | `backend/crates/janus-session/src/live.rs` 的 `tests` | 工具调用的实时预览保留最后几行，一帧要等到间隔才发出 |
 | `backend/crates/janus-session/src/acp/updates.rs` 的 `tests` | 会话更新转成事件（计划和命令相同时不重复记录、思考累积、模式切换）、一轮的用量（缺的计数写 `null`，Claude Code 和 Codex 的 `_meta.quota.model_usage` 按 ACP 字段名记为 `models`）、工具调用的 diff、`@路径` 只引用团队内存在的文件 |
 
@@ -108,7 +108,7 @@
 | `backend/crates/janus-agents/src/usage/prices.rs` 的 `tests` | 按 models.dev 的列表选价：模型系列的厂商优先、主机商的免费列表不算、厂商没有时取多数提供方的价格、无效价格跳过、模型名的查找规则；按百万 token 计价、缓存价格缺失时按输入价、只有总量时不计价、没有价格的轮数和模型。不访问网络 |
 | `backend/crates/janus-view/src/tests/mod.rs` 及 `tests/` 下的 `board.rs`、`review.rs`、`sessions.rs`、`turns.rs`、`aside.rs`、`card.rs`、`feed.rs`、`inbox.rs`、`lines.rs`、`page.rs`、`evidence.rs`、`audit.rs` | 给客户端的记录视图（`Pages::record_view`）：子任务、尝试、Agent 阶段、请求进出待处理、消息送达、交付和验收、返工清掉修订、恢复后的状态、对话和值班的状态；逐条增量折叠和一次折叠全部得出同一份视图；看板事实（可能卡住、负责人可能卡住、冲突与越界和覆盖、结果对不上、拆分提议、值班改了文件或没能开工、待处理事项的 key 不重复、排序）；交付审阅的各个阶段、这一轮的要求、中英文的信号；每个会话的事件、开着与否、接管、对话和输入框模式（回放、托管、接管、从中断处继续、对话、留言）；会话按轮排行（结束的一轮收到回复、进行中保持展开、收起时仍显示的内容、只有调用时不另起组头、消息下面的提示归这一轮、状态行不算工作、两个档位在进行中一轮的差别和点开拆出的那一组、间距、看板工具回显和插进来的消息只显示一次）；会话旁边的计划、控制项（中英文标签）、命令、用量（标签、圆环和提示）、尝试的说明和 Git 信息、待发送的消息和等你处理的请求；输入框建议的六档排序、分组、补全和参数提示；实时预览让位给记录；文档清单的三个来源、存在的才列出、worktree 移除后到仓库里找、从文字里找路径；Run 卡片（目标按第一行起标题、去掉 Markdown，写第一个适用的状态，每个成员在做什么、做得怎样，负责人一行的 Janus 说明按读者的语言，子任务、尝试和成员带状态标签，`card.rs`）；工作台的团队动态（负责人的会话里按位置放进帖子，提问留在话题里直到负责人转出，审批、结果、交接、返工、冲突和每次交付都是帖子，等你验收的那次 @你，只看一个会话时只排这个会话，`feed.rs`）；会话行的文字（工具调用写成动词加对象、消息怎样送进去、等你处理的请求卡片和表单字段、输入框能做什么、值班每次开工和收工的标记、Janus 的状态和会话切换按读者的语言，`lines.rs`）；任务页和检查器（子任务的痕迹、下游和设置，每个子任务最新的 diff 和整个 Run 的 diff 在前，只在 Git 以外列出写出的文档，用户写过之后交付收成一行、能复制成文字，原地工作的 Run 没有自己的分支，团队页写代码从哪里来、合到哪里，`page.rs`）；验收证据和交付行（检查和验收标准配对、验证者单独下结论，交付行写需要你看的，只有 Janus 查出的才开一行，没有子任务的交付写明是负责人自己做的，`evidence.rs`）；审计（干净的日志保留每条规则并写明数了什么，每条被违反的规则都报出来，`audit.rs`） |
 | `backend/crates/janus-view/src/tests/inbox.rs` | 收件箱条目（进行中、已结束、休息中的值班和对话、每次交付一条、选择题的快捷回答和中英文按钮、团队记忆的整理、停了的 Run 写明原因、排队太久），收件箱只读的那一部分和 Run 页的「待处理」逐项一致 |
-| `backend/src/inbox/tests.rs` | 收件箱的服务（`Holding::inbox` 和 `Holding::mark_inbox`）：推迟后进「稍后」并给出 `nextWake`、到时回来、忽略后消失、条目消失时记录一并删掉、不能等的审批推迟了也仍在「待处理」；值得通知的事（开着的条目，加上对话里等你接话的回复，接上之后撤下）；读不了的记录只把自己漏掉 |
+| `backend/src/flow_tests/inbox.rs` | 收件箱的服务（`Holding::inbox` 和 `Holding::mark_inbox`）：推迟后进「稍后」并给出 `nextWake`、到时回来、忽略后消失、条目消失时记录一并删掉、不能等的审批推迟了也仍在「待处理」；值得通知的事（开着的条目，加上对话里等你接话的回复，接上之后撤下）；读不了的记录只把自己漏掉 |
 | `backend/crates/janus-model/src/run/diff/mod.rs` 的 `tests.rs` | diff 输出的解析（行号、未跟踪的新文件、删掉的文件）、一次编辑的改动行和前后 3 行、增删行数、审阅意见按文件和行合成中英文消息 |
 
 <a id="tests_team_steward"></a>

@@ -1,126 +1,21 @@
-//! Runs and Solos: listing, acting on and deleting them; what a chat would start with.
+//! A record's parts that the service still serves itself: what a chat would start with, and the
+//! stored record the file, stream and Artifact pages open.
 
 use crate::app::App;
-use axum::extract::{Path as UrlPath, State};
-use axum::http::header;
-use axum::response::IntoResponse;
-use janus_kernel::http::Wording;
-use janus_kernel::http::{ApiError, ApiResult, Body, Params, ok, reply};
+use axum::extract::State;
+use janus_kernel::http::{ApiError, ApiResult, Body, reply};
 use janus_kernel::records;
 use janus_kernel::records::RecordsDb;
-use janus_model::record::{RecordKind, SoloKind};
-use janus_runs::store::RunsDb;
-use janus_session::action::{ActionReply, ActionRequest};
 use janus_solos::chat::NewChat;
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
-
-/// Where a list page starts and how long it is. (Each query names these fields itself: a
-/// flattened struct reads every value of a query as a string.)
-pub(super) struct Paging {
-    /// `1`: only what may need the person (working, delivered, stopped part-way), however old.
-    attention: Option<u8>,
-    /// `next` of the previous page.
-    cursor: Option<String>,
-    limit: Option<usize>,
-}
-
-#[derive(Deserialize)]
-pub(super) struct RunsQuery {
-    team: Option<String>,
-    /// Only the runs this Loop dispatched.
-    r#loop: Option<String>,
-    attention: Option<u8>,
-    cursor: Option<String>,
-    limit: Option<usize>,
-}
-
-/// Goal runs, newest first, a page at a time: of one team with `?team=`, dispatched by one Loop
-/// with `?loop=`. A page has `limit` runs (50 by default, at most 500) and `next`, the cursor of
-/// the page after it (`null` on the last page).
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
-pub(super) async fn list(
-    State(app): State<Arc<App>>,
-    Params(q): Params<RunsQuery>,
-    Wording(lang): Wording,
-) -> ApiResult {
-    let paging = Paging { attention: q.attention, cursor: q.cursor, limit: q.limit };
-    listed(&app, RecordKind::Goal, q.team, q.r#loop, paging, lang)
-}
-
-#[derive(Deserialize)]
-pub(super) struct SolosQuery {
-    kind: SoloKind,
-    attention: Option<u8>,
-    cursor: Option<String>,
-    limit: Option<usize>,
-}
-
-/// Solos of one kind (`?kind=chat`, `loop` or `consolidation`), newest first, paged as the runs
-/// are.
-pub(super) async fn list_solos(
-    State(app): State<Arc<App>>,
-    Params(q): Params<SolosQuery>,
-    Wording(lang): Wording,
-) -> ApiResult {
-    let paging = Paging { attention: q.attention, cursor: q.cursor, limit: q.limit };
-    listed(&app, RecordKind::Solo(q.kind), None, None, paging, lang)
-}
-
-/// One page of the records of `kind`, as the lists show them.
-fn listed(
-    app: &App,
-    kind: RecordKind,
-    team: Option<String>,
-    loop_id: Option<String>,
-    q: Paging,
-    lang: janus_base::lang::Lang,
-) -> ApiResult {
-    let before = match q.cursor.as_deref() {
-        None => None,
-        Some(c) => Some(
-            c.split_once(':')
-                .and_then(|(t, id)| Some((t.parse::<i64>().ok()?, id.to_string())))
-                .ok_or_else(|| ApiError::bad_request(format!("cursor 不对：{c}")))?,
-        ),
-    };
-    let statuses = (q.attention == Some(1)).then(|| janus_model::record::status::RecordStatus::ASKING.to_vec());
-    let page =
-        records::RecordsPage { kind, team, statuses, loop_id, before, limit: q.limit.unwrap_or(50).clamp(1, 500) };
-    let (runs, more) = app.k.db.records_page(&page)?;
-    let next = runs.last().filter(|_| more).map(|r| format!("{}:{}", r.created_at, r.id.as_str()));
-    reply(json!({ "runs": app.holding.listed(runs, lang)?, "next": next }))
-}
-
-/// Every team that goal runs were made in, as their snapshots name it, deleted ones included
-/// and marked (`deleted`), and the teams with something at work now (`working`).
-pub(super) async fn teams(State(app): State<Arc<App>>) -> ApiResult {
-    let current = app.library.teams()?;
-    let mut listed = app.k.db.run_teams()?;
-    for w in listed.iter_mut() {
-        w["deleted"] = json!(!current.iter().any(|c| w["id"] == c.id.as_str()));
-    }
-    reply(json!({ "teams": listed, "working": app.holding.working_teams()? }))
-}
 
 /// The session controls a chat would start with, at the values it would take (the picks in
 /// `controls`, else the employee's or the Agent's own), labelled as a session's.
 pub(super) async fn chat_draft(State(app): State<Arc<App>>, Body(req): Body<NewChat>) -> ApiResult {
     let options = app.solos.chat_options(&req)?;
     reply(json!({ "controls": janus_view::session_controls(&options, app.k.language()) }))
-}
-
-/// Remove a run with every record and file Janus kept for it. Only a run that is not working can
-/// go; the team's own files are not touched.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#run_delete
-pub(super) async fn remove(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Wording(lang): Wording,
-) -> ApiResult {
-    let deleted = app.holding.delete_record(&id).await?;
-    reply(json!({ "ok": true, "note": deleted.note(lang) }))
 }
 
 #[derive(Deserialize)]
@@ -131,81 +26,4 @@ pub(super) struct After {
 /// The stored record of run or Solo `id`, or 404.
 pub(super) fn stored_record(app: &App, id: &str) -> Result<records::RecordRow, ApiError> {
     app.k.db.record(id)?.ok_or_else(|| ApiError::from(janus_session::action::Refused::NotFound))
-}
-
-#[derive(Deserialize)]
-pub(super) struct RecordQuery {
-    after: Option<i64>,
-    /// `0`: the run without its events (the app's run page reads what it draws with the view).
-    events: Option<u8>,
-}
-
-/// One run or Solo (under `run`, with its `label` as the lists show it: a queued run's place in
-/// the queue), the seq of its newest event and its events; with `after`, only the events past that
-/// seq, so a client that already holds the rest (the app's inbox) reads just what is new; with
-/// `events=0`, none.
-// @project-doc docs/interfaces/20261206-http_api_runs.md#runs
-pub(super) async fn get(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Params(q): Params<RecordQuery>,
-    Wording(lang): Wording,
-) -> ApiResult {
-    let record = stored_record(&app, &id)?;
-    let seq = app.k.db.max_seq(&id)?;
-    let events = if q.events == Some(0) { vec![] } else { app.k.db.events(&id, q.after.unwrap_or(0).max(0))? };
-    let mut run = json!(record);
-    run["label"] = json!(app.holding.row_label(&record, lang));
-    reply(json!({ "run": run, "seq": seq, "events": events, "live": app.holding.live(&id) }))
-}
-
-pub(super) async fn action(
-    State(app): State<Arc<App>>,
-    UrlPath(id): UrlPath<String>,
-    Wording(lang): Wording,
-    Body(req): Body<ActionRequest>,
-) -> ApiResult {
-    // The action runs to its end on a task of its own. A client that goes away mid-way makes the
-    // server drop this handler, and the action with it, between claiming its `commandId` and
-    // recording how it ended: every retry with that id would then be refused as still running.
-    let command_id = req.command_id.clone();
-    let done = detached(async move { app.holding.request_action(&id, &req).await }).await?;
-    match done? {
-        ActionReply::Done => ok(),
-        ActionReply::Duplicate => reply(json!({ "ok": true, "duplicate": true, "commandId": command_id })),
-        ActionReply::Settled(how) => reply(json!({ "ok": true, "settled": how, "note": how.text(lang) })),
-    }
-}
-
-/// `work`, run to its end on a task of its own even when the request that started it is dropped.
-async fn detached<T: Send + 'static>(work: impl Future<Output = T> + Send + 'static) -> Result<T, ApiError> {
-    tokio::spawn(work).await.map_err(|e| ApiError::from(anyhow::Error::from(e)))
-}
-
-pub(super) async fn export(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    let lines: Vec<String> = app.k.db.events(&id, 0)?.iter().map(|e| serde_json::to_string(e).unwrap()).collect();
-    Ok((
-        [
-            (header::CONTENT_TYPE, "application/x-ndjson; charset=utf-8"),
-            (header::CONTENT_DISPOSITION, &format!("attachment; filename=\"janus-{id}.jsonl\"")),
-        ],
-        lines.join("\n") + "\n",
-    )
-        .into_response())
-}
-
-#[cfg(test)]
-mod tests {
-    /// Work started for a request finishes even when the request is dropped halfway (the client
-    /// went away), so what it records at its end is recorded.
-    #[tokio::test]
-    async fn detached_work_outlives_its_request() {
-        let (tx, rx) = tokio::sync::oneshot::channel();
-        let request = super::detached(async move {
-            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-            let _ = tx.send("recorded");
-        });
-        assert!(tokio::time::timeout(std::time::Duration::from_millis(10), request).await.is_err(), "dropped halfway");
-        assert_eq!(rx.await.unwrap(), "recorded");
-    }
 }

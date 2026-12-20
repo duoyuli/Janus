@@ -1,12 +1,16 @@
 //! The inbox as the service keeps it: what the person did with its entries, what it notifies of,
 //! and a record that cannot be read leaving only itself out.
 
-use super::*;
-use crate::inbox::marks::InboxMark;
+use janus_base::lang::Lang;
 use janus_base::pill::Tone;
+use janus_holding::inbox::NotInInbox;
+use janus_holding::inbox::marks::{InboxMark, InboxMarksDb};
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
+use janus_model::inbox::InboxEntry;
 use janus_model::record::log::Event;
+use janus_model::record::status::RecordStatus;
+use janus_model::record::{RecordKind, SoloKind};
 use janus_model::testkit::{Log, ev};
 use serde_json::{Value, json};
 
@@ -69,7 +73,7 @@ fn the_service_keeps_what_the_person_did_with_each_entry() {
     app.holding.mark_inbox(&approval, Some(InboxMark::Snoozed { until: now + 60_000 })).unwrap();
     app.holding.mark_inbox("r2/interrupted", Some(InboxMark::Ignored)).unwrap();
     let err = app.holding.mark_inbox("r9/interrupted", Some(InboxMark::Ignored)).unwrap_err();
-    assert!(err.is::<crate::inbox::NotInInbox>(), "only an entry in the inbox is marked: {err}");
+    assert!(err.is::<NotInInbox>(), "only an entry in the inbox is marked: {err}");
     let inbox = app.holding.inbox(Lang::Zh, now).unwrap();
     assert_eq!(keys(&inbox.pending), std::slice::from_ref(&approval));
     // What is put off or ignored is not counted.

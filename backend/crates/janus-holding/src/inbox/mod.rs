@@ -3,14 +3,12 @@
 //! (`janus_ports::RecordViews::inbox_entries`); here they are gathered, folded by team and by run for the lists and the sidebar, and
 //! put off or let go as the person marked them (`inbox_marks`).
 
-pub(crate) mod marks;
-pub(crate) mod ports;
-#[cfg(test)]
-mod tests;
+pub mod marks;
+mod ports;
 
 use janus_model::inbox::{Alert, InboxEntry, RecordEntries};
 
-use crate::engine::holding::Holding;
+use crate::Holding;
 use crate::inbox::marks::InboxMark;
 use crate::inbox::marks::InboxMarksDb;
 use anyhow::Result;

@@ -6,9 +6,9 @@
 //! `janus_setup::api`, `janus_kernel::api`).
 
 use crate::app::App;
-use axum::extract::{Path as UrlPath, State};
+use axum::extract::State;
 use janus_kernel::http::Wording;
-use janus_kernel::http::{ApiResult, ok, reply};
+use janus_kernel::http::{ApiResult, reply};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -43,10 +43,4 @@ pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) 
         teams,
         lang,
     ))
-}
-
-/// Delete agent `id`, unless a run or a Solo still holds it.
-pub(super) async fn delete_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    app.holding.delete_agent(&id)?;
-    ok()
 }

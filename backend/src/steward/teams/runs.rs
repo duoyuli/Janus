@@ -311,7 +311,8 @@ impl App {
             self.k.db.add_chat_send(d, 1)?;
         }
         let sent = self
-            .holding
+            .ports
+            .records
             .request_action(&held.row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await;
         if let Err(e) = sent {

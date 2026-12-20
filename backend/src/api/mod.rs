@@ -17,7 +17,7 @@ use axum::Router;
 use axum::extract::{RawPathParams, Request, State};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post};
+use axum::routing::{get, post};
 use janus_devices::guard::Via;
 use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, HasKernel, app_only, word};
@@ -37,7 +37,6 @@ use janus_kernel::records::RecordsDb;
 pub(crate) use streams::{AgentNotice, StreamEvent};
 #[cfg(test)]
 mod devices_tests;
-mod inbox;
 mod web;
 
 impl HasKernel for App {
@@ -84,16 +83,14 @@ fn records(app: &Arc<App>) -> Router<Arc<App>> {
 /// and the Solos' (`records`), the view's own among them (`janus_view::api`).
 fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
     Router::new()
-        .route("/{id}", get(records::get).delete(records::remove))
         .route("/{id}/stream", get(streams::record))
         .route("/{id}/doc", get(files::doc))
         .route("/{id}/doc/asset", get(files::doc_asset))
         .route("/{id}/image", get(files::image))
         .route("/{id}/diff", get(files::diff))
         .route("/{id}/diff/message", post(files::review_message))
-        .route("/{id}/actions", post(records::action))
-        .route("/{id}/export", get(records::export))
         .merge(janus_view::api::record_pages().with_state(app.pages.clone()))
+        .merge(janus_holding::api::record_pages().with_state(app.holding.clone()))
 }
 
 /// Every route Janus serves on listener `via`, the packages' own merged in, each request through
@@ -108,14 +105,8 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/meta", get(setup::meta))
         .route("/api/feedback/logs", post(feedback::logs).route_layer(from_fn_with_state("问题的日志", app_only)))
         .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
-        .route("/api/setup/agents/{id}", delete(setup::delete_agent))
-        .route("/api/runs", get(records::list))
-        .route("/api/solos", get(records::list_solos))
         .route("/api/chats/draft", post(records::chat_draft))
-        .route("/api/runs/teams", get(records::teams))
         .route("/api/stream", get(streams::all))
-        .route("/api/inbox", get(inbox::inbox))
-        .route("/api/inbox/marks", post(inbox::mark))
         .merge(records(&app))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
@@ -130,6 +121,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .merge(janus_session::api::routes().with_state(app.sessions.clone()))
         .merge(janus_runs::api::routes().with_state(app.runs.clone()))
         .merge(janus_solos::api::routes().with_state(app.solos.clone()))
+        .merge(janus_holding::api::routes().with_state(app.holding.clone()))
         .merge(janus_setup::api::routes().with_state(app.library.clone()))
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state((app.devices.clone(), via), janus_devices::guard::guard))

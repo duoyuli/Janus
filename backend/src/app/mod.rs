@@ -84,8 +84,8 @@ pub struct App {
     /// (`janus_solos::Solos`).
     pub solos: Arc<janus_solos::Solos>,
     /// Where goal runs and Solos meet for the person: the lists, the inbox, actions, deleting
-    /// (`engine::holding`).
-    pub holding: Arc<crate::engine::holding::Holding>,
+    /// (`janus_holding`).
+    pub holding: Arc<janus_holding::Holding>,
     /// A record's pages: its view at a position, the rows it draws, the composer's suggestions, a
     /// session's resources (`janus_view::Pages`).
     pub pages: Arc<janus_view::Pages>,
@@ -160,12 +160,12 @@ impl App {
             );
             let solos =
                 janus_solos::Solos::new(memories.clone(), agents.clone(), runs.clone(), views.clone(), worktree_writes);
-            let holding = crate::engine::holding::Holding::new(
+            let holding = janus_holding::Holding::new(
                 k.clone(),
                 agents.clone(),
                 library.clone(),
                 sessions.clone(),
-                crate::engine::holding::HoldingPorts {
+                janus_holding::HoldingPorts {
                     runs: runs.clone(),
                     solos: solos.clone(),
                     goals: runs.clone(),
@@ -224,7 +224,7 @@ impl App {
 }
 
 /// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
-/// the inbox and the sessions first (`engine::holding`), then goal runs, the employees, the Solos (the
+/// the inbox and the sessions first (`janus_holding`), then goal runs, the employees, the Solos (the
 /// Loops, team memory and its consolidation), the steward, and last the views, which forget a record that is
 /// gone once nothing before them reads it. Each acts through the `App` it was made for,
 /// or is a service object the kernel holds weakly (`told::weakly`).

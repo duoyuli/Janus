@@ -3,9 +3,12 @@
 //! for its own records through `janus_ports::Holds`, and serves its own sessions' MCP servers
 //! (`janus_session::serve::SessionServers`).
 
-pub(crate) mod delete;
-pub(crate) mod dispatch;
-pub(crate) mod lists;
+pub mod api;
+mod delete;
+mod dispatch;
+pub mod inbox;
+mod lists;
+mod store;
 
 use janus_agents::Agents;
 use janus_base::lang::Lang;

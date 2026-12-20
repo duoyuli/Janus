@@ -2,7 +2,7 @@
 //! is in memory and what can be done to it, what it asks of the person, its state, the lists, the
 //! inbox, and an action on it, each read where the app reads it for its own pages.
 
-use crate::engine::holding::Holding;
+use crate::Holding;
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;
