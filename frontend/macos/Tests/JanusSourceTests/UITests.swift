@@ -8,6 +8,14 @@ import Testing
 /// The interface's sources: the shared components and every page.
 private let ui = ["JanusDesign"] + ["Session", "Runs", "Solos", "Steward", "Settings", "Shell"].map { "JanusKit/" + $0 }
 
+/// The pages among them: the features' stores beside them left out.
+private func pages() throws -> [Source] { try ui.flatMap(sources).filter { !$0.isStore } }
+
+/// The lines of the pages that contain `text`, comments left out, as `File:line`.
+private func pageLines(containing text: String) throws -> [String] {
+    try pages().flatMap { file in file.code.enumerated().filter { $0.element.contains(text) }.map { "\(file.name):\($0.offset + 1)" } }
+}
+
 /// A card is `Card`: one radius, one hairline. The floating panels over the run page (with their
 /// shadow) and the router guide's picture of its nodes are not cards.
 @Test func cardsAreDrawnByCard() throws {
@@ -65,14 +73,14 @@ private let ui = ["JanusDesign"] + ["Session", "Runs", "Solos", "Steward", "Sett
 /// had drifted from escaping their ids (`API.q`). Pictures and documents are read through them too
 /// (`AppStore.picture`, `DocSource`).
 @Test func pagesDoNotSendRequests() throws {
-    let found = try ui.flatMap { try lines(containing: "api.", in: $0) }
+    let found = try pageLines(containing: "api.")
     #expect(found.isEmpty, "move into the store: \(found)")
 }
 
 /// A page's busy flag goes up before the task starts (`Binding.run`, `AsyncButton`): raised
 /// inside the task, a second click before it ran sent the same thing twice.
 @Test func busyFlagsGoUpBeforeTheTask() throws {
-    let found = try ["busy = true", "saving = true"].flatMap { flag in try ui.flatMap { try lines(containing: flag, in: $0) } }
+    let found = try ["busy = true", "saving = true"].flatMap(pageLines)
     #expect(found.isEmpty, "use $flag.run { … }: \(found)")
 }
 
@@ -88,7 +96,7 @@ private let ui = ["JanusDesign"] + ["Session", "Runs", "Solos", "Steward", "Sett
 /// at once when cancelled, so what follows it checks (or `task(id:debounce:)` does the wait).
 @Test func sleepsCheckForCancellation() throws {
     var found: [String] = []
-    for file in try ui.flatMap(sources) {
+    for file in try pages() {
         let lines = file.lines
         for (n, line) in lines.enumerated() where line.contains("try? await Task.sleep") {
             if !lines[(n + 1)...min(n + 2, lines.count - 1)].contains(where: { $0.contains("isCancelled") }) { found.append("\(file.name):\(n + 1)") }

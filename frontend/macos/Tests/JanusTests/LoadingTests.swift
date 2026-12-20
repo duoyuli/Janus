@@ -8,11 +8,12 @@ import Testing
 /// points at a closed port, so every request fails as the service gone does.
 @MainActor
 struct LoadingTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
+    private func stores() -> AppStores { AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!)) }
 
     /// A refresh that fails keeps what was read and says so, with 「重试」, instead of nothing.
     @Test func aFailedRefreshKeepsWhatWasReadAndSaysSo() async throws {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.loops = [["id": "l1"]]
         await s.loadLoops()
         #expect(s.loops == [["id": "l1"]])
@@ -23,7 +24,8 @@ struct LoadingTests {
 
     /// The lists' reads that fail together show as one card, not one per list.
     @Test func theListsFailAsOne() async {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         await s.loadRuns()
         #expect(s.problems.count == 1)
     }
@@ -32,14 +34,16 @@ struct LoadingTests {
     /// global stream reads it again (it was asked for); one read before keeps showing when a later
     /// read fails, which says so as a card.
     @Test func theStewardNotReadSaysWhyAndIsReadAgain() async throws {
-        let s = store()
-        #expect(!s.stewardRead.asked)
-        await s.loadSteward()
-        let p = try #require(s.stewardRead.problem)
-        #expect(p.context == L.text("读取管家失败") && s.stewardRead.asked && s.problems.isEmpty)
-        s.stewardRead = .loaded(["name": "Janus"])
-        await s.loadSteward()
-        #expect(s.steward?["name"] == "Janus")
+        let stores = self.stores()
+        let s = stores.root
+        let steward = stores.steward
+        #expect(!steward.read.asked)
+        await steward.loadSteward()
+        let p = try #require(steward.read.problem)
+        #expect(p.context == L.text("读取管家失败") && steward.read.asked && s.problems.isEmpty)
+        steward.read = .loaded(["name": "Janus"])
+        await steward.loadSteward()
+        #expect(steward.view?["name"] == "Janus")
         #expect(s.problems.last?.context == L.text("读取管家失败"))
     }
 
@@ -88,7 +92,8 @@ struct LoadingTests {
     /// Phone access that could not be read says so on its page and is read again by the stream;
     /// the switch's own failure is a card.
     @Test func phoneAccessNotReadSaysWhy() async {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         await s.loadDevices()
         #expect(s.phoneAccess.problem?.context == L.text("读取手机访问失败") && s.phoneAccess.asked)
         await s.setPhoneAccess(true)
@@ -97,7 +102,8 @@ struct LoadingTests {
 
     /// A change refused says so under its context, and what shows it is read again either way.
     @Test func aRefusedChangeSaysSoAndReadsAgain() async {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         var reread = 0
         let r = await s.mutate(.post, "/api/steward/organize", failed: "没开始归纳") { reread += 1 }
         #expect(r == nil && reread == 1)
@@ -108,7 +114,8 @@ struct LoadingTests {
     @Test func aChangeGoesOutWithItsMethod() async throws {
         let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
         let replay = TourReplay(tape)
-        let s = AppStore(api: API(replay: replay), services: .forTests())
+        let stores = AppStores.forTests(API(replay: replay))
+        let s = stores.root
         var wrote: [String] = []
         replay.onWrite { m, p, b in wrote.append("\(m) \(p) \(b == [:] ? "" : "body")") }
         await s.mutate(.put, "/api/a", ["x": 1])

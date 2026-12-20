@@ -10,43 +10,44 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_settings
 struct StewardSettingsView: View {
     let store: AppStore
+    let steward: StewardStore
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LoadableView(state: store.stewardRead, style: .note, store: store, retry: { await store.loadSteward() }) { view in
+                LoadableView(state: steward.read, style: .note, store: store, retry: { await steward.loadSteward() }) { view in
                     content(view)
                 }
-                .padding(store.steward == nil ? 40 : 0)
+                .padding(steward.view == nil ? 40 : 0)
             }
             .scrollsOnce(proxy, to: Binding(get: { store.settingsSection }, set: { store.settingsSection = $0 }))
         }
-        .task { await store.loadSteward() }
+        .task { await steward.loadSteward() }
     }
 
     private func content(_ view: JSON) -> some View {
         let setup = view["setup"]
         return VStack(alignment: .leading, spacing: 16) {
-            Card { StewardNameRow(store: store, name: setup["name"].str, shown: view["name"].str) }
+            Card { StewardNameRow(steward: steward, name: setup["name"].str, shown: view["name"].str) }
             SectionTitle(title: L.text("模型"))
-            Card { StewardModelForm(store: store, setup: setup) }
-            Card { StewardThinking(store: store, setup: setup) }
+            Card { StewardModelForm(steward: steward, setup: setup) }
+            Card { StewardThinking(steward: steward, setup: setup) }
             SectionTitle(title: L.text("微信")).id(SettingsSection.wechat)
-            StewardWechat(store: store, w: view["wechat"])
+            StewardWechat(store: store, steward: steward, w: view["wechat"])
             SectionTitle(title: L.text("资源库")).id(SettingsSection.stewardLibrary)
-            Card { StewardSwitch(store: store, key: "library", setting: setup["library"]) }
+            Card { StewardSwitch(steward: steward, key: "library", setting: setup["library"]) }
             SectionTitle(title: L.text("Shell")).id(SettingsSection.stewardShell)
-            Card { StewardSwitch(store: store, key: "shell", setting: setup["shell"]) }
+            Card { StewardSwitch(steward: steward, key: "shell", setting: setup["shell"]) }
             SectionTitle(title: L.text("隐私")).id(SettingsSection.privacy)
             Card {
                 VStack(alignment: .leading, spacing: 6) {
-                    StewardSwitch(store: store, key: "aboutYou", setting: setup["aboutYou"])
+                    StewardSwitch(steward: steward, key: "aboutYou", setting: setup["aboutYou"])
                     Text(setup["aboutYou"]["line"].str).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Card { StewardMe(store: store, privacy: setup["privacy"]) }
-            Card { StewardPrivacy(store: store, setup: setup) }
+            Card { StewardMe(steward: steward, privacy: setup["privacy"]) }
+            Card { StewardPrivacy(steward: steward, setup: setup) }
         }
         .frame(maxWidth: 760, alignment: .leading)
         .padding(20)
@@ -60,14 +61,14 @@ struct StewardSettingsView: View {
 // @project-doc docs/domains/20261202-steward.md#library
 // @project-doc docs/domains/20261202-steward.md#shell
 struct StewardSwitch: View {
-    let store: AppStore
+    let steward: StewardStore
     let key: String
     let setting: JSON
 
     var body: some View {
         SettingRow(title: setting["label"].str, detail: setting["note"].str, font: .body) {
             Toggle(setting["label"].str, isOn: Binding(get: { setting["on"].truthy }, set: { on in
-                Task { await store.setStewardSwitch(key, on) }
+                Task { await steward.setStewardSwitch(key, on) }
             }))
             .toggleStyle(.switch).labelsHidden().controlSize(.small)
         }
@@ -79,7 +80,7 @@ struct StewardSwitch: View {
 /// cannot think, the note says so and there is nothing to pick.
 // @project-doc docs/domains/20261202-steward.md#thinking
 struct StewardThinking: View {
-    let store: AppStore
+    let steward: StewardStore
     let setup: JSON
 
     var body: some View {
@@ -87,7 +88,7 @@ struct StewardThinking: View {
         SettingRow(title: L.text("思考级别"), detail: setup["thinkingNote"].str, font: .body) {
             if !levels.isEmpty {
                 Picker(L.text("思考级别"), selection: Binding(get: { setup["thinking"].str }, set: { level in
-                    Task { await store.setStewardThinking(level) }
+                    Task { await steward.setStewardThinking(level) }
                 })) {
                     ForEach(levels, id: \.self) { t in
                         Text(t["label"].str).tag(t["id"].str)
@@ -103,7 +104,7 @@ struct StewardThinking: View {
 /// with the account), and the names and addresses they added, each to remove; a field adds one.
 // @project-doc docs/domains/20261206-steward_sources.md#privacy
 struct StewardMe: View {
-    let store: AppStore
+    let steward: StewardStore
     let privacy: JSON
     @Local private var draft = ""
 
@@ -123,7 +124,7 @@ struct StewardMe: View {
                         Pill(L.text("自动"))
                     } else {
                         IconButton(symbol: "minus.circle", label: L.text("删掉"), size: 11, help: L.text("删掉")) {
-                            Task { await store.saveStewardPrivacy(["me": .array(mine.filter { $0 != m["text"] })]) }
+                            Task { await steward.saveStewardPrivacy(["me": .array(mine.filter { $0 != m["text"] })]) }
                         }
                     }
                 }
@@ -138,13 +139,13 @@ struct StewardMe: View {
     private func add() {
         let mine = privacy["me"].array.filter { !$0["auto"].truthy }.map { $0["text"] }
         let text = draft
-        Task { if await store.saveStewardPrivacy(["me": .array(mine + [JSON(text)])]) { draft = "" } }
+        Task { if await steward.saveStewardPrivacy(["me": .array(mine + [JSON(text)])]) { draft = "" } }
     }
 }
 
 /// Consent to read and send to the model, taken back here; and deleting everything it has.
 struct StewardPrivacy: View {
-    let store: AppStore
+    let steward: StewardStore
     let setup: JSON
 
     var body: some View {
@@ -152,14 +153,14 @@ struct StewardPrivacy: View {
                    detail: setup["consented"].string.map { L.text("\($0) 同意的；撤回后管家停下。") + setup["withdrawNote"].str } ?? L.text("还没同意，管家不收集也不干活"),
                    font: .body) {
             if setup["consented"].string != nil {
-                Button(L.text("撤回")) { Task { await store.stewardConsent(false) } }
+                Button(L.text("撤回")) { Task { await steward.stewardConsent(false) } }
             } else {
-                Button(L.text("同意")) { Task { await store.stewardConsent(true) } }
+                Button(L.text("同意")) { Task { await steward.stewardConsent(true) } }
             }
         }
         Divider()
         SettingRow(title: L.text("删除管家的全部数据"), detail: L.text("设置、密钥、信息源、收进来的内容、Wiki、跟进、对话和操作记录"), font: .body) {
-            Button(L.text("全部删除…"), role: .destructive) { Task { await store.forgetSteward() } }
+            Button(L.text("全部删除…"), role: .destructive) { Task { await steward.forgetSteward() } }
         }
     }
 }

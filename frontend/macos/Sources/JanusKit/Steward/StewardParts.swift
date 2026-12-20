@@ -15,6 +15,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_sources
 struct StewardBackstagePage: View {
     let store: AppStore
+    let steward: StewardStore
     let view: JSON
 
     var body: some View {
@@ -30,9 +31,9 @@ struct StewardBackstagePage: View {
             }
         }
         switch store.stewardBackstage {
-        case .sources: StewardSources(store: store, view: view)
-        case .wiki: StewardWiki(store: store, view: view)
-        case .activity: StewardActivity(store: store, view: view)
+        case .sources: StewardSources(store: store, steward: steward, view: view)
+        case .wiki: StewardWiki(store: store, steward: steward, view: view)
+        case .activity: StewardActivity(store: store, steward: steward, view: view)
         }
     }
 }
@@ -90,6 +91,7 @@ struct StewardBackstageLead<Actions: View>: View {
 /// many it reads, the add menu in the same parts and the button to read them all now.
 struct StewardSources: View {
     let store: AppStore
+    let steward: StewardStore
     let view: JSON
 
     var body: some View {
@@ -119,7 +121,7 @@ struct StewardSources: View {
                     Label(L.text("添加"), systemImage: "plus")
                 }
                 .fixedSize()
-                Button(view["look"]["label"].str) { Task { await store.collectSteward() } }
+                Button(view["look"]["label"].str) { Task { await steward.collectSteward() } }
                     .disabled(sources.isEmpty || view["look"]["busy"].truthy)
                     .help(L.text("马上从每个信息源收一遍新内容，连接的账号和设成「也收」的 MCP 服务器也在内：它们由收集的 Agent 去收，会调用模型，要等一会儿。平时按每组标题旁写的间隔自动收，账号按各自卡片上选的"))
                 Spacer(minLength: 0)
@@ -135,7 +137,7 @@ struct StewardSources: View {
                         Text(part["how"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                     ForEach(part["sources"].array.compactMap { id in sources.first { $0["id"] == id } }, id: \.["id"].str) { s in
-                        StewardSourceCard(store: store, source: s)
+                        StewardSourceCard(store: store, steward: steward, source: s)
                     }
                     if let hint = part["hint"].string {
                         SourceHint(lead: hint, items: part["items"].array.filter { $0["suggest"].truthy }, add: add)
@@ -148,7 +150,7 @@ struct StewardSources: View {
 
     private func addFolder() {
         guard let url = chooseFolder(prompt: L.text("加为信息源")) else { return }
-        Task { await store.addStewardSource(["kind": "folder", "path": JSON(url.path)]) }
+        Task { await steward.addStewardSource(["kind": "folder", "path": JSON(url.path)]) }
     }
 
     /// Add what the menu's `item` names: a folder is picked first, an account or an Apple app is
@@ -159,13 +161,13 @@ struct StewardSources: View {
         case .folder: addFolder()
         case .connector:
             if let p = view["setup"]["presets"].array.first(where: { $0["preset"].str == item["preset"].str }) {
-                store.openConnect(p)
+                steward.openConnect(p)
             }
         case .sessions where item["source"].string != nil:
-            if let s = view["sources"].array.first(where: { $0["id"] == item["source"] }), let path = pickSessionFolder(store) {
-                Task { await store.addSessionFolder(s, path) }
+            if let s = view["sources"].array.first(where: { $0["id"] == item["source"] }), let path = pickSessionFolder(steward) {
+                Task { await steward.addSessionFolder(s, path) }
             }
-        case .sessions, .notifications, nil: Task { await store.addStewardSource(["kind": item["kind"]]) }
+        case .sessions, .notifications, nil: Task { await steward.addStewardSource(["kind": item["kind"]]) }
         }
     }
 }
@@ -198,23 +200,24 @@ struct SourceHint: View {
 
 /// Pick a folder of agent sessions: another account's or profile's, in hidden folders as often.
 @MainActor
-func pickSessionFolder(_ store: AppStore) -> String? {
+func pickSessionFolder(_ steward: StewardStore) -> String? {
     // Profiles live in hidden folders (~/.claude-work, ~/.codex-2).
-    chooseFolder(prompt: L.text("添加"), message: store.steward?["sessions"]["pick"].str ?? "", start: NSHomeDirectory(), hidden: true)?.path
+    chooseFolder(prompt: L.text("添加"), message: steward.view?["sessions"]["pick"].str ?? "", start: NSHomeDirectory(), hidden: true)?.path
 }
 
 /// One source: its name, what it holds and its switch, always (the notifications source also with
 /// what it judged today); what it reads (a folder's path and whether it may tidy it, a
 /// sessions source's folders, the notification apps' tiers and proactive judging) under it once
-/// opened (`AppStore.stewardPanels.sourcesOpen`). The notification apps are read as the
+/// opened (`StewardStore.stewardPanels.sourcesOpen`). The notification apps are read as the
 /// card shows, open or not, so its line and the tiers are current when it opens.
 struct StewardSourceCard: View {
     let store: AppStore
+    let steward: StewardStore
     let source: JSON
 
     var body: some View {
         let id = source["id"].str
-        let open = store.stewardPanels.sourcesOpen.contains(id)
+        let open = steward.stewardPanels.sourcesOpen.contains(id)
         Card(tint: tint) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Button { withAnimation(Motion.quick) { toggle(id) } } label: {
@@ -233,21 +236,21 @@ struct StewardSourceCard: View {
                 .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
                 Spacer(minLength: 4)
                 Toggle(L.text("读这个信息源"), isOn: Binding(get: { source["enabled"].truthy }, set: { on in
-                    Task { await store.updateStewardSource(id, ["enabled": JSON(on)]) }
+                    Task { await steward.updateStewardSource(id, ["enabled": JSON(on)]) }
                 }))
                 .toggleStyle(.switch).labelsHidden().controlSize(.small)
                 MoreMenu {
                     if !connector.isNull {
                         if !connector["want"].isNull {
-                            Button(L.text("改想收什么…")) { Task { await store.connectAgain(source, at: "want") } }
+                            Button(L.text("改想收什么…")) { Task { await steward.connectAgain(source, at: "want") } }
                         }
-                        Button(L.text("重新登录…")) { Task { await store.connectAgain(source, at: "login") } }
+                        Button(L.text("重新登录…")) { Task { await steward.connectAgain(source, at: "login") } }
                     }
                     if SourceKind.of(source) == .folder {
                         Button(L.text("在 Finder 中显示")) { NSWorkspace.shared.open(URL(fileURLWithPath: source["path"].str)) }
                     }
                     Divider()
-                    Button(L.text("移除…"), role: .destructive) { Task { await store.removeStewardSource(source) } }
+                    Button(L.text("移除…"), role: .destructive) { Task { await steward.removeStewardSource(source) } }
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -255,7 +258,7 @@ struct StewardSourceCard: View {
                 Text(source["line"].str).font(.callout).foregroundStyle(failed ? statusTone.color : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if !connector.isNull { ConnectorStatusAction(store: store, source: source) }
+                if !connector.isNull { ConnectorStatusAction(steward: steward, source: source) }
             }
             if let p = Problem(connector["status"]["problem"]) ?? Problem(source["problem"]) {
                 ProblemNote(problem: p, store: store, here: .stewardSources)
@@ -268,24 +271,24 @@ struct StewardSourceCard: View {
                 switch SourceKind.of(source) {
                 case .folder:
                     Text(L.tilde(source["path"].str)).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                    FolderTidy(store: store, source: source)
+                    FolderTidy(steward: steward, source: source)
                 case .sessions:
-                    SessionFolders(store: store, source: source)
+                    SessionFolders(steward: steward, source: source)
                 case .connector:
-                    ConnectorDetails(store: store, source: source)
+                    ConnectorDetails(steward: steward, source: source)
                 case .notifications:
-                    NotificationApps(store: store, source: source)
+                    NotificationApps(store: store, steward: steward, source: source)
                 case nil:
                     // A kind from a newer service: its line above says what it is; nothing to set here.
                     EmptyView()
                 }
             }
         }
-        .task(id: id) { if SourceKind.of(source) == .notifications { await store.loadNotificationApps(id) } }
+        .task(id: id) { if SourceKind.of(source) == .notifications { await steward.loadNotificationApps(id) } }
     }
 
     private func toggle(_ id: String) {
-        if store.stewardPanels.sourcesOpen.contains(id) { store.stewardPanels.sourcesOpen.remove(id) } else { store.stewardPanels.sourcesOpen.insert(id) }
+        if steward.stewardPanels.sourcesOpen.contains(id) { steward.stewardPanels.sourcesOpen.remove(id) } else { steward.stewardPanels.sourcesOpen.insert(id) }
     }
 
     private var connector: JSON { source["connector"] }
@@ -312,7 +315,7 @@ struct StewardSourceCard: View {
 /// the records are; the words come from it.
 // @project-doc docs/domains/20261206-steward_sources.md#source_folders
 struct SessionFolders: View {
-    let store: AppStore
+    let steward: StewardStore
     let source: JSON
 
     var body: some View {
@@ -346,7 +349,7 @@ struct SessionFolders: View {
                 }
                 .padding(.horizontal, 4).padding(.vertical, 1)
                 // A folder just added shows where it went.
-                .background(store.stewardPanels.freshFolders[r["path"].str] != nil ? Color.accentColor.opacity(0.15) : .clear)
+                .background(steward.stewardPanels.freshFolders[r["path"].str] != nil ? Color.accentColor.opacity(0.15) : .clear)
             }
             HStack {
                 Text(L.text("多个账号或 profile 时，把它们的目录也加进来")).font(.caption).foregroundStyle(.secondary)
@@ -355,7 +358,7 @@ struct SessionFolders: View {
                     Button(L.text("加回「\(j["label"].str)」")) { Task { await saveJanus(janus.filter { $0["on"].truthy || $0 == j }) } }
                 }
                 Button(L.text("添加目录…")) {
-                    if let path = pickSessionFolder(store) { Task { await store.addSessionFolder(source, path) } }
+                    if let path = pickSessionFolder(steward) { Task { await steward.addSessionFolder(source, path) } }
                 }
                     .help(pick)
             }
@@ -363,14 +366,14 @@ struct SessionFolders: View {
         }
     }
 
-    private var pick: String { store.steward?["sessions"]["pick"].str ?? "" }
+    private var pick: String { steward.view?["sessions"]["pick"].str ?? "" }
 
     private func saveJanus(_ on: [JSON]) async {
-        await store.updateStewardSource(source["id"].str, ["janus": JSON.array(on.map { $0["of"] })])
+        await steward.updateStewardSource(source["id"].str, ["janus": JSON.array(on.map { $0["of"] })])
     }
 
     private func save(_ records: [JSON]) async {
-        await store.updateStewardSource(source["id"].str, ["records": JSON.array(records.map { ["of": $0["of"], "path": $0["path"]] })])
+        await steward.updateStewardSource(source["id"].str, ["records": JSON.array(records.map { ["of": $0["of"], "path": $0["path"]] })])
     }
 }
 
@@ -380,17 +383,18 @@ struct SessionFolders: View {
 /// the permission.
 struct NotificationApps: View {
     let store: AppStore
+    let steward: StewardStore
     let source: JSON
     @Local private var all = false
     private static let shown = 8
 
     var body: some View {
         let id = source["id"].str
-        let read = store.notificationApps[id]
+        let read = steward.notificationApps[id]
         let collected = Set(source["apps"].array.map(\.str))
         VStack(alignment: .leading, spacing: 4) {
             if let problem = read.flatMap({ Problem($0["problem"]) }) {
-                ProblemNote(problem: problem, store: store, here: .stewardSources) { await store.loadNotificationApps(id) }
+                ProblemNote(problem: problem, store: store, here: .stewardSources) { await steward.loadNotificationApps(id) }
             } else if let apps = read?["apps"].array {
                 Text(read?["note"].str ?? "")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -404,7 +408,7 @@ struct NotificationApps: View {
                         Text(verbatim: "\(app) · \(counts[app] ?? 0)").font(.callout)
                         Spacer(minLength: 8)
                         Toggle(app, isOn: Binding(get: { collected.contains(app) }, set: { on in
-                            Task { await store.collectNotificationApp(source, app, on) }
+                            Task { await steward.collectNotificationApp(source, app, on) }
                         }))
                         .toggleStyle(.switch).labelsHidden().controlSize(.small)
                     }
@@ -422,7 +426,7 @@ struct NotificationApps: View {
 /// What the person calls the steward: the sidebar and its pages say it, and so does it. Empty
 /// means the default, which the field shows greyed (`shown`).
 struct StewardNameRow: View {
-    let store: AppStore
+    let steward: StewardStore
     /// What the person saved; empty for none.
     let name: String
     /// The name in use.
@@ -442,6 +446,6 @@ struct StewardNameRow: View {
     }
 
     private func save() {
-        Task { await store.setStewardName(draft) }
+        Task { await steward.setStewardName(draft) }
     }
 }

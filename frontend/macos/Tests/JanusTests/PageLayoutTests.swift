@@ -65,7 +65,6 @@ private let smallestWindow = CGSize(width: 980, height: 640)
     NSHostingController(rootView: view).sizeThatFits(in: .zero)
 }
 
-@MainActor private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
 
 /// A window's root says its smallest size, whatever is in it: the main window's and those of
 /// `AppWindows` (documents, diffs under review).
@@ -77,10 +76,12 @@ private let smallestWindow = CGSize(width: 980, height: 640)
 /// The settings float over the main window and are laid out at its size: at its smallest, each pane
 /// fits in it rather than making it taller.
 @Test @MainActor func everySettingsPaneFitsTheSmallestWindow() {
-    let s = store()
+    let stores = AppStores.forTests()
+    let s = stores.root
+    let steward = stores.steward
     for tab in AppStore.SettingsTab.allCases {
         s.openSettings(tab)
-        let size = NSHostingController(rootView: SettingsView(store: s) { StewardSettingsView(store: s) }).sizeThatFits(in: smallestWindow)
+        let size = NSHostingController(rootView: SettingsView(store: s) { StewardSettingsView(store: s, steward: steward) }).sizeThatFits(in: smallestWindow)
         #expect(size == smallestWindow, "settings: \(tab): \(size)")
     }
 }
@@ -125,10 +126,11 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
 @Test @MainActor func everySheetFitsTheSmallestWindow() {
     let stores = AppStores.forTests()
     let s = stores.root
+    let steward = stores.steward
     let long = JSON(longSummary)
     let record: JSON = ["id": long, "name": long, "title": long, "text": long, "summary": long, "body": long,
                         "source": long, "at": long, "path": long, "team": "t1"]
-    s.stewardRead = .loaded([
+    steward.read = .loaded([
         "teams": ["drafts": [["id": "d1", "sheetTitle": long, "at": long, "goal": long]]],
         "today": ["tidyPlans": [["id": "p1", "title": long, "source": long, "at": long]]],
     ])
@@ -154,7 +156,9 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
 
 /// The sidebar column, measured at zero width like the detail column, with long names in it.
 @Test @MainActor func theSidebarDoesNotSetTheWindowsMinimumSize() {
-    let s = store()
+    let stores = AppStores.forTests()
+    let s = stores.root
+    let steward = stores.steward
     s.teams = [Team(["id": "t1", "name": JSON(longSummary), "path": JSON("/" + longSummary)])]
-    #expect(smallest(Sidebar(store: s)).height <= smallestWindow.height)
+    #expect(smallest(Sidebar(store: s, steward: steward)).height <= smallestWindow.height)
 }

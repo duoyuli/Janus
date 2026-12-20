@@ -8,10 +8,11 @@ import Testing
 /// closed port, so a goal that does go out fails at once.
 @MainActor
 struct GoalTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
+    private func stores() -> AppStores { AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!)) }
 
     @Test func aGoalSentAgainWhileTheFirstIsGoingOutStartsNothing() async {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.startingRun = true
         await s.createRun(goal: "加个除法", team: "t")
         // Nothing went out: no request failed, and the first one is still going.

@@ -69,7 +69,6 @@ extension AppStore {
             libraryChanges += 1
             if library != nil { await loadLibrary() }
         case .devices: if phoneAccess.asked { await loadDevices() }
-        case .steward: if stewardRead.asked { await loadSteward() }
         case .agent(let id): await agentChanged(id)
         case .employees, .teams: await loadSetup()
         case .runtimes: if runtimes != .null { await loadRuntimes(quiet: true) }
@@ -83,6 +82,8 @@ extension AppStore {
             }
             // What the lists show changes with a `run` notice of its own.
             note(lists: false)
+        // What the features' stores read again.
+        case .steward: break
         }
     }
 
@@ -140,7 +141,6 @@ extension AppStore {
         await loadLoops()
         await loadRuns()
         await inbox.refresh(self)
-        if stewardRead.asked { await loadSteward() }
         if library != nil { await loadLibrary() }
         for team in memories.keys { await loadMemories(team) }
         for run in consolidationChanges.keys { await loadConsolidationChanges(run) }

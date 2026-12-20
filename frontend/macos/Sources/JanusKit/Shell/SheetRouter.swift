@@ -7,6 +7,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct SheetRouter: View {
     let stores: AppStores
+    private var steward: StewardStore { stores.steward }
     let sheet: AppSheet
     private var store: AppStore { stores.root }
 
@@ -24,23 +25,23 @@ struct SheetRouter: View {
             McpEditor(store: store, start: e.edit, item: e.item, json: e.json, note: e.note, remove: e.item.map { i in { store.removeMcp(i) } })
         case .proposal: ProposalSheetView(store: store)
         case .stewardDraft(let id):
-            let teams = store.steward?["teams"] ?? .null
+            let teams = steward.view?["teams"] ?? .null
             if let d = teams["drafts"].array.first(where: { $0["id"].str == id }) {
-                StewardDraftSheet(store: store, draft: d, teams: teams) { store.stewardGoalDraft = nil }
+                StewardDraftSheet(store: store, steward: steward, draft: d, teams: teams) { steward.stewardGoalDraft = nil }
             } else {
                 // Sent, let go or lapsed meanwhile.
                 gone(L.text("这个草稿已经处理过了"))
             }
         case .stewardPlan(let id):
-            if let p = store.steward?["today"]["tidyPlans"].array.first(where: { $0["id"].str == id }) {
-                StewardPlanSheet(store: store, plan: p) { store.stewardPlan = nil }
+            if let p = steward.view?["today"]["tidyPlans"].array.first(where: { $0["id"].str == id }) {
+                StewardPlanSheet(steward: steward, plan: p) { steward.stewardPlan = nil }
             } else {
                 // Run, set aside or replaced meanwhile.
                 gone(L.text("这份收拾方案已经处理过了"))
             }
-        case .followUpSend: StewardFollowUpSendSheet(store: store)
-        case .wikiPage(let p): StewardWikiEditor(store: store, page: p)
-        case .connect: StewardConnectSheet(store: store)
+        case .followUpSend: StewardFollowUpSendSheet(store: store, steward: steward)
+        case .wikiPage(let p): StewardWikiEditor(steward: steward, page: p)
+        case .connect: StewardConnectSheet(store: store, steward: steward)
         }
     }
 

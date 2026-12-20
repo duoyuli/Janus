@@ -10,6 +10,9 @@ struct Source {
     let text: String
 
     var name: String { (path as NSString).lastPathComponent }
+    /// A feature's store (`StewardStore.swift`, `StewardStore+Connect.swift`): what its pages show
+    /// and the requests they ask for, kept beside the pages but not one of them.
+    var isStore: Bool { name.hasSuffix("Store.swift") || name.contains("Store+") }
     var lines: [Substring] { text.split(separator: "\n", omittingEmptySubsequences: false) }
     /// Its lines with their `//` comments left out.
     var code: [String] { lines.map { $0.components(separatedBy: "//").first ?? "" } }

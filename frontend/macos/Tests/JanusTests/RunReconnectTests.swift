@@ -14,7 +14,8 @@ struct RunReconnectTests {
     private static var kept: [AppStore] = []
 
     private func store() -> AppStore {
-        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests())
+        let stores = AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!))
+        let s = stores.root
         Self.kept.append(s)
         return s
     }

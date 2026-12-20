@@ -14,24 +14,25 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_entry
 struct StewardView: View {
     let store: AppStore
+    let steward: StewardStore
 
     var body: some View {
-        let a = store.steward ?? .null
-        let ready = store.steward != nil && StewardSetupStage.of(a)?.holdsPages != true
-        LoadableView(state: store.stewardRead, store: store, retry: { await store.loadSteward() }) { a in
+        let a = steward.view ?? .null
+        let ready = steward.view != nil && StewardSetupStage.of(a)?.holdsPages != true
+        LoadableView(state: steward.read, store: store, retry: { await steward.loadSteward() }) { a in
             if StewardSetupStage.of(a)?.holdsPages == true {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
-                        PageHeader(title: store.stewardName, subtitle: L.text("读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki"))
-                        StewardSetup(store: store, view: a)
+                        PageHeader(title: steward.stewardName, subtitle: L.text("读你这台电脑上的信息，每天写简报、找出要跟进的事、写你的个人 Wiki"))
+                        StewardSetup(steward: steward, view: a)
                     }
                     .padding(24).frame(maxWidth: 860, alignment: .leading).frame(maxWidth: .infinity)
                 }
             } else if store.stewardPage == .conversation {
                 // The frame of a chat: who it is above, the conversation as a card under it.
                 VStack(alignment: .leading, spacing: 14) {
-                    StewardIdentity(store: store, view: a)
-                    StewardConversation(store: store, view: a).frame(maxHeight: .infinity)
+                    StewardIdentity(store: store, steward: steward, view: a)
+                    StewardConversation(store: store, steward: steward, view: a).frame(maxHeight: .infinity)
                 }
                 .padding(20)
                 .frame(maxWidth: 980, maxHeight: .infinity, alignment: .topLeading)
@@ -43,7 +44,7 @@ struct StewardView: View {
                 }
             }
         }
-        .navigationTitle(store.stewardName)
+        .navigationTitle(steward.stewardName)
         .toolbar {
             if ready {
                 ToolbarItem(placement: .principal) {
@@ -55,15 +56,15 @@ struct StewardView: View {
                 }
             }
         }
-        .task { await store.loadSteward() }
+        .task { await steward.loadSteward() }
     }
 
     @ViewBuilder private func page(_ a: JSON) -> some View {
         switch store.stewardPage {
-        case .briefs: StewardBriefs(store: store, view: a)
-        case .followUps: StewardFollowUpsPage(store: store, followUps: a["followUps"])
-        case .backstage: StewardBackstagePage(store: store, view: a)
-        case .teams: StewardTeamsPage(store: store, teams: a["teams"])
+        case .briefs: StewardBriefs(store: store, steward: steward, view: a)
+        case .followUps: StewardFollowUpsPage(store: store, steward: steward, followUps: a["followUps"])
+        case .backstage: StewardBackstagePage(store: store, steward: steward, view: a)
+        case .teams: StewardTeamsPage(store: store, steward: steward, teams: a["teams"])
         case .conversation: EmptyView()
         }
     }
@@ -86,6 +87,7 @@ struct StewardAvatar: View {
 /// server's `glance`); WeChat's state on the right once it was connected, a way to Settings › 管家 › 微信.
 struct StewardIdentity: View {
     let store: AppStore
+    let steward: StewardStore
     let view: JSON
 
     var body: some View {
@@ -94,7 +96,7 @@ struct StewardIdentity: View {
         HStack(alignment: .center, spacing: 12) {
             StewardAvatar(size: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(store.stewardName).font(.display(.title3))
+                Text(steward.stewardName).font(.display(.title3))
                 Text(verbatim: [view["setup"]["model"].str, view["glance"].str].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -120,6 +122,7 @@ struct StewardIdentity: View {
 /// open meanwhile, and what is sent then goes into that run.
 struct StewardConversation: View {
     let store: AppStore
+    let steward: StewardStore
     let view: JSON
     /// What the conversation says while its agent is at work, and for how long so far, counted
     /// from when the server says it began; none while it is at nothing.
@@ -140,7 +143,7 @@ struct StewardConversation: View {
             }
             .padding(12)
             Divider()
-            StewardStrip(store: store, view: view)
+            StewardStrip(steward: steward, view: view)
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 16) {
@@ -157,7 +160,7 @@ struct StewardConversation: View {
                             if i == 0 || messages[i - 1]["day"] != m["day"] {
                                 Text(m["day"].str).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                             }
-                            StewardMessage(store: store, message: m)
+                            StewardMessage(store: store, steward: steward, message: m)
                         }
                         if let w = view["working"].string {
                             HStack(spacing: 8) {
@@ -188,9 +191,9 @@ struct StewardConversation: View {
     private var composer: some View {
         let talkable = view["talkable"].truthy
         return VStack(alignment: .leading, spacing: 10) {
-            Composer(text: Binding(get: { store.stewardDraft }, set: { store.stewardDraft = $0 }),
-                     images: Binding(get: { store.stewardImages }, set: { store.stewardImages = $0 }),
-                     placeholder: L.text("发消息给 \(store.stewardName) · ⌘V 贴截图 · \(store.services.sendKey.value.symbol) 发送"),
+            Composer(text: Binding(get: { steward.stewardDraft }, set: { steward.stewardDraft = $0 }),
+                     images: Binding(get: { steward.stewardImages }, set: { steward.stewardImages = $0 }),
+                     placeholder: L.text("发消息给 \(steward.stewardName) · ⌘V 贴截图 · \(store.services.sendKey.value.symbol) 发送"),
                      disabled: !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
                 Text(L.text("你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)
@@ -205,26 +208,26 @@ struct StewardConversation: View {
     }
 
     private var drafting: Bool {
-        !store.stewardDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !store.stewardImages.isEmpty
+        !steward.stewardDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !steward.stewardImages.isEmpty
     }
 
     private func clear() {
         if confirm(L.text("清空和管家的对话？"), L.text("对话里的消息都删掉，之后问它时不再带上；它已经写下的 Wiki、跟进和简报都留着。"), ok: L.text("清空")) {
-            Task { await store.clearStewardMessages() }
+            Task { await steward.clearStewardMessages() }
         }
     }
 
     private func send() {
-        let text = store.stewardDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let images = store.stewardImages
+        let text = steward.stewardDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let images = steward.stewardImages
         guard !text.isEmpty || !images.isEmpty else { return }
-        store.stewardDraft = ""
-        store.stewardImages = []
+        steward.stewardDraft = ""
+        steward.stewardImages = []
         Task {
             // Not answered: what was written comes back to the field, unless something new is there.
-            if !(await store.askSteward(text, images: images)) && store.stewardDraft.isEmpty && store.stewardImages.isEmpty {
-                store.stewardDraft = text
-                store.stewardImages = images
+            if !(await steward.askSteward(text, images: images)) && steward.stewardDraft.isEmpty && steward.stewardImages.isEmpty {
+                steward.stewardDraft = text
+                steward.stewardImages = images
             }
         }
     }
@@ -234,7 +237,7 @@ struct StewardConversation: View {
 /// steward drafted for a team and each folder tidying plan waiting for the person. Nothing when
 /// neither has anything. The follow-ups have a page of their own.
 struct StewardStrip: View {
-    let store: AppStore
+    let steward: StewardStore
     let view: JSON
 
     var body: some View {
@@ -247,11 +250,11 @@ struct StewardStrip: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(drafts.enumerated()), id: \.element["id"].str) { i, d in
                         if i > 0 { Divider().padding(.leading, 12) }
-                        StewardDraftLine(store: store, draft: d)
+                        StewardDraftLine(steward: steward, draft: d)
                     }
                     ForEach(Array(plans.enumerated()), id: \.element["id"].str) { i, p in
                         if i > 0 || !drafts.isEmpty { Divider().padding(.leading, 12) }
-                        StewardPlanLine(store: store, plan: p)
+                        StewardPlanLine(steward: steward, plan: p)
                     }
                 }
                 .font(.callout)
@@ -267,6 +270,7 @@ struct StewardStrip: View {
 /// line Janus wrote.
 struct StewardMessage: View {
     let store: AppStore
+    let steward: StewardStore
     let message: JSON
 
     var body: some View {
@@ -279,7 +283,7 @@ struct StewardMessage: View {
                 Spacer(minLength: 80)
             }
         case .brief, .due:
-            StewardNoticeLine(store: store, message: message)
+            StewardNoticeLine(store: store, steward: steward, message: message)
         case .user:
             mine
         case .reply, .team, nil:
@@ -310,7 +314,7 @@ struct StewardMessage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 StewardAvatar(size: 18)
-                Text(verbatim: store.stewardName).font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: steward.stewardName).font(.caption).foregroundStyle(.secondary)
             }
             images
             if !message["text"].str.isEmpty { MarkdownText(text: message["text"].str) }
@@ -324,7 +328,7 @@ struct StewardMessage: View {
                             if k["undone"].truthy {
                                 Text(L.text("已撤销")).foregroundStyle(.secondary)
                             } else if k["canUndo"].truthy {
-                                Button(L.text("撤销")) { Task { await store.undoSteward(k["id"].str) } }.buttonStyle(.link)
+                                Button(L.text("撤销")) { Task { await steward.undoSteward(k["id"].str) } }.buttonStyle(.link)
                             }
                         }
                         .font(.caption)
@@ -357,7 +361,7 @@ struct StewardMessage: View {
                 FlowLayout(spacing: 6) {
                     Text(message["pages"]["line"].str).foregroundStyle(.secondary)
                     ForEach(pages, id: \.self) { p in
-                        StewardPageLink(store: store, name: p["page"].str)
+                        StewardPageLink(steward: steward, name: p["page"].str)
                     }
                 }
                 .font(.caption)
@@ -423,7 +427,7 @@ struct StewardImages: View {
 
 /// The first two steps: the model, then consent. The third (sources) is the sources page.
 struct StewardSetup: View {
-    let store: AppStore
+    let steward: StewardStore
     let view: JSON
     /// Back at the model from the consent step.
     @Local private var editModel = false
@@ -448,10 +452,10 @@ struct StewardSetup: View {
                 Text(L.text("先选一个模型")).font(.headline)
                 Text(view["setup"]["apisNote"].str)
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                StewardModelForm(store: store, setup: view["setup"]) { editModel = false }
+                StewardModelForm(steward: steward, setup: view["setup"]) { editModel = false }
             }
         } else {
-            StewardConsent(store: store, setup: view["setup"]) { editModel = true }
+            StewardConsent(steward: steward, setup: view["setup"]) { editModel = true }
         }
     }
 }
@@ -459,7 +463,7 @@ struct StewardSetup: View {
 /// The model the steward uses: the kind of endpoint, its address, the model and the key. The
 /// key is never shown again once saved; an empty field keeps it.
 struct StewardModelForm: View {
-    let store: AppStore
+    let steward: StewardStore
     let setup: JSON
     /// After the server has the settings saved.
     var saved: () -> Void = {}
@@ -499,25 +503,25 @@ struct StewardModelForm: View {
             HStack {
                 Spacer()
                 if setup["consented"].string != nil && setup["keySet"].truthy && !setup["model"].str.isEmpty {
-                    if let testing = store.stewardTesting {
+                    if let testing = steward.stewardTesting {
                         // A running count, so the person sees how fast the model answers.
                         TimelineView(.periodic(from: testing, by: 0.1)) { ctx in
                             Text(L.text("正在试连… \(String(format: "%.1f", ctx.date.timeIntervalSince(testing))) 秒"))
                                 .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                         }
-                    } else if let tried = store.stewardTest {
+                    } else if let tried = steward.stewardTest {
                         Text(tried["text"].str).font(.callout).foregroundStyle(tried["ok"].truthy ? Tone.green.color : Tone.red.color)
                             .lineLimit(2).textSelection(.enabled)
                     }
-                    Button(L.text("试连")) { Task { await store.testSteward() } }
-                        .disabled(dirty || store.stewardTesting != nil)
+                    Button(L.text("试连")) { Task { await steward.testSteward() } }
+                        .disabled(dirty || steward.stewardTesting != nil)
                         .help(L.text("让模型回一句话，看设置对不对、有多快"))
                 }
                 Button(L.text("保存")) {
                     $saving.run {
                         var body: JSON = ["api": JSON(api), "baseUrl": JSON(baseUrl), "model": JSON(model)]
                         if !key.isEmpty { body["key"] = JSON(key) }
-                        if await store.saveStewardSettings(body) { key = "" }
+                        if await steward.saveStewardSettings(body) { key = "" }
                     }
                 }
                 .buttonStyle(.primary)
@@ -537,7 +541,7 @@ struct StewardModelForm: View {
 
 /// The second step: what reading the sources means, and the person's choice.
 struct StewardConsent: View {
-    let store: AppStore
+    let steward: StewardStore
     let setup: JSON
     let editModel: () -> Void
 
@@ -564,7 +568,7 @@ struct StewardConsent: View {
                 Button(L.text("改模型设置")) { editModel() }
                     .help(L.text("回到上一步"))
                 Spacer()
-                Button(L.text("我知道了，同意")) { Task { await store.stewardConsent(true) } }
+                Button(L.text("我知道了，同意")) { Task { await steward.stewardConsent(true) } }
                     .buttonStyle(.primary)
             }
         }
@@ -575,6 +579,7 @@ struct StewardConsent: View {
 /// own page, or a follow-up whose time came. The words are the server's.
 struct StewardNoticeLine: View {
     let store: AppStore
+    let steward: StewardStore
     let message: JSON
 
     var body: some View {
@@ -586,7 +591,7 @@ struct StewardNoticeLine: View {
                 Button(open) {
                     Task {
                         store.stewardPage = .briefs
-                        await store.showStewardBrief(message["parts"]["brief"].str)
+                        await steward.showStewardBrief(message["parts"]["brief"].str)
                     }
                 }
                 .buttonStyle(.link).font(.callout)

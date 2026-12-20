@@ -7,10 +7,11 @@ import Testing
 /// a store of its own; its API points at a closed port, and the pages used open no run.
 @MainActor
 struct NavigationTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
+    private func stores() -> AppStores { AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!)) }
 
     @Test func backAndForwardRetraceThePages() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.open(.inbox)
         s.open(.newChat)
         s.open(.newTeam)
@@ -33,7 +34,8 @@ struct NavigationTests {
     /// Settings float over the window: going to a page from them (试聊, a notification, 新对话)
     /// closes them, so the page is what the person sees.
     @Test func goingToAPageClosesTheSettings() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.open(.inbox)
         s.openSettings(.agents)
         #expect(s.showingSettings)
@@ -44,7 +46,8 @@ struct NavigationTests {
 
     /// A section opens the pane it is in: updates and feedback in 关于, an employee over 数字员工.
     @Test func aSectionOpensItsPane() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.openSettings(SettingsSection.feedback)
         #expect(s.settingsTab == .about && s.settingsSection == .feedback)
         s.openSettings(SettingsSection.updates)
@@ -60,7 +63,8 @@ struct NavigationTests {
     }
 
     @Test func theFirstPageAfterStartingLeavesSettingsOpen() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.openSettings(.steward)
         s.land()
         #expect(s.showingSettings)
@@ -70,7 +74,8 @@ struct NavigationTests {
     }
 
     @Test func goingSomewhereNewDropsTheWayForward() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.open(.inbox)
         s.open(.newChat)
         s.back()
@@ -81,7 +86,8 @@ struct NavigationTests {
     }
 
     @Test func openingThePageShownIsNoStep() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.open(.inbox)
         s.open(.inbox)
         #expect(s.backStack.isEmpty)
@@ -89,7 +95,8 @@ struct NavigationTests {
     }
 
     @Test func aPageThatIsGoneLeavesTheHistory() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.open(.inbox)
         s.open(.newChat)
         s.open(.inbox)
@@ -105,7 +112,8 @@ struct NavigationTests {
     }
 
     @Test func leavingThePageShownGoesBackAStep() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.open(.inbox)
         s.open(.newChat)
         s.leave(.newChat)
@@ -114,7 +122,8 @@ struct NavigationTests {
     }
 
     @Test func theHistoryStaysShort() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         for i in 0..<(AppStore.historyLimit + 10) { s.open(i.isMultiple(of: 2) ? .inbox : .newChat) }
         #expect(s.backStack.count == AppStore.historyLimit)
     }

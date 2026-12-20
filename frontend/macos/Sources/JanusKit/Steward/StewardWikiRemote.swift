@@ -13,6 +13,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_wiki
 struct StewardWikiRemote: View {
     let store: AppStore
+    let steward: StewardStore
     let remote: JSON
     @Local private var disconnecting = false
     @Local private var syncing = false
@@ -24,20 +25,20 @@ struct StewardWikiRemote: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(remote["line"].str).foregroundStyle(.secondary)
-                    if store.stewardWikiRemote == nil {
-                        Button(remote["action"].str) { store.stewardWikiRemote = WikiRemoteForm() }
+                    if steward.stewardWikiRemote == nil {
+                        Button(remote["action"].str) { steward.stewardWikiRemote = WikiRemoteForm() }
                             .buttonStyle(.link)
                     }
                 }
                 .font(.caption)
-                if let f = store.stewardWikiRemote { form(f) }
+                if let f = steward.stewardWikiRemote { form(f) }
             }
         }
     }
 
     private func form(_ f: WikiRemoteForm) -> some View {
-        let url = Binding(get: { store.stewardWikiRemote?.url ?? "" }, set: { store.stewardWikiRemote?.url = $0 })
-        let test = { Task { await store.testWikiRemote() } }
+        let url = Binding(get: { steward.stewardWikiRemote?.url ?? "" }, set: { steward.stewardWikiRemote?.url = $0 })
+        let test = { Task { await steward.testWikiRemote() } }
         return Card(padding: 12, spacing: 10) {
             Text(remote["note"].str).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
@@ -49,7 +50,7 @@ struct StewardWikiRemote: View {
                 if f.testing { ProgressView().controlSize(.small) }
                 Button(remote["test"].str) { _ = test() }.buttonStyle(.primary)
                     .disabled(f.testing || f.url.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button(L.text("取消")) { store.stewardWikiRemote = nil }
+                Button(L.text("取消")) { steward.stewardWikiRemote = nil }
                     .disabled(f.testing)
             }
             if !f.checks.isEmpty {
@@ -83,7 +84,7 @@ struct StewardWikiRemote: View {
                 if syncing { ProgressView().controlSize(.mini) }
                 Button(remote["sync"].str) {
                     $syncing.run {
-                        await store.syncWikiNow()
+                        await steward.syncWikiNow()
                     }
                 }
                 .buttonStyle(.link)
@@ -92,7 +93,7 @@ struct StewardWikiRemote: View {
             }
             .font(.caption)
             if let p = Problem(remote["problem"]) {
-                ProblemNote(problem: p, store: store) { await store.syncWikiNow() }
+                ProblemNote(problem: p, store: store) { await steward.syncWikiNow() }
             } else if !remote["detail"].str.isEmpty {
                 Text(remote["detail"].str).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
@@ -101,7 +102,7 @@ struct StewardWikiRemote: View {
                     Button(L.text("取消")) { disconnecting = false }
                     Button(remote["disconnect"].str) {
                         disconnecting = false
-                        Task { await store.disconnectWikiRemote() }
+                        Task { await steward.disconnectWikiRemote() }
                     }
                     .buttonStyle(.primary)
                 }
@@ -109,7 +110,7 @@ struct StewardWikiRemote: View {
             if remote["ask"] != .null {
                 Note(text: remote["ask"]["line"].str, tone: .amber) {
                     ForEach(remote["ask"]["choices"].array, id: \.["choice"].str) { c in
-                        Button(c["label"].str) { Task { await store.answerWikiRemote(c["choice"].str) } }
+                        Button(c["label"].str) { Task { await steward.answerWikiRemote(c["choice"].str) } }
                     }
                 }
             }

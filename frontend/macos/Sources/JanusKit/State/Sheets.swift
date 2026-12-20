@@ -84,10 +84,11 @@ extension AppStore {
     }
 
     /// What one kind of sheet opens on while it shows; setting it opens that sheet (or changes
-    /// it in place while it shows), and nil closes it if it is the one showing.
-    private func sheet<T>(_ read: (AppSheet) -> T?) -> T? { sheet.flatMap(read) }
+    /// it in place while it shows), and nil closes it if it is the one showing. A feature's store
+    /// reads and sets its own sheets with these.
+    func sheet<T>(_ read: (AppSheet) -> T?) -> T? { sheet.flatMap(read) }
 
-    private func setSheet<T>(_ value: T?, _ make: (T) -> AppSheet, _ read: (AppSheet) -> T?) {
+    func setSheet<T>(_ value: T?, _ make: (T) -> AppSheet, _ read: (AppSheet) -> T?) {
         if let value {
             if sheet.flatMap(read) != nil { sheet = make(value) } else { show(make(value)) }
         } else if sheet.flatMap(read) != nil {
@@ -126,26 +127,6 @@ extension AppStore {
     var proposalSheet: ProposalSheet? {
         get { sheet { if case .proposal(let p) = $0 { p } else { nil } } }
         set { setSheet(newValue, AppSheet.proposal) { if case .proposal(let p) = $0 { p } else { nil } } }
-    }
-    /// The goal the steward drafted for a team, opened to edit before it goes.
-    var stewardGoalDraft: String? {
-        get { sheet { if case .stewardDraft(let id) = $0 { id } else { nil } } }
-        set { setSheet(newValue, AppSheet.stewardDraft) { if case .stewardDraft(let id) = $0 { id } else { nil } } }
-    }
-    /// The tidying plan open in its sheet.
-    var stewardPlan: String? {
-        get { sheet { if case .stewardPlan(let id) = $0 { id } else { nil } } }
-        set { setSheet(newValue, AppSheet.stewardPlan) { if case .stewardPlan(let id) = $0 { id } else { nil } } }
-    }
-    /// A follow-up's goal opened to read and edit before it goes to a team.
-    var stewardSend: FollowUpSend? {
-        get { sheet { if case .followUpSend(let s) = $0 { s } else { nil } } }
-        set { setSheet(newValue, AppSheet.followUpSend) { if case .followUpSend(let s) = $0 { s } else { nil } } }
-    }
-    /// An account being connected to the steward, while its sheet shows.
-    var stewardConnect: StewardConnect? {
-        get { sheet { if case .connect(let c) = $0 { c } else { nil } } }
-        set { setSheet(newValue, AppSheet.connect) { if case .connect(let c) = $0 { c } else { nil } } }
     }
     /// The guide is showing.
     var guideShown: Bool { if case .guide = sheet { true } else { false } }

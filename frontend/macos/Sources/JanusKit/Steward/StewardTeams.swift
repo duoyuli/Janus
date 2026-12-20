@@ -13,6 +13,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_handoffs
 struct StewardTeamsPage: View {
     let store: AppStore
+    let steward: StewardStore
     let teams: JSON
 
     var body: some View {
@@ -36,7 +37,7 @@ struct StewardTeamsPage: View {
         }
         SectionTitle(title: L.text("哪些团队可以协作"), subtitle: teams["note"].str)
         choices
-        Card { StewardSwitch(store: store, key: "otherRuns", setting: teams["otherRuns"]) }
+        Card { StewardSwitch(steward: steward, key: "otherRuns", setting: teams["otherRuns"]) }
         let dispatched = teams["dispatched"].array
         SectionTitle(title: L.text("最近转交的"), count: dispatched.isEmpty ? nil : dispatched.count, subtitle: teams["dispatchedNote"].str)
         Card {
@@ -79,7 +80,7 @@ struct StewardTeamsPage: View {
                 SettingRow(title: w["name"].str, detail: picked?["detail"].str ?? "") {
                     Picker(L.text("管家能不能把事交给「\(w["name"].str)」"), selection: Binding(
                         get: { w["access"].str },
-                        set: { a in Task { await store.setStewardTeam(w["id"].str, access: a) } }
+                        set: { a in Task { await steward.setStewardTeam(w["id"].str, access: a) } }
                     )) {
                         ForEach(options, id: \.["access"].str) { c in Text(c["label"].str).tag(c["access"].str) }
                     }
@@ -131,7 +132,7 @@ struct StewardTeamCard: View {
 /// A goal waiting for the person's go, as a line of the strip over the conversation: where it goes
 /// and the goal, then send it, edit it first, or let it go.
 struct StewardDraftLine: View {
-    let store: AppStore
+    let steward: StewardStore
     let draft: JSON
 
     var body: some View {
@@ -140,9 +141,9 @@ struct StewardDraftLine: View {
             Text(draft["title"].str).lineLimit(1)
             Text(verbatim: "\(draft["to"].str) · \(draft["at"].str)").foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 8)
-            Button(L.text("不用了")) { Task { await store.declineStewardDraft(draft["id"].str) } }.controlSize(.small)
-            Button(L.text("改一下")) { store.stewardGoalDraft = draft["id"].str }.controlSize(.small)
-            Button(L.text("派出")) { Task { await store.dispatchStewardDraft(draft["id"].str) } }
+            Button(L.text("不用了")) { Task { await steward.declineStewardDraft(draft["id"].str) } }.controlSize(.small)
+            Button(L.text("改一下")) { steward.stewardGoalDraft = draft["id"].str }.controlSize(.small)
+            Button(L.text("派出")) { Task { await steward.dispatchStewardDraft(draft["id"].str) } }
                 .buttonStyle(.primary).controlSize(.small)
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -154,6 +155,7 @@ struct StewardDraftLine: View {
 /// person's words and the background it adds, which go with it as they are.
 struct StewardDraftSheet: View {
     let store: AppStore
+    let steward: StewardStore
     let draft: JSON
     /// The handoffs page: the folders a chat's draft offers.
     let teams: JSON
@@ -185,9 +187,9 @@ struct StewardDraftSheet: View {
             }
         } footer: {
             SheetActions(primary: L.text("派出"), busy: busy, disabled: goal.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                         secondary: (L.text("不用了"), { $busy.run { await store.declineStewardDraft(draft["id"].str); answered() } })) {
+                         secondary: (L.text("不用了"), { $busy.run { await steward.declineStewardDraft(draft["id"].str); answered() } })) {
                 $busy.run {
-                    await store.dispatchStewardDraft(draft["id"].str, goal: goal, chat: draft["chat"].exists ? (project, with) : nil)
+                    await steward.dispatchStewardDraft(draft["id"].str, goal: goal, chat: draft["chat"].exists ? (project, with) : nil)
                     answered()
                 }
             }

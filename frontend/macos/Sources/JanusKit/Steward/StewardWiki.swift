@@ -16,6 +16,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_wiki
 struct StewardWiki: View {
     let store: AppStore
+    let steward: StewardStore
     let view: JSON
     @Local private var adding = false
     @Local private var name = ""
@@ -32,7 +33,7 @@ struct StewardWiki: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if status != .null {
                 Text(status["line"].str).font(.callout).foregroundStyle(.secondary)
-                Button(status["action"].str) { Task { await store.organizeStewardNow() } }
+                Button(status["action"].str) { Task { await steward.organizeStewardNow() } }
                     .buttonStyle(.link).font(.callout)
                     .disabled(status["busy"].truthy)
             }
@@ -49,7 +50,7 @@ struct StewardWiki: View {
         }
         if let f = Problem(status["failure"]) { ProblemNote(problem: f, store: store) }
         if status != .null { interval(status) }
-        if wiki["remote"] != .null { StewardWikiRemote(store: store, remote: wiki["remote"]) }
+        if wiki["remote"] != .null { StewardWikiRemote(store: store, steward: steward, remote: wiki["remote"]) }
         if adding { newPage(wiki["kinds"].array) }
         let suggestions = wiki["suggestions"].array
         if !suggestions.isEmpty {
@@ -57,7 +58,7 @@ struct StewardWiki: View {
                 Text(L.text("要你看一眼的")).font(.headline)
                 ForEach(Array(suggestions.enumerated()), id: \.element["id"].str) { i, s in
                     if i > 0 { Divider() }
-                    StewardSuggestionRow(store: store, suggestion: s)
+                    StewardSuggestionRow(steward: steward, suggestion: s)
                 }
             }
             .font(.callout)
@@ -68,8 +69,8 @@ struct StewardWiki: View {
             HStack(alignment: .top, spacing: 16) {
                 list(wiki).frame(width: 220)
                 Group {
-                    if let page = store.stewardWikiPage, store.stewardWikiName != nil {
-                        StewardWikiPage(store: store, page: page)
+                    if let page = steward.stewardWikiPage, steward.stewardWikiName != nil {
+                        StewardWikiPage(store: store, steward: steward, page: page)
                     } else {
                         EmptyNote(L.text("在左边选一页看"))
                     }
@@ -83,8 +84,8 @@ struct StewardWiki: View {
     /// here, each followed by what it does: the lines under the header, as the sources have theirs.
     private func interval(_ status: JSON) -> some View {
         let setup = view["setup"]
-        let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await store.setStewardOrganize(minutes: m) } })
-        let night = Binding(get: { setup["revisitAt"].str }, set: { at in Task { await store.setStewardRevisit(at: at) } })
+        let chosen = Binding(get: { setup["organizeMinutes"].int ?? 0 }, set: { m in Task { await steward.setStewardOrganize(minutes: m) } })
+        let night = Binding(get: { setup["revisitAt"].str }, set: { at in Task { await steward.setStewardRevisit(at: at) } })
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Picker(L.text("多久归纳一次"), selection: chosen) {
@@ -122,7 +123,7 @@ struct StewardWiki: View {
     private func create() {
         let n = name.trimmingCharacters(in: .whitespaces)
         guard !n.isEmpty, !kind.isEmpty else { return }
-        Task { if await store.createWikiPage(n, kind: kind) { adding = false } }
+        Task { if await steward.createWikiPage(n, kind: kind) { adding = false } }
     }
 
     /// The pages: a field to find one by name, the person's own page, then each kind under its
@@ -190,8 +191,8 @@ struct StewardWiki: View {
 
     /// A page: its name, a dot when the steward changed it since the person last opened it.
     private func row(_ p: JSON, symbol: String? = nil, indent: Bool = true) -> some View {
-        let picked = store.stewardWikiName == p["name"].str
-        return Button { Task { await store.openWikiPage(p["name"].str) } } label: {
+        let picked = steward.stewardWikiName == p["name"].str
+        return Button { Task { await steward.openWikiPage(p["name"].str) } } label: {
             HStack(spacing: 6) {
                 if let symbol { Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true) }
                 Text(p["title"].str).font(.callout.weight(p["unseen"].truthy ? .semibold : .regular)).lineLimit(1)
@@ -217,7 +218,7 @@ struct StewardWiki: View {
 
 /// Words with links to other pages, as the server cut them (`parts`): a link opens its page.
 private struct WikiWords: View {
-    let store: AppStore
+    let steward: StewardStore
     let parts: [JSON]
 
     var body: some View {
@@ -237,7 +238,7 @@ private struct WikiWords: View {
                 guard url.scheme == "janus-wiki", let page = url.absoluteString.dropFirst("janus-wiki:".count).removingPercentEncoding else {
                     return .systemAction
                 }
-                Task { await store.openWikiPage(page) }
+                Task { await steward.openWikiPage(page) }
                 return .handled
             })
     }
@@ -251,6 +252,7 @@ private struct WikiWords: View {
 /// inline) from its menu.
 struct StewardWikiPage: View {
     let store: AppStore
+    let steward: StewardStore
     let page: JSON
     @Local private var deleting = false
     @Local private var history = false
@@ -288,13 +290,13 @@ struct StewardWikiPage: View {
             if deleting {
                 Note(text: L.text("删除「\(page["title"].str)」？管家之后不再用它；历史里还留着。"), tone: .red) {
                     Button(L.text("取消")) { deleting = false }
-                    Button(L.text("删除")) { deleting = false; Task { await store.deleteWikiPage(name) } }
+                    Button(L.text("删除")) { deleting = false; Task { await steward.deleteWikiPage(name) } }
                         .buttonStyle(.primary)
                 }
             }
             if !page["summary"].str.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    WikiWords(store: store, parts: page["summaryParts"].array)
+                    WikiWords(steward: steward, parts: page["summaryParts"].array)
                     if page["summaryMine"].truthy { MineBadge() }
                 }
             }
@@ -317,7 +319,7 @@ struct StewardWikiPage: View {
                 Card(padding: 12, spacing: 10) {
                     ForEach(Array(suggestions.enumerated()), id: \.element["id"].str) { i, s in
                         if i > 0 { Divider() }
-                        StewardSuggestionRow(store: store, suggestion: s, showPage: false)
+                        StewardSuggestionRow(steward: steward, suggestion: s, showPage: false)
                     }
                 }
                 .font(.callout)
@@ -328,7 +330,7 @@ struct StewardWikiPage: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(L.text("提到这一页的：")).foregroundStyle(.secondary)
                     ForEach(backlinks, id: \.["name"].str) { b in
-                        Button(b["title"].str) { Task { await store.openWikiPage(b["name"].str) } }.buttonStyle(.link)
+                        Button(b["title"].str) { Task { await steward.openWikiPage(b["name"].str) } }.buttonStyle(.link)
                     }
                 }
                 .font(.callout)
@@ -342,7 +344,7 @@ struct StewardWikiPage: View {
                             Spacer(minLength: 8)
                             Text(h["at"].str).font(.caption).foregroundStyle(.secondary)
                             if h["canUndo"].truthy {
-                                Button(L.text("撤销这次修改")) { Task { await store.restoreWikiPage(name, commit: h["commit"].str) } }
+                                Button(L.text("撤销这次修改")) { Task { await steward.restoreWikiPage(name, commit: h["commit"].str) } }
                                     .buttonStyle(.link)
                             }
                         }
@@ -366,7 +368,7 @@ struct StewardWikiPage: View {
             ForEach(s["items"].array, id: \.["id"].str) { item in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(verbatim: "·").foregroundStyle(.secondary)
-                    WikiWords(store: store, parts: item["parts"].array)
+                    WikiWords(steward: steward, parts: item["parts"].array)
                     if item["mine"].truthy { MineBadge() }
                     HStack(spacing: 2) {
                         ForEach(item["refs"].array, id: \.["id"].str) { r in WikiRef(ref: r) }
@@ -432,7 +434,7 @@ private struct WikiRef: View {
 /// change over the text it began from (the server refuses it when the page changed meanwhile),
 /// Cancel (Esc) asks before edits go.
 struct StewardWikiEditor: View {
-    let store: AppStore
+    let steward: StewardStore
     let page: JSON
     @Local private var text = ""
     @Local private var base = ""
@@ -445,7 +447,7 @@ struct StewardWikiEditor: View {
         } footer: {
             SheetActions(primary: L.text("保存"), dirty: text != page["text"].str, busy: busy, disabled: text == page["text"].str) {
                 $busy.run {
-                    if await store.saveWikiPage(page["name"].str, text: text, base: base) { dismiss() }
+                    if await steward.saveWikiPage(page["name"].str, text: text, base: base) { dismiss() }
                 }
             }
         }

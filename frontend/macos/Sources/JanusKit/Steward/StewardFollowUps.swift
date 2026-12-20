@@ -14,6 +14,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_follow_ups
 struct StewardFollowUpsPage: View {
     let store: AppStore
+    let steward: StewardStore
     let followUps: JSON
 
     var body: some View {
@@ -36,7 +37,7 @@ struct StewardFollowUpsPage: View {
     private func rows(_ list: [JSON]) -> some View {
         ForEach(Array(list.enumerated()), id: \.element["id"].str) { i, f in
             if i > 0 { Divider() }
-            StewardFollowUpRow(store: store, row: f, followUps: followUps, manage: true)
+            StewardFollowUpRow(store: store, steward: steward, row: f, followUps: followUps, manage: true)
                 .tourSpot(.followUp, store.tourStage, when: f["id"].str == store.tourStage?.followUp)
         }
     }
@@ -66,6 +67,7 @@ struct StewardFollowUpsButton: View {
 /// follow up) or deleted; a settled one says how it was settled and opens again.
 struct StewardFollowUpRow: View {
     let store: AppStore
+    let steward: StewardStore
     /// A row of `followUps.open`, `followUps.settled` or `brief.send`.
     let row: JSON
     /// The follow-ups page's view: where one can go (`sendTo`, `chat`).
@@ -79,7 +81,7 @@ struct StewardFollowUpRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if manage {
                 if open || state == .done {
-                    Toggle(L.text("完成"), isOn: Binding(get: { state == .done }, set: { on in Task { await store.markFollowUp(id, on ? .done : .open) } }))
+                    Toggle(L.text("完成"), isOn: Binding(get: { state == .done }, set: { on in Task { await steward.markFollowUp(id, on ? .done : .open) } }))
                         .toggleStyle(.checkbox).labelsHidden()
                         .help(open ? L.text("做完了") : L.text("重新打开"))
                 } else {
@@ -99,7 +101,7 @@ struct StewardFollowUpRow: View {
                         Text(due).foregroundStyle(row["overdue"].truthy ? Tone.red.color : .secondary)
                     }
                     if let page = row["page"].string {
-                        StewardPageLink(store: store, name: page)
+                        StewardPageLink(steward: steward, name: page)
                     }
                     let sent = row["sent"]
                     if sent.exists {
@@ -118,20 +120,20 @@ struct StewardFollowUpRow: View {
             }
             Spacer(minLength: 8)
             if row["sendable"].truthy {
-                StewardSendButton(store: store, row: row, followUps: followUps)
+                StewardSendButton(steward: steward, row: row, followUps: followUps)
                     .tourSpot(.followUpSend, store.tourStage, when: manage && id == store.tourStage?.followUp)
             }
             if manage {
                 if open {
-                    Button(L.text(key: "撤销（跟进）", "撤销")) { Task { await store.markFollowUp(id, .dismissed) } }
+                    Button(L.text(key: "撤销（跟进）", "撤销")) { Task { await steward.markFollowUp(id, .dismissed) } }
                         .controlSize(.small)
                         .help(L.text("这不是要跟进的事：管家以后不会再记它"))
                 } else if state != .done {
-                    Button(L.text("重新打开")) { Task { await store.markFollowUp(id, .open) } }
+                    Button(L.text("重新打开")) { Task { await steward.markFollowUp(id, .open) } }
                         .controlSize(.small)
                 }
                 IconButton(symbol: "xmark", label: L.text("删掉这条跟进"), size: 9, help: L.text("删掉：不再列出，管家以后也不会再记它")) {
-                    Task { await store.dropFollowUp(id) }
+                    Task { await steward.dropFollowUp(id) }
                 }
             }
         }
@@ -143,7 +145,7 @@ struct StewardFollowUpRow: View {
 /// the suggested employee, else the Agent of the person's last chat, in a new empty folder, both
 /// changed on the sheet). Either opens its goal first (`StewardFollowUpSendSheet`).
 struct StewardSendButton: View {
-    let store: AppStore
+    let steward: StewardStore
     let row: JSON
     let followUps: JSON
 
@@ -153,11 +155,11 @@ struct StewardSendButton: View {
         let suggest = row["suggest"]
         HStack(spacing: 6) {
             if let employee = suggest["employee"].string {
-                Button(suggest["label"].str) { store.prepareFollowUpSend(row, to: .chat(project: "", with: .employee(employee))) }
+                Button(suggest["label"].str) { steward.prepareFollowUpSend(row, to: .chat(project: "", with: .employee(employee))) }
                     .buttonStyle(.primary).controlSize(.small)
                     .help(L.text("先看一眼要交出的目标，再开始对话"))
             } else if team["id"].string != nil {
-                Button(L.text("派给 \(team["name"].str)")) { store.prepareFollowUpSend(row, to: .team(id: team["id"].str, name: team["name"].str)) }
+                Button(L.text("派给 \(team["name"].str)")) { steward.prepareFollowUpSend(row, to: .team(id: team["id"].str, name: team["name"].str)) }
                     .buttonStyle(.primary).controlSize(.small)
                     .help(L.text("先看一眼要派的目标，再派出"))
             }
@@ -165,14 +167,14 @@ struct StewardSendButton: View {
                 if !teams.isEmpty {
                     Section(L.text("团队")) {
                         ForEach(teams, id: \.["id"].str) { w in
-                            Button(w["name"].str) { store.prepareFollowUpSend(row, to: .team(id: w["id"].str, name: w["name"].str)) }
+                            Button(w["name"].str) { steward.prepareFollowUpSend(row, to: .team(id: w["id"].str, name: w["name"].str)) }
                         }
                     }
                 }
                 Button(L.text("数字员工或 Agent…")) {
                     let with = suggest.exists ? suggest : followUps["chat"]["with"]
                     let who = with["employee"].string.map(ChatWith.employee) ?? with["agent"].string.map(ChatWith.agent) ?? .none
-                    store.prepareFollowUpSend(row, to: .chat(project: "", with: who))
+                    steward.prepareFollowUpSend(row, to: .chat(project: "", with: who))
                 }
             }
             .controlSize(.small).fixedSize()
@@ -186,11 +188,12 @@ struct StewardSendButton: View {
 /// as it stands, Cancel (Esc) leaves it.
 struct StewardFollowUpSendSheet: View {
     let store: AppStore
+    let steward: StewardStore
     @Local private var busy = false
 
     var body: some View {
-        let goal = Binding(get: { store.stewardSend?.goal ?? "" }, set: { store.stewardSend?.goal = $0 })
-        let to = store.stewardSend?.to
+        let goal = Binding(get: { steward.stewardSend?.goal ?? "" }, set: { steward.stewardSend?.goal = $0 })
+        let to = steward.stewardSend?.to
         let chatGoesNowhere = if case .chat(_, .none) = to { true } else { false }
         let toTeam = if case .team = to { true } else { false }
         let title: String = switch to {
@@ -203,8 +206,8 @@ struct StewardFollowUpSendSheet: View {
                     let chat = followUps["chat"]
                     StewardChatPlace(
                         store: store,
-                        project: Binding(get: { project }, set: { store.stewardSend?.to = .chat(project: $0, with: with) }),
-                        with: Binding(get: { with }, set: { store.stewardSend?.to = .chat(project: project, with: $0) }),
+                        project: Binding(get: { project }, set: { steward.stewardSend?.to = .chat(project: $0, with: with) }),
+                        with: Binding(get: { with }, set: { steward.stewardSend?.to = .chat(project: project, with: $0) }),
                         offered: chat["projects"].array, ownFolder: chat["ownFolder"].str)
                 }
                 TextArea(text: goal, minHeight: 220, label: L.text("目标"))
@@ -212,20 +215,20 @@ struct StewardFollowUpSendSheet: View {
         } footer: {
             SheetActions(primary: toTeam ? L.text("派出") : L.text("开始对话"), busy: busy,
                          disabled: goal.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || chatGoesNowhere) {
-                $busy.run { await store.confirmFollowUpSend() }
+                $busy.run { await steward.confirmFollowUpSend() }
             }
         }
         .frame(minWidth: 520, idealWidth: 560, minHeight: 340, idealHeight: 440)
     }
 
     /// The follow-ups page's view, for what a chat offers.
-    private var followUps: JSON { store.steward?["followUps"] ?? .null }
+    private var followUps: JSON { steward.view?["followUps"] ?? .null }
 }
 
 /// A suggestion of the steward's on what the person wrote: what it would do, the page (a way to
 /// it), what is there now and what it would be, and why; taken (「采纳」) or let go (「不用」).
 struct StewardSuggestionRow: View {
-    let store: AppStore
+    let steward: StewardStore
     let suggestion: JSON
     /// Off on the page itself.
     var showPage = true
@@ -236,7 +239,7 @@ struct StewardSuggestionRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(suggestion["line"].str).fontWeight(.semibold)
-                if showPage { StewardPageLink(store: store, name: suggestion["page"].str).font(.caption) }
+                if showPage { StewardPageLink(steward: steward, name: suggestion["page"].str).font(.caption) }
                 Spacer(minLength: 8)
                 Button(L.text("不用")) { answer(id, adopt: false) }.controlSize(.small).disabled(busy)
                 Button(L.text("采纳")) { answer(id, adopt: true) }.buttonStyle(.primary).controlSize(.small).disabled(busy)
@@ -259,19 +262,19 @@ struct StewardSuggestionRow: View {
 
     private func answer(_ id: String, adopt: Bool) {
         $busy.run {
-            await store.answerSuggestion(id, adopt: adopt)
+            await steward.answerSuggestion(id, adopt: adopt)
         }
     }
 }
 
 /// A wiki page named where something hangs on it: a link that opens it on the backstage page.
 struct StewardPageLink: View {
-    let store: AppStore
+    let steward: StewardStore
     let name: String
 
     var body: some View {
         // A page named by its path (a suggestion's) shows its title.
-        Button { Task { await store.openWikiPage(name) } } label: {
+        Button { Task { await steward.openWikiPage(name) } } label: {
             Label(name.split(separator: "/").last.map(String.init) ?? name, systemImage: "book.closed")
         }
         .buttonStyle(.link)

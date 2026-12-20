@@ -7,17 +7,17 @@ import SwiftUI
 /// choices are the server's (`sources[].tidy`).
 // @project-doc docs/domains/20261206-steward_sources.md#tidy
 struct FolderTidy: View {
-    let store: AppStore
+    let steward: StewardStore
     let source: JSON
 
     var body: some View {
         let t = source["tidy"]
         let id = source["id"].str
-        let plan = store.steward?["today"]["tidyPlans"].array.first { $0["sourceId"].str == id }
+        let plan = steward.view?["today"]["tidyPlans"].array.first { $0["sourceId"].str == id }
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(L.text("让管家收拾")).font(.callout)
             Picker(L.text("让管家收拾"), selection: Binding(get: { TidyEvery(rawValue: t["every"].str) }, set: { every in
-                Task { await store.updateStewardSource(id, ["tidy": JSON(every?.rawValue)]) }
+                Task { await steward.updateStewardSource(id, ["tidy": JSON(every?.rawValue)]) }
             })) {
                 ForEach(t["choices"].array, id: \.["every"].str) { c in Text(c["label"].str).tag(TidyEvery(rawValue: c["every"].str)) }
             }
@@ -25,10 +25,10 @@ struct FolderTidy: View {
             Text(t["line"].str).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 0)
             if let plan {
-                Button(L.text("看看收拾方案")) { store.stewardPlan = plan["id"].str }
+                Button(L.text("看看收拾方案")) { steward.stewardPlan = plan["id"].str }
                     .buttonStyle(.primary).controlSize(.small)
             } else if TidyEvery(rawValue: t["every"].str) != .off {
-                Button(L.text("现在收拾")) { Task { await store.tidyStewardNow(id) } }
+                Button(L.text("现在收拾")) { Task { await steward.tidyStewardNow(id) } }
                     .controlSize(.small)
                     .disabled(t["busy"].truthy)
             }
@@ -40,7 +40,7 @@ struct FolderTidy: View {
 /// A plan waiting for the person, on a line at the head of the conversation as a draft is: what
 /// folder, what it does in sum, and the answers.
 struct StewardPlanLine: View {
-    let store: AppStore
+    let steward: StewardStore
     let plan: JSON
 
     var body: some View {
@@ -49,8 +49,8 @@ struct StewardPlanLine: View {
             Text(L.text("收拾「\(plan["source"].str)」")).lineLimit(1)
             Text(verbatim: "\(plan["line"].str) · \(plan["at"].str)").foregroundStyle(.secondary).lineLimit(1)
             Spacer(minLength: 8)
-            Button(L.text("不用了")) { Task { await store.dismissStewardPlan(plan["id"].str) } }.controlSize(.small)
-            Button(L.text("看看")) { store.stewardPlan = plan["id"].str }
+            Button(L.text("不用了")) { Task { await steward.dismissStewardPlan(plan["id"].str) } }.controlSize(.small)
+            Button(L.text("看看")) { steward.stewardPlan = plan["id"].str }
                 .buttonStyle(.primary).controlSize(.small)
         }
         .padding(.horizontal, 12).padding(.vertical, 7)
@@ -63,7 +63,7 @@ struct StewardPlanLine: View {
 /// own), and what running it never does. 「不用了」 sets it aside; the main action runs what is
 /// kept; Cancel (Esc) closes it undecided.
 struct StewardPlanSheet: View {
-    let store: AppStore
+    let steward: StewardStore
     let plan: JSON
     /// After the person answered.
     var answered: () -> Void = {}
@@ -95,11 +95,11 @@ struct StewardPlanSheet: View {
             Spacer(minLength: 0)
             Button(L.text("取消")) { answered() }.keyboardShortcut(.cancelAction)
             Button(L.text("不用了")) {
-                $busy.run { await store.dismissStewardPlan(plan["id"].str); answered() }
+                $busy.run { await steward.dismissStewardPlan(plan["id"].str); answered() }
             }
             .disabled(busy)
             Button(busy ? L.text("正在收拾…") : kept.count == all.count ? L.text("全部执行") : L.text("执行选中的 \(kept.count) 项")) {
-                $busy.run { await store.runStewardPlan(plan["id"].str, skip: Array(left).sorted()); answered() }
+                $busy.run { await steward.runStewardPlan(plan["id"].str, skip: Array(left).sorted()); answered() }
             }
             .buttonStyle(.primary)
             .keyboardShortcut(.defaultAction)

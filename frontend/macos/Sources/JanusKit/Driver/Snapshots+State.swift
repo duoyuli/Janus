@@ -11,6 +11,7 @@ extension Snapshots {
     /// compares these with the server, docs/operations/20261206-e2e_tests.md#product_e2e).
     func state(_ name: String, stores: AppStores, model: AppModel, dir: String) {
         let store = stores.root
+        let steward = stores.steward
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
@@ -104,25 +105,25 @@ extension Snapshots {
                  "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
             }),
             // The steward's page as the app last read it, and the tab shown.
-            "steward": store.steward ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardBackstage": JSON(store.stewardBackstage.rawValue),
+            "steward": steward.view ?? .null, "stewardPage": JSON(store.stewardPage.rawValue), "stewardBackstage": JSON(store.stewardBackstage.rawValue),
             // The connect sheet: the step shown, the connection as the server last said, the
             // preview, what the person wants collected as typed, and why the last request was refused.
-            "stewardConnect": store.stewardConnect.map { c in
+            "stewardConnect": steward.stewardConnect.map { c in
                 ["preset": c.preset["preset"], "step": JSON(c.key), "ready": JSON(c.ready), "busy": JSON(c.busy), "want": JSON(c.want),
                  "flow": c.flow ?? .null, "preview": c.preview ?? .null, "error": c.error?.json ?? .null]
             } ?? .null,
-            "stewardSkippedOpen": JSON.array(store.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
-            "stewardSourcesOpen": JSON.array(store.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
-            "stewardGoalDraft": store.stewardGoalDraft.map { JSON($0) } ?? .null,
-            "stewardPlan": store.stewardPlan.map { JSON($0) } ?? .null,
+            "stewardSkippedOpen": JSON.array(steward.stewardPanels.skippedOpen.sorted().map { JSON($0) }),
+            "stewardSourcesOpen": JSON.array(steward.stewardPanels.sourcesOpen.sorted().map { JSON($0) }),
+            "stewardGoalDraft": steward.stewardGoalDraft.map { JSON($0) } ?? .null,
+            "stewardPlan": steward.stewardPlan.map { JSON($0) } ?? .null,
             // The form connecting the wiki to a Git repository: the address, and the lines of the last test.
-            "stewardWikiRemote": store.stewardWikiRemote.map { f in
+            "stewardWikiRemote": steward.stewardWikiRemote.map { f in
                 ["url": JSON(f.url), "testing": JSON(f.testing), "checks": JSON.array(f.checks)]
             } ?? .null,
             // The wiki page open (its name, and the page as the app last read it), and the
             // follow-up opened to send (`id`, `goal`, and `team`, or `project` and `with` for a chat).
-            "stewardWikiName": store.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": store.stewardWikiPage ?? .null,
-            "stewardSend": store.stewardSend.map { s in
+            "stewardWikiName": steward.stewardWikiName.map { JSON($0) } ?? .null, "stewardWikiPage": steward.stewardWikiPage ?? .null,
+            "stewardSend": steward.stewardSend.map { s in
                 var out: JSON = ["id": JSON(s.id), "goal": JSON(s.goal)]
                 switch s.to {
                 case .team(let id, _): out["team"] = JSON(id)
@@ -140,9 +141,9 @@ extension Snapshots {
             "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .about), "text": JSON(store.feedbackText),
                          "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null,
                          "clipboard": JSON(effects.copied)],
-            "stewardDraft": JSON(store.stewardDraft), "stewardImages": JSON.array(store.stewardImages.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
+            "stewardDraft": JSON(steward.stewardDraft), "stewardImages": JSON.array(steward.stewardImages.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
             // What the conversation shows while the steward is at work: the line and how long so far.
-            "stewardWorking": store.steward.flatMap { StewardConversation.workingLine($0, now: Date()) }.map { JSON($0) } ?? .null,
+            "stewardWorking": steward.view.flatMap { StewardConversation.workingLine($0, now: Date()) }.map { JSON($0) } ?? .null,
             // The picture shown large: how far it is zoomed, between the whole picture and the
             // closest, and where the middle of what shows is on it (0 to 1 across and up).
             "largeImage": ZoomScrollView.shown.map { v -> JSON in
@@ -166,8 +167,8 @@ extension Snapshots {
                 case .file(let path): ["file": JSON(path)]
                 }
             } ?? .null,
-            "stewardScheduleOpen": JSON(store.stewardPanels.scheduleOpen), "stewardTest": store.stewardTest ?? .null,
-            "notificationApps": .object(store.notificationApps),
+            "stewardScheduleOpen": JSON(steward.stewardPanels.scheduleOpen), "stewardTest": steward.stewardTest ?? .null,
+            "notificationApps": .object(steward.notificationApps),
             // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
             "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePick.open ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZonePick.query.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
             "sendKey": JSON(model.services.sendKey.value.rawValue),

@@ -116,6 +116,7 @@ final class Snapshots {
             return
         }
         let store = stores.root
+        let steward = stores.steward
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -235,7 +236,7 @@ final class Snapshots {
         case "chat-draft": store.chatDraft = arg
         // What is written in a team's goal box, as the person types it.
         case "goal-draft": store.goalDraft = arg
-        case "steward-draft": store.stewardDraft = arg
+        case "steward-draft": steward.stewardDraft = arg
         case "chat-send": await store.startChat()
         case "try-chat": await store.tryChat(employee: arg)
         // Read settings, the library and the run list again, as a fresh launch would: what a test
@@ -407,7 +408,7 @@ final class Snapshots {
         // kept and not opened) or closed.
         case "problem-report": if let p = store.problems.last(where: { arg.isEmpty || $0.context == arg }) { await store.reportProblem(p) }
         case "problem-close": if let p = store.problems.last(where: { arg.isEmpty || $0.context == arg }) { store.dismissProblem(p.id) }
-        case let command where command.hasPrefix("steward-"): await steward(command, arg, stores: stores)
+        case let command where command.hasPrefix("steward-"): await self.steward(command, arg, stores: stores)
         case let command where command == "tour" || command.hasPrefix("tour-"): await tour(command, arg, stores: stores)
         case "back": store.back()
         case "forward": store.goForward()
@@ -465,7 +466,7 @@ final class Snapshots {
         case "unattach":
             store.goalImages.removeAll { $0.id.uuidString == arg }
             store.chatImages.removeAll { $0.id.uuidString == arg }
-            store.stewardImages.removeAll { $0.id.uuidString == arg }
+            steward.stewardImages.removeAll { $0.id.uuidString == arg }
         // A click on a button, by its accessibility label (`ClickProbe`): a thumbnail, to show its
         // picture large.
         case "click": await probes.click(arg)

@@ -10,6 +10,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_settings
 struct StewardWechat: View {
     let store: AppStore
+    let steward: StewardStore
     /// The view's `wechat`.
     let w: JSON
     @Local private var code = ""
@@ -55,13 +56,13 @@ struct StewardWechat: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
             error
-            Button(w["button"].str) { Task { await store.connectWechat() } }.buttonStyle(.primary)
+            Button(w["button"].str) { Task { await steward.connectWechat() } }.buttonStyle(.primary)
         }
     }
 
     @ViewBuilder private var error: some View {
         if let p = Problem(w["problem"]) {
-            ProblemNote(problem: p, store: store) { await store.connectWechat() }
+            ProblemNote(problem: p, store: store) { await steward.connectWechat() }
         }
     }
 
@@ -75,7 +76,7 @@ struct StewardWechat: View {
                         .onSubmit(submit)
                     Button(w["submit"].str, action: submit).buttonStyle(.primary)
                         .disabled(code.trimmingCharacters(in: .whitespaces).isEmpty)
-                    Button(w["cancel"].str) { Task { await store.cancelWechat() } }
+                    Button(w["cancel"].str) { Task { await steward.cancelWechat() } }
                 }
                 Text(b["codeHint"].str).font(.caption).foregroundStyle(.secondary)
             }
@@ -95,7 +96,7 @@ struct StewardWechat: View {
                     ForEach(b["steps"].array, id: \.self) { s in
                         Text(verbatim: "· \(s.str)").font(.callout).foregroundStyle(.secondary)
                     }
-                    Button(w["cancel"].str) { Task { await store.cancelWechat() } }.padding(.top, 4)
+                    Button(w["cancel"].str) { Task { await steward.cancelWechat() } }.padding(.top, 4)
                 }
             }
         }
@@ -105,13 +106,13 @@ struct StewardWechat: View {
         let c = code.trimmingCharacters(in: .whitespaces)
         guard !c.isEmpty else { return }
         code = ""
-        Task { await store.wechatPin(c) }
+        Task { await steward.wechatPin(c) }
     }
 
     private func disconnect() {
         let c = w["confirm"]
         guard confirm(c["title"].str, c["text"].str, ok: c["ok"].str) else { return }
-        Task { await store.disconnectWechat() }
+        Task { await steward.disconnectWechat() }
     }
 
     private var connected: some View {
@@ -126,7 +127,7 @@ struct StewardWechat: View {
             if let note = w["note"].string { Text(note).font(.callout).foregroundStyle(.secondary) }
             error
             HStack {
-                Button(w["button"].str) { Task { await store.connectWechat() } }.buttonStyle(.primary)
+                Button(w["button"].str) { Task { await steward.connectWechat() } }.buttonStyle(.primary)
                 Button(w["disconnect"].str, role: .destructive, action: disconnect)
             }
         }

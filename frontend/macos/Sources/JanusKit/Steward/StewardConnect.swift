@@ -11,9 +11,10 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_connect
 struct StewardConnectSheet: View {
     let store: AppStore
+    let steward: StewardStore
 
     var body: some View {
-        if let c = store.stewardConnect {
+        if let c = steward.stewardConnect {
             SheetLayout(title: c.flow?["title"].string ?? c.preset["title"].str, subtitle: c.preset["lead"].str, lead: {
                 SourceMarkView(kind: "connector", preset: c.preset["preset"].str, size: 30)
             }, content: {
@@ -26,11 +27,11 @@ struct StewardConnectSheet: View {
                 }
             }, footer: {
                 if c.step > 0 {
-                    Button(L.text("上一步")) { store.stewardConnect?.step -= 1 }.disabled(c.busy)
+                    Button(L.text("上一步")) { steward.stewardConnect?.step -= 1 }.disabled(c.busy)
                 }
                 Spacer(minLength: 0)
-                Button(L.text("取消")) { Task { await store.connectCancel() } }.keyboardShortcut(.cancelAction)
-                Button(primary(c)) { Task { await store.connectNext() } }
+                Button(L.text("取消")) { Task { await steward.connectCancel() } }.keyboardShortcut(.cancelAction)
+                Button(primary(c)) { Task { await steward.connectNext() } }
                     .buttonStyle(.primary).keyboardShortcut(.defaultAction)
                     .disabled(c.busy || !c.ready)
             })
@@ -41,14 +42,14 @@ struct StewardConnectSheet: View {
     @ViewBuilder private func step(_ c: StewardConnect) -> some View {
         switch c.key {
         case "about": ConnectAbout(say: c.preset["say"].array)
-        case "password": ConnectAppPassword(store: store, c: c)
-        case "allow": ConnectAllow(store: store, c: c)
-        case "login", "check": ConnectLogin(store: store, c: c)
-        case "want": ConnectWant(store: store, c: c)
+        case "password": ConnectAppPassword(steward: steward, c: c)
+        case "allow": ConnectAllow(steward: steward, c: c)
+        case "login", "check": ConnectLogin(steward: steward, c: c)
+        case "want": ConnectWant(steward: steward, c: c)
         case "preview": ConnectPreview(c: c)
-        case "address": ConnectAddress(store: store, c: c)
-        case "tools": ConnectTools(store: store, c: c)
-        default: ConnectUse(store: store, c: c)
+        case "address": ConnectAddress(steward: steward, c: c)
+        case "tools": ConnectTools(steward: steward, c: c)
+        default: ConnectUse(steward: steward, c: c)
         }
     }
 
@@ -99,7 +100,7 @@ private struct ConnectAbout: View {
 
 /// Gmail's address and an app password, made on Google's page for it; the main button checks them.
 private struct ConnectAppPassword: View {
-    let store: AppStore
+    let steward: StewardStore
     let c: StewardConnect
 
     var body: some View {
@@ -113,11 +114,11 @@ private struct ConnectAppPassword: View {
             Text(L.text("名字随便起，比如 Janus。打不开这一页，是因为还没开两步验证：先在 Google 账号的「安全性」里打开。"))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             FormField(L.text("邮箱")) {
-                TextField("you@gmail.com", text: Binding(get: { c.address }, set: { store.stewardConnect?.address = $0 }))
+                TextField("you@gmail.com", text: Binding(get: { c.address }, set: { steward.stewardConnect?.address = $0 }))
                     .textFieldStyle(.roundedBorder).disabled(c.signed)
             }
             FormField(L.text("应用专用密码"), hint: L.text("这个密码能登录你的邮箱，只存在这台 Mac 上，不进数据库和日志。Janus 只用它读，不发信、不改动，随时可以在 Google 那边删掉。")) {
-                SecureField("xxxx xxxx xxxx xxxx", text: Binding(get: { c.password }, set: { store.stewardConnect?.password = $0 }))
+                SecureField("xxxx xxxx xxxx xxxx", text: Binding(get: { c.password }, set: { steward.stewardConnect?.password = $0 }))
                     .textFieldStyle(.roundedBorder).disabled(c.signed)
             }
             SignedLine(c: c)
@@ -128,7 +129,7 @@ private struct ConnectAppPassword: View {
 /// macOS's permission to read an app on this Mac: the button has the server ask macOS, which asks
 /// the person in its own dialog; when macOS said no, where to change it.
 private struct ConnectAllow: View {
-    let store: AppStore
+    let steward: StewardStore
     let c: StewardConnect
 
     var body: some View {
@@ -146,7 +147,7 @@ private struct ConnectAllow: View {
                     }
                 } else {
                     HStack(spacing: 8) {
-                        Button(allow["line"].str) { Task { await store.connectAllow() } }
+                        Button(allow["line"].str) { Task { await steward.connectAllow() } }
                         if let url = URL(string: allow["settings"]["url"].str), !allow["settings"].isNull {
                             Button(allow["settings"]["line"].str) { NSWorkspace.shared.open(url) }
                         }
@@ -161,7 +162,7 @@ private struct ConnectAllow: View {
 /// Signing in in the browser (OAuth), or what checking a server of the person's own found, with a
 /// token to give when it asks for one.
 private struct ConnectLogin: View {
-    let store: AppStore
+    let steward: StewardStore
     let c: StewardConnect
 
     var body: some View {
@@ -185,18 +186,18 @@ private struct ConnectLogin: View {
                             Text(L.text("等你在浏览器里完成…")).font(.callout).foregroundStyle(.secondary)
                         }
                     }
-                    Button(flow["loginLine"].str) { Task { await store.connectLogin() } }
+                    Button(flow["loginLine"].str) { Task { await steward.connectLogin() } }
                         .disabled(c.busy)
                 case "token":
                     Text(L.text("没有 OAuth 的服务器在这里填令牌：header 名（默认 Authorization）和值，值只存在本机。"))
                         .font(.callout).fixedSize(horizontal: false, vertical: true)
                     HStack {
-                        TextField("Authorization", text: Binding(get: { c.header }, set: { store.stewardConnect?.header = $0 }))
+                        TextField("Authorization", text: Binding(get: { c.header }, set: { steward.stewardConnect?.header = $0 }))
                             .textFieldStyle(.roundedBorder).frame(width: 160)
-                        SecureField(L.text("值"), text: Binding(get: { c.token }, set: { store.stewardConnect?.token = $0 }))
+                        SecureField(L.text("值"), text: Binding(get: { c.token }, set: { steward.stewardConnect?.token = $0 }))
                             .textFieldStyle(.roundedBorder)
                         Button(L.text("验证")) {
-                            Task { await store.connectSend(["token": JSON(c.token), "header": JSON(c.header)]) }
+                            Task { await steward.connectSend(["token": JSON(c.token), "header": JSON(c.header)]) }
                         }
                         .disabled(c.token.isEmpty || c.busy)
                     }
@@ -223,18 +224,18 @@ private struct SignedLine: View {
 /// Its name, what the person wants collected from it in their own words, and (for a preset) the
 /// tools it may look things up with while answering.
 private struct ConnectWant: View {
-    let store: AppStore
+    let steward: StewardStore
     let c: StewardConnect
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             FormField(L.text("名字")) {
-                TextField("", text: Binding(get: { c.name }, set: { store.stewardConnect?.name = $0 })).textFieldStyle(.roundedBorder)
+                TextField("", text: Binding(get: { c.name }, set: { steward.stewardConnect?.name = $0 })).textFieldStyle(.roundedBorder)
             }
-            WantField(want: c.flow?["want"] ?? .null, text: Binding(get: { c.want }, set: { store.stewardConnect?.want = $0 }))
+            WantField(want: c.flow?["want"] ?? .null, text: Binding(get: { c.want }, set: { steward.stewardConnect?.want = $0 }))
             if !(c.flow?["tools"].array.isEmpty ?? true) {
                 Divider()
-                ConnectTools(store: store, c: c)
+                ConnectTools(steward: steward, c: c)
             }
         }
     }
@@ -255,7 +256,7 @@ struct WantField: View {
 
 /// The server's tools: the read-only ones to turn on, the others named and locked.
 private struct ConnectTools: View {
-    let store: AppStore
+    let steward: StewardStore
     let c: StewardConnect
 
     var body: some View {
@@ -264,7 +265,7 @@ private struct ConnectTools: View {
             Text(L.text("回答时能查")).font(.callout.weight(.semibold))
             ForEach(tools, id: \.["name"].str) { t in
                 Toggle(isOn: Binding(get: { c.tools.contains(t["name"].str) }, set: { on in
-                    if on { store.stewardConnect?.tools.insert(t["name"].str) } else { store.stewardConnect?.tools.remove(t["name"].str) }
+                    if on { steward.stewardConnect?.tools.insert(t["name"].str) } else { steward.stewardConnect?.tools.remove(t["name"].str) }
                 })) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(verbatim: t["name"].str).font(.system(.callout, design: .monospaced))
@@ -320,24 +321,24 @@ private struct ConnectPreview: View {
 
 /// A server of the person's own: its address, or a config pasted from another app.
 private struct ConnectAddress: View {
-    let store: AppStore
+    let steward: StewardStore
     let c: StewardConnect
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Picker("", selection: Binding(get: { c.pasting }, set: { store.stewardConnect?.pasting = $0 })) {
+            Picker("", selection: Binding(get: { c.pasting }, set: { steward.stewardConnect?.pasting = $0 })) {
                 Text(L.text("填地址")).tag(false)
                 Text(L.text("粘贴配置")).tag(true)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             if c.pasting {
                 FormField(L.text("Claude 的 .mcp.json、VS Code 的 servers，或单个服务器"), hint: L.text("只认 http 和 sse；在本机用命令启动的服务器暂时不支持。")) {
-                    TextArea(text: Binding(get: { c.config }, set: { store.stewardConnect?.config = $0 }),
+                    TextArea(text: Binding(get: { c.config }, set: { steward.stewardConnect?.config = $0 }),
                              placeholder: #"{ "mcpServers": { "kb": { "type": "http", "url": "https://…" } } }"#, minHeight: 140, mono: true)
                 }
             } else {
                 FormField(L.text("服务器地址"), hint: L.text("要 https 地址，只有本机地址可以用 http。")) {
-                    TextField("https://example.com/mcp", text: Binding(get: { c.url }, set: { store.stewardConnect?.url = $0 }))
+                    TextField("https://example.com/mcp", text: Binding(get: { c.url }, set: { steward.stewardConnect?.url = $0 }))
                         .textFieldStyle(.roundedBorder)
                 }
             }
@@ -348,21 +349,21 @@ private struct ConnectAddress: View {
 /// Its name, and how it is used: only looked into while answering, or also collected from by the
 /// collecting agent, as the person wants.
 private struct ConnectUse: View {
-    let store: AppStore
+    let steward: StewardStore
     let c: StewardConnect
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             FormField(L.text("名字")) {
-                TextField("", text: Binding(get: { c.name }, set: { store.stewardConnect?.name = $0 })).textFieldStyle(.roundedBorder)
+                TextField("", text: Binding(get: { c.name }, set: { steward.stewardConnect?.name = $0 })).textFieldStyle(.roundedBorder)
             }
-            Picker("", selection: Binding(get: { c.collects }, set: { store.stewardConnect?.collects = $0 })) {
+            Picker("", selection: Binding(get: { c.collects }, set: { steward.stewardConnect?.collects = $0 })) {
                 Text(L.text("只查不收：回答你时用勾上的工具查")).tag(false)
                 Text(L.text("也收：收集的 Agent 定时用这些工具看一遍，收你想要的")).tag(true)
             }
             .pickerStyle(.radioGroup).labelsHidden()
             if c.collects {
-                WantField(want: c.flow?["want"] ?? .null, text: Binding(get: { c.want }, set: { store.stewardConnect?.want = $0 }))
+                WantField(want: c.flow?["want"] ?? .null, text: Binding(get: { c.want }, set: { steward.stewardConnect?.want = $0 }))
             }
         }
     }
@@ -372,7 +373,7 @@ private struct ConnectUse: View {
 /// how often it is collected, today's count and what the collecting agent left aside, the latest it collected, what goes to
 /// the model, its tools, and its account.
 struct ConnectorDetails: View {
-    let store: AppStore
+    let steward: StewardStore
     let source: JSON
 
     var body: some View {
@@ -385,7 +386,7 @@ struct ConnectorDetails: View {
                     Text(c["use"]["line"].str).font(.callout).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Toggle(c["use"]["label"].str, isOn: Binding(get: { c["use"]["collect"].truthy }, set: { on in
-                        Task { await store.updateStewardSource(id, ["uses": JSON(on ? "collect" : "lookup")]) }
+                        Task { await steward.updateStewardSource(id, ["uses": JSON(on ? "collect" : "lookup")]) }
                     }))
                     .toggleStyle(.switch).controlSize(.small)
                 }
@@ -396,14 +397,14 @@ struct ConnectorDetails: View {
                 }
             }
             if !c["want"].isNull {
-                ConnectorWant(store: store, id: id, want: c["want"])
+                ConnectorWant(steward: steward, id: id, want: c["want"])
             }
             if !c["every"].isNull {
                 // How often the collecting agent reads it: the server's choices and words.
                 let e = c["every"]
                 row(e["label"].str) {
                     Picker(e["label"].str, selection: Binding(get: { e["every"].str }, set: { every in
-                        Task { await store.updateStewardSource(id, ["every": JSON(every)]) }
+                        Task { await steward.updateStewardSource(id, ["every": JSON(every)]) }
                     })) {
                         ForEach(e["choices"].array, id: \.["every"].str) { x in Text(x["label"].str).tag(x["every"].str) }
                     }
@@ -412,14 +413,14 @@ struct ConnectorDetails: View {
                 }
             }
             if !c["today"].isNull {
-                let open = store.stewardPanels.skippedOpen.contains(id)
+                let open = steward.stewardPanels.skippedOpen.contains(id)
                 let skipped = c["today"]["skipped"].array
                 row(L.text("今天")) {
                     Text(c["today"]["line"].str).font(.callout)
                     Spacer(minLength: 8)
                     if !skipped.isEmpty {
                         Button(open ? L.text("收起跳过的") : L.text("看跳过的")) {
-                            if open { store.stewardPanels.skippedOpen.remove(id) } else { store.stewardPanels.skippedOpen.insert(id) }
+                            if open { steward.stewardPanels.skippedOpen.remove(id) } else { steward.stewardPanels.skippedOpen.insert(id) }
                         }
                         .buttonStyle(.link)
                     }
@@ -435,7 +436,7 @@ struct ConnectorDetails: View {
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 8)
-                                Button(k["collectKind"].str) { Task { await store.collectKind(id, key: k["key"].str) } }.buttonStyle(.link)
+                                Button(k["collectKind"].str) { Task { await steward.collectKind(id, key: k["key"].str) } }.buttonStyle(.link)
                             }
                         }
                     }
@@ -470,7 +471,7 @@ struct ConnectorDetails: View {
                     }
                     Spacer(minLength: 8)
                     if c["preset"].str == "custom" {
-                        Button(L.text("选工具…")) { Task { await store.connectAgain(source, at: "tools") } }.buttonStyle(.link)
+                        Button(L.text("选工具…")) { Task { await steward.connectAgain(source, at: "tools") } }.buttonStyle(.link)
                     }
                 }
             }
@@ -483,11 +484,11 @@ struct ConnectorDetails: View {
                         guard confirm(L.text("退出「\(source["name"].str)」的登录？"),
                                       L.text("收进来的内容留着，重新登录后接着收。") + " " + source["connector"]["revoke"].str,
                                       ok: L.text("退出登录")) else { return }
-                        Task { await store.signOutConnector(source) }
+                        Task { await steward.signOutConnector(source) }
                     }.buttonStyle(.link)
                     }
                 } else {
-                    Button(c["signInAgain"].str) { Task { await store.connectAgain(source, at: "login") } }.buttonStyle(.link)
+                    Button(c["signInAgain"].str) { Task { await steward.connectAgain(source, at: "login") } }.buttonStyle(.link)
                 }
             }
         }
@@ -504,15 +505,15 @@ struct ConnectorDetails: View {
 /// The buttons a connector's status calls for, beside its line: sign in or allow again, try again,
 /// see the new tools.
 struct ConnectorStatusAction: View {
-    let store: AppStore
+    let steward: StewardStore
     let source: JSON
 
     var body: some View {
         switch source["connector"]["status"]["kind"].str {
-        case "login": Button(source["connector"]["signInAgain"].str) { Task { await store.connectAgain(source, at: "login") } }
-        case "down": Button(L.text("再试一次")) { Task { await store.collectSteward() } }
-            .disabled(store.steward?["look"]["busy"].truthy ?? false)
-        case "newTools": Button(L.text("看看")) { Task { await store.connectAgain(source, at: "tools") } }
+        case "login": Button(source["connector"]["signInAgain"].str) { Task { await steward.connectAgain(source, at: "login") } }
+        case "down": Button(L.text("再试一次")) { Task { await steward.collectSteward() } }
+            .disabled(steward.view?["look"]["busy"].truthy ?? false)
+        case "newTools": Button(L.text("看看")) { Task { await steward.connectAgain(source, at: "tools") } }
         default: EmptyView()
         }
     }
@@ -520,7 +521,7 @@ struct ConnectorStatusAction: View {
 
 /// What the person wants of a connected account, changed in place on its card; saved as a whole.
 private struct ConnectorWant: View {
-    let store: AppStore
+    let steward: StewardStore
     let id: String
     let want: JSON
     @Local private var text: String?
@@ -535,7 +536,7 @@ private struct ConnectorWant: View {
                     Button(L.text("还原")) { text = nil }
                     Button(L.text("保存")) {
                         Task {
-                            await store.setConnectorWant(id, t)
+                            await steward.setConnectorWant(id, t)
                             text = nil
                         }
                     }

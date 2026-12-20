@@ -14,13 +14,15 @@ final class AppStores {
     typealias Assemble = @MainActor (API, MacPermissions?) -> AppStores
 
     let root: AppStore
+    let steward: StewardStore
     /// How stores are built, for the demonstration's.
     @ObservationIgnored let assemble: Assemble
     /// The demonstration shown over the window, on stores of its own (`startTour`).
     private(set) var tour: Tour?
 
-    init(root: AppStore, assemble: @escaping Assemble) {
+    init(root: AppStore, steward: StewardStore, assemble: @escaping Assemble) {
         self.root = root
+        self.steward = steward
         self.assemble = assemble
     }
 
@@ -46,7 +48,7 @@ final class AppStores {
         _ = await (m, r)
         await root.loadSetup()
         await root.inbox.refresh(root)
-        await root.loadSteward()
+        await steward.loadSteward()
         root.followEvents()
     }
 

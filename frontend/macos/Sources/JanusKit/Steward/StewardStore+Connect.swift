@@ -3,81 +3,8 @@ import Foundation
 import JanusBase
 import JanusWire
 
-/// Connecting an account to the steward, as its sheet goes through it: the preset it connects (a
-/// row of the view's `setup.presets`, with its steps), the connection on the server once begun
-/// (`/api/steward/connect`, as it last said), the step shown, the preview, and what the person
-/// typed and chose. What it wants, the checks, the tools and every line come from the server.
-// @project-doc docs/interfaces/20261206-http_api_steward.md#steward_connect_api
-struct StewardConnect: Equatable {
-    var preset: JSON
-    var flow: JSON?
-    var step = 0
-    var preview: JSON?
-    var busy = false
-    /// Why the last request was refused; the server's own are in `flow.problem`.
-    var error: Problem?
-    // What the person typed.
-    var url = ""
-    var config = ""
-    var pasting = false
-    var token = ""
-    var header = ""
-    var address = ""
-    var password = ""
-    // What the person chose, filled from the connection the first time it comes.
-    var name = ""
-    var want = ""
-    /// Whether a server of the person's own is collected, not only looked into.
-    var collects = false
-    var tools: Set<String> = []
-    var chose = false
-    var choseTools = false
-
-    var steps: [JSON] { preset["steps"].array }
-    var key: String { steps.indices.contains(step) ? steps[step]["key"].str : "" }
-    var flowId: String? { flow?["flow"].string }
-    var signed: Bool { flow?["signed"].str == "done" }
-
-    /// Whether the step has what going on needs: what the server said of the connection, or the
-    /// fields the person types filled in (the server checks what they typed, and says why not).
-    var ready: Bool {
-        switch key {
-        case "login", "check", "allow": signed
-        case "password": signed || (!address.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty)
-        case "address": pasting ? !config.isEmpty : !url.isEmpty
-        case "preview": preview != nil
-        default: true
-        }
-    }
-
-    /// What the person chose, as `preview` and `finish` take it.
-    var choice: JSON {
-        var c: JSON = ["name": JSON(name)]
-        if let f = flow {
-            if !f["want"].isNull { c["want"] = JSON(want) }
-            if preset["preset"].str == "custom" { c["uses"] = JSON(collects ? "collect" : "lookup") }
-            if choseTools { c["tools"] = .array(f["tools"].array.map { $0["name"] }.filter { tools.contains($0.str) }) }
-        }
-        return c
-    }
-
-    /// Take the connection as the server says it now; the choices from it the first time.
-    mutating func take(_ view: JSON) {
-        flow = view
-        if !chose {
-            chose = true
-            name = view["name"].str
-            want = view["want"]["text"].string.flatMap { $0.isEmpty ? nil : $0 } ?? view["want"]["default"].str
-            collects = view["uses"].str == "collect"
-        }
-        if !choseTools, view["signed"].str == "done" {
-            choseTools = true
-            tools = Set(view["tools"].array.filter { $0["on"].truthy }.map { $0["name"].str })
-        }
-    }
-}
-
-extension AppStore {
+/// Connecting an account to the steward: the requests of its sheet (`StewardConnect`).
+extension StewardStore {
     /// Open the sheet that connects `preset` (a row of `setup.presets`).
     func openConnect(_ preset: JSON) {
         stewardConnect = StewardConnect(preset: preset)
@@ -86,7 +13,7 @@ extension AppStore {
     /// Open the sheet on source `source` again, at its step `at` (`login`, `password`, `check`,
     /// `allow`, `want`, `tools`): signing it in or allowing it again, or changing what it wants.
     func connectAgain(_ source: JSON, at key: String) async {
-        let presets = steward?["setup"]["presets"].array ?? []
+        let presets = view?["setup"]["presets"].array ?? []
         guard let preset = presets.first(where: { $0["preset"] == source["connector"]["preset"] }) else { return }
         do {
             let view = try await api.post("/api/steward/connect", ["source": source["id"]], timeout: 60)
@@ -98,7 +25,7 @@ extension AppStore {
             c.step = keys.firstIndex { wanted.contains($0) } ?? 1
             stewardConnect = c
         } catch {
-            fail(error, context: L.text("没打开"))
+            root.fail(error, context: L.text("没打开"))
         }
     }
 
@@ -170,7 +97,7 @@ extension AppStore {
         guard let flow = stewardConnect?.flowId,
               let r = await connectDo({ try await api.post("/api/steward/connect/\(API.q(flow))/login") }),
               let url = URL(string: r["url"].str) else { return }
-        await services.effects.signIn(at: url)
+        await root.services.effects.signIn(at: url)
         await reloadConnect()
     }
 
@@ -187,7 +114,7 @@ extension AppStore {
         guard let c = stewardConnect, let flow = c.flowId else { return }
         if await connectDo({ try await api.post("/api/steward/connect/\(API.q(flow))/finish", c.choice) }) != nil {
             stewardConnect = nil
-            show(L.text("\(c.name) 连上了"))
+            root.show(L.text("\(c.name) 连上了"))
             await loadSteward()
         }
     }
@@ -196,12 +123,7 @@ extension AppStore {
     func connectCancel() async {
         let flow = stewardConnect?.flowId
         stewardConnect = nil
-        if let flow { await dropConnect(flow) }
-    }
-
-    /// Give up connection `flow` on the server.
-    func dropConnect(_ flow: String) async {
-        try? await api.delete("/api/steward/connect/\(API.q(flow))")
+        if let flow { await root.dropConnect(flow) }
     }
 
     /// Read the connection again: the steward changed (the browser came back from signing in).
@@ -213,19 +135,19 @@ extension AppStore {
     /// Collect the kind of what source `id` skipped as `key` from now on: the server adds a
     /// sentence to what the person wants of it.
     func collectKind(_ id: String, key: String) async {
-        if let r = await mutate(.post, "/api/steward/sources/\(API.q(id))/collect-kind", ["key": JSON(key)], failed: L.text("没改成"), then: loadSteward) {
-            show(r["line"].str)
+        if let r = await root.mutate(.post, "/api/steward/sources/\(API.q(id))/collect-kind", ["key": JSON(key)], failed: L.text("没改成"), then: loadSteward) {
+            root.show(r["line"].str)
         }
     }
 
     /// Sign a connector out: its sign-in goes, what it collected stays.
     func signOutConnector(_ s: JSON) async {
-        await mutate(.post, "/api/steward/sources/\(API.q(s["id"].str))/sign-out", failed: L.text("没退出"), then: loadSteward)
+        await root.mutate(.post, "/api/steward/sources/\(API.q(s["id"].str))/sign-out", failed: L.text("没退出"), then: loadSteward)
     }
 
     /// Save who the person is (`me`, whole).
     @discardableResult
     func saveStewardPrivacy(_ body: JSON) async -> Bool {
-        await mutate(.put, "/api/steward/privacy", body, failed: L.text("没存上"), then: loadSteward) != nil
+        await root.mutate(.put, "/api/steward/privacy", body, failed: L.text("没存上"), then: loadSteward) != nil
     }
 }

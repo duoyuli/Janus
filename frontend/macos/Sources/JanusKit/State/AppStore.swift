@@ -93,41 +93,15 @@ final class AppStore {
     /// What each consolidation whose page has shown changed, memory by memory (`loadConsolidationChanges`),
     /// read again when the team memory changes.
     var consolidationChanges: [String: JSON] = [:]
-    /// The steward's page as the server writes it (`GET /api/steward`), once it has
-    /// shown; read again when the global stream says the steward changed.
-    var stewardRead: Loadable<JSON> = .idle
-    /// The steward's view as last read; none before one came.
-    var steward: JSON? { stewardRead.value }
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
     var timeZonePick = TimeZonePick()
-    /// The part of the steward's page shown.
+    /// The part of the steward's page shown, and of its context page: where other pages and the
+    /// demonstration take the person (`showStewardBackstage`).
     var stewardPage: StewardPage = .conversation
     /// The part of the context page shown.
     var stewardBackstage: StewardBackstage = .wiki
-    /// The wiki page open on the context page (its name), and the page as the server last wrote it
-    /// (`GET /api/steward/wiki/page`), read again with the steward's view.
-    var stewardWikiName: String?
-    var stewardWikiPage: JSON?
-    /// What the steward's pages have open.
-    let stewardPanels = StewardPanels()
-    /// The brief the steward's page shows; none for the latest.
-    var stewardBrief: String?
-    /// The wiki's Git repository being connected, while its form shows.
-    var stewardWikiRemote: WikiRemoteForm?
-    /// What the person is writing to the steward, and the pictures pasted with it, kept while
-    /// they look at other pages.
-    var stewardDraft = ""
-    var stewardImages: [PastedImage] = []
-    /// When the try of the steward's model under way started, and how the last one went
-    /// (`ok`, `text`), shown beside the button.
-    var stewardTesting: Date?
-    var stewardTest: JSON?
-    /// The apps Notification Center has notifications of, by notifications source, as its card
-    /// last read them (`GET /api/steward/sources/{id}/apps`): `apps`, or why they can't be read
-    /// (`error`).
-    var notificationApps: [String: JSON] = [:]
     /// Every team goal runs were made in, as their snapshots name it (`GET /api/runs/teams`).
     var runTeams: [JSON] = []
     /// Teams deleted since, whose runs stay (`deleted` as the server marks them): listed after

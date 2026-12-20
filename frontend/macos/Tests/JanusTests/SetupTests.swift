@@ -8,10 +8,11 @@ import Testing
 /// marks `memberChoice` can be taken in.
 @MainActor
 struct SetupTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
+    private func stores() -> AppStores { AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!)) }
 
     @Test func theTeamEditorTakesItsLimitsAndChoicesFromTheServer() {
-        let s = store()
+        let stores = self.stores()
+        let s = stores.root
         s.setupLimits = ["clones": 8, "leadClones": 1, "sharedContext": 8000]
         #expect(s.cloneLimit(lead: false) == 8 && s.cloneLimit(lead: true) == 1)
         s.setupLimits = ["clones": 8, "leadClones": 3]

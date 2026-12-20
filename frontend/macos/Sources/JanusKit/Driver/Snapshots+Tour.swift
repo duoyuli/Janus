@@ -10,6 +10,7 @@ import JanusBase
 extension Snapshots {
     func tour(_ command: String, _ arg: String, stores: AppStores) async {
         let store = stores.root
+        let steward = stores.steward
         switch command {
         case "tour": stores.startTour()
         case "tour-next": stores.tour?.next()
@@ -23,7 +24,7 @@ extension Snapshots {
             await store.loadRuns()
             await store.loadLoops()
             await store.inbox.refresh(store)
-            await store.loadSteward()
+            await steward.loadSteward()
             await store.run?.read()
         case "tour-seal": recorder.seal()
         case "tour-save":
@@ -41,9 +42,10 @@ extension Snapshots {
         let s = tour.stores.root
         switch action {
         case .sendFollowUp:
-            guard let row = s.steward?["followUps"]["open"].array.first(where: { $0["id"].str == stage.followUp }) else { return }
-            s.prepareFollowUpSend(row, to: .team(id: row["team"]["id"].str, name: row["team"]["name"].str))
-            await s.confirmFollowUpSend()
+            let steward = tour.stores.steward
+            guard let row = steward.view?["followUps"]["open"].array.first(where: { $0["id"].str == stage.followUp }) else { return }
+            steward.prepareFollowUpSend(row, to: .team(id: row["team"]["id"].str, name: row["team"]["name"].str))
+            await steward.confirmFollowUpSend()
         case .openRun:
             s.open(.run(stage.run))
         case .actOnRun:

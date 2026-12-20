@@ -12,6 +12,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
 struct HomeView: View {
     let store: AppStore
+    let steward: StewardStore
     let team: Team
     @Environment(\.sendKey) private var sendKey
 
@@ -56,7 +57,7 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 20) {
                             waitingBlock(waiting)
-                            TeamHistory(store: store, team: team.id, hiding: Set(waiting.map(\.id)))
+                            TeamHistory(store: store, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
                         }
                         .frame(minWidth: 0, idealWidth: 480, maxWidth: .infinity, alignment: .leading)
                         LoopSection(store: store, team: team).frame(width: 270)
@@ -64,7 +65,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         waitingBlock(waiting)
                         LoopSection(store: store, team: team)
-                        TeamHistory(store: store, team: team.id, hiding: Set(waiting.map(\.id)))
+                        TeamHistory(store: store, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
                     }
                 }
             }
@@ -83,7 +84,7 @@ struct HomeView: View {
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 SectionTitle(title: L.text("待处理"), waiting: store.inbox.waiting(team: team.id))
-                WaitingRows(store: store, rows: waiting)
+                WaitingRows(store: store, steward: steward, rows: waiting)
             }
         }
     }
@@ -284,6 +285,7 @@ struct KnowledgeTile<Content: View>: View {
 /// team, whose runs stay.
 struct TeamHistory: View {
     let store: AppStore
+    let steward: StewardStore
     let team: String
     /// Runs listed elsewhere on the page (those waiting on the person), left out here.
     var hiding: Set<String> = []
@@ -294,7 +296,7 @@ struct TeamHistory: View {
                 let shown = history.runs.filter { !hiding.contains($0["id"].str) }
                 if !shown.isEmpty {
                     SectionTitle(title: L.text("任务记录"))
-                    RunRows(store: store, runs: shown, dated: true) { Task { await history.loadMore() } }
+                    RunRows(store: store, steward: steward, runs: shown, dated: true) { Task { await history.loadMore() } }
                 }
                 // Shown at the end while there is more: also reads on when every row of the page
                 // read so far is listed elsewhere.
@@ -316,6 +318,7 @@ struct TeamHistory: View {
 /// and every one of its run records, to open, review or delete.
 struct PastTeamView: View {
     let store: AppStore
+    let steward: StewardStore
     let team: JSON
 
     var body: some View {
@@ -323,7 +326,7 @@ struct PastTeamView: View {
             VStack(alignment: .leading, spacing: 20) {
                 PageHeader(title: team["name"].str.isEmpty ? L.text("已删除的团队") : team["name"].str, subtitle: L.tilde(team["path"].str))
                 Note(text: L.text("团队已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个团队。"))
-                TeamHistory(store: store, team: team["id"].str)
+                TeamHistory(store: store, steward: steward, team: team["id"].str)
             }
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
@@ -338,13 +341,14 @@ struct PastTeamView: View {
 /// tag only says where it came from.
 struct LoopMark: View {
     let store: AppStore
+    let steward: StewardStore
     let run: JSON
 
     var body: some View {
         if RunOrigin(run["origin"].str) == .steward {
             HStack(spacing: 3) {
                 Image(systemName: "sparkles").accessibilityHidden(true)
-                Text(verbatim: store.stewardName).lineLimit(1)
+                Text(verbatim: steward.stewardName).lineLimit(1)
             }
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize()
@@ -371,6 +375,7 @@ struct LoopMark: View {
 /// right click › 重命名 edits its title in place, as in the history.
 struct WaitingRows: View {
     let store: AppStore
+    let steward: StewardStore
     let rows: [WaitingRow]
 
     var body: some View {
@@ -390,7 +395,7 @@ struct WaitingRows: View {
                                 Text(L.text("值班")).font(.caption).foregroundStyle(.secondary)
                             } else {
                                 Text(w.title).lineLimit(1)
-                                LoopMark(store: store, run: w.run)
+                                LoopMark(store: store, steward: steward, run: w.run)
                             }
                             Spacer(minLength: 12)
                             Pill(w.label, w.tone)
@@ -417,6 +422,7 @@ struct WaitingRows: View {
 /// or delete it.
 struct RunRows: View {
     let store: AppStore
+    let steward: StewardStore
     let runs: [JSON]
     var dated = false
     /// Called when the last row shows, to read the next page.
@@ -441,7 +447,7 @@ struct RunRows: View {
                     Button { store.open(.run(r["id"].str)) } label: {
                         HStack(spacing: 8) {
                             Text(r["title"].str).lineLimit(1)
-                            LoopMark(store: store, run: r)
+                            LoopMark(store: store, steward: steward, run: r)
                             Spacer(minLength: 12)
                             if dated { Text(L.dateTime(r["createdAt"].double ?? 0)).font(.caption).foregroundStyle(.secondary) }
                             Pill(l, t)

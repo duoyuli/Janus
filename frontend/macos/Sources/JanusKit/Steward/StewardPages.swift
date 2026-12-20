@@ -13,6 +13,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_steward_pages.md#steward_briefs
 struct StewardSchedule: View {
     let store: AppStore
+    let steward: StewardStore
     /// The view's `setup`: `briefAt` (`HH:MM`, or empty for none), `briefDefault` (the time it
     /// takes when switched back on), `briefLine`, what the button says, and `briefTo`, where else
     /// each brief goes (a row per channel, with the settings field that saves it).
@@ -25,7 +26,7 @@ struct StewardSchedule: View {
     @Local private var saving = false
 
     var body: some View {
-        let open = Binding(get: { store.stewardPanels.scheduleOpen }, set: { store.stewardPanels.scheduleOpen = $0 })
+        let open = Binding(get: { steward.stewardPanels.scheduleOpen }, set: { steward.stewardPanels.scheduleOpen = $0 })
         Button { open.wrappedValue = true } label: {
             Label(setup["briefLine"].str, systemImage: setup["briefAt"].str.isEmpty ? "bell.slash" : "alarm")
         }
@@ -89,7 +90,7 @@ struct StewardSchedule: View {
     private func save() {
         let at = on ? String(format: "%02d:%02d", hour, minute) : ""
         $saving.run {
-            if await store.setStewardBrief(at: at, to: to) { store.stewardPanels.scheduleOpen = false }
+            if await steward.setStewardBrief(at: at, to: to) { steward.stewardPanels.scheduleOpen = false }
         }
     }
 }
@@ -99,14 +100,15 @@ struct StewardSchedule: View {
 /// latest, what Janus lists for the person to act on (`StewardBriefBlocks`).
 struct StewardBriefs: View {
     let store: AppStore
+    let steward: StewardStore
     let view: JSON
 
     var body: some View {
         let briefs = view["briefs"].array
         let b = view["brief"]
         PageHeader(title: L.text("简报"), subtitle: L.text("按日期留着，不要的可以删掉")) {
-            StewardSchedule(store: store, setup: view["setup"])
-            Button(L.text("现在写一份")) { Task { await store.showStewardBrief(nil); await store.stewardBrief() } }
+            StewardSchedule(store: store, steward: steward, setup: view["setup"])
+            Button(L.text("现在写一份")) { Task { await steward.showStewardBrief(nil); await steward.stewardBrief() } }
                 .disabled(view["working"].string != nil || view["sources"].array.isEmpty)
                 .help(L.text("先收一遍新内容，再写一份新的简报"))
         }
@@ -120,7 +122,7 @@ struct StewardBriefs: View {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(briefs, id: \.["id"].str) { day in
                         let picked = day["id"] == b["id"]
-                        Button { Task { await store.showStewardBrief(day["id"].str) } } label: {
+                        Button { Task { await steward.showStewardBrief(day["id"].str) } } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack {
                                     Text(day["day"].str).font(.callout.weight(.semibold))
@@ -154,7 +156,7 @@ struct StewardBriefs: View {
                     if let r = b["result"].string {
                         Text(r).font(.callout).foregroundStyle(.secondary)
                     }
-                    StewardBriefBlocks(store: store, brief: b, followUps: view["followUps"])
+                    StewardBriefBlocks(store: store, steward: steward, brief: b, followUps: view["followUps"])
                     SectionTitle(title: L.text("那天之后"))
                     let after = b["after"].array
                     if after.isEmpty {
@@ -165,7 +167,7 @@ struct StewardBriefs: View {
                     }
                     HStack {
                         Button(L.text("就这份问它…")) {
-                            store.stewardDraft = L.text("关于\(b["title"].str)：")
+                            steward.stewardDraft = L.text("关于\(b["title"].str)：")
                             store.stewardPage = .conversation
                         }
                         .help(L.text("回到对话，带上这份简报接着问"))
@@ -181,7 +183,7 @@ struct StewardBriefs: View {
 
     private func drop(_ id: String, title: String) {
         guard confirm(L.text("删除「\(title)」？"), L.text("删了就找不回来；今天的删了，今天也不会再写一份。"), ok: L.text("删除")) else { return }
-        Task { await store.dropStewardBrief(id) }
+        Task { await steward.dropStewardBrief(id) }
     }
 }
 
@@ -190,6 +192,7 @@ struct StewardBriefs: View {
 /// and the wiki's changes in the brief's window, each opening its page.
 struct StewardBriefBlocks: View {
     let store: AppStore
+    let steward: StewardStore
     let brief: JSON
     /// The follow-ups page's view: where a follow-up can go (`sendTo`, `chat`).
     let followUps: JSON
@@ -200,12 +203,12 @@ struct StewardBriefBlocks: View {
         let changes = brief["changes"].array
         if !send.isEmpty {
             block(L.text("可以派出去的"), count: send.count) {
-                ForEach(send, id: \.["id"].str) { f in StewardFollowUpRow(store: store, row: f, followUps: followUps) }
+                ForEach(send, id: \.["id"].str) { f in StewardFollowUpRow(store: store, steward: steward, row: f, followUps: followUps) }
             }
         }
         if !review.isEmpty {
             block(L.text("要你看一眼的"), count: review.count) {
-                ForEach(review, id: \.["id"].str) { s in StewardSuggestionRow(store: store, suggestion: s) }
+                ForEach(review, id: \.["id"].str) { s in StewardSuggestionRow(steward: steward, suggestion: s) }
             }
         }
         if !changes.isEmpty {
@@ -216,7 +219,7 @@ struct StewardBriefBlocks: View {
                         Spacer(minLength: 8)
                         Text(c["at"].str).font(.caption).foregroundStyle(.secondary)
                         if let page = c["page"].string {
-                            Button(L.text("看")) { Task { await store.openWikiPage(page) } }.buttonStyle(.link)
+                            Button(L.text("看")) { Task { await steward.openWikiPage(page) } }.buttonStyle(.link)
                                 .help(L.text("打开 Wiki 里的这一页"))
                         }
                     }
@@ -241,6 +244,7 @@ struct StewardBriefBlocks: View {
 /// about it — undo it, see the brief.
 struct StewardActivity: View {
     let store: AppStore
+    let steward: StewardStore
     let view: JSON
 
     var body: some View {
@@ -275,9 +279,9 @@ struct StewardActivity: View {
             Text(L.text("已撤销")).font(.caption).foregroundStyle(.secondary)
         } else {
             switch ActivityAction(rawValue: r["action"].str) {
-            case .undo: Button(L.text("撤销")) { Task { await store.undoSteward(target) } }.buttonStyle(.link).font(.callout)
+            case .undo: Button(L.text("撤销")) { Task { await steward.undoSteward(target) } }.buttonStyle(.link).font(.callout)
             case .brief:
-                Button(L.text("看")) { Task { await store.showStewardBrief(target); store.stewardPage = .briefs } }.buttonStyle(.link).font(.callout)
+                Button(L.text("看")) { Task { await steward.showStewardBrief(target); store.stewardPage = .briefs } }.buttonStyle(.link).font(.callout)
             case nil: EmptyView()
             }
         }

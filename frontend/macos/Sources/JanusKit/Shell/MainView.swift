@@ -8,6 +8,7 @@ import SwiftUI
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
     let stores: AppStores
+    private var steward: StewardStore { stores.steward }
     /// The demonstration these pages show, if they are its (`TourView`).
     var tour: Tour?
     private var store: AppStore { stores.root }
@@ -19,7 +20,7 @@ struct MainView: View {
             // Settings float over the window in a centered panel instead of opening another one;
             // closing them shows the screen that was there, unchanged.
             if store.showingSettings {
-                SettingsView(store: store) { StewardSettingsView(store: store) }
+                SettingsView(store: store) { StewardSettingsView(store: store, steward: steward) }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
         }
@@ -51,7 +52,7 @@ struct MainView: View {
 
     private var split: some View {
         NavigationSplitView {
-            Sidebar(store: store)
+            Sidebar(store: store, steward: steward)
                 .probedPage(.sidebar)
                 .tourSpot(.sidebar, store.tourStage)
                 .tourLayer(tour, card: false)
@@ -88,10 +89,10 @@ struct MainView: View {
         case .newChat:
             NewChatView(store: store)
         case .steward:
-            StewardView(store: store)
+            StewardView(store: store, steward: steward)
         case .home(let id):
-            if let team = store.team(id) { HomeView(store: store, team: team).id(id) }
-            else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, team: past) }
+            if let team = store.team(id) { HomeView(store: store, steward: steward, team: team).id(id) }
+            else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, steward: steward, team: past) }
             else { NoTeamView(stores: stores) }
         case .run, .solo:
             if let run = store.run { RecordPage(run: run) }
@@ -110,6 +111,7 @@ struct MainView: View {
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct Sidebar: View {
     let store: AppStore
+    let steward: StewardStore
 
     var body: some View {
         let current = store.currentTeam
@@ -124,7 +126,7 @@ struct Sidebar: View {
                 VStack(alignment: .leading, spacing: 1) {
                     // The person's own steward: a section of its own, apart from teams and chats.
                     SidebarHeading(title: L.text("管家"))
-                    StewardButton(store: store)
+                    StewardButton(store: store, steward: steward)
                     // Every team, one row each: a click opens it (its run records are on its
                     // page), the plus makes a new one.
                     SidebarHeading(title: L.text("团队"), plus: L.text("新建团队…")) {
@@ -193,9 +195,9 @@ struct Sidebar: View {
             let project = c["project"].string
             let chat = ChatPlace(c)
             let place = project.map { " · \($0)" } ?? ""
-            let steward = RunOrigin(c["origin"].str) == .steward
-            let by = steward ? " · " + L.text("\(store.stewardName) 开的") : ""
-            let trailing = [project, steward ? store.stewardName : nil].compactMap { $0 }.joined(separator: " · ")
+            let bySteward = RunOrigin(c["origin"].str) == .steward
+            let by = bySteward ? " · " + L.text("\(steward.stewardName) 开的") : ""
+            let trailing = [project, bySteward ? steward.stewardName : nil].compactMap { $0 }.joined(separator: " · ")
             if store.renaming == c["id"].str {
                 RenameField(title: c["title"].str,
                             commit: { title in Task { await store.rename(c["id"].str, owner: .solo, to: title) } },
@@ -374,6 +376,7 @@ struct InboxButton: View {
 /// proposals waiting for approval are counted; the dot shows while it is at work.
 struct StewardButton: View {
     let store: AppStore
+    let steward: StewardStore
 
     private var on: Bool {
         if case .steward = store.screen { return true }
@@ -381,12 +384,12 @@ struct StewardButton: View {
     }
 
     var body: some View {
-        SidebarItem(title: store.stewardName, selected: on, live: store.steward?["working"].string != nil,
+        SidebarItem(title: steward.stewardName, selected: on, live: steward.view?["working"].string != nil,
                     help: L.text("你的管家：简报、跟进和个人 Wiki"),
                     action: { store.open(.steward) }) {
             Image(systemName: "person.crop.circle").foregroundStyle(on ? Color.primary : Color.secondary)
         }
-        .task { if !store.stewardRead.asked { await store.loadSteward() } }
+        .task { if !steward.read.asked { await steward.loadSteward() } }
     }
 }
 
