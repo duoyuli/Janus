@@ -48,9 +48,8 @@ fn sources(dir: &str, exts: &[&str]) -> Vec<PathBuf> {
     out
 }
 
-/// The service's Rust files: those of `janus` (`backend/src`) and the `src/` of each package under
-/// `backend/crates/`. The rules on service code in general read these; the ones on `janus`'s modules
-/// read `backend/src`.
+/// The service's Rust files: those of the composition root (`backend/src`) and the `src/` of each
+/// package under `backend/crates/`. The rules on service code in general read these.
 fn service_sources() -> Vec<PathBuf> {
     service_files(&["rs"])
 }
@@ -1097,29 +1096,6 @@ fn testkit_is_used_only_by_tests() {
     assert!(found.is_empty(), "use a testkit only in tests (under #[cfg(test)]):\n{}", found.join("\n"));
 }
 
-/// The files built into Janus reach the parts through the kernel (`Kernel::assets`), which the
-/// service fills from `janus-assets` where it puts the app together (`app/mod.rs`); besides it,
-/// only what serves the web client (`api/web.rs`) and prints the command line's guide (`cli/`)
-/// name the package. A part that named it would be rebuilt whenever a script or a default
-/// employee changes (docs/architecture/20261116-modules.md#packages).
-#[test]
-fn the_built_in_files_reach_the_parts_through_the_kernel() {
-    let allowed = ["backend/src/app/mod.rs", "backend/src/api/web.rs", "backend/src/cli/mod.rs"];
-    let mut found = Vec::new();
-    for path in service_sources() {
-        if allowed.contains(&rel(&path).as_str()) {
-            continue;
-        }
-        let text = fs::read_to_string(&path).unwrap();
-        for (i, line) in production(&path, &text).lines().enumerate() {
-            if line.contains("janus_assets::") && !line.trim_start().starts_with("//") {
-                found.push(format!("{}:{}", rel(&path), i + 1));
-            }
-        }
-    }
-    assert!(found.is_empty(), "read the built-in files from `app.k.assets`:\n{}", found.join("\n"));
-}
-
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
 /// listens in `start.rs` (its address) and `janus-devices`' `lan.rs` (phone access on the local
 /// network); a listener anywhere else comes with an ADR and is added here.
@@ -1145,12 +1121,12 @@ fn only_the_start_and_lan_listen_on_the_network() {
     );
 }
 
-/// Rule 10 of the merge checklist: running state is held by the kernel (`janus_kernel::Kernel`) or
-/// by `App`, not by a process-wide global.
+/// Rule 10 of the merge checklist: running state is held by the kernel (`janus_kernel::Kernel`), a
+/// part's service object or `App`, not by a process-wide global.
 /// The statics that may change are listed with their reason; constant data (`LazyLock` of values
 /// that never change) is not state.
 #[test]
-fn running_state_is_held_by_the_kernel_or_app() {
+fn running_state_is_held_by_the_kernel_or_a_service_object() {
     let allowed = [
         // The ids made from the clock only go up within the process.
         ("backend/crates/janus-base/src/util.rs", "LAST"),
@@ -1170,23 +1146,30 @@ fn running_state_is_held_by_the_kernel_or_app() {
             }
         }
     }
-    assert!(found.is_empty(), "keep running state on the Kernel or App (rule 10):\n{}", found.join("\n"));
+    assert!(
+        found.is_empty(),
+        "keep running state on the Kernel, a service object or App (rule 10):\n{}",
+        found.join("\n")
+    );
 }
 
-/// `App` only puts the parts' state together: a lock, a map or a counter belongs to the part that
-/// keeps it, in a type of its own whose insides only that part reaches (`Runs`, `DispatchQueue`,
-/// `WorktreeWrites`). A bare one on `App` would let any module take it.
+/// `App` only puts the parts together: each of its fields is a part's service object (or the
+/// kernel), shared as an `Arc`. A lock, a map or a counter belongs to the part that keeps it, in a
+/// type of its own whose insides only that part reaches; one on `App` would let any route take it.
 #[test]
-fn app_holds_each_parts_state_in_its_own_type() {
+fn app_holds_only_the_parts_service_objects() {
     let path = root().join("backend/src/app/mod.rs");
     let text = fs::read_to_string(&path).unwrap();
     let code = production(&path, &text);
     let start = code.find("pub struct App {").expect("App is defined in app/mod.rs");
-    let body = &code[start..start + code[start..].find("\n}").unwrap()];
-    let bare = ["Mutex<", "RwLock<", "HashMap<", "HashSet<", "BTreeMap<", "Atomic", "Notify", "Cell<"];
-    let found: Vec<&str> =
-        body.lines().map(str::trim).filter(|l| !l.starts_with("//") && bare.iter().any(|b| l.contains(b))).collect();
-    assert!(found.is_empty(), "give this state a type in the part that keeps it:\n{}", found.join("\n"));
+    let body = &code[start + "pub struct App {".len()..start + code[start..].find("\n}").unwrap()];
+    let found: Vec<&str> = body
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with("//"))
+        .filter(|l| !l.split_once(':').is_some_and(|(_, ty)| ty.trim().starts_with("Arc<")))
+        .collect();
+    assert!(found.is_empty(), "keep a part's state in its service object; App holds Arcs:\n{}", found.join("\n"));
 }
 
 /// What Janus does differently for each kind of agent is written in that kind's profile and

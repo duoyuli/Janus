@@ -1,9 +1,10 @@
-//! The rules between the packages: each depends only on the packages below it, a leaf only the
-//! service depends on, and in the service only the composition root names a leaf; the other parts
-//! ask it through a port (docs/architecture/20261116-modules.md#packages,
-//! docs/decisions/20261219-ports_between_packages.md).
+//! The rules between the packages: each depends only on the packages below it, and a leaf only
+//! the composition root (`janus`) depends on; a part asks another beside it through a port
+//! (docs/architecture/20261116-modules.md#packages,
+//! docs/decisions/20261219-ports_between_packages.md). The compiler keeps a package to what its
+//! manifest names, so these read the manifests, not the code.
 
-use super::{production, rel, root, sources};
+use super::root;
 use std::fs;
 use std::path::Path;
 
@@ -199,70 +200,6 @@ fn only_the_service_depends_on_a_leaf() {
     let unused: Vec<&&str> = LEAVES.iter().filter(|leaf| !service.iter().any(|d| d == *leaf)).collect();
     assert!(wrong.is_empty(), "a leaf is the service's alone; ask it through a port:\n{}", wrong.join("\n"));
     assert!(unused.is_empty(), "not a package the service depends on; take it out of LEAVES: {unused:?}");
-}
-
-/// Where in `janus` the view (`janus_view`) may be named, and why: the composition root, which
-/// builds it and serves its pages (ADR 20261219-ports_between_packages). Goal runs, the Solos,
-/// where they meet (the lists and the inbox) and the steward ask it through
-/// `janus_ports::RecordViews`, so it can stay a leaf when they are packages.
-const VIEW_NAMED_BY: &[&str] = &["backend/src/app/", "backend/src/api/"];
-
-#[test]
-fn the_view_is_asked_through_its_port() {
-    let found = named_outside("janus_view::", VIEW_NAMED_BY);
-    assert!(found.is_empty(), "ask the view through janus_ports::RecordViews:\n{}", found.join("\n"))
-}
-
-/// The lines of `janus`'s service code outside `allowed` (files, or folders ending in `/`) that
-/// name `path`.
-fn named_outside(path: &str, allowed: &[&str]) -> Vec<String> {
-    let mut found = Vec::new();
-    for source in sources("backend/src", &["rs"]) {
-        let file = rel(&source);
-        if allowed.iter().any(|a| file == *a || (a.ends_with('/') && file.starts_with(a))) {
-            continue;
-        }
-        let text = fs::read_to_string(&source).unwrap();
-        for (i, line) in production(&source, &text).lines().enumerate() {
-            if line.contains(path) && !line.trim_start().starts_with("//") {
-                found.push(format!("{file}:{}: {}", i + 1, line.trim()));
-            }
-        }
-    }
-    found
-}
-
-/// Where in `janus` goal runs (`janus_runs`) may be named, and why: the composition root, which
-/// builds them and serves their routes (ADR 20261219-ports_between_packages, decision 5). The
-/// steward asks them through `janus_ports::GoalRuns`.
-const RUNS_NAMED_BY: &[&str] = &["backend/src/start.rs", "backend/src/app/", "backend/src/api/"];
-
-#[test]
-fn goal_runs_are_asked_through_their_port() {
-    let found = named_outside("janus_runs::", RUNS_NAMED_BY);
-    assert!(found.is_empty(), "ask goal runs through janus_ports::GoalRuns:\n{}", found.join("\n"));
-}
-
-/// Where in `janus` the Solos (`janus_solos`) may be named, and why: the composition root, which
-/// builds them and serves their routes (ADR 20261219-ports_between_packages, decision 5). The
-/// steward asks them through `janus_ports::SoloStarts` and `janus_ports::TeamMemory`.
-const SOLOS_NAMED_BY: &[&str] = &["backend/src/app/", "backend/src/api/"];
-
-#[test]
-fn the_solos_are_asked_through_their_ports() {
-    let found = named_outside("janus_solos::", SOLOS_NAMED_BY);
-    assert!(found.is_empty(), "ask the Solos through janus_ports::SoloStarts or TeamMemory:\n{}", found.join("\n"));
-}
-
-/// Where in `janus` where goal runs and Solos meet (`janus_holding`) may be named, and why: the
-/// composition root, which builds it and serves its routes, and `start.rs`, which starts its
-/// sweep of the inbox's marks. The steward asks it through `janus_ports::Records`.
-const HOLDING_NAMED_BY: &[&str] = &["backend/src/start.rs", "backend/src/app/", "backend/src/api/"];
-
-#[test]
-fn where_runs_and_solos_meet_is_asked_through_its_port() {
-    let found = named_outside("janus_holding::", HOLDING_NAMED_BY);
-    assert!(found.is_empty(), "ask it through janus_ports::Records:\n{}", found.join("\n"));
 }
 
 /// The steward asks the parts beside it through their ports (`GoalRuns`, `SoloStarts`, `Records`,
