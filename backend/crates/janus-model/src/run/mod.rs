@@ -5,7 +5,9 @@
 pub mod diff;
 pub mod event_data;
 pub mod evidence;
+pub mod merge;
 pub mod ops;
+pub mod origin;
 pub mod status;
 pub mod subtasks;
 pub mod traces;

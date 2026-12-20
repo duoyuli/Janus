@@ -20,7 +20,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Ev;
 use janus_model::record::log::ev;
 use janus_model::record::status::RecordStatus;
-use janus_model::record::status::RunOrigin;
+use janus_model::run::origin::Origin;
 use janus_model::seats::Asker;
 use janus_session::Member;
 use janus_session::RecordSnapshot;
@@ -73,59 +73,6 @@ impl DispatchQueue {
         let mut ids: Vec<String> = self.continuing.lock().unwrap().iter().cloned().collect();
         ids.sort();
         ids
-    }
-}
-
-/// Who asked for a goal run (`runs.origin` and what goes with it).
-pub(crate) enum Origin {
-    /// The person, on a team's home.
-    User,
-    /// A Loop's `dispatch`: which Loop, its key for what the run is about, where that came from.
-    Loop { id: String, key: String, source: Option<String> },
-    /// The steward, dispatching what the person asked of it (`steward::teams`): its
-    /// key names the person's message, so one message is one run a team.
-    Steward { key: String },
-}
-
-impl Origin {
-    fn row(&self) -> crate::team::run::store::OriginRow<'_> {
-        match self {
-            Origin::User => {
-                crate::team::run::store::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None }
-            }
-            Origin::Loop { id, key, source } => crate::team::run::store::OriginRow {
-                origin: RunOrigin::Loop,
-                loop_id: Some(id),
-                key: Some(key),
-                source: source.as_deref(),
-            },
-            Origin::Steward { key } => crate::team::run::store::OriginRow {
-                origin: RunOrigin::Steward,
-                loop_id: None,
-                key: Some(key),
-                source: None,
-            },
-        }
-    }
-
-    /// Who the queue entry is from in the log.
-    fn actor(&self) -> Actor {
-        match self {
-            Origin::User => Actor::User,
-            Origin::Loop { .. } => Actor::Lead,
-            Origin::Steward { .. } => Actor::Steward,
-        }
-    }
-
-    /// The origin as `run.queued` records it.
-    fn view(&self) -> Value {
-        match self {
-            Origin::User => json!({ "kind": RunOrigin::User }),
-            Origin::Loop { id, key, source } => {
-                json!({ "kind": RunOrigin::Loop, "loop": id, "key": key, "sourceUrl": source })
-            }
-            Origin::Steward { key } => json!({ "kind": RunOrigin::Steward, "key": key }),
-        }
     }
 }
 
@@ -223,7 +170,8 @@ impl App {
         if hold {
             self.queue.hold(id);
         }
-        let queued = self.k.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin.row(), &first);
+        let queued =
+            self.k.db.insert_queued_run(goal, &workdir.to_string_lossy(), &config, &origin_row(&origin), &first);
         if let Err(err) = queued {
             self.queue.release(id);
             janus_base::layout::remove(&dirs.data);
@@ -509,4 +457,14 @@ impl App {
         self.launch(run, Phase::Start);
         Ok(())
     }
+}
+
+/// The columns of `runs` that say who asked for it.
+fn origin_row(origin: &Origin) -> crate::team::run::store::OriginRow<'_> {
+    let (loop_id, key, source) = match origin {
+        Origin::User => (None, None, None),
+        Origin::Loop { id, key, source } => (Some(id.as_str()), Some(key.as_str()), source.as_deref()),
+        Origin::Steward { key } => (None, Some(key.as_str()), None),
+    };
+    crate::team::run::store::OriginRow { origin: origin.kind(), loop_id, key, source }
 }

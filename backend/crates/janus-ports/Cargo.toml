@@ -16,3 +16,4 @@ workspace = true
 anyhow.workspace = true
 janus-base.workspace = true
 janus-model.workspace = true
+serde_json.workspace = true

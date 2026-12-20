@@ -607,11 +607,11 @@ fn the_lead_is_told_each_collaborator() {
     run.hub.members[1].duty = "独立检查变更，寻找风险与反例".into();
     run.hub.members[1].agent_name = "Codex".into();
     run.hub.members[1].permission = "Full access".into();
-    let lines = member_lines(&run);
+    let lines = crate::team::run::lead::member_lines(&run);
     assert_eq!(lines, "- m1：成员1 · 职责：独立检查变更，寻找风险与反例", "only who and what for");
     assert!(!lines.contains("m0"), "the lead is not its own collaborator: {lines}");
     run.hub.lang = Lang::En;
-    assert_eq!(member_lines(&run), "- m1: 成员1 · Duty: 独立检查变更，寻找风险与反例");
+    assert_eq!(crate::team::run::lead::member_lines(&run), "- m1: 成员1 · Duty: 独立检查变更，寻找风险与反例");
 }
 
 /// Events written at the same time from several threads reach the stream in seq order;

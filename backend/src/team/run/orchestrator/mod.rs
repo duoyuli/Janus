@@ -66,10 +66,10 @@ pub(crate) mod prompts;
 mod tests;
 
 use crate::team::run::board::entries::*;
-#[cfg(test)]
-pub(crate) use crate::team::run::lead::report::delivery_text;
 use crate::team::run::lead::report::*;
-use crate::team::run::lead::*;
+#[cfg(test)]
+pub(crate) use janus_model::run::merge::delivery_text;
+
 #[cfg(test)]
 use changes::*;
 #[cfg(test)]

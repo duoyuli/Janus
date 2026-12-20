@@ -35,7 +35,6 @@ use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, Disp
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::{Settings, TeamAccess};
-use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, anyhow, bail};
 use drafts::{DispatchAsk, goal_text, quoted, via_name};
 use janus_base::lang::Lang;
@@ -48,6 +47,7 @@ use janus_library::team::Team;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
+use janus_model::run::origin::Origin;
 use janus_session::InputAction;
 use janus_session::action::{ActionRequest, By, RecordAction, Refused, SessionAction, SessionTarget};
 use runs::Reply;

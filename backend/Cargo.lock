@@ -1428,6 +1428,7 @@ dependencies = [
  "anyhow",
  "janus-base",
  "janus-model",
+ "serde_json",
 ]
 
 [[package]]

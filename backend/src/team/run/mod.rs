@@ -10,6 +10,7 @@ pub(crate) mod board;
 pub(crate) mod config;
 pub(crate) mod lead;
 pub(crate) mod orchestrator;
+pub(crate) mod ports;
 pub(crate) mod queue;
 pub(crate) mod store;
 

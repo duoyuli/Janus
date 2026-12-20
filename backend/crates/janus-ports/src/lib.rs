@@ -9,7 +9,16 @@
 
 use anyhow::Result;
 use janus_base::lang::Lang;
+use janus_model::run::merge::MergeBack;
+use janus_model::run::origin::Origin;
 use janus_model::session::message::LastSaid;
+use serde_json::Value;
+use std::future::Future;
+use std::pin::Pin;
+
+/// What a port's `async` method returns: a future the caller awaits, boxed so the port stays a
+/// trait object.
+pub type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 
 /// 「关于你」 as the person's wiki has it now, which a session starts with: the steward's wiki
 /// answers it; the session layer asks (`Sessions::about_you`).
@@ -27,4 +36,28 @@ pub trait RecordViews: Send + Sync {
     /// subtask) in record `record_id`; `None` when there is no such record or they said nothing
     /// there.
     fn last_said(&self, record_id: &str, subtask: Option<&str>, member: Option<&str>) -> Result<Option<LastSaid>>;
+}
+
+/// What the other parts ask of goal runs: a Loop and the steward put a goal on a team's queue, a
+/// Loop and the team memory's consolidation read what a run delivered. Goal runs answer it.
+pub trait GoalRuns: Send + Sync {
+    /// Put `goal` on the queue of `team` for `origin`: checked now (the team, its members, their
+    /// agents) so whoever asked hears at once, started with a free slot before this returns. The
+    /// new run's id.
+    fn enqueue<'a>(&'a self, team: &'a str, goal: &'a str, origin: Origin) -> Boxed<'a, Result<String>>;
+
+    /// Put `goal` (with its `images`) on the queue of `team` as run `id`, chosen by whoever asked
+    /// before it is queued, and hand out free slots in the background: they hear at once that it
+    /// is queued, not once it is set up.
+    fn enqueue_now(&self, id: &str, team: &str, goal: &str, images: &[Value], origin: Origin) -> Result<()>;
+
+    /// Run `run_id`'s last delivery as one text (`janus_model::run::merge::delivery_text`), with
+    /// where the result is now; `None` before it delivered.
+    fn last_delivery_text(&self, run_id: &str) -> Option<String>;
+
+    /// Whether the person paused run `run_id` (the service's memory, gone at a restart).
+    fn paused(&self, run_id: &str) -> bool;
+
+    /// Every run's merge-backs at or after `since` (ms), oldest first.
+    fn merge_backs_since(&self, since: i64) -> Result<Vec<MergeBack>>;
 }

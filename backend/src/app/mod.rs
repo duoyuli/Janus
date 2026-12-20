@@ -115,6 +115,15 @@ pub struct App {
     // The rest of the app.
     /// Browsers and phones paired with Janus, and the network listener (`devices`).
     pub devices: crate::devices::DeviceState,
+    /// What a part asks of a part it does not name (`janus_ports`), wired here.
+    pub(crate) ports: Ports,
+}
+
+/// The ports the parts in this package ask through, each answered by the part that knows
+/// (docs/decisions/20261219-ports_between_packages.md).
+pub(crate) struct Ports {
+    /// Goal runs, for the Loops, the team memory's consolidation and the steward.
+    pub(crate) runs: Arc<dyn janus_ports::GoalRuns>,
 }
 
 impl App {
@@ -156,6 +165,7 @@ impl App {
             steward: Default::default(),
             library,
             devices: Default::default(),
+            ports: Ports { runs: Arc::new(crate::team::run::ports::GoalRunsOf(me.clone())) },
         });
         k.listen(listeners(&app));
         app

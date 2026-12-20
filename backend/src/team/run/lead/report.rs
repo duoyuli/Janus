@@ -11,7 +11,7 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
-use serde_json::Value;
+use janus_model::run::merge::delivery_text;
 
 impl App {
     /// What the lead reports when a turn of it delivers: its last reply, since the earlier ones
@@ -136,40 +136,6 @@ pub(crate) fn delivery_summary(events: &[Event]) -> String {
         .and_then(|e| e.data.as_ref())
         .map(delivery_text)
         .unwrap_or_default()
-}
-
-/// A delivery (`run.delivered` `data`) as one text for an agent that reads it later (the lead
-/// reopened, a Loop, the team memory's consolidation): the conclusion, the report and where the
-/// result is.
-pub(crate) fn delivery_text(d: &Value) -> String {
-    let mut parts: Vec<&str> = vec![];
-    for key in ["headline", "summary"] {
-        let t = d[key].as_str().unwrap_or("").trim();
-        if !t.is_empty() && !parts.contains(&t) {
-            parts.push(t);
-        }
-    }
-    if let Some(note) = d["merge"]["note"].as_str().filter(|n| !n.trim().is_empty()) {
-        parts.push(note.trim());
-    }
-    parts.join("\n\n")
-}
-
-impl App {
-    /// The run's last delivery as one text (`delivery_text`); nothing before it was delivered.
-    /// Accepted since, the acceptance says where the result is, not the delivery's merge note (one
-    /// held off the branch is on it now).
-    pub(crate) fn last_delivery_text(&self, run_id: &str) -> Option<String> {
-        let latest = |kind| {
-            janus_base::config::logged(self.k.db.latest_event(run_id, kind), "reading the last delivery").flatten()
-        };
-        let delivery = latest(EventKind::RunDelivered)?;
-        let mut d = delivery.data?;
-        if let Some(accepted) = latest(EventKind::RunAccepted).filter(|a| a.seq > delivery.seq) {
-            d["merge"]["note"] = serde_json::json!(accepted.text);
-        }
-        Some(delivery_text(&d))
-    }
 }
 
 impl Heading {

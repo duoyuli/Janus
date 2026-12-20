@@ -30,12 +30,9 @@ use janus_model::session::delivery::Delivery;
 use janus_model::session::status::MemberStatus;
 use janus_session::Ask;
 use janus_session::Decision;
-use janus_session::Holder;
 use janus_session::Note;
-use janus_session::Owner;
 use janus_session::Sender;
 use janus_session::Steer;
-use janus_session::Withdrawal;
 use janus_session::acp::client::AcpConn;
 use serde_json::Value;
 use serde_json::json;
@@ -1102,81 +1099,8 @@ impl App {
     /// The lead hands the person a decision only they can make. It does not wait here: the answer
     /// comes back through `wait`, and the lead keeps working on what does not depend on it.
     pub(crate) fn board_ask_user(&self, run: &Arc<Run>, args: &Value) -> std::result::Result<String, String> {
-        self.escalate(run, args)?;
+        self.sessions.escalate(&**run, args)?;
         Ok(tr!(run.hub.lang, "已交给用户。", "Handed to the user."))
-    }
-
-    /// The lead's (or a Loop's) question for the person (`ask_user`): checked, put on record and
-    /// left pending for the person's answer, which nobody awaits here.
-    pub(crate) fn escalate<H: Holder + ?Sized>(&self, run: &H, args: &Value) -> std::result::Result<(), String> {
-        let question = args["question"].as_str().unwrap_or("").trim();
-        let why = args["why"].as_str().unwrap_or("").trim();
-        if question.is_empty() || why.is_empty() {
-            return Err(tr!(run.hub().lang, "question 和 why 都不能为空", "question and why cannot be empty"));
-        }
-        let options: Vec<String> = args["options"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
-            .unwrap_or_default();
-        let recommend = args["recommend"].as_str().unwrap_or("");
-        let key = janus_base::util::new_id("q-lead-");
-        // Nobody awaits the answer here: it reaches the lead through `wait`.
-        self.sessions
-            .add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
-            .map_err(|e| format!("{e:#}"))?;
-        self.sessions.emit(run, ev(EventKind::QuestionEscalated, Actor::Lead, format!("负责人请你决定：{}", clip(question, 60))).to(Actor::User).data(json!({
-            "key": key, "question": question, "options": options, "recommend": recommend, "reason": why, "from": Actor::Lead
-        })));
-        Ok(())
-    }
-
-    /// The lead's (or a Loop's) `settle_questions`: the person answered these questions it handed
-    /// them (`keys`) in its conversation, so they leave the inbox (`Withdrawal::Replied`). Only its
-    /// own questions still open are withdrawn (`Pending::outlives_session`); a key that names none
-    /// (answered meanwhile, already withdrawn, or someone else's request) is left as it is and said
-    /// so.
-    pub(crate) fn settle_questions<H: Holder + ?Sized>(
-        &self,
-        run: &H,
-        args: &Value,
-    ) -> std::result::Result<String, String> {
-        let lang = run.hub().lang;
-        let mut keys = strings(&args["keys"]);
-        let mut seen = std::collections::HashSet::new();
-        keys.retain(|k| seen.insert(k.clone()));
-        if keys.is_empty() {
-            return Err(tr!(
-                lang,
-                "keys 要列出撤回的问题的 key",
-                "keys must list the keys of the questions to withdraw"
-            ));
-        }
-        let (settled, not_open): (Vec<String>, Vec<String>) = {
-            let mut st = run.hub().st.lock().unwrap();
-            let open = |k: &String| st.pending.get(k).is_some_and(|p| p.outlives_session());
-            let (settled, not_open): (Vec<String>, Vec<String>) = keys.into_iter().partition(open);
-            st.pending.retain(|k, _| !settled.contains(k));
-            (settled, not_open)
-        };
-        for key in &settled {
-            self.sessions.emit(run, Withdrawal::Replied.event(key));
-        }
-        let sep = lang.list_sep();
-        let not_open = (!not_open.is_empty()).then(|| {
-            let keys = not_open.join(sep);
-            tr!(
-                lang,
-                "这些 key 不是你交给用户、还在等回答的问题，没有撤回：{keys}",
-                "These keys are not questions you handed the user that still wait for an answer, so nothing was withdrawn for them: {keys}"
-            )
-        });
-        match (settled.is_empty(), not_open) {
-            (true, not_open) => Err(not_open.unwrap_or_default()),
-            (false, None) => Ok(tr!(lang, "已撤回：{}。", "Withdrawn: {}.", settled.join(sep))),
-            (false, Some(not_open)) => {
-                Ok(tr!(lang, "已撤回：{}。{not_open}", "Withdrawn: {}. {not_open}", settled.join(sep)))
-            }
-        }
     }
 }
 

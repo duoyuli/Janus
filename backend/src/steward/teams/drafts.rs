@@ -6,7 +6,6 @@
 use super::*;
 use crate::steward::store::StewardDb;
 use crate::steward::store::teams::StewardTeamsDb;
-use crate::team::run::store::RunsDb;
 use janus_kernel::records::RecordsDb;
 
 /// Whether `said` may be words to the drafts, which Janus answers, not the model: read in their
@@ -200,7 +199,7 @@ impl App {
         }
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();
         let text = goal_text(d, &self.k.clock(), self.k.language());
-        self.enqueue_now(run, team, &text, &images, Origin::Steward { key })
+        self.ports.runs.enqueue_now(run, team, &text, &images, Origin::Steward { key })
     }
 
     /// What became of `d`, for the model to tell the person.

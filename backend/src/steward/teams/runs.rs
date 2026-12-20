@@ -249,12 +249,7 @@ impl App {
             );
         }
         if let Some(r) = &asks.result {
-            out.push(tr!(
-                l,
-                "交付：{}",
-                "Delivered: {}",
-                clip(&crate::team::run::lead::report::delivery_text(&r.d), 1500)
-            ));
+            out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&janus_model::run::merge::delivery_text(&r.d), 1500)));
         }
         if let Whose::StewardChat(_) = h.whose
             && let Some(said) = self.chat_last_words(&row.id, i64::MAX)?

@@ -327,6 +327,16 @@ pub trait RecordsDb {
     /// the record.
     fn record_sessions(&self, record_id: &str) -> Result<std::collections::HashSet<String>>;
 
+    /// The run a team already has for dispatch key `key` of an origin (Loops or the steward:
+    /// each has keys of its own, `runs_dispatch_key`), and its status.
+    fn dispatched(&self, team: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>>;
+
+    /// The goal runs a Loop dispatched (in one status), newest first.
+    fn dispatched_runs(&self, loop_id: &str, status: Option<RecordStatus>, limit: usize) -> Result<Vec<RecordRow>>;
+
+    /// How many runs a Loop dispatched, by status.
+    fn dispatched_counts(&self, loop_id: &str) -> Result<Value>;
+
     /// Remove a run's or a Solo's facts and the indexes beside them. Its directories under Janus
     /// home are the caller's; the event log goes with the row it belongs to.
     fn delete_record(&self, id: &str, owner: LogOwner) -> Result<()>;
@@ -567,6 +577,40 @@ impl RecordsDb for Db {
         ))?;
         let found = stmt.query_map(params![record_id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
         Ok(found)
+    }
+
+    fn dispatched(&self, team: &str, origin: RunOrigin, key: &str) -> Result<Option<(String, String)>> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT id, status FROM runs
+                 WHERE json_extract(snapshot, '$.team.id') = ?1 AND origin = ?2 AND dispatch_key = ?3",
+                params![team, origin.as_str(), key],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?)
+    }
+
+    fn dispatched_runs(&self, loop_id: &str, status: Option<RecordStatus>, limit: usize) -> Result<Vec<RecordRow>> {
+        self.rows(
+            &select_runs(
+                "WHERE loop_id = ?1 AND (?2 IS NULL OR status = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3",
+            ),
+            params![loop_id, status.map(|s| s.as_str()), limit as i64],
+            run_row,
+        )
+    }
+
+    fn dispatched_counts(&self, loop_id: &str) -> Result<Value> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT status, COUNT(*) FROM runs WHERE loop_id = ?1 GROUP BY status")?;
+        let rows = stmt.query_map(params![loop_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+        let mut out = serde_json::Map::new();
+        for row in rows {
+            let (status, n) = row?;
+            out.insert(status, n.into());
+        }
+        Ok(out.into())
     }
 
     fn delete_record(&self, id: &str, owner: LogOwner) -> Result<()> {

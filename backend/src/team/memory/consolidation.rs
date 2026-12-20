@@ -10,7 +10,6 @@ use crate::team::memory::commits::{self, Commit, Span};
 use crate::team::memory::said::{Said, Speaker};
 use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{ChangeBy, MemoryChange};
-use crate::team::run::store::merge_backs::MergeBacksDb;
 use janus_base::pill::Tone;
 use janus_base::turn::Turns;
 use janus_kernel::records::RecordsDb;
@@ -285,9 +284,11 @@ impl App {
             let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| PathBuf::from(p));
             repo == top || real(repo) == real(top)
         };
-        let merges =
-            janus_base::config::logged(self.k.db.merge_backs_since(merges_since), "reading what runs brought back")
-                .unwrap_or_default();
+        let merges = janus_base::config::logged(
+            self.ports.runs.merge_backs_since(merges_since),
+            "reading what runs brought back",
+        )
+        .unwrap_or_default();
         let merges: Vec<_> = merges.into_iter().filter(|m| m.brought && same(&m.repo)).collect();
         // Commit times are in seconds.
         let first_merge = merges.iter().map(|m| m.at.div_euclid(1000) * 1000).min();
@@ -301,8 +302,7 @@ impl App {
         let mut ours: HashSet<String> = read
             .iter()
             .filter(|c| {
-                brought.contains(&c.id)
-                    || crate::team::run::orchestrator::merge::runs_named(&c.message).into_iter().any(is_run)
+                brought.contains(&c.id) || janus_model::run::merge::runs_named(&c.message).into_iter().any(is_run)
             })
             .map(|c| c.id.clone())
             .collect();
@@ -489,7 +489,7 @@ impl App {
 
     /// What a delivered run's lead summed up, from its delivery.
     fn delivery_of(&self, run_id: &str) -> String {
-        self.last_delivery_text(run_id).unwrap_or_default()
+        self.ports.runs.last_delivery_text(run_id).unwrap_or_default()
     }
 
     /// What Janus adds to a consolidation's system layer: its subtask, and the memories. How each memory

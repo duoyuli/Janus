@@ -263,7 +263,7 @@ impl App {
 
     /// Bring the result back at a delivery, committing what is not committed yet.
     pub(super) fn merge_at_delivery(&self, run_id: &str, w: &WorktreeOf, base_ref: &str, goal: &str) -> DeliveryMerge {
-        match self.merge_back(run_id, w, base_ref, &commit_message(goal, run_id), false) {
+        match self.merge_back(run_id, w, base_ref, &janus_model::run::merge::commit_message(goal, run_id), false) {
             Ok(m) if m.accepted.result == m.since => DeliveryMerge::Nothing,
             Ok(m) => {
                 let (a, place) = (&m.accepted, on_branch(w, &m.branch));
@@ -343,7 +343,7 @@ impl App {
         let Some(w) = worktree else {
             return Ok(("核对证据后验收通过".into(), json!({})));
         };
-        let m = self.merge_back(run_id, w, base_ref, &commit_message(goal, run_id), remove)?;
+        let m = self.merge_back(run_id, w, base_ref, &janus_model::run::merge::commit_message(goal, run_id), remove)?;
         let (a, place) = (&m.accepted, on_branch(w, &m.branch));
         let text = if a.brought {
             format!(
@@ -480,28 +480,6 @@ impl App {
 /// aside for it, could not go back (`janus_model::worktrees::SetAside`).
 fn after(set_aside: &Option<String>) -> String {
     set_aside.as_ref().map(|s| format!("。{s}")).unwrap_or_default()
-}
-
-/// What names the run in the message of the commit Janus makes of what it left uncommitted.
-const RUN_IN_MESSAGE: &str = "Janus 任务 ";
-
-/// The commit message for what the run left uncommitted: the goal's first line, and the run.
-fn commit_message(goal: &str, run_id: &str) -> String {
-    let title: String = goal.lines().next().unwrap_or_default().chars().take(72).collect();
-    format!("{title}\n\n{RUN_IN_MESSAGE}{run_id}")
-}
-
-/// The runs a commit message names as `commit_message` writes them: a commit Janus made, or one
-/// that took such a commit in (a squash merge keeps the messages it squashed).
-pub(crate) fn runs_named(message: &str) -> Vec<&str> {
-    message
-        .match_indices(RUN_IN_MESSAGE)
-        .filter_map(|(at, _)| {
-            let rest = &message[at + RUN_IN_MESSAGE.len()..];
-            let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_')).unwrap_or(rest.len());
-            (end > 0).then(|| &rest[..end])
-        })
-        .collect()
 }
 
 /// What a merge-back records: where it went, what it brought (`commit`, `null` when the source had

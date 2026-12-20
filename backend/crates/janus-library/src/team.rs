@@ -7,6 +7,7 @@ use crate::employee::Employee;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
+use janus_base::lang::Lang;
 use janus_base::util::check_id;
 use janus_base::util::expand_home;
 use janus_base::util::new_id;
@@ -286,4 +287,42 @@ mod team_tests {
         app.delete_employee("dev").unwrap();
         assert!(app.employee("dev").is_err());
     }
+}
+
+/// The team's shared context as a section of a prompt; nothing when the team has none.
+/// `wins` names what takes precedence when the two disagree.
+// @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
+pub fn shared_context_section(shared_context: &str, wins: Wins, lang: Lang) -> String {
+    let shared_context = shared_context.trim();
+    if shared_context.is_empty() {
+        return String::new();
+    }
+    let head = match (wins, lang) {
+        (Wins::Goal, Lang::Zh) => {
+            "团队共享资料（用户维护，所有协作者都能看到；已有的事实直接用，不再调研或问用户；和本次目标冲突时以目标为准）："
+        }
+        (Wins::Goal, Lang::En) => {
+            "Shared team context (kept by the user and given to every collaborator; use the facts in it without researching or asking again; the current goal wins where they conflict):"
+        }
+        (Wins::Subtask, Lang::Zh) => "团队共享资料（用户维护；和子任务描述冲突时以描述为准）：",
+        (Wins::Subtask, Lang::En) => {
+            "Shared team context (kept by the user; your subtask's description wins where they conflict):"
+        }
+        (Wins::Loop, Lang::Zh) => "团队共享资料（用户维护；和值班的提示冲突时以提示为准）：",
+        (Wins::Loop, Lang::En) => {
+            "Shared team context (kept by the user; this Loop's prompt wins where they conflict):"
+        }
+    };
+    format!("\n\n{head}\n{shared_context}")
+}
+
+/// What takes precedence over the shared context where they disagree.
+#[derive(Clone, Copy)]
+pub enum Wins {
+    /// The lead's goal.
+    Goal,
+    /// A collaborator's subtask description.
+    Subtask,
+    /// A Loop's prompt.
+    Loop,
 }

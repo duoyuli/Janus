@@ -6,43 +6,10 @@ use janus_kernel::records::sql_kinds;
 
 use anyhow::Result;
 use janus_model::record::events::EventKind;
+use janus_model::run::merge::MergeBack;
 use janus_store::Db;
 use rusqlite::params;
 use serde_json::Value;
-
-/// One merge-back that left a result on a branch (an acceptance outside a worktree records none).
-#[derive(Clone, Debug, PartialEq)]
-pub struct MergeBack {
-    /// The run whose result it brought.
-    pub run: String,
-    /// When, in milliseconds.
-    pub at: i64,
-    /// The repository's top folder.
-    pub repo: String,
-    pub branch: String,
-    /// The commit holding the result, which the branch has now.
-    pub result: String,
-    /// Where the run's commits on the branch start (`janus_model::worktrees::Accepted::onto`):
-    /// `onto..result` are the commits it put there.
-    pub onto: Option<String>,
-    /// Whether it moved the branch (`commit`); not when the branch had the result already.
-    pub brought: bool,
-}
-
-impl MergeBack {
-    fn of(run: String, at: i64, data: &Value) -> Option<MergeBack> {
-        let text = |k: &str| data[k].as_str().map(str::to_owned);
-        Some(MergeBack {
-            run,
-            at,
-            repo: text("repo").unwrap_or_default(),
-            branch: text("branch").unwrap_or_default(),
-            result: text("result")?,
-            onto: text("onto"),
-            brought: data["commit"].is_string(),
-        })
-    }
-}
 
 /// The queries of the merges back (`merge_backs`).
 pub trait MergeBacksDb {

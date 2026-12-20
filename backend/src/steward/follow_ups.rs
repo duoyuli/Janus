@@ -19,8 +19,6 @@ use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, Disp
 use crate::steward::store::wechat::WechatDb;
 use crate::steward::store::wiki::WikiDb;
 use crate::steward::store::wiki::{FollowUp, FollowUpState, NotedBy, Sent, Standing};
-use crate::team::run::queue::Origin;
-use crate::team::run::store::RunsDb;
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::text::Clock;
@@ -28,6 +26,7 @@ use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::status::RecordStatus;
+use janus_model::run::origin::Origin;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -537,7 +536,7 @@ impl App {
         if !self.k.db.follow_up_sent(&f.id, (Some(&team.id), Some(&sent)), was)? {
             bail!("这条跟进已经交出去了");
         }
-        if let Err(e) = self.enqueue_now(&sent.run, &team.id, goal, &[], Origin::Steward { key }) {
+        if let Err(e) = self.ports.runs.enqueue_now(&sent.run, &team.id, goal, &[], Origin::Steward { key }) {
             let back = self.k.db.follow_up_sent(&f.id, (f.team.as_deref(), f.sent.as_ref()), Some(&sent.run));
             janus_base::config::logged(back, "follow-up not put back");
             return Err(e);

@@ -34,6 +34,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-session/src/lib.rs` | 会话层：一名 Agent 的一个 ACP 会话，不认识 Run 和 Solo，见 [ADR](../decisions/20261210-solos_and_session_layer.md)；服务对象 `Sessions`（kernel、`Agents`、`Library`、时限、座位、文件清单、检查，以及端口 `AboutYou`、`RecordViews` 的实现）；子模块如下 |
 | `backend/crates/janus-session/src/config.rs` | 会话层的时限和上限（`SessionsConfig`：停滞多久报告、等多久告诉用户、目标静下来多久再问、插话等确认多久、闲置多久关进程、同时开着的 Agent 进程和对话数），由组合根从设置构造 |
 | `backend/crates/janus-session/src/about_you.rs` | 会话开始时给不给「关于你」（`Sessions::about_you`）：团队关了就不给，否则经端口 `AboutYou` 问管家，见[关于你](../domains/20261206-steward_wiki.md#about_you)；目标 Run 属于哪个团队（`run_team`） |
+| `backend/crates/janus-session/src/ask_user.rs` | 持有者交给用户的提问，负责人和值班共用：交出（`escalate`，工具 `ask_user`）和撤回用户在对话里答了的（`settle_questions`） |
 | `backend/crates/janus-session/src/testkit.rs` | 上层测试共用的会话层：测试的 `SessionsConfig`、建在测试资源库上的 `Sessions`（端口给空实现）、取出登记表里全部持有者的 `drain` |
 | `backend/crates/janus-ports/src/lib.rs` | 包之间的端口（[ADR](../decisions/20261219-ports_between_packages.md)）：签名只用 `janus-base` 和 `janus-model` 的类型，由上层实现、组合根装配 |
 | `backend/crates/janus-session/src/log.rs` | 持有者的事件记录（`Log`：序号，删除后不再写）和写入（`Sessions::write`、`Sessions::store`：给 `Ev` 加上记录 id、时间和序号），成员状态的事件（`status_ev`） |
@@ -108,19 +109,22 @@ ACP 客户端和会话层的文件分成两张表。
 | 文件 | 职责 |
 | --- | --- |
 | `backend/crates/janus-model/src/run/event_data.rs` | 目标 Run 的事件里除类型之外带的东西：输出是什么（`OutputKind`）、子任务为什么重做（`ReopenReason`）或失败（`FailReason`）、尝试失败后接着做什么（`AfterAttempt`）、接回的会话因为什么断的（`BrokeOffKind`）、协作者在看板上写的是什么（`BoardPostKind`） |
+| `backend/crates/janus-model/src/run/origin.rs` | 谁要的目标 Run（`Origin`：用户、值班的 `dispatch`、管家），排队时由要的一方给出 |
+| `backend/crates/janus-model/src/run/merge.rs` | 目标 Run 带回分支的东西：每次合并回分支的记录（`MergeBack`）、替 Run 没提交的改动做的提交的说明（`commit_message`）和说明里写着的 Run（`runs_named`），以及交付的文字（`delivery_text`） |
 | `backend/src/team/run/orchestrator/mod.rs` | 编排器的核心：事件的写入与广播，等待者和状态转移；子模块如下 |
 | `backend/src/team/run/orchestrator/run_state.rs` | Run、子任务和尝试的内存状态（`Run`、`Subtask`、`RunState`、成员快照 `Member`）和它们用到的时间常量 |
 | `backend/src/team/run/orchestrator/merge.rs` | 把 worktree 里的结果带回用户的分支：每次交付时（`run.merged`；上次合并之后还有没完成的子任务时先不带回，`held`），以及验收一次没能带回的交付时（`run.accepted`）；记下这次留下的提交，下一次从它开始 |
-| `backend/src/team/run/store/mod.rs` | 目标 Run 自己的表和列的查询（`RunsDb`）：派发队列、值班和管家派出的 Run（`dispatch_key`）、负责人读到的位置、worktree 里的 Run、Run 所在的团队，子任务的尝试、输出和验证；`merge_backs.rs` 是每次合并回分支的记录（`MergeBacksDb`） |
+| `backend/src/team/run/store/mod.rs` | 目标 Run 自己的表和列的查询（`RunsDb`）：派发队列、负责人读到的位置、worktree 里的 Run、Run 所在的团队，子任务的尝试、输出和验证；`merge_backs.rs` 是每次合并回分支的记录（`MergeBacksDb`，记录的类型 `MergeBack` 在 `janus-model` 的 `run/merge.rs`） |
 | `backend/src/team/run/orchestrator/parking.rs` | 目标 Run 负责人的会话什么时候可以关（`parkable`），以及记下它关了（`session.parked`） |
 | `backend/src/team/run/config.rs` | 目标 Run 的时限和上限（`RunsConfig`：失败后重试的等待、同时进行的尝试和 Run 的上限、用量的参考值），由组合根从设置构造 |
 | `backend/src/team/run/queue.rs` | 派发队列：创建目标 Run、按名额补位、开始时准备 worktree 和快照；内存里的部分是 `DispatchQueue`（发名额的锁、还没轮到自己请求的 Run、重启后自动继续的 Run），见[派发队列](../domains/20261031-run_lifecycle.md#dispatch_queue) |
+| `backend/src/team/run/ports.rs` | 别的部分经端口 `GoalRuns` 问的目标 Run（`GoalRunsOf`）：排进团队的队列、最后一次交付的文字、是否暂停、合并回分支的记录；由组合根交给 `App.ports`，见[端口](../decisions/20261219-ports_between_packages.md) |
 | `backend/src/team/run/orchestrator/lifecycle.rs` | 驱动 Run：开始前的提醒、调度循环、交付，删除时去掉它的 worktree |
 | `backend/src/team/run/lead/mod.rs` | 负责人：目标会话（`lead_goal`）、负责人说明（`goal_collaboration`）、推送进会话的看板消息，交付之后的一轮怎样收尾，以及记下系统层和发出的提示（`record_system`、`record_session_prompt`） |
 | `backend/src/team/run/orchestrator/conversation.rs` | 交付后和负责人的对话（`spawn_conversation`），以及目标 Run 对主会话每一轮的处理（`Conversant for Run`：目标是否还在推进、交付、对话结束后离开内存） |
 | `backend/src/team/run/lead/resume.rs` | 负责人在重启或会话中断后回到目标：子任务各在哪里（`board_on_resume`）、什么打断了它，新会话写进说明，加载回原会话时写进下一条提示 |
 | `backend/src/team/run/lead/report.rs` | 负责人一轮的报告：按说明要求的标题从最后一条回复拆出结论（`LeadReport`），这一轮负责人建议写进共享资料的行（`shared_context_suggestions`），以及之后的会话读到的交付文字 |
-| `backend/src/team/run/board/lead.rs` | 负责人的看板工具：编排、`wait`、回答、返工（`retry`）、修订或接受结果（`amend`）、取消、交给用户决定（`ask_user`）和撤回用户在对话里答了的问题（`settle_questions`，值班共用），以及被验证子任务有新结果后的自动复审 |
+| `backend/src/team/run/board/lead.rs` | 负责人的看板工具：编排、`wait`、回答、返工（`retry`）、修订或接受结果（`amend`）、取消、交给用户决定（`ask_user`，经会话层的 `Sessions::escalate`），以及被验证子任务有新结果后的自动复审 |
 | `backend/src/team/run/board/views.rs` | 看板给会话看的内容：一个子任务的全部信息（`board` 带 `subtask`）和协作者眼里的其他子任务（`board`） |
 | `backend/src/team/run/board/member.rs` | 协作者的看板工具：交结果（`janus.submit`，交来时就核对，不合格的同一轮退回）、给负责人的提问（`janus.ask`，`Question`，可附拆分提议）、写进展（`board_post`）；交的东西在这一轮结束时由尝试取走 |
 | `backend/src/team/run/board/tools.rs` | 看板提供的工具：负责人和协作者的工具（`LeadTool`、`MemberTool`，名字和定义在同一个枚举上）、编排校验 |

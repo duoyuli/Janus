@@ -9,9 +9,8 @@ use crate::app::App;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::engine::view::PauseCause;
-use crate::team::run::lead::*;
-use crate::team::run::queue::Origin;
-use crate::team::run::store::RunsDb;
+use janus_library::team::{Wins, shared_context_section};
+
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
@@ -31,6 +30,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::{Ev, ev};
 use janus_model::record::status::{RecordStatus, RunOrigin};
 use janus_model::record::{LogOwner, RecordKind};
+use janus_model::run::origin::Origin;
 use janus_model::run::status::MergeState;
 use janus_model::schedule::Schedule;
 use janus_model::seats::Asker;
@@ -982,10 +982,10 @@ Decisions:
         match tool {
             LoopTool::Dispatch => self.loop_dispatch(&def, args, lang).await.map_err(failed),
             LoopTool::AskUser => {
-                self.escalate(run, args)?;
+                self.sessions.escalate(&**run, args)?;
                 Ok(tr!(lang, "已交给用户决定。", "Handed to the person to decide."))
             }
-            LoopTool::SettleQuestions => self.settle_questions(&**run, args),
+            LoopTool::SettleQuestions => self.sessions.settle_questions(&**run, args),
             LoopTool::NextWake => {
                 if def.state == LoopState::Paused {
                     return Err(tr!(
@@ -1049,9 +1049,8 @@ Decisions:
             return self.dispatched_again(def, &id, key, goal, lang);
         }
         let source = args["source_url"].as_str().map(str::trim).filter(|s| !s.is_empty());
-        let app = self.me.upgrade().with_context(|| tr!(lang, "服务正在退出", "Janus is shutting down"))?;
         let origin = Origin::Loop { id: def.id.clone(), key: key.to_string(), source: source.map(str::to_owned) };
-        let id = match app.enqueue(&def.team, goal, &[], None, false, origin).await {
+        let id = match self.ports.runs.enqueue(&def.team, goal, origin).await {
             Ok(id) => id,
             Err(err) => match self.k.db.dispatched(&def.team, janus_model::record::status::RunOrigin::Loop, key)? {
                 Some((id, _)) => return self.dispatched_again(def, &id, key, goal, lang),
@@ -1125,7 +1124,7 @@ Decisions:
     /// What a dispatched run that ended came to: its delivery's summary, or why it failed.
     fn dispatch_outcome(&self, run: &str, status: RecordStatus) -> Option<String> {
         match status {
-            RecordStatus::Delivered | RecordStatus::Accepted => self.last_delivery_text(run),
+            RecordStatus::Delivered | RecordStatus::Accepted => self.ports.runs.last_delivery_text(run),
             RecordStatus::Failed => janus_base::config::logged(
                 self.k.db.latest_event(run, EventKind::RunFailed),
                 "reading why a run failed",
@@ -1168,7 +1167,7 @@ Decisions:
         .flatten();
         match janus {
             Some(causes) => Some(DispatchPause::Janus(causes)),
-            None => self.paused(id).then_some(DispatchPause::Person),
+            None => self.ports.runs.paused(id).then_some(DispatchPause::Person),
         }
     }
 
