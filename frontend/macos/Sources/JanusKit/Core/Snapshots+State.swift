@@ -185,7 +185,7 @@ extension Snapshots {
                    "opened": store.employeeHistory.opened.map { _ in store.employeeHistory.revision.value ?? .null } ?? .null]
                 : .null,
             // The new-chat page and the team editor list them the same way.
-            "setupLimits": ["clones": JSON(store.maxClones), "sharedContext": JSON(store.sharedContextLimit)],
+            "setupLimits": ["clones": JSON(store.maxClones), "leadClones": JSON(store.cloneLimit(lead: true)), "sharedContext": JSON(store.sharedContextLimit)],
             "employeeGroups": JSON.array(store.servedEmployeeGroups.map { g in
                 ["group": g["group"], "title": g["title"], "employees": g["employees"]]
             }),

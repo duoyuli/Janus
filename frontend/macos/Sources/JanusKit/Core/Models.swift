@@ -29,6 +29,8 @@ struct Employee: Hashable, Identifiable {
     let json: JSON
     /// Why it cannot run now (no Agent, or its Agent not checked), as the server says; nil when it can.
     var unavailable: String? { json["unavailable"].string }
+    /// Whether a team can take it in (it is bound to an Agent), as the server says.
+    var memberChoice: Bool { json["memberChoice"].bool == true }
 
     init(_ j: JSON) {
         json = j

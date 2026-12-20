@@ -47,7 +47,7 @@ impl Setting for Team {
     }
 }
 
-/// An employee in a team, and how many instances of it a run gets (the lead has one).
+/// An employee in a team, and how many instances of it a run gets (the lead has `LEAD_CLONES`).
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
 pub struct TeamMember {
     pub employee: String,
@@ -135,7 +135,7 @@ impl Library {
         let mut members = vec![];
         for m in &input.members {
             let employee = self.employee(&m.employee)?;
-            let clones = if employee.id == lead { 1 } else { m.clones() };
+            let clones = if employee.id == lead { LEAD_CLONES } else { m.clones() };
             members.push(TeamMember { employee: employee.id, clones: (clones > 1).then_some(clones) });
         }
         if !members.iter().any(|m| m.employee == lead) {
@@ -206,6 +206,9 @@ impl Library {
 }
 
 pub const MAX_CLONES: i64 = 8;
+
+/// The instances of the lead a run gets: one, whatever the team says of it.
+pub const LEAD_CLONES: i64 = 1;
 
 /// The most a team's shared context may hold: it goes into every session's prompt.
 pub const SHARED_CONTEXT_LIMIT: usize = 8000;

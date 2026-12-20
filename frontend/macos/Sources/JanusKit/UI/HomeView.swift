@@ -520,17 +520,18 @@ struct TeamEditor: View {
                 let c = store.agent(employee.agent)
                 HStack(spacing: 10) {
                     Toggle(L.text("启用 \(employee.name)"), isOn: Binding(get: { on.contains(id) }, set: { v in if v { on.insert(id) } else { on.remove(id); if lead == id { lead = "" } } }))
-                        .labelsHidden().disabled(c == nil)
+                        .labelsHidden().disabled(!employee.memberChoice)
                     Avatar(initials: employee.displayInitials, color: employee.color, size: 24, employee: employee.id)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(employee.name).font(.body.weight(.medium))
-                        Text(c.map { "\($0["name"].str) · \(employee.modelLine ?? "")" } ?? L.text("未绑定 Agent")).font(.caption).foregroundStyle(.secondary)
+                        Text(c.map { "\($0["name"].str) · \(employee.modelLine ?? "")" } ?? employee.unavailable ?? "").font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(employee.json["permLabel"].str.isEmpty ? "—" : employee.json["permLabel"].str).font(.caption).foregroundStyle(.secondary)
-                    if on.contains(id) && lead != id {
+                    let limit = store.cloneLimit(lead: lead == id)
+                    if on.contains(id) && limit > 1 {
                         let count = clones[id] ?? 1
-                        Stepper(value: Binding(get: { count }, set: { clones[id] = $0 }), in: 1...store.maxClones) {
+                        Stepper(value: Binding(get: { count }, set: { clones[id] = $0 }), in: 1...limit) {
                             Text(verbatim: L.text("\(count) 个分身")).font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                         .controlSize(.small)
@@ -597,7 +598,7 @@ struct TeamEditor: View {
     }
 
     private func save() {
-        // The server keeps the lead to one instance (`agents/teams.rs`).
+        // The server keeps the lead to its own limit (`LEAD_CLONES`) whatever is sent for it.
         let members = store.employees.map(\.id).filter { on.contains($0) }.map { id -> JSON in
             let n = clones[id] ?? 1
             return n > 1 ? JSON.object(["employee": JSON(id), "clones": JSON(n)]) : JSON.object(["employee": JSON(id)])

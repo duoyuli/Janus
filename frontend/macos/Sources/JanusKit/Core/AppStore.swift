@@ -357,6 +357,8 @@ final class AppStore {
     /// that thumbnail is on screen (it clears this as it goes, with the page it was on).
     var largeImage: LargeImageKey?
     var maxClones: Int { setupLimits["clones"].int ?? 1 }
+    /// The most clones a team member may have: the lead's own limit for the lead (`leadClones`).
+    func cloneLimit(lead: Bool) -> Int { lead ? setupLimits["leadClones"].int ?? 1 : maxClones }
     var sharedContextLimit: Int { setupLimits["sharedContext"].int ?? .max }
 
     func loadSetup() async {

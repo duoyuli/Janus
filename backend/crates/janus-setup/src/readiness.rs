@@ -146,14 +146,14 @@ pub fn new_team(employees: &[impl AsRef<Employee>], agents: &[AgentView]) -> New
         .filter(|g| !g.is_empty());
     let members = employees
         .iter()
-        .filter(|employee| !employee.agent.is_empty())
+        .filter(|employee| member_choice(employee, agents))
         .filter(|employee| group.is_none_or(|g| employee.group == g || employee.id == lead))
         .map(|employee| employee.id.clone())
         .collect();
     let mut groups: BTreeMap<String, GroupTeam> = BTreeMap::new();
     for employee in employees.iter().filter(|employee| !employee.group.is_empty()) {
         let g = groups.entry(employee.group.clone()).or_default();
-        if agent(agents, &employee.agent).is_some() {
+        if member_choice(employee, agents) {
             g.members.push(employee.id.clone());
         }
         if lead_choice(employee, agents) {
@@ -213,7 +213,13 @@ pub fn setup_line(employee: &Employee, agents: &[AgentView], lang: Lang) -> Stri
 /// knows. Saving refuses the mark on an Agent without /goal (`Profile::can_lead`), so the mark
 /// says the Agent can lead.
 pub fn lead_choice(employee: &Employee, agents: &[AgentView]) -> bool {
-    employee.lead && agent(agents, &employee.agent).is_some()
+    employee.lead && member_choice(employee, agents)
+}
+
+/// Whether `employee` can be taken into a team: bound to an Agent Janus knows. The team editor
+/// offers only these.
+pub fn member_choice(employee: &Employee, agents: &[AgentView]) -> bool {
+    agent(agents, &employee.agent).is_some()
 }
 
 /// Which step of 「开始使用 Janus」 (Get Started) one is: the app takes the person where it is done
@@ -362,6 +368,11 @@ mod tests {
         assert_eq!(perm_label(&open, &agents, Lang::En), "完全访问 · Plan Off");
         assert_eq!(perm_label(&with(json!({ "agent": "gone" })), &agents, Lang::Zh), "");
         assert!(lead_choice(&employee, &agents) && !lead_choice(&with(json!({ "lead": true, "agent": "" })), &agents));
+        assert!(member_choice(&open, &agents), "bound to an Agent Janus knows");
+        assert!(
+            !member_choice(&with(json!({ "agent": "" })), &agents)
+                && !member_choice(&with(json!({ "agent": "gone" })), &agents)
+        );
         assert_eq!(
             setup_line(&with(json!({ "agent": "c1", "model": "sonnet", "session": {} })), &agents, Lang::Zh),
             "Claude Code · sonnet · 完全访问 · Plan 关闭"
@@ -411,6 +422,7 @@ mod tests {
             json!({ "id": "free", "agent": "c1", "group": "" }),
             json!({ "id": "w", "agent": "c1", "group": "写作", "lead": true }),
             json!({ "id": "none", "agent": "", "group": "写作" }),
+            json!({ "id": "stale", "agent": "gone", "group": "" }),
         ]);
         let t = new_team(&employees, &agents());
         assert_eq!((t.lead.as_str(), t.members.clone()), ("pm", vec!["pm".to_string(), "dev".to_string()]));

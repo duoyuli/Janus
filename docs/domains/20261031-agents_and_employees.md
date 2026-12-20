@@ -258,7 +258,7 @@ lead: false
 | 字段 | 说明 |
 | --- | --- |
 | `path` | 工作目录，必须存在，保存为规范化的绝对路径 |
-| `members` | 成员列表，每项是 `{employee: <数字员工 id>, clones?: <分身数>}`；协作者的 `clones` 范围 1 到 8（默认 1，`MAX_CLONES`），负责人固定为 1 |
+| `members` | 成员列表，每项是 `{employee: <数字员工 id>, clones?: <分身数>}`；协作者的 `clones` 范围 1 到 8（默认 1，`MAX_CLONES`），负责人固定为 1（`LEAD_CLONES`，保存时按它截断） |
 | `lead` | 负责人的数字员工 id，必须在成员中 |
 | `name` | 默认取目录名 |
 | `sharedContext` | 共享资料，见[团队共享资料](#team_shared_context)；最多 8000 个字符（`SHARED_CONTEXT_LIMIT`），保存时去掉首尾空白 |

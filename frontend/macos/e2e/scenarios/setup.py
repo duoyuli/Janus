@@ -140,6 +140,11 @@ def setup(ctx, c):
       and all(employees[i]["name"] in claude_note for i in ("qiu-bojun", "lei-jun"))
       and employees["zhang-yiming"]["name"] in (cards["setup-codex"].get("deleteNote") or ""),
       f"服务端写好 Agent 卡片的说明和删除的后果：{claude_note}")
+    # Who the team editor lets be taken in: those bound to an Agent; the others say why.
+    listed = {r["id"]: r for r in ctx.api("GET", "/api/setup?lang=zh")["employees"]}
+    unbound = listed["setup-unbound-lead"]
+    c(listed["qiu-bojun"]["memberChoice"] is True and unbound["memberChoice"] is False and unbound["unavailable"] == "还没有绑定 Agent",
+      f"服务端说哪些数字员工能加进团队：绑定了 Agent 的能，没绑的不能并写明原因（{unbound['unavailable']}）")
     # Its consolidations do not read the commits: the first one would start at once (memory-commits covers that).
     ws = ctx.api("POST", "/api/setup/teams", {"id": "setup", "name": "默认团队", "path": repo, "lead": "zhang-yiming", "sharedContext": "共享资料：用 Python 3。", "readCommits": False,
                                                    "members": [{"employee": "zhang-yiming"}, {"employee": "qiu-bojun"}, {"employee": "lei-jun"}]})
@@ -324,8 +329,8 @@ def setup_editors(ctx, c):
     # The shared context has a sheet of its own, apart from the team settings.
     st = ctx.app.do("shared-context setup", "shot shared-context-editor")
     served = ctx.api("GET", "/api/setup")["limits"]
-    c(st["setupLimits"] == served == {"clones": 8, "sharedContext": 8000},
-      f"应用：分身数和共享资料长度的上限是服务端给的（{st['setupLimits']}）")
+    c(st["setupLimits"] == served == {"clones": 8, "leadClones": 1, "sharedContext": 8000},
+      f"应用：分身数（负责人的另算）和共享资料长度的上限是服务端给的（{st['setupLimits']}）")
     c(st.get("editingSharedContext") == "setup" and st.get("editingTeam") is None and _drawn(ctx, "shared-context-editor"),
       "应用：共享资料在单独的表单里编辑，不打开团队设置（shared-context-editor.png）")
     ctx.app.do("close-sheet")

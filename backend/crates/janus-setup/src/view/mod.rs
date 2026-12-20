@@ -365,6 +365,7 @@ pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Te
                 perm_label: readiness::perm_label(employee, &agents, lang),
                 setup_line: readiness::setup_line(employee, &agents, lang),
                 lead_choice: readiness::lead_choice(employee, &agents),
+                member_choice: readiness::member_choice(employee, &agents),
                 lines: employee_lines(employee, &agents, lang),
                 employee: view,
             }
@@ -399,12 +400,16 @@ pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Te
         "newTeam": readiness::new_team(&employees, &agents),
         "getStarted": readiness::get_started(&agents, &employees, teams.len(), lang),
         "employeeGroups": janus_library::employee::groups::employee_groups(&employees, lang),
-        "limits": { "clones": janus_library::team::MAX_CLONES, "sharedContext": janus_library::team::SHARED_CONTEXT_LIMIT },
+        "limits": {
+            "clones": janus_library::team::MAX_CLONES,
+            "leadClones": janus_library::team::LEAD_CLONES,
+            "sharedContext": janus_library::team::SHARED_CONTEXT_LIMIT,
+        },
     })
 }
 
 /// A digital employee as `GET /api/setup` lists it: the record, why it cannot run, its permission
-/// and setup lines, whether it can lead, and what the lists show of it.
+/// and setup lines, whether it can lead and be taken into a team, and what the lists show of it.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SetupEmployee<'a> {
@@ -414,6 +419,7 @@ struct SetupEmployee<'a> {
     perm_label: String,
     setup_line: String,
     lead_choice: bool,
+    member_choice: bool,
     #[serde(flatten)]
     lines: EmployeeLines,
 }

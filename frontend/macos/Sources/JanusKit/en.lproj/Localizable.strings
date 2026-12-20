@@ -477,7 +477,6 @@
 "未核对" = "Not checked";
 "未检测到授权" = "No Authorization Detected";
 "未知" = "Unknown";
-"未绑定 Agent" = "No Agent Assigned";
 "未说明" = "Unspecified";
 "未说明 %lld 条" = "Unspecified: %lld";
 "未读取权限模式" = "Permission modes not loaded";
