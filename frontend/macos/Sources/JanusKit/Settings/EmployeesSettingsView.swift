@@ -8,10 +8,11 @@ import SwiftUI
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings_employees
 struct EmployeesSettingsView: View {
     let store: AppStore
+    let agents: AgentsStore
 
     var body: some View {
         ScrollView {
-            EmployeesSection(store: store)
+            EmployeesSection(store: store, agents: agents)
                 .padding(20)
         }
     }
@@ -23,6 +24,7 @@ struct EmployeesSettingsView: View {
 // @project-doc docs/domains/20261031-agents_and_employees.md#employee_groups
 struct EmployeesSection: View {
     let store: AppStore
+    let agents: AgentsStore
     /// The group being renamed, and its new name.
     @Local private var renaming: String?
     @Local private var newName = ""
@@ -51,7 +53,7 @@ struct EmployeesSection: View {
             TextField(L.text("分组名"), text: $newName)
             Button(L.text("取消"), role: .cancel) { renaming = nil }
             Button(L.text("重命名")) {
-                if let from = renaming { Task { await store.renameEmployeeGroup(from, to: newName) } }
+                if let from = renaming { Task { await agents.renameEmployeeGroup(from, to: newName) } }
                 renaming = nil
             }
         }
@@ -66,13 +68,13 @@ struct EmployeesSection: View {
                 MoreMenu(label: L.text("\(AppStore.groupTitle(g)) 的整组操作")) {
                     Menu(L.text("整组改用 Agent")) {
                         ForEach(store.agents, id: \.self) { agent in
-                            Button(agent["name"].str) { Task { await store.bindEmployeeGroup(g, agent: agent["id"].str) } }
+                            Button(agent["name"].str) { Task { await agents.bindEmployeeGroup(g, agent: agent["id"].str) } }
                         }
                     }
                     .disabled(store.agents.isEmpty)
                     if !g.isEmpty {
                         Button(L.text("重命名…")) { newName = g; renaming = g }
-                        Button(L.text("导出为文件…")) { Task { await store.exportEmployeeGroup(g) } }
+                        Button(L.text("导出为文件…")) { Task { await agents.exportEmployeeGroup(g) } }
                     }
                 }
             }
@@ -131,6 +133,7 @@ struct EmployeesSection: View {
 /// One column, top to bottom, the way the employee is read.
 struct EmployeeEditor: View {
     let store: AppStore
+    let agents: AgentsStore
     let original: JSON
     @Environment(\.dismiss) private var dismiss
     @Local private var draft: JSON = [:]
@@ -139,7 +142,7 @@ struct EmployeeEditor: View {
     /// What the service says of the draft: whether it may lead, and its Agent's controls with the
     /// draft's values and its tile's initials (`POST /api/employees/draft`).
     @Local private var judged: JSON = .null
-    /// This editor, for what the server told it (`AppStore.employeeEditorJudged`).
+    /// This editor, for what the server told it (`AgentsStore.employeeEditorJudged`).
     @Local private var me = UUID()
     /// The picture chosen here, saved with the employee.
     @Local private var picture = PictureChange.unchanged
@@ -156,7 +159,7 @@ struct EmployeeEditor: View {
         // The levels the picked model offers, as the server reads them per model.
         let effort = opt["effortFor"][draft["model"].str]
         // 「历史版本…」 shows the versions in place of the form, which keeps what was typed.
-        let history = store.employeeHistory
+        let history = agents.employeeHistory
         SheetLayout(title: history.shown ? L.text("历史版本") : draft["id"].truthy ? L.text("编辑数字员工") : L.text("新建数字员工"),
                     subtitle: history.shown ? draft["name"].str : store.employeeStats["employees"][draft["id"].str]["line"].str) {
             // The picture and the color in one place: a click opens both, an image dropped on it is taken.
@@ -192,7 +195,7 @@ struct EmployeeEditor: View {
             }
         } content: {
             if history.shown {
-                EmployeeHistoryView(store: store, employee: draft["id"].str)
+                EmployeeHistoryView(store: store, agents: agents, employee: draft["id"].str)
             } else {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.offersRecruiter(draft), let recruiter = store.employee(AppStore.recruiter) {
@@ -267,7 +270,7 @@ struct EmployeeEditor: View {
                                 .labelsHidden()
                             } else if let agent, let hint = CheckHint(agent["modelsHint"]) {
                                 // No models read yet: what the server says of the check that reads them.
-                                if hint.check { Button(hint.text) { Task { await store.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
+                                if hint.check { Button(hint.text) { Task { await agents.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
                                 else { Text(hint.text).foregroundStyle(.secondary) }
                             }
                         }
@@ -292,7 +295,7 @@ struct EmployeeEditor: View {
             }
         } footer: {
             if history.shown {
-                Button(L.text("返回编辑")) { store.employeeHistory = EmployeeHistory() }
+                Button(L.text("返回编辑")) { agents.employeeHistory = EmployeeHistory() }
                 Spacer(minLength: 0)
                 if let version = history.restorable {
                     Button(L.text("恢复到这一版")) { restore(version) }
@@ -303,7 +306,7 @@ struct EmployeeEditor: View {
                 if draft["id"].truthy {
                     SheetDelete(title: L.text("删除…")) { remove() }
                     // Every save kept a version: what each changed, and putting one back.
-                    Button(L.text("历史版本…")) { Task { await store.showEmployeeHistory(draft["id"].str) } }
+                    Button(L.text("历史版本…")) { Task { await agents.showEmployeeHistory(draft["id"].str) } }
                 }
                 let unnamed = draft["name"].str.trimmingCharacters(in: .whitespaces).isEmpty
                 SheetActions(primary: draft["id"].truthy ? L.text("保存") : L.text("创建"), dirty: draft != original || picture != .unchanged, busy: saving,
@@ -313,9 +316,9 @@ struct EmployeeEditor: View {
         .frame(minWidth: 620, idealWidth: 680, minHeight: 480, idealHeight: 760)
         .onAppear { draft = original }
         .task(id: "\(draft["agent"].str)|\(draft["session"])|\(agent?["options"] ?? .null)|\(draft["name"].str)|\(draft["initials"].str)") {
-            if let j = await store.judgeEmployeeDraft(draft, for: me) { judged = j }
+            if let j = await agents.judgeEmployeeDraft(draft, for: me) { judged = j }
         }
-        .onDisappear { store.employeeEditorGone(me); store.employeeHistory = EmployeeHistory() }
+        .onDisappear { agents.employeeEditorGone(me); agents.employeeHistory = EmployeeHistory() }
     }
 
     private func bind(_ k: String) -> Binding<String> {
@@ -343,7 +346,7 @@ struct EmployeeEditor: View {
     private func chooseSeed(_ field: String, adopt: Bool) {
         Task {
             do {
-                let saved = try await store.seedChoice(draft["id"].str, field, adopt: adopt)
+                let saved = try await agents.seedChoice(draft["id"].str, field, adopt: adopt)
                 draft[field] = saved[field]
                 draft["seed"] = saved["seed"]
                 var updates = draft["seedUpdates"].object
@@ -375,7 +378,7 @@ struct EmployeeEditor: View {
             if let hint = CheckHint(agent["permissionsHint"]) {
                 if hint.check {
                     Note(text: hint.text, tone: hint.tone) {
-                        Button(L.text("检查 Agent")) { Task { await store.checkAgent(agent["id"].str) } }
+                        Button(L.text("检查 Agent")) { Task { await agents.checkAgent(agent["id"].str) } }
                     }
                 } else { Note(text: hint.text, tone: hint.tone) }
             } else {
@@ -477,8 +480,8 @@ struct EmployeeEditor: View {
             do {
                 let saved = try await store.save(.employees, draft)
                 switch picture {
-                case .set(let image): try await store.setAvatar(saved["id"].str, image: image)
-                case .remove: try await store.setAvatar(saved["id"].str, image: nil)
+                case .set(let image): try await agents.setAvatar(saved["id"].str, image: image)
+                case .remove: try await agents.setAvatar(saved["id"].str, image: nil)
                 case .unchanged: break
                 }
                 store.show(L.text("已保存数字员工 \(saved["name"].str)"))
@@ -496,7 +499,7 @@ struct EmployeeEditor: View {
     /// Put `version` back, letting go of what was typed here first.
     private func restore(_ version: Int) {
         guard (draft == original && picture == .unchanged) || confirmDiscard() else { return }
-        Task { await store.restoreEmployee(draft["id"].str, version: version) }
+        Task { await agents.restoreEmployee(draft["id"].str, version: version) }
     }
 
     private func remove() {
@@ -513,13 +516,14 @@ struct EmployeeEditor: View {
 // @project-doc docs/architecture/20261031-runtimes.md#api_shape
 struct RuntimeLine: View {
     let store: AppStore
+    let agents: AgentsStore
     let a: JSON
     @Local private var why = false
 
     private var id: String { a["id"].str }
     private var line: JSON { a["line"] }
     private var running: Bool { line["running"].truthy }
-    private var word: String? { RuntimeText.word(a, seen: store.autoUpdateSeen) }
+    private var word: String? { RuntimeText.word(a, seen: agents.autoUpdateSeen) }
     private var shown: Bool { !line["menu"].array.isEmpty }
     /// A failed install, rather than a failed update: its notes and button say install.
     private var installFailed: Bool { RuntimeText.State.of(a) == .installFailed }
@@ -541,13 +545,13 @@ struct RuntimeLine: View {
             if shown {
                 menu
             } else if line["install"].truthy {
-                Button(L.text("安装")) { Task { await store.runtimeAction(id, .install) } }
+                Button(L.text("安装")) { Task { await agents.runtimeAction(id, .install) } }
                     .buttonStyle(.link).font(.caption).disabled(running)
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
         .help(line["hover"].str)
-        .onDisappear { store.acknowledgeAutoUpdate(a) }
+        .onDisappear { agents.acknowledgeAutoUpdate(a) }
     }
 
     /// The label, the version and the one short word that belongs with them. A failure is a button
@@ -595,14 +599,14 @@ struct RuntimeLine: View {
             ForEach(Array(items.enumerated()), id: \.offset) { i, item in
                 Button(item["label"].str) {
                     Task {
-                        switch AppStore.RuntimeAction(rawValue: item["action"].str) {
-                        case .use: await store.runtimeAction(id, .use, version: item["version"].str)
-                        case .install: await store.runtimeAction(id, .install)
+                        switch AgentsStore.RuntimeAction(rawValue: item["action"].str) {
+                        case .use: await agents.runtimeAction(id, .use, version: item["version"].str)
+                        case .install: await agents.runtimeAction(id, .install)
                         case nil: break
                         }
                     }
                 }
-                if AppStore.RuntimeAction(rawValue: item["action"].str) == .install && i + 1 < items.count { Divider() }
+                if AgentsStore.RuntimeAction(rawValue: item["action"].str) == .install && i + 1 < items.count { Divider() }
             }
         } label: {
             HStack(spacing: 3) {
@@ -640,7 +644,7 @@ struct RuntimeLine: View {
             HStack(spacing: 14) {
                 Button(installFailed ? L.text("安装") : L.text("重试更新")) {
                     why = false
-                    Task { await store.runtimeAction(id, .install) }
+                    Task { await agents.runtimeAction(id, .install) }
                 }
                 .disabled(running)
                 Button(L.text("查看日志")) {

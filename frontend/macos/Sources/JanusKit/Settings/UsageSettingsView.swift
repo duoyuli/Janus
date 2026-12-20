@@ -10,6 +10,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_run_page.md#usage_summary
 struct UsageSettingsView: View {
     let store: AppStore
+    let agents: AgentsStore
     @AppStorage("janus.usagePeriod", store: .janus) private var period: UsagePeriod = .days30
     @Local private var summary: Loadable<UsageSummary> = .loading
 
@@ -48,7 +49,7 @@ struct UsageSettingsView: View {
 
     private func syncPrices() async {
         do {
-            try await store.syncPrices()
+            try await agents.syncPrices()
             await load()
         } catch {
             store.fail(error, context: L.text("同步价格失败"))
@@ -56,7 +57,7 @@ struct UsageSettingsView: View {
     }
 
     private func load() async {
-        if let read = await Loadable.read(L.text("读取用量失败"), { try await store.usageSummary(period) }) { summary = read }
+        if let read = await Loadable.read(L.text("读取用量失败"), { try await agents.usageSummary(period) }) { summary = read }
     }
 }
 

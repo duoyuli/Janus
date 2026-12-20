@@ -9,7 +9,7 @@
 
 - **在引导里换语言**：新装的 Janus 第一次打开就是引导，这时用户还没找到设置，所以标题右边是「中文 / English」两段的切换（`GuideLanguage`），和「设置 › 通用 › 语言」是同一个选择（`AppStore.chooseLanguage`），选了立即生效：界面换语言，应用告诉服务端并重读设置，那句话也换成这种语言。「跟随系统」时显示它实际用的那种语言。
 - **什么时候自己弹出**：连上服务、读到设置后（`AppStore.openGuideIfNew`），本机没看过引导、而且服务端说还有没做完的步骤时才弹出；已经配好的 Janus（从没有引导的版本升级上来）不弹，并直接记成看过。同一次启动弹出了 [macOS 权限](20261031-frontend.md#macos_permissions)检查时，引导等它关上再弹。关上就记成看过（本机的 `janus.guideSeen`），之后不再自己弹出。
-- **让 Agent 来配置**：引导关上以后，团队页顶上的「开始使用 Janus」进度条（`GetStartedBar`，读 `GET /api/setup` 的 `getStarted`，文字和完成与否都是服务端的）和「设置 › Agent」各有一个「让 Agent 来配置」（`Settings/AgentSetupButton.swift`），弹出同一句话（`AgentSetupLine`）和「复制」（`AppStore.copySetupLine`，和引导共用）。两处共用 `AppStore.agentSetupOpen`，记的是哪一处开着。
+- **让 Agent 来配置**：引导关上以后，团队页顶上的「开始使用 Janus」进度条（`GetStartedBar`，读 `GET /api/setup` 的 `getStarted`，文字和完成与否都是服务端的）和「设置 › Agent」各有一个「让 Agent 来配置」（`Settings/AgentSetupButton.swift`），弹出同一句话（`AgentSetupLine`）和「复制」（`AppStore.copySetupLine`，和引导共用）。两处共用 `AgentsStore.agentSetupOpen`，记的是哪一处开着。
 - **重新看一遍**：「设置 › 关于」的「新手引导 · 重新看一遍」和「帮助 › 新手引导」关掉设置，打开引导（`AppStore.replayGuide`）。
 
 <a id="tour"></a>

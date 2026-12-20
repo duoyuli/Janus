@@ -122,6 +122,7 @@ final class Snapshots {
         let memory = stores.memory
         let library = stores.library
         let devices = stores.devices
+        let agents = stores.agents
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -265,11 +266,11 @@ final class Snapshots {
         // The open employee editor's 「历史版本…」: `employee-history` shows the list,
         // `employee-version <n>` opens a version (`list` goes back), `employee-restore <n>` puts it back.
         case "employee-history":
-            if let id = store.editingEmployee?["id"].str { await store.showEmployeeHistory(id) }
+            if let id = store.editingEmployee?["id"].str { await agents.showEmployeeHistory(id) }
         case "employee-version":
-            if let id = store.editingEmployee?["id"].str { await store.openEmployeeVersion(id, Int(arg)) }
+            if let id = store.editingEmployee?["id"].str { await agents.openEmployeeVersion(id, Int(arg)) }
         case "employee-restore":
-            if let id = store.editingEmployee?["id"].str, let version = Int(arg) { await store.restoreEmployee(id, version: version) }
+            if let id = store.editingEmployee?["id"].str, let version = Int(arg) { await agents.restoreEmployee(id, version: version) }
         case "team": store.editingTeam = store.team(arg)?.json
         // 本机环境 as the person changes it: `host-hide <path> on|off`, `host-defaults`, `host-try <command>`.
         case "host-hide":
@@ -316,7 +317,7 @@ final class Snapshots {
             let p = arg.split(separator: " ", maxSplits: 1).map(String.init)
             if p.count == 2 {
                 let image = p[1] == "none" ? nil : try? Data(contentsOf: URL(fileURLWithPath: p[1]))
-                if p[1] == "none" || image != nil { try? await store.setAvatar(p[0], image: image) }
+                if p[1] == "none" || image != nil { try? await agents.setAvatar(p[0], image: image) }
             }
         // The open chat's proposal of digital employees, driven as the person does:
         // `proposal-open` opens the sheet, `proposal-edit <n>` clicks employee n on the card (the
@@ -354,10 +355,10 @@ final class Snapshots {
         // A group's menu: `group-bind <group>|<agent>`, `group-rename <from>|<to>`.
         case "group-bind":
             let p = arg.components(separatedBy: "|")
-            if p.count == 2 { await store.bindEmployeeGroup(p[0], agent: p[1]) }
+            if p.count == 2 { await agents.bindEmployeeGroup(p[0], agent: p[1]) }
         case "group-rename":
             let p = arg.components(separatedBy: "|")
-            if p.count == 2 { await store.renameEmployeeGroup(p[0], to: p[1]) }
+            if p.count == 2 { await agents.renameEmployeeGroup(p[0], to: p[1]) }
         // A run's or a chat's right click › 重命名, as the person edits the title in place: `rename <id>`
         // opens the field, `rename <id>|<title>` keeps what was typed as ↩ does.
         case "rename":
@@ -406,7 +407,7 @@ final class Snapshots {
         case "guide-close": store.closeGuide()
         case "guide-language": if let l = AppLanguage(rawValue: arg) { await store.chooseLanguage(l) }
         // 「让 Agent 来配置」 opened where it sits (`agent-setup home|settings`), or closed (`agent-setup`).
-        case "agent-setup": store.agentSetupOpen = AgentSetupPlace(rawValue: arg)
+        case "agent-setup": agents.agentSetupOpen = AgentSetupPlace(rawValue: arg)
         case "feedback-send": store.sendFeedback(arg, withInfo: true)
         // The newest problem shown, or the newest saying what was being done (`problem-close 改时区失败`:
         // another card may have come in after it): reported (GitHub's new-issue page with its logs,

@@ -8,6 +8,7 @@ import SwiftUI
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
     let stores: AppStores
+    private var agents: AgentsStore { stores.agents }
     private var devices: DevicesStore { stores.devices }
     private var library: LibraryStore { stores.library }
     private var loops: LoopsStore { stores.loops }
@@ -25,7 +26,7 @@ struct MainView: View {
             // Settings float over the window in a centered panel instead of opening another one;
             // closing them shows the screen that was there, unchanged.
             if store.showingSettings {
-                SettingsView(store: store, devices: devices, library: library) { StewardSettingsView(store: store, steward: steward) }
+                SettingsView(store: store, agents: agents, devices: devices, library: library) { StewardSettingsView(store: store, steward: steward) }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
         }
@@ -96,7 +97,7 @@ struct MainView: View {
         case .steward:
             StewardView(store: store, steward: steward)
         case .home(let id):
-            if let team = store.team(id) { HomeView(store: store, loops: loops, memory: memory, chats: chats, steward: steward, team: team).id(id) }
+            if let team = store.team(id) { HomeView(store: store, agents: agents, loops: loops, memory: memory, chats: chats, steward: steward, team: team).id(id) }
             else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, loops: loops, steward: steward, team: past) }
             else { NoTeamView(stores: stores) }
         case .run, .solo:
@@ -275,6 +276,7 @@ struct StepMark: View {
 /// 「开始使用 Janus」 (Get Started): steps still missing before a first run can start.
 struct GetStartedBar: View {
     let store: AppStore
+    let agents: AgentsStore
     var body: some View {
         let steps = store.getStarted
         if !steps.allSatisfy(\.done) {
@@ -286,7 +288,7 @@ struct GetStartedBar: View {
                         Text(s.text).foregroundStyle(s.done ? .secondary : .primary).padding(.leading, -9)
                     }
                     Spacer()
-                    AgentSetupButton(store: store, place: .home)
+                    AgentSetupButton(store: store, agents: agents, place: .home)
                     if let next = steps.first(where: { !$0.done }) {
                         Button(next.text) { store.take(next.step) }
                             .buttonStyle(.primary)
@@ -299,11 +301,12 @@ struct GetStartedBar: View {
 
 struct NoTeamView: View {
     let stores: AppStores
+    private var agents: AgentsStore { stores.agents }
     private var store: AppStore { stores.root }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                GetStartedBar(store: store)
+                GetStartedBar(store: store, agents: agents)
                 EmptyState(title: L.text("还没有团队"), detail: L.text("团队 = 一个目录 + 一组数字员工")) {
                     HStack {
                         Button(L.text("新建团队")) { store.editingTeam = AppStore.blankTeam }

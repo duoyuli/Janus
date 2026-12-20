@@ -20,12 +20,13 @@ final class AppStores {
     let memory: MemoryStore
     let library: LibraryStore
     let devices: DevicesStore
+    let agents: AgentsStore
     /// How stores are built, for the demonstration's.
     @ObservationIgnored let assemble: Assemble
     /// The demonstration shown over the window, on stores of its own (`startTour`).
     private(set) var tour: Tour?
 
-    init(root: AppStore, steward: StewardStore, chats: ChatsStore, loops: LoopsStore, memory: MemoryStore, library: LibraryStore, devices: DevicesStore, assemble: @escaping Assemble) {
+    init(root: AppStore, steward: StewardStore, chats: ChatsStore, loops: LoopsStore, memory: MemoryStore, library: LibraryStore, devices: DevicesStore, agents: AgentsStore, assemble: @escaping Assemble) {
         self.root = root
         self.steward = steward
         self.chats = chats
@@ -33,6 +34,7 @@ final class AppStores {
         self.memory = memory
         self.library = library
         self.devices = devices
+        self.agents = agents
         self.assemble = assemble
     }
 

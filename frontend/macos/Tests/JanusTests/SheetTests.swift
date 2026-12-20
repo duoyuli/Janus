@@ -29,13 +29,14 @@ struct SheetTests {
     @Test func anEmployeeEditorGoingAwayClearsOnlyItsOwnWord() {
         let stores = AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!))
         let s = stores.root
+        let agents = stores.agents
         let (old, new) = (UUID(), UUID())
-        s.employeeEditorJudged = (old, ["canLead": false])
-        s.employeeEditorJudged = (new, ["canLead": true])
-        s.employeeEditorGone(old)
-        #expect(s.employeeEditorJudged?.judged["canLead"] == true)
-        s.employeeEditorGone(new)
-        #expect(s.employeeEditorJudged == nil)
+        agents.employeeEditorJudged = (old, ["canLead": false])
+        agents.employeeEditorJudged = (new, ["canLead": true])
+        agents.employeeEditorGone(old)
+        #expect(agents.employeeEditorJudged?.judged["canLead"] == true)
+        agents.employeeEditorGone(new)
+        #expect(agents.employeeEditorJudged == nil)
     }
 
     /// A change made in a sheet stays in it: the same sheet, changed in place.

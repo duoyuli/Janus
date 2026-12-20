@@ -12,6 +12,7 @@ extension Snapshots {
         let memory = stores.memory
         let library = stores.library
         let devices = stores.devices
+        let agents = stores.agents
         switch command {
         // The steward's page as the person uses it: a page (`steward-page conversation|briefs`, or a part
         // of the backstage page `sources|activity|wiki`), a source card opened to its settings

@@ -7,6 +7,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#overlays
 struct SheetRouter: View {
     let stores: AppStores
+    private var agents: AgentsStore { stores.agents }
     private var library: LibraryStore { stores.library }
     private var memory: MemoryStore { stores.memory }
     private var loops: LoopsStore { stores.loops }
@@ -21,8 +22,8 @@ struct SheetRouter: View {
         case .sharedContext(let t): SharedContextEditor(store: store, original: t)
         case .loop(let l): LoopEditor(store: store, loops: loops, original: l)
         case .memory(let m): MemoryEditor(store: store, memory: memory, original: m)
-        case .employee(let e): EmployeeEditor(store: store, original: e)
-        case .agent(let d): AgentEditor(store: store, draft: d)
+        case .employee(let e): EmployeeEditor(store: store, agents: agents, original: e)
+        case .agent(let d): AgentEditor(store: store, agents: agents, draft: d)
         case .skill(let d): SkillEditor(store: store, library: library, draft: d)
         case .mcp(let e):
             McpEditor(store: store, library: library, start: e.edit, item: e.item, json: e.json, note: e.note, remove: e.item.map { i in { library.removeMcp(i) } })

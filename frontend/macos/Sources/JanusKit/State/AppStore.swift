@@ -145,9 +145,6 @@ final class AppStore {
     @ObservationIgnored var proposalDrafts: [String: ProposalSheet] = [:]
     /// Counts the clicks that open a proposal's sheet: only the latest one opens it.
     @ObservationIgnored var proposalAsks = 0
-    /// Automatic updates already shown: leaving the settings page and coming back does not show
-    /// "已自动更新" again (docs/architecture/20261031-runtimes.md#update_check).
-    var autoUpdateSeen: Set<String> = []
     private(set) var run: RecordModel?
     /// What every run is waiting on the person for, across teams.
     let inbox = InboxModel()
@@ -291,8 +288,6 @@ final class AppStore {
     /// Setting Janus up from the person's own agent (`byAgent` of `GET /api/setup`): the line to
     /// paste into it, which names the server's own `janus` command.
     var byAgent: JSON = .null
-    /// Where the popover with that line is open, if anywhere.
-    var agentSetupOpen: AgentSetupPlace?
     /// The thumbnail whose picture shows large in a popover, if any: one at a time, and only while
     /// that thumbnail is on screen (it clears this as it goes, with the page it was on).
     var largeImage: LargeImageKey?
@@ -364,13 +359,6 @@ final class AppStore {
         case new(kind: String, auth: String? = nil, template: Bool = false)
         case existing(String)
     }
-    /// The environment text of the agent editor while it is open, for the end-to-end state.
-    var agentEditorEnv: String?
-    /// What the server said of the draft in the digital employee editor while it is open
-    /// (`POST /api/employees/draft`), for the end-to-end state, with the editor it was said to.
-    var employeeEditorJudged: (editor: UUID, judged: JSON)?
-    /// The history of the digital employee being edited, while its popover shows.
-    var employeeHistory = EmployeeHistory()
 
     /// The settings page covers the main window; closing it shows the screen underneath again.
     var showingSettings = false
@@ -460,22 +448,6 @@ final class AppStore {
         var body = Team.body(team.json, sharedContext: team.sharedContext)
         body[key] = JSON(on)
         do { _ = try await save(.teams, body) } catch { fail(error) }
-    }
-
-    /// Give a digital employee its own picture (the image file as chosen; the service crops it
-    /// square), or take it back to its initials.
-    func setAvatar(_ employee: String, image: Data?) async throws {
-        let path = "/api/employees/\(API.q(employee))/avatar"
-        if let image { _ = try await api.put(path, ["data": JSON(image.base64EncodedString())]) } else { try await api.delete(path) }
-        await loadSetup()
-    }
-
-    /// Take (`adopt`) or decline the newer default text of a field the person edited on a default
-    /// digital employee. Returns the employee as saved.
-    func seedChoice(_ employee: String, _ field: String, adopt: Bool) async throws -> JSON {
-        let saved = try await api.post("/api/employees/\(employee)/seed", ["field": JSON(field), "adopt": JSON(adopt)])
-        await loadSetup()
-        return saved
     }
 
     func delete(_ kind: SetupKind, _ id: String) async throws {

@@ -17,6 +17,7 @@ extension Snapshots {
         let memory = stores.memory
         let library = stores.library
         let devices = stores.devices
+        let agents = stores.agents
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
@@ -86,7 +87,7 @@ extension Snapshots {
                 store.envAuth($0["kind"].str, $0["auth"].str)
             }.map { ($0["id"].str, $0["envText"]) })),
             // The open agent editor's environment text, as the person sees it.
-            "agentEditorEnv": store.agentEditorEnv.map(JSON.init) ?? .null,
+            "agentEditorEnv": agents.agentEditorEnv.map(JSON.init) ?? .null,
             "chats": runRows(store.chats),
             // The run or chat whose title is being edited in place in a list (`RenameField`).
             "renaming": JSON(store.renaming),
@@ -141,7 +142,7 @@ extension Snapshots {
             "guide": ["shown": JSON(store.guideShown), "seen": JSON(store.guide.seen), "prompt": store.byAgent["prompt"], "language": JSON(L.serverLanguage),
                       "steps": JSON.array(store.getStarted.map { ["id": JSON($0.step.rawValue), "text": JSON($0.text), "done": JSON($0.done)] })],
             // 「让 Agent 来配置」: where its popover is open and the line it shows and copies.
-            "agentSetup": ["open": store.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
+            "agentSetup": ["open": agents.agentSetupOpen.map { JSON($0.rawValue) } ?? .null, "prompt": store.byAgent["prompt"]],
             // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
             "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .about), "text": JSON(store.feedbackText),
                          "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null,
@@ -188,15 +189,15 @@ extension Snapshots {
             // The digital employee being edited, whether its editor offers 招聘顾问 (a new one), and
             // what it shows of leading: whether it may and the line under the switch.
             "editingEmployee": store.editingEmployee.map { ["id": $0["id"], "offersRecruiter": JSON(store.offersRecruiter($0)),
-                                                    "canLead": store.employeeEditorJudged?.judged["canLead"] ?? .null,
-                                                    "leadNote": store.employeeEditorJudged?.judged["leadNote"] ?? .null,
+                                                    "canLead": agents.employeeEditorJudged?.judged["canLead"] ?? .null,
+                                                    "leadNote": agents.employeeEditorJudged?.judged["leadNote"] ?? .null,
                                                     // The effort levels the editor offers for its model, as the server lists them.
                                                     "efforts": JSON.array((store.agent($0["agent"].str)?["options"]["effortFor"][$0["model"].str]["options"].array ?? []).map { $0["value"] })] } ?? .null,
             // The editor's history popover as drawn: the versions listed, and the one opened with
             // what it changed (fields before and after, the instructions line by line).
-            "employeeHistory": store.employeeHistory.shown
-                ? ["versions": store.employeeHistory.list.value?["versions"] ?? .null,
-                   "opened": store.employeeHistory.opened.map { _ in store.employeeHistory.revision.value ?? .null } ?? .null]
+            "employeeHistory": agents.employeeHistory.shown
+                ? ["versions": agents.employeeHistory.list.value?["versions"] ?? .null,
+                   "opened": agents.employeeHistory.opened.map { _ in agents.employeeHistory.revision.value ?? .null } ?? .null]
                 : .null,
             // The new-chat page and the team editor list them the same way.
             "setupLimits": ["clones": JSON(store.maxClones), "leadClones": JSON(store.cloneLimit(lead: true)), "sharedContext": JSON(store.sharedContextLimit)],
@@ -293,10 +294,10 @@ extension Snapshots {
             "runtimes": JSON.array(store.runtimes["runtimes"].array.map { a in
                 ["id": a["id"], "current": a["current"], "versions": JSON.array(a["versions"].array.map { $0["version"] }),
                  "pinned": a["pinned"], "latest": a["latest"], "job": a["job"],
-                 "state": JSON(RuntimeText.state(a, seen: store.autoUpdateSeen)?.rawValue ?? a["line"]["state"].str),
+                 "state": JSON(RuntimeText.state(a, seen: agents.autoUpdateSeen)?.rawValue ?? a["line"]["state"].str),
                  "menuShown": JSON(!a["line"]["menu"].array.isEmpty),
                  "menu": JSON.array(a["line"]["menu"].array.map { item -> JSON in
-                     AppStore.RuntimeAction(rawValue: item["action"].str) == .use ? JSON("switch:\(item["version"].str)") : JSON("resume:\(a["latest"].str)")
+                     AgentsStore.RuntimeAction(rawValue: item["action"].str) == .use ? JSON("switch:\(item["version"].str)") : JSON("resume:\(a["latest"].str)")
                  }),
                  "reason": a["job"]["detail"], "recent": a["line"]["notes"]]
             }),

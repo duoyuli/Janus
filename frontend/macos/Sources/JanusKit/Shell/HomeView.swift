@@ -12,6 +12,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
 struct HomeView: View {
     let store: AppStore
+    let agents: AgentsStore
     let loops: LoopsStore
     let memory: MemoryStore
     let chats: ChatsStore
@@ -35,7 +36,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // The team's own problems below say the same, more precisely.
-                if problems.isEmpty { GetStartedBar(store: store) }
+                if problems.isEmpty { GetStartedBar(store: store, agents: agents) }
                 // Who the team is, and what its runs know beside it; under it when there is no room.
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 24) {

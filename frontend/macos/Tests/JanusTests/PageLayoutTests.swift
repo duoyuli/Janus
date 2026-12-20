@@ -78,10 +78,11 @@ private let smallestWindow = CGSize(width: 980, height: 640)
 @Test @MainActor func everySettingsPaneFitsTheSmallestWindow() {
     let stores = AppStores.forTests()
     let s = stores.root
+    let agents = stores.agents
     let steward = stores.steward
     for tab in AppStore.SettingsTab.allCases {
         s.openSettings(tab)
-        let size = NSHostingController(rootView: SettingsView(store: s, devices: stores.devices, library: stores.library) { StewardSettingsView(store: s, steward: steward) }).sizeThatFits(in: smallestWindow)
+        let size = NSHostingController(rootView: SettingsView(store: s, agents: agents, devices: stores.devices, library: stores.library) { StewardSettingsView(store: s, steward: steward) }).sizeThatFits(in: smallestWindow)
         #expect(size == smallestWindow, "settings: \(tab): \(size)")
     }
 }

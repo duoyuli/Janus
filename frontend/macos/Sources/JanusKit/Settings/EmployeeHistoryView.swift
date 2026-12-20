@@ -10,22 +10,23 @@ import SwiftUI
 /// the one before. Putting it back is the sheet's main button (`EmployeeEditor`).
 struct EmployeeHistoryView: View {
     let store: AppStore
+    let agents: AgentsStore
     let employee: String
 
     var body: some View {
-        let history = store.employeeHistory
+        let history = agents.employeeHistory
         VStack(alignment: .leading, spacing: 12) {
             if let version = history.opened {
-                Button { Task { await store.openEmployeeVersion(employee, nil) } } label: {
+                Button { Task { await agents.openEmployeeVersion(employee, nil) } } label: {
                     Label(L.text("全部版本"), systemImage: "chevron.left")
                 }
                 .buttonStyle(.link)
                 LoadableView(state: history.revision, style: .note, store: store,
-                             retry: { await store.openEmployeeVersion(employee, version) }) { revision in
+                             retry: { await agents.openEmployeeVersion(employee, version) }) { revision in
                     opened(revision)
                 }
             } else {
-                LoadableView(state: history.list, style: .note, store: store, retry: { await store.loadEmployeeHistory(employee) }) { list in
+                LoadableView(state: history.list, style: .note, store: store, retry: { await agents.loadEmployeeHistory(employee) }) { list in
                     versions(list["versions"].array)
                 }
             }
@@ -35,7 +36,7 @@ struct EmployeeHistoryView: View {
     @ViewBuilder private func versions(_ versions: [JSON]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(versions, id: \.self) { v in
-                Button { Task { await store.openEmployeeVersion(employee, v["version"].int) } } label: {
+                Button { Task { await agents.openEmployeeVersion(employee, v["version"].int) } } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         heading(v, font: .callout.weight(.medium))
                         if !v["reason"].str.isEmpty { Text(v["reason"].str).font(.callout).lineLimit(3) }

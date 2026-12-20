@@ -8,10 +8,11 @@ import SwiftUI
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings_agents
 struct AgentsSettingsView: View {
     let store: AppStore
+    let agents: AgentsStore
 
     var body: some View {
         ScrollView {
-            AgentsSection(store: store)
+            AgentsSection(store: store, agents: agents)
                 .padding(20)
         }
         // Read the runtime lines when the page opens; the global stream keeps them current.
@@ -22,11 +23,12 @@ struct AgentsSettingsView: View {
 /// Agents: each runs in its own process and config directory, without touching the user's own agents.
 struct AgentsSection: View {
     let store: AppStore
+    let agents: AgentsStore
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle(title: "Agent", subtitle: L.text("每个 Agent 在独立的进程和配置目录里运行，不影响你本机的 Agent。")) {
-                AgentSetupButton(store: store, place: .settings)
+                AgentSetupButton(store: store, agents: agents, place: .settings)
                 Button(L.text("添加 Agent")) { store.editAgent(.new(kind: store.agents.isEmpty ? "codex" : "claude")) }
             }
             if store.agents.isEmpty {
@@ -48,10 +50,10 @@ struct AgentsSection: View {
             } else {
                 ForEach(store.agents, id: \.self) { agent in
                     Card(padding: 0, spacing: 0) {
-                        AgentRow(store: store, agent: agent) { store.show(.agent(agent)) } newEmployee: { store.newEmployee(agent: agent["id"].str) }
+                        AgentRow(store: store, agents: agents, agent: agent) { store.show(.agent(agent)) } newEmployee: { store.newEmployee(agent: agent["id"].str) }
                         if let a = store.runtimes["runtimes"].array.first(where: { $0["id"].str == agent["kind"].str }) {
                             Divider().padding(.horizontal, 12)
-                            RuntimeLine(store: store, a: a)
+                            RuntimeLine(store: store, agents: agents, a: a)
                         }
                     }
                 }
@@ -62,6 +64,7 @@ struct AgentsSection: View {
 
 struct AgentRow: View {
     let store: AppStore
+    let agents: AgentsStore
     let agent: JSON
     let edit: () -> Void
     let newEmployee: () -> Void
@@ -96,8 +99,8 @@ struct AgentRow: View {
                 }
                 Dot(tone: tone, text: label).frame(width: 90, alignment: .leading).accessibilityElement(children: .combine)
                 MoreMenu {
-                    if let login = agent["loginLine"]["menu"].string { Button(login) { Task { await store.login(agent["id"].str) } } }
-                    Button(L.text("检查配置")) { Task { await store.checkAgent(agent["id"].str) } }
+                    if let login = agent["loginLine"]["menu"].string { Button(login) { Task { await agents.login(agent["id"].str) } } }
+                    Button(L.text("检查配置")) { Task { await agents.checkAgent(agent["id"].str) } }
                     Button(L.text("编辑…"), action: edit)
                     Button(L.text("在这个 Agent 上新建数字员工…"), action: newEmployee)
                     Divider()
@@ -123,7 +126,7 @@ struct AgentRow: View {
                 }
             }
         case .loggedOut:
-            Note(text: note, tone: .amber) { Button(L.text("登录")) { Task { await store.login(agent["id"].str) } } }
+            Note(text: note, tone: .amber) { Button(L.text("登录")) { Task { await agents.login(agent["id"].str) } } }
         case .checking:
             CheckList(agent: agent)
         case .error:
@@ -132,12 +135,12 @@ struct AgentRow: View {
                     ProblemNote(problem: p, store: store, here: .agents)
                 }
                 HStack {
-                    Button(L.text("重新检查")) { Task { await store.checkAgent(agent["id"].str) } }
+                    Button(L.text("重新检查")) { Task { await agents.checkAgent(agent["id"].str) } }
                     Button(L.text("修改配置"), action: edit)
                 }
             }
         case .unchecked:
-            HStack { Text(note).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await store.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
+            HStack { Text(note).font(.callout).foregroundStyle(.secondary); Button(L.text("检查")) { Task { await agents.checkAgent(agent["id"].str) } }.buttonStyle(.link) }
         case .ok, nil:
             EmptyView()
         }
@@ -185,6 +188,7 @@ struct CheckList: View {
 /// Add or edit an Agent: type, auth, credentials, preset env, runtime and the custom prompt.
 struct AgentEditor: View {
     let store: AppStore
+    let agents: AgentsStore
     @Local var draft: JSON
     @Environment(\.dismiss) private var dismiss
     @Local private var query = ""
@@ -202,8 +206,9 @@ struct AgentEditor: View {
     /// The draft as opened, to tell whether Cancel would throw edits away.
     @Local private var saved: JSON
 
-    init(store: AppStore, draft: JSON) {
+    init(store: AppStore, agents: AgentsStore, draft: JSON) {
         self.store = store
+        self.agents = agents
         _draft = Local(initialValue: draft)
         _saved = Local(initialValue: draft)
     }
@@ -234,19 +239,19 @@ struct AgentEditor: View {
             }
         }
         .frame(minWidth: 760, idealWidth: 860, minHeight: 480, idealHeight: 640)
-        .onAppear { store.agentEditorEnv = draft["envText"].str }
+        .onAppear { agents.agentEditorEnv = draft["envText"].str }
         .task { await showSavedValues() }
-        .onChange(of: draft["envText"].str) { store.agentEditorEnv = draft["envText"].str }
-        .onDisappear { store.agentEditorEnv = nil }
+        .onChange(of: draft["envText"].str) { agents.agentEditorEnv = draft["envText"].str }
+        .onDisappear { agents.agentEditorEnv = nil }
         .task(id: "\(draft["kind"].str)|\(draft["source"].str)|\(draft["auth"].str)", debounce: .milliseconds(250)) {
             guard AuthMethod(rawValue: draft["auth"].str) == .import else { return }
             preview = .loading
-            if let read = await Loadable.read(L.text("读不到本机配置"), { try await store.localConfig(kind: draft["kind"].str, source: draft["source"].str) }) { preview = read }
+            if let read = await Loadable.read(L.text("读不到本机配置"), { try await agents.localConfig(kind: draft["kind"].str, source: draft["source"].str) }) { preview = read }
         }
         .task(id: "\(draft["kind"].str)|\(draft["name"].str)", debounce: .milliseconds(200)) {
             // Readable id = folder name, suggested from type and name until the user types their own.
             guard !editing, !idTouched else { return }
-            if let id = await store.suggestedAgentId(kind: draft["kind"].str, name: draft["name"].str), !idTouched { draft["newId"] = id }
+            if let id = await agents.suggestedAgentId(kind: draft["kind"].str, name: draft["name"].str), !idTouched { draft["newId"] = id }
         }
     }
 
@@ -324,13 +329,13 @@ struct AgentEditor: View {
                 if auth["login"].truthy, let prev, prev["loginLine"].exists {
                     HStack {
                         Text(prev["loginLine"]["text"].str).font(.callout).foregroundStyle(.secondary)
-                        Button(prev["loginLine"]["button"].str) { Task { await store.login(prev["id"].str) } }.buttonStyle(.link)
+                        Button(prev["loginLine"]["button"].str) { Task { await agents.login(prev["id"].str) } }.buttonStyle(.link)
                     }
                 }
             }
             if let prev, !prev["checks"].array.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if let hint = CheckHint(prev["checkHint"]) { if hint.check { Button(hint.text) { Task { await store.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(hint.text).font(.caption).foregroundStyle(.secondary) } } }
+                    HStack { Text(L.text("配置检查")).font(.headline); Spacer(); if let hint = CheckHint(prev["checkHint"]) { if hint.check { Button(hint.text) { Task { await agents.checkAgent(prev["id"].str) } }.buttonStyle(.link) } else { Text(hint.text).font(.caption).foregroundStyle(.secondary) } } }
                     CheckList(agent: prev)
                 }
                 .padding(12)
@@ -400,7 +405,7 @@ struct AgentEditor: View {
     private func showSavedValues() async {
         let id = draft["id"].str
         guard !id.isEmpty, draft["env"].object.values.contains(.null) else { return }
-        guard let text = await store.savedEnvText(id) else { valuesUnread = true; return }
+        guard let text = await agents.savedEnvText(id) else { valuesUnread = true; return }
         if draft["envText"] == saved["envText"] { draft["envText"] = text }
         saved["envText"] = text
     }
@@ -409,7 +414,7 @@ struct AgentEditor: View {
     /// the text does not set yet, after what is there.
     private func insertTemplate() async {
         do {
-            draft["envText"] = try await store.envTemplate(text: draft["envText"], kind: draft["kind"], auth: draft["auth"])
+            draft["envText"] = try await agents.envTemplate(text: draft["envText"], kind: draft["kind"], auth: draft["auth"])
         } catch { store.fail(error) }
     }
 
@@ -467,7 +472,7 @@ struct AgentEditor: View {
                 store.show(L.text("已保存 \(agent["name"].str)，正在检查配置"))
                 dismiss()
                 // Not signed in (or a sign-in under way), as the server's phase says: sign in first, which checks after.
-                if let phase = store.agent(id).flatMap(AgentPhase.of), [.loggedOut, .loggingIn].contains(phase) { await store.login(id) } else { await store.checkAgent(id) }
+                if let phase = store.agent(id).flatMap(AgentPhase.of), [.loggedOut, .loggingIn].contains(phase) { await agents.login(id) } else { await agents.checkAgent(id) }
             } catch { store.fail(error) }
         }
     }
