@@ -4,10 +4,10 @@
 //! how often this session read it; and why one was not given. View only: nothing here turns a
 //! resource on or off.
 
-use crate::library::view::{WarmStatus, origin, tools_title, warm_status};
-use crate::library::{McpTool, Warm};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_library::view::{WarmStatus, origin, tools_title, warm_status};
+use janus_library::{McpTool, Warm};
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use serde::Serialize;

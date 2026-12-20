@@ -5,11 +5,10 @@
 use crate::{BASELINE, Given, Report, latest};
 use anyhow::Result;
 use janus_base::layout::Layout;
-use janus_model::employee::seeds::EmployeeSeed;
+use janus_model::testkit::default_employees;
 use rusqlite::{Connection, params};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::LazyLock;
 
 /// What a reopen changed: the migrations that changed rows, with how many each. It must have run
 /// up to the latest migration; one added later that changes nothing in a test's data leaves the
@@ -32,38 +31,15 @@ pub fn home_of(db: &Path) -> &Path {
     db.parent().and_then(Path::parent).unwrap()
 }
 
-/// Today's default digital employees, as the service passes them to the upgrade (`Given`): read
-/// from the files of `janus-assets` when a test first asks, not built in, so a change to one
-/// rebuilds no test of the migrations. Each is listed by its file name, in no particular order.
-pub fn defaults() -> &'static [EmployeeSeed] {
-    static DEFAULTS: LazyLock<Vec<EmployeeSeed>> = LazyLock::new(|| {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../janus-assets/employees");
-        let mut ids: Vec<String> = std::fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .filter_map(|e| e.file_name().to_string_lossy().strip_suffix(".md").map(str::to_owned))
-            .collect();
-        ids.sort();
-        ids.iter()
-            .map(|id| {
-                let text = std::fs::read_to_string(dir.join(format!("{id}.md"))).unwrap();
-                // Read once for the whole test process, like the bytes built into the service.
-                let avatar: &'static [u8] = std::fs::read(dir.join(format!("{id}.png"))).unwrap().leak();
-                EmployeeSeed::parse(&text, avatar).unwrap_or_else(|err| panic!("employees/{id}.md：{err}"))
-            })
-            .collect()
-    });
-    &DEFAULTS
-}
-
-/// What a step run on its own is given: `home`, and today's defaults (`defaults`).
+/// What a step run on its own is given: `home`, and today's defaults
+/// (`janus_model::testkit::default_employees`).
 pub fn given(home: Option<&Path>) -> Given<'_> {
-    Given { home, defaults: defaults() }
+    Given { home, defaults: default_employees() }
 }
 
 /// Open the database the way the service does, upgrading it.
 pub fn open_db(db: &Path) -> Result<(janus_store::Db, Report)> {
-    crate::open(&Layout::new(home_of(db)), defaults())
+    crate::open(&Layout::new(home_of(db)), default_employees())
 }
 
 /// A database as Janus 2026.11.18 left it (`testdata/upgrade/v0.sql`, written by that release).

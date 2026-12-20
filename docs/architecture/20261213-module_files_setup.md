@@ -7,7 +7,7 @@
 - [入口、接口与组合根](#files_entry)：找 `main.rs`、`cli/`、`api/`、`janus-assets`、`janus-kernel` 和 `app/` 下某项职责在哪个文件时阅读。
 - [基础机制](#files_base)：找 `janus-base` 包里某项职责在哪个文件时阅读。
 - [Agent、设置与设备](#files_agents)：找 `agents/`、`engine/checks.rs`、`engine/launch.rs`、`devices/` 和 `setup/` 下某项职责在哪个文件时阅读。
-- [数字员工、团队、资源库与存储](#files_resources)：找 `employee/`、`team/mod.rs`、`library/`、`usage/`、`janus-store` 和 `janus-model` 的 `attachments/`、`worktrees/` 下某项职责在哪个文件时阅读。
+- [数字员工、团队、资源库与存储](#files_resources)：找 `janus-library`、`janus-agents` 的 `usage/`、`janus-store` 和 `janus-model` 的 `attachments/`、`worktrees/` 下某项职责在哪个文件时阅读。
 - [测试替身与 macOS 应用](#files_tests_app)：找 `backend/testdata/` 和 `frontend/macos/` 下某项职责在哪个文件时阅读。
 
 <a id="files_entry"></a>
@@ -58,7 +58,7 @@
 | --- | --- |
 | `backend/src/devices/mod.rs` | 配对的浏览器和手机：一次性配对码、设备令牌（只存 SHA-256，`data/secrets/devices/`）、本机令牌（`data/secrets/local-token`，本机应用要带它）、取消配对，以及手机访问的开关（`configs` 的 `phone_access`）；HTTP 一侧的鉴权在 `api/devices.rs` 的 `guard`，局域网监听在 `api/lan.rs`，见[配对的设备](../operations/20261206-security_network.md#paired_devices) |
 | `backend/crates/janus-agents/src/host_env.rs` | 本机环境：每个 Agent 和 MCP 服务器的 HOME 镜像用户的家目录，只挡列出的路径（Agent 自己的设置和用户认为有风险的），列表的保存、默认值和「试运行」，见[本机环境](20261217-macos_settings.md#host_env) |
-| `backend/crates/janus-agents/src/runtimes/mod.rs` | `App` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
+| `backend/crates/janus-agents/src/runtimes/mod.rs` | `Agents` 的运行组件部分：清单、按需安装、自动升级、固定与回滚，以及 Pi 锁定版本的安装（`Fixed`，随它写入 `backend/crates/janus-assets/pi/` 中 Janus 的启动器和扩展，见[锁定版本的运行组件](20261031-runtimes.md#fixed_versions)）。进行中的安装、查到的最新版本和会话占用的版本（`RuntimeState`）由 `App` 持有，不是进程级的全局变量 |
 | `backend/crates/janus-agents/src/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |
 | `backend/crates/janus-agents/src/runtimes/packed.rs` | npm 包里压缩的程序（Grok 的 `grok`）：用 Janus 的 Node 解压到版本目录，核对发布方的签名，见 [npm 里压缩的程序](20261031-runtimes.md#packed_programs) |
 | `backend/crates/janus-agents/src/runtimes/view.rs` | Agent 卡片上运行组件那一行的文字：版本后的状态、版本菜单、上次安装失败时 Janus 的说明和悬停提示（`GET /api/runtimes`） |
@@ -84,21 +84,21 @@
 | `backend/crates/janus-migrations/src/lib.rs` | 数据升级：数据版本 0 的表、迁移列表和执行、升级前备份、`janus migrate --dry-run` 的预览，见[数据升级](20261213-data_migrations.md#migrations)。子模块 `steps/` 是各数据版本的 `Sql`、`Custom` 和 `Home` 步骤（`Sql` 是 SQL 常量），按所改的部分分文件（`agents`、`employees`、`library`、`memories`、`runs`、`settings`、`steward`），只为把旧数据带到当前的结构而存在；`relocate/` 是移动 Janus home 布局的机制（`Relocation`，数据版本 14 用它，启动时先把顶层的数据库移进 `data/` 的 `adopt_db` 也在这里） |
 | `backend/crates/janus-code-mode/src/lib.rs`（包 `janus-code-mode`） | MCP 路由代码模式（`run_code`）的脚本运行器：服务一侧（`run`，启动服务旁边的 `janus-code-mode`、按 JSON 行转发工具调用、限制并发和时间）、带代码的 Skill（`skill_source`）、结果的格式和辅助进程的入口（`helper`）；`script.rs` 是辅助进程里的 QuickJS 事件循环，`prelude.js` 在脚本前运行，提供 `tools`、`skills`、`args`、`console`；`main.rs` 是程序 `janus-code-mode`。见 [ADR：MCP 路由的代码模式](../decisions/20261126-run_code.md)和 [ADR：单独的程序](../decisions/20261219-code_mode_helper.md) |
 | `backend/crates/janus-model/src/worktrees/mod.rs` | 用户 Git 仓库上的 worktree，目标 Run 和团队值班都用：Run 各自的 worktree、值班的副本对齐到团队目录的提交（`move_to`）；创建、重建和移除，交付或验收时把结果带回开始时的分支（`accept`），读出目录在 Git 中的位置（`Checkout`），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
-| `backend/src/employee/mod.rs` | 数字员工（`Employee`，编辑器送来的是 `EmployeeInput`）、默认数字员工的写入和随版本更新（`sync_seeds`）；数字员工的头像（`set_employee_avatar`）；听到 Agent 删了（`EmployeeListener`）时把绑定它的数字员工改为未绑定 |
+| `backend/crates/janus-library/src/employee/mod.rs` | 数字员工（`Employee`，编辑器送来的是 `EmployeeInput`）、默认数字员工的写入和随版本更新（`sync_seeds`）；数字员工的头像（`set_employee_avatar`）；听到 Agent 删了（`Library` 是 `Happened` 的监听者）时把绑定它的数字员工改为未绑定 |
 | `backend/crates/janus-model/src/employee/file.rs` | 数字员工文件的格式（`EmployeeFile`）：读、核对和写出，分组名和颜色的规则；只用 `janus-base`，迁移也可以用 |
-| `backend/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
-| `backend/src/team/mod.rs` | 团队（`Team`，编辑器送来的是 `TeamInput`）和由它展开的 Run 成员，删除团队连同它的值班和团队记忆；团队里还有某个数字员工时不能删它（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`）；数字员工到成员快照的转换在会话层（`engine/session/member.rs`） |
-| `backend/src/library/mod.rs` | `App` 的资源库部分：资源（Skill、MCP 服务器）的类型、新建、编辑、导入、删除和应用读到的列表。子模块 `offers` 扫描本机目录和 Git 来源可导入的资源，`store` 和 `skill` 管理 Skill 内容，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`skill_list` 决定 Skill 页签的顺序和按来源的分组，`deliver` 生成资源包和会话参数，`skill_router` 生成唯一交给 Agent 的 `janus-skills` 和它的目录，`quality` 给出 Skill 描述好不好找的提示。见[资源库](../domains/20261116-resource_library.md) |
-| `backend/src/library/store.rs` | 资源库在记录上的查询（`LibraryDb`）：每个 Skill 被多少个会话读过、最近一次是什么时候（`skill_uses`） |
-| `backend/src/library/mcp/rpc.rs` | Janus 的 MCP 服务（`janus` 服务和资源库路由）共用的 JSON-RPC 外壳：`initialize` 的回答、结果和错误 |
-| `backend/src/library/mcp/client.rs` | 连到一个 MCP 服务器的连接（资源库路由和管家的连接器都用），不管传输方式（stdio 命令、Streamable HTTP、旧的 SSE）：回答服务器自己的请求，停止等待的请求在服务器上取消 |
-| `backend/src/library/mcp/cards.rs` | 不经 Run 就知道的 MCP 服务器情况：它说的自己和列出的工具（名片 `Card`），按版本存在磁盘上；预先准备（`App::warm_mcp`）写下第一张名片，资源库列出工具（`App::mcp_tools_listed`）读它，各 Run 的路由读和更新同一张 |
-| `backend/src/employee/stats.rs` | 数字员工统计（`employee_stats`）：最近的 Run 里每个数字员工的子任务完成、一次通过、验证没通过的次数和用时 |
+| `backend/crates/janus-library/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
+| `backend/crates/janus-library/src/team.rs` | 团队（`Team`，编辑器送来的是 `TeamInput`），删除团队时说一声 `Happened::TeamGone`，它的值班和团队记忆由各自的监听者删；团队里还有某个数字员工时不能删它（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`）；由团队展开 Run 成员（`members_for`）和数字员工到成员快照的转换在会话层（`engine/session/member.rs`） |
+| `backend/crates/janus-library/src/lib.rs` | 服务对象 `Library` 和资源库：资源（Skill、MCP 服务器）的类型、新建、编辑、导入、删除和应用读到的列表。子模块 `offers` 扫描本机目录和 Git 来源可导入的资源，`store` 和 `skill` 管理 Skill 内容，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`skill_list` 决定 Skill 页签的顺序和按来源的分组，`deliver` 生成资源包和会话参数，`skill_router` 生成唯一交给 Agent 的 `janus-skills` 和它的目录，`quality` 给出 Skill 描述好不好找的提示。见[资源库](../domains/20261116-resource_library.md) |
+| `backend/crates/janus-library/src/store.rs` | 资源库在记录上的查询（`LibraryDb`）：每个 Skill 被多少个会话读过、最近一次是什么时候（`skill_uses`） |
+| `backend/crates/janus-library/src/mcp/rpc.rs` | Janus 的 MCP 服务（`janus` 服务和资源库路由）共用的 JSON-RPC 外壳：`initialize` 的回答、结果和错误 |
+| `backend/crates/janus-library/src/mcp/client.rs` | 连到一个 MCP 服务器的连接（资源库路由和管家的连接器都用），不管传输方式（stdio 命令、Streamable HTTP、旧的 SSE）：回答服务器自己的请求，停止等待的请求在服务器上取消 |
+| `backend/crates/janus-library/src/mcp/cards.rs` | 不经 Run 就知道的 MCP 服务器情况：它说的自己和列出的工具（名片 `Card`），按版本存在磁盘上；预先准备（`Library::warm_mcp`）写下第一张名片，资源库列出工具（`Library::mcp_tools_listed`）读它，各 Run 的路由读和更新同一张 |
+| `backend/crates/janus-library/src/employee/stats.rs` | 数字员工统计（`employee_stats`）：最近的 Run 里每个数字员工的子任务完成、一次通过、验证没通过的次数和用时 |
 | `backend/crates/janus-model/src/attachments/mod.rs` | 用户随目标或消息粘贴的图片：按文件头识别类型并保存到 Run 或对话的 `attachments/`（`RecordDirs::attachments`），在文字中用 `[Image N] <路径>` 点名，发出提示时在 Agent 支持图片的情况下附上 ACP 图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
 | `backend/crates/janus-agents/src/usage/mod.rs` | Run 级用量账本：从事件日志实时派生的只读汇总，覆盖 Run、子任务、成员、尝试和单个会话；有会话记录的会话按读数的增量计 token，其余每轮的 token 相加，都按模型归集，上下文快照不计入，缺失如实标注，不改调度和交付；`usage/words.rs` 写出任务页读到的用量文字，和看板给 Agent 的一个子任务的用量（`subtask_lines`） |
 | `backend/crates/janus-agents/src/usage/store.rs` | 用量在记录上的查询（`UsageDb`）：一段时间里在干活的 Run 和 Solo（`runs_with_usage`） |
 | `backend/crates/janus-agents/src/usage/period_usage.rs` | 按时间段的用量：跨 Run 按 Agent 和模型汇总区间里的 token 和上报的费用 |
-| `backend/crates/janus-agents/src/usage/prices.rs` | 模型价格：每天从 models.dev 同步，每个模型取厂商的 API 价格，给时间段用量估算花费。正在用的价格表（`PriceBook`）由 `App` 持有 |
+| `backend/crates/janus-agents/src/usage/prices.rs` | 模型价格：每天从 models.dev 同步，每个模型取厂商的 API 价格，给时间段用量估算花费。正在用的价格表（`PriceBook`）由 `Agents` 持有 |
 | `backend/crates/janus-store/src/lib.rs` | 不认识行的含义的数据库（`Db`）：用调用方给的升级打开（`open_with`，服务给的是迁移）、连接（`conn`，事务也从它开）、读行（`rows`）、存下的词（`sql_status`、`wire`），以及 `configs` 里的设置对象：按结构体存的设置实现 `Setting`，只有一行的实现 `AppSetting`，种类是 `ConfigKind`。测试的库带一个检查函数（`Check`），写设置对象时按它检查 |
 | `backend/crates/janus-store/src/shape.rs` | 按普通 JSON 存的设置对象登记的字段（`SHAPES`）；按结构体存的种类和 Agent 种类多出的字段由 `app/data_shape.rs` 检查 |
 | `backend/crates/janus-store/src/dump.rs` | 把一个数据库写成重建它的 SQL（`dump`）：`testdata/schema.sql` 就是这样写出的 |

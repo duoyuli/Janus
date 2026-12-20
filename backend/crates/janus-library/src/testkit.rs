@@ -1,0 +1,52 @@
+//! What tests of the library, the employees and the teams, and of the parts above, share: an
+//! employee as stored, and a `Library` over a fresh home with the stand-in runtimes and today's
+//! default employees.
+
+use crate::Library;
+use janus_kernel::Config;
+use janus_kernel::assets::Assets;
+use serde_json::{Value, json};
+use std::path::Path;
+use std::sync::{Arc, LazyLock};
+
+/// An employee with every field a saved one has, plus `extra`, for tests that write one directly.
+pub fn test_employee(id: &str, extra: Value) -> Value {
+    let mut r = json!({
+        "id": id, "name": id, "duty": "", "group": "", "prompt": "", "agent": "", "model": "", "effort": "",
+        "session": {}, "lead": false, "proposeEmployees": false, "color": "#64748b", "initials": "", "avatar": "",
+    });
+    for (k, v) in extra.as_object().cloned().unwrap_or_default() {
+        r[k] = v;
+    }
+    r
+}
+
+/// The files built into Janus as these tests need them: today's default employees, read from their
+/// files (`janus_model::testkit::default_employees`).
+pub fn assets() -> &'static Assets {
+    static ASSETS: LazyLock<Assets> = LazyLock::new(|| Assets {
+        employees: janus_model::testkit::default_employees().to_vec(),
+        ..Default::default()
+    });
+    &ASSETS
+}
+
+/// A `Library` over the database in `dir` (a copy of the test template when there is none yet),
+/// with the stand-in runtimes installed, listening to what happens.
+pub fn library(dir: &Path) -> Arc<Library> {
+    library_with(dir, |_| {})
+}
+
+/// `library` with what every part reads changed by `set`.
+pub fn library_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Library> {
+    let k = janus_agents::testkit::kernel_with(dir, crate::shape::check, assets(), set);
+    let agents = janus_agents::Agents::new(k.clone(), janus_agents::testkit::agents_config());
+    let library = Library::new(k.clone(), agents);
+    k.listen(vec![janus_kernel::told::weakly(&library)]);
+    library
+}
+
+/// A server's refusal with `status` and nothing else, as `mcp::client` reads it.
+pub fn refused(status: u16) -> crate::mcp::client::Refused {
+    crate::mcp::client::Refused { status, challenge: None, body: String::new() }
+}

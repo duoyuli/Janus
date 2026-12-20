@@ -347,8 +347,10 @@ async fn a_consolidation_merges_and_prunes_memories_in_one_turn() {
     let mut agent = h.app.k.db.get_config(ConfigKind::Agent, "fake").unwrap().unwrap();
     agent["prompt"] = json!("回答用中文");
     h.app.k.db.put_config(ConfigKind::Agent, "fake", &agent, now_ms()).unwrap();
-    let lead =
-        crate::employee::test_employee("lead", json!({ "agent": "fake", "lead": true, "prompt": "先列计划等确认" }));
+    let lead = janus_library::testkit::test_employee(
+        "lead",
+        json!({ "agent": "fake", "lead": true, "prompt": "先列计划等确认" }),
+    );
     h.app.k.db.put_config(ConfigKind::Employee, "lead", &lead, now_ms()).unwrap();
 
     let consolidation = h.app.consolidate("ws").await.unwrap();

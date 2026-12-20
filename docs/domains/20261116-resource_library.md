@@ -2,7 +2,7 @@
 
 本文说明资源库的规则：资源有哪些、从哪里来、怎样更新，Run 怎样固定资源，会话怎样经两个路由拿到它们。资源库里的每项资源都给所有数字员工，数字员工不选资源。设计取舍见 [ADR：资源库统一管理 Skill 和 MCP，在会话启动时注入](../decisions/20261116-launch_time_resources.md) 和 [ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](../decisions/20261120-library_routed_only.md)，接口见 [HTTP API](../interfaces/20261031-http_api.md#library)，凭据和第三方内容的边界见[安全边界](../operations/20261031-security.md#library)。
 
-实现在 `backend/src/library/mod.rs` 和 `backend/src/library/`。`offers` 扫描可导入的资源，`skill` 管理 `SKILL.md` 和 Skill 内容（`store` 按内容存文件，`router` 是 Skill 路由），`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`deliver` 生成资源包和会话参数。MCP 路由在会话层的 `backend/src/engine/session/router/mod.rs`（自我介绍、找工具和代码模式分别在同目录的 `say.rs`、`find.rs`、`code.rs`），它和服务器之间的连接在 `backend/src/library/mcp/client.rs`，代码模式的脚本运行器在包 `janus-code-mode`（`backend/crates/janus-code-mode/src/lib.rs`）。
+实现在 `backend/crates/janus-library/src/`。`offers` 扫描可导入的资源，`skill` 管理 `SKILL.md` 和 Skill 内容（`store` 按内容存文件，`router` 是 Skill 路由），`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`deliver` 生成资源包和会话参数。MCP 路由在会话层的 `backend/src/engine/session/router/mod.rs`（自我介绍、找工具和代码模式分别在同目录的 `say.rs`、`find.rs`、`code.rs`），它和服务器之间的连接在 `backend/crates/janus-library/src/mcp/client.rs`，代码模式的脚本运行器在包 `janus-code-mode`（`backend/crates/janus-code-mode/src/lib.rs`）。
 
 ## 导航
 
@@ -20,7 +20,7 @@
 <a id="model"></a>
 ## 资源
 
-资源库中的每一项是一个资源（`library::Resource`），保存在 SQLite 的 `configs` 中（类型 `resource`）：
+资源库中的每一项是一个资源（`janus_library::Resource`），保存在 SQLite 的 `configs` 中（类型 `resource`）：
 
 | 字段 | 说明 |
 | --- | --- |
@@ -98,7 +98,7 @@ Git 来源是一个 GitHub 仓库或仓库中的一个目录。添加链接后�
 
 1. **固定**：创建 Run 时（`members_for`），每个成员的 `resources` 记下整个资源库当时的完整记录（名字、版本、MCP 定义，不含值），从中断处继续时也用这份记录。Skill 按这份记录复制进资源包，之后资源库的修改不影响这个 Run。MCP 服务器分两层：这份记录决定 Run 有哪些服务器，之后新加进资源库的不会进来；每个服务器怎样运行看资源库当前的设置，改了命令、地址或值，在它下次启动时生效（正在运行的实例在保存时就停下）；从资源库删除的服务器在已开始的 Run 里也一起停用，不再列出它的工具，也不再启动（`routed_servers`）。
 2. **资源包**：同时（`bundle_members`），成员的 Skill 从内容存储复制到 `~/.janus/data/goals/<run>/bundle/<成员 id>/`（对话在 `data/chats/<run>/bundle/` 下）中 [Skill 路由](#skill_router)的位置：Claude Code 是一个本地插件（`.claude-plugin/plugin.json` 和 `skills/janus-skills/`），Codex 是 `.agents/skills/janus-skills/`，Pi 是 `skills/janus-skills/`（没有插件清单，`Profile::skills_dir`）。复制的是普通文件，Agent 改了它也不影响资源库和其他成员。同时生成 `janus-skills` 的目录，排序用到这时为止的[使用记录](#skill_uses)。资源库里没有 Skill 时没有资源包。
-3. **打开会话**：`App::opening` 用 `library::launch` 算出会话参数，`session/new` 和 `session/load` 用同一组：
+3. **打开会话**：`App::opening` 用 `janus_library::launch` 算出会话参数，`session/new` 和 `session/load` 用同一组：
    - Claude Code：`_meta.claudeCode.options.plugins` 指向资源包，会话中显示为 `janus:janus-skills`。
    - Codex：`_meta.additionalRoots` 指向资源包，Codex 读取其中的 `.agents/skills`，显示为 `$janus-skills`。这个目录同时扩大了会话的文件访问范围。
    - Pi：它的运行组件忽略 `session/new` 的 `_meta` 和 `mcpServers`，所以 `<资源包>/skills` 和下面的 MCP 服务器在启动进程时交给它：Janus 的启动器加上 `--skill <资源包>/skills`，扩展把 `janus-tools` 和看板注册进 Pi 自带的 MCP，见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)。
@@ -138,14 +138,14 @@ Janus 不把单个 Skill 或 MCP 服务器列进提示，也不列工作目录�
 
 - **用到才启动，同一个 Run 共用**：会话打开时不启动任何服务器；第一次调用某个服务器的工具时才启动它。同一个 Run 的负责人和各子任务共用这一个进程，MCP 的请求按 id 区分，可以同时处理；进程数最多是「Run 数 × 实际用到的服务器数」。同一个服务器的几个请求同时到达时只启动一次，不同服务器同时启动。
 - **启动**：命令和参数来自资源，环境和 Agent 一样是隔离的（`sandbox_vars`，见[安全边界](../operations/20261031-security.md#agent_isolation)）：`HOME` 和 XDG 目录在 `~/.janus/data/library/servers/<资源 id>/`，跨 Run 保留（`npx` 缓存、服务器自己的登录状态都在这里），`TMPDIR` 在 `~/.janus/tmp/servers/<资源 id>/`；从宿主只继承 `PATH`、语言等少数变量，再加上资源保存的值，值不能覆盖这些隔离变量。工作目录是这个 Run 的工作目录（Git 仓库上是它的 worktree），标准错误写进 `~/.janus/logs/goals/<run>/mcp-<名字>.log`（对话在 `logs/chats/<run>/`）。服务器向 Janus 发的 `roots/list` 回答这个工作目录，`ping` 照常回答，其他请求回答不支持。启动最多等 120 秒。
-- **协议版本**：Janus 支持 MCP 的 `2025-11-25`、`2025-06-18`、`2025-03-26` 和 `2024-11-05`（`library::mcp::client::VERSIONS`），都有 `initialize`，`tools/list` 和 `tools/call` 相同；去掉了 `initialize` 和会话的无状态版本 `2026-07-28` 不在其中。连接资源库的服务器时请求最新的版本，服务器回答了不在其中的版本时不用它，预先准备时在资源库里显示原因。Agent 连路由（和看板）时，请求的版本 Janus 支持就用它，否则回答 Janus 最新的版本，由 Agent 决定是否继续。
-- **连接 URL 服务器**：HTTP（Streamable HTTP）和 SSE 服务器由 Janus 进程连接（`library::mcp::client`，`reqwest`，TLS 用系统证书库，遵循系统代理，连接最多等 15 秒），每个请求带上资源保存的 header，值在连接时从 `data/secrets/library/` 读取。Streamable HTTP 的每条消息是一个 POST，回应是 JSON 或事件流；服务器在 `initialize` 时给出的 `Mcp-Session-Id` 和协商的协议版本（`MCP-Protocol-Version`）随之后的每条消息发送，服务器不再认这个会话（404）时，这次调用报错，下次调用重新连接。SSE 服务器先打开事件流，等它给出发消息的地址，这个地址必须和服务器同源，否则拒绝连接（header 会随每条消息发送）；之后的回复从事件流到达，事件流断开时，下次调用重新连接。URL 服务器同一个 Run 共用一个连接。
+- **协议版本**：Janus 支持 MCP 的 `2025-11-25`、`2025-06-18`、`2025-03-26` 和 `2024-11-05`（`janus_library::mcp::client::VERSIONS`），都有 `initialize`，`tools/list` 和 `tools/call` 相同；去掉了 `initialize` 和会话的无状态版本 `2026-07-28` 不在其中。连接资源库的服务器时请求最新的版本，服务器回答了不在其中的版本时不用它，预先准备时在资源库里显示原因。Agent 连路由（和看板）时，请求的版本 Janus 支持就用它，否则回答 Janus 最新的版本，由 Agent 决定是否继续。
+- **连接 URL 服务器**：HTTP（Streamable HTTP）和 SSE 服务器由 Janus 进程连接（`janus_library::mcp::client`，`reqwest`，TLS 用系统证书库，遵循系统代理，连接最多等 15 秒），每个请求带上资源保存的 header，值在连接时从 `data/secrets/library/` 读取。Streamable HTTP 的每条消息是一个 POST，回应是 JSON 或事件流；服务器在 `initialize` 时给出的 `Mcp-Session-Id` 和协商的协议版本（`MCP-Protocol-Version`）随之后的每条消息发送，服务器不再认这个会话（404）时，这次调用报错，下次调用重新连接。SSE 服务器先打开事件流，等它给出发消息的地址，这个地址必须和服务器同源，否则拒绝连接（header 会随每条消息发送）；之后的回复从事件流到达，事件流断开时，下次调用重新连接。URL 服务器同一个 Run 共用一个连接。
 - **生命周期**：服务器闲置 10 分钟后停掉（每分钟检查一次），再用到时重新启动。会话关闭不影响它们。服务器自己退出了，下次用到时重新启动。Run 停止、取消、失败或中断时，立刻结束它的所有服务器，正在执行的调用也一起结束，之后不再启动；交付后负责人的对话还能继续，所以交付时不停。修改资源（命令、值）时，各 Run 里正在运行的这个服务器停掉，下次用到时按新的设置启动；删除资源时同样先停掉。命令启动的服务器在自己的进程组里启动，结束时先 TERM 整个进程组，3 秒后 KILL，`npx`、`uvx` 派生的子进程一起结束；Streamable HTTP 服务器结束时发一个带会话 id 的 DELETE，结束服务器上的会话；SSE 服务器结束时关闭事件流。
 
 <a id="mcp_router_cards"></a>
 ### 预先准备和名片
 
-- **预先准备**：在资源库里新建、修改或粘贴导入 MCP 服务器后，Janus 在后台准备一次（`warm_mcp`，最多等 10 分钟）：命令启动的服务器用它的隔离目录完整启动一次、列出工具、记下名片、再停掉（日志在 `~/.janus/logs/library/<资源 id>.log`，工作目录是 `~/.janus/tmp/servers/<资源 id>/warm`）；HTTP、SSE 服务器连接一次、列出工具、记下名片，地址写错、值不对（例如服务器回答 401）当场显示。`npx -y`、`uvx` 下载的包落在隔离目录里，之后各 Run 启动时直接用；启动不了的服务器（命令写错、缺少值）当场在资源库里显示原因。准备结果只在服务运行期间记着，按资源的 `revision` 对应（修改后旧结果作废）。同一个 revision 同时只准备一次，修改后旧 revision 的准备停掉；删除服务器时先停掉正在进行的准备、再删它的目录，准备的结果和名片在资源库的编辑锁里核对服务器还在、还是这个 revision 才写下，删掉的服务器不会留下目录或准备状态。资源库可以「重新准备」（`POST /api/library/mcp/{id}/warm`）。资源库和会话的 `/janus:mcp` 显示的准备状态由同一段服务端代码从准备状态本身写成文字（`library::view::warm_status`，经 `App::warm_at` 按 id 和 revision 取，不经 JSON 转一道），列出的工具取名片里路由能调用的那些（`App::mcp_tools_listed`，名字和说明）。
+- **预先准备**：在资源库里新建、修改或粘贴导入 MCP 服务器后，Janus 在后台准备一次（`warm_mcp`，最多等 10 分钟）：命令启动的服务器用它的隔离目录完整启动一次、列出工具、记下名片、再停掉（日志在 `~/.janus/logs/library/<资源 id>.log`，工作目录是 `~/.janus/tmp/servers/<资源 id>/warm`）；HTTP、SSE 服务器连接一次、列出工具、记下名片，地址写错、值不对（例如服务器回答 401）当场显示。`npx -y`、`uvx` 下载的包落在隔离目录里，之后各 Run 启动时直接用；启动不了的服务器（命令写错、缺少值）当场在资源库里显示原因。准备结果只在服务运行期间记着，按资源的 `revision` 对应（修改后旧结果作废）。同一个 revision 同时只准备一次，修改后旧 revision 的准备停掉；删除服务器时先停掉正在进行的准备、再删它的目录，准备的结果和名片在资源库的编辑锁里核对服务器还在、还是这个 revision 才写下，删掉的服务器不会留下目录或准备状态。资源库可以「重新准备」（`POST /api/library/mcp/{id}/warm`）。资源库和会话的 `/janus:mcp` 显示的准备状态由同一段服务端代码从准备状态本身写成文字（`janus_library::view::warm_status`，经 `App::warm_at` 按 id 和 revision 取，不经 JSON 转一道），列出的工具取名片里路由能调用的那些（`App::mcp_tools_listed`，名字和说明）。
 - **名片：描述和找工具不启动服务器**：每个服务器的名片是它在 `initialize` 里说的标题和用途，加上它列出的工具，存在 `~/.janus/cache/mcp-tools/<资源 id>/<revision>.json`（只留当前 revision，预先准备时和每次启动后写下；读不出的旧格式当作没有）。`initialize`、`tools/list` 和 `find_tools` 对每个服务器，先看这个 Run 的进程是否在运行或已连接，是的话用它当前的工具和介绍；否则用名片；从来没有名片的才启动一次去要，`initialize` 最多等 5 秒、其余最多等 8 秒，没就绪的这次不算进去、继续在后台启动。服务器分页列出时（`nextCursor`）读完所有页，最多 100 页，服务器原样还回收到的 cursor 时停止。只能以 task 方式调用的工具（`execution.taskSupport` 为 `required`）不算进去，也调用不到：路由不做 task 方式的调用。进程运行期间，服务器发来 `notifications/tools/list_changed` 时重新要列表。调用的工具不在名片里时（例如包更新后新增的），路由让各服务器现场列一次再查找。路由自己说给 Agent 的话（工具不存在、Run 已停止、不支持的方法、找工具的结果）按 Run 的语言写中文或英文。
 
 <a id="mcp_router_calls"></a>

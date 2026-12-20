@@ -2,12 +2,12 @@
 //! what keeps a team from running (grouped by cause), and the team a new team
 //! starts with. Worked out once here for every client.
 
-use crate::employee::Employee;
-use crate::team::Team;
 use janus_agents::{AgentPhase, AgentView};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
+use janus_library::employee::Employee;
+use janus_library::team::Team;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::BTreeMap;

@@ -3,8 +3,8 @@
 
 use super::chats::{replied, tool_chat};
 use super::*;
+use crate::artifact_tool::PageComment;
 use crate::engine::action::{By, RecordAction};
-use crate::library::artifacts::tool::PageComment;
 use janus_kernel::records::RecordsDb;
 
 /// A chat publishes a page with a stylesheet, then a new version giving only the page, then one

@@ -3,9 +3,9 @@
 use super::Wording;
 use super::{ApiError, ApiResult, Body, ok, reply};
 use crate::app::App;
-use crate::library::Resource;
 use axum::extract::{Path as UrlPath, State};
 use janus_base::wire_enum;
+use janus_library::Resource;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -14,18 +14,18 @@ use std::sync::Arc;
 /// (`setup_view::library`).
 // @project-doc docs/interfaces/20261031-http_api.md#library
 pub(super) async fn library(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    reply(app.library_page(lang)?)
+    reply(app.library.library_page(lang)?)
 }
 
 /// Code mode: whether the MCP router gives `run_code`.
 pub(super) async fn save_code_mode(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.save_code_mode(&body)?)
+    reply(app.library.save_code_mode(&body)?)
 }
 
 /// The library's settings: whether a Git source with news is updated on its own.
 // @project-doc docs/domains/20261116-resource_library.md#sources
 pub(super) async fn save_settings(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.save_library_settings(&body)?)
+    reply(app.library.save_library_settings(&body)?)
 }
 
 pub(super) async fn resource(
@@ -33,7 +33,7 @@ pub(super) async fn resource(
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    reply(app.item_page(&id, lang)?)
+    reply(app.library.item_page(&id, lang)?)
 }
 
 /// A saved server as the MCP editor starts from it, with its values: the draft, written as a
@@ -46,9 +46,9 @@ pub(super) async fn mcp_draft(
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    use crate::library::mcp::view;
-    let values = app.mcp_values_view(&id)?;
-    let draft = view::Draft::of_item(&app.item_view(&id)?, &values["values"]);
+    use janus_library::mcp::view;
+    let values = app.library.mcp_values_view(&id)?;
+    let draft = view::Draft::of_item(&app.library.item_view(&id)?, &values["values"]);
     reply(view::edit(draft, None, None, lang))
 }
 
@@ -56,7 +56,7 @@ pub(super) async fn mcp_draft(
 #[derive(Deserialize)]
 pub(super) struct DraftEdit {
     #[serde(default)]
-    draft: crate::library::mcp::view::Draft,
+    draft: janus_library::mcp::view::Draft,
     line: Option<String>,
     text: Option<String>,
 }
@@ -64,14 +64,14 @@ pub(super) struct DraftEdit {
 /// The draft with a typed command line or JSON comes back as the editor draws it
 /// (`setup_view::mcp_draft::edit`).
 pub(super) async fn edit_mcp_draft(Wording(lang): Wording, Body(e): Body<DraftEdit>) -> ApiResult {
-    reply(crate::library::mcp::view::edit(e.draft, e.line.as_deref(), e.text.as_deref(), lang))
+    reply(janus_library::mcp::view::edit(e.draft, e.line.as_deref(), e.text.as_deref(), lang))
 }
 
 /// The community's skills and servers 推荐 lists on each library tab, with what the library has
 /// already.
 // @project-doc docs/domains/20261116-resource_library.md#recommended
 pub(super) async fn recommended(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    reply(crate::library::view::recommended::list(&app.library_view()?, lang))
+    reply(janus_library::view::recommended::list(&app.library.library_view()?, lang))
 }
 
 wire_enum! {
@@ -99,16 +99,16 @@ pub(super) async fn add_recommended(
     Wording(lang): Wording,
     Body(AddRecommended { kind, id }): Body<AddRecommended>,
 ) -> ApiResult {
-    use crate::library::mcp::view;
-    use crate::library::view::recommended;
     use janus_base::tr;
+    use janus_library::mcp::view;
+    use janus_library::view::recommended;
     let names =
         |items: &[Resource]| items.iter().map(|i| i.name.clone()).collect::<Vec<_>>().join(lang.pick("、", ", "));
     match kind {
         RecommendedKind::Skill => {
             let s =
                 recommended::SKILLS.iter().find(|s| s.id() == id).ok_or_else(|| ApiError::not_found("没有这个推荐"))?;
-            let source = app.repo_source(s.repo).await?;
+            let source = app.library.repo_source(s.repo).await?;
             if !source.offers.iter().any(|o| o.path == s.path) {
                 let (repo, at) = (s.repo, s.location());
                 return Err(ApiError::bad_request(tr!(
@@ -117,7 +117,7 @@ pub(super) async fn add_recommended(
                     "{at} isn't in {repo}. Update the source and try again."
                 )));
             }
-            let imported = app.import_from_source(&source.id, &[s.path.to_string()]).await?;
+            let imported = app.library.import_from_source(&source.id, &[s.path.to_string()]).await?;
             let what = names(&imported);
             reply(
                 json!({ "resources": imported, "message": tr!(lang, "已导入 {what}，全员可用", "Imported {what} · available to everyone") }),
@@ -134,8 +134,8 @@ pub(super) async fn add_recommended(
                 editor["note"] = json!(s.needs(lang));
                 return reply(json!({ "editor": editor }));
             }
-            let item = app.save_mcp(None, &draft.body()).await?;
-            app.warm_mcp(&item.id);
+            let item = app.library.save_mcp(None, &draft.body()).await?;
+            app.library.warm_mcp(&item.id);
             let what = names(std::slice::from_ref(&item));
             reply(
                 json!({ "resources": [item], "message": tr!(lang, "已添加 {what}，全员可用", "Added {what} · available to everyone") }),
@@ -145,7 +145,7 @@ pub(super) async fn add_recommended(
 }
 
 pub(super) async fn delete_resource(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    app.delete_item(&id).await?;
+    app.library.delete_item(&id).await?;
     ok()
 }
 
@@ -155,16 +155,16 @@ pub(super) async fn refresh_resource(
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let before = app.item(&id)?.revision;
-    let item = app.refresh_item(&id).await?;
-    let text = crate::library::view::refreshed_text(&item.name, item.revision != before, lang);
+    let before = app.library.item(&id)?.revision;
+    let item = app.library.refresh_item(&id).await?;
+    let text = janus_library::view::refreshed_text(&item.name, item.revision != before, lang);
     let mut out = json!(item);
     out["text"] = json!(text);
     reply(out)
 }
 
 pub(super) async fn create_skill(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    reply(app.create_skill(&body).await?)
+    reply(app.library.create_skill(&body).await?)
 }
 
 pub(super) async fn edit_skill(
@@ -172,7 +172,7 @@ pub(super) async fn edit_skill(
     UrlPath(id): UrlPath<String>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    reply(app.edit_skill(&id, &body).await?)
+    reply(app.library.edit_skill(&id, &body).await?)
 }
 
 // @project-doc docs/interfaces/20261031-http_api.md#folder_skills
@@ -185,13 +185,13 @@ pub(super) struct SkillFolder {
 }
 
 pub(super) async fn scan_skill_folder(State(app): State<Arc<App>>, Body(f): Body<SkillFolder>) -> ApiResult {
-    reply(app.scan_skill_folder(&f.path)?)
+    reply(app.library.scan_skill_folder(&f.path)?)
 }
 
 pub(super) async fn import_skill(State(app): State<Arc<App>>, Body(f): Body<SkillFolder>) -> ApiResult {
     match f.paths {
-        Some(paths) => reply(app.import_skill_selection(&f.path, &paths).await?),
-        None => reply(app.import_skill_folder(&f.path).await?),
+        Some(paths) => reply(app.library.import_skill_selection(&f.path, &paths).await?),
+        None => reply(app.library.import_skill_folder(&f.path).await?),
     }
 }
 
@@ -199,12 +199,12 @@ pub(super) async fn import_skill(State(app): State<Arc<App>>, Body(f): Body<Skil
 // @project-doc docs/domains/20261116-resource_library.md#mcp_router_cards
 fn warmed(app: &Arc<App>, saved: anyhow::Result<Resource>) -> ApiResult {
     let item = saved?;
-    app.warm_mcp(&item.id);
+    app.library.warm_mcp(&item.id);
     reply(item)
 }
 
 pub(super) async fn create_mcp(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    warmed(&app, app.save_mcp(None, &body).await)
+    warmed(&app, app.library.save_mcp(None, &body).await)
 }
 
 pub(super) async fn edit_mcp(
@@ -212,7 +212,7 @@ pub(super) async fn edit_mcp(
     UrlPath(id): UrlPath<String>,
     Body(body): Body<Value>,
 ) -> ApiResult {
-    warmed(&app, app.save_mcp(Some(&id), &body).await)
+    warmed(&app, app.library.save_mcp(Some(&id), &body).await)
 }
 
 /// Text the person pasted: `{text}`.
@@ -223,16 +223,16 @@ pub(super) struct Pasted {
 }
 
 pub(super) async fn import_mcp(State(app): State<Arc<App>>, Body(p): Body<Pasted>) -> ApiResult {
-    let imported = app.import_mcp_config(&p.text).await?;
+    let imported = app.library.import_mcp_config(&p.text).await?;
     for id in imported["resources"].as_array().into_iter().flatten().filter_map(|i| i["id"].as_str()) {
-        app.warm_mcp(id);
+        app.library.warm_mcp(id);
     }
     reply(imported)
 }
 
 pub(super) async fn warm_mcp(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    app.item(&id)?;
-    app.warm_mcp(&id);
+    app.library.item(&id)?;
+    app.library.warm_mcp(&id);
     ok()
 }
 
@@ -244,13 +244,13 @@ pub(super) struct NewSource {
 }
 
 pub(super) async fn add_source(State(app): State<Arc<App>>, Body(s): Body<NewSource>) -> ApiResult {
-    reply(app.add_source(&s.url).await?)
+    reply(app.library.add_source(&s.url).await?)
 }
 
 /// Ask every source's remote; `text` says what that found, in `lang`.
 pub(super) async fn check_sources(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let mut out = app.check_sources().await?;
-    out["text"] = json!(crate::library::view::checked_text(&out, lang));
+    let mut out = app.library.check_sources().await?;
+    out["text"] = json!(janus_library::view::checked_text(&out, lang));
     reply(out)
 }
 
@@ -259,7 +259,7 @@ pub(super) async fn import_from_source(
     UrlPath(id): UrlPath<String>,
     Body(chosen): Body<Chosen>,
 ) -> ApiResult {
-    reply(app.import_from_source(&id, &chosen.paths).await?)
+    reply(app.library.import_from_source(&id, &chosen.paths).await?)
 }
 
 /// The skills of a source to import: `{paths}`.
@@ -275,12 +275,12 @@ pub(super) async fn update_source(
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    let mut out = app.update_source(&id).await?;
-    out["text"] = json!(crate::library::view::updated_text(&out, lang));
+    let mut out = app.library.update_source(&id).await?;
+    out["text"] = json!(janus_library::view::updated_text(&out, lang));
     reply(out)
 }
 
 pub(super) async fn delete_source(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    app.delete_source(&id).await?;
+    app.library.delete_source(&id).await?;
     ok()
 }

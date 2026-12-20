@@ -62,7 +62,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     let full = app.k.db.record(&first).unwrap().unwrap().snapshot;
     let shown = &listed[0].row.snapshot;
     assert_eq!(shown["team"]["id"], full["team"]["id"]);
-    let named = app.teams().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].team.as_ref());
+    let named = app.library.teams().unwrap().into_iter().find(|w| Some(&w.id) == listed[0].team.as_ref());
     assert_eq!(listed[0].team_name, named.map(|w| w.name), "the row names its team for the web client");
     assert!(listed[0].team_name.as_deref().is_some_and(|n| !n.is_empty()));
     assert_eq!(shown["members"].as_array().map(Vec::len), full["members"].as_array().map(Vec::len));

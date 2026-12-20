@@ -381,7 +381,7 @@ async fn an_unmet_criterion_may_be_handed_in_once_more() {
     // The numbers per employee: T1 succeeded but not on first pass, T2 failed.
     finish_lead(&h);
     wait_until(&h.app, &run, "delivery", |e| has(e, "run.delivered")).await;
-    let stats = h.app.employee_stats().unwrap();
+    let stats = h.app.library.employee_stats().unwrap();
     assert_eq!(stats["employees"]["m1"]["succeeded"], 1);
     assert_eq!(stats["employees"]["m1"]["firstPass"], 1, "its result passed the first check");
     assert_eq!(stats["employees"]["m2"]["failed"], 1);

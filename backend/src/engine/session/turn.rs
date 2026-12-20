@@ -595,13 +595,13 @@ impl App {
         ctx: &Ctx<'_>,
     ) {
         let text = [&call["rawInput"], &call["locations"], &call["title"]].map(Value::to_string).join("\n");
-        let names = crate::library::skill::router::skills_read(&text);
+        let names = janus_library::skill::router::skills_read(&text);
         if names.is_empty() {
             return;
         }
         let Some(member) = h.hub().member(ctx.member) else { return };
         for name in names {
-            let Some(item) = member.resources.iter().find(|i| i.name == name && i.body == crate::library::Body::Skill)
+            let Some(item) = member.resources.iter().find(|i| i.name == name && i.body == janus_library::Body::Skill)
             else {
                 continue;
             };

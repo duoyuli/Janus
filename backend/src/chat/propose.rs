@@ -2,10 +2,10 @@
 //! saving or declining them, and the tools it does it with.
 
 use super::*;
-use crate::employee::employee_files::Saving;
-use crate::employee::history::{Edit, Editor};
 use janus_base::turn::Turns;
 use janus_kernel::records::RecordsDb;
+use janus_library::employee::employee_files::Saving;
+use janus_library::employee::history::{Edit, Editor};
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
 use janus_model::tools::{act_hints, read_hints};
@@ -40,10 +40,10 @@ impl Proposal {
     /// Its employees in groups, listed as the settings list digital employees
     /// (`readiness::employee_groups`): each group with its employees' numbers.
     pub fn groups(&self, lang: Lang) -> Vec<crate::setup::readiness::EmployeeGroup> {
-        let numbered: Vec<crate::employee::Employee> = self
+        let numbered: Vec<janus_library::employee::Employee> = self
             .employees
             .iter()
-            .map(|numbered_employee| crate::employee::Employee {
+            .map(|numbered_employee| janus_library::employee::Employee {
                 id: numbered_employee.n.clone(),
                 group: numbered_employee.employee.group.clone(),
                 ..Default::default()
@@ -374,9 +374,9 @@ impl App {
                         .get::<Employee>(&id)?
                         .ok_or_else(|| anyhow!("第 {n} 位要修改的数字员工已经删除了"))?;
                     if employee.lead {
-                        self.check_lead_runtime(&employee.name, &saved.agent)?;
+                        self.library.check_lead_runtime(&employee.name, &saved.agent)?;
                     }
-                    let changed = self.changed_employee(&saved, employee)?;
+                    let changed = self.library.changed_employee(&saved, employee)?;
                     updates.push(Saving { employee: changed, before: Some(saved), edit: edit(reason) });
                 }
             }
@@ -385,11 +385,11 @@ impl App {
         // that the proposal was acted on: a failure leaves nobody saved and the proposal open, so
         // saving it again does not make anyone twice.
         let (files, edits): (Vec<EmployeeFile>, Vec<Edit>) = new.into_iter().unzip();
-        let made = self.new_employees(files, agent)?;
+        let made = self.library.new_employees(files, agent)?;
         let made: Vec<Saving> =
             made.into_iter().zip(edits).map(|(employee, edit)| Saving { employee, before: None, edit }).collect();
         let saving: Vec<Saving> = made.into_iter().chain(updates).collect();
-        let saved = self.put_employees(&saving)?;
+        let saved = self.library.put_employees(&saving)?;
         let (made, updated): (Vec<Employee>, Vec<Employee>) = {
             let (m, u): (Vec<&Saving>, Vec<&Saving>) = saving.iter().partition(|s| s.before.is_none());
             (m.into_iter().map(|s| s.employee.clone()).collect(), u.into_iter().map(|s| s.employee.clone()).collect())
@@ -410,7 +410,7 @@ impl App {
         let e = ev(EventKind::EmployeesCreated, Actor::User, what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
         if let Err(err) = self.note(&self.solos, run_id, e) {
-            self.take_back_employees(&saved);
+            self.library.take_back_employees(&saved);
             return Err(err);
         }
         Ok(made.into_iter().chain(updated).collect())

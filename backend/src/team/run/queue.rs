@@ -7,7 +7,6 @@ use crate::app::App;
 use crate::engine::action::Refused;
 use crate::engine::session::Member;
 use crate::engine::session::RecordSnapshot;
-use crate::team::Team;
 use crate::team::run::orchestrator::*;
 use crate::team::run::store::RunsDb;
 use anyhow::Context;
@@ -16,6 +15,7 @@ use anyhow::bail;
 use janus_base::turn::Turns;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::Happened;
+use janus_library::team::Team;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::RecordKind;
@@ -200,7 +200,7 @@ impl App {
         origin: Origin,
         hold: bool,
     ) -> Result<()> {
-        let team = self.team(team)?;
+        let team = self.library.team(team)?;
         let (workdir, _) = self.startable_members(&team)?;
         let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
         let goal_images = janus_model::attachments::save(&dirs, images).inspect_err(|_| {
@@ -414,7 +414,7 @@ impl App {
     async fn start_run(self: &Arc<Self>, id: &str) -> Result<()> {
         let row = self.k.db.record(id)?.context("任务不存在")?;
         let queued = RecordSnapshot::of(&row.snapshot)?;
-        let team = self.team(queued.team_id().unwrap_or_default())?;
+        let team = self.library.team(queued.team_id().unwrap_or_default())?;
         let (workdir, members) = self.startable_members(&team)?;
         let checkout = janus_model::worktrees::Checkout::of(&workdir).await?;
         let is_git = checkout.is_some();

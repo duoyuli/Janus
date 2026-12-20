@@ -75,7 +75,7 @@ fn listed_snapshot(snapshot: &Value) -> Value {
 /// The team run `row` is one of: the one its record names, or (an older record that names
 /// none) the one working in its folder. Every client groups runs by it.
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
-pub fn team_of(row: &RecordRow, teams: &[crate::team::Team]) -> Option<String> {
+pub fn team_of(row: &RecordRow, teams: &[janus_library::team::Team]) -> Option<String> {
     if row.kind == RecordKind::Solo(SoloKind::Chat) {
         return None;
     }
@@ -96,7 +96,7 @@ impl App {
     /// `rows` as the run lists show them, written in `lang`.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_list
     pub fn listed(&self, rows: Vec<RecordRow>, lang: Lang) -> Result<Vec<ListedRun>> {
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let listed = rows
             .into_iter()
             .map(|row| {
@@ -131,7 +131,7 @@ impl App {
             before: None,
             limit: 500,
         };
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let mut out: Vec<String> = self
             .k
             .db
@@ -238,13 +238,13 @@ impl App {
             .rev()
             .filter(|e| matches!(e.kind(), AttemptStarted | MemberStatus))
             .find_map(|e| e.data.as_ref().map(|d| &d["config"]["resources"]).filter(|r| r.is_array()));
-        let library: HashMap<String, Value> = match self.library_view()?["resources"].take() {
+        let library: HashMap<String, Value> = match self.library.library_view()?["resources"].take() {
             Value::Array(items) => {
                 items.into_iter().map(|i| (i["id"].as_str().unwrap_or_default().to_string(), i)).collect()
             }
             _ => HashMap::new(),
         };
-        let warm = |id: &str, revision: &str| self.warm_at(id, revision);
+        let warm = |id: &str, revision: &str| self.library.warm_at(id, revision);
         Ok(Some(resources::resources(delivered, &own, &library, &warm, agent_mcp, lang)))
     }
 

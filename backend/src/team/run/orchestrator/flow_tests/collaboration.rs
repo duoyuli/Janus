@@ -256,6 +256,7 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     );
     let ws = h
         .app
+        .library
         .save_team(&janus_base::testkit::input(json!({
             "id": "ws",
             "name": "ws",
@@ -301,7 +302,7 @@ async fn employee_clones_and_concurrency_cap_schedule_parallel_work_safely() {
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
 
-    let stats = h.app.employee_stats().unwrap();
+    let stats = h.app.library.employee_stats().unwrap();
     assert_eq!(stats["employees"]["dev"]["subtasks"], 2, "{stats}");
     assert_eq!(stats["employees"]["dev"]["succeeded"], 2, "{stats}");
     assert_eq!(stats["employees"]["qa"]["subtasks"], 1, "{stats}");

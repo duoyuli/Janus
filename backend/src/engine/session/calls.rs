@@ -203,7 +203,7 @@ fn mcp(call: &Value) -> Option<Value> {
     } else {
         return None;
     };
-    if server == crate::library::MCP_ROUTER && tool == "call_tool" {
+    if server == janus_library::MCP_ROUTER && tool == "call_tool" {
         let name = args["name"].as_str()?;
         let (s, t) = name.split_once("__").unwrap_or(("", name));
         return Some(json!({ "server": s, "tool": t, "via": "router" }));
@@ -219,7 +219,7 @@ fn mcp(call: &Value) -> Option<Value> {
 pub(crate) fn janus_own(call: &Value) -> bool {
     mcp(call).is_some_and(|m| match (m["server"].as_str(), m["tool"].as_str()) {
         (Some("janus"), _) => m.get("via").is_none(),
-        (Some(s), Some(t)) => s == crate::library::MCP_ROUTER && super::router::only_reads(t),
+        (Some(s), Some(t)) => s == janus_library::MCP_ROUTER && super::router::only_reads(t),
         _ => false,
     })
 }

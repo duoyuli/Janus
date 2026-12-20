@@ -424,7 +424,7 @@ async fn a_team_folder_inside_a_repository_is_where_sessions_start() {
     std::fs::write(sub.join("local.md"), "client\n").unwrap();
     sh(&h.repo, &["add", "-A"]);
     sh(&h.repo, &["commit", "-q", "-m", "client"]);
-    let mut ws = h.app.team("ws").unwrap();
+    let mut ws = h.app.library.team("ws").unwrap();
     ws.path = sub.canonicalize().unwrap().to_string_lossy().into();
     h.app.k.db.put(&ws, now_ms()).unwrap();
 

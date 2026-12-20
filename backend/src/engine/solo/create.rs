@@ -4,12 +4,12 @@
 
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
-use crate::employee::Employee;
 use crate::engine::session::Member;
 use anyhow::{Context, Result};
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::Happened;
+use janus_library::employee::Employee;
 use janus_model::record::RecordKind;
 use janus_model::record::status::{RecordStatus, RunOrigin};
 use janus_model::seats::Asker;
@@ -31,7 +31,7 @@ impl App {
     /// with the library as it is now, pinned like for a run's members; its agent must be able to run.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
     pub(crate) fn single_member(&self, employee: &Employee) -> Result<Member> {
-        let member = self.employee_member(employee, &self.items()?, true)?;
+        let member = self.employee_member(employee, &self.library.items()?, true)?;
         self.spec_for(&member.agent)?;
         Ok(member)
     }

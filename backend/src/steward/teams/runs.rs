@@ -168,7 +168,7 @@ impl App {
     /// The team run `row` is one of, by name, and what the steward may do there: a team deleted
     /// since goes by the name the run has, and is only seen.
     pub(super) fn team_of_run(&self, s: &Settings, row: &RecordRow) -> Result<(String, TeamAccess)> {
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let team = crate::engine::holding::views::team_of(row, &teams)
             .and_then(|id| teams.into_iter().find(|team| team.id == id));
         Ok(match team {
@@ -590,7 +590,7 @@ impl App {
         l: Lang,
     ) -> Result<String> {
         answering(wake)?;
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let defs = self.k.db.list::<crate::team::loops::LoopDef>()?;
         let def = pick_loop(defs, name, team, &teams, s)?;
         let team = teams.into_iter().find(|t| t.id == def.team).context("这个值班的团队已经删掉了")?;
@@ -677,8 +677,8 @@ const BOARD_SHOWN: usize = 20;
 mod tests {
     use super::{Reply, names_number, pick_loop, reply_holds};
     use crate::steward::{Settings, TeamAccess};
-    use crate::team::Team;
     use crate::team::loops::{LoopDef, LoopState};
+    use janus_library::team::Team;
     use serde_json::{Value, json};
 
     /// A Loop's name is looked for only in the teams the steward may move on; two of them by one

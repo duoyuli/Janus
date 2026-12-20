@@ -107,7 +107,7 @@ impl App {
             .into_iter()
             .filter(|i| i.kind() == ResourceKind::Skill)
             .filter_map(|i| {
-                let code = self.skill_code(&i)?;
+                let code = self.library.skill_code(&i)?;
                 Some(CodeSkill { name: i.name.clone(), about: i.description.clone(), code })
             })
             .collect();
@@ -195,7 +195,7 @@ impl App {
                 ),
                 code.trim_end()
             );
-            match self.save_code_skill(&name, &text("description"), &file).await {
+            match self.library.save_code_skill(&name, &text("description"), &file).await {
                 Ok(item) => {
                     let key = item.name.replace('-', "_");
                     tr!(

@@ -9,15 +9,15 @@
 
 use crate::app::App;
 use crate::engine::session::router::{McpRouter, Reach, Routed};
-use crate::library::skill::router::Entry;
-use crate::library::store::LibraryDb;
-use crate::library::{Resource, ResourceKind};
 use crate::steward::agent::tools::{Tool, log_by, tool};
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{ActivityData, UsedLog, UsedTool};
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_library::skill::router::Entry;
+use janus_library::store::LibraryDb;
+use janus_library::{Resource, ResourceKind};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -48,7 +48,7 @@ impl Reach for Steward {
     }
 
     fn resources(&self, app: &App) -> Vec<Resource> {
-        app.items().unwrap_or_else(|e| {
+        app.library.items().unwrap_or_else(|e| {
             janus_base::config::log(format!("管家读不出资源库：{e:#}"));
             vec![]
         })
@@ -90,7 +90,7 @@ fn skill_definitions(entries: &[Entry], shell: bool, l: Lang) -> Vec<Value> {
     vec![
         tool(
             Tool::FindSkills,
-            crate::library::skill::router::named(head, entries, l),
+            janus_library::skill::router::named(head, entries, l),
             json!({ "words": { "type": "string", "description": tr!(l, "空格分开的词", "Words separated by spaces") } }),
             &[],
         ),
@@ -153,13 +153,13 @@ impl App {
     fn steward_skills(&self) -> Result<Vec<(Resource, Entry)>> {
         let uses = self.k.db.skill_uses()?;
         let mut out = vec![];
-        for item in self.items()?.into_iter().filter(|i| i.kind() == ResourceKind::Skill) {
-            let md = self.skill_text(&item).unwrap_or_default();
-            let entry = Entry { code: self.skill_code(&item).is_some(), ..Entry::read(&item, &md) };
+        for item in self.library.items()?.into_iter().filter(|i| i.kind() == ResourceKind::Skill) {
+            let md = self.library.skill_text(&item).unwrap_or_default();
+            let entry = Entry { code: self.library.skill_code(&item).is_some(), ..Entry::read(&item, &md) };
             out.push((uses.get(&item.id).map_or(0, |(n, _)| *n), item, entry));
         }
         out.sort_by(|(a_uses, _, a), (b_uses, _, b)| {
-            crate::library::skill::list::by_use((*a_uses, &a.name), (*b_uses, &b.name))
+            janus_library::skill::list::by_use((*a_uses, &a.name), (*b_uses, &b.name))
         });
         Ok(out.into_iter().map(|(_, item, entry)| (item, entry)).collect())
     }
@@ -168,7 +168,7 @@ impl App {
     /// MCP server; the skills', while it has a skill, saying whether the agent can run a skill's
     /// commands (`shell`).
     pub(in crate::steward) async fn library_definitions(self: &Arc<Self>, l: Lang, shell: bool) -> Result<Vec<Value>> {
-        let items = self.items()?;
+        let items = self.library.items()?;
         let mut out = vec![];
         if items.iter().any(|i| i.kind() == ResourceKind::Mcp) {
             let who = self.steward_reach(l)?;
@@ -243,9 +243,9 @@ impl App {
         let words: Vec<String> =
             args["words"].as_str().unwrap_or_default().split_whitespace().map(str::to_lowercase).collect();
         if words.is_empty() {
-            if crate::library::skill::router::listed(&entries, l) {
+            if janus_library::skill::router::listed(&entries, l) {
                 let lines: Vec<String> =
-                    entries.iter().map(|e| crate::library::skill::router::list_line(e, l)).collect();
+                    entries.iter().map(|e| janus_library::skill::router::list_line(e, l)).collect();
                 return Ok(lines.join("\n"));
             }
             let names = entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(l.pick("、", ", "));
@@ -269,7 +269,7 @@ impl App {
             return Ok(tr!(l, "没有描述里有这些词的 Skill。", "No skill's description has these words."));
         }
         let lines: Vec<String> =
-            hits.into_iter().take(FOUND_MAX).map(|(_, e)| crate::library::skill::router::list_line(e, l)).collect();
+            hits.into_iter().take(FOUND_MAX).map(|(_, e)| janus_library::skill::router::list_line(e, l)).collect();
         Ok(lines.join("\n"))
     }
 
@@ -282,11 +282,12 @@ impl App {
             .into_iter()
             .find(|(i, _)| i.name == name)
             .with_context(|| tr!(l, "资源库里没有 Skill {name}", "The library has no skill {name}"))?;
-        let dir = self.store_dir().join(&item.revision);
-        let files = crate::library::skill::store::files(&dir)?;
+        let dir = self.library.store_dir().join(&item.revision);
+        let files = janus_library::skill::store::files(&dir)?;
         let file = args["file"].as_str().map(str::trim).filter(|f| !f.is_empty() && *f != "SKILL.md");
         let Some(file) = file else {
-            let md = crate::library::skill::with_identity(&self.skill_text(&item)?, &item.name, &item.description);
+            let md =
+                janus_library::skill::with_identity(&self.library.skill_text(&item)?, &item.name, &item.description);
             let others: Vec<&str> =
                 files.iter().map(|(rel, _)| rel.as_str()).filter(|rel| *rel != "SKILL.md").collect();
             let mut out = janus_base::text::clip(&md, ANSWER_MAX);

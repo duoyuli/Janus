@@ -7,13 +7,13 @@
 use super::records::stored_record;
 use super::{ApiError, ApiResult, Body, ok, same_secret};
 use crate::app::App;
-use crate::library::artifacts::tool::PageComment;
-use crate::library::artifacts::{self as store, ENTRY};
+use crate::artifact_tool::PageComment;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse;
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_library::artifacts::{self as store, ENTRY};
 use janus_model::record::LogOwner;
 use serde::Deserialize;
 use serde_json::json;

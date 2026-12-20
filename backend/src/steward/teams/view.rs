@@ -13,6 +13,7 @@ impl App {
     // @project-doc docs/domains/20261206-steward_teams.md#chats
     pub(in crate::steward) fn teams_view(&self, s: &Settings, c: &Clock, l: Lang) -> Result<Value> {
         let rows: Vec<Value> = self
+            .library
             .teams()?
             .iter()
             .map(|team| json!({ "id": team.id, "name": team.name, "path": team.path, "access": s.team(&team.id) }))

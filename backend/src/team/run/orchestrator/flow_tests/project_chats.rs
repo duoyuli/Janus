@@ -46,7 +46,7 @@ async fn an_agent_itself_works_in_a_project() {
     let log = h.calls();
     assert!(log.contains(&format!("chat session {}", project.display())), "the session opens in the project: {log}");
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
-    assert!(mcp.contains(crate::library::MCP_ROUTER), "the library reaches it as it reaches an employee: {mcp}");
+    assert!(mcp.contains(janus_library::MCP_ROUTER), "the library reaches it as it reaches an employee: {mcp}");
     assert!(
         !RecordKind::Solo(SoloKind::Chat).dirs(&h.app.k.cfg.layout, &id).work.exists(),
         "no directory of its own is made"

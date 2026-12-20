@@ -4,7 +4,7 @@
 
 use crate::api::{Via, router};
 use crate::app::{App, test_app};
-use crate::employee::history::store::EmployeeHistoryDb;
+use janus_library::employee::history::store::EmployeeHistoryDb;
 use reqwest::{Client as Http, StatusCode};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -595,14 +595,16 @@ async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     // A digital employee's history: a paired phone reads it but cannot put a version back; the app
     // with the local token can, and nothing changed meanwhile.
     for prompt in ["一", "二"] {
-        app.save_employee(&janus_base::testkit::input(json!({ "id": "pm", "name": "PM", "prompt": prompt }))).unwrap();
+        app.library
+            .save_employee(&janus_base::testkit::input(json!({ "id": "pm", "name": "PM", "prompt": prompt })))
+            .unwrap();
     }
     let read = phone(http().get(format!("{lan}/api/employees/pm/history"))).send().await.unwrap();
     assert_eq!(read.status(), StatusCode::OK);
     assert_eq!(read.read().await["versions"][0]["version"], 2);
     let restore = "/api/employees/pm/history/1/restore";
     assert_eq!(status(phone(http().post(format!("{lan}{restore}")))).await, StatusCode::FORBIDDEN);
-    assert_eq!(app.employee("pm").unwrap().prompt, "二", "the phone put nothing back");
+    assert_eq!(app.library.employee("pm").unwrap().prompt, "二", "the phone put nothing back");
     let back: Value = mac(&app).post(format!("{local}{restore}")).send().await.unwrap().read().await;
     assert_eq!(back["prompt"], "一", "the app puts it back: {back}");
     assert_eq!(app.k.db.employee_version("pm").unwrap(), Some(3), "as a new version");

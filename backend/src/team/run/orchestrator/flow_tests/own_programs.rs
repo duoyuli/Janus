@@ -37,6 +37,7 @@ async fn collaborator_on(kind: &str, opened: &str) {
     let h = harness(&format!("kind-{kind}"), &[("lead", false), ("m1", true)], json!({ "T1": ["skill:notes"] }));
     on_kind(&h, "m1", kind);
     h.app
+        .library
         .create_skill(&json!({ "name": "notes", "description": "整理会议记录", "content": "写下来。" }))
         .await
         .unwrap();

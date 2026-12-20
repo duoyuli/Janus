@@ -13,10 +13,6 @@
 use crate::app::App;
 use crate::engine::session::Holder;
 use crate::engine::session::Member;
-use crate::library::mcp::cards::{Card, START_WAIT, callable};
-use crate::library::mcp::client::Backend;
-use crate::library::mcp::rpc::*;
-use crate::library::{Resource, ResourceKind};
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;
@@ -24,6 +20,10 @@ use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::now_ms;
 use janus_code_mode::tool_text;
+use janus_library::mcp::cards::{Card, START_WAIT, callable};
+use janus_library::mcp::client::Backend;
+use janus_library::mcp::rpc::*;
+use janus_library::{Resource, ResourceKind};
 use janus_model::record::Actor;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
@@ -329,7 +329,7 @@ impl App {
     /// running runs too, neither listed nor started again.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
     fn routed_servers<R: Reach + ?Sized>(&self, who: &R) -> BTreeMap<String, Resource> {
-        let now: std::collections::HashMap<String, Resource> = match self.items() {
+        let now: std::collections::HashMap<String, Resource> = match self.library.items() {
             Ok(items) => items.into_iter().map(|i| (i.id.clone(), i)).collect(),
             Err(err) => {
                 janus_base::config::log(format!("the library could not be read for the MCP router: {err:#}"));
@@ -361,13 +361,14 @@ impl App {
         if let Some(old) = held.take() {
             old.stop();
         }
-        let crate::library::Body::Mcp { server } = &item.body else {
+        let janus_library::Body::Mcp { server } = &item.body else {
             bail!(tr!(who.lang(), "{} 不是 MCP 服务器", "{} is not an MCP server", item.name))
         };
         let sandbox = self.k.cfg.layout.server_sandbox(&item.id);
         self.agents.link_host(&sandbox)?;
         let open = || who.server_log(self, &item.name);
-        let b = Backend::start(server, &self.mcp_values(&item.id), &sandbox, &who.workdir(), open, START_WAIT).await?;
+        let b = Backend::start(server, &self.library.mcp_values(&item.id), &sandbox, &who.workdir(), open, START_WAIT)
+            .await?;
         if router.closed.load(Ordering::SeqCst) {
             b.stop();
             return Err(stopped(who.lang()));
@@ -381,7 +382,7 @@ impl App {
     async fn live_card<R: Reach>(self: &Arc<Self>, who: &Arc<R>, item: &Resource) -> Result<Card> {
         let b = self.backend(who, item).await?;
         let card = Card { tools: b.tools(START_WAIT).await?, said: b.said.lock().unwrap().clone() };
-        self.remember_card(item, &card);
+        self.library.remember_card(item, &card);
         Ok(card)
     }
 
@@ -399,7 +400,7 @@ impl App {
         let mut asking = vec![];
         for item in self.routed_servers(&**who).into_values() {
             let running = if fresh { None } else { who.router().running(&item.id) };
-            let known = if fresh { None } else { self.card(&item) };
+            let known = if fresh { None } else { self.library.card(&item) };
             let listed = match (running, known) {
                 (Some(b), _) => {
                     Some(b.tools(START_WAIT).await.map(|tools| Card { tools, said: b.said.lock().unwrap().clone() }))
@@ -471,7 +472,7 @@ impl App {
 
     /// Whether `who` is given `run_code`: code mode is on and some server has a tool.
     fn code_on(&self, servers: &[say::Server]) -> bool {
-        self.code_mode() && servers.iter().any(|s| !s.tools.is_empty())
+        self.library.code_mode() && servers.iter().any(|s| !s.tools.is_empty())
     }
 
     /// The tool `name` means for `who`: among the tools it can find now, else among what the
@@ -577,7 +578,7 @@ impl App {
             "initialize" => {
                 let servers = self.described(&who, DESCRIBE_WAIT).await;
                 let code = self.code_on(&servers);
-                initialize(&req, crate::library::MCP_ROUTER, &say::instructions(&servers, lang, code))
+                initialize(&req, janus_library::MCP_ROUTER, &say::instructions(&servers, lang, code))
             }
             "ping" => json!({}),
             "tools/list" => json!({ "tools": self.router_tools(&who).await }),
@@ -611,7 +612,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::McpServer;
+    use janus_library::McpServer;
 
     /// The sweep stops a server left unused for `IDLE` and leaves one in use.
     #[tokio::test]
@@ -623,7 +624,7 @@ mod tests {
             args: vec![script.to_string_lossy().into()],
             env_keys: vec![],
         };
-        let (values, log) = (crate::library::McpValues::default(), dir.join("log"));
+        let (values, log) = (janus_library::McpValues::default(), dir.join("log"));
         let sandbox = janus_base::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
         let start =
             || Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT);
@@ -651,7 +652,7 @@ mod tests {
             args: vec![script.to_string_lossy().into()],
             env_keys: vec![],
         };
-        let (values, log) = (crate::library::McpValues::default(), dir.join("log"));
+        let (values, log) = (janus_library::McpValues::default(), dir.join("log"));
         let sandbox = janus_base::layout::Sandbox { home: dir.join("home"), tmp: dir.join("tmp") };
         let started = Backend::start(&server, &values, &sandbox, &dir, || janus_base::util::open_log(&log), START_WAIT)
             .await

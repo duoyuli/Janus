@@ -4,8 +4,9 @@
 
 use crate::{Agent, AgentPhase, AgentView, Agents, AgentsConfig};
 use janus_base::layout::Layout;
+use janus_kernel::assets::Assets;
 use janus_kernel::{Config, Kernel};
-use janus_store::Db;
+use janus_store::{Check, Db};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -92,6 +93,18 @@ pub fn db(layout: &Layout) -> Db {
     janus_store::testkit::db(layout, crate::shape::check)
 }
 
+/// A kernel over the database in `dir` (a copy of the test template when there is none yet) that
+/// checks every setup object written with `check`, with the stand-in runtimes installed, the files
+/// built into Janus as `assets` gives them and what every part reads changed by `set`; no listener
+/// yet.
+pub fn kernel_with(dir: &Path, check: Check, assets: &'static Assets, set: impl FnOnce(&mut Config)) -> Arc<Kernel> {
+    std::fs::create_dir_all(dir).unwrap();
+    let mut cfg = config(dir);
+    set(&mut cfg);
+    stand_in_runtimes(&cfg.layout);
+    Kernel::new(janus_store::testkit::db(&cfg.layout, check), cfg, assets)
+}
+
 /// An `Agents` over the database in `dir` (a copy of the test template when there is none yet),
 /// with the stand-in runtimes installed.
 pub fn agents(dir: &Path) -> Arc<Agents> {
@@ -100,12 +113,7 @@ pub fn agents(dir: &Path) -> Arc<Agents> {
 
 /// `agents` with what every part reads changed by `set`.
 pub fn agents_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Agents> {
-    std::fs::create_dir_all(dir).unwrap();
-    let mut cfg = config(dir);
-    set(&mut cfg);
-    stand_in_runtimes(&cfg.layout);
-    let k = Kernel::new(db(&cfg.layout), cfg, Box::leak(Box::default()));
-    Agents::new(k, agents_config())
+    Agents::new(kernel_with(dir, crate::shape::check, Box::leak(Box::default()), set), agents_config())
 }
 
 /// Reads `backend/testdata/usage_cases.json` events the way the API writes them.

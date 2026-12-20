@@ -36,7 +36,8 @@ fn ran(app: &crate::app::App) -> Vec<(Option<String>, RanLog)> {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_conversation_alone_gets_the_shell_while_the_person_lets_it() {
     let (app, _d) = ready("shell-tools");
-    app.create_skill(&json!({ "name": "notes", "description": "记笔记时使用", "content": "先运行 notes init。" }))
+    app.library
+        .create_skill(&json!({ "name": "notes", "description": "记笔记时使用", "content": "先运行 notes init。" }))
         .await
         .unwrap();
     let about = |tools: &serde_json::Value, name: &str| -> String {

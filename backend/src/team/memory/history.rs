@@ -90,7 +90,7 @@ impl App {
                 bail!("{name}超过 {max} 个字符");
             }
         }
-        let refs = match self.find_team(&memory.team)? {
+        let refs = match self.library.find_team(&memory.team)? {
             Some(team) => refs::fresh(Path::new(&team.path), &memory.refs),
             None => memory.refs.clone(),
         };

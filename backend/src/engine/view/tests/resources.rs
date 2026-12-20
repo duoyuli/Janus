@@ -39,7 +39,7 @@ fn a_session_lists_what_it_was_given_and_why_not() {
 
     // How preparing each server went: `m1` is ready at its revision.
     let warm = |id: &str, revision: &str| {
-        (id == "m1" && revision == "r").then(|| crate::library::Warm::Ready { revision: "r".into(), tools: 1 })
+        (id == "m1" && revision == "r").then(|| janus_library::Warm::Ready { revision: "r".into(), tools: 1 })
     };
     let r = resources(Some(&delivered), &evs, &library, &warm, true, Lang::Zh);
     let probe = &r.mcp.rows[0];

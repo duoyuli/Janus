@@ -9,7 +9,7 @@ use crate::Kernel;
 use crate::records::RecordRow;
 use janus_model::record::LogOwner;
 use janus_model::record::status::RecordStatus;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, Weak};
 
 /// Something that happened, as a part tells it.
 #[derive(Clone, Copy, Debug)]
@@ -46,6 +46,23 @@ pub enum Happened<'a> {
 // @project-doc docs/architecture/20261116-modules.md#agent_parts
 pub trait Listener: Send + Sync {
     fn heard(&self, what: Happened<'_>);
+}
+
+/// A listener the bus holds without keeping it alive: a service object that holds the kernel and
+/// listens registers itself through this (`weakly`), so the two do not keep each other alive.
+pub struct Weakly<T>(Weak<T>);
+
+/// `listener` as the bus holds it, without keeping it alive.
+pub fn weakly<T: Listener + 'static>(listener: &Arc<T>) -> Arc<dyn Listener> {
+    Arc::new(Weakly(Arc::downgrade(listener)))
+}
+
+impl<T: Listener> Listener for Weakly<T> {
+    fn heard(&self, what: Happened<'_>) {
+        if let Some(listener) = self.0.upgrade() {
+            listener.heard(what);
+        }
+    }
 }
 
 /// The listeners, registered once.
@@ -92,6 +109,19 @@ mod tests {
         k.listen(vec![Arc::new(Ear("first", heard.clone())), Arc::new(Ear("second", heard.clone()))]);
         k.tell(Happened::TeamGone("t1"));
         assert_eq!(*heard.lock().unwrap(), ["first TeamGone(\"t1\")", "second TeamGone(\"t1\")"]);
+    }
+
+    /// A listener registered weakly hears while it lives and keeps nothing alive.
+    #[test]
+    fn a_weakly_registered_listener_is_not_kept_alive() {
+        let k = kernel("told-weakly");
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let ear = Arc::new(Ear("weak", heard.clone()));
+        k.listen(vec![weakly(&ear)]);
+        k.tell(Happened::SeatWanted);
+        drop(ear);
+        k.tell(Happened::TeamGone("t1"));
+        assert_eq!(*heard.lock().unwrap(), ["weak SeatWanted"]);
     }
 
     /// The listeners are registered once: a second registration is a mistake in the service.

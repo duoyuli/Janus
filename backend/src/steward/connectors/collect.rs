@@ -16,7 +16,6 @@
 
 use super::{Connector, ReadFor, Secrets, ToolInfo, Use, Way, call, mail};
 use crate::app::App;
-use crate::library::mcp::client::Backend;
 use crate::steward::agent::prompts;
 use crate::steward::agent::tools::tool;
 use crate::steward::agent::work::{Task, Wake};
@@ -28,6 +27,7 @@ use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::now_ms;
+use janus_library::mcp::client::Backend;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;

@@ -1,12 +1,11 @@
 mod api;
 mod app;
+mod artifact_tool;
 mod chat;
 mod cli;
 mod devices;
-mod employee;
 mod engine;
 mod inbox;
-mod library;
 mod setup;
 mod steward;
 mod team;
@@ -69,13 +68,6 @@ fn held_elsewhere(owner: &str, home: &str, packaged: bool) -> String {
 /// Whether this is a package build (the installer's), not one from source.
 const PACKAGED: bool = option_env!("JANUS_VERSION").is_some();
 
-/// The release this build is: the date version a package build sets (`JANUS_VERSION`), else
-/// the crate version. The app compares it with its own to tell a stale service.
-pub const VERSION: &str = match option_env!("JANUS_VERSION") {
-    Some(v) => v,
-    None => env!("CARGO_PKG_VERSION"),
-};
-
 // @project-doc docs/architecture/20261116-modules.md#startup
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -86,7 +78,7 @@ async fn main() -> Result<()> {
             std::process::exit(cli::main(std::env::args().skip(1).collect()).await)
         }
         Some("--version" | "-V") => {
-            println!("janus {VERSION}");
+            println!("janus {}", janus_base::config::VERSION);
             return Ok(());
         }
         Some("migrate") => {
@@ -116,7 +108,7 @@ async fn main() -> Result<()> {
         Some("--help" | "-h") => {
             println!(
                 "janus {}: local multi-agent workspace. Run without arguments to start the server.\n`janus migrate --dry-run` previews the data upgrade without changing anything.\n`janus guide` tells an agent how to set Janus up from a terminal (`janus status`, `janus agent`, `janus employee`, `janus steward`), on the running Janus.\n\nSettings (environment, else ~/.janus/config.toml): JANUS_HOME, JANUS_ADDR (addr), JANUS_NODE (node), JANUS_MAX_CONCURRENT_ATTEMPTS (max_concurrent_attempts), JANUS_MAX_RUNNING_RUNS (max_running_runs), JANUS_MAX_AGENT_SESSIONS (max_agent_sessions), JANUS_MAX_OPEN_CHATS (max_open_chats), JANUS_RUN_TOKEN_REFERENCE (run_token_reference), JANUS_HOST_HOME.\nFor tests only: JANUS_LAN_HOST, JANUS_WECHAT_URL (wechat_url), JANUS_CONNECTORS_URL (connectors_url), JANUS_MAIL_URL (mail_url), JANUS_APPLE_HELPER (apple_helper), JANUS_TRASH_DIR (trash_dir), JANUS_WIKI_LOCAL_REMOTES (wiki_local_remotes) and the JANUS_*_MS waits.\nSee docs/interfaces/20261031-configuration.md.",
-                VERSION
+                janus_base::config::VERSION
             );
             return Ok(());
         }
@@ -184,13 +176,17 @@ async fn main() -> Result<()> {
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
     app.recover()?;
-    app.sync_seeds()?;
+    app.library.sync_seeds()?;
     app.reset_stale_checks()?;
     app.check_outdated_agents()?;
     // Library sources: ask their remotes for news shortly after start, then every few hours.
-    periodic(&app, "library sources not checked", Duration::from_secs(30), library::CHECK_EVERY, |app| async move {
-        app.check_sources().await.map(drop)
-    });
+    periodic(
+        &app,
+        "library sources not checked",
+        Duration::from_secs(30),
+        janus_library::CHECK_EVERY,
+        |app| async move { app.library.check_sources().await.map(drop) },
+    );
     // ACP runtimes: ask npm for newer versions shortly after start, then every few hours, and
     // install what it finds without asking; a version the person pinned stays.
     // @project-doc docs/architecture/20261031-runtimes.md#update_check
@@ -265,7 +261,11 @@ async fn main() -> Result<()> {
     app.start_loops()?;
     // A git team with no memories yet gets its first consolidation from its commits.
     app.first_consolidations();
-    janus_base::config::log(format!("{VERSION} · http://{addr}  ·  home {}", app.k.cfg.layout.home().display()));
+    janus_base::config::log(format!(
+        "{} · http://{addr}  ·  home {}",
+        janus_base::config::VERSION,
+        app.k.cfg.layout.home().display()
+    ));
     // Phones on the local network, if the person let them in (`devices`).
     crate::api::lan::apply(&app);
     let service =

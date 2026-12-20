@@ -37,7 +37,6 @@ use crate::steward::store::teams::{Asked, ChatWho, Dispatch, DispatchState, Disp
 use crate::steward::store::wechat::WechatDelivery;
 use crate::steward::store::{Message, MessageKind, Via};
 use crate::steward::{Settings, TeamAccess};
-use crate::team::Team;
 use crate::team::run::queue::Origin;
 use anyhow::{Context, Result, anyhow, bail};
 use drafts::{DispatchAsk, goal_text, quoted, via_name};
@@ -47,6 +46,7 @@ use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::{RecordRow, RecordsPage};
+use janus_library::team::Team;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
@@ -210,7 +210,7 @@ impl App {
         if teams.is_empty() {
             return Ok(vec![]);
         }
-        let known: Vec<String> = self.teams()?.into_iter().map(|team| team.id).collect();
+        let known: Vec<String> = self.library.teams()?.into_iter().map(|team| team.id).collect();
         if let Some(id) = teams.iter().find(|(id, a)| **a != TeamAccess::Off && !known.contains(id)).map(|(id, _)| id) {
             bail!("团队 {id} 不存在");
         }
@@ -257,13 +257,13 @@ impl App {
     /// The teams the steward may draft for and move the runs of: those the person did not turn off,
     /// that still exist. It sees every team (`App::teams`).
     pub(super) fn open_teams(&self, s: &Settings) -> Result<Vec<Team>> {
-        Ok(self.teams()?.into_iter().filter(|team| s.team(&team.id).open()).collect())
+        Ok(self.library.teams()?.into_iter().filter(|team| s.team(&team.id).open()).collect())
     }
 
     /// A team it may draft for, by what the model calls it: its id or its name.
     fn steward_team(&self, s: &Settings, name: &str) -> Result<Team> {
         let name = name.trim();
-        let team = self.teams()?.into_iter().find(|team| team.id == name || team.name == name);
+        let team = self.library.teams()?.into_iter().find(|team| team.id == name || team.name == name);
         match team {
             Some(team) if s.team(&team.id).open() => Ok(team),
             Some(team) => bail!("用户把「{}」团队设成了「不能派」：你只能看，不能给它起草", team.name),
@@ -317,7 +317,7 @@ impl App {
     /// Every team of the person's: its folder, whether the steward may draft for it, its members,
     /// shared context, Loops and latest goals.
     fn list_teams(&self, s: &Settings, l: Lang) -> Result<String> {
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         if teams.is_empty() {
             return Ok(tr!(l, "用户还没有团队。", "The person has no team yet."));
         }
@@ -333,7 +333,7 @@ impl App {
                 .members
                 .iter()
                 .map(|m| {
-                    let (name, duty) = match self.employee(&m.employee) {
+                    let (name, duty) = match self.library.employee(&m.employee) {
                         Ok(employee) => (employee.name, employee.duty),
                         Err(_) => (m.employee.clone(), String::new()),
                     };
@@ -395,7 +395,7 @@ impl App {
         let employees: Vec<String> = self
             .k
             .db
-            .list::<crate::employee::Employee>()?
+            .list::<janus_library::employee::Employee>()?
             .into_iter()
             .filter(|e| !e.agent.is_empty())
             .map(|e| format!("- {}：{}", e.name, janus_base::text::one_line(&e.duty, 120)))
@@ -416,6 +416,7 @@ impl App {
     /// may pass work to, by name, chats, and how it does.
     pub(super) fn teams_prompt(&self, s: &Settings, l: Lang) -> Result<String> {
         let list: Vec<String> = self
+            .library
             .teams()?
             .iter()
             .map(|team| match s.team(&team.id).open() {
@@ -697,7 +698,7 @@ mod tests {
         app.k.db.put_config(janus_store::ConfigKind::Agent, "codex-1", &agent, 1).unwrap();
         let employee = |id: &str, name: &str, duty: &str| {
             let body = json!({ "id": id, "name": name, "duty": duty, "agent": "codex-1", "lead": true });
-            app.save_employee(&janus_base::testkit::input(body)).unwrap();
+            app.library.save_employee(&janus_base::testkit::input(body)).unwrap();
         };
         employee("ada", "Ada", "Plans the work");
         employee("bob", "Bob", "Writes the code");
@@ -706,7 +707,7 @@ mod tests {
         let team = |name: &str, context: &str| {
             let body = json!({ "name": name, "path": folder.to_string_lossy(), "lead": "ada",
                 "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": context, "aboutYou": true });
-            app.save_team(&janus_base::testkit::input(body)).unwrap()
+            app.library.save_team(&janus_base::testkit::input(body)).unwrap()
         };
         let (seen, hidden) = (team("Site", "Deploy on Fridays"), team("Secret", ""));
         // A team made is open to drafts at once, as the person would turn it on.
@@ -745,7 +746,7 @@ mod tests {
         assert!(app.k.db.drafts().unwrap().is_empty(), "turned off, its drafts go");
         let again = json!({ "id": hidden.id, "name": "Secret", "path": folder.to_string_lossy(), "lead": "ada",
             "members": [{ "employee": "ada" }, { "employee": "bob" }], "sharedContext": "", "aboutYou": true });
-        app.save_team(&janus_base::testkit::input(again)).unwrap();
+        app.library.save_team(&janus_base::testkit::input(again)).unwrap();
         assert_eq!(app.steward_settings().unwrap().team(&hidden.id), super::TeamAccess::Off);
         let mut settings = super::Settings::default();
         settings.teams.insert(seen.id.clone(), super::TeamAccess::Ask);

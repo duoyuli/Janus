@@ -18,7 +18,7 @@ use janus_model::record::RecordKind;
 /// request of 张小龙's.
 fn delivered_with_words(h: &Harness, id: &str) {
     let member = |key: &str, name: &str| {
-        let employee = h.app.employee(key).unwrap();
+        let employee = h.app.library.employee(key).unwrap();
         let mut m = serde_json::to_value(h.app.single_member(&employee).unwrap()).unwrap();
         m["id"] = json!(key);
         m["name"] = json!(name);
@@ -77,7 +77,7 @@ fn preference(title: &str) -> Value {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recruiter() {
     let h = harness("memory-follow-up", &[("lead", false), ("m1", true)], json!({}));
-    let recruiter = crate::employee::test_employee(
+    let recruiter = janus_library::testkit::test_employee(
         "recruiter",
         json!({ "name": "招聘顾问", "agent": "fake", "proposeEmployees": true }),
     );

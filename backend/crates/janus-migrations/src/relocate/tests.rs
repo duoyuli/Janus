@@ -1,9 +1,9 @@
 //! Version 14 moving a home of the first layout into the categories of `Layout`.
 
 use super::*;
-use crate::testkit::defaults;
 use janus_base::testkit::{git, resolved_dir, write};
 use janus_model::record::{RecordKind, SoloKind};
+use janus_model::testkit::default_employees;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
@@ -26,7 +26,7 @@ fn version_14_moves_the_first_layout_into_categories() {
 
     // The database, at the top, at data version 13.
     let mut conn = Connection::open(p("janus.db")).unwrap();
-    crate::upgrade(&mut conn, None, defaults()).unwrap();
+    crate::upgrade(&mut conn, None, default_employees()).unwrap();
     conn.pragma_update(None, "user_version", 13).unwrap();
     // The tables and columns had their names of then (versions 77, 87, 88, 91 and 95 renamed them).
     crate::testkit::before_solos(&conn);
@@ -119,7 +119,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     // The app starts before the service upgrades the home, and records its guidance in the new place.
     write(&layout.app_state().join("permissions.json"), "{\"new\":true}");
     adopt_db(&layout).unwrap();
-    let (db, report14) = crate::open(&layout, defaults()).unwrap();
+    let (db, report14) = crate::open(&layout, default_employees()).unwrap();
     assert_eq!((report14.from, report14.to), (13, crate::latest()));
     assert!(report14.backup.is_some_and(|b| b.starts_with(layout.backups())));
 

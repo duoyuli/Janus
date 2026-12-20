@@ -10,7 +10,7 @@ use std::sync::Arc;
 async fn served(name: &str) -> (Arc<App>, impl Fn() -> Janus) {
     let app = test_app(&janus_base::testkit::scratch::dir(&format!("cli-{name}")));
     // The default digital employees, as a start writes them.
-    app.sync_seeds().unwrap();
+    app.library.sync_seeds().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let service = router(app.clone(), Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();

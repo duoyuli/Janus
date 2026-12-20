@@ -99,7 +99,7 @@ fn listed(
 /// Every team that goal runs were made in, as their snapshots name it, deleted ones included
 /// and marked (`deleted`), and the teams with something at work now (`working`).
 pub(super) async fn teams(State(app): State<Arc<App>>) -> ApiResult {
-    let current = app.teams()?;
+    let current = app.library.teams()?;
     let mut listed = app.k.db.run_teams()?;
     for w in listed.iter_mut() {
         w["deleted"] = json!(!current.iter().any(|c| w["id"] == c.id.as_str()));
@@ -241,7 +241,7 @@ pub(super) async fn proposal(
     let mut out = json!(open);
     out["groups"] = json!(open.groups(lang));
     for (row, employee) in out["employees"].as_array_mut().into_iter().flatten().zip(&open.employees) {
-        row["displayInitials"] = json!(crate::employee::initials(
+        row["displayInitials"] = json!(janus_library::employee::initials(
             row["initials"].as_str().unwrap_or(""),
             row["name"].as_str().unwrap_or("")
         ));

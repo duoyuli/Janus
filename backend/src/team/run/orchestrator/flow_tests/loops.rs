@@ -714,7 +714,7 @@ async fn a_deleted_teams_loop_and_memories_go_with_it() {
     let h = harness("loops-team-gone", &[("lead", false), ("m1", false)], json!({}));
     let (id, solo) = new_loop(&h, "看看有什么新 issue", Value::Null, false).await;
     super::memory::write_memory(&h, "ws", "n1", "先装依赖");
-    h.app.delete_team("ws").unwrap();
+    h.app.library.delete_team("ws").unwrap();
     assert!(h.app.k.db.memories("ws").unwrap().is_empty(), "the memories go at once");
     let gone = settle(&h.app, Duration::from_secs(10), || {
         h.app.loop_def(&id).is_err() && h.app.k.db.record(&solo).unwrap().is_none()

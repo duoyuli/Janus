@@ -14,7 +14,6 @@ pub(crate) use projects::project_name;
 pub use propose::*;
 
 use crate::app::App;
-use crate::employee::Employee;
 use crate::engine::action::By;
 use crate::engine::action::RecordAction;
 use crate::engine::action::SessionTarget;
@@ -26,6 +25,7 @@ use anyhow::bail;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_library::employee::Employee;
 use janus_model::chat::{ChatDir, ChatPlace, ChatWith};
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::Actor;
@@ -103,7 +103,7 @@ impl App {
         let ChatStart { id, with, employee, project, text, images } = c;
         let project = match project.trim() {
             "" => None,
-            typed => Some(self.existing_folder(typed)?),
+            typed => Some(self.library.existing_folder(typed)?),
         };
         let member = self.single_member(&employee)?;
         let (dir, workdir) = match project {
@@ -159,7 +159,7 @@ impl App {
     /// this chat over its own (`with_picks`).
     fn chat_with(&self, req: &NewChat) -> Result<(ChatWith, Employee)> {
         let (with, employee) = match (req.employee.trim(), req.agent.trim()) {
-            (employee, "") if !employee.is_empty() => (ChatWith::Employee, self.employee(employee)?),
+            (employee, "") if !employee.is_empty() => (ChatWith::Employee, self.library.employee(employee)?),
             ("", agent) if !agent.is_empty() => (ChatWith::Agent, self.bare_agent(agent)?),
             _ => bail!("选一名数字员工或一个 Agent，只选一个"),
         };

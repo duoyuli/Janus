@@ -569,7 +569,7 @@ impl App {
         let mut runs: Vec<&str> = notes.values().flatten().map(|t| t.run.as_str()).collect();
         runs.sort_unstable();
         runs.dedup();
-        let teams = if runs.is_empty() { vec![] } else { self.teams()? };
+        let teams = if runs.is_empty() { vec![] } else { self.library.teams()? };
         let dispatches: HashMap<String, Dispatch> =
             self.k.db.dispatches_of_runs(&runs)?.into_iter().filter_map(|d| Some((d.run.clone()?, d))).collect();
         let mut about = HashMap::new();

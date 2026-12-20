@@ -6,9 +6,9 @@
 use super::*;
 use crate::chat::ChatStart;
 use crate::chat::store::ChatsDb;
-use crate::employee::Employee;
 use janus_agents::Agent;
 use janus_kernel::records::RecordsDb;
+use janus_library::employee::Employee;
 use janus_model::chat::ChatWith;
 use janus_model::record::Actor;
 use janus_model::record::log::Event;
@@ -101,7 +101,7 @@ impl App {
     /// Who a chat is with, by name: the employee's or the Agent's, or its id once it is gone.
     pub(super) fn chat_who_name(&self, who: &ChatWho) -> String {
         match who {
-            ChatWho::Employee(id) => self.employee(id).map(|e| e.name).unwrap_or_else(|_| id.clone()),
+            ChatWho::Employee(id) => self.library.employee(id).map(|e| e.name).unwrap_or_else(|_| id.clone()),
             ChatWho::Agent(id) => self.agents.agent(id).map(|a| a.name).unwrap_or_else(|_| id.clone()),
         }
     }
@@ -110,7 +110,7 @@ impl App {
     pub(in crate::steward) fn passed(&self, d: &Dispatch) -> PassedTo {
         match &d.to {
             DispatchTo::Team(team) => {
-                PassedTo::Team { team: self.team(team).map(|team| team.name).unwrap_or_else(|_| team.clone()) }
+                PassedTo::Team { team: self.library.team(team).map(|team| team.name).unwrap_or_else(|_| team.clone()) }
             }
             DispatchTo::Chat { with, .. } => PassedTo::Chat { with: self.chat_who_name(with) },
         }
@@ -137,7 +137,7 @@ impl App {
     ) -> Result<()> {
         let DispatchTo::Chat { project, with } = &d.to else { bail!("这份草稿是给团队的") };
         let (with, employee) = match with {
-            ChatWho::Employee(id) => (ChatWith::Employee, self.employee(id)?),
+            ChatWho::Employee(id) => (ChatWith::Employee, self.library.employee(id)?),
             ChatWho::Agent(id) => (ChatWith::Agent, self.agent_as_last_chatted(id)?),
         };
         let images = said.map(|m| self.steward_images_of(m)).unwrap_or_default();

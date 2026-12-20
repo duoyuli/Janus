@@ -9,7 +9,6 @@ use super::{
     fault_of, mail,
 };
 use crate::app::App;
-use crate::library::mcp::client::{Backend, Refused};
 use crate::steward::Source;
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
@@ -17,6 +16,7 @@ use janus_base::problem::{Problem, account};
 use janus_base::tr;
 use janus_base::util::{new_id, now_ms};
 use janus_base::wire_enum;
+use janus_library::mcp::client::{Backend, Refused};
 use rmcp::transport::auth::AuthorizationManager;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -782,14 +782,14 @@ fn given_name(c: &Connector, name: &str, l: Lang) -> String {
 /// config starts with a command is refused: only remote ones are supported.
 fn custom_url(ask: &ConnectAsk) -> Result<String> {
     if let Some(config) = ask.config.as_deref().filter(|c| !c.trim().is_empty()) {
-        let (found, warnings) = crate::library::mcp::parse_config(config)?;
-        let remote = found.iter().find(|f| !matches!(f.server, crate::library::McpServer::Stdio { .. }));
+        let (found, warnings) = janus_library::mcp::parse_config(config)?;
+        let remote = found.iter().find(|f| !matches!(f.server, janus_library::McpServer::Stdio { .. }));
         return match remote {
             Some(f) => match &f.server {
-                crate::library::McpServer::Http { url, .. } | crate::library::McpServer::Sse { url, .. } => {
+                janus_library::McpServer::Http { url, .. } | janus_library::McpServer::Sse { url, .. } => {
                     Ok(check_server_url(url)?.to_string())
                 }
-                crate::library::McpServer::Stdio { .. } => unreachable!("filtered above"),
+                janus_library::McpServer::Stdio { .. } => unreachable!("filtered above"),
             },
             None if !found.is_empty() => bail!("这是用命令在本机启动的服务器，暂时只支持远程服务器（http、sse）"),
             None => bail!("配置里没有能用的服务器：{}", warnings.join("；")),
@@ -802,8 +802,8 @@ fn custom_url(ask: &ConnectAsk) -> Result<String> {
 /// The headers a pasted config names for its server: its sign-in, kept as a token login's.
 fn custom_secrets(ask: &ConnectAsk) -> Result<Secrets> {
     if let Some(config) = ask.config.as_deref().filter(|c| !c.trim().is_empty())
-        && let Ok((found, _)) = crate::library::mcp::parse_config(config)
-        && let Some(f) = found.iter().find(|f| !matches!(f.server, crate::library::McpServer::Stdio { .. }))
+        && let Ok((found, _)) = janus_library::mcp::parse_config(config)
+        && let Some(f) = found.iter().find(|f| !matches!(f.server, janus_library::McpServer::Stdio { .. }))
         && !f.values.headers.is_empty()
     {
         return Ok(Secrets::Token(f.values.headers.clone()));

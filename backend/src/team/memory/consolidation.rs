@@ -11,7 +11,6 @@ use crate::engine::session::Steer;
 use crate::engine::session::converse::Next;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
-use crate::team::Team;
 use crate::team::memory::commits::{self, Commit, Span};
 use crate::team::memory::said::{Said, Speaker};
 use crate::team::memory::store::MemoryDb;
@@ -21,6 +20,7 @@ use janus_base::pill::Tone;
 use janus_base::turn::Turns;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::{Happened, Listener};
+use janus_library::team::Team;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::log::ev;
@@ -196,7 +196,7 @@ impl App {
     /// The commits team `team_id`'s first consolidation is told, when it is due one: it reads
     /// them, was never consolidated, has no memories, and there are some.
     fn first_due(&self, team_id: &str) -> Result<Option<Outside>> {
-        let Some(team) = self.find_team(team_id)? else { return Ok(None) };
+        let Some(team) = self.library.find_team(team_id)? else { return Ok(None) };
         if !team.read_commits || !self.consolidations(team_id)?.is_empty() || !self.k.db.memories(team_id)?.is_empty() {
             return Ok(None);
         }
@@ -225,7 +225,7 @@ impl App {
     /// At start, every team gets its first consolidation from its commits if it is due
     /// (`first_from_commits`), one after another.
     pub fn first_consolidations(&self) {
-        for team in janus_base::config::logged(self.teams(), "reading the teams").unwrap_or_default() {
+        for team in janus_base::config::logged(self.library.teams(), "reading the teams").unwrap_or_default() {
             self.first_from_commits(&team.id);
         }
     }
@@ -352,7 +352,7 @@ impl App {
         team_id: &str,
         read: Option<(Option<String>, Outside)>,
     ) -> std::result::Result<String, Refused> {
-        let team = self.team(team_id)?;
+        let team = self.library.team(team_id)?;
         let last_id = |c: &[janus_kernel::records::RecordRow]| c.first().map(|d| d.id.clone());
         // The commits are read before the turn is taken: git can take a while, and the turn holds
         // every team's start up.
@@ -382,7 +382,8 @@ impl App {
         let employee = self.k.db.get::<Employee>(&team.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
         // The lead's agent, model, Skills and MCP do the consolidation, but not the employee's own
         // instructions: they say how it does its work, and consolidating is not that work.
-        let member = crate::team::Member { employee_prompt: String::new(), ..self.single_member(&employee)? };
+        let member =
+            crate::engine::session::Member { employee_prompt: String::new(), ..self.single_member(&employee)? };
         let deleted = self.k.db.user_deleted_memories(team_id)?;
         let id = janus_base::util::new_id("r");
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
@@ -424,7 +425,7 @@ impl App {
     /// running now, the last one, how many delivered runs came since, and whether one can start now.
     /// Runs git: off the async runtime's threads.
     pub fn memories(&self, team: &str, lang: Lang) -> Result<Value> {
-        let the_team = self.team(team)?;
+        let the_team = self.library.team(team)?;
         let path = the_team.path.clone();
         let consolidations = self.consolidations(team)?;
         let running = consolidations.iter().find(|d| working(d));
@@ -579,7 +580,7 @@ When you finish: send a message whose first line says what you changed (how many
         if !delivered || !self.k.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
             return Ok(None);
         }
-        let Some(team) = self.run_team(run).map(|t| self.find_team(&t)).transpose()?.flatten() else {
+        let Some(team) = self.run_team(run).map(|t| self.library.find_team(&t)).transpose()?.flatten() else {
             return Ok(None);
         };
         let memories: Vec<Memory> = self

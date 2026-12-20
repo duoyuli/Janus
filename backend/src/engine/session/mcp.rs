@@ -36,6 +36,6 @@ impl App {
 
     /// The router's entry for a session in `seat`, beside the board's: same token rule.
     pub(crate) fn tools_server<H: Holder + ?Sized>(&self, h: &H, seat: &SessionKey) -> Value {
-        self.session_server(h, seat, crate::library::MCP_ROUTER, "/tools")
+        self.session_server(h, seat, janus_library::MCP_ROUTER, "/tools")
     }
 }

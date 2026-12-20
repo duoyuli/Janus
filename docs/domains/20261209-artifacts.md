@@ -28,7 +28,7 @@ Artifact 是 Agent 交给用户的一页 HTML：报告、图表、交互原型�
 <a id="storage"></a>
 ## 存储与版本
 
-规则在 `backend/src/library/artifacts/mod.rs`，存储在 Run 的数据目录（`RecordDirs::artifacts`）：
+规则在 `backend/crates/janus-library/src/artifacts/mod.rs`，存储在 Run 的数据目录（`RecordDirs::artifacts`）：
 
 ```text
 data/{runs|chats|loops}/<run id>/artifacts/<artifact>/v<n>/

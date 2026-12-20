@@ -39,7 +39,7 @@ impl App {
     /// why it has no team memory.
     fn session_team<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> std::result::Result<String, String> {
         let team = match access {
-            MemoryAccess::Read => self.team_at(&h.hub().workdir).map(|t| t.id),
+            MemoryAccess::Read => self.library.team_at(&h.hub().workdir).map(|t| t.id),
             MemoryAccess::Write | MemoryAccess::Consolidate => self.run_team(&h.hub().id),
         };
         team.ok_or_else(|| {
@@ -65,7 +65,7 @@ impl App {
     fn refs_root<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess, team: &str) -> PathBuf {
         match access {
             MemoryAccess::Consolidate => {
-                janus_base::config::logged(self.find_team(team), "reading a consolidation's team")
+                janus_base::config::logged(self.library.find_team(team), "reading a consolidation's team")
                     .flatten()
                     .map(|team| PathBuf::from(team.path))
                     .unwrap_or_default()

@@ -91,7 +91,13 @@ impl App {
     /// recruiter while it is there with an Agent to run on, as a chat in a folder of its own.
     pub(super) fn suggested_for(&self, by: &NotedBy, l: Lang) -> Option<Value> {
         let NotedBy::Consolidation { .. } = by else { return None };
-        let e = self.k.db.get::<crate::employee::Employee>(RECRUITER).ok().flatten().filter(|e| !e.agent.is_empty())?;
+        let e = self
+            .k
+            .db
+            .get::<janus_library::employee::Employee>(RECRUITER)
+            .ok()
+            .flatten()
+            .filter(|e| !e.agent.is_empty())?;
         let name = &e.name;
         Some(json!({ "employee": e.id, "name": name, "label": tr!(l, "交给 {name}", "Pass to {name}") }))
     }

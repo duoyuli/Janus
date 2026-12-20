@@ -126,7 +126,7 @@ pub(super) fn harness_with(
             .put_config(
                 ConfigKind::Employee,
                 id,
-                &crate::employee::test_employee(
+                &janus_library::testkit::test_employee(
                     id,
                     json!({
                         "agent": "fake",

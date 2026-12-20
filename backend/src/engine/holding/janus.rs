@@ -5,11 +5,10 @@
 
 use super::{Holding, on_holding};
 use crate::app::App;
+use crate::artifact_tool::ArtifactTool;
 use crate::chat::ChatTool;
 use crate::engine::session::calls::CallEnd;
 use crate::engine::session::turn::summarize_input;
-use crate::library::artifacts::tool::ArtifactTool;
-use crate::library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
 use crate::team::loops::LoopTool;
 use crate::team::memory::MemoryTool;
 use crate::team::run::board::tools::{LeadTool, MemberTool};
@@ -19,6 +18,7 @@ use janus_base::lang::Lang;
 use janus_base::text::clip;
 use janus_base::tr;
 use janus_code_mode::tool_text;
+use janus_library::mcp::rpc::{METHOD_NOT_FOUND, initialize, rpc_error, rpc_result};
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
@@ -232,7 +232,7 @@ impl App {
         let mut tools = holding.tools(seat);
         if let Holding::Solo(solo) = holding
             && solo.kind == janus_model::record::SoloKind::Chat
-            && self.team_at(&solo.hub.workdir).is_some()
+            && self.library.team_at(&solo.hub.workdir).is_some()
         {
             tools.memory = Some(MemoryAccess::Read);
         }

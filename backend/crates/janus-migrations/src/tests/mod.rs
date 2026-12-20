@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::testkit::*;
+use janus_model::testkit::default_employees;
 use serde_json::json;
 
 // The upgrades of each area are in their own file under `migrations/tests/`; this file keeps the
@@ -81,7 +82,7 @@ fn field_steps_apply_once() {
 fn a_fresh_database_is_the_written_out_schema() {
     let home = janus_base::testkit::scratch::dir("migrate-schema");
     let layout = Layout::new(&home);
-    let (db, _) = super::open(&layout, defaults()).unwrap();
+    let (db, _) = super::open(&layout, default_employees()).unwrap();
     let dumped = janus_store::dump::dump(&db.conn()).unwrap();
     drop(db);
     assert_eq!(files(&home, &home), ["data/janus.db"], "opening a new database leaves only the database");
@@ -91,7 +92,7 @@ fn a_fresh_database_is_the_written_out_schema() {
         !bytes.windows(home_path.len()).any(|w| w == home_path.as_bytes()),
         "a new database names no path in its home"
     );
-    let schema = schema(defaults()).unwrap();
+    let schema = schema(default_employees()).unwrap();
     assert_eq!(fixed_times(&dumped), schema, "a database in a home and one in memory end up alike");
     let recorded = std::fs::read_to_string(janus_store::testkit::schema_path()).unwrap();
     assert!(recorded == schema, "新数据库的结构变了：运行 just data-shape 更新 testdata/schema.sql。");

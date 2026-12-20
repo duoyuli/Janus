@@ -123,6 +123,7 @@ impl App {
             "" => None,
             name => {
                 let team = self
+                    .library
                     .teams()?
                     .into_iter()
                     .find(|team| team.id == name || team.name == name)
@@ -353,7 +354,7 @@ impl App {
     /// The follow-ups still open, for a wake's system prompt.
     fn open_follow_ups_text(&self, l: Lang) -> Result<String> {
         let c = self.k.clock();
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let open: Vec<String> = self
             .k
             .db
@@ -438,7 +439,7 @@ impl App {
 
     /// The teams the steward may name in a follow-up, for its prompt: a line each.
     pub(super) fn follow_up_teams(&self, l: Lang) -> Result<String> {
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         if teams.is_empty() {
             return Ok(String::new());
         }
@@ -496,7 +497,7 @@ impl App {
         let (run, to) = match ask.to {
             FollowUpTo::Team { team } => self.follow_up_to_team(&f, &team, goal)?,
             FollowUpTo::Employee { employee, project } => {
-                let e = self.employee(&employee).context("没有这名数字员工")?;
+                let e = self.library.employee(&employee).context("没有这名数字员工")?;
                 if e.agent.is_empty() {
                     bail!("数字员工「{}」还没有绑定 Agent", e.name);
                 }
@@ -523,7 +524,7 @@ impl App {
     /// already, and nothing is left to write once the run is there; a run that cannot be queued
     /// puts the follow-up back. Sent again after its run stopped or failed, under a key of its own.
     fn follow_up_to_team(&self, f: &FollowUp, team: &str, goal: &str) -> Result<(String, PassedTo)> {
-        let team = self.team(team).context("没有这个团队")?;
+        let team = self.library.team(team).context("没有这个团队")?;
         let was = f.sent.as_ref().map(|t| t.run.as_str());
         let key = match was {
             None => format!("follow-up:{}", f.id),
@@ -557,7 +558,7 @@ impl App {
     ) -> Result<(String, PassedTo)> {
         let project = match project.trim() {
             "" => String::new(),
-            typed => self.existing_folder(typed)?.to_string_lossy().into_owned(),
+            typed => self.library.existing_folder(typed)?.to_string_lossy().into_owned(),
         };
         let now = now_ms();
         let sent = Sent { to: DispatchTarget::Chat, run: new_id("r") };
@@ -648,7 +649,7 @@ impl App {
     /// the team it is for, the goal it would go with, and the run or the chat it went to.
     pub(super) fn follow_up_rows(&self, c: &Clock, l: Lang) -> Result<Vec<Value>> {
         let now = c.now;
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         self.k
             .db
             .follow_ups(now - SETTLED_MS)?
@@ -702,7 +703,7 @@ impl App {
         &self,
         sent: &Sent,
         row: &janus_kernel::records::RecordRow,
-        team: Option<&crate::team::Team>,
+        team: Option<&janus_library::team::Team>,
         l: Lang,
     ) -> Result<Value> {
         let to = match sent.to {
@@ -764,7 +765,7 @@ impl App {
 
     /// The teams a follow-up can go to: every team, as the person sends it themselves.
     fn follow_up_targets(&self) -> Result<Vec<Value>> {
-        Ok(self.teams()?.iter().map(|team| json!({ "id": team.id, "name": team.name })).collect())
+        Ok(self.library.teams()?.iter().map(|team| json!({ "id": team.id, "name": team.name })).collect())
     }
 
     /// What a follow-up's chat offers, as a draft's chat does: the folders (a new empty one, the

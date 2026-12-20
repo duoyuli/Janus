@@ -18,13 +18,13 @@
 #[cfg(test)]
 mod connect_tests;
 use crate::app::App;
-use crate::library::mcp::client::{Backend, Refused};
 use crate::steward::Source;
 use crate::steward::sources::Pace;
 use anyhow::{Context, Result, bail};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_library::mcp::client::{Backend, Refused};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
@@ -769,10 +769,10 @@ impl App {
     async fn reach(&self, url: &str, transport: Transport, headers: Vec<(String, String)>) -> Result<Arc<Backend>> {
         let keys: Vec<String> = headers.iter().map(|(k, _)| k.clone()).collect();
         let server = match transport {
-            Transport::Http => crate::library::McpServer::Http { url: url.to_string(), header_keys: keys },
-            Transport::Sse => crate::library::McpServer::Sse { url: url.to_string(), header_keys: keys },
+            Transport::Http => janus_library::McpServer::Http { url: url.to_string(), header_keys: keys },
+            Transport::Sse => janus_library::McpServer::Sse { url: url.to_string(), header_keys: keys },
         };
-        let values = crate::library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
+        let values = janus_library::McpValues { headers: headers.into_iter().collect(), ..Default::default() };
         let tmp = self.k.cfg.layout.steward_tmp();
         let sandbox = janus_base::layout::Sandbox { home: tmp.clone(), tmp: tmp.clone() };
         let log = self.k.cfg.layout.steward_log();
@@ -948,7 +948,7 @@ mod tests {
 
     #[test]
     fn a_refusal_tells_login_from_limit_from_down() {
-        let refused = |status| anyhow::Error::from(Refused::for_test(status));
+        let refused = |status| anyhow::Error::from(janus_library::testkit::refused(status));
         assert_eq!(fault_of(&refused(401)), Fault::Login);
         assert_eq!(fault_of(&refused(403)), Fault::Limited);
         assert_eq!(fault_of(&refused(502)), Fault::Down);

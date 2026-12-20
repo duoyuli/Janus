@@ -18,8 +18,9 @@ async fn library(app: &crate::app::App, starts: &Path) {
     let config = json!({ "mcpServers": { "probe": {
         "command": "python3", "args": [script], "env": { "FAKE_MCP_LOG": starts },
     } } });
-    app.import_mcp_config(&config.to_string()).await.unwrap();
-    app.create_skill(&json!({ "name": "release-notes", "description": "写发布说明时使用", "content": "按模板写。" }))
+    app.library.import_mcp_config(&config.to_string()).await.unwrap();
+    app.library
+        .create_skill(&json!({ "name": "release-notes", "description": "写发布说明时使用", "content": "按模板写。" }))
         .await
         .unwrap();
 }

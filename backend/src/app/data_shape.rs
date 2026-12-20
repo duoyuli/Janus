@@ -7,40 +7,33 @@
 
 use anyhow::Result;
 use janus_store::ConfigKind;
-use janus_store::shape::{SHAPES, fields, round_trip};
+use janus_store::shape::{SHAPES, round_trip};
 use rusqlite::Connection;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
-/// Fields of a team's member entries.
-const MEMBER_ENTRY: (&[&str], &[&str]) = (&["employee"], &["clones"]);
-
 /// What is wrong with a stored object of `kind`, in words; empty when it has the latest shape.
+/// The kinds of the parts in this package are checked here, the others by their package
+/// (`janus_library::shape`, which hands the plain JSON kinds to `janus_agents::shape`).
 pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
     match kind {
-        ConfigKind::Resource => round_trip::<crate::library::Resource>(data),
-        ConfigKind::LibrarySource => round_trip::<crate::library::Source>(data),
         // A team Loop (`orchestrator/loops.rs`).
         ConfigKind::Loop => round_trip::<crate::team::loops::LoopDef>(data),
         ConfigKind::Meta => vec![],
         // The steward (`steward`).
         ConfigKind::Steward => round_trip::<crate::steward::Settings>(data),
         ConfigKind::StewardSource => round_trip::<crate::steward::Source>(data),
-        ConfigKind::Team => {
-            let mut problems = janus_agents::shape::check(kind, data);
-            for m in data["members"].as_array().into_iter().flatten() {
-                problems.extend(fields(m, MEMBER_ENTRY.0, MEMBER_ENTRY.1).into_iter().map(|p| format!("members: {p}")));
-            }
-            problems
-        }
-        ConfigKind::Employee
+        ConfigKind::Resource
+        | ConfigKind::LibrarySource
+        | ConfigKind::Team
+        | ConfigKind::Employee
         | ConfigKind::HostEnv
         | ConfigKind::Language
         | ConfigKind::TimeZone
         | ConfigKind::CodeMode
         | ConfigKind::LibrarySettings
         | ConfigKind::PhoneAccess
-        | ConfigKind::Agent => janus_agents::shape::check(kind, data),
+        | ConfigKind::Agent => janus_library::shape::check(kind, data),
     }
 }
 
@@ -108,7 +101,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         ),
         (
             ConfigKind::Resource,
-            back::<crate::library::Resource>,
+            back::<janus_library::Resource>,
             vec![
                 item(json!({ "type": "created" }), json!({ "kind": "skill" })),
                 item(
@@ -127,7 +120,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         ),
         (
             ConfigKind::LibrarySource,
-            back::<crate::library::Source>,
+            back::<janus_library::Source>,
             vec![json!({
                 "id": "s", "url": "u", "cloneUrl": "c", "repo": "o/n", "gitRef": "", "path": "", "commit": "c",
                 "fetchedAt": 1, "latest": "", "checkError": "", "checkedAt": 1, "updateError": "",
@@ -187,7 +180,7 @@ pub fn snapshot() -> anyhow::Result<Value> {
         "kinds": kinds,
         "typedKinds": typed,
         "agentFields": janus_agents::shape::agent_fields(),
-        "teamMembers": { "required": MEMBER_ENTRY.0, "optional": MEMBER_ENTRY.1 },
+        "teamMembers": { "required": janus_library::shape::MEMBER_ENTRY.0, "optional": janus_library::shape::MEMBER_ENTRY.1 },
     }))
 }
 
@@ -221,7 +214,7 @@ pub fn problems(conn: &Connection) -> Result<Vec<String>> {
         }
     }
     // A digital employee's versions keep it as it was saved, so a change to its fields reaches them
-    // too (`employee::history`).
+    // too (`janus_library::employee::history`).
     let versions: Vec<(String, i64, String)> = conn
         .prepare("SELECT employee_id, version, data FROM employee_revisions ORDER BY employee_id, version")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?

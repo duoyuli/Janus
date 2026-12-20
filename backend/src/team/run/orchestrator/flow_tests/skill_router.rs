@@ -12,11 +12,12 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
     let h = harness("skill-router", &[("lead", false), ("m1", false)], json!({ "T1": ["skill:notes"] }));
     let notes = h
         .app
-        .create_skill(&json!({ "name": "notes", "description": "把会议记录整理成决定和待办。在用户要整理会议记录时使用", "content": "写下来。" }))
+        .library.create_skill(&json!({ "name": "notes", "description": "把会议记录整理成决定和待办。在用户要整理会议记录时使用", "content": "写下来。" }))
         .await
         .unwrap();
     let alpha = h
         .app
+        .library
         .create_skill(&json!({ "name": "alpha", "description": "写周报", "content": "照模板写。" }))
         .await
         .unwrap();
@@ -45,7 +46,7 @@ async fn a_skill_found_in_the_catalog_is_read_recorded_and_counted() {
     assert_eq!(used[0].data.as_ref().unwrap()["item"], json!(notes.id));
 
     // The library counts the session, and points at what keeps a skill from being found.
-    let lib = h.app.library_view().unwrap();
+    let lib = h.app.library.library_view().unwrap();
     let item = |id: &str| lib["resources"].as_array().unwrap().iter().find(|i| i["id"] == id).unwrap().clone();
     assert_eq!(item(&notes.id)["uses"]["sessions"], 1);
     assert!(item(&notes.id)["uses"]["lastAt"].is_i64());

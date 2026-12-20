@@ -31,7 +31,7 @@ impl App {
     /// first, then the teams' folders; only those still there.
     // @project-doc docs/domains/20261120-chats.md#chat_app
     pub fn chat_projects(&self) -> Result<Vec<Project>> {
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let recent = self.k.db.chat_projects(OFFERED_PROJECTS)?;
         let mut seen = HashSet::new();
         let projects = recent
@@ -50,7 +50,7 @@ impl App {
     /// What a chat in project `typed` will do there (`ProjectNote`), for the person to see before
     /// they start it.
     pub async fn project_note(&self, typed: &str) -> Result<ProjectNote> {
-        let path = self.existing_folder(typed)?;
+        let path = self.library.existing_folder(typed)?;
         let l = self.k.language();
         let mut line =
             vec![l.pick("直接在这个文件夹里改，不另建副本", "Works in this folder itself, no copy").to_string()];
@@ -81,7 +81,7 @@ impl App {
                 ),
             })
             .collect();
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let path_text = path.to_string_lossy().into_owned();
         let name = teams.iter().find(|team| team.path == path_text).map(|team| team.name.clone());
         let project = Project { name: name.unwrap_or_else(|| project_name(&path)), path: path_text };

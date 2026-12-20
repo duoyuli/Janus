@@ -109,7 +109,7 @@ wire_enum! {
         ListFolder = "list_folder",
         ProposeTidy = "propose_tidy",
         ResolveConflicts = "resolve_conflicts",
-        /// The library's router (`crate::library`) names these three.
+        /// The library's router (`janus_library`) names these three.
         FindTools = "find_tools",
         Call = "call_tool",
         RunCode = "run_code",

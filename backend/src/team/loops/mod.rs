@@ -6,7 +6,6 @@
 //! as `loop.scheduled` events, and held in memory only as a clock.
 
 use crate::app::App;
-use crate::employee::Employee;
 use crate::engine::action::Refused;
 use crate::engine::session::SendTo;
 use crate::engine::session::Sender;
@@ -30,6 +29,7 @@ use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::told::{Happened, Listener};
+use janus_library::employee::Employee;
 use janus_model::record::Actor;
 use janus_model::record::SoloKind;
 use janus_model::record::events::EventKind;
@@ -301,7 +301,7 @@ impl App {
     // @project-doc docs/domains/20261121-loops.md#loop_model
     pub async fn create_loop(self: &Arc<Self>, team_id: &str, body: &Value) -> Result<Value> {
         let (name, prompt, schedule) = loop_fields(body, &self.k.time_zone())?;
-        let team = self.team(team_id)?;
+        let team = self.library.team(team_id)?;
         let employee = self.k.db.get::<Employee>(&team.lead)?.context("团队没有负责人，先在团队设置里选一名负责人")?;
         let member = self.single_member(&employee)?;
         let workdir = PathBuf::from(&team.path);
@@ -335,7 +335,7 @@ impl App {
             self.save_loop(&def)?;
         }
         // Its team may have been deleted meanwhile, after it listed its Loops to delete.
-        if self.team(team_id).is_err() {
+        if self.library.team(team_id).is_err() {
             self.delete_loop(&id).await?;
             bail!("团队 {team_id} 已经删除");
         }
@@ -523,7 +523,7 @@ impl App {
         self.loops.bell.notify_one();
         let _ = self.k.changes.send(Change::Loop(id.to_string()));
         let woke = async {
-            let team = self.team(&def.team)?;
+            let team = self.library.team(&def.team)?;
             let place = self.loop_place(&def, Path::new(&team.path)).await?;
             self.follow_team(&def, &place.workdir).await?;
             let (seen_at, base) = match &place.copy {
@@ -614,7 +614,7 @@ impl App {
     /// worktree still names), keeping what it left there as a patch like a deleted run's.
     async fn drop_loop_worktree(&self, def: &LoopDef) -> Result<()> {
         let path = RecordKind::Solo(SoloKind::Loop).dirs(&self.k.cfg.layout, &def.solo).work;
-        let team_dir = self.find_team(&def.team)?.map(|team| PathBuf::from(team.path));
+        let team_dir = self.library.find_team(&def.team)?.map(|team| PathBuf::from(team.path));
         let top = match &team_dir {
             Some(dir) => janus_base::git::query(dir, &["rev-parse", "--show-toplevel"])
                 .await
@@ -861,7 +861,7 @@ impl App {
     /// A Loop whose team is gone (its deletion stopped halfway) is deleted now, in the background.
     pub fn start_loops(self: &Arc<Self>) -> Result<()> {
         for def in self.k.db.list::<LoopDef>()? {
-            if self.team(&def.team).is_err() {
+            if self.library.team(&def.team).is_err() {
                 let app = self.clone();
                 tokio::spawn(async move {
                     janus_base::config::logged(app.delete_loop(&def.id).await, "deleting a Loop whose team is gone");
@@ -922,7 +922,7 @@ impl App {
     // @project-doc docs/domains/20261121-loops.md#loop_session
     pub(crate) fn loop_collaboration(&self, run: &Solo) -> String {
         let Some(def) = self.loop_of(&run.hub.id) else { return String::new() };
-        let team = janus_base::config::logged(self.find_team(&def.team), "reading a Loop's team")
+        let team = janus_base::config::logged(self.library.find_team(&def.team), "reading a Loop's team")
             .flatten()
             .unwrap_or_default();
         let lang = run.hub.lang;

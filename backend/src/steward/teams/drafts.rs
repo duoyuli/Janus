@@ -260,7 +260,7 @@ impl App {
     /// there; a chat always.
     pub(super) fn target_open(&self, d: &Dispatch, s: &Settings) -> bool {
         match &d.to {
-            DispatchTo::Team(team) => s.team(team) != TeamAccess::Off && self.team(team).is_ok(),
+            DispatchTo::Team(team) => s.team(team) != TeamAccess::Off && self.library.team(team).is_ok(),
             DispatchTo::Chat { .. } => true,
         }
     }
@@ -330,11 +330,11 @@ impl App {
             if let Some(p) = &edit.project {
                 *project = match p.trim() {
                     "" => String::new(),
-                    typed => self.existing_folder(typed)?.to_string_lossy().into_owned(),
+                    typed => self.library.existing_folder(typed)?.to_string_lossy().into_owned(),
                 };
             }
             match (edit.employee.as_deref().map(str::trim), edit.agent.as_deref().map(str::trim)) {
-                (Some(e), _) if !e.is_empty() => *with = ChatWho::Employee(self.employee(e)?.id),
+                (Some(e), _) if !e.is_empty() => *with = ChatWho::Employee(self.library.employee(e)?.id),
                 (_, Some(a)) if !a.is_empty() => *with = ChatWho::Agent(self.agents.agent(a)?.id),
                 _ => {}
             }

@@ -33,8 +33,9 @@ async fn sessions_open_with_the_members_resources() {
     let dir = janus_base::testkit::scratch::dir("opening");
     let app = test_app(&dir);
     let docs = json!({ "name": "docs", "transport": "http", "url": "https://d.example/mcp", "vars": [{ "name": "Authorization", "value": "Bearer t" }] });
-    let server = app.save_mcp(None, &docs).await.unwrap();
-    let skill = app.create_skill(&json!({ "name": "notes", "description": "d", "content": "x" })).await.unwrap();
+    let server = app.library.save_mcp(None, &docs).await.unwrap();
+    let skill =
+        app.library.create_skill(&json!({ "name": "notes", "description": "d", "content": "x" })).await.unwrap();
     let run = test_run(1);
     let mut m = member_with(AgentKind::Claude, "", "");
     m.resources = vec![skill, server];

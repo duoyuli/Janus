@@ -45,7 +45,7 @@ wire_enum! {
 pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
     reply(json!({
         "kinds": janus_agents::catalog::kinds(),
-        "version": crate::VERSION,
+        "version": janus_base::config::VERSION,
         "dataVersion": app.k.db.data_version().unwrap_or_default(),
         "home": app.k.cfg.layout.home(),
         // Where an agent's own folder goes, home-relative: the agent editor names `<agentsDir>/<id>`.
@@ -74,12 +74,13 @@ pub(super) async fn seed_choice(
     UrlPath(id): UrlPath<String>,
     Body(c): Body<SeedChoice>,
 ) -> ApiResult {
-    reply(app.seed_choice(&id, &c.field, c.adopt)?)
+    reply(app.library.seed_choice(&id, &c.field, c.adopt)?)
 }
 
 /// Everything the setup screens need in one request (`setup_view::setup`).
 pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let mut view = crate::setup::view::setup(app.agents.agents()?, app.employees()?, app.teams()?, lang);
+    let mut view =
+        crate::setup::view::setup(app.agents.agents()?, app.library.employees()?, app.library.teams()?, lang);
     view["byAgent"] = crate::setup::view::status::by_agent(lang);
     reply(view)
 }
@@ -89,8 +90,14 @@ pub(super) async fn setup(State(app): State<Arc<App>>, Wording(lang): Wording) -
 // @project-doc docs/interfaces/20261205-cli.md#status
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
     let steward = app.steward_view(lang, None)?;
-    let teams = app.teams()?.len();
-    reply(crate::setup::view::status::status(app.agents.agents()?, app.employees()?, &steward["setup"], teams, lang))
+    let teams = app.library.teams()?.len();
+    reply(crate::setup::view::status::status(
+        app.agents.agents()?,
+        app.library.employees()?,
+        &steward["setup"],
+        teams,
+        lang,
+    ))
 }
 
 /// What of the person's home agents do not see. It names what is in the home folder and decides
@@ -142,8 +149,8 @@ pub(super) async fn save(
 ) -> ApiResult {
     reply(match SetupKind::of(&kind)? {
         SetupKind::Agents => json!(app.agents.save_agent(&input(body)?)?),
-        SetupKind::Employees => json!(app.save_employee(&input(body)?)?),
-        SetupKind::Teams => json!(app.save_team(&input(body)?)?),
+        SetupKind::Employees => json!(app.library.save_employee(&input(body)?)?),
+        SetupKind::Teams => json!(app.library.save_team(&input(body)?)?),
     })
 }
 
@@ -155,8 +162,8 @@ fn input<T: serde::de::DeserializeOwned>(body: Value) -> Result<T, ApiError> {
 pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath((kind, id)): UrlPath<(String, String)>) -> ApiResult {
     match SetupKind::of(&kind)? {
         SetupKind::Agents => app.delete_agent(&id),
-        SetupKind::Employees => app.delete_employee(&id),
-        SetupKind::Teams => app.delete_team(&id),
+        SetupKind::Employees => app.library.delete_employee(&id),
+        SetupKind::Teams => app.library.delete_team(&id),
     }?;
     ok()
 }
@@ -181,7 +188,7 @@ pub(super) async fn agent_env(State(app): State<Arc<App>>, UrlPath(id): UrlPath<
 
 /// A digital employee's picture, PNG; 404 when it shows its initials.
 pub(super) async fn employee_avatar(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    match app.employee_avatar(&id)? {
+    match app.library.employee_avatar(&id)? {
         Some(png) => Ok(([(header::CONTENT_TYPE, "image/png")], png).into_response()),
         None => Err(ApiError::not_found("这个数字员工没有头像")),
     }
@@ -199,17 +206,17 @@ pub(super) async fn set_employee_avatar(
     UrlPath(id): UrlPath<String>,
     Body(a): Body<Avatar>,
 ) -> ApiResult {
-    reply(app.set_employee_avatar(&id, Some(&a.data))?)
+    reply(app.library.set_employee_avatar(&id, Some(&a.data))?)
 }
 
 /// Take a digital employee back to its initials. Returns the employee.
 pub(super) async fn remove_employee_avatar(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.set_employee_avatar(&id, None)?)
+    reply(app.library.set_employee_avatar(&id, None)?)
 }
 
 /// A digital employee as an employee file, `text/markdown`, for export.
 pub(super) async fn employee_file(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    Ok(([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], app.employee_file(&id)?).into_response())
+    Ok(([(header::CONTENT_TYPE, "text/markdown; charset=utf-8")], app.library.employee_file(&id)?).into_response())
 }
 
 /// Rename a group of digital employees: `{from, to}`.
@@ -222,7 +229,7 @@ pub(super) struct GroupRename {
 }
 
 pub(super) async fn rename_employee_group(State(app): State<Arc<App>>, Body(rename): Body<GroupRename>) -> ApiResult {
-    reply(json!({ "moved": app.rename_employee_group(&rename.from, &rename.to)? }))
+    reply(json!({ "moved": app.library.rename_employee_group(&rename.from, &rename.to)? }))
 }
 
 /// What team `id`'s shared context editor opens with when the person takes up `{lines}`
@@ -232,7 +239,9 @@ pub(super) async fn shared_context_draft(
     UrlPath(id): UrlPath<String>,
     Body(taken): Body<TakenLines>,
 ) -> ApiResult {
-    reply(json!({ "text": app.shared_context_draft(&id, &taken.lines)?, "limit": crate::team::SHARED_CONTEXT_LIMIT }))
+    reply(
+        json!({ "text": app.library.shared_context_draft(&id, &taken.lines)?, "limit": janus_library::team::SHARED_CONTEXT_LIMIT }),
+    )
 }
 
 #[derive(Deserialize)]
@@ -255,10 +264,12 @@ pub(super) struct GroupBinding {
 pub(super) async fn bind_employee(
     State(app): State<Arc<App>>,
     UrlPath(id): UrlPath<String>,
-    Body(b): Body<crate::employee::employee_files::Binding>,
+    Body(b): Body<janus_library::employee::employee_files::Binding>,
 ) -> ApiResult {
-    app.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」，janus status 列出已有的")))?;
-    reply(app.bind_employee(&id, &b)?)
+    app.library
+        .employee(&id)
+        .map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」，janus status 列出已有的")))?;
+    reply(app.library.bind_employee(&id, &b)?)
 }
 
 /// A digital employee's versions, the newest first: when, who, why and what changed.
@@ -268,8 +279,8 @@ pub(super) async fn employee_history(
     UrlPath(id): UrlPath<String>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    app.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
-    reply(app.employee_history(&id, lang, &|chat| chat_title(&app, chat))?)
+    app.library.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    reply(app.library.employee_history(&id, lang, &|chat| chat_title(&app, chat))?)
 }
 
 /// A chat's title as its list shows it, for the history naming where a proposal came from.
@@ -283,8 +294,8 @@ pub(super) async fn employee_revision(
     UrlPath((id, version)): UrlPath<(String, i64)>,
     Wording(lang): Wording,
 ) -> ApiResult {
-    app.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
-    match app.employee_revision(&id, version, lang, &|chat| chat_title(&app, chat))? {
+    app.library.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    match app.library.employee_revision(&id, version, lang, &|chat| chat_title(&app, chat))? {
         Some(v) => reply(v),
         None => Err(ApiError::not_found(format!("数字员工「{id}」没有第 {version} 版"))),
     }
@@ -296,15 +307,15 @@ pub(super) async fn restore_employee(
     State(app): State<Arc<App>>,
     UrlPath((id, version)): UrlPath<(String, i64)>,
 ) -> ApiResult {
-    app.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
-    match app.restore_employee(&id, version)? {
+    app.library.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    match app.library.restore_employee(&id, version)? {
         Some(employee) => reply(employee),
         None => Err(ApiError::not_found(format!("数字员工「{id}」没有第 {version} 版"))),
     }
 }
 
 pub(super) async fn bind_employee_group(State(app): State<Arc<App>>, Body(b): Body<GroupBinding>) -> ApiResult {
-    reply(app.bind_employee_group(&b.group, &b.agent)?)
+    reply(app.library.bind_employee_group(&b.group, &b.agent)?)
 }
 
 #[derive(Deserialize)]
@@ -386,7 +397,7 @@ pub(super) async fn inspect(
 
 /// How each employee's subtasks went in recent runs, with the line its editor shows (`line`).
 pub(super) async fn employee_stats(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let mut stats = app.employee_stats()?;
+    let mut stats = app.library.employee_stats()?;
     let runs = stats["runs"].as_i64().unwrap_or(0);
     for x in stats["employees"].as_object_mut().into_iter().flatten().map(|(_, x)| x) {
         x["line"] = json!(crate::setup::view::stat_line(x, runs, lang));

@@ -33,6 +33,7 @@ async fn a_pi_collaborator_gets_its_opening_at_launch_and_hands_in_through_the_b
     let h = harness("pi", &[("lead", false), ("m1", true)], json!({ "T1": ["skill:notes"] }));
     on_pi(&h, "m1");
     h.app
+        .library
         .create_skill(&json!({ "name": "notes", "description": "整理会议记录", "content": "写下来。" }))
         .await
         .unwrap();

@@ -122,7 +122,7 @@ pub(crate) struct Conversation {
     pub(crate) ctl: Control,
     pub(crate) session: Value,
     pub(crate) loaded: bool,
-    pub(crate) resources: Vec<crate::library::Delivery>,
+    pub(crate) resources: Vec<janus_library::Delivery>,
 }
 
 /// What Janus puts in a session's system layer before the person's standing instructions.
@@ -153,7 +153,7 @@ pub(crate) async fn main_session_ready(
     conn: &AcpConn,
     session: &Value,
     lead: &Member,
-    resources: &[crate::library::Delivery],
+    resources: &[janus_library::Delivery],
 ) -> Result<(String, Value, Value)> {
     let sid = session["sessionId"].as_str().unwrap_or_default().to_string();
     if sid.is_empty() {
@@ -428,7 +428,7 @@ impl App {
         let mut spec = member_spec(self.spec_for(&lead.agent)?, lead, system, h.leads_board());
         if lead.kind.profile().trusts_workspaces {
             // Claude Code only runs /goal in a workspace it trusts, in a chat too.
-            self.trust_claude_workspace(&lead.agent, &h.hub().workdir)?;
+            self.library.trust_claude_workspace(&lead.agent, &h.hub().workdir)?;
         }
         // The library router's URL carries this secret; a run reopened after a restart has none yet.
         let token = random_token()?;

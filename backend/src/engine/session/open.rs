@@ -33,7 +33,7 @@ pub(crate) struct Opening {
     pub mcp_servers: Vec<Value>,
     pub meta: Value,
     /// Each of the member's resources and how it reached the session, for the record.
-    pub resources: Vec<crate::library::Delivery>,
+    pub resources: Vec<janus_library::Delivery>,
 }
 
 impl Opening {
@@ -243,7 +243,7 @@ impl App {
         system: Option<&str>,
     ) -> Opening {
         let bundle = self.dirs(h).bundle(&m.id);
-        let launch = crate::library::launch(m.kind, &m.resources, http, &bundle, self.tools_server(h, seat));
+        let launch = janus_library::launch(m.kind, &m.resources, http, &bundle, self.tools_server(h, seat));
         let mut meta = launch.meta;
         m.kind.driver().open_meta(&mut meta, system);
         let mut mcp_servers = launch.mcp_servers;

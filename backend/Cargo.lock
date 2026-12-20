@@ -1281,12 +1281,12 @@ dependencies = [
  "async-imap",
  "axum",
  "base64 0.23.1",
- "image",
  "janus-agents",
  "janus-assets",
  "janus-base",
  "janus-code-mode",
  "janus-kernel",
+ "janus-library",
  "janus-migrations",
  "janus-model",
  "janus-store",
@@ -1374,6 +1374,27 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "janus-library"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "image",
+ "janus-agents",
+ "janus-base",
+ "janus-code-mode",
+ "janus-kernel",
+ "janus-model",
+ "janus-store",
+ "reqwest",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
  "tokio",
 ]
 

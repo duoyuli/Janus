@@ -5,6 +5,7 @@
 use crate::employee::file::EmployeeFile;
 
 /// A default employee, created on a first start with no agent bound yet.
+#[derive(Clone)]
 pub struct EmployeeSeed {
     /// What its file says, every field filled in.
     pub file: EmployeeFile,

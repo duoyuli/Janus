@@ -40,7 +40,7 @@ enum Library {
         case list, search
     }
 
-    /// How an agent reaches an MCP server (`McpServer` in `backend/src/library/mcp/mod.rs`, its
+    /// How an agent reaches an MCP server (`McpServer` in `backend/crates/janus-library/src/mcp/mod.rs`, its
     /// `transport`): a command Janus starts, or a remote server Janus connects to.
     enum Transport: String, CaseIterable {
         case stdio, http, sse
@@ -49,7 +49,7 @@ enum Library {
         static func of(_ i: JSON) -> Transport? { Transport(rawValue: i["server"]["transport"].str) }
     }
 
-    /// Where a library item came from (`Origin` in `backend/src/library/mod.rs`, its `type`).
+    /// Where a library item came from (`Origin` in `backend/crates/janus-library/src/lib.rs`, its `type`).
     enum Origin: String, CaseIterable {
         case created, folder, git
 

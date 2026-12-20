@@ -167,11 +167,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 /// The library's kinds the app tells apart: an item's kind, an MCP server's transport, where an
 /// item came from, and how the router's catalog gives skills.
 @Test func libraryKindsMatchTheBackend() throws {
-    #expect(Set(AppStore.LibraryKind.allCases.map(\.rawValue)) == (try backendVariants("src/library/mod.rs", "ResourceKind")))
-    #expect(Set(Library.Transport.allCases.map(\.rawValue)) == (try backendVariants("src/library/mcp/mod.rs", "McpServer")))
-    #expect(Set(Library.Origin.allCases.map(\.rawValue)) == (try backendVariants("src/library/mod.rs", "Origin")))
+    #expect(Set(AppStore.LibraryKind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-library/src/lib.rs", "ResourceKind")))
+    #expect(Set(Library.Transport.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-library/src/mcp/mod.rs", "McpServer")))
+    #expect(Set(Library.Origin.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-library/src/lib.rs", "Origin")))
     let library = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/library/mod.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-library/src/lib.rs").standardizedFileURL, encoding: .utf8)
     let catalog = try #require(library.firstMatch(of: try Regex(#"let catalog = if \w+\.listed \{ "(\w+)" \} else \{ "(\w+)" \}"#)))
     #expect(Set(Library.Catalog.allCases.map(\.rawValue)) == Set([catalog.output[1].substring, catalog.output[2].substring].compactMap { $0.map(String.init) }))
 }

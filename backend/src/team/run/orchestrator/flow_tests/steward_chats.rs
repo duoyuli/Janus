@@ -136,7 +136,7 @@ async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
     let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let projects = view["teams"]["projects"].to_string();
     assert!(projects.contains("\"name\":\"ws\""), "{projects}");
-    let team = h.app.team("ws").unwrap();
+    let team = h.app.library.team("ws").unwrap();
     let ask = json!({ "team": "ws", "goal": "修好白屏" });
     say(&h.app, &format!("修白屏\ncall dispatch {ask}")).await;
 

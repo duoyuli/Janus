@@ -19,7 +19,7 @@ async fn router_url(h: &Harness, who: &str) -> Credential {
         let content = h.calls();
         for line in content.lines().rev().filter_map(|l| l.strip_prefix("mcp ")) {
             let servers: Vec<Value> = serde_json::from_str(line).unwrap_or_default();
-            for s in servers.iter().filter(|s| s["name"] == crate::library::MCP_ROUTER) {
+            for s in servers.iter().filter(|s| s["name"] == janus_library::MCP_ROUTER) {
                 if let Some(at) =
                     mcp_credential(s["url"].as_str().unwrap_or_default()).filter(|(_, _, _, seat)| seat.who() == who)
                 {
@@ -102,8 +102,8 @@ async fn command_servers_are_served_by_the_runs_router() {
         "command": "python3", "args": [script],
         "env": { "FAKE_MCP_LOG": starts, "FAKE_MCP_CANCELLED": cancelled, "OWN": "mine", "HOME": "/etc" }
     } } });
-    h.app.import_mcp_config(&config.to_string()).await.unwrap();
-    let probe = h.app.items().unwrap().into_iter().find(|i| i.name == "probe").unwrap();
+    h.app.library.import_mcp_config(&config.to_string()).await.unwrap();
+    let probe = h.app.library.items().unwrap().into_iter().find(|i| i.name == "probe").unwrap();
 
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
@@ -218,8 +218,8 @@ async fn command_servers_are_served_by_the_runs_router() {
     // Editing the item stops its servers; the next use starts it with what was saved.
     let edited = json!({ "name": "probe", "command": "python3", "args": [script],
         "vars": [{ "name": "FAKE_MCP_LOG" }, { "name": "OWN", "value": "changed" }] });
-    h.app.save_mcp(Some(&probe.id), &edited).await.unwrap();
-    let probe = h.app.item(&probe.id).unwrap();
+    h.app.library.save_mcp(Some(&probe.id), &edited).await.unwrap();
+    let probe = h.app.library.item(&probe.id).unwrap();
     let own: Value = serde_json::from_str(&text(&tool(&h, &at, "probe__env", json!({ "name": "OWN" })).await)).unwrap();
     assert_eq!(own["OWN"], "changed", "restarted with the new value");
 
@@ -282,7 +282,7 @@ async fn command_servers_are_served_by_the_runs_router() {
     // Deleting the item takes its sandbox and remembered lists along.
     let owned = h.app.k.cfg.layout.item_paths(&probe.id);
     assert!(h.app.k.cfg.layout.server_home(&probe.id).exists() && h.app.k.cfg.layout.mcp_tools(&probe.id).exists());
-    h.app.delete_item(&probe.id).await.unwrap();
+    h.app.library.delete_item(&probe.id).await.unwrap();
     assert!(owned.iter().all(|p| !p.exists()), "everything it owned goes: {owned:?}");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -333,7 +333,7 @@ async fn url_servers_are_reached_by_the_router_with_their_values() {
         ("denied", "http", "/mcp", "Bearer bad"),
     ] {
         let body = json!({ "name": name, "transport": transport, "url": format!("{}{path}", server.base), "vars": auth(value) });
-        h.app.save_mcp(None, &body).await.unwrap();
+        h.app.library.save_mcp(None, &body).await.unwrap();
     }
 
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -381,7 +381,7 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     let h = harness("library-router-code", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"], "T2": ["slow"] }));
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
-    h.app.import_mcp_config(&config.to_string()).await.unwrap();
+    h.app.library.import_mcp_config(&config.to_string()).await.unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     let at = router_url(&h, "T1").await;
@@ -424,12 +424,12 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
         "{}",
         said(&large).chars().rev().take(80).collect::<String>()
     );
-    let names: Vec<String> = h.app.items().unwrap().into_iter().map(|i| i.name).collect();
+    let names: Vec<String> = h.app.library.items().unwrap().into_iter().map(|i| i.name).collect();
     assert!(!names.iter().any(|n| n == "broken" || n == "too-big"), "{names:?}");
 
     // The skill is the library's, with its code, for every digital employee from the next run.
-    let saved = h.app.items().unwrap().into_iter().find(|i| i.name == "echo-twice").unwrap();
-    assert!(h.app.skill_code(&saved).unwrap().contains("export default async (args)"));
+    let saved = h.app.library.items().unwrap().into_iter().find(|i| i.name == "echo-twice").unwrap();
+    assert!(h.app.library.skill_code(&saved).unwrap().contains("export default async (args)"));
     let second = start(&h, json!([subtask("T2", "m1", json!({}))])).await;
     wait_until(&h.app, &second, "T2 running", |e| subtask_event(e, "attempt.started", "T2")).await;
     let other = router_url(&h, "T2").await;
@@ -439,11 +439,11 @@ async fn code_mode_runs_scripts_and_keeps_them_as_skills() {
     assert_eq!(text(&again), "got x\nx+two", "the skill logs as the script did: {again}");
 
     // Code mode off: the two other tools only, and the instructions say nothing of it.
-    h.app.save_code_mode(&json!({ "enabled": false })).unwrap();
+    h.app.library.save_code_mode(&json!({ "enabled": false })).unwrap();
     assert_eq!(listed(&h, &other).await, ["find_tools", "call_tool"]);
     let init = call(&h, &other, "initialize", json!({})).await.unwrap();
     assert!(!init["instructions"].as_str().unwrap().contains("run_code"));
-    assert_eq!(h.app.library_view().unwrap()["codeMode"], false);
+    assert_eq!(h.app.library.library_view().unwrap()["codeMode"], false);
     for r in [&run, &second] {
         h.app.action(&h.app.run(r).unwrap(), &action_of(json!({ "type": "cancel" }))).unwrap();
     }
@@ -495,18 +495,20 @@ async fn servers_are_prepared_when_added() {
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let starts = dir.join("starts.log");
     let probe = app
-        .save_mcp(None, &json!({ "name": "probe", "command": "python3", "args": [script], "vars": [{ "name": "FAKE_MCP_LOG", "value": starts }] }))
+        .library.save_mcp(None, &json!({ "name": "probe", "command": "python3", "args": [script], "vars": [{ "name": "FAKE_MCP_LOG", "value": starts }] }))
         .await
         .unwrap();
-    let broken = app.save_mcp(None, &json!({ "name": "broken", "command": "janus-no-such-command" })).await.unwrap();
+    let broken =
+        app.library.save_mcp(None, &json!({ "name": "broken", "command": "janus-no-such-command" })).await.unwrap();
     let future = app
-        .save_mcp(None, &json!({ "name": "future", "command": "python3", "args": [script], "vars": [{ "name": "FAKE_MCP_VERSION", "value": "2099-01-01" }] }))
+        .library.save_mcp(None, &json!({ "name": "future", "command": "python3", "args": [script], "vars": [{ "name": "FAKE_MCP_VERSION", "value": "2099-01-01" }] }))
         .await
         .unwrap();
-    let warm = |id: &str| json!(app.warm_at(id, &app.item(id).unwrap().revision));
+    let warm = |id: &str| json!(app.library.warm_at(id, &app.library.item(id).unwrap().revision));
     let log = dir.join("http-mcp.log");
     let server = HttpServer::start(&log);
     let remote = app
+        .library
         .save_mcp(
             None,
             &json!({ "name": "remote", "transport": "http", "url": format!("{}/mcp", server.base),
@@ -514,16 +516,16 @@ async fn servers_are_prepared_when_added() {
         )
         .await
         .unwrap();
-    app.warm_mcp(&remote.id);
+    app.library.warm_mcp(&remote.id);
     eventually("the URL server is prepared", || warm(&remote.id)["state"] == "ready").await;
     assert_eq!(warm(&remote.id)["tools"], 2);
     assert!(warm(&probe.id).is_null(), "nothing to say before it is prepared");
-    app.warm_mcp(&probe.id);
-    app.warm_mcp(&broken.id);
+    app.library.warm_mcp(&probe.id);
+    app.library.warm_mcp(&broken.id);
     eventually("the server is prepared", || warm(&probe.id)["state"] == "ready").await;
     assert_eq!(warm(&probe.id)["tools"], 8, "both pages, without the task-only tool");
     // Its tools stay listed from what it said, by name and description, without the task-only one.
-    let item = app.item_view(&probe.id).unwrap();
+    let item = app.library.item_view(&probe.id).unwrap();
     let tools = item["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 8);
     assert!(tools.iter().all(|t| t["name"].is_string() && t["description"].is_string()), "{tools:?}");
@@ -532,12 +534,13 @@ async fn servers_are_prepared_when_added() {
     eventually("the broken one says why", || warm(&broken.id)["state"] == "failed").await;
     assert!(warm(&broken.id)["error"].as_str().unwrap().contains("janus-no-such-command"), "{}", warm(&broken.id));
     // A server that only speaks a protocol version Janus doesn't is not used, and says which.
-    app.warm_mcp(&future.id);
+    app.library.warm_mcp(&future.id);
     eventually("the one on another version says why", || warm(&future.id)["state"] == "failed").await;
     assert!(warm(&future.id)["error"].as_str().unwrap().contains("2099-01-01"), "{}", warm(&future.id));
 
     // A change makes the old result stale: nothing is claimed for the new revision until prepared.
-    app.save_mcp(Some(&probe.id), &json!({ "name": "probe", "command": "python3", "args": [script, "--changed"] }))
+    app.library
+        .save_mcp(Some(&probe.id), &json!({ "name": "probe", "command": "python3", "args": [script, "--changed"] }))
         .await
         .unwrap();
     assert!(warm(&probe.id).is_null());
@@ -551,14 +554,14 @@ async fn a_server_deleted_from_the_library_is_gone_from_running_runs() {
     let h = harness("library-router-deleted", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
-    h.app.import_mcp_config(&config.to_string()).await.unwrap();
-    let probe = h.app.items().unwrap().into_iter().find(|i| i.name == "probe").unwrap();
+    h.app.library.import_mcp_config(&config.to_string()).await.unwrap();
+    let probe = h.app.library.items().unwrap().into_iter().find(|i| i.name == "probe").unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     let lead = router_url(&h, "lead").await;
     assert!(found(&h, &lead).await.iter().any(|t| t.starts_with("probe__")));
     assert_eq!(text(&tool(&h, &lead, "probe__echo", json!({ "text": "hi" })).await), "hi");
 
-    h.app.delete_item(&probe.id).await.unwrap();
+    h.app.library.delete_item(&probe.id).await.unwrap();
     assert!(!found(&h, &lead).await.iter().any(|t| t.starts_with("probe__")), "no longer found");
     unknown(&h, &lead, "probe__echo").await;
     let r = h.app.run(&run).unwrap();
@@ -578,13 +581,17 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
         "fetch": {"command": "uvx", "args": ["mcp-server-fetch"], "env": {"FETCH_TOKEN": "lib-env-secret"}},
         "docs": {"type": "http", "url": "https://example.com/mcp", "headers": {"Authorization": "Bearer lib-header-secret"}}
     }}"#;
-    h.app.import_mcp_config(pasted).await.unwrap();
+    h.app.library.import_mcp_config(pasted).await.unwrap();
     let local = h
         .app
-        .save_mcp(None, &json!({ "name": "local", "command": "node local.js", "vars": [{ "name": "LOCAL_TOKEN", "value": "own-env-secret" }] }))
+        .library.save_mcp(None, &json!({ "name": "local", "command": "node local.js", "vars": [{ "name": "LOCAL_TOKEN", "value": "own-env-secret" }] }))
         .await
         .unwrap();
-    h.app.create_skill(&json!({ "name": "notes", "description": "记笔记", "content": "写下来。" })).await.unwrap();
+    h.app
+        .library
+        .create_skill(&json!({ "name": "notes", "description": "记笔记", "content": "写下来。" }))
+        .await
+        .unwrap();
 
     let run =
         h.app.create_run(NewRun { goal: "带上 MCP".into(), team: "ws".into(), ..Default::default() }).await.unwrap();
@@ -599,7 +606,7 @@ async fn library_resources_reach_the_session_only_through_the_routers() {
     let servers: Vec<Value> =
         serde_json::from_str(line.strip_prefix("mcp ").expect("the lead opened a session")).unwrap();
     let names: Vec<&str> = servers.iter().filter_map(|s| s["name"].as_str()).collect();
-    assert_eq!(names, [crate::library::MCP_ROUTER, "janus"], "only the router and the board: {servers:?}");
+    assert_eq!(names, [janus_library::MCP_ROUTER, "janus"], "only the router and the board: {servers:?}");
     for secret in ["own-env-secret", "lib-env-secret", "lib-header-secret"] {
         assert!(!line.contains(secret), "no value reaches the agent: {secret}");
     }
@@ -640,10 +647,10 @@ async fn a_session_shows_the_resources_it_was_given() {
     let h = harness("session-resources", &[("lead", false), ("m1", true)], json!({ "T1": ["skill:notes"] }));
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script], "env": { "OWN": "own-secret-value" } } } });
-    h.app.import_mcp_config(&config.to_string()).await.unwrap();
+    h.app.library.import_mcp_config(&config.to_string()).await.unwrap();
     let notes = h
         .app
-        .create_skill(&json!({ "name": "notes", "description": "把会议记录整理成决定和待办。在用户要整理会议记录时使用", "content": "写下来。" }))
+        .library.create_skill(&json!({ "name": "notes", "description": "把会议记录整理成决定和待办。在用户要整理会议记录时使用", "content": "写下来。" }))
         .await
         .unwrap();
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;

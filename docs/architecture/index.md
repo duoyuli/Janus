@@ -11,7 +11,7 @@
 ### 编排器
 
 - [模块与启动顺序](20261116-modules.md)：编排器的目录划分、各部分的分层、`App` 的方法分布、由架构测试守住的规则和进程的启动顺序。阅读时机：第一次修改编排器，调整模块职责、分层或启动流程，新加一条由架构测试检查的约定。
-- [源码文件：入口、基础机制与设置对象](20261213-module_files_setup.md)：`main.rs`、`cli/`、`api/`、`app/`、`base/`、`agents/`、`setup/`、`employee/`、`library/`、`usage/`、`janus-kernel`、`janus-store` 等目录下每个文件的职责。阅读时机：需要确定入口、基础机制、Agent、设置对象、资源库或存储的某项职责在哪个文件。
+- [源码文件：入口、基础机制与设置对象](20261213-module_files_setup.md)：`main.rs`、`cli/`、`api/`、`app/`、`setup/`、`janus-base`、`janus-agents`、`janus-library`、`janus-kernel`、`janus-store` 等目录下每个文件的职责。阅读时机：需要确定入口、基础机制、Agent、设置对象、资源库或存储的某项职责在哪个文件。
 - [源码文件：会话、记录与各功能](20261213-module_files_records.md)：`engine/`（ACP、会话层、记录、持有者、Solo、视图）、`team/run/`、`chat/`、`inbox/`、`team/memory/`、`team/loops/` 和 `steward/` 下每个文件的职责。阅读时机：需要确定会话、记录、视图、目标 Run 或各功能的某项职责在哪个文件。
 - [数据模型与存储](20261031-data_model.md)：Janus home 中的数据、SQLite 表、Run 快照和输出。阅读时机：修改 `backend/crates/janus-store/`、`backend/crates/janus-kernel/src/records/mod.rs`、数据目录结构、表结构、输出保存或快照内容。
 - [检索](20261214-search.md)：团队记忆、Wiki 和信息源条目共用的切词（NFKC、拉丁文字按词、汉字假名谚文切相邻两字）、BM25 排序，信息源条目的全文索引和评测集。阅读时机：修改 `backend/crates/janus-base/src/search.rs`、`recall`、`wiki_search` 或 `search_items` 的检索，或查某句话为什么找不到。
@@ -22,7 +22,7 @@
 
 - [macOS 应用](20261031-frontend.md)：应用的形态、与 Janus 服务的关系（连接或启动包内服务、端口被占用）、源码结构、读服务端的状态、同步方式、系统权限、应用内更新、反馈和系统通知。阅读时机：第一次修改 `frontend/macos/`，排查应用连不上服务或界面状态不对，修改同步、权限检查或更新。
 - [macOS 应用的页面](20261206-macos_screens.md)：侧栏和团队这一侧的页面：团队首页、团队设置与共享资料、值班、团队记忆、任务页、跨 Run 的收件箱和文档查看。阅读时机：修改这些页面，或新增、修改需要在页面上展示的事件。
-- [macOS 应用的设置](20261217-macos_settings.md)：「设置」面板的各栏：通用、关于、权限，Agent，数字员工和它的权限编辑，资源库和 MCP 编辑器，服务端写好的设置页文字，本机环境和手机访问。阅读时机：修改 `UI/Settings/` 下的页面，或 `backend/src/setup/view/`、`backend/src/library/view/` 给设置页的结果。
+- [macOS 应用的设置](20261217-macos_settings.md)：「设置」面板的各栏：通用、关于、权限，Agent，数字员工和它的权限编辑，资源库和 MCP 编辑器，服务端写好的设置页文字，本机环境和手机访问。阅读时机：修改 `UI/Settings/` 下的页面，或 `backend/src/setup/view/`、`backend/crates/janus-library/src/view/` 给设置页的结果。
 - [macOS 应用的新手引导和演示](20261217-macos_onboarding.md)：第一次打开时的新手引导，以及「观看演示」的步骤、录像和回放。阅读时机：修改 `GuideSheet`、`Core/Guide.swift`、`Core/Tour*.swift`、`UI/TourOverlay.swift`，或重新打开引导、开始演示的入口。
 - [macOS 应用的任务页](20261206-macos_run_page.md)：一个 Run 的页面：和负责人的对话、请求卡片、diff 和交付的审阅、验收证据、用量账本和时间段用量。阅读时机：修改任务页的工作台、右栏、交付卡片或用量显示，`backend/src/engine/view/` 给任务页的结果，或审批、表单和提问卡片。
 - [macOS 应用的会话卡片](20261213-macos_session_card.md)：会话卡片的状态和控制项、输入框的建议和撤回、只建一段行和跟随最新内容、一轮怎样显示、实时预览、会话的资源和会话中的消息。阅读时机：修改 `UI/Run/Session*.swift`、`backend/src/engine/view/` 里会话的行、轮次、建议和预览，或会话的滚动和消息显示。

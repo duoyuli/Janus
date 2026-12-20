@@ -3,10 +3,10 @@
 
 use super::*;
 use crate::chat::NewChat;
-use crate::employee::history::Editor;
-use crate::employee::history::store::EmployeeHistoryDb;
 use crate::engine::action::ActionReply;
 use janus_kernel::records::RecordsDb;
+use janus_library::employee::history::Editor;
+use janus_library::employee::history::store::EmployeeHistoryDb;
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::{RecordKind, SoloKind};
 
@@ -18,7 +18,7 @@ pub(super) fn replied(evs: &[Event], text: &str) -> bool {
 pub(super) async fn with_library_server(h: &Harness) {
     let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_mcp.py");
     let config = json!({ "mcpServers": { "probe": { "command": "python3", "args": [script] } } });
-    h.app.import_mcp_config(&config.to_string()).await.unwrap();
+    h.app.library.import_mcp_config(&config.to_string()).await.unwrap();
 }
 
 /// Start a chat with `employee` and send it `text` once its session is open, as the app does.
@@ -87,7 +87,7 @@ async fn a_chat_talks_with_one_employee_in_its_own_directory() {
     );
     let mcp = log.lines().find(|l| l.starts_with("mcp ")).unwrap();
     assert!(mcp.contains("\"name\": \"janus\""), "a chat reaches janus for its artifacts: {mcp}");
-    assert!(mcp.contains(crate::library::MCP_ROUTER), "the library still reaches it: {mcp}");
+    assert!(mcp.contains(janus_library::MCP_ROUTER), "the library still reaches it: {mcp}");
 
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第二条" }));
     wait_until(&h.app, &id, "the second reply", |e| replied(e, "第二条")).await;
@@ -205,7 +205,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     assert!(err.contains("没有勾选"), "creating nobody is declining: {err}");
     assert!(
         h.app.open_proposal(&id).unwrap().is_some()
-            && !h.app.employees().unwrap().iter().any(|r| r.employee.group == "律所")
+            && !h.app.library.employees().unwrap().iter().any(|r| r.employee.group == "律所")
     );
 
     // The partner renamed and told otherwise; the lawyer's form sent back as it was.
@@ -216,7 +216,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let made = h.app.create_proposed(&id, newer.proposal, &["2".into(), "1".into()], &edits, "fake").unwrap();
     let names: Vec<&str> = made.iter().map(|r| r.name.as_str()).collect();
     assert_eq!(names, ["律师", "主办合伙人"]);
-    let partner = h.app.employee(&made[1].id).unwrap();
+    let partner = h.app.library.employee(&made[1].id).unwrap();
     assert!(partner.lead && !partner.propose_employees && partner.group == "律所" && partner.agent == "fake");
     assert_eq!(partner.prompt, "你是主办合伙人。");
     assert!(h.app.open_proposal(&id).unwrap().is_none(), "acted on");
@@ -239,7 +239,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     h.app.decline_proposed(&id, third.proposal).unwrap();
     assert!(h.app.open_proposal(&id).unwrap().is_none());
     assert!(h.app.decline_proposed(&id, third.proposal).is_err(), "declined once");
-    assert!(!h.app.employees().unwrap().iter().any(|r| r.employee.name == "管家"));
+    assert!(!h.app.library.employees().unwrap().iter().any(|r| r.employee.name == "管家"));
 
     // Each proposal is a card in the conversation where it was made, saying what became of it.
     let layout = crate::engine::view::Layout { session: Some("member:lead".into()), ..Default::default() };
@@ -284,7 +284,7 @@ async fn a_hiring_chat_proposes_employees_the_person_creates() {
     let picks = ["1".to_string(), "2".to_string()];
     assert!(h.app.create_proposed(&id, fifth, &picks, &none, "fake").is_err());
     assert!(
-        !h.app.employees().unwrap().iter().any(|r| r.employee.name == "Counsel" || r.employee.name == "Clerk"),
+        !h.app.library.employees().unwrap().iter().any(|r| r.employee.name == "Counsel" || r.employee.name == "Clerk"),
         "taken back"
     );
     assert!(h.app.k.db.employee_revisions("counsel").unwrap().is_empty(), "with the history it began");
@@ -328,7 +328,7 @@ pub(super) struct ToolChat<'a> {
 }
 
 pub(super) async fn tool_chat(h: &Harness, proposes: bool) -> ToolChat<'_> {
-    let r = crate::employee::test_employee("m1", json!({ "agent": "fake", "proposeEmployees": proposes }));
+    let r = janus_library::testkit::test_employee("m1", json!({ "agent": "fake", "proposeEmployees": proposes }));
     h.app.k.db.put_config(ConfigKind::Employee, "m1", &r, now_ms()).unwrap();
     let id = chat(h, "m1", "你好").await;
     wait_until(&h.app, &id, "the first reply", |e| replied(e, "你好")).await;
@@ -362,7 +362,10 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let call = |name: &'static str, args: Value| hc.call(name, args);
     for (rid, name) in [("counsel", "法务"), ("clerk", "书记员")] {
         let r = json!({ "agent": "fake", "name": name, "duty": format!("{name}的活"), "group": "律所", "prompt": format!("你是{name}。"), "model": "m-x" });
-        h.app.save_employee(&janus_base::testkit::input(crate::employee::test_employee(rid, r))).unwrap();
+        h.app
+            .library
+            .save_employee(&janus_base::testkit::input(janus_library::testkit::test_employee(rid, r)))
+            .unwrap();
     }
 
     let (text, err) = call("list_employees", json!({})).await;
@@ -416,7 +419,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
     let saved = h.app.create_proposed(&id, open.proposal, &["1".into(), "2".into()], &edits, "fake").unwrap();
     assert_eq!(saved.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["助理", "首席法务"]);
     assert_eq!(saved[1].id, "counsel");
-    let counsel = h.app.employee("counsel").unwrap();
+    let counsel = h.app.library.employee("counsel").unwrap();
     assert_eq!((counsel.name.as_str(), counsel.duty.as_str()), ("首席法务", "审合同，标出风险"));
     assert_eq!(counsel.prompt, "你是法务，逐条审合同。");
     assert!(counsel.agent == "fake" && counsel.model == "m-x" && counsel.group == "律所");
@@ -460,7 +463,7 @@ async fn a_hiring_chat_proposes_changes_to_saved_employees() {
 
 /// Give `employee` standing instructions, so its sessions have a system layer of the person's own.
 fn with_instructions(h: &Harness, employee: &str) {
-    let r = crate::employee::test_employee(employee, json!({ "agent": "fake", "prompt": "像朋友一样聊" }));
+    let r = janus_library::testkit::test_employee(employee, json!({ "agent": "fake", "prompt": "像朋友一样聊" }));
     h.app.k.db.put_config(ConfigKind::Employee, employee, &r, now_ms()).unwrap();
 }
 
@@ -603,7 +606,7 @@ async fn a_chat_is_deleted_with_its_directory() {
     assert!(h.app.k.db.record(&id).unwrap().is_none());
     assert!(h.app.solo(&id).is_none());
 
-    let mut unbound = crate::employee::test_employee("m2", json!({ "agent": "" }));
+    let mut unbound = janus_library::testkit::test_employee("m2", json!({ "agent": "" }));
     unbound["agent"] = json!("");
     h.app.k.db.put_config(ConfigKind::Employee, "m2", &unbound, now_ms()).unwrap();
     let refused = h.app.create_chat(NewChat { employee: "m2".into(), ..NewChat::default() }).await;

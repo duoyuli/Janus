@@ -39,7 +39,7 @@ wire_enum! {
         Employee = "employee",
         Team = "team",
         Loop = "loop",
-        /// A resource of the library (`library::Resource`): a skill or an MCP server.
+        /// A resource of the library (`janus_library::Resource`): a skill or an MCP server.
         Resource = "resource",
         LibrarySource = "library_source",
         HostEnv = "host_env",

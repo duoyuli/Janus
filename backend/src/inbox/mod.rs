@@ -114,7 +114,7 @@ impl App {
             };
             candidates.extend(self.k.db.records_page(&page)?.0);
         }
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let names: HashMap<String, String> = teams.iter().map(|team| (team.id.clone(), team.name.clone())).collect();
         let mut all = vec![];
         let mut replies = vec![];
@@ -198,7 +198,7 @@ impl App {
     /// again: `run`'s marks, or every run's. Only the runs that have marks are read, each in full,
     /// however many runs there are.
     pub fn forget_gone_inbox_marks(&self, run: Option<&str>) -> Result<()> {
-        let names: HashMap<String, String> = self.teams()?.into_iter().map(|t| (t.id, t.name)).collect();
+        let names: HashMap<String, String> = self.library.teams()?.into_iter().map(|t| (t.id, t.name)).collect();
         for (run, keys) in self.k.db.inbox_marks_by_run(run)? {
             let present: HashSet<String> = match self.k.db.record(&run)? {
                 Some(row) => self.record_entries(&row, &names, Lang::Zh)?.0.into_iter().map(|e| e.key).collect(),
@@ -246,7 +246,7 @@ impl App {
         &self,
         pending: &[InboxEntry],
         rows: &[RecordRow],
-        teams: &[crate::team::Team],
+        teams: &[janus_library::team::Team],
         lang: Lang,
     ) -> Result<BTreeMap<String, Vec<Waiting>>> {
         let loops = self.loops(None)?;

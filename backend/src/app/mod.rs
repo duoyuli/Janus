@@ -1,6 +1,6 @@
 //! The app: everything Janus holds while it runs (`App`): the kernel every part shares
 //! (`janus_kernel::Kernel`), the service objects of the parts that are packages of their own
-//! (`janus_agents::Agents`), each other part's state and waits (`Configs`), and the listeners it
+//! (`janus_agents::Agents`, `janus_library::Library`), each other part's state and waits (`Configs`), and the listeners it
 //! registers with the kernel at start. A part still in this package keeps its state in a type of
 //! its own and adds its own `impl App` in its own module.
 
@@ -113,8 +113,11 @@ pub struct App {
     /// What the steward is doing and how its sources last went (`steward`).
     pub steward: crate::steward::StewardState,
 
+    // The library, the employees and the teams.
+    /// The resources, the employees and the teams (`janus_library`); it shares `agents`.
+    pub library: Arc<janus_library::Library>,
+
     // The rest of the app.
-    pub library: crate::library::LibraryState,
     /// Browsers and phones paired with Janus, and the network listener (`devices`).
     pub devices: crate::devices::DeviceState,
 }
@@ -125,6 +128,7 @@ impl App {
         let Configs { shared, sessions, runs, agents: agents_cfg, steward, devices } = cfg;
         let k = Kernel::new(db, shared, &ASSETS);
         let agents = janus_agents::Agents::new(k.clone(), agents_cfg);
+        let library = janus_library::Library::new(k.clone(), agents.clone());
         // Working leads hold their seats while their collaborators need some: never all of them.
         let seats = janus_model::seats::Seats::new(sessions.max_agent_sessions.max(runs.max_running_runs + 1));
         let app = Arc::new_cyclic(|me| App {
@@ -151,7 +155,7 @@ impl App {
             loops: Default::default(),
             consolidation_starts: Default::default(),
             steward: Default::default(),
-            library: Default::default(),
+            library,
             devices: Default::default(),
         });
         k.listen(listeners(&app));
@@ -165,12 +169,13 @@ impl App {
 
 /// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
 /// the inbox and the sessions first (`engine::holding`), then the employees, the Loops, team
-/// memory and its consolidation, and the steward. Each acts through the `App` it was made for.
+/// memory and its consolidation, and the steward. Each acts through the `App` it was made for,
+/// or is a service object the kernel holds weakly (`told::weakly`).
 fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
     let me = Arc::downgrade(app);
     vec![
         Arc::new(crate::engine::holding::HoldingListener(me.clone())),
-        Arc::new(crate::employee::EmployeeListener(me.clone())),
+        janus_kernel::told::weakly(&app.library),
         Arc::new(crate::team::loops::LoopListener(me.clone())),
         Arc::new(crate::team::memory::MemoryListener(me.clone())),
         Arc::new(crate::team::memory::consolidation::ConsolidationListener(me.clone())),

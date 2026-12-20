@@ -15,7 +15,7 @@ impl App {
     /// same files.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
     pub async fn preflight(&self, team: &str) -> Result<Preflight> {
-        let team = self.team(team)?;
+        let team = self.library.team(team)?;
         let (cwd, _) = self.members_for(&team)?;
         if janus_base::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
             let uncommitted = janus_model::worktrees::uncommitted(&cwd);

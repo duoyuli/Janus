@@ -14,6 +14,9 @@ license = "MIT"
 [workspace.dependencies]
 anyhow = "1"
 base64 = "0.23"
+# Decoding the picture a person chose for a digital employee, to crop it square on the server
+# (`janus_library::employee::square_png`); only the still-image formats a browser or the Mac offers.
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
 jiff = "1.1.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "http2", "system-proxy"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
@@ -33,8 +36,10 @@ toml = "1.2"
 unicode-normalization = "0.1"
 janus-agents = { path = "crates/janus-agents" }
 janus-assets = { path = "crates/janus-assets" }
+janus-code-mode = { path = "crates/janus-code-mode" }
 janus-base = { path = "crates/janus-base" }
 janus-kernel = { path = "crates/janus-kernel" }
+janus-library = { path = "crates/janus-library" }
 janus-migrations = { path = "crates/janus-migrations" }
 janus-model = { path = "crates/janus-model" }
 janus-store = { path = "crates/janus-store" }
@@ -65,6 +70,7 @@ janus-agents.workspace = true
 janus-assets.workspace = true
 janus-base.workspace = true
 janus-kernel.workspace = true
+janus-library.workspace = true
 janus-migrations.workspace = true
 janus-model.workspace = true
 janus-store.workspace = true
@@ -79,10 +85,7 @@ jiff.workspace = true
 rustix.workspace = true
 # The MCP router's code mode (`run_code`): the service's side; its helper, the program
 # `janus-code-mode` of the same package, is built and installed beside `janus`.
-janus-code-mode = { path = "crates/janus-code-mode" }
-# Decoding the picture a person chose for a digital employee, to crop it square on the server
-# (`agents::employees::square_png`); only the still-image formats a browser or the Mac offers.
-image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+janus-code-mode.workspace = true
 # Decrypting a picture sent to the steward in WeChat (AES-128-ECB, `steward::wechat::ilink`):
 # RustCrypto's block cipher alone, the mode written out there (docs/decisions/20261203-steward_images.md).
 aes = "=0.9.4"

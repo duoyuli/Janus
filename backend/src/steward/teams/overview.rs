@@ -44,7 +44,7 @@ impl App {
     // @project-doc docs/domains/20261206-steward_teams.md#teams
     pub(super) fn overview(&self, s: &Settings, l: Lang) -> Result<String> {
         use RecordStatus::*;
-        let teams = self.teams()?;
+        let teams = self.library.teams()?;
         let known: HashSet<&str> = teams.iter().map(|t| t.id.as_str()).collect();
         // A team the steward may move the runs of: there still, and not set to Off.
         let movable = |team: &str| known.contains(team) && s.team(team).open();

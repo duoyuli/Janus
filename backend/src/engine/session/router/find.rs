@@ -424,7 +424,7 @@ pub(super) fn specs(about: String, lang: Lang) -> [Value; 2] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::library::{Body, McpServer, Origin, Resource};
+    use janus_library::{Body, McpServer, Origin, Resource};
 
     fn tool(server: &str, name: &str, desc: &str) -> Routed {
         let item = Resource {

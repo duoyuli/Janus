@@ -5,13 +5,13 @@
 //! `agents::readiness`); this only picks them out and adds the list of what is left.
 
 use super::{catalog_label, dress_agent};
-use crate::employee::{Employee, EmployeeView};
 use crate::setup::readiness;
 use janus_agents::kinds::AgentKind;
 use janus_agents::{AgentCheck, AgentPhase, AgentView};
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
+use janus_library::employee::{Employee, EmployeeView};
 use serde_json::{Value, json};
 
 /// The choices of an option the agent declared: `{value, name}` each.

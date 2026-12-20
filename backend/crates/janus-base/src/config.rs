@@ -9,6 +9,13 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 use std::time::Duration;
 
+/// The release this build is: the date version a package build sets (`JANUS_VERSION`), else
+/// the crate version. The app compares it with its own to tell a stale service.
+pub const VERSION: &str = match option_env!("JANUS_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
 // @project-doc docs/interfaces/20261031-configuration.md#settings
 pub struct Settings {
     /// Janus home: `JANUS_HOME`, default `~/.janus`.

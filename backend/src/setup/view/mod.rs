@@ -4,13 +4,13 @@
 //! permission line and the groups the lists show are `setup::readiness`'s). The Mac app and the web client draw these as they come
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
-use crate::employee::{Employee, EmployeeView};
 use crate::setup::readiness;
-use crate::team::Team;
 use janus_agents::AgentView;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::util::s;
+use janus_library::employee::{Employee, EmployeeView};
+use janus_library::team::Team;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -305,7 +305,7 @@ pub fn employee_lines(employee: &Employee, agents: &[AgentView], lang: Lang) -> 
         if effort.is_empty() { model } else { format!("{model}{}", tr!(lang, "，{effort}", ", {effort}")) }
     });
     EmployeeLines {
-        display_initials: crate::employee::initials(&employee.initials, &employee.name),
+        display_initials: janus_library::employee::initials(&employee.initials, &employee.name),
         line: line.join(" · "),
         model_line,
     }
@@ -359,7 +359,7 @@ pub fn employee_draft(draft: &Value, agents: &[AgentView], lang: Lang) -> Value 
     let others: Vec<Value> = all.iter().filter(|x| !is_permission(x)).map(with_value).collect();
     let kind = c.map(|c| c.agent.kind);
     json!({
-        "displayInitials": crate::employee::initials(s(&draft["initials"]), s(&draft["name"])),
+        "displayInitials": janus_library::employee::initials(s(&draft["initials"]), s(&draft["name"])),
         "canLead": kind.is_some_and(|k| k.profile().can_lead()),
         "leadNote": match kind {
             Some(r) if r.profile().can_lead() => {
@@ -423,7 +423,7 @@ pub fn setup(agents: Vec<AgentView>, employees: Vec<EmployeeView>, teams: Vec<Te
         "newTeam": readiness::new_team(&employees, &agents),
         "getStarted": readiness::get_started(&agents, &employees, teams.len(), lang),
         "employeeGroups": readiness::employee_groups(&employees, lang),
-        "limits": { "clones": crate::team::MAX_CLONES, "sharedContext": crate::team::SHARED_CONTEXT_LIMIT },
+        "limits": { "clones": janus_library::team::MAX_CLONES, "sharedContext": janus_library::team::SHARED_CONTEXT_LIMIT },
     })
 }
 

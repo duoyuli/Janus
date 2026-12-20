@@ -11,7 +11,6 @@
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
 
 use crate::app::App;
-use crate::employee::Employee;
 use crate::engine::session::Holder;
 use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{Memory, MemoryBasis, MemoryKind, MemoryRevision};
@@ -27,6 +26,7 @@ use janus_base::wire_enum;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::told::{Happened, Listener};
+use janus_library::employee::Employee;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, SoloKind};
@@ -377,7 +377,7 @@ impl App {
             );
         }
         let Ok(facts) = self.memory_facts(&team) else { return String::new() };
-        let root = self.team(&team).ok().map(|t| PathBuf::from(t.path));
+        let root = self.library.team(&team).ok().map(|t| PathBuf::from(t.path));
         index(&memories, &facts, root.as_deref(), now_ms(), lang)
     }
 }
