@@ -517,7 +517,7 @@ final class AppStore {
     /// it is, with that switch changed.
     func setTeamSwitch(_ id: String, _ key: String, _ on: Bool) async {
         guard let team = team(id) else { return }
-        var body = SharedContextEditor.body(team.json, sharedContext: team.sharedContext)
+        var body = Team.body(team.json, sharedContext: team.sharedContext)
         body[key] = JSON(on)
         do { _ = try await save(.teams, body) } catch { fail(error) }
     }
@@ -630,5 +630,23 @@ final class AppStore {
             try? await Task.sleep(nanoseconds: 3_400_000_000)
             if !Task.isCancelled { self?.toast = nil }
         }
+    }
+}
+
+/// The time zone panel's own state, kept by the store so a test can open it with a search typed.
+struct TimeZonePick: Equatable {
+    var open = false
+    var query = ""
+}
+
+/// Where 「让 Agent 来配置」 sits: the Get Started bar, or Settings › Agent.
+enum AgentSetupPlace: String {
+    case home, settings
+}
+
+extension Team {
+    /// What keeps it from running, one per cause, as the server says, with the settings pane that fixes it.
+    var problems: [(text: String, action: String, tab: AppStore.SettingsTab)] {
+        json["problems"].array.map { ($0["text"].str, $0["action"].str, AppStore.SettingsTab(rawValue: $0["tab"].str) ?? .agents) }
     }
 }

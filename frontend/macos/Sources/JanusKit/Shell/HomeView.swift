@@ -330,18 +330,6 @@ struct PastTeamView: View {
     }
 }
 
-/// How a run's row names its state, as the server words it (a chat in session or ended, a queued
-/// run with its place in the queue).
-func runLabel(_ r: JSON) -> (String, Tone) { servedPill(r["label"]) }
-
-/// A Loop's own mark, wherever the Loop itself is shown (its row, its page): a tinted tile, so
-/// it reads apart from what waits on the person and from the goals it dispatched.
-struct LoopBadge: View {
-    var size: CGFloat = 24
-
-    var body: some View { IconTile(symbol: "clock.arrow.circlepath", tint: Tone.violet.color, size: size) }
-}
-
 /// A small tag after the title of a goal a Loop dispatched: which Loop, and (on hover) its key
 /// and source; or that the steward passed it on. The goal stays the row's subject; the
 /// tag only says where it came from.
@@ -662,13 +650,8 @@ struct SharedContextEditor: View {
         .onAppear { draft = original["sharedContext"].str }
     }
 
-    /// The team is saved whole: everything but the shared context as it is saved now.
-    static func body(_ team: JSON, sharedContext: String) -> JSON {
-        ["id": team["id"], "name": team["name"], "path": team["path"], "lead": team["lead"], "members": team["members"], "sharedContext": JSON(sharedContext)]
-    }
-
     private func save() {
-        let body = Self.body(store.team(original["id"].str)?.json ?? original, sharedContext: draft)
+        let body = Team.body(store.team(original["id"].str)?.json ?? original, sharedContext: draft)
         $saving.run {
             do {
                 _ = try await store.save(.teams, body)
@@ -676,21 +659,5 @@ struct SharedContextEditor: View {
                 dismiss()
             } catch { store.fail(error) }
         }
-    }
-}
-
-/// A switch of the team's own, beside what it changes (`aboutYou` on the 「关于你」 tile,
-/// `readCommits` on the team memory): flipping it saves the team (`AppStore.setTeamSwitch`).
-struct TeamSwitch: View {
-    let store: AppStore
-    let team: Team
-    let key: String
-    let label: String
-
-    var body: some View {
-        Toggle(label, isOn: Binding(get: { team.json[key].truthy }, set: { on in
-            Task { await store.setTeamSwitch(team.id, key, on) }
-        }))
-        .toggleStyle(.switch).controlSize(.small)
     }
 }

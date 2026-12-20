@@ -71,10 +71,6 @@ struct Team: Hashable, Identifiable {
     let members: [Member]
     /// The shared context every session of it reads.
     let sharedContext: String
-    /// What keeps it from running, one per cause, as the server says.
-    var problems: [(text: String, action: String, tab: AppStore.SettingsTab)] {
-        json["problems"].array.map { ($0["text"].str, $0["action"].str, AppStore.SettingsTab(rawValue: $0["tab"].str) ?? .agents) }
-    }
     /// The record as the server sent it, the editor's starting draft.
     let json: JSON
 
@@ -86,5 +82,11 @@ struct Team: Hashable, Identifiable {
         lead = j["lead"].str
         members = j["members"].array.map { Member(employee: $0["employee"].str) }
         sharedContext = j["sharedContext"].str
+    }
+
+    /// What saving team `team` sends (`POST /api/setup/teams`): the team is saved whole, everything
+    /// but the shared context as it is saved now.
+    static func body(_ team: JSON, sharedContext: String) -> JSON {
+        ["id": team["id"], "name": team["name"], "path": team["path"], "lead": team["lead"], "members": team["members"], "sharedContext": JSON(sharedContext)]
     }
 }

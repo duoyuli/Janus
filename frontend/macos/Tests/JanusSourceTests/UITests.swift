@@ -62,9 +62,10 @@ private let ui = ["Design", "Session", "Runs", "Solos", "Steward", "Settings", "
 }
 
 /// A page asks the store or the run model, which sends the request: requests written in the views
-/// had drifted from escaping their ids (`API.q`). Pictures are read by the component given an `API`.
+/// had drifted from escaping their ids (`API.q`). Pictures and documents are read through them too
+/// (`AppStore.picture`, `DocSource`).
 @Test func pagesDoNotSendRequests() throws {
-    let found = try ["api.get(", "api.post(", "api.put(", "api.delete("].flatMap { call in try ui.flatMap { try lines(containing: call, in: $0) } }
+    let found = try ui.flatMap { try lines(containing: "api.", in: $0) }
     #expect(found.isEmpty, "move into the store: \(found)")
 }
 
@@ -77,9 +78,9 @@ private let ui = ["Design", "Session", "Runs", "Solos", "Steward", "Settings", "
 
 /// Sheets open through the window's one router (`AppSheet`, shown by `MainView`): a page that
 /// presents its own sheet can ask for the window while another is up. The macOS permissions
-/// review comes before the pages (`App.swift`).
+/// review comes before the pages (`RootView`).
 @Test func sheetsOpenThroughTheRouter() throws {
-    let found = try lines(containing: ".sheet(", except: ["MainView.swift", "App.swift"])
+    let found = try lines(containing: ".sheet(", except: ["MainView.swift", "RootView.swift"])
     #expect(found.isEmpty, "add a case to AppSheet: \(found)")
 }
 

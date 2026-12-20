@@ -316,3 +316,28 @@ struct ReviewBody: View {
         }
     }
 }
+
+/// What the lead suggests keeping in the team's shared context. Nothing is written until the
+/// person opens the shared context with the lines added and saves there.
+// @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
+struct SharedContextSuggestions: View {
+    let run: RecordModel
+    let lines: [String]
+
+    var body: some View {
+        Note(text: L.text("负责人建议写入共享资料"), tone: .blue) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(lines.indices, id: \.self) { i in Text("· \(lines[i])").font(.callout).selectable() }
+                Text(L.text("采纳后，这个团队之后的任务都能看到。")).font(.caption).foregroundStyle(.secondary)
+            }
+        } actions: {
+            if let team = run.store.team(run.teamId) {
+                Button(L.text("加入共享资料…")) { Task { await run.store.editSharedContext(team.json, adding: lines) } }
+                    .disabled(run.isReplaying)
+                    .help(L.text("打开共享资料，把这些内容加到末尾，确认后保存"))
+            } else {
+                Text(L.text("这个团队已经删除")).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}

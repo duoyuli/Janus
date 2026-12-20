@@ -229,3 +229,12 @@ struct Tag: View {
             .fixedSize()
     }
 }
+
+struct SubtaskTag: View {
+    let id: String
+    var body: some View {
+        Text(id).font(.system(size: 11, weight: .semibold, design: .monospaced))
+            .lineLimit(1).truncationMode(.middle)
+            .chip(.accent)
+    }
+}

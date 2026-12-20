@@ -12,7 +12,7 @@ struct MainView: View {
             // Settings float over the window in a centered panel instead of opening another one;
             // closing them shows the screen that was there, unchanged.
             if store.showingSettings {
-                SettingsView(store: store)
+                SettingsView(store: store) { StewardSettingsView(store: store) }
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.98)))
             }
         }
@@ -87,7 +87,7 @@ struct MainView: View {
             else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, team: past) }
             else { NoTeamView(store: store) }
         case .run, .solo:
-            if let run = store.run { RunView(run: run) }
+            if let run = store.run { RecordPage(run: run) }
         case .newTeam:
             NoTeamView(store: store)
         case nil:
@@ -150,7 +150,7 @@ struct Sidebar: View {
                     Dot(tone: .green)
                     Text(L.text("服务已连接"))
                         .font(.caption).foregroundStyle(.secondary)
-                        .help(L.text("Janus 服务地址：\(store.api.base.host ?? ""):\(String(store.api.base.port ?? 80))"))
+                        .help(L.text("Janus 服务地址：\(store.serviceURL.host ?? ""):\(String(store.serviceURL.port ?? 80))"))
                     Spacer()
                     Button { store.openSettings(store.settingsTab) } label: { Label(L.text("设置"), systemImage: "gearshape") }
                         .labelStyle(.iconOnly)
@@ -213,81 +213,6 @@ struct Sidebar: View {
         } else if store.chatList.more {
             ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 6)
         }
-    }
-}
-
-/// A section label of the sidebar: small grey text, and a quiet plus where something can be
-/// started there. Sections are told apart by these labels and the space above them, not by rules.
-struct SidebarHeading: View {
-    let title: String
-    var plus: String?
-    var action: () -> Void = {}
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-            Spacer(minLength: 6)
-            if let plus {
-                IconButton(symbol: "plus", label: plus, size: 11, action: action)
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 20)
-        .padding(.top, 18)
-        .padding(.bottom, 4)
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// One item of the sidebar, on one line: what leads it, its name, a count when something waits on
-/// the person, a small green dot while it is at work. The open one sits on a white card with a
-/// faint shadow. Details go in the tooltip.
-struct SidebarItem<Lead: View>: View {
-    let title: String
-    let selected: Bool
-    var waiting = 0
-    var live = false
-    /// Grey words at the end, before the count: the project a chat works in, and the steward on one it started.
-    var trailing: String?
-    var help = ""
-    var accessibility = ""
-    let action: () -> Void
-    @ViewBuilder var lead: Lead
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                lead.frame(width: 18)
-                Text(title).lineLimit(1)
-                Spacer(minLength: 4)
-                if let trailing {
-                    Text(verbatim: trailing).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        .frame(maxWidth: 80, alignment: .trailing)
-                }
-                if waiting > 0 {
-                    WaitingCount(n: waiting)
-                } else if live {
-                    Dot(tone: .green)
-                }
-            }
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, 10).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                if selected {
-                    RoundedRectangle(cornerRadius: Radius.control).fill(Color.card)
-                        .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
-                }
-            }
-            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
-        }
-        .buttonStyle(.plain)
-        .hoverable(Radius.control)
-        .help(help)
-        .accessibilityValue(accessibility)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-        .padding(.horizontal, 10)
     }
 }
 

@@ -186,7 +186,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 @MainActor @Test func savingTheSharedContextKeepsTheTeam() {
     let team: JSON = ["id": "w", "name": "商城", "path": "/tmp/shop", "lead": "pmo", "sharedContext": "旧的",
                     "members": [["employee": "pmo"], ["employee": "generalist", "clones": 3]]]
-    let body = SharedContextEditor.body(team, sharedContext: "新的")
+    let body = Team.body(team, sharedContext: "新的")
     #expect(body["sharedContext"] == "新的")
     for k in ["id", "name", "path", "lead", "members"] { #expect(body[k] == team[k], "\(k)") }
 }

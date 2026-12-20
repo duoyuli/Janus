@@ -412,7 +412,7 @@ struct StewardImages: View {
     var body: some View {
         HStack(spacing: 6) {
             ForEach(Array(images.enumerated()), id: \.offset) { i, img in
-                ServedImage(api: store.api, url: img["url"].str, size: 96, label: L.text("第 \(i + 1) 张图片"))
+                ServedImage(url: img["url"].str, size: 96, label: L.text("第 \(i + 1) 张图片")) { [store, url = img["url"].str] in await store.picture(url) }
             }
         }
     }

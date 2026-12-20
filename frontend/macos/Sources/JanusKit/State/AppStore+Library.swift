@@ -188,3 +188,13 @@ extension AppStore {
         return r
     }
 }
+
+extension AppStore {
+    /// One edit in the MCP editor: the draft with what was just typed, as the service reads it.
+    func mcpEdit(_ d: McpDraft, line: String? = nil, text: String? = nil) async throws -> McpEdit {
+        var body: JSON = ["draft": d.wire]
+        if let line { body["line"] = JSON(line) }
+        if let text { body["text"] = JSON(text) }
+        return McpEdit(try await api.post("/api/library/mcp/draft", body))
+    }
+}

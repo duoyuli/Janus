@@ -452,3 +452,11 @@ struct PendingSection: View {
         }
     }
 }
+
+/// A Loop's own mark, wherever the Loop itself is shown (its row, its page): a tinted tile, so
+/// it reads apart from what waits on the person and from the goals it dispatched.
+struct LoopBadge: View {
+    var size: CGFloat = 24
+
+    var body: some View { IconTile(symbol: "clock.arrow.circlepath", tint: Tone.violet.color, size: size) }
+}

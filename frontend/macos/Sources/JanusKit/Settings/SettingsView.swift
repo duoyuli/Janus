@@ -8,8 +8,10 @@ import SwiftUI
 /// the screen underneath unchanged; the last pane opened comes back next time. Language and appearance are local
 /// preferences.
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
-struct SettingsView: View {
+struct SettingsView<StewardPane: View>: View {
     let store: AppStore
+    /// The steward's pane, which the steward's views draw.
+    @ViewBuilder let steward: () -> StewardPane
 
     var body: some View {
         ZStack {
@@ -95,7 +97,7 @@ struct SettingsView: View {
         case .employees: EmployeesSettingsView(store: store)
         case .library: LibraryView(store: store)
         case .usage: UsageSettingsView(store: store)
-        case .steward: StewardSettingsView(store: store)
+        case .steward: steward()
         case .about: AboutSettingsView(store: store)
         }
     }

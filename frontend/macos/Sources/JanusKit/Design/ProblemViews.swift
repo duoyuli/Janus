@@ -1,12 +1,30 @@
 import SwiftUI
 
+/// What problems are laid out against: the ones shown, whether the service is gone, and doing what
+/// their buttons say (`AppStore` in the app).
+@MainActor
+protocol ProblemHost: AnyObject {
+    /// The problems shown at the top right, oldest first.
+    var problems: [Problem] { get }
+    /// Since when the service has not answered; nil while it does.
+    var serviceLostAt: Date? { get }
+    /// Whether a button of `problem` can be done here: a retry only where there is one to do.
+    func can(_ action: Problem.Action, of problem: Problem, retry: (@MainActor () async -> Void)?) -> Bool
+    /// Does what a problem's button says.
+    func perform(_ action: Problem.Action, of problem: Problem, retry: (@MainActor () async -> Void)?) async
+    func reportProblem(_ problem: Problem) async
+    func dismissProblem(_ id: UUID)
+    /// A notice of something done (「已复制」).
+    func show(_ msg: String)
+}
+
 /// What went wrong, laid out the same wherever it shows (a card at the top right, under a run, on an
 /// account's card, a whole page): what happened, what to do, the buttons that do it, and the details
 /// with copying and reporting them. Only the server's words, never the app's guesses.
 // @project-doc docs/architecture/20261206-macos_ui_conventions.md#errors
 struct ProblemView: View {
     let problem: Problem
-    var store: AppStore
+    var store: any ProblemHost
     /// What 「重试」 does here; nil where there is none.
     var retry: (@MainActor () async -> Void)?
     /// The place it is shown in (`problem::Place`): a button to it is left out.
@@ -29,9 +47,8 @@ struct ProblemView: View {
             return store.can(a, of: problem, retry: retry)
         }
         let again = shown.contains { $0.target == .retry || $0.target == .resume }
-        if !again, retry != nil || store.problemRetries[problem.id] != nil {
-            shown.append(.init(label: L.text("重试"), target: .retry))
-        }
+        let retryHere = Problem.Action(label: L.text("重试"), target: .retry)
+        if !again, store.can(retryHere, of: problem, retry: retry) { shown.append(retryHere) }
         return shown
     }
     /// A fault not the person's: reporting it is offered beside the buttons, not only in the details.
@@ -105,7 +122,7 @@ extension View {
 /// A problem in a place of its own (under a run, on a card): `ProblemView` on its tone's quiet ground.
 struct ProblemNote: View {
     let problem: Problem
-    var store: AppStore
+    var store: any ProblemHost
     var here: Problem.Place?
     var retry: (@MainActor () async -> Void)?
 
@@ -121,7 +138,7 @@ struct ProblemNote: View {
 /// the page would be, with 「重试」 when the page can read again.
 struct ProblemPage: View {
     let problem: Problem
-    var store: AppStore
+    var store: any ProblemHost
     var retry: (@MainActor () async -> Void)?
 
     var body: some View {
@@ -135,7 +152,7 @@ struct ProblemPage: View {
 /// The problems shown at the top right, newest at the bottom: each stays until it is closed, as the
 /// person needs time to read what to do. A notice of something done (`Toast`) sits above them.
 struct ProblemStack: View {
-    var store: AppStore
+    var store: any ProblemHost
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
@@ -150,7 +167,7 @@ struct ProblemStack: View {
 /// One problem as a card of the system material, closed with its ×.
 struct ProblemCard: View {
     let problem: Problem
-    var store: AppStore
+    var store: any ProblemHost
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Radius.panel)
@@ -174,7 +191,7 @@ struct ProblemCard: View {
 /// The app lost its service: said once it has been gone longer than a restart takes, with where to
 /// look once it has been gone a while. It goes away by itself when the service is back.
 struct ServiceLost: View {
-    var store: AppStore
+    var store: any ProblemHost
     let since: Date
     /// A restart (an update, `just dev`) is back within this.
     static let quiet: TimeInterval = 5

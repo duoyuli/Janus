@@ -1,15 +1,5 @@
 import SwiftUI
 
-/// How much of an agent's work a conversation shows: only what was said, asked and delivered, a
-/// running turn as one line (the summary); or all of it, every call, thought and remark (the
-/// detail). One choice for all conversations, remembered on this Mac; the server lays the
-/// conversations out at it.
-enum SessionDensity: String {
-    case detail, summary
-    static let key = "janus.sessionDensity"
-    static var current: SessionDensity { UserDefaults.janus.string(forKey: key).flatMap(SessionDensity.init(rawValue:)) ?? .summary }
-}
-
 /// How much of a conversation shows: the results, or the whole of the work.
 struct DensityPicker: View {
     @Binding var density: SessionDensity

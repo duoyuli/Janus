@@ -76,7 +76,7 @@ private let smallestWindow = CGSize(width: 980, height: 640)
     let s = store()
     for tab in AppStore.SettingsTab.allCases {
         s.openSettings(tab)
-        let size = NSHostingController(rootView: SettingsView(store: s)).sizeThatFits(in: smallestWindow)
+        let size = NSHostingController(rootView: SettingsView(store: s) { StewardSettingsView(store: s) }).sizeThatFits(in: smallestWindow)
         #expect(size == smallestWindow, "settings: \(tab): \(size)")
     }
 }

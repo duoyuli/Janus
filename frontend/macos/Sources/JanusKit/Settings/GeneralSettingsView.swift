@@ -114,12 +114,6 @@ struct TimeZoneRow: View {
     }
 }
 
-/// The time zone panel's own state, kept by the store so a test can open it with a search typed.
-struct TimeZonePick: Equatable {
-    var open = false
-    var query = ""
-}
-
 /// The zones to choose from, found by typing: a part of the name (`shang`, `New_York`) or of the
 /// offset (`+08`). 「跟随系统」 is first while nothing is typed. Choosing one saves it.
 struct TimeZoneSearch: View {

@@ -323,7 +323,10 @@ final class RecordModel {
     var auditActor = ""
     var highlight: Int?
     /// How many of the newest matching events the audit lists; earlier ones come a batch at a time.
-    var auditShown = AuditView.batch
+    var auditShown = RecordModel.auditBatch
+    /// Events the audit log lists at a time: a run of ten thousand events listed whole took the page
+    /// seconds to open and redrew them all on every update.
+    static let auditBatch = 300
 
     /// What each conversation's session is writing and running right now, before it is on record,
     /// by `SessionTarget.label`, as the run's stream sends it.
@@ -769,4 +772,14 @@ extension RecordModel {
     func diffFile(_ path: String, id file: Int) async throws -> DiffFile {
         DiffFile(try await api.get("\(base)/diff?path=\(API.q(path))&file=\(file)")["file"])
     }
+}
+
+/// How much of an agent's work a conversation shows: only what was said, asked and delivered, a
+/// running turn as one line (the summary); or all of it, every call, thought and remark (the
+/// detail). One choice for all conversations, remembered on this Mac; the server lays the
+/// conversations out at it.
+enum SessionDensity: String {
+    case detail, summary
+    static let key = "janus.sessionDensity"
+    static var current: SessionDensity { UserDefaults.janus.string(forKey: key).flatMap(SessionDensity.init(rawValue:)) ?? .summary }
 }

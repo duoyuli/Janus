@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// Where 「让 Agent 来配置」 sits: the Get Started bar, or Settings › Agent.
-enum AgentSetupPlace: String {
-    case home, settings
-}
-
 /// 「让 Agent 来配置」: the line the person pastes into their own Claude Code or Codex, which then
 /// sets Janus up with the `janus` command. The line is the
 /// server's; the popover only shows and copies it.

@@ -123,3 +123,12 @@ struct UpdatesView: View {
         return L.text("检查于 \(L.clock(at.timeIntervalSince1970 * 1000))。")
     }
 }
+
+extension Updater {
+    /// The person asked to update now. Reopening the app cuts off the runs at work, so with any
+    /// at work it asks first; `false` when the person keeps them going.
+    func mayInterrupt() async -> Bool {
+        guard await isBusy() else { return true }
+        return confirm(L.text("现在更新 Janus？"), L.text("还有任务或对话在跑。更新会重开 Janus 并中断它们，重开后任务自动接着做。"), ok: L.text("现在更新"))
+    }
+}

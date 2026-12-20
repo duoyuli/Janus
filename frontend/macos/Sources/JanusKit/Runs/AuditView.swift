@@ -4,9 +4,6 @@ import SwiftUI
 /// replays the workbench to that moment.
 struct AuditView: View {
     let run: RecordModel
-    /// Events listed at a time: a run of ten thousand events listed whole took the page seconds to
-    /// open and redrew them all on every update.
-    static let batch = 300
 
     var body: some View {
         let full = run.state
@@ -77,7 +74,7 @@ struct AuditView: View {
                         }
                     }
                     if from > 0 {
-                        Button(L.text("显示更早的 \(min(Self.batch, from)) 条（还有 \(from) 条）")) { run.auditShown += Self.batch }
+                        Button(L.text("显示更早的 \(min(RecordModel.auditBatch, from)) 条（还有 \(from) 条）")) { run.auditShown += RecordModel.auditBatch }
                             .buttonStyle(.link)
                     }
                     ForEach(shown) { e in

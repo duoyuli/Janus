@@ -83,18 +83,6 @@ private struct ShownLargeKey: EnvironmentKey {
     static let defaultValue: Binding<LargeImageKey?>? = nil
 }
 
-/// `content` with the thumbnails in it able to show their pictures large (`AppStore.largeImage`):
-/// the main window's pages and each document window. It reads which picture shows in its own body,
-/// so the thumbnails below hear of every change (a document window's root is made only once).
-struct LargeImages<Content: View>: View {
-    let store: AppStore
-    @ViewBuilder let content: Content
-    var body: some View {
-        let shown = store.largeImage
-        content.environment(\.shownLarge, Binding(get: { shown }, set: { store.largeImage = $0 }))
-    }
-}
-
 extension EnvironmentValues {
     /// Which picture shows large (`LargeImages`), for a thumbnail to set; given by the main window
     /// and the document windows. Without it, thumbnails do not open.

@@ -312,27 +312,6 @@ extension Note where Detail == EmptyView {
     }
 }
 
-/// A `#seq` chip that opens the event in the audit log.
-struct SeqButton: View {
-    let seq: Int?
-    var run: RecordModel
-    var body: some View {
-        if let seq {
-            Button(String("#\(seq)")) {
-                run.replay = nil
-                run.auditCat = "all"; run.auditSubtask = ""; run.auditActor = ""
-                run.highlight = seq
-                run.page = .audit
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 11, design: .monospaced))
-            .chip()
-            .help(L.text("在审计日志中查看这条事件"))
-            .accessibilityLabel(L.text("事件 \(seq)，在审计日志中查看"))
-        }
-    }
-}
-
 /// Text to read as the machine wrote it (a command, its output, a log, an event's JSON): monospaced,
 /// selectable, on a quiet ground, scrolling inside past `maxHeight` (`nil`: as tall as it is).
 /// Markdown's code blocks and a running command's last lines are drawn by their own views.

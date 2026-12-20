@@ -50,9 +50,9 @@ import Testing
         ("NSPanel(", ["JanusKit/Design/Layout.swift"], window),
         ("Window(", ["JanusKit/App.swift"], one),
         ("WindowGroup", ["JanusKit/App.swift"], one),
-        (".sheet(", ["JanusKit/Shell/MainView.swift", "JanusKit/App.swift"], "make the sheet a kind of AppSheet, shown by SheetRouter"),
+        (".sheet(", ["JanusKit/Shell/MainView.swift", "JanusKit/Shell/RootView.swift"], "make the sheet a kind of AppSheet, shown by SheetRouter"),
         ("NavigationSplitView", ["JanusKit/Shell/MainView.swift"], split),
-        ("HSplitView", ["JanusKit/Runs/DiffReview.swift"], split),
+        ("HSplitView", ["JanusKit/Session/DiffReview.swift"], split),
         ("VSplitView", [], split),
         (".inspector(", [], split),
     ]

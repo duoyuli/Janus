@@ -20,39 +20,21 @@ struct Thumb: View {
     }
 }
 
-/// Images stored with a run (a goal's, a message's), shown small, read from the service
-/// (`GET /api/runs/{id}/image`); a click shows one large.
-struct StoredImages: View {
-    let run: RecordModel
-    let paths: [String]
-    var size: CGFloat = 72
-    var body: some View {
-        if !paths.isEmpty {
-            HStack(spacing: 6) {
-                ForEach(paths, id: \.self) { p in
-                    ServedImage(api: run.api, url: "\(run.base)/image?path=\(API.q(p))", size: size,
-                                label: L.text("图片 \((p as NSString).lastPathComponent)"), file: p)
-                }
-            }
-        }
-    }
-}
-
-/// A picture read from the service (`url`), shown small; a click shows it large. `file` is where
-/// it is kept on this Mac, when it is a file.
+/// A picture read from the service at `url` by `read`, shown small; a click shows it large. `file`
+/// is where it is kept on this Mac, when it is a file.
 struct ServedImage: View {
-    let api: API
     let url: String
     let size: CGFloat
     let label: String
     var file: String?
+    let read: @Sendable () async -> Data?
     @Local private var thumb: NSImage?
 
     var body: some View {
         Thumb(image: thumb, size: size)
-            .showsLarge(.served(url), label: label, file: file) { [api, url] in try? await api.data(url) }
+            .showsLarge(.served(url), label: label, file: file, load: read)
             .task(id: url) {
-                guard let data = try? await api.data(url) else { return }
+                guard let data = await read() else { return }
                 thumb = await Thumbnails.make(data, side: size)
             }
     }

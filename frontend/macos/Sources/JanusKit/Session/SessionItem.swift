@@ -226,3 +226,75 @@ struct ToolDetail: View {
         }
     }
 }
+
+/// The digital employees a chat proposed, as a card in the conversation where they were proposed
+/// (`Line::Proposal`): each one a click from being changed in the sheet, a change to a saved one
+/// marked, and the buttons to save or decline them while the person has not acted; afterwards what
+/// became of them, those created or changed a click from their editor.
+struct ProposalCard: View {
+    let run: RecordModel
+    let card: ProposalLine
+
+    var body: some View {
+        let open = card.state == .open
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "person.crop.rectangle.stack").foregroundStyle(.secondary)
+                Text(verbatim: card.title).font(.callout.weight(.semibold))
+                if !card.status.isEmpty {
+                    Text(verbatim: card.status).font(.caption).foregroundStyle(card.state == .created ? Tone.green.color : .secondary)
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(card.employees) { proposed in
+                    Button { Task { await run.store.openProposal(run, card.proposal, edit: proposed.n) } } label: { employee(proposed, open: open) }
+                        .buttonStyle(.plain)
+                        .hoverable()
+                        .disabled(!open)
+                        .help(open ? L.text("点开修改 \(proposed.name)") : "")
+                }
+            }
+            if open {
+                HStack(spacing: 10) {
+                    Spacer()
+                    Button(L.text("不用了")) { Task { await run.store.declineProposal(run, proposal: card.proposal) } }
+                    Button(card.employees.contains(where: \.change) ? L.text("查看并保存…") : L.text("查看并创建…")) {
+                        Task { await run.store.openProposal(run, card.proposal) }
+                    }
+                    .buttonStyle(.primary)
+                }
+            } else if !(card.created + card.updated).isEmpty {
+                HStack(spacing: 10) {
+                    Text(L.text("在设置里打开")).font(.caption).foregroundStyle(.secondary)
+                    ForEach(card.created + card.updated, id: \.id) { employee in
+                        Button(employee.name) { Task { await run.store.editEmployee(id: employee.id) } }
+                            .buttonStyle(.link).font(.caption)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: SessionRhythm.reading, alignment: .leading)
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(open ? Color.accent.opacity(0.35) : Color.line))
+    }
+
+    private func employee(_ proposed: ProposalLine.Employee, open: Bool) -> some View {
+        HStack(spacing: 10) {
+            Avatar(initials: proposed.initials, color: proposed.color, size: 24)
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 6) {
+                    Text(verbatim: proposed.name).fontWeight(.medium)
+                    if proposed.lead { Pill(L.text("负责人"), .violet) }
+                    if proposed.change { Pill(L.text("修改已有"), .green) }
+                }
+                if !proposed.duty.isEmpty { Text(verbatim: proposed.duty).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            Spacer(minLength: 8)
+            if open { Image(systemName: "pencil").font(.caption).foregroundStyle(.tertiary) }
+        }
+        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .contentShape(Rectangle())
+        .opacity(open ? 1 : 0.7)
+    }
+}

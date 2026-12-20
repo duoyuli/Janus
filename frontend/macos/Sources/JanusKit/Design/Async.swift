@@ -14,7 +14,7 @@ struct LoadableView<Value, Content: View>: View {
 
     let state: Loadable<Value>
     var style = Style.page
-    let store: AppStore
+    let store: any ProblemHost
     var retry: (@MainActor () async -> Void)?
     @ViewBuilder let content: (Value) -> Content
 

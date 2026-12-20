@@ -235,3 +235,78 @@ struct ClockPicker: View {
         Set(stride(from: 0, to: 60, by: 5)).union([minute]).sorted()
     }
 }
+
+/// A section label of the sidebar: small grey text, and a quiet plus where something can be
+/// started there. Sections are told apart by these labels and the space above them, not by rules.
+struct SidebarHeading: View {
+    let title: String
+    var plus: String?
+    var action: () -> Void = {}
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+            Spacer(minLength: 6)
+            if let plus {
+                IconButton(symbol: "plus", label: plus, size: 11, action: action)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
+        .padding(.bottom, 4)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// One item of the sidebar, on one line: what leads it, its name, a count when something waits on
+/// the person, a small green dot while it is at work. The open one sits on a white card with a
+/// faint shadow. Details go in the tooltip.
+struct SidebarItem<Lead: View>: View {
+    let title: String
+    let selected: Bool
+    var waiting = 0
+    var live = false
+    /// Grey words at the end, before the count: the project a chat works in, and the steward on one it started.
+    var trailing: String?
+    var help = ""
+    var accessibility = ""
+    let action: () -> Void
+    @ViewBuilder var lead: Lead
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                lead.frame(width: 18)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 4)
+                if let trailing {
+                    Text(verbatim: trailing).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        .frame(maxWidth: 80, alignment: .trailing)
+                }
+                if waiting > 0 {
+                    WaitingCount(n: waiting)
+                } else if live {
+                    Dot(tone: .green)
+                }
+            }
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: Radius.control).fill(Color.card)
+                        .shadow(color: .black.opacity(0.08), radius: 1.5, y: 1)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control))
+        }
+        .buttonStyle(.plain)
+        .hoverable(Radius.control)
+        .help(help)
+        .accessibilityValue(accessibility)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .padding(.horizontal, 10)
+    }
+}

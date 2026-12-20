@@ -2,51 +2,6 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Where a document window reads its file. A run's documents and what they link to, and an
-/// runtime's log, come from the service (`GET /api/runs/{id}/doc` or `/api/solos/{id}/doc`, `/doc/asset`,
-/// `/api/runtimes/{id}/log`), as any client reads them; only a file the person picked on this Mac
-/// is read from the disk.
-enum DocSource {
-    /// One of the run's Markdown documents or outputs (`base`: the run's or Solo's API path).
-    case run(API, base: String)
-    /// A file a run's document links to (`doc`).
-    case linked(API, base: String, doc: String)
-    /// A runtime's install log (`path` is only its name for the window).
-    case runtimeLog(API, id: String)
-    /// A skill's SKILL.md in the resource library, read only (`id` is the item's).
-    case skill(API, id: String)
-    /// A file the person chose on this Mac.
-    case local
-
-    /// What reads `path` from this source.
-    func read(_ path: String) async throws -> String {
-        switch self {
-        case .run(let api, let base): return try await api.text("\(base)/doc?path=\(API.q(path))")
-        case .linked(let api, let base, let doc): return try await api.text("\(base)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))")
-        case .runtimeLog(let api, let id): return try await api.text("/api/runtimes/\(API.q(id))/log")
-        case .skill(let api, let id): return try await Library.skillText(api, id: id)
-        case .local: return try String(contentsOfFile: path, encoding: .utf8)
-        }
-    }
-
-    /// Where a link in document `doc` read from here leads: the same run, through the document.
-    func linked(from doc: String) -> DocSource {
-        switch self {
-        case .run(let api, let base), .linked(let api, let base, _): return .linked(api, base: base, doc: doc)
-        case .runtimeLog, .skill, .local: return .local
-        }
-    }
-
-    /// The pictures a document read from here shows, by their path, read the same way.
-    func image(doc: String) -> (@Sendable (String) async -> Data?)? {
-        switch self {
-        case .run(let api, let base), .linked(let api, let base, _):
-            return { path in try? await api.data("\(base)/doc/asset?doc=\(API.q(doc))&path=\(API.q(path))") }
-        case .runtimeLog, .skill, .local: return nil
-        }
-    }
-}
-
 /// A window showing a file a run's members produced: an output, a deliverable, a document an agent
 /// wrote. Markdown is rendered; everything else is shown as text. One window per file: opening
 /// it again brings that window forward and reads the file again.
@@ -55,11 +10,11 @@ enum DocumentWindow {
     @MainActor private static let windows = AppWindows(size: CGSize(width: 880, height: 720), least: CGSize(width: 480, height: 360), autosave: "JanusDocument")
 
     @MainActor
-    static func open(run: RecordModel, path: String, title: String) { open(run.store, path: path, title: title, source: .run(run.api, base: run.base)) }
+    static func open(run: RecordModel, path: String, title: String) { open(run.store, path: path, title: title, source: run.docs) }
 
     /// A library skill's SKILL.md, read only.
     @MainActor
-    static func openSkill(_ store: AppStore, id: String, name: String) { open(store, path: "library/\(name)/SKILL.md", title: "\(name) · SKILL.md", source: .skill(store.api, id: id)) }
+    static func openSkill(_ store: AppStore, id: String, name: String) { open(store, path: "library/\(name)/SKILL.md", title: "\(name) · SKILL.md", source: store.skillDoc(id)) }
 
     @MainActor
     static func open(_ store: AppStore, path: String, title: String? = nil, source: DocSource = .local) {

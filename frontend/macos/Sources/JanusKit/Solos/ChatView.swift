@@ -67,3 +67,19 @@ struct AgentMark: View {
             .accessibilityHidden(true)
     }
 }
+
+/// The chat's toolbar: deleting the chat.
+struct ChatToolbar: ToolbarContent {
+    let run: RecordModel
+
+    var body: some ToolbarContent {
+        ToolbarItem {
+            Button { Task { await run.store.deleteRun(run.id) } } label: { Label(L.text("删除对话"), systemImage: "trash") }
+                .disabled(!run.loaded)
+                .help(ChatPlace(run.runJSON).dir == .project
+                      ? L.text("删掉这次对话和记录，删了就找不回来；项目文件夹不受影响")
+                      : L.text("删掉这次对话、记录和工作目录，删了就找不回来"))
+                .accessibilityLabel(L.text("删除对话"))
+        }
+    }
+}

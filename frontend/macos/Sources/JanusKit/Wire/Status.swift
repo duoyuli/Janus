@@ -42,14 +42,7 @@ enum RecordKind: String, CaseIterable {
     init(_ raw: String) { self = RecordKind(rawValue: raw) ?? .goal }
 }
 
-/// Whose a record is (`backend/crates/janus-model/src/record/mod.rs`, `LogOwner`, `events.owner`): a goal run's or
-/// a Solo's. It says where the record is read and acted on: `/api/runs/{id}` or `/api/solos/{id}`.
-/// A value this app does not know reads as a run.
-enum Owner: String, CaseIterable {
-    case run, solo
-
-    init(_ raw: String) { self = Owner(rawValue: raw) ?? .run }
-
+extension Owner {
     /// Where record `id` is read and acted on.
     func path(_ id: String) -> String { "/api/\(self == .solo ? "solos" : "runs")/\(API.q(id))" }
 }

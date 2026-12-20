@@ -136,12 +136,6 @@ struct MemoryPanel: View {
     }
 }
 
-/// The team page whose memory popover is open, and whether it lists only the memories that need a look.
-struct MemoryPanelPlace: Equatable {
-    let team: String
-    var onlyAttention = false
-}
-
 /// One memory, to read and change: what it is, its title, the line the index shows and the memory
 /// itself; who wrote it last and where. Deleting it, or adding it to the shared context, which
 /// every session then follows as the person's own.
@@ -411,5 +405,21 @@ struct ConsolidationChanges: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A switch of the team's own, beside what it changes (`aboutYou` on the 「关于你」 tile,
+/// `readCommits` on the team memory): flipping it saves the team (`AppStore.setTeamSwitch`).
+struct TeamSwitch: View {
+    let store: AppStore
+    let team: Team
+    let key: String
+    let label: String
+
+    var body: some View {
+        Toggle(label, isOn: Binding(get: { team.json[key].truthy }, set: { on in
+            Task { await store.setTeamSwitch(team.id, key, on) }
+        }))
+        .toggleStyle(.switch).controlSize(.small)
     }
 }

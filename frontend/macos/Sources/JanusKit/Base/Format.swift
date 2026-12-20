@@ -32,6 +32,10 @@ extension JSON {
 /// A status as the server words it (`{text, tone}`, `backend/crates/janus-view/src/card.rs`, `Pill`).
 func servedPill(_ j: JSON) -> (String, Tone) { (j["text"].str, j.tone()) }
 
+/// How a run's row names its state, as the server words it (a chat in session or ended, a queued
+/// run with its place in the queue).
+func runLabel(_ r: JSON) -> (String, Tone) { servedPill(r["label"]) }
+
 /// Labels and small formatting helpers.
 enum L {
     /// The audit filter's choices; which one each event kind shows under is the server's

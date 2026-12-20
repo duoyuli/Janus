@@ -95,3 +95,9 @@ enum MemoryText {
     /// The colour of what a consolidation did to memory change `c`, as the server picks it (`tone`).
     static func didTone(_ c: JSON) -> Tone { c.tone(.blue) }
 }
+
+/// The team page whose memory popover is open, and whether it lists only the memories that need a look.
+struct MemoryPanelPlace: Equatable {
+    let team: String
+    var onlyAttention = false
+}

@@ -30,8 +30,9 @@ struct InboxAlert: Equatable {
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     static let shared = Notifier()
 
-    /// Opens a run or a Solo in the main window; set by the menu bar item, which can open windows.
-    var onOpen: ((Screen) -> Void)?
+    /// Opens record `run`, whose it is, in the main window; set by the menu bar item, which can open
+    /// windows.
+    var onOpen: ((_ run: String, _ owner: Owner) -> Void)?
     /// The run the main window shows; set by the menu bar item.
     var shown: (() -> String?)?
     /// Keys seen so far; nil until the first look, which only takes note.
@@ -106,6 +107,6 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let info = response.notification.request.content.userInfo
         guard let run = info["run"] as? String else { return }
         let owner = Owner(info["owner"] as? String ?? "")
-        await MainActor.run { onOpen?(.record(run, owner)) }
+        await MainActor.run { onOpen?(run, owner) }
     }
 }

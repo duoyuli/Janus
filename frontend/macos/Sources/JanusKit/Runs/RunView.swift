@@ -1,27 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// An open run: the workbench, the audit log with replay, and each member's page, plus a
-/// subtask's detail.
+/// An open goal run: the workbench, the audit log with replay, and each member's page, plus a
+/// subtask's detail; the queue's page while it waits.
 struct RunView: View {
     let run: RecordModel
 
     var body: some View {
         Group {
-            if let err = run.loadError, !run.loaded {
-                ProblemPage(problem: err, store: run.store) { await run.read() }
-            } else if !run.loaded {
-                ProgressView(L.text("正在读取…")).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if run.isChat {
-                // A chat is one conversation: no workbench, audit or member pages.
-                ChatView(run: run)
-            } else if run.isLoop {
-                // A Loop's session: the Loop's page.
-                LoopView(run: run)
-            } else if run.isConsolidation {
-                // A consolidation of the team memory: one turn of the lead over the memories.
-                ConsolidationView(run: run)
-            } else if run.state.run.status == .queued {
+            if run.state.run.status == .queued {
                 // Nothing of it has started: what it will do, where it waits, and the two choices.
                 QueuedView(run: run)
             } else {
@@ -31,59 +18,9 @@ struct RunView: View {
                 }
             }
         }
-        .navigationTitle(run.state.page.title)
-        .navigationSubtitle(run.state.page.subtitle ?? "")
-        .toolbar {
-            if run.isChat {
-                ToolbarItem {
-                    Button { Task { await run.store.deleteRun(run.id) } } label: { Label(L.text("删除对话"), systemImage: "trash") }
-                        .disabled(!run.loaded)
-                        .help(ChatPlace(run.runJSON).dir == .project
-                              ? L.text("删掉这次对话和记录，删了就找不回来；项目文件夹不受影响")
-                              : L.text("删掉这次对话、记录和工作目录，删了就找不回来"))
-                        .accessibilityLabel(L.text("删除对话"))
-                }
-            } else if !run.isLoop && !run.isConsolidation {
-                // Back from a subtask's or a member's page is the window's own 返回 arrow (MainView).
-                ToolbarItem(placement: .principal) {
-                    // On a subtask or member page no segment is selected, so choosing 工作台 goes back.
-                    Picker(L.text("视图"), selection: Binding(get: { tab }, set: { if let page = $0 { run.show(page) } })) {
-                        Text(inboxCount == 0 ? L.text("工作台") : L.text("工作台 · \(inboxCount)")).tag(RunPage?.some(.workbench))
-                        Text(L.text("审计日志")).tag(RunPage?.some(.audit))
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 240)
-                    .help(L.text("切换视图（⌘1 / ⌘2）"))
-                    .accessibilityValue(inboxCount == 0 ? "" : L.text("\(inboxCount) 件待处理"))
-                }
-                ToolbarItem {
-                    // One click removes a finished run; a run still working has to be stopped first.
-                    let allowed = run.state.allowed
-                    Button { Task { await run.store.deleteRun(run.id) } } label: {
-                        Label(L.text("删除任务"), systemImage: "trash")
-                    }
-                    .disabled(!run.loaded || !allowed.ok("delete"))
-                    .help(!run.loaded ? L.text("正在读取任务") : !allowed.ok("delete") ? allowed.why("delete") : L.text("删掉这个任务和它的全部记录、输出，删了就找不回来"))
-                    .accessibilityLabel(L.text("删除任务"))
-                }
-            }
-        }
-        // Links to local Markdown files in agent prose open in Janus.
-        .environment(\.openURL, OpenURLAction { DocLinks.handle($0, store: run.store, source: .run(run.api, base: run.base)) })
         .onExitCommand {
             // Esc leaves replay first, then a subtask or member page.
-            if run.isChat { return }
             if run.isReplaying { run.replay = nil } else if run.page.isDetail { run.show(.workbench) }
-        }
-    }
-
-    private var inboxCount: Int { run.state.cards.count }
-
-    /// The segment shown selected: none on a subtask's or a member's page.
-    private var tab: RunPage? {
-        switch run.page {
-        case .audit, .workbench: run.page
-        default: nil
         }
     }
 
@@ -107,6 +44,46 @@ struct RunView: View {
         }
     }
 
+}
+
+/// The goal run's toolbar: the workbench and the audit log as two segments, and deleting the run.
+struct RunToolbar: ToolbarContent {
+    let run: RecordModel
+
+    var body: some ToolbarContent {
+        // Back from a subtask's or a member's page is the window's own 返回 arrow (MainView).
+        ToolbarItem(placement: .principal) {
+            // On a subtask or member page no segment is selected, so choosing 工作台 goes back.
+            Picker(L.text("视图"), selection: Binding(get: { tab }, set: { if let page = $0 { run.show(page) } })) {
+                Text(inboxCount == 0 ? L.text("工作台") : L.text("工作台 · \(inboxCount)")).tag(RunPage?.some(.workbench))
+                Text(L.text("审计日志")).tag(RunPage?.some(.audit))
+            }
+            .pickerStyle(.segmented)
+            .frame(width: 240)
+            .help(L.text("切换视图（⌘1 / ⌘2）"))
+            .accessibilityValue(inboxCount == 0 ? "" : L.text("\(inboxCount) 件待处理"))
+        }
+        ToolbarItem {
+            // One click removes a finished run; a run still working has to be stopped first.
+            let allowed = run.state.allowed
+            Button { Task { await run.store.deleteRun(run.id) } } label: {
+                Label(L.text("删除任务"), systemImage: "trash")
+            }
+            .disabled(!run.loaded || !allowed.ok("delete"))
+            .help(!run.loaded ? L.text("正在读取任务") : !allowed.ok("delete") ? allowed.why("delete") : L.text("删掉这个任务和它的全部记录、输出，删了就找不回来"))
+            .accessibilityLabel(L.text("删除任务"))
+        }
+    }
+
+    private var inboxCount: Int { run.state.cards.count }
+
+    /// The segment shown selected: none on a subtask's or a member's page.
+    private var tab: RunPage? {
+        switch run.page {
+        case .audit, .workbench: run.page
+        default: nil
+        }
+    }
 }
 
 /// A run waiting in the dispatch queue: it starts by itself once a slot is free; the person may
@@ -172,7 +149,7 @@ extension RecordModel {
         guard p.runModal() == .OK, let url = p.url else { return }
         Task {
             do {
-                let text = try await api.text("\(base)/export")
+                let text = try await exported()
                 try text.write(to: url, atomically: true, encoding: .utf8)
                 store.show(L.text("已导出 \(url.lastPathComponent)"))
             } catch { store.fail(error) }
@@ -204,39 +181,5 @@ struct ReplayBar: View {
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(Tone.violet.color.opacity(0.1))
         .task { run.loadLog() }
-    }
-}
-
-struct SubtaskTag: View {
-    let id: String
-    var body: some View {
-        Text(id).font(.system(size: 11, weight: .semibold, design: .monospaced))
-            .lineLimit(1).truncationMode(.middle)
-            .chip(.accent)
-    }
-}
-
-/// What the lead suggests keeping in the team's shared context. Nothing is written until the
-/// person opens the shared context with the lines added and saves there.
-// @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
-struct SharedContextSuggestions: View {
-    let run: RecordModel
-    let lines: [String]
-
-    var body: some View {
-        Note(text: L.text("负责人建议写入共享资料"), tone: .blue) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(lines.indices, id: \.self) { i in Text("· \(lines[i])").font(.callout).selectable() }
-                Text(L.text("采纳后，这个团队之后的任务都能看到。")).font(.caption).foregroundStyle(.secondary)
-            }
-        } actions: {
-            if let team = run.store.team(run.teamId) {
-                Button(L.text("加入共享资料…")) { Task { await run.store.editSharedContext(team.json, adding: lines) } }
-                    .disabled(run.isReplaying)
-                    .help(L.text("打开共享资料，把这些内容加到末尾，确认后保存"))
-            } else {
-                Text(L.text("这个团队已经删除")).font(.caption).foregroundStyle(.secondary)
-            }
-        }
     }
 }

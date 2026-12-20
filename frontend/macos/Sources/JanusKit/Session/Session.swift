@@ -220,7 +220,7 @@ struct ComposerArea: View {
             guard await run.act(.retract(key, id: r.id)) else { return }
             var pics: [PastedImage] = []
             for path in r.images {
-                let data = try? await run.api.data("\(run.base)/image?path=\(API.q(path))")
+                let data = await run.store.picture(run.imageURL(path))
                 if let p = Attach.prepare(data, name: (path as NSString).lastPathComponent) { pics.append(p) }
             }
             let typed = run.sessionDrafts[key] ?? ""
