@@ -8,11 +8,20 @@
 //! record, of an agent) is still one `match` listing each.
 
 use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::pill::Pill;
+use janus_kernel::records::RecordRow;
 use janus_model::chat::ChatOpening;
+use janus_model::inbox::InboxLists;
 use janus_model::loops::LoopGlance;
+use janus_model::pending::RecordAsks;
+use janus_model::record::glance::RecordGlance;
+use janus_model::record::log::Event;
 use janus_model::record::status::RunOrigin;
+use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::Origin;
+use janus_session::action::{ActionReply, ActionRequest, Refused};
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
@@ -57,4 +66,38 @@ pub trait SoloStarts: Send + Sync {
 
     /// Wake Loop `id` now, as when the person wakes it; an error when there is no such Loop.
     fn wake_loop_now(&self, id: &str) -> Result<()>;
+}
+
+/// What the steward asks of the records the person works with: what one asks of the person now,
+/// its state in a word or two, how the lists show it, the inbox, and an action on it as a button on its page takes it.
+/// The inbox answers it, over what holds the records.
+pub trait Records: Send + Sync {
+    /// What record `row` asks of the person now, worded in `l`, as the inbox reads it.
+    fn asks(&self, row: &RecordRow, l: Lang) -> Result<RecordAsks>;
+
+    /// Record `row`'s state in a word or two, as its row in the lists shows it.
+    fn row_label(&self, row: &RecordRow, l: Lang) -> Pill;
+
+    /// `rows` as the run lists show them, written in `l`.
+    fn listed(&self, rows: Vec<RecordRow>, l: Lang) -> Result<Vec<RecordGlance>>;
+
+    /// The inbox's open entries in `l`, put off or not as of `now` (ms).
+    fn inbox(&self, l: Lang, now: i64) -> Result<InboxLists>;
+
+    /// Act on record `id` as the person would from its page: the same checks, the same reply.
+    fn request_action<'a>(
+        &'a self,
+        id: &'a str,
+        req: &'a ActionRequest,
+    ) -> Boxed<'a, std::result::Result<ActionReply, Refused>>;
+}
+
+/// What the steward reads off a record's view: where a goal run is, and what an event says. The
+/// view answers it.
+pub trait RecordViews: Send + Sync {
+    /// Goal run `id` at a glance, in `l`; `None` when there is no such run.
+    fn goal_glance(&self, id: &str, l: Lang) -> Result<Option<GoalGlance>>;
+
+    /// What event `e` says in `l`, its words worked out from its data where the log keeps none.
+    fn said(&self, e: &Event, l: Lang) -> String;
 }

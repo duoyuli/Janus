@@ -1,7 +1,7 @@
 //! The steward's overview (`overview`): what is at work across every team and chat, what waits on
 //! the person and which runs failed or stopped, each with its id; in plain lines, as WeChat shows
-//! them. Each part is what the app's own lists and inbox have (`App::listed`, `App::inbox`, the
-//! Loops' clocks), not worked out again here.
+//! them. Each part is what the app's own lists and inbox have (`Records::listed`, `Records::inbox`,
+//! the Loops' clocks through `SoloStarts::loops`), not worked out again here.
 
 use super::*;
 use crate::steward::store::teams::StewardTeamsDb;
@@ -62,7 +62,7 @@ impl App {
             let (mut rows, more) = self.k.db.records_page(&page)?;
             let total = rows.len();
             rows.truncate(PART_MAX);
-            Ok((self.listed(rows, l)?, total, more))
+            Ok((self.ports.records.listed(rows, l)?, total, more))
         };
         let (goals, goals_total, more_goals) = at(RecordKind::Goal, vec![Queued, Starting, Running])?;
         let mut runs: Vec<String> = goals
@@ -71,7 +71,7 @@ impl App {
                 let open = r.team.as_deref().is_some_and(movable);
                 let off = SeenOnly::of(RecordKind::Goal, open).map(|s| s.words(l)).unwrap_or_default();
                 let team = team_words(r.team_name.clone().unwrap_or_default(), l);
-                format!("- {} · {team}{off} · {} · {}", r.row.id, r.title, r.label.text)
+                format!("- {} · {team}{off} · {} · {}", r.id, r.title, r.label.text)
             })
             .collect();
         let mut runs_total = goals_total;
@@ -95,10 +95,10 @@ impl App {
         let (chat_rows, chats_total, more_chats) = at(RecordKind::Solo(SoloKind::Chat), vec![Starting, Running])?;
         let mut chats = vec![];
         for r in &chat_rows {
-            let whose = self.chat_words(self.k.db.dispatch_of_run(&r.row.id)?.as_ref(), l);
-            chats.push(format!("- {} · {whose} · {} · {}", r.row.id, r.title, r.label.text));
+            let whose = self.chat_words(self.k.db.dispatch_of_run(&r.id)?.as_ref(), l);
+            chats.push(format!("- {} · {whose} · {} · {}", r.id, r.title, r.label.text));
         }
-        let inbox = self.inbox(l, now_ms())?;
+        let inbox = self.ports.records.inbox(l, now_ms())?;
         let (stopped, waiting): (Vec<&InboxEntry>, Vec<&InboxEntry>) = inbox.pending.iter().partition(|e| {
             matches!(e.kind, InboxKind::Failed | InboxKind::Interrupted | InboxKind::ConsolidationFailed)
         });

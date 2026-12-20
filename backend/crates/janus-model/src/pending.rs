@@ -1,7 +1,8 @@
 //! What holds a record's work up until someone acts (an open item, `PendingFact`), with the
 //! answers one click gives (`QuickAction`); how an approval request reads as the agent put it
-//! (`Approval`); and a session Janus paused the run over (`PauseCause`). The view works them out
-//! from the events (`engine::view`); the inbox and the steward read them.
+//! (`Approval`); a session Janus paused the run over (`PauseCause`); and what a record asks of the
+//! person now (`RecordAsks`). The view works them out from the events (`engine::view`); the inbox
+//! and the steward read them.
 
 use crate::json::{list, text, truthy};
 use crate::session::permission::PermissionKind;
@@ -236,4 +237,12 @@ impl Approval {
     pub fn title(&self, l: Lang) -> String {
         if self.title.is_empty() { l.pick("执行操作", "Perform an operation").into() } else { self.title.clone() }
     }
+}
+
+/// What a record asks of the person now, worded, as the inbox reads it: what waits on them, and
+/// the latest delivery's data (`run.delivered`).
+#[derive(Clone, Debug, Default)]
+pub struct RecordAsks {
+    pub pending: Vec<PendingFact>,
+    pub delivered: Option<Value>,
 }

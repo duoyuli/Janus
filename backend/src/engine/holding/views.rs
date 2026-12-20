@@ -1,6 +1,6 @@
 //! What the person's clients read about records, goal runs and Solos, from the record view
 //! (`engine::view`): one record's view at a position of its log, the lists, and what a run asks
-//! of the person now (`run_asks`, which the inbox and the steward read).
+//! of the person now (`run_asks`: the inbox reads it, the steward through `janus_ports::Records`).
 
 use crate::app::App;
 use crate::engine::holding::store::HoldingDb;
@@ -237,7 +237,7 @@ impl App {
     }
 
     /// What run `row` asks of the person now, worded in `lang`, as the inbox reads it
-    /// (`Fold::asks`); the steward reads it for the runs it dispatched.
+    /// (`Fold::asks`); the steward reads it through `janus_ports::Records`.
     pub(crate) fn run_asks(&self, row: &RecordRow, lang: Lang) -> Result<Asks> {
         let words = Words::of(lang, &row.snapshot, self.k.time_zone());
         let live = self.holding(&row.id).is_some();

@@ -992,6 +992,46 @@ fn each_part_names_only_parts_below_it() {
     assert!(up.is_empty(), "a part names one on its own level or above:\n{}", up.join("\n"));
 }
 
+/// The Solo kinds and the steward ask goal runs only through the `GoalRuns` port, never by name,
+/// so goal runs can be a package beside them (docs/decisions/20261219-ports_between_packages.md).
+#[test]
+fn goal_runs_are_asked_through_their_port() {
+    let askers = ["engine::solo", "chat", "team::loops", "team::memory", "team::memory::consolidation", "steward"];
+    let uses = part_uses();
+    let named: Vec<String> =
+        askers.iter().filter_map(|from| uses.get(from)?.get("team::run").map(|how| format!("{from}: {how}"))).collect();
+    assert!(named.is_empty(), "ask goal runs through janus_ports::GoalRuns:\n{}", named.join("\n"));
+}
+
+/// What the steward names of the other parts, and why. The rest it asks through the ports
+/// (`GoalRuns`, `SoloStarts`, `Records`, `RecordViews`), so it can be a package of its own.
+const STEWARD_NAMES: &[(&str, &str)] = &[
+    ("team::memory", "a memory's kind in a word, for the follow-up after a consolidation; moves with the Solos"),
+    (
+        "team::memory::consolidation",
+        "what a consolidation kept of the person's corrections, for that follow-up; moves with the Solos",
+    ),
+];
+
+#[test]
+fn the_steward_asks_the_other_parts_through_ports() {
+    let uses = part_uses();
+    let named: Vec<String> = uses
+        .get("steward")
+        .into_iter()
+        .flatten()
+        .filter(|(to, _)| !STEWARD_NAMES.iter().any(|(part, _)| part == *to))
+        .map(|(to, how)| format!("{to}: {how}"))
+        .collect();
+    assert!(named.is_empty(), "the steward asks these through janus_ports:\n{}", named.join("\n"));
+    let stale: Vec<&str> = STEWARD_NAMES
+        .iter()
+        .map(|(part, _)| *part)
+        .filter(|part| !uses.get("steward").is_some_and(|u| u.contains_key(part)))
+        .collect();
+    assert!(stale.is_empty(), "the steward no longer names these; take them out of STEWARD_NAMES: {stale:?}");
+}
+
 /// What a migration step may name through `crate::`, and why. Steps hold their own copy of the
 /// formats and rules they need (where a page was, how a commit was written, what a config kind
 /// was called): a step that called business code would do something else once that code
@@ -1143,7 +1183,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-store",
         ],
     ),
-    ("janus-ports", &["janus-base", "janus-model"]),
+    ("janus-ports", &["janus-base", "janus-kernel", "janus-model", "janus-session"]),
     (
         "janus",
         &[

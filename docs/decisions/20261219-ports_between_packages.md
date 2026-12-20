@@ -20,7 +20,7 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
    | `GoalRuns` | Solo 的各种类（值班、整理）、管家 | 目标 Run |
    | `SoloStarts` | 管家 | Solo |
    | `Records` | 管家 | 交汇处和收件箱 |
-   | `RecordViews` | 值班、管家 | 由事件推出的视图 |
+   | `RecordViews` | 管家 | 交汇处（按记录页的读法读视图） |
 
 4. **会话层往上问的接口留在会话层。** 会话层要问上面的事，接口的签名里有会话层自己的类型，或者只有会话层问，所以和它服务的代码放在 `janus-session`：问持有者的 `Holder`、`Conversant`，路由的使用者 `Reach`，会话开始时问「关于你」的 `AboutYouSource`（管家的 Wiki 回答），撤回前问用户最后说的话的 `SaidSource`（视图回答）。`KindHooks` 跟着 Solo。持有者的回调不再收 `&App`：`Run`、`Solo` 自己持有上层的 `Weak`，回调里先取它，服务停了就什么都不做；`AboutYouSource`、`SaidSource` 的实现由组合根交给 `Sessions::new`。
 5. **交汇处直接用它交汇的功能。** 交汇处（`engine/holding`、收件箱）按具体类型分派目标 Run 和 Solo 的操作、`janus` 工具和资源库路由，泛型地调会话层，并且组出整条记录的视图，本来就在目标 Run、Solo 和视图之上；它直接依赖这三者，不经端口。它只有约两千行，跟着它们重编的代价小。
@@ -40,4 +40,5 @@ Rust 不让别的包给 `App` 加方法，下层也不能依赖上层，所以�
 - `Holder`、`Conversant`、`Reach` 的方法不再收 `&App`；`Reach` 改收 `&Sessions`。
 - 值班、整理和管家经 `GoalRuns` 排目标、读交付的文字和合并回分支的记录。端口签名要的 `Origin`、`MergeBack`，以及纯函数 `delivery_text`、`runs_named` 移到 `janus-model` 的 `run`；派出的 Run 的查询（`dispatched` 这类）移到 `janus-kernel` 的 `RecordsDb`；负责人和值班共用的 `escalate`、`settle_questions` 只碰会话，移到 `janus-session`；团队共享资料的一节移到 `janus-library` 的 `team.rs`。纯函数和数据类型不做成端口，放到两边都在其上的包里。
 - 管家经 `SoloStarts` 开对话（`ChatOpening`，和谁是 `ChatWho`）、看各团队的值班（`LoopGlance`，带醒没醒）和叫醒值班；对话的查询（`ChatsDb`）移到 `janus-kernel` 的 `records/chats.rs`，项目的名字（`project_name`）移到 `janus-model` 的 `chat`。
+- 管家经 `Records` 读一条记录现在要用户处理什么（`RecordAsks`）、状态胶囊、列表的一行（`RecordGlance`）和收件箱（`InboxLists`），并像页面上的按钮一样对记录做操作；经 `RecordViews` 读目标 Run 的概况（`GoalGlance`）和一条事件的说法。待处理的事（`PendingFact` 这一组）、收件箱的条目（`InboxEntry`、`InboxKind`）、审批选项的种类（`PermissionKind`）和按事件写法读 JSON 的函数移到 `janus-model`，列表的称呼（`row_title`）和所属团队（`team_of`）移到 `janus-session`，和 `RecordSnapshot` 放在一起。
 - 架构测试的 `PACKAGES` 加上 `janus-ports` 和 `janus-session`，会话层不认识上层由包的依赖保证，原来按文本检查的那条测试删掉。

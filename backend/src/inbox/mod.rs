@@ -5,6 +5,7 @@
 
 pub(crate) mod entries;
 pub(crate) mod marks;
+pub(crate) mod ports;
 #[cfg(test)]
 mod tests;
 

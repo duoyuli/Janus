@@ -145,7 +145,7 @@ pub(super) enum Whose {
 impl App {
     /// A run's state in words, with where it waits in the queue, or that it is paused.
     pub(super) fn state_line(&self, row: &RecordRow, l: Lang) -> String {
-        self.row_label(row, l).text
+        self.ports.records.row_label(row, l).text
     }
 
     /// Run or chat `run`, whoever started it, with whose it is: every team's runs are seen.
@@ -239,7 +239,7 @@ impl App {
         if row.kind == RecordKind::Goal {
             out.extend(self.goal_lines(row, l)?);
         }
-        let asks = self.run_asks(row, l)?;
+        let asks = self.ports.records.asks(row, l)?;
         for o in &asks.pending {
             out.push(tr!(l, "等用户处理：{} · {}", "Waits on the person: {} · {}", o.title, clip(&o.text, 300)));
             out.extend(
@@ -248,8 +248,8 @@ impl App {
                     .map(|c| format!("  {c}")),
             );
         }
-        if let Some(r) = &asks.result {
-            out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&janus_model::run::merge::delivery_text(&r.d), 1500)));
+        if let Some(d) = &asks.delivered {
+            out.push(tr!(l, "交付：{}", "Delivered: {}", clip(&janus_model::run::merge::delivery_text(d), 1500)));
         }
         if let Whose::StewardChat(_) = h.whose
             && let Some(said) = self.chat_last_words(&row.id, i64::MAX)?
@@ -262,29 +262,20 @@ impl App {
     /// What goal run `row`'s page shows of where it is: the goal it works toward now, each
     /// subtask of its board with its state, and what its lead said last.
     fn goal_lines(&self, row: &RecordRow, l: Lang) -> Result<Vec<String>> {
-        let layout = crate::engine::view::Layout {
-            session: Some(crate::engine::view::member_key("lead")),
-            ..Default::default()
-        };
-        let Some(view) = self.record_view(&row.id, None, l, layout)? else { return Ok(vec![]) };
-        let run = &view.state.run;
-        let goal = run.goal_now.as_deref().unwrap_or(&run.goal);
-        let mut out = vec![tr!(l, "目标：{}", "Goal: {}", clip(goal.trim(), GOAL_SHOWN))];
-        let tasks = &view.state.subtasks;
+        let Some(glance) = self.ports.views.goal_glance(&row.id, l)? else { return Ok(vec![]) };
+        let mut out = vec![tr!(l, "目标：{}", "Goal: {}", clip(glance.goal.trim(), GOAL_SHOWN))];
+        let tasks = &glance.subtasks;
         if tasks.is_empty() {
             out.push(tr!(l, "看板：还没有子任务", "Board: no subtasks yet"));
         } else {
             out.push(tr!(l, "看板（{} 个子任务）：", "Board ({} subtasks):", tasks.len()));
-            out.extend(tasks.iter().take(BOARD_SHOWN).map(|t| {
-                let state = t.pill.as_ref().map(|p| p.text.clone()).unwrap_or_default();
-                format!("  - {} · {state}", t.title)
-            }));
+            out.extend(tasks.iter().take(BOARD_SHOWN).map(|t| format!("  - {} · {}", t.title, t.state)));
             if tasks.len() > BOARD_SHOWN {
                 out.push(tr!(l, "  ……还有 {} 个", "  … and {} more", tasks.len() - BOARD_SHOWN));
             }
         }
-        if let Some(said) = &view.state.lead_reply {
-            out.push(tr!(l, "负责人最近说的：{}", "What the lead said last: {}", clip(said.text.trim(), 800)));
+        if let Some(said) = &glance.lead_said {
+            out.push(tr!(l, "负责人最近说的：{}", "What the lead said last: {}", clip(said.trim(), 800)));
         }
         Ok(out)
     }
@@ -365,7 +356,7 @@ impl App {
         let held = self.acting_on(s, &note.run)?;
         let row = &held.row;
         let key = note.key.clone().unwrap_or_default();
-        let asks = self.run_asks(row, l)?;
+        let asks = self.ports.records.asks(row, l)?;
         let o = asks
             .pending
             .iter()
@@ -472,12 +463,16 @@ impl App {
             ) => SessionTarget { member: member.clone(), subtask: subtask.clone() },
             _ => SessionTarget::default(),
         };
-        self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
+        self.ports
+            .records
+            .request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action })
             .await
             .map_err(refused)?;
         if let Some(text) = more {
             let message = RecordAction::Message { text, images: vec![], to: session, by: By::Person };
-            self.request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action: message })
+            self.ports
+                .records
+                .request_action(&row.id, &ActionRequest { command_id: None, expected_sequence: None, action: message })
                 .await
                 .map_err(refused)?;
         }
@@ -491,7 +486,7 @@ impl App {
     /// The numbers of the requests in the conversation still waiting on the person: the inbox's
     /// open entries, put off or not, that have one.
     fn open_numbers(&self, l: Lang) -> Result<Vec<i64>> {
-        let inbox = self.inbox(l, now_ms())?;
+        let inbox = self.ports.records.inbox(l, now_ms())?;
         let mut out = vec![];
         for e in inbox.pending.iter().chain(&inbox.later) {
             out.extend(self.entry_number(e)?);
@@ -538,7 +533,7 @@ impl App {
             })),
         };
         let req = ActionRequest { command_id: None, expected_sequence: None, action };
-        self.request_action(&row.id, &req).await.map(drop).map_err(refused)
+        self.ports.records.request_action(&row.id, &req).await.map(drop).map_err(refused)
     }
 
     /// Stop run `run`, or the turn of a chat it started, as the person asked this turn.
@@ -565,7 +560,7 @@ impl App {
             bail!("这个任务{}，不用重试：只有失败或中断的能从中断处继续", self.state_line(row, l));
         }
         let req = ActionRequest { command_id: None, expected_sequence: None, action: RecordAction::ResumeRun };
-        self.request_action(&row.id, &req).await.map_err(refused)?;
+        self.ports.records.request_action(&row.id, &req).await.map_err(refused)?;
         let to = self.held_to(&held);
         let words = to.words(l);
         log(self, wake, ActivityData::Retried(RetriedLog { run: row.id.clone(), to }))?;

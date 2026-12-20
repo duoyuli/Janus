@@ -8,6 +8,7 @@ pub(crate) mod delete;
 pub(crate) mod dispatch;
 pub(crate) mod janus;
 pub(crate) mod parking;
+pub(crate) mod ports;
 pub(crate) mod router;
 pub(crate) mod store;
 pub(crate) mod views;

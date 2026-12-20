@@ -1427,7 +1427,9 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "janus-base",
+ "janus-kernel",
  "janus-model",
+ "janus-session",
  "serde_json",
 ]
 

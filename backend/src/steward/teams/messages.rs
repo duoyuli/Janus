@@ -383,7 +383,7 @@ impl App {
         let body = match kind {
             TeamMessageKind::Question | TeamMessageKind::Approval | TeamMessageKind::Input => {
                 // Only what waits on the person: the lead's own requests and what is settled stay out.
-                let asks = self.run_asks(&row, l)?;
+                let asks = self.ports.records.asks(&row, l)?;
                 let Some(o) = asks.pending.iter().find(|o| Some(&o.decision) == key.as_ref()) else { return Ok(None) };
                 let text = clip(&o.text, 1500);
                 let mut lines = match kind {
@@ -448,14 +448,14 @@ impl App {
                     l,
                     "{}\n回到 Mac 上处理。",
                     "{}\nIt is dealt with on the Mac.",
-                    one_line(&crate::engine::view::said(e, l), 400)
+                    one_line(&self.ports.views.said(e, l), 400)
                 )
             }
             TeamMessageKind::Stopped => tr!(l, "这个任务停止了。", "This run was stopped."),
             TeamMessageKind::Quiet | TeamMessageKind::Queued | TeamMessageKind::SeatWait | TeamMessageKind::Paused => {
                 // Only while it still holds the run up: a lead that moved again, a run that
                 // started, a seat that came, a run continued meanwhile is not told.
-                let asks = self.run_asks(&row, l)?;
+                let asks = self.ports.records.asks(&row, l)?;
                 let current = asks.pending.iter().find(|o| o.seq == Some(e.seq) && Some(o.kind) == holdup(kind));
                 let Some(o) = current else { return Ok(None) };
                 let mut lines = vec![o.title.clone()];
@@ -552,7 +552,7 @@ impl App {
             return Ok(true);
         }
         let Some(row) = self.k.db.record(&t.run)? else { return Ok(false) };
-        let pending = self.run_asks(&row, self.k.language())?.pending;
+        let pending = self.ports.records.asks(&row, self.k.language())?.pending;
         Ok(match holdup(t.kind) {
             Some(kind) => pending.iter().any(|o| o.seq == Some(t.seq) && o.kind == kind),
             None => {

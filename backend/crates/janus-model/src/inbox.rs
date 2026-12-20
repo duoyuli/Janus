@@ -103,3 +103,11 @@ pub struct InboxEntry {
     #[serde(skip)]
     pub decision: String,
 }
+
+/// The inbox's open entries, as the steward reads them: what waits now, newest first, and what
+/// the person put off, the soonest back first.
+#[derive(Clone, Debug, Default)]
+pub struct InboxLists {
+    pub pending: Vec<InboxEntry>,
+    pub later: Vec<InboxEntry>,
+}

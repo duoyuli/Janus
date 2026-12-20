@@ -65,7 +65,7 @@ impl App {
             .dispatched_lately()?
             .iter()
             .map(|(d, row)| {
-                let pill = self.row_label(row, l);
+                let pill = self.ports.records.row_label(row, l);
                 let chat = d.to.team().is_none();
                 json!({
                     "run": (!chat).then_some(&row.id),

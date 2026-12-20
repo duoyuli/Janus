@@ -127,6 +127,11 @@ pub(crate) struct Ports {
     pub(crate) runs: Arc<dyn janus_ports::GoalRuns>,
     /// Chats and Loops, for the steward.
     pub(crate) solos: Arc<dyn janus_ports::SoloStarts>,
+    /// What the records ask of the person, their states, the inbox and actions on them, for the
+    /// steward.
+    pub(crate) records: Arc<dyn janus_ports::Records>,
+    /// What a record's view shows, for the steward.
+    pub(crate) views: Arc<dyn janus_ports::RecordViews>,
 }
 
 impl App {
@@ -171,6 +176,8 @@ impl App {
             ports: Ports {
                 runs: Arc::new(crate::team::run::ports::GoalRunsOf(me.clone())),
                 solos: Arc::new(ports::SoloStartsOf(me.clone())),
+                records: Arc::new(crate::inbox::ports::RecordsOf(me.clone())),
+                views: Arc::new(crate::engine::holding::ports::RecordViewsOf(me.clone())),
             },
         });
         k.listen(listeners(&app));

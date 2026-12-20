@@ -720,7 +720,7 @@ impl App {
         let chat = sent.to == DispatchTarget::Chat;
         Ok(json!({
             "to": to.words(l),
-            "line": self.row_label(row, l).text,
+            "line": self.ports.records.row_label(row, l).text,
             "run": (!chat).then_some(&sent.run),
             "solo": chat.then_some(&sent.run),
             "open": match chat {
