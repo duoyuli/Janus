@@ -28,7 +28,7 @@ private let served: JSON = [
     ["kind": "edits", "id": -27, "turn": 3, "files": [["path": "/w/a.js", "added": 2, "removed": 1, "changes": [["seq": 4, "index": 0]]]], "gap": "block"],
 ]
 
-private func kinds(_ rows: [Conversation.Row]) -> [String] {
+private func kinds(_ rows: [Served.Session.Row]) -> [String] {
     rows.map {
         switch $0 {
         case .section(let e, let injected, _): return "section:\(e.seq)+\(injected.count)"
@@ -55,7 +55,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
         ["kind": "activity", "id": -26, "events": [3, 4], "open": .null, "summary": "", "turn": 1, "fold": true, "gap": "block"],
         ["kind": "post", "id": -44, "post": ask, "gap": "round"],
     ]
-    let shown = Conversation.rows(rows, events: { s in events.first { $0.seq == s } }, open: [:])
+    let shown = Served.Session.rows(rows, events: { s in events.first { $0.seq == s } }, open: [:])
     #expect(kinds(shown) == ["head:folded", "post:dispatch", "post:ask"], "the folded turn's work is left out, the posts stay")
     guard case .post(let id, let p, _, _) = shown[1] else { Issue.record("no post"); return }
     #expect(id == -20 && p.subtasks.map(\.id) == ["T1", "T2"] && p.subtasks[1].scope == "依赖 T1" && p.group)
@@ -68,10 +68,10 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 /// as the person left it.
 @Test func thePersonsClicksApplyToTheServedRows() {
     let find = { (seq: Int) in events.first { $0.seq == seq } }
-    #expect(kinds(Conversation.rows(served, events: find, open: [:])) == ["section:1+1", "head:folded", "text:1:reply", "edits:1"])
-    #expect(kinds(Conversation.rows(served, events: find, open: [-25: true])) == ["section:1+1", "head:open", "activity:2:folded", "activity:1:open", "text:1:reply", "edits:1"])
-    #expect(kinds(Conversation.rows(served, events: find, open: [-25: true, -26: true, -50: false])) == ["section:1+1", "head:open", "activity:2:open", "activity:1:folded", "text:1:reply", "edits:1"])
-    let rows = Conversation.rows(served, events: find, open: [:])
+    #expect(kinds(Served.Session.rows(served, events: find, open: [:])) == ["section:1+1", "head:folded", "text:1:reply", "edits:1"])
+    #expect(kinds(Served.Session.rows(served, events: find, open: [-25: true])) == ["section:1+1", "head:open", "activity:2:folded", "activity:1:open", "text:1:reply", "edits:1"])
+    #expect(kinds(Served.Session.rows(served, events: find, open: [-25: true, -26: true, -50: false])) == ["section:1+1", "head:open", "activity:2:open", "activity:1:folded", "text:1:reply", "edits:1"])
+    let rows = Served.Session.rows(served, events: find, open: [:])
     #expect(rows.map(\.gap) == [.none, .block, .block, .block])
     guard case .head(_, let head, _, _) = rows[1], case .edits(_, let files, _) = rows[3] else { Issue.record("rows"); return }
     #expect(head.running && head.stats == "运行 1 条命令" && head.step == 6)
@@ -87,7 +87,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
                    "git": "Git 仓库 /a", "notes": ["1": ["note": " · 接上原会话", "git": "Git 仓库 /a"]],
                    "pending": [["id": "m1", "text": "先别改", "delivery": "queued", "label": "排队"]], "requests": [["key": "a-1", "row": 5], ["key": "i-1"]], "rows": served]
     // Picked out of the run's events in one pass, as the state does for every session.
-    let s = try #require(RunState.infos(["member:lead": j], events: events)["member:lead"])
+    let s = try #require(Served.Record.infos(["member:lead": j], events: events)["member:lead"])
     #expect(s.evs.map(\.seq) == [1, 5] && s.busy && s.working && s.composer == .managed)
     #expect(s.plan.map(\.content) == ["读"] && s.controls[0].label == "模式：full" && s.controls[0].options.count == 2)
     #expect(s.usage?.meter == "25%" && s.git == "Git 仓库 /a" && s.notes[1]?.note == " · 接上原会话")
@@ -102,7 +102,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     var draft = "/re"
     let binding = Binding(get: { draft }, set: { draft = $0 })
     #expect(!picker.handle(.down, draft: binding), "nothing open")
-    let offered = Conversation.Suggestions(["rows": [["label": "/review", "detail": "", "completion": "/review "],
+    let offered = Served.Session.Suggestions(["rows": [["label": "/review", "detail": "", "completion": "/review "],
                                                     ["label": "/rename", "detail": "", "group": "Agent 命令", "completion": "/rename "]],
                                            "ghost": .null], draft: "/re")
     picker.rows = offered.rows
@@ -126,7 +126,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     #expect(later.hunks == nil && later.lines == 3000)
     let list = DiffList(["files": [["id": 0, "path": "a"]], "total": 200_000, "matched": 200_000])
     #expect(list.heading(searching: false) == L.text("\(L.text("\(200_000) 个文件"))，列出前 \(1) 个"))
-    let st = RunState(["diffs": ["4": [["path": "/w/a.js", "added": 1, "removed": 0, "lines": [["mark": "+", "text": "x"]]]]],
+    let st = Served.Record(["diffs": ["4": [["path": "/w/a.js", "added": 1, "removed": 0, "lines": [["mark": "+", "text": "x"]]]]],
                        "page": ["inspector": ["delivered": [["path": "/w/PRD.md", "name": "PRD.md", "dir": "~/w"]],
                                               "written": [["path": "/w/r/FINAL_REPORT.md", "name": "FINAL_REPORT.md", "dir": "~/w/r"]]]]], events: [])
     #expect(st.diffs[4]?[0].lines.map(\.mark) == ["+"])
@@ -145,9 +145,9 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
     let line = MemberLine(["id": "m1", "displayInitials": "财", "setup": "Claude · 默认模型 · high · Bypass permissions", "pill": ["text": "", "tone": "gray"]])
     #expect(line.initials == "财" && line.setup == "Claude · 默认模型 · high · Bypass permissions")
     let m: JSON = ["id": "m1", "name": "何嘉言", "duty": "负责三表分析"]
-    let w = RunModel.Who(id: "m1", name: "何嘉言", initials: line.initials, color: "#8a5a2b", agentName: "Claude", model: "", lead: false, m: m, setup: line.setup)
+    let w = RecordModel.Who(id: "m1", name: "何嘉言", initials: line.initials, color: "#8a5a2b", agentName: "Claude", model: "", lead: false, m: m, setup: line.setup)
     #expect(w.duty == "负责三表分析")
-    let none = RunModel.Who(id: "janus", name: "Janus", initials: "JN", color: "#8a94a6", agentName: "", model: "", lead: false, m: .null)
+    let none = RecordModel.Who(id: "janus", name: "Janus", initials: "JN", color: "#8a94a6", agentName: "", model: "", lead: false, m: .null)
     #expect(none.duty.isEmpty && none.setup.isEmpty)
 }
 
@@ -165,11 +165,11 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 /// The view is read for the one session on screen: the group's (the lead's) on the workbench and
 /// the audit, a collaborator's opened where the group is, a subtask's or an agent's page.
 @Test func theViewIsReadForTheSessionOnScreen() {
-    #expect(RunModel.shown(page: .workbench, sessionTab: nil) == .member("lead"))
-    #expect(RunModel.shown(page: .audit, sessionTab: nil) == .member("lead"))
-    #expect(RunModel.shown(page: .workbench, sessionTab: "T2") == .subtask("T2"))
-    #expect(RunModel.shown(page: .subtask("T1"), sessionTab: "T2") == .subtask("T1"))
-    #expect(RunModel.shown(page: .member("m1"), sessionTab: nil) == .member("m1"))
+    #expect(RecordModel.shown(page: .workbench, sessionTab: nil) == .member("lead"))
+    #expect(RecordModel.shown(page: .audit, sessionTab: nil) == .member("lead"))
+    #expect(RecordModel.shown(page: .workbench, sessionTab: "T2") == .subtask("T2"))
+    #expect(RecordModel.shown(page: .subtask("T1"), sessionTab: "T2") == .subtask("T1"))
+    #expect(RecordModel.shown(page: .member("m1"), sessionTab: nil) == .member("m1"))
 }
 
 /// An opening conversation builds its newest rows first, a step a frame up to the batch; rows
@@ -194,7 +194,7 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
         ["kind": "post", "id": -100, "post": ["seq": 12, "kind": "result", "by": "m1", "text": "列好了"], "open": false, "gap": "round"],
         ["kind": "text", "id": 13, "events": [9], "reply": true, "gap": "none"],
     ]
-    let rows = { (open: [Int: Bool]) in Conversation.rows(served, events: { $0 == 9 ? reply : nil }, open: open) }
+    let rows = { (open: [Int: Bool]) in Served.Session.rows(served, events: { $0 == 9 ? reply : nil }, open: open) }
     guard case .text(_, _, _, let text?, _) = rows([:])[0], case .post(_, _, let post?, _) = rows([:])[1],
           case .text(_, _, _, nil, _) = rows([:])[2] else { Issue.record("rows"); return }
     #expect(text == .init(text: "开头一段", open: false))
@@ -209,11 +209,11 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 /// the rows the person opened are what the view is asked to bring the calls of.
 @Test func aFoldedGroupShowsItsLineBeforeItsCallsCome() {
     let served: JSON = [["kind": "activity", "id": -42, "events": [5, 6], "open": false, "summary": "运行 2 条命令", "turn": 3, "fold": true, "gap": "none"]]
-    let rows = Conversation.rows(served, events: { _ in nil }, open: [:])
+    let rows = Served.Session.rows(served, events: { _ in nil }, open: [:])
     guard case .activity(let id, let events, let open, let summary, _)? = rows.first else { Issue.record("no group"); return }
     #expect(id == -42 && events.isEmpty && open == false && summary == "运行 2 条命令")
-    #expect(RunModel.opened([-42: true, -9: false, 7: true]) == [-42, 7])
-    #expect(RunModel.opened(nil).isEmpty)
+    #expect(RecordModel.opened([-42: true, -9: false, 7: true]) == [-42, 7])
+    #expect(RecordModel.opened(nil).isEmpty)
 }
 
 /// An opening conversation stops building once its rows fill the view twice over; a group of calls
@@ -231,15 +231,15 @@ private func kinds(_ rows: [Conversation.Row]) -> [String] {
 /// Counted from the asking, the record and the preview were drawn together until the next read,
 /// and the conversation jumped back when the preview went (chats, while an agent worked).
 @MainActor @Test func aPreviewGivesWayInTheViewThatHoldsItsRecord() {
-    let run = RunModel(id: "previews", owner: .run, store: testStore)
+    let run = RecordModel(id: "previews", owner: .run, store: testStore)
     run.received(live: ["seq": 10, "previews": ["member:lead": ["text": "写到一半"]]])
     #expect(run.preview["member:lead"] == nil, "the view shown covers no event 10 yet")
-    run.show(view: RunState(["seq": 10]))
+    run.show(view: Served.Record(["seq": 10]))
     #expect(run.preview["member:lead"]?.text == "写到一半")
     // The text went on record as event 12: the preview stays until a view holds it.
     run.received(live: ["seq": 12, "previews": ["member:lead": .null]])
-    run.show(view: RunState(["seq": 11]))
+    run.show(view: Served.Record(["seq": 11]))
     #expect(run.preview["member:lead"]?.text == "写到一半")
-    run.show(view: RunState(["seq": 12]))
+    run.show(view: Served.Record(["seq": 12]))
     #expect(run.preview["member:lead"] == nil)
 }

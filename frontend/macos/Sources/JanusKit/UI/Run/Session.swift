@@ -1,183 +1,12 @@
 import SwiftUI
 
-/// Who a session view is about: a subtask's attempts, or everything one member did in the run. Subtask
-/// ids and member ids are separate names (a subtask may be called `lead`), so the case is part of
-/// every key built from it: drafts, pasted images, folds and inbox entries.
-enum SessionTarget: Hashable {
-    case subtask(String), member(String)
-    /// Its key, as the server writes a conversation (`sessions::subtask_key`) and the end-to-end
-    /// driver's `page` command names it: `subtask:T1`, `member:lead`.
-    var label: String { switch self { case .subtask(let t): return "subtask:" + t; case .member(let a): return "member:" + a } }
-    init?(label: String) {
-        let p = label.split(separator: ":", maxSplits: 1).map(String.init)
-        guard p.count == 2 else { return nil }
-        switch p[0] {
-        case "subtask": self = .subtask(p[1])
-        case "member": self = .member(p[1])
-        default: return nil
-        }
-    }
-    var body: JSON { switch self { case .subtask(let t): return ["subtask": JSON(t), "member": ""]; case .member(let a): return ["subtask": "", "member": JSON(a)] } }
-}
-
-/// One conversation as the server works it out (`backend/crates/janus-view/src/sessions.rs`): the events it
-/// shows, whether its session is open, whose turn it is, what its composer offers, its rows in
-/// turns and what sits beside it (`Conversation`).
-// @project-doc docs/architecture/20261213-macos_session_card.md#session_view
-/// Whether a session's controls show under its composer and can be switched now
-/// (`backend/crates/janus-view/src/sessions.rs`, `ControlsState`).
-enum ControlsState: String {
-    case hidden, ready
-    /// A chat's session that is not open yet: shown greyed with their last values.
-    case opening
-}
-
-struct SessionInfo {
-    var evs: [Event]
-    var open: Bool
-    var human: Bool
-    var idle: Bool
-    /// The lead's first goal is done, but its session is still open for a regular conversation;
-    /// or a chat, which is always a conversation.
-    var converse: Bool
-    /// A chat with one digital employee: sending reopens it whenever its session is gone.
-    var chat: Bool
-    var composer: SessionComposer
-    /// Its newest turn runs: the session works on its own or on the person's message.
-    var busy: Bool
-    /// The line under the conversation that the agent is at it, with its thinking (`WorkingLine`):
-    /// the detail level's while the turn runs, as the server says.
-    var working: Bool
-    /// Since when its running turn has sent nothing, as the server says; nil while it is not
-    /// running or waits on the person.
-    var quiet: SessionQuiet?
-    /// The rows as served (`Conversation.rows` applies the person's clicks).
-    var rows: JSON
-    var plan: [Conversation.Step]
-    var controls: [Conversation.Control]
-    /// Whether the controls show and can be switched now, as the server says (`ControlsState`).
-    var controlsState: ControlsState
-    var usage: Conversation.Usage?
-    /// A subtask's latest attempt's Git facts in one line.
-    var git: String?
-    /// What each section's opening event says about its session, by seq.
-    var notes: [Int: Conversation.Note]
-    /// What its composer shows and offers.
-    var mode: Conversation.Mode
-    var pending: [Conversation.Pending]
-    /// Its approvals and forms waiting on the person, oldest first: each one's key, and the row of
-    /// the conversation it is about (the call an approval asks about), when there is one.
-    var requests: [(key: String, row: Int?)]
-    /// The person's newest message here that Esc in an empty composer takes back.
-    var retract: Conversation.Retract?
-
-    /// `evs`: the session's own events, picked out once for all sessions (`RunState.infos`).
-    init(_ j: JSON, evs: [Event]) {
-        self.evs = evs
-        open = j["open"].bool ?? false
-        human = j["human"].bool ?? false
-        idle = j["idle"].bool ?? false
-        converse = j["converse"].bool ?? false
-        chat = j["chat"].bool ?? false
-        composer = SessionComposer(served: j["composer"].str, idle: idle)
-        busy = j["busy"].bool ?? false
-        working = j["working"].bool ?? false
-        quiet = SessionQuiet(j["quiet"])
-        rows = j["rows"]
-        plan = j["plan"].array.map { Conversation.Step(content: $0["content"].str, status: PlanStepStatus(rawValue: $0["status"].str)) }
-        controls = j["controls"].array.map(Conversation.Control.init)
-        controlsState = ControlsState(rawValue: j["controlsState"].str) ?? .hidden
-        usage = j["usage"].isNull ? nil : Conversation.Usage(j["usage"])
-        git = j["git"].string
-        notes = Dictionary(j["notes"].object.compactMap { k, v in Int(k).map { ($0, Conversation.Note(note: v["note"].str, git: v["git"].string)) } }, uniquingKeysWith: { a, _ in a })
-        pending = j["pending"].array.map { Conversation.Pending(id: $0["id"].str, text: $0["text"].str, delivery: MessageDelivery($0["delivery"].str) ?? .pending, label: $0["label"].str,
-                                                       tone: $0.tone()) }
-        requests = j["requests"].array.map { (key: $0["key"].str, row: $0["row"].int) }
-        retract = Conversation.Retract(j["retract"])
-        mode = Conversation.Mode(j["mode"])
-    }
-}
-
-extension RunState {
-    /// The conversation of `target`: a subtask's attempts, or everything an agent did in the run (the
-    /// lead's is a chat's or a Loop's one session).
-    func session(_ target: SessionTarget) -> SessionInfo {
-        infos[target.label] ?? SessionInfo(.null, evs: [])
-    }
-
-    /// Every session as the server served it, with its events picked out in one pass over the run:
-    /// read on every redraw, so worked out once per update instead of a pass per read.
-    static func infos(_ sessions: [String: JSON], events: [Event]) -> [String: SessionInfo] {
-        var of: [Int: [String]] = [:]
-        for (key, j) in sessions {
-            for seq in j["events"].array.compactMap(\.int) { of[seq, default: []].append(key) }
-        }
-        var evs: [String: [Event]] = [:]
-        for e in events {
-            for key in of[e.seq] ?? [] { evs[key, default: []].append(e) }
-        }
-        return sessions.reduce(into: [:]) { out, s in out[s.key] = SessionInfo(s.value, evs: evs[s.key] ?? []) }
-    }
-}
-
-/// What a session's composer offers. Replaying shows a past position, so nothing can be sent
-/// whatever the session allowed at the time.
-enum SessionComposer: Equatable {
-    case replay
-    /// The person has taken over the open session; `idle` when it waits for their message.
-    case human(idle: Bool)
-    /// The open session runs on its own; a message cuts in.
-    case managed
-    /// The run stopped part-way; sending resumes it.
-    case interrupted
-    /// The lead's goal is done and its session takes ordinary prompts (reopened first when not live).
-    case converse
-    /// No open session; a message waits for the agent's next one.
-    case leave
-    case ended
-
-    init(served: String, idle: Bool) {
-        switch served {
-        case "replay": self = .replay
-        case "human": self = .human(idle: idle)
-        case "managed": self = .managed
-        case "interrupted": self = .interrupted
-        case "converse": self = .converse
-        case "leave": self = .leave
-        default: self = .ended
-        }
-    }
-}
-
-/// A running turn that has sent nothing for a while (`quiet` of the session view): from when to
-/// say so, since when it counts, and the server's words.
-struct SessionQuiet: Equatable {
-    let since: Double
-    let from: Double
-    let text: String
-    let help: String
-
-    init?(_ j: JSON) {
-        guard let since = j["since"].double, let from = j["from"].double else { return nil }
-        self.since = since
-        self.from = from
-        text = j["text"].str
-        help = j["help"].str
-    }
-
-    /// What the header says at `now` (ms): nothing before `from`, then the words and for how long.
-    func line(at now: Double) -> String? {
-        now >= from ? "\(text) · \(L.dur(now - since))" : nil
-    }
-}
-
 /// One conversation view for every session.
 // @project-doc docs/architecture/20261213-macos_session_card.md#session_messages
 struct SessionCard: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let title: String
-    let info: SessionInfo
+    let info: Served.Session
     let target: SessionTarget
     /// Drawn as a card with its own header; the run page draws it bare, under its own header.
     var chrome = true
@@ -230,17 +59,17 @@ struct SessionCard: View {
 
     /// The conversation in turns as the server laid it out at the display level, with what the
     /// person opened or folded by hand.
-    static func rows(run: RunModel, st: RunState, info: SessionInfo, target: SessionTarget) -> [Conversation.Row] {
-        Conversation.rows(info.rows, events: st.event, open: run.sessionOpen[target] ?? [:])
+    static func rows(run: RecordModel, st: Served.Record, info: Served.Session, target: SessionTarget) -> [Served.Session.Row] {
+        Served.Session.rows(info.rows, events: st.event, open: run.sessionOpen[target] ?? [:])
     }
 }
 
 /// Under a conversation: what waits on the person, the composer with its suggestions, the
 /// session's settings and the buttons the server offers. The only part that reads the draft.
 struct ComposerArea: View {
-    let run: RunModel
-    let st: RunState
-    let info: SessionInfo
+    let run: RecordModel
+    let st: Served.Record
+    let info: Served.Session
     let target: SessionTarget
     let chrome: Bool
     /// A message went out.
@@ -249,7 +78,7 @@ struct ComposerArea: View {
     /// The slash commands or files offered above the composer, and the one the keys are on.
     @Local private var picker = SuggestionPicker()
     /// The request shown above the composer, by key, when the person turned to another one than
-    /// the oldest; each card keeps its own draft (`RunModel.picks`, `notes`, `forms`).
+    /// the oldest; each card keeps its own draft (`RecordModel.picks`, `notes`, `forms`).
     @Local private var turned: String?
 
     /// Requests of the session still waiting for the person, oldest first, each with the row of
@@ -265,12 +94,12 @@ struct ComposerArea: View {
 
     /// What ⌘↩ and ⌘⌫ answer now (the 「任务」 menu's items): the approval shown above the
     /// composer, while the composer is empty, so a key pressed while typing never answers it.
-    private func dock(_ live: Bool) -> RunModel.Dock? {
+    private func dock(_ live: Bool) -> RecordModel.Dock? {
         let list = requests
         guard live, draft.isEmpty, images.isEmpty, !list.isEmpty else { return nil }
         let card = list[shownIndex(list)].card
         guard card.kind == .approval else { return nil }
-        return RunModel.Dock(target: target, key: card.key, primary: card.actions.first { $0.prominent && !$0.disabled },
+        return RecordModel.Dock(target: target, key: card.key, primary: card.actions.first { $0.prominent && !$0.disabled },
                              deny: card.actions.first { $0.deny && !$0.disabled })
     }
 
@@ -352,13 +181,13 @@ struct ComposerArea: View {
     }
 
     /// The buttons as the server works them out.
-    private func buttons(_ m: Conversation.Mode) -> some View {
+    private func buttons(_ m: Served.Session.Mode) -> some View {
         HStack {
             ForEach(Array(m.buttons.enumerated()), id: \.offset) { _, b in btn(b) }
         }
     }
 
-    private func btn(_ b: Conversation.Mode.Button) -> some View {
+    private func btn(_ b: Served.Session.Mode.Button) -> some View {
         let (act, label, primary, danger) = (b.act, b.label, b.primary, b.danger)
         return Group {
             if primary {
@@ -401,7 +230,7 @@ struct ComposerArea: View {
         return true
     }
 
-    private func send(_ verb: Conversation.Mode.Act) {
+    private func send(_ verb: Served.Session.Mode.Act) {
         switch verb {
         case .resumeRun: Task { await run.act(.resumeRun) }
         case .interrupt: Task { await run.act(.interrupt(target)) }
@@ -451,7 +280,7 @@ struct ComposerArea: View {
 
 /// Messages sent to this session that have not reached the agent yet, newest last.
 struct PendingTray: View {
-    let pending: [Conversation.Pending]
+    let pending: [Served.Session.Pending]
 
     var body: some View {
         let list = pending

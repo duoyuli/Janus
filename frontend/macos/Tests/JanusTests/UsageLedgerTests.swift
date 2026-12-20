@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import JanusKit
 
-/// The store the tests' run models point at. `RunModel.store` is unowned, as the app's store lives as
+/// The store the tests' run models point at. `RecordModel.store` is unowned, as the app's store lives as
 /// long as the app; a store made inside a test would be freed while a view could still reach it, so
 /// the tests share one that is never freed. Its API points at a closed port, so nothing leaves the
 /// machine.
@@ -65,7 +65,7 @@ let serverLedger: JSON = [
         Event(["seq": 1, "ts": 1_000_000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "g"]]),
         Event(["seq": 2, "ts": 1_001_000, "type": "member.status", "actor": "lead", "text": "", "data": ["status": "thinking", "session": "lead-1"]]),
     ]
-    let run = RunModel(id: "usage-display", owner: .run, store: testStore)
+    let run = RecordModel(id: "usage-display", owner: .run, store: testStore)
     run.load = .loaded(live: true)
     run.replay = events.count
     run.usage = UsageLedger.server(serverLedger)

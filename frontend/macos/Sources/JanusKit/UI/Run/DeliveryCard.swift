@@ -6,8 +6,8 @@ import SwiftUI
 // waits on now (docs/architecture/20261206-macos_run_page.md#review).
 
 struct DeliveryCard: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     /// The content width; under 838 the acceptance rows wrap their numbers (W1 F9).
     var width: CGFloat
 
@@ -31,8 +31,8 @@ struct DeliveryCard: View {
 
 /// The delivery folded to one line, at every stage but the two that wait for the person's review.
 struct ReviewLine: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let d: Delivery
     let stage: ReviewStage
 
@@ -74,8 +74,8 @@ struct RoundTag: View {
 /// The review of one delivery, from the conclusion down; the actions only while it waits for the
 /// person.
 struct ReviewBody: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let d: Delivery
     var width: CGFloat
 

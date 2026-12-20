@@ -315,7 +315,7 @@ extension Note where Detail == EmptyView {
 /// A `#seq` chip that opens the event in the audit log.
 struct SeqButton: View {
     let seq: Int?
-    var run: RunModel
+    var run: RecordModel
     var body: some View {
         if let seq {
             Button(String("#\(seq)")) {

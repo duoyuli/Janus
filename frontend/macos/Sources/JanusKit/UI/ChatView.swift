@@ -6,7 +6,7 @@ import SwiftUI
 /// view as the lead's on the workbench.
 // @project-doc docs/domains/20261120-chats.md#chat_app
 struct ChatView: View {
-    let run: RunModel
+    let run: RecordModel
 
     var body: some View {
         let st = run.shown

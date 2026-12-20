@@ -67,11 +67,11 @@ final class AppStore {
     var runs: [JSON] = []
     /// Chats with one digital employee, newest first, read a page at a time (`GET /api/solos?kind=chat`);
     /// not part of any team.
-    let chatList: RunPager
+    let chatList: RecordPager
     var chats: [JSON] { chatList.runs }
     /// Each team's run records, newest first, read a page at a time once its page has shown
     /// (`loadHistory`); refreshed with the other lists.
-    private(set) var histories: [String: RunPager] = [:]
+    private(set) var histories: [String: RecordPager] = [:]
     /// Every run and chat that may need the person (working, delivered, stopped part-way), however
     /// many newer ones there are: what the inbox and the quit check read (`GET /api/runs?attention=1`).
     var attention: [JSON] = []
@@ -162,7 +162,7 @@ final class AppStore {
     var chatPicks: [String: String] = [:]
     /// Those controls at the values the chat would start with, as the server labels them
     /// (`POST /api/chats/draft`).
-    var chatControls: [Conversation.Control] = []
+    var chatControls: [Served.Session.Control] = []
     /// What the new-chat page has typed so far, and the images pasted with it.
     var chatDraft = ""
     var chatImages: [PastedImage] = []
@@ -216,7 +216,7 @@ final class AppStore {
     /// Automatic updates already shown: leaving the settings page and coming back does not show
     /// "已自动更新" again (docs/architecture/20261031-runtimes.md#update_check).
     var autoUpdateSeen: Set<String> = []
-    private(set) var run: RunModel?
+    private(set) var run: RecordModel?
     /// What every run is waiting on the person for, across teams.
     let inbox = InboxModel()
 
@@ -255,7 +255,7 @@ final class AppStore {
     init(api: API, permissions: MacPermissions? = nil) {
         self.api = api
         self.permissions = permissions ?? .unavailable()
-        self.chatList = RunPager(list: "/api/solos?kind=\(RecordKind.chat.rawValue)", api: api)
+        self.chatList = RecordPager(list: "/api/solos?kind=\(RecordKind.chat.rawValue)", api: api)
     }
 
     // MARK: Loading
@@ -288,7 +288,7 @@ final class AppStore {
     /// Read a team's run records the first time its page shows; later reads come with `loadRuns`.
     func loadHistory(_ team: String) async {
         guard histories[team] == nil else { return }
-        let pager = RunPager(list: "/api/runs?team=\(team.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")", api: api)
+        let pager = RecordPager(list: "/api/runs?team=\(team.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")", api: api)
         histories[team] = pager
         await pager.refresh()
     }
@@ -448,7 +448,7 @@ final class AppStore {
             }
             if run?.id != id {
                 run?.close()
-                let m = RunModel(id: id, owner: owner, store: self)
+                let m = RecordModel(id: id, owner: owner, store: self)
                 run = m
                 Task { await m.read() }
             } else if screen != s, let m = run {

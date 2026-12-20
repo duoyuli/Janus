@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A member's page in a run: who it is, its subtasks, and its whole conversation.
 struct MemberView: View {
-    let run: RunModel
+    let run: RecordModel
     let memberId: String
 
     var body: some View {

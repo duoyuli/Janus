@@ -533,7 +533,7 @@ extension Snapshots {
     }
 
     /// One conversation row as the test reads it: its kind, and what it shows in words.
-    static func row(_ r: Conversation.Row, run: RunModel, st: RunState) -> JSON {
+    static func row(_ r: Served.Session.Row, run: RecordModel, st: Served.Record) -> JSON {
         switch r {
         case .section(let e, let injected, _): return ["kind": "section", "type": JSON(e.type.rawValue), "injected": JSON.array(injected.map { JSON($0.data["channel"].string ?? $0.type.rawValue) })]
         case .item(let e, _): return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq)]
@@ -561,7 +561,7 @@ extension Snapshots {
     }
 
     /// How the summary shows a row in brief: its opening and whether it is open; null when whole.
-    static func folded(_ f: Conversation.Folded?) -> JSON {
+    static func folded(_ f: Served.Session.Folded?) -> JSON {
         f.map { ["summary": JSON($0.text), "open": .bool($0.open)] } ?? .null
     }
 

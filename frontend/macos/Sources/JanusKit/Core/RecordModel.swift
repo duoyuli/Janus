@@ -12,7 +12,7 @@ enum RunPage: Hashable {
 /// person's drafts.
 // @project-doc docs/architecture/20261031-frontend.md#server_sync
 @Observable @MainActor
-final class RunModel {
+final class RecordModel {
     let id: String
     /// Whose it is: where it is read and acted on (`base`).
     let owner: Owner
@@ -40,7 +40,7 @@ final class RunModel {
     var loaded: Bool { if case .loaded = load { return true } else { return false } }
     var live: Bool { load == .loaded(live: true) }
     var loadError: Problem? { if case .failed(let why) = load { return why } else { return nil } }
-    private(set) var state = RunState()
+    private(set) var state = Served.Record()
     /// Replay position (number of events shown), nil while live.
     var replay: Int? {
         didSet {
@@ -48,8 +48,8 @@ final class RunModel {
             loadServed()
         }
     }
-    private(set) var replayState: RunState?
-    var shown: RunState { replayState ?? state }
+    private(set) var replayState: Served.Record?
+    var shown: Served.Record { replayState ?? state }
     /// The usage ledger at the shown position, the live run's or the replayed prefix's, as the
     /// server computes it (`loadServed`).
     var usage = UsageLedger.empty
@@ -126,13 +126,13 @@ final class RunModel {
             guard let j = answer, !Task.isCancelled, self.replayedSeq == until else { return }
             self.failures = 0
             if until != nil {
-                self.replayState = RunState(j)
+                self.replayState = Served.Record(j)
                 return
             }
             // Read while the person started scrolling: read again once they stop.
             if self.scrolling { self.held = true; return }
             let before = self.state.run.status
-            self.show(view: RunState(j))
+            self.show(view: Served.Record(j))
             self.generation += 1
             self.hydrated = Drawing(session: drawnAs.session, open: drawnAs.open, generation: self.generation)
             // Rows opened while it was on its way are not in it: bring them now.
@@ -335,10 +335,10 @@ final class RunModel {
     @ObservationIgnored private var viewSeq = 0
 
     /// What each composer offers for its draft, as the server answered.
-    var suggestions: [SessionTarget: Conversation.Suggestions] = [:]
+    var suggestions: [SessionTarget: Served.Session.Suggestions] = [:]
     /// The Janus command (`mcp`, `skills`) whose panel is open over a composer, and what reached
     /// that session from the resource library (`GET /api/runs/{id}/resources`).
-    var janusPanel: [SessionTarget: Conversation.JanusCommand] = [:]
+    var janusPanel: [SessionTarget: Served.Session.JanusCommand] = [:]
     var sessionResources: [SessionTarget: JSON] = [:]
 
     @ObservationIgnored private var streamTask: Task<Void, Never>?
@@ -563,14 +563,14 @@ final class RunModel {
 
     /// What the composer of `target` offers for `draft` right now: the answer already here for
     /// it, or asked at once (sending a draft typed faster than the list followed).
-    func offered(_ target: SessionTarget, draft: String) async -> Conversation.Suggestions? {
+    func offered(_ target: SessionTarget, draft: String) async -> Served.Session.Suggestions? {
         if let s = suggestions[target], s.draft == draft { return s }
         return await fetchSuggestions(target, draft: draft)
     }
 
-    private func fetchSuggestions(_ target: SessionTarget, draft: String) async -> Conversation.Suggestions? {
+    private func fetchSuggestions(_ target: SessionTarget, draft: String) async -> Served.Session.Suggestions? {
         guard let j = try? await api.get("\(base)/suggest?key=\(API.q(target.label))&draft=\(API.q(draft))") else { return nil }
-        return Conversation.Suggestions(j, draft: draft)
+        return Served.Session.Suggestions(j, draft: draft)
     }
 
     /// The live view `view` is shown from now on, and in the same redraw each preview waiting for an
@@ -579,7 +579,7 @@ final class RunModel {
     /// works the view out when the request comes, so it may hold a record the app heard of only
     /// after asking. Counted from the asking, the record and its preview were drawn together until
     /// the next read, and the conversation, kept at its bottom, jumped back when the preview went.
-    func show(view: RunState) {
+    func show(view: Served.Record) {
         state = view
         viewSeq = view.seq
         showPreviews()
@@ -721,13 +721,13 @@ struct Backoff: Equatable {
 }
 
 /// What the live view shown holds drawn: the session it was read for and the rows whose drawing it
-/// holds, those open when it was read or the ones last brought since (`RunModel.bringOpened`).
+/// holds, those open when it was read or the ones last brought since (`RecordModel.bringOpened`).
 /// Exactly those, not every row ever opened: a group opened inside a turn folded then came without
 /// its calls. Opening rows only draws more, so rows within these need nothing read.
 struct Drawing: Equatable {
     let session: SessionTarget
     let open: [Int]
-    /// Which view put in place it belongs to (`RunModel.generation`).
+    /// Which view put in place it belongs to (`RecordModel.generation`).
     let generation: Int
 
     /// Whether the rows `want` open draw something this does not hold.
@@ -752,7 +752,7 @@ struct Drawing: Equatable {
     }
 }
 
-extension RunModel {
+extension RecordModel {
     /// Comments on a diff as one message, written by the server in the run's language
     /// (`POST /api/runs/{id}/diff/message`).
     func diffMessage(_ body: JSON) async throws -> String {

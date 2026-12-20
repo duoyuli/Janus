@@ -8,10 +8,10 @@ import SwiftUI
 /// changes (the global stream's `library`).
 // @project-doc docs/architecture/20261213-macos_session_card.md#session_resources
 struct SessionResources: View {
-    let run: RunModel
+    let run: RecordModel
     let target: SessionTarget
     /// Which panel: the session's MCP servers or its skills.
-    let command: Conversation.JanusCommand
+    let command: Served.Session.JanusCommand
     /// The rows' own height.
     @Local private var height: CGFloat = 0
 

@@ -5,7 +5,7 @@ import Testing
 // The run's state is the server's (`GET /api/runs/{id}/view`, `backend/crates/janus-view/src/lib.rs`); what it
 // works out is tested there. These tests read the served shape and the app's own display code.
 
-extension RunState {
+extension Served.Record {
     /// A served view that brings `events` (`events=1`), as the run page asks for it.
     init(_ j: JSON, events: [Event]) {
         var j = j
@@ -52,7 +52,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
         "sessions": ["subtask:T2": ["events": [2], "open": true, "human": true, "idle": true, "converse": false, "chat": false, "composer": "human"]],
         "seq": 11,
     ]
-    let st = RunState(view, events: log.events)
+    let st = Served.Record(view, events: log.events)
     #expect(st.order == ["T2", "T1"] && st.subtasks["T2"]?.human == true && st.subtasks["T2"]?.idle == true && st.subtasks["T1"]?.live == false)
     #expect(st.subtasks["T2"]?.attemptLabel == "第 2 次尝试" && st.subtasks["T1"]?.attemptLabel == nil, "which attempt it is on is the server's line, absent on a first")
     #expect(st.run.status == .delivered && st.run.merged && st.latestDelivery?.d["summary"] == "完成")
@@ -68,7 +68,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 /// A running turn's quiet is the server's (`quiet`): the header says nothing before `from`, then
 /// the server's words and how long since `since`; a busy session the server marks no quiet has none.
 @Test func aQuietTurnReadsAsServed() {
-    let st = RunState(["sessions": ["member:lead": ["events": [], "busy": true,
+    let st = Served.Record(["sessions": ["member:lead": ["events": [], "busy": true,
                                                     "quiet": ["since": 1_000_000, "from": 1_020_000, "text": "没有新输出", "help": "在想"]],
                                     "subtask:T1": ["events": [], "busy": true]]], events: [])
     let quiet = st.session(.member("lead")).quiet
@@ -81,7 +81,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 /// its own conclusion; a completed negative review is not an approval.
 @Test func aSubtasksEvidenceAndItsVerifierReadAsServed() throws {
     // Each line once, by place; the rows, the verification and the result's checks name them.
-    let st = RunState(["subtasks": [servedSubtask("T2", status: "succeeded", ["checks": [["criterion": "测试通过", "passed": true, "method": "test", "evidence": "ok"]], "risks": ["没有覆盖负数"]])],
+    let st = Served.Record(["subtasks": [servedSubtask("T2", status: "succeeded", ["checks": [["criterion": "测试通过", "passed": true, "method": "test", "evidence": "ok"]], "risks": ["没有覆盖负数"]])],
                        "checkMethods": [["text": "测试", "tone": "green", "icon": "checkmark.seal", "help": "h"],
                                         ["text": "未核对", "tone": "gray", "icon": "minus.circle", "help": "h"],
                                         ["text": "命令", "tone": "blue", "icon": "terminal", "help": "h"]],
@@ -252,7 +252,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 /// found by seq, and a seq the view did not bring is none.
 @Test func theViewBringsTheEventsItsConversationIsDrawnFrom() {
     let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "member.message", "actor": "lead", "text": "", "data": ["text": JSON("第 \(seq) 条")]] }
-    let st = RunState(["seq": 40, "events": [e(3), e(7), e(31)],
+    let st = Served.Record(["seq": 40, "events": [e(3), e(7), e(31)],
                        "sessions": ["member:lead": ["events": [3, 5, 7, 31], "rows": []]]])
     #expect(st.event(7)?.data["text"].str == "第 7 条" && st.event(31)?.seq == 31 && st.event(3)?.seq == 3)
     #expect(st.event(5) == nil && st.event(40) == nil && st.event(0) == nil)
@@ -264,7 +264,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
 /// had, none twice, and their lines.
 @Test func openedRowsAddTheirEventsAndLines() {
     let e = { (seq: Int) -> JSON in ["seq": JSON(seq), "ts": JSON(seq * 1000), "type": "tool.call", "actor": "lead", "text": "", "data": ["callId": JSON("c\(seq)")]] }
-    var st = RunState(["seq": 9, "events": [e(3), e(7)], "sessions": ["member:lead": ["events": [3, 5, 6, 7], "rows": []]],
+    var st = Served.Record(["seq": 9, "events": [e(3), e(7)], "sessions": ["member:lead": ["events": [3, 5, 6, 7], "rows": []]],
                        "lines": ["7": ["kind": "note", "text": "现在的说法"]]])
     st.add(drawn: ["seq": 8, "events": [e(5), e(6), e(7)], "lines": ["5": ["kind": "tool", "verb": "运行", "what": "ls"],
                                                                      "7": ["kind": "note", "text": "更早的说法"]]])

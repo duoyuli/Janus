@@ -64,9 +64,9 @@ func theBundledRecordingHoldsEveryStep(lang: String) throws {
     let row = tape.answer("/api/steward", at: start)?["followUps"]["open"].array.first { $0["id"].str == tape.followUp }
     #expect(row?["sendable"].bool == true, "the follow-up can be sent at the start")
 
-    func view(_ frame: String) throws -> RunState {
+    func view(_ frame: String) throws -> Served.Record {
         let n = try #require(tape.frame(frame))
-        return RunState(try #require(tape.answer("/api/runs/\(tape.run)/view?session=member:lead&events=1", at: n)))
+        return Served.Record(try #require(tape.answer("/api/runs/\(tape.run)/view?session=member:lead&events=1", at: n)))
     }
     #expect(try view("asking").cards.contains { $0.kind == .decision || $0.kind == .question }, "the lead asks the person")
     #expect(try view("delivered").allowed.ok("accept"), "the delivery can be accepted")

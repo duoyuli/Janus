@@ -1,7 +1,7 @@
 import Foundation
 
 /// The run page as a group chat, as the server writes it (`backend/crates/janus-view/src/feed.rs`): the
-/// posts everyone should see sit in the lead's conversation at their place (`Conversation.Row.post`);
+/// posts everyone should see sit in the lead's conversation at their place (`Served.Session.Row.post`);
 /// each subtask's topic holds everything said about it; who is at work is one line each. The app
 /// decodes and draws them; it groups and words nothing itself
 /// (docs/decisions/20261126-backend_owns_derived_state.md).
@@ -79,7 +79,7 @@ struct Feed {
 }
 
 /// What the workbench's inspector shows: the subtasks, the files, or one subtask's topic (its
-/// collaborator's session opens in the middle, `RunModel.sessionTab`).
+/// collaborator's session opens in the middle, `RecordModel.sessionTab`).
 enum InspectorTab: Hashable {
     case subtasks, files
     case topic(String)

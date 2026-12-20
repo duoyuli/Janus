@@ -332,7 +332,7 @@ struct LoopEditor: View {
 /// talk to it any time, which does not change when it wakes), and what it dispatched.
 // @project-doc docs/architecture/20261206-macos_screens.md#loops_page
 struct LoopView: View {
-    let run: RunModel
+    let run: RecordModel
 
     var body: some View {
         let st = run.shown
@@ -440,8 +440,8 @@ struct LoopView: View {
 
 /// What waits on the person in a Loop's session, each with its card.
 struct PendingSection: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
 
     var body: some View {
         let pending = st.cards

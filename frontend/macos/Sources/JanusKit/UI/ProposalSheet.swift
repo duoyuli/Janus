@@ -176,7 +176,7 @@ struct ProposalSheetView: View {
 /// marked, and the buttons to save or decline them while the person has not acted; afterwards what
 /// became of them, those created or changed a click from their editor.
 struct ProposalCard: View {
-    let run: RunModel
+    let run: RecordModel
     let card: ProposalLine
 
     var body: some View {

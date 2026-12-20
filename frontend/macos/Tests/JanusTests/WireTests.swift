@@ -175,12 +175,12 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// The commands Janus answers itself in a session's composer.
 @Test func janusCommandsMatchTheBackend() throws {
-    #expect(Set(Conversation.JanusCommand.allCases.map(\.rawValue)) == (try backendEnum("JanusCommand")))
+    #expect(Set(Served.Session.JanusCommand.allCases.map(\.rawValue)) == (try backendEnum("JanusCommand")))
 }
 
 /// What a conversation's rows and lines are.
 @Test func conversationKindsMatchTheBackend() throws {
-    #expect(Set(Conversation.RowKind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-view/src/turns.rs", "Row")))
+    #expect(Set(Served.Session.RowKind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-view/src/turns.rs", "Row")))
     #expect(Set(ServedLine.Kind.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-view/src/lines.rs", "Line")))
 }
 

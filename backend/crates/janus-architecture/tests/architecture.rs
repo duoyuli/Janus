@@ -1560,6 +1560,9 @@ const RETIRED_NAMES: &[(&str, &str, bool)] = &[
     ("RunKind", "RecordKind", true),
     ("single_member_run", "new_solo", true),
     ("lead_conversation", "hold_conversation", true),
+    // The Mac app's open record and its pages of records: a goal run or a Solo.
+    ("RunModel", "RecordModel", true),
+    ("RunPager", "RecordPager", true),
 ];
 
 /// Whether `line` has `name`; as a whole word (no letter, digit or `_` on either side) when `whole`.

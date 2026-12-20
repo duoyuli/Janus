@@ -8,7 +8,7 @@ import SwiftUI
 /// The run's 工作台.
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 struct WorkbenchView: View {
-    let run: RunModel
+    let run: RecordModel
     /// Narrower than this, the inspector shows over the conversation on request.
     static let wide: CGFloat = 940
     /// The inspector's width: a collaborator's session with its controls fits in it.
@@ -81,8 +81,8 @@ struct WorkbenchView: View {
 /// The workbench's top: what the run is about, who is in it and how it stands, then one line with the
 /// numbers and what waits on the person.
 struct WorkbenchHeader: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     /// The inspector is beside the conversation, not behind a button.
     var wide = true
     @AppStorage("janus.sessionDensity", store: .janus) private var density = SessionDensity.summary
@@ -253,8 +253,8 @@ struct WorkbenchHeader: View {
 /// is and a dot for how it stands. A click shows that conversation, and the inspector follows:
 /// the lead's shows the subtasks and files, a subtask's shows its topic beside its session.
 struct SessionTabs: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
 
     var body: some View {
         let lead = run.who("lead")
@@ -319,7 +319,7 @@ struct SessionTabs: View {
     }
 }
 
-extension RunModel {
+extension RecordModel {
     /// What a session tab does: `subtask`'s session in the middle with its topic beside it, or (nil)
     /// the conversation with the lead with the subtasks and files beside it.
     func showSession(_ subtask: String?) {
@@ -344,8 +344,8 @@ extension RunModel {
 /// Over a collaborator's session: an edge in its color and whose session it is, so it is never taken
 /// for the conversation with the lead, then how the subtask stands and the way to its page.
 struct SessionBar: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let subtaskId: String
 
     var body: some View {
@@ -379,8 +379,8 @@ struct SessionBar: View {
 /// taken up from its next turn; the header keeps the first goal's title. Read-only while the lead
 /// cannot be written to.
 struct GoalPanel: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     /// What the person has written; `nil` until they change something.
     @Local private var draft: String?
     @Local private var sending = false

@@ -23,7 +23,7 @@ extension AppStore {
     /// not open, nor does a click overtaken by a later one. A sheet closed before Create comes back
     /// as it was left, while the proposal is the same.
     // @project-doc docs/domains/20261120-chats.md#proposed_employees
-    func openProposal(_ run: RunModel, _ proposal: Int, edit: String? = nil) async {
+    func openProposal(_ run: RecordModel, _ proposal: Int, edit: String? = nil) async {
         proposalAsks += 1
         let ask = proposalAsks
         let j: JSON
@@ -79,7 +79,7 @@ extension AppStore {
     }
 
     /// Create none of proposal `proposal` (its event's seq) of chat `run`.
-    func declineProposal(_ run: RunModel, proposal: Int) async {
+    func declineProposal(_ run: RecordModel, proposal: Int) async {
         if await mutate(.post, "/api/chats/\(API.q(run.id))/proposal/decline", ["proposal": JSON(proposal)]) != nil { forget(run.id, JSON(proposal)) }
     }
 

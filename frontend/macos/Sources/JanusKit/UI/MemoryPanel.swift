@@ -229,7 +229,7 @@ struct MemoryEditor: View {
 
 /// A consolidation's page: the team lead's one turn over the memories, with what it changed.
 struct ConsolidationView: View {
-    let run: RunModel
+    let run: RecordModel
 
     var body: some View {
         let st = run.shown

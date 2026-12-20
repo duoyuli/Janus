@@ -3,14 +3,14 @@ import SwiftUI
 /// Every state on the workbench is derived from these events. Selecting one shows its JSON; "回放"
 /// replays the workbench to that moment.
 struct AuditView: View {
-    let run: RunModel
+    let run: RecordModel
     /// Events listed at a time: a run of ten thousand events listed whole took the page seconds to
     /// open and redrew them all on every update.
     static let batch = 300
 
     var body: some View {
         let full = run.state
-        // The whole log, read when the page opens (`RunModel.loadLog`).
+        // The whole log, read when the page opens (`RecordModel.loadLog`).
         let events = run.log ?? []
         // Which filter each kind shows under is the server's (`auditCategories` of `GET /api/meta`).
         let categories = run.store.meta["auditCategories"]

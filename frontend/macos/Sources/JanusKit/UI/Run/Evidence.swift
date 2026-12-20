@@ -134,7 +134,7 @@ struct RiskList: View {
 /// every check with its method and whole evidence, the reminders, the independent verification,
 /// the trace gaps and the risks.
 struct DeliverySubtaskView: View {
-    let run: RunModel
+    let run: RecordModel
     let record: DeliveryAcceptance
     /// The content width; under 838 the numbers take a second line instead of truncating (F9).
     var width: CGFloat

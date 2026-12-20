@@ -23,7 +23,7 @@ struct Thumb: View {
 /// Images stored with a run (a goal's, a message's), shown small, read from the service
 /// (`GET /api/runs/{id}/image`); a click shows one large.
 struct StoredImages: View {
-    let run: RunModel
+    let run: RecordModel
     let paths: [String]
     var size: CGFloat = 72
     var body: some View {

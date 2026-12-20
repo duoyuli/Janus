@@ -4,8 +4,8 @@ import SwiftUI
 /// is about, then the agent's own options or a form, as the server words them (`ServedCard`).
 // @project-doc docs/architecture/20261206-macos_run_page.md#request_cards
 struct RequestCard: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let card: ServedCard
     /// Shown above the composer: an approval there is answered with ⌘↩ and ⌘⌫ too.
     var docked = false
@@ -28,7 +28,7 @@ struct RequestCard: View {
 }
 
 struct AskShell<Body: View, Controls: View>: View {
-    let run: RunModel
+    let run: RecordModel
     let card: ServedCard
     @ViewBuilder var content: Body
     @ViewBuilder var controls: Controls
@@ -116,7 +116,7 @@ struct ChoiceLabel: View {
 /// (`janus.ask_user`): pick an option and add a note, or write the answer alone (the server's
 /// reply says where the text goes either way).
 struct QuestionAsk: View {
-    let run: RunModel
+    let run: RecordModel
     let card: ServedCard
 
     var body: some View {
@@ -146,8 +146,8 @@ struct QuestionAsk: View {
 /// cannot be picked (`disabled`), and words a warning when the request holds characters that do
 /// not show.
 struct ApprovalAsk: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let card: ServedCard
     let docked: Bool
     let showAsked: (() -> Void)?
@@ -189,7 +189,7 @@ struct ApprovalAsk: View {
     }
 }
 
-extension RunModel {
+extension RecordModel {
     /// ⌘↩ or ⌘⌫ from the 「任务」 menu: the approval above the composer answered with its
     /// suggested option or its plain refusal. A key pressed in another text field that holds text
     /// is that field's: ⌘⌫ deletes to the start of its line there, ⌘↩ does nothing.
@@ -205,7 +205,7 @@ extension RunModel {
 
 /// ACP elicitation: a form, or a link to finish elsewhere.
 struct InputAsk: View {
-    let run: RunModel
+    let run: RecordModel
     let card: ServedCard
 
     var body: some View {
@@ -243,7 +243,7 @@ struct InputAsk: View {
 
 /// A form's fields as the server read them from its JSON Schema (`ServedCard.Field`).
 struct SchemaForm: View {
-    let run: RunModel
+    let run: RecordModel
     let key: String
     let fields: [ServedCard.Field]
     let enabled: Bool
@@ -306,8 +306,8 @@ struct SchemaForm: View {
 }
 
 struct SessionAsk: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let card: ServedCard
 
     var body: some View {
@@ -331,7 +331,7 @@ struct SessionAsk: View {
 }
 
 @MainActor
-func cancelRun(_ run: RunModel) {
+func cancelRun(_ run: RecordModel) {
     if confirm(L.text("停止这个任务？"), L.text("所有会话都会结束，已有改动保留。停了就不能再继续。"), ok: L.text("停止")) { Task { await run.act(.cancel) } }
 }
 

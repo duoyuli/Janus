@@ -5,7 +5,7 @@ import SwiftUI
 /// browser, in the frame where the person comments on it and sends their notes.
 // @project-doc docs/domains/20261209-artifacts.md#artifact_card
 struct ArtifactCard: View {
-    let run: RunModel
+    let run: RecordModel
     let card: ArtifactLine
 
     var body: some View {

@@ -1,10 +1,10 @@
 import SwiftUI
 
 /// One row of a conversation: a message, a note from Janus, a request or a tool call, as the
-/// server words it (`RunState.lines`).
+/// server words it (`Served.Record.lines`).
 struct SessionItem: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let e: Event
     /// Further pieces of the same agent message, streamed after `e`.
     var more: [Event] = []
@@ -106,21 +106,21 @@ struct SessionItem: View {
 }
 
 /// One row per tool call, readable at a glance as the server words it, with the full input and
-/// output a click away. A running call shows its newest frame (`RunModel.preview`); a failed one
+/// output a click away. A running call shows its newest frame (`RecordModel.preview`); a failed one
 /// sits in a card outlined in red.
 struct ToolRow: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let e: Event
 
     /// A call still running shows its newest frame: a title the agent filled in later, its output so far.
-    static func live(_ run: RunModel, _ t: ServedLine.Tool, _ e: Event) -> LivePreview.Tool? {
+    static func live(_ run: RecordModel, _ t: ServedLine.Tool, _ e: Event) -> LivePreview.Tool? {
         t.preview.isEmpty ? nil : run.preview[t.preview]?.tools[e.data["callId"].str]
     }
 
     /// The call in a few words, as its newest frame or its record has it: `正在运行 git log`; a
     /// board call by what it did.
-    static func words(_ run: RunModel, _ t: ServedLine.Tool, _ e: Event) -> String {
+    static func words(_ run: RecordModel, _ t: ServedLine.Tool, _ e: Event) -> String {
         if t.board { return t.what }
         let (verb, what) = live(run, t, e).map { ($0.verb, $0.what) } ?? (t.verb, t.what)
         return [verb, what].filter { !$0.isEmpty }.joined(separator: " ")
@@ -195,7 +195,7 @@ struct ToolRow: View {
 /// An opened tool call: its whole input (a board call's arguments as JSON), its whole output as
 /// far as it is kept, what was left out, and the changes it made.
 struct ToolDetail: View {
-    let st: RunState
+    let st: Served.Record
     let e: Event
     let board: Bool
     /// The running call's input and output so far; the record's own otherwise.

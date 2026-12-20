@@ -119,7 +119,7 @@
 ### 操作、确认和反馈
 
 - **标题旁的操作用图标**：添加、编辑、移除这类跟着标题或某一项的小操作用图标按钮（`IconButton`：「+」、铅笔、×），不写成「新建…」「编辑…」这样的文字链接；悬停提示和读屏说明写完整的文字。侧栏分组标题旁的「+」也是它。页面上的主要操作（「交给负责人」「新建数字员工」）和一排并列的动作（资源的编辑、刷新、删除）仍然用文字按钮。
-- **审批的快捷键**：只作用于停在会话输入框上方、正在显示的那张审批卡片，并且只在这个输入框空着时生效（`ComposerArea` 把它写进 `RunModel.dock`，菜单项据此启用）：⌘↩ 选服务端标出的建议项（`prominent`），⌘⌫ 选「拒绝」这一次（`deny`）。输入框里有字时 ⌘↩ 是发送、⌘⌫ 是删到行首；焦点在别的有字的输入框里时也交给那个输入框。单按 ↩ 不回答任何请求，Esc 不拒绝。按钮的悬停提示写出这两个键。
+- **审批的快捷键**：只作用于停在会话输入框上方、正在显示的那张审批卡片，并且只在这个输入框空着时生效（`ComposerArea` 把它写进 `RecordModel.dock`，菜单项据此启用）：⌘↩ 选服务端标出的建议项（`prominent`），⌘⌫ 选「拒绝」这一次（`deny`）。输入框里有字时 ⌘↩ 是发送、⌘⌫ 是删到行首；焦点在别的有字的输入框里时也交给那个输入框。单按 ↩ 不回答任何请求，Esc 不拒绝。按钮的悬停提示写出这两个键。
 - **Esc**：运行页先退出回放，再从子任务页或成员页回到工作台。表单 sheet 中 Esc 等于「取消」。
 - **停止 Run**：界面上 Run 级的 `cancel` 叫「停止」，状态显示「已停止」，避免和确认框的「取消」按钮混淆；子任务级的取消仍叫「已取消」。
 - **创建前的提醒**：提交新目标前，应用先读 [创建前的提醒](../interfaces/20261206-http_api_runs.md#run_preflight)（`AppStore.createRun`）。Git 仓库里有没提交的改动时问「带上还没提交的改动吗？」（`choose`）：「带上这些改动」（默认）以 `carry: true` 创建，「不带，从最近的提交开始」照常创建，「取消」不创建。其他提醒（非 Git 目录上已有进行中的任务）弹出「继续执行？」，选「继续」才创建。
@@ -226,10 +226,10 @@
 - 持续的动画不用 SwiftUI 逐帧驱动（`TimelineView(.animation)`、`repeatForever`）：每一帧都要走一遍整个窗口的显示列表，页面越大越贵；交给 Core Animation，见[一轮怎样显示](20261213-macos_session_card.md#session_turns)的扫光；只是一步一步换的画面用 `TimelineView(.periodic)`，每步一张定格（资源库的路由说明）。`UITests` 检查源码里没有这两种写法。
 - Markdown 表格（`MDTableLayout`）把每列的理想宽度和每组列宽下的行高记在布局缓存里：一次布局中上层的每个栈都会问它尺寸，不缓存时每问一次都要把每个单元格的文字排两遍。
 - 文字的 Markdown 在画面里反复出现，解析一次就记住：整段的块（`MD.blocks`）、行内的标记（`MD.inline`、`MDInline.text`）都按原文缓存，有上限。正在写的回复（`StreamingMarkdown`）在最后一个代码块之外的空行处分开：写完的段落每帧都一样，命中缓存；每帧只解析正在写的那一段。
-- 会画很多行的视图不读高频变化的状态：输入框是独立的视图（`ComposerArea`），草稿、建议和图片只在那里读，打字不重算上面的对话；跟随底部的状态（`SessionFollow`）只存「到没到底」，不存每帧都变的距离；每个会话的事件在状态更新时一次分好（`RunState.infos`），画面刷新时只读结果。
+- 会画很多行的视图不读高频变化的状态：输入框是独立的视图（`ComposerArea`），草稿、建议和图片只在那里读，打字不重算上面的对话；跟随底部的状态（`SessionFollow`）只存「到没到底」，不存每帧都变的距离；每个会话的事件在状态更新时一次分好（`Served.Record.infos`），画面刷新时只读结果。
 - 正则表达式用 `regex(_:)`（`Core/Format.swift`）写成 `static let`，只编译一次。视图和逐条事件的处理中不用 `String.range(of:options: .regularExpression)` 或带 `.regularExpression` 的 `replacingOccurrences`：它们每次调用都重新编译。日期格式器同样只创建一次（`L.clock`、`L.dateTime`）。
 - `JSON.parse` 把字符串和对象的键复制成原生 UTF-8（`makeContiguousUTF8`）。`JSONSerialization` 返回的是延迟桥接的 NSString，之后的每次切分、比较和取键都要经过 Foundation，长对话的 Markdown 解析因此慢约十倍；复制在后台线程解析时做一次。
 - 随全局事件流重读的数据（Run 列表、收件箱）只在内容变化时赋值，否则每次重读都让侧栏和依赖它的页面重绘一次。
 - 读取数据的 `.task`、`.onAppear` 不挂在可能为空的容器上：`Group { if … }` 条件不成立时是空视图，不会出现在屏幕上，挂在它上面的 `.task` 不会执行。数据还没读到时也要放一个占位视图（例如高度为 0 的 `Color.clear`），否则「没读到就不显示、不显示就不去读」，列表永远是空的（`TeamHistory`）。
 - 本地只用 `UserDefaults` 记住上次打开的团队（`janus.team`）、设置浮层打开的面板（`janus.settingsTab`）、界面语言（`janus.language`）、应用外观（`janus.appearance`）、输入框的发送键（`janus.sendKey`）、会话的显示档位（`janus.sessionDensity`）、新建对话上次选的 Agent 或数字员工（`janus.chatWith`）、删除任务时不再确认的选择（`janus.deleteRunNoConfirm`）、看没看过新手引导（`janus.guideSeen`）、自动更新开关（`janus.autoUpdate`）、跟随的更新渠道（`janus.updateChannel`）、资源库上次打开的标签（`janus.libraryKind`）、路由说明和推荐的收起状态（`janus.routerGuide`、`janus.recommendedOpen`）以及用量选的区间（`janus.usagePeriod`）。收件箱的推迟和忽略记在服务端，见[收件箱](20261206-macos_screens.md#inbox)。
-- 右栏的页（`inspector`）、中间打开的协作者会话（`sessionTab`，会话标签）、目标面板（`goalOpen`）、用量明细、收成一行的交付和子任务验收证据的折叠状态放在 `RunModel`（`usageOpen`、`reviewOpen`、`subtaskOpen`），只对当前打开的 Run 有效，不写 `UserDefaults`；回放时按回放位置的数据计算默认展开，只读 Run 的展开和收起与实时一致。
+- 右栏的页（`inspector`）、中间打开的协作者会话（`sessionTab`，会话标签）、目标面板（`goalOpen`）、用量明细、收成一行的交付和子任务验收证据的折叠状态放在 `RecordModel`（`usageOpen`、`reviewOpen`、`subtaskOpen`），只对当前打开的 Run 有效，不写 `UserDefaults`；回放时按回放位置的数据计算默认展开，只读 Run 的展开和收起与实时一致。

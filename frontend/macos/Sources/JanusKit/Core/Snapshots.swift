@@ -29,7 +29,7 @@ import SwiftUI
 @MainActor
 enum Snapshots {
     /// The proposal whose card in run `r` is still open, as a click on that card names it.
-    @MainActor private static func openProposal(_ r: RunModel) -> Int? {
+    @MainActor private static func openProposal(_ r: RecordModel) -> Int? {
         r.shown.lines.values.lazy.compactMap { line -> Int? in
             if case .proposal(let p) = line, p.state == .open { return p.proposal }
             return nil

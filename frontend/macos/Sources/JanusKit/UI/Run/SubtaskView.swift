@@ -3,7 +3,7 @@ import SwiftUI
 /// One subtask: its session, acceptance criteria, trace, prompt, assignment, dependencies, attempts,
 /// environment and outputs.
 struct SubtaskView: View {
-    let run: RunModel
+    let run: RecordModel
     let subtaskId: String
 
     var body: some View {
@@ -19,7 +19,7 @@ struct SubtaskView: View {
         }
     }
 
-    private func content(_ st: RunState, _ t: SubtaskState) -> some View {
+    private func content(_ st: Served.Record, _ t: SubtaskState) -> some View {
         let (label, tone) = t.pill
         let page = st.page.subtasks[t.id] ?? ServedPage.SubtaskPage()
         let trace = page.trace
@@ -170,7 +170,7 @@ struct SubtaskView: View {
         }
     }
 
-    private func depRow(_ label: String, _ ids: [String], _ st: RunState) -> some View {
+    private func depRow(_ label: String, _ ids: [String], _ st: Served.Record) -> some View {
         HStack(alignment: .top) {
             Text(label).foregroundStyle(.secondary).frame(width: 72, alignment: .leading)
             VStack(alignment: .leading, spacing: 3) {
@@ -192,7 +192,7 @@ struct AttemptPill: View {
 
 /// One row of a subtask's trace, as the server writes it.
 struct TimelineRow: View {
-    let run: RunModel
+    let run: RecordModel
     let row: TraceRow
     /// The checks of the row's event (the view's `checks` at its seq), shown under a result.
     let checks: [CheckView]

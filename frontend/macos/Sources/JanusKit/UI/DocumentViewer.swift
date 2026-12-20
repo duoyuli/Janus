@@ -55,7 +55,7 @@ enum DocumentWindow {
     @MainActor private static let windows = AppWindows(size: CGSize(width: 880, height: 720), least: CGSize(width: 480, height: 360), autosave: "JanusDocument")
 
     @MainActor
-    static func open(run: RunModel, path: String, title: String) { open(run.store, path: path, title: title, source: .run(run.api, base: run.base)) }
+    static func open(run: RecordModel, path: String, title: String) { open(run.store, path: path, title: title, source: .run(run.api, base: run.base)) }
 
     /// A library skill's SKILL.md, read only.
     @MainActor

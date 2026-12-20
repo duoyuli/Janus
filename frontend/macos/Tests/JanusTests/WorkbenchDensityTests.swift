@@ -80,9 +80,9 @@ import Testing
     // A run that just started: one created event, so its duration is under a second.
     var fresh: [Event] = []
     fresh.append(Event(["seq": 1, "ts": 1_000_000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "刚创建的目标"]]))
-    let freshRun = RunModel(id: "fresh", owner: .run, store: testStore)
+    let freshRun = RecordModel(id: "fresh", owner: .run, store: testStore)
     freshRun.replay = fresh.count
-    let freshState = RunState(["run": ["status": "running", "goal": "刚创建的目标", "start": 1_000_000, "now": 1_000_000]], events: fresh)
+    let freshState = Served.Record(["run": ["status": "running", "goal": "刚创建的目标", "start": 1_000_000, "now": 1_000_000]], events: fresh)
     try render("workbench-header-fresh-light", dark: false, width: 1100, WorkbenchHeader(run: freshRun, st: freshState))
     try render("workbench-header-fresh-dark", dark: true, width: 1100, WorkbenchHeader(run: freshRun, st: freshState))
     try render("workbench-header-fresh-narrow-light", dark: false, width: 600, WorkbenchHeader(run: freshRun, st: freshState, wide: false).frame(width: 600))
@@ -138,10 +138,10 @@ import Testing
         "acceptance": [accept1, accept2],
     ]
     add("run.delivered", actor: "lead", ts: 1_200_000, data: deliveredData)
-    let run = RunModel(id: "delivery", owner: .run, store: testStore)
+    let run = RecordModel(id: "delivery", owner: .run, store: testStore)
     run.replay = events.count
     // The view the server serves for these events: the delivery awaits review, with what to look at.
-    let st = RunState([
+    let st = Served.Record([
         "run": ["status": "delivered", "goal": "把工作台的信息密度调好", "start": 1_000_000, "now": 1_200_000],
         "subtasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"]],
                   ["id": "T2", "title": "实现一个很长的子任务标题，用来检查单行截断和数字不被截断", "member": "impl", "status": "pending", "deps": ["T1"], "accept": ["测试通过"]]],

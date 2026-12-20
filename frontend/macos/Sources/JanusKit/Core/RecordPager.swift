@@ -8,7 +8,7 @@ import Observation
 /// reached however many there are. `refresh` reads again what is already shown, in one request, so
 /// statuses stay current and new runs appear at the top.
 @Observable @MainActor
-final class RunPager {
+final class RecordPager {
     /// The list and its query, e.g. `/api/solos?kind=chat` or `/api/runs?team=w1`.
     let list: String
     let pageSize: Int

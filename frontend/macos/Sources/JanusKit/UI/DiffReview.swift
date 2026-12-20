@@ -11,7 +11,7 @@ enum DiffWindow {
     @MainActor private(set) static var reviews: [DiffReview] = []
 
     @MainActor
-    static func open(run: RunModel, output: Output) {
+    static func open(run: RecordModel, output: Output) {
         let review = DiffReview(run: run, output: output)
         reviews.removeAll { $0.output.path == output.path }
         reviews.append(review)
@@ -24,12 +24,12 @@ enum DiffWindow {
 /// first of a big one, or those the search found), and the hunks read one file at a time since.
 @Observable @MainActor
 final class DiffReview {
-    let run: RunModel
+    let run: RecordModel
     let output: Output
     var list: Loadable<DiffList> = .loading
     var query = ""
 
-    init(run: RunModel, output: Output) {
+    init(run: RecordModel, output: Output) {
         self.run = run
         self.output = output
     }
@@ -57,7 +57,7 @@ final class DiffReview {
 }
 
 struct DiffReviewView: View {
-    let run: RunModel
+    let run: RecordModel
     let output: Output
     @Bindable var review: DiffReview
     @Local private var selected: Int?

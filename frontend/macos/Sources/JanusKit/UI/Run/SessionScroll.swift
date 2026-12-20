@@ -28,12 +28,12 @@ struct DensityPicker: View {
 /// newest. Only the newest rows are built, and every row built is measured, never estimated
 /// (`SessionWindow`): older ones come a batch at a time from a button at the top.
 struct SessionScroll: View {
-    let run: RunModel
-    let st: RunState
-    let rows: [Conversation.Row]
+    let run: RecordModel
+    let st: Served.Record
+    let rows: [Served.Session.Row]
     let target: SessionTarget
     let empty: Bool
-    /// The session's turn runs and the line that the agent is at it shows (`SessionInfo.working`).
+    /// The session's turn runs and the line that the agent is at it shows (`Served.Session.working`).
     let working: Bool
     /// The session's last event: it changes whenever anything arrives.
     let last: Int
@@ -43,7 +43,7 @@ struct SessionScroll: View {
     /// Waiting requests are answered above the composer, not in the conversation.
     let docked: Bool
     /// A row to bring into view, once per new value.
-    var jump: RunModel.Jump?
+    var jump: RecordModel.Jump?
     /// The person opened or folded a turn or a group of calls (row id, open).
     let toggle: (Int, Bool) -> Void
     @Local private var follow = SessionFollow()
@@ -206,12 +206,12 @@ struct SessionScroll: View {
     static let liveId = Int.min / 2
 
     /// The ids of a conversation's lines (`lines`): its rows, then the live preview.
-    static func ids(_ rows: [Conversation.Row]) -> [Int] { rows.map(\.id) + [liveId] }
+    static func ids(_ rows: [Served.Session.Row]) -> [Int] { rows.map(\.id) + [liveId] }
 
     /// One line of the list: a conversation row at its place, or the live preview after them all.
     struct Line: Identifiable {
         let index: Int
-        let row: Conversation.Row?
+        let row: Served.Session.Row?
         var id: Int { row?.id ?? SessionScroll.liveId }
     }
 
@@ -244,7 +244,7 @@ struct SessionScroll: View {
 
     /// The space the server puts above a row (turns and sections stand apart, the blocks of one
     /// turn sit close), in points.
-    static func points(_ gap: Conversation.Gap) -> CGFloat {
+    static func points(_ gap: Served.Session.Gap) -> CGFloat {
         switch gap {
         case .none: return 0
         case .round: return SessionRhythm.round
@@ -255,7 +255,7 @@ struct SessionScroll: View {
         }
     }
 
-    @ViewBuilder private func row(_ r: Conversation.Row) -> some View {
+    @ViewBuilder private func row(_ r: Served.Session.Row) -> some View {
         let workdir = st.run.workdir
         switch r {
         case .section(let e, let injected, _):
@@ -291,7 +291,7 @@ struct SessionScroll: View {
         .accessibilityLabel(follow.unseen ? L.text("有新消息，回到最新") : L.text("回到最新"))
     }
 
-    private func go(to jump: RunModel.Jump?, _ proxy: ScrollViewProxy) {
+    private func go(to jump: RecordModel.Jump?, _ proxy: ScrollViewProxy) {
         guard let jump else { return }
         update { $0.left() }
         reveal(jump.row)
@@ -325,7 +325,7 @@ struct SessionScroll: View {
 }
 
 /// Which rows of a conversation are built: the newest batch, or from an earlier row on once the
-/// person loaded older ones or scrolled up (`RunModel.sessionFrom`, that row's id). A whole session
+/// person loaded older ones or scrolled up (`RecordModel.sessionFrom`, that row's id). A whole session
 /// built cost too much: a lead's session of 452 rows (193 groups of tool calls) took a second to
 /// open and over 100 ms each update with 400 rows built; with 60, 0.26 s and about 20 ms.
 /// A conversation that opens builds only its newest few rows, what the view shows at its bottom,
@@ -367,9 +367,9 @@ enum SessionWindow {
 /// previews itself, so a frame redraws this row and nothing else.
 // @project-doc docs/architecture/20261213-macos_session_card.md#live_preview
 struct LiveRow: View {
-    let run: RunModel
+    let run: RecordModel
     let target: SessionTarget
-    /// The session's turn runs and the line that it is at work shows (`SessionInfo.working`).
+    /// The session's turn runs and the line that it is at work shows (`Served.Session.working`).
     let working: Bool
 
     var body: some View {

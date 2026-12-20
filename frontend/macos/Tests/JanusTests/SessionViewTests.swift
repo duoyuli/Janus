@@ -34,7 +34,7 @@ import Testing
     add("attempt.started", actor: "implementer", subtask: "T2", attempt: 1, data: ["session": "s2"])
 
     let store = testStore
-    let run = RunModel(id: "render", owner: .run, store: store)
+    let run = RecordModel(id: "render", owner: .run, store: store)
     run.runJSON = ["snapshot": ["members": [
         ["id": "lead", "name": "负责人", "lead": true],
         ["id": "researcher", "name": "调研者", "color": "#6a42d6"],
@@ -46,7 +46,7 @@ import Testing
 
     // The view the server would serve for them (`GET /api/runs/{id}/view`).
     let t1 = events.filter { $0.subtask == "T1" }.map { JSON($0.seq) }
-    let st = RunState([
+    let st = Served.Record([
         "run": ["status": "running", "goal": "统计这次 Run 的用量", "workdir": "/tmp/x", "start": 1_000_000, "now": .number(events.last!.ts)],
         "subtasks": [["id": "T1", "title": "调研调用方", "member": "researcher", "status": "succeeded", "accept": ["列出调用方"], "summary": "三处调用方"],
                   ["id": "T2", "title": "补充测试", "member": "implementer", "status": "running", "deps": ["T1"], "accept": ["测试通过"], "session": ["person": false, "idle": false]]],

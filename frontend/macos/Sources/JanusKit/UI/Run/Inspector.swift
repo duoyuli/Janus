@@ -5,8 +5,8 @@ import SwiftUI
 // (docs/architecture/20261206-macos_run_page.md#run_group).
 
 struct InspectorPanel: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,7 +56,7 @@ struct InspectorPanel: View {
 /// choice of where: the branch it started on or its own new one.
 // @project-doc docs/architecture/20261206-macos_run_page.md#run_group
 struct GitPlaceRow: View {
-    let run: RunModel
+    let run: RecordModel
     let git: ServedPage.GitPlace
 
     var body: some View {
@@ -85,8 +85,8 @@ struct GitPlaceRow: View {
 
 /// The subtasks in the order the lead put them on the board; a click opens one's topic in the inspector.
 struct SubtaskList: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
 
     var body: some View {
         ForEach(Array(st.orderedSubtasks.enumerated()), id: \.element.id) { i, t in
@@ -128,8 +128,8 @@ struct SubtaskList: View {
 /// agents wrote; the whole run's diff first, each subtask's newest; each subtask's own files. Files the
 /// agents only read are not listed.
 struct FileList: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
 
     var body: some View {
         let delivered = st.page.delivered, written = st.page.written
@@ -198,8 +198,8 @@ struct FileList: View {
 /// One subtask as a topic: what it is, then everything said about it. Its collaborator's session
 /// opens in the middle, as its tab does.
 struct TopicView: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let subtaskId: String
 
     var body: some View {

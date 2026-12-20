@@ -100,7 +100,7 @@ extension AppStore {
         guard let body = chatBody() else { chatControls = []; return }
         let r = try? await api.post("/api/chats/draft", body)
         guard !Task.isCancelled else { return }
-        chatControls = r?["controls"].array.map(Conversation.Control.init) ?? []
+        chatControls = r?["controls"].array.map(Served.Session.Control.init) ?? []
     }
 
     /// Start the chat the new-chat page describes with what was typed, and open it.

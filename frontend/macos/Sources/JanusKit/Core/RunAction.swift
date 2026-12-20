@@ -7,7 +7,7 @@ import Foundation
 // @project-doc docs/interfaces/20261206-http_api_runs.md#run_action_types
 enum RunAction: Equatable {
     case message(SessionTarget, text: String, images: [JSON])
-    /// Take back the person's newest message to a session (`SessionInfo.retract`), to edit and send again.
+    /// Take back the person's newest message to a session (`Served.Session.retract`), to edit and send again.
     case retract(SessionTarget, id: String)
     /// A new goal for the lead, which it takes up from its next turn.
     case goal(String)

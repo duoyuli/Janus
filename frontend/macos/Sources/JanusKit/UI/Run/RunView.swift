@@ -4,7 +4,7 @@ import SwiftUI
 /// An open run: the workbench, the audit log with replay, and each member's page, plus a
 /// subtask's detail.
 struct RunView: View {
-    let run: RunModel
+    let run: RecordModel
 
     var body: some View {
         Group {
@@ -113,7 +113,7 @@ struct RunView: View {
 /// start it now (past the slots) or cancel it.
 // @project-doc docs/architecture/20261206-macos_screens.md#queued_run
 struct QueuedView: View {
-    let run: RunModel
+    let run: RecordModel
 
     var body: some View {
         ScrollView {
@@ -146,7 +146,7 @@ struct QueuedView: View {
     }
 }
 
-extension RunModel {
+extension RecordModel {
     /// Switches the run's page. The audit page shows the live run, so it ends a replay;
     /// subtask and member pages show the replayed moment.
     func show(_ p: RunPage) {
@@ -181,7 +181,7 @@ extension RunModel {
 }
 
 struct ReplayBar: View {
-    let run: RunModel
+    let run: RecordModel
     var body: some View {
         let n = run.lastSeq
         let pos = run.replay ?? n
@@ -220,7 +220,7 @@ struct SubtaskTag: View {
 /// person opens the shared context with the lines added and saves there.
 // @project-doc docs/domains/20261031-agents_and_employees.md#team_shared_context
 struct SharedContextSuggestions: View {
-    let run: RunModel
+    let run: RecordModel
     let lines: [String]
 
     var body: some View {

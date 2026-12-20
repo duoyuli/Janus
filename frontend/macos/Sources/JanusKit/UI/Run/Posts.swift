@@ -6,13 +6,13 @@ import SwiftUI
 // (docs/architecture/20261206-macos_run_page.md#run_group).
 
 struct PostRow: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     let post: Post
     /// In a subtask's topic: the topic it is from goes without saying.
     var inTopic = false
     /// A result the summary shows in brief: its opening and numbers until the person opens it.
-    var folded: Conversation.Folded?
+    var folded: Served.Session.Folded?
     var toggle: () -> Void = {}
 
     var body: some View {
@@ -61,7 +61,7 @@ struct PostRow: View {
     }
 
     /// Who, their employee in the run, when, what kind of post, and the topic it came from.
-    private func head(_ w: RunModel.Who) -> some View {
+    private func head(_ w: RecordModel.Who) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(w.name).font(.callout.weight(.semibold)).memberHover(w)
             if w.lead { Tag(text: L.text("负责人"), tone: .blue) }

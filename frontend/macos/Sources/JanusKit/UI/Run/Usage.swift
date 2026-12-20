@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The usage ledger on the run page and the card the settings' usage pane draws
-// (docs/architecture/20261206-macos_run_page.md#usage_ledger). The numbers come from `RunState.usage`;
+// (docs/architecture/20261206-macos_run_page.md#usage_ledger). The numbers come from `Served.Record.usage`;
 // these views only lay them out.
 
 /// The run's usage ledger, opened from the run card's summary line (W1 F3). It is the expanded
@@ -11,8 +11,8 @@ import SwiftUI
 /// never as 0.
 // @project-doc docs/architecture/20261206-macos_run_page.md#usage_ledger
 struct UsageSection: View {
-    let run: RunModel
-    let st: RunState
+    let run: RecordModel
+    let st: Served.Record
     /// The second-level subtask and member list, closed until asked for.
     @Local private var detail = false
 

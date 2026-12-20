@@ -113,7 +113,7 @@ enum StewardPage: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        // 「对话」 is a run's chat too, but in English the steward's is a Conversation.
+        // 「对话」 is a run's chat too, but in English the steward's is a Served.Session.
         case .conversation: L.text(key: "对话（管家）", "对话")
         case .briefs: L.text("简报")
         case .followUps: L.text("跟进")

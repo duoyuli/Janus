@@ -4,7 +4,7 @@ import SwiftUI
 /// to one line once every step is done.
 // @project-doc docs/architecture/20261213-macos_session_card.md#session_view
 struct PlanStrip: View {
-    let steps: [Conversation.Step]
+    let steps: [Served.Session.Step]
     @Local private var open = true
 
     var body: some View {
@@ -50,7 +50,7 @@ struct PlanStrip: View {
 /// What the suggestions above a composer offer now and which one the keys are on. The composer
 /// hands it the arrows, Tab, ↩ and Esc while it is open (`ComposerNav`).
 @Observable final class SuggestionPicker {
-    var rows: [Conversation.Suggestions.Row] = []
+    var rows: [Served.Session.Suggestions.Row] = []
     var index = 0
     /// The draft the person closed the list on: it stays closed until the draft changes.
     var closedAt: String?
@@ -70,11 +70,11 @@ struct PlanStrip: View {
     }
 
     /// What picking a Janus command does: open its panel over the composer.
-    @ObservationIgnored var opened: (Conversation.JanusCommand) -> Void = { _ in }
+    @ObservationIgnored var opened: (Served.Session.JanusCommand) -> Void = { _ in }
 
     /// Take `row`: a Janus command opens its panel and leaves the draft empty, nothing to send;
     /// anything else is written into the draft.
-    func take(_ row: Conversation.Suggestions.Row, draft: Binding<String>) {
+    func take(_ row: Served.Session.Suggestions.Row, draft: Binding<String>) {
         if let j = row.janus {
             draft.wrappedValue = ""
             opened(j)
@@ -88,7 +88,7 @@ struct PlanStrip: View {
 /// as the server offers them for the draft (`GET /api/runs/{id}/suggest`). ↑ ↓ move, Tab or ↩
 /// takes one, Esc closes the list; a click takes one too.
 struct Suggestions: View {
-    let run: RunModel
+    let run: RecordModel
     let target: SessionTarget
     @Binding var draft: String
     let picker: SuggestionPicker
@@ -147,9 +147,9 @@ struct Suggestions: View {
 /// The controls the agent offers for its session (model, effort, mode …), switched while it runs,
 /// in the agent's own terms.
 struct SessionControls: View {
-    let run: RunModel
+    let run: RecordModel
     let target: SessionTarget
-    let controls: [Conversation.Control]
+    let controls: [Served.Session.Control]
     /// The session is open to switch them; otherwise they show greyed while it opens.
     var ready = true
 
@@ -168,7 +168,7 @@ struct SessionControls: View {
 /// One session control as a menu: its name in grey and its current choice (a long one, such as a
 /// model's full name, ends in "…"), the current one checked in the menu; `set` gets another choice.
 struct ControlMenu: View {
-    let control: Conversation.Control
+    let control: Served.Session.Control
     let set: (String) -> Void
 
     var body: some View {
@@ -219,7 +219,7 @@ struct InlineDiff: View {
 /// This session's context in the composer's row, as a ring and a number: how full it is, or the
 /// last turn's tokens when the agent does not say. Its own numbers, apart from the run's total.
 struct ContextMeter: View {
-    let usage: Conversation.Usage
+    let usage: Served.Session.Usage
 
     var body: some View {
         let u = usage

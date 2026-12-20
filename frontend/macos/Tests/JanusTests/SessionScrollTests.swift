@@ -24,7 +24,7 @@ private var screenLocked: Bool {
     }
     var events = [Event(["seq": 1, "ts": 1000, "type": "run.created", "actor": "user", "text": "", "data": ["goal": "长对话"]])]
     events += (2...200).map(reply)
-    let run = RunModel(id: "scroll", owner: .run, store: testStore)
+    let run = RecordModel(id: "scroll", owner: .run, store: testStore)
     func view() -> AnyView {
         run.replay = events.count
         // The view the server serves at the replayed position: everything is the lead's conversation.
@@ -43,7 +43,7 @@ private var screenLocked: Bool {
                          "start": JSON(n * 1000), "end": JSON((n + 1) * 1000), "stats": "", "summary": "工作了 1 秒", "gap": "block"])
             rows.append(["kind": "text", "id": JSON(n + 1), "events": [JSON(n + 1)], "reply": true, "turn": JSON(n), "fold": false, "gap": "block"])
         }
-        let st = RunState(["run": ["status": "running", "goal": "长对话"], "lines": lines,
+        let st = Served.Record(["run": ["status": "running", "goal": "长对话"], "lines": lines,
                            "sessions": ["member:lead": ["events": .array(events.map { JSON($0.seq) }), "open": true, "composer": "replay",
                                                        "rows": .array(rows)]]], events: events)
         return AnyView(SessionCard(run: run, st: st, title: "负责人", info: st.session(.member("lead")), target: .member("lead")).frame(width: 700, height: 600))

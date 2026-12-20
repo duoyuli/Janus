@@ -6,7 +6,7 @@ import SwiftUI
 /// The card: picture, name, what it is doing now when known, its responsibility, how it runs and
 /// which version of its employee it was made from.
 struct MemberCard: View {
-    let who: RunModel.Who
+    let who: RecordModel.Who
     /// What it is doing now (the run header's faces know it).
     var now: String?
 
@@ -29,7 +29,7 @@ struct MemberCard: View {
 
 /// Rest the pointer on it a moment and the member's card shows; leave and it goes.
 struct MemberHover: ViewModifier {
-    let who: RunModel.Who
+    let who: RecordModel.Who
     var now: String?
     @Local private var shown = false
     @Local private var wait: Task<Void, Never>?
@@ -60,7 +60,7 @@ struct MemberHover: ViewModifier {
 
 extension View {
     /// The member's card on a short hover (`MemberHover`); nothing for the person and Janus.
-    @ViewBuilder func memberHover(_ who: RunModel.Who, now: String? = nil) -> some View {
+    @ViewBuilder func memberHover(_ who: RecordModel.Who, now: String? = nil) -> some View {
         if who.m == .null { self } else { modifier(MemberHover(who: who, now: now)) }
     }
 }

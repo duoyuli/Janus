@@ -109,23 +109,25 @@ struct Question {
     }
 }
 
-/// Whose turn an open session is in, and whether that turn has ended (the session waits for a
-/// message). A closed session is no `SessionTurn` at all (`SubtaskState.session` is nil).
-enum SessionTurn: Equatable {
-    case agent(idle: Bool)
-    case person(idle: Bool)
+extension Served {
+    /// Whose turn an open session is in, and whether that turn has ended (the session waits for a
+    /// message). A closed session is no `Served.Turn` at all (`SubtaskState.session` is nil).
+    enum Turn: Equatable {
+        case agent(idle: Bool)
+        case person(idle: Bool)
 
-    /// A session that just opened: the agent at work.
-    static let opened = SessionTurn.agent(idle: false)
+        /// A session that just opened: the agent at work.
+        static let opened = Served.Turn.agent(idle: false)
 
-    init(_ j: JSON) {
-        let idle = j["idle"].bool ?? false
-        self = j["person"].bool == true ? .person(idle: idle) : .agent(idle: idle)
+        init(_ j: JSON) {
+            let idle = j["idle"].bool ?? false
+            self = j["person"].bool == true ? .person(idle: idle) : .agent(idle: idle)
+        }
+
+        var human: Bool { if case .person = self { return true } else { return false } }
+        var idle: Bool { switch self { case .agent(let i), .person(let i): return i } }
+
     }
-
-    var human: Bool { if case .person = self { return true } else { return false } }
-    var idle: Bool { switch self { case .agent(let i), .person(let i): return i } }
-
 }
 
 struct SubtaskState {
@@ -143,7 +145,7 @@ struct SubtaskState {
     let progress: Double
     let outputs: [Output]
     /// Its open session's turn; nil while it has none.
-    let session: SessionTurn?
+    let session: Served.Turn?
     var live: Bool { session != nil }
     /// The person holds the session (takeover or interrupt).
     var human: Bool { session?.human ?? false }
@@ -177,7 +179,7 @@ struct SubtaskState {
         attempts = j["attempts"].array.map(Attempt.init)
         progress = j["progress"].double ?? 0
         outputs = j["outputs"].array.map(Output.init)
-        session = j["session"].isNull ? nil : SessionTurn(j["session"])
+        session = j["session"].isNull ? nil : Served.Turn(j["session"])
         checks = j["checks"].array
         verificationFailures = j["verificationFailures"].strings
         error = j["error"].str
@@ -318,141 +320,145 @@ struct ServedDelivery {
     }
 }
 
-struct RunState {
-    var run = RunInfo()
-    var subtasks: [String: SubtaskState] = [:]
-    var order: [String] = []
-    var inbox: [InboxItem] = []
-    var outputs: [Output] = []
-    var answers: [String: JSON] = [:]
-    var msgs: [String: Msg] = [:]
-    /// Every delivery, oldest first; the last is `latestDelivery`.
-    var deliveries: [ServedDelivery] = []
-    /// The latest delivery, the one under review.
-    var latestDelivery: ServedDelivery? { deliveries.last }
-    var board = BoardFacts()
-    /// Where the latest delivery's review stands; nil before the first one, and for a chat or a Loop.
-    var review: ServedReview?
-    /// Each conversation as the server serves it, by `SessionTarget.label` (`RunState.session`).
-    var sessions: [String: JSON] = [:]
-    /// The file changes the conversations' events carry, by event seq, in their order there.
-    var diffs: [Int: [ServedDiff]] = [:]
-    /// Each event of the conversations in one line, by seq, as the server words it.
-    var lines: [Int: ServedLine] = [:]
-    /// The card of each request waiting on the person, in the order they wait.
-    var cards: [ServedCard] = []
-    /// The run card's status, as the server words it.
-    var capsule = (text: "", tone: Tone.gray)
-    /// The members panel's rows, in the snapshot's order.
-    var members: [MemberLine] = []
-    /// The audit page's system rules over the log: what each says, whether it is kept, and what it
-    /// was checked over.
-    var audit: [(String, Bool, String)] = []
-    /// Each subtask's acceptance evidence, by its id, as the server groups it.
-    var evidence: [String: SubtaskEvidence] = [:]
-    /// The latest delivery's evidence: the round's numbers and each subtask's row.
-    var delivery: DeliveryEvidence?
-    /// What can be done to the whole run now, as the server answers it.
-    var allowed = RunActions()
-    /// What the run is called, as the lists call it.
-    var title = ""
-    /// The audit page's line over its rules: whether they all hold, how many do not, what they were
-    /// checked over (`auditLine`).
-    var auditLine = (ok: true, text: "", note: "")
-    /// Nothing can be done in it any more: a stopped run the service no longer holds.
-    var readOnly = false
-    /// At work at this position (its lead starting, or running), as the server says (`atWork`).
-    var atWork = false
-    /// A finished consolidation of the team memory, as the server says it (`saved`, `forgotten`, `text`); `null` before.
-    var consolidated: JSON = .null
-    /// Above the run card while it stopped short and can go on.
-    var resumeNote: String?
-    /// Above the run card while Janus has paused the run itself: who broke off, why, and 「继续」.
-    var pauseNote: Problem?
-    var tokenNote: String?
-    /// The run page's own lines and lists around the board, as the server writes them.
-    var page = ServedPage()
-    /// The checks events carry (a result, a verification), by seq, as the server writes them
-    /// (the view's `checks`, lines of its `checkLines`).
-    var checks: [Int: [CheckView]] = [:]
-    /// Each subtask's topic, who is at work and what waits on the person, beside the lead's conversation.
-    var feed = Feed()
-    /// The newest event the server folded in.
-    var seq = 0
-    /// The events the conversation on screen is drawn from, in seq order, as the view brings them
-    /// (`events=1`): not the run's whole log (`RunModel.log`).
-    var events: [Event] = [] {
-        didSet { infos = Self.infos(sessions, events: events) }
-    }
-    /// Each session's view (`session(_:)`), from `sessions` and `events`.
-    private(set) var infos: [String: SessionInfo] = [:]
-
-    init() {}
-
-    init(_ j: JSON) {
-        run = RunInfo(j["run"])
-        let ts = j["subtasks"].array.map(SubtaskState.init)
-        order = ts.map(\.id)
-        subtasks = Dictionary(ts.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
-        inbox = j["inbox"].array.map(InboxItem.init)
-        outputs = j["outputs"].array.map(Output.init)
-        answers = j["answers"].object
-        msgs = Dictionary(j["msgs"].array.map(Msg.init).map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
-        deliveries = j["deliveries"].array.map(ServedDelivery.init)
-        board = BoardFacts(j["board"])
-        review = j["review"].isNull ? nil : ServedReview(j["review"])
-        sessions = j["sessions"].object
-        diffs = Dictionary(j["diffs"].object.compactMap { k, v in Int(k).map { ($0, v.array.map(ServedDiff.init)) } }, uniquingKeysWith: { a, _ in a })
-        lines = Dictionary(j["lines"].object.compactMap { k, v in Int(k).flatMap { s in ServedLine(v).map { (s, $0) } } }, uniquingKeysWith: { a, _ in a })
-        cards = j["cards"].array.map(ServedCard.init)
-        capsule = servedPill(j["capsule"])
-        members = j["members"].array.map(MemberLine.init)
-        audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }
-        auditLine = (j["auditLine"]["ok"].bool ?? true, j["auditLine"]["text"].str, j["auditLine"]["note"].str)
-        let lines = CheckView.table(j)
-        evidence = j["evidence"].object.mapValues { SubtaskEvidence($0, lines: lines) }
-        delivery = j["delivery"].isNull ? nil : DeliveryEvidence(j["delivery"], lines: lines)
-        allowed = RunActions(answers: j["actions"].object)
-        readOnly = j["readOnly"].bool ?? false
-        atWork = j["atWork"].bool ?? false
-        consolidated = j["consolidated"]
-        title = j["title"].str
-        resumeNote = j["resumeNote"].string
-        pauseNote = Problem(j["pauseNote"])
-        tokenNote = j["tokenNote"].string
-        page = ServedPage(j["page"])
-        checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v, in: lines)) } }, uniquingKeysWith: { a, _ in a })
-        feed = Feed(j["feed"])
-        seq = j["seq"].int ?? 0
-        events = j["events"].array.map(Event.init)
-        // An initializer sets `events` without its observer.
-        infos = Self.infos(sessions, events: events)
-    }
-
-    /// What rows just opened draw (`GET /api/runs/{id}/drawn`): their events, in seq order with
-    /// those the view brought, and their lines; what the view has already stays as it is (it may
-    /// be newer than the answer).
-    mutating func add(drawn j: JSON) {
-        let more = j["events"].array.map(Event.init).filter { event($0.seq) == nil }
-        if !more.isEmpty { events = (events + more).sorted { $0.seq < $1.seq } }
-        for (k, v) in j["lines"].object {
-            if let seq = Int(k), lines[seq] == nil, let line = ServedLine(v) { lines[seq] = line }
+extension Served {
+    /// A record's view as the server serves it (`GET /api/runs/{id}/view`, `RecordView` in
+    /// `backend/crates/janus-view/src/lib.rs`), with the events the app read for it.
+    struct Record {
+        var run = RunInfo()
+        var subtasks: [String: SubtaskState] = [:]
+        var order: [String] = []
+        var inbox: [InboxItem] = []
+        var outputs: [Output] = []
+        var answers: [String: JSON] = [:]
+        var msgs: [String: Msg] = [:]
+        /// Every delivery, oldest first; the last is `latestDelivery`.
+        var deliveries: [ServedDelivery] = []
+        /// The latest delivery, the one under review.
+        var latestDelivery: ServedDelivery? { deliveries.last }
+        var board = BoardFacts()
+        /// Where the latest delivery's review stands; nil before the first one, and for a chat or a Loop.
+        var review: ServedReview?
+        /// Each conversation as the server serves it, by `SessionTarget.label` (`Served.Record.session`).
+        var sessions: [String: JSON] = [:]
+        /// The file changes the conversations' events carry, by event seq, in their order there.
+        var diffs: [Int: [ServedDiff]] = [:]
+        /// Each event of the conversations in one line, by seq, as the server words it.
+        var lines: [Int: ServedLine] = [:]
+        /// The card of each request waiting on the person, in the order they wait.
+        var cards: [ServedCard] = []
+        /// The run card's status, as the server words it.
+        var capsule = (text: "", tone: Tone.gray)
+        /// The members panel's rows, in the snapshot's order.
+        var members: [MemberLine] = []
+        /// The audit page's system rules over the log: what each says, whether it is kept, and what it
+        /// was checked over.
+        var audit: [(String, Bool, String)] = []
+        /// Each subtask's acceptance evidence, by its id, as the server groups it.
+        var evidence: [String: SubtaskEvidence] = [:]
+        /// The latest delivery's evidence: the round's numbers and each subtask's row.
+        var delivery: DeliveryEvidence?
+        /// What can be done to the whole run now, as the server answers it.
+        var allowed = RunActions()
+        /// What the run is called, as the lists call it.
+        var title = ""
+        /// The audit page's line over its rules: whether they all hold, how many do not, what they were
+        /// checked over (`auditLine`).
+        var auditLine = (ok: true, text: "", note: "")
+        /// Nothing can be done in it any more: a stopped run the service no longer holds.
+        var readOnly = false
+        /// At work at this position (its lead starting, or running), as the server says (`atWork`).
+        var atWork = false
+        /// A finished consolidation of the team memory, as the server says it (`saved`, `forgotten`, `text`); `null` before.
+        var consolidated: JSON = .null
+        /// Above the run card while it stopped short and can go on.
+        var resumeNote: String?
+        /// Above the run card while Janus has paused the run itself: who broke off, why, and 「继续」.
+        var pauseNote: Problem?
+        var tokenNote: String?
+        /// The run page's own lines and lists around the board, as the server writes them.
+        var page = ServedPage()
+        /// The checks events carry (a result, a verification), by seq, as the server writes them
+        /// (the view's `checks`, lines of its `checkLines`).
+        var checks: [Int: [CheckView]] = [:]
+        /// Each subtask's topic, who is at work and what waits on the person, beside the lead's conversation.
+        var feed = Feed()
+        /// The newest event the server folded in.
+        var seq = 0
+        /// The events the conversation on screen is drawn from, in seq order, as the view brings them
+        /// (`events=1`): not the run's whole log (`RecordModel.log`).
+        var events: [Event] = [] {
+            didSet { infos = Self.infos(sessions, events: events) }
         }
-    }
+        /// Each session's view (`session(_:)`), from `sessions` and `events`.
+        private(set) var infos: [String: Served.Session] = [:]
 
-    var orderedSubtasks: [SubtaskState] { order.compactMap { subtasks[$0] } }
-    /// The one-click answers the server gives for request `item`.
-    func actions(of item: InboxItem) -> [QuickAction] {
-        board.pending.first { $0.you && $0.seq == item.seq && $0.kind == item.kind }?.actions ?? []
-    }
-    /// The event `seq` among those the view brought: they are in seq order.
-    func event(_ seq: Int) -> Event? {
-        var lo = 0, hi = events.count
-        while lo < hi {
-            let mid = (lo + hi) / 2
-            if events[mid].seq < seq { lo = mid + 1 } else { hi = mid }
+        init() {}
+
+        init(_ j: JSON) {
+            run = RunInfo(j["run"])
+            let ts = j["subtasks"].array.map(SubtaskState.init)
+            order = ts.map(\.id)
+            subtasks = Dictionary(ts.map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
+            inbox = j["inbox"].array.map(InboxItem.init)
+            outputs = j["outputs"].array.map(Output.init)
+            answers = j["answers"].object
+            msgs = Dictionary(j["msgs"].array.map(Msg.init).map { ($0.id, $0) }, uniquingKeysWith: { _, b in b })
+            deliveries = j["deliveries"].array.map(ServedDelivery.init)
+            board = BoardFacts(j["board"])
+            review = j["review"].isNull ? nil : ServedReview(j["review"])
+            sessions = j["sessions"].object
+            diffs = Dictionary(j["diffs"].object.compactMap { k, v in Int(k).map { ($0, v.array.map(ServedDiff.init)) } }, uniquingKeysWith: { a, _ in a })
+            lines = Dictionary(j["lines"].object.compactMap { k, v in Int(k).flatMap { s in ServedLine(v).map { (s, $0) } } }, uniquingKeysWith: { a, _ in a })
+            cards = j["cards"].array.map(ServedCard.init)
+            capsule = servedPill(j["capsule"])
+            members = j["members"].array.map(MemberLine.init)
+            audit = j["audit"].array.map { ($0["text"].str, $0["ok"].bool ?? false, $0["note"].str) }
+            auditLine = (j["auditLine"]["ok"].bool ?? true, j["auditLine"]["text"].str, j["auditLine"]["note"].str)
+            let lines = CheckView.table(j)
+            evidence = j["evidence"].object.mapValues { SubtaskEvidence($0, lines: lines) }
+            delivery = j["delivery"].isNull ? nil : DeliveryEvidence(j["delivery"], lines: lines)
+            allowed = RunActions(answers: j["actions"].object)
+            readOnly = j["readOnly"].bool ?? false
+            atWork = j["atWork"].bool ?? false
+            consolidated = j["consolidated"]
+            title = j["title"].str
+            resumeNote = j["resumeNote"].string
+            pauseNote = Problem(j["pauseNote"])
+            tokenNote = j["tokenNote"].string
+            page = ServedPage(j["page"])
+            checks = Dictionary(j["checks"].object.compactMap { k, v in Int(k).map { ($0, CheckView.list(v, in: lines)) } }, uniquingKeysWith: { a, _ in a })
+            feed = Feed(j["feed"])
+            seq = j["seq"].int ?? 0
+            events = j["events"].array.map(Event.init)
+            // An initializer sets `events` without its observer.
+            infos = Self.infos(sessions, events: events)
         }
-        return lo < events.count && events[lo].seq == seq ? events[lo] : nil
+
+        /// What rows just opened draw (`GET /api/runs/{id}/drawn`): their events, in seq order with
+        /// those the view brought, and their lines; what the view has already stays as it is (it may
+        /// be newer than the answer).
+        mutating func add(drawn j: JSON) {
+            let more = j["events"].array.map(Event.init).filter { event($0.seq) == nil }
+            if !more.isEmpty { events = (events + more).sorted { $0.seq < $1.seq } }
+            for (k, v) in j["lines"].object {
+                if let seq = Int(k), lines[seq] == nil, let line = ServedLine(v) { lines[seq] = line }
+            }
+        }
+
+        var orderedSubtasks: [SubtaskState] { order.compactMap { subtasks[$0] } }
+        /// The one-click answers the server gives for request `item`.
+        func actions(of item: InboxItem) -> [QuickAction] {
+            board.pending.first { $0.you && $0.seq == item.seq && $0.kind == item.kind }?.actions ?? []
+        }
+        /// The event `seq` among those the view brought: they are in seq order.
+        func event(_ seq: Int) -> Event? {
+            var lo = 0, hi = events.count
+            while lo < hi {
+                let mid = (lo + hi) / 2
+                if events[mid].seq < seq { lo = mid + 1 } else { hi = mid }
+            }
+            return lo < events.count && events[lo].seq == seq ? events[lo] : nil
+        }
     }
 }
 

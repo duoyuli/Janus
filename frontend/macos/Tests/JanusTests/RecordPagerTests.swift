@@ -23,7 +23,7 @@ import Testing
 /// refresh reads the shown ones again in one request and puts a new run on top.
 @MainActor @Test func everyRunIsReachedByScrolling() async {
     let fake = FakeRuns(120)
-    let pager = RunPager(list: "/api/solos?kind=chat", pageSize: 50) { try await fake.get($0) }
+    let pager = RecordPager(list: "/api/solos?kind=chat", pageSize: 50) { try await fake.get($0) }
     await pager.refresh()
     #expect(pager.runs.count == 50 && pager.more)
     await pager.loadMore()
@@ -43,7 +43,7 @@ import Testing
 /// shrink, and scrolling on still reaches the end (FL-20).
 @MainActor @Test func aRefreshKeepsWhatWasReadPast500() async {
     let fake = FakeRuns(600)
-    let pager = RunPager(list: "/api/solos?kind=chat", pageSize: 50) { try await fake.get($0) }
+    let pager = RecordPager(list: "/api/solos?kind=chat", pageSize: 50) { try await fake.get($0) }
     await pager.refresh()
     for _ in 0..<10 { await pager.loadMore() }
     #expect(pager.runs.count == 550)
@@ -60,7 +60,7 @@ import Testing
 @MainActor @Test func aFailedPageSaysSoAndIsReadAgain() async {
     let fake = FakeRuns(120)
     var down = false
-    let pager = RunPager(list: "/api/solos?kind=chat", pageSize: 50) { path in
+    let pager = RecordPager(list: "/api/solos?kind=chat", pageSize: 50) { path in
         if down { throw APIError(status: 0, message: "refused") }
         return try await fake.get(path)
     }

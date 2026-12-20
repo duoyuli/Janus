@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The rows of a conversation in turns (`Conversation`): the agent's line for each turn, its calls
+// The rows of a conversation in turns (`Served.Session.rows`): the agent's line for each turn, its calls
 // grouped, its text, the files it changed, and the preview of what it is writing right now.
 
 /// The vertical rhythm of a conversation: a turn's blocks sit close, turns stand apart.
@@ -20,9 +20,9 @@ enum SessionRhythm {
 /// and opens here; while it runs, the line says what the agent is at, and in the summary the step
 /// it is on (`Head.step`), as that call's line words it.
 struct TurnHead: View {
-    let run: RunModel
-    let st: RunState
-    let turn: Conversation.Head
+    let run: RecordModel
+    let st: Served.Record
+    let turn: Served.Session.Head
     /// Nil when the turn has no work to fold, only its reply.
     let open: Bool?
     let toggle: () -> Void
@@ -68,7 +68,7 @@ struct TurnHead: View {
     }
 
     /// The step a running turn's line names, as its call's line (or newest frame) words it.
-    static func step(_ run: RunModel, _ st: RunState, _ turn: Conversation.Head) -> String {
+    static func step(_ run: RecordModel, _ st: Served.Record, _ turn: Served.Session.Head) -> String {
         guard let seq = turn.step, let e = st.event(seq), case .tool(let t)? = st.lines[seq] else { return "" }
         return ToolRow.words(run, t, e)
     }
@@ -197,7 +197,7 @@ final class ShimmerView: NSView {
 /// Calls and thinking in a row. More than one shows as a line of what they did that opens to
 /// every call; one call is just its own line.
 struct ActivityRow: View {
-    let run: RunModel
+    let run: RecordModel
     let events: [Event]
     /// The calls drawn at first, the newest: at the detail level a session has many groups, some
     /// of hundreds of calls, and building them held the run page as it opened and as the person
@@ -216,7 +216,7 @@ struct ActivityRow: View {
     let open: Bool?
     /// `运行 2 条命令 · 读 1 个文件 · 思考`, as the server wrote it.
     let summary: String
-    let st: RunState
+    let st: Served.Record
     let toggle: () -> Void
 
     var body: some View {
@@ -301,7 +301,7 @@ struct TextRow: View {
     let events: [Event]
     let reply: Bool
     /// An earlier turn's long reply in the summary: its opening until the person opens it.
-    var folded: Conversation.Folded?
+    var folded: Served.Session.Folded?
     var toggle: () -> Void = {}
 
     var body: some View {
@@ -365,8 +365,8 @@ struct WorkingLine: View {
 /// The files a turn changed, under its reply: each with its lines added and removed, the change
 /// itself a click away.
 struct EditsCard: View {
-    let files: [Conversation.EditedFile]
-    /// The lines of each change, by event seq (`RunState.diffs`).
+    let files: [Served.Session.EditedFile]
+    /// The lines of each change, by event seq (`Served.Record.diffs`).
     let diffs: [Int: [ServedDiff]]
     let workdir: String
     @Local private var shown: Set<String> = []
