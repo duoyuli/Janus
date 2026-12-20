@@ -1,0 +1,61 @@
+import CoreGraphics
+import JanusBase
+import JanusDesign
+import JanusWire
+import Observation
+
+/// The app's windows besides the main one: one per document (`DocumentWindow`) and one per diff
+/// under review (`DiffWindow`), each brought forward when opened again. Held by the app's services,
+/// so every store opens into the same windows, the demonstration's too.
+// @project-doc docs/operations/20261217-macos_tests.md#seams
+@MainActor
+package final class SideWindows {
+    package let documents = AppWindows(size: CGSize(width: 880, height: 720), least: CGSize(width: 480, height: 360), autosave: "JanusDocument")
+    package let diffs = AppWindows(size: CGSize(width: 1040, height: 760), least: CGSize(width: 720, height: 480), autosave: "JanusDiffReview")
+    /// What each review window shows, one per diff; the newest window's last.
+    package private(set) var reviews: [DiffReview] = []
+
+    package init() {}
+
+    /// `review` becomes what its diff's window shows.
+    package func reviewing(_ review: DiffReview) {
+        reviews.removeAll { $0.output.path == review.output.path }
+        reviews.append(review)
+    }
+}
+
+/// What a review window shows of its diff: the files the server listed (all of a small diff, the
+/// first of a big one, or those the search found), and the hunks read one file at a time since.
+@Observable @MainActor
+package final class DiffReview {
+    package let run: RecordModel
+    package let output: Output
+    package var list: Loadable<DiffList> = .loading
+    package var query = ""
+
+    package init(run: RecordModel, output: Output) {
+        self.run = run
+        self.output = output
+    }
+
+    /// The diff file by file, as the server reads it (`GET /api/runs/{id}/diff`): its first files,
+    /// or those whose path holds the search.
+    package func load() async {
+        guard let read = await Loadable.read(L.text("读不了这个 diff"), { try await run.diff(output.path, query: query) }) else { return }
+        list = read.value?.total == 0 ? .failed(Problem(title: L.text("这个 diff 是空的"), owner: .user)) : read
+    }
+
+    /// One file's hunks, when the list left them out.
+    package func loadFile(_ id: Int) async {
+        guard let files = list.value?.files, files.contains(where: { $0.id == id && $0.hunks == nil }) else { return }
+        do {
+            let f = try await run.diffFile(output.path, id: id)
+            if case .loaded(var now) = list, let i = now.files.firstIndex(where: { $0.id == id }) {
+                now.files[i] = f
+                list = .loaded(now)
+            }
+        } catch {
+            run.store.show(L.text("读不了这个文件的改动"))
+        }
+    }
+}

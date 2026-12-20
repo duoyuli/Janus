@@ -78,7 +78,7 @@ extension Snapshots {
             "opened": JSON.array(effects.opened.map { JSON($0.absoluteString) }),
             // The newest review window: its list as headed, whether it can be searched, and each
             // listed file with the lines it shows (null while its hunks are not read).
-            "review": DiffWindow.reviews.last.map { r -> JSON in
+            "review": store.services.windows.reviews.last.map { r -> JSON in
                 let error = r.list.problem.map { JSON($0.title) } ?? .null
                 guard let list = r.list.value else { return ["path": JSON(r.output.path), "error": error] }
                 return ["path": JSON(r.output.path), "error": error, "query": JSON(r.query),

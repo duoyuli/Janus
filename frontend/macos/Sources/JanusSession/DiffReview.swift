@@ -10,53 +10,13 @@ import SwiftUI
 /// the agent that did the subtask.
 // @project-doc docs/architecture/20261206-macos_run_page.md#diff_review
 package enum DiffWindow {
-    @MainActor private static let windows = AppWindows(size: CGSize(width: 1040, height: 760), least: CGSize(width: 720, height: 480), autosave: "JanusDiffReview")
-    /// What each window shows, by the diff's path; the newest window's last.
-    @MainActor package private(set) static var reviews: [DiffReview] = []
-
     @MainActor
     package static func open(run: RecordModel, output: Output) {
         let review = DiffReview(run: run, output: output)
-        reviews.removeAll { $0.output.path == output.path }
-        reviews.append(review)
+        let windows = run.store.services.windows
+        windows.reviewing(review)
         let title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.subtask) 的改动 · \(output.name)")
-        windows.show(output.path, title: title, DiffReviewView(run: run, output: output, review: review).appEnvironment(run.store.services))
-    }
-}
-
-/// What a review window shows of its diff: the files the server listed (all of a small diff, the
-/// first of a big one, or those the search found), and the hunks read one file at a time since.
-@Observable @MainActor
-package final class DiffReview {
-    let run: RecordModel
-    package let output: Output
-    package var list: Loadable<DiffList> = .loading
-    package var query = ""
-
-    init(run: RecordModel, output: Output) {
-        self.run = run
-        self.output = output
-    }
-
-    /// The diff file by file, as the server reads it (`GET /api/runs/{id}/diff`): its first files,
-    /// or those whose path holds the search.
-    func load() async {
-        guard let read = await Loadable.read(L.text("读不了这个 diff"), { try await run.diff(output.path, query: query) }) else { return }
-        list = read.value?.total == 0 ? .failed(Problem(title: L.text("这个 diff 是空的"), owner: .user)) : read
-    }
-
-    /// One file's hunks, when the list left them out.
-    package func loadFile(_ id: Int) async {
-        guard let files = list.value?.files, files.contains(where: { $0.id == id && $0.hunks == nil }) else { return }
-        do {
-            let f = try await run.diffFile(output.path, id: id)
-            if case .loaded(var now) = list, let i = now.files.firstIndex(where: { $0.id == id }) {
-                now.files[i] = f
-                list = .loaded(now)
-            }
-        } catch {
-            run.store.show(L.text("读不了这个文件的改动"))
-        }
+        windows.diffs.show(output.path, title: title, DiffReviewView(run: run, output: output, review: review).appEnvironment(run.store.services))
     }
 }
 

@@ -17,6 +17,8 @@ package final class AppServices {
     package let launchAtLogin: LaunchAtLogin
     package let sendKey: SendKeySetting
     package let avatars = AvatarImages()
+    /// The document and diff review windows.
+    package let windows = SideWindows()
     /// The driver's probes, put in every window's environment (`appEnvironment`).
     let probes: (any Probes)?
     /// The driver's tap on what the service answers.
