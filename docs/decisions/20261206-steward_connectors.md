@@ -25,7 +25,7 @@ Claude 的 Connectors、ChatGPT 的自定义连接器、Gmail、Notion 和 GitHu
    - Gmail：Google 的 `https://gmailmcp.googleapis.com/mcp/v1`，用户自建 Google 的「桌面应用」OAuth 客户端，Janus 只请求 `gmail.readonly` 和 `openid email`。Janus 不注册自己的 Google 客户端：`gmail.readonly` 是受限范围，要过 CASA 审核。
    - Notion：`https://mcp.notion.com/mcp`，OAuth，客户端靠动态注册（DCR）得到。
    - 用户自己加的：填 https 地址（只有回环地址可以用 http），或粘贴 `.mcp.json`，只接受其中的 http 和 sse 条目。有 OAuth 的走 OAuth，没有的填一个 header 的值。
-2. **复用社区实现。** OAuth 的发现、动态注册、PKCE 和刷新用 rmcp 3.11.0 的 `auth`（Apache-2.0，官方 Rust SDK），在 `Cargo.lock` 里锁定版本；MCP 的传输沿用资源库已有的客户端（`orchestrator::mcp_client`）。Janus 自己只写两件事：按配方「收」，和回答时「查」。
+2. **复用社区实现。** OAuth 的发现、动态注册、PKCE 和刷新用 rmcp 的 `auth`（Apache-2.0，官方 Rust SDK），版本由 `Cargo.lock` 锁定、有新版本就升；MCP 的传输沿用资源库已有的客户端（`orchestrator::mcp_client`）。Janus 自己只写两件事：按配方「收」，和回答时「查」。
 3. **只读。** 只有服务器标了 `readOnlyHint` 的工具能打开，会改东西或没说明的一律锁住。只读是服务器自己说的，Janus 核实不了，界面写明这一点。
 4. **「收」按配方，「查」只在回答时。** 三个预设各有一份配方，定时调只读工具，把结果写成条目（标题、正文的前 1500 字、时间、原文链接）。第一遍收最近 7 天、最多 200 条，之后往回多看 30 分钟、按键去重。默认范围窄：GitHub 只收提到你、请你审、指派给你、你参与的通知；Gmail 只收「主要」和你发出的；Notion 只收你最近看过或改过的页。用户自己加的服务器首期只「查」：回答用户消息的唤醒有 `source_tools` 和 `use_source_tool` 两个工具，用户勾选的只读工具才能调，计入每次唤醒的查找次数上限，回答下面写明查了哪个来源几次。
 5. **在大染缸里护住隐私。**

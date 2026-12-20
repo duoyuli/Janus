@@ -50,6 +50,12 @@
 | 开发和生产分开 | [L-55](#l55) | [与 Janus 服务的关系](docs/architecture/20261031-frontend.md#server_process) |
 | 设置放在它影响的地方 | [L-58](#l58) | [设置](docs/architecture/20261217-macos_settings.md#screens_settings) |
 
+只由[架构测试](docs/architecture/20261116-modules.md#enforced_rules)守住、不写进 `AGENTS.md` 的约定的来由：
+
+| 约定 | 来由 | 具体做法 |
+| --- | --- | --- |
+| 依赖不用 `=` 钉死版本，有新版本就升 | [L-69](#l69) | [依赖更新](docs/operations/20261101-ci_release.md#dependency_updates)、`dependencies_are_not_pinned_to_one_version` |
+
 <a id="lessons"></a>
 ## 教训
 
@@ -528,6 +534,13 @@ Web 版在 iPhone 上点「发送」没有反应：手机打开的是明文 HTTP
 2026-12-15 第一版思考级别只读 pi 的目录，因为一个网关曾把本机会思考的 Qwen 在 `/v1/models` 里写成不会思考，就把模型服务自己的列表定为「不作数」。结果目录不认识的模型都只能选通用的四档，用户要求先读模型服务的列表，再读 models.dev。
 
 教训：一个来源某个字段错过，只说明那个字段不可靠，不说明整个来源不可靠。按「明确写出的信息才算数」分级用，说清每一级从哪来，不把整个来源排除在外。
+
+<a id="l69"></a>
+### L-69：依赖用 `=` 钉死，Dependabot 升不上去
+
+2026-12-19 Dependabot 的 #45 标题写着 rmcp 3.13.0→3.15.0、mail-parser 1.0.4→1.0.6，合并后这两个都没变：`backend/Cargo.toml` 把它们写成了 `=3.13.0`、`=1.0.4`，PR 只改了 `Cargo.lock` 里的其他包。这 6 个 `=` 是加功能时顺手写的，注释和 ADR 都没写理由。用户纠正：没有要定死在旧版本，有升级就该升，供应链安全很重要。
+
+教训：确切的版本由入库的 `Cargo.lock` 锁定（构建都带 `--locked`），`Cargo.toml` 写版本范围；`=` 不多一层保护，只会让依赖停在旧版本、漏掉修复。真要钉死某个版本，旁边写明理由，并在架构测试里按名字放行。
 
 <a id="cleanup_log"></a>
 ## 清理记录

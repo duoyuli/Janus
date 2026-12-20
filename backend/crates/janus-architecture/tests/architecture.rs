@@ -12,6 +12,10 @@ use std::path::{Path, PathBuf};
 #[path = "architecture/doc_library.rs"]
 mod doc_library;
 
+// How the packages ask for their dependencies.
+#[path = "architecture/dependencies.rs"]
+mod dependencies;
+
 /// The repository root: this package lives in `backend/crates/janus-architecture/`.
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(3).unwrap().to_path_buf()

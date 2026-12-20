@@ -58,7 +58,7 @@ GitHub 还有一个问题：通知接口（`list_notifications`）只接受经�
 
 ## 后果
 
-- 新依赖：`async-imap`（只开 tokio，不带默认特性）、`tokio-native-tls`（沿用 Janus 已有的 native-tls）、`mail-parser`（Stalwart 的 MIME 解析），都锁定版本。
+- 新依赖：`async-imap`（只开 tokio，不带默认特性）、`tokio-native-tls`（沿用 Janus 已有的 native-tls）、`mail-parser`（Stalwart 的 MIME 解析），版本都由 `Cargo.lock` 锁定、有新版本就升。
 - 新的网络出口：`imap.gmail.com:993` 和 `github.com/login/oauth`。不再连 `gmailmcp.googleapis.com` 和 Google 的 OAuth 服务器。
 - 发布流程多一个密钥 `JANUS_GITHUB_CLIENT_SECRET`，本机和 GitHub 托管的两条打包都要能拿到。
 - 登录文件多一种内容：Gmail 的应用专用密码。

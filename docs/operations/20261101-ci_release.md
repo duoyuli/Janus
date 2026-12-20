@@ -51,6 +51,8 @@
 
 `.github/dependabot.yml` 让 GitHub 的 Dependabot 每周检查一次依赖，按生态和目录各开一个合并了所有更新的 Pull Request：Rust crate（`backend/`）、Web 客户端的 npm 包（`frontend/web/`）、管家 sidecar 的 npm 包（`backend/crates/janus-assets/sidecar/`，用户第一次用管家时装到他的 Mac 上）和工作流用到的 Actions，每类最多同时开 2 个。
 
+- **版本由 lockfile 锁定，有新版本就升**：每次构建用的确切版本由入库的 `backend/Cargo.lock` 锁定，CI 和 `just` 都带 `--locked` 构建。`Cargo.toml` 只写版本范围（`"3.16.0"` 即 `^3.16.0`），不用 `=` 钉死某个版本：`=` 不多一层保护，只会让 Dependabot 升不上去，依赖停在旧版本、漏掉修复。供应链安全靠及时升级，加上合并前的验证。真要钉死某个版本时，在它旁边写明理由，并在架构测试的 `EXACT_ON_PURPOSE` 里按名字放行（`dependencies_are_not_pinned_to_one_version`，见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules)）；现在没有这样的依赖。npm 的两个 `package.json` 写确切版本，由 Dependabot 直接改写，不在此列。
+- **安全告警和安全更新**：仓库设置里打开了 Dependency graph、Dependabot alerts、Malware alerts 和 Dependabot security updates：依赖有已公布的漏洞或恶意版本时 GitHub 发告警，并为它单独开一个升级的 Pull Request，不进上面每周的分组（Grouped security updates 关着）。Automatic dependency submission 关着，它要在 GitHub 托管的运行器上跑，和[只用本机运行器](#local_runner)冲突。安全更新的 Pull Request 和其他的一样不跑 CI，按下面的步骤在本机验证后再合。
 - **不跑 CI**：Dependabot 的分支在本仓库里，但 Pull Request 不触发工作流（见[本机运行器](#local_runner)），它的分支也不是 `main` 或 `rc/`，推送不跑 CI。
 - **合并前在本机验证**：在 worktree 里检出它的分支，跑 `just lint`、`just test` 和 `just test-web`，合并后推到 main 的 CI 再完整跑一遍。管家 sidecar 的包（pi SDK）升级会改变用户装到的版本，合并前跑 `just e2e`；改了工作流 Actions 的大版本时看一眼它的发布说明。
 - **漏洞检查**：`cargo audit`、`cargo deny` 要从 crates.io 下载工具和漏洞库，是新的下载来源，现在不在 CI 里跑；要加先写 ADR（合并前检查第 5 条）。
