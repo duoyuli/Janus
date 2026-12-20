@@ -12,7 +12,6 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::{RecordKind, SoloKind};
-use janus_model::session::SessionKey;
 use janus_store::ConfigKind;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};

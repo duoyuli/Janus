@@ -1,14 +1,11 @@
 //! The Solos' flow tests' harness: the Solos alone over a fresh home, no goal run behind them,
-//! served on a local port as a real Janus serves them, with their own tools and the team memory's
-//! as the `janus` server their agents call, over the scene and the waits every flow test shares
-//! (`janus_session::testkit::flow`).
+//! served on a local port as a real Janus serves them, with their own tools, the team memory's
+//! and the artifacts' as the `janus` server their agents call, over the scene and the waits every
+//! flow test shares (`janus_session::testkit::flow`).
 
 use super::*;
-use crate::solo::Solo;
 use crate::testkit::Setup;
-use janus_model::tools::{MemoryAccess, Tools};
 use janus_session::action::{ActionReply, ActionRequest, Refused};
-use janus_session::mcp::{JanusTools, let_in, no_such_tool};
 pub(super) use janus_session::testkit::flow::*;
 
 pub(super) struct Harness {
@@ -29,57 +26,10 @@ impl Stage for Harness {
     }
 }
 
-/// The tools of a Solo's session as the `janus` server serves them here: its kind's own and the
-/// team memory's; the service adds the artifacts' beside them.
-struct Served<'a> {
-    solos: &'a Arc<Solos>,
-    solo: &'a Arc<Solo>,
-    seat: &'a SessionKey,
-    tools: Tools,
-}
-
-impl JanusTools for Served<'_> {
-    fn instructions(&self) -> String {
-        let own = self.tools.own.map_or(&[][..], crate::tools::lines);
-        let memory = self.tools.memory.map_or(&[][..], MemoryAccess::lines);
-        let lang = self.solo.hub.lang;
-        own.iter().chain(memory).map(|(zh, en)| format!("- {}", lang.pick(zh, en))).collect::<Vec<_>>().join("\n")
-    }
-
-    fn list(&self) -> Vec<Value> {
-        let lang = self.solo.hub.lang;
-        let own = self.tools.own.map(|set| crate::tools::definitions(set, lang)).unwrap_or_default();
-        own.into_iter().chain(crate::memory::tools::definitions(self.tools, lang)).collect()
-    }
-
-    async fn call(&self, name: &str, args: &Value) -> std::result::Result<String, String> {
-        if let Some(answer) = self.solos.memories.janus_tool(&**self.solo, self.seat, self.tools, name, args) {
-            return answer;
-        }
-        let missing = || Err(no_such_tool(self.solo.hub.lang, name));
-        let Some(set) = self.tools.own else { return missing() };
-        self.solos.own_tool(self.solo, set, name, args).await.unwrap_or_else(missing)
-    }
-}
-
-/// The Solos serve their own tools and the team memory's.
+/// The Solos serve their sessions' servers themselves (`tools`).
 impl Serving for Solos {
     fn secret(&self, id: &str) -> String {
         self.solo(id).map(|s| s.hub.st.lock().unwrap().mcp_token.clone()).unwrap_or_default()
-    }
-
-    async fn janus(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
-        let solo = self.solo(id).ok_or_else(|| anyhow::anyhow!("这个对话不在运行"))?;
-        let_in(&*solo, token, seat)?;
-        let solos = self.me.upgrade().unwrap();
-        let served = Served { solos: &solos, solo: &solo, seat, tools: self.session_tools(&solo) };
-        Ok(self.sessions.serve_janus(&*solo, seat, &served, req).await)
-    }
-
-    async fn routed(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
-        let solo = self.solo(id).ok_or_else(|| anyhow::anyhow!("这个对话不在运行"))?;
-        let_in(&*solo, token, seat)?;
-        self.sessions.router_request(&solo, seat, req).await
     }
 }
 

@@ -103,7 +103,7 @@ Web 客户端不显示 Artifacts。
 <a id="comments"></a>
 ## 发回评论
 
-点「发给 Agent」时，外壳把评论（空的不发）、表单和整体意见一次 `POST` 到外壳自己的地址（`App::artifact_comments`）。服务端找到这一版的 `artifact.published`，用 Run 的语言写成一条消息：
+点「发给 Agent」时，外壳把评论（空的不发）、表单和整体意见一次 `POST` 到外壳自己的地址（`Sessions::artifact_comments`）。服务端找到这一版的 `artifact.published`，用 Run 的语言写成一条消息：
 
 ````text
 用户在你发布的 Artifact「季度报告」（a0123456789abcdef v1）的页面上发来 2 条评论和 1 份表单：

@@ -107,6 +107,21 @@ impl janus_ports::TeamMemory for Nothing {
         String::new()
     }
 
+    fn tool_definitions(&self, _: janus_model::tools::Tools, _: Lang) -> Vec<serde_json::Value> {
+        vec![]
+    }
+
+    fn tool(
+        &self,
+        _: &dyn janus_session::serve::Caller,
+        _: &janus_model::session::SessionKey,
+        _: janus_model::tools::Tools,
+        _: &str,
+        _: &serde_json::Value,
+    ) -> Option<std::result::Result<String, String>> {
+        None
+    }
+
     fn corrections(&self, _: &str) -> anyhow::Result<Option<janus_model::memory::Corrections>> {
         Ok(None)
     }

@@ -49,7 +49,7 @@ async fn a_loop_wakes_dispatches_once_per_key_and_sleeps() {
     assert!(layer.starts_with("你是团队「") && !layer.contains("看看有什么新 issue"), "{layer}");
     // Its tools are named in the server's instructions, one line each, not in the layer; how a
     // tool is used is in its own description.
-    let say = crate::engine::holding::janus::tool_instructions(
+    let say = janus_solos::Solos::tool_instructions(
         SoloKind::Loop.tools(h.app.solos.solo(&run).unwrap().hub.members[0].propose_employees),
         janus_base::lang::Lang::Zh,
     );
@@ -280,19 +280,15 @@ async fn a_loop_in_english_is_told_everything_in_english() {
     let layer = h.app.solos.loop_collaboration(&live);
     assert!(layer.starts_with("You are the Loop of the team"), "{layer}");
     assert!(
-        crate::engine::holding::janus::tool_instructions(
+        janus_solos::Solos::tool_instructions(
             SoloKind::Loop.tools(live.hub.members[0].propose_employees),
             live.hub.lang
         )
         .contains("- next_wake: ")
     );
     assert!(!layer.contains("值班"), "{layer}");
-    let tools = crate::engine::holding::janus::tool_list(
-        SoloKind::Loop.tools(live.hub.members[0].propose_employees),
-        live.hub.lang,
-        janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
-        &janus_agents::kinds::BoardWait::SHORT,
-    );
+    let tools =
+        janus_solos::Solos::tool_list(SoloKind::Loop.tools(live.hub.members[0].propose_employees), live.hub.lang);
     let about =
         |name: &str| tools.iter().find(|t| t["name"] == name).unwrap()["description"].as_str().unwrap().to_string();
     assert!(about("dispatch").starts_with("Start a goal run") && about("recall").starts_with("Search the team"));

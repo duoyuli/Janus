@@ -243,7 +243,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     for seat in [SessionKey::Lead, SessionKey::Subtask("T1".into())] {
         let tools = janus_runs::tools(&seat);
         assert!(
-            crate::engine::holding::janus::tool_instructions(tools, janus_base::lang::Lang::Zh).contains(tool_line),
+            janus_runs::Runs::tool_instructions(tools, janus_base::lang::Lang::Zh).contains(tool_line),
             "{tools:?}"
         );
     }

@@ -7,7 +7,6 @@
 use super::records::stored_record;
 use super::same_secret;
 use crate::app::App;
-use crate::engine::holding::artifact_tool::PageComment;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse;
@@ -16,6 +15,7 @@ use janus_base::tr;
 use janus_kernel::http::{ApiError, ApiResult, Body, ok};
 use janus_library::artifacts::{self as store, ENTRY};
 use janus_model::record::LogOwner;
+use janus_session::artifact_tool::PageComment;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -220,7 +220,7 @@ pub(super) async fn comments(
     if !from_the_frame(&headers) {
         return Err(ApiError::forbidden("只能从 Janus 打开的页面发送"));
     }
-    let message = app.artifact_comments(&row.id, &artifact, version, &c.comments)?;
+    let message = app.sessions.artifact_comments(&row.id, &artifact, version, &c.comments)?;
     app.request_action(&row.id, &message).await?;
     ok()
 }

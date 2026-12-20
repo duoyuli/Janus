@@ -40,6 +40,7 @@ mod chats;
 mod collaboration;
 mod delivery;
 mod files;
+mod janus_tools;
 mod lead;
 mod library_router;
 mod loops;

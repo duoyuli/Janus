@@ -62,7 +62,8 @@ async fn goal_mode_orchestrates_through_the_board() {
     let member_token = session_token(&secret, &t1);
     let tools = h
         .app
-        .mcp(LogOwner::Run, &run, &token, &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+        .runs
+        .janus(&run, &token, &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
         .await
         .unwrap()
         .unwrap();
@@ -72,13 +73,8 @@ async fn goal_mode_orchestrates_through_the_board() {
     // own description.
     let init = h
         .app
-        .mcp(
-            LogOwner::Run,
-            &run,
-            &token,
-            &lead,
-            json!({ "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {} }),
-        )
+        .runs
+        .janus(&run, &token, &lead, json!({ "jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {} }))
         .await
         .unwrap()
         .unwrap();
@@ -90,7 +86,8 @@ async fn goal_mode_orchestrates_through_the_board() {
     );
     let member = h
         .app
-        .mcp(LogOwner::Run, &run, &member_token, &t1, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+        .runs
+        .janus(&run, &member_token, &t1, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
         .await
         .unwrap()
         .unwrap();
@@ -103,27 +100,23 @@ async fn goal_mode_orchestrates_through_the_board() {
     assert!(err && text.contains("没有这个工具"), "{text}");
     assert!(
         h.app
-            .mcp(LogOwner::Run, &run, "wrong", &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+            .runs
+            .janus(&run, "wrong", &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
             .await
             .is_err()
     );
     // A collaborator's URL renamed to the lead, or to another subtask, is refused.
     assert!(
         h.app
-            .mcp(
-                LogOwner::Run,
-                &run,
-                &member_token,
-                &lead,
-                json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })
-            )
+            .runs
+            .janus(&run, &member_token, &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
             .await
             .is_err()
     );
     assert!(
         h.app
-            .mcp(
-                LogOwner::Run,
+            .runs
+            .janus(
                 &run,
                 &member_token,
                 &SessionKey::Subtask("T2".into()),
@@ -135,19 +128,22 @@ async fn goal_mode_orchestrates_through_the_board() {
     // The lead's own URL with the owner changed to a Solo's is refused.
     assert!(
         h.app
-            .mcp(LogOwner::Solo, &run, &token, &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+            .solos
+            .janus(&run, &token, &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
             .await
             .is_err()
     );
     assert!(
         h.app
-            .mcp(LogOwner::Run, &run, &secret, &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+            .runs
+            .janus(&run, &secret, &lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
             .await
             .is_err()
     );
     assert!(
         h.app
-            .mcp(LogOwner::Run, &run, &token, &lead, json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
+            .runs
+            .janus(&run, &token, &lead, json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
             .await
             .unwrap()
             .is_none()

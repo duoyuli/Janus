@@ -1,14 +1,19 @@
 //! The `janus` tools a Solo's session has of its own, by its kind: a chat's that proposes digital
 //! employees (`chat::ChatTool`), a Loop's (`loops::LoopTool`). The team memory's are beside them
-//! (`memory::tools`); the service adds the artifacts' and serves them all (`engine::holding`).
+//! (`memory::tools`), then the artifacts' (`janus_session::artifact_tool`); the Solos serve them
+//! all, and the library's router, to their sessions (`janus_session::serve::SessionServers`).
 
 use crate::Solos;
 use crate::chat::ChatTool;
 use crate::loops::LoopTool;
 use crate::solo::Solo;
+use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_model::record::SoloKind;
+use janus_model::session::SessionKey;
 use janus_model::tools::{MemoryAccess, Tools, Toolset};
+use janus_session::mcp::{JanusTools, let_in, no_such_tool};
+use janus_session::serve::{Calling, SessionServers, tool_instructions, tool_list};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -58,5 +63,87 @@ impl Solos {
             Toolset::Loop => Some(self.loop_tool(solo, LoopTool::parse(name)?, args).await),
             Toolset::Lead | Toolset::Member => None,
         }
+    }
+}
+
+impl Solos {
+    /// Every tool a Solo's session with `tools` has (`tools/list`), described in `lang`: its
+    /// kind's own, the memory tools it may use, the artifacts.
+    pub fn tool_list(tools: Tools, lang: Lang) -> Vec<Value> {
+        let own = tools.own.map(|set| definitions(set, lang)).unwrap_or_default();
+        tool_list(tools, own, crate::memory::tools::definitions(tools, lang), lang)
+    }
+
+    /// What `initialize` says of the server to a Solo's session with `tools`.
+    pub fn tool_instructions(tools: Tools, lang: Lang) -> String {
+        tool_instructions(tools, tools.own.map_or(&[][..], lines), lang)
+    }
+
+    /// Run one of the `janus` tools of `solo`'s session in `seat`; its error is the text the
+    /// agent reads.
+    async fn janus_tool(
+        &self,
+        solo: &Arc<Solo>,
+        seat: &SessionKey,
+        tools: Tools,
+        name: &str,
+        args: &Value,
+    ) -> std::result::Result<String, String> {
+        let caller = Calling { sessions: &self.sessions, holder: &**solo };
+        if let Some(answer) = self.memories.janus_tool(&caller, seat, tools, name, args) {
+            return answer;
+        }
+        if let Some(answer) = self.sessions.artifact_call(&**solo, seat, tools, name, args) {
+            return answer;
+        }
+        let missing = || Err(no_such_tool(solo.hub.lang, name));
+        let Some(set) = tools.own else { return missing() };
+        self.own_tool(solo, set, name, args).await.unwrap_or_else(missing)
+    }
+
+    /// Live Solo `id`, when `token` lets the session in `seat` in.
+    fn let_in(&self, id: &str, token: &str, seat: &SessionKey) -> Result<Arc<Solo>> {
+        let solo = self.solo(id).context("这个任务不在运行")?;
+        let_in(&*solo, token, seat)?;
+        Ok(solo)
+    }
+}
+
+/// The `janus` tools of a Solo's session, as its server serves them.
+struct Served<'a> {
+    solos: &'a Solos,
+    solo: &'a Arc<Solo>,
+    seat: &'a SessionKey,
+    tools: Tools,
+}
+
+impl JanusTools for Served<'_> {
+    fn instructions(&self) -> String {
+        Solos::tool_instructions(self.tools, self.solo.hub.lang)
+    }
+
+    fn list(&self) -> Vec<Value> {
+        Solos::tool_list(self.tools, self.solo.hub.lang)
+    }
+
+    async fn call(&self, name: &str, args: &Value) -> std::result::Result<String, String> {
+        self.solos.janus_tool(self.solo, self.seat, self.tools, name, args).await
+    }
+}
+
+impl SessionServers for Solos {
+    /// A chat's token reaches only the tools of its caller: never a board, which a chat does not
+    /// have, nor a tool its digital employee lacks.
+    // @project-doc docs/domains/20261120-chats.md#chat_model
+    async fn janus(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
+        let solo = self.let_in(id, token, seat)?;
+        let served = Served { solos: self, solo: &solo, seat, tools: self.session_tools(&solo) };
+        Ok(self.sessions.serve_janus(&*solo, seat, &served, req).await)
+    }
+
+    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
+    async fn routed(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
+        let solo = self.let_in(id, token, seat)?;
+        self.sessions.router_request(&solo, seat, req).await
     }
 }

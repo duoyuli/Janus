@@ -116,12 +116,12 @@ async fn command_servers_are_served_by_the_runs_router() {
     let pending = tokio::spawn(async move {
         let req = json!({ "jsonrpc": "2.0", "id": "c-7", "method": "tools/call",
             "params": { "name": "probe__hang", "arguments": {} } });
-        app.mcp_tools(hung.0, &hung.1, &hung.2, &hung.3, req).await.unwrap().unwrap()
+        app.routed(&hung.1, &hung.2, &hung.3, req).await.unwrap().unwrap()
     });
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(!pending.is_finished(), "the call waits for the server");
     let cancel = json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": "c-7" } });
-    assert!(h.app.mcp_tools(at.0, &at.1, &at.2, &at.3, cancel).await.unwrap().is_none());
+    assert!(h.app.routed(&at.1, &at.2, &at.3, cancel).await.unwrap().is_none());
     let ended = tokio::time::timeout(Duration::from_secs(5), pending).await.unwrap().unwrap();
     assert!(ended["result"]["isError"] == true && text(&ended["result"]).contains("取消"), "{ended}");
     eventually("the server is told", || {
@@ -163,16 +163,10 @@ async fn command_servers_are_served_by_the_runs_router() {
         events(&h.app, &run).into_iter().filter(|e| e.kind.as_str() == "mcp.routed").filter_map(|e| e.data).collect();
     assert_eq!(routed[0]["server"], "probe");
     assert!(routed.iter().all(|d| d.get("arguments").is_none() && d.get("args").is_none()), "never the arguments");
-    let (owner, r, token, _) = &at;
+    let (_, r, token, _) = &at;
     assert!(
         h.app
-            .mcp_tools(
-                *owner,
-                r,
-                token,
-                &SessionKey::Lead,
-                json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })
-            )
+            .routed(r, token, &SessionKey::Lead, json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
             .await
             .is_err()
     );

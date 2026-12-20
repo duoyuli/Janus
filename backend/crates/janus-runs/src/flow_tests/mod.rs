@@ -7,7 +7,6 @@
 use crate::Runs;
 use crate::board::entries::*;
 use crate::orchestrator::*;
-use anyhow::Result;
 use janus_base::util::now_ms;
 use janus_model::record::Actor;
 use janus_model::record::LogOwner;

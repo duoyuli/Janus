@@ -1,7 +1,8 @@
 //! What flow tests of the library's MCP router (`janus-tools`) share: reaching it as a session
 //! does, with the credential its URL carries, and reading what it answers.
 
-use super::flow::{Serving, Stage, mcp_credential};
+use super::flow::{Stage, mcp_credential};
+use crate::serve::SessionServers;
 use anyhow::Result;
 use janus_model::record::LogOwner;
 use janus_model::session::SessionKey;

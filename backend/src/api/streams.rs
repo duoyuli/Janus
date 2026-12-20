@@ -1,20 +1,17 @@
-//! What stays open or comes from the agents: a run's or a Solo's event stream, the app's global
-//! stream, and the MCP endpoints of the sessions Janus holds (the janus tools and the library
-//! router).
+//! What stays open: a run's or a Solo's event stream, and the app's global stream. The MCP
+//! endpoints of the sessions are goal runs' and the Solos' own routes
+//! (`janus_session::serve::routes`).
 
 use super::records::After;
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::sse::{Event as SseEvent, KeepAlive, Sse};
 use janus_base::lang::Lang;
 use janus_kernel::Change;
 use janus_kernel::http::Wording;
-use janus_kernel::http::{ApiError, ApiResult, Body, Params, reply};
+use janus_kernel::http::{ApiResult, Params};
 use janus_kernel::records::RecordsDb;
-use janus_model::record::LogOwner;
-use janus_model::session::SessionKey;
 use janus_view::preview::Previews;
 use serde_json::{Value, json};
 use std::convert::Infallible;
@@ -203,56 +200,4 @@ pub(super) async fn all(
     });
     let ready = tokio_stream::once(message(StreamEvent::Ready, "{}"));
     Sse::new(ready.chain(events.merge(changes))).keep_alive(KeepAlive::default())
-}
-
-/// The answer to one MCP message: its response, or 202 for a notification. A request whose
-/// session is not let in (another run, a wrong token) is refused with 403.
-fn mcp_reply(answer: anyhow::Result<Option<Value>>) -> ApiResult {
-    match answer {
-        Ok(Some(response)) => reply(response),
-        Ok(None) => Ok(StatusCode::ACCEPTED.into_response()),
-        Err(err) => Err(ApiError::forbidden(format!("{err:#}"))),
-    }
-}
-
-/// The shared board as an MCP server (streamable HTTP, JSON responses) for the sessions of one
-/// run: the lead's orchestration tools, or a collaborator's. The token keeps other runs and
-/// other local processes out; the path says whose session it is (`SessionKey`).
-pub(super) async fn lead_board(
-    State(app): State<Arc<App>>,
-    UrlPath((owner, id, token)): UrlPath<(LogOwner, String, String)>,
-    Body(body): Body<Value>,
-) -> ApiResult {
-    mcp_reply(app.mcp(owner, &id, &token, &SessionKey::Lead, body).await)
-}
-
-pub(super) async fn subtask_board(
-    State(app): State<Arc<App>>,
-    UrlPath((owner, id, token, subtask)): UrlPath<(LogOwner, String, String, String)>,
-    Body(body): Body<Value>,
-) -> ApiResult {
-    mcp_reply(app.mcp(owner, &id, &token, &SessionKey::Subtask(subtask), body).await)
-}
-
-/// The run's MCP router (`janus-tools`): the library's servers for everyone.
-// @project-doc docs/domains/20261116-resource_library.md#mcp_router
-pub(super) async fn lead_tools(
-    State(app): State<Arc<App>>,
-    UrlPath((owner, id, token)): UrlPath<(LogOwner, String, String)>,
-    Body(body): Body<Value>,
-) -> ApiResult {
-    mcp_reply(app.mcp_tools(owner, &id, &token, &SessionKey::Lead, body).await)
-}
-
-pub(super) async fn subtask_tools(
-    State(app): State<Arc<App>>,
-    UrlPath((owner, id, token, subtask)): UrlPath<(LogOwner, String, String, String)>,
-    Body(body): Body<Value>,
-) -> ApiResult {
-    mcp_reply(app.mcp_tools(owner, &id, &token, &SessionKey::Subtask(subtask), body).await)
-}
-
-/// No server-initiated stream: every response comes back on its POST.
-pub(super) async fn no_stream() -> StatusCode {
-    StatusCode::METHOD_NOT_ALLOWED
 }

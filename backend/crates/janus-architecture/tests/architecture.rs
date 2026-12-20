@@ -666,9 +666,9 @@ fn every_place_names_one_node_floor() {
 /// What every Solo shares (`solo`) names none of the kinds above it: a chat, a Loop and a
 /// consolidation each tell it what differs through its `KindHooks`. Goal runs and the Solos are
 /// packages beside each other (`janus-runs`, `janus-solos`), which cannot name each other
-/// (`only_the_service_depends_on_a_leaf`); where the two meet (an action's dispatch, the `janus`
-/// MCP server, the lists and the inbox, deleting, closing idle sessions) is `engine::holding`,
-/// above both (ADR 20261210-solos_and_session_layer).
+/// (`only_the_service_depends_on_a_leaf`); where the two meet (an action's dispatch, the lists
+/// and the inbox, deleting, closing idle sessions) is `engine::holding`, above both (ADR
+/// 20261210-solos_and_session_layer). Each serves its own sessions' MCP servers.
 const APART: &[(&str, &[&str])] = &[("backend/crates/janus-solos/src/solo", &["chat", "loops", "memory"])];
 
 #[test]

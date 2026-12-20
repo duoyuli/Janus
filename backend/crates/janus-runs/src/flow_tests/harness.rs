@@ -1,15 +1,12 @@
 //! Goal runs' flow tests' harness: goal runs alone over a fresh home, served on a local port as
-//! a real Janus serves them, with the board as the `janus` server their agents call, over the
+//! a real Janus serves them, with the `janus` server their agents call, over the
 //! scene and the waits every flow test shares (`janus_session::testkit::flow`) and what goal
 //! runs' flows add (`testkit::flow`).
 
 use super::*;
-use crate::board;
 use crate::testkit::Setup;
 pub(super) use crate::testkit::flow::*;
-use janus_model::tools::Toolset;
 use janus_session::action::{ActionReply, ActionRequest};
-use janus_session::mcp::{JanusTools, let_in, no_such_tool};
 pub(super) use janus_session::testkit::flow::*;
 
 pub(super) struct Harness {
@@ -30,57 +27,16 @@ impl Stage for Harness {
     }
 }
 
-/// The board of one session as the `janus` server serves it here: the service adds the team
-/// memory's tools and the artifacts' beside it.
-struct Board<'a> {
-    runs: &'a Arc<Runs>,
-    run: &'a Arc<Run>,
-    seat: &'a SessionKey,
-    set: Option<Toolset>,
-}
-
-impl JanusTools for Board<'_> {
-    fn instructions(&self) -> String {
-        let lines = self.set.map_or(&[][..], board::lines);
-        lines.iter().map(|(zh, en)| format!("- {}", self.run.hub.lang.pick(zh, en))).collect::<Vec<_>>().join("\n")
-    }
-
-    fn list(&self) -> Vec<Value> {
-        let (lang, attempts, wait) = (self.run.hub.lang, self.runs.cfg.attempt_slots(), self.run.board_wait());
-        self.set.map(|set| board::definitions(set, lang, attempts, wait)).unwrap_or_default()
-    }
-
-    async fn call(&self, name: &str, args: &Value) -> std::result::Result<String, String> {
-        let missing = || Err(no_such_tool(self.run.hub.lang, name));
-        let Some(set) = self.set else { return missing() };
-        self.runs.board_tool(self.run, self.seat, set, name, args).await.unwrap_or_else(missing)
-    }
-}
-
 impl GoalServing for Runs {
     fn goal_runs(&self) -> Arc<Runs> {
         self.me.upgrade().unwrap()
     }
 }
 
-/// Goal runs serve their board alone.
+/// Goal runs serve their sessions' servers themselves (`serve`).
 impl Serving for Runs {
     fn secret(&self, id: &str) -> String {
         self.run(id).map(|r| r.hub.st.lock().unwrap().mcp_token.clone()).unwrap_or_default()
-    }
-
-    async fn janus(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
-        let run = self.run(id).ok_or_else(|| anyhow::anyhow!("这个任务不在运行"))?;
-        let_in(&*run, token, seat)?;
-        let runs = self.goal_runs();
-        let board = Board { runs: &runs, run: &run, seat, set: crate::tools(seat).own };
-        Ok(self.sessions.serve_janus(&*run, seat, &board, req).await)
-    }
-
-    async fn routed(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
-        let run = self.run(id).ok_or_else(|| anyhow::anyhow!("这个任务不在运行"))?;
-        let_in(&*run, token, seat)?;
-        self.sessions.router_request(&run, seat, req).await
     }
 }
 

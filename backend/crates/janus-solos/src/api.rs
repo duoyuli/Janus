@@ -1,7 +1,8 @@
 //! The Solos' own HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): starting a
 //! chat, the projects it may work in and a chat's proposals; the team Loops; a team's memories and
-//! their consolidations. The lists, a Solo's pages and the actions on it are served where goal
-//! runs and Solos meet, which knows both; so is a chat's draft, which the record view labels.
+//! their consolidations; and the MCP servers of their sessions (`tools`). The lists, a Solo's
+//! pages and the actions on it are served where goal runs and Solos meet, which knows both; so is
+//! a chat's draft, which the record view labels.
 //! Agents reach the memories through the `janus` MCP tools, never here.
 
 use crate::Solos;
@@ -17,6 +18,7 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::LogOwner;
 use janus_model::schedule::Schedule;
 use janus_session::action::Refused;
+use janus_session::serve;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -48,6 +50,10 @@ pub fn routes() -> Router<Arc<Solos>> {
         .route("/api/memories/{id}/restore", post(restore_memory))
         .route("/api/memories/consolidations/{solo}", get(consolidation_changes))
         .route("/api/memories/consolidations/{solo}/undo", post(undo_consolidation))
+        .route("/mcp/solo/{id}/{token}/lead", post(serve::janus::<Solos>).get(serve::no_stream))
+        .route("/mcp/solo/{id}/{token}/subtask/{subtask}", post(serve::janus::<Solos>).get(serve::no_stream))
+        .route("/mcp/solo/{id}/{token}/lead/tools", post(serve::routed::<Solos>).get(serve::no_stream))
+        .route("/mcp/solo/{id}/{token}/subtask/{subtask}/tools", post(serve::routed::<Solos>).get(serve::no_stream))
 }
 
 // Chats.

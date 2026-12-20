@@ -7,15 +7,11 @@
 use crate::action::{ActionRequest, RecordAction};
 use crate::hub::Hub;
 use crate::mcp::session_token;
+use crate::serve::{SessionServers, janus, routed};
 use anyhow::Result;
 use axum::Router;
-use axum::extract::{Path as UrlPath, State};
-use axum::http::StatusCode;
-use axum::response::IntoResponse;
-use axum::routing::post;
 use janus_base::util::now_ms;
 use janus_kernel::http::HasKernel;
-use janus_kernel::http::{ApiError, ApiResult, Body, reply};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::LogOwner;
 use janus_model::record::log::Event;
@@ -27,55 +23,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// What serves the sessions of a flow test: the `janus` server their agents call, and the
-/// library's router.
-pub trait Serving: HasKernel + Send + Sync {
+/// library's router, as the part under test serves them (`SessionServers`).
+pub trait Serving: SessionServers + HasKernel {
     /// The secret the tokens of live record `id`'s sessions derive from; empty while it has none.
     fn secret(&self, id: &str) -> String;
-
-    /// One MCP request to the `janus` server from the session in `seat` of live record `id`, let
-    /// in by `token`.
-    fn janus(
-        &self,
-        id: &str,
-        token: &str,
-        seat: &SessionKey,
-        req: Value,
-    ) -> impl Future<Output = Result<Option<Value>>> + Send;
-
-    /// One MCP request to the library's router from the session in `seat` of live record `id`,
-    /// let in by `token`.
-    fn routed(
-        &self,
-        id: &str,
-        token: &str,
-        seat: &SessionKey,
-        req: Value,
-    ) -> impl Future<Output = Result<Option<Value>>> + Send;
 }
 
 impl<T: Serving> Serving for Arc<T> {
     fn secret(&self, id: &str) -> String {
         (**self).secret(id)
-    }
-
-    fn janus(
-        &self,
-        id: &str,
-        token: &str,
-        seat: &SessionKey,
-        req: Value,
-    ) -> impl Future<Output = Result<Option<Value>>> + Send {
-        (**self).janus(id, token, seat, req)
-    }
-
-    fn routed(
-        &self,
-        id: &str,
-        token: &str,
-        seat: &SessionKey,
-        req: Value,
-    ) -> impl Future<Output = Result<Option<Value>>> + Send {
-        (**self).routed(id, token, seat, req)
     }
 }
 
@@ -171,54 +127,17 @@ pub async fn stop_hub<X>(hub: &Hub<X>) {
     hub.router.close();
 }
 
-/// The answer to one MCP message, as the service gives it.
-fn mcp_reply(answer: Result<Option<Value>>) -> ApiResult {
-    match answer {
-        Ok(Some(response)) => reply(response),
-        Ok(None) => Ok(StatusCode::ACCEPTED.into_response()),
-        Err(err) => Err(ApiError::forbidden(format!("{err:#}"))),
-    }
-}
-
 /// The sessions' MCP servers at the paths the service serves them at, answered by `app`: the
-/// `janus` server and the library's router of a lead's and a subtask's session. A test that
-/// serves one feature alone serves these; the service's tests serve its whole API.
+/// `janus` server and the library's router of a lead's and a subtask's session, for a record of
+/// either owner. A test that serves one part alone serves these; the service's tests serve its
+/// whole API.
 pub fn mcp_router<S: Serving + 'static>(app: Arc<S>) -> Router {
-    type Seat = (String, String, String);
-    type SubtaskSeat = (String, String, String, String);
-    async fn lead<S: Serving>(
-        State(a): State<Arc<S>>,
-        UrlPath((_, id, token)): UrlPath<Seat>,
-        Body(b): Body<Value>,
-    ) -> ApiResult {
-        mcp_reply(a.janus(&id, &token, &SessionKey::Lead, b).await)
-    }
-    async fn subtask<S: Serving>(
-        State(a): State<Arc<S>>,
-        UrlPath((_, id, token, s)): UrlPath<SubtaskSeat>,
-        Body(b): Body<Value>,
-    ) -> ApiResult {
-        mcp_reply(a.janus(&id, &token, &SessionKey::Subtask(s), b).await)
-    }
-    async fn lead_tools<S: Serving>(
-        State(a): State<Arc<S>>,
-        UrlPath((_, id, token)): UrlPath<Seat>,
-        Body(b): Body<Value>,
-    ) -> ApiResult {
-        mcp_reply(a.routed(&id, &token, &SessionKey::Lead, b).await)
-    }
-    async fn subtask_tools<S: Serving>(
-        State(a): State<Arc<S>>,
-        UrlPath((_, id, token, s)): UrlPath<SubtaskSeat>,
-        Body(b): Body<Value>,
-    ) -> ApiResult {
-        mcp_reply(a.routed(&id, &token, &SessionKey::Subtask(s), b).await)
-    }
+    use axum::routing::post;
     Router::new()
-        .route("/mcp/{owner}/{id}/{token}/lead", post(lead::<S>))
-        .route("/mcp/{owner}/{id}/{token}/subtask/{subtask}", post(subtask::<S>))
-        .route("/mcp/{owner}/{id}/{token}/lead/tools", post(lead_tools::<S>))
-        .route("/mcp/{owner}/{id}/{token}/subtask/{subtask}/tools", post(subtask_tools::<S>))
+        .route("/mcp/{owner}/{id}/{token}/lead", post(janus::<S>))
+        .route("/mcp/{owner}/{id}/{token}/subtask/{subtask}", post(janus::<S>))
+        .route("/mcp/{owner}/{id}/{token}/lead/tools", post(routed::<S>))
+        .route("/mcp/{owner}/{id}/{token}/subtask/{subtask}/tools", post(routed::<S>))
         .with_state(app)
 }
 

@@ -5,9 +5,9 @@
 
 use super::*;
 use crate::app::Configs;
-use crate::engine::holding::Holding;
-use crate::engine::holding::on_holding;
+use crate::engine::holding::{Holding, on_holding};
 pub(super) use janus_runs::testkit::flow::*;
+pub(super) use janus_session::serve::SessionServers;
 pub(super) use janus_session::testkit::flow::*;
 
 pub(super) struct Harness {
@@ -34,20 +34,27 @@ impl GoalServing for App {
     }
 }
 
-/// The service serves the `janus` tools of a run's and a Solo's sessions alike.
-impl Serving for App {
-    fn secret(&self, id: &str) -> String {
-        self.holding(id).map(|r| on_holding!(&r, h => h.hub.st.lock().unwrap().mcp_token.clone())).unwrap_or_default()
-    }
-
+/// The service serves the `janus` tools of a run's and a Solo's sessions alike: each holder's
+/// own server answers its sessions.
+impl SessionServers for App {
     async fn janus(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
-        let owner = self.holding(id).map_or(LogOwner::Run, |h| h.owner());
-        self.me.upgrade().unwrap().mcp(owner, id, token, seat, req).await
+        match self.runs.run(id) {
+            Some(_) => self.runs.janus(id, token, seat, req).await,
+            None => self.solos.janus(id, token, seat, req).await,
+        }
     }
 
     async fn routed(&self, id: &str, token: &str, seat: &SessionKey, req: Value) -> Result<Option<Value>> {
-        let owner = self.holding(id).map_or(LogOwner::Run, |h| h.owner());
-        self.me.upgrade().unwrap().mcp_tools(owner, id, token, seat, req).await
+        match self.runs.run(id) {
+            Some(_) => self.runs.routed(id, token, seat, req).await,
+            None => self.solos.routed(id, token, seat, req).await,
+        }
+    }
+}
+
+impl Serving for App {
+    fn secret(&self, id: &str) -> String {
+        self.holding(id).map(|r| on_holding!(&r, h => h.hub.st.lock().unwrap().mcp_token.clone())).unwrap_or_default()
     }
 }
 

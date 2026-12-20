@@ -19,6 +19,7 @@ pub mod lead;
 pub mod orchestrator;
 pub mod ports;
 pub mod queue;
+pub mod serve;
 pub mod store;
 pub mod testkit;
 

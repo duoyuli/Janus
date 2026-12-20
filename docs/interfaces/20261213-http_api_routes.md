@@ -216,5 +216,5 @@
 | --- | --- | --- |
 | GET、POST | `/artifact/{owner}/{id}/{artifact}/{version}/{token}/` | Agent 发布的页面外面 Janus 的外壳，在本机的浏览器里打开；`POST` 是外壳发出的评论和表单：只在回环监听上，不要令牌，凭地址里的 `token`，`POST` 还要外壳自己的 `Origin`，见 [Artifacts](20261031-http_api.md#artifacts) |
 | GET | `/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}` | Agent 发布的页面的文件，在外壳的 `<iframe>` 里：只在回环监听上，不要令牌，凭地址里的 `token`，见 [Artifacts](20261031-http_api.md#artifacts) |
-| POST | `/mcp/{owner}/{id}/{token}/lead`、`/mcp/{owner}/{id}/{token}/subtask/{subtask}` | 看板 MCP 服务（Solo 的会话拿到的是同一个端点上它自己的工具），路径末尾是会话的席位；响应都在 POST 上返回，`GET` 返回 405 |
-| POST | `/mcp/{owner}/{id}/{token}/lead/tools`、`/mcp/{owner}/{id}/{token}/subtask/{subtask}/tools` | 资源库的 MCP 路由（`janus-tools`），席位和令牌同上，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router) |
+| POST | `/mcp/run/{id}/{token}/lead`、`/mcp/run/{id}/{token}/subtask/{subtask}`、`/mcp/solo/{id}/{token}/lead`、`/mcp/solo/{id}/{token}/subtask/{subtask}` | 看板 MCP 服务：目标 Run 和 Solo 各自服务自己会话的 `janus` 工具，路径末尾是会话的席位；响应都在 POST 上返回，`GET` 返回 405 |
+| POST | `/mcp/run/{id}/{token}/lead/tools`、`/mcp/run/{id}/{token}/subtask/{subtask}/tools`、`/mcp/solo/{id}/{token}/lead/tools`、`/mcp/solo/{id}/{token}/subtask/{subtask}/tools` | 资源库的 MCP 路由（`janus-tools`），席位和令牌同上，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router) |

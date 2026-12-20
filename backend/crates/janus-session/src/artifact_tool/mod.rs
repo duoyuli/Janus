@@ -1,10 +1,18 @@
 //! Artifacts on the `janus` server: an agent publishes a page for the person
 //! (`publish_artifact`, `edit_artifact`), finds and reads what was published in its run
 //! (`list_artifacts`, `read_artifact`), and what the person leaves on a version's page (comments
-//! and forms) comes back to the session that published it as one message. What is stored, and
-//! how, is `janus_library::artifacts`; the page's frame is `crate::api::artifacts`.
+//! and forms) comes back to the session that published it as one message. Every holder's sessions
+//! have them, a goal run's and a Solo's alike, served beside its own tools (`artifact_call`). What
+//! is stored, and how, is `janus_library::artifacts`; the page's frame is the service's
+//! (`api::artifacts`).
 
-use crate::app::App;
+use crate::Holder;
+use crate::Sessions;
+use crate::action::ActionRequest;
+use crate::action::By;
+use crate::action::RecordAction;
+use crate::action::Refused;
+use crate::action::SessionTarget;
 use anyhow::Result;
 use anyhow::anyhow;
 use base64::Engine;
@@ -21,13 +29,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
-use janus_model::tools::{act_hints, read_hints};
-use janus_session::Holder;
-use janus_session::action::ActionRequest;
-use janus_session::action::By;
-use janus_session::action::RecordAction;
-use janus_session::action::Refused;
-use janus_session::action::SessionTarget;
+use janus_model::tools::{Tools, act_hints, read_hints};
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -35,7 +37,7 @@ use std::path::Path;
 
 wire_enum! {
     /// A tool every caller but a consolidation has: publishing pages for the person.
-    pub(crate) enum ArtifactTool {
+    pub enum ArtifactTool {
         PublishArtifact = "publish_artifact",
         EditArtifact = "edit_artifact",
         ListArtifacts = "list_artifacts",
@@ -54,7 +56,7 @@ const MAX_FORM_BYTES: usize = 64 * 1024;
 impl ArtifactTool {
     /// The lines `initialize` says of these tools: when to publish comes first, so an agent that
     /// only reads the server's instructions knows the tool is there.
-    pub(crate) const LINES: &[(&str, &str)] = &[
+    pub const LINES: &[(&str, &str)] = &[
         (
             "publish_artifact：要交给用户一页能看、能点的东西（报告、图表、交互原型、对比表），或者要用户填一份表单时，把 HTML 发布成 Artifact，页面在用户的浏览器里打开；用户在页面上写的评论和填的表单会一起作为一条消息发给你。改了再发布同一个 artifact 得到新版本。",
             "publish_artifact: when you have something for the person to look at or click through (a report, a chart, an interactive prototype, a comparison), or a form for them to fill in, publish it as an HTML artifact; it opens in their browser, and the comments they write on the page and the forms they fill in come to you together as one message. Publish the same artifact again for a new version.",
@@ -67,7 +69,7 @@ impl ArtifactTool {
 
     /// What `tools/list` says about the tool, in `lang`.
     // @project-doc docs/interfaces/20261031-board_mcp.md#artifact_tools
-    pub(crate) fn definition(self, lang: Lang) -> Value {
+    pub fn definition(self, lang: Lang) -> Value {
         let t = |zh, en| lang.pick(zh, en);
         let s = |zh, en| json!({ "type": "string", "description": lang.pick(zh, en) });
         let n = |zh, en| json!({ "type": "integer", "minimum": 1, "description": lang.pick(zh, en) });
@@ -389,11 +391,29 @@ fn comments_message(title: &str, artifact: &str, version: u32, comments: &[PageC
     out
 }
 
-impl App {
+impl Sessions {
+    /// Tool `name` called by the session at `seat` of `h`, which has `tools`, when it is an
+    /// artifact tool; `None` when it is not one. A session without the artifacts is told there is
+    /// no such tool.
+    pub fn artifact_call<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        seat: &SessionKey,
+        tools: Tools,
+        name: &str,
+        args: &Value,
+    ) -> Option<std::result::Result<String, String>> {
+        let tool = ArtifactTool::parse(name)?;
+        Some(match tools.artifacts {
+            true => self.artifact_tool(h, seat, tool, args),
+            false => Err(crate::mcp::no_such_tool(h.hub().lang, name)),
+        })
+    }
+
     /// Run one of the artifact tools for the session at `seat`; its error is the text the agent
     /// reads.
     // @project-doc docs/domains/20261209-artifacts.md#artifact_tools
-    pub(crate) fn artifact_tool<H: Holder + ?Sized>(
+    fn artifact_tool<H: Holder + ?Sized>(
         &self,
         h: &H,
         seat: &SessionKey,
@@ -401,7 +421,7 @@ impl App {
         args: &Value,
     ) -> std::result::Result<String, String> {
         let lang = h.hub().lang;
-        let root = self.sessions.dirs(h).artifacts();
+        let root = self.dirs(h).artifacts();
         let base = args["base_version"].as_u64().map(|n| n as u32);
         let description = args["description"].as_str().unwrap_or("");
         match tool {
@@ -473,7 +493,7 @@ impl App {
         p: Publish,
     ) -> std::result::Result<String, String> {
         let lang = h.hub().lang;
-        let root = self.sessions.dirs(h).artifacts();
+        let root = self.dirs(h).artifacts();
         let v = store::publish(&root, p, lang).map_err(|e| format!("{e:#}"))??;
         let e = ev(
             EventKind::ArtifactPublished,
@@ -485,7 +505,7 @@ impl App {
             "files": v.files.len(), "size": v.size,
         }))
         .in_session(seat);
-        self.sessions.emit_kept(h, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
+        self.emit_kept(h, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
         Ok(tr!(
             lang,
             "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布，或用 edit_artifact。用户在页面上写的评论和填的表单会作为一条消息发给你。",
@@ -497,7 +517,7 @@ impl App {
 
     /// What the person left on version `version` of `artifact`'s page (`POST /artifact/…`): their
     /// comments and the forms they filled in, as one message to the session that published it,
-    /// the same as a message typed in its conversation; the caller sends it (`App::request_action`).
+    /// the same as a message typed in its conversation; the caller sends it as the person's action.
     // @project-doc docs/domains/20261209-artifacts.md#comments
     pub fn artifact_comments(
         &self,

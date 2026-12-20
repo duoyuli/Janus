@@ -3,9 +3,9 @@
 
 use super::chats::tool_chat;
 use super::*;
-use crate::engine::holding::artifact_tool::PageComment;
 use janus_kernel::records::RecordsDb;
 use janus_session::action::{By, RecordAction};
+use janus_session::artifact_tool::PageComment;
 
 /// A chat publishes a page with a stylesheet, then a new version giving only the page, then one
 /// made by an edit; each is on record in its conversation (`artifact.published`), listed and
@@ -215,12 +215,12 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     wait_until(&h.app, &c.id, "the comments as the person's message", heard).await;
     let opening = said.lines().next().unwrap().to_string();
     wait_until(&h.app, &c.id, "the reply to the comments", |e| replied(e, &opening)).await;
-    let refused = h.app.artifact_comments(&c.id, &artifact, 3, &[]);
+    let refused = h.app.sessions.artifact_comments(&c.id, &artifact, 3, &[]);
     assert!(matches!(refused, Err(Refused::Invalid(_))));
     // The comments are the page's, not the person's words in the conversation: they carry no
     // open questions of the session's (`Sessions::message`).
     let page: Vec<PageComment> = serde_json::from_value(comments["comments"].clone()).unwrap();
-    let sent = h.app.artifact_comments(&c.id, &artifact, 1, &page).unwrap();
+    let sent = h.app.sessions.artifact_comments(&c.id, &artifact, 1, &page).unwrap();
     assert!(matches!(sent.action, RecordAction::Message { by: By::Page, .. }));
     let _ = std::fs::remove_dir_all(&h.dir);
 }

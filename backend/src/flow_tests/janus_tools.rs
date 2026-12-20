@@ -1,8 +1,10 @@
 //! The `janus` server's tools as each session gets them: a goal's board (`janus_runs::board`)
-//! with the memory tools and the artifacts, a Solo's own; what `initialize` says of them; and the
-//! languages they are described in.
+//! with the memory tools and the artifacts, a Solo's own (`janus_solos::tools`); what
+//! `initialize` says of them; and the languages they are described in. Goal runs serve their
+//! sessions' tools and the Solos theirs; a goal's list has the team memory's, which only the
+//! service puts beside it, so these are the service's tests.
 
-use super::janus::{tool_instructions, tool_list};
+use crate::app::{App, test_app};
 use janus_agents::kinds::{AgentKind, BoardWait};
 use janus_base::lang::Lang;
 use janus_model::record::events::EventKind;
@@ -16,15 +18,39 @@ use janus_runs::orchestrator::Subtask;
 use janus_runs::orchestrator::prompts::*;
 use janus_runs::testkit::{member_with, test_run};
 use janus_session::converse::{member_spec, standing_instructions, system_layer};
+use janus_solos::Solos;
 use serde_json::{Value, json};
 use std::collections::HashSet;
+use std::sync::Arc;
 
-/// The tools a run or a Solo of `kind` gives `seat` (`App::session_tools`), a Solo's one member
-/// proposing digital employees or not.
+/// The tools a run or a Solo of `kind` gives `seat` (`janus_runs::tools`, `SoloKind::tools`), a
+/// Solo's one member proposing digital employees or not.
 fn tools_of(kind: RecordKind, seat: &SessionKey, proposes: bool) -> Tools {
     match kind.solo() {
         Some(solo) => solo.tools(proposes),
         None => janus_runs::tools(seat),
+    }
+}
+
+/// An app to list the tools of: a goal's come with the team memory's, which it asks for.
+fn app(name: &str) -> Arc<App> {
+    test_app(&janus_base::testkit::scratch::dir(&format!("janus-tools-{name}")))
+}
+
+/// Every tool a session of a record of `kind` with `tools` has, described in `lang`, as its server
+/// lists them.
+fn tool_list(app: &App, kind: RecordKind, tools: Tools, lang: Lang) -> Vec<Value> {
+    match kind {
+        RecordKind::Goal => app.runs.tool_list(tools, lang, &BoardWait::SHORT),
+        RecordKind::Solo(_) => Solos::tool_list(tools, lang),
+    }
+}
+
+/// What `initialize` says to a session of a record of `kind` with `tools`.
+fn tool_instructions(kind: RecordKind, tools: Tools, lang: Lang) -> String {
+    match kind {
+        RecordKind::Goal => janus_runs::Runs::tool_instructions(tools, lang),
+        RecordKind::Solo(_) => Solos::tool_instructions(tools, lang),
     }
 }
 /// Janus's rules for a collaborator lead its system layer, the person's standing rules follow,
@@ -41,7 +67,11 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
             && !rules.contains("janus-skills"),
         "{rules}"
     );
-    let say = tool_instructions(tools_of(RecordKind::Goal, &SessionKey::Subtask("T1".into()), false), Lang::En);
+    let say = tool_instructions(
+        RecordKind::Goal,
+        tools_of(RecordKind::Goal, &SessionKey::Subtask("T1".into()), false),
+        Lang::En,
+    );
     assert!(say.contains("- submit: ") && say.contains("- board_post: ") && say.is_ascii(), "{say}");
     assert!(rules.is_ascii(), "{rules}");
     let zh = collaborator_rules(Lang::Zh);
@@ -95,6 +125,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
 /// the instructions come from the same `Tools`, so a session learns of each tool it has.
 #[test]
 fn the_instructions_name_every_listed_tool() {
+    let app = app("instructions");
     let seats = [
         (RecordKind::Goal, SessionKey::Lead, false),
         (RecordKind::Goal, SessionKey::Subtask("T1".into()), false),
@@ -106,8 +137,8 @@ fn the_instructions_name_every_listed_tool() {
     for (kind, seat, proposes) in seats {
         let tools = tools_of(kind, &seat, proposes);
         for lang in [Lang::Zh, Lang::En] {
-            let say = tool_instructions(tools, lang);
-            for tool in tool_list(tools, lang, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT) {
+            let say = tool_instructions(kind, tools, lang);
+            for tool in tool_list(&app, kind, tools, lang) {
                 let name = tool["name"].as_str().unwrap();
                 assert!(say.contains(name), "{kind:?} {seat:?} {lang:?}: {name} is not in\n{say}");
             }
@@ -119,11 +150,9 @@ fn the_instructions_name_every_listed_tool() {
 /// artifacts, every name once; a chat has only the artifacts, and a consolidation no artifacts.
 #[test]
 fn each_caller_lists_its_own_tools_once() {
-    let names = |c: Tools| -> Vec<String> {
-        tool_list(c, janus_base::lang::Lang::Zh, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)
-            .iter()
-            .map(|t| t["name"].as_str().unwrap().to_string())
-            .collect::<Vec<_>>()
+    let app = app("each");
+    let names = |kind: RecordKind, c: Tools| -> Vec<String> {
+        tool_list(&app, kind, c, Lang::Zh).iter().map(|t| t["name"].as_str().unwrap().to_string()).collect::<Vec<_>>()
     };
     let (lead, t1) = (SessionKey::Lead, SessionKey::Subtask("T1".into()));
     for (kind, seat) in [
@@ -133,7 +162,7 @@ fn each_caller_lists_its_own_tools_once() {
         (RecordKind::Solo(SoloKind::Consolidation), &lead),
     ] {
         let c = tools_of(kind, seat, false);
-        let listed = names(c);
+        let listed = names(kind, c);
         let unique: HashSet<&String> = listed.iter().collect();
         assert_eq!(unique.len(), listed.len(), "{c:?} lists a tool twice: {listed:?}");
         assert!(listed.iter().all(|n| !n.is_empty()), "{c:?}");
@@ -143,24 +172,30 @@ fn each_caller_lists_its_own_tools_once() {
         assert_eq!(listed.contains(&"publish_artifact".to_string()), !consolidation, "{c:?}");
     }
     assert_eq!(
-        names(tools_of(RecordKind::Solo(SoloKind::Consolidation), &lead, false)),
+        names(
+            RecordKind::Solo(SoloKind::Consolidation),
+            tools_of(RecordKind::Solo(SoloKind::Consolidation), &lead, false)
+        ),
         ["recall", "remember", "forget"]
     );
-    assert!(names(tools_of(RecordKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
-    let member = names(tools_of(RecordKind::Goal, &t1, false));
+    assert!(names(RecordKind::Goal, tools_of(RecordKind::Goal, &lead, false)).contains(&"orchestrate".to_string()));
+    let member = names(RecordKind::Goal, tools_of(RecordKind::Goal, &t1, false));
     assert!(["board_post", "submit", "ask"].iter().all(|t| member.contains(&t.to_string())), "{member:?}");
     // A subtask whose id is `lead` is still a subtask: its seat says so, not its id.
-    let named_lead = names(tools_of(RecordKind::Goal, &SessionKey::Subtask("lead".into()), false));
+    let named_lead = names(RecordKind::Goal, tools_of(RecordKind::Goal, &SessionKey::Subtask("lead".into()), false));
     assert!(named_lead.contains(&"submit".to_string()) && !named_lead.contains(&"orchestrate".to_string()));
-    assert!(names(tools_of(RecordKind::Solo(SoloKind::Loop), &lead, false)).contains(&"dispatch".to_string()));
+    assert!(
+        names(RecordKind::Solo(SoloKind::Loop), tools_of(RecordKind::Solo(SoloKind::Loop), &lead, false))
+            .contains(&"dispatch".to_string())
+    );
     let artifacts = ["publish_artifact", "edit_artifact", "list_artifacts", "read_artifact"];
     assert_eq!(
-        names(tools_of(RecordKind::Solo(SoloKind::Chat), &lead, false)),
+        names(RecordKind::Solo(SoloKind::Chat), tools_of(RecordKind::Solo(SoloKind::Chat), &lead, false)),
         artifacts,
         "a chat has no tools of its own"
     );
     assert_eq!(
-        names(tools_of(RecordKind::Solo(SoloKind::Chat), &lead, true)),
+        names(RecordKind::Solo(SoloKind::Chat), tools_of(RecordKind::Solo(SoloKind::Chat), &lead, true)),
         [&["list_employees", "propose_employees"][..], &artifacts].concat(),
         "nor team memory"
     );
@@ -170,7 +205,7 @@ fn each_caller_lists_its_own_tools_once() {
 /// the board entries the lead reads, come in Chinese or English.
 #[test]
 fn the_board_speaks_the_runs_language() {
-    use janus_base::lang::Lang;
+    let app = app("languages");
     fn texts(v: &Value, out: &mut Vec<String>) {
         match v {
             Value::Object(m) => {
@@ -195,10 +230,7 @@ fn the_board_speaks_the_runs_language() {
         let caller = tools_of(kind, &seat, proposes);
         for (lang, chinese) in [(Lang::Zh, true), (Lang::En, false)] {
             let mut all = vec![];
-            texts(
-                &json!(tool_list(caller, lang, janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS, &BoardWait::SHORT)),
-                &mut all,
-            );
+            texts(&json!(tool_list(&app, kind, caller, lang)), &mut all);
             assert!(!all.is_empty());
             for d in all.iter().filter(|d| !d.is_empty()) {
                 assert_eq!(cjk(d), chinese, "{caller:?} {lang:?}: {d}");

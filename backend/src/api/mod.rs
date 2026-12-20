@@ -8,7 +8,7 @@
 //! `janus_setup::api`, `janus_runs::api`, `janus_solos::api`, and the view's record pages,
 //! `janus_view::api`); `router` merges them with the routes of the parts still here: `setup` (the
 //! service's meta, `janus status`, deleting an agent), `records` (runs and Solos, a chat's draft), `views` (a record's page put together, the inbox),
-//! `steward`, `devices` and `streams` (event streams and MCP), and puts the device guard and the
+//! `steward`, `devices` and `streams` (event streams), and puts the device guard and the
 //! wording of refusals around them all.
 
 use crate::app::App;
@@ -174,13 +174,6 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .merge(records(&app))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
-        .route("/mcp/{owner}/{id}/{token}/lead", post(streams::lead_board).get(streams::no_stream))
-        .route("/mcp/{owner}/{id}/{token}/subtask/{subtask}", post(streams::subtask_board).get(streams::no_stream))
-        .route("/mcp/{owner}/{id}/{token}/lead/tools", post(streams::lead_tools).get(streams::no_stream))
-        .route(
-            "/mcp/{owner}/{id}/{token}/subtask/{subtask}/tools",
-            post(streams::subtask_tools).get(streams::no_stream),
-        )
         // Every other path is the web client: its files, or its page.
         .fallback(web::serve)
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).

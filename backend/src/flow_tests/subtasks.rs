@@ -41,16 +41,14 @@ async fn shared_context_reaches_everyone_and_suggestions_come_back() {
     );
     let d = evs.iter().find(|e| e.kind.as_str() == "run.delivered").unwrap().data.clone().unwrap();
     assert_eq!(d["sharedContextSuggestions"], json!(["定价页在 docs/pricing.md", "免费版限 3 个项目"]));
-    let lead = crate::engine::holding::janus::tool_list(
+    let lead = h.app.runs.tool_list(
         janus_runs::tools(&SessionKey::Lead),
         janus_base::lang::Lang::Zh,
-        janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         &janus_agents::kinds::BoardWait::SHORT,
     );
-    let member = crate::engine::holding::janus::tool_list(
+    let member = h.app.runs.tool_list(
         janus_runs::tools(&SessionKey::Subtask("T1".into())),
         janus_base::lang::Lang::Zh,
-        janus_base::config::DEFAULT_MAX_CONCURRENT_ATTEMPTS,
         &janus_agents::kinds::BoardWait::SHORT,
     );
     let suggests = |tools: &[Value]| {

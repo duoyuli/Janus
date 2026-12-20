@@ -12,7 +12,11 @@ use janus_model::chat::{ChatOpening, ChatWho, ChatWith};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
 use janus_model::record::status::RunOrigin;
+use janus_model::session::SessionKey;
+use janus_model::tools::Tools;
 use janus_ports::{SoloStarts, TeamMemory};
+use janus_session::serve::Caller;
+use serde_json::Value;
 
 impl SoloStarts for Solos {
     fn start_chat(&self, c: ChatOpening, origin: RunOrigin) -> Result<String> {
@@ -47,6 +51,21 @@ impl SoloStarts for Solos {
 impl TeamMemory for Memories {
     fn note(&self, team: &str, l: Lang) -> String {
         self.team_memory_note(team, l)
+    }
+
+    fn tool_definitions(&self, tools: Tools, l: Lang) -> Vec<Value> {
+        crate::memory::tools::definitions(tools, l)
+    }
+
+    fn tool(
+        &self,
+        c: &dyn Caller,
+        seat: &SessionKey,
+        tools: Tools,
+        name: &str,
+        args: &Value,
+    ) -> Option<std::result::Result<String, String>> {
+        self.janus_tool(c, seat, tools, name, args)
     }
 
     fn corrections(&self, id: &str) -> Result<Option<Corrections>> {

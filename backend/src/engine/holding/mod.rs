@@ -1,35 +1,26 @@
 //! What holds sessions in memory: a goal run or a Solo. The session layer serves both through
-//! `Holder`; the HTTP API and the MCP servers reach one by its id, which names either, and act on
-//! it with a `match` over the two (`on_holding!` for what both do the same way). Where the two
-//! meet is here too: where an action on either goes (`dispatch`) and the `janus` MCP server of
-//! their sessions (`janus`).
+//! `Holder`; the HTTP API reaches one by its id, which names either, and acts on it with a `match`
+//! over the two (`on_holding!` for what both do the same way). Where the two meet is here too:
+//! where an action on either goes (`dispatch`). Each serves its own sessions' MCP servers
+//! (`janus_session::serve::SessionServers`).
 
-pub(crate) mod artifact_tool;
 pub(crate) mod delete;
 pub(crate) mod dispatch;
-pub(crate) mod janus;
-#[cfg(test)]
-mod janus_tests;
 pub(crate) mod parking;
-pub(crate) mod router;
 pub(crate) mod store;
 pub(crate) mod views;
 
 use crate::app::App;
-use anyhow::{Context, Result};
 use janus_kernel::Change;
 use janus_kernel::records::RecordRow;
 use janus_kernel::told::{Happened, Listener};
-use janus_model::record::LogOwner;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::ops::{RecordOp, Why};
 use janus_model::record::status::RecordStatus;
 use janus_model::run::ops::GoalFacts;
 use janus_model::run::status::SubtaskStatus;
-use janus_model::session::SessionKey;
 use janus_runs::orchestrator::Run;
-use janus_session::mcp::let_in;
 use janus_solos::solo::Solo;
 use janus_solos::solo::ops::SoloFacts;
 use std::sync::Arc;
@@ -67,20 +58,6 @@ impl OpFacts {
             OpFacts::Goal(f) => f.allowed(op),
             OpFacts::Solo(f) => f.allowed(op),
         }
-    }
-}
-
-impl Holding {
-    /// Whose log its events are in: a run's or a Solo's.
-    pub(crate) fn owner(&self) -> LogOwner {
-        match self {
-            Holding::Run(_) => LogOwner::Run,
-            Holding::Solo(_) => LogOwner::Solo,
-        }
-    }
-
-    pub(crate) fn lang(&self) -> janus_base::lang::Lang {
-        on_holding!(self, h => h.hub.lang)
     }
 }
 
@@ -190,16 +167,6 @@ impl App {
             RecordKind::Goal => OpFacts::Goal(self.runs.stored_goal_facts(row)),
             RecordKind::Solo(kind) => OpFacts::Solo(SoloFacts { kind, status: row.status, live: false }),
         }
-    }
-
-    /// The live run or Solo a request to its MCP servers comes from, when the URL's token is the
-    /// one Janus gave the session in `seat`. The token is bound to its seat, so a collaborator
-    /// cannot make itself the lead or another subtask: only the session Janus started holds the
-    /// token for it.
-    pub(crate) fn session_holder(&self, owner: LogOwner, id: &str, token: &str, seat: &SessionKey) -> Result<Holding> {
-        let holding = self.holding(id).filter(|h| h.owner() == owner).context("这个任务不在运行")?;
-        on_holding!(&holding, h => let_in(&**h, token, seat))?;
-        Ok(holding)
     }
 
     /// The live run or Solo `id` names.

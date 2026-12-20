@@ -22,7 +22,10 @@ use janus_model::record::status::RunOrigin;
 use janus_model::run::glance::GoalGlance;
 use janus_model::run::merge::MergeBack;
 use janus_model::run::origin::Origin;
+use janus_model::session::SessionKey;
+use janus_model::tools::Tools;
 use janus_session::action::{ActionReply, ActionRequest, Refused};
+use janus_session::serve::Caller;
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
@@ -60,12 +63,26 @@ pub trait GoalRuns: Send + Sync {
 }
 
 /// What the other parts ask of the team memory: goal runs, what a session that may write it is
-/// told of it; the steward, what a consolidation kept of the person's corrections. The team memory
-/// answers it.
+/// told of it and its tools on that session's `janus` server; the steward, what a consolidation
+/// kept of the person's corrections. The team memory answers it.
 pub trait TeamMemory: Send + Sync {
     /// The part of a session's system layer about team `team`'s memory, in `l`, for a session
     /// that may write it: how many memories earlier runs kept, and how to weigh them.
     fn note(&self, team: &str, l: Lang) -> String;
+
+    /// The memory tools a session with `tools` has, described in `l`.
+    fn tool_definitions(&self, tools: Tools, l: Lang) -> Vec<Value>;
+
+    /// Memory tool `name` called by the session in `seat` of `c`, which has `tools`; its error
+    /// is the text the agent reads. `None` when `name` is no memory tool.
+    fn tool(
+        &self,
+        c: &dyn Caller,
+        seat: &SessionKey,
+        tools: Tools,
+        name: &str,
+        args: &Value,
+    ) -> Option<std::result::Result<String, String>>;
 
     /// What consolidation `id` kept of the person's corrections: the preferences and ways of
     /// working it wrote or rewrote, and what the person said in the runs it was told of. `None`
