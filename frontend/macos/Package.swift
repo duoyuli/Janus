@@ -22,22 +22,39 @@ let package = Package(
         .target(name: "JanusPlatform", dependencies: ["JanusBase"]),
         // Components that take values and closures.
         .target(name: "JanusDesign", dependencies: ["JanusBase"]),
-        // The rest of the app, on the layers above. The executable below only runs it, and the tests
-        // depend on the libraries: a test target that depends on an executable makes SwiftPM compile
-        // the whole app a second time, for testing.
+        // What every page shares: the root store, the global stream, navigation and sheets, the
+        // open record, the guide and the demonstration's playback. `Tour` is the demonstration's
+        // recording (`just tour`), played back by 「观看演示」.
+        .target(name: "JanusState", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign"], resources: [.copy("Tour")]),
+        // The session card every record shows.
+        .target(name: "JanusSession", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState"]),
+        // The features, each beside the others, none using another: goal runs, chats with
+        // Loops and team memory, the steward, the settings panel.
+        .target(name: "JanusRuns", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession"]),
+        .target(name: "JanusSolos", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession"]),
+        .target(name: "JanusSteward", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession"]),
+        .target(name: "JanusSettings", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession"]),
+        // The window: the sidebar, the inbox, the teams' home, a record's page by its kind, the
+        // sheets and the menus, putting the features together.
+        .target(name: "JanusShell", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings"]),
+        // The end-to-end driver (`JANUS_SNAPSHOT_DIR`): only the executable links it, and the
+        // product reaches it only through its seams.
         .target(
-            name: "JanusKit",
-            dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign"],
-            path: "Sources/JanusKit",
-            // `Tour` is the demonstration's recording (`just tour`), played back by 「观看演示」.
-            resources: [.copy("Tour")]
+            name: "JanusDriver",
+            dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell"]
         ),
-        .executableTarget(name: "Janus", dependencies: ["JanusKit"], path: "Sources/Janus"),
+        // The composition root: it builds the services and the driver and runs the app. The tests
+        // depend on the libraries: a test target that depends on an executable makes SwiftPM
+        // compile the whole app a second time, for testing.
+        .executableTarget(name: "Janus", dependencies: ["JanusBase", "JanusPlatform", "JanusDesign", "JanusState", "JanusShell", "JanusDriver"]),
         // The steward's reader of Calendar, Reminders and Notes, run by the server from Janus.app
         // (docs/decisions/20261206-steward_apple_apps.md).
         .executableTarget(name: "janus-apple", path: "Sources/JanusApple"),
         // What the app does, through its modules.
-        .testTarget(name: "JanusTests", dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusKit"], path: "Tests/JanusTests"),
+        .testTarget(
+            name: "JanusTests",
+            dependencies: ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusState", "JanusSession", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell", "JanusDriver"]
+        ),
         // Checks that read the sources as text (conventions a compiler does not keep). They depend
         // on no module of the app, so a change to it does not relink them.
         .testTarget(name: "JanusSourceTests", path: "Tests/JanusSourceTests"),

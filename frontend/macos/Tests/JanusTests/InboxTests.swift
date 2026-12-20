@@ -1,9 +1,10 @@
 import Foundation
-import Testing
 @testable import JanusBase
-@testable import JanusKit
 @testable import JanusPlatform
+@testable import JanusSolos
+@testable import JanusState
 @testable import JanusWire
+import Testing
 
 // What waits on the person is the server's (`GET /api/inbox`, `backend/crates/janus-view/src/inbox.rs`),
 // in the app's language, with what they put off or ignored; it is tested there. These tests read

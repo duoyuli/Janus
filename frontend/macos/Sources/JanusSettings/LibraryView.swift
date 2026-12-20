@@ -1,0 +1,624 @@
+import AppKit
+import JanusBase
+import JanusDesign
+import JanusSession
+import JanusState
+import JanusWire
+import SwiftUI
+
+/// The resource library (Settings › 资源库), a tab each for skills and MCP servers. Everything in it
+/// is for every digital employee, reached only through the tab's router, which the top of the tab
+/// explains with a short animation: the Skill router (one `janus-skills` that lists them all) and
+/// the MCP router (`janus-tools`, which reaches every server on demand). Skills come from GitHub
+/// links (dragged or pasted), folders or the editor, and are listed in folding groups by where they
+/// came from; MCP servers are written or pasted. MCP values live only in Janus home.
+// @project-doc docs/domains/20261116-resource_library.md#delivery
+package struct LibraryView: View {
+    let store: AppStore
+    let library: LibraryStore
+    @Local private var query = ""
+    @Local private var link = ""
+    @Local private var adding = false
+    @Local private var checking = false
+    @Local private var picks: [String: Set<String>] = [:]
+    @Local private var folder: FolderImport = .idle
+    @Local private var folderPicks: Set<String> = []
+    @Local private var expanded: Set<String> = []
+    /// Groups opened or closed by hand; the rest follow `Self.openByDefault`.
+    @Local private var groupsOpen: [String: Bool] = [:]
+    /// Sources whose skills not yet imported are listed to pick from.
+    @Local private var choosing: Set<String> = []
+    @Local private var dropping = false
+
+    package var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) {
+                    Picker(L.text("资源类型"), selection: Binding(get: { store.libraryKind }, set: { store.libraryKind = $0 })) {
+                        Text(L.text("Skill \(count(.skill))")).tag(AppStore.LibraryKind.skill)
+                        Text(L.text("MCP \(count(.mcp))")).tag(AppStore.LibraryKind.mcp)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    Spacer(minLength: 8)
+                    TextField(store.libraryKind == .skill ? L.text("搜索 Skill") : L.text("搜索 MCP 服务器"), text: $query)
+                        .textFieldStyle(.roundedBorder).frame(width: 200)
+                }
+                Text(L.text("资源库全员可用，按需取用。改动下个任务起生效。"))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 12)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if library.library == nil { ProgressView() }
+                    else {
+                        switch store.libraryKind {
+                        case .skill: skillTab
+                        case .mcp: mcpTab
+                        }
+                    }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 20)
+            }
+        }
+        // A server being prepared reports on the global stream when it is ready.
+        .task { await library.loadLibrary() }
+    }
+
+    /// Copying skills from a folder: picking it, reading what it offers, choosing, copying. The
+    /// preview stays while copying, and comes back with any warnings after.
+    enum FolderImport {
+        case idle
+        case scanning
+        case choosing(JSON)
+        case importing(JSON)
+        var busy: Bool { switch self { case .scanning, .importing: return true; default: return false } }
+        var preview: JSON? { switch self { case .choosing(let p), .importing(let p): return p; default: return nil } }
+    }
+
+    private func items(_ kind: AppStore.LibraryKind) -> [JSON] {
+        library.libraryResources.filter { AppStore.LibraryKind.of($0) == kind }
+    }
+
+    private func count(_ kind: AppStore.LibraryKind) -> Int { items(kind).count }
+
+    private func matches(_ i: JSON) -> Bool {
+        let q = query.lowercased()
+        return q.isEmpty || "\(i["name"].str) \(i["description"].str)".lowercased().contains(q)
+    }
+
+    /// Auto-update: whether a GitHub source with new commits is fetched on its own, its imported
+    /// skills along.
+    // @project-doc docs/domains/20261116-resource_library.md#sources
+    private var autoUpdateRow: some View {
+        switchRow(L.text("自动更新 GitHub 来源"), L.text("服务每 6 小时检查一次，来源有新提交就拉取，导入的 Skill 跟着更新。关掉后只提示有更新。"),
+                  isOn: Binding(get: { library.autoUpdateSources }, set: { on in Task { await library.setAutoUpdateSources(on) } }))
+    }
+
+    /// GitHub sources with new commits, as a notice over the Skill tab.
+    @ViewBuilder private var updatesNotice: some View {
+        let updates = library.sourceUpdates
+        if !updates.isEmpty {
+            Note(text: L.text("\(updates.count) 个 GitHub 来源有更新"), tone: .blue) {
+                Button(L.text("查看")) { for s in updates { groupsOpen[Self.key(.source(s["id"].str))] = true } }.buttonStyle(.link)
+                Button(L.text("全部更新")) { Task { await library.updateSources() } }.buttonStyle(.primary)
+            }
+        }
+    }
+
+    // MARK: Skill tab
+
+    /// Three parts, top to bottom: how the Skill router works; the skills added, by where they came
+    /// from, with the ways to add one; 推荐.
+    // @project-doc docs/domains/20261116-resource_library.md#skill_router
+    @ViewBuilder private var skillTab: some View {
+        let skills = items(.skill)
+        let searched = Library.searched(library.library)
+        RouterGuide(kind: .skill, names: Library.catalogOrder(library.library, skills: skills).map { $0["name"].str }, now: skills.isEmpty
+            ? L.text("还没有 Skill。加进来就全员可用。")
+            : searched
+            ? L.text("\(skills.count) 个 Skill 全员可用，经 janus-skills 按关键词搜索。")
+            : L.text("\(skills.count) 个 Skill 全员可用，经 janus-skills 直接列出。"),
+            searched: searched)
+        let groups = Library.skillGroups(library.library, skills: skills)
+        let shown = groups.filter { query.isEmpty || $0.items.contains(where: matches) }
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader(L.text("已添加"), count: skills.count, caption: L.text("按来源分组")) {
+                if !library.librarySources.isEmpty {
+                    Button(checking ? L.text("正在检查…") : L.text("检查 GitHub 更新")) {
+                        $checking.run { await library.checkSources() }
+                    }
+                    .buttonStyle(.link).font(.callout).disabled(checking)
+                    .help(L.text("服务每 6 小时检查一次"))
+                }
+            }
+            autoUpdateRow
+            updatesNotice
+            HStack(spacing: 8) {
+                githubLink
+                Button(L.text("从文件夹…")) { scanFolder() }.disabled(folder.busy)
+                Button(L.text("新建")) { store.show(.skill(["name": "", "description": "", "content": ""])) }
+            }
+            if folder.busy { ProgressView().controlSize(.small) }
+            if let preview = folder.preview {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(preview["path"].str).fontWeight(.semibold).textSelection(.enabled)
+                        Spacer()
+                        Button(L.text("取消")) { folder = .idle }.buttonStyle(.link)
+                    }
+                    offerSelection(preview, imported: importedNames(preview), selection: $folderPicks) { importFolder(preview, $0) }
+                }
+                .padding(10)
+                .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                .disabled(folder.busy)
+            }
+            if shown.isEmpty {
+                EmptyNote(query.isEmpty ? L.text("还没有 Skill。拖个 GitHub 链接进来，或者从文件夹导入、新建、挑个推荐。") : L.text("没有匹配的 Skill"))
+            }
+            ForEach(shown) { skillGroup($0) }
+        }
+        RecommendedSection(library: library, kind: .skill, query: query)
+    }
+
+    /// A part's title: what it holds, how many, a word on how it is laid out, and its actions.
+    private func sectionHeader(_ title: String, count: Int, caption: String, @ViewBuilder actions: () -> some View) -> some View {
+        SectionTitle(title: title, count: count, note: caption, actions: actions).padding(.top, 6)
+    }
+
+    /// The main way a skill arrives: a GitHub link, dropped on the field or pasted into it.
+    private var githubLink: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "link").foregroundStyle(.secondary)
+            TextField(L.text("拖入或粘贴 GitHub 链接：仓库，或其中的一个目录"), text: $link)
+                .textFieldStyle(.plain)
+                .onSubmit(addSource)
+                .disabled(adding)
+            if adding { ProgressView().controlSize(.small); Text(L.text("正在拉取…")).font(.caption).foregroundStyle(.secondary) }
+            else {
+                Button(L.text("查找 Skill")) { addSource() }
+                    .disabled(link.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(dropping ? Color.accent.opacity(0.08) : Color.card, in: RoundedRectangle(cornerRadius: Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: Radius.control).strokeBorder(dropping ? Color.accent : Color.line, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let u = urls.first, !adding else { return false }
+            link = u.absoluteString
+            addSource()
+            return true
+        } isTargeted: { dropping = $0 }
+        .help(L.text("Janus 只读取仓库、列出 Skill，不执行任何文件。第三方内容先看再导入。"))
+    }
+
+    /// One place skills came from: a GitHub source (with its updates and the skills still to
+    /// import), a folder, or the editor.
+    @ViewBuilder private func skillGroup(_ g: SkillGroup) -> some View {
+        let list = g.items.filter(matches)
+        let open = isOpen(Self.key(g.origin), count: g.items.count)
+        let summary = L.text("\(g.items.count) 个")
+        switch g.origin {
+        case .source(let id):
+            let s = library.librarySources.first { $0["id"].str == id } ?? [:]
+            let imported = importedNames(s)
+            let rest = s["pending"].array
+            group(Self.key(g.origin), open: open, icon: "shippingbox", title: s["name"].str, caption: s["caption"].str,
+                  summary: summary) {
+                if library.updatingSources.contains(id) { ProgressView().controlSize(.small) }
+                else if s["updateAvailable"].truthy { Pill(L.text("有更新"), .blue); Button(L.text("更新")) { Task { await library.updateSources([id]) } }.controlSize(.small) }
+            } content: {
+                ForEach(list, id: \.self) { i in row(i).treeLeaf(last: rest.isEmpty && i == list.last) }
+                if !rest.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            if choosing.contains(id) { choosing.remove(id) } else { choosing.insert(id) }
+                        } label: {
+                            Label(choosing.contains(id) ? L.text("收起未导入的 Skill") : L.text("从这个仓库再导入（\(rest.count) 个未导入）"),
+                                  systemImage: choosing.contains(id) ? "minus.circle" : "plus.circle")
+                        }
+                        .buttonStyle(.link).font(.callout)
+                        if choosing.contains(id) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                offerSelection(Self.offering(s, rest), imported: imported, selection: Binding(get: { picks[id] ?? [] }, set: { picks[id] = $0 })) {
+                                    importOffers(id, $0)
+                                }
+                            }
+                            .padding(10)
+                            .background(Color.soft, in: RoundedRectangle(cornerRadius: Radius.control))
+                        }
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 8)
+                    .treeLeaf(last: true)
+                }
+            } footer: {
+                if let p = Problem(s["problem"]) { ProblemNote(problem: p, store: store, here: .library) }
+                HStack(spacing: 8) {
+                    Image(systemName: "link").font(.caption).foregroundStyle(.tertiary)
+                    Text(s["url"].str).font(.caption).foregroundStyle(.secondary).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button(L.text("删除来源…")) { removeSource(s) }.buttonStyle(.link).font(.caption)
+                        .disabled(!g.items.isEmpty).help(g.items.isEmpty ? "" : L.text("还有从它导入的 Skill 时不能删除"))
+                }
+            }
+        case .folder(let path):
+            group(Self.key(g.origin), open: open, icon: "folder", title: (path as NSString).abbreviatingWithTildeInPath,
+                  caption: L.text("本机文件夹 · 导入时的快照，展开可刷新"), summary: summary) {
+                EmptyView()
+            } content: {
+                ForEach(list, id: \.self) { i in row(i).treeLeaf(last: i == list.last) }
+            } footer: {
+                EmptyView()
+            }
+        case .created:
+            group(Self.key(g.origin), open: open, icon: "square.and.pencil", title: L.text("在 Janus 中新建"),
+                  caption: L.text("可以在 Janus 里编辑"), summary: summary) {
+                EmptyView()
+            } content: {
+                ForEach(list, id: \.self) { i in row(i).treeLeaf(last: i == list.last) }
+            } footer: {
+                EmptyView()
+            }
+        }
+    }
+
+    /// A source with only the offers given, for choosing among the skills not imported yet.
+    static func offering(_ source: JSON, _ offers: [JSON]) -> JSON {
+        var s = source
+        s["offers"] = .array(offers)
+        return s
+    }
+
+    package static func key(_ origin: SkillGroup.Origin) -> String {
+        switch origin {
+        case .source(let id): return "source:\(id)"
+        case .folder(let path): return "folder:\(path)"
+        case .created: return "created"
+        }
+    }
+
+    // MARK: MCP tab
+
+    /// Three parts, top to bottom: how the MCP router works; the servers added, with the way to add
+    /// one; 推荐.
+    /// Code mode: whether the router gives agents `run_code`, a script that calls the servers' tools.
+    private var codeModeRow: some View {
+        switchRow(L.text("代码模式"), L.text("Agent 可以用 run_code 写一段调用这些工具的 JavaScript，一步完成多次调用。"),
+                  isOn: Binding(get: { library.codeMode }, set: { on in Task { await library.setCodeMode(on) } }))
+    }
+
+    /// A library setting: its name and what it does, with its switch.
+    private func switchRow(_ title: String, _ caption: String, isOn: Binding<Bool>) -> some View {
+        Card(padding: 0, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.callout.weight(.semibold))
+                    Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Toggle(title, isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 12)
+        }
+    }
+
+    // @project-doc docs/domains/20261116-resource_library.md#mcp_router
+    @ViewBuilder private var mcpTab: some View {
+        let servers = items(.mcp)
+        RouterGuide(kind: .mcp, names: servers.map { $0["name"].str }, now: servers.isEmpty
+            ? L.text("还没有 MCP 服务器。加进来就全员可用。")
+            : L.text("\(servers.count) 个服务器全员可用，经 janus-tools 一个入口取用。"))
+        codeModeRow
+        VStack(alignment: .leading, spacing: 10) {
+            sectionHeader(L.text("已添加"), count: servers.count, caption: L.text("全员可用，经 janus-tools 取用")) {
+                Button(L.text("添加服务器")) { Task { await library.editMcp(nil) } }
+                    .help(L.text("填表单，或切到 JSON 贴 README 里的配置"))
+            }
+            Text(L.text("值只存在本机，不进数据库、任务记录和事件。")).font(.caption).foregroundStyle(.secondary)
+            let shown = servers.filter(matches)
+            if shown.isEmpty {
+                EmptyNote(query.isEmpty ? L.text("还没有 MCP 服务器") : L.text("没有匹配的 MCP 服务器"))
+            } else {
+                Card(padding: 0, spacing: 0) {
+                    ForEach(shown, id: \.self) { i in
+                        if i != shown.first { Divider().padding(.leading, Self.inset + Self.tile + 10) }
+                        HStack(alignment: .top, spacing: 10) {
+                            IconTile(symbol: Library.Transport.of(i) == .stdio ? "terminal" : "globe", size: Self.tile)
+                                .padding(.top, 3)
+                                .help(Library.Transport.of(i) == .stdio ? L.text("命令启动") : L.text("由 Janus 连接"))
+                            row(i)
+                        }
+                        .padding(.horizontal, Self.inset).padding(.vertical, 4)
+                    }
+                }
+            }
+        }
+        RecommendedSection(library: library, kind: .mcp, query: query)
+    }
+
+    // MARK: Pieces
+
+    /// Skill groups up to this size start open; bigger ones start folded.
+    static let openByDefault = 6
+
+    /// A group is open when opened by hand, when a search finds something in it, or when it is small.
+    private func isOpen(_ key: String, count: Int) -> Bool {
+        if !query.isEmpty { return true }
+        return groupsOpen[key] ?? (count <= Self.openByDefault)
+    }
+
+    /// A folding group: a card whose header says what it is and how many, with its rows hanging
+    /// from the header's icon on a tree line, and a footer bar for what belongs to the group itself.
+    private func group(_ key: String, open: Bool, icon: String, title: String, caption: String, summary: String,
+                       @ViewBuilder trailing: () -> some View, @ViewBuilder content: () -> some View,
+                       @ViewBuilder footer: () -> some View) -> some View {
+        let footer = footer()
+        return Card(padding: 0, spacing: 0) {
+            HStack(spacing: 8) {
+                FoldButton(open: open, spacing: Self.headerGap, hoverable: false) { groupsOpen[key] = !open } label: {
+                    IconTile(symbol: icon, size: Self.tile)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.body.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                        Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .padding(.leading, 2)
+                    Spacer(minLength: 8)
+                }
+                .help(open ? L.text("收起") : L.text("展开"))
+                .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+                trailing()
+                Pill(summary)
+            }
+            .padding(.horizontal, Self.inset).padding(.top, 10).padding(.bottom, open ? 4 : 10)
+            if open {
+                VStack(alignment: .leading, spacing: 0) { content() }
+                    .padding(.leading, Self.inset + 18 + Self.headerGap + Self.tile / 2)
+                    .padding(.trailing, Self.inset).padding(.bottom, 8)
+                if !(footer is EmptyView) {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 8) { footer }
+                        .padding(.horizontal, Self.inset).padding(.vertical, 8)
+                        .background(Color.soft.opacity(0.6))
+                }
+            }
+        }
+        .animation(Motion.quick, value: open)
+    }
+
+    /// A group header's measures; the tree line hangs from the middle of its icon tile.
+    private static let inset: CGFloat = 12
+    private static let headerGap: CGFloat = 8
+    private static let tile: CGFloat = 28
+
+    /// One resource: name, a line of description, what keeps it from working (amber), and
+    /// at the end of the line the fold for the rest, so it never looks like the group's own fold.
+    private func row(_ i: JSON) -> some View {
+        let id = i["id"].str
+        let open = expanded.contains(id)
+        let warning = i["warning"].str
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button {
+                    if open { expanded.remove(id) } else { expanded.insert(id) }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(i["name"].str).font(.system(.callout, design: .monospaced).weight(.medium)).lineLimit(1)
+                        Text(i["description"].truthy ? i["description"].str : i["endpoint"].str).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        Spacer(minLength: 8)
+                        if !warning.isEmpty { Text(warning).font(.caption).foregroundStyle(Tone.amber.color).lineLimit(1) }
+                        if !i["warmStatus"]["badge"].isNull { WarmBadge(badge: i["warmStatus"]["badge"]) }
+                        DisclosureChevron(open: open)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                    .hoverable(Radius.control)
+                }
+                .buttonStyle(.plain)
+                .help(open ? L.text("收起") : L.text("展开详情"))
+                .accessibilityValue(open ? L.text("已展开") : L.text("已收起"))
+            }
+            if open { details(i).padding(.horizontal, 8).padding(.bottom, 8) }
+        }
+        .padding(.vertical, 1)
+    }
+
+    private func details(_ i: JSON) -> some View {
+        let mcp = AppStore.LibraryKind.of(i) == .mcp
+        let lines = [i["endpoint"].str, i["description"].str, i["originText"].str, i["varsText"].str,
+                     Library.Transport.of(i) == .stdio ? L.text("同一任务共用一个进程，用到才启动") : "", mcp ? "" : Library.usage(i, now: L.nowMs())].filter { !$0.isEmpty }
+        return VStack(alignment: .leading, spacing: 3) {
+            ForEach(lines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            // How findable the skill is: the agent picks it by its description alone.
+            ForEach(i["hintTexts"].strings, id: \.self) { Text($0).font(.caption).foregroundStyle(Tone.amber.color).textSelection(.enabled) }
+            if mcp {
+                WarmLine(status: i["warmStatus"]) { Task { await store.warmMcp(i["id"].str) } }
+                McpToolList(title: i["toolsTitle"].str, tools: i["tools"].array)
+            }
+            HStack(spacing: 12) {
+                if mcp || Library.Origin.of(i) == .created { Button(L.text("编辑")) { edit(i) }.buttonStyle(.link) }
+                else { Button(L.text("查看")) { DocumentWindow.openSkill(store, id: i["id"].str, name: i["name"].str) }.buttonStyle(.link).help(L.text("只读查看 SKILL.md")) }
+                if Library.Origin.of(i) == .folder { Button(L.text("刷新")) { refresh(i) }.buttonStyle(.link).help(L.text("从原文件夹重新复制")) }
+                Button(L.text("删除")) { library.removeMcp(i) }.buttonStyle(.link)
+            }
+            .padding(.top, 2)
+        }
+    }
+
+    private func importedNames(_ preview: JSON) -> [String: String] {
+        Dictionary(preview["imported"].array.map { ($0["path"].str, $0["name"].str) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    @ViewBuilder private func offerSelection(
+        _ preview: JSON,
+        imported: [String: String],
+        selection: Binding<Set<String>>,
+        onImport: @escaping ([String]) -> Void
+    ) -> some View {
+        let offers = preview["offers"].array
+        let available = offers.map { $0["path"].str }.filter { imported[$0] == nil }
+        let chosen = available.filter { selection.wrappedValue.contains($0) }
+        ForEach(offers, id: \.self) { o in
+            let path = o["path"].str
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if let name = imported[path] {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.green.color).frame(width: 16)
+                    offerText(o, extra: name == o["name"].str ? L.text("已导入") : L.text("已导入为 \(name)"))
+                } else {
+                    Toggle(isOn: Binding(get: { selection.wrappedValue.contains(path) }, set: { on in
+                        var set = selection.wrappedValue
+                        if on { set.insert(path) } else { set.remove(path) }
+                        selection.wrappedValue = set
+                    })) { offerText(o, extra: "") }
+                    .toggleStyle(.checkbox)
+                }
+            }
+        }
+        ForEach(preview["warnings"].strings, id: \.self) { w in
+            Text("⚠ \(L.catalogText(w))").font(.caption).foregroundStyle(Tone.amber.color)
+        }
+        if !available.isEmpty {
+            HStack {
+                Button(chosen.count == available.count ? L.text("全不选") : L.text("全选")) {
+                    selection.wrappedValue = chosen.count == available.count ? [] : Set(available)
+                }
+                .buttonStyle(.link)
+                Spacer()
+                Button(L.text("导入所选（\(chosen.count)）")) { onImport(chosen) }
+                    .buttonStyle(.primary).disabled(chosen.isEmpty)
+            }
+        }
+    }
+
+    private func offerText(_ o: JSON, extra: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                Text(o["name"].str).fontWeight(.medium)
+                if !extra.isEmpty { Text(extra).font(.caption).foregroundStyle(.secondary) }
+            }
+            Text([o["description"].str, o["path"].str].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+        }
+    }
+
+    // MARK: Actions
+
+    private func edit(_ i: JSON) {
+        guard AppStore.LibraryKind.of(i) == .skill else { Task { await library.editMcp(i) }; return }
+        Task {
+            do {
+                let full = try await library.librarySkill(i["id"].str)
+                store.show(.skill(["id": full["id"], "name": full["name"], "content": full["content"]]))
+            } catch { store.fail(error) }
+        }
+    }
+
+    private func refresh(_ i: JSON) {
+        Task { await library.refreshResource(i["id"].str) }
+    }
+
+    private func scanFolder() {
+        guard !folder.busy else { return }
+        guard let u = chooseFolder(prompt: L.text("查找 Skill"), message: L.text("选择一个 Skill 文件夹，或包含多个 Skill 的父文件夹")) else { return }
+        let before = folder
+        folder = .scanning
+        Task {
+            do {
+                let preview = try await library.scanSkillFolder(u.path)
+                let imported = importedNames(preview)
+                folderPicks = Set(preview["offers"].array.map { $0["path"].str }.filter { imported[$0] == nil })
+                folder = .choosing(preview)
+            } catch {
+                folder = before
+                store.fail(error)
+            }
+        }
+    }
+
+    private func importFolder(_ preview: JSON, _ paths: [String]) {
+        guard case .choosing = folder else { return }
+        folder = .importing(preview)
+        Task {
+            do {
+                let result = try await library.importSkills(from: preview["path"], paths)
+                let imported = result["imported"].array
+                if result["warnings"].strings.isEmpty {
+                    folder = .idle
+                } else {
+                    var updated = preview
+                    updated["imported"] = .array(preview["imported"].array + imported)
+                    updated["warnings"] = result["warnings"]
+                    folder = .choosing(updated)
+                }
+                if !imported.isEmpty {
+                    store.show(L.text("已导入 \(imported.map { $0["name"].str }.joined(separator: L.text("、")))"))
+                }
+            } catch {
+                folder = .choosing(preview)
+                store.fail(error)
+            }
+        }
+    }
+
+    private func addSource() {
+        let url = link.trimmingCharacters(in: .whitespaces)
+        guard !url.isEmpty, !adding else { return }
+        $adding.run {
+            do {
+                let s = try await library.addLibrarySource(url)
+                link = ""
+                picks[s["id"].str] = Set(s["offers"].array.map { $0["path"].str })
+                groupsOpen[Self.key(.source(s["id"].str))] = true
+                choosing.insert(s["id"].str)
+                store.show(L.text("找到 \(s["offers"].array.count) 个 Skill，选择要导入的"))
+            } catch { store.fail(error) }
+        }
+    }
+
+    private func importOffers(_ id: String, _ paths: [String]) {
+        Task {
+            do {
+                let imported = try await library.importFromSource(id, paths)
+                picks[id] = []
+                store.show(L.text("已导入 \(imported.map { $0["name"].str }.joined(separator: L.text("、")))"))
+            } catch { store.fail(error) }
+        }
+    }
+
+    private func removeSource(_ s: JSON) {
+        guard confirm(L.text("删除来源 \(s["url"].str)？"), L.text("本机的仓库副本会删除。还有从它导入的资源时不能删除。"), ok: L.text("删除")) else { return }
+        Task { await library.deleteLibrarySource(s["id"].str) }
+    }
+}
+
+/// The line a group's rows hang on: down from the header's icon, with a short branch to each row
+/// and a rounded end at the last one.
+private struct TreeGuide: Shape {
+    let last: Bool
+    /// Where the branch meets a row: the middle of its first line.
+    static let branch: CGFloat = 16
+    static let width: CGFloat = 22
+
+    func path(in r: CGRect) -> Path {
+        let x = r.minX + 0.5, y = r.minY + Self.branch, end = r.minX + 12
+        var p = Path()
+        p.move(to: CGPoint(x: x, y: r.minY))
+        if last {
+            p.addLine(to: CGPoint(x: x, y: y - 6))
+            p.addQuadCurve(to: CGPoint(x: x + 6, y: y), control: CGPoint(x: x, y: y))
+            p.addLine(to: CGPoint(x: end, y: y))
+        } else {
+            p.addLine(to: CGPoint(x: x, y: r.maxY))
+            p.move(to: CGPoint(x: x, y: y))
+            p.addLine(to: CGPoint(x: end, y: y))
+        }
+        return p
+    }
+}
+
+private extension View {
+    /// One row of a group, hung on the group's tree line.
+    func treeLeaf(last: Bool) -> some View {
+        padding(.leading, TreeGuide.width)
+            .background(alignment: .leading) {
+                TreeGuide(last: last).stroke(Color.line, lineWidth: 1).frame(width: TreeGuide.width)
+            }
+    }
+}

@@ -48,11 +48,11 @@ import Testing
         ("NSHostingController(", ["JanusDesign/Layout.swift"], window),
         ("NSWindow(", ["JanusDesign/Layout.swift"], window),
         ("NSPanel(", ["JanusDesign/Layout.swift"], window),
-        ("Window(", ["JanusKit/App.swift"], one),
-        ("WindowGroup", ["JanusKit/App.swift"], one),
-        (".sheet(", ["JanusKit/Shell/MainView.swift", "JanusKit/Shell/RootView.swift"], "make the sheet a kind of AppSheet, shown by SheetRouter"),
-        ("NavigationSplitView", ["JanusKit/Shell/MainView.swift"], split),
-        ("HSplitView", ["JanusKit/Session/DiffReview.swift"], split),
+        ("Window(", ["Janus/App.swift"], one),
+        ("WindowGroup", ["Janus/App.swift"], one),
+        (".sheet(", ["JanusShell/MainView.swift", "JanusShell/RootView.swift"], "make the sheet a kind of AppSheet, shown by SheetRouter"),
+        ("NavigationSplitView", ["JanusShell/MainView.swift"], split),
+        ("HSplitView", ["JanusSession/DiffReview.swift"], split),
         ("VSplitView", [], split),
         (".inspector(", [], split),
     ]
@@ -75,11 +75,11 @@ import Testing
         }
     }
     let files = Dictionary(uniqueKeysWithValues: try sources().map { ($0.path, $0.text) })
-    if !(files["JanusKit/App.swift"] ?? "").contains(".windowRoot(least:") {
-        found.append("JanusKit/App.swift: the main window's root goes through windowRoot(least:)")
+    if !(files["Janus/App.swift"] ?? "").contains(".windowRoot(least:") {
+        found.append("Janus/App.swift: the main window's root goes through windowRoot(least:)")
     }
-    if !(files["JanusKit/Shell/MainView.swift"] ?? "").contains(".detailPage()") {
-        found.append("JanusKit/Shell/MainView.swift: the detail column goes through detailPage()")
+    if !(files["JanusShell/MainView.swift"] ?? "").contains(".detailPage()") {
+        found.append("JanusShell/MainView.swift: the detail column goes through detailPage()")
     }
     #expect(found.isEmpty, "make windows, sheets and popovers where they get their own smallest size: \(found)")
 }
@@ -96,20 +96,4 @@ private func calls(of name: String, in code: String) -> [String.Index] {
         from = r.upperBound
     }
     return found
-}
-
-/// The end-to-end driver reaches the app only through its seams (docs/operations/20261217-macos_tests.md#seams):
-/// `SystemEffects`, `Probes` and `ResponseTap`, handed in by the composition root (`App.swift`).
-/// A product file that names the driver had come to branch on it (`Snapshots.active`), eight of them.
-@Test func onlyTheCompositionRootNamesTheDriver() throws {
-    let driver = ["Snapshots", "QuietWindows", "DriverEffects", "DriverProbes", "TourRecorder", "MemoryLoginItem"]
-    var found: [String] = []
-    for file in try sources() where !file.path.hasPrefix("JanusKit/Driver/") && file.path != "JanusKit/App.swift" {
-        for (n, code) in file.code.enumerated() {
-            for name in driver where code.range(of: "\\b\(name)\\b", options: .regularExpression) != nil {
-                found.append("\(file.path):\(n + 1) \(name)")
-            }
-        }
-    }
-    #expect(found.isEmpty, "reach the driver through a seam: \(found)")
 }

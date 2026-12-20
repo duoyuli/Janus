@@ -1,7 +1,7 @@
-import Testing
 @testable import JanusBase
-@testable import JanusKit
+@testable import JanusSettings
 @testable import JanusWire
+import Testing
 
 /// Hiding a path adds it once; showing it again takes it out.
 @Test func theHiddenListTakesAPathOnceAndGivesItBack() {

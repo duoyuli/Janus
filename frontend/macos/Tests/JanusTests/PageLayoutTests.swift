@@ -1,11 +1,14 @@
 import AppKit
-import SwiftUI
-import Testing
 @testable import JanusBase
 @testable import JanusDesign
-@testable import JanusKit
 @testable import JanusPlatform
+@testable import JanusSettings
+@testable import JanusShell
+@testable import JanusState
+@testable import JanusSteward
 @testable import JanusWire
+import SwiftUI
+import Testing
 
 /// A consolidation page as it is built: its heading, what the consolidation came to (a `Note` whose
 /// text sizes to its content) and the conversation, which takes the rest.

@@ -1,8 +1,7 @@
 import AppKit
+@testable import JanusDesign
 import SwiftUI
 import Testing
-@testable import JanusDesign
-@testable import JanusKit
 
 /// Columns that fit keep their content's width, stretched to the width offered.
 @Test func tableColumnsThatFitStretchToTheWidth() {

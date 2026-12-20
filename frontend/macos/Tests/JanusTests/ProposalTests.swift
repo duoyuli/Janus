@@ -1,8 +1,9 @@
 import Foundation
-import Testing
 @testable import JanusBase
-@testable import JanusKit
+@testable import JanusShell
+@testable import JanusState
 @testable import JanusWire
+import Testing
 
 /// A proposal that could not be read is not said to be taken care of: the service gone shows as
 /// a problem with 「重试」, and no sheet opens. The store's API points at a closed port.

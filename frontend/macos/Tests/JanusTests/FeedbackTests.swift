@@ -1,6 +1,6 @@
 import Foundation
+@testable import JanusState
 import Testing
-@testable import JanusKit
 
 private func query(_ url: URL) -> [String: String] {
     Dictionary(uniqueKeysWithValues: (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []).map { ($0.name, $0.value ?? "") })

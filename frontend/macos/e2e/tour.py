@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The demonstration's recording in frontend/macos/Sources/JanusKit/Tour
+"""The demonstration's recording in frontend/macos/Sources/JanusState/Tour
 (docs/operations/20261206-e2e_tests.md#tour).
 
 On the screenshots' demonstration data (screenshots.py), with the scripted agent doing the work,
@@ -146,7 +146,7 @@ def record(s, out):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--lang", action="append", choices=sorted(TEXTS), help="only these languages (repeatable)")
-    p.add_argument("--out", default=os.path.join(ROOT, "frontend", "macos", "Sources", "JanusKit", "Tour"), help="where the recordings go")
+    p.add_argument("--out", default=os.path.join(ROOT, "frontend", "macos", "Sources", "JanusState", "Tour"), help="where the recordings go")
     p.add_argument("--keep", action="store_true", help=f"keep {BASE} (the last language's home and logs)")
     a = p.parse_args()
     out = os.path.abspath(a.out)

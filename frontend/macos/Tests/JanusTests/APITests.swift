@@ -1,8 +1,7 @@
 import Foundation
-import Testing
 @testable import JanusBase
-@testable import JanusKit
 @testable import JanusWire
+import Testing
 
 /// Every request says the app's language, after whatever the path already asks.
 @Test func everyRequestSaysTheAppsLanguage() {

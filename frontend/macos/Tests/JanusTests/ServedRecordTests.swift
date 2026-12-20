@@ -1,10 +1,11 @@
 import Foundation
-import Testing
 @testable import JanusBase
 @testable import JanusDesign
-@testable import JanusKit
 @testable import JanusPlatform
+@testable import JanusSolos
+@testable import JanusState
 @testable import JanusWire
+import Testing
 
 // The run's state is the server's (`GET /api/runs/{id}/view`, `backend/crates/janus-view/src/lib.rs`); what it
 // works out is tested there. These tests read the served shape and the app's own display code.

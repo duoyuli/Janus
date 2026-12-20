@@ -1,6 +1,8 @@
 import Foundation
-@testable import JanusKit
+@testable import JanusDriver
 import JanusPlatform
+@testable import JanusShell
+@testable import JanusState
 import JanusWire
 
 extension AppServices {
@@ -13,6 +15,6 @@ extension AppStores {
     /// The stores of a server at `api` (by default one that is not there), assembled as the app
     /// assembles them.
     @MainActor static func forTests(_ api: API = API(base: URL(string: "http://127.0.0.1:9")!), permissions: MacPermissions? = nil) -> AppStores {
-        AppDelegate.assemble(.forTests())(api, permissions)
+        AppStores.assemble(.forTests())(api, permissions)
     }
 }

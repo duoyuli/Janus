@@ -1,6 +1,6 @@
 import AppKit
+@testable import JanusSession
 import Testing
-@testable import JanusKit
 
 /// The brightness of the color `ShimmerView` hands its `index`th text layer, read outside any
 /// appearance: what the layer draws with, whatever appearance it draws in.

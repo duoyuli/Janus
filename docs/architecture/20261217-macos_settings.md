@@ -15,7 +15,7 @@
 <a id="screens_settings"></a>
 ## 设置面板
 
-设置（⌘,）是浮在主界面中央的面板（`Settings/SettingsView.swift`，`AppStore.showingSettings`），不另开窗口：后面是压暗的主界面，点面板左上角的红色关闭按钮、空白处或 Esc 关闭，关闭后回到打开设置前的页面，页面状态不变。关闭按钮（`WindowCloseButton`）照系统窗口的关闭按钮画：红色圆点、细描边，鼠标移上去才显示深色的 ×，按下时变深，浅色和深色外观下一样；它放在窗口红绿灯的位置，「设置」标题在它下面，和侧栏项对齐。面板只画这一个圆点，不画没有用处的黄、绿两个。按钮是画出来的，不用 AppKit 的系统按钮：系统按钮离开标题栏后，悬停显示 × 要靠私有接口，应用在后台时还会变灰。左侧分类和主窗口侧栏是同一种行（`SidebarItem`），打开的那一项同样是白色卡片；面板不再重复分类的名字作标题，直接从设置项开始，见[层级](20261206-macos_ui_conventions.md#hierarchy)。左侧的分类按服务的对象分组，组名用主窗口侧栏的灰色小标题（`SidebarHeading`）：「应用」是通用、权限、手机访问；「对话与团队」是 Agent、数字员工、资源库、用量；「管家」是管家；「关于」单独固定在最下面（`AppStore.SettingsTab` 按这个顺序列出九栏；管家见[设置 › 管家](20261206-macos_steward_pages.md#steward_settings)，手机访问见[手机访问](#phone_access)，反馈见[反馈](20261031-frontend.md#feedback)）。关于整个应用或一个对象整体的设置（语言、权限、管家的名字和模型、数字员工绑定的 Agent 等）放在这里的某一栏；和某个功能连在一起的设置留在那个功能的页面上，挨着它影响的东西（例如管家的简报时间在简报页、整理间隔在 Wiki 上）。
+设置（⌘,）是浮在主界面中央的面板（`JanusSettings/SettingsView.swift`，`AppStore.showingSettings`），不另开窗口：后面是压暗的主界面，点面板左上角的红色关闭按钮、空白处或 Esc 关闭，关闭后回到打开设置前的页面，页面状态不变。关闭按钮（`WindowCloseButton`）照系统窗口的关闭按钮画：红色圆点、细描边，鼠标移上去才显示深色的 ×，按下时变深，浅色和深色外观下一样；它放在窗口红绿灯的位置，「设置」标题在它下面，和侧栏项对齐。面板只画这一个圆点，不画没有用处的黄、绿两个。按钮是画出来的，不用 AppKit 的系统按钮：系统按钮离开标题栏后，悬停显示 × 要靠私有接口，应用在后台时还会变灰。左侧分类和主窗口侧栏是同一种行（`SidebarItem`），打开的那一项同样是白色卡片；面板不再重复分类的名字作标题，直接从设置项开始，见[层级](20261206-macos_ui_conventions.md#hierarchy)。左侧的分类按服务的对象分组，组名用主窗口侧栏的灰色小标题（`SidebarHeading`）：「应用」是通用、权限、手机访问；「对话与团队」是 Agent、数字员工、资源库、用量；「管家」是管家；「关于」单独固定在最下面（`AppStore.SettingsTab` 按这个顺序列出九栏；管家见[设置 › 管家](20261206-macos_steward_pages.md#steward_settings)，手机访问见[手机访问](#phone_access)，反馈见[反馈](20261031-frontend.md#feedback)）。关于整个应用或一个对象整体的设置（语言、权限、管家的名字和模型、数字员工绑定的 Agent 等）放在这里的某一栏；和某个功能连在一起的设置留在那个功能的页面上，挨着它影响的东西（例如管家的简报时间在简报页、整理间隔在 Wiki 上）。
 
 首次打开时显示「通用」，之后回到上次的面板。通用页只放应用的偏好，从上到下是语言、时区、外观、发送消息和开机时打开：用下拉菜单选择语言，时区见[时区](20261031-frontend.md#ui_time_zone)，用 `ChoiceBar` 选择系统、浅色或深色外观，用同样的 `ChoiceBar` 选择「⌘↩ 发送」或「↩ 发送」（默认 ↩，见[发送键](20261206-macos_ui_conventions.md#send_key)，说明写现在怎样换行），开机时打开是一个默认关闭的开关（见[开机时打开](20261031-frontend.md#launch_at_login)），改了立即生效。
 
@@ -30,14 +30,14 @@
 <a id="screens_settings_agents"></a>
 ## 设置：Agent
 
-「Agent」页（`AgentsSettingsView`，`Settings/AgentsSettingsView.swift`）列出对话和数字员工所用的 Agent：每个 Agent 一张卡片，有状态、登录、检查、编辑、删除；添加和编辑 Agent 的表单顶部写着这种 Agent 的限制（类型的 `note`，例如 Pi 不能担任负责人、没有权限模式），没有空状态的快捷添加按服务端的类型逐个列出；表单底部只有「取消」和「创建」（编辑时是「保存」），保存后表单关闭、立即开始配置检查（需要账号登录的先登录），进度显示在卡片上；卡片底部是它用的运行组件（`RuntimeLine`，见 [运行组件管理](20261031-runtimes.md)）：一行次要文字写当前版本，只有一个已安装版本时到此为止；有两个或更多版本、或当前版本已固定时，版本后是一个灰色的「切回历史版本」菜单，列出其他已安装版本（固定时首项是「恢复自动更新（<最新版本>）」），固定时行内写「不会自动更新」。自动升级在后台进行，服务端发 `runtimes` 通知时应用重读运行组件，行内只显示「更新中…」，完成不弹 Toast，设置页开着时最多 10 分钟显示「已自动更新」；失败时行内是警示色的「更新没成功」和「查看原因」，「查看原因」弹出服务端措辞的原因、Janus 自己记录的最近步骤（服务端给的 `line.notes`，收在「最近日志」里，不含安装工具的命令行和输出，完整日志经「查看日志」在独立窗口打开）、重试和查看日志；没装时写「运行组件还没装」和轻量的「安装」。这一行没有检查更新、升级、最新版本或检查时间，ACP 不再单独成页。
+「Agent」页（`AgentsSettingsView`，`JanusSettings/AgentsSettingsView.swift`）列出对话和数字员工所用的 Agent：每个 Agent 一张卡片，有状态、登录、检查、编辑、删除；添加和编辑 Agent 的表单顶部写着这种 Agent 的限制（类型的 `note`，例如 Pi 不能担任负责人、没有权限模式），没有空状态的快捷添加按服务端的类型逐个列出；表单底部只有「取消」和「创建」（编辑时是「保存」），保存后表单关闭、立即开始配置检查（需要账号登录的先登录），进度显示在卡片上；卡片底部是它用的运行组件（`RuntimeLine`，见 [运行组件管理](20261031-runtimes.md)）：一行次要文字写当前版本，只有一个已安装版本时到此为止；有两个或更多版本、或当前版本已固定时，版本后是一个灰色的「切回历史版本」菜单，列出其他已安装版本（固定时首项是「恢复自动更新（<最新版本>）」），固定时行内写「不会自动更新」。自动升级在后台进行，服务端发 `runtimes` 通知时应用重读运行组件，行内只显示「更新中…」，完成不弹 Toast，设置页开着时最多 10 分钟显示「已自动更新」；失败时行内是警示色的「更新没成功」和「查看原因」，「查看原因」弹出服务端措辞的原因、Janus 自己记录的最近步骤（服务端给的 `line.notes`，收在「最近日志」里，不含安装工具的命令行和输出，完整日志经「查看日志」在独立窗口打开）、重试和查看日志；没装时写「运行组件还没装」和轻量的「安装」。这一行没有检查更新、升级、最新版本或检查时间，ACP 不再单独成页。
 
 <a id="screens_settings_employees"></a>
 ## 设置：数字员工
 
-「数字员工」页（`EmployeesSettingsView`，`Settings/EmployeesSettingsView.swift`）是按分组列出的数字员工（编辑器从上到下是名称、职责、分组、「可以担任负责人」和「可以在对话里提议数字员工」两个开关、指令、由谁来做（Agent、模型、推理强度）、权限和会话选项；职责下方说明负责人按这段描述派子任务，指令下方用统一文案说明指令作为系统提示词交给 Agent、整个会话有效；默认数字员工改过的职责或指令有新版默认文本（`seedUpdates`）时，在对应输入框下方提示，可以展开查看新版，选「采用新版」或「保留我的」；[执行统计](../domains/20261031-agents_and_employees.md#employee_stats)显示在编辑器标题下）。
+「数字员工」页（`EmployeesSettingsView`，`JanusSettings/EmployeesSettingsView.swift`）是按分组列出的数字员工（编辑器从上到下是名称、职责、分组、「可以担任负责人」和「可以在对话里提议数字员工」两个开关、指令、由谁来做（Agent、模型、推理强度）、权限和会话选项；职责下方说明负责人按这段描述派子任务，指令下方用统一文案说明指令作为系统提示词交给 Agent、整个会话有效；默认数字员工改过的职责或指令有新版默认文本（`seedUpdates`）时，在对应输入框下方提示，可以展开查看新版，选「采用新版」或「保留我的」；[执行统计](../domains/20261031-agents_and_employees.md#employee_stats)显示在编辑器标题下）。
 
-已有的数字员工在编辑器底部有「历史版本…」（`EmployeeHistoryView`，`Settings/EmployeeHistoryView.swift`，状态在 `AgentsStore.employeeHistory`）：表单的位置换成每一版的列表，新的在前，每版一行写第几版、谁改的、时间、原因和改了哪些项，最新一版标「当前版本」；点一版打开它和上一版的对比，指令以外改了的项写改前改后，指令按行标出删除和新增，没变的行由服务端收成一句。打开的不是当前版本时，底部的主按钮是「恢复到这一版」：表单里有没保存的修改时先确认放弃，恢复后编辑器关上，提示「已恢复到第 N 版」。「返回编辑」回到表单，表单里写了一半的内容还在。文字都是服务端写好的，见[历史版本](../domains/20261031-agents_and_employees.md#employee_history)。
+已有的数字员工在编辑器底部有「历史版本…」（`EmployeeHistoryView`，`JanusSettings/EmployeeHistoryView.swift`，状态在 `AgentsStore.employeeHistory`）：表单的位置换成每一版的列表，新的在前，每版一行写第几版、谁改的、时间、原因和改了哪些项，最新一版标「当前版本」；点一版打开它和上一版的对比，指令以外改了的项写改前改后，指令按行标出删除和新增，没变的行由服务端收成一句。打开的不是当前版本时，底部的主按钮是「恢复到这一版」：表单里有没保存的修改时先确认放弃，恢复后编辑器关上，提示「已恢复到第 N 版」。「返回编辑」回到表单，表单里写了一半的内容还在。文字都是服务端写好的，见[历史版本](../domains/20261031-agents_and_employees.md#employee_history)。
 
 数字员工在接口和数据里叫 `employee`，负责人叫 `lead`。数字员工编辑器不选资源：资源库里的 Skill 和 MCP 每个员工都有。新建团队时，预设启用负责人所在分组里绑定了 Agent 的数字员工；负责人不在任何分组时，启用所有绑定了 Agent 的数字员工。
 
@@ -53,7 +53,7 @@
 
 页面顶部说明资源库里的每项资源都给所有数字员工、经两个路由按需取用，任务开始时固定资源，这里的改动从下一个任务起生效。每个标签从上到下分三块：路由说明、已添加的资源、推荐。
 
-最上面是路由说明卡片（`RouterGuide`，`Settings/RouterGuide.swift`），讲清楚这个标签的路由怎样工作，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)：左边是一张示意图，每 2.6 秒换到下一步，每一步是一张定格的图，画的是这一步正在发生的那一刻（副本正滑进路由、描述正送往会话、`SKILL.md` 正读回来，第一次调用正到达刚启动的服务器），换步时用 `Motion.quick` 淡入淡出，不逐帧画（见[实现约束](20261206-macos_ui_conventions.md#constraints)）；右边是对应的几步文字，当前那一步高亮，点某一步跳到那一步；系统开了「减弱动态效果」时停在最后一步，步骤作为普通列表显示。Skill 路由的四步是收进路由（任务开始时放进资源包的隐藏目录）、只占一条描述（`janus-skills` 的描述写明开始任务时先读它，带上各 Skill 的名字和描述片段；Agent 按自己的 Skill 机制加载它，会话说明里不再写它）、先查目录（按服务端的 `skillRouter.catalog` 二选一：目录直接列出每个 Skill，或 Skill 较多时 Agent 按关键词搜 `catalog.txt`）、用到再读（Agent 读对应的 `SKILL.md`，每次读取都记下来）；MCP 路由的四步是只多一个入口（`janus-tools` 的说明列出各服务器和工具，Agent 用 `find_tools` 查、`call_tool` 调用，`run_code` 一步串起多次调用；示意图里 `janus-tools` 下写「三个工具」）、用到才启动（HTTP、SSE 服务器由 Janus 连接）、同一个任务共用（一个任务只运行一份）、闲置就停（闲置 10 分钟后停止、下次用到再启动，任务停止、取消或失败时全部停止）。示意图用资源库里真实的名字（Skill、MCP 服务器），Skill 按目录的顺序排（被读过的会话多的在前，`Library.catalogOrder`），没有时用示例名字并标出「示例」。卡片底部一行说明当前资源库在路由下的实际情况（例如 21 个 Skill 都经 `janus-skills`，目录直接列出还是按关键词搜索），说明可以收起，收起状态记在本机设置里。
+最上面是路由说明卡片（`RouterGuide`，`JanusSettings/RouterGuide.swift`），讲清楚这个标签的路由怎样工作，见 [Run 和会话怎样拿到资源](../domains/20261116-resource_library.md#delivery)：左边是一张示意图，每 2.6 秒换到下一步，每一步是一张定格的图，画的是这一步正在发生的那一刻（副本正滑进路由、描述正送往会话、`SKILL.md` 正读回来，第一次调用正到达刚启动的服务器），换步时用 `Motion.quick` 淡入淡出，不逐帧画（见[实现约束](20261206-macos_ui_conventions.md#constraints)）；右边是对应的几步文字，当前那一步高亮，点某一步跳到那一步；系统开了「减弱动态效果」时停在最后一步，步骤作为普通列表显示。Skill 路由的四步是收进路由（任务开始时放进资源包的隐藏目录）、只占一条描述（`janus-skills` 的描述写明开始任务时先读它，带上各 Skill 的名字和描述片段；Agent 按自己的 Skill 机制加载它，会话说明里不再写它）、先查目录（按服务端的 `skillRouter.catalog` 二选一：目录直接列出每个 Skill，或 Skill 较多时 Agent 按关键词搜 `catalog.txt`）、用到再读（Agent 读对应的 `SKILL.md`，每次读取都记下来）；MCP 路由的四步是只多一个入口（`janus-tools` 的说明列出各服务器和工具，Agent 用 `find_tools` 查、`call_tool` 调用，`run_code` 一步串起多次调用；示意图里 `janus-tools` 下写「三个工具」）、用到才启动（HTTP、SSE 服务器由 Janus 连接）、同一个任务共用（一个任务只运行一份）、闲置就停（闲置 10 分钟后停止、下次用到再启动，任务停止、取消或失败时全部停止）。示意图用资源库里真实的名字（Skill、MCP 服务器），Skill 按目录的顺序排（被读过的会话多的在前，`Library.catalogOrder`），没有时用示例名字并标出「示例」。卡片底部一行说明当前资源库在路由下的实际情况（例如 21 个 Skill 都经 `janus-skills`，目录直接列出还是按关键词搜索），说明可以收起，收起状态记在本机设置里。
 
 Skill 标签「已添加」下面是「自动更新 GitHub 来源」一行（`autoUpdateRow`），读 `GET /api/library` 的 `autoUpdate`、写 `PUT /api/library/settings`（`LibraryStore.autoUpdateSources`、`setAutoUpdateSources`），默认开，见 [Git 来源](../domains/20261116-resource_library.md#sources)。MCP 标签的路由说明卡片下面是「代码模式」一行（`codeModeRow`）：一句说明（Agent 可以用 `run_code` 写一段调用这些工具的 JavaScript，一步完成多次调用）和开关，读 `GET /api/library` 的 `codeMode`、写 `PUT /api/library/code-mode`（`LibraryStore.codeMode`、`setCodeMode`），默认开，见 [MCP 路由](../domains/20261116-resource_library.md#mcp_router)。
 
@@ -64,7 +64,7 @@ Skill 标签「已添加」下面是「自动更新 GitHub 来源」一行（`au
 
 资源库每个标签的第二块「已添加」，标题写着数量，下面先是添加方式，再是资源。Skill 标签的添加方式主要是把 GitHub 链接拖进或粘贴进链接框（Janus 拉取后勾选导入），也可以从文件夹复制或新建；标题行右边是「检查 GitHub 更新」，GitHub 来源有更新时在这一块顶部提示，可以全部更新。
 
-最下面一块是「推荐」（`RecommendedSection`，`Settings/RecommendedSection.swift`，见[推荐](../domains/20261116-resource_library.md#recommended)）：每项一张卡片，写名字、发布者、一句说明和标签（命令或 HTTP、是否需要 API key），右上角「添加」或「已添加」；没添加的排在前面，默认显示 6 张，可以显示全部，整块可以收起，搜索同时筛选精选。需要 API key 的 MCP 服务器点「添加」后打开预填好的 MCP 编辑器，编辑器顶部写明要填哪个值、去哪里获取。
+最下面一块是「推荐」（`RecommendedSection`，`JanusSettings/RecommendedSection.swift`，见[推荐](../domains/20261116-resource_library.md#recommended)）：每项一张卡片，写名字、发布者、一句说明和标签（命令或 HTTP、是否需要 API key），右上角「添加」或「已添加」；没添加的排在前面，默认显示 6 张，可以显示全部，整块可以收起，搜索同时筛选精选。需要 API key 的 MCP 服务器点「添加」后打开预填好的 MCP 编辑器，编辑器顶部写明要填哪个值、去哪里获取。
 
 Skill 按来源分组（`Library.skillGroups`）：每个 GitHub 来源一组（按添加顺序，还没导入任何 Skill 的来源也列出），然后是每个复制来源的本机文件夹，最后是在 Janus 中新建的。每组一张卡片：可折叠的标题前是折叠箭头和带底色的来源图标，写来源、提交和数量；展开后组里的 Skill 挂在从来源图标垂下的树形线上，每行的展开箭头在行尾，和组标题的箭头分开，一眼看出谁属于哪个来源。不超过 6 项的组默认展开，更多的默认折叠，搜索时有匹配的组自动展开、没有匹配的组隐藏。GitHub 来源的组里，仓库中尚未导入的 Skill 是树上的最后一项（「从这个仓库再导入」，勾选后导入），来源地址、检查更新失败的提示和「删除来源」在卡片底部的一条栏里；更新在组标题右侧，「检查 GitHub 更新」在「已添加」标题旁。
 
@@ -75,7 +75,7 @@ MCP 服务器没有来源，不分组：「已添加」下是一张卡片，每�
 <a id="screens_mcp_editor"></a>
 ## MCP 编辑器
 
-添加和编辑都在 MCP 编辑器（`McpEditor`，`Settings/McpEditor.swift`，参考 magpie 的服务器编辑器）里：标题栏写服务器名，右边切换「表单」和「JSON」；表单左列是标签、右列是控件和说明：名称、运行方式（命令、HTTP、SSE）、命令（命令和参数写成一行，按和服务一样的规则拆分参数）或 URL、环境变量或请求头（名字和值一行一对，可以增删）。JSON 视图是同一个服务器的 Claude Code `.mcp.json` 写法，输入合法时立即同步回表单，不合法时标红、不能切回表单也不能保存；新建时可以一次粘贴多个服务器（`mcpServers` 或 VS Code 的 `servers`），保存时经粘贴导入全部添加。两种视图下面都是描述；HTTP、SSE 服务器的运行方式下写明由 Janus 连接、Agent 只看到 `janus-tools`。表单和 JSON 的互相转换在 `McpDraft`（`Wire/McpDraft.swift`）。打开已有服务器时读取带着它保存的值的草稿（`GET /api/library/mcp/{id}/draft`），表单和 JSON 里都显示、可以修改，清空一个值保存后就删除它，见 [ADR：MCP 服务器的值在编辑器里能看能改](../decisions/20261119-mcp_values_visible.md)。编辑时底部左边是「从资源库删除…」。编辑器由 `LibraryStore.editingMcp` 打开。
+添加和编辑都在 MCP 编辑器（`McpEditor`，`JanusSettings/McpEditor.swift`，参考 magpie 的服务器编辑器）里：标题栏写服务器名，右边切换「表单」和「JSON」；表单左列是标签、右列是控件和说明：名称、运行方式（命令、HTTP、SSE）、命令（命令和参数写成一行，按和服务一样的规则拆分参数）或 URL、环境变量或请求头（名字和值一行一对，可以增删）。JSON 视图是同一个服务器的 Claude Code `.mcp.json` 写法，输入合法时立即同步回表单，不合法时标红、不能切回表单也不能保存；新建时可以一次粘贴多个服务器（`mcpServers` 或 VS Code 的 `servers`），保存时经粘贴导入全部添加。两种视图下面都是描述；HTTP、SSE 服务器的运行方式下写明由 Janus 连接、Agent 只看到 `janus-tools`。表单和 JSON 的互相转换在 `McpDraft`（`JanusWire/McpDraft.swift`）。打开已有服务器时读取带着它保存的值的草稿（`GET /api/library/mcp/{id}/draft`），表单和 JSON 里都显示、可以修改，清空一个值保存后就删除它，见 [ADR：MCP 服务器的值在编辑器里能看能改](../decisions/20261119-mcp_values_visible.md)。编辑时底部左边是「从资源库删除…」。编辑器由 `LibraryStore.editingMcp` 打开。
 
 <a id="setup_lines"></a>
 ## 设置页的文字
@@ -85,7 +85,7 @@ MCP 服务器没有来源，不分组：「已添加」下是一张卡片，每�
 <a id="host_env"></a>
 ## 本机环境
 
-「设置 › 权限」的第二节「本机环境」（`HostEnvView`，`Settings/HostEnvView.swift`；`Settings/HostEnv.swift`、`Settings/DevicesStore.swift`；`AppStore.openSettings(.hostEnv)` 打开权限页并滚到这里），见[安全边界：本机环境](../operations/20261031-security.md#host_env)。打开时读 `GET /api/host-env`（`DevicesStore.hostEnv`），读不出来时写明原因并可以重试。
+「设置 › 权限」的第二节「本机环境」（`HostEnvView`，`JanusSettings/HostEnvView.swift`；`JanusSettings/HostEnv.swift`、`JanusSettings/DevicesStore.swift`；`AppStore.openSettings(.hostEnv)` 打开权限页并滚到这里），见[安全边界：本机环境](../operations/20261031-security.md#host_env)。打开时读 `GET /api/host-env`（`DevicesStore.hostEnv`），读不出来时写明原因并可以重试。
 
 - 顶部一句说明：Agent 和 MCP 服务器用的是你用户目录的镜像，登录、钥匙串、工具链直接能用，只有列出的路径被挡住，改动立即生效（正在运行的会话也一样）。
 - 「挡住的路径」：标题旁是「恢复默认」（已是默认时不可用）和「+」（「添加要挡住的路径」）：「+」打开系统的选择窗口，从用户目录开始、显示隐藏的文件和文件夹、可以多选，选中的完整路径交给服务端换算成用户目录下的路径，用户目录以外的被拒；一段说明默认挡住常见 Agent 的配置和敏感数据，可以删也可以加，文件夹和单个文件都能挡（挡住深处的一个文件时，服务端把它上面的文件夹逐项镜像）。下面的列表只做展示，每个路径一行：等宽的路径、来由（「Agent 的配置」「敏感」「你加的」）和行尾的 × 按钮（点一下就不再挡住）；在用户目录里的 Janus home 排在最前，写「Janus 的数据」，不能移除。只列本机有的路径（`HostEnv.shown`）：默认清单里本机没有的不出现，你自己加的即使本机还没有也列出，标「本机没有」。每次增删都 `PUT` 整份清单，以服务端返回的为准，被拒时把原因显示在提示条里。
@@ -94,7 +94,7 @@ MCP 服务器没有来源，不分组：「已添加」下是一张卡片，每�
 <a id="phone_access"></a>
 ## 手机访问
 
-设置的「手机访问」（`PhoneAccessView`，`Settings/PhoneAccessView.swift`，`AppStore.SettingsTab.phoneAccess`；`Settings/DevicesStore.swift`）让浏览器和局域网里的手机配对后使用 Web 版，规则见[安全边界：配对的设备](../operations/20261206-security_network.md#paired_devices)，接口见 [HTTP API](../interfaces/20261031-http_api.md#devices)。打开时读 `GET /api/phone-access` 和 `GET /api/devices`（`DevicesStore.phoneAccess`、`devices`）；之后全局事件流的 `devices` 通知（配对、取消配对、开关变化）让它重读。
+设置的「手机访问」（`PhoneAccessView`，`JanusSettings/PhoneAccessView.swift`，`AppStore.SettingsTab.phoneAccess`；`JanusSettings/DevicesStore.swift`）让浏览器和局域网里的手机配对后使用 Web 版，规则见[安全边界：配对的设备](../operations/20261206-security_network.md#paired_devices)，接口见 [HTTP API](../interfaces/20261031-http_api.md#devices)。打开时读 `GET /api/phone-access` 和 `GET /api/devices`（`DevicesStore.phoneAccess`、`devices`）；之后全局事件流的 `devices` 通知（配对、取消配对、开关变化）让它重读。
 
 - 最上面是「允许局域网里的手机访问」开关（`PUT /api/phone-access`，默认关），说明写明同一局域网或同一 Tailscale 里的手机能用，局域网明文传输、只在家里或公司这类可信的网络上打开，在外面经 Tailscale、不做端口转发。服务没能在局域网上监听时（端口在网络一侧被占用，或监听自己停了），原因显示在开关下。
 - 开关打开、服务在局域网上监听时，显示配对二维码（`QRCode.image`，CoreImage 的 `CIQRCodeGenerator`，和微信页签共用）和它的链接：每次显示都取一个新的一次性配对码（`POST /api/devices/pairing`），过期前 20 秒换一个。有多个地址时，上面的下拉菜单选二维码用哪个地址，每段写「Tailscale · 地址」或「局域网 · 地址」，默认是第一个，即 tailnet 的（`links` 中 `network` 不是 `local` 的那些）；下面一行说明用哪个地址配对，手机以后就从那个地址打开，Tailscale 的地址在家里和外面都能用。

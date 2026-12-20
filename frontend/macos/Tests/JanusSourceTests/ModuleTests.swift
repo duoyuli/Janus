@@ -8,15 +8,35 @@ import Testing
 /// `Package.swift`. A new module gets a row here.
 private let allowed: [String: Set<String>] = [
     "JanusBase": [],
-    "JanusWire": ["JanusBase"],
-    "JanusPlatform": ["JanusBase"],
-    "JanusDesign": ["JanusBase"],
-    "JanusKit": ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign"],
-    "Janus": ["JanusKit"],
+    "JanusWire": lower(0),
+    "JanusPlatform": lower(0),
+    "JanusDesign": lower(0),
+    "JanusState": lower(1),
+    "JanusSession": lower(2),
+    "JanusRuns": lower(3),
+    "JanusSolos": lower(3),
+    "JanusSteward": lower(3),
+    "JanusSettings": lower(3),
+    "JanusShell": lower(4),
+    "JanusDriver": lower(4).union(["JanusShell"]),
+    "Janus": lower(5).union(["JanusDriver"]),
     "janus-apple": [],
-    "JanusTests": ["JanusBase", "JanusWire", "JanusPlatform", "JanusDesign", "JanusKit"],
+    "JanusTests": lower(5).union(["JanusDriver"]),
     "JanusSourceTests": [],
 ]
+
+/// The app's layers, bottom up: a module may use those of the layers below its own.
+private let layers: [Set<String>] = [
+    ["JanusBase"],
+    ["JanusWire", "JanusPlatform", "JanusDesign"],
+    ["JanusState"],
+    ["JanusSession"],
+    ["JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings"],
+    ["JanusShell"],
+]
+
+/// The modules of layers 0 through `top`.
+private func lower(_ top: Int) -> Set<String> { layers[...top].reduce([], { $0.union($1) }) }
 
 /// A target of `Package.swift`: its name, where its files are and what it depends on.
 private struct Target {
@@ -67,4 +87,13 @@ private func targets() throws -> [Target] {
         }
     }
     #expect(found.isEmpty, "a module uses only the layers below it: \(found)")
+}
+
+/// The end-to-end driver (`JANUS_SNAPSHOT_DIR`) reaches the app only through its seams
+/// (docs/operations/20261217-macos_tests.md#seams): only the composition root links it, so no
+/// product module can name it. Product code that knew the driver had come to branch on it
+/// (`Snapshots.active`), eight files of it.
+@Test func onlyTheCompositionRootLinksTheDriver() throws {
+    let linking = try targets().filter { $0.dependencies.contains("JanusDriver") }.map(\.name)
+    #expect(Set(linking).isSubset(of: ["Janus", "JanusTests"]), "link the driver from the composition root only: \(linking)")
 }

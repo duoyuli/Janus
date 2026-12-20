@@ -6,7 +6,7 @@
 <a id="mac_swift_tests"></a>
 ## Swift 测试
 
-- `just test-mac`（`cd frontend/macos && swift test`，只装了命令行工具时加上 `scripts/swift-test-flags.sh` 给出的宏插件路径）运行 `frontend/macos/Tests/` 下两个目标的 Swift Testing 测试，括号里是测试文件或测试名。`JanusTests` 测应用的行为，依赖应用的各个库模块（可执行目标 `Janus` 只调用 `JanusKit` 的入口，见[源码结构](../architecture/20261031-frontend.md#source_layout)），按用到的模块 `@testable import`，带测试的构建只编一遍应用：
+- `just test-mac`（`cd frontend/macos && swift test`，只装了命令行工具时加上 `scripts/swift-test-flags.sh` 给出的宏插件路径）运行 `frontend/macos/Tests/` 下两个目标的 Swift Testing 测试，括号里是测试文件或测试名。`JanusTests` 测应用的行为，依赖应用的各个库模块（可执行目标 `Janus` 只是组合根，测试不依赖它，见[源码结构](../architecture/20261031-frontend.md#source_layout)），按用到的模块 `@testable import`，带测试的构建只编一遍应用；store 用和应用一样的组装建出来（`AppStores.forTests`）：
   - 读服务端给的数据：Run 视图按 Run 页的用法读回（子任务按看板顺序、每个会话的一轮、请求按归属、交付、对话的事件和输入框），子任务的证据和验证者的结论、Run 行的标签、值班的时间表和阶段、服务端发来的每个状态都有对应的值、JSON 的布尔和数字分得开、只存共享资料时团队不变、值班表单把时间表写成 cron，打开的行带回的事件和行只并进对应的视图，别的版本的服务不用（`ServedRecordTests`）；收件箱条目、等待的行、记忆的作者和来处，系统通知只发新事项、不发窗口正显示的 Run 的、撤下已经没了的（`InboxTests`）；交付审阅（`ReviewTests`）；用量账本的每个范围、缺失保持缺失，Run 卡片的耗时只在运行时按秒推进、回放时冻结（`UsageLedgerTests`）；资源库的 Skill 按来源分组、使用情况和提示（`LibraryTests`）；首页的问题和数字员工的原因照服务端写的显示（`FormatTests`）；Run 列表滚动能读到每个 Run、刷新后保留读过 500 条以后的（`RecordPagerTests`）；本机环境挡住的路径列表（`AgentEnvTests`）；没有提议时不显示横幅（`ChatTests`）。
   - 和服务端对照：同值的枚举逐项对照 `backend/src` 里的定义（Run 和 Agent 的状态、消息的去向、用户操作），请求卡片的回答按服务端的 `reply` 填（`WireTests`）；每个请求都带应用的语言（`APITests`）；两种语言的资源都保留插值，切换语言并记住，预编译的正则和字符串方法的结果一致（`FormatTests`）。
   - 会话和输入：服务端排好的会话行加上用户的展开收起，会话旁边的计划、控制项、用量、待发送和请求，输入框建议的按键，diff、文档清单和实时预览，打开的会话先建最新的行、填满视图就停（`ServedSessionTests`）；输入法组字时状态更新不吞字、↩ 先确认组字，发送键决定哪种按法发送并被记住（`ComposerTests`）；图片类型按内容判断、大图缩小、粘贴只取图片、只有图片的剪贴板仍能 ⌘V（`AttachTests`）；Markdown 文档和表格的解析与排版（`MarkdownDocTests`、`MarkdownTableTests`）；窗口、详情栏、设置面板、每种 sheet 和弹出层在零宽下的最小尺寸由根给出、不被按内容定高的文字撑高，页面在给它的栏里换行（`PageLayoutTests`）。
@@ -16,7 +16,7 @@
   只装命令行工具时，`@Test` 宏插件在 `usr/lib/swift/host/plugins/testing` 下、不会自动加载，`just test-mac` 检测到这种情况会加上 `-plugin-path`；CI 的 macOS 运行环境自带 Xcode，直接运行 `swift test`。
 - `JanusSourceTests` 把 `frontend/macos/Sources` 当文本读，核对编译器管不到的约定。它不依赖应用的任何模块，改应用的代码不用重链它：
   - 界面：卡片、标签、圆角、分隔线、动效、复制和尺寸都经各自的公共组件，没有逐帧驱动的动画，页面不自己发请求，忙碌标记在任务开始前设上，sheet 都经 `AppSheet`，`Task.sleep` 之后检查取消（`UITests`）。
-  - 模块只依赖分层表允许的下层：`Package.swift` 的依赖和每个文件的 `import` 都对照这张表（`ModuleTests`）。SwiftPM 只拒绝环，也不拦一个文件 `import` 目标没有声明的模块，所以这张表要由文本检查守住。
+  - 模块只依赖分层表允许的下层：`Package.swift` 的依赖和每个文件的 `import` 都对照这张表，端到端驱动只由可执行目标链接（`ModuleTests`）。SwiftPM 只拒绝环，也不拦一个文件 `import` 目标没有声明的模块，所以这张表要由文本检查守住。
   - 只有 `API.url` 写请求的语言参数（`RequestTests`）；应用不按这台 Mac 自己的时区写时间（`TimeZoneTests`）；英文翻译的每个中文键仍写在应用、Web 客户端或服务端的源码里（`LocalizationTests`）。
   - 提到 `just` 命令或 `JANUS_` 变量的文字只在源码运行时显示，错误以问题显示，窗口、sheet、弹出层和分栏只在给出自己最小尺寸的几处做出来（`ConventionTests`，见 [macOS 界面约定](../architecture/20261206-macos_ui_conventions.md#constraints)）。
   - 跨端的源码规则（文件大小、退役的名字、英文表的键只写一次）仍在架构测试里，见[由测试守住的规则](../architecture/20261116-modules.md#enforced_rules)。
@@ -30,18 +30,18 @@
 <a id="seams"></a>
 ## 驱动的接缝
 
-端到端驱动（`Driver/`，`Snapshots`）只在设置了 `JANUS_SNAPSHOT_DIR` 时由组合根（`App.swift` 的 `AppDelegate`）建出来。产品代码不认识驱动，也不按「是不是在测试」分支，`JanusSourceTests` 的 `onlyTheCompositionRootNamesTheDriver` 检查这一点。驱动经三个接缝接进应用，组合根把它们和应用的服务（更新、通知、开机时打开、发送键、头像）一起装进 `AppServices`，交给每个 store，演示的 store 也用同一份：
+端到端驱动（模块 `JanusDriver`，`Snapshots`）只在设置了 `JANUS_SNAPSHOT_DIR` 时由组合根（可执行目标 `Janus` 的 `AppDelegate`）建出来。只有组合根链接这个模块，产品模块都不依赖它，所以产品代码提不到驱动，也不按「是不是在测试」分支；`ModuleTests` 的 `onlyTheCompositionRootLinksTheDriver` 守住这一点。驱动经三个接缝接进应用，组合根把它们和应用的服务（更新、通知、开机时打开、发送键、头像）一起装进 `AppServices`，交给每个 store，演示的 store 也用同一份：
 
-- `SystemEffects`（`Platform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、跟着登录页走、写剪贴板、读屏播报、把应用提到前面、发系统通知、注册登录项、检查和安装更新。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接记下不打开（`state` 的 `opened`，从应用启动起的全部链接），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），不访问 GitHub（`Updater.enabled`），窗口不打扰人时也不把应用提到前面。
-- `Probes`（`Design/Probes.swift`）：视图量出来、store 里读不到的东西，包括会话行和滚动位置、主窗口侧栏和页面的位置、屏幕上能点的按钮和点它执行的动作。它放在每个窗口的环境里（`appEnvironment`，主窗口、文档窗口和审阅窗口各设一次）。安装版没有，视图不多做任何事；驱动的 `DriverProbes` 记下来给 `state`（`conversation`、`mainLayout`、`clickable`）和 `click` 用。
-- `ResponseTap`（`Wire/API.swift`）：服务端每个 GET 的回答多交给一处。安装版没有；驱动的 `TourRecorder` 在 `just tour` 录演示时记下回答（`tour-mark`、`tour-seal`、`tour-save`）。
+- `SystemEffects`（`JanusPlatform/SystemEffects.swift`）：应用窗口以外的事，包括在浏览器打开链接、跟着登录页走、写剪贴板、读屏播报、把应用提到前面、发系统通知、注册登录项、检查和安装更新。安装版用 `LiveEffects`。驱动用 `DriverEffects`：链接记下不打开（`state` 的 `opened`，从应用启动起的全部链接），反馈放不下链接的部分记下不写剪贴板（`feedback.clipboard`），连接账号的登录地址由应用自己请求、像浏览器那样回到服务，不播报，不发通知（否则每条新事项都会发并请求授权），登录项记在内存里（`MemoryLoginItem`），不访问 GitHub（`Updater.enabled`），窗口不打扰人时也不把应用提到前面。
+- `Probes`（`JanusDesign/Probes.swift`）：视图量出来、store 里读不到的东西，包括会话行和滚动位置、主窗口侧栏和页面的位置、屏幕上能点的按钮和点它执行的动作。它放在每个窗口的环境里（`appEnvironment`，主窗口、文档窗口和审阅窗口各设一次）。安装版没有，视图不多做任何事；驱动的 `DriverProbes` 记下来给 `state`（`conversation`、`mainLayout`、`clickable`）和 `click` 用。
+- `ResponseTap`（`JanusWire/API.swift`）：服务端每个 GET 的回答多交给一处。安装版没有；驱动的 `TourRecorder` 在 `just tour` 录演示时记下回答（`tour-mark`、`tour-seal`、`tour-save`）。
 
 演示的回放（`TourReplay`）不属于驱动：它是「观看演示」这个产品功能，经 `ServedReplay` 代替服务端回答。
 
 <a id="quiet_app"></a>
 ## 测试时不打扰人
 
-端到端测试一轮会同时开十几个应用实例，在你的登录会话里运行。设置了 `JANUS_SNAPSHOT_DIR` 的应用不抢你的注意力（`QuietWindows`，`frontend/macos/Sources/JanusKit/Driver/QuietWindows.swift`）：
+端到端测试一轮会同时开十几个应用实例，在你的登录会话里运行。设置了 `JANUS_SNAPSHOT_DIR` 的应用不抢你的注意力（`QuietWindows`，`frontend/macos/Sources/JanusDriver/QuietWindows.swift`）：
 
 - 不激活、不出 Dock 图标和菜单（`.accessory`，自己从不激活；用 `.prohibited` 的话，打包的 `Janus.app` 根本不显示主窗口），不放菜单栏图标，也不发系统通知。
 - 每个窗口在显示之前就设成全透明、不接收鼠标（在测试模式下替换 `NSWindow` 的 `order(_:relativeTo:)`、`orderFrontRegardless` 和 `makeKeyAndOrderFront`，先隐藏再调用原来的方法），照常排版、绘制和响应快照命令；挪到屏幕外不行，系统会把带标题栏的窗口挪回来。

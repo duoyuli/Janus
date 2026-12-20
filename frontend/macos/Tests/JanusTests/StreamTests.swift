@@ -1,8 +1,9 @@
 import Foundation
-import Testing
 @testable import JanusBase
-@testable import JanusKit
+@testable import JanusShell
+@testable import JanusState
 @testable import JanusWire
+import Testing
 
 /// What the global stream follows, read again when it opens, lags or ends: its notices sent
 /// meanwhile are gone, so everything they would have read again is read here. The store plays a

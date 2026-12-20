@@ -1,8 +1,11 @@
 import Foundation
-import Testing
 @testable import JanusBase
-@testable import JanusKit
+@testable import JanusSettings
+@testable import JanusShell
+@testable import JanusState
+@testable import JanusSteward
 @testable import JanusWire
+import Testing
 
 /// Reading for a page and changing things on the server (`State/Loading.swift`). The store's API
 /// points at a closed port, so every request fails as the service gone does.

@@ -1,9 +1,8 @@
 import Foundation
-import Testing
 @testable import JanusBase
 @testable import JanusDesign
-@testable import JanusKit
 @testable import JanusWire
+import Testing
 
 func expectedCopy(_ chinese: String, _ english: String) -> String {
     L.locale.identifier == "en" ? english : chinese

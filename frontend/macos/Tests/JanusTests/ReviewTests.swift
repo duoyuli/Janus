@@ -1,7 +1,6 @@
 import Foundation
-import Testing
-@testable import JanusKit
 @testable import JanusWire
+import Testing
 
 // Reviewing a delivery (docs/architecture/20261206-macos_run_page.md#review): where the run stands after
 // one and what to look at are the server's (`backend/crates/janus-view/src/review.rs`), tested there. These

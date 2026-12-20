@@ -1,8 +1,9 @@
 import Foundation
-import Testing
 @testable import JanusBase
-@testable import JanusKit
+@testable import JanusDriver
+@testable import JanusState
 @testable import JanusWire
+import Testing
 
 /// The demonstration plays back what `just tour` recorded (docs/architecture/20261217-macos_onboarding.md#tour).
 
@@ -56,7 +57,7 @@ import Testing
 /// Each recording shipped with the app has the moments the steps show, in the shape this app reads.
 @Test(arguments: ["zh", "en"])
 func theBundledRecordingHoldsEveryStep(lang: String) throws {
-    let tape = try #require(TourTape.bundled(lang), "Sources/JanusKit/Tour/tour-\(lang).json: run `just tour`")
+    let tape = try #require(TourTape.bundled(lang), "Sources/JanusState/Tour/tour-\(lang).json: run `just tour`")
     let steps = TourStep.all(team: tape.team)
     for s in steps { #expect(tape.frame(s.frame) != nil, "step \(s.id) shows frame \(s.frame)") }
     #expect(Set(steps.map(\.id)) == Set(TourStepID.allCases))

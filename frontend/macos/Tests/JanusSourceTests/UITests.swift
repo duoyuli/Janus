@@ -6,7 +6,7 @@ import Testing
 // (card borders at three strengths and four radii, popovers at five widths).
 
 /// The interface's sources: the shared components and every page.
-private let ui = ["JanusDesign"] + ["Session", "Runs", "Solos", "Steward", "Settings", "Shell"].map { "JanusKit/" + $0 }
+private let ui = ["JanusDesign", "JanusSession", "JanusRuns", "JanusSolos", "JanusSteward", "JanusSettings", "JanusShell"]
 
 /// The pages among them: the features' stores beside them left out.
 private func pages() throws -> [Source] { try ui.flatMap(sources).filter { !$0.isStore } }

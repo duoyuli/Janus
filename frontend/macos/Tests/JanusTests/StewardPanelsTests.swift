@@ -1,6 +1,6 @@
 import Foundation
+@testable import JanusSteward
 import Testing
-@testable import JanusKit
 
 /// Folders just added stay marked for their own moment: a second add does not clear the first's
 /// marks early, and the first's time running out does not clear a folder added again since.

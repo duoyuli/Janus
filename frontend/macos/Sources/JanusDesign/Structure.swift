@@ -364,3 +364,17 @@ package struct SidebarItem<Lead: View>: View {
         .padding(.horizontal, 10)
     }
 }
+
+extension View {
+    /// Scrolls to the section a pane was opened at, once it shows or the section changes, then
+    /// clears it so the person scrolls freely after.
+    package func scrollsOnce<S: Hashable>(_ proxy: ScrollViewProxy, to section: Binding<S?>) -> some View {
+        let go = {
+            guard let s = section.wrappedValue else { return }
+            section.wrappedValue = nil
+            // On first appearance the sections are laid out after this call; scroll on the next turn.
+            DispatchQueue.main.async { withAnimation { proxy.scrollTo(s, anchor: .top) } }
+        }
+        return onAppear(perform: go).onChange(of: section.wrappedValue) { go() }
+    }
+}

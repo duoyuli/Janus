@@ -1,7 +1,8 @@
 import Foundation
-import Testing
-@testable import JanusKit
+@testable import JanusShell
+@testable import JanusState
 @testable import JanusWire
+import Testing
 
 /// The team editor's limits and choices are the server's (`GET /api/setup`): a member's clones up
 /// to `limits.clones`, the lead's up to `limits.leadClones`, and only the digital employees it
