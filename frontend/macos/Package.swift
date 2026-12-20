@@ -21,5 +21,8 @@ let package = Package(
         // (docs/decisions/20261206-steward_apple_apps.md).
         .executableTarget(name: "janus-apple", path: "Sources/JanusApple"),
         .testTarget(name: "JanusTests", dependencies: ["Janus"], path: "Tests/JanusTests"),
+        // Checks that read the sources as text (conventions a compiler does not keep). They depend
+        // on no module of the app, so a change to it does not relink them.
+        .testTarget(name: "JanusSourceTests", path: "Tests/JanusSourceTests"),
     ]
 )

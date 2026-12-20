@@ -5,20 +5,8 @@ import Testing
 // these checks keep a page from drawing its own copy again, which is how the copies drifted apart
 // (card borders at three strengths and four radii, popovers at five widths).
 
-/// The lines of code in the app's sources that contain `text`, comments left out, as `File:line`,
-/// except in the files named in `except` (the one place that may write it).
-private func lines(containing text: String, except: Set<String> = []) throws -> [String] {
-    let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Janus").standardizedFileURL
-    var found: [String] = []
-    for case let url as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)!
-    where url.pathExtension == "swift" && !except.contains(url.lastPathComponent) {
-        for (n, line) in try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let code = line.components(separatedBy: "//").first ?? ""
-            if code.contains(text) { found.append("\(url.lastPathComponent):\(n + 1)") }
-        }
-    }
-    return found
-}
+/// The interface's sources.
+private let ui = "Janus/UI"
 
 /// A card is `Card`: one radius, one hairline. The floating panels over the run page (with their
 /// shadow) and the router guide's picture of its nodes are not cards.
@@ -76,34 +64,14 @@ private func lines(containing text: String, except: Set<String> = []) throws -> 
 /// A page asks the store or the run model, which sends the request: requests written in the views
 /// had drifted from escaping their ids (`API.q`). Pictures are read by the component given an `API`.
 @Test func pagesDoNotSendRequests() throws {
-    let ui = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Janus/UI").standardizedFileURL
-    var found: [String] = []
-    for case let url as URL in FileManager.default.enumerator(at: ui, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
-        for (n, line) in try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let code = line.components(separatedBy: "//").first ?? ""
-            if ["api.get(", "api.post(", "api.put(", "api.delete("].contains(where: code.contains) { found.append("\(url.lastPathComponent):\(n + 1)") }
-        }
-    }
+    let found = try ["api.get(", "api.post(", "api.put(", "api.delete("].flatMap { try lines(containing: $0, in: ui) }
     #expect(found.isEmpty, "move into the store: \(found)")
-}
-
-/// The lines of the interface's sources (`UI/`) that contain `text`, comments left out.
-private func uiLines(containing text: String) throws -> [String] {
-    let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Janus/UI").standardizedFileURL
-    var found: [String] = []
-    for case let url as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
-        for (n, line) in try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let code = line.components(separatedBy: "//").first ?? ""
-            if code.contains(text) { found.append("\(url.lastPathComponent):\(n + 1)") }
-        }
-    }
-    return found
 }
 
 /// A page's busy flag goes up before the task starts (`Binding.run`, `AsyncButton`): raised
 /// inside the task, a second click before it ran sent the same thing twice.
 @Test func busyFlagsGoUpBeforeTheTask() throws {
-    let found = try ["busy = true", "saving = true"].flatMap { try uiLines(containing: $0) }
+    let found = try ["busy = true", "saving = true"].flatMap { try lines(containing: $0, in: ui) }
     #expect(found.isEmpty, "use $flag.run { … }: \(found)")
 }
 
@@ -118,12 +86,11 @@ private func uiLines(containing text: String) throws -> [String] {
 /// A wait in the interface stops when its task is cancelled: a `try? await Task.sleep` goes on
 /// at once when cancelled, so what follows it checks (or `task(id:debounce:)` does the wait).
 @Test func sleepsCheckForCancellation() throws {
-    let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Janus/UI").standardizedFileURL
     var found: [String] = []
-    for case let url as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
-        let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false)
+    for file in try sources(ui) {
+        let lines = file.lines
         for (n, line) in lines.enumerated() where line.contains("try? await Task.sleep") {
-            if !lines[(n + 1)...min(n + 2, lines.count - 1)].contains(where: { $0.contains("isCancelled") }) { found.append("\(url.lastPathComponent):\(n + 1)") }
+            if !lines[(n + 1)...min(n + 2, lines.count - 1)].contains(where: { $0.contains("isCancelled") }) { found.append("\(file.name):\(n + 1)") }
         }
     }
     #expect(found.isEmpty, "check Task.isCancelled after the wait: \(found)")

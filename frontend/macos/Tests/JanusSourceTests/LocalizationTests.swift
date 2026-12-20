@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import Janus
 
 /// Every English string has a Chinese key still written somewhere: in the app (`L.text`), in the
 /// web client (`t` templates, frontend/web/src, which share this table), or in the backend, whose Chinese
@@ -10,7 +9,6 @@ import Testing
 /// A key matches when its literal pieces appear in that order on one source line. Format
 /// specifiers (`%@`, `%lld`) stand for Swift's `\(…)`; numbers stand for the backend's `{CONST}`.
 @Test func everyTranslatedStringIsStillUsed() throws {
-    let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../..").standardizedFileURL
     var sources: [String] = []
     // The backend's Rust: the service's and its packages' sources.
     let crates = try FileManager.default.contentsOfDirectory(atPath: repo.appendingPathComponent("backend/crates").path)

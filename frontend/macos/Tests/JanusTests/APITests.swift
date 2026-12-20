@@ -10,22 +10,6 @@ import Testing
     #expect(api.url("/api/solos?kind=chat&limit=50").absoluteString == "http://127.0.0.1:7878/api/solos?kind=chat&limit=50&lang=\(lang)")
 }
 
-/// `API.url` is the one place a request names its language: no screen writes `lang=` itself, so
-/// none can forget it or write it twice.
-@Test func noRequestWritesItsLanguageByHand() throws {
-    let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/Janus").standardizedFileURL
-    let files = FileManager.default.enumerator(at: src, includingPropertiesForKeys: nil)?
-        .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" && $0.lastPathComponent != "API.swift" } ?? []
-    var found: [String] = []
-    for file in files {
-        for (i, line) in try String(contentsOf: file, encoding: .utf8).split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let code = line.components(separatedBy: "//").first ?? ""
-            if code.contains("lang=") { found.append("\(file.lastPathComponent):\(i + 1)") }
-        }
-    }
-    #expect(found.isEmpty, "let API.url add the language: \(found)")
-}
-
 /// A refusal reads back as the server's problem: its words, its buttons by where they go, and the
 /// one line for where only text goes; a body that is not one stays as its text.
 @Test func aRefusalReadsBackAsTheServersProblem() throws {
