@@ -145,7 +145,7 @@ async fn resource(
 
 /// A saved server as the MCP editor starts from it, with its values: the draft, written as a
 /// command line and as JSON. Only the app on this Mac and paired devices get it, the only clients
-/// `devices::guard` lets reach any route.
+/// `janus_devices::guard` lets reach any route.
 // @project-doc docs/domains/20261116-resource_library.md#mcp
 // @project-doc docs/operations/20261031-security.md#secrets
 async fn mcp_draft(

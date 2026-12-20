@@ -1,0 +1,25 @@
+[package]
+name = "janus-devices"
+description = "Who may ask Janus anything: the app on this Mac by its local token, the browsers and phones paired with it by their cookie, and the switch and the listener that let phones on the local network reach it."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+janus-base.workspace = true
+janus-kernel.workspace = true
+janus-store.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["net", "sync"] }
+tokio-stream.workspace = true

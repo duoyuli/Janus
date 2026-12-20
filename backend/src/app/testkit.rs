@@ -34,7 +34,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<A
         },
         // Phone access on the loopback: a test binary listening on the network waits on the macOS
         // firewall's question, asked again for every build.
-        devices: crate::devices::DevicesConfig { lan_host: Some(std::net::Ipv6Addr::LOCALHOST.into()) },
+        devices: janus_devices::DevicesConfig { lan_host: Some(std::net::Ipv6Addr::LOCALHOST.into()) },
     };
     set(&mut cfg);
     App::new(db(&cfg.shared.layout), cfg)

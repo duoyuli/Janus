@@ -722,8 +722,8 @@ const SERVICE: Layered = Layered {
     src: "backend/src",
     owner: "App",
     receivers: &["self.", "app.", "App::"],
-    parts: &["engine::holding", "devices", "steward", "inbox"],
-    levels: &[&["devices"], &["engine::holding"], &["inbox"], &["steward"]],
+    parts: &["engine::holding", "steward", "inbox"],
+    levels: &[&["engine::holding"], &["inbox"], &["steward"]],
 };
 
 /// The Solos' parts: the team memory at the bottom (`Memories`, which holds no `Solos`), what every
@@ -1183,6 +1183,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library"]),
+    ("janus-devices", &["janus-base", "janus-kernel", "janus-store"]),
     ("janus-ports", &["janus-agents", "janus-base", "janus-kernel", "janus-model", "janus-session"]),
     (
         "janus-runs",
@@ -1221,6 +1222,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-assets",
             "janus-base",
             "janus-code-mode",
+            "janus-devices",
             "janus-kernel",
             "janus-library",
             "janus-migrations",
@@ -1281,7 +1283,8 @@ fn packages_depend_only_on_the_packages_below_them() {
 /// alone; and no leaf depends on another (docs/architecture/20261116-modules.md#packages). A part
 /// another part asks reads it through a port (`janus_ports`), answered by the leaf where the
 /// service puts them together.
-const LEAVES: &[&str] = &["janus-migrations", "janus-runs", "janus-setup", "janus-solos", "janus-view"];
+const LEAVES: &[&str] =
+    &["janus-devices", "janus-migrations", "janus-runs", "janus-setup", "janus-solos", "janus-view"];
 
 #[test]
 fn only_the_service_depends_on_a_leaf() {
@@ -1375,11 +1378,11 @@ fn the_built_in_files_reach_the_parts_through_the_kernel() {
 }
 
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
-/// listens in `main.rs` (its address) and `api/lan.rs` (the phone pairing on the local network);
-/// a listener anywhere else comes with an ADR and is added here.
+/// listens in `main.rs` (its address) and `janus-devices`' `lan.rs` (phone access on the local
+/// network); a listener anywhere else comes with an ADR and is added here.
 #[test]
 fn only_main_and_lan_listen_on_the_network() {
-    let allowed = ["backend/src/main.rs", "backend/src/api/lan.rs"];
+    let allowed = ["backend/src/main.rs", "backend/crates/janus-devices/src/lan.rs"];
     let mut found = Vec::new();
     for path in service_sources() {
         if allowed.contains(&rel(&path).as_str()) {

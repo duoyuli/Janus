@@ -2,8 +2,9 @@
 //! Checks and sign-ins against stand-in agents are the end-to-end scenario's (`cli`).
 
 use super::*;
-use crate::api::{Via, router};
+use crate::api::router;
 use crate::app::{App, test_app};
+use janus_devices::guard::Via;
 use std::sync::Arc;
 
 /// A served test app, and how the command reaches it.

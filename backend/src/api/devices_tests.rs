@@ -2,8 +2,9 @@
 //! the app on this Mac (no `Origin`, a loopback `Host`, the local token read from Janus home), a
 //! browser page (its `Origin` and `Sec-Fetch-Site`) and a phone on the network listener.
 
-use crate::api::{Via, router};
+use crate::api::router;
 use crate::app::{App, test_app};
+use janus_devices::guard::Via;
 use janus_library::employee::history::store::EmployeeHistoryDb;
 use reqwest::{Client as Http, StatusCode};
 use serde_json::{Value, json};
@@ -117,7 +118,7 @@ async fn only_the_local_token_makes_a_program_the_app() {
     assert_eq!(status(mac(&app).get(format!("{base}/api/steward"))).await, StatusCode::OK);
     let token = std::fs::read_to_string(&file).unwrap();
     let again = test_app(app.k.cfg.layout.home());
-    assert_eq!(again.local_token().unwrap(), token.trim(), "kept across restarts");
+    assert_eq!(again.devices.local_token().unwrap(), token.trim(), "kept across restarts");
 }
 
 /// Without its cookie a page reads nothing, the app on this Mac everything; a claimed code gives
@@ -174,11 +175,11 @@ async fn codes_are_one_time_short_lived_and_not_guessable() {
     assert_eq!(claim(&base, &c).await.0, StatusCode::UNAUTHORIZED, "used");
 
     let old = code(&app, &base).await;
-    app.age_codes(crate::devices::CODE_TTL_MS + 1);
+    app.devices.age_codes(janus_devices::CODE_TTL_MS + 1);
     assert_eq!(claim(&base, &old).await.0, StatusCode::UNAUTHORIZED, "expired");
 
     let good = code(&app, &base).await;
-    for _ in 0..crate::devices::MAX_FAILURES {
+    for _ in 0..janus_devices::MAX_FAILURES {
         assert_eq!(claim(&base, "aaaaaaaaaa").await.0, StatusCode::UNAUTHORIZED);
     }
     assert_eq!(claim(&base, &good).await.0, StatusCode::UNAUTHORIZED, "voided by the guesses");
@@ -275,7 +276,7 @@ async fn an_unpaired_device_is_out_at_once() {
 #[tokio::test]
 async fn the_network_listener_asks_everyone_for_a_cookie() {
     let (app, local) = served("lan", Via::Local).await;
-    app.pretend_lan_listening();
+    app.devices.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
     let inbox = format!("{lan}/api/inbox");
     assert_eq!(status(mac(&app).get(&inbox).header("host", "127.0.0.1")).await, StatusCode::UNAUTHORIZED);
@@ -311,8 +312,7 @@ async fn the_network_listener_asks_everyone_for_a_cookie() {
     // Off: the listener refuses what still reaches it, and its streams end.
     let mut stream = phone(http().get(format!("{lan}/api/stream"))).send().await.unwrap();
     assert!(stream.chunk().await.unwrap().is_some());
-    *app.devices.lan.lock().unwrap() = super::LanListener::Off;
-    app.devices.epoch.send_modify(|e| *e += 1);
+    app.devices.pretend_lan_stopped();
     let ended = tokio::time::timeout(std::time::Duration::from_secs(5), async {
         while let Ok(Some(_)) = stream.chunk().await {}
     })
@@ -380,7 +380,7 @@ async fn the_switch_opens_and_closes_the_network_listener() {
 #[tokio::test]
 async fn paired_devices_read_the_editors_credentials() {
     let (app, local) = served("credentials", Via::Local).await;
-    app.pretend_lan_listening();
+    app.devices.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
     let agent = janus_agents::testkit::test_agent("c1", "codex", json!({ "env": { "E2E_NAME": "e2e-value" } }));
     app.k.db.put_config(janus_store::ConfigKind::Agent, "c1", &agent, 1).unwrap();
@@ -431,72 +431,12 @@ async fn paired_devices_read_the_editors_credentials() {
         .as_str()
         .unwrap()
         .to_string();
-    assert!(app.revoke_device(&id).unwrap());
+    assert!(app.devices.revoke_device(&id).unwrap());
     assert_eq!(
         status(page(http().get(format!("{local}{env}")), &local, Some(&token))).await,
         StatusCode::UNAUTHORIZED,
         "an unpaired device"
     );
-}
-
-/// Phone access answers the tailnet and private networks; a public address is neither listed nor
-/// let in.
-#[test]
-fn networks_are_told_apart() {
-    use crate::devices::{Network, network_of};
-    let of = |s: &str| network_of(s.parse().unwrap());
-    for ip in ["100.83.160.125", "100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::e801:a089"] {
-        assert_eq!(of(ip), Some(Network::Tailscale), "{ip}");
-    }
-    for ip in [
-        "192.168.1.5",
-        "10.0.0.2",
-        "172.20.1.1",
-        "169.254.1.1",
-        "fe80::1",
-        "fd00::1",
-        "fd7b::1:2",
-        "::ffff:192.168.1.5",
-    ] {
-        assert_eq!(of(ip), Some(Network::Lan), "{ip}");
-    }
-    for ip in ["127.0.0.1", "::1"] {
-        assert_eq!(of(ip), Some(Network::Local), "{ip}");
-    }
-    for ip in ["8.8.8.8", "100.63.255.255", "100.128.0.1", "2001:4860::8888", "::ffff:8.8.8.8"] {
-        assert_eq!(of(ip), None, "{ip}");
-    }
-}
-
-/// A listener that ends on its own is written back as failed: the app stops offering its links
-/// and says why. One the switch stopped, or an older one, changes nothing.
-#[test]
-fn a_listener_that_ends_on_its_own_stops_offering_its_links() {
-    let dir = janus_base::testkit::scratch::dir("lan-ended");
-    let app = test_app(&dir);
-    let (stop, stopped) = tokio::sync::watch::channel(false);
-    let (_, older) = tokio::sync::watch::channel(false);
-    *app.devices.lan.lock().unwrap() = super::LanListener::Listening { stop };
-    let mut heard = app.k.changes.subscribe();
-    app.lan_ended(&older, std::io::Error::other("old"));
-    assert!(app.lan_listening(), "an older listener's end changes nothing");
-    app.lan_ended(&stopped, std::io::Error::other("网络断了"));
-    assert!(!app.lan_listening());
-    assert_eq!(app.links().len(), 1, "only this Mac's own");
-    let view = app.phone_access(janus_base::lang::Lang::Zh);
-    assert_eq!((view["listening"].as_bool(), view["urls"].as_array().map(Vec::len)), (Some(false), Some(1)));
-    assert!(view["problem"].to_string().contains("网络断了"), "{view}");
-    assert!(matches!(heard.try_recv(), Ok(janus_kernel::Change::Devices)));
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-/// Without an address set, phone access listens on every interface, dual-stack first.
-#[test]
-fn phone_access_listens_on_every_interface_by_default() {
-    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
-    let every: [IpAddr; 2] = [Ipv6Addr::UNSPECIFIED.into(), Ipv4Addr::UNSPECIFIED.into()];
-    assert_eq!(crate::api::lan::addrs(None), every);
-    assert_eq!(crate::api::lan::addrs(Some(Ipv6Addr::LOCALHOST.into())), [IpAddr::from(Ipv6Addr::LOCALHOST)]);
 }
 
 /// The steward holds the person's most private material: a paired phone or browser
@@ -505,7 +445,7 @@ fn phone_access_listens_on_every_interface_by_default() {
 #[tokio::test]
 async fn the_steward_answers_the_app_on_this_mac_only() {
     let (app, local) = served("steward", Via::Local).await;
-    app.pretend_lan_listening();
+    app.devices.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
     let (_, token) = claim(&lan, &code(&app, &local).await).await;
     let phone = |req: reqwest::RequestBuilder| req.header("cookie", format!("janus_device={token}"));
@@ -550,7 +490,7 @@ async fn the_steward_answers_the_app_on_this_mac_only() {
 #[tokio::test]
 async fn who_gets_in_and_what_agents_reach_answer_the_app_only() {
     let (app, local) = served("app-only", Via::Local).await;
-    app.pretend_lan_listening();
+    app.devices.pretend_lan_listening();
     let lan = serve(&app, Via::Lan).await;
     let (_, token) = claim(&lan, &code(&app, &local).await).await;
     let phone = |req: reqwest::RequestBuilder| req.header("cookie", format!("janus_device={token}"));
@@ -620,14 +560,14 @@ async fn unpairing_is_all_or_nothing() {
     let (app, base) = served("revoke-fails", Via::Local).await;
     assert_eq!(status(mac(&app).delete(format!("{base}/api/devices/nobody"))).await, StatusCode::NOT_FOUND);
     let (_, token) = claim(&base, &code(&app, &base).await).await;
-    let id = app.devices()[0].id.clone();
+    let id = app.devices.list()[0].id.clone();
     let dir = app.k.cfg.layout.device(&id).parent().unwrap().to_path_buf();
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
     let refused = status(mac(&app).delete(format!("{base}/api/devices/{id}"))).await;
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
     assert_eq!(refused, StatusCode::BAD_REQUEST);
-    assert_eq!(app.devices().len(), 1, "still paired");
+    assert_eq!(app.devices.list().len(), 1, "still paired");
     assert_eq!(status(page(http().get(format!("{base}/api/inbox")), &base, Some(&token))).await, StatusCode::OK);
     assert_eq!(status(mac(&app).delete(format!("{base}/api/devices/{id}"))).await, StatusCode::OK);
-    assert!(app.devices().is_empty());
+    assert!(app.devices.list().is_empty());
 }

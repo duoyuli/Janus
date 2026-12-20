@@ -147,7 +147,7 @@ enum CheckStepState: String, CaseIterable {
     case ok, failed, running, pending
 }
 
-/// Which network a phone pairing link is on (`Network` in `backend/src/devices/mod.rs`).
+/// Which network a phone pairing link is on (`Network` in `backend/crates/janus-devices/src/lib.rs`).
 enum PhoneNetwork: String, CaseIterable {
     case tailscale, lan, local
 

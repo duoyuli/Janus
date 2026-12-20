@@ -119,7 +119,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// Which network a phone pairing link is on.
 @Test func phoneNetworksMatchTheBackend() throws {
-    #expect(Set(PhoneNetwork.allCases.map(\.rawValue)) == (try backendVariants("src/devices/mod.rs", "Network")))
+    #expect(Set(PhoneNetwork.allCases.map(\.rawValue)) == (try backendVariants("crates/janus-devices/src/lib.rs", "Network")))
 }
 
 /// Where a follow-up is.

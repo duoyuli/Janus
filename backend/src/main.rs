@@ -1,7 +1,6 @@
 mod api;
 mod app;
 mod cli;
-mod devices;
 mod engine;
 #[cfg(test)]
 mod flow_tests;
@@ -170,7 +169,7 @@ async fn main() -> Result<()> {
             trash_dir: settings.trash_dir.clone(),
             wiki_local_remotes: settings.wiki_local_remotes,
         },
-        devices: crate::devices::DevicesConfig { lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)? },
+        devices: janus_devices::DevicesConfig { lan_host: settings.lan_host.clone().map_err(anyhow::Error::msg)? },
     };
     cfg.shorten(&settings.timers);
     let app = App::new(db, cfg);
@@ -266,9 +265,9 @@ async fn main() -> Result<()> {
         app.k.cfg.layout.home().display()
     ));
     // Phones on the local network, if the person let them in (`devices`).
-    crate::api::lan::apply(&app);
-    let service =
-        crate::api::router(app, crate::api::Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    app.devices.apply_lan();
+    let service = crate::api::router(app, janus_devices::guard::Via::Local)
+        .into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, service).await?;
     Ok(())
 }

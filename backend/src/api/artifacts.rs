@@ -1,17 +1,17 @@
 //! Artifacts in the person's browser on this Mac. The app asks for a version's address
-//! (`app_only`); whoever holds it gets, on this Mac's loopback listener only (`devices::guard`):
+//! (`app_only`); whoever holds it gets, on this Mac's loopback listener only (`janus_devices::guard`):
 //! Janus's frame around the page (`shell`), the page's files in a sandbox (`page`), with a small
 //! script put into each HTML file that lets the page talk to the frame (`Assets::artifact_frame`),
 //! and the way to send the person's comments on the page to the agent (`comments`).
 
 use super::records::stored_record;
-use super::same_secret;
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse;
 use janus_base::lang::Lang;
 use janus_base::tr;
+use janus_devices::guard::same_secret;
 use janus_kernel::http::{ApiError, ApiResult, Body, ok};
 use janus_library::artifacts::{self as store, ENTRY};
 use janus_model::record::LogOwner;
@@ -46,7 +46,7 @@ fn opened(
 ) -> Result<janus_kernel::records::RecordRow, ApiError> {
     let missing = || ApiError::not_found("没有这个页面");
     let row = stored_record(app, run).ok().filter(|r| r.kind.owner() == owner).ok_or_else(missing)?;
-    if !same_secret(token, &page_token(&app.local_token()?, &row.id, artifact, version)) {
+    if !same_secret(token, &page_token(&app.devices.local_token()?, &row.id, artifact, version)) {
         return Err(missing());
     }
     Ok(row)
@@ -62,7 +62,7 @@ pub(super) async fn link(
     let row = stored_record(&app, &id)?;
     let root = row.kind.dirs(&app.k.cfg.layout, &row.id).artifacts();
     store::file(&root, &artifact, version, ENTRY).ok_or_else(|| ApiError::not_found("没有这个版本的 Artifact"))?;
-    let token = page_token(&app.local_token()?, &row.id, &artifact, version);
+    let token = page_token(&app.devices.local_token()?, &row.id, &artifact, version);
     let path = format!("/artifact/{}/{}/{artifact}/{version}/{token}/", row.kind.owner(), row.id);
     Ok(axum::Json(json!({ "path": path })).into_response())
 }

@@ -46,7 +46,7 @@ pub struct Configs {
     pub runs: janus_runs::RunsConfig,
     pub agents: janus_agents::AgentsConfig,
     pub steward: crate::steward::StewardConfig,
-    pub devices: crate::devices::DevicesConfig,
+    pub devices: janus_devices::DevicesConfig,
 }
 
 impl Configs {
@@ -72,7 +72,6 @@ pub struct App {
     pub k: Arc<Kernel>,
     /// Each part's own waits and limits (`Configs`).
     pub(crate) steward_cfg: crate::steward::StewardConfig,
-    pub(crate) devices_cfg: crate::devices::DevicesConfig,
     /// The `Arc` this `App` lives in, for work a status change starts in the background.
     pub(crate) me: std::sync::Weak<App>,
 
@@ -101,8 +100,9 @@ pub struct App {
     pub library: Arc<janus_library::Library>,
 
     // The rest of the app.
-    /// Browsers and phones paired with Janus, and the network listener (`devices`).
-    pub devices: crate::devices::DeviceState,
+    /// Who may ask Janus: the local token, the browsers and phones paired with it, and the
+    /// network listener (`janus_devices`).
+    pub devices: Arc<janus_devices::Devices>,
     /// What a part asks of a part it does not name (`janus_ports`), wired here.
     pub(crate) ports: Ports,
 }
@@ -158,7 +158,6 @@ impl App {
                 k: k.clone(),
                 sessions,
                 steward_cfg: steward,
-                devices_cfg: devices,
                 me: me.clone(),
                 runs: runs.clone(),
                 solos: solos.clone(),
@@ -166,7 +165,16 @@ impl App {
                 agents,
                 steward: Default::default(),
                 library,
-                devices: Default::default(),
+                devices: {
+                    let me = me.clone();
+                    janus_devices::Devices::new(
+                        k.clone(),
+                        devices,
+                        Box::new(move || {
+                            me.upgrade().map(|app| crate::api::router(app, janus_devices::guard::Via::Lan))
+                        }),
+                    )
+                },
                 ports: Ports {
                     runs,
                     solos,

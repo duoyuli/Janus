@@ -2,29 +2,64 @@
 //! request passes `guard`, which lets the app's through, asks every other client for its device
 //! cookie, refuses a browser's request that another site made, and keeps the network listener to
 //! the person's API (the agents' MCP endpoints, sign-ins coming back and published pages stay on
-//! this Mac). Also the pairing routes and the network switch.
+//! this Mac).
 
-use super::{Via, from_local_app};
-use crate::app::App;
-use crate::devices::{COOKIE, ClaimRefused};
-use axum::Json;
+use crate::{COOKIE, Devices, network_of};
 use axum::body::Bytes;
-use axum::extract::{ConnectInfo, Extension, Path as UrlPath, Request, State};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use janus_kernel::http::{ApiError, ApiResult, Body, Client, ok, reply};
-use serde_json::{Value, json};
+use janus_kernel::http::{ApiError, Client};
 use std::future::Future;
 use std::net::SocketAddr;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
 
-/// How long the device cookie lives: the longest a browser keeps one (400 days).
-const COOKIE_MAX_AGE: i64 = 400 * 24 * 3600;
+/// Which listener a request came in on: this Mac's own address, or the local network's while the
+/// person lets phones reach Janus (`lan`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Via {
+    Local,
+    Lan,
+}
 
-fn unauthorized(message: &str) -> Response {
+/// A request from a program on this machine rather than a web page: the Host is a loopback name
+/// (a page that rebinds its own domain to 127.0.0.1 still sends that domain), there is no `Origin`
+/// or `Sec-Fetch-Site` (browsers add them to a page's requests; the app sends neither), and it
+/// carries the local token (`Devices::local_token`) in `Authorization: Bearer`, which only programs
+/// that read it from Janus home have: the app and the `janus` command, not an agent that runs
+/// `curl`. Such a request needs no device cookie (`guard`), and only it may do what decides who
+/// gets in or what agents reach (`app_only`).
+// @project-doc docs/operations/20261206-security_network.md#local_token
+fn from_local_app(headers: &HeaderMap, token: &str) -> bool {
+    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
+    let name = if host.starts_with('[') {
+        host.split(']').next().map(|h| format!("{h}]")).unwrap_or_default()
+    } else {
+        host.split(':').next().unwrap_or("").to_string()
+    };
+    let bearer = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|h| h.to_str().ok())
+        .and_then(|h| h.strip_prefix("Bearer "))
+        .unwrap_or("");
+    matches!(name.as_str(), "127.0.0.1" | "localhost" | "[::1]")
+        && !headers.contains_key(header::ORIGIN)
+        && !headers.contains_key("sec-fetch-site")
+        && same_secret(bearer.trim(), token)
+}
+
+/// Whether `given` is `secret`, in time that does not depend on where they differ. An empty
+/// secret matches nothing.
+pub fn same_secret(given: &str, secret: &str) -> bool {
+    !secret.is_empty()
+        && given.len() == secret.len()
+        && given.bytes().zip(secret.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
+pub(crate) fn unauthorized(message: &str) -> Response {
     ApiError::new(StatusCode::UNAUTHORIZED, message).into_response()
 }
 
@@ -63,7 +98,7 @@ fn same_origin(method: &Method, headers: &HeaderMap) -> bool {
 
 /// Every request passes here first; see the module's comment for the rules.
 // @project-doc docs/operations/20261206-security_network.md#paired_devices
-pub(super) async fn guard(State((app, via)): State<(Arc<App>, Via)>, mut req: Request, next: Next) -> Response {
+pub async fn guard(State((app, via)): State<(Arc<Devices>, Via)>, mut req: Request, next: Next) -> Response {
     let path = req.uri().path().to_string();
     if path.starts_with("/mcp/") {
         // The agents' endpoints have their own tokens and are reached only on this Mac.
@@ -84,7 +119,7 @@ pub(super) async fn guard(State((app, via)): State<(Arc<App>, Via)>, mut req: Re
     if via == Via::Lan {
         let why = if !app.lan_listening() {
             Some("手机访问已关闭")
-        } else if !peer.is_some_and(|ip| crate::devices::network_of(ip).is_some()) {
+        } else if !peer.is_some_and(|ip| network_of(ip).is_some()) {
             // The tailnet is the way in from outside; a public address is not let in.
             Some("手机访问只接受局域网和 Tailscale 里的设备")
         } else {
@@ -133,8 +168,8 @@ pub(super) async fn guard(State((app, via)): State<(Arc<App>, Via)>, mut req: Re
 }
 
 /// Resolves once device `id` may no longer follow the stream it opened through `via`.
-async fn until_cut(app: Arc<App>, id: String, via: Via) {
-    let mut epoch = app.devices.epoch.subscribe();
+async fn until_cut(app: Arc<Devices>, id: String, via: Via) {
+    let mut epoch = app.epoch.subscribe();
     loop {
         if !app.device_paired(&id) || (via == Via::Lan && !app.lan_listening()) {
             return;
@@ -167,62 +202,6 @@ impl tokio_stream::Stream for Cut {
     }
 }
 
-/// A new pairing code and where to open it, for the app's QR code.
-pub(super) async fn pairing(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.new_pairing()?)
-}
-
-/// Pair the device that opened a code: it gets its cookie.
-pub(super) async fn claim(State(app): State<Arc<App>>, Body(body): Body<Value>) -> Response {
-    match app.claim_device(&body) {
-        Ok((device, token)) => {
-            let cookie = format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={COOKIE_MAX_AGE}");
-            let mut resp = Json(json!({ "id": device.id, "name": device.name })).into_response();
-            resp.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&cookie).expect("hex token"));
-            resp
-        }
-        Err(ClaimRefused::Invalid(why)) => ApiError::bad_request(why).into_response(),
-        Err(ClaimRefused::BadCode) => {
-            unauthorized("配对码不对或已经过期：在 Mac 上的「设置 › 手机访问」重新显示二维码，再扫一次")
-        }
-    }
-}
-
-/// The device the request comes from.
-pub(super) async fn me(State(app): State<Arc<App>>, Extension(client): Extension<Client>) -> Response {
-    match client {
-        Client::Device(id) => match app.devices().into_iter().find(|d| d.id == id) {
-            Some(d) => Json(json!({ "id": d.id, "name": d.name })).into_response(),
-            None => unauthorized("这台设备已经取消配对"),
-        },
-        Client::App => unauthorized("本机的 Janus 应用不是配对的设备"),
-    }
-}
-
-pub(super) async fn list(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.devices())
-}
-
-/// Unpair a device: only the app on this Mac may.
-pub(super) async fn revoke(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    match app.revoke_device(&id)? {
-        true => ok(),
-        false => Err(ApiError::not_found("没有这台设备")),
-    }
-}
-
-pub(super) async fn phone_access(State(app): State<Arc<App>>) -> ApiResult {
-    reply(app.phone_access(app.k.language()))
-}
-
-/// Turn the network switch: only the app on this Mac may, so a paired device cannot open Janus to
-/// the network it is on. The listener starts or stops at once.
-pub(super) async fn save_phone_access(State(app): State<Arc<App>>, Body(body): Body<Value>) -> ApiResult {
-    app.save_phone_access(&body)?;
-    super::lan::apply(&app);
-    reply(app.phone_access(app.k.language()))
-}
-
 #[cfg(test)]
 mod tests {
     use axum::http::{HeaderMap, HeaderValue, Method};
@@ -252,6 +231,31 @@ mod tests {
             super::same_origin(&Method::GET, &headers(&[("origin", "http://evil.example")])),
             "reads still need the cookie"
         );
+    }
+
+    /// The app on this machine is told apart from a web page, from a page that rebinds its own
+    /// domain to the loopback address, and from a program without the local token.
+    #[test]
+    fn the_local_app_is_told_apart_from_a_page() {
+        let token = "ab".repeat(32);
+        let bearer: &'static str = Box::leak(format!("Bearer {token}").into_boxed_str());
+        let app = |host: &'static str| headers(&[("host", host), ("authorization", bearer)]);
+        for host in ["127.0.0.1:7878", "localhost:7878", "[::1]:7878", "127.0.0.1"] {
+            assert!(super::from_local_app(&app(host), &token), "{host}");
+        }
+        assert!(!super::from_local_app(&headers(&[("host", "127.0.0.1:7878")]), &token), "no token");
+        let other = headers(&[("host", "127.0.0.1:7878"), ("authorization", "Bearer 0123")]);
+        assert!(!super::from_local_app(&other, &token), "another token");
+        assert!(!super::from_local_app(&app("127.0.0.1:7878"), ""), "no token made");
+        assert!(!super::from_local_app(&app("evil.example:7878"), &token), "a rebound domain");
+        assert!(!super::from_local_app(&app("127.0.0.1.evil.example"), &token));
+        let mut page = app("127.0.0.1:7878");
+        page.insert("origin", HeaderValue::from_static("https://evil.example"));
+        assert!(!super::from_local_app(&page, &token));
+        let mut page = app("127.0.0.1:7878");
+        page.insert("sec-fetch-site", HeaderValue::from_static("same-origin"));
+        assert!(!super::from_local_app(&page, &token));
+        assert!(!super::from_local_app(&HeaderMap::new(), &token), "no Host");
     }
 
     #[test]

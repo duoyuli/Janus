@@ -31,6 +31,7 @@ sha2 = "0.11"
 # in the tree through native-tls.
 tempfile = "3"
 tokio = "1"
+tokio-stream = { version = "0.1", features = ["sync"] }
 tokio-util = { version = "0.7", features = ["compat"] }
 toml = "1.2"
 # The Agent Client Protocol's SDK, used in `janus_session::acp::client` alone.
@@ -41,6 +42,7 @@ unicode-normalization = "0.1"
 janus-agents = { path = "crates/janus-agents" }
 janus-assets = { path = "crates/janus-assets" }
 janus-code-mode = { path = "crates/janus-code-mode" }
+janus-devices = { path = "crates/janus-devices" }
 janus-base = { path = "crates/janus-base" }
 janus-kernel = { path = "crates/janus-kernel" }
 janus-library = { path = "crates/janus-library" }
@@ -78,6 +80,7 @@ serde_json.workspace = true
 janus-agents.workspace = true
 janus-assets.workspace = true
 janus-base.workspace = true
+janus-devices.workspace = true
 janus-kernel.workspace = true
 janus-library.workspace = true
 janus-migrations.workspace = true
@@ -92,7 +95,7 @@ janus-view.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
 toml.workspace = true
-tokio-stream = { version = "0.1", features = ["sync"] }
+tokio-stream.workspace = true
 tokio-util.workspace = true
 base64.workspace = true
 reqwest.workspace = true

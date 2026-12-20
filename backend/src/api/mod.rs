@@ -4,20 +4,21 @@
 //! be shown as it is.
 //!
 //! The parts that are packages of their own serve their routes over their service object
-//! (`janus_kernel::api`, `janus_agents::api`, `janus_library::api`, `janus_session::api`,
-//! `janus_setup::api`, `janus_runs::api`, `janus_solos::api`, and the view's record pages,
-//! `janus_view::api`); `router` merges them with the routes of the parts still here: `setup` (the
-//! service's meta, `janus status`, deleting an agent), `records` (runs and Solos, a chat's draft), `views` (a record's page put together, the inbox),
-//! `steward`, `devices` and `streams` (event streams), and puts the device guard and the
-//! wording of refusals around them all.
+//! (`janus_kernel::api`, `janus_devices::api`, `janus_agents::api`, `janus_library::api`,
+//! `janus_session::api`, `janus_setup::api`, `janus_runs::api`, `janus_solos::api`, and the view's
+//! record pages, `janus_view::api`); `router` merges them with the routes of the parts still here:
+//! `setup` (the service's meta, `janus status`, deleting an agent), `records` (runs and Solos, a
+//! chat's draft), `views` (a record's page put together, the inbox), `steward` and `streams` (event
+//! streams), and puts the device guard (`janus_devices::guard`) and the wording of refusals around
+//! them all.
 
 use crate::app::App;
 use axum::Router;
 use axum::extract::{RawPathParams, Request, State};
-use axum::http::{HeaderMap, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, post, put};
+use axum::routing::{delete, get, post};
+use janus_devices::guard::Via;
 use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, HasKernel, app_only, word};
 use janus_model::record::LogOwner;
@@ -25,17 +26,17 @@ use janus_session::action::Refused;
 use std::sync::Arc;
 
 mod artifacts;
-mod devices;
 mod feedback;
 pub(crate) mod feedback_logs;
 mod files;
-pub mod lan;
 mod records;
 mod setup;
 mod steward;
 mod streams;
 use janus_kernel::records::RecordsDb;
 pub(crate) use streams::{AgentNotice, StreamEvent};
+#[cfg(test)]
+mod devices_tests;
 mod views;
 mod web;
 
@@ -43,48 +44,6 @@ impl HasKernel for App {
     fn kernel(&self) -> &Kernel {
         &self.k
     }
-}
-
-/// A request from a program on this machine rather than a web page: the Host is a loopback name
-/// (a page that rebinds its own domain to 127.0.0.1 still sends that domain), there is no `Origin`
-/// or `Sec-Fetch-Site` (browsers add them to a page's requests; the app sends neither), and it
-/// carries the local token (`App::local_token`) in `Authorization: Bearer`, which only programs that
-/// read it from Janus home have: the app and the `janus` command, not an agent that runs `curl`.
-/// Such a request needs no device cookie (`devices::guard`), and only it may do what decides who
-/// gets in or what agents reach (`app_only`).
-// @project-doc docs/operations/20261206-security_network.md#local_token
-fn from_local_app(headers: &HeaderMap, token: &str) -> bool {
-    let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
-    let name = if host.starts_with('[') {
-        host.split(']').next().map(|h| format!("{h}]")).unwrap_or_default()
-    } else {
-        host.split(':').next().unwrap_or("").to_string()
-    };
-    let bearer = headers
-        .get(header::AUTHORIZATION)
-        .and_then(|h| h.to_str().ok())
-        .and_then(|h| h.strip_prefix("Bearer "))
-        .unwrap_or("");
-    matches!(name.as_str(), "127.0.0.1" | "localhost" | "[::1]")
-        && !headers.contains_key(header::ORIGIN)
-        && !headers.contains_key("sec-fetch-site")
-        && same_secret(bearer.trim(), token)
-}
-
-/// Whether `given` is `secret`, in time that does not depend on where they differ. An empty
-/// secret matches nothing.
-pub(super) fn same_secret(given: &str, secret: &str) -> bool {
-    !secret.is_empty()
-        && given.len() == secret.len()
-        && given.bytes().zip(secret.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
-}
-
-/// Which listener a request came in on: this Mac's own address, or the local network's while the
-/// person lets phones reach Janus (`lan`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Via {
-    Local,
-    Lan,
 }
 
 /// A record's routes answer only under its owner's prefix: a Solo's id under `/api/runs/` (and
@@ -142,24 +101,14 @@ fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
 }
 
 /// Every route Janus serves on listener `via`, the packages' own merged in, each request through
-/// `devices::guard` and every refusal worded in the request's language (`janus_kernel::http::word`).
+/// `janus_devices::guard` and every refusal worded in the request's language (`janus_kernel::http::word`).
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn router(app: Arc<App>, via: Via) -> Router {
     if via == Via::Local {
         // The app and the `janus` command read it from Janus home before their first request.
-        janus_base::config::logged(app.local_token().map(drop), "local token not made");
+        janus_base::config::logged(app.devices.local_token().map(drop), "local token not made");
     }
     Router::new()
-        .route("/api/devices", get(devices::list))
-        .route("/api/devices/pairing", post(devices::pairing).route_layer(from_fn_with_state("配对码", app_only)))
-        .route("/api/devices/claim", post(devices::claim))
-        .route("/api/devices/me", get(devices::me))
-        .route("/api/devices/{id}", delete(devices::revoke).route_layer(from_fn_with_state("取消配对", app_only)))
-        .route(
-            "/api/phone-access",
-            get(devices::phone_access)
-                .merge(put(devices::save_phone_access).route_layer(from_fn_with_state("手机访问的开关", app_only))),
-        )
         .route("/api/meta", get(setup::meta))
         .route("/api/feedback/logs", post(feedback::logs).route_layer(from_fn_with_state("问题的日志", app_only)))
         .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
@@ -179,6 +128,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
         .merge(steward::routes())
         .merge(janus_kernel::api::routes().with_state(app.k.clone()))
+        .merge(janus_devices::api::routes().with_state(app.devices.clone()))
         .merge(janus_agents::api::routes().with_state(app.agents.clone()))
         .merge(janus_library::api::routes().with_state(app.library.clone()))
         .merge(janus_session::api::routes().with_state(app.sessions.clone()))
@@ -186,7 +136,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .merge(janus_solos::api::routes().with_state(app.solos.clone()))
         .merge(janus_setup::api::routes().with_state(app.library.clone()))
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
-        .layer(axum::middleware::from_fn_with_state((app.clone(), via), devices::guard))
+        .layer(axum::middleware::from_fn_with_state((app.devices.clone(), via), janus_devices::guard::guard))
         .layer(from_fn_with_state(app.k.clone(), word))
         .with_state(app)
 }
@@ -226,6 +176,7 @@ fn content_type(path: &std::path::Path) -> &'static str {
 #[cfg(test)]
 pub(crate) fn as_this_mac(layout: &janus_base::layout::Layout) -> reqwest::Client {
     let token = std::fs::read_to_string(layout.local_token()).expect("the local token is made when Janus serves");
+    use axum::http::{HeaderMap, header};
     let mut headers = HeaderMap::new();
     headers.insert(header::AUTHORIZATION, format!("Bearer {}", token.trim()).parse().unwrap());
     reqwest::Client::builder().no_proxy().default_headers(headers).build().unwrap()
@@ -233,16 +184,6 @@ pub(crate) fn as_this_mac(layout: &janus_base::layout::Layout) -> reqwest::Clien
 
 #[cfg(test)]
 mod tests {
-    use axum::http::{HeaderMap, HeaderValue};
-
-    fn headers(pairs: &[(&'static str, &'static str)]) -> HeaderMap {
-        let mut h = HeaderMap::new();
-        for (k, v) in pairs {
-            h.insert(*k, HeaderValue::from_static(v));
-        }
-        h
-    }
-
     /// A file is served as its extension says, whatever its case; one Janus does not know goes as
     /// bytes, so a browser does not guess.
     #[test]
@@ -283,31 +224,6 @@ mod tests {
         for (name, kind) in kinds {
             assert_eq!(served(name), kind, "{name}");
         }
-    }
-
-    /// The app on this machine is told apart from a web page, from a page that rebinds its own
-    /// domain to the loopback address, and from a program without the local token.
-    #[test]
-    fn the_local_app_is_told_apart_from_a_page() {
-        let token = "ab".repeat(32);
-        let bearer: &'static str = Box::leak(format!("Bearer {token}").into_boxed_str());
-        let app = |host: &'static str| headers(&[("host", host), ("authorization", bearer)]);
-        for host in ["127.0.0.1:7878", "localhost:7878", "[::1]:7878", "127.0.0.1"] {
-            assert!(super::from_local_app(&app(host), &token), "{host}");
-        }
-        assert!(!super::from_local_app(&headers(&[("host", "127.0.0.1:7878")]), &token), "no token");
-        let other = headers(&[("host", "127.0.0.1:7878"), ("authorization", "Bearer 0123")]);
-        assert!(!super::from_local_app(&other, &token), "another token");
-        assert!(!super::from_local_app(&app("127.0.0.1:7878"), ""), "no token made");
-        assert!(!super::from_local_app(&app("evil.example:7878"), &token), "a rebound domain");
-        assert!(!super::from_local_app(&app("127.0.0.1.evil.example"), &token));
-        let mut page = app("127.0.0.1:7878");
-        page.insert("origin", HeaderValue::from_static("https://evil.example"));
-        assert!(!super::from_local_app(&page, &token));
-        let mut page = app("127.0.0.1:7878");
-        page.insert("sec-fetch-site", HeaderValue::from_static("same-origin"));
-        assert!(!super::from_local_app(&page, &token));
-        assert!(!super::from_local_app(&HeaderMap::new(), &token), "no Host");
     }
 
     /// A missing run is 404, a run whose state does not allow the request 409, anything else 400;

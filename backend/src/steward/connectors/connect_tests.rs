@@ -550,9 +550,9 @@ async fn the_browser_comes_back_to_this_mac_only() {
             base
         }
     };
-    app.pretend_lan_listening();
-    let local = serve(crate::api::Via::Local).await;
-    let lan = serve(crate::api::Via::Lan).await;
+    app.devices.pretend_lan_listening();
+    let local = serve(janus_devices::guard::Via::Local).await;
+    let lan = serve(janus_devices::guard::Via::Lan).await;
     let path = "/oauth/steward/callback?code=c&state=never-given";
     let r = reqwest::get(format!("{lan}{path}")).await.unwrap();
     assert_eq!(r.status(), reqwest::StatusCode::NOT_FOUND);

@@ -1275,6 +1275,7 @@ dependencies = [
  "janus-assets",
  "janus-base",
  "janus-code-mode",
+ "janus-devices",
  "janus-kernel",
  "janus-library",
  "janus-migrations",
@@ -1357,6 +1358,22 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "janus-devices"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "janus-base",
+ "janus-kernel",
+ "janus-store",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "tokio-stream",
 ]
 
 [[package]]

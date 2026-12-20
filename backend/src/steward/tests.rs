@@ -23,7 +23,7 @@ async fn a_body_of_the_wrong_shape_is_refused() {
     let f = app.k.db.follow_ups(0).unwrap()[0].id.clone();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let service = crate::api::router(app.clone(), crate::api::Via::Local)
+    let service = crate::api::router(app.clone(), janus_devices::guard::Via::Local)
         .into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move {
         let _ = axum::serve(listener, service).await;

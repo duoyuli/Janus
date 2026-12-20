@@ -1,17 +1,25 @@
-//! Browsers and phones the person paired with Janus, and the switch that lets phones on the local
-//! network reach it. The app on this Mac needs neither: it is the client every other one is paired
-//! from. A device is paired with a one-time code the app shows (a QR code); claiming the code gives
+//! Who may ask Janus anything (`Devices`): the app on this Mac, which carries the local token, and
+//! the browsers and phones the person paired with Janus; and the switch that lets phones on the
+//! local network reach it, with the listener it turns on (`lan`). The app on this Mac needs no
+//! pairing: it is the client every other one is paired from. A device is paired with a one-time code the app shows (a QR code); claiming the code gives
 //! the device a token in a cookie, and every request it makes carries that token. Janus keeps only
 //! the token's SHA-256, in an owner-only file per device, so neither the database nor a backup of
-//! it holds anything a request could be made with.
+//! it holds anything a request could be made with. Every request passes `guard::guard` first;
+//! the pairing routes and the switch are `api`.
 
-use crate::app::App;
+pub mod api;
+pub mod guard;
+pub mod lan;
+pub mod testkit;
+#[cfg(test)]
+mod tests;
+
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::problem::Problem;
 use janus_base::tr;
 use janus_base::util::{hex, now_ms, random_bytes};
-use janus_kernel::Change;
+use janus_kernel::{Change, Kernel};
 use janus_store::AppSetting;
 use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
@@ -19,7 +27,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, UdpSocket};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 /// The cookie that carries a paired device's token.
 pub const COOKIE: &str = "janus_device";
@@ -30,7 +38,7 @@ pub const MAX_FAILURES: u32 = 5;
 
 /// How phone access is set up, built by the composition root from the settings.
 pub struct DevicesConfig {
-    /// The one address phone access listens on; every interface without (`api::lan`).
+    /// The one address phone access listens on; every interface without (`lan`).
     pub lan_host: Option<IpAddr>,
 }
 /// Codes open at once; showing one more drops the oldest.
@@ -75,22 +83,25 @@ struct Inner {
     local: Option<String>,
 }
 
-/// What Janus holds about paired devices while it runs; `epoch` moves on each revocation and each
-/// turn of the network switch, so open streams can check whether they may go on.
-pub struct DeviceState {
+/// What the listener on the local network serves: the service's routes as they answer there, built
+/// anew each time it starts; none once the service is gone.
+pub type LanService = Box<dyn Fn() -> Option<axum::Router> + Send + Sync>;
+
+/// Who may ask Janus, and what Janus holds about paired devices while it runs; `epoch` moves on
+/// each revocation and each turn of the network switch, so open streams can check whether they may
+/// go on.
+pub struct Devices {
+    k: Arc<Kernel>,
+    cfg: DevicesConfig,
     inner: Mutex<Inner>,
-    pub epoch: tokio::sync::watch::Sender<u64>,
-    /// The network listener, while it runs (`http::lan`).
-    pub lan: Mutex<LanListener>,
+    epoch: tokio::sync::watch::Sender<u64>,
+    /// The network listener, while it runs (`lan`).
+    lan: Mutex<LanListener>,
+    /// What the network listener serves, from the composition root.
+    serve_lan: LanService,
 }
 
-impl Default for DeviceState {
-    fn default() -> Self {
-        DeviceState { inner: Mutex::default(), epoch: tokio::sync::watch::channel(0).0, lan: Mutex::default() }
-    }
-}
-
-/// The listener on the local network, as `http::lan` keeps it.
+/// The listener on the local network, as `lan` keeps it.
 #[derive(Default)]
 pub enum LanListener {
     /// Not listening: the switch is off.
@@ -212,9 +223,22 @@ pub struct Link {
     pub network: Network,
 }
 
-impl App {
+impl Devices {
+    /// No device read yet (they are read on first use) and the listener off; `serve_lan` is what
+    /// the listener serves once the switch turns it on.
+    pub fn new(k: Arc<Kernel>, cfg: DevicesConfig, serve_lan: LanService) -> Arc<Devices> {
+        Arc::new(Devices {
+            k,
+            cfg,
+            inner: Mutex::default(),
+            epoch: tokio::sync::watch::channel(0).0,
+            lan: Mutex::default(),
+            serve_lan,
+        })
+    }
+
     fn with_devices<R>(&self, f: impl FnOnce(&mut Inner) -> R) -> R {
-        let mut inner = self.devices.inner.lock().unwrap();
+        let mut inner = self.inner.lock().unwrap();
         if !inner.loaded {
             inner.loaded = true;
             let dir = self.k.cfg.layout.devices();
@@ -371,7 +395,7 @@ impl App {
     }
 
     /// Every paired device, the first paired first.
-    pub fn devices(&self) -> Vec<Device> {
+    pub fn list(&self) -> Vec<Device> {
         let mut out: Vec<Device> =
             self.with_devices(|inner| inner.devices.values().map(|d| d.device.clone()).collect());
         out.sort_by(|a, b| (a.created_at, &a.id).cmp(&(b.created_at, &b.id)));
@@ -390,7 +414,7 @@ impl App {
             _ => Err(e),
         })?;
         self.with_devices(|inner| inner.devices.retain(|_, d| d.device.id != id));
-        self.devices.epoch.send_modify(|e| *e += 1);
+        self.epoch.send_modify(|e| *e += 1);
         let _ = self.k.changes.send(Change::Devices);
         Ok(true)
     }
@@ -402,7 +426,7 @@ impl App {
 
     /// Whether the listener on the local network runs now.
     pub fn lan_listening(&self) -> bool {
-        matches!(*self.devices.lan.lock().unwrap(), LanListener::Listening { .. })
+        matches!(*self.lan.lock().unwrap(), LanListener::Listening { .. })
     }
 
     /// The listener that `stopped` tells to stop ended on its own, with `why`: unless the switch
@@ -410,17 +434,17 @@ impl App {
     /// offering its links.
     pub fn lan_ended(&self, stopped: &tokio::sync::watch::Receiver<bool>, why: std::io::Error) {
         {
-            let mut lan = self.devices.lan.lock().unwrap();
+            let mut lan = self.lan.lock().unwrap();
             if !matches!(&*lan, LanListener::Listening { stop } if stop.subscribe().same_channel(stopped)) {
                 return;
             }
             *lan = LanListener::Failed(why);
         }
-        self.devices.epoch.send_modify(|e| *e += 1);
+        self.epoch.send_modify(|e| *e += 1);
         let _ = self.k.changes.send(Change::Devices);
     }
 
-    /// Keep the switch; the caller starts or stops the listener (`http::lan::apply`).
+    /// Keep the switch; the caller starts or stops the listener (`Devices::apply_lan`).
     pub fn save_phone_access(&self, body: &Value) -> Result<()> {
         let enabled = body["enabled"].as_bool().context("enabled 必须是 true 或 false")?;
         self.k.db.put_app_setting(&PhoneAccess { enabled }, now_ms())?;
@@ -429,7 +453,7 @@ impl App {
 
     /// The switch, whether the listener runs, why it does not, and where it is reached.
     pub fn phone_access(&self, l: Lang) -> Value {
-        let problem = match &*self.devices.lan.lock().unwrap() {
+        let problem = match &*self.lan.lock().unwrap() {
             LanListener::Failed(e) => Some(lan_problem(e, self.port(), l)),
             _ => None,
         };
@@ -467,20 +491,3 @@ fn lan_problem(e: &std::io::Error, port: u16, l: Lang) -> Problem {
         l,
     )
 }
-
-#[cfg(test)]
-impl App {
-    /// Let a test serve `http::router(.., Via::Lan)` on a port of its own, as though the listener
-    /// on the network ran: binding every interface beside the loopback one works on macOS only.
-    pub fn pretend_lan_listening(&self) {
-        *self.devices.lan.lock().unwrap() = LanListener::Listening { stop: tokio::sync::watch::channel(false).0 };
-    }
-
-    /// Make every open code `ms` older.
-    pub fn age_codes(&self, ms: i64) {
-        self.with_devices(|inner| inner.codes.iter_mut().for_each(|(_, e)| *e -= ms));
-    }
-}
-
-#[cfg(test)]
-mod tests;

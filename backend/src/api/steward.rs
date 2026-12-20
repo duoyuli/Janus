@@ -57,7 +57,7 @@ pub(super) fn routes() -> Router<Arc<App>> {
         .route("/api/steward/wechat/cancel", post(wechat_cancel))
         .route_layer(from_fn_with_state("管家", app_only))
         // Where the person's browser comes back from signing a connector in: no token (the
-        // browser has none), and only on this Mac's loopback listener (`devices::guard`). The
+        // browser has none), and only on this Mac's loopback listener (`janus_devices::guard`). The
         // `state` it carries is what lets it in, once.
         .route("/oauth/steward/callback", get(oauth_callback))
 }
