@@ -376,9 +376,9 @@ struct WaitingRows: View {
     var body: some View {
         Card(padding: 4) {
             ForEach(rows) { w in
-                if w.loop == nil && store.renaming == w.id {
+                if w.owner == .run && store.renaming == w.id {
                     RenameField(title: w.title,
-                                commit: { title in Task { await store.rename(w.id, owner: .run, to: title) } },
+                                commit: { title in Task { await store.rename(w.id, owner: w.owner, to: title) } },
                                 cancel: { store.renaming = nil })
                         .padding(.horizontal, 6).padding(.vertical, 4)
                 } else {
@@ -402,7 +402,8 @@ struct WaitingRows: View {
                     }
                     .buttonStyle(.plain)
                     .contextMenu {
-                        if w.loop == nil { Button(L.text("重命名")) { store.renaming = w.id } }
+                        // A goal's; a Loop's session is called by its Loop, and the row says whose it is.
+                        if w.owner == .run { Button(L.text("重命名")) { store.renaming = w.id } }
                     }
                 }
                 if w != rows.last { Divider() }
