@@ -59,7 +59,7 @@ Content-Type: application/json
 | --- | --- | --- |
 | `ready` | `{}` | 流已打开：应用此时读一次列表和收件箱 |
 | `event` | `{"run", "owner", "seq", "type"}`，`artifact.published` 另带 `artifact` 和 `version` | 某个 Run 或 Solo 有了一条新事件（`run` 是它的 id，`owner` 是 `run` 或 `solo`）；应用重读一次收件箱（`GET /api/inbox`），服务端只把这个 Run 推进到新事件。Agent 发布了 Artifact 时，Mac 应用拿这一版的地址在浏览器里打开（见 [Artifacts](../domains/20261209-artifacts.md#viewer)） |
-| `run` | `{"run", "owner", "status", "loop"}` | 列表上的某个 Run 或 Solo 变了（`owner` 同上）：新建、删除、状态变了（`set_status`、历史交付的验收），标题变了（对话的第一条消息给了它标题或被撤回，值班改了名字），目标 Run 被暂停、继续（列表的「已暂停」和 `atWork` 跟着变），或它离开了服务的内存（会话结束后：停止、让出座位、Agent 退出；最后一条事件和状态通知发出时它还在内存里，要等 Agent 进程退出才离开，这之前读到的视图仍是 `live`，「继续」被拒），`status` 是它现在的状态；应用读一次列表，列表要不要变只看这条，不从 `event` 去猜。值班派出的 Run 带 `loop`（值班的 id），应用也重读值班列表（`GET /api/loops`） |
+| `run` | `{"run", "owner", "status", "loop"}` | 列表上的某个 Run 或 Solo 变了（`owner` 同上）：新建、删除、状态变了（`set_status`、历史交付的验收），标题变了（对话的第一条消息给了它标题或被撤回，用户给目标 Run 或对话改了名，值班改了名字），目标 Run 被暂停、继续（列表的「已暂停」和 `atWork` 跟着变），或它离开了服务的内存（会话结束后：停止、让出座位、Agent 退出；最后一条事件和状态通知发出时它还在内存里，要等 Agent 进程退出才离开，这之前读到的视图仍是 `live`，「继续」被拒），`status` 是它现在的状态；应用读一次列表，列表要不要变只看这条，不从 `event` 去猜。值班派出的 Run 带 `loop`（值班的 id），应用也重读值班列表（`GET /api/loops`） |
 | `loop` | `{"loop"}` | 某个值班变了（设置、下次醒来的时刻、醒着与否、派出的 Run）；应用重读值班列表（`GET /api/loops`）：列表的顺序由服务端按要不要先看排好，一个值班的状态变了顺序也会变 |
 | `memory` | `{"team"}` | 某个[团队记忆](20261216-http_api_solos.md#memories)变了（写、改、删记忆，整理开始或结束）；应用只在读过这个团队记忆时重读它 |
 | `library` | `{}` | 资源库在应用之外变了：Agent 用 MCP 路由 `run_code` 的 `save_as` 存下了一个 Skill，一个 MCP 服务器准备完（成功或失败），或 Git 来源的检查有了结果；应用只在读过资源库时重读它（`GET /api/library`） |
@@ -198,6 +198,7 @@ Content-Type: application/json
 | `accept` | 无 | 验收，只对 `delivered` 的 Run 有效；Run 不在运行时也可以执行。在 worktree 中的 Run，结果通常在交付时已经合并回源分支（`run.merged`），验收不再提交，验收说明写明结果已在哪个提交；交付时没能合并的，验收时 Janus 提交全部改动，把结果快进到合并目标（必要时先变基到最新的分支上，`run.accepted` 的 `data.branch`、`data.commit`）；没有新的改动时不提交。合并不下去（变基冲突、worktree 里有没做完的操作、分支或 worktree 的历史被改写、用户目录里未提交的改动或没纳入版本管理的同名文件挡路）时返回成功：用户的目录和分支不变，给负责人发一条消息（`user.message`，`actor` 为 `janus`），要它在 worktree 里处理、需要时问用户，之后它的每一轮结束都再次交付并合并（[ADR](../decisions/20261128-lead_handles_merge_back.md)）。失败（Git 没有配置提交身份、worktree 或仓库不在了）返回 400，错误信息说明原因，Run 仍是 `delivered`，见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `mergeTarget` | `branch` | 结果从下一次合并起合并到哪里：任务开始时检出的分支，或任务自己的新分支 `janus/<run>`，别的分支返回 400；不在 Git 仓库副本里的 Run 也返回 400。记一条 `run.merge_target`（`actor` 为 `user`），Run 在不在运行都可以，选的和现在相同时什么都不记；负责人的会话开着时，Janus 给它发一句说明（结果合并到哪里、推送到哪里），之后新开的会话说明里就是新的去向。视图的 `page.git` 写好来源、去向和这两个选项（`targets` 的 `body` 就是这个请求），见[工作目录](../domains/20261206-run_workdir.md#workdir_model) |
 | `resumeRun` | 无 | 从中断处继续，只对 `interrupted`、`failed`、`delivered`、`accepted` 的 Run 有效；Run 正在运行时返回 409 |
+| `rename` | `title` | 给目标 Run 或对话另起一个标题：去掉首尾空白，中间的换行和连续空白并成一个空格，之后列表的 `title`、视图的 `page.title` 和收件箱的 `runTitle` 都用它。目标 Run 的目标不变，负责人不会收到消息；对话之后的第一条消息不再成为标题，撤回第一条消息也不清空它。记一条 `run.renamed`（`actor` 为 `user`），和现在的标题相同时什么都不记；改完通知全局事件流（`run`）。`title` 为空或超过 100 个字、Run 是值班或整理时返回 400，错误写明原因。Run 在不在服务里都可以，不重新打开会话，见[改名](../domains/20261031-run_lifecycle.md#record_title) |
 | `open` | 无 | 用户在应用里打开了这个对话：会话关着（被对话池或座位关掉、服务重启、出错结束）时重新打开，不发任何消息；开着时记为刚用过，排到对话池里最后才关。已停止的对话什么都不做，返回成功。只对对话有效，其他 Run 返回 400，见[对话](../domains/20261120-chats.md#chat_session) |
 
 <a id="run_action_rules"></a>

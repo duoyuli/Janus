@@ -51,9 +51,9 @@ pub struct MemoryRef {
 /// wrote this version: a member of that run, or the agent of that consolidation (`who` is its member
 /// id, `author` its name), or the person (`who` is `Actor::User`, no record); who wrote it first is in its
 /// revisions. `external`: a session that wrote it, or a memory merged into it, had read outside
-/// content first. `record_title` (a run's goal, a Solo's title) and `record_status` are read from
-/// the record beside it: a memory from a cancelled run is not handed to later runs, and the next
-/// consolidation removes it.
+/// content first. `record_title` (a run's title: the person's, else its goal; a Solo's title) and
+/// `record_status` are read from the record beside it: a memory from a cancelled run is not handed
+/// to later runs, and the next consolidation removes it.
 // @project-doc docs/domains/20261123-team_memory.md#memory_model
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]

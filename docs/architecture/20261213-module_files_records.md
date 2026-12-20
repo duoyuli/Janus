@@ -83,6 +83,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-session/src/action/store.rs` | 带 id 的命令（`CommandsDb`，`commands` 表）：同一个 id 只生效一次，失败后交还可以重试，重启时进行中的记为中断 |
 | `backend/crates/janus-session/src/action/session.rs` | 用户对一个会话的操作，目标 Run 和 Solo 走同一套：发消息、回答、审批和表单、切换控制项、打断、接管和交还；交给开着的会话（`Steer`），没有开着的会话时留给下一个 |
 | `backend/crates/janus-session/src/action/retract.rs` | 用户撤回自己发给会话的消息：经开着的会话撤回，或对服务没有持有的记录只记在事件里 |
+| `backend/crates/janus-session/src/action/rename.rs` | 用户给目标 Run 或对话改名（`Sessions::rename`）：按 `given_title` 的规则存下标题、记 `run.renamed`、通知列表；Run 在不在服务里都一样 |
 | `backend/crates/janus-model/src/record/mod.rs` | 一条记录是什么（`RecordKind`：目标 Run，或某种 Solo `SoloKind`）和它的事件记在谁名下（`LogOwner`，`events.owner`），以及存储和目录布局只看种类的差异：目录（`RecordKind::dirs`）、能否贴图，哪些文件是 Run 的输出和附件（`is_output`、`is_attachment`，客户端经 Run 的接口读、作为附件发出）；存储、目录布局和视图读这里。能否继续、能否停止这类规则在各种类自己的规则里（`janus-model` 的 `run/ops.rs`、`solo/ops.rs`） |
 | `backend/crates/janus-model/src/record/status.rs` | 记录的状态 `RecordStatus`（合法转移集中在 `can_transition_to`）、失败的原因 `RecordFailure`（连同失败的事件 `RecordFailure::event`）和用户操作的去重状态 `CommandState`，目标 Run 和 Solo 共用；以及 `store` 存的两列的类型：谁派的目标 Run（`RunOrigin`，`runs.origin`）和一次尝试的状态（`AttemptStatus`，`attempts.status`） |
 | `backend/crates/janus-model/src/record/facts.rs`、`solo/ops.rs` | 操作规则读到的一条记录的事实，按种类给出（`OpFacts`：目标 Run 的 `GoalFacts` 或 Solo 的 `SoloFacts`）；Solo 能做的操作和原因（`SoloFacts::allowed`、`SoloWhy`：只有目标 Run 能暂停和验收，值班的会话在值班页停止，停止的对话不能继续，整理只有一轮） |
@@ -125,7 +126,8 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/crates/janus-model/src/pending.rs` | 让工作停下来、等人处理的事（`PendingFact`、`PendingKind`）和一键回答（`QuickAction`），Agent 原样给的审批（`Approval`），Janus 暂停 Run 时断掉的会话（`PauseCause`），一条记录现在要用户处理什么（`RecordAsks`）。视图从事件算出它们，收件箱和管家读 |
 | `backend/crates/janus-model/src/inbox.rs` | 收件箱的一条（`InboxEntry`）和它是关于什么的（`InboxKind`），管家读的收件箱两组（`InboxLists`），系统通知的内容（`Alert`），一条记录在收件箱里的那一份（`RecordEntries`，视图经端口交给交汇处） |
 | `backend/crates/janus-model/src/record/glance.rs` | 列表怎样称呼一条记录（`RecordGlance`：id、标题、状态胶囊、团队），给只读列表的一方（管家的概况） |
-| `backend/crates/janus-model/src/record/said.rs` | 日志里没存文字的事件怎样说（`said`：审批和表单请求、失败的尝试和 Run、Janus 自己的暂停、重启打断、撤回的问题）；列表、收件箱、负责人的看板和管家的消息都这样读 |
+| `backend/crates/janus-model/src/record/said.rs` | 日志里没存文字的事件怎样说（`said`：审批和表单请求、失败的尝试和 Run、Janus 自己的暂停、重启打断、撤回的问题、改名）；列表、收件箱、负责人的看板和管家的消息都这样读 |
+| `backend/crates/janus-model/src/record/title.rs` | 用户给记录起的标题的规则（`given_title`：只有目标 Run 和对话能改，去掉首尾空白、并成一行，不能为空、最多 100 个字）和拒绝的原因（`TitleWhy`） |
 | `backend/crates/janus-model/src/run/glance.rs` | 目标 Run 的概况（`GoalGlance`：现在的目标、看板上每个子任务的状态、负责人最后说的话） |
 | `backend/crates/janus-model/src/run/unfinished.rs` | 交付没做完的事（`Unfinished`：失败、没执行的子任务和没通过的独立验证），从验收记录读出，和它的说法；交付变琥珀色（`left_unfinished`）、收件箱计数和带回结果时告诉负责人都按它 |
 | `backend/crates/janus-model/src/json.rs` | 按事件的写法读 JSON 字段：缺的字段读成空（`text`、`texts`、`list`、`truthy`） |

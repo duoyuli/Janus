@@ -24,6 +24,8 @@ fn row(id: &str, kind: RecordKind, status: RecordStatus) -> RecordRow {
         kind,
         origin: janus_kernel::records::RecordOrigin::User,
         queue_position: None,
+        // A Solo's title is its `goal`; a goal run has none of the person's.
+        title: if kind == RecordKind::Goal { String::new() } else { "上线支付页".into() },
     }
 }
 

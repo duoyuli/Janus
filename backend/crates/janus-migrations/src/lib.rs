@@ -797,6 +797,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "任务记下负责人在看板上读到了哪里（runs.lead_read_to，事件序号）：负责人断开后重新打开或服务重启后，从这里接着带来这期间需要它处理的消息（协作者的提问、用户的回答），不再跳到最新。已有的任务从升级的那一刻算起",
         steps: &[Step::Custom(steps::runs::lead_reads_the_board_to)],
     },
+    Migration {
+        version: 129,
+        name: "任务可以改名：任务记下用户起的标题（runs.title），列表和任务页用它，目标不变。已有的任务都没有，照旧用目标的第一行",
+        steps: &[Step::Custom(steps::runs::runs_take_a_title)],
+    },
 ];
 
 /// The data version this build reads and writes.

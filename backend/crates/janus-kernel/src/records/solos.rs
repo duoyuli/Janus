@@ -14,6 +14,10 @@ pub trait SolosDb {
     /// What the lists call it: a chat's first message, a Loop's name.
     fn set_solo_title(&self, id: &str, title: &str) -> Result<()>;
 
+    /// `set_solo_title` while it has no title yet, in one statement: a title the person gave meanwhile
+    /// stays. Whether it was titled now.
+    fn set_solo_title_if_none(&self, id: &str, title: &str) -> Result<bool>;
+
     /// Its directory changed (a Loop's session follows its team).
     fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()>;
 
@@ -30,6 +34,11 @@ impl SolosDb for Db {
     fn set_solo_title(&self, id: &str, title: &str) -> Result<()> {
         self.conn().execute("UPDATE solos SET title = ?2 WHERE id = ?1", params![id, title])?;
         Ok(())
+    }
+
+    fn set_solo_title_if_none(&self, id: &str, title: &str) -> Result<bool> {
+        let n = self.conn().execute("UPDATE solos SET title = ?2 WHERE id = ?1 AND title = ''", params![id, title])?;
+        Ok(n > 0)
     }
 
     fn set_solo_workdir(&self, id: &str, workdir: &str) -> Result<()> {

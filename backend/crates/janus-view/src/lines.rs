@@ -456,6 +456,8 @@ fn line(c: &Ctx<'_>, e: &Event, woke: Option<i64>) -> Option<Line> {
         EventKind::AttemptStarted => attempt_line(c, e, d),
         EventKind::RunCreated => created_line(c, e, d),
         EventKind::MemberMessage => None,
+        // The title is the lists' and the page's, not something said in the conversation.
+        EventKind::RunRenamed => None,
         EventKind::MemberThought => Some(Line::Thought { label: thought_label(d["ms"].as_i64(), l) }),
         // A session option switched, written from its data in the reader's language.
         EventKind::SessionControl => {

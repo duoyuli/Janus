@@ -912,7 +912,7 @@ fn solos_leave_runs() {
     let (_, report) = open_db(&path).unwrap();
     assert_eq!(
         changed(&report),
-        [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2), (128, 1)],
+        [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2), (128, 1), (129, 1)],
         "a Loop and two rows, then four columns"
     );
     let conn = Connection::open(&path).unwrap();
@@ -1141,7 +1141,7 @@ fn merges_say_where_the_runs_commits_start() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1)]);
+    assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1), (129, 1)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
         .prepare("SELECT json_extract(data, '$.onto') FROM events ORDER BY seq")
@@ -1181,7 +1181,7 @@ fn messages_withdraw_no_questions() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1)]);
+    assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1), (129, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1229,7 +1229,7 @@ fn trace_notes_leave_trace_gaps() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(125, 3), (128, 1)]);
+    assert_eq!(changed(&report), [(125, 3), (128, 1), (129, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1271,7 +1271,7 @@ fn merge_handbacks_say_where() {
     }
     drop(conn);
     let (_, report) = open_db(&path).unwrap();
-    assert_eq!(changed(&report), [(127, 1), (128, 1)]);
+    assert_eq!(changed(&report), [(127, 1), (128, 1), (129, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
         .prepare("SELECT data FROM events ORDER BY seq")
@@ -1311,4 +1311,22 @@ fn runs_keep_where_the_lead_read_the_board() {
         conn.query_row("SELECT lead_read_to FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap()
     };
     assert_eq!((read_to("r"), read_to("empty")), (3, 0));
+}
+
+/// A run from before titles has none: the lists keep calling it by its goal.
+#[test]
+fn runs_from_before_titles_have_none() {
+    let path = temp_path("run-title");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    rewind(&conn, 128);
+    conn.execute_batch(
+        "INSERT INTO runs (id, goal, workdir, snapshot, status, created_at) VALUES ('r', 'g', '/w', '{}', 'running', 0);",
+    )
+    .unwrap();
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let title: String = conn.query_row("SELECT title FROM runs WHERE id = 'r'", [], |r| r.get(0)).unwrap();
+    assert_eq!(title, "");
 }

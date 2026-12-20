@@ -25,6 +25,9 @@ wire_enum! {
         RunMerged = "run.merged",
         RunMergeTarget = "run.merge_target",
         RunMergeHandedBack = "run.merge_handed_back",
+        /// The person gave a goal run or a chat its title (`rename`): its goal or its first message no
+        /// longer names it.
+        RunRenamed = "run.renamed",
         /// The lead's round was about to be delivered with failures or rejections it left
         /// unresolved: Janus told it once and holds the delivery for its next turn.
         RunDeliveryHeld = "run.delivery_held",
@@ -174,6 +177,7 @@ impl EventKind {
                 | RunAccepted
                 | RunMerged
                 | RunMergeTarget
+                | RunRenamed
                 | RunPaused
                 | RunResumed
                 | RunCancelled

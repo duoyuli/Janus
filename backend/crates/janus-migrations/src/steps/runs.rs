@@ -1087,3 +1087,13 @@ pub fn lead_reads_the_board_to(tx: &Transaction) -> Result<usize> {
         [],
     )?)
 }
+
+/// Data version 129: the title the person gives a goal run (`title`, empty while its goal names
+/// it). A run already there has none: how many runs that is. A column already there is left alone,
+/// so it can run again.
+pub fn runs_take_a_title(tx: &Transaction) -> Result<usize> {
+    if super::add_columns(tx, "runs", &[("title", "TEXT NOT NULL DEFAULT ''")])? == 0 {
+        return Ok(0);
+    }
+    Ok(tx.query_row("SELECT COUNT(*) FROM runs", [], |r| r.get::<_, i64>(0))? as usize)
+}

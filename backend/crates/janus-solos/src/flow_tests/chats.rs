@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::chat::NewChat;
-use crate::testkit::{chat, restart};
-use janus_session::action::ActionReply;
+use crate::testkit::{chat, new_loop, restart};
+use janus_session::action::{ActionReply, Refused};
 
 /// Give `employee` standing instructions, so its sessions have a system layer of the person's own.
 fn with_instructions(h: &Harness, employee: &str) {
@@ -322,4 +322,65 @@ async fn a_first_message_that_cannot_go_leaves_the_chat_and_says_so() {
     let said = d["description"].as_str().unwrap();
     assert!(said.contains("base64") && said.contains("看看这张图"), "{said}");
     assert!(!has(&evs, "user.message"), "nothing was sent");
+}
+
+/// The title chat `id` has on record.
+fn title(h: &Harness, id: &str) -> String {
+    h.solos.k.db.record(id).unwrap().unwrap().goal
+}
+
+/// The person's renaming of record `id` to `title`, as the service takes it.
+async fn rename(h: &Harness, id: &str, title: &str) -> Result<ActionReply, Refused> {
+    request(h, id, &req(json!({ "type": "rename", "title": title }))).await
+}
+
+/// The words a refusal gives the person.
+fn refused_with(r: Result<ActionReply, Refused>) -> String {
+    match r {
+        Err(Refused::Invalid(err)) => err.to_string(),
+        Err(other) => panic!("refused otherwise: {other:?}"),
+        Ok(_) => panic!("not refused"),
+    }
+}
+
+/// The person renames a chat before its first message: the title is kept trimmed and on record,
+/// the first message does not replace it, the same title again records nothing, and an empty one
+/// is refused with why. A chat whose session is closed is renamed without opening it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_keeps_the_title_the_person_gives_it() {
+    let h = harness("chat-rename", &[("lead", false), ("m1", true)], json!({}));
+    let id = h.solos.create_chat(NewChat { employee: "m1".into(), ..NewChat::default() }).await.unwrap();
+    assert!(matches!(rename(&h, &id, "  周报草稿 \n").await, Ok(ActionReply::Done)));
+    assert_eq!(title(&h, &id), "周报草稿");
+    let renamed = |h: &Harness| -> Vec<Value> {
+        events(&h.solos, &id).into_iter().filter(|e| e.kind() == EventKind::RunRenamed).filter_map(|e| e.data).collect()
+    };
+    assert_eq!(renamed(&h), vec![json!({ "title": "周报草稿" })]);
+
+    act(&h, &id, json!({ "type": "message", "member": "lead", "text": "帮我写周报" }));
+    wait_until(&h.solos, &id, "the first reply", |e| replied(e, "帮我写周报")).await;
+    assert_eq!(title(&h, &id), "周报草稿", "the first message does not replace the person's title");
+
+    assert!(matches!(rename(&h, &id, "周报草稿").await, Ok(ActionReply::Done)));
+    assert_eq!(renamed(&h).len(), 1, "the same title again records nothing");
+    assert_eq!(refused_with(rename(&h, &id, " \n ").await), "标题不能为空");
+    assert_eq!(title(&h, &id), "周报草稿");
+
+    restart(&h.solos, &id).await;
+    assert!(matches!(rename(&h, &id, "周报定稿").await, Ok(ActionReply::Done)));
+    assert_eq!(title(&h, &id), "周报定稿");
+    assert!(h.solos.solo(&id).is_none(), "renaming does not reopen the chat");
+    assert_eq!(renamed(&h).len(), 2);
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A Loop's session is called by its Loop: renaming it is refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_loops_session_is_not_renamed() {
+    let h = harness("chat-rename-loop", &[("lead", false), ("m1", false)], json!({}));
+    let (_, run) = new_loop(&h.solos, "看看仓库", Value::Null, false).await;
+    let before = title(&h, &run);
+    assert_eq!(refused_with(rename(&h, &run, "新名字").await), "只有任务和对话可以改名");
+    assert_eq!(title(&h, &run), before);
+    let _ = std::fs::remove_dir_all(&h.dir);
 }

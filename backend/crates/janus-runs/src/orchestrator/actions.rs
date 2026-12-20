@@ -105,6 +105,11 @@ impl Runs {
         if let RecordAction::Open = action {
             return Err(Refused::Invalid(anyhow!("只有对话在打开时连上会话")));
         }
+        // A title is the record's, whether the run is live or not; the lead never hears of it.
+        if let RecordAction::Rename { title } = action {
+            let Some(row) = self.k.db.record(run_id)? else { return Err(Refused::NotFound) };
+            return Ok(self.sessions.rename(&self.registry, &row, title)?);
+        }
         let run = match self.run(run_id) {
             // The service holds it: `action` asks the rule with what the service knows.
             Some(run) => run,
@@ -204,8 +209,10 @@ impl Runs {
             RecordAction::Accept => self.accept(&run.hub.id, Some(run)),
             // The rule above refuses both for a live run.
             RecordAction::Start | RecordAction::ResumeRun => unreachable!("a live run neither starts nor resumes"),
-            // Answered from the chat's record before a run is chosen (`open_chat`).
-            RecordAction::Open => unreachable!("opening a chat does not go through a live run"),
+            // Refused before a run is chosen (`run_action`).
+            RecordAction::Open | RecordAction::Rename { .. } => {
+                unreachable!("{} does not go through a live run", action.name())
+            }
             RecordAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
             RecordAction::Session(a) => self.sessions.session_action(&**run, a, &self.assignee(run, a.subtask())),
         }

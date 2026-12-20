@@ -31,7 +31,7 @@ impl Memories {
         match row.kind {
             RecordKind::Solo(SoloKind::Consolidation) => lang.pick("整理", "A consolidation").to_string(),
             _ => {
-                let title = janus_model::record::goal_title(&row.goal);
+                let title = janus_session::row_title(&row, lang);
                 tr!(lang, "任务「{title}」", "Run \"{title}\"")
             }
         }

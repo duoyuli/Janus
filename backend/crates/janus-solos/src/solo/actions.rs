@@ -54,8 +54,10 @@ impl Solos {
             | RecordAction::ResumeRun => {
                 unreachable!("the rule refuses {} for a live Solo", action.name())
             }
-            // Answered from the chat's record before a Solo is chosen (`open_chat`).
-            RecordAction::Open => unreachable!("opening a chat does not go through a live Solo"),
+            // Answered from the chat's record before a Solo is chosen (`open_chat`, `Sessions::rename`).
+            RecordAction::Open | RecordAction::Rename { .. } => {
+                unreachable!("{} does not go through a live Solo", action.name())
+            }
             RecordAction::Session(a) => self.sessions.session_action(&**solo, a, ""),
         }
     }
@@ -67,6 +69,10 @@ impl Solos {
         // Opening a chat looks at its record and its session, live or not.
         if let RecordAction::Open = action {
             return self.open_chat(&row.id).await;
+        }
+        // A title is the record's, whether its session is open or not.
+        if let RecordAction::Rename { title } = action {
+            return Ok(self.sessions.rename(&self.registry, row, title)?);
         }
         match self.solo(&row.id) {
             Some(solo) => Ok(self.solo_action(&solo, action)?),
@@ -149,17 +155,18 @@ impl Solos {
     }
 
     /// A Solo its kind lists by its first message (a chat): the first one the person sends titles
-    /// it.
+    /// it, unless it has a title already (theirs, given before it).
     pub fn title_by_first_message(&self, solo: &Solo, text: &str) -> Result<()> {
-        if !solo.kind.titled_by_first_message() || self.k.db.record(&solo.hub.id)?.is_some_and(|r| !r.goal.is_empty()) {
+        if !solo.kind.titled_by_first_message() {
             return Ok(());
         }
         let title = match text.trim() {
             "" => "看看这些图片",
             t => t,
         };
-        self.k.db.set_solo_title(&solo.hub.id, title)?;
-        self.k.tell(Happened::Relisted(&solo.hub.id));
+        if self.k.db.set_solo_title_if_none(&solo.hub.id, title)? {
+            self.k.tell(Happened::Relisted(&solo.hub.id));
+        }
         Ok(())
     }
 }

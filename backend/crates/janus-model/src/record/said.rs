@@ -15,7 +15,7 @@ use serde_json::Value;
 
 /// What an event says in `l`, for the kinds whose words are worked out from their data rather
 /// than kept in the log: a request to approve or to fill in, an attempt or a run that failed or a
-/// restart interrupted. Any other event says its own text.
+/// restart interrupted, a run or a chat the person renamed. Any other event says its own text.
 pub fn said(e: &Event, l: Lang) -> String {
     let null = Value::Null;
     let d = e.data.as_ref().unwrap_or(&null);
@@ -33,6 +33,10 @@ pub fn said(e: &Event, l: Lang) -> String {
             tr!(l, "{subtask} 第 {n} 次尝试失败", "{subtask}: attempt {n} failed")
         }
         EventKind::RunFailed => RecordFailure::of(d).text(l, &text(&d["error"])),
+        EventKind::RunRenamed => {
+            let title = text(&d["title"]);
+            tr!(l, "改名为「{title}」", "Renamed to “{title}”")
+        }
         // Janus's own pause: who broke off again; the person's own reads as written.
         EventKind::RunPaused if e.actor() == Actor::Janus => {
             let raw = clip(&text(&d["error"]), 120);

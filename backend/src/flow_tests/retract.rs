@@ -106,6 +106,21 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
+/// A chat the person renamed keeps its title when they take its first message back.
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_back_the_first_message_leaves_the_persons_title() {
+    let h = harness("retract-renamed", &[("lead", false), ("m1", true)], json!({}));
+    let id = chat(&h.app.solos, "m1", "写错了").await;
+    wait_until(&h.app, &id, "the reply", |e| replied(e, "写错了")).await;
+    let body = json!({ "type": "rename", "title": "我的标题" });
+    assert!(matches!(h.app.holding.request_action(&id, &req(body)).await, Ok(ActionReply::Done)));
+    let first = sent(&events(&h.app, &id), "写错了");
+    assert!(matches!(retract(&h, &id, json!({ "member": "lead" }), &first).await, Ok(ActionReply::Done)));
+    wait_until(&h.app, &id, "the retraction", |e| retraction(e, &first).is_some()).await;
+    assert_eq!(h.app.k.db.record(&id).unwrap().unwrap().goal, "我的标题");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
 /// A message queued behind a running turn leaves the queue: the turn goes on, the message never
 /// reaches the agent, and the next message carries no note about it.
 #[tokio::test(flavor = "multi_thread")]

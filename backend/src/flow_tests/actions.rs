@@ -2,10 +2,12 @@
 //! docs/interfaces/20261206-http_api_runs.md#run_actions).
 
 use super::*;
+use janus_base::lang::Lang;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
 use janus_session::action::ActionReply;
 use janus_solos::chat::NewChat;
+use janus_view::Layout;
 
 /// Requests for a run that is not live take turns: two messages sent at once to a delivered run
 /// whose session is gone bring it back once (one lead session, both messages said), and once
@@ -103,6 +105,42 @@ async fn a_new_chat_and_its_title_reach_the_global_stream() {
     assert_eq!(told(&mut rx), ["running"], "titled by its first message");
     act(&h, &id, json!({ "type": "message", "member": "lead", "text": "第二条" }));
     assert!(told(&mut rx).is_empty(), "a later message leaves the lists as they are");
+    let _ = std::fs::remove_dir_all(&h.dir);
+}
+
+/// A chat or a goal run the person renames is called so on its page and in the lists, which hear
+/// of it on the global stream; nothing in the conversation says so. A goal run keeps its goal, and
+/// its lead is told nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_renamed_record_reaches_its_page_and_the_lists() {
+    let h = harness("actions-rename", &[("lead", false), ("m1", true)], json!({ "T1": ["slow"] }));
+    let chat = janus_solos::testkit::chat(&h.app.solos, "m1", "你好").await;
+    wait_until(&h.app, &chat, "the first reply", |e| replied(e, "你好")).await;
+    let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
+    wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
+    let goal = h.app.k.db.record(&run).unwrap().unwrap().goal;
+    let prompts = |id: &str| events(&h.app, id).iter().filter(|e| e.kind.as_str() == "user.message").count();
+    let before = prompts(&run);
+    for (id, title) in [(&chat, "旅行计划"), (&run, "支付页改版")] {
+        let mut rx = h.app.k.changes.subscribe();
+        let body = json!({ "type": "rename", "title": title });
+        assert!(matches!(h.app.holding.request_action(id, &req(body)).await, Ok(ActionReply::Done)));
+        let told: Vec<String> = std::iter::from_fn(|| rx.try_recv().ok())
+            .filter_map(|c| match c {
+                Change::Run { run, .. } => Some(run),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(told, [id.as_str()], "the lists hear of it");
+        let row = h.app.k.db.record(id).unwrap().unwrap();
+        assert_eq!(janus_session::row_title(&row, Lang::Zh), title);
+        let view = h.app.pages.record_view(id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+        assert_eq!(view.page.title, title);
+        let view = serde_json::to_value(&view).unwrap();
+        assert!(!view["lines"].to_string().contains(title), "the conversation does not say so: {}", view["lines"]);
+    }
+    assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().goal, goal, "the goal stays as it was");
+    assert_eq!(prompts(&run), before, "the lead is told nothing");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 

@@ -11,6 +11,7 @@
 - [停滞检测](#watchdog)：修改 `watchdog`、`watch_call`，或调整什么算「没有进展」时阅读。
 - [交付条件](#delivery_conditions)：修改 `execute` 的结果判断时阅读。
 - [Run 状态](#run_statuses)、[用户操作](#user_actions)、[中断与恢复](#recovery)：修改 Run 状态的含义、停止和暂停等操作，或服务重启后的恢复时阅读。
+- [改名](#record_title)、[撤回消息](#retract)：修改目标 Run 或对话的标题，或撤回消息时阅读。
 
 每个目标 Run 都以负责人用 `/goal` 推进目标开始，子任务全部来自负责人的编排，见[目标模式与共享看板](20261031-goal_mode.md)。和一个 Agent 或一名数字员工的对话不是 Run，而是 Solo（`kind` 为 `chat`），没有看板、调度和交付，规则见[对话](20261120-chats.md)；团队值班的会话也是 Solo（`kind` 为 `loop`），见[团队值班](20261121-loops.md)；本文其余部分说的都是目标 Run。目标 Run 由用户在团队首页提交，或由值班派发，或由[管家](20261206-steward_teams.md#teams)替用户派出（`origin`），三者走同一个[派发队列](#dispatch_queue)。调度循环（`execute`）只负责执行看板上的子任务并判断何时交付。
 
@@ -266,12 +267,24 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 
 - **回答与审批**：`answer`、`approve`、`input`。
 - **介入会话**：`message`、`retract`、`interrupt`、`takeOver`、`handBack`、`finish`。`retract` 撤回用户在这个会话里最近发的一条消息，见[撤回消息](#retract)。会话正在运行时，消息通过 ACP 实时插入（支持 `_session/steering` 时，见[插话](../interfaces/20261031-acp_integration.md#steering)）或排队到这一轮结束；会话已结束时，消息保留到这个 Agent 下一次开始工作。每条消息发出时立即记录，之后再记录它的去向和送达时刻，见[消息的流转](../interfaces/20261031-events.md#message_flow)。
+- **改名**：`rename` 给 Run 另起一个标题，目标不变，见[改名](#record_title)。
 - **控制 Run**：`pause`、`resume`、`cancel`（界面上叫「停止」）、`accept`、`resumeRun`。结果放进过用户的分支或目录之后（worktree 中的 Run 有过 `run.merged` 或 `run.accepted`；不在 worktree 中的 Run 交付过一次，`Runs::result_brought`）`cancel` 返回错误：停止只会关掉负责人的对话、把 Run 记为已取消，撤不回结果；要停下负责人这一轮用 `interrupt`，不想要这个结果就让负责人回退（新的一轮）。交付了但结果没进分支（先不合并的 `held`，或合并不下去）时可以停止，停止后可以删除任务。
 - **删除 Run**：应用里删除一个已结束的 Run（`DELETE /api/runs/{id}`，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_delete)）。删除会移除它的事件、派生索引，以及 `~/.janus` 下的输出、日志、附件和成员资源包，不可恢复；工作目录中的文件不动。`starting`、`running` 的 Run 不能删除，要先停止；排队中的 Run 可以删除，先离开队列（记 `run.cancelled`），不会在删除期间开始。删除不是取消，也不影响其他 Run。
 
 取消 Run（`run.cancelled`）和取消子任务（`subtask.skipped_by_decision`）在用量账本里的范围不同：前者把取消时刻仍在跑的所有尝试记「已取消」，备注「任务被取消」；后者只影响那个子任务的尝试，备注「负责人取消了这个子任务」，同一个 Run 里其他子任务的尝试保持「未完成」。两者都不改动取消前已经结束的尝试（失败、验证没通过、过期保持原状态），已经上报的用量照常计入。Janus 不为这两类取消写尝试级事件，杀连接后可能还有一条失败事件，也不算真的失败。见[用量口径](../interfaces/20261213-usage.md#usage_accounting)。
 
 子任务的重试、接受和取消由负责人通过看板处理，用户不直接操作子任务；用户可以给负责人发消息提出要求。
+
+<a id="record_title"></a>
+## 改名
+
+列表和记录页用的标题默认来自记录本身：目标 Run 是目标的第一行，[对话](20261120-chats.md#chat_model)是用户发的第一条消息。用户可以给目标 Run 和对话另起一个标题（`rename` 操作，`Sessions::rename`，`backend/crates/janus-session/src/action/rename.rs`），值班和整理不能改名。
+
+- **规则**（`given_title`，`backend/crates/janus-model/src/record/title.rs`）：标题去掉首尾空白，中间的换行和连续空白并成一个空格；为空或超过 100 个字时返回 400，写明原因。Run 在不在服务里都可以改。
+- **存放**：目标 Run 记在 `runs.title`（为空时用目标），对话记在 `solos.title`。目标 Run 的目标不变，负责人不会收到任何消息。改名记一条 `run.renamed`（`data.title`），和现在的标题相同时什么都不记；会话里不显示这条事件。
+- **之后**：对话改过名后，第一条消息不再成为标题（`set_solo_title_if_none` 只写还没有标题的对话），撤回第一条消息也不清空标题（有 `run.renamed` 时不清）。
+- **显示**：改名后通知列表（`Happened::Relisted`），侧栏、团队页、收件箱和记录页都换成新标题。
+- **入口**：Mac 应用里右键侧栏的对话、团队页「待处理」或任务记录里的任务，选「重命名」，这一行就地变成输入框，↩ 或点别处保存，Esc 取消。
 
 <a id="retract"></a>
 ## 撤回消息
@@ -281,7 +294,7 @@ Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-sess
 - **哪一条**：用户在这个会话里最新的一条消息（`aside::retractable`）：之后没有再发过、还没撤回过、不是斜杠命令（命令单独作为一轮发出，新目标还会打断这一轮）。视图的 `retract` 给出它，操作按同一条规则检查，不是这一条时返回 400。
 - **还没送到**：排在这一轮之后的（`queued`）从队列里拿掉，正在进行的这一轮不受影响；留给下次会话的（`next`）从留言里拿掉。Agent 不会收到它，服务重启后也不恢复为留言。
 - **已经送到**：作为新一轮发出、插进这一轮或已经送达的消息，Agent 已经读到。会话正在进行一轮时先停下这一轮，和「停止这一轮」「打断并接管」相同：对话等下一条消息，目标 Run 和子任务的会话转为人工接管；一轮已经结束的只记录。用户在这个会话里发的下一条消息前面，Janus 加一句「我撤回了上一条消息，不要再按它做：「…」。以下面这条为准。」（按 Run 的语言，`after_retract`），会话里显示的仍是用户写的原话；`user.message` 的 `data.replaces` 记着它接替的是哪一条，服务重启后它作为留言恢复时同样带上这句。下一条是斜杠命令时不加。撤回之后、下一条消息之前，Agent 因为别的原因开始新的一轮（看板推送、值班开工）时，它还不知道这条被撤回了。
-- **记录与显示**：写 `message.retracted`（`data.read`、`data.stopped`，见[事件参考](../interfaces/20261031-events.md#message_flow)）。会话里这条消息标「已撤回」，不再出现在待发送的消息里；它不算交付审阅里这一轮的要求，不进看板的决定记录，团队动态里给协作者的话标「已撤回」；新会话带上的最近对话（`recent_exchanges`）不含它。撤回的是对话的第一条消息时，对话的标题清空，下一条消息成为新的标题。
+- **记录与显示**：写 `message.retracted`（`data.read`、`data.stopped`，见[事件参考](../interfaces/20261031-events.md#message_flow)）。会话里这条消息标「已撤回」，不再出现在待发送的消息里；它不算交付审阅里这一轮的要求，不进看板的决定记录，团队动态里给协作者的话标「已撤回」；新会话带上的最近对话（`recent_exchanges`）不含它。撤回的是对话的第一条消息时，对话的标题清空，下一条消息成为新的标题；用户给对话改过名时标题不变，见[改名](#record_title)。
 - **会话不在服务里**：对话的会话闲置后关掉、服务重启后已交付的 Run 等，撤回只写记录，不重新打开会话（`retract_stored`）。
 
 <a id="recovery"></a>

@@ -113,6 +113,9 @@ pub fn rewind(conn: &Connection, version: u32) {
         )
         .unwrap()
     };
+    if version < 129 && has("runs", "title") {
+        conn.execute_batch("ALTER TABLE runs DROP COLUMN title;").unwrap();
+    }
     if version < 128 && has("runs", "lead_read_to") {
         conn.execute_batch("ALTER TABLE runs DROP COLUMN lead_read_to;").unwrap();
     }

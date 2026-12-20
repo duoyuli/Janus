@@ -10,13 +10,15 @@ use anyhow::{Result, anyhow, bail};
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::told::Happened;
+use janus_model::record::events::EventKind;
 use janus_model::session::message::{MsgView, Retraction};
 
 impl Sessions {
     /// The person takes back their newest message to a session (`aside::retractable` says which,
     /// and the app sends its id). An open session handles it (`Steer::Retract`): queued, the
     /// message leaves the queue; the agent has it, its running turn stops. Without an open session
-    /// a note left for it is taken back. A chat's title goes with its first message.
+    /// a note left for it is taken back. A chat's title goes with its first message, unless the
+    /// person gave it one.
     // @project-doc docs/domains/20261031-run_lifecycle.md#retract
     pub fn retract<H: Holder + ?Sized>(&self, h: &H, id: &str, to: &SessionTarget) -> Result<()> {
         let (m, first) = self.check_retract(&h.hub().id, id, to)?;
@@ -80,14 +82,15 @@ impl Sessions {
 
     /// The message `id` the person takes back from a session, when the rule lets them
     /// (`aside::retractable`, through the record view), and whether it is the first thing they said
-    /// in a run titled by it.
+    /// in a run titled by it: one the person gave a title of their own (`run.renamed`) is not.
     fn check_retract(&self, record_id: &str, id: &str, to: &SessionTarget) -> Result<(MsgView, bool)> {
         let (subtask, member) = to.conversation();
         let said = self.said.last_said(record_id, subtask, member)?;
         let Some(said) = said.filter(|s| s.retractable && s.msg.id == id) else {
             bail!("只能撤回你在这个会话里最近发的一条消息")
         };
-        let titled = self.k.db.record(record_id)?.is_some_and(|r| r.kind.titled_by_first_message());
+        let titled = self.k.db.record(record_id)?.is_some_and(|r| r.kind.titled_by_first_message())
+            && self.k.db.latest_event(record_id, EventKind::RunRenamed)?.is_none();
         Ok((said.msg, said.first && titled))
     }
 

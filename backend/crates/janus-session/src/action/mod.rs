@@ -2,8 +2,9 @@
 //! the request and its action, what it came to and why one is refused. An action on one of the
 //! record's sessions (`SessionAction`, in `session`) is done the same way for both; the rest is
 //! each holder's own (`Runs::action` for a run, `Solos::solo_action` for a Solo). Taking a message
-//! back is in `retract`.
+//! back is in `retract`, giving a run or a chat its title in `rename`.
 
+mod rename;
 mod request;
 pub mod retract;
 pub mod session;
@@ -85,6 +86,11 @@ pub enum RecordAction {
     ResumeRun,
     /// The person opened a chat in the app: its session opens if it is closed (`App::open_chat`).
     Open,
+    /// The person gives a goal run or a chat its title (`Sessions::rename`).
+    Rename {
+        #[serde(default)]
+        title: String,
+    },
     /// Where the result goes from the next merge-back on (`Runs::set_merge_target`).
     MergeTarget {
         branch: String,
@@ -209,6 +215,7 @@ impl RecordAction {
             RecordAction::Accept => "accept",
             RecordAction::ResumeRun => "resumeRun",
             RecordAction::Open => "open",
+            RecordAction::Rename { .. } => "rename",
             RecordAction::MergeTarget { .. } => "mergeTarget",
             RecordAction::Session(a) => a.name(),
         }

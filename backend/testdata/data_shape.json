@@ -1,5 +1,5 @@
 {
-  "dataVersion": 128,
+  "dataVersion": 129,
   "tables": [
     "CREATE INDEX events_type_ts ON events (type, ts)",
     "CREATE INDEX inbox_marks_run ON inbox_marks (run)",
@@ -31,7 +31,7 @@
     "CREATE TABLE memories ( id TEXT PRIMARY KEY, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , refs TEXT NOT NULL DEFAULT '[]', external INTEGER NOT NULL DEFAULT 0, basis TEXT NOT NULL DEFAULT 'inferred')",
     "CREATE TABLE memory_revisions ( seq INTEGER PRIMARY KEY, memory_id TEXT NOT NULL, team TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, hook TEXT NOT NULL, body TEXT NOT NULL, refs TEXT NOT NULL, external INTEGER NOT NULL, record_id TEXT, who TEXT NOT NULL, author TEXT NOT NULL, created_at INTEGER NOT NULL, written_at INTEGER NOT NULL, change TEXT NOT NULL, changed_at INTEGER NOT NULL, changed_in TEXT, reason TEXT NOT NULL, into_id TEXT , basis TEXT NOT NULL DEFAULT 'inferred')",
     "CREATE TABLE \"outputs\" ( run_id TEXT NOT NULL REFERENCES runs(id), subtask TEXT NOT NULL, attempt INTEGER NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, path TEXT NOT NULL, sha256 TEXT NOT NULL, bytes INTEGER NOT NULL, created_at INTEGER NOT NULL )",
-    "CREATE TABLE runs ( id TEXT PRIMARY KEY, goal TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0)",
+    "CREATE TABLE runs ( id TEXT PRIMARY KEY, goal TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '')",
     "CREATE TABLE solos ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, workdir TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL, created_at INTEGER NOT NULL , origin TEXT NOT NULL DEFAULT 'user')",
     "CREATE TABLE \"steward_activity\" ( id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER)",
     "CREATE TABLE \"steward_citations\" ( id TEXT PRIMARY KEY, item TEXT NOT NULL, source TEXT NOT NULL, title TEXT NOT NULL, quote TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL, created_at INTEGER NOT NULL)",

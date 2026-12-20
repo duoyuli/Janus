@@ -65,7 +65,7 @@ pub fn select_runs(rest: &str) -> String {
                 CASE WHEN status = {queued} THEN (
                   SELECT COUNT(*) FROM runs q WHERE q.status = {queued}
                     AND (q.created_at < runs.created_at OR (q.created_at = runs.created_at AND q.id <= runs.id))
-                ) END
+                ) END, title
          FROM runs {rest}"
     )
 }
@@ -89,6 +89,7 @@ pub fn run_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         kind: RecordKind::Goal,
         origin: RecordOrigin::read(wire(r, 6, RunOrigin::parse)?, r.get(7)?, r.get(8)?, r.get(9)?)?,
         queue_position: r.get(10)?,
+        title: r.get(11)?,
     })
 }
 
@@ -109,6 +110,7 @@ pub fn solo_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RecordRow> {
         kind: RecordKind::Solo(wire(r, 6, SoloKind::parse)?),
         origin: RecordOrigin::read(wire(r, 7, RunOrigin::parse)?, None, None, None)?,
         queue_position: None,
+        title: r.get(1)?,
     })
 }
 
@@ -132,6 +134,11 @@ pub struct RecordRow {
     pub origin: RecordOrigin,
     /// Its place in the dispatch queue, while it waits there.
     pub queue_position: Option<i64>,
+    /// What the lists call it, when anything does yet: the title the person gave a goal run
+    /// (`runs.title`, empty while its goal names it), a Solo's title (`solos.title`, as `goal`). The
+    /// lists send what they make of it (`row_title`).
+    #[serde(skip)]
+    pub title: String,
 }
 
 /// Who asked for a record and what came with it (`runs.origin`, `loop_id`, `dispatch_key`,
@@ -341,6 +348,9 @@ pub trait RecordsDb {
     /// Remove a run's or a Solo's facts and the indexes beside them. Its directories under Janus
     /// home are the caller's; the event log goes with the row it belongs to.
     fn delete_record(&self, id: &str, owner: LogOwner) -> Result<()>;
+
+    /// The title the person gave record `id` (`runs.title` for a goal run, `solos.title` for a Solo).
+    fn set_title(&self, id: &str, owner: LogOwner, title: &str) -> Result<()>;
 }
 
 impl RecordsDb for Db {
@@ -612,6 +622,15 @@ impl RecordsDb for Db {
             out.insert(status, n.into());
         }
         Ok(out.into())
+    }
+
+    fn set_title(&self, id: &str, owner: LogOwner, title: &str) -> Result<()> {
+        let table = match owner {
+            LogOwner::Run => "runs",
+            LogOwner::Solo => "solos",
+        };
+        self.conn().execute(&format!("UPDATE {table} SET title = ?2 WHERE id = ?1"), params![id, title])?;
+        Ok(())
     }
 
     fn delete_record(&self, id: &str, owner: LogOwner) -> Result<()> {

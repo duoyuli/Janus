@@ -6,7 +6,7 @@ CREATE TABLE runs (
   snapshot TEXT NOT NULL,
   status TEXT NOT NULL,
   created_at INTEGER NOT NULL
-, origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0);
+, origin TEXT NOT NULL DEFAULT 'user', loop_id TEXT, dispatch_key TEXT, source_url TEXT, lead_read_to INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '');
 CREATE TABLE attempts (
   run_id TEXT NOT NULL REFERENCES runs(id),
   subtask TEXT NOT NULL,
@@ -206,5 +206,5 @@ CREATE UNIQUE INDEX steward_follow_ups_consolidation
 CREATE INDEX steward_team_messages_message ON steward_team_messages (message);
 INSERT INTO "steward_conversation" VALUES(1,1767225600000,NULL,NULL,NULL,NULL);
 INSERT INTO "steward_team_watch" VALUES(1,1767225600000);
-PRAGMA user_version = 128;
+PRAGMA user_version = 129;
 COMMIT;

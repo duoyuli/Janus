@@ -195,3 +195,4 @@
 | 126 | 管家对话的一条消息可以说几件团队的事：`steward_team_messages` 重建为以 `run_id`、`seq` 为主键，`message` 不再唯一（加索引 `steward_team_messages_message`），已有的行照旧；新表 `steward_team_watch` 记团队的事件读到了什么时候（`read_to`），升级的记为升级的那一刻（`team_messages_catch_up_as_one`），见[管家：团队](../domains/20261206-steward_teams.md#teams) |
 | 127 | 交给负责人处理的合并停止点 `run.merge_handed_back` 记下停在哪里（`data.at`：交付时 `delivery`，用户验收时 `acceptance`），用户验收过的，负责人处理完再次交付时不再因为有没完成的事先不合并；已有的都记为 `delivery`（`merge_handbacks_say_where`），见[工作目录](../domains/20261206-run_workdir.md#workdir_accept) |
 | 128 | `runs` 加 `lead_read_to`：负责人在看板上读到的事件序号，断开后重新打开、服务重启后从这里接着带来这期间的消息；已有的任务记为升级时最后一条事件（`lead_reads_the_board_to`），见[看板推送](../domains/20261031-goal_mode.md#board_push) |
+| 129 | `runs` 加 `title`：用户给任务起的标题，列表和任务页用它，目标不变；已有的任务为空，照旧用目标（`runs_take_a_title`），见[改名](../domains/20261031-run_lifecycle.md#record_title) |

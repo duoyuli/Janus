@@ -902,6 +902,7 @@ mod tests {
             kind: RecordKind::Goal,
             origin: janus_kernel::records::RecordOrigin::User,
             queue_position: None,
+            title: String::new(),
         }
     }
 
