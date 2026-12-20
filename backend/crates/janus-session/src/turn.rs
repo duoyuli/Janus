@@ -1,0 +1,799 @@
+//! One prompt turn in an ACP session: streaming its updates into events. What the person does to
+//! the turn is in `steer`, the agent's requests in `agent_requests`, the files it edited in `edits`.
+
+use crate::Sessions;
+use crate::acp::client::{AcpConn, Incoming};
+use crate::calls::CallEnd;
+use crate::*;
+use crate::{open::*, requests::*};
+use anyhow::{Result, bail};
+use janus_agents::kinds::GoalClear;
+use janus_base::text::clip;
+use janus_base::util::now_ms;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::ev;
+use janus_model::session::delivery::PromptChannel;
+use janus_model::session::goal_settle::GoalState;
+use janus_model::session::status::*;
+use serde_json::{Value, json};
+use std::path::Path;
+use std::time::Duration;
+
+/// How long a request Janus answers in the session loop may hold it up: a steered message (after
+/// which Janus stops waiting and the message stands as possibly read, `Config::steer_timeout`),
+/// clearing a goal.
+pub const STEER_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// How long an agent's text may sit unshown after its last chunk.
+pub(crate) const MESSAGE_QUIET: Duration = Duration::from_secs(1);
+
+/// What a turn has streamed so far, and where following an active goal stands.
+struct Streaming<'t> {
+    turn: &'t mut crate::acp::updates::Turn,
+    /// What the agent has said in the turn, and how much of it is already shown.
+    out: String,
+    flushed: usize,
+    /// Goal mode: the prompt has returned but the agent's goal is still active, so the agent
+    /// keeps working in further turns of its own; the session is followed until it settles.
+    following: bool,
+    /// Following a goal that does not settle by itself: when the session last moved, how many
+    /// times Janus has asked the lead, and where the reply to the last ask starts in `out`.
+    heard: tokio::time::Instant,
+    asks: u8,
+    asked_at: Option<usize>,
+    /// The prompt out is a `/goal`.
+    sets_goal: bool,
+}
+
+/// What one wake-up of a streaming turn leads to.
+enum Next {
+    /// Go on waiting.
+    Wait,
+    /// Send this as a new prompt, and wait for it.
+    Send(String),
+    /// Wait on no prompt: the agent's goal is active, so its own further turns are followed.
+    Follow,
+    /// The turn is over, with this reply.
+    Done(String),
+}
+
+impl Sessions {
+    /// Stream one prompt turn: bridge ACP updates into events, route permission requests to the user,
+    /// and apply what the person does in the session (steer, interrupt, take over) while the turn runs.
+    pub async fn stream_prompt<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        session: &mut PromptSession<'_>,
+        text: &str,
+        ctx: &Ctx<'_>,
+        ctl: Option<&mut Control>,
+    ) -> Result<String> {
+        let mut turn = crate::acp::updates::Turn::default();
+        let out = self.stream_turn(h, session, text, ctx, ctl, &mut turn).await;
+        self.end_calls(h, &mut turn, ctx);
+        out
+    }
+
+    async fn stream_turn<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        session: &mut PromptSession<'_>,
+        text: &str,
+        ctx: &Ctx<'_>,
+        mut ctl: Option<&mut Control>,
+        turn: &mut crate::acp::updates::Turn,
+    ) -> Result<String> {
+        let (conn, sid) = (session.conn, session.sid);
+        // A turn takes as long as the work does: no ACP request timeout. A session that stops
+        // showing signs of work is reported by the watchdog, and the lead or the person decides.
+        // The prompt goes out here, before the loop first waits on it: a message the person sent
+        // while the session opened is steered right away, and must reach the agent after the
+        // prompt it joins, not as a steer into an idle session that the agent turns down.
+        let send = |text: &str| {
+            let params = json!({ "sessionId": sid, "prompt": self.prompt_blocks(h, conn, text) });
+            Box::pin(conn.send_request("session/prompt", params, None))
+        };
+        let mut prompt = send(text);
+        let mut s = Streaming {
+            turn,
+            out: String::new(),
+            flushed: 0,
+            following: false,
+            heard: tokio::time::Instant::now(),
+            asks: 0,
+            asked_at: None,
+            sets_goal: janus_model::session::goal_settle::starts_goal(text),
+        };
+        // However the turn ends, the app drops what it previewed of it.
+        let _live_end = LiveEnd { sessions: self, h, ctx };
+        // The agent's own records of the session: read while the turn runs and as it ends.
+        let mut records = self.records_turn(h, ctx, sid);
+        let out: Result<String> = async {
+        loop {
+            let steer = next_steer(&mut ctl);
+            // Text the agent has said is shown once it stops talking for a moment, not only at its
+            // next tool call: an agent may say what it is about to do, then write a long file for minutes.
+            let unshown = s.out.len() > s.flushed || !s.turn.thought.is_empty();
+            let quiet = until(unshown.then(|| tokio::time::Instant::now() + MESSAGE_QUIET));
+            // A lead waiting for its board in its own way is quiet on purpose.
+            let settle_wait = s.following
+                && s.turn.tools.is_empty()
+                && s.asks < janus_model::session::goal_settle::ASKS
+                && !(ctx.subtask.is_none() && h.waits_for_board());
+            let settle = until(settle_wait.then_some(s.heard + self.cfg.goal_settle));
+            let live_tick = until(crate::live::live_due(s.turn));
+            let records_tick = until(records.due());
+            let next = tokio::select! {
+                _ = live_tick => {
+                    self.live_frame(h, ctx, &s.out[s.flushed..], s.turn);
+                    Next::Wait
+                }
+                _ = records_tick => {
+                    records.poll();
+                    Next::Wait
+                }
+                _ = settle => self.ask_whether_goal_done(h, ctx, sid, &mut s),
+                _ = quiet => {
+                    self.flush_said(h, &mut s, ctx);
+                    Next::Wait
+                }
+                res = &mut prompt, if !s.following => self.prompt_returned(h, session, ctx, &mut ctl, &mut s, res?).await?,
+                cmd = steer => {
+                    let Some(c) = ctl.as_deref_mut() else { continue };
+                    // The attempt's sender only goes away when the run is cancelled.
+                    let Some(cmd) = cmd else { return Err(Cancelled.into()) };
+                    self.steer_turn(h, conn, sid, c, cmd, ctx).await?;
+                    self.steered_while_following(h, c, ctx, &mut s)
+                }
+                msg = session.rx.recv() => self.incoming(h, session, msg, ctx, &mut ctl, &mut s).await?,
+            };
+            match next {
+                Next::Wait => {}
+                Next::Send(text) => {
+                    prompt = send(&text);
+                    s.following = false;
+                    s.sets_goal = janus_model::session::goal_settle::starts_goal(&text);
+                }
+                Next::Follow => s.following = true,
+                Next::Done(out) => return Ok(out),
+            }
+        }
+        }
+        .await;
+        // A turn that broke off still records what the agent had said and done by then: a retry
+        // that got somewhere is not taken for one that did nothing.
+        // @project-doc docs/domains/20261031-run_lifecycle.md#retry
+        if out.is_err() {
+            while let Ok(msg) = session.rx.try_recv() {
+                if let Incoming::Notification { method, params } = msg {
+                    self.arrived(h, conn, &method, &params, ctx, &mut s);
+                }
+            }
+            self.flush_said(h, &mut s, ctx);
+        }
+        out
+    }
+
+    /// An update the agent sent, into the turn.
+    fn arrived<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        conn: &AcpConn,
+        method: &str,
+        params: &Value,
+        ctx: &Ctx<'_>,
+        s: &mut Streaming<'_>,
+    ) {
+        if let Some(u) = conn.kind.profile().session_update(method, params) {
+            self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
+        }
+    }
+
+    /// The prompt came back: answer what arrived with it, then end the turn, or, in goal mode,
+    /// follow the agent's own further turns.
+    async fn prompt_returned<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        session: &mut PromptSession<'_>,
+        ctx: &Ctx<'_>,
+        ctl: &mut Option<&mut Control>,
+        s: &mut Streaming<'_>,
+        res: Value,
+    ) -> Result<Next> {
+        let (conn, sid) = (session.conn, session.sid);
+        // Updates that arrived with the response; a request among them still gets an answer.
+        while let Ok(msg) = session.rx.try_recv() {
+            match msg {
+                Incoming::Notification { method, params } => self.arrived(h, conn, &method, &params, ctx, s),
+                Incoming::Request { id, method, .. } => {
+                    if is_user_request(&method) {
+                        conn.respond(id, cancelled_reply(&method)).await?;
+                    } else {
+                        conn.respond_error(id, "janus does not implement this client method").await?;
+                    }
+                }
+                Incoming::Closed => break,
+            }
+        }
+        self.flush_said(h, s, ctx);
+        if let Some(u) = crate::acp::updates::prompt_usage(&res) {
+            self.show(h, u, ctx);
+        }
+        if let Some(why) = crate::acp::updates::stopped_short(&res) {
+            self.show(h, why, ctx);
+        }
+        if h.hub().st.lock().unwrap().stopped() {
+            return Err(Cancelled.into());
+        }
+        let interrupted = ctl.as_mut().is_some_and(|c| std::mem::take(&mut c.interrupted));
+        s.heard = tokio::time::Instant::now();
+        // An agent whose `/goal` works on it after the command's turn returned, out of the
+        // client's sight: a prompt to carry on joins that work, and its turn shows it.
+        if let Some(goal) = ctx.goal
+            && std::mem::take(&mut s.sets_goal)
+            && goal.after_turn
+            && !interrupted
+        {
+            let text = janus_model::session::goal_settle::carry_on(h.hub().lang);
+            self.record_session_prompt(h, ctx, sid, PromptChannel::Followup, &text);
+            return Ok(Next::Send(text));
+        }
+        // The lead answered Janus's ask: a confirmation ends the goal here.
+        if let Some(from) = s.asked_at.take()
+            && let Some(summary) = janus_model::session::goal_settle::confirmed(&s.out[from..])
+            && let Some(goal) = ctx.goal
+        {
+            let _ = match goal.clear {
+                GoalClear::Method => {
+                    conn.send_request(
+                        "_session/goal",
+                        json!({ "sessionId": sid, "action": "clear" }),
+                        Some(STEER_TIMEOUT),
+                    )
+                    .await
+                }
+                GoalClear::Command(text) => {
+                    let prompt = json!({ "sessionId": sid, "prompt": [{ "type": "text", "text": text }] });
+                    conn.send_request("session/prompt", prompt, Some(STEER_TIMEOUT)).await
+                }
+            };
+            h.hub().st.lock().unwrap().main.set_goal_active(false);
+            self.emit(
+                h,
+                ev(EventKind::GoalStatus, Actor::Janus, "负责人确认目标已完成，Janus 结束了目标")
+                    .data(json!({ "status": null, "by": "janus" })),
+            );
+            return Ok(Next::Done(if summary.is_empty() { s.out[..from].to_string() } else { summary }));
+        }
+        if res["stopReason"] == "cancelled" && !interrupted {
+            // Nobody asked for this: the agent stopped on its own. Retry it like any failure.
+            bail!("Agent 自行以 cancelled 结束了这一轮");
+        }
+        if goal_active(h, ctx) && !interrupted {
+            // What is still queued (the messages after a slash command that just ran as a turn of
+            // its own) goes in now, not when the goal settles.
+            if let Some(c) = ctl.as_deref_mut().filter(|c| !c.held_by_person() && c.has_queued()) {
+                return Ok(Next::Send(self.queued_while_following(h, c, ctx)));
+            }
+            return Ok(Next::Follow);
+        }
+        Ok(Next::Done(std::mem::take(&mut s.out)))
+    }
+
+    /// Following a goal that does not settle by itself: ask the lead whether it is done.
+    fn ask_whether_goal_done<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        ctx: &Ctx<'_>,
+        sid: &str,
+        s: &mut Streaming<'_>,
+    ) -> Next {
+        s.asks += 1;
+        let text = janus_model::session::goal_settle::ask(h.hub().lang);
+        self.record_session_prompt(h, ctx, sid, PromptChannel::GoalCheck, &text);
+        self.flush_said(h, s, ctx);
+        s.asked_at = Some(s.out.len());
+        Next::Send(text)
+    }
+
+    /// After the person's command, while following an active goal there is no prompt in flight to
+    /// wait for: a new goal goes in now, as the prompt it is (and the turn follows it as before),
+    /// and so does what could not join the agent's own turn, instead of waiting until the goal
+    /// settles.
+    fn steered_while_following<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        c: &mut Control,
+        ctx: &Ctx<'_>,
+        s: &mut Streaming<'_>,
+    ) -> Next {
+        if !s.following || c.held_by_person() {
+            return Next::Wait;
+        }
+        if let Some(g) = c.goal.take() {
+            c.interrupted = false;
+            let next = self.take_goal(h, ctx, g);
+            self.flush_message(h, &s.out, &mut s.flushed, ctx);
+            return Next::Send(next);
+        }
+        if c.has_queued() {
+            let next = self.queued_while_following(h, c, ctx);
+            self.flush_message(h, &s.out, &mut s.flushed, ctx);
+            return Next::Send(next);
+        }
+        Next::Wait
+    }
+
+    /// The queued messages, taken to go in now while the agent's goal is still active.
+    fn queued_while_following<H: Holder + ?Sized>(&self, h: &H, c: &mut Control, ctx: &Ctx<'_>) -> String {
+        self.take_queued(h, c, ctx, |n| format!("目标仍在进行，把 {n} 条消息立即发给 {}", ctx.member)).into_text()
+    }
+
+    /// What the agent sent while the turn runs: an update (which, once a followed goal has
+    /// settled, ends the turn), or a request, put in front of the person when it is theirs.
+    async fn incoming<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        session: &mut PromptSession<'_>,
+        msg: Option<Incoming>,
+        ctx: &Ctx<'_>,
+        ctl: &mut Option<&mut Control>,
+        s: &mut Streaming<'_>,
+    ) -> Result<Next> {
+        let (conn, sid) = (session.conn, session.sid);
+        match msg {
+            None | Some(Incoming::Closed) => bail!("Agent 进程意外退出"),
+            Some(Incoming::Notification { method, params }) => {
+                s.heard = tokio::time::Instant::now();
+                if let Some(u) = conn.kind.profile().session_update(&method, &params) {
+                    self.on_update(h, u, &mut s.out, &mut s.flushed, s.turn, ctx);
+                }
+                if s.following && !goal_active(h, ctx) {
+                    self.flush_said(h, s, ctx);
+                    return Ok(Next::Done(std::mem::take(&mut s.out)));
+                }
+            }
+            Some(Incoming::Request { id, method, params }) => {
+                if is_user_request(&method) {
+                    let request = AgentRequest { method: &method, params: &params };
+                    let outcome = self.user_request(h, conn, sid, request, ctx, ctl.as_deref_mut()).await?;
+                    conn.respond(id, outcome).await?;
+                } else {
+                    conn.respond_error(id, "janus does not implement this client method").await?;
+                }
+            }
+        }
+        Ok(Next::Wait)
+    }
+
+    /// Show what the agent thought and said since it was last shown.
+    fn flush_said<H: Holder + ?Sized>(&self, h: &H, s: &mut Streaming<'_>, ctx: &Ctx<'_>) {
+        self.flush_thought(h, &mut s.turn.thought, ctx);
+        self.flush_message(h, &s.out, &mut s.flushed, ctx);
+    }
+
+    /// Agent text since the last tool call becomes one `member.message` event, so the session reads like a chat.
+    /// Text streams in pieces; each piece keeps its own whitespace, so pieces joined back
+    /// together (the app's bubble, the lead's summary) are the text the agent wrote, code blocks
+    /// and line breaks included. Kept whole: only the event's one-line text is cut.
+    pub(crate) fn flush_message<H: Holder + ?Sized>(&self, h: &H, out: &str, flushed: &mut usize, ctx: &Ctx<'_>) {
+        let raw = &out[*flushed..];
+        *flushed = out.len();
+        if raw.trim().is_empty() {
+            return;
+        }
+        let e = ev(EventKind::MemberMessage, Actor::of(ctx.member), clip(raw.trim(), 80))
+            .data(json!({ "text": raw }))
+            .scope(ctx.subtask, ctx.attempt);
+        self.emit(h, e);
+    }
+
+    // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
+    pub fn on_update<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        u: &Value,
+        out: &mut String,
+        flushed: &mut usize,
+        turn: &mut crate::acp::updates::Turn,
+        ctx: &Ctx<'_>,
+    ) {
+        // Any update from the session (a chunk of text or thought, a tool's progress) is a sign of work.
+        let key = ctx.session();
+        let n = ctx.attempt.unwrap_or(0);
+        let quiet = h.hub().with_watch(&key, n, |w| {
+            w.last_ms = now_ms();
+            std::mem::take(&mut w.idle_noticed)
+        });
+        // The board (or, for the lead, the person) stops seeing the stall once the agent moves again.
+        if quiet == Some(true) {
+            match ctx.subtask {
+                Some(subtask) => self.emit(
+                    h,
+                    ev(EventKind::SubtaskStalled, Actor::Janus, format!("{subtask} 又有动静了"))
+                        .subtask(subtask)
+                        .attempt(n)
+                        .to(Actor::Lead)
+                        .data(json!({ "reason": "idle", "resolved": true })),
+                ),
+                None => self.emit(
+                    h,
+                    ev(EventKind::LeadStalled, Actor::Janus, "负责人又有动静了")
+                        .to(Actor::User)
+                        .data(json!({ "reason": "idle", "resolved": true })),
+                ),
+            };
+        }
+        // The /goal state, { objective, status } or null once cleared, where the lead's kind
+        // reports it: session info, or an update of its own (Grok's `goal_updated`).
+        let goal_meta = ctx.goal.and_then(|g| g.report(u));
+        if matches!(u["sessionUpdate"].as_str(), Some("agent_message_chunk" | "agent_thought_chunk")) {
+            turn.live_said = true;
+        }
+        match u["sessionUpdate"].as_str().unwrap_or("") {
+            _ if goal_meta.is_some() => {
+                let goal = goal_meta.unwrap();
+                let status = goal["status"].as_str();
+                let state = GoalState::of(status);
+                h.hub().st.lock().unwrap().main.set_goal_active(state == GoalState::Active);
+                self.emit(
+                    h,
+                    ev(EventKind::GoalStatus, Actor::of(ctx.member), state.text())
+                        .data(json!({ "status": status, "objective": goal["objective"] })),
+                );
+            }
+            "agent_message_chunk" => {
+                if let Some(t) = u["content"]["text"].as_str() {
+                    out.push_str(t);
+                }
+                h.hub().with_watch(&key, n, |w| {
+                    w.phase = MemberStatus::Thinking;
+                    w.last_tool.clear();
+                });
+            }
+            "tool_call" | "tool_call_update" => {
+                let first = u["sessionUpdate"] == "tool_call";
+                if first {
+                    self.flush_thought(h, &mut turn.thought, ctx);
+                    self.flush_message(h, out, flushed, ctx);
+                }
+                let id = u["toolCallId"].as_str().unwrap_or("").to_string();
+                turn.started.entry(id.clone()).or_insert_with(now_ms);
+                let entry = turn.tools.entry(id.clone()).or_insert_with(|| json!({}));
+                crate::acp::updates::merge_call(entry, u);
+                let ended = crate::calls::ended(entry);
+                let title = entry["title"].as_str().unwrap_or("工具调用").to_string();
+                let phase = tool_phase(entry["kind"].as_str().unwrap_or(""), &title);
+                // A call still running is shown at once, like in the agent's own interface; its
+                // finished record (`tool.call`, same `callId`) replaces it.
+                if first && ended.is_none() {
+                    let data =
+                        crate::acp::updates::tool_started(&id, entry, &summarize_input(&entry["rawInput"], &title));
+                    let e = ev(EventKind::ToolStarted, Actor::of(ctx.member), clip(&title, 80))
+                        .data(data)
+                        .scope(ctx.subtask, ctx.attempt);
+                    self.emit(h, e);
+                }
+                if let Some(status) = ended {
+                    turn.live_tools.remove(&id);
+                    let entry = turn.tools.remove(&id).unwrap();
+                    if turn.tools.is_empty() {
+                        h.hub().with_watch(&key, n, |w| {
+                            w.phase = MemberStatus::Thinking;
+                            w.last_tool = clip(&title, 60);
+                            w.in_call = false;
+                        });
+                    }
+                    let ms = turn.started.remove(&id).map(|at| now_ms() - at);
+                    let (seq, edited) = self.record_call(h, &id, &entry, status, ms, ctx);
+                    if status == CallEnd::Completed {
+                        self.record_skill_reads(h, &entry, &mut turn.skills_read, ctx);
+                    }
+                    h.call_ended(ctx, &entry, &edited, seq);
+                } else {
+                    turn.live_tools.insert(id);
+                    h.hub().with_watch(&key, n, |w| {
+                        w.phase = phase;
+                        w.last_tool = clip(&title, 60);
+                        w.in_call = true;
+                    });
+                    if now_ms() - turn.last_status > 1500 {
+                        turn.last_status = now_ms();
+                        self.emit(
+                            h,
+                            ev(EventKind::MemberStatus, Actor::of(ctx.member), clip(&title, 80))
+                                .scope(ctx.subtask, ctx.attempt)
+                                .data(json!({ "status": phase })),
+                        );
+                    }
+                }
+            }
+            "available_commands_update" => self.record_commands(h, u, ctx),
+            _ => {
+                if let Some(shown) = crate::acp::updates::event_for(u, turn) {
+                    self.show(h, shown, ctx);
+                }
+            }
+        }
+    }
+
+    /// Record a call that ended as `status` (`tool.call`), which ran for `ms`: its seq, and the
+    /// files it changed.
+    fn record_call<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        id: &str,
+        call: &Value,
+        status: CallEnd,
+        ms: Option<i64>,
+        ctx: &Ctx<'_>,
+    ) -> (i64, Vec<String>) {
+        let edited = if status == CallEnd::Completed { edited_paths(call, &h.hub().workdir) } else { vec![] };
+        let mut data = crate::calls::record(id, call, status, &h.hub().workdir, ms);
+        if !edited.is_empty() {
+            data["paths"] = json!(edited);
+        }
+        let diffs = crate::acp::updates::diffs(call);
+        if !diffs.is_empty() {
+            data["diffs"] = json!(diffs);
+        }
+        let title = call["title"].as_str().unwrap_or("工具调用");
+        (
+            self.emit(
+                h,
+                ev(EventKind::ToolCall, Actor::of(ctx.member), clip(title, 80))
+                    .data(data)
+                    .scope(ctx.subtask, ctx.attempt),
+            ),
+            edited,
+        )
+    }
+
+    /// The turn is over, however it ended: a call still not back never will be, and is recorded
+    /// cancelled, as ACP asks a client to when it cancels a turn.
+    pub fn end_calls<H: Holder + ?Sized>(&self, h: &H, turn: &mut crate::acp::updates::Turn, ctx: &Ctx<'_>) {
+        let mut open: Vec<(String, Value)> = turn.tools.drain().collect();
+        open.sort_by(|a, b| a.0.cmp(&b.0));
+        for (id, call) in open {
+            let ms = turn.started.remove(&id).map(|at| now_ms() - at);
+            self.record_call(h, &id, &call, CallEnd::Cancelled, ms, ctx);
+        }
+        h.hub().with_watch(&ctx.session(), ctx.attempt.unwrap_or(0), |w| w.in_call = false);
+    }
+
+    /// Record the commands a session offers (`acp_view::commands`) when they changed since it last
+    /// said. They come when the agent likes: in a turn, between turns (a skill it found), and right
+    /// after a `session/load`, so the session's other readers call this too.
+    pub(crate) fn record_commands<H: Holder + ?Sized>(&self, h: &H, u: &Value, ctx: &Ctx<'_>) {
+        let Some(shown) = crate::acp::updates::commands(u) else { return };
+        let said = shown.2.to_string();
+        let before =
+            h.hub().st.lock().unwrap().sessions.get_mut(&ctx.session()).and_then(|s| s.commands.replace(said.clone()));
+        if before.is_some_and(|before| before == said) {
+            return;
+        }
+        self.show(h, shown, ctx);
+    }
+
+    /// The library skills a finished tool call read (`skill.used`), once per skill per turn: the
+    /// count the library shows and the catalog's order come from these.
+    // @project-doc docs/domains/20261116-resource_library.md#skill_uses
+    fn record_skill_reads<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        call: &Value,
+        seen: &mut std::collections::HashSet<String>,
+        ctx: &Ctx<'_>,
+    ) {
+        let text = [&call["rawInput"], &call["locations"], &call["title"]].map(Value::to_string).join("\n");
+        let names = janus_library::skill::router::skills_read(&text);
+        if names.is_empty() {
+            return;
+        }
+        let Some(member) = h.hub().member(ctx.member) else { return };
+        for name in names {
+            let Some(item) = member.resources.iter().find(|i| i.name == name && i.body == janus_library::Body::Skill)
+            else {
+                continue;
+            };
+            if seen.insert(name.clone()) {
+                let e = ev(EventKind::SkillUsed, Actor::of(ctx.member), format!("读了资源库的 Skill {name}"))
+                    .data(json!({ "skill": name, "item": item.id, "revision": item.revision }))
+                    .scope(ctx.subtask, ctx.attempt);
+                self.emit(h, e);
+            }
+        }
+    }
+
+    /// Record what the session said or had done (an update, its options, a switch), in the session
+    /// it came from. The agent reporting the mode the session already runs in is not recorded.
+    pub fn show<H: Holder + ?Sized>(&self, h: &H, (kind, text, data): crate::acp::updates::Shown, ctx: &Ctx<'_>) {
+        if !self.follow_mode(h, kind, &data, ctx) {
+            return;
+        }
+        let e = ev(kind, Actor::of(ctx.member), text).data(data).scope(ctx.subtask, ctx.attempt);
+        self.emit(h, e);
+    }
+
+    /// Follow the open session's mode through its options and switches as they are recorded
+    /// (`ModeTrack`): false for the agent reporting the mode it already runs in.
+    fn follow_mode<H: Holder + ?Sized>(&self, h: &H, kind: EventKind, data: &Value, ctx: &Ctx<'_>) -> bool {
+        if !matches!(kind, EventKind::SessionControls | EventKind::SessionControl) {
+            return true;
+        }
+        let mut st = h.hub().st.lock().unwrap();
+        let Some(s) = st.sessions.get_mut(&ctx.session()) else { return true };
+        if kind == EventKind::SessionControls {
+            s.mode.options(data);
+            return true;
+        }
+        s.mode.follow(data)
+    }
+
+    /// A loaded session that returned no options keeps the ones on record, and runs in the mode
+    /// they and the switches after them leave it in.
+    pub fn mode_on_record<H: Holder + ?Sized>(&self, h: &H, ctx: &Ctx<'_>, events: &[janus_model::record::log::Event]) {
+        let mode = janus_agents::session_options::ModeTrack::on_record(events, ctx.member, ctx.subtask);
+        if let Some(s) = h.hub().st.lock().unwrap().sessions.get_mut(&ctx.session()) {
+            s.mode = mode;
+        }
+    }
+
+    /// The agent's thinking since it last spoke or acted, as one `member.thought`, with how long it
+    /// thought (`ms`, from its first piece until now).
+    pub(crate) fn flush_thought<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        thought: &mut crate::acp::updates::Thought,
+        ctx: &Ctx<'_>,
+    ) {
+        let (text, ms) = thought.take(now_ms());
+        let text = text.trim();
+        if !text.is_empty() {
+            let data = json!({ "text": clip(text, 8000), "ms": ms });
+            self.show(h, (EventKind::MemberThought, clip(text, 80), data), ctx);
+        }
+    }
+
+    /// A message's ACP prompt: its text, the images pasted with it, and the working-directory files it
+    /// mentions as `@path` (`acp_view::resource_links`).
+    pub fn prompt_blocks<H: Holder + ?Sized>(&self, h: &H, conn: &AcpConn, text: &str) -> Vec<Value> {
+        let mut blocks = janus_model::attachments::prompt_blocks(&self.k.cfg.layout, text, takes_images(conn));
+        blocks.extend(crate::acp::updates::resource_links(text, &h.hub().workdir));
+        blocks
+    }
+}
+
+/// The files a finished tool call changed, relative to the working directory: its ACP `locations`, or the
+/// path in its input. Only edits count (`edit`, `delete`, `move`), not reads.
+pub fn edited_paths(entry: &Value, cwd: &Path) -> Vec<String> {
+    if !matches!(entry["kind"].as_str(), Some("edit" | "delete" | "move")) {
+        return vec![];
+    }
+    let mut raw: Vec<String> = entry["locations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|l| l["path"].as_str().map(str::to_owned))
+        .collect();
+    if raw.is_empty() {
+        let input = &entry["rawInput"];
+        raw.extend(
+            ["file_path", "filePath", "path", "notebook_path"]
+                .iter()
+                .filter_map(|k| input[*k].as_str().map(str::to_owned)),
+        );
+        if let Some(changes) = input["changes"].as_object() {
+            raw.extend(changes.keys().cloned());
+        }
+    }
+    let mut out: Vec<String> = vec![];
+    for p in raw {
+        let path = Path::new(&p);
+        let rel = match path.strip_prefix(cwd) {
+            Ok(r) => r.to_string_lossy().to_string(),
+            Err(_) => resolved_within(path, cwd).unwrap_or(p.clone()),
+        };
+        if !rel.is_empty() && !out.contains(&rel) {
+            out.push(rel);
+        }
+    }
+    out
+}
+
+/// Absolute `path` relative to `dir` when it lies there once both are resolved: the same directory
+/// spelled another way (`/tmp` for `/private/tmp`, a symlink). A file the call deleted is resolved
+/// through its parent.
+fn resolved_within(path: &Path, dir: &Path) -> Option<String> {
+    if !path.is_absolute() {
+        return None;
+    }
+    let dir = dir.canonicalize().ok()?;
+    let real = match path.canonicalize() {
+        Ok(p) => p,
+        Err(_) => path.parent()?.canonicalize().ok()?.join(path.file_name()?),
+    };
+    real.strip_prefix(&dir).ok().map(|r| r.to_string_lossy().to_string())
+}
+
+/// The command a call's input ran, as one line: its `command`, a list of words or a string.
+pub(crate) fn command_text(input: &Value) -> Option<String> {
+    match &input["command"] {
+        Value::Array(parts) => Some(parts.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")),
+        Value::String(s) => Some(s.clone()),
+        _ => None,
+    }
+}
+
+pub fn summarize_input(raw: &Value, title: &str) -> String {
+    let s = match raw {
+        Value::Null => title.to_string(),
+        Value::String(s) => s.clone(),
+        v => command_text(v).unwrap_or_else(|| {
+            v.get("path")
+                .or(v.get("file_path"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .unwrap_or_else(|| v.to_string())
+        }),
+    };
+    clip(&s, 240)
+}
+
+/// Tells the app a turn's preview is over when the turn ends, however it ends.
+struct LiveEnd<'a, H: Holder + ?Sized> {
+    sessions: &'a Sessions,
+    h: &'a H,
+    ctx: &'a Ctx<'a>,
+}
+
+impl<H: Holder + ?Sized> Drop for LiveEnd<'_, H> {
+    fn drop(&mut self) {
+        self.sessions.live_end(self.h, self.ctx);
+    }
+}
+
+/// What a call gave back in one line: its output's text and the files it changed.
+pub(crate) fn summarize_output(entry: &Value) -> String {
+    let text = crate::calls::output_text(entry);
+    let mut parts: Vec<String> = vec![];
+    if !text.trim().is_empty() {
+        parts.push(text.trim().to_string());
+    }
+    for c in entry["content"].as_array().into_iter().flatten().filter(|c| c["type"] == "diff") {
+        parts.push(format!("修改 {}", c["path"].as_str().unwrap_or("文件")));
+    }
+    // No output: nothing to show (the call's status is recorded on its own).
+    clip(&parts.join(" · "), 300)
+}
+
+fn tool_phase(kind: &str, title: &str) -> MemberStatus {
+    match kind {
+        "read" | "search" | "fetch" => MemberStatus::ReadingFiles,
+        "edit" | "delete" | "move" => MemberStatus::Editing,
+        _ if title.contains("test") || title.contains("测试") => MemberStatus::RunningTest,
+        _ => MemberStatus::RunningTool,
+    }
+}
+
+/// Sleeps until `at`; with no `at` it never wakes: a `select!` branch that is not due.
+async fn until(at: Option<tokio::time::Instant>) {
+    match at {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The person's next command for the session; with no control over it, none ever comes.
+pub(crate) async fn next_steer(ctl: &mut Option<&mut Control>) -> Option<Steer> {
+    match ctl {
+        Some(c) => c.rx.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+/// The lead's goal session with its `/goal` still active.
+fn goal_active<H: Holder + ?Sized>(h: &H, ctx: &Ctx<'_>) -> bool {
+    ctx.goal.is_some() && h.hub().st.lock().unwrap().main.goal_active()
+}

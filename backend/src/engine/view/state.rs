@@ -3,13 +3,14 @@
 //! deliveries. The rest of `record_view` reads it to lay out the views.
 
 use super::*;
-use crate::engine::session::Withdrawal;
 use janus_base::pill::Pill;
 use janus_base::problem::Problem;
 use janus_model::record::Actor;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::status::SubtaskStatus;
+use janus_model::session::message::{MsgView, Retraction};
 use janus_model::tools::{CalledTool, JanusTool};
+use janus_session::Withdrawal;
 
 wire_enum! {
     /// A subtask as the person sees it: the scheduler's states (`status::SubtaskStatus`) and the steps
@@ -209,7 +210,7 @@ impl RunInfo {
 
     /// The status an event moves the run to. Nothing leaves `Cancelled`: an event a driver wrote
     /// after the person cancelled (it had decided before the cancel) leaves it cancelled, as
-    /// `App::set_status` does. Leaving starting and running ends a pause, as in the service's
+    /// `Sessions::set_status` does. Leaving starting and running ends a pause, as in the service's
     /// memory (`RecordStatus::holds_pause`).
     fn move_to(&mut self, status: RecordStatus) {
         if self.status != Some(RecordStatus::Cancelled) {
@@ -397,38 +398,6 @@ impl MemberView {
     /// Its note in `lang`: Janus's own words in the reader's language, an agent's as it wrote them.
     pub fn note_in(&self, lang: Lang) -> String {
         self.said.map_or_else(|| self.note.clone(), |(n, seats)| n.text(lang, seats))
-    }
-}
-
-/// A message sent to a session, followed from being sent to its delivery.
-#[derive(Clone, Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MsgView {
-    pub id: String,
-    pub text: String,
-    pub by: Actor,
-    /// The member it is for.
-    pub to: String,
-    pub subtask: Option<String>,
-    pub seq: i64,
-    /// Stored paths of the images sent with it.
-    pub images: Vec<String>,
-    /// How it went in, `pending` until a session took it.
-    pub delivery: Delivery,
-    pub routed_subtask: Option<String>,
-    pub routed_seq: Option<i64>,
-    pub delivered_seq: Option<i64>,
-    /// The person took it back (`message.retracted`), and whether the agent had read it by then.
-    pub retracted: Option<Retraction>,
-}
-
-wire_enum! {
-    /// When the person took a message back (`message.retracted`, `data.read`).
-    pub enum Retraction {
-        /// Before it reached the agent: it never will.
-        Unread = "unread",
-        /// The agent had it: the person's next message tells it to go by that one instead.
-        Read = "read",
     }
 }
 

@@ -336,11 +336,11 @@ impl RunsDb for Db {
 mod tests {
     use super::*;
     use crate::app::testkit::temp_db;
-    use crate::engine::action::store::CommandsDb;
     use janus_kernel::records::RecordsDb;
     use janus_kernel::records::solos::SolosDb;
     use janus_kernel::testkit::TestRecords;
     use janus_model::record::{LogOwner, RecordKind, SoloKind};
+    use janus_session::action::store::CommandsDb;
     use serde_json::json;
 
     /// A run's status is stored only along a legal move, whoever writes it; the working runs

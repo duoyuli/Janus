@@ -255,7 +255,7 @@ async fn command_servers_are_served_by_the_runs_router() {
     // A session that closes leaves the run's server, and what it spawned, to the run.
     let shared_child = text(&tool(&h, &at, "probe__spawn", json!({})).await);
     let owner = Owner { session: SessionKey::subtask("T1"), attempt: 1 };
-    h.app.close_session(&live, &owner, None, "测试关闭会话").await;
+    h.app.sessions.close_session(&live, &owner, None, "测试关闭会话").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(process_alive(&shared_child), "the run's server keeps going");
 
@@ -469,7 +469,7 @@ where
 /// is cut and ends with a hash of the original, so two tools never share one.
 #[test]
 fn routed_names_fit_and_stay_apart() {
-    use crate::engine::session::router::routed_name;
+    use janus_session::router::routed_name;
     assert_eq!(routed_name("github", "create_issue"), "github__create_issue");
     let long = "a".repeat(40);
     let one = routed_name(&long, "list_open_pull_requests_for_repository");

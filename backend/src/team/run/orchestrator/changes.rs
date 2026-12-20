@@ -135,7 +135,7 @@ impl App {
         // After a restart nothing is remembered: the same diff saved before is already there.
         let saved = match &run.hub.st.lock().unwrap().run_changes {
             Some((last, _)) => *last == hash,
-            None => self.dirs(run).changes().join(&name).exists(),
+            None => self.sessions.dirs(run).changes().join(&name).exists(),
         };
         if diff.trim().is_empty() {
             run.hub.st.lock().unwrap().run_changes = None;
@@ -176,7 +176,7 @@ impl App {
     /// Store an output and announce it; returns it as the run's state and the delivery list it.
     pub(crate) fn save_output(&self, run: &Run, output: NewOutput<'_>) -> Result<Output> {
         let NewOutput { subtask, attempt: n, actor, name, kind, bytes, desc } = output;
-        let dirs = self.dirs(run);
+        let dirs = self.sessions.dirs(run);
         let dir = subtask.map_or_else(|| dirs.changes(), |t| dirs.outputs(t));
         std::fs::create_dir_all(&dir)?;
         let path = dir.join(name);
@@ -200,7 +200,7 @@ impl App {
         if let Some(t) = subtask {
             e = e.subtask(t).attempt(n);
         }
-        let seq = self.emit(run, e);
+        let seq = self.sessions.emit(run, e);
         let output = Output {
             name: name.to_string(),
             kind,

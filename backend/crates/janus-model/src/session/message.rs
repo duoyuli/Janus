@@ -1,0 +1,52 @@
+//! A message the person sent to a session, as its record follows it from being sent to its
+//! delivery (`MsgView`), and the newest one they said in a conversation, as taking it back reads it
+//! (`LastSaid`, which the record view answers through `janus_ports::RecordViews`).
+
+use crate::record::Actor;
+use crate::session::delivery::Delivery;
+use janus_base::wire_enum;
+use serde::Serialize;
+
+/// A message sent to a session, followed from being sent to its delivery.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MsgView {
+    pub id: String,
+    pub text: String,
+    pub by: Actor,
+    /// The member it is for.
+    pub to: String,
+    pub subtask: Option<String>,
+    pub seq: i64,
+    /// Stored paths of the images sent with it.
+    pub images: Vec<String>,
+    /// How it went in, `pending` until a session took it.
+    pub delivery: Delivery,
+    pub routed_subtask: Option<String>,
+    pub routed_seq: Option<i64>,
+    pub delivered_seq: Option<i64>,
+    /// The person took it back (`message.retracted`), and whether the agent had read it by then.
+    pub retracted: Option<Retraction>,
+}
+
+wire_enum! {
+    /// When the person took a message back (`message.retracted`, `data.read`).
+    pub enum Retraction {
+        /// Before it reached the agent: it never will.
+        Unread = "unread",
+        /// The agent had it: the person's next message tells it to go by that one instead.
+        Read = "read",
+    }
+}
+
+/// The person's newest message to a conversation, taken back or not (no other message of theirs
+/// came after it), and what taking it back reads about it.
+#[derive(Clone, Debug)]
+pub struct LastSaid {
+    pub msg: MsgView,
+    /// They can take it back now: not taken back already, and not a slash command (which runs as
+    /// a turn of its own).
+    pub retractable: bool,
+    /// It is the first thing they said in the record that they did not take back.
+    pub first: bool,
+}

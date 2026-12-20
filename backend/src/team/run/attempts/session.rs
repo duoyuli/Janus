@@ -2,9 +2,6 @@
 //! a follow-up continues, or a new one, with how a continuation that was asked for went.
 
 use crate::app::App;
-use crate::engine::acp::client::AcpConn;
-use crate::engine::acp::client::Incoming;
-use crate::engine::session::open::*;
 use crate::team::run::orchestrator::*;
 use anyhow::Result;
 use janus_agents::usage::Context;
@@ -12,6 +9,9 @@ use janus_base::lang::Lang;
 use janus_base::wire_enum;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::events::EventKind;
+use janus_session::acp::client::AcpConn;
+use janus_session::acp::client::Incoming;
+use janus_session::open::*;
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::mpsc;

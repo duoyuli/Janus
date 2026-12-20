@@ -196,7 +196,7 @@ async fn alternating_tool_loops_and_lead_edit_conflicts_reach_the_board() {
     wait_until(&h.app, &run, "T3 asks", |e| subtask_event(e, "question.asked", "T3")).await;
 
     let r = h.app.run(&run).unwrap();
-    let seq = h.app.emit(
+    let seq = h.app.sessions.emit(
         &r,
         ev(EventKind::ToolCall, Actor::Lead, "Edit owned.rs & api.rs")
             .data(json!({ "tool": "edit", "status": "completed", "paths": ["owned.rs", "api.rs", "later.rs"] })),
@@ -540,6 +540,7 @@ async fn the_lead_only_manages_once_it_delegates() {
         let paths: Vec<String> = paths.iter().map(|p| p.to_string()).collect();
         let seq = h
             .app
+            .sessions
             .emit(&r, ev(EventKind::ToolCall, Actor::Lead, "Edit").data(json!({ "tool": "edit", "paths": paths })));
         h.app.record_lead_edits(&r, &paths, seq);
     };

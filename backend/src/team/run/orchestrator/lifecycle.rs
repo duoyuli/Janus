@@ -1,11 +1,11 @@
 //! Creating and driving a run: the scheduler loop, the watchdog and the delivery.
 
 use super::*;
-use crate::engine::session::Deleted;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::run::status::MergeState;
+use janus_session::Deleted;
 
 impl App {
     /// What the person is reminded of before a run starts in `team`; they may go ahead
@@ -16,7 +16,7 @@ impl App {
     // @project-doc docs/interfaces/20261206-http_api_runs.md#run_preflight
     pub async fn preflight(&self, team: &str) -> Result<Preflight> {
         let team = self.library.team(team)?;
-        let (cwd, _) = self.members_for(&team)?;
+        let (cwd, _) = self.sessions.members_for(&team)?;
         if janus_base::git::query(&cwd, &["rev-parse", "--verify", "HEAD"]).await.is_ok() {
             let uncommitted = janus_model::worktrees::uncommitted(&cwd);
             if uncommitted.is_empty() {
@@ -87,12 +87,12 @@ impl App {
                 if st.cancelled() {
                     return;
                 }
-                self.emit(run, janus_model::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
-                self.move_status(run, &mut st, RecordStatus::Failed)
+                self.sessions.emit(run, janus_model::record::status::RecordFailure::Failed.event(&format!("{err:#}")));
+                self.sessions.move_status(run, &mut st, RecordStatus::Failed)
             };
             self.runs.remove(&run.hub.id);
             if let Some(moved) = janus_base::config::logged(moved, "failing a run") {
-                self.status_moved(run, RecordStatus::Failed, moved);
+                self.sessions.status_moved(run, RecordStatus::Failed, moved);
             }
         }
     }
@@ -129,7 +129,7 @@ impl App {
             data["worktree"] =
                 json!({ "repo": w.repo, "included": w.included, "carried": w.carried, "branch": w.branch });
         }
-        self.emit(run, ev(EventKind::RunCreated, Actor::User, format!("创建目标：{}", run.goal)).data(data));
+        self.sessions.emit(run, ev(EventKind::RunCreated, Actor::User, format!("创建目标：{}", run.goal)).data(data));
         self.goal(run, false).await
     }
 
@@ -248,7 +248,7 @@ impl App {
                 (starts, blocked, unblocked, outcome, next_due)
             };
             for id in unblocked {
-                self.emit(
+                self.sessions.emit(
                     run,
                     ev(EventKind::SubtaskUnblocked, Actor::Janus, format!("{id} 的依赖不再失败，重新等待开始"))
                         .subtask(&id),
@@ -263,17 +263,17 @@ impl App {
                     }
                     None => format!("{id} 被失败的硬依赖 {dep} 阻塞"),
                 };
-                self.emit(run, ev(EventKind::SubtaskBlocked, Actor::Janus, text).subtask(&id).data(data));
+                self.sessions.emit(run, ev(EventKind::SubtaskBlocked, Actor::Janus, text).subtask(&id).data(data));
             }
             for (id, n, member, attempt_id) in starts {
                 if n == 1 {
-                    self.emit(
+                    self.sessions.emit(
                         run,
                         ev(EventKind::SubtaskReady, Actor::Janus, format!("{id} 的依赖已满足，进入 ready"))
                             .subtask(&id)
                             .data(json!({ "subtasks": [id] })),
                     );
-                    self.emit(
+                    self.sessions.emit(
                         run,
                         ev(
                             EventKind::SubtaskAssigned,
@@ -285,7 +285,7 @@ impl App {
                         .data(json!({ "member": member })),
                     );
                 }
-                self.emit(
+                self.sessions.emit(
                     run,
                     ev(EventKind::AttemptLaunchRequested, Actor::Janus, format!("准备启动 {id} 第 {n} 次尝试"))
                         .subtask(&id)
@@ -315,11 +315,11 @@ impl App {
                 Outcome::Running | Outcome::Paused => {
                     let status = run.hub.st.lock().unwrap().status;
                     if status != RecordStatus::Running {
-                        self.set_status(run, RecordStatus::Running)?;
+                        self.sessions.set_status(run, RecordStatus::Running)?;
                     }
                 }
             }
-            self.watchdog(run);
+            self.sessions.watchdog(run);
             let nap = next_due.map_or(Duration::from_secs(2), |at| {
                 at.saturating_duration_since(std::time::Instant::now()).min(Duration::from_secs(2))
             });
@@ -350,7 +350,7 @@ impl App {
                 | DeliveryMerge::Held(_) => false,
             };
             if let DeliveryMerge::Merged { text, data, .. } = &merge {
-                self.emit(run, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()));
+                self.sessions.emit(run, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()));
             }
             let note = self.delivery_note(&run.hub.id, w, &merge, again);
             let state = merge.state(again);
@@ -513,7 +513,7 @@ impl App {
             // The questions the lead handed the person and nobody answered yet: they stay open,
             // and the delivery lists them for the person to decide.
             let decisions: Vec<String> =
-                crate::engine::session::history::open_lead_questions(&events).into_iter().map(|(_, q)| q).collect();
+                janus_session::history::open_lead_questions(&events).into_iter().map(|(_, q)| q).collect();
             json!({
                 "headline": report.headline,
                 "summary": report.summary,
@@ -533,8 +533,9 @@ impl App {
             st.lead.delivered();
             st.traces.new_round();
         }
-        self.emit(run, ev(EventKind::RunDelivered, Actor::Janus, "负责人完成了目标，交付结果已准备好").data(result));
-        janus_base::config::logged(self.set_status(run, RecordStatus::Delivered), "delivering a run");
+        self.sessions
+            .emit(run, ev(EventKind::RunDelivered, Actor::Janus, "负责人完成了目标，交付结果已准备好").data(result));
+        janus_base::config::logged(self.sessions.set_status(run, RecordStatus::Delivered), "delivering a run");
         if let Some((_, Some(hand))) = merge
             && let Err(err) = self.hand_merge_to_lead(run, &hand)
         {
@@ -556,9 +557,9 @@ impl App {
             return Err(Refused::Conflict(anyhow::anyhow!("任务刚刚开始，先停止任务再删除")));
         }
         self.views.forget(id);
-        self.stop_for_delete(&self.runs, id).await;
+        self.sessions.stop_for_delete(&self.runs, id).await;
         let patch = self.remove_worktree_for_delete(&row)?;
-        self.remove_record(&row)?;
+        self.sessions.remove_record(&row)?;
         Ok(Deleted { patch })
     }
 
@@ -581,7 +582,7 @@ impl App {
     /// the turn checks on its own then.
     // @project-doc docs/domains/20261031-run_lifecycle.md#watchdog
     pub(crate) fn watch_lead_turn(&self, run: &Run) {
-        self.watch_session(run, &SessionKey::Lead, 0);
+        self.sessions.watch_session(run, &SessionKey::Lead, 0);
         let (Some(app), Some(run)) = (self.me.upgrade(), self.run(&run.hub.id)) else { return };
         tokio::spawn(async move {
             loop {
@@ -592,7 +593,7 @@ impl App {
                     return;
                 }
                 if !run.hub.driving.active() {
-                    app.watchdog(&run);
+                    app.sessions.watchdog(&run);
                 }
             }
         });

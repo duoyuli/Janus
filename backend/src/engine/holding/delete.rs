@@ -1,12 +1,12 @@
 //! Deleting a record, a goal run or a Solo, by its kind (`App::delete_goal`, `App::delete_solo`;
-//! what both share is `engine::session::delete`), or a Loop's session with its Loop; and deleting
+//! what both share is `janus_session::delete`), or a Loop's session with its Loop; and deleting
 //! an agent no run or Solo holds.
 
 use crate::app::App;
-use crate::engine::action::Refused;
-use crate::engine::session::{Deleted, Member};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
+use janus_session::action::Refused;
+use janus_session::{Deleted, Member};
 use std::sync::Arc;
 
 impl App {

@@ -1,8 +1,6 @@
 //! The board messages the lead reads: which board events wake or end its `wait`, and each event as
 //! one entry in the lead's words.
 
-use crate::engine::session::LOOP_REPEAT;
-use crate::engine::session::watch::StallReason;
 use crate::team::run::attempts::session::*;
 use crate::team::run::orchestrator::prompts::result_from_json;
 use crate::team::run::orchestrator::*;
@@ -21,6 +19,8 @@ use janus_model::run::evidence::Summary;
 use janus_model::run::evidence::Verdict;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::delivery::Delivery;
+use janus_session::LOOP_REPEAT;
+use janus_session::watch::StallReason;
 use serde_json::Value;
 
 /// Events that wake an active `janus.wait` call to look at the board again, so the lead never

@@ -7,19 +7,19 @@
 
 use super::{Holding, on_holding};
 use crate::app::App;
-use crate::engine::session::SendTo;
-use crate::engine::session::converse::Conversant;
-use crate::engine::session::{Parked, Steer};
+use janus_session::SendTo;
+use janus_session::converse::Conversant;
+use janus_session::{Parked, Steer};
 
 impl App {
     /// Ask the idlest parkable main session, a run's or a Solo's, to close, to free a seat.
     // @project-doc docs/domains/20261031-run_lifecycle.md#agent_seats
     pub(crate) fn park_idlest(&self) {
         let runs = self.runs.all().into_iter().filter(|r| self.parkable(r)).map(Holding::Run);
-        let solos = self.solos.all().into_iter().filter(|s| s.parkable(self)).map(Holding::Solo);
+        let solos = self.solos.all().into_iter().filter(|s| s.parkable()).map(Holding::Solo);
         let idle_since = |h: &Holding| on_holding!(h, h => h.hub.st.lock().unwrap().main.idle_since());
         if let Some(idlest) = runs.chain(solos).min_by_key(idle_since) {
-            let _ = on_holding!(&idlest, h => self.send_steer(&**h, SendTo::LEAD, Steer::Park(Parked::Full)));
+            let _ = on_holding!(&idlest, h => self.sessions.send_steer(&**h, SendTo::LEAD, Steer::Park(Parked::Full)));
         }
     }
 }

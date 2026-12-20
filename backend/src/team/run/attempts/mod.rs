@@ -5,22 +5,6 @@ use crate::team::run::store::RunsDb;
 pub(crate) mod session;
 
 use crate::app::App;
-use crate::engine::session::Ask;
-use crate::engine::session::Cancelled;
-use crate::engine::session::Control;
-use crate::engine::session::Ctx;
-use crate::engine::session::Decision;
-use crate::engine::session::Hold;
-use crate::engine::session::Note;
-use crate::engine::session::Owner;
-use crate::engine::session::PromptSession;
-use crate::engine::session::Steer;
-use crate::engine::session::converse::SystemPart;
-use crate::engine::session::converse::member_spec;
-use crate::engine::session::converse::standing_instructions;
-use crate::engine::session::converse::system_layer;
-use crate::engine::session::messages::{HandingBack, Taken};
-use crate::engine::session::open::*;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::member::{Handed, Question};
 use crate::team::run::orchestrator::prompts::*;
@@ -54,6 +38,22 @@ use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::delivery::PromptChannel;
 use janus_model::tools::MemoryAccess;
+use janus_session::Ask;
+use janus_session::Cancelled;
+use janus_session::Control;
+use janus_session::Ctx;
+use janus_session::Decision;
+use janus_session::Hold;
+use janus_session::Note;
+use janus_session::Owner;
+use janus_session::PromptSession;
+use janus_session::Steer;
+use janus_session::converse::SystemPart;
+use janus_session::converse::member_spec;
+use janus_session::converse::standing_instructions;
+use janus_session::converse::system_layer;
+use janus_session::messages::{HandingBack, Taken};
+use janus_session::open::*;
 use serde_json::Value;
 use serde_json::json;
 use std::sync::Arc;
@@ -189,7 +189,7 @@ impl App {
         };
         if matches!(next, AfterFailure::Late) {
             self.store_attempt_end(run, id, n, AttemptStatus::Cancelled, Some(&msg));
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::AttemptLateResult, Actor::Janus, format!("忽略已过期 Attempt {attempt_id} 的结果"))
                     .subtask(id)
@@ -205,7 +205,7 @@ impl App {
             return;
         }
         self.store_attempt_end(run, id, n, AttemptStatus::Failed, Some(&msg));
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::AttemptFailed, Actor::Janus, format!("{id} 第 {n} 次尝试失败")).subtask(id).attempt(n).data(
                 json!({
@@ -222,7 +222,7 @@ impl App {
             self.after_janus_pause(run);
         } else if matches!(next, AfterFailure::Retry) {
             let wait = self.runs_cfg.retry_after;
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(
                     EventKind::SubtaskRetryScheduled,
@@ -237,7 +237,7 @@ impl App {
                 })),
             );
         } else {
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(
                     EventKind::SubtaskFailed,
@@ -305,7 +305,7 @@ impl App {
                 return Ok(false);
             };
             let since = self.k.db.events(&run.hub.id, opened.seq)?;
-            Ok(crate::engine::session::history::held_when_stopped(&since, |e| e.subtask.as_deref() == Some(id)))
+            Ok(janus_session::history::held_when_stopped(&since, |e| e.subtask.as_deref() == Some(id)))
         };
         janus_base::config::logged(read(), "reading whether the person holds a session").unwrap_or(false)
     }
@@ -335,14 +335,15 @@ impl App {
         // Claude Code both take HTTP MCP servers, so their sessions always have the board.
         // @project-doc docs/domains/20261031-goal_mode.md#collaborator_rules
         let rules = format!("{}{}", collaborator_rules(run.hub.lang), self.memory_section(run, MemoryAccess::Write));
-        let about = self.about_you(self.run_team(&run.hub.id).as_deref(), run.hub.lang);
+        let about = self.sessions.about_you(self.sessions.run_team(&run.hub.id).as_deref(), run.hub.lang);
         let system_text = system_layer(&[&rules, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let system = (channel == InstructionChannel::System).then_some(system_text.as_str());
         let seat = SessionKey::Subtask(id.to_string());
         // Collaborators hand in their result and questions with the board's tools, an HTTP MCP
         // server: an agent that cannot reach one could never hand anything in.
-        let opening = || self.opening(run, &seat, &member, true, vec![self.mcp_server(run, &seat)], system);
-        let mut spec = member_spec(self.spec_for(&member.agent)?, &member, &system_text, false);
+        let opening =
+            || self.sessions.opening(run, &seat, &member, true, vec![self.sessions.mcp_server(run, &seat)], system);
+        let mut spec = member_spec(self.sessions.spec_for(&member.agent)?, &member, &system_text, false);
         if member.kind.profile().opens_at_launch() {
             spec = opening().at_launch(member.kind, spec)?;
         }
@@ -350,9 +351,9 @@ impl App {
         self.k.db.start_attempt(&run.hub.id, id, n, member_id, &spec.id, started_ms)?;
 
         let workdir = run.hub.workdir.clone();
-        let log = self.dirs(run).log(&format!("{id}-a{n}.log"));
+        let log = self.sessions.dirs(run).log(&format!("{id}-a{n}.log"));
         let owner = Owner { session: SessionKey::subtask(id), attempt: n };
-        let (conn, mut rx, mut ctl) = self.open_session(run, &owner, member_id, &spec, &log, "Agent ").await?;
+        let (conn, mut rx, mut ctl) = self.sessions.open_session(run, &owner, member_id, &spec, &log, "Agent ").await?;
         let ctx = Ctx { member: member_id, subtask: Some(id), attempt: Some(n), goal: None };
         let outcome = async {
             let resume = self.session_resume(run, id, n, start.reopen.as_ref(), start.def.continues.as_deref());
@@ -376,10 +377,10 @@ impl App {
             // Messages left for it meanwhile wait with the person, as ones sent while they hold it do.
             let held = held && resumed.is_some();
             let notes = if held {
-                self.queue_notes(run, member_id, Some(id), &mut ctl);
+                self.sessions.queue_notes(run, member_id, Some(id), &mut ctl);
                 String::new()
             } else {
-                self.take_notes(run, member_id, Some(id))
+                self.sessions.take_notes(run, member_id, Some(id))
             };
             let prompt =
                 (!held).then(|| first_prompt(run, id, n, &start, resumed.as_ref(), followup_from.as_deref(), &notes));
@@ -407,7 +408,7 @@ impl App {
             if let Some(g) = run.git_facts().await {
                 started_data["git"] = g;
             }
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::AttemptStarted, Actor::Janus, format!("启动 {id} 第 {n} 次尝试 · {}", spec.name))
                     .subtask(id)
@@ -416,7 +417,7 @@ impl App {
                     .data(started_data),
             );
             // Watched before it is held, so the watchdog knows it waits for the person (A3).
-            self.watch_session(run, &owner.session, n);
+            self.sessions.watch_session(run, &owner.session, n);
             if held {
                 ctl.set_hold(run, Hold::Person);
                 let name = run.hub.member_name(member_id);
@@ -424,7 +425,7 @@ impl App {
                     Some(BrokeOff::Failure(_)) => format!("{name} 的会话断开前你接管着它，重新连上后仍等你的消息"),
                     _ => format!("服务重启前你接管了 {name} 的会话，重启后仍等你的消息"),
                 };
-                self.emit(
+                self.sessions.emit(
                     run,
                     ev(
                         EventKind::SessionTakenOver,
@@ -440,15 +441,15 @@ impl App {
             if resumed.is_none() {
                 self.record_handoffs(run, &ctx, &start.handoffs);
             }
-            self.show(run, (EventKind::SessionControls, "会话选项".into(), crate::engine::acp::updates::controls(&session, &applied)), &ctx);
+            self.sessions.show(run, (EventKind::SessionControls, "会话选项".into(), janus_session::acp::updates::controls(&session, &applied)), &ctx);
             // A loaded session is the same member's, so its system layer is the same as when it opened:
             // nothing new went in, so nothing new is recorded.
             if resumed.is_none() && followup_from.is_none() {
-                self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &rules);
+                self.sessions.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &rules);
                 if let Some(about) = &about {
-                    self.record_about_you(&**run, &ctx, &sid, &channel, about);
+                    self.sessions.record_about_you(&**run, &ctx, &sid, &channel, about);
                 }
-                self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
+                self.sessions.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
             }
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
             let ending = self.work_until_result(run, &mut session, &mut ctl, &ctx, attempt_id, prompt).await?;
@@ -459,7 +460,9 @@ impl App {
         }
         .await;
         // The agent stops before its changes are recorded, so nothing moves under the record.
-        self.close_session(run, &owner, Some(&conn), &format!("{id} 的这次尝试已经结束，撤回待处理的请求")).await;
+        self.sessions
+            .close_session(run, &owner, Some(&conn), &format!("{id} 的这次尝试已经结束，撤回待处理的请求"))
+            .await;
         let finished = outcome?;
         self.check_aborted(run, id, &mut ctl)?;
         // The result is taken (`result.submitted`, its check passed): Janus failing to keep its diff
@@ -549,7 +552,7 @@ impl App {
         for h in handoffs {
             let from = h["from"].as_str().unwrap_or_default();
             let actor = h["fromMember"].as_str().unwrap_or("janus");
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::ContextHandoff, Actor::of(actor), format!("{from} 的结果交给 {id}"))
                     .subtask(id)
@@ -583,7 +586,7 @@ impl App {
         loop {
             if let Some(p) = next.take() {
                 let started = std::time::Instant::now();
-                let turn = self.stream_prompt(run, session, &p, ctx, Some(&mut *ctl)).await;
+                let turn = self.sessions.stream_prompt(run, session, &p, ctx, Some(&mut *ctl)).await;
                 if let Err(err) = turn.and_then(|text| self.save_report(run, ctx, round, &text)) {
                     return self.broke_off(run, ctl, ctx, attempt_id, started, err);
                 }
@@ -598,12 +601,16 @@ impl App {
             }
             // Under takeover the agent waits for the person; queued messages wait with it.
             if !ctl.held_by_person() && ctl.has_queued() {
-                let batch = self.take_queued(run, ctl, ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {member}"));
+                let batch =
+                    self.sessions.take_queued(run, ctl, ctx, |k| format!("把排队的 {k} 条消息作为新一轮发给 {member}"));
                 next = Some(batch.into_text());
                 continue;
             }
             if ctl.held_by_person() {
-                next = self.wait_for_person(run, session, ctl, ctx, HandingBack::Words(release_prompt(lang))).await?;
+                next = self
+                    .sessions
+                    .wait_for_person(run, session, ctl, ctx, HandingBack::Words(release_prompt(lang)))
+                    .await?;
                 continue;
             }
             // What the session handed in with its tools this turn: the result, a question for
@@ -619,7 +626,7 @@ impl App {
                             "Your turn ended, but you have not handed in a result. If you are done, hand it in with janus.submit; if you need the lead's decision, ask with janus.ask. Then end your turn.",
                         )
                         .to_string();
-                    self.record_session_prompt(run, ctx, session.sid, PromptChannel::Fix, &prompt);
+                    self.sessions.record_session_prompt(run, ctx, session.sid, PromptChannel::Fix, &prompt);
                     next = Some(prompt);
                     continue;
                 }
@@ -668,7 +675,7 @@ impl App {
             "这一轮结束时出错，已收下的结果照常交上",
             "The turn broke off after its result was taken; the result is handed in as usual",
         );
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::SessionNotice, Actor::Janus, title)
                 .scope(ctx.subtask, ctx.attempt)
@@ -714,8 +721,8 @@ impl App {
     ) -> Result<Option<String>> {
         let (id, n, member, lang) =
             (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0), ctx.member, run.hub.lang);
-        let answer = self.wait_for(run, key, ctx.owner(), Ask::Question)?;
-        self.emit(
+        let answer = self.sessions.wait_for(run, key, ctx.owner(), Ask::Question)?;
+        self.sessions.emit(
             run,
             ev(EventKind::QuestionAsked, Actor::of(member), clip(&q.text, 60))
                 .subtask(id)
@@ -754,11 +761,11 @@ impl App {
                     // does switching one of the session's options: it is not a step into the session.
                     match cmd {
                         Some(Steer::Retract(m)) => {
-                            self.retract_between_turns(run, ctl, ctx, &m);
+                            self.sessions.retract_between_turns(run, ctl, ctx, &m);
                             continue;
                         }
                         Some(Steer::Control(c)) => {
-                            self.apply_control(run, session.conn, session.sid, c, ctx).await;
+                            self.sessions.apply_control(run, session.conn, session.sid, c, ctx).await;
                             continue;
                         }
                         // Nothing to hand back, nothing idle to close; a goal is only the lead's.
@@ -770,23 +777,23 @@ impl App {
                     let reply = match cmd {
                         None => return Err(Cancelled.into()),
                         Some(Steer::Message(m) | Steer::Redirect(m)) => {
-                            self.route_message(run, member, id, n, &m.id, Delivery::Prompt);
+                            self.sessions.route_message(run, member, id, n, &m.id, Delivery::Prompt);
                             next = Some(m.text.clone());
                             m.text
                         }
                         Some(Steer::Finish) => {
                             ctl.set_hold(run, Hold::Finish);
-                            self.record_finish(run, ctx);
+                            self.sessions.record_finish(run, ctx);
                             "（直接以当前结果完成）".into()
                         }
                         // Taking the session over or stopping it: the person answers there.
                         Some(_) => {
                             ctl.set_hold(run, Hold::Person);
-                            self.emit(run, ev(EventKind::SessionTakenOver, Actor::User, format!("接管 {} 的会话", run.hub.member_name(member))).subtask(id).attempt(n).to(Actor::of(member)));
+                            self.sessions.emit(run, ev(EventKind::SessionTakenOver, Actor::User, format!("接管 {} 的会话", run.hub.member_name(member))).subtask(id).attempt(n).to(Actor::of(member)));
                             "（转为人工接管，在会话中继续）".into()
                         }
                     };
-                    self.emit(run, ev(EventKind::QuestionAnswered, Actor::User, format!("在会话中回答：{}", clip(&reply, 40))).subtask(id).to(Actor::of(member)).data(json!({ "key": key, "answer": reply, "via": "session" })));
+                    self.sessions.emit(run, ev(EventKind::QuestionAnswered, Actor::User, format!("在会话中回答：{}", clip(&reply, 40))).subtask(id).to(Actor::of(member)).data(json!({ "key": key, "answer": reply, "via": "session" })));
                     return Ok(next);
                 }
             }
@@ -825,7 +832,7 @@ impl App {
         if let Some(vd) = result.verdict.as_ref().map(SaidVerdict::as_str) {
             submitted_data["verdict"] = json!(vd);
         }
-        self.emit(
+        self.sessions.emit(
             run,
             ev(
                 EventKind::ResultSubmitted,
@@ -908,7 +915,7 @@ impl App {
         };
         if !current {
             self.store_attempt_end(run, id, n, AttemptStatus::Cancelled, None);
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::AttemptLateResult, Actor::Janus, format!("忽略已过期 Attempt {attempt_id} 的成功结果"))
                     .subtask(id)
@@ -943,7 +950,7 @@ impl App {
         if let Some(vd) = result.verdict.as_ref().and_then(SaidVerdict::known).filter(|_| def.verifies.is_some()) {
             succeeded_data["verdict"] = json!(vd.as_str());
         }
-        let seq = self.emit(
+        let seq = self.sessions.emit(
             run,
             ev(EventKind::SubtaskSucceeded, Actor::Janus, format!("校验结构化结果与证据后，将 {id} 标记为完成"))
                 .subtask(id)
@@ -981,10 +988,10 @@ impl App {
             run.hub.st.lock().unwrap().subtasks.iter().find(|t| t.def.id == id).map(|t| t.member.clone())
         {
             for (m, read) in &taken {
-                self.retracted(run, &member, id, 0, Taken { id: m, read: *read, stopped: false });
+                self.sessions.retracted(run, &member, id, 0, Taken { id: m, read: *read, stopped: false });
             }
             for n in &late {
-                self.route_message(run, &member, id, 0, &n.msg.id, Delivery::Next);
+                self.sessions.route_message(run, &member, id, 0, &n.msg.id, Delivery::Next);
             }
         }
         let mut st = run.hub.st.lock().unwrap();
@@ -1014,7 +1021,7 @@ impl App {
         failures: Vec<String>,
     ) -> Result<()> {
         let (id, n) = (ctx.subtask.unwrap_or_default(), ctx.attempt.unwrap_or(0));
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::VerificationStarted, Actor::Janus, format!("核对 {id} 第 {n} 次尝试的结果"))
                 .subtask(id)
@@ -1043,7 +1050,7 @@ impl App {
         if !failures.is_empty() {
             let message = failures.join("；");
             store("failed", json!({ "attemptId": attempt_id, "failures": failures }));
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::VerificationFailed, Actor::Janus, format!("{id} 没有通过验收核对：{}", clip(&message, 120)))
                     .subtask(id)
@@ -1053,7 +1060,7 @@ impl App {
             return Err(VerificationFailed(failures).into());
         }
         store("passed", json!({ "attemptId": attempt_id, "checks": result.checks }));
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::VerificationPassed, Actor::Janus, format!("{id} 通过验收核对"))
                 .subtask(id)

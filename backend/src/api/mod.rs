@@ -10,17 +10,16 @@
 //! the device guard and the wording of refusals around them all.
 
 use crate::app::App;
-use crate::engine::action::Refused;
 use axum::Router;
 use axum::extract::{RawPathParams, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::http::{HeaderMap, header};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
-use janus_base::problem::Problem;
 use janus_kernel::Kernel;
 use janus_kernel::http::{ApiError, HasKernel, app_only, word};
 use janus_model::record::LogOwner;
+use janus_session::action::Refused;
 use std::sync::Arc;
 
 mod artifacts;
@@ -43,19 +42,6 @@ mod web;
 impl HasKernel for App {
     fn kernel(&self) -> &Kernel {
         &self.k
-    }
-}
-
-/// A run that is not there is 404, a state that does not allow the request 409, anything else 400.
-impl From<Refused> for ApiError {
-    fn from(refused: Refused) -> ApiError {
-        match refused {
-            Refused::NotFound => ApiError::worded(StatusCode::NOT_FOUND, |l| {
-                Problem::refusal(l.pick("任务不存在", "The run does not exist"))
-            }),
-            Refused::Conflict(err) => ApiError::of(StatusCode::CONFLICT, err),
-            Refused::Invalid(err) => err.into(),
-        }
     }
 }
 

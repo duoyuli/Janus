@@ -6,8 +6,6 @@
 use super::board::{BoardFacts, InputMode, PendingFact, PendingKind, QuickAction};
 use super::review::{AcceptButton, Review, ReviewStage, Signal, SignalKind, Unfinished};
 use super::{PermissionKind, RunState, text, truthy};
-use crate::engine::session::Withdrawal;
-use crate::engine::session::watch::StallReason;
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::problem::{Owner, Problem, Target};
@@ -17,6 +15,8 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::status::{AfterRestart, RecordFailure};
 use janus_model::session::status::MemberStatus;
+use janus_session::Withdrawal;
+use janus_session::watch::StallReason;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -873,31 +873,5 @@ impl Approval {
     /// Its title, or a plain one when the agent gave none.
     pub(super) fn title(&self, l: Lang) -> String {
         if self.title.is_empty() { l.pick("执行操作", "Perform an operation").into() } else { self.title.clone() }
-    }
-}
-
-impl PermissionKind {
-    /// The option in the same words whatever the agent wrote.
-    fn word(self, l: Lang) -> &'static str {
-        match self {
-            PermissionKind::AllowOnce => l.pick("允许一次", "Allow Once"),
-            PermissionKind::AllowAlways => l.pick("始终允许", "Always Allow"),
-            PermissionKind::RejectOnce => l.pick("拒绝", "Deny"),
-            PermissionKind::RejectAlways => l.pick("始终拒绝", "Always Deny"),
-        }
-    }
-
-    /// What the option does past this once: an "always" option's effect on what the agent asks
-    /// next; none for the others.
-    pub fn always_note(self, l: Lang) -> Option<&'static str> {
-        match self {
-            PermissionKind::AllowAlways => {
-                Some(l.pick("之后同类操作不再询问", "Future operations of this kind will be allowed automatically"))
-            }
-            PermissionKind::RejectAlways => {
-                Some(l.pick("之后同类操作直接拒绝", "Future operations of this kind will be denied automatically"))
-            }
-            PermissionKind::AllowOnce | PermissionKind::RejectOnce => None,
-        }
     }
 }

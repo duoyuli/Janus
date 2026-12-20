@@ -14,9 +14,6 @@ pub(crate) use projects::project_name;
 pub use propose::*;
 
 use crate::app::App;
-use crate::engine::action::By;
-use crate::engine::action::RecordAction;
-use crate::engine::action::SessionTarget;
 use crate::engine::solo::Solo;
 use crate::engine::solo::create::created_data;
 use anyhow::Result;
@@ -33,6 +30,9 @@ use janus_model::record::SoloKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::record::status::RunOrigin;
+use janus_session::action::By;
+use janus_session::action::RecordAction;
+use janus_session::action::SessionTarget;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -124,7 +124,7 @@ impl App {
             RunOrigin::Steward => format!("管家替你和 {name} 开始对话"),
             _ => format!("和 {name} 开始对话"),
         };
-        self.emit(&*solo, ev(EventKind::RunCreated, Actor::User, line).data(data));
+        self.sessions.emit(&*solo, ev(EventKind::RunCreated, Actor::User, line).data(data));
         self.open_solo(solo.clone());
         if !text.trim().is_empty() || !images.is_empty() {
             let to = SessionTarget { member: "lead".into(), subtask: String::new() };
@@ -132,7 +132,7 @@ impl App {
             // The chat is there either way, so its id goes back and the page opens on it; the
             // person reads there why the first message did not go, with what it said.
             if let Err(err) = self.solo_action(&solo, &first) {
-                self.emit(&*solo, unsent_first_message(solo.hub.lang, &format!("{err:#}"), &text));
+                self.sessions.emit(&*solo, unsent_first_message(solo.hub.lang, &format!("{err:#}"), &text));
             }
         }
         Ok(id)
@@ -144,7 +144,7 @@ impl App {
         let mut employee = self.bare_agent(agent)?;
         if let Some(row) = self.k.db.last_chat_with_agent(agent)?
             && let Some(member) =
-                crate::engine::session::RecordSnapshot::of(&row.snapshot)?.members.and_then(|m| m.into_iter().next())
+                janus_session::RecordSnapshot::of(&row.snapshot)?.members.and_then(|m| m.into_iter().next())
         {
             employee.model = member.model;
             employee.effort = member.effort;

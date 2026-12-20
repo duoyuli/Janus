@@ -243,7 +243,7 @@ async fn a_loop_that_missed_its_time_wakes_once_after_a_restart() {
     wait_until(&h.app, &run, "the first wake", |e| has(e, "loop.slept")).await;
     // Pretend the hour passed while the service was down.
     let live = h.app.solo(&run).unwrap();
-    h.app.emit(
+    h.app.sessions.emit(
         &live,
         ev(EventKind::LoopScheduled, Actor::Janus, "排好下次开工")
             .data(json!({ "until": now_ms() - 1, "reason": "timer" })),

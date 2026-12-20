@@ -226,7 +226,7 @@ pub fn session_label(session: &Value, controls: &[Value]) -> String {
 /// (`session.controls`) name the mode control and its choice, each switch since (`session.control`)
 /// moves it. Claude Code reports its mode at the start of every turn, the one Janus set at opening
 /// included: such a report switched nothing. Recording a session follows its open session's
-/// (`App::show`), its conversation in the view follows the events on record (`turns::shown`).
+/// (`Sessions::show`), its conversation in the view follows the events on record (`turns::shown`).
 // @project-doc docs/interfaces/20261031-acp_integration.md#session_view
 #[derive(Clone, Debug, Default)]
 pub struct ModeTrack {

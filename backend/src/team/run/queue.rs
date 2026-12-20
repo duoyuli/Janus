@@ -4,9 +4,6 @@
 //! taken when it starts. The queue is the queued rows in creation order, so it survives a restart.
 
 use crate::app::App;
-use crate::engine::action::Refused;
-use crate::engine::session::Member;
-use crate::engine::session::RecordSnapshot;
 use crate::team::run::orchestrator::*;
 use crate::team::run::store::RunsDb;
 use anyhow::Context;
@@ -25,6 +22,9 @@ use janus_model::record::log::ev;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::status::RunOrigin;
 use janus_model::seats::Asker;
+use janus_session::Member;
+use janus_session::RecordSnapshot;
+use janus_session::action::Refused;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
@@ -237,12 +237,12 @@ impl App {
     /// The team's directory and members, when a run could start there now: the directory exists
     /// and every member's agent can run.
     fn startable_members(&self, team: &Team) -> Result<(PathBuf, Vec<Member>)> {
-        let (workdir, members) = self.members_for(team)?;
+        let (workdir, members) = self.sessions.members_for(team)?;
         if !workdir.is_dir() {
             bail!("工作目录不存在：{}", workdir.display());
         }
         for m in &members {
-            self.spec_for(&m.agent)?;
+            self.sessions.spec_for(&m.agent)?;
         }
         Ok((workdir, members))
     }
@@ -261,7 +261,7 @@ impl App {
     /// events' times, so a restart neither starts the clock again nor tells it twice. Called every
     /// minute while Janus runs; a run leaving the queue meanwhile is not told.
     pub(crate) fn watch_queue(&self) -> Result<()> {
-        let after = self.sessions_cfg.wait_notice_after.as_millis() as i64;
+        let after = self.sessions.cfg.wait_notice_after.as_millis() as i64;
         let queued = self.k.db.queued_runs()?;
         if queued.is_empty() {
             return Ok(());
@@ -389,7 +389,7 @@ impl App {
     /// stopped while it was being set up, or it could not start and the person continues it. Slots
     /// are handed out by whoever asked, when it is ready to (not during recovery).
     pub(crate) fn requeue(&self, id: &str, why: &str) -> Result<()> {
-        self.record(id, ev(EventKind::RunRequeued, Actor::Janus, why))?;
+        self.sessions.record(id, ev(EventKind::RunRequeued, Actor::Janus, why))?;
         self.k.db.set_run_status(id, RecordStatus::Queued)?;
         self.k.tell(Happened::Status { id, owner: LogOwner::Run, status: RecordStatus::Queued });
         Ok(())
@@ -399,7 +399,8 @@ impl App {
     async fn start_queued(self: &Arc<Self>, id: &str) {
         if let Err(err) = self.start_run(id).await {
             janus_base::config::logged(
-                self.record(id, janus_model::record::status::RecordFailure::NotStarted.event(&format!("{err:#}"))),
+                self.sessions
+                    .record(id, janus_model::record::status::RecordFailure::NotStarted.event(&format!("{err:#}"))),
                 "recording that a run could not start",
             );
             if let Err(err) = self.set_stored_status(id, RecordStatus::Failed) {
@@ -467,7 +468,7 @@ impl App {
         };
         // A run that cannot start leaves no worktree behind.
         let dirs = RecordKind::Goal.dirs(&self.k.cfg.layout, id);
-        if let Err(err) = self.bundle_members(&dirs, &members, queued.language) {
+        if let Err(err) = self.sessions.bundle_members(&dirs, &members, queued.language) {
             if let Some(w) = &worktree {
                 let kept = self.k.cfg.layout.deleted_runs();
                 let _writing = self.worktree_writes.take();
@@ -502,6 +503,7 @@ impl App {
             last_seq: self.k.db.max_seq(id)?,
             status: RecordStatus::Starting,
             asker: Asker::Schedule,
+            app: self.me.clone(),
         }));
         self.runs.insert(run.clone());
         self.launch(run, Phase::Start);

@@ -3,7 +3,7 @@
 //! and every change is written to SQLite as an event before anything else happens.
 //!
 //! This file holds the goal run's side of `App` (events, waiters, status; `App` itself is
-//! `crate::app`, sessions are `crate::engine::session`); `run_state` holds what it keeps of each
+//! `crate::app`, sessions are `janus_session`); `run_state` holds what it keeps of each
 //! run. Each other child module adds one part of `App`: `lifecycle` drives runs, `conversation`
 //! is the lead's conversation after delivery, `parking` says when a lead's session may close,
 //! `edits` keeps the files a turn changed, `prompts` writes what sessions are told and reads their
@@ -15,7 +15,6 @@
 use crate::app::App;
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
-use crate::engine::acp::client::AcpConn;
 use crate::team::run::store::{AttemptUpdate, OutputRow};
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::text::{clip, short_sha};
@@ -37,6 +36,7 @@ use janus_model::run::subtasks::SubtaskDef;
 use janus_model::run::traces::Overlap;
 use janus_model::seats::Asker;
 use janus_model::session::status::StatusNote;
+use janus_session::acp::client::AcpConn;
 #[cfg(test)]
 use janus_store::ConfigKind;
 use serde::{Deserialize, Serialize};
@@ -65,9 +65,6 @@ pub(crate) mod prompts;
 #[cfg(test)]
 mod tests;
 
-use crate::engine::action::{RecordAction, Refused, SessionAction};
-#[cfg(test)]
-use crate::engine::session::mcp::session_token;
 use crate::team::run::board::entries::*;
 #[cfg(test)]
 pub(crate) use crate::team::run::lead::report::delivery_text;
@@ -77,18 +74,21 @@ use crate::team::run::lead::*;
 use changes::*;
 #[cfg(test)]
 use janus_model::tools::{Tools, Toolset};
+use janus_session::action::{RecordAction, Refused, SessionAction};
+#[cfg(test)]
+use janus_session::mcp::session_token;
 use prompts::*;
 
 pub use run_state::*;
 
-use crate::engine::session::RecordSnapshot;
-use crate::engine::session::converse::*;
-use crate::engine::session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
-use crate::engine::session::{Cancelled, Msg, Sender, Steer};
 use janus_kernel::records::RecordsDb;
 use janus_model::record::Actor;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
+use janus_session::RecordSnapshot;
+use janus_session::converse::*;
+use janus_session::{Ask, Ctx, Holder, Hub, HubState, Member, Own, Owner, Parked};
+use janus_session::{Cancelled, Msg, Sender, Steer};
 
 /// A file an attempt produced, saved under the run's outputs (`save_output`).
 pub(crate) struct NewOutput<'a> {

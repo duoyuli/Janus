@@ -7,8 +7,6 @@ use super::{Holding, on_holding};
 use crate::app::App;
 use crate::artifact_tool::ArtifactTool;
 use crate::chat::ChatTool;
-use crate::engine::session::calls::CallEnd;
-use crate::engine::session::turn::summarize_input;
 use crate::team::loops::LoopTool;
 use crate::team::memory::MemoryTool;
 use crate::team::run::board::tools::{LeadTool, MemberTool};
@@ -25,6 +23,8 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
 use janus_model::tools::{MemoryAccess, Tools, Toolset};
+use janus_session::calls::CallEnd;
+use janus_session::turn::summarize_input;
 use serde_json::{Value, json};
 use std::sync::Arc;
 

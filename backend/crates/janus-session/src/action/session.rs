@@ -1,0 +1,218 @@
+//! What the person does to one of a record's sessions, the same way for a goal run and a Solo:
+//! a message, an answer, a decision on what the agent asks, a control, or stopping, taking over or
+//! handing back its turn. Each goes to the open session as a `Steer`, or waits for its next one.
+
+use super::{By, SessionAction, SessionTarget};
+use crate::Sessions;
+use crate::messages::ReadWith;
+use crate::{ControlVia, Decision, Holder, InputAction, Note, SendTo, SessionControl, Steer};
+use anyhow::{Result, anyhow, bail};
+use janus_kernel::records::RecordsDb;
+use janus_model::record::Actor;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::{Ev, ev};
+use janus_model::session::delivery::Delivery;
+use serde_json::{Value, json};
+use std::collections::HashSet;
+
+impl Sessions {
+    /// Hand `cmd` to the open session it is sent `to`; a message for an agent without an open
+    /// session waits for its next one.
+    pub fn send_steer<H: Holder + ?Sized>(&self, run: &H, to: SendTo<'_>, cmd: Steer) -> Result<()> {
+        // Choosing the open session and leaving the message for the next one happen under one
+        // lock, the one a session registers under: a session that opens meanwhile either is
+        // chosen, or finds the message among the notes it takes when it starts.
+        let left = {
+            let mut st = run.hub().st.lock().unwrap();
+            match (st.session_for(to), to.member(), cmd) {
+                (Some(tx), _, cmd) => {
+                    tx.send(cmd).map_err(|_| anyhow!("这个会话已经结束"))?;
+                    None
+                }
+                // No open session: keep the message for this agent's next one.
+                (None, Some(member), Steer::Message(m) | Steer::Goal(m)) => {
+                    let id = m.id.clone();
+                    st.notes.entry(member.to_string()).or_default().push(Note::new(m, to.subtask().unwrap_or("")));
+                    Some((member, id))
+                }
+                (None, _, _) => bail!("{} 现在没有打开的会话", to.member().or(to.subtask()).unwrap_or_default()),
+            }
+        };
+        if let Some((member, id)) = left {
+            self.route_message(run, member, "", 0, &id, Delivery::Next);
+        }
+        Ok(())
+    }
+
+    /// What the person does to one of a holder's sessions the same way for a goal run and a Solo:
+    /// decide an approval or a form, switch a control, take a message back, stop or hold the turn.
+    /// `assignee` is the agent the named subtask's session is of (none outside a subtask).
+    pub fn session_action<H: Holder + ?Sized>(&self, h: &H, action: &SessionAction, assignee: &str) -> Result<()> {
+        match action {
+            SessionAction::Approve { key, subtask, member, allow, option, label } => {
+                let text = match (label.as_deref().filter(|l| !l.is_empty()), allow) {
+                    (Some(l), _) => format!("选择：{l}"),
+                    (None, true) => "批准执行这一次".into(),
+                    (None, false) => "拒绝执行".into(),
+                };
+                let kind = if *allow { EventKind::ApprovalGranted } else { EventKind::ApprovalDenied };
+                let data = json!({ "key": key, "option": option });
+                self.decide(
+                    h,
+                    key,
+                    subtask,
+                    decided_by(assignee, member),
+                    ev(kind, Actor::User, text).data(data),
+                    Decision::Approval { allow: *allow, option: option.clone() },
+                )
+            }
+            SessionAction::Input { key, subtask, member, action, content } => {
+                let text = match action {
+                    InputAction::Accept => "提交了填写的内容",
+                    InputAction::Decline => "拒绝填写",
+                    InputAction::Cancel => "取消了这个请求",
+                };
+                let content = if content.is_object() { content.clone() } else { json!({}) };
+                let data = json!({ "key": key, "action": action, "content": content });
+                self.decide(
+                    h,
+                    key,
+                    subtask,
+                    decided_by(assignee, member),
+                    ev(EventKind::InputAnswered, Actor::User, text).data(data),
+                    Decision::Input { action: *action, content },
+                )
+            }
+            SessionAction::Control { id, value, via, to } => {
+                let id = id.trim();
+                if id.is_empty() || value.is_null() || value.as_str().is_some_and(|v| v.trim().is_empty()) {
+                    bail!("切换会话选项要给出 id 和 value");
+                }
+                let control =
+                    SessionControl { id: id.to_string(), value: value.clone(), via: via.unwrap_or(ControlVia::Config) };
+                self.send_steer(h, to.send_to(), Steer::Control(control))
+            }
+            SessionAction::Retract { id, to } => self.retract(h, id, to),
+            SessionAction::Interrupt(to) => self.send_steer(h, to.send_to(), Steer::Interrupt),
+            SessionAction::TakeOver(to) => self.send_steer(h, to.send_to(), Steer::TakeOver),
+            SessionAction::HandBack(to) => self.send_steer(h, to.send_to(), Steer::HandBack),
+            SessionAction::Finish(to) => self.send_steer(h, to.send_to(), Steer::Finish),
+        }
+    }
+
+    /// A message (`m`) for `recipient`'s session (`to`), shown the moment it is sent; its session routes it once it can. `goal` reads its text for
+    /// the holder just before it is posted (whether it is a new goal for the session) and may
+    /// refuse it. The person's own words to the main session, a slash command aside, carry the
+    /// questions it handed them that are still open (`open_questions`): it reads which ones the
+    /// message answers and withdraws those itself (`settle_questions`).
+    // @project-doc docs/domains/20261031-goal_mode.md#question_routing
+    pub fn message<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        m: Said<'_>,
+        to: &SessionTarget,
+        recipient: &str,
+        goal: impl FnOnce(&str) -> Result<bool>,
+    ) -> Result<()> {
+        let Said { text, images, by } = m;
+        let said = janus_base::text::message(text);
+        let said = said.as_str();
+        if said.is_empty() && images.is_empty() {
+            bail!("消息不能为空");
+        }
+        // Pasted images are stored with the holder; the text names each one. A message refused
+        // here (an image that is not one) does not title a chat.
+        let images = janus_model::attachments::save(&self.dirs(h), images)?;
+        let text = janus_model::attachments::with_lines(said, &images);
+        // After taking back a message the agent read, this one says to go by it instead; a
+        // slash command runs on its own, as typed.
+        let command = janus_base::text::is_command(&text);
+        let taken = if command { None } else { self.read_and_taken_back(&h.hub().id, to)? };
+        let goal = goal(said)?;
+        let main = to.subtask.is_empty() && Actor::of(recipient) == Actor::Lead;
+        let questions = if by == By::Person && main && !command { self.open_questions(h) } else { vec![] };
+        let taken = taken.as_ref().map(|(id, said)| (id.as_str(), said.as_str()));
+        let with = ReadWith { taken, questions: &questions };
+        let m = self.post_from_person(h, recipient, &to.subtask, &text, &images, with);
+        self.send_steer(h, to.send_to(), if goal { Steer::Goal(m) } else { Steer::Message(m) })
+    }
+
+    /// The questions the main session handed the person that are still open
+    /// (`Pending::outlives_session`), oldest first: their keys and what they ask.
+    fn open_questions<H: Holder + ?Sized>(&self, h: &H) -> Vec<(String, String)> {
+        let open: HashSet<String> = {
+            let st = h.hub().st.lock().unwrap();
+            st.pending.iter().filter(|(_, p)| p.outlives_session()).map(|(k, _)| k.clone()).collect()
+        };
+        if open.is_empty() {
+            return vec![];
+        }
+        let asked = janus_base::config::logged(
+            self.k.db.events_of(&h.hub().id, EventKind::QuestionEscalated, 0),
+            "reading the questions handed to the person",
+        )
+        .unwrap_or_default();
+        asked
+            .iter()
+            .filter_map(|e| e.data.as_ref())
+            .filter_map(|d| {
+                let key = d["key"].as_str().filter(|k| open.contains(*k))?;
+                Some((key.to_string(), d["question"].as_str().unwrap_or_default().to_string()))
+            })
+            .collect()
+    }
+
+    /// The person decides an agent's approval or form: recorded as `e`, then handed to the
+    /// session waiting on `key`, the session of `to`.
+    fn decide<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        key: &str,
+        subtask: &str,
+        to: &str,
+        e: Ev,
+        decision: Decision,
+    ) -> Result<()> {
+        self.pending_owner(h, key)?;
+        self.resolve(h, key, e.to(Actor::of(to)).subtask(subtask), decision)
+    }
+
+    /// The person's answer to question `key` of the session `of` names (its subtask and member):
+    /// on record, and handed to the session waiting on it. Returns what the record says of it.
+    pub fn answered<H: Holder + ?Sized>(
+        &self,
+        h: &H,
+        key: &str,
+        (subtask, member): (&str, &str),
+        answer: &str,
+        note: &str,
+        as_message: bool,
+    ) -> Result<Value> {
+        let data = json!({ "key": key, "answer": answer, "note": note, "asMessage": as_message });
+        let said = ev(EventKind::QuestionAnswered, Actor::User, format!("回答：{answer}"))
+            .subtask(subtask)
+            .to(Actor::of(member))
+            .data(data.clone());
+        self.resolve(h, key, said, Decision::Answer { answer: answer.to_string(), note: note.to_string() })?;
+        Ok(data)
+    }
+}
+
+/// A message as its holder hands it to `Sessions::message`: its words, its pictures, and who it is from.
+pub struct Said<'a> {
+    pub text: &'a str,
+    pub images: &'a [Value],
+    pub by: By,
+}
+
+/// Whose session an approval or a form is decided for: the agent the subtask's session is of,
+/// else the member it names, else the lead.
+fn decided_by<'a>(assignee: &'a str, member: &'a str) -> &'a str {
+    if !assignee.is_empty() {
+        assignee
+    } else if member.is_empty() {
+        "lead"
+    } else {
+        member
+    }
+}

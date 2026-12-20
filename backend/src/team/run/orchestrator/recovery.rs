@@ -7,8 +7,6 @@
 
 use super::actions::never_started;
 use super::*;
-use crate::engine::action::store::CommandsDb;
-use crate::engine::session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 use crate::engine::view::PauseCause;
 use crate::team::run::store::RunsDb;
 use janus_base::lang::Lang;
@@ -17,6 +15,8 @@ use janus_kernel::records::solos::SolosDb;
 use janus_model::record::RecordKind;
 use janus_model::record::status::AfterRestart;
 use janus_model::run::event_data::AfterAttempt;
+use janus_session::action::store::CommandsDb;
+use janus_session::history::{held_when_stopped, is_lead_question, open_lead_questions, restore_notes};
 
 impl App {
     // @project-doc docs/domains/20261031-run_lifecycle.md#recovery
@@ -71,7 +71,7 @@ impl App {
             if conversation && !m.lead {
                 continue;
             }
-            self.spec_for(&m.agent)?;
+            self.sessions.spec_for(&m.agent)?;
         }
         let base_ref = snapshot.base_ref.clone();
         let workdir = PathBuf::from(row.workdir.as_str());
@@ -102,6 +102,7 @@ impl App {
             last_seq: self.k.db.max_seq(run_id)?,
             status: if conversation { previous } else { RecordStatus::Running },
             asker,
+            app: self.me.clone(),
         }));
 
         // The board's subtasks are every orchestration the lead got accepted.
@@ -137,7 +138,8 @@ impl App {
         restore_notes(&mut run.hub.st.lock().unwrap(), &events, run.hub.lang);
         // The lead's questions to the person outlive the session that asked: they wait again.
         for (key, _) in open_lead_questions(&events) {
-            let _ = self.add_pending(&run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
+            let _ =
+                self.sessions.add_pending(&run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
         }
         // A delivered goal comes back delivered, before its session opens: until a message opens
         // a turn, nobody reads its board (`RunSt::lead_on_duty`).
@@ -152,7 +154,7 @@ impl App {
             self.spawn_conversation(run.clone());
             return done.map(|()| run);
         }
-        self.set_status(&run, RecordStatus::Running)?;
+        self.sessions.set_status(&run, RecordStatus::Running)?;
         // What each subtask came back as, so the app rebuilds the same state.
         let restored: Vec<Value> = run
             .hub
@@ -166,7 +168,7 @@ impl App {
         // Only a restart continues a goal on a schedule's behalf; the person continues it by hand.
         let auto = asker == Asker::Schedule;
         let (actor, who) = if auto { (Actor::Janus, "服务重启后自动") } else { (Actor::User, "") };
-        self.emit(
+        self.sessions.emit(
             &run,
             ev(
                 EventKind::RunRecovered,
@@ -225,7 +227,7 @@ impl App {
                 app.queue.continued(&id);
                 if let Err(err) = resumed {
                     janus_base::config::logged(
-                        app.record(
+                        app.sessions.record(
                             &id,
                             ev(
                                 EventKind::RunInterrupted,
@@ -259,7 +261,7 @@ impl App {
                 e = e.subtask(subtask).attempt(asked.attempt.unwrap_or_default());
             }
             janus_base::config::logged(
-                self.record(&asked.record_id, e),
+                self.sessions.record(&asked.record_id, e),
                 &format!("withdrawing request {key} of {} after the restart", asked.record_id),
             );
         }
@@ -290,6 +292,7 @@ impl App {
         // A chat, a Loop's session or a consolidation waits for the person, or its Loop's next wake.
         for id in self.k.db.unfinished_solos()? {
             let recovered = self
+                .sessions
                 .record(
                     &id,
                     ev(EventKind::RunInterrupted, Actor::Janus, AfterRestart::Person.text(Lang::Zh, ""))
@@ -345,7 +348,7 @@ impl App {
             data["causes"] = json!(causes);
         }
         let text = goes_on.text(Lang::Zh, &AfterRestart::causes(&data, Lang::Zh));
-        self.record(run_id, ev(EventKind::RunInterrupted, Actor::Janus, text).data(data))?;
+        self.sessions.record(run_id, ev(EventKind::RunInterrupted, Actor::Janus, text).data(data))?;
         self.k.db.set_run_status(run_id, RecordStatus::Interrupted)?;
         if goes_on == AfterRestart::GoesOn {
             self.queue.continue_later(run_id.to_string());

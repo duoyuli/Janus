@@ -5,7 +5,7 @@
 //! conversation shows.
 
 use super::turns::Row;
-use super::{MsgView, RunState, data, list, text, truthy};
+use super::{RunState, data, list, text, truthy};
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::text::{compact, num};
@@ -15,6 +15,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::run::event_data::ReopenReason;
 use janus_model::session::delivery::Delivery;
+use janus_model::session::message::MsgView;
 use serde::Serialize;
 use serde_json::Value;
 

@@ -5,8 +5,7 @@
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
 use super::words::Words;
-use super::{MsgView, RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
-use crate::engine::acp::updates::StopReason;
+use super::{RunState, goal_title, image_paths, list, text, texts, truthy, visible_text};
 use janus_base::lang::Lang;
 use janus_base::pill::{Pill, Tone};
 use janus_base::text::{Clock, clip, duration};
@@ -17,8 +16,10 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::Event;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::delivery::{Delivery, PromptChannel};
+use janus_model::session::message::MsgView;
 use janus_model::session::status::StatusNote;
 use janus_model::tools::CalledTool;
+use janus_session::acp::updates::StopReason;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
@@ -265,7 +266,7 @@ janus_base::wire_enum! {
 impl CallState {
     /// The state of call `e` (`tool.started`, or its record) with data `d`.
     fn of(e: &Event, d: &Value) -> CallState {
-        use crate::engine::session::calls::CallEnd;
+        use janus_session::calls::CallEnd;
         match (e.kind(), d["status"].as_str().and_then(CallEnd::parse)) {
             (EventKind::ToolStarted, _) if truthy(&d["live"]) => CallState::Running,
             (EventKind::ToolStarted, _) => CallState::Waiting,

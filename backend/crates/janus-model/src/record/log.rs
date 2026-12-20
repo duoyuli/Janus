@@ -1,6 +1,6 @@
 //! A record's event log: an event as it is stored (`Event`), and before it is written (`Ev`): its
 //! kind, who did it and what it says. The session layer stamps it with the record's id, the time
-//! and the next seq (`App::write`).
+//! and the next seq (`Sessions::write`).
 
 use crate::record::events::EventKind;
 use crate::record::{Actor, LogOwner};

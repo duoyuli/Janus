@@ -3,12 +3,12 @@
 
 use super::*;
 use crate::chat::NewChat;
-use crate::engine::action::ActionReply;
 use janus_kernel::records::RecordsDb;
 use janus_library::employee::history::Editor;
 use janus_library::employee::history::store::EmployeeHistoryDb;
 use janus_model::employee::file::EmployeeFile;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_session::action::ActionReply;
 
 pub(super) fn replied(evs: &[Event], text: &str) -> bool {
     evs.iter().any(|e| e.kind.as_str() == "member.message" && e.text.contains(&format!("回复：{text}")))

@@ -6,30 +6,6 @@ pub(crate) mod report;
 pub(crate) mod resume;
 
 use crate::app::App;
-use crate::engine::session::Cancelled;
-use crate::engine::session::Ctx;
-use crate::engine::session::Hold;
-use crate::engine::session::Msg;
-use crate::engine::session::OpenSession;
-use crate::engine::session::Owner;
-use crate::engine::session::PromptSession;
-use crate::engine::session::SendTo;
-use crate::engine::session::Sender;
-use crate::engine::session::Steer;
-use crate::engine::session::converse::Conversation;
-use crate::engine::session::converse::SystemPart;
-use crate::engine::session::converse::has_controls;
-use crate::engine::session::converse::last_lead_session;
-use crate::engine::session::converse::main_session_ready;
-use crate::engine::session::converse::previous_system;
-use crate::engine::session::converse::standing_instructions;
-use crate::engine::session::converse::system_layer;
-use crate::engine::session::history::Speakers;
-use crate::engine::session::history::recent_exchanges;
-use crate::engine::session::mcp::random_token;
-use crate::engine::session::messages::HandingBack;
-use crate::engine::session::messages::Peeked;
-use crate::engine::session::status_ev;
 use crate::team::run::board::entries::*;
 use crate::team::run::lead::report::*;
 use crate::team::run::lead::resume::*;
@@ -54,6 +30,30 @@ use janus_model::session::goal_settle::GoalState;
 use janus_model::session::status::MemberStatus;
 use janus_model::session::status::StatusNote;
 use janus_model::tools::MemoryAccess;
+use janus_session::Cancelled;
+use janus_session::Ctx;
+use janus_session::Hold;
+use janus_session::Msg;
+use janus_session::OpenSession;
+use janus_session::Owner;
+use janus_session::PromptSession;
+use janus_session::SendTo;
+use janus_session::Sender;
+use janus_session::Steer;
+use janus_session::converse::Conversation;
+use janus_session::converse::SystemPart;
+use janus_session::converse::has_controls;
+use janus_session::converse::last_lead_session;
+use janus_session::converse::main_session_ready;
+use janus_session::converse::previous_system;
+use janus_session::converse::standing_instructions;
+use janus_session::converse::system_layer;
+use janus_session::history::Speakers;
+use janus_session::history::recent_exchanges;
+use janus_session::mcp::random_token;
+use janus_session::messages::HandingBack;
+use janus_session::messages::Peeked;
+use janus_session::status_ev;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashSet;
@@ -82,7 +82,7 @@ impl App {
                 st.mcp_token = token;
             }
         }
-        self.set_status(run, RecordStatus::Running)?;
+        self.sessions.set_status(run, RecordStatus::Running)?;
         // Where the board stood when Janus stopped, taken before the scheduler starts subtasks again.
         let board = match resumed {
             true => Some(LeadResume {
@@ -141,7 +141,7 @@ impl App {
                     ),
                     LeadNext::Stop => format!("负责人的会话异常结束：{}", clip(&error, 120)),
                 };
-                app.emit(
+                app.sessions.emit(
                     &r,
                     ev(EventKind::LeadFailed, Actor::Janus, text).data(json!({ "error": error, "next": next })),
                 );
@@ -367,7 +367,7 @@ impl App {
         }
         run.tell_lead_rests(false);
         // Recorded as any push, saying it went to the file rather than into a turn.
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::SessionPrompt, Actor::Janus, PromptChannel::Board.label())
                 .to(Actor::Lead)
@@ -378,7 +378,7 @@ impl App {
     /// Append a board push to the events file the lead's Monitor watches (`RecordDirs::lead_events`).
     fn write_lead_events(&self, run: &Run, text: &str) -> bool {
         use std::io::Write;
-        let file = self.dirs(run).lead_events();
+        let file = self.sessions.dirs(run).lead_events();
         let wrote = janus_base::util::open_log(&file)
             .and_then(|mut f| Ok(f.write_all(format!("{}\n", text.trim_end()).as_bytes())?));
         janus_base::config::logged(wrote, "writing the lead's events file").is_some()
@@ -436,7 +436,7 @@ impl App {
                     "key": key, "reason": "负责人的会话已经结束，没有人在看板上回答这个问题。",
                     "recommend": e.data.as_ref().map_or(&Value::Null, |d| &d["recommend"]),
                 }));
-            self.emit(run, esc.subtask(e.subtask.as_deref().unwrap_or_default()));
+            self.sessions.emit(run, esc.subtask(e.subtask.as_deref().unwrap_or_default()));
         }
     }
 
@@ -456,7 +456,7 @@ impl App {
         // The collaboration text, with the messages left for the lead, goes in the system layer before the
         // standing rules. Codex reads it from its environment, so it is known before the runtime
         // starts; the notes are taken only once the session is open.
-        let Peeked { text: notes, ids: mut note_ids, goals } = self.peek_notes(run, "lead");
+        let Peeked { text: notes, ids: mut note_ids, goals } = self.sessions.peek_notes(run, "lead");
         let told = resume
             .as_ref()
             .map(|r| resume_collaboration(&r.board, &r.broke, &events, run.hub.lang))
@@ -468,12 +468,13 @@ impl App {
         );
         // 「关于你」 after the collaboration text and the shared context in it.
         // @project-doc docs/domains/20261206-steward_wiki.md#about_you
-        let about = self.about_you(self.run_team(&run.hub.id).as_deref(), run.hub.lang);
+        let about = self.sessions.about_you(self.sessions.run_team(&run.hub.id).as_deref(), run.hub.lang);
         let system = system_layer(&[&collaboration, about.as_ref().map_or("", |a| a.text.as_str()), &standing]);
         let old_session = if resumed { last_lead_session(&events) } else { None };
         let old = previous_system(&events, old_session.as_deref(), &standing);
         let owner = Owner { session: SessionKey::Lead, attempt: 0 };
         let Conversation { conn, mut rx, mut ctl, session, loaded, resources } = self
+            .sessions
             .open_conversation(
                 &**run,
                 &lead,
@@ -489,20 +490,20 @@ impl App {
             let mut goal = None;
             for g in goals.iter().rev() {
                 if goal.is_none() {
-                    goal = self.unleave_goal(run, "lead", &g.id);
+                    goal = self.sessions.unleave_goal(run, "lead", &g.id);
                 } else {
                     note_ids.push(g.id.clone());
                 }
             }
-            self.take_peeked_notes(run, "lead", &note_ids);
-            self.pass_on_late_notes(run, "lead", &owner.session);
+            self.sessions.take_peeked_notes(run, "lead", &note_ids);
+            self.sessions.pass_on_late_notes(run, "lead", &owner.session);
             let (sid, applied, controls) = main_session_ready(&conn, &session, &lead, &resources).await?;
             let opened = match (resumed, loaded) {
                 (false, _) => StatusNote::GoalStarted,
                 (true, true) => StatusNote::GoalResumed,
                 (true, false) => StatusNote::GoalReopened,
             };
-            self.emit(
+            self.sessions.emit(
                 run,
                 status_ev("lead", MemberStatus::Thinking, opened, 0).also(json!({ "session": sid, "config": applied })),
             );
@@ -515,13 +516,13 @@ impl App {
                     st.main.set_goal_active(goal_was_active(&events));
                 }
             }
-            self.watch_session(run, &owner.session, 0);
+            self.sessions.watch_session(run, &owner.session, 0);
             let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: lead.kind.profile().goal.as_ref() };
             // A loaded session may not return its options: keep the ones on record then.
             if !loaded || has_controls(&controls) {
-                self.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
+                self.sessions.show(run, (EventKind::SessionControls, "会话选项".into(), controls), &ctx);
             } else {
-                self.mode_on_record(run, &ctx, &events);
+                self.sessions.mode_on_record(run, &ctx, &events);
             }
             // A loaded session has its system layer already and got it again unchanged: nothing new
             // went in. It is told what happened instead of being given the goal again; a new goal
@@ -529,14 +530,14 @@ impl App {
             let (mut prompt, mut opening) = if let (true, Some(r)) = (loaded, &resume) {
                 (resume_prompt(&r.board, &r.broke, &notes, run.hub.lang), Some(PromptChannel::Resume))
             } else {
-                self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &collaboration);
+                self.sessions.record_system(&**run, &ctx, &sid, &channel, SystemPart::Collaboration, &collaboration);
                 if let Some(about) = &about {
-                    self.record_about_you(&**run, &ctx, &sid, &channel, about);
+                    self.sessions.record_about_you(&**run, &ctx, &sid, &channel, about);
                 }
-                self.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
+                self.sessions.record_system(&**run, &ctx, &sid, &channel, SystemPart::Instructions, &standing);
                 // A new session pursues the goal set last.
                 let first = match goal.take() {
-                    Some(g) => self.take_goal(&**run, &ctx, g),
+                    Some(g) => self.sessions.take_goal(&**run, &ctx, g),
                     None => format!("/goal {}", goal_condition(&goal_now(run, &events))),
                 };
                 (first, None)
@@ -547,35 +548,36 @@ impl App {
             // lead follow it. A new goal set meanwhile hands it back, as in a session that is open.
             let since = events.iter().rposition(|e| e.kind() == EventKind::RunDelivered).map_or(0, |i| i + 1);
             let held = loaded
-                && crate::engine::session::history::held_when_stopped(&events[since..], |e| {
+                && janus_session::history::held_when_stopped(&events[since..], |e| {
                     e.subtask.is_none() && e.to() == Some(Actor::Lead)
                 });
             if held && goal.is_some() {
-                self.hand_back(&**run, &mut ctl, &ctx, true);
+                self.sessions.hand_back(&**run, &mut ctl, &ctx, true);
             } else if held && let Some(r) = &resume {
                 ctl.set_hold(run, Hold::Person);
-                self.emit(run, ev(EventKind::SessionTakenOver, Actor::Janus, still_held(&r.broke)).to(Actor::Lead));
+                self.sessions
+                    .emit(run, ev(EventKind::SessionTakenOver, Actor::Janus, still_held(&r.broke)).to(Actor::Lead));
                 let session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
                 let left = left_meanwhile(&r.broke, &notes, run.hub.lang);
                 let restored = HandingBack::Restored { told: &prompt, left: &left };
-                let next = self.wait_for_person(run, &session, &mut ctl, &ctx, restored).await?;
+                let next = self.sessions.wait_for_person(run, &session, &mut ctl, &ctx, restored).await?;
                 if let Some(next) = next {
                     prompt = next;
                     opening = None;
                 }
             }
             if let Some(g) = goal {
-                self.send_steer(&**run, SendTo::LEAD, Steer::Goal(g))?;
+                self.sessions.send_steer(&**run, SendTo::LEAD, Steer::Goal(g))?;
             }
             // Back on its goal: what waited for it on the board meanwhile is pushed at once.
             if resumed {
                 run.lead_nudge.notify_one();
             }
             let mut session = PromptSession { conn: &conn, rx: &mut rx, sid: &sid };
-            self.converse(&**run, &mut session, &mut ctl, &ctx, prompt, opening).await
+            self.sessions.converse(&**run, &mut session, &mut ctl, &ctx, prompt, opening).await
         }
         .await;
-        self.end_main_session(&**run, &owner, &conn).await;
+        self.sessions.end_main_session(&**run, &owner, &conn).await;
         result
     }
 
@@ -591,7 +593,7 @@ impl App {
         }
         run.lead_nudge.notify_one();
         run.wake.notify_one();
-        self.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::GoalDone, 0));
+        self.sessions.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::GoalDone, 0));
     }
 }
 
@@ -731,7 +733,7 @@ pub(crate) fn goal_condition(goal: &str) -> String {
 /// action or typed, not taken back), otherwise the run's first goal.
 // @project-doc docs/domains/20261031-goal_mode.md#delivery_in_goal_mode
 pub(crate) fn goal_now(run: &Run, events: &[Event]) -> String {
-    let taken = crate::engine::session::history::taken_back(events);
+    let taken = janus_session::history::taken_back(events);
     events
         .iter()
         .rev()
@@ -772,7 +774,7 @@ impl App {
     /// does the rest right after).
     pub(crate) fn lead_turn_idle(&self, run: &Run) {
         run.hub.st.lock().unwrap().main.set_in_turn(false);
-        self.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
+        self.sessions.emit(run, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
     }
 }
 

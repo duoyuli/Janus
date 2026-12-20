@@ -86,14 +86,14 @@ impl App {
             }
             return Ok(ChatWho::Employee(found.id));
         }
-        if let Some(agent) = self.k.db.last_chat_agent()?.filter(|a| self.spec_for(a).is_ok()) {
+        if let Some(agent) = self.k.db.last_chat_agent()?.filter(|a| self.sessions.spec_for(a).is_ok()) {
             return Ok(ChatWho::Agent(agent));
         }
         self.k
             .db
             .list::<Agent>()?
             .into_iter()
-            .find(|a| self.spec_for(&a.id).is_ok())
+            .find(|a| self.sessions.spec_for(&a.id).is_ok())
             .map(|a| ChatWho::Agent(a.id))
             .context("还没有能用的 Agent：请用户先在设置里添加一个")
     }

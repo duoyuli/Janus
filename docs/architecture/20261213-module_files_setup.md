@@ -6,7 +6,7 @@
 
 - [入口、接口与组合根](#files_entry)：找 `main.rs`、`cli/`、`api/`、`janus-assets`、`janus-kernel` 和 `app/` 下某项职责在哪个文件时阅读。
 - [基础机制](#files_base)：找 `janus-base` 包里某项职责在哪个文件时阅读。
-- [Agent、设置与设备](#files_agents)：找 `agents/`、`engine/checks.rs`、`engine/launch.rs`、`devices/` 和 `setup/` 下某项职责在哪个文件时阅读。
+- [Agent、设置与设备](#files_agents)：找 `agents/`、`janus-session` 的 `checks.rs`、`launch.rs`，`devices/` 和 `setup/` 下某项职责在哪个文件时阅读。
 - [数字员工、团队、资源库与存储](#files_resources)：找 `janus-library`、`janus-agents` 的 `usage/`、`janus-store` 和 `janus-model` 的 `attachments/`、`worktrees/` 下某项职责在哪个文件时阅读。
 - [测试替身与 macOS 应用](#files_tests_app)：找 `backend/testdata/` 和 `frontend/macos/` 下某项职责在哪个文件时阅读。
 
@@ -23,7 +23,6 @@
 | `backend/src/app/data_shape.rs` | 每类存储对象登记的字段和检查（`problems`，`janus migrate --dry-run` 由 `main.rs` 把它传给 `dry_run`），以及 `testdata/data_shape.json` 的快照。登记表引用各领域的类型，所以放在组合根，`janus-store` 和 `janus-kernel` 不认领域 |
 | `backend/src/app/tests/` | 用今天的代码读升级后的数据：升级完的库只有服务登记的对象（`data_shape::problems`），行读得成各领域的类型，见[数据升级测试](../operations/20261206-e2e_tests.md#upgrade_tests) |
 | `backend/src/app/mod.rs` | `App`、编进 Janus 的文件（`ASSETS`，建 kernel 时交给它）和装配 `App` 用的 `Configs`（共享的 `Config` 加上各部分自己的时限和上限：`SessionsConfig`、`RunsConfig`、`AgentsConfig`、`StewardConfig`、`DevicesConfig`，各自定义在所属的模块里，`Configs::shorten` 让测试的设置调短等待）的定义；`App::new` 先建 `Kernel`，最后按顺序登记监听者（`listeners`）：`engine::holding` 的 `HoldingListener`（全局事件流、停掉条目的服务器、关掉最闲的会话）、`employee` 的 `EmployeeListener`（Agent 删了时绑定它的数字员工改为未绑定）、`team::loops` 的 `LoopListener`（派出的 Run 结束时唤醒值班，团队删了时在后台删掉它的值班，换了时区时重排下次开工）、`team::memory` 的 `MemoryListener`（团队删了时删掉它的记忆）、整理的 `ConsolidationListener`（交付够数时开始整理）、`steward` 的 `StewardListener`（管家派出的 Run 变了或删了时，管家的视图跟着变），每个监听者持有它所在的 `App`（`Weak<App>`）。`App` 持有 kernel（`k`），各部分的状态都是该部分自己的类型（`Registry`、`DispatchQueue`、`WorktreeWrites` 等），锁和表在类型里，只有所属模块拿得到，`App` 只负责把它们装在一起 |
-| `backend/src/app/about_you.rs` | 会话开始时给不给「关于你」（`App::about_you`）：团队关了就不给，否则问管家；在组合根是因为问的一方（目标 Run、Solo）在管家之下，见[关于你](../domains/20261206-steward_wiki.md#about_you) |
 | `backend/crates/janus-kernel/src/lib.rs` | 各部分共用、又不属于任何一部分的东西（`Kernel`，见 [Kernel](20261116-modules.md#kernel)）：数据库、共享的配置 `Config`（布局、监听地址、Node 路径、用户的主目录）、新事件的广播（`events`）、给应用全局事件流的变化（`Change`：Run 的状态、值班、团队记忆、没经应用改动的资源库、Agent、运行组件、收件箱标记、配对的设备、管家、时区，一条广播）、会话预览的广播（`live`）和监听者的总线 |
 | `backend/crates/janus-kernel/src/assets.rs` | 编进 Janus、由服务交给 kernel 的文件（`Assets`）：今天的默认数字员工、Pi 的启动器和扩展（Pi 的 `Fixed::files` 从这里取）、管家的 sidecar（它的版本是这几个文件的哈希）、Artifact 的外壳 |
 | `backend/crates/janus-kernel/src/told.rs` | 部分之间的事件：发生了什么（`Happened`：记录的状态变了、记录删了、团队删了、Agent 删了、资源库条目改了、会话在等座位、用户换了时区），由 `Kernel::tell` 依次交给登记的每个监听者（`Listener`）。服务在启动时登记一次（`Kernel::listen`），之前说的没人听到；总线不认识任何监听者所在的模块。服务对象自己当监听者时经 `weakly` 登记，总线不让它多活。监听者当场处理，耗时的事放到后台 |
@@ -69,10 +68,10 @@
 | `backend/crates/janus-agents/src/catalog.rs` | Agent 类型和登录方式 |
 | `backend/crates/janus-agents/src/kinds/` | Agent 的类型（`AgentKind`）和每种的 Profile 与驱动（[ADR](../decisions/20261211-agent_profiles.md)）：`codex.rs`、`claude.rs`、`pi/`、`opencode.rs`、`antigravity.rs`、`grok.rs` 各写一个 `static PROFILE` 和一个 `Driver`，`AgentKind::profile()` 是唯一按类型分支的地方。`Profile`（`profile.rs`）是事实：「添加 Agent」里的条目、运行组件（Pi 锁定的版本和随它写入的启动器、扩展在 `pi/`）、本机配置目录、隔离目录的变量或启动参数、CLI 路径的变量、默认变量和固定变量、API Key 的变量、环境变量是否可能带凭据、Janus 替它登录的方式、自定义 API 要填什么、默认权限模式和各模式的设置、`/goal`（`Goal`：在哪里报告、是否在这一轮之后推进、怎样清除）、系统层的通道、启动时的开场、是否先信任工作区、何时连 HTTP MCP、Skill 包的目录和形式、会话记录（`Records`：布局、读一行、累计用量）和每个会话留下的目录。能否当负责人、哪些通知是会话更新、目标状态在哪里、启动时的变量和会话记录的位置都由 `Profile` 的方法推出。`Driver` 只有每种 Agent 自己的代码：登录方式带来的变量、启动前整理隔离配置、打开会话和加载资源包的 `_meta`、复制本机配置的四步。服务说出的 Agent 名单由 `kinds::names` 和 `AgentKind::leads` 拼出 |
 | `backend/crates/janus-agents/src/lib.rs` | Agent 的记录（`Agent`，登录方式、配置检查和登录的状态都是枚举）、保存与删除（`remove_agent` 删掉记录和目录后说一声 `Happened::AgentGone`）、隔离目录和密钥 |
-| `backend/src/engine/launch.rs` | 怎样启动一个 Agent 的 ACP 进程（`spec_for`）：沙箱、运行组件、Agent 上配置的变量和凭据，按顺序叠加 |
+| `backend/crates/janus-session/src/launch.rs` | 怎样启动一个 Agent 的 ACP 进程（`spec_for`）：沙箱、运行组件、Agent 上配置的变量和凭据，按顺序叠加 |
 | `backend/crates/janus-agents/src/sandbox.rs` | 每个 Agent、路由启动的每个 MCP 服务器各自的用户环境：自己的 HOME、XDG 目录和临时目录，从本机只带 `HOST_ENV` 里的几个变量（`sandbox_vars`、`sandbox_env`），以及只有 Janus 能设的变量（`is_sandbox_var`） |
 | `backend/crates/janus-agents/src/environment.rs` | Agent 私有凭据文件的读写、Claude 环境变量的公开和私有值及升级 |
-| `backend/src/engine/checks.rs` | 配置检查（运行组件、启动命令、凭据、会话、试运行）和账号登录 |
+| `backend/crates/janus-session/src/checks.rs` | 配置检查（运行组件、启动命令、凭据、会话、试运行）和账号登录 |
 | `backend/src/setup/readiness.rs` | 设置页读到的能不能开工：数字员工为什么不能运行、团队按原因归组的阻碍、新团队默认的成员 |
 | `backend/crates/janus-agents/src/session_options.rs` | 会话控制项的解析、数字员工保存的值、Plan 模式不运行的规则 |
 | `backend/crates/janus-agents/src/local_config.rs` | 「复制本机配置」的流程：按驱动给出的清单把本机 Agent 的设置（默认从 `Profile::home`）复制到隔离目录，读 shell 里的凭据变量，再由驱动删减 |

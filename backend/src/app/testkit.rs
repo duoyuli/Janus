@@ -2,10 +2,7 @@
 //! steward set up with the stand-in sidecar.
 
 use super::{App, Configs};
-use crate::engine::session::STEER_TIMEOUT;
-use crate::engine::session::SessionsConfig;
 use crate::team::run::RunsConfig;
-use crate::team::run::orchestrator::{IDLE_AFTER, STALL_AFTER};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -23,15 +20,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<A
     janus_agents::testkit::stand_in_runtimes(&layout);
     let mut cfg = Configs {
         shared: janus_agents::testkit::config(dir),
-        sessions: SessionsConfig {
-            stall_after: STALL_AFTER,
-            wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
-            goal_settle: janus_model::session::goal_settle::SETTLE,
-            steer_timeout: STEER_TIMEOUT,
-            idle_after: IDLE_AFTER,
-            max_agent_sessions: janus_base::config::DEFAULT_MAX_AGENT_SESSIONS,
-            max_open_chats: janus_base::config::DEFAULT_MAX_OPEN_CHATS,
-        },
+        sessions: janus_session::testkit::config(),
         runs: RunsConfig {
             // Tests retry at once; the one about the pause sets it.
             retry_after: Duration::ZERO,

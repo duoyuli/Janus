@@ -74,7 +74,7 @@ impl App {
         };
         for (other, files) in shared {
             let list = files.join("、");
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(
                     EventKind::SubtaskConflict,
@@ -96,7 +96,7 @@ impl App {
         }
         for (other, files) in owned {
             let list = files.join("、");
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(
                     EventKind::SubtaskConflict,
@@ -164,7 +164,7 @@ impl App {
             (shared, owned, after_plan)
         };
         if !after_plan.is_empty() {
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(
                     EventKind::LeadEdited,
@@ -177,7 +177,7 @@ impl App {
         }
         for (other, files) in owned {
             let list = files.join("、");
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::SubtaskConflict, Actor::Janus, format!("负责人改了 {other} 负责的 {}", clip(&list, 80)))
                     .subtask(&other)
@@ -196,7 +196,7 @@ impl App {
         }
         for (other, files) in shared {
             let list = files.join("、");
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::SubtaskConflict, Actor::Janus, format!("负责人和 {other} 都改了 {}", clip(&list, 80)))
                     .subtask(&other)

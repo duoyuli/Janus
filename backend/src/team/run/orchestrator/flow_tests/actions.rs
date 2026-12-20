@@ -3,13 +3,13 @@
 
 use super::*;
 use crate::chat::NewChat;
-use crate::engine::action::ActionReply;
-use crate::engine::action::ActionRequest;
-use crate::engine::action::Settled;
-use crate::engine::action::store::CommandsDb;
 use janus_base::lang::Lang;
 use janus_kernel::Change;
 use janus_kernel::records::RecordsDb;
+use janus_session::action::ActionReply;
+use janus_session::action::ActionRequest;
+use janus_session::action::Settled;
+use janus_session::action::store::CommandsDb;
 
 /// One `commandId` acts once even when two requests carry it at the same time, a repeat after it
 /// took effect is a duplicate, one whose first request a restart cut off is refused instead of
@@ -96,7 +96,7 @@ async fn answering_again_says_the_request_was_settled() {
     assert_eq!(Settled::Answered.text(Lang::En), "This request was already answered elsewhere");
 
     // Withdrawn requests read as such.
-    h.app.emit(
+    h.app.sessions.emit(
         &h.app.run(&run).unwrap(),
         ev(EventKind::DecisionWithdrawn, Actor::Janus, "撤回").data(json!({ "key": "q-gone" })),
     );
@@ -265,7 +265,7 @@ async fn a_move_decided_before_a_cancel_does_not_undo_it() {
     act(&h, &run, json!({ "type": "cancel" }));
     let r = h.app.run(&run).unwrap();
     for late in [RecordStatus::Running, RecordStatus::Delivered, RecordStatus::Failed] {
-        h.app.set_status(&r, late).unwrap();
+        h.app.sessions.set_status(&r, late).unwrap();
         assert_eq!(r.hub.st.lock().unwrap().status, RecordStatus::Cancelled, "{late:?}");
         assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Cancelled, "{late:?}");
     }
@@ -311,7 +311,7 @@ async fn a_cancel_after_the_driver_stopped_the_run_is_refused() {
     let run = start(&h, json!([subtask("T1", "m1", json!({}))])).await;
     wait_until(&h.app, &run, "T1 running", |e| subtask_event(e, "attempt.started", "T1")).await;
     let r = h.app.run(&run).unwrap();
-    h.app.set_status(&r, RecordStatus::Failed).unwrap();
+    h.app.sessions.set_status(&r, RecordStatus::Failed).unwrap();
     let refused = h.app.action(&r, &action_of(json!({ "type": "cancel" }))).unwrap_err();
     assert!(format!("{refused:#}").contains("不能停止"), "{refused:#}");
     assert_eq!(h.app.k.db.record(&run).unwrap().unwrap().status, RecordStatus::Failed);

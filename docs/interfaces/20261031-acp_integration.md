@@ -23,7 +23,7 @@
 <a id="transport"></a>
 ## 传输
 
-- JSON-RPC 2.0 over stdio，每行一个 JSON 对象。帧、请求 id、响应路由和取消由官方 Rust SDK [`agent-client-protocol`](https://github.com/agentclientprotocol/rust-sdk) 处理（稳定 v1）；`backend/src/engine/acp/client.rs` 负责启动子进程、`initialize`，并把 SDK 收到的通知和请求交给编排器。
+- JSON-RPC 2.0 over stdio，每行一个 JSON 对象。帧、请求 id、响应路由和取消由官方 Rust SDK [`agent-client-protocol`](https://github.com/agentclientprotocol/rust-sdk) 处理（稳定 v1）；`backend/crates/janus-session/src/acp/client.rs` 负责启动子进程、`initialize`，并把 SDK 收到的通知和请求交给编排器。
 - 每个会话一个子进程：环境变量只来自 Janus 构造的 `AgentSpec.env`，不继承 Janus 自己的环境；工作目录是 Run 的工作目录，stderr 写入 `~/.janus/logs/goals/<run>/`（对话是 `logs/chats/<run>/`）下的日志文件。运行组件本身怎样安装和选版本见 [运行组件管理](../architecture/20261031-runtimes.md)。
 - 子进程在自己的进程组中运行，结束会话时整组终止：先向进程组发 `SIGTERM`，5 秒内没退出再向整组发 `SIGKILL`，运行组件启动的 Agent 进程不会留下来；之后最多再等 3 秒，卡在内核里退不出的进程不会让关闭会话一直挂着（`AcpConn::kill`）。
 - 单个请求默认 30 分钟超时；进程退出时，所有未完成的请求以「Agent 进程已退出」失败，会话随后收到结束信号。
@@ -78,7 +78,7 @@ Agent 发来的其他请求（例如 `fs/*`、`terminal/*`）回复「janus does
 <a id="session_meta"></a>
 ## `_meta` 扩展
 
-`session/new` 和 `session/load` 用同一组 `mcpServers` 和 `_meta`（`App::opening`），恢复的会话因此保留它的 Skill、MCP 和系统层。`mcpServers` 只有 Janus 自己的两个 HTTP 端点：成员有 MCP 服务器时是这个 Run 的 MCP 路由 `janus-tools`，然后是看板 `janus`（对话只在它的数字员工打开了 `proposeEmployees` 时有，见[看板 MCP 工具](20261031-board_mcp.md#transport)）；Agent 连不了 HTTP MCP 时两个都没有。资源库的服务器不逐个放进去，它们的值也不交给 Agent，见[资源库](../domains/20261116-resource_library.md#delivery)。`_meta` 按 Agent 类型不同；Pi 和 OpenCode 的运行组件不读它，开场见 [Pi 的启动](#pi_launch) 和 [OpenCode 的启动](#opencode_launch)。
+`session/new` 和 `session/load` 用同一组 `mcpServers` 和 `_meta`（`Sessions::opening`），恢复的会话因此保留它的 Skill、MCP 和系统层。`mcpServers` 只有 Janus 自己的两个 HTTP 端点：成员有 MCP 服务器时是这个 Run 的 MCP 路由 `janus-tools`，然后是看板 `janus`（对话只在它的数字员工打开了 `proposeEmployees` 时有，见[看板 MCP 工具](20261031-board_mcp.md#transport)）；Agent 连不了 HTTP MCP 时两个都没有。资源库的服务器不逐个放进去，它们的值也不交给 Agent，见[资源库](../domains/20261116-resource_library.md#delivery)。`_meta` 按 Agent 类型不同；Pi 和 OpenCode 的运行组件不读它，开场见 [Pi 的启动](#pi_launch) 和 [OpenCode 的启动](#opencode_launch)。
 
 Claude Code：
 
@@ -196,7 +196,7 @@ Janus 把会话的更新转成事件（`acp_view.rs`），应用照着显示，�
 
 一轮结束时（正常返回、出错、被打断或 Run 被停止）还没回来的调用，Janus 照 ACP 对客户端的要求记为 `cancelled`（`end_calls`）。同一次调用的 `tool_call_update` 合进 Janus 记着的这次调用（`acp_view::merge_call`）：没给的字段不变；`_meta` 按 JSON merge patch（RFC 7396）合并，没提到的键不变，值为 `null` 的键删除，对象逐键合并；`_meta.terminal_output_delta` 的输出接在已有输出后面，记为 `_meta.terminal_output`（整段的 `terminal_output` 直接替换）。命令的输出、实时帧里运行中的输出都从这里读。
 | `plan` | `member.plan` | 计划的全部条目（`content`、`status`、`priority`）；和上一份相同时不记录 |
-| `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方运行组件给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组。Agent 什么时候发都记：一轮中、两轮之间（对话等用户的消息时，例如 Claude Code 在会话打开后、找到新 Skill 时发）和 `session/load` 之后（`App::record_commands`）；和这个会话上一次记录的相同时不记录，这份记录按会话保存，新会话从头记 |
+| `available_commands_update` | `session.commands` | 斜杠命令（`name` 不带 `/`、`description`、`hint`）；官方运行组件给 AIR 客户端的 Skill 命令带 `_meta.jetbrains.air.kind: "skill"`，记为 `skill: true`，应用据此把 Skill 单独分组。Agent 什么时候发都记：一轮中、两轮之间（对话等用户的消息时，例如 Claude Code 在会话打开后、找到新 Skill 时发）和 `session/load` 之后（`Sessions::record_commands`）；和这个会话上一次记录的相同时不记录，这份记录按会话保存，新会话从头记 |
 | `current_mode_update` | `session.control` | Agent 自己切换了模式。报来的模式和会话当前的模式相同时不记录：Claude Code 每轮开头都报一次当前模式，包括 Janus 打开会话时设好的那个，有时连报两次。当前的模式按这个会话记录过的事件推出（`agents::session_options::ModeTrack`）：会话打开时那条 `session.controls` 里类别为 `mode` 的选项的值，再加上之后每次成功的切换，包括用户切的和 Agent 真切的；之后的 `session.controls`（Agent 的 `config_option_update`、换模型时一并变了模式）只改当前值，不算会话里说过，紧跟着报来的这个模式照常记录。恢复的会话没有返回选项时，沿用事件里记下的模式。用户切到同一个模式照常记录。这项检查之前存下的重复记录按同一规则推断，会话视图不显示，数据不改 |
 | `config_option_update` | `session.controls` | 选项变了，记录整份新的选项 |
 | `usage_update`；`session/prompt` 返回的 `usage` 和 `_meta.quota.model_usage` | `session.usage` | 上下文快照（`used`、`size`、可选 `cost`）；一轮的 token（`inputTokens`、`outputTokens`、`totalTokens`、`cachedReadTokens`、`cachedWriteTokens`、`thoughtTokens`）和按模型的 `models` |

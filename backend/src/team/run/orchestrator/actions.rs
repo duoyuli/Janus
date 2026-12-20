@@ -2,12 +2,12 @@
 //! recovering after a restart are in `recovery`.
 
 use super::*;
-use crate::engine::action::{Said, SessionTarget};
-use crate::engine::session::{SendTo, Withdrawal};
 use crate::team::run::lead;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::RecordKind;
 use janus_model::run::event_data::PauseReason;
+use janus_session::action::{Said, SessionTarget};
+use janus_session::{SendTo, Withdrawal};
 
 impl App {
     /// Accepting stopped on something that takes judgement (`janus_model::worktrees::Stop`). Nothing
@@ -24,14 +24,14 @@ impl App {
     /// (`hand.prompt` says how), asking the person where the choice is theirs, and each of its
     /// turns delivers the run again until one merges (`merge_stop`).
     pub(super) fn hand_merge_to_lead(&self, run: &Run, hand: &HandBack) -> Result<()> {
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::RunMergeHandedBack, Actor::Janus, format!("把结果带回时停下，交给负责人处理：{}", hand.why))
                 .to(Actor::Lead)
                 .data(json!({ "stop": hand.key, "at": hand.at.as_str() })),
         );
-        let m = self.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
-        self.send_steer(run, SendTo::LEAD, Steer::Message(m))
+        let m = self.sessions.post_message(run, Sender::Janus, "lead", "", &hand.prompt, &[]);
+        self.sessions.send_steer(run, SendTo::LEAD, Steer::Message(m))
     }
 
     /// What stopped bringing the result back that the lead was handed and no delivery has merged
@@ -139,7 +139,7 @@ impl App {
                             // Nothing has to run to take a message back: on record, it never
                             // reaches the agent, or its next message says to go by the new one.
                             RecordAction::Session(SessionAction::Retract { id, to }) => {
-                                return Ok(self.retract_stored(&self.runs, run_id, id, to).await?);
+                                return Ok(self.sessions.retract_stored(&self.runs, run_id, id, to).await?);
                             }
                             // Talking to an agent brings an interrupted run back first, and so does
                             // answering the lead's question, the one kind of card that outlives the
@@ -180,7 +180,7 @@ impl App {
             RecordAction::Message { text, images, to, by } => {
                 let recipient = if to.member.is_empty() { self.assignee(run, &to.subtask) } else { to.member.clone() };
                 let said = Said { text, images, by: *by };
-                self.message(run, said, to, &recipient, |text| Ok(goal_for_lead(to, text)))
+                self.sessions.message(run, said, to, &recipient, |text| Ok(goal_for_lead(to, text)))
             }
             // The lead's own command for a goal, in a message to it: it stops the lead's running
             // turn and goes in at once (`Steer::Goal`), and the view reads the goal from it
@@ -190,7 +190,7 @@ impl App {
                 if text.is_empty() {
                     bail!("目标不能为空");
                 }
-                let m = self.post_message(
+                let m = self.sessions.post_message(
                     run,
                     Sender::User,
                     "lead",
@@ -198,7 +198,7 @@ impl App {
                     &format!("/goal {}", lead::goal_condition(text)),
                     &[],
                 );
-                self.send_steer(&**run, SendTo::LEAD, Steer::Goal(m))
+                self.sessions.send_steer(&**run, SendTo::LEAD, Steer::Goal(m))
             }
             RecordAction::Accept => self.accept(&run.hub.id, Some(run)),
             // The rule above refuses both for a live run.
@@ -206,7 +206,7 @@ impl App {
             // Answered from the chat's record before a run is chosen (`open_chat`).
             RecordAction::Open => unreachable!("opening a chat does not go through a live run"),
             RecordAction::MergeTarget { branch } => self.set_merge_target(&run.hub.id, branch),
-            RecordAction::Session(a) => self.session_action(&**run, a, &self.assignee(run, a.subtask())),
+            RecordAction::Session(a) => self.sessions.session_action(&**run, a, &self.assignee(run, a.subtask())),
         }
     }
 
@@ -229,17 +229,17 @@ impl App {
     /// its conversation, and the board leaves it out (`asMessage`).
     // @project-doc docs/domains/20261031-goal_mode.md#question_routing
     fn answer(&self, run: &Run, key: &str, subtask: &str, answer: &str, note: &str) -> Result<()> {
-        let owner = self.pending_owner(run, key)?;
+        let owner = self.sessions.pending_owner(run, key)?;
         let member = match &owner.session {
             SessionKey::Lead => "lead".to_string(),
             SessionKey::Subtask(t) => self.assignee(run, t),
         };
         let as_message = owner.session == SessionKey::Lead && !run.hub.st.lock().unwrap().lead_on_duty();
-        let data = self.answered(run, key, (subtask, &member), answer, note, as_message)?;
+        let data = self.sessions.answered(run, key, (subtask, &member), answer, note, as_message)?;
         if subtask.is_empty() {
             if as_message {
                 let question = self.asked_question(&run.hub.id, key);
-                let m = self.post_message(
+                let m = self.sessions.post_message(
                     run,
                     Sender::Janus,
                     "lead",
@@ -247,11 +247,11 @@ impl App {
                     &answer_for_lead(run.hub.lang, &question, &data),
                     &[],
                 );
-                self.send_steer(run, SendTo::LEAD, Steer::Message(m))?;
+                self.sessions.send_steer(run, SendTo::LEAD, Steer::Message(m))?;
             }
             return Ok(());
         }
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::AnswerDelivered, Actor::Janus, format!("通过 ACP 将回答发回 {subtask} 的会话"))
                 .subtask(subtask)
@@ -288,7 +288,7 @@ impl App {
             // events come in the order the run's memory changed (A8).
             let mut st = run.hub.st.lock().unwrap();
             st.set_paused(pause)?;
-            self.emit(run, ev(kind, Actor::User, text));
+            self.sessions.emit(run, ev(kind, Actor::User, text));
         }
         self.ensure_driver(run);
         run.wake.notify_one();
@@ -328,7 +328,7 @@ impl App {
         if let Some(id) = subtask {
             data["subtask"] = json!(id);
         }
-        self.emit(
+        self.sessions.emit(
             run,
             ev(
                 EventKind::RunPaused,
@@ -379,16 +379,16 @@ impl App {
             // not find the run unfinished and carry on with it.
             let mut st = run.hub.st.lock().unwrap();
             facts_in(&st, on_branch).allowed(RecordOp::Cancel)?;
-            let moved = self.move_status(run, &mut st, RecordStatus::Cancelled)?;
+            let moved = self.sessions.move_status(run, &mut st, RecordStatus::Cancelled)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
-            self.emit(run, ev(EventKind::RunCancelled, Actor::User, "取消这个目标"));
+            self.sessions.emit(run, ev(EventKind::RunCancelled, Actor::User, "取消这个目标"));
             (conns, moved)
         };
         for c in conns {
             tokio::spawn(async move { c.kill().await });
         }
-        self.status_moved(run, RecordStatus::Cancelled, moved);
+        self.sessions.status_moved(run, RecordStatus::Cancelled, moved);
         run.board_wake.notify_waiters();
         run.unpaused.notify_waiters();
         run.lead_nudge.notify_one();
@@ -410,16 +410,16 @@ impl App {
         let worktree = WorktreeOf::of_snapshot(&snapshot);
         let (text, data) =
             self.accept_worktree(run_id, worktree.as_ref(), &snapshot.base_ref, row.goal.as_str(), live.is_none())?;
-        self.note(&self.runs, run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
+        self.sessions.note(&self.runs, run_id, ev(EventKind::RunAccepted, Actor::User, text).data(data))?;
         match live {
-            Some(run) => self.set_status(run, RecordStatus::Accepted)?,
+            Some(run) => self.sessions.set_status(run, RecordStatus::Accepted)?,
             None => self.set_stored_status(run_id, RecordStatus::Accepted)?,
         }
-        for (key, _) in crate::engine::session::history::open_lead_questions(&self.k.db.events(run_id, 0)?) {
+        for (key, _) in janus_session::history::open_lead_questions(&self.k.db.events(run_id, 0)?) {
             if let Some(run) = live {
                 run.hub.st.lock().unwrap().pending.remove(&key);
             }
-            self.note(&self.runs, run_id, Withdrawal::Accepted.event(&key))?;
+            self.sessions.note(&self.runs, run_id, Withdrawal::Accepted.event(&key))?;
         }
         Ok(())
     }

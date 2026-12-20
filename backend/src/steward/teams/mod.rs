@@ -24,8 +24,6 @@ pub use drafts::DraftSend;
 pub(in crate::steward) use drafts::to_drafts;
 
 use crate::app::App;
-use crate::engine::action::{ActionRequest, By, RecordAction, Refused, SessionAction, SessionTarget};
-use crate::engine::session::InputAction;
 use crate::engine::view::{goal_title, row_title};
 use crate::steward::agent::tools::{Tool, log, log_by, tool};
 use crate::steward::agent::work::Wake;
@@ -50,6 +48,8 @@ use janus_library::team::Team;
 use janus_model::record::RecordKind;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
+use janus_session::InputAction;
+use janus_session::action::{ActionRequest, By, RecordAction, Refused, SessionAction, SessionTarget};
 use runs::Reply;
 use serde_json::{Value, json};
 use std::sync::Arc;

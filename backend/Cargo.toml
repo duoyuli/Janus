@@ -31,7 +31,10 @@ sha2 = "0.11"
 # in the tree through native-tls.
 tempfile = "3"
 tokio = "1"
+tokio-util = { version = "0.7", features = ["compat"] }
 toml = "1.2"
+# The Agent Client Protocol's SDK, used in `janus_session::acp::client` alone.
+agent-client-protocol = "5.3"
 # NFKC, so a full-width letter or digit finds its usual form (`janus_base::search`); already in the
 # tree through rmcp.
 unicode-normalization = "0.1"
@@ -43,6 +46,8 @@ janus-kernel = { path = "crates/janus-kernel" }
 janus-library = { path = "crates/janus-library" }
 janus-migrations = { path = "crates/janus-migrations" }
 janus-model = { path = "crates/janus-model" }
+janus-ports = { path = "crates/janus-ports" }
+janus-session = { path = "crates/janus-session" }
 janus-store = { path = "crates/janus-store" }
 
 # Every package takes its lints from here (`lints.workspace = true`), so they are set once.
@@ -61,7 +66,6 @@ description = "Janus control plane: schedules local coding agents over ACP and r
 workspace = true
 
 [dependencies]
-agent-client-protocol = "5.3"
 anyhow.workspace = true
 axum.workspace = true
 rusqlite.workspace = true
@@ -74,12 +78,14 @@ janus-kernel.workspace = true
 janus-library.workspace = true
 janus-migrations.workspace = true
 janus-model.workspace = true
+janus-ports.workspace = true
+janus-session.workspace = true
 janus-store.workspace = true
 sha2.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "net", "process", "sync", "time"] }
 toml.workspace = true
 tokio-stream = { version = "0.1", features = ["sync"] }
-tokio-util = { version = "0.7", features = ["compat"] }
+tokio-util.workspace = true
 base64.workspace = true
 reqwest.workspace = true
 jiff.workspace = true

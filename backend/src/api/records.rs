@@ -3,7 +3,6 @@
 
 use crate::app::App;
 use crate::chat::NewChat;
-use crate::engine::action::{ActionReply, ActionRequest};
 use crate::team::run::orchestrator::NewRun;
 use crate::team::run::store::RunsDb;
 use axum::extract::{Path as UrlPath, State};
@@ -15,6 +14,7 @@ use janus_kernel::http::{ApiError, ApiResult, Body, Params, ok, reply};
 use janus_kernel::records;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_session::action::{ActionReply, ActionRequest};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -170,7 +170,7 @@ pub(super) struct After {
 
 /// The stored record of run or Solo `id`, or 404.
 pub(super) fn stored_record(app: &App, id: &str) -> Result<records::RecordRow, ApiError> {
-    app.k.db.record(id)?.ok_or_else(|| ApiError::from(crate::engine::action::Refused::NotFound))
+    app.k.db.record(id)?.ok_or_else(|| ApiError::from(janus_session::action::Refused::NotFound))
 }
 
 #[derive(Deserialize)]
@@ -216,7 +216,7 @@ pub(super) async fn usage(
 ) -> ApiResult {
     let j = janus_kernel::http::blocking(move || {
         let Some(ledger) = app.usage_ledger(&id, q.until)? else {
-            return Err(ApiError::from(crate::engine::action::Refused::NotFound));
+            return Err(ApiError::from(janus_session::action::Refused::NotFound));
         };
         let mut j = serde_json::to_value(&ledger).map_err(anyhow::Error::from)?;
         j["words"] = serde_json::to_value(usage::words::words(&ledger, lang)).map_err(anyhow::Error::from)?;

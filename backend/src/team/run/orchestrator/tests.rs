@@ -1,12 +1,6 @@
 //! Unit tests of the orchestrator's helpers.
 
 use super::*;
-use crate::engine::session::Control;
-use crate::engine::session::hub::Driving;
-use crate::engine::session::requests::cancelled_reply;
-use crate::engine::session::requests::is_user_request;
-use crate::engine::session::state::MainSession;
-use crate::engine::session::turn::edited_paths;
 use crate::team::run::board::lead::wait_limit;
 use crate::team::run::board::tools::LeadTool;
 use janus_agents::kinds::{AgentKind, BoardWait, InstructionChannel};
@@ -14,6 +8,12 @@ use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_session::Control;
+use janus_session::hub::Driving;
+use janus_session::requests::cancelled_reply;
+use janus_session::requests::is_user_request;
+use janus_session::state::MainSession;
+use janus_session::turn::edited_paths;
 use tokio::sync::mpsc;
 
 fn member_with(kind: AgentKind, provider: &str, employee: &str) -> Member {
@@ -40,12 +40,12 @@ async fn sessions_open_with_the_members_resources() {
     let mut m = member_with(AgentKind::Claude, "", "");
     m.resources = vec![skill, server];
     let board = json!({ "type": "http", "name": "janus", "url": "http://board" });
-    let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
-    let bundle = app.dirs(&run).bundle(&m.id);
+    let o = app.sessions.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
+    let bundle = app.sessions.dirs(&run).bundle(&m.id);
     assert_eq!(o.meta["claudeCode"]["options"]["plugins"], json!([{ "type": "local", "path": bundle }]));
     assert_eq!(o.meta["claudeCode"]["options"]["settings"]["permissions"]["allow"], json!(["mcp__janus"]));
     assert_eq!(o.meta["systemPrompt"]["append"], "规则");
-    assert_eq!(o.mcp_servers, vec![app.tools_server(&run, &SessionKey::Lead), board.clone()]);
+    assert_eq!(o.mcp_servers, vec![app.sessions.tools_server(&run, &SessionKey::Lead), board.clone()]);
     let load = o.load_params("s1", Path::new("/w"));
     assert_eq!(
         (load["sessionId"].as_str(), &load["_meta"], &load["mcpServers"]),
@@ -55,13 +55,13 @@ async fn sessions_open_with_the_members_resources() {
     assert!(!opened.contains("Bearer t"), "values reach neither the session nor the record");
 
     m.kind = AgentKind::Codex;
-    let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![], Some("规则"));
+    let o = app.sessions.opening(&run, &SessionKey::Lead, &m, true, vec![], Some("规则"));
     assert_eq!(o.meta, json!({ "additionalRoots": [bundle] }), "Codex has its system layer in its environment");
 
     // Pi takes all of it when its process starts: Janus's launcher reads it from the environment.
     m.kind = AgentKind::Pi;
-    let o = app.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
-    let spec = crate::engine::acp::client::AgentSpec {
+    let o = app.sessions.opening(&run, &SessionKey::Lead, &m, true, vec![board.clone()], Some("规则"));
+    let spec = janus_session::acp::client::AgentSpec {
         id: "pi".into(),
         kind: AgentKind::Pi,
         name: "Pi".into(),
@@ -76,9 +76,9 @@ async fn sessions_open_with_the_members_resources() {
     let launch: Value = serde_json::from_str(launch[0]).unwrap();
     assert_eq!(launch["system"], "规则");
     assert_eq!(launch["skills"], json!([format!("{}/skills", bundle.display())]));
-    assert_eq!(launch["mcpServers"], json!([app.tools_server(&run, &SessionKey::Lead), board]));
+    assert_eq!(launch["mcpServers"], json!([app.sessions.tools_server(&run, &SessionKey::Lead), board]));
     assert!(!launch.to_string().contains("Bearer t"), "values stay behind the router");
-    let codex = o.at_launch(AgentKind::Codex, crate::engine::acp::client::AgentSpec { env: vec![], ..spec }).unwrap();
+    let codex = o.at_launch(AgentKind::Codex, janus_session::acp::client::AgentSpec { env: vec![], ..spec }).unwrap();
     assert!(codex.env.is_empty(), "other agents take their opening in session/new");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -166,7 +166,7 @@ fn standing_instructions_go_in_the_system_layer() {
 /// thread's settings, so Full access starts as never asking and no sandbox.
 #[test]
 fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
-    let spec = |kind: AgentKind, env: Vec<(String, String)>| crate::engine::acp::client::AgentSpec {
+    let spec = |kind: AgentKind, env: Vec<(String, String)>| janus_session::acp::client::AgentSpec {
         id: "c".into(),
         kind,
         name: "Codex".into(),
@@ -223,7 +223,7 @@ fn a_codex_session_starts_with_its_instructions_and_its_modes_settings() {
 /// keep the agent's settings.
 #[test]
 fn only_a_lead_process_gets_what_its_wait_needs() {
-    let spec = |kind: AgentKind, env: Vec<(String, String)>| crate::engine::acp::client::AgentSpec {
+    let spec = |kind: AgentKind, env: Vec<(String, String)>| janus_session::acp::client::AgentSpec {
         id: "a".into(),
         kind,
         name: "A".into(),
@@ -288,7 +288,7 @@ fn the_system_layer_holds_janus_rules_then_the_persons() {
     assert!(text.starts_with("You are a collaborator on the Janus team:"));
     assert!(text.ends_with("Employee instructions (Reviewer):\n先运行现有测试"));
     assert_eq!(system_layer(&[" ", ""]), "");
-    let spec = || crate::engine::acp::client::AgentSpec {
+    let spec = || janus_session::acp::client::AgentSpec {
         id: "c".into(),
         kind: AgentKind::Codex,
         name: "Codex".into(),
@@ -372,11 +372,11 @@ fn goal_status_comes_from_the_air_metadata() {
     let app = test_app(&dir);
     let run = test_run(1);
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: AgentKind::Codex.profile().goal.as_ref() };
-    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
+    let (mut out, mut flushed, mut turn) = (String::new(), 0, janus_session::acp::updates::Turn::default());
     run.hub.st.lock().unwrap().main.opened("s1");
     for status in ["active", "complete"] {
         let u = json!({ "sessionUpdate": "session_info_update", "_meta": { "jetbrains": { "air": { "goal": { "objective": "x", "status": status } } } } });
-        app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
+        app.sessions.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
         assert_eq!(run.hub.st.lock().unwrap().main.goal_active(), status == "active");
     }
     let _ = std::fs::remove_dir_all(&dir);
@@ -392,9 +392,9 @@ fn a_commands_terminal_output_is_its_output() {
     app.k.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.k.events.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: None };
-    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
-    let mut update = |u: Value, turn: &mut crate::engine::acp::updates::Turn| {
-        app.on_update(&run, &u, &mut out, &mut flushed, turn, &ctx)
+    let (mut out, mut flushed, mut turn) = (String::new(), 0, janus_session::acp::updates::Turn::default());
+    let mut update = |u: Value, turn: &mut janus_session::acp::updates::Turn| {
+        app.sessions.on_update(&run, &u, &mut out, &mut flushed, turn, &ctx)
     };
     update(
         json!({ "sessionUpdate": "tool_call", "toolCallId": "c1", "title": "cargo test", "kind": "execute", "status": "in_progress",
@@ -407,10 +407,7 @@ fn a_commands_terminal_output_is_its_output() {
             &mut turn,
         );
     }
-    assert!(
-        crate::engine::session::live::tool_tail(&turn.tools["c1"]).ends_with("test result: FAILED"),
-        "the preview shows it"
-    );
+    assert!(janus_session::live::tool_tail(&turn.tools["c1"]).ends_with("test result: FAILED"), "the preview shows it");
     update(
         json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "failed", "_meta": { "terminal_exit": { "terminal_id": "c1", "exit_code": 101 } } }),
         &mut turn,
@@ -433,15 +430,15 @@ fn calls_out_when_a_turn_ends_are_cancelled() {
     app.k.db.insert_record(&run.hub.id, RecordKind::Goal, &run.goal, "/tmp", &json!({}), 1).unwrap();
     let mut rx = app.k.events.subscribe();
     let ctx = Ctx { member: "lead", subtask: None, attempt: None, goal: None };
-    let (mut out, mut flushed, mut turn) = (String::new(), 0, crate::engine::acp::updates::Turn::default());
+    let (mut out, mut flushed, mut turn) = (String::new(), 0, janus_session::acp::updates::Turn::default());
     for id in ["c1", "c2"] {
         let u = json!({ "sessionUpdate": "tool_call", "toolCallId": id, "title": "make", "kind": "execute", "status": "in_progress" });
-        app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
+        app.sessions.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
     }
     let u = json!({ "sessionUpdate": "tool_call_update", "toolCallId": "c1", "status": "failed",
         "_meta": { "claudeCode": { "toolName": "Bash", "nonExecutionKind": "interrupted" } } });
-    app.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
-    app.end_calls(&run, &mut turn, &ctx);
+    app.sessions.on_update(&run, &u, &mut out, &mut flushed, &mut turn, &ctx);
+    app.sessions.end_calls(&run, &mut turn, &ctx);
     let calls: Vec<(String, String)> = std::iter::from_fn(|| rx.try_recv().ok())
         .filter(|e| e.kind.as_str() == "tool.call")
         .map(|e| {
@@ -600,6 +597,7 @@ fn test_run(team_size: usize) -> Run {
         last_seq: 0,
         status: RecordStatus::Starting,
         asker: Asker::Person,
+        app: std::sync::Weak::new(),
     })
 }
 
@@ -630,7 +628,7 @@ fn concurrent_events_are_broadcast_in_seq_order() {
             let (app, run) = (app.clone(), run.clone());
             std::thread::spawn(move || {
                 for _ in 0..50 {
-                    app.emit(&run, ev(EventKind::BoardPosted, Actor::Member("m1".into()), "进展"));
+                    app.sessions.emit(&run, ev(EventKind::BoardPosted, Actor::Member("m1".into()), "进展"));
                 }
             })
         })
@@ -663,16 +661,16 @@ fn events_are_numbered_where_they_are_stored_and_a_refused_one_is_not_broadcast(
         text: text.into(),
         data: None,
     };
-    assert_eq!(app.store(event("first")).map(|e| e.seq), Some(1));
+    assert_eq!(app.sessions.store(event("first")).map(|e| e.seq), Some(1));
     // Another writer of the same log (a queued run leaving the queue, say) takes the next seq...
     assert_eq!(app.k.db.insert_event(&event("elsewhere")).unwrap(), 2);
     // ...and the next event after it, not the same seq again.
-    assert_eq!(app.store(event("third")).map(|e| e.seq), Some(3));
+    assert_eq!(app.sessions.store(event("third")).map(|e| e.seq), Some(3));
     let heard: Vec<(i64, String)> = std::iter::from_fn(|| rx.try_recv().ok()).map(|e| (e.seq, e.text)).collect();
     assert_eq!(heard, [(1, "first".to_string()), (3, "third".to_string())]);
     // The database is gone: nothing is written, and nobody hears of it.
     janus_store::testkit::detach(&app.k.db);
-    assert!(app.store(event("refused")).is_none());
+    assert!(app.sessions.store(event("refused")).is_none());
     assert!(rx.try_recv().is_err(), "a refused event is not broadcast");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -702,10 +700,10 @@ fn cancelling_is_the_status() {
     let app = test_app(&dir);
     let run = test_run(1);
     let owner = Owner { session: SessionKey::Lead, attempt: 0 };
-    assert!(app.add_pending(&run, "k1", owner.clone(), Ask::Question).is_ok());
+    assert!(app.sessions.add_pending(&run, "k1", owner.clone(), Ask::Question).is_ok());
     run.hub.st.lock().unwrap().status = RecordStatus::Cancelled;
     assert!(run.hub.st.lock().unwrap().cancelled());
-    assert!(app.add_pending(&run, "k2", owner, Ask::Question).is_err());
+    assert!(app.sessions.add_pending(&run, "k2", owner, Ask::Question).is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1106,7 +1104,7 @@ fn settings_shorten_only_the_waits_they_name() {
     assert_eq!(RETRY_AFTER, Duration::from_secs(30));
     assert_eq!(janus_agents::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
     assert_eq!(crate::steward::agent::work::TICK, Duration::from_secs(60));
-    assert_eq!(STALL_AFTER, Duration::from_secs(600));
+    assert_eq!(janus_session::config::STALL_AFTER, Duration::from_secs(600));
 
     let short = Duration::from_millis(250);
     let timers =
@@ -1115,7 +1113,7 @@ fn settings_shorten_only_the_waits_they_name() {
     let app = test_app_with(&dir, |c| c.shorten(&timers));
     assert_eq!((app.runs_cfg.retry_after, app.steward_cfg.tick), (short, short));
     assert_eq!(app.agents.cfg.runtime_check_after, janus_agents::runtimes::FIRST_CHECK_AFTER);
-    assert_eq!(app.sessions_cfg.stall_after, STALL_AFTER);
+    assert_eq!(app.sessions.cfg.stall_after, janus_session::config::STALL_AFTER);
 }
 
 /// A lead's goal is followed again after a restart only when the agent last said it was active

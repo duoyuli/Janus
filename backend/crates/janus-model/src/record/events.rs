@@ -91,7 +91,7 @@ wire_enum! {
         // Sessions
         MemberStatus = "member.status",
         /// A goal run's session has waited `wait_notice_after` for an agent seat, or (`resolved`)
-        /// got one after that (`App::take_seat`).
+        /// got one after that (`Sessions::take_seat`).
         MemberSeatWaited = "member.seat_waited",
         MemberMessage = "member.message",
         SessionPrompt = "session.prompt",

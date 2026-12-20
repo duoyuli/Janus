@@ -32,7 +32,7 @@ fn delivered_with_words(h: &Harness, id: &str) {
     for _ in 0..6 {
         let failure = "cargo test 失败：".to_string() + &"x".repeat(400);
         let e = ev(EventKind::VerificationFailed, Actor::Janus, "核对没通过").data(json!({ "failures": [failure] }));
-        h.app.record(id, e).unwrap();
+        h.app.sessions.record(id, e).unwrap();
     }
     for e in [
         ev(EventKind::UserMessage, Actor::User, "改版首页").to(Actor::Lead).data(json!({ "text": "改版首页" })),
@@ -53,7 +53,7 @@ fn delivered_with_words(h: &Harness, id: &str) {
             .subtask("T2")
             .data(json!({ "description": "改用空闲端口" })),
     ] {
-        h.app.record(id, e).unwrap();
+        h.app.sessions.record(id, e).unwrap();
     }
 }
 

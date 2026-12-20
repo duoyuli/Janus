@@ -256,7 +256,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 
 状态是 `RecordStatus`（`backend/crates/janus-model/src/record/status.rs`，Solo 也用它），合法转移集中在 `RecordStatus::can_transition_to`。目标 Run 的状态写进数据库时，`Db::set_run_status` 也按这条规则只从能转过去的状态改，不合法的写入失败、状态不变，重新排队、重启时标成中断这类不经 `set_status` 的写入也一样。`paused` 不是独立状态：暂停时状态保持 `running`，只有 `starting` 和 `running` 可以暂停和继续，已暂停的不能再暂停，没暂停的不能继续；Run 离开这两个状态（交付、失败、取消、中断）时暂停随之结束，之后再回到 `running`（交付后继续对话、从中断处继续）不是暂停的。服务内存（`Own::take_status`）、Run 的视图（事件回放）和重启后的判断（`goes_on_after_restart` 读视图）都按 `RecordStatus::holds_pause` 这一条规则；只有 `delivered` 可以验收；交付过的（包括之后又回到运行中的）、已验收、已取消的 Run 不能再停止；已验收的 Run 在会话里继续工作或再次交付时重新打开；取消直接由 `status == RecordStatus::Cancelled` 表示，不另存布尔标记。
 
-Run 和 Solo 的状态只经 `App::set_status`（`backend/src/engine/session/status_move.rs`）改变，两者走同一个流程：先按 `can_transition_to` 检查，不合法的转移是调用方的错误，记日志并丢弃，不生效；再写库，写成功了才改内存，写失败时内存和库都停在原来的状态，错误交给调用方。所以用户的停止没写进库时，操作直接报错，会话不会被停掉，重启后也不会把用户以为已停止的 Run 接着跑。已取消的 Run 不再改变状态：调度循环、交付、失败处理在放开锁之后才改状态，用户的取消落在这中间时，这些晚到的改动在 `set_status` 里被丢弃，取消保持有效；它们可能已经写下的 `run.failed`、`run.delivered`、`run.interrupted` 事件，在事件折叠（`RunState::apply`）里同样不改变已取消的状态。用户的停止反过来也不会落在驱动方的改动中间：`cancel` 在同一次持有 Run 状态锁时按规则（`GoalFacts::allowed`）检查、写 `run.cancelled` 并改状态，驱动方先改成失败、中断或交付的，规则看到后拒绝停止。
+Run 和 Solo 的状态只经 `Sessions::set_status`（`backend/crates/janus-session/src/status_move.rs`）改变，两者走同一个流程：先按 `can_transition_to` 检查，不合法的转移是调用方的错误，记日志并丢弃，不生效；再写库，写成功了才改内存，写失败时内存和库都停在原来的状态，错误交给调用方。所以用户的停止没写进库时，操作直接报错，会话不会被停掉，重启后也不会把用户以为已停止的 Run 接着跑。已取消的 Run 不再改变状态：调度循环、交付、失败处理在放开锁之后才改状态，用户的取消落在这中间时，这些晚到的改动在 `set_status` 里被丢弃，取消保持有效；它们可能已经写下的 `run.failed`、`run.delivered`、`run.interrupted` 事件，在事件折叠（`RunState::apply`）里同样不改变已取消的状态。用户的停止反过来也不会落在驱动方的改动中间：`cancel` 在同一次持有 Run 状态锁时按规则（`GoalFacts::allowed`）检查、写 `run.cancelled` 并改状态，驱动方先改成失败、中断或交付的，规则看到后拒绝停止。
 
 <a id="user_actions"></a>
 ## 用户操作
@@ -275,7 +275,7 @@ Run 和 Solo 的状态只经 `App::set_status`（`backend/src/engine/session/sta
 <a id="retract"></a>
 ## 撤回消息
 
-用户可以撤回自己在一个会话里最近发的一条消息，改好再发（`retract` 操作，`App::retract`，`backend/src/engine/action/retract.rs`）。对话、负责人和协作者的会话、值班的会话都可以，只要这个会话的输入框还能发消息。
+用户可以撤回自己在一个会话里最近发的一条消息，改好再发（`retract` 操作，`Sessions::retract`，`backend/crates/janus-session/src/action/retract.rs`）。对话、负责人和协作者的会话、值班的会话都可以，只要这个会话的输入框还能发消息。
 
 - **哪一条**：用户在这个会话里最新的一条消息（`aside::retractable`）：之后没有再发过、还没撤回过、不是斜杠命令（命令单独作为一轮发出，新目标还会打断这一轮）。视图的 `retract` 给出它，操作按同一条规则检查，不是这一条时返回 400。
 - **还没送到**：排在这一轮之后的（`queued`）从队列里拿掉，正在进行的这一轮不受影响；留给下次会话的（`next`）从留言里拿掉。Agent 不会收到它，服务重启后也不恢复为留言。

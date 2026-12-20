@@ -57,7 +57,7 @@ impl App {
             standing: Standing::Open,
             created_at: now_ms(),
             by: NotedBy::Consolidation { consolidation: run.to_string(), detail: corrections_detail(&c, l) },
-            team: self.run_team(run),
+            team: self.sessions.run_team(run),
             page: None,
             sent: None,
         };

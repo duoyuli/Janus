@@ -12,7 +12,6 @@ pub(crate) mod ops;
 use janus_model::record::SoloKind;
 
 use crate::app::App;
-use crate::engine::session::{Ctx, Holder, Hub, HubState, Log, Member, Own};
 use janus_base::lang::Lang;
 use janus_base::layout::{Layout, RecordDirs};
 use janus_model::record::log::Event;
@@ -20,6 +19,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind};
 use janus_model::seats::Asker;
 use janus_model::session::SessionKey;
+use janus_session::{Ctx, Holder, Hub, HubState, Log, Member, Own};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,6 +27,9 @@ use std::sync::Arc;
 /// One agent working on its own: a chat, a Loop's session or a consolidation.
 // @project-doc docs/architecture/20261213-module_files_records.md#files_solo_view
 pub struct Solo {
+    /// The app that holds it, which its session's hooks act through (`Holder`, `Conversant`): the
+    /// session layer calls them with nothing of the app.
+    app: std::sync::Weak<App>,
     /// Its one session's hub: its id and log, language, working directory and its one member.
     pub(crate) hub: Hub<SoloState>,
     pub(crate) kind: SoloKind,
@@ -34,7 +37,7 @@ pub struct Solo {
 
 /// What a Solo keeps beside its session, under its hub's lock.
 #[derive(Default)]
-pub(crate) struct SoloState {
+pub struct SoloState {
     /// Where it stands, as `runs.status` stores it: starting until its session first opens,
     /// running while it is open, interrupted once it closed to free its seat, failed when it broke
     /// off, cancelled when the person stopped it.
@@ -52,11 +55,14 @@ pub(crate) struct SoloRecord {
     pub(crate) last_seq: i64,
     pub(crate) status: RecordStatus,
     pub(crate) asker: Asker,
+    /// The app that holds it (`App::me`).
+    pub(crate) app: std::sync::Weak<App>,
 }
 
 impl Solo {
     pub(crate) fn new(r: SoloRecord) -> Solo {
         Solo {
+            app: r.app,
             hub: Hub::new(
                 r.id,
                 r.lang,
@@ -68,6 +74,11 @@ impl Solo {
             ),
             kind: r.kind,
         }
+    }
+
+    /// The app that holds it; `None` once the service is going away.
+    pub(crate) fn app(&self) -> Option<Arc<App>> {
+        self.app.upgrade()
     }
 
     /// Whether it still needs its agent: it works, or keeps its session open.
@@ -115,9 +126,10 @@ impl Holder for Solo {
     }
 
     /// The watchdog looks for calls going in circles, Janus's own tools aside.
-    fn call_ended(&self, app: &App, _ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
-        if !crate::engine::session::calls::janus_own(entry) {
-            app.watch_call(self, &SessionKey::Lead, entry);
+    fn call_ended(&self, _ctx: &Ctx<'_>, entry: &Value, _edited: &[String], _seq: i64) {
+        let Some(app) = self.app() else { return };
+        if !janus_session::calls::janus_own(entry) {
+            app.sessions.watch_call(self, &SessionKey::Lead, entry);
         }
     }
 
@@ -128,10 +140,10 @@ impl Holder for Solo {
         }
     }
 
-    fn routed_call_ended(&self, _app: &App, _seat: &SessionKey, _tool: &str, _server: &str) {}
+    fn routed_call_ended(&self, _seat: &SessionKey, _tool: &str, _server: &str) {}
 
     /// A Solo takes no slot of the dispatch queue.
-    fn status_changed(&self, _app: &App) {}
+    fn status_changed(&self) {}
 
     /// A Solo has no board.
     fn waits_for_board(&self) -> bool {

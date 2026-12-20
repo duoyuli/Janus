@@ -20,9 +20,9 @@ impl App {
     /// opens it anew (`resume_run_by`).
     pub(super) fn park(&self, run: &Run, why: Parked) {
         run.hub.st.lock().unwrap().main.park();
-        self.emit(
+        self.sessions.emit(
             run,
-            ev(EventKind::SessionParked, Actor::Janus, self.parked_text(why))
+            ev(EventKind::SessionParked, Actor::Janus, self.sessions.parked_text(why))
                 .to(Actor::Lead)
                 .data(json!({ "reason": why })),
         );

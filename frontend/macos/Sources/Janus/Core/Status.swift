@@ -195,7 +195,7 @@ enum WechatStep: String, CaseIterable {
     case starting, scan, scanned, code
 }
 
-/// How the person answers an agent's form (`InputAction` in `backend/src/engine/session/ask.rs`):
+/// How the person answers an agent's form (`InputAction` in `backend/crates/janus-session/src/ask.rs`):
 /// `accept` sends what the form holds.
 enum InputAction: String, CaseIterable {
     case accept, decline, cancel

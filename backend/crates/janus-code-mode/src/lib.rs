@@ -405,16 +405,16 @@ fn write_line(v: &Value) {
 pub mod testkit {
     use std::path::PathBuf;
 
-    /// The helper `cargo test` builds for this package's own tests (`target/debug/janus-code-mode`).
+    /// The helper `cargo test` builds (`target/debug/janus-code-mode`), for tests that run scripts.
     /// A test binary sits somewhere below it, how deep depends on Cargo's build-directory layout
     /// (`target/debug/deps/` before 1.9x, `target/debug/build/<package>/<hash>/` after), so each
-    /// folder above it is tried.
+    /// folder above it is tried. A test run that did not build it (`cargo test -p` of one package)
+    /// gets the place beside the test binary, and a script it runs fails saying the helper is
+    /// missing.
     pub fn helper() -> PathBuf {
         let exe = std::env::current_exe().expect("the test binary's path");
         let found = exe.ancestors().skip(1).map(|d| d.join(super::EXE)).find(|p| p.is_file());
-        found.unwrap_or_else(|| {
-            panic!("no {} above {}: run the whole `cargo test`, which builds it", super::EXE, exe.display())
-        })
+        found.unwrap_or_else(|| exe.with_file_name(super::EXE))
     }
 }
 

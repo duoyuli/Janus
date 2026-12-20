@@ -31,7 +31,7 @@ pub struct Team {
     pub members: Vec<TeamMember>,
     /// The shared context (`shared_context_section`).
     pub shared_context: String,
-    /// Whether its sessions get 「关于你」 (`App::about_you`), unless the person turned it off for
+    /// Whether its sessions get 「关于你」 (`Sessions::about_you`), unless the person turned it off for
     /// every session.
     pub about_you: bool,
     /// Whether its consolidations read the commits of its folder's git repository

@@ -44,7 +44,7 @@ async fn a_codex_lead_sleeps_until_the_board_wakes_it() {
 
     let r = h.app.run(&run).unwrap();
     quiet_long(&r);
-    h.app.watchdog(&*r);
+    h.app.sessions.watchdog(&*r);
     assert!(!has(&events(&h.app, &run), "lead.stalled"), "a sleeping lead is not silent");
 
     release(&h, "t1-go", "");
@@ -56,7 +56,7 @@ async fn a_codex_lead_sleeps_until_the_board_wakes_it() {
 
     // Woken, the lead's silence counts again.
     quiet_long(&r);
-    h.app.watchdog(&*r);
+    h.app.sessions.watchdog(&*r);
     assert!(has(&events(&h.app, &run), "lead.stalled"), "an awake lead is watched");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
@@ -139,7 +139,7 @@ async fn a_claude_lead_monitors_its_events_file_until_the_board_wakes_it() {
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert!(!h.calls().contains("goal check"), "{}", h.calls());
     quiet_long(&r);
-    h.app.watchdog(&*r);
+    h.app.sessions.watchdog(&*r);
     assert!(!has(&events(&h.app, &run), "lead.stalled"), "a monitoring lead is not silent");
     let (again, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 120 })).await;
     assert!(again.contains("Monitor 还在"), "{again}");
@@ -147,7 +147,7 @@ async fn a_claude_lead_monitors_its_events_file_until_the_board_wakes_it() {
     release(&h, "t1-go", "");
     wait_until(&h.app, &run, "the finish written", |_| h.calls().contains("monitor woke [Janus 看板推送]")).await;
     assert!(pushes(&h.app, &run).iter().any(|p| p.contains("[完成] T1")), "recorded as a push");
-    let file = std::fs::read_to_string(h.app.dirs(&r).lead_events()).unwrap();
+    let file = std::fs::read_to_string(h.app.sessions.dirs(&r).lead_events()).unwrap();
     assert!(file.contains("[完成] T1"), "{file}");
     let (after, _) = tool(&h.app, &run, "lead", "wait", json!({ "timeout_sec": 1 })).await;
     assert!(!after.contains("[完成] T1"), "a written entry does not come again: {after}");
@@ -221,7 +221,7 @@ async fn a_finish_while_the_monitor_is_set_up_reaches_the_file() {
 
     release(&h, "monitor-go", &cmd);
     wait_until(&h.app, &run, "the finish written", |_| h.calls().contains("monitor woke [Janus 看板推送]")).await;
-    let file = std::fs::read_to_string(h.app.dirs(&r).lead_events()).unwrap();
+    let file = std::fs::read_to_string(h.app.sessions.dirs(&r).lead_events()).unwrap();
     assert!(file.contains("[完成] T1"), "{file}");
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
@@ -241,7 +241,7 @@ async fn a_claude_lead_at_work_or_without_its_monitor_does_not_rest() {
 
     r.hub.with_watch(&SessionKey::Lead, 0, |w| w.in_call = true);
     quiet_long(&r);
-    h.app.watchdog(&*r);
+    h.app.sessions.watchdog(&*r);
     assert!(has(&events(&h.app, &run), "lead.stalled"), "a call that hangs under the Monitor is reported");
     r.hub.with_watch(&SessionKey::Lead, 0, |w| w.in_call = false);
 

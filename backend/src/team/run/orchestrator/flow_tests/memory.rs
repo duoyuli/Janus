@@ -160,7 +160,7 @@ async fn members_keep_memories_for_later_runs_and_never_for_another_team() {
     std::fs::remove_file(cwd.join("ports.md")).unwrap();
 
     // A session that read the web marks what it writes after; the others do not.
-    h.app.emit(
+    h.app.sessions.emit(
         &h.app.run(&run).unwrap(),
         ev(EventKind::ToolCall, Actor::Member("m1".into()), "Fetch https://example.com")
             .subtask("T1")
@@ -490,7 +490,7 @@ async fn enough_delivered_runs_start_a_consolidation() {
             .subtask("T1")
             .data(json!({ "failures": ["cargo test 失败"] })),
     ] {
-        h.app.record(&fifth, e).unwrap();
+        h.app.sessions.record(&fifth, e).unwrap();
     }
     h.app.run_delivered(&fifth, RecordStatus::Delivered);
     for _ in 0..100 {

@@ -1,0 +1,18 @@
+[package]
+name = "janus-ports"
+description = "The ports between Janus's parts: what a part asks of one above it or beside it, answered by that part and handed over where the service is put together."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+janus-base.workspace = true
+janus-model.workspace = true

@@ -657,30 +657,9 @@ fn every_place_names_one_node_floor() {
     assert_eq!(floors.len(), 1, "name the Node.js floor once, as runtimes::check_node does: {floors:#?}");
 }
 
-/// What the session layer must not name: its holders (goal runs and Solos) and the domains that
-/// build them. It is asked upward only through `Holder`; the resources and controls a session
-/// applies (`janus_library`) it does use (ADR 20261210-solos_and_session_layer).
-const ABOVE_THE_SESSION_LAYER: &[&str] = &["team::run", "engine::solo", "team", "chat", "steward", "api"];
-
-#[test]
-fn the_session_layer_knows_no_holder() {
-    let mut up = Vec::new();
-    for path in sources("backend/src/engine/session", &["rs"]) {
-        let text = fs::read_to_string(&path).unwrap();
-        for used in crate_paths(&production(&path, &text)) {
-            if ABOVE_THE_SESSION_LAYER.iter().any(|m| used == *m || used.starts_with(&format!("{m}::"))) {
-                up.push(format!("{} uses crate::{used}", rel(&path)));
-            }
-        }
-    }
-    up.sort();
-    up.dedup();
-    assert!(up.is_empty(), "ask the holder through `session::Holder` instead:\n{}", up.join("\n"));
-}
-
 /// A goal run and a Solo stand side by side on the session layer, and neither names the other:
-/// what both use is below them (`engine::session`, `janus_model::record`, `engine::action`,
-/// `engine::view`), and where the two meet (an action's dispatch, the `janus` MCP server, the
+/// what both use is below them (`janus_session`, `janus_model::record`, `engine::view`), and
+/// where the two meet (an action's dispatch, the `janus` MCP server, the
 /// lists and the inbox, deleting, closing idle sessions) is `engine::holding`, above both
 /// (ADR 20261210-solos_and_session_layer).
 const APART: &[(&str, &[&str])] = &[
@@ -720,8 +699,7 @@ fn a_run_and_a_solo_do_not_name_each_other() {
 /// What a goal run and a Solo both stand on, below `engine::holding`: none of it names where the
 /// two meet. Something that has to tell a run from a Solo is `engine::holding`'s, or is handed what
 /// it needs by the holder that calls it (ADR 20261210-solos_and_session_layer).
-const BELOW_HOLDING: &[&str] =
-    &["backend/src/engine/acp", "backend/src/engine/session", "backend/src/engine/view", "backend/src/engine/action"];
+const BELOW_HOLDING: &[&str] = &["backend/src/engine/view"];
 
 #[test]
 fn what_runs_and_solos_stand_on_does_not_name_holding() {
@@ -746,12 +724,7 @@ fn what_runs_and_solos_stand_on_does_not_name_holding() {
 /// from their parents. Each source file belongs to the longest part its path starts with. `App`
 /// holds every part's state, so every part names it; that is not counted.
 const PARTS: &[&str] = &[
-    "engine::launch",
-    "engine::checks",
-    "engine::acp",
-    "engine::session",
     "engine::view",
-    "engine::action",
     "team::run",
     "engine::solo",
     "engine::holding",
@@ -964,11 +937,8 @@ fn the_parts_name_each_other_in_one_direction() {
 /// its own, never one on its own level.
 const LEVELS: &[&[&str]] = &[
     &["devices"],
-    &["engine::acp"],
-    &["engine::launch"],
-    &["engine::session"],
-    &["engine::checks", "engine::view"],
-    &["engine::action", "setup", "team::memory"],
+    &["engine::view"],
+    &["setup", "team::memory"],
     &["artifact_tool", "engine::solo", "team::run"],
     &["chat", "team::loops", "team::memory::consolidation"],
     &["engine::holding"],
@@ -1161,6 +1131,20 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-migrations", &["janus-base", "janus-model", "janus-store"]),
     ("janus-agents", &["janus-base", "janus-kernel", "janus-model", "janus-store"]),
     ("janus-library", &["janus-agents", "janus-base", "janus-code-mode", "janus-kernel", "janus-model", "janus-store"]),
+    ("janus-ports", &["janus-base", "janus-model"]),
+    (
+        "janus-session",
+        &[
+            "janus-agents",
+            "janus-base",
+            "janus-code-mode",
+            "janus-kernel",
+            "janus-library",
+            "janus-model",
+            "janus-ports",
+            "janus-store",
+        ],
+    ),
     (
         "janus",
         &[
@@ -1172,6 +1156,8 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-library",
             "janus-migrations",
             "janus-model",
+            "janus-ports",
+            "janus-session",
             "janus-store",
         ],
     ),

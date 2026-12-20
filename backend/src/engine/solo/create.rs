@@ -4,7 +4,6 @@
 
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
-use crate::engine::session::Member;
 use anyhow::{Context, Result};
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordsDb;
@@ -13,6 +12,7 @@ use janus_library::employee::Employee;
 use janus_model::record::RecordKind;
 use janus_model::record::status::{RecordStatus, RunOrigin};
 use janus_model::seats::Asker;
+use janus_session::Member;
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -31,8 +31,8 @@ impl App {
     /// with the library as it is now, pinned like for a run's members; its agent must be able to run.
     // @project-doc docs/domains/20261116-resource_library.md#delivery
     pub(crate) fn single_member(&self, employee: &Employee) -> Result<Member> {
-        let member = self.employee_member(employee, &self.library.items()?, true)?;
-        self.spec_for(&member.agent)?;
+        let member = self.sessions.employee_member(employee, &self.library.items()?, true)?;
+        self.sessions.spec_for(&member.agent)?;
         Ok(member)
     }
 
@@ -49,7 +49,11 @@ impl App {
         extra: Value,
     ) -> Result<Arc<Solo>> {
         let lang = self.k.language();
-        self.bundle_members(&RecordKind::Solo(kind).dirs(&self.k.cfg.layout, id), std::slice::from_ref(&member), lang)?;
+        self.sessions.bundle_members(
+            &RecordKind::Solo(kind).dirs(&self.k.cfg.layout, id),
+            std::slice::from_ref(&member),
+            lang,
+        )?;
         let mut config = json!({ "members": [member], "git": false, "baseRef": "", "language": lang });
         if let (Some(c), Some(more)) = (config.as_object_mut(), extra.as_object()) {
             c.extend(more.clone());
@@ -65,6 +69,7 @@ impl App {
             last_seq: 0,
             status: RecordStatus::Starting,
             asker: Asker::Person,
+            app: self.me.clone(),
         })))
     }
 }

@@ -7,10 +7,10 @@
 
 use super::Solo;
 use crate::app::App;
-use crate::engine::session::converse::Next;
 use anyhow::Result;
 use janus_model::record::SoloKind;
 use janus_model::session::AboutYou;
+use janus_session::converse::Next;
 
 /// What a kind of Solo does that only its own module knows. Each hook has the plain Solo's
 /// behaviour, a chat's, by default.
@@ -24,7 +24,7 @@ pub(crate) trait KindHooks: Send + Sync {
     /// 「关于你」 for its session that opens anew. A chat belongs to no team: it gets it unless the
     /// person turned it off for every session.
     fn about_you(&self, app: &App, solo: &Solo) -> Option<AboutYou> {
-        app.about_you(None, solo.hub.lang)
+        app.sessions.about_you(None, solo.hub.lang)
     }
 
     /// A turn of its session ended with `text`: whether the session goes on.
@@ -44,7 +44,7 @@ struct Plain;
 
 impl KindHooks for Plain {}
 
-/// Each kind's hooks, given once when the service starts (`App::new`), by the modules that know
+/// Each kind's hooks, given once when the service starts (`Sessions::new`), by the modules that know
 /// them.
 pub(crate) struct SoloKinds {
     pub(crate) loops: &'static dyn KindHooks,

@@ -121,7 +121,7 @@ impl App {
             "[Janus] 交付前核对：{work}下面这些还没有处理。\n{lines}\n现在交付，{merge}它们会作为风险列在交付里。这条核对每一轮只发一次，这一轮结束后就交付；这一轮的最后一条回复是交付报告，按负责人说明里交付的格式写。",
             "[Janus] Before delivery: {work} these unresolved.\n{lines}\nDelivering now {merge}lists them as risks in the delivery. Janus checks this once a round, and delivers when this turn ends; its last reply is the delivery report, in the delivery format of your brief."
         );
-        self.emit(
+        self.sessions.emit(
             run,
             ev(
                 EventKind::RunDeliveryHeld,
@@ -131,9 +131,9 @@ impl App {
             .to(Actor::Lead)
             .data(json!({ "subtasks": ids })),
         );
-        let m = self.post_message(run, Sender::Janus, "lead", "", &text, &[]);
+        let m = self.sessions.post_message(run, Sender::Janus, "lead", "", &text, &[]);
         // A session gone meanwhile hears nothing: the round is delivered as it is.
-        match self.send_steer(run, crate::engine::session::SendTo::LEAD, Steer::Message(m)) {
+        match self.sessions.send_steer(run, janus_session::SendTo::LEAD, Steer::Message(m)) {
             Ok(()) => true,
             Err(err) => {
                 janus_base::config::log(format!(

@@ -1,6 +1,6 @@
 //! Who did something in a record's log, and whom it was for (`events.actor`, `events.to`): the
 //! person, Janus, the steward, the lead, or a member by its id. Stored as one string; a member's
-//! id is never one of the others' words (`Actor::RESERVED`, kept out by `App::members_for`). An event reads them as `Event::actor`
+//! id is never one of the others' words (`Actor::RESERVED`, kept out by `Sessions::members_for`). An event reads them as `Event::actor`
 //! and `Event::to`.
 
 // @project-doc docs/interfaces/20261031-events.md#event_shape

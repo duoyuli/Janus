@@ -2,9 +2,9 @@
 //! acceptance too, into a long turn without waiting for it, and with pasted images.
 
 use super::*;
-use crate::engine::action::ActionReply;
-use crate::engine::session::SendTo;
 use janus_kernel::records::RecordsDb;
+use janus_session::SendTo;
+use janus_session::action::ActionReply;
 
 /// A message shows the moment it is sent (`pending`), then says how it went in: queued while
 /// the agent waits on a request, delivered by id when the turn ends; a note for an agent with
@@ -652,8 +652,8 @@ async fn a_slash_command_first_after_a_restart_goes_alone() {
 async fn janus_s_word_waits_while_the_person_holds_the_lead() {
     let (h, app2, run) = lead_held_after_restart("lead-held-restart-janus").await;
     let live = app2.run(&run).unwrap();
-    let m = app2.post_message(&*live, Sender::Janus, "lead", "", "Janus 的提醒", &[]);
-    app2.send_steer(&*live, SendTo::LEAD, Steer::Message(m)).unwrap();
+    let m = app2.sessions.post_message(&*live, Sender::Janus, "lead", "", "Janus 的提醒", &[]);
+    app2.sessions.send_steer(&*live, SendTo::LEAD, Steer::Message(m)).unwrap();
     tokio::time::sleep(Duration::from_millis(800)).await;
     assert!(prompts_after_hold(&events(&app2, &run)).is_empty(), "no turn while the person holds it");
     app2.action(&live, &action_of(json!({ "type": "handBack", "member": "lead" }))).unwrap();

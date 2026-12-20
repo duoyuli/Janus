@@ -4,7 +4,6 @@
 
 use crate::app::App;
 use crate::engine::holding::store::HoldingDb;
-use crate::engine::session::RecordSnapshot;
 use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_title};
 use crate::engine::view::{resources, suggest};
 use anyhow::Result;
@@ -18,6 +17,7 @@ use janus_model::record::log::Event;
 use janus_model::record::ops::{self, OpAnswer, RecordOp};
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
+use janus_session::RecordSnapshot;
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -220,7 +220,7 @@ impl App {
             }
         }
         let cwd = Path::new(&row.workdir);
-        Ok(Some(suggest::suggestions(&menu, draft, lang, |q| self.files.search(cwd, q, 20))))
+        Ok(Some(suggest::suggestions(&menu, draft, lang, |q| self.sessions.files.search(cwd, q, 20))))
     }
 
     /// What reaches conversation `key` of run `id` from the resource library, for `/janus:mcp` and

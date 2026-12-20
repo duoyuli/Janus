@@ -3,7 +3,6 @@
 //! agent to use it.
 
 use super::*;
-use crate::engine::session::Holder;
 use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{ChangeBy, MemoryBasis, MemoryChange, MemoryRef, MemoryWrite};
 use janus_kernel::records::RecordsDb;
@@ -11,6 +10,7 @@ use janus_model::record::Actor;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
 use janus_model::tools::{act_hints, read_hints, remove_hints};
+use janus_session::Holder;
 
 /// How many memories on the same topic a new memory is pointed at.
 const ALIKE_MAX: usize = 3;
@@ -40,7 +40,7 @@ impl App {
     fn session_team<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> std::result::Result<String, String> {
         let team = match access {
             MemoryAccess::Read => self.library.team_at(&h.hub().workdir).map(|t| t.id),
-            MemoryAccess::Write | MemoryAccess::Consolidate => self.run_team(&h.hub().id),
+            MemoryAccess::Write | MemoryAccess::Consolidate => self.sessions.run_team(&h.hub().id),
         };
         team.ok_or_else(|| {
             tr!(
@@ -139,7 +139,7 @@ impl App {
         let handed = |ids: Vec<&str>, what: String| {
             if access == MemoryAccess::Write && !ids.is_empty() {
                 let e = ev(EventKind::MemoryRecalled, Actor::of(seat.who()), what).data(json!({ "ids": ids }));
-                self.emit(h, e.in_session(seat));
+                self.sessions.emit(h, e.in_session(seat));
             }
         };
         if let Some(id) = args["id"].as_str().map(str::trim).filter(|s| !s.is_empty()) {
@@ -344,7 +344,7 @@ impl App {
         if !shared_context.is_empty() {
             data["sharedContext"] = json!(shared_context);
         }
-        self.emit(h, ev(EventKind::MemoryRemembered, member, format!("{verb}团队记忆：{title}")).data(data));
+        self.sessions.emit(h, ev(EventKind::MemoryRemembered, member, format!("{verb}团队记忆：{title}")).data(data));
         let _ = self.k.changes.send(Change::Memory { team });
         let suggested = if shared_context.is_empty() {
             ""
@@ -402,7 +402,7 @@ impl App {
         if let Some(target) = into.as_ref().filter(|_| memory.external) {
             self.k.db.mark_memory_external(&target.id).map_err(|e| format!("{e:#}"))?;
         }
-        self.emit(
+        self.sessions.emit(
             h,
             ev(EventKind::MemoryForgotten, Actor::Lead, format!("删掉团队记忆：{}", memory.title))
                 .data(json!({ "id": id, "title": memory.title, "reason": reason, "into": into_id })),

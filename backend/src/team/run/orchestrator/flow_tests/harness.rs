@@ -3,10 +3,10 @@
 
 use super::*;
 use crate::app::Configs;
-use crate::engine::action::ActionRequest;
 use crate::engine::holding::Holding;
 use crate::engine::holding::on_holding;
 use janus_kernel::records::RecordsDb;
+use janus_session::action::ActionRequest;
 
 pub(super) struct Harness {
     pub(super) app: Arc<App>,
@@ -27,7 +27,7 @@ pub(super) fn req(body: Value) -> ActionRequest {
 }
 
 /// An action on a live run, as `req` reads it.
-pub(super) fn action_of(body: Value) -> crate::engine::action::RecordAction {
+pub(super) fn action_of(body: Value) -> janus_session::action::RecordAction {
     serde_json::from_value(body).expect("a valid action")
 }
 
@@ -73,17 +73,17 @@ pub(super) fn served_app(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<App>
 /// only then, so a restart in these tests stops the old `App` before making the new one.
 pub(super) async fn stop(app: &App) {
     janus_store::testkit::detach(&app.k.db);
-    for run in app.runs.drain() {
+    for run in janus_session::testkit::drain(&app.runs) {
         stop_hub(&run.hub).await;
     }
     // A chat's, a Loop's or a consolidation's agent too: one left running beside the new app's
     // took the same session after a restart, as no real restart does.
-    for solo in app.solos.drain() {
+    for solo in janus_session::testkit::drain(&app.solos) {
         stop_hub(&solo.hub).await;
     }
 }
 
-async fn stop_hub<X>(hub: &crate::engine::session::hub::Hub<X>) {
+async fn stop_hub<X>(hub: &janus_session::hub::Hub<X>) {
     let conns: Vec<_> = hub.st.lock().unwrap().sessions.drain().map(|(_, s)| s.conn).collect();
     for c in conns {
         c.kill().await;

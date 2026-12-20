@@ -91,6 +91,15 @@ pub(super) fn lint(page: &Page, l: Lang) -> Vec<String> {
     out
 }
 
+/// The steward's wiki as the session layer asks it for 「关于你」 (`janus_ports::AboutYou`).
+pub(crate) struct WikiAboutYou(pub(crate) std::sync::Weak<App>);
+
+impl janus_ports::AboutYou for WikiAboutYou {
+    fn about_you(&self, l: Lang) -> Option<AboutYou> {
+        self.0.upgrade()?.about_you_now(l)
+    }
+}
+
 impl App {
     /// 「关于你」 for a session starting now, in `l`: none when the person turned it off
     /// (`Settings::about_you`), when their page is private or missing, or when its two sections

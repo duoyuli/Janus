@@ -377,7 +377,7 @@ fn a_wait_on_the_queue_is_timed_by_its_events() {
     let dir = janus_base::testkit::scratch::dir("a_wait_on_the_queue_is_timed_by_its_events");
     let app = test_app_with(&dir, |_| {});
     assert_eq!(
-        app.sessions_cfg.wait_notice_after,
+        app.sessions.cfg.wait_notice_after,
         Duration::from_secs(30 * 60),
         "half an hour unless a test shortens it"
     );

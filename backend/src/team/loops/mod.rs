@@ -6,11 +6,6 @@
 //! as `loop.scheduled` events, and held in memory only as a clock.
 
 use crate::app::App;
-use crate::engine::action::Refused;
-use crate::engine::session::SendTo;
-use crate::engine::session::Sender;
-use crate::engine::session::Steer;
-use crate::engine::session::converse::Next;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::engine::view::PauseCause;
@@ -43,6 +38,11 @@ use janus_model::session::AboutYou;
 use janus_model::session::SessionKey;
 use janus_model::tools::MemoryAccess;
 use janus_model::tools::{act_hints, ask_user_schema, settle_questions_definition};
+use janus_session::SendTo;
+use janus_session::Sender;
+use janus_session::Steer;
+use janus_session::action::Refused;
+use janus_session::converse::Next;
 use janus_store::ConfigKind;
 use jiff::tz::TimeZone;
 use serde::Deserialize;
@@ -323,7 +323,7 @@ impl App {
         let config = json!({ "team": { "id": team.id, "name": team.name } });
         // Its session lives in the team's directory; it opens the first time the Loop wakes.
         self.new_solo((SoloKind::Loop, RunOrigin::User), &run_id, member, workdir.clone(), &title, config)?;
-        self.record(
+        self.sessions.record(
             &run_id,
             ev(EventKind::RunCreated, Actor::User, format!("新建值班：{title}")).data(json!({
                 "kind": RecordKind::Solo(SoloKind::Loop), "workdir": workdir, "git": false, "loop": { "id": id, "name": title },
@@ -372,7 +372,7 @@ impl App {
         def.state = if pause { LoopState::Paused } else { LoopState::Active };
         self.save_loop(&def)?;
         janus_base::config::logged(
-            self.note(
+            self.sessions.note(
                 &self.solos,
                 &def.solo,
                 ev(
@@ -439,7 +439,10 @@ impl App {
             let next = next(asked(t));
             (t.wake, t.next) = (None, next);
             let pending = t.pending.take();
-            janus_base::config::logged(self.note(&self.solos, &def.solo, said), "recording that a Loop's wake ended");
+            janus_base::config::logged(
+                self.sessions.note(&self.solos, &def.solo, said),
+                "recording that a Loop's wake ended",
+            );
             self.record_next(def, next);
             pending
         };
@@ -451,7 +454,7 @@ impl App {
     /// Record when Loop `def` wakes by itself next (`loop.scheduled`).
     fn record_next(&self, def: &LoopDef, next: Option<(i64, WakeReason)>) {
         janus_base::config::logged(
-            self.note(
+            self.sessions.note(
                 &self.solos,
                 &def.solo,
                 ev(EventKind::LoopScheduled, Actor::Janus, "排好下次开工")
@@ -546,7 +549,7 @@ impl App {
                 w.base = base;
                 w.dirty_before = dirty.clone();
             }
-            let seq = self.emit(
+            let seq = self.sessions.emit(
                 &run,
                 ev(EventKind::LoopWoke, Actor::Janus, format!("第 {n} 次开工")).data(json!({
                     "reason": reason, "n": n, "since": since, "watchesFiles": dirty.is_some(),
@@ -559,16 +562,16 @@ impl App {
             let answers = self.loop_answers(&def.solo, last, seq)?;
             let ended = self.ended_dispatches(&def.solo, last, seq)?;
             // The stall watch follows the wake's turn, as it follows the lead's goal.
-            self.watch_session(&run, &SessionKey::Lead, 0);
+            self.sessions.watch_session(&run, &SessionKey::Lead, 0);
             self.watch_wake(&run, id);
             let at_work = self.dispatches_at_work(&def)?;
             let text = wake_prompt(&def, &answers, &at_work, &ended, run.hub.lang);
-            let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
+            let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
             if let Some(w) = self.loops.timers.lock().unwrap().get_mut(id).and_then(|t| t.wake.as_mut()) {
                 w.msg = Some(m.id.clone());
                 w.woke = seq;
             }
-            self.send_steer(&run, SendTo::LEAD, Steer::Message(m))
+            self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))
         }
         .await;
         if let Err(err) = woke {
@@ -641,7 +644,7 @@ impl App {
             return Ok(());
         }
         if let Some(solo) = self.solo(&def.solo) {
-            let _ = self.send_steer(&*solo, SendTo::LEAD, Steer::Finish);
+            let _ = self.sessions.send_steer(&*solo, SendTo::LEAD, Steer::Finish);
             for _ in 0..100 {
                 if self.solo(&def.solo).is_none() {
                     break;
@@ -653,7 +656,7 @@ impl App {
             }
         }
         self.k.db.set_solo_workdir(&def.solo, &workdir.to_string_lossy())?;
-        self.record(
+        self.sessions.record(
             &def.solo,
             ev(EventKind::LoopMoved, Actor::Janus, format!("团队目录改为 {}，值班的会话随之移过去", workdir.display()))
                 .data(json!({ "from": was, "to": workdir })),
@@ -671,7 +674,7 @@ impl App {
                 if !app.loops.timers.lock().unwrap().get(&id).is_some_and(|t| t.wake.is_some()) {
                     return;
                 }
-                app.watchdog(&run);
+                app.sessions.watchdog(&run);
             }
         });
     }
@@ -747,7 +750,7 @@ impl App {
             let Ok(def) = app.loop_def(loop_id) else { return };
             let key = row.origin.dispatch_key().unwrap_or_default();
             janus_base::config::logged(
-                app.note(
+                app.sessions.note(
                     &app.solos,
                     &def.solo,
                     ev(EventKind::LoopDispatchEnded, Actor::Janus, format!("派出的任务 {run_id}（{key}）{status}"))
@@ -800,7 +803,7 @@ impl App {
                 self.k.db.events(&run.hub.id, wake.woke),
                 "reading whether a wake reached the agent",
             )
-            .is_some_and(|later| crate::engine::session::history::reached_agent(msg, &later))
+            .is_some_and(|later| janus_session::history::reached_agent(msg, &later))
         });
         if !reached {
             return;
@@ -814,7 +817,7 @@ impl App {
                 .filter(|f| !before.contains(f))
                 .collect();
             if !touched.is_empty() {
-                self.emit(
+                self.sessions.emit(
                     run,
                     ev(
                         EventKind::LoopTouched,
@@ -1018,7 +1021,7 @@ Decisions:
                     }
                     wake.chosen_secs = Some(secs);
                 }
-                self.emit(
+                self.sessions.emit(
                     run,
                     ev(EventKind::LoopNextWake, Actor::Lead, format!("约了这次干完后 {secs} 秒再来看一眼：{reason}"))
                         .data(json!({ "seconds": secs, "reason": reason })),
@@ -1078,8 +1081,8 @@ Decisions:
                 "（来自团队的值班「{title}」，不是用户本人）\n{news}",
                 "(From the team Loop \"{title}\", not the person)\n{news}"
             );
-            let m = self.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
-            self.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
+            let m = self.sessions.post_message(&run, Sender::Janus, "lead", "", &text, &[]);
+            self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
             if let Some(p) = self.dispatch_pause(id) {
                 let paused = p.words(lang);
                 return Ok(tr!(
@@ -1471,7 +1474,7 @@ impl KindHooks for LoopHooks {
     }
 
     fn about_you(&self, app: &App, solo: &Solo) -> Option<AboutYou> {
-        app.about_you(app.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
+        app.sessions.about_you(app.sessions.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
     }
 
     fn turn_ended(&self, app: &App, solo: &Solo, _text: &str) -> Result<Next> {

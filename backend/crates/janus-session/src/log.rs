@@ -1,0 +1,128 @@
+//! A holder's event log as its sessions write to it: an event takes the next seq, is stored, and
+//! only then broadcast, so the app never shows what a reload would not find.
+
+use crate::Holder;
+use crate::Sessions;
+use crate::registry::Registry;
+use anyhow::{Context, Result};
+use janus_kernel::records::RecordsDb;
+use janus_model::record::Actor;
+use janus_model::record::LogOwner;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::log::{Ev, ev};
+use janus_model::session::status::{MemberStatus, StatusNote};
+use serde_json::json;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+/// Where a holder's events go.
+pub struct Log {
+    /// Whose log it is: a goal run's or a Solo's (`events.owner`).
+    owner: LogOwner,
+    /// The seq of the newest event in the log, as the database numbered it (`Db::insert_event`):
+    /// what a reader asks for when it wants "where the log stands now".
+    last_seq: AtomicI64,
+    /// Held while an event takes its seq, is stored and broadcast, so the stream carries a log's
+    /// events in seq order; the app reads a gap as missed events and reloads. `true` once its
+    /// holder is deleted: what its sessions still say on the way out is not written.
+    closed: Mutex<bool>,
+}
+
+impl Log {
+    /// The log of a holder whose newest event so far is `last_seq`.
+    pub fn new(owner: LogOwner, last_seq: i64) -> Log {
+        Log { owner, last_seq: AtomicI64::new(last_seq), closed: Mutex::new(false) }
+    }
+
+    pub fn owner(&self) -> LogOwner {
+        self.owner
+    }
+
+    pub fn last_seq(&self) -> i64 {
+        self.last_seq.load(Ordering::SeqCst)
+    }
+
+    /// Whether its holder is being deleted: nothing new is written or opened for it.
+    pub fn closed(&self) -> bool {
+        *self.closed.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Its holder is being deleted: from now on nothing is written to it.
+    pub fn close(&self) {
+        *self.closed.lock().unwrap_or_else(|p| p.into_inner()) = true;
+    }
+}
+
+impl Sessions {
+    /// Write `e` as the next event of the log of `id`: the event as stored, with its seq, or `None`
+    /// when the log is closed or the event could not be stored (then nothing is broadcast either).
+    pub fn write(&self, id: &str, log: &Log, e: Ev) -> Option<Event> {
+        let closed = log.closed.lock().unwrap_or_else(|p| p.into_inner());
+        if *closed {
+            return None;
+        }
+        let event = self.store(e.into_event(id, log.owner))?;
+        log.last_seq.store(event.seq, Ordering::SeqCst);
+        Some(event)
+    }
+
+    /// Write an event as the next in its log, then broadcast it with the seq it was given. The log
+    /// is the source of truth: an event that could not be written is not broadcast either.
+    pub fn store(&self, event: Event) -> Option<Event> {
+        match self.k.db.insert_event(&event) {
+            Ok(seq) => {
+                let stored = Event { seq, ..event };
+                let _ = self.k.events.send(stored.clone());
+                Some(stored)
+            }
+            Err(err) => {
+                janus_base::config::log(format!(
+                    "failed to persist {} event of {}: {err:#}",
+                    event.kind, event.record_id
+                ));
+                None
+            }
+        }
+    }
+}
+
+/// A `member.status` event: `member` is in `status` because of `note` (`seats` fills `SeatsFull`'s
+/// number); the event's text is the log's, each reader words the note in their own language.
+pub fn status_ev(member: &str, status: MemberStatus, note: StatusNote, seats: u64) -> Ev {
+    ev(EventKind::MemberStatus, Actor::of(member), note.text(janus_base::lang::Lang::Zh, seats))
+        .data(json!({ "status": status, "note": note }))
+}
+
+impl Sessions {
+    // @project-doc docs/interfaces/20261031-events.md#event_shape
+    pub fn emit<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> i64 {
+        self.emit_kept(h, e).unwrap_or(0)
+    }
+
+    /// `emit` for an event that what follows depends on: `None` when it could not be stored (nor
+    /// broadcast), so the caller does not act as if it were on record.
+    pub fn emit_kept<H: Holder + ?Sized>(&self, h: &H, e: Ev) -> Option<i64> {
+        let hub = h.hub();
+        let event = self.write(&hub.id, &hub.log, e)?;
+        h.written(&event);
+        Some(event.seq)
+    }
+
+    /// Write an event to a run or Solo that is not live (queued, interrupted, delivered before a
+    /// restart, a chat whose session closed).
+    pub fn record(&self, record_id: &str, e: Ev) -> Result<i64> {
+        let owner = self.k.db.record(record_id)?.with_context(|| format!("没有记录 {record_id}"))?.kind.owner();
+        self.store(e.into_event(record_id, owner))
+            .map(|e| e.seq)
+            .with_context(|| format!("记录 {record_id} 的事件没有写入"))
+    }
+
+    /// Write an event to `id`, a holder of `held` (the goal runs or the Solos), live or not.
+    pub fn note<H: Holder>(&self, held: &Registry<H>, id: &str, e: Ev) -> Result<i64> {
+        match held.get(id) {
+            Some(h) => self.emit_kept(&*h, e).context("事件没有写入"),
+            None => self.record(id, e),
+        }
+    }
+}

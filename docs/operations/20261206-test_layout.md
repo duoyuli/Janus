@@ -38,7 +38,7 @@
 | --- | --- |
 | `backend/crates/janus-kernel/src/records/mod.rs` 的 `tests` | Run 列表分页时每个 Run 只出现一次、最新 50 个以外的 Run 仍找得到；事件日志读到某个位置或按种类读 |
 | `backend/src/team/run/store/mod.rs` 的 `tests` | Run 的状态只按合法的转移写入、在干活的 Run 和 Solo 正是 `is_active` 说的那些；团队删掉后它的 Run 仍记着团队；删除 Run 的行，其他 Run 不受影响 |
-| `backend/src/engine/action/store.rs` 的 `tests` | `commandId` 在释放前只能领一次 |
+| `backend/crates/janus-session/src/action/store.rs` 的 `tests` | `commandId` 在释放前只能领一次 |
 | `backend/crates/janus-migrations/src/relocate/tests.rs` | 数据版本 14 把一个旧布局的 home（任务在真实的 worktree 中、对话、Agent、资源库各一个）整理进新布局：每个文件到了新位置，数据库、事件、Agent 的会话记录和设置、它在 HOME 里装的工具（文本和符号链接）里的旧路径改成新路径（只替换完整的名字），Claude Code 的项目目录跟着改名，原仓库知道 worktree 的新位置，再执行一次什么都不改 |
 | `backend/crates/janus-migrations/src/tests/mod.rs` 和 `tests/` 下按领域分的文件（`agents`、`employees`、`runs`、`steward`），`steward_tests.rs`；`backend/src/app/tests/` 下同样按领域分的文件 | 见[数据升级测试](20261206-e2e_tests.md#upgrade_tests)；新迁移的测试放进对应领域的文件或新建一个，只看数据库的放迁移包，要用今天的代码读的放 `janus`；另外检查版本 11 从资源和 Run 快照中的资源删掉 `reach`、数字员工不再有 `resources`、版本 28 移出通用数字员工（没用也没改的删除连同头像，改过或团队在用的留给用户）并把「产品上线」改名「产品研发」、版本 15 加上「老友」（用户自己的同 id 数字员工保留，文本完全一样时才认作默认数字员工）、版本 7 把预设类型的 Agent 改为 Claude Code 并保留用户改过的变量、版本 10 给 worktree 中的旧 Run 记下检出的分支（分支的历史不含 Run 的起点时为 `null`） |
 
@@ -50,8 +50,8 @@
 | `backend/crates/janus-agents/src/session_options.rs` 的 `session_option_tests` | 各 Agent 声明的会话控制项如何解析为权限模式 |
 | `backend/src/setup/view/tests.rs`、`setup_view/library.rs`、`mcp_draft.rs`、`recommended.rs`、`runtimes.rs`、`usage.rs` 的 `tests` | 设置页的文字按语言写好：Agent 卡片的副标题、配置检查的步骤（检查进行中列出还没到的）、环境变量文本和「填入模板」只加缺的变量、权限选项的图标、登录输出去掉颜色并取出链接、数字员工的一行说明和模型一行（不写的权限取默认值）、分组按名字（数字按大小）排、统计行；资源库条目的来源、地址、值设了几个、改进提示（英文的数字带千位分隔）和行尾警告，来源的名字和还没导入的 Skill；MCP 编辑器的表单和 JSON 来回是同一个服务器、命令行按输入拆开（没闭合的引号保留已输入的）、贴进来的 JSON（多个服务器、结尾逗号、VS Code 的 `servers`、命令写成数组）、读进 JSON 时保留表单的变量顺序；推荐每项各不相同、资源库已有的标出并排在后面、需要 key 的服务器交回编辑器草稿；运行组件一行的状态、菜单、失败弹层的最近日志只取 Janus 自己写的步骤；用量账单的金额写法、时间段按 Janus 时区的整天划分、账单先写估算再列出谁付的 |
 | `backend/crates/janus-agents/src/lib.rs` 的 `tests` | 改成结构体之前写下的 Agent（`backend/testdata/agents.json`）经 `Agent` 读回再写出不变；设置接口返回的 Agent 带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和 Agent 记录里都有位置 |
-| `backend/src/engine/checks.rs` 的 `tests` | 重启后留下的检查和登录不再卡在进行中；检查进行中再次发起返回正在跑的这一次，不在跑的重新开始；被保存或新检查取代的旧检查不写结果 |
-| `backend/src/engine/session/member.rs` 的 `members_for_tests` | 只有开启了「可以担任负责人」的数字员工能做团队的负责人；协作者的分身各自成为成员、id 不相撞；成员的 id 不用日志里指别人的词 |
+| `backend/crates/janus-session/src/checks.rs` 的 `tests` | 重启后留下的检查和登录不再卡在进行中；检查进行中再次发起返回正在跑的这一次，不在跑的重新开始；被保存或新检查取代的旧检查不写结果 |
+| `backend/crates/janus-session/src/member.rs` 的 `members_for_tests` | 只有开启了「可以担任负责人」的数字员工能做团队的负责人；协作者的分身各自成为成员、id 不相撞；成员的 id 不用日志里指别人的词 |
 | `backend/crates/janus-library/src/team.rs` 的 `team_tests` | 建议的共享资料加在末尾；带 `~` 的团队目录在用户的主目录下；团队里还有的数字员工不能删 |
 | `backend/crates/janus-assets/src/lib.rs` 的 `tests` | `employees/` 中每个文件都加进了 `EMPLOYEE_FILES`；Pi 的启动器和它运行的脚本说明了 Janus 怎样启动 Pi（不要求批准、带 MCP 服务器和自定义 API 的网关）；管家 sidecar 的 `context.mjs` 通过它自己的测试（`node --test context.test.mjs`） |
 | `backend/crates/janus-library/src/employee/mod.rs` 的 `seed_tests`、`id_tests` | 每个默认数字员工的文件格式正确、`id` 与文件名一致、头像是 PNG，格式错的文件说明缺什么；头像只收大小合适的 PNG，编辑数字员工不丢图片，移除后回到文字，删除数字员工时图片一起删；默认头像首次启动写入，升级时没换过的跟着更新，移除的和自己换的保持不变；首次启动写入默认数字员工并记录来源；删掉的默认数字员工不会恢复；新版本只替换用户没改过的默认职责和指令，改过的保留并提示新版，可以采用或保留；编辑器不能改写来源；会离开自己目录的数字员工和团队 id 在保存时被拒，按这样的 id 删除数字员工碰不到目录以外的东西 |
@@ -59,7 +59,7 @@
 | `backend/crates/janus-library/src/tests.rs` | 编辑器新建与编辑、名字唯一和导入时自动加后缀；本机目录的单个 Skill 复制与刷新、批量勾选、拒绝未扫描到的路径、部分失败后重试不重复导入；MCP 的值只在 `0600` 的值文件中，资源、列表、数据库都没有，留空保留旧值；删除资源时一并删除值；从本地 `file://` 仓库添加来源（隐藏目录、`node_modules`、符号链接、Skill 子目录，不扫描 `mcp.json`）、按选择导入、检测到更新、更新后内容跟随仓库而保存的值不变、仓库删掉的资源保留并标出、有资源时不能删除来源。不访问网络 |
 | `backend/crates/janus-agents/src/runtimes/mod.rs` 的 `tests` | 版本切换与旧版本清理、固定版本不被清理、自动升级的判定（有更新的已安装运行组件才自动装，相同/更旧/固定/有任务在跑时不装）、手动切回固定、`install {}` 解除固定并切到已安装的新版本、固定跨重启保留、失败原因和日志步骤不含 npm、包名或 `node_modules`、从 `package.json` 的 `bin` 读取入口 |
 | `backend/crates/janus-agents/src/agent_records.rs` 的 `tests` | 读 Agent 自己的会话记录：Claude Code 一个响应只按最后一行计一次、只读新增的部分、文件变短时从头重读，Codex 的缓存从输入中分出并跟随模型，会话 id 只能是普通的名字 |
-| `backend/src/engine/launch.rs` 的 `tests` | 保存的 Agent 怎样启动：Claude Code 导出的变量传到运行时、私有变量按名字来回不变；任何 Agent 都不能被指到它自己挑的配置目录；Pi 的自定义 API 作为一个变量交给启动器；Claude Code 的模型请求两分钟没有回应就放弃，除非 Agent 自己另有设置 |
+| `backend/crates/janus-session/src/launch.rs` 的 `tests` | 保存的 Agent 怎样启动：Claude Code 导出的变量传到运行时、私有变量按名字来回不变；任何 Agent 都不能被指到它自己挑的配置目录；Pi 的自定义 API 作为一个变量交给启动器；Claude Code 的模型请求两分钟没有回应就放弃，除非 Agent 自己另有设置 |
 | `backend/crates/janus-agents/src/local_config.rs` 的 `tests` | 复制 Pi 的本机配置只带登录、自定义模型和默认模型，不带包、扩展和 Skill |
 | `backend/src/setup/readiness.rs` 的 `tests` | 首页的第一步、分组和团队一行按列表的样子写；数字员工的权限一行用它的 Agent 的说法；团队的问题按原因归在一起；新建团队预设负责人所在的分组 |
 | `backend/crates/janus-library/src/employee/employee_files.rs` 的 `tests` | 数字员工文件读回和写出的一样；整组改名并一起改用同一个 Agent |
@@ -86,10 +86,10 @@
 | `backend/crates/janus-model/src/seats.rs` 的 `tests` | Agent 进程的座位满时，空出的座位依次给用户、时间表、团队，不再等的跳过，交出的座位不重复计数 |
 | `backend/src/engine/solo/ops.rs` 的 `tests` | Solo 能做的操作和原因：只有目标 Run 能暂停和验收；值班的会话在值班页停止；对话停止后不能继续，整理只有一轮；对话在说话时也能删 |
 | `backend/crates/janus-model/src/record/ops.rs` 的 `tests` | 回放的位置什么都不能做，并用客户端的语言写明原因；拒绝的原因说出被拒的操作。两种规则的每条原因说法互不相同在 `backend/src/engine/holding/mod.rs` 的 `tests` |
-| `backend/src/engine/session/watch.rs` 的 `loop_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次 |
+| `backend/crates/janus-session/src/watch.rs` 的 `loop_tests` | 原地打转的检测：单个和交替的循环算，同一个文件不同内容的编辑、编辑和测试交替且输出在变不算，调用和结果完全相同仍算，输出里的耗时和时刻不让调用变成新的，超过窗口后每五次报告一次 |
 | `backend/src/engine/holding/delete.rs` 的 `delete_tests` | 还在工作的 Run 不能删除，删除已结束的 Run 删掉它的行和目录，没能删掉目录时可以再删一次 |
-| `backend/src/engine/session/live.rs` 的 `tests` | 工具调用的实时预览保留最后几行，一帧要等到间隔才发出 |
-| `backend/src/engine/acp/updates.rs` 的 `tests` | 会话更新转成事件（计划和命令相同时不重复记录、思考累积、模式切换）、一轮的用量（缺的计数写 `null`，Claude Code 和 Codex 的 `_meta.quota.model_usage` 按 ACP 字段名记为 `models`）、工具调用的 diff、`@路径` 只引用团队内存在的文件 |
+| `backend/crates/janus-session/src/live.rs` 的 `tests` | 工具调用的实时预览保留最后几行，一帧要等到间隔才发出 |
+| `backend/crates/janus-session/src/acp/updates.rs` 的 `tests` | 会话更新转成事件（计划和命令相同时不重复记录、思考累积、模式切换）、一轮的用量（缺的计数写 `null`，Claude Code 和 Codex 的 `_meta.quota.model_usage` 按 ACP 字段名记为 `models`）、工具调用的 diff、`@路径` 只引用团队内存在的文件 |
 
 <a id="tests_goal_run"></a>
 ### 目标 Run、视图、收件箱与用量

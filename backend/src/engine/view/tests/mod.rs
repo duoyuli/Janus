@@ -20,6 +20,7 @@ use super::*;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_model::session::message::MsgView;
 use serde_json::json;
 
 use crate::engine::view::testkit::*;

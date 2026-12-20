@@ -4,10 +4,6 @@
 
 use super::{Solo, SoloKind, SoloRecord};
 use crate::app::App;
-use crate::engine::session::SendTo;
-use crate::engine::session::converse::{Conversant, Next};
-use crate::engine::session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
-use crate::engine::session::{Ask, Cancelled, Member, Msg, Owner, Parked, Steer, status_ev};
 use anyhow::{Context, Result};
 use janus_base::lang::Lang;
 use janus_base::tr;
@@ -23,6 +19,10 @@ use janus_model::session::AboutYou;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::status::{MemberStatus, StatusNote};
+use janus_session::SendTo;
+use janus_session::converse::{Conversant, Next};
+use janus_session::history::{Speakers, open_lead_questions, recent_exchanges, restore_notes};
+use janus_session::{Ask, Cancelled, Member, Msg, Owner, Parked, Steer, status_ev};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -34,7 +34,7 @@ impl App {
         self.solos.insert(solo.clone());
         let app = self.clone();
         tokio::spawn(async move {
-            let Err(err) = app.hold_conversation(&solo).await else { return };
+            let Err(err) = app.sessions.hold_conversation(&solo).await else { return };
             if err.downcast_ref::<Cancelled>().is_some()
                 || solo.hub.st.lock().unwrap().status == RecordStatus::Cancelled
             {
@@ -44,8 +44,8 @@ impl App {
             let error = format!("{err:#}");
             app.solo_kinds.of(solo.kind).broke_off(&app, &solo, &error);
             app.solos.remove(&solo.hub.id);
-            app.emit(&*solo, RecordFailure::SessionEnded.event(&error));
-            janus_base::config::logged(app.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
+            app.sessions.emit(&*solo, RecordFailure::SessionEnded.event(&error));
+            janus_base::config::logged(app.sessions.set_status(&*solo, RecordStatus::Failed), "failing a Solo");
             janus_base::config::log(format!("conversation {} ended: {error}", solo.hub.id));
         });
     }
@@ -69,9 +69,9 @@ impl App {
         let row = self.k.db.record(id)?.context("run not found")?;
         let kind = row.kind.solo().context("这不是对话、值班或整理")?;
         super::ops::resumes_after(kind, row.status)?;
-        let snapshot = crate::engine::session::RecordSnapshot::of(&row.snapshot)?;
+        let snapshot = janus_session::RecordSnapshot::of(&row.snapshot)?;
         let member = snapshot.members().iter().find(|m| m.lead).cloned().context("no lead")?;
-        self.spec_for(&member.agent)?;
+        self.sessions.spec_for(&member.agent)?;
         let solo = Arc::new(Solo::new(SoloRecord {
             id: id.to_string(),
             kind,
@@ -81,13 +81,15 @@ impl App {
             last_seq: self.k.db.max_seq(id)?,
             status: row.status,
             asker,
+            app: self.me.clone(),
         }));
         // Messages that were sent or left for it but never reached it survive the restart, and
         // the questions it asked the person wait again.
         let events = self.k.db.events(id, 0)?;
         restore_notes(&mut solo.hub.st.lock().unwrap(), &events, solo.hub.lang);
         for (key, _) in open_lead_questions(&events) {
-            let _ = self.add_pending(&*solo, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
+            let _ =
+                self.sessions.add_pending(&*solo, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question);
         }
         self.open_solo(solo.clone());
         Ok(solo)
@@ -101,27 +103,29 @@ impl App {
     fn trim_chats(&self, used: &Solo) {
         let chats: Vec<Arc<Solo>> = self.solos.all().into_iter().filter(|s| s.kind == SoloKind::Chat).collect();
         let open = chats.iter().filter(|s| s.hub.st.lock().unwrap().main.sid().is_some()).count();
-        let over = open.saturating_sub(self.sessions_cfg.max_open_chats);
+        let over = open.saturating_sub(self.sessions.cfg.max_open_chats);
         let mut idle: Vec<(i64, &Arc<Solo>)> = chats
             .iter()
-            .filter(|s| !std::ptr::eq(s.as_ref(), used) && s.parkable(self))
+            .filter(|s| !std::ptr::eq(s.as_ref(), used) && s.parkable())
             .filter_map(|s| Some((s.hub.st.lock().unwrap().main.idle_since()?, s)))
             .collect();
         idle.sort_by_key(|(since, _)| *since);
         for (_, solo) in idle.into_iter().take(over) {
-            let _ = self.send_steer(&**solo, SendTo::LEAD, Steer::Park(Parked::Chats));
+            let _ = self.sessions.send_steer(&**solo, SendTo::LEAD, Steer::Park(Parked::Chats));
         }
     }
 }
 
 /// A Solo's one session: what a turn's end means for it is its kind's.
 impl Conversant for Solo {
-    fn system(&self, app: &App, events: &[Event]) -> Result<(String, String)> {
-        Ok((app.solo_kinds.of(self.kind).collaboration(app, self), said_so_far(events, self.hub.lang)))
+    fn system(&self, events: &[Event]) -> Result<(String, String)> {
+        let app = self.app().context("Janus is stopping")?;
+        Ok((app.solo_kinds.of(self.kind).collaboration(&app, self), said_so_far(events, self.hub.lang)))
     }
 
-    fn about_you(&self, app: &App) -> Option<AboutYou> {
-        app.solo_kinds.of(self.kind).about_you(app, self)
+    fn about_you(&self) -> Option<AboutYou> {
+        let app = self.app()?;
+        app.solo_kinds.of(self.kind).about_you(&app, self)
     }
 
     fn conversation_log(&self) -> &'static str {
@@ -132,26 +136,30 @@ impl Conversant for Solo {
         self.kind.opened_note(loaded, before)
     }
 
-    fn session_opened(self: &Arc<Self>, app: &Arc<App>) {
-        janus_base::config::logged(app.set_status(&**self, RecordStatus::Running), "opening a Solo");
+    fn session_opened(self: &Arc<Self>) {
+        let Some(app) = self.app() else { return };
+        janus_base::config::logged(app.sessions.set_status(&**self, RecordStatus::Running), "opening a Solo");
     }
 
     /// The messages that opened its session each go in as this new turn.
-    fn notes_taken(&self, app: &App, notes: &[Msg]) {
+    fn notes_taken(&self, notes: &[Msg]) {
+        let Some(app) = self.app() else { return };
         for m in notes {
-            app.route_message(self, "lead", "", 0, &m.id, Delivery::Prompt);
+            app.sessions.route_message(self, "lead", "", 0, &m.id, Delivery::Prompt);
         }
     }
 
     /// A new Solo, or one reopened without a message waiting: the person writes first.
-    fn waits_first(&self, app: &App) {
-        app.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::SessionOpen, 0));
+    fn waits_first(&self) {
+        let Some(app) = self.app() else { return };
+        app.sessions.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::SessionOpen, 0));
     }
 
     /// Its last event and status went out while it was still in memory, so the clients still read
     /// it as live: they hear of it again once it left, and read it as it is.
     // @project-doc docs/interfaces/20261206-http_api_runs.md#global_stream
-    fn leave(self: &Arc<Self>, app: &Arc<App>, _opened: bool) {
+    fn leave(self: &Arc<Self>, _opened: bool) {
+        let Some(app) = self.app() else { return };
         if app.solos.remove(&self.hub.id).is_some() {
             app.k.tell(Happened::Relisted(&self.hub.id));
         }
@@ -165,21 +173,22 @@ impl Conversant for Solo {
         self.kind.collaboration_label()
     }
 
-    fn turn_starting(&self, _app: &App) {}
+    fn turn_starting(&self) {}
 
     fn leads_board(&self) -> bool {
         false
     }
 
-    fn turn_streamed(&self, _app: &App) {}
+    fn turn_streamed(&self) {}
 
     /// A `/goal` its agent refused is said on record; a Solo has no goal to fail.
-    fn turn_ended(&self, app: &App, prompt: &str, text: &str) -> Result<Next> {
-        if app.solo_kinds.of(self.kind).turn_ended(app, self, text)? == Next::Stop {
+    fn turn_ended(&self, prompt: &str, text: &str) -> Result<Next> {
+        let app = self.app().context("Janus is stopping")?;
+        if app.solo_kinds.of(self.kind).turn_ended(&app, self, text)? == Next::Stop {
             return Ok(Next::Stop);
         }
         if let Some(reason) = janus_model::session::goal_settle::goal_refused(prompt, text) {
-            app.emit(
+            app.sessions.emit(
                 self,
                 ev(EventKind::SessionPrompt, Actor::Janus, format!("负责人没有把它当作新的目标：{reason}"))
                     .to(Actor::Lead),
@@ -197,18 +206,20 @@ impl Conversant for Solo {
     }
 
     /// Its reply is the result: nothing to deliver, it waits for the next message.
-    fn settled(&self, app: &App, _text: &str, _goal_turn: bool) {
-        app.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
+    fn settled(&self, _text: &str, _goal_turn: bool) {
+        let Some(app) = self.app() else { return };
+        app.sessions.emit(self, status_ev("lead", MemberStatus::WaitingForInput, StatusNote::TurnOver, 0));
     }
 
-    fn off_turn(&self, _app: &App) {
+    fn off_turn(&self) {
         self.hub.st.lock().unwrap().main.set_in_turn(false);
     }
 
     fn main_ended(&self) {}
 
     /// A chat that has just opened or answered is the one used last: one beyond the limit closes.
-    fn waiting(&self, app: &App) {
+    fn waiting(&self) {
+        let Some(app) = self.app() else { return };
         if self.kind == SoloKind::Chat {
             app.trim_chats(self);
         }
@@ -219,22 +230,23 @@ impl Conversant for Solo {
     }
 
     /// Between turns, and not stopped.
-    fn parkable(&self, _app: &App) -> bool {
+    fn parkable(&self) -> bool {
         let st = self.hub.st.lock().unwrap();
         st.main.idle_since().is_some() && st.status != RecordStatus::Cancelled
     }
 
     /// It is interrupted, as after a restart; until it leaves memory it is marked parked, so the
     /// next message waits for it to go and opens it anew (`resume_solo_by`).
-    fn park(&self, app: &App, why: Parked) {
+    fn park(&self, why: Parked) {
+        let Some(app) = self.app() else { return };
         self.hub.st.lock().unwrap().main.park();
-        app.emit(
+        app.sessions.emit(
             self,
-            ev(EventKind::SessionParked, Actor::Janus, app.parked_text(why))
+            ev(EventKind::SessionParked, Actor::Janus, app.sessions.parked_text(why))
                 .to(Actor::Lead)
                 .data(json!({ "reason": why })),
         );
-        janus_base::config::logged(app.set_status(self, RecordStatus::Interrupted), "parking a Solo");
+        janus_base::config::logged(app.sessions.set_status(self, RecordStatus::Interrupted), "parking a Solo");
     }
 }
 

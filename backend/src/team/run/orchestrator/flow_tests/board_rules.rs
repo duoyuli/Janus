@@ -561,7 +561,7 @@ async fn a_push_that_does_not_arrive_stays_unread() {
     let _open =
         std::mem::replace(&mut r.hub.st.lock().unwrap().sessions.get_mut(&SessionKey::Lead).unwrap().steer, gone);
     // Something the lead has to act on: a stall of T1.
-    h.app.emit(
+    h.app.sessions.emit(
         &r,
         ev(EventKind::SubtaskStalled, Actor::Janus, "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
     );
@@ -661,7 +661,7 @@ async fn a_wait_from_a_session_gone_takes_nothing() {
         tokio::time::sleep(Duration::from_millis(300)).await;
         // Another connection is the lead's now, as when its session is opened again.
         r.hub.st.lock().unwrap().sessions.get_mut(&SessionKey::Lead).unwrap().conn = other;
-        h.app.emit(
+        h.app.sessions.emit(
             &r,
             ev(EventKind::SubtaskStalled, Actor::Janus, "T1 可能卡住了")
                 .subtask("T1")

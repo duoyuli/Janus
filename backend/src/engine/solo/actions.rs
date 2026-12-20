@@ -5,8 +5,6 @@
 use super::ops::SoloFacts;
 use super::{Solo, SoloKind};
 use crate::app::App;
-use crate::engine::acp::client::AcpConn;
-use crate::engine::action::{RecordAction, Refused, Said, SessionAction};
 use anyhow::{Result, anyhow, bail};
 use janus_kernel::records::RecordRow;
 use janus_kernel::records::RecordsDb;
@@ -17,6 +15,8 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::record::ops::{Common, RecordOp, Why};
 use janus_model::record::status::RecordStatus;
+use janus_session::acp::client::AcpConn;
+use janus_session::action::{RecordAction, Refused, Said, SessionAction};
 use std::sync::Arc;
 
 impl App {
@@ -28,14 +28,14 @@ impl App {
         }
         match action {
             RecordAction::Answer { key, subtask, answer, note } => {
-                self.pending_owner(&**solo, key)?;
-                self.answered(&**solo, key, (subtask, "lead"), answer, note, false)?;
+                self.sessions.pending_owner(&**solo, key)?;
+                self.sessions.answered(&**solo, key, (subtask, "lead"), answer, note, false)?;
                 self.solo_kinds.of(solo.kind).answered(self, solo);
                 Ok(())
             }
             RecordAction::Message { text, images, to, by } => {
                 let said = Said { text, images, by: *by };
-                self.message(&**solo, said, to, &to.member, |text| {
+                self.sessions.message(&**solo, said, to, &to.member, |text| {
                     self.title_by_first_message(solo, text)?;
                     Ok(false)
                 })
@@ -53,7 +53,7 @@ impl App {
             }
             // Answered from the chat's record before a Solo is chosen (`open_chat`).
             RecordAction::Open => unreachable!("opening a chat does not go through a live Solo"),
-            RecordAction::Session(a) => self.session_action(&**solo, a, ""),
+            RecordAction::Session(a) => self.sessions.session_action(&**solo, a, ""),
         }
     }
 
@@ -81,7 +81,7 @@ impl App {
         let solo = match action {
             RecordAction::ResumeRun => return Ok(self.resume_solo(&row.id).await.map(drop)?),
             RecordAction::Session(SessionAction::Retract { id, to }) => {
-                return Ok(self.retract_stored(&self.solos, &row.id, id, to).await?);
+                return Ok(self.sessions.retract_stored(&self.solos, &row.id, id, to).await?);
             }
             RecordAction::Message { .. } | RecordAction::Answer { .. } => self.resume_solo(&row.id).await?,
             _ => return Err(Why::from(Common::not_going(row.status)).into()),
@@ -95,8 +95,8 @@ impl App {
         let _solos = self.solos.revival().await;
         let Some(row) = self.k.db.record(id)? else { return Err(Refused::NotFound) };
         self.views.forget(id);
-        self.stop_for_delete(&self.solos, id).await;
-        Ok(self.remove_record(&row)?)
+        self.sessions.stop_for_delete(&self.solos, id).await;
+        Ok(self.sessions.remove_record(&row)?)
     }
 
     /// The person stops a live Solo the rule lets stop: its session ends and nothing opens it
@@ -108,16 +108,16 @@ impl App {
             // Stored first: a stop that could not be stored stops nothing.
             let mut st = solo.hub.st.lock().unwrap();
             solo.facts(&st).allowed(RecordOp::Cancel)?;
-            let moved = self.move_status(solo, &mut st, RecordStatus::Cancelled)?;
+            let moved = self.sessions.move_status(solo, &mut st, RecordStatus::Cancelled)?;
             st.pending.clear();
             let conns: Vec<Arc<AcpConn>> = st.sessions.drain().map(|(_, s)| s.conn).collect();
-            self.emit(solo, ev(EventKind::RunCancelled, Actor::User, "停止"));
+            self.sessions.emit(solo, ev(EventKind::RunCancelled, Actor::User, "停止"));
             (conns, moved)
         };
         for c in conns {
             tokio::spawn(async move { c.kill().await });
         }
-        self.status_moved(solo, RecordStatus::Cancelled, moved);
+        self.sessions.status_moved(solo, RecordStatus::Cancelled, moved);
         Ok(())
     }
 

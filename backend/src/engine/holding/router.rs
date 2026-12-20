@@ -22,8 +22,8 @@ impl App {
         req: Value,
     ) -> Result<Option<Value>> {
         match self.session_holder(owner, run_id, token, seat)? {
-            Holding::Run(run) => self.router_request(&run, seat, req).await,
-            Holding::Solo(solo) => self.router_request(&solo, seat, req).await,
+            Holding::Run(run) => self.sessions.router_request(&run, seat, req).await,
+            Holding::Solo(solo) => self.sessions.router_request(&solo, seat, req).await,
         }
     }
 

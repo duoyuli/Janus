@@ -633,7 +633,7 @@ async fn restart_restores_failed_and_blocked() {
     wait_until(&h.app, &run, "blocked", |e| has(e, "subtask.blocked")).await;
     // Reported usage survives the restart.
     let old = h.app.run(&run).unwrap();
-    h.app.emit(
+    h.app.sessions.emit(
         &old,
         ev(EventKind::SessionUsage, Actor::Member("m1".into()), "用量")
             .subtask("T1")

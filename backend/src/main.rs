@@ -146,14 +146,15 @@ async fn main() -> Result<()> {
             node: settings.node.clone(),
             host_home: settings.host_home.clone(),
         },
-        sessions: crate::engine::session::SessionsConfig {
-            stall_after: crate::team::run::orchestrator::STALL_AFTER,
-            wait_notice_after: crate::engine::session::watch::WAIT_NOTICE_AFTER,
+        sessions: janus_session::SessionsConfig {
+            stall_after: janus_session::config::STALL_AFTER,
+            wait_notice_after: janus_session::watch::WAIT_NOTICE_AFTER,
             goal_settle: janus_model::session::goal_settle::SETTLE,
-            steer_timeout: crate::engine::session::STEER_TIMEOUT,
-            idle_after: crate::team::run::orchestrator::IDLE_AFTER,
+            steer_timeout: janus_session::STEER_TIMEOUT,
+            idle_after: janus_session::config::IDLE_AFTER,
             max_agent_sessions: settings.max_agent_sessions,
             max_open_chats: settings.max_open_chats,
+            code_mode: std::env::current_exe()?.with_file_name(janus_code_mode::EXE),
         },
         runs: crate::team::run::RunsConfig {
             retry_after: crate::team::run::orchestrator::RETRY_AFTER,
@@ -177,8 +178,8 @@ async fn main() -> Result<()> {
     let app = App::new(db, cfg);
     app.recover()?;
     app.library.sync_seeds()?;
-    app.reset_stale_checks()?;
-    app.check_outdated_agents()?;
+    app.sessions.reset_stale_checks()?;
+    app.sessions.check_outdated_agents()?;
     // Library sources: ask their remotes for news shortly after start, then every few hours.
     periodic(
         &app,
@@ -226,7 +227,7 @@ async fn main() -> Result<()> {
     );
     // Goal runs that have waited long on the queue: looked over every minute (more often when a
     // test shortens the wait), each told once.
-    let queue_every = Duration::from_secs(60).min(app.sessions_cfg.wait_notice_after);
+    let queue_every = Duration::from_secs(60).min(app.sessions.cfg.wait_notice_after);
     periodic(&app, "dispatch queue not looked over", queue_every, queue_every, |app| async move {
         tokio::task::spawn_blocking(move || app.watch_queue()).await?
     });

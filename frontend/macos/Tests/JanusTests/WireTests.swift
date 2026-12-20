@@ -228,10 +228,10 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 }
 
 /// Every action the app sends is one the server takes (`RecordAction::name` and `SessionAction::name`
-/// in `engine/action/mod.rs`), and a session's actions carry the session the way `SessionTarget` reads it.
+/// in `janus-session`'s `action/mod.rs`), and a session's actions carry the session the way `SessionTarget` reads it.
 @Test func runActionsMatchTheBackend() throws {
     let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/engine/action/mod.rs").standardizedFileURL
+        .appendingPathComponent("../../../../backend/crates/janus-session/src/action/mod.rs").standardizedFileURL
     let text = try String(contentsOf: src, encoding: .utf8)
     let names = Set(text.matches(of: try Regex(#"(?:RecordAction|SessionAction)::\w+(?:\s*\{ \.\. \}|\(_\))? => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     let lead = SessionTarget.member("lead")

@@ -57,7 +57,7 @@ fn brought_back(h: &Harness, run: &str, team: &str, days_ago: i64, onto: &str, r
     h.app.k.db.insert_record(run, RecordKind::Goal, "目标", "/tmp", &config, at).unwrap();
     h.app.k.db.set_run_status(run, RecordStatus::Delivered).unwrap();
     let merged = json!({ "repo": h.repo, "branch": "main", "commit": result, "result": result, "onto": onto });
-    h.app.record(run, ev(EventKind::RunMerged, Actor::Janus, "交付时把结果合并到 main").data(merged)).unwrap();
+    h.app.sessions.record(run, ev(EventKind::RunMerged, Actor::Janus, "交付时把结果合并到 main").data(merged)).unwrap();
 }
 
 /// A consolidation of team `ws` that began now with `head` checked out, and ended; none recorded
@@ -67,7 +67,7 @@ fn consolidated(h: &Harness, id: &str, head: Option<&str>) {
     h.app.k.db.insert_record(id, RecordKind::Solo(SoloKind::Consolidation), "整理", "/tmp", &config, now_ms()).unwrap();
     if let Some(head) = head {
         let data = json!({ "runs": 0, "commits": 0, "head": head });
-        h.app.record(id, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data)).unwrap();
+        h.app.sessions.record(id, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data)).unwrap();
     }
     h.app.k.db.set_solo_status(id, RecordStatus::Delivered).unwrap();
 }
@@ -161,7 +161,7 @@ async fn a_later_consolidation_is_told_only_the_commits_made_outside_janus() {
     h.app.k.db.insert_record(run, RecordKind::Goal, "目标", "/tmp", &config, now_ms() - 1000).unwrap();
     h.app.k.db.set_run_status(run, RecordStatus::Delivered).unwrap();
     let merged = json!({ "repo": h.repo, "branch": "main", "commit": result, "result": result, "onto": mine });
-    h.app.record(run, ev(EventKind::RunMerged, Actor::Janus, "交付时把结果合并到 main").data(merged)).unwrap();
+    h.app.sessions.record(run, ev(EventKind::RunMerged, Actor::Janus, "交付时把结果合并到 main").data(merged)).unwrap();
     commit(&h, "docs/x.md", "Another change of the person's");
 
     let id = h.app.consolidate("ws").await.unwrap();

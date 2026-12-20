@@ -1,10 +1,10 @@
 //! The app: everything Janus holds while it runs (`App`): the kernel every part shares
 //! (`janus_kernel::Kernel`), the service objects of the parts that are packages of their own
-//! (`janus_agents::Agents`, `janus_library::Library`), each other part's state and waits (`Configs`), and the listeners it
-//! registers with the kernel at start. A part still in this package keeps its state in a type of
-//! its own and adds its own `impl App` in its own module.
+//! (`janus_agents::Agents`, `janus_library::Library`, `janus_session::Sessions`), each other
+//! part's state and waits (`Configs`), the ports it hands each part (`janus_ports`), and the
+//! listeners it registers with the kernel at start. A part still in this package keeps its state
+//! in a type of its own and adds its own `impl App` in its own module.
 
-pub(crate) mod about_you;
 pub(crate) mod data_shape;
 #[cfg(test)]
 pub(crate) mod testkit;
@@ -42,7 +42,7 @@ pub(crate) static ASSETS: std::sync::LazyLock<Assets> = std::sync::LazyLock::new
 /// limits, which the composition root builds from the settings (`main`) or a test's (`testkit`).
 pub struct Configs {
     pub shared: Config,
-    pub sessions: crate::engine::session::SessionsConfig,
+    pub sessions: janus_session::SessionsConfig,
     pub runs: crate::team::run::RunsConfig,
     pub agents: janus_agents::AgentsConfig,
     pub steward: crate::steward::StewardConfig,
@@ -71,7 +71,6 @@ pub struct App {
     /// What every part shares: the database, where Janus lives, the broadcasts, the listeners.
     pub k: Arc<Kernel>,
     /// Each part's own waits and limits (`Configs`).
-    pub(crate) sessions_cfg: crate::engine::session::SessionsConfig,
     pub(crate) runs_cfg: crate::team::run::RunsConfig,
     pub(crate) steward_cfg: crate::steward::StewardConfig,
     pub(crate) devices_cfg: crate::devices::DevicesConfig,
@@ -80,10 +79,12 @@ pub struct App {
     pub(crate) me: std::sync::Weak<App>,
 
     // Runs.
+    /// The session layer: agent sessions for whoever holds them (`janus_session`).
+    pub sessions: Arc<janus_session::Sessions>,
     /// The goal runs in memory, and the turns of bringing one back (`registry`).
-    pub(crate) runs: crate::engine::session::registry::Registry<Run>,
+    pub(crate) runs: janus_session::registry::Registry<Run>,
     /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
-    pub(crate) solos: crate::engine::session::registry::Registry<crate::engine::solo::Solo>,
+    pub(crate) solos: janus_session::registry::Registry<crate::engine::solo::Solo>,
     /// What each kind of Solo does that only its own module knows (`KindHooks`).
     pub(crate) solo_kinds: crate::engine::solo::kind::SoloKinds,
     /// What each run's log comes to for the person, kept at the newest event read (`record_view`).
@@ -92,16 +93,10 @@ pub struct App {
     pub(crate) queue: crate::team::run::queue::DispatchQueue,
     /// One write to worktrees and their repositories at a time (`worktrees`).
     pub(crate) worktree_writes: janus_model::worktrees::WorktreeWrites,
-    /// The places for agent processes (`seats`): every ACP session holds one while it is open.
-    pub seats: Arc<janus_model::seats::Seats>,
-    /// The working directories' files the composer's `@` menu searched lately (`acp_view::FileIndex`).
-    pub files: crate::engine::acp::updates::FileIndex,
 
     // Agents.
     /// The agents, their runtimes and what their sessions used (`janus_agents`).
     pub agents: Arc<janus_agents::Agents>,
-    /// Configuration checks running now, see `start_check`.
-    pub checks: crate::engine::checks::CheckState,
 
     // Chats, teams and the steward.
     /// One chat proposal acted on at a time (`propose`).
@@ -125,15 +120,22 @@ pub struct App {
 impl App {
     /// An `App` over an open database: no run in memory, nothing in progress.
     pub fn new(db: Db, cfg: Configs) -> Arc<App> {
-        let Configs { shared, sessions, runs, agents: agents_cfg, steward, devices } = cfg;
+        let Configs { shared, mut sessions, runs, agents: agents_cfg, steward, devices } = cfg;
         let k = Kernel::new(db, shared, &ASSETS);
         let agents = janus_agents::Agents::new(k.clone(), agents_cfg);
         let library = janus_library::Library::new(k.clone(), agents.clone());
         // Working leads hold their seats while their collaborators need some: never all of them.
-        let seats = janus_model::seats::Seats::new(sessions.max_agent_sessions.max(runs.max_running_runs + 1));
-        let app = Arc::new_cyclic(|me| App {
+        sessions.max_agent_sessions = sessions.max_agent_sessions.max(runs.max_running_runs + 1);
+        let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| App {
             k: k.clone(),
-            sessions_cfg: sessions,
+            sessions: janus_session::Sessions::new(
+                k.clone(),
+                agents.clone(),
+                library.clone(),
+                sessions,
+                Arc::new(crate::steward::wiki::about_you::WikiAboutYou(me.clone())),
+                Arc::new(crate::engine::view::ViewsOf(me.clone())),
+            ),
             runs_cfg: runs,
             steward_cfg: steward,
             devices_cfg: devices,
@@ -147,10 +149,7 @@ impl App {
             views: Default::default(),
             queue: Default::default(),
             worktree_writes: Default::default(),
-            seats,
-            files: Default::default(),
             agents,
-            checks: Default::default(),
             settling: Default::default(),
             loops: Default::default(),
             consolidation_starts: Default::default(),

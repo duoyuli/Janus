@@ -1,0 +1,32 @@
+[package]
+name = "janus-session"
+description = "The session layer: one agent's ACP session for whoever holds it, how its process starts, an Agent's checks and sign-in, and what the person does to a record's sessions."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+agent-client-protocol.workspace = true
+anyhow.workspace = true
+axum.workspace = true
+janus-agents.workspace = true
+janus-base.workspace = true
+janus-code-mode.workspace = true
+janus-kernel.workspace = true
+janus-library.workspace = true
+janus-model.workspace = true
+janus-ports.workspace = true
+janus-store.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "io-util", "process", "sync", "time"] }
+tokio-util.workspace = true

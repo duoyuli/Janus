@@ -1267,7 +1267,6 @@ name = "janus"
 version = "0.1.0"
 dependencies = [
  "aes",
- "agent-client-protocol",
  "anyhow",
  "async-imap",
  "axum",
@@ -1280,6 +1279,8 @@ dependencies = [
  "janus-library",
  "janus-migrations",
  "janus-model",
+ "janus-ports",
+ "janus-session",
  "janus-store",
  "jiff 1.1.1",
  "mail-parser",
@@ -1418,6 +1419,38 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "janus-ports"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "janus-base",
+ "janus-model",
+]
+
+[[package]]
+name = "janus-session"
+version = "0.1.0"
+dependencies = [
+ "agent-client-protocol",
+ "anyhow",
+ "axum",
+ "janus-agents",
+ "janus-base",
+ "janus-code-mode",
+ "janus-kernel",
+ "janus-library",
+ "janus-model",
+ "janus-ports",
+ "janus-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "tokio-util",
 ]
 
 [[package]]

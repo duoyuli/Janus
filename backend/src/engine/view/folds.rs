@@ -6,6 +6,8 @@ use super::{Fold, fold};
 use crate::app::App;
 use anyhow::Result;
 use janus_kernel::records::RecordsDb;
+use janus_model::record::Actor;
+use janus_model::session::message::LastSaid;
 
 impl App {
     /// Run `id`'s usage ledger, up to and including seq `until` (all of it without); `None` when
@@ -58,5 +60,23 @@ impl App {
             Some(until) => with(&self.fold_until(id, until)?),
             None => self.views.current(id, |after| self.k.db.events(id, after), with)?,
         }))
+    }
+}
+
+/// The record view as the session layer asks it what the person said last in a conversation
+/// (`janus_ports::RecordViews`), to take it back.
+pub(crate) struct ViewsOf(pub(crate) std::sync::Weak<App>);
+
+impl janus_ports::RecordViews for ViewsOf {
+    fn last_said(&self, record_id: &str, subtask: Option<&str>, member: Option<&str>) -> Result<Option<LastSaid>> {
+        let Some(app) = self.0.upgrade() else { return Ok(None) };
+        let said = app.with_fold(record_id, None, |f| {
+            let msg = super::last_from_person(&f.state, subtask, member)?.clone();
+            let retractable = super::retractable(&f.state, subtask, member).is_some();
+            // What titles a chat is the first message the person did not take back.
+            let first = f.state.msgs.iter().all(|x| x.by != Actor::User || x.seq >= msg.seq || x.retracted.is_some());
+            Some(LastSaid { msg, retractable, first })
+        })?;
+        Ok(said.flatten())
     }
 }

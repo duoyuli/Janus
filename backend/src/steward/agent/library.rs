@@ -1,6 +1,6 @@
 //! The library's skills and MCP servers as the steward's conversation reaches them, the same two
 //! routes a run's sessions have, as tools of its own: the MCP router's `find_tools`, `call_tool`
-//! and `run_code` (`engine::session::router`), served the library as it is now; and
+//! and `run_code` (`janus_session::router`), served the library as it is now; and
 //! `find_skills`, `read_skill` in place of the `janus-skills` catalog a session reads as files,
 //! since the steward has no files of its own to read. Only the conversation's agent has them
 //! (`Job::may_use`), only while the person lets it (`Settings::library`). A tool behind the router
@@ -8,7 +8,6 @@
 //! reply (`UsedLog`), and nothing of it can be undone.
 
 use crate::app::App;
-use crate::engine::session::router::{McpRouter, Reach, Routed};
 use crate::steward::agent::tools::{Tool, log_by, tool};
 use crate::steward::agent::work::Wake;
 use crate::steward::store::activity::{ActivityData, UsedLog, UsedTool};
@@ -18,6 +17,8 @@ use janus_base::tr;
 use janus_library::skill::router::Entry;
 use janus_library::store::LibraryDb;
 use janus_library::{Resource, ResourceKind};
+use janus_session::Sessions;
+use janus_session::router::{McpRouter, Reach, Routed};
 use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -47,8 +48,8 @@ impl Reach for Steward {
         self.lang
     }
 
-    fn resources(&self, app: &App) -> Vec<Resource> {
-        app.library.items().unwrap_or_else(|e| {
+    fn resources(&self, s: &Sessions) -> Vec<Resource> {
+        s.library.items().unwrap_or_else(|e| {
             janus_base::config::log(format!("管家读不出资源库：{e:#}"));
             vec![]
         })
@@ -58,11 +59,11 @@ impl Reach for Steward {
         self.work.clone()
     }
 
-    fn server_log(&self, app: &App, server: &str) -> Result<std::fs::File> {
-        janus_base::util::open_log(&app.k.cfg.layout.steward_server_log(server))
+    fn server_log(&self, s: &Sessions, server: &str) -> Result<std::fs::File> {
+        janus_base::util::open_log(&s.k.cfg.layout.steward_server_log(server))
     }
 
-    fn routed(&self, _app: &App, tool: &Routed, _ms: i64, error: Option<String>) {
+    fn routed(&self, _s: &Sessions, tool: &Routed, _ms: i64, error: Option<String>) {
         let mut used = self.used.lock().unwrap();
         match used.iter_mut().find(|u| u.server == tool.item.name && u.tool == tool.tool) {
             Some(u) => {
@@ -172,7 +173,7 @@ impl App {
         let mut out = vec![];
         if items.iter().any(|i| i.kind() == ResourceKind::Mcp) {
             let who = self.steward_reach(l)?;
-            out.extend(self.router_tools(&who).await.into_iter().map(
+            out.extend(self.sessions.router_tools(&who).await.into_iter().map(
                 |t| json!({ "name": t["name"], "description": t["description"], "parameters": t["inputSchema"] }),
             ));
         }
@@ -203,9 +204,9 @@ impl App {
         let stop = CancellationToken::new();
         let work = async {
             match tool {
-                Tool::FindTools => Ok(self.find_routed(&who, args).await),
-                Tool::Call => Ok(self.call_named(&who, args, &stop).await),
-                Tool::RunCode => Ok(self.run_code(&who, args, &stop).await),
+                Tool::FindTools => Ok(self.sessions.find_routed(&who, args).await),
+                Tool::Call => Ok(self.sessions.call_named(&who, args, &stop).await),
+                Tool::RunCode => Ok(self.sessions.run_code(&who, args, &stop).await),
                 other => Err(anyhow::anyhow!("没有这个工具：{other}")),
             }
         };

@@ -3,8 +3,8 @@
 //! that ended is reopened by the next message.
 
 use super::*;
-use crate::engine::action::{ActionReply, By, RecordAction, SessionTarget};
 use janus_base::lang::Lang;
+use janus_session::action::{ActionReply, By, RecordAction, SessionTarget};
 
 async fn delivered(h: &Harness) -> String {
     let run = start(h, json!([subtask("T1", "m1", json!({}))])).await;
@@ -37,7 +37,7 @@ async fn work_after_acceptance_is_delivered_again() {
     assert_eq!((status(&h.app, &run).as_str(), deliveries(&h, &run)), ("accepted", 1), "a question changes nothing");
     // A note about the delivered T1 (a late stall reminder) does not bring it into the next round.
     let r = h.app.run(&run).unwrap();
-    h.app.emit(
+    h.app.sessions.emit(
         &r,
         ev(EventKind::SubtaskStalled, Actor::Janus, "T1 可能卡住了").subtask("T1").data(json!({ "idleMs": 61_000 })),
     );
@@ -185,7 +185,7 @@ fn history_leaves_out_the_message_still_waiting() {
         e(4, "user.message", "还在吗？", json!({ "id": "b" })),
         e(5, "message.routed", "", json!({ "id": "b", "delivery": "next" })),
     ];
-    use crate::engine::session::history::{Speakers, recent_exchanges};
+    use janus_session::history::{Speakers, recent_exchanges};
     assert_eq!(recent_exchanges(&events, Speakers::Lead, Lang::En), "User: 先做这个\nLead: 做好了");
     assert_eq!(recent_exchanges(&events, Speakers::Lead, Lang::Zh), "用户：先做这个\n负责人：做好了");
 }
@@ -313,6 +313,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     let left =
         events(&h.app, &run).iter().rev().find(|e| e.kind.as_str() == "question.escalated").and_then(key).unwrap();
     h.app
+        .sessions
         .record(
             &run,
             ev(EventKind::QuestionEscalated, Actor::Janus, "负责人已经结束，协作者的提问转交给你")
@@ -329,7 +330,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
     // The person is told it was withdrawn, and nothing is answered.
     assert!(matches!(
         restarted.request_action(&run, &req(body)).await,
-        Ok(ActionReply::Settled(crate::engine::action::Settled::Withdrawn))
+        Ok(ActionReply::Settled(janus_session::action::Settled::Withdrawn))
     ));
     // The service no longer holds the run, and the lead's question can still be answered there.
     let view = restarted.record_view(&run, None, Lang::Zh, crate::engine::view::Layout::default()).unwrap().unwrap();

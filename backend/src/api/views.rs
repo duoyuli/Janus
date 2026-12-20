@@ -50,7 +50,7 @@ pub(super) async fn view(
         .await?;
     match view {
         Some(view) => reply(view),
-        None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
+        None => Err(ApiError::from(janus_session::action::Refused::NotFound)),
     }
 }
 
@@ -70,7 +70,7 @@ pub(super) async fn drawn(
             .await?;
     match drawn {
         Some(d) => reply(d),
-        None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
+        None => Err(ApiError::from(janus_session::action::Refused::NotFound)),
     }
 }
 
@@ -97,7 +97,7 @@ pub(super) async fn suggest(
         janus_kernel::http::blocking(move || Ok(app.suggest(&id, &q.key, &q.draft, lang)?.map(|s| json!(s)))).await?;
     match s {
         Some(s) => reply(s),
-        None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
+        None => Err(ApiError::from(janus_session::action::Refused::NotFound)),
     }
 }
 
@@ -121,7 +121,7 @@ pub(super) async fn resources(
         janus_kernel::http::blocking(move || Ok(app.session_resources(&id, &q.key, lang)?.map(|r| json!(r)))).await?;
     match r {
         Some(r) => reply(r),
-        None => Err(ApiError::from(crate::engine::action::Refused::NotFound)),
+        None => Err(ApiError::from(janus_session::action::Refused::NotFound)),
     }
 }
 

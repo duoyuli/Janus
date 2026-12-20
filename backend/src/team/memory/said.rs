@@ -4,9 +4,9 @@
 //! whom (the run's digital employee, and the subtask it was about).
 
 use super::*;
-use crate::engine::session::RecordSnapshot;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::log::Event;
+use janus_session::RecordSnapshot;
 
 /// How much of what was said in one run is told, and of one thing said, in characters.
 const SAID_MAX: usize = 1500;

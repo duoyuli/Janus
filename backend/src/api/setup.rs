@@ -116,11 +116,11 @@ pub(super) async fn remove(State(app): State<Arc<App>>, UrlPath((kind, id)): Url
 }
 
 pub(super) async fn check_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    reply(app.start_check(&id)?)
+    reply(app.sessions.start_check(&id)?)
 }
 
 pub(super) async fn login_agent(State(app): State<Arc<App>>, UrlPath(id): UrlPath<String>) -> ApiResult {
-    app.start_login(&id)?;
+    app.sessions.start_login(&id)?;
     ok()
 }
 

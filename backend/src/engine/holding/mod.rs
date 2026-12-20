@@ -13,7 +13,6 @@ pub(crate) mod store;
 pub(crate) mod views;
 
 use crate::app::App;
-use crate::engine::session::mcp::session_token;
 use crate::engine::solo::Solo;
 use crate::engine::solo::ops::SoloFacts;
 use crate::team::run::orchestrator::Run;
@@ -30,6 +29,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::run::ops::GoalFacts;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::SessionKey;
+use janus_session::mcp::session_token;
 use std::sync::Arc;
 
 /// A live holder of sessions.
@@ -205,7 +205,7 @@ impl App {
 
     /// Write `e` to the log of whichever holds the session.
     pub(crate) fn emit_in(&self, holding: &Holding, e: Ev) -> i64 {
-        on_holding!(holding, h => self.emit(&**h, e))
+        on_holding!(holding, h => self.sessions.emit(&**h, e))
     }
 
     /// The live run or Solo `id` names.

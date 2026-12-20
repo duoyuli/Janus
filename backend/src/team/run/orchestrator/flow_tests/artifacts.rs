@@ -4,8 +4,8 @@
 use super::chats::{replied, tool_chat};
 use super::*;
 use crate::artifact_tool::PageComment;
-use crate::engine::action::{By, RecordAction};
 use janus_kernel::records::RecordsDb;
+use janus_session::action::{By, RecordAction};
 
 /// A chat publishes a page with a stylesheet, then a new version giving only the page, then one
 /// made by an edit; each is on record in its conversation (`artifact.published`), listed and
@@ -218,7 +218,7 @@ async fn the_page_opens_in_a_frame_that_sends_the_comments() {
     let refused = h.app.artifact_comments(&c.id, &artifact, 3, &[]);
     assert!(matches!(refused, Err(Refused::Invalid(_))));
     // The comments are the page's, not the person's words in the conversation: they carry no
-    // open questions of the session's (`App::message`).
+    // open questions of the session's (`Sessions::message`).
     let page: Vec<PageComment> = serde_json::from_value(comments["comments"].clone()).unwrap();
     let sent = h.app.artifact_comments(&c.id, &artifact, 1, &page).unwrap();
     assert!(matches!(sent.action, RecordAction::Message { by: By::Page, .. }));

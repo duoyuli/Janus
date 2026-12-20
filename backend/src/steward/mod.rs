@@ -638,7 +638,7 @@ pub struct StewardState {
     pub(crate) tidying: Mutex<()>,
     /// The library's MCP servers the conversation's agent started (`agent::library`), stopped
     /// when idle, with the conversation, or when the person turns the library off.
-    pub(crate) router: std::sync::Arc<crate::engine::session::router::McpRouter>,
+    pub(crate) router: std::sync::Arc<janus_session::router::McpRouter>,
     /// Told when the person turns the shell off: the commands under way stop (`agent::shell`).
     pub(crate) shell_off: tokio::sync::Notify,
 }

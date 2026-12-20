@@ -2,7 +2,7 @@
 
 本文说明资源库的规则：资源有哪些、从哪里来、怎样更新，Run 怎样固定资源，会话怎样经两个路由拿到它们。资源库里的每项资源都给所有数字员工，数字员工不选资源。设计取舍见 [ADR：资源库统一管理 Skill 和 MCP，在会话启动时注入](../decisions/20261116-launch_time_resources.md) 和 [ADR：资源库的每项资源都给所有数字员工，只经两个路由提供](../decisions/20261120-library_routed_only.md)，接口见 [HTTP API](../interfaces/20261031-http_api.md#library)，凭据和第三方内容的边界见[安全边界](../operations/20261031-security.md#library)。
 
-实现在 `backend/crates/janus-library/src/`。`offers` 扫描可导入的资源，`skill` 管理 `SKILL.md` 和 Skill 内容（`store` 按内容存文件，`router` 是 Skill 路由），`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`deliver` 生成资源包和会话参数。MCP 路由在会话层的 `backend/src/engine/session/router/mod.rs`（自我介绍、找工具和代码模式分别在同目录的 `say.rs`、`find.rs`、`code.rs`），它和服务器之间的连接在 `backend/crates/janus-library/src/mcp/client.rs`，代码模式的脚本运行器在包 `janus-code-mode`（`backend/crates/janus-code-mode/src/lib.rs`）。
+实现在 `backend/crates/janus-library/src/`。`offers` 扫描可导入的资源，`skill` 管理 `SKILL.md` 和 Skill 内容（`store` 按内容存文件，`router` 是 Skill 路由），`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`deliver` 生成资源包和会话参数。MCP 路由在会话层的 `backend/crates/janus-session/src/router/mod.rs`（自我介绍、找工具和代码模式分别在同目录的 `say.rs`、`find.rs`、`code.rs`），它和服务器之间的连接在 `backend/crates/janus-library/src/mcp/client.rs`，代码模式的脚本运行器在包 `janus-code-mode`（`backend/crates/janus-code-mode/src/lib.rs`）。
 
 ## 导航
 
@@ -98,7 +98,7 @@ Git 来源是一个 GitHub 仓库或仓库中的一个目录。添加链接后�
 
 1. **固定**：创建 Run 时（`members_for`），每个成员的 `resources` 记下整个资源库当时的完整记录（名字、版本、MCP 定义，不含值），从中断处继续时也用这份记录。Skill 按这份记录复制进资源包，之后资源库的修改不影响这个 Run。MCP 服务器分两层：这份记录决定 Run 有哪些服务器，之后新加进资源库的不会进来；每个服务器怎样运行看资源库当前的设置，改了命令、地址或值，在它下次启动时生效（正在运行的实例在保存时就停下）；从资源库删除的服务器在已开始的 Run 里也一起停用，不再列出它的工具，也不再启动（`routed_servers`）。
 2. **资源包**：同时（`bundle_members`），成员的 Skill 从内容存储复制到 `~/.janus/data/goals/<run>/bundle/<成员 id>/`（对话在 `data/chats/<run>/bundle/` 下）中 [Skill 路由](#skill_router)的位置：Claude Code 是一个本地插件（`.claude-plugin/plugin.json` 和 `skills/janus-skills/`），Codex 是 `.agents/skills/janus-skills/`，Pi 是 `skills/janus-skills/`（没有插件清单，`Profile::skills_dir`）。复制的是普通文件，Agent 改了它也不影响资源库和其他成员。同时生成 `janus-skills` 的目录，排序用到这时为止的[使用记录](#skill_uses)。资源库里没有 Skill 时没有资源包。
-3. **打开会话**：`App::opening` 用 `janus_library::launch` 算出会话参数，`session/new` 和 `session/load` 用同一组：
+3. **打开会话**：`Sessions::opening` 用 `janus_library::launch` 算出会话参数，`session/new` 和 `session/load` 用同一组：
    - Claude Code：`_meta.claudeCode.options.plugins` 指向资源包，会话中显示为 `janus:janus-skills`。
    - Codex：`_meta.additionalRoots` 指向资源包，Codex 读取其中的 `.agents/skills`，显示为 `$janus-skills`。这个目录同时扩大了会话的文件访问范围。
    - Pi：它的运行组件忽略 `session/new` 的 `_meta` 和 `mcpServers`，所以 `<资源包>/skills` 和下面的 MCP 服务器在启动进程时交给它：Janus 的启动器加上 `--skill <资源包>/skills`，扩展把 `janus-tools` 和看板注册进 Pi 自带的 MCP，见 [Pi 的启动](../interfaces/20261031-acp_integration.md#pi_launch)。

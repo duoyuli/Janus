@@ -237,7 +237,7 @@ impl App {
             .map(|t| t.member.clone())
             .ok_or_else(|| no_subtask(lang, subtask))?;
         let label = kind.label(Lang::Zh);
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::BoardPosted, Actor::of(&member), format!("{label}：{}", clip(text, 80)))
                 .subtask(subtask)
@@ -310,7 +310,7 @@ impl App {
         if let Some(c) = completed {
             data["completed"] = json!(c);
         }
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::SubtaskSplitRequested, Actor::of(&member), format!("请求拆分子任务：{}", clip(reason, 80)))
                 .subtask(subtask)

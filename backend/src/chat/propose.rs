@@ -238,7 +238,7 @@ impl App {
         let what = parts.join(lang.list_sep());
         let e = ev(EventKind::EmployeesProposed, Actor::Lead, format!("提议了数字员工：{what}"))
             .data(json!({ "employees": employees }));
-        self.emit_kept(run, e).ok_or_else(|| tr!(lang, "没能记下这一批", "Could not record them"))?;
+        self.sessions.emit_kept(run, e).ok_or_else(|| tr!(lang, "没能记下这一批", "Could not record them"))?;
         Ok(tr!(
             lang,
             "已交给用户：{what}。用户在对话里逐个看过、勾选后才会保存；再交一批会替换这一批。",
@@ -409,7 +409,7 @@ impl App {
         };
         let e = ev(EventKind::EmployeesCreated, Actor::User, what.join("；"))
             .data(json!({ "proposal": proposal, "employees": ids(&made), "updated": ids(&updated), "edited": edited }));
-        if let Err(err) = self.note(&self.solos, run_id, e) {
+        if let Err(err) = self.sessions.note(&self.solos, run_id, e) {
             self.library.take_back_employees(&saved);
             return Err(err);
         }
@@ -420,7 +420,7 @@ impl App {
     pub fn decline_proposed(&self, run_id: &str, proposal: i64) -> Result<()> {
         let _one = self.settling.0.take();
         self.still_open(run_id, proposal)?;
-        self.note(
+        self.sessions.note(
             &self.solos,
             run_id,
             ev(EventKind::EmployeesDeclined, Actor::User, "不要这一批数字员工").data(json!({ "proposal": proposal })),

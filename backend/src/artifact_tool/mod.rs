@@ -5,12 +5,6 @@
 //! how, is `janus_library::artifacts`; the page's frame is `crate::api::artifacts`.
 
 use crate::app::App;
-use crate::engine::action::ActionRequest;
-use crate::engine::action::By;
-use crate::engine::action::RecordAction;
-use crate::engine::action::Refused;
-use crate::engine::action::SessionTarget;
-use crate::engine::session::Holder;
 use anyhow::Result;
 use anyhow::anyhow;
 use base64::Engine;
@@ -28,6 +22,12 @@ use janus_model::record::log::Event;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
 use janus_model::tools::{act_hints, read_hints};
+use janus_session::Holder;
+use janus_session::action::ActionRequest;
+use janus_session::action::By;
+use janus_session::action::RecordAction;
+use janus_session::action::Refused;
+use janus_session::action::SessionTarget;
 use serde::Deserialize;
 use serde_json::Value;
 use serde_json::json;
@@ -401,7 +401,7 @@ impl App {
         args: &Value,
     ) -> std::result::Result<String, String> {
         let lang = h.hub().lang;
-        let root = self.dirs(h).artifacts();
+        let root = self.sessions.dirs(h).artifacts();
         let base = args["base_version"].as_u64().map(|n| n as u32);
         let description = args["description"].as_str().unwrap_or("");
         match tool {
@@ -473,7 +473,7 @@ impl App {
         p: Publish,
     ) -> std::result::Result<String, String> {
         let lang = h.hub().lang;
-        let root = self.dirs(h).artifacts();
+        let root = self.sessions.dirs(h).artifacts();
         let v = store::publish(&root, p, lang).map_err(|e| format!("{e:#}"))??;
         let e = ev(
             EventKind::ArtifactPublished,
@@ -485,7 +485,7 @@ impl App {
             "files": v.files.len(), "size": v.size,
         }))
         .in_session(seat);
-        self.emit_kept(h, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
+        self.sessions.emit_kept(h, e).ok_or_else(|| tr!(lang, "没能记下这一版", "Could not record this version"))?;
         Ok(tr!(
             lang,
             "已发布，用户在对话里看到它的卡片，页面在用户的浏览器里打开：\n{}\n要改就带上 artifact 和 base_version（这一版是 v{}）再发布，或用 edit_artifact。用户在页面上写的评论和填的表单会作为一条消息发给你。",

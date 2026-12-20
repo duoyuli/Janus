@@ -12,7 +12,7 @@ impl App {
     pub(crate) fn spawn_conversation(self: &Arc<Self>, run: Arc<Run>) {
         let app = self.clone();
         tokio::spawn(async move {
-            let Err(err) = app.hold_conversation(&run).await else { return };
+            let Err(err) = app.sessions.hold_conversation(&run).await else { return };
             if err.downcast_ref::<Cancelled>().is_some() || run.hub.st.lock().unwrap().cancelled() {
                 return;
             }
@@ -47,12 +47,14 @@ impl Run {
 /// A goal run's main session: the lead's, before and after its delivery.
 impl Conversant for Run {
     /// After delivery, in a new session: the lead's collaboration text and where the goal stands.
-    fn system(&self, app: &App, events: &[Event]) -> Result<(String, String)> {
-        Ok((crate::team::run::collaboration(app, self, events)?, String::new()))
+    fn system(&self, events: &[Event]) -> Result<(String, String)> {
+        let app = self.app().context("Janus is stopping")?;
+        Ok((crate::team::run::collaboration(&app, self, events)?, String::new()))
     }
 
-    fn about_you(&self, app: &App) -> Option<janus_model::session::AboutYou> {
-        app.about_you(app.run_team(&self.hub.id).as_deref(), self.hub.lang)
+    fn about_you(&self) -> Option<janus_model::session::AboutYou> {
+        let app = self.app()?;
+        app.sessions.about_you(app.sessions.run_team(&self.hub.id).as_deref(), self.hub.lang)
     }
 
     fn conversation_log(&self) -> &'static str {
@@ -64,14 +66,16 @@ impl Conversant for Run {
     }
 
     /// Its turns hear about the board as the first goal's did.
-    fn session_opened(self: &Arc<Self>, app: &Arc<App>) {
-        let (app, run) = (app.clone(), self.clone());
+    fn session_opened(self: &Arc<Self>) {
+        let Some(app) = self.app() else { return };
+        let run = self.clone();
         tokio::spawn(async move { app.push_loop(&run).await });
     }
 
-    fn notes_taken(&self, app: &App, notes: &[Msg]) {
+    fn notes_taken(&self, notes: &[Msg]) {
+        let Some(app) = self.app() else { return };
         let ids: Vec<&str> = notes.iter().map(|m| m.id.as_str()).collect();
-        app.emit(
+        app.sessions.emit(
             self,
             ev(
                 EventKind::MessageDelivered,
@@ -84,13 +88,14 @@ impl Conversant for Run {
     }
 
     /// The lead's session after delivery waits quietly for the person.
-    fn waits_first(&self, _app: &App) {}
+    fn waits_first(&self) {}
 
     /// Without a live session the run is read-only again; the next message reopens it. While the
     /// scheduler is still running subtasks, it stays reachable until they finish.
-    fn leave(self: &Arc<Self>, app: &Arc<App>, opened: bool) {
+    fn leave(self: &Arc<Self>, opened: bool) {
+        let Some(app) = self.app() else { return };
         if opened && self.hub.driving.active() {
-            let (app, run) = (app.clone(), self.clone());
+            let run = self.clone();
             tokio::spawn(async move { app.forget_once_idle(&run).await });
         } else {
             app.forget_run(self);
@@ -106,7 +111,8 @@ impl Conversant for Run {
     }
 
     /// The lead is watched for stalls through each turn.
-    fn turn_starting(&self, app: &App) {
+    fn turn_starting(&self) {
+        let Some(app) = self.app() else { return };
         app.watch_lead_turn(self);
     }
 
@@ -114,17 +120,19 @@ impl Conversant for Run {
         true
     }
 
-    fn turn_streamed(&self, app: &App) {
+    fn turn_streamed(&self) {
+        let Some(app) = self.app() else { return };
         app.run_changes_after_turn(self);
     }
 
-    fn turn_ended(&self, app: &App, prompt: &str, text: &str) -> Result<Next> {
+    fn turn_ended(&self, prompt: &str, text: &str) -> Result<Next> {
+        let app = self.app().context("Janus is stopping")?;
         if let Some(reason) = janus_model::session::goal_settle::goal_refused(prompt, text) {
             if self.pursuing() {
                 let name = &self.hub.lead()?.agent_name;
                 return Err(crate::team::run::lead::GoalRefused(format!("{name} 拒绝了 /goal：{reason}")).into());
             }
-            app.emit(
+            app.sessions.emit(
                 self,
                 ev(EventKind::SessionPrompt, Actor::Janus, format!("负责人没有把它当作新的目标：{reason}"))
                     .to(Actor::Lead),
@@ -153,7 +161,8 @@ impl Conversant for Run {
 
     /// The goal met, or a round after delivery. Nothing is delivered (and so merged) while the
     /// person holds the lead.
-    fn settled(&self, app: &App, text: &str, goal_turn: bool) {
+    fn settled(&self, text: &str, goal_turn: bool) {
+        let Some(app) = self.app() else { return };
         if self.pursuing() {
             app.goal_met(self, text);
         } else {
@@ -161,7 +170,8 @@ impl Conversant for Run {
         }
     }
 
-    fn off_turn(&self, app: &App) {
+    fn off_turn(&self) {
+        let Some(app) = self.app() else { return };
         app.lead_off_turn(self);
     }
 
@@ -170,17 +180,19 @@ impl Conversant for Run {
         self.lead_nudge.notify_one();
     }
 
-    fn waiting(&self, _app: &App) {}
+    fn waiting(&self) {}
 
     fn closes_when_idle(&self) -> bool {
         true
     }
 
-    fn parkable(&self, app: &App) -> bool {
+    fn parkable(&self) -> bool {
+        let Some(app) = self.app() else { return false };
         app.parkable(self)
     }
 
-    fn park(&self, app: &App, why: Parked) {
+    fn park(&self, why: Parked) {
+        let Some(app) = self.app() else { return };
         app.park(self, why);
     }
 }

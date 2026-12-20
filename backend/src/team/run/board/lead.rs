@@ -3,15 +3,6 @@
 //! person. Each tool's usage is in its description (`LeadTool::definition`).
 
 use crate::app::App;
-use crate::engine::acp::client::AcpConn;
-use crate::engine::session::Ask;
-use crate::engine::session::Decision;
-use crate::engine::session::Holder;
-use crate::engine::session::Note;
-use crate::engine::session::Owner;
-use crate::engine::session::Sender;
-use crate::engine::session::Steer;
-use crate::engine::session::Withdrawal;
 use crate::team::run::attempts::session::*;
 use crate::team::run::board::entries::*;
 use crate::team::run::board::tools::no_subtask;
@@ -37,6 +28,15 @@ use janus_model::run::subtasks::SubtaskDef;
 use janus_model::session::SessionKey;
 use janus_model::session::delivery::Delivery;
 use janus_model::session::status::MemberStatus;
+use janus_session::Ask;
+use janus_session::Decision;
+use janus_session::Holder;
+use janus_session::Note;
+use janus_session::Owner;
+use janus_session::Sender;
+use janus_session::Steer;
+use janus_session::Withdrawal;
+use janus_session::acp::client::AcpConn;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
@@ -149,7 +149,7 @@ impl App {
         let defs = match defs {
             Ok(defs) => defs,
             Err(errors) => {
-                self.emit(
+                self.sessions.emit(
                     run,
                     ev(
                         EventKind::OrchestrationRejected,
@@ -185,7 +185,7 @@ impl App {
         // @project-doc docs/interfaces/20261031-board_mcp.md#orchestrate
         let planned = run.hub.log.last_seq();
         let n = run.hub.st.lock().unwrap().subtasks.len() + defs.len();
-        let kept = self.emit_kept(
+        let kept = self.sessions.emit_kept(
             run,
             ev(
                 EventKind::OrchestrationAccepted,
@@ -439,7 +439,7 @@ impl App {
                 "Nothing needs you now. Your Monitor still watches the board's events file: end your turn instead of calling wait again; ending the turn does not end the goal, which stays active. When a subtask finishes or something needs you, Janus writes the board messages there and you are woken.",
             ).to_string(),
             NativeWait::Monitor => {
-                let file = self.dirs(run).lead_events();
+                let file = self.sessions.dirs(run).lead_events();
                 let next = std::fs::read(&file).map_or(0, |b| b.iter().filter(|&&c| c == b'\n').count()) + 1;
                 let cmd = format!("tail -n +{next} -F '{}'", file.display());
                 tr!(
@@ -477,7 +477,8 @@ impl App {
                 .subtask(subtask)
                 .to(Actor::of(&member))
                 .data(json!({ "key": key, "answer": text }));
-            self.resolve(run, &key, said, Decision::Answer { answer: text.to_string(), note: String::new() })
+            self.sessions
+                .resolve(run, &key, said, Decision::Answer { answer: text.to_string(), note: String::new() })
                 .map_err(|e| format!("{e:#}"))?;
             return Ok(tr!(
                 lang,
@@ -504,7 +505,7 @@ impl App {
                 "{subtask} has ended ({status}), so the message would not arrive. To have it go on, use janus.retry."
             ));
         }
-        let msg = self.post_message(run, Sender::Lead, &member, subtask, &lead_reply(lang, text), &[]);
+        let msg = self.sessions.post_message(run, Sender::Lead, &member, subtask, &lead_reply(lang, text), &[]);
         match live {
             Some(tx) => {
                 tx.send(Steer::Redirect(msg))
@@ -512,7 +513,7 @@ impl App {
                 Ok(tr!(lang, "已发给正在执行 {subtask} 的 {member}。", "Sent to {member}, working on {subtask}."))
             }
             None => {
-                self.route_message(run, &member, subtask, 0, &msg.id, Delivery::Next);
+                self.sessions.route_message(run, &member, subtask, 0, &msg.id, Delivery::Next);
                 run.hub.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, subtask));
                 Ok(tr!(
                     lang,
@@ -703,9 +704,9 @@ impl App {
             Some(v) => format!("负责人要求 {subtask} 按 {v} 的意见{how}返工"),
             None => format!("负责人要求 {subtask} {how}重新执行"),
         };
-        self.emit(run, ev(EventKind::SubtaskReopened, Actor::Lead, title).subtask(subtask).data(data));
+        self.sessions.emit(run, ev(EventKind::SubtaskReopened, Actor::Lead, title).subtask(subtask).data(data));
         for id in &reverify {
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::SubtaskReopened, Actor::Janus, format!("{subtask} 返工，{id} 在它完成后重新验证"))
                     .subtask(id)
@@ -713,7 +714,7 @@ impl App {
             );
         }
         for (id, up) in &revived {
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::SubtaskReopened, Actor::Janus, format!("{up} 重新执行，因它取消的 {id} 恢复等待"))
                     .subtask(id)
@@ -825,7 +826,7 @@ impl App {
         if let Some(h) = &result.handoff {
             event_data["handoff"] = json!(h);
         }
-        let seq = self.emit(
+        let seq = self.sessions.emit(
             run,
             ev(EventKind::SubtaskSucceeded, Actor::Lead, format!("负责人接受 {subtask} 的结果：{}", clip(reason, 60)))
                 .subtask(subtask)
@@ -877,7 +878,7 @@ impl App {
             stale
         };
         for (id, target) in &reopened {
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(
                     EventKind::SubtaskReopened,
@@ -901,12 +902,12 @@ impl App {
         let lang = run.hub.lang;
         let text = format!("[Janus] {text}");
         for (id, member, tx) in &takers.running {
-            let msg = self.post_message(run, Sender::Janus, member, id, &text, &[]);
+            let msg = self.sessions.post_message(run, Sender::Janus, member, id, &text, &[]);
             let _ = tx.send(Steer::Redirect(msg));
         }
         for (id, member) in &takers.between {
-            let msg = self.post_message(run, Sender::Janus, member, id, &text, &[]);
-            self.route_message(run, member, id, 0, &msg.id, Delivery::Next);
+            let msg = self.sessions.post_message(run, Sender::Janus, member, id, &text, &[]);
+            self.sessions.route_message(run, member, id, 0, &msg.id, Delivery::Next);
             run.hub.st.lock().unwrap().notes.entry(member.clone()).or_default().push(Note::new(msg, id));
         }
         if takers.between.is_empty() {
@@ -977,7 +978,7 @@ impl App {
             t.amendments.push(text.to_string());
             Takers::of(&st, subtask)
         };
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::ResultAmended, Actor::Lead, format!("负责人修订 {subtask} 的结论：{}", clip(text, 60)))
                 .subtask(subtask)
@@ -1049,7 +1050,7 @@ impl App {
                 Some(dep) => format!("{id} 依赖的 {dep} 被负责人取消，一并取消"),
                 None => format!("负责人取消 {id}：{}", if reason.is_empty() { "不再需要" } else { &reason }),
             };
-            self.emit(
+            self.sessions.emit(
                 run,
                 ev(EventKind::SubtaskSkippedByDecision, Actor::Lead, text)
                     .subtask(id)
@@ -1120,9 +1121,10 @@ impl App {
         let recommend = args["recommend"].as_str().unwrap_or("");
         let key = janus_base::util::new_id("q-lead-");
         // Nobody awaits the answer here: it reaches the lead through `wait`.
-        self.add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
+        self.sessions
+            .add_pending(run, &key, Owner { session: SessionKey::Lead, attempt: 0 }, Ask::Question)
             .map_err(|e| format!("{e:#}"))?;
-        self.emit(run, ev(EventKind::QuestionEscalated, Actor::Lead, format!("负责人请你决定：{}", clip(question, 60))).to(Actor::User).data(json!({
+        self.sessions.emit(run, ev(EventKind::QuestionEscalated, Actor::Lead, format!("负责人请你决定：{}", clip(question, 60))).to(Actor::User).data(json!({
             "key": key, "question": question, "options": options, "recommend": recommend, "reason": why, "from": Actor::Lead
         })));
         Ok(())
@@ -1157,7 +1159,7 @@ impl App {
             (settled, not_open)
         };
         for key in &settled {
-            self.emit(run, Withdrawal::Replied.event(key));
+            self.sessions.emit(run, Withdrawal::Replied.event(key));
         }
         let sep = lang.list_sep();
         let not_open = (!not_open.is_empty()).then(|| {

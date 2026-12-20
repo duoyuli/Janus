@@ -3,8 +3,6 @@
 //! (`App::act_on_solo`) does it.
 
 use crate::app::App;
-use crate::engine::action::store::CommandsDb;
-use crate::engine::action::{ActionReply, ActionRequest, Refused, Settled};
 use anyhow::anyhow;
 use janus_base::util::now_ms;
 use janus_kernel::records::RecordRow;
@@ -12,6 +10,8 @@ use janus_kernel::records::RecordsDb;
 use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
 use janus_model::record::status::CommandState;
+use janus_session::action::store::CommandsDb;
+use janus_session::action::{ActionReply, ActionRequest, Refused, Settled};
 use serde_json::json;
 use std::sync::Arc;
 

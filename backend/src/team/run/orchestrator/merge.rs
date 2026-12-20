@@ -50,13 +50,13 @@ impl DeliveryMerge {
 }
 
 use super::lifecycle::round_subtasks;
-use crate::engine::session::SendTo;
 use crate::engine::view::Unfinished;
 use crate::team::run::store::merge_backs::MergeBacksDb;
 use janus_base::tr;
 use janus_kernel::records::RecordsDb;
 use janus_model::run::status::MergeState;
 use janus_model::worktrees::own_branch;
+use janus_session::SendTo;
 
 /// A branch of the repository, as the person reads it in a message.
 fn on_branch(w: &WorktreeOf, branch: &str) -> String {
@@ -96,7 +96,7 @@ impl App {
         } else {
             format!("结果改合并回分支 {branch}")
         };
-        self.note(
+        self.sessions.note(
             &self.runs,
             run_id,
             ev(EventKind::RunMergeTarget, Actor::User, text).data(json!({ "branch": branch })),
@@ -104,9 +104,15 @@ impl App {
         // The lead's collaboration text says where the result goes and where to push: an open session hears
         // of the change now, a new one has it in its collaboration text.
         if let Some(run) = self.run(run_id) {
-            let m =
-                self.post_message(&run, Sender::Janus, "lead", "", &merge_target_note(&w, branch, run.hub.lang), &[]);
-            if let Err(err) = self.send_steer(&run, SendTo::LEAD, Steer::Message(m)) {
+            let m = self.sessions.post_message(
+                &run,
+                Sender::Janus,
+                "lead",
+                "",
+                &merge_target_note(&w, branch, run.hub.lang),
+                &[],
+            );
+            if let Err(err) = self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m)) {
                 janus_base::config::log(format!("run {run_id}: could not tell the lead the new merge target: {err:#}"));
             }
         }
@@ -138,7 +144,7 @@ impl App {
         let own = own_branch(run_id);
         if branch != own && !janus_model::worktrees::has_branch(&w.repo, &branch) {
             let text = format!("分支 {branch} 已经不存在，结果改放到新分支 {own}");
-            self.note(
+            self.sessions.note(
                 &self.runs,
                 run_id,
                 ev(EventKind::RunMergeTarget, Actor::Janus, text).data(json!({ "branch": own, "gone": branch })),
@@ -437,7 +443,7 @@ impl App {
         let changed = self.unmerged_files(run_id, &w, base_ref);
         let merge = self.merge_at_delivery(run_id, &w, base_ref, row.goal.as_str());
         if let DeliveryMerge::Merged { text, data, .. } = &merge {
-            self.record(run_id, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()))?;
+            self.sessions.record(run_id, ev(EventKind::RunMerged, Actor::Janus, text.clone()).data(data.clone()))?;
         }
         let (state, note) = match &merge {
             // The lead is not there to resolve it now: accepting hands it over.
@@ -462,7 +468,7 @@ impl App {
             "leadEdits": [],
             "merge": { "state": state, "note": note },
         });
-        self.record(
+        self.sessions.record(
             run_id,
             ev(EventKind::RunDelivered, Actor::Janus, "验收之后负责人又做了改动，重启后再次交付").data(data),
         )?;

@@ -1,16 +1,17 @@
 //! What a session gives the rest of Janus that is only data: how its delivery is told
-//! (`delivery`), how a goal settles (`goal_settle`), the statuses of its parts (`status`), a live
+//! (`delivery`), how a goal settles (`goal_settle`), a message the person sent it (`message`), the statuses of its parts (`status`), a live
 //! frame of its output (`Live`), 「关于你」 as it starts with it (`AboutYou`), and whose session
 //! something belongs to (`SessionKey`).
 
 pub mod delivery;
 pub mod goal_settle;
+pub mod message;
 pub mod status;
 
 use serde_json::Value;
 
 /// A preview of one session's output not yet on record: the run's event stream carries it beside
-/// its events (`engine::session::live`).
+/// its events (`janus_session::live`).
 #[derive(Clone, Debug)]
 pub struct Live {
     pub run: String,

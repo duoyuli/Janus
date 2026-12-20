@@ -11,7 +11,6 @@
 //! versions of a memory in `history`, the files a memory rests on in `refs`.
 
 use crate::app::App;
-use crate::engine::session::Holder;
 use crate::team::memory::store::MemoryDb;
 use crate::team::memory::store::{Memory, MemoryBasis, MemoryKind, MemoryRevision};
 use anyhow::Result;
@@ -31,6 +30,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{Actor, RecordKind, SoloKind};
 use janus_model::tools::MemoryAccess;
+use janus_session::Holder;
 use serde_json::Value;
 use serde_json::json;
 use std::collections::HashMap;
@@ -277,13 +277,6 @@ impl Listener for MemoryListener {
 }
 
 impl App {
-    /// The team a run belongs to (a goal run, a Loop's session, a consolidation), from its
-    /// snapshot; a chat has none.
-    pub(crate) fn run_team(&self, run_id: &str) -> Option<String> {
-        let row = self.k.db.record(run_id).ok()??;
-        crate::engine::session::RecordSnapshot::of(&row.snapshot).ok()?.team_id().map(str::to_owned)
-    }
-
     /// What Janus knows about a team's memories besides the memories themselves.
     fn memory_facts(&self, team: &str) -> Result<MemoryFacts> {
         let (delivered, _) = self.k.db.records_page(&janus_kernel::records::RecordsPage {
@@ -356,7 +349,7 @@ impl App {
     /// their index, each memory with what it needs to judge it. Nothing for a run outside a team.
     // @project-doc docs/domains/20261123-team_memory.md#memory_read
     pub(crate) fn memory_section<H: Holder + ?Sized>(&self, h: &H, access: MemoryAccess) -> String {
-        let Some(team) = self.run_team(&h.hub().id) else { return String::new() };
+        let Some(team) = self.sessions.run_team(&h.hub().id) else { return String::new() };
         let memories = self.k.db.memories(&team).unwrap_or_default();
         let lang = h.hub().lang;
         if access == MemoryAccess::Write {

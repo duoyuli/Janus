@@ -4,11 +4,6 @@
 //! its one turn ends, what it changed memory by memory, and undoing it.
 
 use super::*;
-use crate::engine::action::Refused;
-use crate::engine::session::SendTo;
-use crate::engine::session::Sender;
-use crate::engine::session::Steer;
-use crate::engine::session::converse::Next;
 use crate::engine::solo::Solo;
 use crate::engine::solo::kind::KindHooks;
 use crate::team::memory::commits::{self, Commit, Span};
@@ -27,6 +22,11 @@ use janus_model::record::log::ev;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{RecordKind, SoloKind};
 use janus_model::session::AboutYou;
+use janus_session::SendTo;
+use janus_session::Sender;
+use janus_session::Steer;
+use janus_session::action::Refused;
+use janus_session::converse::Next;
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -139,7 +139,7 @@ impl App {
                 .ok()
                 .flatten()
                 .filter(|r| r.kind == RecordKind::Goal)
-                .and_then(|_| app.run_team(&run_id))
+                .and_then(|_| app.sessions.run_team(&run_id))
             else {
                 return;
             };
@@ -382,8 +382,7 @@ impl App {
         let employee = self.k.db.get::<Employee>(&team.lead)?.ok_or_else(|| anyhow!("团队的负责人已被删除"))?;
         // The lead's agent, model, Skills and MCP do the consolidation, but not the employee's own
         // instructions: they say how it does its work, and consolidating is not that work.
-        let member =
-            crate::engine::session::Member { employee_prompt: String::new(), ..self.single_member(&employee)? };
+        let member = janus_session::Member { employee_prompt: String::new(), ..self.single_member(&employee)? };
         let deleted = self.k.db.user_deleted_memories(team_id)?;
         let id = janus_base::util::new_id("r");
         let workdir = self.own_workdir(SoloKind::Consolidation, &id).map_err(Refused::from)?;
@@ -399,13 +398,13 @@ impl App {
         if let Some(head) = &outside.head {
             data["head"] = json!(head);
         }
-        self.emit(&run, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data));
+        self.sessions.emit(&run, ev(EventKind::RunCreated, Actor::Janus, "开始整理团队记忆").data(data));
         self.open_solo(run.clone());
         let clock = self.k.clock();
         let day = |t| clock.format(t, "%Y-%m-%d");
         let told = Told { day: &day, delivery: &|r| self.delivery_of(r), said: &|r| self.said_in(r, |_| true) };
         let commits = commits::told(&outside.commits, outside.total, outside.span, &day, run.hub.lang);
-        let m = self.post_message(
+        let m = self.sessions.post_message(
             &run,
             Sender::Janus,
             "lead",
@@ -413,7 +412,7 @@ impl App {
             &consolidation_prompt(&runs, &told, &commits, &deleted, run.hub.lang),
             &[],
         );
-        self.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
+        self.sessions.send_steer(&run, SendTo::LEAD, Steer::Message(m))?;
         self.k.db.forget_user_deleted_memories(team_id)?;
         let _ = self.k.changes.send(Change::Memory { team: team_id.to_string() });
         Ok(id)
@@ -555,13 +554,13 @@ When you finish: send a message whose first line says what you changed (how many
         let count = |kind: EventKind| events.iter().filter(|e| e.kind() == kind).count();
         let (saved, forgotten) = (count(EventKind::MemoryRemembered), count(EventKind::MemoryForgotten));
         let first = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").trim_start_matches('#').trim();
-        self.emit(
+        self.sessions.emit(
             run,
             ev(EventKind::MemoryConsolidated, Actor::Lead, format!("整理完了：改了 {saved} 条，删了 {forgotten} 条"))
                 .data(json!({ "summary": clip(first, 200), "saved": saved, "forgotten": forgotten })),
         );
-        self.set_status(run, RecordStatus::Delivered)?;
-        if let Some(team) = self.run_team(&run.hub.id) {
+        self.sessions.set_status(run, RecordStatus::Delivered)?;
+        if let Some(team) = self.sessions.run_team(&run.hub.id) {
             let _ = self.k.changes.send(Change::Memory { team });
         }
         Ok(())
@@ -580,7 +579,7 @@ When you finish: send a message whose first line says what you changed (how many
         if !delivered || !self.k.db.events_of(run, EventKind::MemoryUndone, 0)?.is_empty() {
             return Ok(None);
         }
-        let Some(team) = self.run_team(run).map(|t| self.library.find_team(&t)).transpose()?.flatten() else {
+        let Some(team) = self.sessions.run_team(run).map(|t| self.library.find_team(&t)).transpose()?.flatten() else {
             return Ok(None);
         };
         let memories: Vec<Memory> = self
@@ -769,12 +768,12 @@ When you finish: send a message whose first line says what you changed (how many
         } else {
             format!("撤销了这次整理：恢复了 {restored} 条；{} 条之后又改过，没有动：{}", left.len(), left.join("、"))
         };
-        self.note(
+        self.sessions.note(
             &self.solos,
             run,
             ev(EventKind::MemoryUndone, Actor::User, text.clone()).data(json!({ "restored": restored, "left": left })),
         )?;
-        if let Some(team) = crate::engine::session::RecordSnapshot::of(&row.snapshot)?.team_id() {
+        if let Some(team) = janus_session::RecordSnapshot::of(&row.snapshot)?.team_id() {
             let _ = self.k.changes.send(Change::Memory { team: team.to_string() });
         }
         self.k.tell(Happened::ConsolidationUndone(run));
@@ -893,7 +892,7 @@ impl KindHooks for ConsolidationHooks {
 
     /// The team's own preferences that 「关于你」 already holds are taken out (`consolidation_rules`).
     fn about_you(&self, app: &App, solo: &Solo) -> Option<AboutYou> {
-        app.about_you(app.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
+        app.sessions.about_you(app.sessions.run_team(&solo.hub.id).as_deref(), solo.hub.lang)
     }
 
     fn turn_ended(&self, app: &App, solo: &Solo, text: &str) -> Result<Next> {

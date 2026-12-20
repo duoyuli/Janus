@@ -538,7 +538,7 @@ async fn a_taken_result_survives_janus_failing_to_keep_its_diff() {
     );
     let run = start(&h, json!([subtask("T0", "m1", json!({})), subtask("T1", "m1", json!({ "deps": ["T0"] }))])).await;
     wait_logged(&h, "submit T0 taken").await;
-    let outputs = h.app.dirs(&*h.app.run(&run).unwrap()).outputs("T1");
+    let outputs = h.app.sessions.dirs(&*h.app.run(&run).unwrap()).outputs("T1");
     std::fs::create_dir_all(&outputs).unwrap();
     std::fs::set_permissions(&outputs, std::fs::Permissions::from_mode(0o555)).unwrap();
     std::fs::write(h.dir.join("fake").join("t0-go"), "").unwrap();
