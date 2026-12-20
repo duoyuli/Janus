@@ -1,5 +1,5 @@
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// The guide opens by itself only on a Janus not set up yet, and reads the server's first steps by
 /// their id (docs/architecture/20261217-macos_onboarding.md#guide).

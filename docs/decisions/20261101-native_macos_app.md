@@ -27,7 +27,7 @@ Janus 原来只有 Web 工作台（`frontend/app.html`）：先用 `just install
 
 ## 后果
 
-- 新增或修改事件类型时，要同步 `frontend/macos/Sources/Janus/Core/Derive.swift`、看板的 `board_entry` 和 `resume_run`。
+- 新增或修改事件类型时，要同步 `frontend/macos/Sources/JanusKit/Core/Derive.swift`、看板的 `board_entry` 和 `resume_run`。
 - 安装包约增加一个 Node.js 的体积。Agent CLI（`codex`、`claude` 等）仍需用户自己安装，它们就是被调度的 Agent 本身。
 - Intel Mac 和其他系统不能使用安装包，只能从源码运行服务；界面由 2026-11-26 起的 Web 客户端提供。
 - 只装命令行工具的机器可以构建应用，但 Swift 测试需要 Xcode（`@Test` 宏插件只随 Xcode 提供）；CI 的 macOS 运行环境自带 Xcode。

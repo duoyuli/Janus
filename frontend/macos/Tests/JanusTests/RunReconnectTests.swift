@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// A run page whose service went away keeps trying until it answers: each failure in a row waits
 /// longer, and the global stream opening again sends the waiting read at once. The store's API

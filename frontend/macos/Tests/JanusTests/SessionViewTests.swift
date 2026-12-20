@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// The usage card and the period's usage really draw: the same rows the data tests assert are rendered
 /// into PNGs (light and dark), so a person can look at the result instead of trusting the strings

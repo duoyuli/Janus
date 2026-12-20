@@ -10,17 +10,22 @@ let package = Package(
     defaultLocalization: "zh-Hans",
     platforms: [.macOS("15.0")],
     targets: [
-        .executableTarget(
-            name: "Janus",
-            path: "Sources/Janus",
+        // Everything the app is. The executable below only runs it, and the tests depend on this
+        // library: a test target that depends on an executable makes SwiftPM compile the whole
+        // app a second time, for testing.
+        .target(
+            name: "JanusKit",
+            path: "Sources/JanusKit",
             // Keep the language tags intact on SwiftPM versions that lowercase processed localizations.
             // `Tour` is the demonstration's recording (`just tour`), played back by 「观看演示」.
             resources: [.copy("en.lproj"), .copy("zh-Hans.lproj"), .copy("Tour")]
         ),
+        .executableTarget(name: "Janus", dependencies: ["JanusKit"], path: "Sources/Janus"),
         // The steward's reader of Calendar, Reminders and Notes, run by the server from Janus.app
         // (docs/decisions/20261206-steward_apple_apps.md).
         .executableTarget(name: "janus-apple", path: "Sources/JanusApple"),
-        .testTarget(name: "JanusTests", dependencies: ["Janus"], path: "Tests/JanusTests"),
+        // What the app does, through JanusKit.
+        .testTarget(name: "JanusTests", dependencies: ["JanusKit"], path: "Tests/JanusTests"),
         // Checks that read the sources as text (conventions a compiler does not keep). They depend
         // on no module of the app, so a change to it does not relink them.
         .testTarget(name: "JanusSourceTests", path: "Tests/JanusSourceTests"),

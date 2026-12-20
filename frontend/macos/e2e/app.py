@@ -41,7 +41,7 @@ def build_app(tests=False, **kw):
 
 
 class App:
-    """The macOS app, driven through `JANUS_SNAPSHOT_DIR` (frontend/macos/Sources/Janus/Core/Snapshots.swift).
+    """The macOS app, driven through `JANUS_SNAPSHOT_DIR` (frontend/macos/Sources/JanusKit/Core/Snapshots.swift).
 
     Commands go one batch at a time; each batch ends with `state <name>`, and the app writing
     `<name>.json` is the acknowledgement that the whole batch ran."""

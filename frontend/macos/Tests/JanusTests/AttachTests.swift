@@ -1,6 +1,6 @@
 import AppKit
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// A solid image of the given size, as PNG.
 private func png(_ w: Int, _ h: Int, noise: Bool = false) -> Data {

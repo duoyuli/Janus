@@ -1,0 +1,3 @@
+import JanusKit
+
+JanusApp.main()

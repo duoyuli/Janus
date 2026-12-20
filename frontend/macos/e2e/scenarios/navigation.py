@@ -18,7 +18,7 @@ def navigation(ctx, c):
     # Each batch is one walk: scenarios beside this one move the app between batches.
     st = ctx.app.do("open inbox", f"open home:{ws}", f"open {ctx.owner(run.id)}:{run.id}", "back", "shot-frame navigation-back")
     c(st["screen"].endswith(home + ")") and st["history"]["back"][-1].endswith(inbox + ")")
-      and st["history"]["forward"] == [f"Optional(Janus.Screen.{page})"] and drawn(ctx.app.picture("navigation-back")),
+      and st["history"]["forward"] == [f"Optional(JanusKit.Screen.{page})"] and drawn(ctx.app.picture("navigation-back")),
       f"应用：收件箱 → 团队首页 → 任务，返回一步回到团队首页，前进的记录是这个任务；窗口连同工具栏的后退、前进箭头截在 navigation-back.png（{st['history']}）")
     st = ctx.app.do("open inbox", f"open home:{ws}", f"open {ctx.owner(run.id)}:{run.id}", "back", "back", "forward")
     c(st["screen"].endswith(home + ")") and st["history"]["forward"][-1].endswith(page + ")"),

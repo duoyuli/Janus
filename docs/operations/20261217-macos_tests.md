@@ -6,7 +6,7 @@
 <a id="mac_swift_tests"></a>
 ## Swift 测试
 
-- `just test-mac`（`cd frontend/macos && swift test`，只装了命令行工具时加上 `scripts/swift-test-flags.sh` 给出的宏插件路径）运行 `frontend/macos/Tests/` 下两个目标的 Swift Testing 测试，括号里是测试文件或测试名。`JanusTests` 测应用的行为：
+- `just test-mac`（`cd frontend/macos && swift test`，只装了命令行工具时加上 `scripts/swift-test-flags.sh` 给出的宏插件路径）运行 `frontend/macos/Tests/` 下两个目标的 Swift Testing 测试，括号里是测试文件或测试名。`JanusTests` 测应用的行为，依赖库 `JanusKit`（应用的全部代码，可执行目标 `Janus` 只调用它的入口，见[源码结构](../architecture/20261031-frontend.md#source_layout)），带测试的构建只编一遍应用：
   - 读服务端给的数据：Run 视图按 Run 页的用法读回（子任务按看板顺序、每个会话的一轮、请求按归属、交付、对话的事件和输入框），子任务的证据和验证者的结论、Run 行的标签、值班的时间表和阶段、服务端发来的每个状态都有对应的值、JSON 的布尔和数字分得开、只存共享资料时团队不变、值班表单把时间表写成 cron，打开的行带回的事件和行只并进对应的视图，别的版本的服务不用（`RunStateTests`）；收件箱条目、等待的行、记忆的作者和来处，系统通知只发新事项、不发窗口正显示的 Run 的、撤下已经没了的（`InboxTests`）；交付审阅（`ReviewTests`）；用量账本的每个范围、缺失保持缺失，Run 卡片的耗时只在运行时按秒推进、回放时冻结（`UsageLedgerTests`）；资源库的 Skill 按来源分组、使用情况和提示（`LibraryTests`）；首页的问题和数字员工的原因照服务端写的显示（`FormatTests`）；Run 列表滚动能读到每个 Run、刷新后保留读过 500 条以后的（`RunPagerTests`）；本机环境挡住的路径列表（`AgentEnvTests`）；没有提议时不显示横幅（`ChatTests`）。
   - 和服务端对照：同值的枚举逐项对照 `backend/src` 里的定义（Run 和 Agent 的状态、消息的去向、用户操作），请求卡片的回答按服务端的 `reply` 填（`WireTests`）；每个请求都带应用的语言（`APITests`）；两种语言的资源都保留插值，切换语言并记住，预编译的正则和字符串方法的结果一致（`FormatTests`）。
   - 会话和输入：服务端排好的会话行加上用户的展开收起，会话旁边的计划、控制项、用量、待发送和请求，输入框建议的按键，diff、文档清单和实时预览，打开的会话先建最新的行、填满视图就停（`ConversationTests`）；输入法组字时状态更新不吞字、↩ 先确认组字，发送键决定哪种按法发送并被记住（`ComposerTests`）；图片类型按内容判断、大图缩小、粘贴只取图片、只有图片的剪贴板仍能 ⌘V（`AttachTests`）；Markdown 文档和表格的解析与排版（`MarkdownDocTests`、`MarkdownTableTests`）；窗口、详情栏、设置面板、每种 sheet 和弹出层在零宽下的最小尺寸由根给出、不被按内容定高的文字撑高，页面在给它的栏里换行（`PageLayoutTests`）。
@@ -29,7 +29,7 @@
 <a id="quiet_app"></a>
 ## 测试时不打扰人
 
-端到端测试一轮会同时开十几个应用实例，在你的登录会话里运行。设置了 `JANUS_SNAPSHOT_DIR` 的应用不抢你的注意力（`QuietWindows`，`frontend/macos/Sources/Janus/Core/QuietWindows.swift`）：
+端到端测试一轮会同时开十几个应用实例，在你的登录会话里运行。设置了 `JANUS_SNAPSHOT_DIR` 的应用不抢你的注意力（`QuietWindows`，`frontend/macos/Sources/JanusKit/Core/QuietWindows.swift`）：
 
 - 不激活、不出 Dock 图标和菜单（`.accessory`，自己从不激活；用 `.prohibited` 的话，打包的 `Janus.app` 根本不显示主窗口），不放菜单栏图标，也不发系统通知。
 - 每个窗口在显示之前就设成全透明、不接收鼠标（在测试模式下替换 `NSWindow` 的 `order(_:relativeTo:)`、`orderFrontRegardless` 和 `makeKeyAndOrderFront`，先隐藏再调用原来的方法），照常排版、绘制和响应快照命令；挪到屏幕外不行，系统会把带标题栏的窗口挪回来。

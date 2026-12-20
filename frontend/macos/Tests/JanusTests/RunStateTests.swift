@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 // The run's state is the server's (`GET /api/runs/{id}/view`, `backend/crates/janus-view/src/lib.rs`); what it
 // works out is tested there. These tests read the served shape and the app's own display code.
@@ -111,7 +111,7 @@ private func servedSubtask(_ id: String, agent: String = "m1", status: String = 
     #expect(LoopText.phase(asked, short: true).0 == "摸鱼中")
 }
 
-@testable import Janus
+@testable import JanusKit
 
 @Test func jsonParsesBooleansAndNumbersApart() throws {
     let j = try JSON.parse(Data(#"{"a":true,"b":1,"c":1.5,"d":"x","e":null,"f":[1,"y"]}"#.utf8))

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// 交给负责人 on a team's page: while a goal is being handed over (the check before it, the
 /// person's answer, the request), sending again starts nothing. The store's API points at a

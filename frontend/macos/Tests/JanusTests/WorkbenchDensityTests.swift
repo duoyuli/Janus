@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 import SwiftUI
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 // The workbench's density rules (W1 F2, F6, F9): the summary line, the delivery overview and
 // acceptance rows, and the width they wrap at, all read here without a screenshot.
@@ -130,7 +130,7 @@ import Testing
         "summary": "运行卡片一行摘要，账本和逐条验收页内展开。",
         "decisions": ["旧截图要不要按新折叠位置重拍？"],
         "risks": ["T2：独立验证 V2 判定为「需要修改」，结论没有得到确认"],
-        "changed": ["frontend/macos/Sources/Janus/UI/Run/RunView.swift", "docs/architecture/20261031-frontend.md"],
+        "changed": ["frontend/macos/Sources/JanusKit/UI/Run/RunView.swift", "docs/architecture/20261031-frontend.md"],
         "leadEdits": ["docs/architecture/20261031-frontend.md"],
         "merge": ["state": "merged", "note": "结果已合并到 /tmp/repo 的分支 main（提交 3f2a91c）。"],
         "deliverables": [["name": "工作台报告", "path": "/tmp/report.md", "seq": 6, "desc": "改动和证据"]],

@@ -191,7 +191,7 @@ def memory(ctx, c):
           and rows[howto["id"]]["attention"] == "" and rows[pitfall["id"]]["attention"] == "",
           f"应用：每条记忆写着被检索几次、需要关注的原因和颜色，与服务端一致（{rows[deploy['id']]['attention']}）")
         st = ctx.app.do(f"open home:{ws}", "shot memory-home")
-        c(st.get("screen") == f'Optional(Janus.Screen.home("{ws}"))'
+        c(st.get("screen") == f'Optional(JanusKit.Screen.home("{ws}"))'
           and [n["id"] for n in shown(st)] == [m["id"] for m in server]
           and (st.get("home") or {}).get("memory") in (f"{len(server)} 条记忆", f"{len(server)} memories")
           and drawn(ctx.app.picture("memory-home")),

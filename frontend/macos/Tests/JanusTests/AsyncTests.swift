@@ -1,6 +1,6 @@
 import SwiftUI
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// A busy flag is up from the click: a second click while the work runs does nothing, and the
 /// flag comes down once it is done.

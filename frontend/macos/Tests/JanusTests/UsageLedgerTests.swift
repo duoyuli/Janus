@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// The store the tests' run models point at. `RunModel.store` is unowned, as the app's store lives as
 /// long as the app; a store made inside a test would be freed while a view could still reach it, so

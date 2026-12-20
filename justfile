@@ -62,7 +62,7 @@ video *args:
     python3 -I frontend/macos/e2e/video.py {{args}}
 
 # @project-doc docs/operations/20261206-e2e_tests.md#tour
-# 重录应用里「观看演示」回放的录像（frontend/macos/Sources/Janus/Tour）：同一套演示数据，脚本化的 Agent 干活，不连模型（--lang en|zh、--out <目录>、--keep）
+# 重录应用里「观看演示」回放的录像（frontend/macos/Sources/JanusKit/Tour）：同一套演示数据，脚本化的 Agent 干活，不连模型（--lang en|zh、--out <目录>、--keep）
 tour *args:
     python3 -I frontend/macos/e2e/tour.py {{args}}
 

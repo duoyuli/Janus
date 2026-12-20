@@ -1,7 +1,7 @@
 import AppKit
 import ImageIO
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// A Retina screenshot: 2880×1800 pixels, 1440×900 points.
 private let screenshot = ImageZoom(points: CGSize(width: 1440, height: 900), pixels: CGSize(width: 2880, height: 1800))

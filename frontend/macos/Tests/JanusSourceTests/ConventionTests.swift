@@ -44,15 +44,15 @@ import Testing
     let window = "open a window with AppWindows"
     let one = "the app has one main window; others go through AppWindows"
     let places: [(name: String, allowed: [String], fix: String)] = [
-        ("NSHostingView(", ["Janus/UI/Layout.swift"], window),
-        ("NSHostingController(", ["Janus/UI/Layout.swift"], window),
-        ("NSWindow(", ["Janus/UI/Layout.swift"], window),
-        ("NSPanel(", ["Janus/UI/Layout.swift"], window),
-        ("Window(", ["Janus/App.swift"], one),
-        ("WindowGroup", ["Janus/App.swift"], one),
-        (".sheet(", ["Janus/UI/MainView.swift", "Janus/App.swift"], "make the sheet a kind of AppSheet, shown by SheetRouter"),
-        ("NavigationSplitView", ["Janus/UI/MainView.swift"], split),
-        ("HSplitView", ["Janus/UI/DiffReview.swift"], split),
+        ("NSHostingView(", ["JanusKit/UI/Layout.swift"], window),
+        ("NSHostingController(", ["JanusKit/UI/Layout.swift"], window),
+        ("NSWindow(", ["JanusKit/UI/Layout.swift"], window),
+        ("NSPanel(", ["JanusKit/UI/Layout.swift"], window),
+        ("Window(", ["JanusKit/App.swift"], one),
+        ("WindowGroup", ["JanusKit/App.swift"], one),
+        (".sheet(", ["JanusKit/UI/MainView.swift", "JanusKit/App.swift"], "make the sheet a kind of AppSheet, shown by SheetRouter"),
+        ("NavigationSplitView", ["JanusKit/UI/MainView.swift"], split),
+        ("HSplitView", ["JanusKit/UI/DiffReview.swift"], split),
         ("VSplitView", [], split),
         (".inspector(", [], split),
     ]
@@ -65,7 +65,7 @@ import Testing
         }
         // A popover says its width; only the helper and the picture shown large (sized by the
         // picture) call SwiftUI's own.
-        for at in calls(of: ".popover(", in: code) where !["Janus/UI/Sheet.swift", "Janus/UI/ZoomImage.swift"].contains(file.path) {
+        for at in calls(of: ".popover(", in: code) where !["JanusKit/UI/Sheet.swift", "JanusKit/UI/ZoomImage.swift"].contains(file.path) {
             var depth = 1
             let end = code[at...].indices.first { i in
                 depth += code[i] == "(" ? 1 : code[i] == ")" ? -1 : 0
@@ -75,11 +75,11 @@ import Testing
         }
     }
     let files = Dictionary(uniqueKeysWithValues: try sources().map { ($0.path, $0.text) })
-    if !(files["Janus/App.swift"] ?? "").contains(".windowRoot(least:") {
-        found.append("Janus/App.swift: the main window's root goes through windowRoot(least:)")
+    if !(files["JanusKit/App.swift"] ?? "").contains(".windowRoot(least:") {
+        found.append("JanusKit/App.swift: the main window's root goes through windowRoot(least:)")
     }
-    if !(files["Janus/UI/MainView.swift"] ?? "").contains(".detailPage()") {
-        found.append("Janus/UI/MainView.swift: the detail column goes through detailPage()")
+    if !(files["JanusKit/UI/MainView.swift"] ?? "").contains(".detailPage()") {
+        found.append("JanusKit/UI/MainView.swift: the detail column goes through detailPage()")
     }
     #expect(found.isEmpty, "make windows, sheets and popovers where they get their own smallest size: \(found)")
 }

@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 /// A chat's events as the orchestrator records them (docs/domains/20261120-chats.md).
 private struct ChatLog {

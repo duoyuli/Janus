@@ -20,7 +20,7 @@ import Testing
         }
     }
     let corpus = sources.joined(separator: "\n") as NSString
-    let strings = try String(contentsOf: repo.appendingPathComponent("frontend/macos/Sources/Janus/en.lproj/Localizable.strings"), encoding: .utf8)
+    let strings = try String(contentsOf: repo.appendingPathComponent("frontend/macos/Sources/JanusKit/en.lproj/Localizable.strings"), encoding: .utf8)
     let key = try Regex(#"^"((?:[^"\\]|\\.)*)" = "#)
     let gap = try Regex(#"%(?:\d+\$)?(?:lld|ld|d|@|\.\d+f|f)|[0-9]+"#)
     var unused: [String] = []

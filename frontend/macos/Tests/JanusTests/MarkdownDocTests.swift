@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import Janus
+@testable import JanusKit
 
 @Test func markdownBlocksOfADeliverable() {
     let doc = """

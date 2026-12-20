@@ -2,11 +2,12 @@ import AppKit
 import Observation
 import SwiftUI
 
-@main
-struct JanusApp: App {
+/// The app. The executable `Janus` (`Sources/Janus/main.swift`) only runs it, so the tests build
+/// this library once instead of the whole app a second time for testing.
+package struct JanusApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
 
-    init() {
+    package init() {
         // The window opens at every launch. AppKit's saved state ($TMPDIR/<bundle id>.savedState)
         // would restore what was open at the last quit: after quitting from the menu bar with the
         // window closed, or after any other process with the same bundle id (a test build) quit,
@@ -15,7 +16,7 @@ struct JanusApp: App {
         UserDefaults.standard.register(defaults: ["ApplePersistenceIgnoreState": true])
     }
 
-    var body: some Scene {
+    package var body: some Scene {
         Window("Janus", id: "main") {
             RootView(model: delegate.model)
                 .environment(\.locale, L.locale)
