@@ -19,7 +19,7 @@
 
 下面各表之外的路径不是接口：`/api/` 和 `/mcp/` 下没有的返回 404，其余返回 [Web 客户端](../architecture/20261126-web.md#serving) 的文件或页面。
 
-路由跟着功能注册：Agent 这部分的（运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，数字员工的头像、文件、分组、绑定、恢复历史版本和统计，团队的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，其余在 `backend/src/api/`；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
+路由跟着功能注册：语言和时区在 `backend/crates/janus-kernel/src/api.rs`，Agent 这部分的（保存 Agent、运行组件、本机环境、Agent 的环境变量和模板、复制本机配置、新 Agent 的 id、用量和价格）在 `backend/crates/janus-agents/src/api.rs`，资源库这部分的（`/api/library/…`，保存和删除数字员工、团队，数字员工的头像、文件、分组、绑定、历史版本和统计，团队的共享资料草稿）在 `backend/crates/janus-library/src/api.rs`，Agent 的配置检查和登录在 `backend/crates/janus-session/src/api.rs`，其余在 `backend/src/api/`（删除 Agent 要先问有没有 Run 或 Solo 还占着它，所以在这里）；`backend/src/api/mod.rs` 的 `router` 把它们合并起来。架构测试按这些文件核对下面的表。
 
 一条记录在它的归属下读写：目标 Run 在 `/api/runs/{id}/…`，[Solo](../decisions/20261210-solos_and_session_layer.md)（对话、值班的会话、整理）在 `/api/solos/{id}/…`，两组共用一份实现，路由也只写一份（`record_pages`，分别挂在两个前缀下）；id 不属于这个前缀时返回 404，和不存在一样（`owned_by`）。MCP 服务和 Artifact 页面的路径里的 `{owner}` 是 `run` 或 `solo`，同样要和会话或记录的归属一致。
 
@@ -46,8 +46,8 @@
 | POST | `/api/agents/env-template` | 把认证方式的模板里还没设置的变量加到环境变量末尾，见[设置对象](20261031-http_api.md#setup) |
 | GET | `/api/setup?lang=` | 一次返回 `agents`、`employees`、`teams` 和设置页的文字，见[设置对象](20261031-http_api.md#setup) |
 | GET | `/api/setup-status?lang=` | 只有本机应用：`janus status` 打印的设置和还差的事，见[命令行：现状](20261205-cli.md#status) |
-| POST | `/api/setup/{kind}` | 新建或更新设置对象，`kind` 是 `agents`、`employees` 或 `teams`，其他的 404 |
-| DELETE | `/api/setup/{kind}/{id}` | 删除设置对象 |
+| POST | `/api/setup/agents`、`/api/setup/employees`、`/api/setup/teams` | 新建或更新设置对象，见[设置对象](20261031-http_api.md#setup) |
+| DELETE | `/api/setup/agents/{id}`、`/api/setup/employees/{id}`、`/api/setup/teams/{id}` | 删除设置对象；还有 Run 或 Solo 占着的 Agent 不能删 |
 | GET | `/api/employees/{id}/avatar` | 数字员工的头像，`image/png`；没有头像时 404。见[头像](../domains/20261031-agents_and_employees.md#avatars) |
 | PUT | `/api/employees/{id}/avatar` | 换上头像：body 是 `{"data": "<图片文件的 base64>"}`（可以带 `data:image/…;base64,` 前缀），PNG、JPEG、GIF、WebP 或 BMP，最大 20 MB；服务端从中间裁成正方形、缩到 256 像素、存成 PNG，返回保存后的数字员工（`avatar` 是图片的哈希） |
 | DELETE | `/api/employees/{id}/avatar` | 移除头像，回到文字；返回保存后的数字员工 |

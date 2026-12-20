@@ -102,7 +102,7 @@ fn an_earlier_version_is_put_back_as_a_new_one() {
     app.save_employee(&input(first)).unwrap();
     app.save_employee(&input(json!({ "id": "a", "name": "B", "initials": "甲", "group": "律所", "prompt": "一\n2\n三", "agent": "cc", "model": "m" })))
         .unwrap();
-    let history = app.employee_history("a", Lang::Zh, &|_| None).unwrap();
+    let history = app.employee_history("a", Lang::Zh).unwrap();
     let listed: Vec<(i64, &str, &str, bool)> = history["versions"]
         .as_array()
         .unwrap()
@@ -118,7 +118,7 @@ fn an_earlier_version_is_put_back_as_a_new_one() {
         .collect();
     assert_eq!(listed, [(2, "你", "改了：名称、指令、模型", true), (1, "你", "最早的一版", false)]);
 
-    let second = app.employee_revision("a", 2, Lang::Zh, &|_| None).unwrap().unwrap();
+    let second = app.employee_revision("a", 2, Lang::Zh).unwrap().unwrap();
     assert_eq!(second["title"], "第 2 版");
     assert_eq!(
         second["fields"],
@@ -134,12 +134,12 @@ fn an_earlier_version_is_put_back_as_a_new_one() {
         .map(|l| (l["change"].as_str().unwrap(), l["text"].as_str().unwrap()))
         .collect();
     assert_eq!(lines, [("same", "一"), ("removed", "二"), ("added", "2"), ("same", "三")]);
-    let first = app.employee_revision("a", 1, Lang::En, &|_| None).unwrap().unwrap();
+    let first = app.employee_revision("a", 1, Lang::En).unwrap().unwrap();
     assert_eq!(
         (first["changed"].as_str(), first["fields"][0]["before"].as_str()),
         (Some("The first version"), Some("(none)"))
     );
-    assert!(app.employee_revision("a", 9, Lang::Zh, &|_| None).unwrap().is_none());
+    assert!(app.employee_revision("a", 9, Lang::Zh).unwrap().is_none());
 
     use base64::Engine;
     let png = {
@@ -157,7 +157,7 @@ fn an_earlier_version_is_put_back_as_a_new_one() {
         [(1, Editor::User), (2, Editor::User), (3, Editor::User), (4, Editor::Restore { version: 1 })],
         "putting it back is a new version"
     );
-    let latest = &app.employee_history("a", Lang::Zh, &|_| None).unwrap()["versions"][0];
+    let latest = &app.employee_history("a", Lang::Zh).unwrap()["versions"][0];
     assert_eq!(latest["by"], "你恢复了第 1 版");
     assert!(app.restore_employee("a", 4).unwrap().is_some_and(|e| e.prompt == "一\n二\n三"));
     assert_eq!(versions(&app, "a").len(), 4, "putting back what it is keeps no version");

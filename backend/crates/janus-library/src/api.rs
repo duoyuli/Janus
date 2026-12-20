@@ -1,9 +1,11 @@
 //! The library's HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the resources
-//! (skills, MCP servers) and the Git sources they come from, and what of the digital employees and
-//! the teams needs nothing above this part (pictures, files, groups, binding, restoring a version,
-//! how their subtasks went, a team's shared context). Saving and deleting them, and the pages that
-//! put them together with the agents' checks or the runs, are the service's.
+//! (skills, MCP servers) and the Git sources they come from, and the digital employees and the
+//! teams: saving and deleting them, an employee's versions, and what needs nothing above this part
+//! (pictures, files, groups, binding, restoring a version, how their subtasks went, a team's shared
+//! context). The pages that put them together with the runs are the service's.
 
+use crate::employee::EmployeeInput;
+use crate::team::TeamInput;
 use crate::{Library, Resource};
 use axum::Router;
 use axum::extract::{Path as UrlPath, State};
@@ -50,6 +52,12 @@ pub fn routes() -> Router<Arc<Library>> {
         .route("/api/library/sources/{id}", axum::routing::delete(delete_source))
         .route("/api/library/sources/{id}/import", post(import_from_source))
         .route("/api/library/sources/{id}/update", post(update_source))
+        .route("/api/setup/employees", post(save_employee))
+        .route("/api/setup/employees/{id}", axum::routing::delete(delete_employee))
+        .route("/api/setup/teams", post(save_team))
+        .route("/api/setup/teams/{id}", axum::routing::delete(delete_team))
+        .route("/api/employees/{id}/history", get(employee_history))
+        .route("/api/employees/{id}/history/{version}", get(employee_revision))
         .route("/api/employees/{id}/seed", post(seed_choice))
         .route("/api/employees/{id}/file", get(employee_file))
         .route("/api/employee-groups/rename", post(rename_employee_group))
@@ -65,6 +73,48 @@ pub fn routes() -> Router<Arc<Library>> {
         )
         .route("/api/employees/stats", get(employee_stats))
         .route("/api/teams/{id}/shared-context/draft", post(shared_context_draft))
+}
+
+async fn save_employee(State(library): State<Arc<Library>>, Body(input): Body<EmployeeInput>) -> ApiResult {
+    reply(library.save_employee(&input)?)
+}
+
+async fn delete_employee(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    library.delete_employee(&id)?;
+    ok()
+}
+
+async fn save_team(State(library): State<Arc<Library>>, Body(input): Body<TeamInput>) -> ApiResult {
+    reply(library.save_team(&input)?)
+}
+
+async fn delete_team(State(library): State<Arc<Library>>, UrlPath(id): UrlPath<String>) -> ApiResult {
+    library.delete_team(&id)?;
+    ok()
+}
+
+/// A digital employee's versions, the newest first: when, who, why and what changed.
+// @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
+async fn employee_history(
+    State(library): State<Arc<Library>>,
+    UrlPath(id): UrlPath<String>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    library.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    reply(library.employee_history(&id, lang)?)
+}
+
+/// One version of a digital employee with what it changed from the one before.
+async fn employee_revision(
+    State(library): State<Arc<Library>>,
+    UrlPath((id, version)): UrlPath<(String, i64)>,
+    Wording(lang): Wording,
+) -> ApiResult {
+    library.employee(&id).map_err(|_| ApiError::not_found(format!("没有数字员工「{id}」")))?;
+    match library.employee_revision(&id, version, lang)? {
+        Some(v) => reply(v),
+        None => Err(ApiError::not_found(format!("数字员工「{id}」没有第 {version} 版"))),
+    }
 }
 
 /// The library, with what the screens say about each item and source in `lang`

@@ -2,10 +2,11 @@
 //! queries on it (`records`), what every part reads about where Janus lives and how it runs
 //! (`Config`), the broadcasts of each new event, of what the app lists (`Change`) and of what
 //! sessions are writing, the bus that tells the parts what happened (`told`), and the person's
-//! app-wide choices (`prefs`), the files built into Janus (`assets`), and what every part's HTTP
+//! app-wide choices (`prefs`, served by `api`), the files built into Janus (`assets`), and what every part's HTTP
 //! routes share (`http`). The service builds one at start, handing it the files, and registers the
 //! listeners once (`Kernel::listen`); nothing here names a part above it.
 
+pub mod api;
 pub mod assets;
 pub mod http;
 pub mod prefs;

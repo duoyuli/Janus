@@ -9,10 +9,6 @@ mod tests;
 
 pub use store::{Edit, Editor, Revision};
 
-/// A chat's title by its id, `None` once it is deleted: the history names the chat a proposal was
-/// saved from, and chats are a part above this one, so the caller looks the title up.
-pub type ChatTitle<'a> = &'a dyn Fn(&str) -> Option<String>;
-
 use crate::Library;
 use crate::employee::history::store::EmployeeHistoryDb;
 use crate::employee::{Employee, EmployeeInput};
@@ -20,6 +16,7 @@ use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::tr;
 use janus_base::wire_enum;
+use janus_kernel::records::RecordsDb;
 use janus_store::ConfigKind;
 use serde_json::{Value, json};
 
@@ -85,16 +82,14 @@ impl Library {
     /// Digital employee `id`'s versions, the newest first, as its history lists them: when, who,
     /// why and what changed from the one before. The newest is what it is now.
     // @project-doc docs/domains/20261031-agents_and_employees.md#employee_history
-    pub fn employee_history(&self, id: &str, lang: Lang, chat: ChatTitle) -> Result<Value> {
+    pub fn employee_history(&self, id: &str, lang: Lang) -> Result<Value> {
         self.employee(id)?;
         let revisions = self.k.db.employee_revisions(id)?;
         let versions: Vec<Value> = revisions
             .iter()
             .enumerate()
             .rev()
-            .map(|(i, r)| {
-                self.version_line(r, i.checked_sub(1).map(|p| &revisions[p]), i + 1 == revisions.len(), lang, chat)
-            })
+            .map(|(i, r)| self.version_line(r, i.checked_sub(1).map(|p| &revisions[p]), i + 1 == revisions.len(), lang))
             .collect();
         Ok(json!({ "versions": versions }))
     }
@@ -102,12 +97,12 @@ impl Library {
     /// Version `version` of digital employee `id` with what it changed from the version before:
     /// each other field before and after, the instructions line by line. `None` when there is no
     /// such version.
-    pub fn employee_revision(&self, id: &str, version: i64, lang: Lang, chat: ChatTitle) -> Result<Option<Value>> {
+    pub fn employee_revision(&self, id: &str, version: i64, lang: Lang) -> Result<Option<Value>> {
         self.employee(id)?;
         let revisions = self.k.db.employee_revisions(id)?;
         let Some(i) = revisions.iter().position(|r| r.version == version) else { return Ok(None) };
         let (r, before) = (&revisions[i], i.checked_sub(1).map(|p| &revisions[p]));
-        let mut v = self.version_line(r, before, i + 1 == revisions.len(), lang, chat);
+        let mut v = self.version_line(r, before, i + 1 == revisions.len(), lang);
         let empty = Employee::default();
         let was = before.map_or(&empty, |b| &b.employee);
         let fields: Vec<Value> = VersionField::ALL
@@ -150,15 +145,15 @@ impl Library {
         Ok(Some(employee))
     }
 
+    /// Chat `id`'s title as its list shows it, `None` once it is deleted: the history names the
+    /// chat a proposal was saved from.
+    fn chat_title(&self, id: &str) -> Option<String> {
+        let row = janus_base::config::logged(self.k.db.record(id), "reading the chat a proposal came from")??;
+        Some(janus_model::record::goal_title(&row.goal))
+    }
+
     /// One version as the history lists it.
-    fn version_line(
-        &self,
-        r: &Revision,
-        before: Option<&Revision>,
-        current: bool,
-        lang: Lang,
-        chat: ChatTitle,
-    ) -> Value {
+    fn version_line(&self, r: &Revision, before: Option<&Revision>, current: bool, lang: Lang) -> Value {
         let changed = match before {
             None => lang.pick("最早的一版", "The first version").to_string(),
             Some(b) => {
@@ -175,7 +170,7 @@ impl Library {
             "version": r.version,
             "title": tr!(lang, "第 {} 版", "Version {}", r.version),
             "when": self.k.clock().format(r.at, "%Y-%m-%d %H:%M"),
-            "by": editor_words(&r.by, lang, chat),
+            "by": editor_words(&r.by, lang, &|id| self.chat_title(id)),
             "reason": r.reason,
             "changed": changed,
             "current": current,
@@ -230,7 +225,7 @@ impl Library {
 }
 
 /// Who saved a version, for the person.
-fn editor_words(by: &Editor, lang: Lang, chat: ChatTitle) -> String {
+fn editor_words(by: &Editor, lang: Lang, chat: &dyn Fn(&str) -> Option<String>) -> String {
     match by {
         Editor::User => lang.pick("你", "You").into(),
         Editor::Proposal { chat: id } => match chat(id) {

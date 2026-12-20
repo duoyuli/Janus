@@ -29,6 +29,7 @@
 | `backend/crates/janus-kernel/src/told.rs` | 部分之间的事件：发生了什么（`Happened`：记录的状态变了、记录删了、团队删了、Agent 删了、资源库条目改了、会话在等座位、用户换了时区），由 `Kernel::tell` 依次交给登记的每个监听者（`Listener`）。服务在启动时登记一次（`Kernel::listen`），之前说的没人听到；总线不认识任何监听者所在的模块。服务对象自己当监听者时经 `weakly` 登记，总线不让它多活。监听者当场处理，耗时的事放到后台 |
 | `backend/crates/janus-kernel/src/http.rs` | 各部分的 HTTP 路由共用的东西：拒绝（`ApiError`）和最外层按请求的语言写出它的中间件（`word`），处理函数读请求用的提取器（`Wording` 经 `HasKernel` 读应用的语言，`Body`、`Params` 把读不了的请求体和查询参数说成文字），回复（`reply`、`ok`、`blocking`），请求来自谁（`Client`）和只给本机应用的层（`app_only`） |
 | `backend/crates/janus-kernel/src/prefs.rs` | 用户的全局选择，各是 `configs` 里自己一类的一行：应用语言（`/api/language`，见[注入的语言](../domains/20261031-goal_mode.md#prompt_language)）和 Janus 的时区（`/api/time-zone`，`Kernel::time_zone`、`Kernel::clock`，见 [Janus 的时区](../domains/20261202-time_zone.md)） |
+| `backend/crates/janus-kernel/src/api.rs` | kernel 的路由（`routes()`）：读和改应用语言、时区 |
 | `backend/crates/janus-kernel/src/records/mod.rs` | 每部分都读的记录（`RecordsDb`）：`runs`、`solos` 的一行是 `RecordRow`，记录的状态、事件日志和请求、删除一条记录连同它的索引，值班和管家派出的目标 Run（`dispatch_key`：`dispatched`、`dispatched_runs`、`dispatched_counts`）；子模块 `solos.rs` 是 Solo 自己的列，`chats.rs` 是对话的查询（`ChatsDb`：开过对话的项目、用户最近和哪个 Agent 对话，管家开对话时也读）。各部分自己的表和只有它问的查询跟着它放：目标 Run 的派发队列、尝试、输出和验证（`team/run/store/`，合并回分支的记录在 `merge_backs.rs`），命令（`engine/action/store.rs`），收件箱的推迟和忽略（`inbox/marks.rs`），用量（`usage/store.rs`），Skill 被读的次数（`library/store.rs`），Agent 最近给的命令（`engine/holding/store.rs`），团队记忆的 `memories` 表和记忆的类型（`MemoryKind`）在 `team/memory/store.rs`，管家的表在 `steward/store/`。`Db` 在 `janus-store`，Rust 不让别的包给它加方法，所以每处的查询是一个 trait（`RecordsDb`、`MemoryDb`、`StewardDb` 这类），用的地方 `use` 它 |
 | `backend/crates/janus-kernel/src/testkit.rs` | 一直编译、只有测试用：kernel 自己的测试用的 `kernel`、测试数据库 `temp_db`，以及只有测试才做的写入（`TestRecords`：直接插入一条记录、不按合法的状态变化改状态） |
 
@@ -64,7 +65,7 @@
 | `backend/crates/janus-agents/src/runtimes/packed.rs` | npm 包里压缩的程序（Grok 的 `grok`）：用 Janus 的 Node 解压到版本目录，核对发布方的签名，见 [npm 里压缩的程序](20261031-runtimes.md#packed_programs) |
 | `backend/crates/janus-agents/src/runtimes/view.rs` | Agent 卡片上运行组件那一行的文字：版本后的状态、版本菜单、上次安装失败时 Janus 的说明和悬停提示（`GET /api/runtimes`） |
 | `backend/src/setup/mod.rs` | 设置页读到的东西（`GET /api/setup` 和它下面的各页）：能不能开工（`readiness.rs`）和各页的文字（`view/`）。设置对象本身归各自的模块：Agent、数字员工、团队、资源库；语言和时区在 `janus-kernel` 的 `prefs.rs` |
-| `backend/crates/janus-agents/src/api.rs` | Agent 这部分的路由（`routes()`）：运行组件和它的安装日志、本机环境和试命令（只给本机应用）、Agent 的环境变量和编辑器的模板、复制本机配置的预览、新 Agent 的 id、跨 Run 的用量和价格同步。保存、删除、检查和登录 Agent 要碰上层（会话、绑定的数字员工），在服务的 `api/setup.rs` |
+| `backend/crates/janus-agents/src/api.rs` | Agent 这部分的路由（`routes()`）：保存 Agent、运行组件和它的安装日志、本机环境和试命令（只给本机应用）、Agent 的环境变量和编辑器的模板、复制本机配置的预览、新 Agent 的 id、跨 Run 的用量和价格同步。检查和登录 Agent 是会话层的路由（`janus-session` 的 `api.rs`）；删除 Agent 要先问有没有 Run 或 Solo 占着它，在服务的 `api/setup.rs` |
 | `backend/crates/janus-agents/src/env_text.rs` | Agent 的环境变量在编辑器里的文本：一个变量一行（`env_text`，私有值只写名字），认证方式的模板只补上文本里还没有的变量（`with_template`） |
 | `backend/crates/janus-agents/src/catalog.rs` | Agent 类型和登录方式 |
 | `backend/crates/janus-agents/src/kinds/` | Agent 的类型（`AgentKind`）和每种的 Profile 与驱动（[ADR](../decisions/20261211-agent_profiles.md)）：`codex.rs`、`claude.rs`、`pi/`、`opencode.rs`、`antigravity.rs`、`grok.rs` 各写一个 `static PROFILE` 和一个 `Driver`，`AgentKind::profile()` 是唯一按类型分支的地方。`Profile`（`profile.rs`）是事实：「添加 Agent」里的条目、运行组件（Pi 锁定的版本和随它写入的启动器、扩展在 `pi/`）、本机配置目录、隔离目录的变量或启动参数、CLI 路径的变量、默认变量和固定变量、API Key 的变量、环境变量是否可能带凭据、Janus 替它登录的方式、自定义 API 要填什么、默认权限模式和各模式的设置、`/goal`（`Goal`：在哪里报告、是否在这一轮之后推进、怎样清除）、系统层的通道、启动时的开场、是否先信任工作区、何时连 HTTP MCP、Skill 包的目录和形式、会话记录（`Records`：布局、读一行、累计用量）和每个会话留下的目录。能否当负责人、哪些通知是会话更新、目标状态在哪里、启动时的变量和会话记录的位置都由 `Profile` 的方法推出。`Driver` 只有每种 Agent 自己的代码：登录方式带来的变量、启动前整理隔离配置、打开会话和加载资源包的 `_meta`、复制本机配置的四步。服务说出的 Agent 名单由 `kinds::names` 和 `AgentKind::leads` 拼出 |
@@ -73,6 +74,7 @@
 | `backend/crates/janus-agents/src/sandbox.rs` | 每个 Agent、路由启动的每个 MCP 服务器各自的用户环境：自己的 HOME、XDG 目录和临时目录，从本机只带 `HOST_ENV` 里的几个变量（`sandbox_vars`、`sandbox_env`），以及只有 Janus 能设的变量（`is_sandbox_var`） |
 | `backend/crates/janus-agents/src/environment.rs` | Agent 私有凭据文件的读写、Claude 环境变量的公开和私有值及升级 |
 | `backend/crates/janus-session/src/checks.rs` | 配置检查（运行组件、启动命令、凭据、会话、试运行）和账号登录 |
+| `backend/crates/janus-session/src/api.rs` | 会话层的路由（`routes()`）：开始一个 Agent 的配置检查、账号登录 |
 | `backend/src/setup/readiness.rs` | 设置页读到的能不能开工：数字员工为什么不能运行、团队按原因归组的阻碍、新团队默认的成员 |
 | `backend/crates/janus-agents/src/session_options.rs` | 会话控制项的解析、数字员工保存的值、Plan 模式不运行的规则 |
 | `backend/crates/janus-agents/src/local_config.rs` | 「复制本机配置」的流程：按驱动给出的清单把本机 Agent 的设置（默认从 `Profile::home`）复制到隔离目录，读 shell 里的凭据变量，再由驱动删减 |
@@ -92,7 +94,7 @@
 | `backend/crates/janus-library/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
 | `backend/crates/janus-library/src/team.rs` | 团队（`Team`，编辑器送来的是 `TeamInput`），删除团队时说一声 `Happened::TeamGone`，它的值班和团队记忆由各自的监听者删；团队里还有某个数字员工时不能删它（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`）；由团队展开 Run 成员（`members_for`）和数字员工到成员快照的转换在会话层（`engine/session/member.rs`）；团队的共享资料在提示里的一节（`shared_context_section`，`Wins` 说冲突时谁为准） |
 | `backend/crates/janus-library/src/lib.rs` | 服务对象 `Library` 和资源库：资源（Skill、MCP 服务器）的类型、新建、编辑、导入、删除和应用读到的列表。子模块 `offers` 扫描本机目录和 Git 来源可导入的资源，`store` 和 `skill` 管理 Skill 内容，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`skill_list` 决定 Skill 页签的顺序和按来源的分组，`deliver` 生成资源包和会话参数，`skill_router` 生成唯一交给 Agent 的 `janus-skills` 和它的目录，`quality` 给出 Skill 描述好不好找的提示。见[资源库](../domains/20261116-resource_library.md) |
-| `backend/crates/janus-library/src/api.rs` | 资源库这部分的路由（`routes()`）：资源、Git 来源、推荐、MCP 编辑器，以及数字员工和团队里不用上层的那些（头像、文件、分组、绑定、恢复历史版本、统计、团队的共享资料草稿）。保存和删除数字员工、团队，历史版本的列表（要点名对话的标题）和设置页在服务的 `api/setup.rs` |
+| `backend/crates/janus-library/src/api.rs` | 资源库这部分的路由（`routes()`）：资源、Git 来源、推荐、MCP 编辑器，以及数字员工和团队：保存和删除、头像、文件、分组、绑定、历史版本（点名提议来自的对话时自己读记录）和恢复、统计、团队的共享资料草稿。设置页在服务的 `api/setup.rs` |
 | `backend/crates/janus-library/src/store.rs` | 资源库在记录上的查询（`LibraryDb`）：每个 Skill 被多少个会话读过、最近一次是什么时候（`skill_uses`） |
 | `backend/crates/janus-library/src/mcp/rpc.rs` | Janus 的 MCP 服务（`janus` 服务和资源库路由）共用的 JSON-RPC 外壳：`initialize` 的回答、结果和错误 |
 | `backend/crates/janus-library/src/mcp/client.rs` | 连到一个 MCP 服务器的连接（资源库路由和管家的连接器都用），不管传输方式（stdio 命令、Streamable HTTP、旧的 SSE）：回答服务器自己的请求，停止等待的请求在服务器上取消 |

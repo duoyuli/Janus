@@ -1,8 +1,9 @@
 //! The agents' HTTP routes (docs/interfaces/20261213-http_api_routes.md#routes): the runtimes and
 //! what installing them printed, what of the home folder agents see, an agent's environment and the
 //! editor's help with it, copying this Mac's configuration, and usage across every run with the
-//! prices its estimate uses. Saving, deleting, checking and signing in an agent touch the parts
-//! above (sessions, the employees bound to it), so the service serves those.
+//! prices its estimate uses, and saving an agent. Checking and signing one in are the session
+//! layer's (`janus_session::api`); deleting one asks whether a run holds it, so the service serves
+//! that.
 
 use crate::Agents;
 use crate::kinds::AgentKind;
@@ -32,6 +33,7 @@ impl HasKernel for Agents {
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn routes() -> Router<Arc<Agents>> {
     Router::new()
+        .route("/api/setup/agents", post(save_agent))
         .route("/api/agents/local-config", get(local_config))
         .route("/api/agents/new-id", get(suggest_id))
         .route("/api/agents/env-template", post(env_template))
@@ -43,6 +45,10 @@ pub fn routes() -> Router<Arc<Agents>> {
         .route("/api/host-env/try", post(try_host_command).route_layer(from_fn_with_state("试命令", app_only)))
         .route("/api/usage", get(usage))
         .route("/api/prices/sync", post(sync_prices))
+}
+
+async fn save_agent(State(agents): State<Arc<Agents>>, Body(input): Body<crate::AgentInput>) -> ApiResult {
+    reply(agents.save_agent(&input)?)
 }
 
 wire_enum! {
