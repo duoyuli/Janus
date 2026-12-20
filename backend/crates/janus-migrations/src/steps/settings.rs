@@ -8,12 +8,12 @@ use rusqlite::Transaction;
 use serde_json::Value;
 
 /// Data version 38.
-pub(crate) const LOOPS_KEEP_NO_TIME_ZONE: &str = "UPDATE configs SET data = json_remove(data, '$.schedule.tz') WHERE kind = 'loop' AND json_type(data, '$.schedule') = 'object';";
+pub const LOOPS_KEEP_NO_TIME_ZONE: &str = "UPDATE configs SET data = json_remove(data, '$.schedule.tz') WHERE kind = 'loop' AND json_type(data, '$.schedule') = 'object';";
 
 /// Data version 20: a Loop's `rhythm` becomes a `schedule` in the service's time zone. An interval
 /// comes round on the clock now (every 30 minutes: on the hour and the half hour); a self-paced
 /// Loop wakes every 30 minutes and can still ask for another time; a manual one has none.
-pub(crate) fn rhythm_to_schedule(tx: &Transaction) -> Result<usize> {
+pub fn rhythm_to_schedule(tx: &Transaction) -> Result<usize> {
     // The zone's IANA name, `UTC` when it has none.
     let tz = jiff::tz::TimeZone::system().iana_name().unwrap_or("UTC").to_string();
     edit_configs(tx, "loop", |_, o| {
@@ -34,13 +34,13 @@ pub(crate) fn rhythm_to_schedule(tx: &Transaction) -> Result<usize> {
 
 /// Data version 21: agents' HOME mirrors the person's home folder but a hidden list (`host_env`),
 /// which starts as the defaults; the paths shared one by one before (`host_link`) mean nothing now.
-pub(crate) fn drop_host_links(tx: &Transaction) -> Result<usize> {
+pub fn drop_host_links(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute("DELETE FROM configs WHERE kind = 'host_link'", [])?)
 }
 
 /// Data version 96: the switch of Settings › 手机访问 is stored under its name: the kind
 /// `lan_access` becomes `phone_access`.
-pub(crate) fn phone_access_is_named_so(tx: &Transaction) -> Result<usize> {
+pub fn phone_access_is_named_so(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute(
         "UPDATE configs SET kind = 'phone_access' WHERE kind = 'lan_access'
            AND NOT EXISTS (SELECT 1 FROM configs p WHERE p.kind = 'phone_access' AND p.id = configs.id)",
@@ -51,7 +51,7 @@ pub(crate) fn phone_access_is_named_so(tx: &Transaction) -> Result<usize> {
 /// Data version 111: every one-row setting is stored under the id `app` (`AppSetting`); code mode
 /// and the library's settings said `settings`. One already moved is left alone, so it can run
 /// again.
-pub(crate) fn app_settings_share_one_id(tx: &Transaction) -> Result<usize> {
+pub fn app_settings_share_one_id(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute(
         "UPDATE configs SET id = 'app' WHERE kind IN ('code_mode', 'library_settings') AND id = 'settings'",
         [],
@@ -60,6 +60,6 @@ pub(crate) fn app_settings_share_one_id(tx: &Transaction) -> Result<usize> {
 
 /// Data version 114: the steward's settings are an `AppSetting` too, under the id `app`; they said
 /// `steward`. One already moved is left alone, so it can run again.
-pub(crate) fn steward_settings_share_the_app_id(tx: &Transaction) -> Result<usize> {
+pub fn steward_settings_share_the_app_id(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute("UPDATE configs SET id = 'app' WHERE kind = 'steward' AND id = 'steward'", [])?)
 }

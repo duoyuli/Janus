@@ -1,4 +1,4 @@
-//! Upgrades of the steward (the assistant before it): its settings, briefs, messages, wiki, follow-ups and sources.
+//! Upgrades of the steward's data up to version 61, read with today's code.
 
 use super::*;
 use crate::steward::store::StewardDb;
@@ -10,7 +10,7 @@ use crate::steward::store::wiki::WikiDb;
 #[test]
 fn the_assistant_gets_a_name() {
     let path = temp_path("assistant-name");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     conn.execute(
@@ -23,104 +23,18 @@ fn the_assistant_gets_a_name() {
     .unwrap();
     rewind(&conn, 36);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let s = config(&conn, "steward", "app");
     assert_eq!((s["name"].as_str(), s["model"].as_str()), (Some(""), Some("m")));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
 }
 
-/// Version 39: every brief written before has its row in the assistant's log, which says today's
-/// brief was written even once the person deletes it; the conversation gets none.
-#[test]
-fn briefs_get_their_log_rows() {
-    let path = temp_path("brief-log");
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    before_steward(&conn);
-    conn.execute_batch(
-        "INSERT INTO assistant_messages (id, kind, text, at) VALUES ('b1', 'brief', '今日简报', 100);
-         INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '好的', 200);",
-    )
-    .unwrap();
-    rewind(&conn, 38);
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    let rows: Vec<(String, String, i64)> = conn
-        .prepare("SELECT kind, data, at FROM steward_activity")
-        .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .unwrap()
-        .collect::<rusqlite::Result<_>>()
-        .unwrap();
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    let (kind, data, at) = &rows[0];
-    assert_eq!(
-        (kind.as_str(), serde_json::from_str::<Value>(data).unwrap(), *at),
-        ("brief", json!({ "brief": "b1", "collected": [] }), 100)
-    );
-}
-
-/// Version 41: the organizing interval is kept in minutes. Only with the brief (0) becomes a day,
-/// which a brief resets just the same; hours become minutes, and 12, no longer a choice, 8 hours.
-#[test]
-fn the_organizing_interval_turns_into_minutes() {
-    let path = temp_path("organize-minutes");
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    before_steward(&conn);
-    for (id, hours) in [("a0", 0), ("a2", 2), ("a12", 12)] {
-        let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30", "organizeEvery": hours });
-        conn.execute(
-            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', ?1, ?2, 0)",
-            params![id, s.to_string()],
-        )
-        .unwrap();
-    }
-    rewind(&conn, 40);
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    // Then version 55 keeps 15 minutes to 4 hours: a day and 8 hours become 4 hours.
-    for (id, minutes) in [("a0", 240), ("a2", 120), ("a12", 240)] {
-        let s = config(&conn, "steward", id);
-        assert_eq!((s["organizeMinutes"].as_u64(), s.get("organizeEvery")), (Some(minutes), None), "{id}: {s}");
-    }
-}
-
-/// Version 55: the interval keeps 15 minutes to 4 hours; each other one takes the nearest.
-#[test]
-fn the_organizing_interval_takes_the_nearest_choice_left() {
-    let path = temp_path("organize-choices");
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    for (id, minutes) in
-        [("m5", 5), ("m10", 10), ("m30", 30), ("m60", 60), ("m120", 120), ("m480", 480), ("m1440", 1440)]
-    {
-        let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "organizeMinutes": minutes });
-        conn.execute(
-            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', ?1, ?2, 0)",
-            params![id, s.to_string()],
-        )
-        .unwrap();
-    }
-    rewind(&conn, 54);
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    for (id, minutes) in
-        [("m5", 15), ("m10", 15), ("m30", 30), ("m60", 60), ("m120", 120), ("m480", 240), ("m1440", 240)]
-    {
-        assert_eq!(config(&conn, "steward", id)["organizeMinutes"], minutes, "{id}");
-    }
-}
-
 /// Version 42: sessions sources read Janus's own chats and team runs too; other sources none.
 #[test]
 fn sessions_sources_read_janus_chats_and_teams() {
     let path = temp_path("janus-records");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     for (id, kind) in [("s1", "sessions"), ("s2", "folder")] {
@@ -133,7 +47,7 @@ fn sessions_sources_read_janus_chats_and_teams() {
     }
     rewind(&conn, 41);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward_source", "s1")["janus"], json!(["chats", "runs"]), "Janus runs since version 93");
     assert_eq!(config(&conn, "steward_source", "s2")["janus"], json!([]));
@@ -145,7 +59,7 @@ fn sessions_sources_read_janus_chats_and_teams() {
 #[test]
 fn picked_notification_apps_become_collected_only() {
     let path = temp_path("app-tiers");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     for (id, kind, apps) in [("n1", "notifications", json!(["com.a", "com.b"])), ("f1", "folder", json!([]))] {
@@ -175,7 +89,7 @@ fn picked_notification_apps_become_collected_only() {
     .unwrap();
     rewind(&conn, 42);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let mut items = conn.prepare("SELECT id FROM steward_items ORDER BY id").unwrap();
     let items: Vec<String> = items.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
@@ -196,7 +110,7 @@ fn picked_notification_apps_become_collected_only() {
 #[test]
 fn messages_say_they_were_said_in_the_app() {
     let path = temp_path("message-via");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     conn.execute_batch(
@@ -209,7 +123,7 @@ fn messages_say_they_were_said_in_the_app() {
     .unwrap();
     rewind(&conn, 43);
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     let via: Vec<crate::steward::store::Via> = db.messages(0).unwrap().into_iter().map(|m| m.via).collect();
     assert_eq!(via, [crate::steward::store::Via::App, crate::steward::store::Via::App]);
     assert!(db.wechat_link().unwrap().is_none());
@@ -222,23 +136,13 @@ fn messages_say_they_were_said_in_the_app() {
     }
 }
 
-/// What version 45 added, taken out again: a database as version 44 left it.
-fn undo_45(conn: &Connection) {
-    conn.execute_batch(
-        "DROP TABLE assistant_grant; DROP TABLE assistant_events; DROP TABLE assistant_batches;
-         DROP TABLE assistant_batch_members; DROP TABLE assistant_attempts; DROP TABLE assistant_decisions;
-         DROP TABLE assistant_digests; DROP TABLE assistant_digest_members; DROP TABLE assistant_tells;",
-    )
-    .unwrap();
-}
-
 /// Version 45: the assistant's settings got proactive judging and the quiet hours, and the judging
 /// tables; version 75 takes them all out again, and settings from before either reach the latest
 /// shape.
 #[test]
 fn settings_from_before_judging_reach_the_shape_after_it() {
     let path = temp_path("proactive");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30", "organizeMinutes": 1440 });
@@ -250,7 +154,7 @@ fn settings_from_before_judging_reach_the_shape_after_it() {
     undo_45(&conn);
     rewind(&conn, 44);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let s = config(&conn, "steward", "app");
     assert!(["proactive", "quietFrom", "quietTo"].iter().all(|k| s.get(k).is_none()), "{s}");
@@ -265,7 +169,7 @@ fn settings_from_before_judging_reach_the_shape_after_it() {
 #[test]
 fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
     let path = temp_path("judge-always");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     let apps = json!([
@@ -283,7 +187,7 @@ fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
     }
     rewind(&conn, 45);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward_source", "n1")["apps"], json!(["com.a", "com.b", "com.c"]));
     assert_eq!(config(&conn, "steward_source", "n2")["apps"], json!(["com.d"]));
@@ -295,7 +199,7 @@ fn apps_judged_in_the_quiet_hours_too_are_judged_as_the_others() {
 #[test]
 fn messages_from_before_pictures_have_none() {
     let path = temp_path("message-images");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     conn.execute_batch(
@@ -305,7 +209,7 @@ fn messages_from_before_pictures_have_none() {
     .unwrap();
     rewind(&conn, 46);
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     let m = db.messages(0).unwrap();
     assert_eq!((m[0].text.as_str(), m[0].via, m[0].images.len()), ("你好", crate::steward::store::Via::Wechat, 0));
 }
@@ -315,7 +219,7 @@ fn messages_from_before_pictures_have_none() {
 #[test]
 fn briefs_do_not_go_to_wechat_until_chosen() {
     let path = temp_path("brief-weixin");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30",
@@ -328,7 +232,7 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
     conn.execute_batch("DROP TABLE assistant_weixin_outbox;").unwrap();
     rewind(&conn, 47);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["briefWechat"], json!(false), "briefWechat since version 93");
     // What became of the briefs in WeChat is in the outbox since version 67.
@@ -342,7 +246,7 @@ fn briefs_do_not_go_to_wechat_until_chosen() {
 #[test]
 fn todos_become_follow_ups_and_the_memory_goes() {
     let path = temp_path("follow-ups");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     conn.execute_batch(
@@ -360,7 +264,7 @@ fn todos_become_follow_ups_and_the_memory_goes() {
     .unwrap();
     rewind(&conn, 51);
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     let f = db.follow_up("t1").unwrap().unwrap();
     assert_eq!((f.text.as_str(), f.due, f.created_at), ("回复王总", Some(500), 100));
     assert!(f.team.is_none() && f.page.is_none() && f.sent.is_none());
@@ -386,7 +290,7 @@ fn todos_become_follow_ups_and_the_memory_goes() {
 fn the_assistant_becomes_the_steward() {
     let path = temp_path("steward");
     let home = home_of(&path).to_path_buf();
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     super::before_solos(&conn);
@@ -422,7 +326,7 @@ fn the_assistant_becomes_the_steward() {
         std::fs::write(home.join(file), text).unwrap();
     }
     std::fs::create_dir_all(home.join("cache/assistant/v1/node_modules")).unwrap();
-    open(&path).unwrap();
+    open_db(&path).unwrap();
 
     let conn = Connection::open(&path).unwrap();
     let old: i64 =
@@ -466,7 +370,7 @@ fn wiki_pages_go_into_folders_for_their_kind() {
     use janus_base::lang::Lang;
     let path = temp_path("wiki-folders");
     let home = home_of(&path).to_path_buf();
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let wiki = Layout::new(&home).steward_wiki();
     let store = Store::new(wiki.clone(), Lang::Zh);
     store.ensure(Lang::Zh).unwrap();
@@ -483,7 +387,7 @@ fn wiki_pages_go_into_folders_for_their_kind() {
 
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
-    let step = Step::Home(steps::steward::wiki_into_folders);
+    let step = Step::Home(janus_migrations::steps::steward::wiki_into_folders);
     assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 4);
     tx.commit().unwrap();
     assert_eq!(store.names(), ["人/张三", "我", "随笔", "项目/Janus"]);
@@ -511,7 +415,7 @@ fn suggestions_name_their_page_by_its_path() {
     use janus_base::lang::Lang;
     let path = temp_path("suggestion-paths");
     let home = home_of(&path).to_path_buf();
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let store = Store::new(Layout::new(&home).steward_wiki(), Lang::Zh);
     store.ensure(Lang::Zh).unwrap();
     store.write("人/张三", "# 张三\n").unwrap();
@@ -526,7 +430,7 @@ fn suggestions_name_their_page_by_its_path() {
         .unwrap();
     }
     let tx = conn.transaction().unwrap();
-    let step = Step::Home(steps::steward::suggestions_name_pages_by_path);
+    let step = Step::Home(janus_migrations::steps::steward::suggestions_name_pages_by_path);
     assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 1);
     tx.commit().unwrap();
     let pages: Vec<String> = conn
@@ -541,81 +445,12 @@ fn suggestions_name_their_page_by_its_path() {
     assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 0, "a second run changes nothing");
 }
 
-/// Version 56: each brief keeps how many items came in before it, from the collection rows it
-/// replaces; once the wiki has been written, the next look reads on from the upgrade, not a
-/// month back; and folder changes made keep the folder they were made in.
-#[test]
-fn briefs_keep_what_came_in_and_looks_read_on() {
-    let path = temp_path("brief-collected");
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    before_steward_names(&conn);
-    conn.execute_batch(
-        r#"INSERT INTO steward_log (id, kind, data, at) VALUES
-             ('c1', 'collected', '{"source":"s1","name":"收件箱","count":2}', 100),
-             ('c2', 'collected', '{"source":"s1","name":"收件箱","count":3}', 150),
-             ('b1', 'brief', '{"brief":"m1"}', 200),
-             ('c3', 'collected', '{"source":"s2","name":"通知","count":1}', 250),
-             ('b2', 'brief', '{"brief":"m2"}', 300),
-             ('w1', 'wiki', '{"commit":"abc"}', 310),
-             ('a1', 'applied', '{"source":"s1","done":[]}', 320),
-             ('a2', 'applied', '{"source":"gone","done":[]}', 330);
-           INSERT INTO configs (kind, id, data, updated_at)
-             VALUES ('steward_source', 's1', '{"kind":"folder","path":"/Users/me/Downloads"}', 0);"#,
-    )
-    .unwrap();
-    rewind(&conn, 55);
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    let rows: Vec<(String, String, String)> = conn
-        .prepare("SELECT id, kind, data FROM steward_activity ORDER BY at, id")
-        .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .unwrap()
-        .collect::<rusqlite::Result<_>>()
-        .unwrap();
-    let data = |id: &str| -> Value { serde_json::from_str(&rows.iter().find(|r| r.0 == id).unwrap().2).unwrap() };
-    assert!(rows.iter().all(|r| r.1 != "collected"), "{rows:?}");
-    assert_eq!(data("b1")["collected"], json!([{ "source": "s1", "name": "收件箱", "count": 5 }]));
-    assert_eq!(data("b2")["collected"], json!([{ "source": "s2", "name": "通知", "count": 1 }]));
-    let organized = rows.iter().filter(|r| r.1 == "organized").count();
-    assert_eq!(organized, 1, "the wiki was written: the next look reads on from now");
-    assert!(data("l-organized-56")["until"].as_i64().unwrap() > 1_000_000_000_000);
-    // Version 57 then drops what folder changes left: the steward no longer changes folders.
-    assert!(rows.iter().all(|r| r.1 != "applied"), "{rows:?}");
-}
-
-/// Version 58: a follow-up keeps why the steward closed it; those there were open, or the person's.
-#[test]
-fn follow_ups_keep_why_the_steward_closed_them() {
-    let path = temp_path("follow-up-closed");
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    conn.execute_batch(
-        "ALTER TABLE steward_follow_ups DROP COLUMN closed_why;
-         ALTER TABLE steward_follow_ups RENAME COLUMN closed_at TO done_at;
-         INSERT INTO steward_follow_ups (id, text, created_at, done_at) VALUES ('t1', '回复', 0, 5);",
-    )
-    .unwrap();
-    rewind(&conn, 57);
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    let (done, why): (Option<i64>, Option<String>) = conn
-        .query_row("SELECT closed_at, closed_why FROM steward_follow_ups WHERE id = 't1'", [], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
-        .unwrap();
-    assert_eq!((done, why), (Some(5), None), "ticked off by the person");
-}
-
 /// Version 104: a follow-up has a state; `done_at` is `closed_at`. One open stays open, one with
 /// the steward's grounds is closed by it, the rest were ticked off by the person.
 #[test]
 fn follow_ups_have_a_state() {
     let path = temp_path("follow-up-state");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
         "ALTER TABLE steward_follow_ups DROP COLUMN state;
@@ -626,7 +461,7 @@ fn follow_ups_have_a_state() {
     .unwrap();
     rewind(&conn, 103);
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     let state = |id: &str| {
         let f = db.follow_up(id).unwrap().unwrap();
         (f.state(), f.standing.closed_at())
@@ -637,201 +472,12 @@ fn follow_ups_have_a_state() {
     assert_eq!(state("closed"), (FollowUpState::Closed, Some(6)));
 }
 
-/// Version 57: the steward no longer tidies folders: proposals and their log rows go, and a folder
-/// source loses `organize`.
-#[test]
-fn folder_tidying_goes() {
-    let path = temp_path("no-folder-changes");
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    before_steward_names(&conn);
-    conn.execute_batch(
-        r#"INSERT INTO steward_log (id, kind, data, at) VALUES
-             ('p1', 'proposed', '{"proposal":"p1","title":"t","count":1}', 100),
-             ('a1', 'applied', '{"proposal":"p1","done":[]}', 200),
-             ('f1', 'follow_up', '{"followUp":"t1","text":"x"}', 300);
-           INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 's1',
-             '{"id":"s1","kind":"folder","name":"x","enabled":true,"path":"/x","records":[],"janus":[],"apps":[],"organize":true,"createdAt":0}', 0);"#,
-    )
-    .unwrap();
-    rewind(&conn, 56);
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    let kinds: Vec<String> = conn
-        .prepare("SELECT kind FROM steward_activity")
-        .unwrap()
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    assert_eq!(kinds, ["follow_up"]);
-    let tables: i64 = conn
-        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'steward_proposals'", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(tables, 0);
-    let source = config(&conn, "steward_source", "s1");
-    assert!(source.get("organize").is_none() && source["path"] == "/x", "{source}");
-}
-
-/// Version 60: a Gmail connector reads over IMAP with a password and a GitHub one signs in
-/// through the browser; both lose their old sign-in, a Notion one keeps its own.
-#[test]
-fn gmail_and_github_connectors_sign_in_anew() {
-    let path = temp_path("connectors-sign-in-anew");
-    let home = home_of(&path).to_path_buf();
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    let source = |id: &str, preset: &str, login: &str| {
-        format!(
-            r#"INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', '{id}',
-                 '{{"id":"{id}","connector":{{"preset":"{preset}","url":"https://x/mcp","transport":"http","login":"{login}"}}}}', 0);"#
-        )
-    };
-    conn.execute_batch(
-        &[source("g", "gmail", "oauth"), source("h", "github", "token"), source("n", "notion", "oauth")].concat(),
-    )
-    .unwrap();
-    rewind(&conn, 59);
-    drop(conn);
-    let secrets = Layout::new(&home).steward_sources_secrets();
-    std::fs::create_dir_all(&secrets).unwrap();
-    for id in ["g", "h", "n"] {
-        std::fs::write(secrets.join(format!("{id}.json")), "{}").unwrap();
-    }
-
-    let mut conn = Connection::open(&path).unwrap();
-    let tx = conn.transaction().unwrap();
-    let step = Step::Home(steps::steward::gmail_over_imap_and_github_in_the_browser);
-    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 2);
-    tx.commit().unwrap();
-    let c = |id: &str| config(&conn, "steward_source", id)["connector"].clone();
-    assert_eq!(
-        (c("g")["url"].as_str(), c("g")["transport"].as_str(), c("g")["login"].as_str()),
-        (Some("imaps://imap.gmail.com:993"), Some("imap"), Some("password"))
-    );
-    assert_eq!(c("h")["login"], "oauth");
-    assert_eq!(c("n"), json!({ "preset": "notion", "url": "https://x/mcp", "transport": "http", "login": "oauth" }));
-    assert!(!secrets.join("g.json").exists() && !secrets.join("h.json").exists());
-    assert!(secrets.join("n.json").exists(), "Notion keeps its sign-in");
-}
-
-/// Version 61: what came in from Messages, Contacts and Photos goes; WeChat's stays.
-#[test]
-fn red_line_notifications_are_forgotten() {
-    let path = temp_path("red-line-notifications");
-    drop(open(&path).unwrap());
-    let mut conn = Connection::open(&path).unwrap();
-    super::tables_before_judging_went(&conn, "steward_");
-    conn.execute_batch(
-        r#"INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 'n',
-             '{"id":"n","kind":"notifications","apps":[{"app":"com.apple.MobileSMS","tier":"judge"},
-               {"app":"com.tencent.xinWeChat","tier":"collect"},{"app":"com.apple.Photos","tier":"off"}]}', 0);
-           INSERT INTO steward_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
-             delivered_at) VALUES
-             ('v1', 'n', 'com.apple.MobileSMS', 'a', 'uuid', 'd', '妈妈', '', '验证码 1234', 1),
-             ('v2', 'n', 'com.tencent.xinWeChat', 'b', 'uuid', 'd', '同事', '', '开会', 1),
-             ('v3', 'n', 'com.apple.Photos', '7:9@1.5', 'row', 'd', '回忆', '', '去年今天', 1);
-           INSERT INTO steward_items (id, source, key, title, body, at, seen_at) VALUES
-             ('i1', 'n', 'uuid:a', 'com.apple.MobileSMS · 妈妈', '验证码 1234', 1, 1),
-             ('i2', 'n', 'uuid:b', 'com.tencent.xinWeChat · 同事', '开会', 1, 1),
-             ('i3', 'n', 'row:7:9@1.5', 'com.apple.Photos · 回忆', '去年今天', 1, 1);"#,
-    )
-    .unwrap();
-
-    let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::steward::red_line_notifications_forgotten);
-    assert_eq!(apply(&tx, &step, None).unwrap(), 2);
-    tx.commit().unwrap();
-    let items: Vec<String> = conn
-        .prepare("SELECT id FROM steward_items")
-        .unwrap()
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    assert_eq!(items, ["i2"]);
-    let words: Vec<(String, Option<String>)> = conn
-        .prepare("SELECT id, body FROM steward_evidence ORDER BY id")
-        .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    assert_eq!(words, [("v1".into(), None), ("v2".into(), Some("开会".into())), ("v3".into(), None)]);
-    assert_eq!(
-        config(&conn, "steward_source", "n")["apps"],
-        json!([{ "app": "com.tencent.xinWeChat", "tier": "collect" }])
-    );
-}
-
-/// Version 72: the steward may tidy a folder only once the person picks how often; the folders
-/// there are only read, and plans have a table of their own.
-#[test]
-fn folders_there_are_not_tidied_after_the_upgrade() {
-    let path = temp_path("tidy");
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    conn.execute_batch(
-        r#"DROP TABLE steward_tidy_plans;
-           INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 's1',
-             '{"id":"s1","kind":"folder","name":"","enabled":true,"path":"/x","records":[],"janus":[],"apps":[],"connector":null,"createdAt":0}', 0);"#,
-    )
-    .unwrap();
-    rewind(&conn, 71);
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "steward_source", "s1")["tidy"], "off");
-    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_tidy_plans", [], |r| r.get(0)).unwrap();
-    assert_eq!(n, 0);
-}
-
-/// Version 74: the conversation goes on across days. One there begins with its oldest message
-/// still there, so the briefs from before a clear stay out; none begins at the upgrade.
-#[test]
-fn the_conversation_begins_with_its_oldest_message_after_the_upgrade() {
-    for (name, rows, since) in [
-        (
-            "conversation",
-            "INSERT INTO steward_messages (id, kind, text, at) VALUES ('b0', 'brief', '旧简报', 100), ('u1', 'user', '你好', 200), ('a1', 'reply', '好', 300);",
-            Some(200),
-        ),
-        (
-            "briefs-only",
-            "INSERT INTO steward_messages (id, kind, text, at) VALUES ('b0', 'brief', '旧简报', 100);",
-            None,
-        ),
-    ] {
-        let path = temp_path(name);
-        drop(open(&path).unwrap());
-        let conn = Connection::open(&path).unwrap();
-        before_steward_names(&conn);
-        conn.execute_batch(&format!("DROP TABLE steward_context; {rows}")).unwrap();
-        rewind(&conn, 73);
-        drop(conn);
-        let before = janus_base::util::now_ms();
-        open(&path).unwrap();
-        let conn = Connection::open(&path).unwrap();
-        let (got, summary): (i64, Option<String>) = conn
-            .query_row("SELECT since, summary FROM steward_conversation WHERE id = 1", [], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })
-            .unwrap();
-        match since {
-            Some(at) => assert_eq!(got, at, "{name}"),
-            None => assert!(got >= before / 1000 * 1000, "{name}: begins at the upgrade ({got})"),
-        }
-        assert_eq!(summary, None, "{name}");
-    }
-}
-
 /// Version 83: where reading each notifications source got to moves from `steward_notice_cursors`
 /// to `steward_notification_cursors`, rows and all; a second run changes nothing.
 #[test]
 fn notice_cursors_become_notification_cursors() {
     let path = temp_path("notification-cursors");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
         "ALTER TABLE steward_notification_cursors RENAME TO steward_notice_cursors;
@@ -840,7 +486,7 @@ fn notice_cursors_become_notification_cursors() {
     .unwrap();
     rewind(&conn, 82);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let row: (String, f64, i64, i64, i64) = conn
         .query_row("SELECT source, delivered, rec_id, file, at FROM steward_notification_cursors", [], |r| {
@@ -854,7 +500,7 @@ fn notice_cursors_become_notification_cursors() {
     assert_eq!(old, 0, "the old table is gone");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::steward::notification_cursors_are_named_so);
+    let step = Step::Custom(janus_migrations::steps::steward::notification_cursors_are_named_so);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -862,7 +508,7 @@ fn notice_cursors_become_notification_cursors() {
 #[test]
 fn the_steward_may_use_the_library() {
     let path = temp_path("steward-library");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
                     "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [], "wikiRemote": null });
@@ -873,7 +519,7 @@ fn the_steward_may_use_the_library() {
     .unwrap();
     rewind(&conn, 98);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["library"], json!(true));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -883,7 +529,7 @@ fn the_steward_may_use_the_library() {
 #[test]
 fn the_steward_thinks_high_unless_lowered() {
     let path = temp_path("steward-thinking");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let s = json!({ "name": "", "api": "anthropic", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
                     "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [], "wikiRemote": null,
@@ -895,7 +541,7 @@ fn the_steward_thinks_high_unless_lowered() {
     .unwrap();
     rewind(&conn, 114);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["thinking"], json!("high"));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -906,7 +552,7 @@ fn the_steward_thinks_high_unless_lowered() {
 #[test]
 fn the_steward_tells_of_other_runs_unless_turned_off() {
     let path = temp_path("steward-other-runs");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let s = json!({ "name": "", "api": "anthropic", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1,
                     "briefAt": 510, "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [],
@@ -918,7 +564,7 @@ fn the_steward_tells_of_other_runs_unless_turned_off() {
     .unwrap();
     rewind(&conn, 115);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["otherRuns"], json!(true));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -928,7 +574,7 @@ fn the_steward_tells_of_other_runs_unless_turned_off() {
 #[test]
 fn the_steward_may_run_commands() {
     let path = temp_path("steward-shell");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": 1, "briefAt": 510,
                     "briefWechat": false, "organizeMinutes": 30, "keyVersion": "", "teams": {}, "me": [], "wikiRemote": null,
@@ -940,7 +586,7 @@ fn the_steward_may_run_commands() {
     .unwrap();
     rewind(&conn, 99);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let after = config(&conn, "steward", "app");
     assert_eq!((after["shell"].clone(), after["library"].clone()), (json!(true), json!(false)));
@@ -952,7 +598,7 @@ fn the_steward_may_run_commands() {
 #[test]
 fn what_was_handed_off_went_to_teams() {
     let path = temp_path("handoffs");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 104);
     conn.execute_batch(
@@ -970,7 +616,7 @@ fn what_was_handed_off_went_to_teams() {
     )
     .unwrap();
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     let d = db.dispatch_of_run("r1").unwrap().unwrap();
     assert_eq!(d.to, crate::steward::store::teams::DispatchTo::Team("ws".into()));
     assert_eq!(d.chat_sends, 0);
@@ -987,7 +633,7 @@ fn what_was_handed_off_went_to_teams() {
     assert_eq!(origin, 1);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::steward::dispatches_go_to_chats);
+    let step = Step::Custom(janus_migrations::steps::steward::dispatches_go_to_chats);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -997,7 +643,7 @@ fn what_was_handed_off_went_to_teams() {
 #[test]
 fn items_say_where_they_came_from() {
     let path = temp_path("item-places");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 111);
     let sessions = json!({ "id": "s1", "kind": "sessions", "name": "", "enabled": true, "path": "",
@@ -1023,7 +669,7 @@ fn items_say_where_they_came_from() {
     )
     .unwrap();
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let places: Vec<(String, String, String)> = conn
         .prepare("SELECT id, place_kind, place FROM steward_items ORDER BY id")
@@ -1051,7 +697,7 @@ fn items_say_where_they_came_from() {
 fn connectors_keep_only_their_own_way() {
     use crate::steward::connectors::{McpLogin, Transport, Way};
     let path = temp_path("connector-ways");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 112);
     let connector = |preset: &str, transport: &str, login: &str, header: &str| {
@@ -1077,7 +723,7 @@ fn connectors_keep_only_their_own_way() {
         .unwrap();
     }
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let kept = |id: &str| {
         let c = &config(&conn, "steward_source", id)["connector"];
@@ -1102,7 +748,7 @@ fn connectors_keep_only_their_own_way() {
     drop(conn);
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::steward::connectors_keep_only_their_own_way);
+    let step = Step::Custom(janus_migrations::steps::steward::connectors_keep_only_their_own_way);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -1111,7 +757,7 @@ fn connectors_keep_only_their_own_way() {
 #[test]
 fn steward_settings_share_the_app_id() {
     let path = temp_path("steward-settings-app-id");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
     s["name"] = json!("小管");
@@ -1124,14 +770,14 @@ fn steward_settings_share_the_app_id() {
     assert!(conn.query_row("SELECT 1 FROM configs WHERE kind = 'steward' AND id = 'steward'", [], |_| Ok(())).is_ok());
     drop(conn);
 
-    let (db, report) = open(&path).unwrap();
+    let (db, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2)]);
     assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["name"], "小管");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::settings::steward_settings_share_the_app_id);
+    let step = Step::Custom(janus_migrations::steps::settings::steward_settings_share_the_app_id);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -1142,7 +788,7 @@ fn steward_settings_share_the_app_id() {
 fn accounts_and_the_revisit_keep_the_times_they_had() {
     use crate::steward::connectors::CollectEvery;
     let path = temp_path("steward-intervals");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
     s.as_object_mut().unwrap().remove("revisitAt");
@@ -1176,7 +822,7 @@ fn accounts_and_the_revisit_keep_the_times_they_had() {
     }
     rewind(&conn, 120);
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let stored = |id: &str| config(&conn, "steward_source", id)["connector"].get("every").cloned();
     assert_eq!(
@@ -1191,7 +837,7 @@ fn accounts_and_the_revisit_keep_the_times_they_had() {
     drop(conn);
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::steward::accounts_pick_how_often);
+    let step = Step::Custom(janus_migrations::steps::steward::accounts_pick_how_often);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -1203,7 +849,7 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     use crate::steward::store::teams::{Asked, DispatchTarget};
     use crate::steward::store::wiki::NotedBy;
     let path = temp_path("follow-up-sources");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 122);
     conn.execute_batch(
@@ -1216,7 +862,7 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     )
     .unwrap();
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     let sent = db.follow_up("f1").unwrap().unwrap();
     assert_eq!(sent.by, NotedBy::Steward);
     let to = sent.sent.unwrap();
@@ -1230,7 +876,7 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::steward::follow_ups_go_to_chats);
+    let step = Step::Custom(janus_migrations::steps::steward::follow_ups_go_to_chats);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -1240,7 +886,7 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
 fn follow_ups_keep_the_consolidation_they_came_from() {
     use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
     let path = temp_path("follow-up-consolidations");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 123);
     conn.execute_batch(
@@ -1248,7 +894,7 @@ fn follow_ups_keep_the_consolidation_they_came_from() {
     )
     .unwrap();
     drop(conn);
-    let (db, _) = open(&path).unwrap();
+    let (db, _) = open_db(&path).unwrap();
     assert_eq!(db.follow_up("f1").unwrap().unwrap().by, NotedBy::Steward);
     let f = |id: &str| FollowUp {
         id: id.into(),
@@ -1268,7 +914,7 @@ fn follow_ups_keep_the_consolidation_they_came_from() {
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::steward::follow_ups_keep_their_consolidation);
+    let step = Step::Custom(janus_migrations::steps::steward::follow_ups_keep_their_consolidation);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -1278,7 +924,7 @@ fn follow_ups_keep_the_consolidation_they_came_from() {
 #[test]
 fn team_messages_are_keyed_by_their_event() {
     let path = temp_path("team-messages-by-event");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(
         "DROP TABLE steward_team_messages;
@@ -1293,7 +939,7 @@ fn team_messages_are_keyed_by_their_event() {
     rewind(&conn, 125);
     drop(conn);
     let before = janus_base::util::now_ms();
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let rows: Vec<(String, String, i64, i64)> = conn
         .prepare("SELECT message, run_id, seq, n FROM steward_team_messages ORDER BY n")
@@ -1320,6 +966,16 @@ fn team_messages_are_keyed_by_their_event() {
     assert!(read_to >= before, "read from the upgrade on");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::steward::team_messages_catch_up_as_one);
+    let step = Step::Custom(janus_migrations::steps::steward::team_messages_catch_up_as_one);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
+}
+
+/// What version 45 added, taken out again: a database as version 44 left it.
+fn undo_45(conn: &Connection) {
+    conn.execute_batch(
+        "DROP TABLE assistant_grant; DROP TABLE assistant_events; DROP TABLE assistant_batches;
+         DROP TABLE assistant_batch_members; DROP TABLE assistant_attempts; DROP TABLE assistant_decisions;
+         DROP TABLE assistant_digests; DROP TABLE assistant_digest_members; DROP TABLE assistant_tells;",
+    )
+    .unwrap();
 }

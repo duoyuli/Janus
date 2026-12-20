@@ -1,0 +1,129 @@
+//! Data upgrade tests: old data reaches the latest shape, and a shape change cannot ship without
+//! a migration.
+
+use super::*;
+use crate::testkit::*;
+use serde_json::json;
+
+// The upgrades of each area are in their own file under `migrations/tests/`; this file keeps the
+// helpers and the checks of the whole: versions, backups, the data shape. A new migration's test
+// goes into its area's file, or a new one.
+mod agents;
+mod employees;
+mod runs;
+mod steward;
+
+#[test]
+fn versions_count_up_from_one() {
+    for (i, m) in MIGRATIONS.iter().enumerate() {
+        assert_eq!(m.version as usize, i + 1, "{}", m.name);
+        assert!(!m.name.is_empty() && !m.steps.is_empty());
+        for step in m.steps {
+            if let Step::UndoneBy(later) = step {
+                assert!(*later > m.version && MIGRATIONS.iter().any(|n| n.version == *later), "{}", m.name);
+                assert_eq!(undone_by(m.version), Some(*later));
+            }
+        }
+    }
+}
+
+#[test]
+fn a_new_database_starts_at_the_latest_version_without_a_backup() {
+    let path = temp_path("fresh");
+    let (db, report) = open_db(&path).unwrap();
+    assert_eq!((report.from, report.to, db.data_version().unwrap()), (0, latest(), latest()));
+    assert!(report.backup.is_none(), "nothing to back up");
+    assert!(!home_of(&path).join("backups").exists());
+}
+
+#[test]
+fn a_database_from_a_newer_janus_is_refused() {
+    let path = temp_path("newer");
+    open_db(&path).unwrap();
+    Connection::open(&path).unwrap().pragma_update(None, "user_version", latest() + 1).unwrap();
+    let err = open_db(&path).err().expect("refused").to_string();
+    assert!(err.contains("更新的 Janus") && err.contains("backups"), "{err}");
+}
+
+/// Field steps change only what they apply to, so running one again changes nothing.
+#[test]
+fn field_steps_apply_once() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(BASELINE).unwrap();
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('workspace', 'w', ?1, 1)",
+        params![json!({ "id": "w", "old": 1, "keep": true }).to_string()],
+    )
+    .unwrap();
+    let tx = conn.transaction().unwrap();
+    let steps = [
+        Step::Add { at: Target::Config("workspace"), field: "limit", default: || json!(4) },
+        Step::Add { at: Target::Config("workspace"), field: "keep", default: || json!(false) },
+        Step::Drop { at: Target::Config("workspace"), field: "old" },
+        Step::Drop { at: Target::Config("workspace"), field: "gone" },
+        Step::Sql("CREATE TABLE extra (id TEXT)"),
+    ];
+    let changed: Vec<usize> = steps.iter().map(|s| apply(&tx, s, None).unwrap()).collect();
+    assert_eq!(changed, [1, 0, 1, 0, 0], "an existing field keeps its value; a missing one is not dropped");
+    let again: Vec<usize> = steps[..4].iter().map(|s| apply(&tx, s, None).unwrap()).collect();
+    assert_eq!(again, [0, 0, 0, 0]);
+    tx.commit().unwrap();
+    let data: String = conn.query_row("SELECT data FROM configs WHERE id = 'w'", [], |r| r.get(0)).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&data).unwrap(), json!({ "id": "w", "keep": true, "limit": 4 }));
+}
+
+/// A fresh home opened the way the service opens it holds only the database, which names no path
+/// in its home and is the one `testdata/schema.sql` writes out: the template a test's database is
+/// copied from (`janus_store::testkit::db`). A new migration changes it: refresh the file with
+/// `just data-shape`. The few rows a migration writes on a fresh database carry the time it ran,
+/// which is not compared (`without_times`).
+#[test]
+fn a_fresh_database_is_the_written_out_schema() {
+    let home = janus_base::testkit::scratch::dir("migrate-schema");
+    let layout = Layout::new(&home);
+    let (db, _) = super::open(&layout).unwrap();
+    let dumped = janus_store::dump::dump(&db.conn()).unwrap();
+    drop(db);
+    assert_eq!(files(&home, &home), ["data/janus.db"], "opening a new database leaves only the database");
+    let bytes = std::fs::read(layout.db()).unwrap();
+    let home_path = home.to_string_lossy();
+    assert!(
+        !bytes.windows(home_path.len()).any(|w| w == home_path.as_bytes()),
+        "a new database names no path in its home"
+    );
+    let dumped = without_times(&dumped);
+    assert_eq!(dumped, without_times(&schema().unwrap()), "a database in a home and one in memory end up alike");
+    let recorded = std::fs::read_to_string(janus_store::testkit::schema_path()).unwrap();
+    assert!(dumped == without_times(&recorded), "新数据库的结构变了：运行 just data-shape 更新 testdata/schema.sql。");
+}
+
+/// `sql` with every time in milliseconds (a number of 13 digits) written `<ms>`.
+fn without_times(sql: &str) -> String {
+    let (mut out, mut digits) = (String::new(), String::new());
+    for c in sql.chars().chain(['\n']) {
+        if c.is_ascii_digit() {
+            digits.push(c);
+            continue;
+        }
+        out.push_str(if digits.len() == 13 { "<ms>" } else { &digits });
+        digits.clear();
+        out.push(c);
+    }
+    out.pop();
+    out
+}
+
+/// Every file under `dir`, as a path relative to `root`.
+fn files(root: &Path, dir: &Path) -> Vec<String> {
+    let mut out = vec![];
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(files(root, &path));
+        } else {
+            out.push(path.strip_prefix(root).unwrap().to_string_lossy().into_owned());
+        }
+    }
+    out.sort();
+    out
+}

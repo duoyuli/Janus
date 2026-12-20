@@ -1285,6 +1285,7 @@ dependencies = [
  "janus-assets",
  "janus-base",
  "janus-code-mode",
+ "janus-migrations",
  "janus-model",
  "janus-store",
  "jiff 1.1.1",
@@ -1337,6 +1338,22 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "janus-migrations"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "janus-assets",
+ "janus-base",
+ "janus-model",
+ "janus-store",
+ "jiff 1.1.1",
+ "rusqlite",
+ "serde_json",
+ "sha2 0.11.3",
+ "url",
 ]
 
 [[package]]

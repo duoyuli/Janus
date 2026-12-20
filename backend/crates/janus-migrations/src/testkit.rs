@@ -1,29 +1,24 @@
-//! Data upgrade tests: old data reaches the latest shape, and a shape change cannot ship without
-//! a migration.
+//! What the data upgrade tests start from, here and in the service's tests of upgraded data read
+//! with today's code: a fresh home's database, a database as an old release left it, and a database
+//! at the latest version set back to an earlier one (`rewind`, `before_*`).
 
-use super::*;
-use crate::app::data_shape::problems;
-use serde_json::json;
-
-// The upgrades of each area are in their own file under `migrations/tests/`; this file keeps the
-// helpers and the checks of the whole: versions, backups, the data shape. A new migration's test
-// goes into its area's file, or a new one.
-mod agents;
-mod employees;
-mod runs;
-mod steward;
-mod teams;
+use crate::{BASELINE, Report, latest};
+use anyhow::Result;
+use janus_base::layout::Layout;
+use rusqlite::{Connection, params};
+use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
 
 /// What a reopen changed: the migrations that changed rows, with how many each. It must have run
 /// up to the latest migration; one added later that changes nothing in a test's data leaves the
 /// test as it is.
-pub(super) fn changed(report: &Report) -> Vec<(u32, usize)> {
+pub fn changed(report: &Report) -> Vec<(u32, usize)> {
     assert_eq!(report.applied.last().map(|a| a.0), Some(latest()), "it runs up to the latest migration");
     report.applied.iter().filter(|a| a.2 > 0).map(|a| (a.0, a.2)).collect()
 }
 
 /// Where the database of a fresh home for `name` is (`data/janus.db`).
-pub(super) fn temp_path(name: &str) -> PathBuf {
+pub fn temp_path(name: &str) -> PathBuf {
     let dir = janus_base::testkit::scratch::dir(&format!("migrate-{name}"));
     let db = Layout::new(&dir).db();
     std::fs::create_dir_all(db.parent().unwrap()).unwrap();
@@ -31,25 +26,25 @@ pub(super) fn temp_path(name: &str) -> PathBuf {
 }
 
 /// The home a test database belongs to.
-pub(super) fn home_of(db: &Path) -> &Path {
+pub fn home_of(db: &Path) -> &Path {
     db.parent().and_then(Path::parent).unwrap()
 }
 
 /// Open the database the way the service does, upgrading it.
-pub(super) fn open(db: &Path) -> Result<(janus_store::Db, Report)> {
-    super::open(&Layout::new(home_of(db)))
+pub fn open_db(db: &Path) -> Result<(janus_store::Db, Report)> {
+    crate::open(&Layout::new(home_of(db)))
 }
 
 /// A database as Janus 2026.11.18 left it (`testdata/upgrade/v0.sql`, written by that release).
-fn old_database(name: &str) -> PathBuf {
+pub fn old_database(name: &str) -> PathBuf {
     let path = temp_path(name);
     let conn = Connection::open(&path).unwrap();
     conn.execute_batch(BASELINE).unwrap();
-    conn.execute_batch(include_str!("../../../../testdata/upgrade/v0.sql")).unwrap();
+    conn.execute_batch(include_str!("../../../testdata/upgrade/v0.sql")).unwrap();
     path
 }
 
-pub(super) fn config(conn: &Connection, kind: &str, id: &str) -> Value {
+pub fn config(conn: &Connection, kind: &str, id: &str) -> Value {
     let data: String = conn
         .query_row("SELECT data FROM configs WHERE kind = ?1 AND id = ?2", params![kind, id], |r| r.get(0))
         .unwrap();
@@ -59,7 +54,7 @@ pub(super) fn config(conn: &Connection, kind: &str, id: &str) -> Value {
 /// The steward's tables version 75 dropped, as they were before it, empty, under `prefix`
 /// (`assistant_` before version 53): a database set back before 75 has them, for the versions in
 /// between to read and 75 to drop again.
-pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
+pub fn tables_before_judging_went(conn: &Connection, prefix: &str) {
     let sql = "CREATE TABLE IF NOT EXISTS steward_evidence (
              id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, record TEXT NOT NULL, record_by TEXT NOT NULL,
              digest TEXT NOT NULL, title TEXT, subtitle TEXT, body TEXT, thread TEXT,
@@ -94,7 +89,7 @@ pub(super) fn tables_before_judging_went(conn: &Connection, prefix: &str) {
 
 /// Set a database at the latest version back to `version`, for a test of a later migration: the
 /// tables dropped since are there again (`tables_before_judging_went`), under the names of then.
-pub(super) fn rewind(conn: &Connection, version: u32) {
+pub fn rewind(conn: &Connection, version: u32) {
     let has_pages: bool = conn
         .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('steward_messages') WHERE name = 'pages'", [], |r| {
             r.get(0)
@@ -233,7 +228,7 @@ pub(super) fn rewind(conn: &Connection, version: u32) {
 
 /// Undo version 120 on a database at the latest version: no digital employee has versions, and
 /// no member of a run or a Solo records the one it was made from.
-fn before_employee_versions(conn: &Connection) {
+pub fn before_employee_versions(conn: &Connection) {
     conn.execute_batch("DROP TABLE IF EXISTS employee_revisions;").unwrap();
     for table in ["runs", "solos"] {
         let there: bool = conn
@@ -273,7 +268,7 @@ fn before_employee_versions(conn: &Connection) {
 
 /// Undo version 107 on a database at the latest version: the inbox's marks are a snooze time and
 /// an `ignored` flag again, with no run. A database undone already is left as it is.
-pub(super) fn before_inbox_runs(conn: &Connection) {
+pub fn before_inbox_runs(conn: &Connection) {
     let undone: bool = conn
         .query_row("SELECT COUNT(*) = 0 FROM pragma_table_info('inbox_marks') WHERE name = 'run'", [], |r| r.get(0))
         .unwrap();
@@ -292,7 +287,7 @@ pub(super) fn before_inbox_runs(conn: &Connection) {
 /// Undo version 98 on a database at the latest version: the columns naming the run or Solo of an
 /// event, a command, a memory and a memory's version are `run_id` again. A database undone already
 /// is left as it is.
-fn before_record_ids(conn: &Connection) {
+pub fn before_record_ids(conn: &Connection) {
     for table in ["events", "commands", "memories", "memory_revisions"] {
         let renamed: bool = conn
             .query_row(
@@ -311,7 +306,7 @@ fn before_record_ids(conn: &Connection) {
 /// a Loop's session and a consolidation are runs again (`runs.kind`, `goal` for their title), the
 /// events say no owner, and a Loop names its session `run`. A test that puts in runs of a kind
 /// calls it before it does; a database undone already is left as it is.
-pub(super) fn before_solos(conn: &Connection) {
+pub fn before_solos(conn: &Connection) {
     let undone: bool = conn
         .query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('runs') WHERE name = 'kind'", [], |r| r.get(0))
         .unwrap();
@@ -335,7 +330,7 @@ pub(super) fn before_solos(conn: &Connection) {
 
 /// The fields version 96 renamed in each digital employee and in the members of each run's
 /// snapshot, under their names of before: `desc`, `init` and `hires`.
-fn before_employee_fields(conn: &Connection) {
+pub fn before_employee_fields(conn: &Connection) {
     let back = |o: &mut Map<String, Value>| {
         for (new, old) in [("duty", "desc"), ("initials", "init"), ("proposeEmployees", "hires")] {
             if let Some(v) = o.remove(new) {
@@ -372,7 +367,7 @@ fn before_employee_fields(conn: &Connection) {
 /// The columns version 95 renamed in `runs`, under their names of before, `cwd` and `config`, with
 /// the dispatch key's index of then: what the versions before it read. The data a test puts in is
 /// of its own version's shape, and its folders are the test's to place.
-pub(super) fn before_run_records(conn: &Connection) {
+pub fn before_run_records(conn: &Connection) {
     conn.execute_batch(
         "DROP INDEX IF EXISTS runs_dispatch_key;
          ALTER TABLE runs RENAME COLUMN workdir TO cwd;
@@ -384,7 +379,7 @@ pub(super) fn before_run_records(conn: &Connection) {
 }
 
 /// The columns version 91 renamed `subtask`, under their name of before, `task`.
-pub(super) fn before_subtasks(conn: &Connection) {
+pub fn before_subtasks(conn: &Connection) {
     for table in ["attempts", "events", "outputs", "verifications"] {
         conn.execute_batch(&format!("ALTER TABLE {table} RENAME COLUMN subtask TO task;")).unwrap();
     }
@@ -394,7 +389,7 @@ pub(super) fn before_subtasks(conn: &Connection) {
 /// steward's tables, their run columns and indexes, the values it keeps and its settings take the
 /// names they had then. A database undone already (its activity table under its old name) is left
 /// as it is, so `before_steward` can undo it first and `rewind` again.
-pub(super) fn before_steward_names(conn: &Connection) {
+pub fn before_steward_names(conn: &Connection) {
     let has: bool = conn
         .query_row(
             "SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'steward_activity'",
@@ -460,7 +455,7 @@ pub(super) fn before_steward_names(conn: &Connection) {
 /// Undo version 88 on a database at the latest version, for a test of an earlier migration: a team
 /// is a `workspace` again, in its records, its Loops, the runs' snapshots, the notes, the steward's
 /// drafts and the queued runs' events, with the indexes of then.
-pub(super) fn before_teams(conn: &Connection) {
+pub fn before_teams(conn: &Connection) {
     let rows = |sql: &str| -> Vec<(String, String)> {
         conn.prepare(sql).unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect()
     };
@@ -511,7 +506,7 @@ pub(super) fn before_teams(conn: &Connection) {
 /// Undo version 86 on a database at the latest version, for a test of an earlier migration: a
 /// digital employee is a `role` again, in its records, the members of workspaces and of runs, and
 /// the events that name one. The pictures' folder is the test's to place.
-fn before_employees(conn: &Connection) {
+pub fn before_employees(conn: &Connection) {
     let rename = |o: &mut Map<String, Value>, new: &str, old: &str| {
         if let Some(v) = o.remove(new) {
             o.insert(old.into(), v);
@@ -563,7 +558,7 @@ fn before_employees(conn: &Connection) {
 
 /// Undo version 53 on a database at the latest version, for a test of an earlier migration: the
 /// steward's tables, settings and sources take the assistant's names they had then.
-fn before_steward(conn: &Connection) {
+pub fn before_steward(conn: &Connection) {
     // The full-text index of the items came at version 101 (its own tables are renamed with it).
     conn.execute_batch("DROP TABLE IF EXISTS steward_items_terms;").unwrap();
     before_steward_names(conn);
@@ -595,251 +590,4 @@ fn before_steward(conn: &Connection) {
     )
     .unwrap();
     tables_before_judging_went(conn, "assistant_");
-}
-
-#[test]
-fn versions_count_up_from_one() {
-    for (i, m) in MIGRATIONS.iter().enumerate() {
-        assert_eq!(m.version as usize, i + 1, "{}", m.name);
-        assert!(!m.name.is_empty() && !m.steps.is_empty());
-        for step in m.steps {
-            if let Step::UndoneBy(later) = step {
-                assert!(*later > m.version && MIGRATIONS.iter().any(|n| n.version == *later), "{}", m.name);
-                assert_eq!(undone_by(m.version), Some(*later));
-            }
-        }
-    }
-}
-
-#[test]
-fn a_new_database_starts_at_the_latest_version_without_a_backup() {
-    let path = temp_path("fresh");
-    let (db, report) = open(&path).unwrap();
-    assert_eq!((report.from, report.to, db.data_version().unwrap()), (0, latest(), latest()));
-    assert!(report.backup.is_none(), "nothing to back up");
-    assert!(!home_of(&path).join("backups").exists());
-}
-
-/// What 2026.11.18 wrote reaches the latest shape: the role label is gone from roles and run
-/// members, default roles know their origin, the custom command agent is gone, everything else
-/// is as it was.
-#[test]
-fn old_data_upgrades_with_a_backup_and_ends_in_the_latest_shape() {
-    let path = old_database("old");
-    let before = Connection::open(&path).unwrap();
-    let workspace_before: String =
-        before.query_row("SELECT data FROM configs WHERE kind = 'workspace'", [], |r| r.get(0)).unwrap();
-    // A past run whose members ran on a custom command agent.
-    before
-        .execute("UPDATE runs SET config = replace(config, '\"kind\": \"claude\"', '\"kind\": \"custom\"') WHERE id = 'run-old'", [])
-        .unwrap();
-    drop(before);
-
-    let (_db, report) = open(&path).unwrap();
-    assert_eq!((report.from, report.to), (0, latest()));
-    let backup = report.backup.expect("a backup before upgrading");
-    assert!(backup.exists() && backup.file_name().unwrap().to_string_lossy().starts_with("janus-v0-"));
-    assert_eq!(report.applied.iter().map(|a| a.0).collect::<Vec<_>>(), (1..=latest()).collect::<Vec<_>>());
-
-    let conn = Connection::open(&path).unwrap();
-    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new(), "every object has the latest shape");
-    let custom: String = conn
-        .query_row("SELECT id FROM configs WHERE kind = 'employee' AND data LIKE '%测试员%'", [], |r| r.get(0))
-        .unwrap();
-    let custom = config(&conn, "employee", &custom);
-    assert!(custom.get("role").is_none() && custom.get("seed").is_none() && custom["prompt"] == "只写测试");
-    // Version 9: the custom command agent is gone, and the role bound to it is unbound.
-    assert_eq!(custom["agent"], "", "the role is left without an agent");
-    let agents: Vec<String> = conn
-        .prepare("SELECT id FROM configs WHERE kind = 'agent'")
-        .unwrap()
-        .query_map([], |r| r.get(0))
-        .unwrap()
-        .collect::<rusqlite::Result<_>>()
-        .unwrap();
-    assert_eq!(agents, ["claude"], "only the Claude Code agent is left");
-    let workspace_after: String =
-        conn.query_row("SELECT data FROM configs WHERE kind = 'team'", [], |r| r.get(0)).unwrap();
-    // Version 17 renames the default roles it names, version 82 a collaborator's `slots` to
-    // `clones`, version 85 its `brief` to `sharedContext`, version 86 each member's `role` to
-    // `employee`, version 88 its kind to `team`, version 102 adds `aboutYou` and version 117
-    // `readCommits`; nothing else in it changes.
-    let mut expected: Value = serde_json::from_str(&workspace_before).unwrap();
-    expected["lead"] = json!("zhang-yiming");
-    for (i, m) in expected["members"].as_array_mut().unwrap().iter_mut().enumerate() {
-        let m = m.as_object_mut().unwrap();
-        let then = m.remove("role").expect("the old data names each member's role");
-        let now = ["zhang-yiming", "qiu-bojun", "lei-jun"].get(i).map_or(then, |now| json!(now));
-        m.insert("employee".into(), now);
-    }
-    let tester = expected["members"][3].as_object_mut().unwrap();
-    let clones = tester.remove("slots").expect("the old data gives its tester two slots");
-    tester.insert("clones".into(), clones);
-    let shared_context =
-        expected.as_object_mut().unwrap().remove("brief").expect("the old data has its shared context");
-    expected["sharedContext"] = shared_context;
-    expected["aboutYou"] = json!(true);
-    expected["readCommits"] = json!(true);
-    assert_eq!(
-        serde_json::from_str::<Value>(&workspace_after).unwrap(),
-        expected,
-        "the rest of the workspace is left alone"
-    );
-    let snapshot: Value = serde_json::from_str(
-        &conn.query_row("SELECT snapshot FROM runs WHERE id = 'run-old'", [], |r| r.get::<_, String>(0)).unwrap(),
-    )
-    .unwrap();
-    for m in snapshot["members"].as_array().unwrap() {
-        assert!(m.get("role").is_none() && m.get("model_label").is_none() && m["employee"].is_string(), "{m}");
-        assert_eq!(m["kind"], "claude", "a member that ran on a custom command reads as Claude Code: {m}");
-    }
-    let members: Vec<crate::engine::session::Member> = serde_json::from_value(snapshot["members"].clone())
-        .unwrap_or_else(|e| panic!("the past run's team reads: {e}"));
-    assert!(!members.is_empty() && members.iter().all(|m| m.employee_version.is_none()), "made before versions");
-    // Version 120: every employee begins its history with what it is now, kept by the upgrade.
-    let versions: Vec<(String, i64, String)> = conn
-        .prepare("SELECT employee_id, version, editor FROM employee_revisions ORDER BY employee_id")
-        .unwrap()
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-        .unwrap()
-        .collect::<rusqlite::Result<_>>()
-        .unwrap();
-    let employees: i64 =
-        conn.query_row("SELECT count(*) FROM configs WHERE kind = 'employee'", [], |r| r.get(0)).unwrap();
-    assert_eq!(versions.len() as i64, employees);
-    assert!(versions.iter().all(|(_, v, by)| *v == 1 && by == r#"{"kind":"migration"}"#), "{versions:?}");
-    for id in ["zhang-yiming", "li-yanhong", "zhang-xiaolong", "qiu-bojun", "lei-jun", "friend", "recruiter"] {
-        assert_eq!(config(&conn, "employee", id)["seed"]["id"], id, "{id} knows its origin");
-    }
-    drop(conn);
-
-    // Opening again changes nothing and takes no second backup; a table a migration dropped
-    // (the run leases) does not come back with the baseline.
-    let (_db, again) = open(&path).unwrap();
-    assert!(again.applied.is_empty() && again.backup.is_none());
-    assert_eq!(std::fs::read_dir(backup.parent().unwrap()).unwrap().count(), 1);
-    let leases: i64 = Connection::open(&path)
-        .unwrap()
-        .query_row("SELECT count(*) FROM sqlite_master WHERE name = 'leases'", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(leases, 0);
-}
-
-#[test]
-fn a_database_from_a_newer_janus_is_refused() {
-    let path = temp_path("newer");
-    open(&path).unwrap();
-    Connection::open(&path).unwrap().pragma_update(None, "user_version", latest() + 1).unwrap();
-    let err = open(&path).err().expect("refused").to_string();
-    assert!(err.contains("更新的 Janus") && err.contains("backups"), "{err}");
-}
-
-#[test]
-fn the_preview_leaves_the_database_alone() {
-    let path = old_database("dry-run");
-    let text = dry_run(&path, problems).unwrap();
-    assert!(text.contains(&format!("数据版本 0 → {}", latest())) && text.contains("所有数据都符合"), "{text}");
-    let conn = Connection::open(&path).unwrap();
-    assert_eq!(conn.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0)).unwrap(), 0);
-    assert!(!home_of(&path).join("backups").exists());
-}
-
-/// Field steps change only what they apply to, so running one again changes nothing.
-#[test]
-fn field_steps_apply_once() {
-    let mut conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(BASELINE).unwrap();
-    conn.execute(
-        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('workspace', 'w', ?1, 1)",
-        params![json!({ "id": "w", "old": 1, "keep": true }).to_string()],
-    )
-    .unwrap();
-    let tx = conn.transaction().unwrap();
-    let steps = [
-        Step::Add { at: Target::Config("workspace"), field: "limit", default: || json!(4) },
-        Step::Add { at: Target::Config("workspace"), field: "keep", default: || json!(false) },
-        Step::Drop { at: Target::Config("workspace"), field: "old" },
-        Step::Drop { at: Target::Config("workspace"), field: "gone" },
-        Step::Sql("CREATE TABLE extra (id TEXT)"),
-    ];
-    let changed: Vec<usize> = steps.iter().map(|s| apply(&tx, s, None).unwrap()).collect();
-    assert_eq!(changed, [1, 0, 1, 0, 0], "an existing field keeps its value; a missing one is not dropped");
-    let again: Vec<usize> = steps[..4].iter().map(|s| apply(&tx, s, None).unwrap()).collect();
-    assert_eq!(again, [0, 0, 0, 0]);
-    tx.commit().unwrap();
-    let data: String = conn.query_row("SELECT data FROM configs WHERE id = 'w'", [], |r| r.get(0)).unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&data).unwrap(), json!({ "id": "w", "keep": true, "limit": 4 }));
-}
-
-/// A fresh home opened the way the service opens it holds only the database, which names no path
-/// in its home and is the one `testdata/schema.sql` writes out: the template a test's database is
-/// copied from (`janus_store::testkit::db`). A new migration changes it: refresh the file with
-/// `just data-shape`. The few rows a migration writes on a fresh database carry the time it ran,
-/// which is not compared (`without_times`).
-#[test]
-fn a_fresh_database_is_the_written_out_schema() {
-    let home = janus_base::testkit::scratch::dir("migrate-schema");
-    let layout = Layout::new(&home);
-    let (db, _) = super::open(&layout).unwrap();
-    let dumped = janus_store::dump::dump(&db.conn()).unwrap();
-    drop(db);
-    assert_eq!(files(&home, &home), ["data/janus.db"], "opening a new database leaves only the database");
-    let bytes = std::fs::read(layout.db()).unwrap();
-    let home_path = home.to_string_lossy();
-    assert!(
-        !bytes.windows(home_path.len()).any(|w| w == home_path.as_bytes()),
-        "a new database names no path in its home"
-    );
-    let dumped = without_times(&dumped);
-    assert_eq!(dumped, without_times(&schema().unwrap()), "a database in a home and one in memory end up alike");
-    let recorded = std::fs::read_to_string(janus_store::testkit::schema_path()).unwrap();
-    assert!(dumped == without_times(&recorded), "新数据库的结构变了：运行 just data-shape 更新 testdata/schema.sql。");
-}
-
-/// `sql` with every time in milliseconds (a number of 13 digits) written `<ms>`.
-fn without_times(sql: &str) -> String {
-    let (mut out, mut digits) = (String::new(), String::new());
-    for c in sql.chars().chain(['\n']) {
-        if c.is_ascii_digit() {
-            digits.push(c);
-            continue;
-        }
-        out.push_str(if digits.len() == 13 { "<ms>" } else { &digits });
-        digits.clear();
-        out.push(c);
-    }
-    out.pop();
-    out
-}
-
-/// Every file under `dir`, as a path relative to `root`.
-fn files(root: &Path, dir: &Path) -> Vec<String> {
-    let mut out = vec![];
-    for entry in std::fs::read_dir(dir).unwrap().flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            out.extend(files(root, &path));
-        } else {
-            out.push(path.strip_prefix(root).unwrap().to_string_lossy().into_owned());
-        }
-    }
-    out.sort();
-    out
-}
-
-/// The registered shapes and the tables match `testdata/data_shape.json`. A change to either is a
-/// change of stored data: add a migration, then refresh the file with `just data-shape`.
-#[test]
-fn the_data_shape_matches_its_snapshot() {
-    let recorded: Value = serde_json::from_str(include_str!("../../../../testdata/data_shape.json")).unwrap();
-    let now = crate::app::data_shape::snapshot().unwrap();
-    if recorded == now {
-        return;
-    }
-    if recorded["dataVersion"] == now["dataVersion"] {
-        panic!(
-            "存储的数据结构变了，但没有新的迁移。在 backend/src/store/migrations/mod.rs 的 MIGRATIONS 末尾加一条迁移，让旧数据变成新的结构，再运行 just data-shape 更新 testdata/data_shape.json。"
-        );
-    }
-    panic!("有新的迁移：运行 just data-shape 更新 testdata/data_shape.json。");
 }

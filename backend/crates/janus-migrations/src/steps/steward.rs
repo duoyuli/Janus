@@ -5,7 +5,7 @@ use rusqlite::{OptionalExtension, Transaction};
 use std::path::Path;
 
 /// Data version 36.
-pub(crate) const ASSISTANT_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_items (
+pub const ASSISTANT_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_items (
                  id TEXT PRIMARY KEY, source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL,
                  body TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, UNIQUE (source, key));
              CREATE INDEX IF NOT EXISTS assistant_items_at ON assistant_items (at);
@@ -24,21 +24,21 @@ pub(crate) const ASSISTANT_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_
                  id TEXT PRIMARY KEY, kind TEXT NOT NULL, data TEXT NOT NULL, at INTEGER NOT NULL, undone_at INTEGER);
              CREATE INDEX IF NOT EXISTS assistant_log_at ON assistant_log (at);";
 /// Data version 37.
-pub(crate) const ASSISTANT_NAME: &str = "UPDATE configs SET data = json_set(data, '$.name', '') WHERE kind = 'assistant' AND json_extract(data, '$.name') IS NULL;";
+pub const ASSISTANT_NAME: &str = "UPDATE configs SET data = json_set(data, '$.name', '') WHERE kind = 'assistant' AND json_extract(data, '$.name') IS NULL;";
 /// Data version 39.
-pub(crate) const BRIEFS_LOGGED: &str = "INSERT OR IGNORE INTO assistant_log (id, kind, data, at, undone_at)
+pub const BRIEFS_LOGGED: &str = "INSERT OR IGNORE INTO assistant_log (id, kind, data, at, undone_at)
              SELECT 'l' || id, 'brief', json_object('brief', id), at, NULL FROM assistant_messages WHERE kind = 'brief';";
 /// Data version 41.
-pub(crate) const ORGANIZE_IN_MINUTES: &str = "UPDATE configs SET data = json_remove(json_set(data, '$.organizeMinutes',
+pub const ORGANIZE_IN_MINUTES: &str = "UPDATE configs SET data = json_remove(json_set(data, '$.organizeMinutes',
                CASE CAST(json_extract(data, '$.organizeEvery') AS INTEGER) WHEN 0 THEN 1440 WHEN 12 THEN 480
                ELSE CAST(json_extract(data, '$.organizeEvery') AS INTEGER) * 60 END), '$.organizeEvery')
              WHERE kind = 'assistant';";
 /// Data version 42.
-pub(crate) const SESSIONS_READ_JANUS: &str = "UPDATE configs SET data = json_set(data, '$.janus',
+pub const SESSIONS_READ_JANUS: &str = "UPDATE configs SET data = json_set(data, '$.janus',
                CASE json_extract(data, '$.kind') WHEN 'sessions' THEN json('[\"chats\",\"teams\"]') ELSE json('[]') END)
              WHERE kind = 'assistant_source';";
 /// Data version 43.
-pub(crate) const NOTICE_EVIDENCE: &str = "CREATE TABLE IF NOT EXISTS assistant_evidence (
+pub const NOTICE_EVIDENCE: &str = "CREATE TABLE IF NOT EXISTS assistant_evidence (
                  id TEXT PRIMARY KEY, source TEXT NOT NULL, app TEXT NOT NULL, record TEXT NOT NULL, record_by TEXT NOT NULL,
                  digest TEXT NOT NULL, title TEXT, subtitle TEXT, body TEXT, thread TEXT,
                  delivered_at INTEGER NOT NULL, observed_at INTEGER NOT NULL, UNIQUE (source, record_by, record, digest));
@@ -56,7 +56,7 @@ pub(crate) const NOTICE_EVIDENCE: &str = "CREATE TABLE IF NOT EXISTS assistant_e
              DELETE FROM assistant_items WHERE title LIKE 'io.github.duoyuli.janus · %' AND source IN (
                  SELECT id FROM configs WHERE kind = 'assistant_source' AND json_extract(data, '$.kind') = 'notifications');";
 /// Data version 44.
-pub(crate) const WEIXIN_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_weixin (
+pub const WEIXIN_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_weixin (
                      id TEXT PRIMARY KEY, bot_id TEXT NOT NULL, user_id TEXT NOT NULL, base_url TEXT NOT NULL,
                      protocol TEXT NOT NULL, consented_at INTEGER NOT NULL, connected_at INTEGER NOT NULL,
                      cursor TEXT NOT NULL, last_in INTEGER, lapse TEXT, lapsed_at INTEGER);
@@ -64,7 +64,7 @@ pub(crate) const WEIXIN_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_wei
                  CREATE TABLE IF NOT EXISTS assistant_weixin_replies (
                      said TEXT PRIMARY KEY, reply TEXT, outcome TEXT NOT NULL, at INTEGER NOT NULL);";
 /// Data version 45.
-pub(crate) const JUDGING_TABLES: &str =
+pub const JUDGING_TABLES: &str =
     "CREATE TABLE IF NOT EXISTS assistant_grant (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
                  INSERT OR IGNORE INTO assistant_grant (id, n) VALUES (1, 0);
                  CREATE TABLE IF NOT EXISTS assistant_events (
@@ -91,17 +91,17 @@ pub(crate) const JUDGING_TABLES: &str =
                  CREATE TABLE IF NOT EXISTS assistant_tells (
                      message TEXT PRIMARY KEY, title TEXT NOT NULL, next TEXT, evidence TEXT NOT NULL);";
 /// Data version 46.
-pub(crate) const NO_JUDGE_ALWAYS: &str = "UPDATE configs SET data = json_set(data, '$.apps', json((
+pub const NO_JUDGE_ALWAYS: &str = "UPDATE configs SET data = json_set(data, '$.apps', json((
                  SELECT json_group_array(CASE WHEN json_extract(value, '$.tier') = 'judge_always'
                      THEN json_set(value, '$.tier', 'judge') ELSE json(value) END)
                  FROM json_each(configs.data, '$.apps'))))
              WHERE kind = 'assistant_source' AND json_type(data, '$.apps') = 'array'
                AND EXISTS (SELECT 1 FROM json_each(configs.data, '$.apps') WHERE json_extract(value, '$.tier') = 'judge_always');";
 /// Data version 48.
-pub(crate) const WEIXIN_BRIEFS: &str = "CREATE TABLE IF NOT EXISTS assistant_weixin_briefs (
+pub const WEIXIN_BRIEFS: &str = "CREATE TABLE IF NOT EXISTS assistant_weixin_briefs (
                      brief TEXT PRIMARY KEY, outcome TEXT NOT NULL, at INTEGER NOT NULL);";
 /// Data version 49.
-pub(crate) const DELEGATION_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_delegations (
+pub const DELEGATION_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant_delegations (
                      id TEXT PRIMARY KEY, said TEXT NOT NULL, via TEXT NOT NULL, said_at INTEGER NOT NULL,
                      words TEXT NOT NULL, workspace TEXT NOT NULL, goal TEXT NOT NULL, context TEXT NOT NULL,
                      state TEXT NOT NULL, why TEXT, code INTEGER, run TEXT,
@@ -111,7 +111,7 @@ pub(crate) const DELEGATION_TABLES: &str = "CREATE TABLE IF NOT EXISTS assistant
                      message TEXT PRIMARY KEY, run TEXT NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL,
                      n INTEGER NOT NULL, key TEXT, weixin TEXT, weixin_at INTEGER, UNIQUE (run, seq));";
 /// Data version 52.
-pub(crate) const WIKI_TABLES: &str = "DROP TABLE IF EXISTS assistant_memory;
+pub const WIKI_TABLES: &str = "DROP TABLE IF EXISTS assistant_memory;
              DELETE FROM assistant_log WHERE kind = 'memory';
              CREATE TABLE IF NOT EXISTS assistant_follow_ups (
                  id TEXT PRIMARY KEY, text TEXT NOT NULL, due INTEGER, done_at INTEGER, created_at INTEGER NOT NULL,
@@ -128,7 +128,7 @@ pub(crate) const WIKI_TABLES: &str = "DROP TABLE IF EXISTS assistant_memory;
                  created_at INTEGER NOT NULL, decided_at INTEGER);
              CREATE INDEX IF NOT EXISTS assistant_suggestions_open ON assistant_suggestions (state, created_at);";
 /// Data version 55.
-pub(crate) const ORGANIZE_TIERS: &str = "UPDATE configs SET data = json_set(data, '$.organizeMinutes',
+pub const ORGANIZE_TIERS: &str = "UPDATE configs SET data = json_set(data, '$.organizeMinutes',
                CASE WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 20 THEN 15
                     WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 45 THEN 30
                     WHEN CAST(json_extract(data, '$.organizeMinutes') AS INTEGER) <= 90 THEN 60
@@ -136,7 +136,7 @@ pub(crate) const ORGANIZE_TIERS: &str = "UPDATE configs SET data = json_set(data
                     ELSE 240 END)
              WHERE kind = 'steward' AND json_extract(data, '$.organizeMinutes') IS NOT NULL;";
 /// Data version 56.
-pub(crate) const ORGANIZED_FROM_THE_UPGRADE: &str = "INSERT INTO steward_log (id, kind, data, at)
+pub const ORGANIZED_FROM_THE_UPGRADE: &str = "INSERT INTO steward_log (id, kind, data, at)
                  SELECT 'l-organized-56', 'organized',
                         json_object('since', CAST(strftime('%s', 'now') AS INTEGER) * 1000,
                                     'until', CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'count', 0),
@@ -144,21 +144,21 @@ pub(crate) const ORGANIZED_FROM_THE_UPGRADE: &str = "INSERT INTO steward_log (id
                  WHERE EXISTS (SELECT 1 FROM steward_log WHERE kind = 'wiki')
                    AND NOT EXISTS (SELECT 1 FROM steward_log WHERE kind = 'organized');";
 /// Data version 56.
-pub(crate) const APPLIED_KEEP_THEIR_FOLDER: &str = "UPDATE steward_log SET data = json_set(data, '$.path',
+pub const APPLIED_KEEP_THEIR_FOLDER: &str = "UPDATE steward_log SET data = json_set(data, '$.path',
                         (SELECT json_extract(c.data, '$.path') FROM configs c
                          WHERE c.kind = 'steward_source' AND c.id = json_extract(steward_log.data, '$.source')))
                  WHERE kind = 'applied' AND json_type(data, '$.path') IS NULL;";
 /// Data version 57.
-pub(crate) const NO_PROPOSALS: &str = "DROP TABLE IF EXISTS steward_proposals;
+pub const NO_PROPOSALS: &str = "DROP TABLE IF EXISTS steward_proposals;
              DELETE FROM steward_log WHERE kind IN ('proposed', 'applied');
              UPDATE configs SET data = json_remove(data, '$.organize') WHERE kind = 'steward_source';";
 /// Data version 59.
-pub(crate) const SKIPPED_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_skipped (
+pub const SKIPPED_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_skipped (
                    source TEXT NOT NULL, key TEXT NOT NULL, title TEXT NOT NULL, who TEXT NOT NULL,
                    why TEXT NOT NULL, at INTEGER NOT NULL, seen_at INTEGER NOT NULL, PRIMARY KEY (source, key));
                  CREATE INDEX IF NOT EXISTS steward_skipped_seen ON steward_skipped (seen_at);";
 /// Data version 72.
-pub(crate) const TIDY_PLANS_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_tidy_plans (
+pub const TIDY_PLANS_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_tidy_plans (
                    id TEXT PRIMARY KEY, source TEXT NOT NULL, path TEXT NOT NULL, title TEXT NOT NULL,
                    why TEXT NOT NULL, changes TEXT NOT NULL, state TEXT NOT NULL,
                    created_at INTEGER NOT NULL, decided_at INTEGER);
@@ -166,7 +166,7 @@ pub(crate) const TIDY_PLANS_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_ti
 
 /// Data version 74. The conversation began with its oldest message still there (a clear deletes
 /// the ones before), or now when it has none: the briefs from before stay out of it.
-pub(crate) const CONVERSATION_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_context (
+pub const CONVERSATION_TABLE: &str = "CREATE TABLE IF NOT EXISTS steward_context (
                    id INTEGER PRIMARY KEY CHECK (id = 1), since INTEGER NOT NULL, summary TEXT,
                    upto_at INTEGER, upto_id TEXT, summarized_at INTEGER);
                  INSERT OR IGNORE INTO steward_context (id, since)
@@ -979,7 +979,7 @@ pub fn skipped_never_read_go(tx: &Transaction) -> Result<usize> {
 /// with the messages it told and listed and their log rows; the nightly look at the wiki is
 /// logged as a review. What a collection skipped is kept in a table of its own, with the
 /// collection's reason; the rows the old rules left go with theirs.
-pub(crate) const JUDGING_GOES: &str = "DROP TABLE IF EXISTS steward_attempts;
+pub const JUDGING_GOES: &str = "DROP TABLE IF EXISTS steward_attempts;
                  DROP TABLE IF EXISTS steward_batch_members;
                  DROP TABLE IF EXISTS steward_batches;
                  DROP TABLE IF EXISTS steward_decisions;
@@ -1096,7 +1096,7 @@ pub fn connectors_say_what_they_want(tx: &Transaction) -> Result<usize> {
 /// as the source is called (`notifications`, 系统通知); it was `steward_notice_cursors`. A table
 /// renamed already is left alone; a database that has both (its version set back) moves the old
 /// rows into the new table, which keeps its own for a source both have.
-pub(crate) fn notification_cursors_are_named_so(tx: &Transaction) -> Result<usize> {
+pub fn notification_cursors_are_named_so(tx: &Transaction) -> Result<usize> {
     let has = |name: &str| -> Result<bool> {
         Ok(tx.query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = ?1", [name], |r| {
             r.get(0)
@@ -1128,7 +1128,7 @@ pub(crate) fn notification_cursors_are_named_so(tx: &Transaction) -> Result<usiz
 /// (回看, `revisited`); a suggestion the person took is `adopted` (采纳). The goal runs a sessions
 /// source reads are `runs` (Janus 任务), in the source and in its items' keys, titles and words.
 /// A column naming a run is `run_id`, as in the core tables.
-pub(crate) fn names_follow_the_screens(tx: &Transaction) -> Result<usize> {
+pub fn names_follow_the_screens(tx: &Transaction) -> Result<usize> {
     let mut changed = 0;
     for (from, to) in [
         ("steward_weixin", "steward_wechat"),
@@ -1201,7 +1201,7 @@ pub(crate) fn names_follow_the_screens(tx: &Transaction) -> Result<usize> {
 
 /// Version 93: the WeChat token's file is `wechat.json`, as the code names WeChat; it was
 /// `weixin.json`.
-pub(crate) fn wechat_token_file(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn wechat_token_file(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
     // The dry run looks at a copy of the database only; there is nothing to move.
     let Some(home) = home else { return Ok(0) };
     let secrets = home.join("data/secrets/steward");
@@ -1214,7 +1214,7 @@ pub(crate) fn wechat_token_file(tx: &Transaction, home: Option<&Path>) -> Result
 /// (not one to follow up), closed by the steward, or deleted by the person and kept so it is not
 /// noted again. `done_at` is `closed_at`, when it left open. Those there were open, closed by the
 /// steward (with `closed_why`) or ticked off by the person.
-pub(crate) fn follow_ups_have_a_state(tx: &Transaction) -> Result<usize> {
+pub fn follow_ups_have_a_state(tx: &Transaction) -> Result<usize> {
     let mut changed = super::add_columns(tx, "steward_follow_ups", &[("state", "TEXT NOT NULL DEFAULT 'open'")])?;
     changed += super::rename_column(tx, "steward_follow_ups", "done_at", "closed_at")?;
     changed += tx.execute(
@@ -1231,7 +1231,7 @@ pub(crate) fn follow_ups_have_a_state(tx: &Transaction) -> Result<usize> {
 /// how many messages the steward put into it (`chat_sends`); those there went to teams. The
 /// activity rows of a dispatch say who it went to (`to`), all to teams so far. A Solo says who
 /// started it (`origin`: the person, or the steward); those there were the person's.
-pub(crate) fn dispatches_go_to_chats(tx: &Transaction) -> Result<usize> {
+pub fn dispatches_go_to_chats(tx: &Transaction) -> Result<usize> {
     let mut changed = super::add_columns(
         tx,
         "steward_dispatches",
@@ -1258,7 +1258,7 @@ pub(crate) fn dispatches_go_to_chats(tx: &Transaction) -> Result<usize> {
 /// team's goal run, or a chat), all those sent so far to teams. A dispatch says what it is for
 /// (`source`: a message of the person's, or a follow-up passed on to a chat, by id in
 /// `follow_up`), all messages so far.
-pub(crate) fn follow_ups_go_to_chats(tx: &Transaction) -> Result<usize> {
+pub fn follow_ups_go_to_chats(tx: &Transaction) -> Result<usize> {
     let mut changed = super::add_columns(
         tx,
         "steward_follow_ups",
@@ -1277,7 +1277,7 @@ pub(crate) fn follow_ups_go_to_chats(tx: &Transaction) -> Result<usize> {
 /// Data version 124: a follow-up Janus notes from a consolidation keeps which (`consolidation`,
 /// its Solo's id; one follow-up a consolidation at most) and what it wrote of it for the goal
 /// (`detail`). None was noted that way before: every follow-up there is the steward's, with neither.
-pub(crate) fn follow_ups_keep_their_consolidation(tx: &Transaction) -> Result<usize> {
+pub fn follow_ups_keep_their_consolidation(tx: &Transaction) -> Result<usize> {
     let changed = super::add_columns(
         tx,
         "steward_follow_ups",
@@ -1414,7 +1414,7 @@ pub fn accounts_pick_how_often(tx: &Transaction) -> Result<usize> {
 /// (`run_id`, `seq`), not by its message. Where the runs' events were read up to is kept
 /// (`steward_team_watch`), for Janus to go on from there when it starts again; an upgraded one
 /// starts from the upgrade. A table already in this shape is left alone.
-pub(crate) fn team_messages_catch_up_as_one(tx: &Transaction) -> Result<usize> {
+pub fn team_messages_catch_up_as_one(tx: &Transaction) -> Result<usize> {
     let keyed_by_message: bool = tx.query_row(
         "SELECT COUNT(*) > 0 FROM pragma_table_info('steward_team_messages') WHERE name = 'message' AND pk > 0",
         [],

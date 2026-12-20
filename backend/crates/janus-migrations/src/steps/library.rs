@@ -8,13 +8,13 @@ use serde_json::Value;
 
 /// Data version 11: every item is for every digital employee, so items, and the items pinned in
 /// runs' member snapshots, no longer say who may use them.
-pub(crate) fn drop_reach(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn drop_reach(tx: &rusqlite::Transaction) -> Result<usize> {
     edit_items(tx, |o| o.remove("reach").is_some())
 }
 
 /// Data version 29: the MCP router runs every server once per run, so a command server no longer
 /// says how it is run (`process`, which version 8 added).
-pub(crate) fn drop_mcp_process(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn drop_mcp_process(tx: &rusqlite::Transaction) -> Result<usize> {
     edit_items(tx, |o| {
         o.get_mut("server").and_then(Value::as_object_mut).is_some_and(|s| s.remove("process").is_some())
     })
@@ -22,7 +22,7 @@ pub(crate) fn drop_mcp_process(tx: &rusqlite::Transaction) -> Result<usize> {
 
 /// Data version 96: code mode's one row of settings is named after it, as the library's switch
 /// 「代码模式」 is: the kind `mcp_router` becomes `code_mode`, and its `code` becomes `enabled`.
-pub(crate) fn code_mode_is_named_so(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn code_mode_is_named_so(tx: &rusqlite::Transaction) -> Result<usize> {
     let changed = super::super::edit_configs(tx, "mcp_router", |_, o| match o.remove("code") {
         Some(on) => {
             o.insert("enabled".into(), on);
@@ -40,7 +40,7 @@ pub(crate) fn code_mode_is_named_so(tx: &rusqlite::Transaction) -> Result<usize>
 
 /// Data version 96: a resource of the library is stored as one, as the app's 「资源」 names it: the
 /// kind `library_item` becomes `resource`.
-pub(crate) fn resources_are_named_so(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn resources_are_named_so(tx: &rusqlite::Transaction) -> Result<usize> {
     Ok(tx.execute(
         "UPDATE configs SET kind = 'resource' WHERE kind = 'library_item'
            AND NOT EXISTS (SELECT 1 FROM configs r WHERE r.kind = 'resource' AND r.id = configs.id)",
@@ -50,7 +50,7 @@ pub(crate) fn resources_are_named_so(tx: &rusqlite::Transaction) -> Result<usize
 
 /// Apply `fill` to every library item: the library's own, and the copies pinned in runs' team
 /// snapshots (read back when a run resumes). Returns how many objects it changed.
-pub(crate) fn edit_items(
+pub fn edit_items(
     tx: &rusqlite::Transaction,
     fill: impl Fn(&mut serde_json::Map<String, Value>) -> bool,
 ) -> Result<usize> {
@@ -82,7 +82,7 @@ pub(crate) fn edit_items(
 /// Data version 108: a Git source keeps why its last update made on its own failed apart from why
 /// its last check failed (`updateError`), so a check that goes through no longer wipes it. A check
 /// error that was an update's (written then as 「自动更新失败：…」) moves there.
-pub(crate) fn sources_keep_update_errors(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn sources_keep_update_errors(tx: &rusqlite::Transaction) -> Result<usize> {
     const UPDATE: &str = "自动更新失败：";
     super::super::edit_configs(tx, "library_source", |_, o| {
         if o.contains_key("updateError") {

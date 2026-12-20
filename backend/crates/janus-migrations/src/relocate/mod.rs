@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 /// Before the database opens: from version 14 on it lives in `data/`. A database still at the
 /// top of the home moves there with its WAL files, renamed, nothing rewritten. The main file goes
 /// last, so a move cut short is finished the next time.
-pub(crate) fn adopt_db(layout: &Layout) -> Result<()> {
+pub fn adopt_db(layout: &Layout) -> Result<()> {
     let old = layout.home().join("janus.db");
     let new = layout.db();
     if !old.exists() || new.exists() {
@@ -34,7 +34,7 @@ pub(crate) fn adopt_db(layout: &Layout) -> Result<()> {
 
 /// The database as the home has it now: still at the top before version 14 moved it. Only
 /// `janus migrate --dry-run` asks, since it reads the database without opening the service.
-pub(crate) fn current_db(layout: &Layout) -> PathBuf {
+pub fn current_db(layout: &Layout) -> PathBuf {
     let old = layout.home().join("janus.db");
     if layout.db().exists() || !old.exists() { layout.db() } else { old }
 }

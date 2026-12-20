@@ -15,7 +15,7 @@
 - [源码文件：会话、记录与各功能](20261213-module_files_records.md)：`engine/`（ACP、会话层、记录、持有者、Solo、视图）、`team/run/`、`chat/`、`inbox/`、`team/memory/`、`team/loops/` 和 `steward/` 下每个文件的职责。阅读时机：需要确定会话、记录、视图、目标 Run 或各功能的某项职责在哪个文件。
 - [数据模型与存储](20261031-data_model.md)：Janus home 中的数据、SQLite 表、Run 快照和输出。阅读时机：修改 `backend/crates/janus-store/`、`backend/src/store/db/mod.rs`、数据目录结构、表结构、输出保存或快照内容。
 - [检索](20261214-search.md)：团队记忆、Wiki 和信息源条目共用的切词（NFKC、拉丁文字按词、汉字假名谚文切相邻两字）、BM25 排序，信息源条目的全文索引和评测集。阅读时机：修改 `backend/crates/janus-base/src/search.rs`、`recall`、`wiki_search` 或 `search_items` 的检索，或查某句话为什么找不到。
-- [数据升级](20261213-data_migrations.md)：数据版本的升级时机、备份、迁移的写法、登记的结构和快照，以及每个数据版本的迁移做了什么。阅读时机：改了存储的数据要加迁移，修改 `backend/src/store/migrations/` 或 `backend/src/app/data_shape.rs`，查某个数据版本改了什么。
+- [数据升级](20261213-data_migrations.md)：数据版本的升级时机、备份、迁移的写法、登记的结构和快照，以及每个数据版本的迁移做了什么。阅读时机：改了存储的数据要加迁移，修改 `backend/crates/janus-migrations/src/` 或 `backend/src/app/data_shape.rs`，查某个数据版本改了什么。
 - [运行组件管理](20261031-runtimes.md)：运行组件清单、按版本存放、按需安装、安装步骤、自动升级、固定与回滚、对运行中会话的影响。阅读时机：修改 `backend/src/agents/runtimes/mod.rs`、新增一种 Agent，或排查运行组件安装和升级问题。
 
 ### macOS 应用

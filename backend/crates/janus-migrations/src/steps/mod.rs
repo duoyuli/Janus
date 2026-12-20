@@ -3,14 +3,14 @@
 //! current shape, so the rest of Janus keeps only today's logic. A new version's step goes in the
 //! file of what it changes.
 
-pub(super) mod agents;
-pub(super) mod employees;
-pub(super) mod library;
-pub(super) mod memories;
-pub(super) mod runs;
-pub(super) mod settings;
-pub(super) mod steward;
-pub(super) mod teams;
+pub mod agents;
+pub mod employees;
+pub mod library;
+pub mod memories;
+pub mod runs;
+pub mod settings;
+pub mod steward;
+pub mod teams;
 
 use anyhow::Result;
 use rusqlite::Transaction;

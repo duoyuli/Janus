@@ -28,7 +28,7 @@ fn members_have_clones(ws: &mut Map<String, Value>) -> bool {
 /// Data version 82: the number of sessions a collaborator may have at once is `clones`, as the
 /// screens call them (分身); it was `slots`, a word the dispatch queue uses for its own places.
 /// Workspaces and the copy of its workspace each run keeps (`runs.config.workspace`) both change.
-pub(crate) fn workspace_members_have_clones(tx: &Transaction) -> Result<usize> {
+pub fn workspace_members_have_clones(tx: &Transaction) -> Result<usize> {
     let mut changed = edit_configs(tx, "workspace", |_, ws| members_have_clones(ws))?;
     let rows: Vec<(String, String)> = tx
         .prepare("SELECT id, config FROM runs")?
@@ -56,7 +56,7 @@ fn has_shared_context(ws: &mut Map<String, Value>) -> bool {
 /// uses. Workspaces, the copy of its workspace each run keeps (`runs.config.workspace`), the line
 /// a lead's `remember` suggests for it (`memory.saved`) and a delivery's list of those lines
 /// (`run.delivered`'s `briefSuggestions`) all change.
-pub(crate) fn workspaces_have_shared_context(tx: &Transaction) -> Result<usize> {
+pub fn workspaces_have_shared_context(tx: &Transaction) -> Result<usize> {
     let mut changed = edit_configs(tx, "workspace", |_, ws| has_shared_context(ws))?;
     let rows: Vec<(String, String)> = tx
         .prepare("SELECT id, config FROM runs")?
@@ -100,7 +100,7 @@ fn renamed(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
 /// `memory_revisions.workspace` and their indexes), the team the steward drafted a goal for
 /// (`steward_delegations.workspace`) and the team a queued run names (`run.queued`'s
 /// `data.workspace`) all take the new name. What has the new name already is left alone.
-pub(crate) fn workspaces_become_teams(tx: &Transaction) -> Result<usize> {
+pub fn workspaces_become_teams(tx: &Transaction) -> Result<usize> {
     let mut changed = tx.execute(
         "UPDATE configs SET kind = 'team' WHERE kind = 'workspace'
            AND NOT EXISTS (SELECT 1 FROM configs t WHERE t.kind = 'team' AND t.id = configs.id)",

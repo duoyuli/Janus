@@ -25,13 +25,13 @@ fn version_14_moves_the_first_layout_into_categories() {
 
     // The database, at the top, at data version 13.
     let mut conn = Connection::open(p("janus.db")).unwrap();
-    crate::store::migrations::upgrade(&mut conn, None).unwrap();
+    crate::upgrade(&mut conn, None).unwrap();
     conn.pragma_update(None, "user_version", 13).unwrap();
     // The tables and columns had their names of then (versions 77, 87, 88, 91 and 95 renamed them).
-    crate::store::migrations::tests::before_solos(&conn);
-    crate::store::migrations::tests::before_run_records(&conn);
-    crate::store::migrations::tests::before_subtasks(&conn);
-    crate::store::migrations::tests::before_teams(&conn);
+    crate::testkit::before_solos(&conn);
+    crate::testkit::before_run_records(&conn);
+    crate::testkit::before_subtasks(&conn);
+    crate::testkit::before_teams(&conn);
     conn.execute_batch(
         "ALTER TABLE outputs RENAME TO artifacts;
          ALTER TABLE attempts RENAME COLUMN workdir TO workspace;",
@@ -118,8 +118,8 @@ fn version_14_moves_the_first_layout_into_categories() {
     // The app starts before the service upgrades the home, and records its guidance in the new place.
     write(&layout.app_state().join("permissions.json"), "{\"new\":true}");
     adopt_db(&layout).unwrap();
-    let (db, report14) = crate::store::migrations::open(&layout).unwrap();
-    assert_eq!((report14.from, report14.to), (13, crate::store::migrations::latest()));
+    let (db, report14) = crate::open(&layout).unwrap();
+    assert_eq!((report14.from, report14.to), (13, crate::latest()));
     assert!(report14.backup.is_some_and(|b| b.starts_with(layout.backups())));
 
     let (rg, rc) = (RecordKind::Goal.dirs(&layout, "rg"), RecordKind::Solo(SoloKind::Chat).dirs(&layout, "rc"));
@@ -197,7 +197,7 @@ fn version_14_moves_the_first_layout_into_categories() {
     drop(db);
     let mut conn = Connection::open(layout.db()).unwrap();
     // Their names in version 14.
-    crate::store::migrations::tests::before_solos(&conn);
+    crate::testkit::before_solos(&conn);
     conn.execute_batch(
         "ALTER TABLE outputs RENAME COLUMN subtask TO task;
          ALTER TABLE outputs RENAME TO artifacts;

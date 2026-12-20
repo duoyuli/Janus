@@ -93,7 +93,7 @@
 
 - 稳定版的提交必须在 `origin/main` 上，否则提示先合并到 main，或改打 RC 标签。
 - RC 的版本号（去掉 `-rc.<序号>`）必须比最新的稳定版新：同一个版本号的正式版比它的 RC 新，比最新稳定版旧的 RC 没人收得到。
-- RC 相对 main 改了数据迁移（`backend/src/store/migrations/`）时，必须建在最新的 main 之上，迁移的版本号才会接在 main 后面；合并回 main 时版本号也不能变，见合并前检查第 13 条。
+- RC 相对 main 改了数据迁移（`backend/crates/janus-migrations/src/`）时，必须建在最新的 main 之上，迁移的版本号才会接在 main 后面；合并回 main 时版本号也不能变，见合并前检查第 13 条。
 - 标签既不是稳定版也不是 RC 的写法时失败。
 
 测试版的发布说明同样取 `CHANGELOG.md` 里同名的一节，在 change log 之后、首次打开步骤之前，中英文各加一句「这是测试版（RC）：只有在『设置 › 关于 › 更新』里选了『测试版』渠道的 Janus 会更新到它」。发测试版、把测试版转成稳定版的操作见[发布步骤](#release_steps)。

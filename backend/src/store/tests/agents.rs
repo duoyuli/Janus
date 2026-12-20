@@ -1,4 +1,4 @@
-//! Upgrades of agents and the library: removed presets, API keys, shared host paths, library items.
+//! Upgrades of agents and their connections, read with today's code.
 
 use super::*;
 
@@ -28,7 +28,7 @@ fn every_item_is_for_everyone() {
     conn.execute("UPDATE runs SET config = ?1 WHERE id = 'run-old'", params![snapshot.to_string()]).unwrap();
     drop(conn);
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     for id in ["i-skill", "i-mcp"] {
         assert!(config(&conn, "resource", id).get("reach").is_none(), "{id}");
@@ -75,7 +75,7 @@ fn preset_agents_become_claude_code_agents_with_their_variables() {
     agent("cx", "codex", "codex", "chatgpt", json!({}), json!({}));
     drop(conn);
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let glm = config(&conn, "agent", "glm");
     assert_eq!(
@@ -93,43 +93,6 @@ fn preset_agents_become_claude_code_agents_with_their_variables() {
     assert_eq!(config(&conn, "agent", "ds")["env"]["ANTHROPIC_BASE_URL"], "https://api.deepseek.com/anthropic");
     assert_eq!(config(&conn, "agent", "cx")["status"], "ok", "other agents are left alone");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
-}
-
-/// Version 13: Claude's custom API keeps its id; the key saved apart from the environment becomes
-/// its `ANTHROPIC_API_KEY`, and a private value typed into the environment leaves SQLite. Running
-/// the step again changes nothing.
-#[test]
-fn claude_custom_api_keys_become_private_environment() {
-    let path = old_database("claude-env");
-    let conn = Connection::open(&path).unwrap();
-    let c = json!({ "id": "cc", "kind": "claude", "base": "claude", "name": "cc", "auth": "apikey", "bin": "", "prompt": "",
-        "env": { "ANTHROPIC_MODEL": "m1", "GATEWAY_TOKEN": "typed-in" }, "status": "ok", "createdAt": 1 });
-    conn.execute(
-        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('connection', 'cc', ?1, 0)",
-        params![c.to_string()],
-    )
-    .unwrap();
-    drop(conn);
-    // Where version 13 found it; version 14 moves it.
-    let agent = home_of(&path).join("agents/cc");
-    std::fs::create_dir_all(&agent).unwrap();
-    std::fs::write(agent.join("secrets.json"), r#"{"apiKey":"sk-ant-old"}"#).unwrap();
-
-    open(&path).unwrap();
-    let mut conn = Connection::open(&path).unwrap();
-    let cc = config(&conn, "agent", "cc");
-    assert_eq!(cc["auth"], "apikey", "the auth keeps its id");
-    assert_eq!(cc["env"], json!({ "ANTHROPIC_MODEL": "m1", "ANTHROPIC_API_KEY": null, "GATEWAY_TOKEN": null }));
-    assert!(!cc.to_string().contains("typed-in") && !cc.to_string().contains("sk-ant-old"));
-    let secrets: Value =
-        serde_json::from_slice(&std::fs::read(Layout::new(home_of(&path)).agent_secrets("cc")).unwrap()).unwrap();
-    assert_eq!(
-        (secrets["apiKey"].as_str(), secrets["env"]["GATEWAY_TOKEN"].as_str()),
-        (Some("sk-ant-old"), Some("typed-in"))
-    );
-    let tx = conn.transaction().unwrap();
-    let step = Step::Home(steps::agents::migrate_claude_env);
-    assert_eq!(apply(&tx, &step, Some(home_of(&path))).unwrap(), 0, "a second run changes nothing");
 }
 
 /// Version 51: Pi's API Key sign-in becomes a custom API. One DeepSeek key becomes DeepSeek's
@@ -165,7 +128,7 @@ fn pi_api_keys_become_a_custom_api() {
         std::fs::write(layout.agent_secrets(id), secrets).unwrap();
     }
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let one = config(&conn, "agent", "one");
     assert_eq!(
@@ -183,30 +146,8 @@ fn pi_api_keys_become_a_custom_api() {
     assert!(copied.get("api").is_none() && copied["status"] == "error", "copying this Mac's setup is left alone");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
     let tx = conn.transaction().unwrap();
-    let step = Step::Home(steps::agents::pi_custom_api);
+    let step = Step::Home(janus_migrations::steps::agents::pi_custom_api);
     assert_eq!(apply(&tx, &step, Some(home_of(&path))).unwrap(), 0, "a second run changes nothing");
-}
-
-/// The paths shared one by one before mean nothing once agents' HOME mirrors the home folder: they
-/// go, and the hidden list starts as the defaults.
-#[test]
-fn shared_host_paths_go() {
-    let path = old_database("host-links");
-    let conn = Connection::open(&path).unwrap();
-    for p in [".config/gh", "Library/Keychains"] {
-        conn.execute(
-            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('host_link', ?1, ?2, 0)",
-            params![p, json!({ "path": p }).to_string()],
-        )
-        .unwrap();
-    }
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    let left: i64 = conn
-        .query_row("SELECT COUNT(*) FROM configs WHERE kind IN ('host_link', 'host_env')", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(left, 0);
 }
 
 /// Version 90: an Agent's records are kind `agent`, the Agent an employee is bound to is its
@@ -215,7 +156,7 @@ fn shared_host_paths_go() {
 #[test]
 fn connections_become_agents() {
     let path = temp_path("connections-agents");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 89);
     let put = |kind: &str, id: &str, data: &Value| {
@@ -244,7 +185,7 @@ fn connections_become_agents() {
     )
     .unwrap();
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "agent", "cx")["name"], "Codex");
     assert_eq!(config(&conn, "agent", "both")["name"], "new", "an Agent already under the new kind stays");
@@ -266,99 +207,12 @@ fn connections_become_agents() {
     assert_eq!(left, 1, "the old record of an Agent already renamed is left, not lost");
 }
 
-/// Version 92: an Agent, the members of a run and its attempts use the screens' words, and Janus
-/// home's runtimes and check logs take their names; a second run changes nothing.
-#[test]
-fn agents_and_runtimes_take_the_screens_words() {
-    let path = temp_path("screens-words");
-    drop(open(&path).unwrap());
-    let home = home_of(&path).to_path_buf();
-    let conn = Connection::open(&path).unwrap();
-    rewind(&conn, 91);
-    let step = |name: &str, ok: Value| json!({ "step": name, "ok": ok, "detail": "" });
-    let old = json!({ "id": "cx", "base": "codex", "name": "Codex", "auth": "apikey", "bin": "/opt/codex", "prompt": "",
-        "env": {}, "status": "testing", "createdAt": 1, "testStartedAt": 5,
-        "check": [step("运行组件", json!(true)), step("运行时", Value::Null)] });
-    conn.execute(
-        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('agent', 'cx', ?1, 0)",
-        params![old.to_string()],
-    )
-    .unwrap();
-    let members = json!({ "members": [
-        { "id": "lead", "runtime": "codex", "agent_name": "Codex", "employee_prompt": "只写测试", "employee_id": "pm" },
-    ] });
-    conn.execute(
-        "INSERT INTO runs (id, kind, goal, cwd, config, status, created_at) VALUES ('r', 'goal', 'g', '/w', ?1, 'delivered', 0)",
-        params![members.to_string()],
-    )
-    .unwrap();
-    conn.execute(
-        "INSERT INTO attempts (run_id, subtask, n, member, runtime, status, started_at) VALUES ('r', 'T1', 1, 'lead', 'cx', 'running', 0)",
-        [],
-    )
-    .unwrap();
-    let started = json!({ "session": "s", "runtime": "Codex", "path": "/w", "kind": "codex" });
-    conn.execute(
-        "INSERT INTO events (run_id, seq, ts, type, actor, text, data) VALUES ('r', 1, 0, 'attempt.started', 'janus', '', ?1)",
-        params![started.to_string()],
-    )
-    .unwrap();
-    drop(conn);
-    for file in ["cache/adapters/codex/1.0.0/.janus-adapter.json", "logs/adapters/codex.log", "logs/agents/cx/test.log"]
-    {
-        let file = home.join(file);
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, "{}").unwrap();
-    }
-
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    assert_eq!(
-        config(&conn, "agent", "cx"),
-        json!({ "id": "cx", "kind": "codex", "name": "Codex", "auth": "apikey", "commandPath": "/opt/codex", "prompt": "",
-            "env": {}, "status": "checking", "createdAt": 1, "checkStartedAt": 5,
-            "check": [step("运行组件", json!(true)), step("启动命令", Value::Null)] })
-    );
-    let snapshot: Value = serde_json::from_str(
-        &conn.query_row("SELECT snapshot FROM runs WHERE id = 'r'", [], |r| r.get::<_, String>(0)).unwrap(),
-    )
-    .unwrap();
-    assert_eq!(
-        snapshot["members"],
-        json!([{ "id": "lead", "kind": "codex", "agentName": "Codex", "employeePrompt": "只写测试", "employee": "pm",
-            "employeeVersion": null }])
-    );
-    let agent: String = conn.query_row("SELECT agent FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
-    assert_eq!(agent, "cx");
-    let data: String = conn.query_row("SELECT data FROM events WHERE record_id = 'r'", [], |r| r.get(0)).unwrap();
-    assert_eq!(
-        serde_json::from_str::<Value>(&data).unwrap(),
-        json!({ "session": "s", "agentName": "Codex", "workdir": "/w", "kind": "codex" })
-    );
-    for (old, new) in [
-        ("cache/adapters", "cache/runtimes/codex/1.0.0/.janus-runtime.json"),
-        ("logs/adapters", "logs/runtimes/codex.log"),
-        ("logs/agents/cx/test.log", "logs/agents/cx/check.log"),
-    ] {
-        assert!(!home.join(old).exists() && home.join(new).is_file(), "{old} → {new}");
-    }
-
-    // Again, on the columns of `runs` named as they were then.
-    let mut conn = Connection::open(&path).unwrap();
-    super::before_solos(&conn);
-    super::before_run_records(&conn);
-    let tx = conn.transaction().unwrap();
-    for step in MIGRATIONS.iter().find(|m| m.version == 92).unwrap().steps {
-        assert_eq!(apply(&tx, step, Some(&home)).unwrap(), 0, "a second run changes nothing");
-    }
-}
-
 /// Version 109: an Agent that passed a check before checks read each model's effort stands
 /// `outdated` with no efforts read; one that has them, and one never checked, are left alone.
 #[test]
 fn agents_checked_before_efforts_by_model_are_outdated() {
     let path = temp_path("agents-efforts");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let read = json!({ "deep": { "id": "effort", "current": "high" } });
     for (id, extra) in [
@@ -377,7 +231,7 @@ fn agents_checked_before_efforts_by_model_are_outdated() {
     rewind(&conn, 108);
     drop(conn);
 
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(109, 2), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let agent = |id: &str| {
@@ -389,4 +243,36 @@ fn agents_checked_before_efforts_by_model_are_outdated() {
     assert_eq!(agent("after"), ("ok".into(), read));
     assert_eq!(agent("never"), ("unchecked".into(), Value::Null));
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}
+
+/// A connection saved with `kind` beside `base` loses `kind` and nothing else, reads as the
+/// latest shape, and a second run changes nothing.
+#[test]
+fn a_connection_keeps_its_base_and_drops_its_kind() {
+    let mut conn = Connection::open_in_memory().unwrap();
+    conn.execute_batch(BASELINE).unwrap();
+    let old = serde_json::json!({ "id": "cc", "kind": "claude", "base": "claude", "name": "Claude", "auth": "apikey",
+        "bin": "", "prompt": "", "env": {}, "status": "ok", "createdAt": 1 });
+    conn.execute(
+        "INSERT INTO configs (kind, id, data, updated_at) VALUES ('connection', 'cc', ?1, 0)",
+        params![old.to_string()],
+    )
+    .unwrap();
+    let drop_kind = &MIGRATIONS.iter().find(|m| m.version == 68).unwrap().steps[0];
+    let tx = conn.transaction().unwrap();
+    assert_eq!(apply(&tx, drop_kind, None).unwrap(), 1);
+    assert_eq!(apply(&tx, drop_kind, None).unwrap(), 0, "a second run changes nothing");
+    let data: String = tx.query_row("SELECT data FROM configs WHERE id = 'cc'", [], |r| r.get(0)).unwrap();
+    let mut expected = old;
+    expected.as_object_mut().unwrap().remove("kind");
+    let now: Value = serde_json::from_str(&data).unwrap();
+    assert_eq!(now, expected);
+    // Data versions 90 and 92 name it and its fields as the screens do; then it reads as the latest
+    // shape.
+    for version in [90, 92] {
+        let named = &MIGRATIONS.iter().find(|m| m.version == version).unwrap().steps[0];
+        assert_eq!(apply(&tx, named, None).unwrap(), 1, "version {version}");
+    }
+    let data: String = tx.query_row("SELECT data FROM configs WHERE id = 'cc'", [], |r| r.get(0)).unwrap();
+    assert!(crate::app::data_shape::check(ConfigKind::Agent, &serde_json::from_str(&data).unwrap()).is_empty());
 }

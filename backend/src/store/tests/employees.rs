@@ -1,4 +1,4 @@
-//! Upgrades of the default digital employees: their ids, names, groups and who proposes employees.
+//! Upgrades of the default and the person's digital employees, read with today's code.
 
 use super::*;
 
@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn old_friend_joins_the_default_roles() {
     let path = old_database("old-friend");
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     // Added under the id of its time, moved to its current one by version 17.
     let shipped = config(&conn, "employee", "friend");
@@ -28,7 +28,7 @@ fn old_friend_joins_the_default_roles() {
         )
         .unwrap();
         drop(conn);
-        open(&path).unwrap();
+        open_db(&path).unwrap();
         config(&Connection::open(&path).unwrap(), "employee", id)
     };
     let copied = mine("old-friend-copied", shipped["prompt"].as_str().unwrap(), "friend");
@@ -60,7 +60,7 @@ fn default_roles_take_ids_that_name_what_they_do() {
     std::fs::create_dir_all(picture.parent().unwrap()).unwrap();
     std::fs::write(&picture, b"png").unwrap();
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     for (then, now) in [("researcher", "li-yanhong"), ("implementer", "qiu-bojun"), ("reviewer", "lei-jun")] {
         assert!(
@@ -97,7 +97,7 @@ fn default_roles_take_ids_that_name_what_they_do() {
 fn default_roles_take_the_names_of_their_people() {
     let path = old_database("people");
     let home = home_of(&path).to_path_buf();
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 31);
     // Back to what version 31 left: the ids, names and initials of that release.
@@ -130,7 +130,7 @@ fn default_roles_take_the_names_of_their_people() {
     std::fs::create_dir_all(home.join("data/roles/developer")).unwrap();
     std::fs::write(home.join("data/roles/developer/avatar.png"), b"png").unwrap();
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
 
     let conn = Connection::open(&path).unwrap();
     for (id, name, init) in [
@@ -164,7 +164,7 @@ fn zhang_ruimin_becomes_lei_jun() {
     {
         let path = old_database(&format!("lei-jun-{init}{}", name.len()));
         let home = home_of(&path).to_path_buf();
-        open(&path).unwrap();
+        open_db(&path).unwrap();
         let conn = Connection::open(&path).unwrap();
         rewind(&conn, 32);
         // Back to what version 32 left.
@@ -182,7 +182,7 @@ fn zhang_ruimin_becomes_lei_jun() {
         std::fs::create_dir_all(home.join("data/roles/zhang-ruimin")).unwrap();
         std::fs::write(home.join("data/roles/zhang-ruimin/avatar.png"), b"png").unwrap();
         drop(conn);
-        open(&path).unwrap();
+        open_db(&path).unwrap();
 
         let conn = Connection::open(&path).unwrap();
         let role = config(&conn, "employee", "lei-jun");
@@ -210,26 +210,12 @@ fn zhang_ruimin_becomes_lei_jun() {
     }
 }
 
-/// Digital employees are listed by group: the default ones join the group they ship in, the
-/// person's own start in none.
-#[test]
-fn default_roles_join_their_groups() {
-    let path = old_database("groups");
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    for (id, group) in [("zhang-yiming", "产品研发"), ("lei-jun", "产品研发"), ("rmwm60uas", ""), ("recruiter", "对话")]
-    {
-        assert_eq!(config(&conn, "employee", id)["group"], group, "{id}");
-    }
-    assert_eq!(config(&conn, "employee", "recruiter")["seed"]["id"], "recruiter", "招聘顾问 arrives as a default role");
-}
-
 /// Version 27: only the default 招聘顾问 proposes digital employees; everyone else, and every
 /// member of a past run, does not.
 #[test]
 fn only_the_recruiter_proposes_employees() {
     let path = old_database("hires");
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     for (id, hires) in [("recruiter", true), ("zhang-yiming", false), ("rmwm60uas", false)] {
         assert_eq!(config(&conn, "employee", id)["proposeEmployees"], hires, "{id}");
@@ -259,17 +245,17 @@ fn the_general_worker_leaves_the_defaults() {
     let general = |prompt: &str| {
         json!({ "id": "generalist", "name": "通用数字员工", "desc": seed_desc, "group": "通用", "prompt": prompt,
             "connection": "", "model": "", "effort": "", "session": {}, "lead": false, "hires": false, "color": "#64748b",
-            "init": "通用", "avatar": "abc", "seed": { "id": "generalist", "desc": crate::store::migrations::steps::employees::text_hash(seed_desc),
-            "prompt": crate::store::migrations::steps::employees::text_hash(seed_prompt) } })
+            "init": "通用", "avatar": "abc", "seed": { "id": "generalist", "desc": janus_migrations::steps::employees::text_hash(seed_desc),
+            "prompt": janus_migrations::steps::employees::text_hash(seed_prompt) } })
     };
     // At data version 27, as the last release left it.
     let at_27 = |name: &str, role: Value, workspace: Option<Value>| {
         let path = temp_path(name);
         let mut conn = Connection::open(&path).unwrap();
         conn.execute_batch(BASELINE).unwrap();
-        conn.execute_batch(include_str!("../../../../testdata/upgrade/v0.sql")).unwrap();
+        conn.execute_batch(include_str!("../../../testdata/upgrade/v0.sql")).unwrap();
         drop(conn);
-        open(&path).unwrap();
+        open_db(&path).unwrap();
         conn = Connection::open(&path).unwrap();
         rewind(&conn, 27);
         conn.execute("DELETE FROM configs WHERE kind = 'role' AND id = 'generalist'", []).unwrap();
@@ -300,7 +286,7 @@ fn the_general_worker_leaves_the_defaults() {
         std::fs::create_dir_all(picture.parent().unwrap()).unwrap();
         std::fs::write(&picture, b"png").unwrap();
         drop(conn);
-        open(&path).unwrap();
+        open_db(&path).unwrap();
         // Where version 86 keeps it.
         (Connection::open(&path).unwrap(), home_of(&path).join("data/employees/generalist/avatar.png"))
     };
@@ -327,7 +313,7 @@ fn the_general_worker_leaves_the_defaults() {
 
     // Data from before version 6 never had it, and does not get it now.
     let path = old_database("generalist-never");
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     assert!(!exists(&Connection::open(&path).unwrap()));
 }
 
@@ -338,7 +324,7 @@ fn the_general_worker_leaves_the_defaults() {
 #[test]
 fn roles_become_employees() {
     let path = temp_path("employees");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let home = home_of(&path).to_path_buf();
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 85);
@@ -380,7 +366,7 @@ fn roles_become_employees() {
     std::fs::write(&picture, b"png").unwrap();
     drop(conn);
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let kinds: Vec<String> = conn
         .prepare("SELECT DISTINCT kind FROM configs")
@@ -436,7 +422,7 @@ fn roles_become_employees() {
     super::before_run_records(&conn);
     conn.pragma_update(None, "user_version", 85).unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(95, 2), (97, 2), (98, 4), (105, 1)]);
 }
 
@@ -447,7 +433,7 @@ fn roles_become_employees() {
 #[test]
 fn employees_begin_their_history() {
     let path = temp_path("employee-history");
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 119);
     let pm = crate::employee::test_employee(
@@ -473,7 +459,7 @@ fn employees_begin_their_history() {
     )
     .unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(120, 2), (123, 4), (124, 2), (128, 1)], "two members");
 
     let conn = Connection::open(&path).unwrap();
@@ -497,6 +483,6 @@ fn employees_begin_their_history() {
 
     conn.pragma_update(None, "user_version", 119).unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [], "nothing to do again");
 }

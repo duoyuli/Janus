@@ -62,7 +62,7 @@ $JANUS_HOME（默认 ~/.janus，权限 0700）
 <a id="sqlite_tables"></a>
 ## SQLite 表
 
-数据版本 0 的表结构是 `migrations::BASELINE`（`backend/src/store/migrations/mod.rs`），之后的表结构变化都是迁移，见[数据升级](20261213-data_migrations.md#migrations)。下面按用途分成几张表格，最后是各表共同的约束。
+数据版本 0 的表结构是 `janus_migrations::BASELINE`（`backend/crates/janus-migrations/src/lib.rs`），之后的表结构变化都是迁移，见[数据升级](20261213-data_migrations.md#migrations)。下面按用途分成几张表格，最后是各表共同的约束。
 
 <a id="run_tables"></a>
 ### 任务和会话的表

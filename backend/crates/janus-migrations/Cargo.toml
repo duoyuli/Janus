@@ -1,0 +1,26 @@
+[package]
+name = "janus-migrations"
+description = "Janus's data upgrades: every migration from data version 0 to this build's, the backup before them, the preview `janus migrate --dry-run` gives, and the database a fresh Janus ends up with."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+janus-assets.workspace = true
+janus-base.workspace = true
+janus-model.workspace = true
+janus-store.workspace = true
+jiff.workspace = true
+rusqlite.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+# Whether a stored base URL reads as one (`steps::agents`); already in the tree through reqwest.
+url = "2"

@@ -351,7 +351,7 @@ fn queries_name_stored_words_through_their_enum() {
     let not_janus = ["backend/src/api/artifacts.rs", "backend/src/steward/sources/notifications.rs"];
     let mut found = Vec::new();
     for path in service_sources() {
-        if rel(&path).contains("store/migrations") || not_janus.contains(&rel(&path).as_str()) {
+        if rel(&path).starts_with("backend/crates/janus-migrations/") || not_janus.contains(&rel(&path).as_str()) {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -500,7 +500,7 @@ fn event_kinds_are_matched_as_eventkind() {
     let mut strings = Vec::new();
     for path in service_sources() {
         if rel(&path) == "backend/crates/janus-model/src/record/events.rs"
-            || rel(&path).starts_with("backend/src/store/migrations")
+            || rel(&path).starts_with("backend/crates/janus-migrations/")
         {
             continue;
         }
@@ -589,7 +589,7 @@ fn only_config_rs_reads_home() {
 fn tests_take_their_folders_from_scratch() {
     let mut direct = Vec::new();
     for path in service_sources() {
-        if ["backend/crates/janus-base/src/testkit/scratch.rs", "backend/src/store/migrations/mod.rs"]
+        if ["backend/crates/janus-base/src/testkit/scratch.rs", "backend/crates/janus-migrations/src/lib.rs"]
             .contains(&rel(&path).as_str())
         {
             continue;
@@ -1036,7 +1036,7 @@ const STEPS_ON_PURPOSE: &[(&str, &str, &str)] = &[
         "janus_model::employee::seeds::EmployeeSeed",
         "older versions give a default today's text (`seed_once_named`)",
     ),
-    ("employees.rs", "employee::seeds::SEEDS", "older versions give a default today's text (`seed_once_named`)"),
+    ("employees.rs", "janus_assets::EMPLOYEE_FILES", "older versions give a default today's text (`seed_once_named`)"),
 ];
 
 /// The paths a piece of Rust names through `crate::`, without the `crate::`, each item of a
@@ -1112,7 +1112,7 @@ fn a_grouped_use_names_each_of_its_paths() {
 #[test]
 fn migration_steps_do_not_call_business_code() {
     let mut called = Vec::new();
-    for path in sources("backend/src/store/migrations/steps", &["rs"]) {
+    for path in sources("backend/crates/janus-migrations/src/steps", &["rs"]) {
         let file = path.file_name().unwrap().to_string_lossy().to_string();
         let text = fs::read_to_string(&path).unwrap();
         for used in named_paths(&production(&path, &text)) {
@@ -1155,7 +1155,8 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-base", &[]),
     ("janus-model", &["janus-base"]),
     ("janus-store", &["janus-base"]),
-    ("janus", &["janus-assets", "janus-base", "janus-code-mode", "janus-model", "janus-store"]),
+    ("janus-migrations", &["janus-assets", "janus-base", "janus-model", "janus-store"]),
+    ("janus", &["janus-assets", "janus-base", "janus-code-mode", "janus-migrations", "janus-model", "janus-store"]),
 ];
 
 /// The packages of Janus that the manifest at `path` depends on.
@@ -1331,7 +1332,7 @@ fn the_service_does_not_list_the_kinds_by_hand() {
     let mut found = Vec::new();
     for path in service_files(&["rs", "md"]) {
         let r = rel(&path);
-        if r.starts_with("backend/src/agents/kinds/") || r.starts_with("backend/src/store/migrations/") {
+        if r.starts_with("backend/src/agents/kinds/") || r.starts_with("backend/crates/janus-migrations/") {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();
@@ -1794,7 +1795,8 @@ fn names(line: &str, name: &str, whole: bool) -> bool {
 }
 
 /// A name the glossary retired stays retired: the service, the Mac app and the web client do not
-/// bring it back. Migrations are history and keep the names of their time.
+/// bring it back. Migrations are history and keep the names of their time, and so do the
+/// service's tests of upgraded data (`store/tests/`).
 #[test]
 fn retired_names_stay_retired() {
     let mut found = Vec::new();
@@ -1802,7 +1804,9 @@ fn retired_names_stay_retired() {
     files.extend(sources("frontend/macos/Sources", &["swift", "strings"]));
     files.extend(sources("frontend/web/src", &["ts", "tsx"]));
     for path in files {
-        if rel(&path).starts_with("backend/src/store/migrations") {
+        if rel(&path).starts_with("backend/crates/janus-migrations/")
+            || rel(&path).starts_with("backend/src/store/tests/")
+        {
             continue;
         }
         let text = fs::read_to_string(&path).unwrap();

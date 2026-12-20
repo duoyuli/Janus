@@ -1,5 +1,4 @@
-//! Upgrades of teams (stored as workspaces until version 88): what their members store, what their
-//! shared context is called, and their name.
+//! Upgrades of teams (stored as workspaces until version 88), read with today's code.
 
 use super::*;
 
@@ -9,7 +8,7 @@ use super::*;
 #[test]
 fn workspace_members_slots_become_clones() {
     let path = temp_path("workspace-clones");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     let members = |n: &str| json!([{ "role": "pm" }, { "role": "dev", n: 3 }]);
     let workspace = |id: &str, n: &str| json!({ "id": id, "name": id, "path": "/tmp/w", "lead": "pm", "members": members(n), "brief": "" });
@@ -35,7 +34,7 @@ fn workspace_members_slots_become_clones() {
     }
     rewind(&conn, 81);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let run = |conn: &Connection, id: &str| -> Value {
         let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
@@ -69,7 +68,7 @@ fn workspace_members_slots_become_clones() {
     super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::teams::workspace_members_have_clones);
+    let step = Step::Custom(janus_migrations::steps::teams::workspace_members_have_clones);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -80,7 +79,7 @@ fn workspace_members_slots_become_clones() {
 #[test]
 fn a_workspaces_brief_becomes_its_shared_context() {
     let path = temp_path("workspace-shared-context");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     // A member names its `role` before version 86, its `employee` after.
     let workspace = |id: &str, key: &str, member: &str| {
@@ -124,7 +123,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     }
     rewind(&conn, 84);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
     let run = |conn: &Connection, id: &str| -> Value {
         let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
@@ -164,7 +163,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
     super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::teams::workspaces_have_shared_context);
+    let step = Step::Custom(janus_migrations::steps::teams::workspaces_have_shared_context);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }
 
@@ -175,7 +174,7 @@ fn a_workspaces_brief_becomes_its_shared_context() {
 #[test]
 fn workspaces_become_teams() {
     let path = temp_path("teams");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 87);
     let ws = json!({ "id": "w", "name": "W", "path": "/tmp/w", "lead": "pm", "members": [], "sharedContext": "" });
@@ -216,7 +215,7 @@ fn workspaces_become_teams() {
         .unwrap();
     }
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let mut conn = Connection::open(&path).unwrap();
 
     let mut team = ws.clone();
@@ -269,6 +268,6 @@ fn workspaces_become_teams() {
     super::before_solos(&conn);
     super::before_run_records(&conn);
     let tx = conn.transaction().unwrap();
-    let step = Step::Custom(steps::teams::workspaces_become_teams);
+    let step = Step::Custom(janus_migrations::steps::teams::workspaces_become_teams);
     assert_eq!(apply(&tx, &step, None).unwrap(), 0, "a second run changes nothing");
 }

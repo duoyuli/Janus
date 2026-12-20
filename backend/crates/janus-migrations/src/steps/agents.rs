@@ -30,7 +30,7 @@ fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
 }
 
 /// An agent's secrets file; none yet reads as empty.
-pub(crate) fn read_secrets(file: &Path) -> Result<Value> {
+pub fn read_secrets(file: &Path) -> Result<Value> {
     match std::fs::read(file) {
         Ok(bytes) => Ok(Value::Object(serde_json::from_slice(&bytes).context("无法读取 Agent 凭据文件")?)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
@@ -45,7 +45,7 @@ fn write_secrets(file: &Path, secrets: &Value) -> Result<()> {
 }
 
 /// A private variable in the secrets file: the API key in its own slot, the others under `env`.
-pub(crate) fn private_env_value<'a>(secrets: &'a Value, name: &str) -> Option<&'a str> {
+pub fn private_env_value<'a>(secrets: &'a Value, name: &str) -> Option<&'a str> {
     if name == "ANTHROPIC_API_KEY" { &secrets["apiKey"] } else { &secrets["env"][name] }.as_str()
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn private_env_value<'a>(secrets: &'a Value, name: &str) -> Option<&'
 /// without credentials in it. Anything else may hold a gateway credential.
 fn is_public(name: &str, value: &str) -> bool {
     match name {
-        "ANTHROPIC_BASE_URL" => reqwest::Url::parse(value).is_ok_and(|url| {
+        "ANTHROPIC_BASE_URL" => url::Url::parse(value).is_ok_and(|url| {
             matches!(url.scheme(), "http" | "https")
                 && url.username().is_empty()
                 && url.password().is_none()
@@ -80,7 +80,7 @@ fn is_public(name: &str, value: &str) -> bool {
 
 /// Move a Claude agent's private variables out of its environment into its secrets: the API key
 /// to its own slot, the others under `env`; the environment keeps their names, with no value.
-pub(crate) fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, secrets: &mut Value) {
+pub fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, secrets: &mut Value) {
     let mut private = Map::new();
     for (name, value) in env {
         if let Some(s) = value.as_deref()
@@ -105,7 +105,7 @@ pub(crate) fn protect_claude_env(env: &mut BTreeMap<String, Option<String>>, sec
 /// person had not set or unset them), its endpoint choice dropped, and left to be checked again.
 /// Its key stays where the preset kept it, outside the database, so the person enters it once more
 /// as the API key.
-pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
     let rows: Vec<(String, String)> = {
         let mut stmt = tx.prepare("SELECT id, data FROM configs WHERE kind = ?1")?;
         stmt.query_map(["connection"], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
@@ -148,7 +148,7 @@ pub(crate) fn drop_preset_kinds(tx: &rusqlite::Transaction) -> Result<usize> {
 /// deleted, and the roles bound to one come out unbound, as deleting an agent leaves them. Members
 /// of past runs that ran on one are recorded as Claude Code: their agent is gone, so such a run can
 /// be read but not continued.
-pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
     let custom: Vec<String> = {
         let mut stmt = tx.prepare("SELECT id, data FROM configs WHERE kind = ?1")?;
         let rows: Vec<(String, String)> =
@@ -186,7 +186,7 @@ pub(crate) fn drop_custom_agents(tx: &rusqlite::Transaction) -> Result<usize> {
 /// Version 13. The API key saved apart from the environment becomes its `ANTHROPIC_API_KEY`, and
 /// private values typed into the environment move out of SQLite. The private file is written
 /// first; if the transaction rolls back, running it again finds the values already there.
-pub(crate) fn migrate_claude_env(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn migrate_claude_env(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     super::super::try_edit_configs(tx, "connection", |id, c| {
         if c.get("kind").and_then(Value::as_str) != Some("claude") {
             return Ok(false);
@@ -276,7 +276,7 @@ const PI_VENDORS: &[(&str, &str, &str)] = &[
 /// OpenAI, gets that provider's endpoint and format, the key moved to the custom API's. Any other
 /// agent gets the most common format and keeps its variables, which Pi still reads; its check asks
 /// for the Base URL. Each is checked again.
-pub(crate) fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn pi_custom_api(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     super::super::try_edit_configs(tx, "connection", |id, c| {
         if c.get("kind").and_then(Value::as_str) != Some("pi")
             || c.get("auth").and_then(Value::as_str) != Some("apikey")
@@ -335,7 +335,7 @@ fn renamed(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
 /// bound to (`employee`'s `connection`) and the Agent and its name each member of a run's snapshot
 /// ran on (`runs.config.members[]`'s `connection` and `connection_name`) take the new name. What
 /// has the new name already is left alone, so it can run again.
-pub(crate) fn connections_become_agents(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn connections_become_agents(tx: &rusqlite::Transaction) -> Result<usize> {
     let mut changed = tx.execute(
         "UPDATE configs SET kind = 'agent' WHERE kind = 'connection'
            AND NOT EXISTS (SELECT 1 FROM configs a WHERE a.kind = 'agent' AND a.id = configs.id)",
@@ -374,7 +374,7 @@ fn moved(o: &mut Map<String, Value>, from: &str, to: &str) -> bool {
 /// (检查) starts at `checkStartedAt` and stands `unchecked` or `checking`, it was `testStartedAt`,
 /// `untested` and `testing`; the check's step that works out how the Agent starts is 「启动命令」,
 /// it was 「运行时」. An Agent without the old names is left alone, so it can run again.
-pub(crate) fn agents_use_the_screens_words(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn agents_use_the_screens_words(tx: &rusqlite::Transaction) -> Result<usize> {
     super::super::edit_configs(tx, "agent", |_, a| {
         let mut any = moved(a, "base", "kind");
         any |= moved(a, "bin", "commandPath");
@@ -404,7 +404,7 @@ pub(crate) fn agents_use_the_screens_words(tx: &rusqlite::Transaction) -> Result
 /// `.janus-runtime.json`, and an Agent's check log `logs/agents/<id>/test.log` is `check.log`.
 /// Nothing Janus records names these paths: a session finds its runtime when it starts. Without a
 /// home (the dry run) nothing moves; what moved already is left alone, so it can run again.
-pub(crate) fn runtimes_and_checks_take_their_names(_tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn runtimes_and_checks_take_their_names(_tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     let Some(home) = home else { return Ok(0) };
     let mut changed = 0;
     for category in ["cache", "logs"] {
@@ -440,7 +440,7 @@ fn dirs(dir: &Path) -> Vec<std::path::PathBuf> {
 /// stands `outdated`: it works as passed and is checked again in the background on start
 /// (`check_outdated_agents`), so nothing tells old options apart by a missing key. An Agent that
 /// has it, or has no options yet, is left alone, so it can run again.
-pub(crate) fn agents_read_each_models_effort(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn agents_read_each_models_effort(tx: &rusqlite::Transaction) -> Result<usize> {
     super::super::edit_configs(tx, "agent", |_, a| {
         let Some(options) = a.get_mut("options").and_then(Value::as_object_mut) else { return false };
         if options.contains_key("effortByModel") {

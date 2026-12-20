@@ -1,0 +1,347 @@
+//! Upgrades of the steward (the assistant before it): its settings, briefs, messages, wiki, follow-ups and sources.
+
+use super::*;
+
+/// Version 39: every brief written before has its row in the assistant's log, which says today's
+/// brief was written even once the person deletes it; the conversation gets none.
+#[test]
+fn briefs_get_their_log_rows() {
+    let path = temp_path("brief-log");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
+    conn.execute_batch(
+        "INSERT INTO assistant_messages (id, kind, text, at) VALUES ('b1', 'brief', '今日简报', 100);
+         INSERT INTO assistant_messages (id, kind, text, at) VALUES ('a1', 'reply', '好的', 200);",
+    )
+    .unwrap();
+    rewind(&conn, 38);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let rows: Vec<(String, String, i64)> = conn
+        .prepare("SELECT kind, data, at FROM steward_activity")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let (kind, data, at) = &rows[0];
+    assert_eq!(
+        (kind.as_str(), serde_json::from_str::<Value>(data).unwrap(), *at),
+        ("brief", json!({ "brief": "b1", "collected": [] }), 100)
+    );
+}
+
+/// Version 41: the organizing interval is kept in minutes. Only with the brief (0) becomes a day,
+/// which a brief resets just the same; hours become minutes, and 12, no longer a choice, 8 hours.
+#[test]
+fn the_organizing_interval_turns_into_minutes() {
+    let path = temp_path("organize-minutes");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    before_steward(&conn);
+    for (id, hours) in [("a0", 0), ("a2", 2), ("a12", 12)] {
+        let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "consentedAt": null, "briefAt": "08:30", "organizeEvery": hours });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 40);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    // Then version 55 keeps 15 minutes to 4 hours: a day and 8 hours become 4 hours.
+    for (id, minutes) in [("a0", 240), ("a2", 120), ("a12", 240)] {
+        let s = config(&conn, "steward", id);
+        assert_eq!((s["organizeMinutes"].as_u64(), s.get("organizeEvery")), (Some(minutes), None), "{id}: {s}");
+    }
+}
+
+/// Version 55: the interval keeps 15 minutes to 4 hours; each other one takes the nearest.
+#[test]
+fn the_organizing_interval_takes_the_nearest_choice_left() {
+    let path = temp_path("organize-choices");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    for (id, minutes) in
+        [("m5", 5), ("m10", 10), ("m30", 30), ("m60", 60), ("m120", 120), ("m480", 480), ("m1440", 1440)]
+    {
+        let s = json!({ "name": "", "api": "openai", "baseUrl": "", "model": "m", "organizeMinutes": minutes });
+        conn.execute(
+            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', ?1, ?2, 0)",
+            params![id, s.to_string()],
+        )
+        .unwrap();
+    }
+    rewind(&conn, 54);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for (id, minutes) in
+        [("m5", 15), ("m10", 15), ("m30", 30), ("m60", 60), ("m120", 120), ("m480", 240), ("m1440", 240)]
+    {
+        assert_eq!(config(&conn, "steward", id)["organizeMinutes"], minutes, "{id}");
+    }
+}
+
+/// Version 56: each brief keeps how many items came in before it, from the collection rows it
+/// replaces; once the wiki has been written, the next look reads on from the upgrade, not a
+/// month back; and folder changes made keep the folder they were made in.
+#[test]
+fn briefs_keep_what_came_in_and_looks_read_on() {
+    let path = temp_path("brief-collected");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    before_steward_names(&conn);
+    conn.execute_batch(
+        r#"INSERT INTO steward_log (id, kind, data, at) VALUES
+             ('c1', 'collected', '{"source":"s1","name":"收件箱","count":2}', 100),
+             ('c2', 'collected', '{"source":"s1","name":"收件箱","count":3}', 150),
+             ('b1', 'brief', '{"brief":"m1"}', 200),
+             ('c3', 'collected', '{"source":"s2","name":"通知","count":1}', 250),
+             ('b2', 'brief', '{"brief":"m2"}', 300),
+             ('w1', 'wiki', '{"commit":"abc"}', 310),
+             ('a1', 'applied', '{"source":"s1","done":[]}', 320),
+             ('a2', 'applied', '{"source":"gone","done":[]}', 330);
+           INSERT INTO configs (kind, id, data, updated_at)
+             VALUES ('steward_source', 's1', '{"kind":"folder","path":"/Users/me/Downloads"}', 0);"#,
+    )
+    .unwrap();
+    rewind(&conn, 55);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let rows: Vec<(String, String, String)> = conn
+        .prepare("SELECT id, kind, data FROM steward_activity ORDER BY at, id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    let data = |id: &str| -> Value { serde_json::from_str(&rows.iter().find(|r| r.0 == id).unwrap().2).unwrap() };
+    assert!(rows.iter().all(|r| r.1 != "collected"), "{rows:?}");
+    assert_eq!(data("b1")["collected"], json!([{ "source": "s1", "name": "收件箱", "count": 5 }]));
+    assert_eq!(data("b2")["collected"], json!([{ "source": "s2", "name": "通知", "count": 1 }]));
+    let organized = rows.iter().filter(|r| r.1 == "organized").count();
+    assert_eq!(organized, 1, "the wiki was written: the next look reads on from now");
+    assert!(data("l-organized-56")["until"].as_i64().unwrap() > 1_000_000_000_000);
+    // Version 57 then drops what folder changes left: the steward no longer changes folders.
+    assert!(rows.iter().all(|r| r.1 != "applied"), "{rows:?}");
+}
+
+/// Version 58: a follow-up keeps why the steward closed it; those there were open, or the person's.
+#[test]
+fn follow_ups_keep_why_the_steward_closed_them() {
+    let path = temp_path("follow-up-closed");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        "ALTER TABLE steward_follow_ups DROP COLUMN closed_why;
+         ALTER TABLE steward_follow_ups RENAME COLUMN closed_at TO done_at;
+         INSERT INTO steward_follow_ups (id, text, created_at, done_at) VALUES ('t1', '回复', 0, 5);",
+    )
+    .unwrap();
+    rewind(&conn, 57);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let (done, why): (Option<i64>, Option<String>) = conn
+        .query_row("SELECT closed_at, closed_why FROM steward_follow_ups WHERE id = 't1'", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap();
+    assert_eq!((done, why), (Some(5), None), "ticked off by the person");
+}
+
+/// Version 57: the steward no longer tidies folders: proposals and their log rows go, and a folder
+/// source loses `organize`.
+#[test]
+fn folder_tidying_goes() {
+    let path = temp_path("no-folder-changes");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    before_steward_names(&conn);
+    conn.execute_batch(
+        r#"INSERT INTO steward_log (id, kind, data, at) VALUES
+             ('p1', 'proposed', '{"proposal":"p1","title":"t","count":1}', 100),
+             ('a1', 'applied', '{"proposal":"p1","done":[]}', 200),
+             ('f1', 'follow_up', '{"followUp":"t1","text":"x"}', 300);
+           INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 's1',
+             '{"id":"s1","kind":"folder","name":"x","enabled":true,"path":"/x","records":[],"janus":[],"apps":[],"organize":true,"createdAt":0}', 0);"#,
+    )
+    .unwrap();
+    rewind(&conn, 56);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    let kinds: Vec<String> = conn
+        .prepare("SELECT kind FROM steward_activity")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(kinds, ["follow_up"]);
+    let tables: i64 = conn
+        .query_row("SELECT COUNT(*) FROM sqlite_master WHERE name = 'steward_proposals'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(tables, 0);
+    let source = config(&conn, "steward_source", "s1");
+    assert!(source.get("organize").is_none() && source["path"] == "/x", "{source}");
+}
+
+/// Version 60: a Gmail connector reads over IMAP with a password and a GitHub one signs in
+/// through the browser; both lose their old sign-in, a Notion one keeps its own.
+#[test]
+fn gmail_and_github_connectors_sign_in_anew() {
+    let path = temp_path("connectors-sign-in-anew");
+    let home = home_of(&path).to_path_buf();
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    let source = |id: &str, preset: &str, login: &str| {
+        format!(
+            r#"INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', '{id}',
+                 '{{"id":"{id}","connector":{{"preset":"{preset}","url":"https://x/mcp","transport":"http","login":"{login}"}}}}', 0);"#
+        )
+    };
+    conn.execute_batch(
+        &[source("g", "gmail", "oauth"), source("h", "github", "token"), source("n", "notion", "oauth")].concat(),
+    )
+    .unwrap();
+    rewind(&conn, 59);
+    drop(conn);
+    let secrets = Layout::new(&home).steward_sources_secrets();
+    std::fs::create_dir_all(&secrets).unwrap();
+    for id in ["g", "h", "n"] {
+        std::fs::write(secrets.join(format!("{id}.json")), "{}").unwrap();
+    }
+
+    let mut conn = Connection::open(&path).unwrap();
+    let tx = conn.transaction().unwrap();
+    let step = Step::Home(steps::steward::gmail_over_imap_and_github_in_the_browser);
+    assert_eq!(apply(&tx, &step, Some(&home)).unwrap(), 2);
+    tx.commit().unwrap();
+    let c = |id: &str| config(&conn, "steward_source", id)["connector"].clone();
+    assert_eq!(
+        (c("g")["url"].as_str(), c("g")["transport"].as_str(), c("g")["login"].as_str()),
+        (Some("imaps://imap.gmail.com:993"), Some("imap"), Some("password"))
+    );
+    assert_eq!(c("h")["login"], "oauth");
+    assert_eq!(c("n"), json!({ "preset": "notion", "url": "https://x/mcp", "transport": "http", "login": "oauth" }));
+    assert!(!secrets.join("g.json").exists() && !secrets.join("h.json").exists());
+    assert!(secrets.join("n.json").exists(), "Notion keeps its sign-in");
+}
+
+/// Version 61: what came in from Messages, Contacts and Photos goes; WeChat's stays.
+#[test]
+fn red_line_notifications_are_forgotten() {
+    let path = temp_path("red-line-notifications");
+    drop(open_db(&path).unwrap());
+    let mut conn = Connection::open(&path).unwrap();
+    super::tables_before_judging_went(&conn, "steward_");
+    conn.execute_batch(
+        r#"INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 'n',
+             '{"id":"n","kind":"notifications","apps":[{"app":"com.apple.MobileSMS","tier":"judge"},
+               {"app":"com.tencent.xinWeChat","tier":"collect"},{"app":"com.apple.Photos","tier":"off"}]}', 0);
+           INSERT INTO steward_evidence (id, source, app, record, record_by, digest, title, subtitle, body,
+             delivered_at) VALUES
+             ('v1', 'n', 'com.apple.MobileSMS', 'a', 'uuid', 'd', '妈妈', '', '验证码 1234', 1),
+             ('v2', 'n', 'com.tencent.xinWeChat', 'b', 'uuid', 'd', '同事', '', '开会', 1),
+             ('v3', 'n', 'com.apple.Photos', '7:9@1.5', 'row', 'd', '回忆', '', '去年今天', 1);
+           INSERT INTO steward_items (id, source, key, title, body, at, seen_at) VALUES
+             ('i1', 'n', 'uuid:a', 'com.apple.MobileSMS · 妈妈', '验证码 1234', 1, 1),
+             ('i2', 'n', 'uuid:b', 'com.tencent.xinWeChat · 同事', '开会', 1, 1),
+             ('i3', 'n', 'row:7:9@1.5', 'com.apple.Photos · 回忆', '去年今天', 1, 1);"#,
+    )
+    .unwrap();
+
+    let tx = conn.transaction().unwrap();
+    let step = Step::Custom(steps::steward::red_line_notifications_forgotten);
+    assert_eq!(apply(&tx, &step, None).unwrap(), 2);
+    tx.commit().unwrap();
+    let items: Vec<String> = conn
+        .prepare("SELECT id FROM steward_items")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(items, ["i2"]);
+    let words: Vec<(String, Option<String>)> = conn
+        .prepare("SELECT id, body FROM steward_evidence ORDER BY id")
+        .unwrap()
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(words, [("v1".into(), None), ("v2".into(), Some("开会".into())), ("v3".into(), None)]);
+    assert_eq!(
+        config(&conn, "steward_source", "n")["apps"],
+        json!([{ "app": "com.tencent.xinWeChat", "tier": "collect" }])
+    );
+}
+
+/// Version 72: the steward may tidy a folder only once the person picks how often; the folders
+/// there are only read, and plans have a table of their own.
+#[test]
+fn folders_there_are_not_tidied_after_the_upgrade() {
+    let path = temp_path("tidy");
+    drop(open_db(&path).unwrap());
+    let conn = Connection::open(&path).unwrap();
+    conn.execute_batch(
+        r#"DROP TABLE steward_tidy_plans;
+           INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward_source', 's1',
+             '{"id":"s1","kind":"folder","name":"","enabled":true,"path":"/x","records":[],"janus":[],"apps":[],"connector":null,"createdAt":0}', 0);"#,
+    )
+    .unwrap();
+    rewind(&conn, 71);
+    drop(conn);
+    open_db(&path).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    assert_eq!(config(&conn, "steward_source", "s1")["tidy"], "off");
+    let n: i64 = conn.query_row("SELECT COUNT(*) FROM steward_tidy_plans", [], |r| r.get(0)).unwrap();
+    assert_eq!(n, 0);
+}
+
+/// Version 74: the conversation goes on across days. One there begins with its oldest message
+/// still there, so the briefs from before a clear stay out; none begins at the upgrade.
+#[test]
+fn the_conversation_begins_with_its_oldest_message_after_the_upgrade() {
+    for (name, rows, since) in [
+        (
+            "conversation",
+            "INSERT INTO steward_messages (id, kind, text, at) VALUES ('b0', 'brief', '旧简报', 100), ('u1', 'user', '你好', 200), ('a1', 'reply', '好', 300);",
+            Some(200),
+        ),
+        (
+            "briefs-only",
+            "INSERT INTO steward_messages (id, kind, text, at) VALUES ('b0', 'brief', '旧简报', 100);",
+            None,
+        ),
+    ] {
+        let path = temp_path(name);
+        drop(open_db(&path).unwrap());
+        let conn = Connection::open(&path).unwrap();
+        before_steward_names(&conn);
+        conn.execute_batch(&format!("DROP TABLE steward_context; {rows}")).unwrap();
+        rewind(&conn, 73);
+        drop(conn);
+        let before = janus_base::util::now_ms();
+        open_db(&path).unwrap();
+        let conn = Connection::open(&path).unwrap();
+        let (got, summary): (i64, Option<String>) = conn
+            .query_row("SELECT since, summary FROM steward_conversation WHERE id = 1", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        match since {
+            Some(at) => assert_eq!(got, at, "{name}"),
+            None => assert!(got >= before / 1000 * 1000, "{name}: begins at the upgrade ({got})"),
+        }
+        assert_eq!(summary, None, "{name}");
+    }
+}

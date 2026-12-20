@@ -98,8 +98,8 @@ async fn main() -> Result<()> {
                     let home = janus_home(&janus_base::config::read())?;
                     print!(
                         "{}",
-                        crate::store::migrations::dry_run(
-                            &crate::store::migrations::current_db(&janus_base::layout::Layout::new(home)),
+                        janus_migrations::dry_run(
+                            &janus_migrations::current_db(&janus_base::layout::Layout::new(home)),
                             crate::app::data_shape::problems,
                         )?
                     )
@@ -107,10 +107,10 @@ async fn main() -> Result<()> {
                 Some("--shape") => {
                     println!("{}", serde_json::to_string_pretty(&crate::app::data_shape::snapshot()?)?)
                 }
-                Some("--schema") => print!("{}", crate::store::migrations::schema()?),
+                Some("--schema") => print!("{}", janus_migrations::schema()?),
                 _ => anyhow::bail!(
                     "janus migrate --dry-run 预览这份数据升级到数据版本 {} 会改什么（不修改数据）；janus migrate --shape 输出当前的数据结构快照，janus migrate --schema 输出新数据库的建表语句。升级本身在服务启动时自动执行。",
-                    crate::store::migrations::latest()
+                    janus_migrations::latest()
                 ),
             }
             return Ok(());
@@ -131,8 +131,8 @@ async fn main() -> Result<()> {
     janus_base::config::log_into(layout.janus_log());
     // Nothing runs yet that could be using the scratch of the last run.
     let _ = std::fs::remove_dir_all(layout.tmp());
-    crate::store::migrations::adopt_db(&layout)?;
-    let (db, upgrade) = crate::store::migrations::open(&layout)?;
+    janus_migrations::adopt_db(&layout)?;
+    let (db, upgrade) = janus_migrations::open(&layout)?;
     // A data upgrade may rename a setting in `config.toml` (version 95): read them again after one.
     let settings = if upgrade.applied.is_empty() { settings } else { janus_base::config::read() };
     if !upgrade.applied.is_empty() {

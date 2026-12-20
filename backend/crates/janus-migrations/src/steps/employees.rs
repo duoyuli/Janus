@@ -5,15 +5,18 @@
 //! `employee` everywhere (86) and the fields named as the screens name them (96). Defaults are named as they were at each version and get today's
 //! text (`seed_once_named`).
 
-use crate::employee::seeds::SEEDS;
 use anyhow::Result;
 use janus_model::employee::seeds::EmployeeSeed;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use std::path::Path;
+use std::sync::LazyLock;
+
+/// Today's default employees (`janus_assets::EMPLOYEE_FILES`), read once.
+static SEEDS: LazyLock<Vec<EmployeeSeed>> = LazyLock::new(|| EmployeeSeed::all(janus_assets::EMPLOYEE_FILES));
 
 /// The hash a default text is remembered by (`seed`): the first 16 hex digits of its SHA-256.
-pub(crate) fn text_hash(text: &str) -> String {
+pub fn text_hash(text: &str) -> String {
     use sha2::{Digest, Sha256};
     janus_base::util::hex(&Sha256::digest(text.as_bytes())[..8])
 }
@@ -42,7 +45,7 @@ const SEED_HISTORY: &[(&str, &str, &[&str])] = &[
 /// start); an edited one is marked as given the newest earlier text, so the app offers the
 /// current one instead of replacing it. Only the default roles of that time count (those in
 /// `SEED_HISTORY`): a role of the person's under the id of a later default is theirs.
-pub(crate) fn record_seed_origins(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn record_seed_origins(tx: &rusqlite::Transaction) -> Result<usize> {
     super::super::edit_configs(tx, "role", |id, role| {
         if !SEED_HISTORY.iter().any(|h| h.0 == id) {
             return false;
@@ -99,7 +102,7 @@ const RENAMED_PEOPLE: &[(&str, &str, &str, &str)] = &[("zhang-ruimin", "张瑞�
 /// text at the next start anyway (`sync_seeds`), so an older migration writing today's text only
 /// gets there first. Comparing with today's text also means a role that is the text shipped
 /// then but not now is taken for the person's own (`add_seed`), which keeps their copy theirs.
-pub(crate) fn seed_once_named(id: &str) -> Option<&'static EmployeeSeed> {
+pub fn seed_once_named(id: &str) -> Option<&'static EmployeeSeed> {
     let next = |id: &str| -> Option<&'static str> {
         RENAMED
             .iter()
@@ -116,13 +119,13 @@ pub(crate) fn seed_once_named(id: &str) -> Option<&'static EmployeeSeed> {
 }
 
 /// Data version 26: 招聘顾问, for data seeded before it existed (`add_seed`).
-pub(crate) fn add_recruiter(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn add_recruiter(tx: &rusqlite::Transaction) -> Result<usize> {
     add_seed(tx, "recruiter")
 }
 
 /// Data version 27: the default 招聘顾问 proposes digital employees in its chats; nobody else
 /// does until the person turns it on.
-pub(crate) fn recruiter_hires(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn recruiter_hires(tx: &rusqlite::Transaction) -> Result<usize> {
     super::super::edit_configs(tx, "role", |_, role| {
         if role.get("seed").and_then(|s| s["id"].as_str()) != Some("recruiter") || role["hires"] == true {
             return false;
@@ -133,7 +136,7 @@ pub(crate) fn recruiter_hires(tx: &rusqlite::Transaction) -> Result<usize> {
 }
 
 /// Data version 15: 老友, for data seeded before it existed (`add_seed`), under the id it had then.
-pub(crate) fn add_old_friend(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn add_old_friend(tx: &rusqlite::Transaction) -> Result<usize> {
     add_seed(tx, "inner-grill")
 }
 
@@ -141,7 +144,7 @@ pub(crate) fn add_old_friend(tx: &rusqlite::Transaction) -> Result<usize> {
 /// role (its `seed` says so) takes its new id everywhere it is named: its record, workspaces
 /// (members and lead), the members of runs and chats, and its picture's folder. A role of the
 /// person's own under an old id, or one whose new id is taken, is left as it is.
-pub(crate) fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     rename_roles(tx, home, RENAMED, |_, _, _| {})
 }
 
@@ -149,7 +152,7 @@ pub(crate) fn rename_default_roles(tx: &rusqlite::Transaction, home: Option<&Pat
 /// for (`NAMED_AFTER_PEOPLE`). Their ids and file names become the pinyin of those names; a
 /// default role still carrying the name and initials it shipped with takes the new ones, while a
 /// name the person chose stays. Like version 17, the new id reaches every place the role is named.
-pub(crate) fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     let map: Vec<(&str, &str)> = NAMED_AFTER_PEOPLE.iter().map(|(then, now, ..)| (*then, *now)).collect();
     rename_roles(tx, home, &map, |then, now, role| {
         let Some(&(_, _, old_name, old_init)) = NAMED_AFTER_PEOPLE.iter().find(|(id, ..)| *id == then) else {
@@ -164,7 +167,7 @@ pub(crate) fn name_default_roles_after_people(tx: &rusqlite::Transaction, home: 
 /// Data version 33: 张瑞敏 becomes 雷军 (`RENAMED_PEOPLE`), the same way as version 32: a default
 /// role still carrying the old name and initials takes the new ones, a name the person chose
 /// stays, and the new id reaches every place the role is named.
-pub(crate) fn rename_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn rename_people(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     let map: Vec<(&str, &str)> = RENAMED_PEOPLE.iter().map(|(then, .., now)| (*then, *now)).collect();
     rename_roles(tx, home, &map, |then, now, role| {
         let Some(&(_, old_name, old_init, _)) = RENAMED_PEOPLE.iter().find(|(id, ..)| *id == then) else { return };
@@ -259,7 +262,7 @@ fn rename_roles(
 /// instead. A role the person already has under this id stays theirs, unless it is the very text
 /// shipped (one they copied in by hand): that one becomes the default role. One deleted later
 /// stays deleted.
-pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
+pub fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
     let seeded: bool = tx
         .query_row("SELECT COUNT(*) FROM configs WHERE kind = 'meta' AND id = 'seeded'", [], |r| r.get::<_, i64>(0))?
         > 0;
@@ -296,7 +299,7 @@ pub(crate) fn add_seed(tx: &rusqlite::Transaction, id: &str) -> Result<usize> {
 
 /// Data version 25: digital employees are listed by group. A default role takes the group it
 /// ships in (its `seed` says which default it is); everyone else starts in no group.
-pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
     super::super::edit_configs(tx, "role", |_, role| {
         if role.contains_key("group") {
             return false;
@@ -312,7 +315,7 @@ pub(crate) fn add_role_groups(tx: &rusqlite::Transaction) -> Result<usize> {
 /// moves along, so the group stays whole). The general digital employee is no longer a default: one
 /// no workspace uses and the person never edited goes, with its picture; one in use or edited
 /// stays as the person's own, out of the 「通用」 group.
-pub(crate) fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn retire_generalist(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     const ID: &str = "generalist";
     let mut used = false;
     super::super::edit_configs(tx, "workspace", |_, w| {
@@ -385,7 +388,7 @@ fn members_name_their_employee(ws: &mut serde_json::Map<String, Value>) -> bool 
 /// employee a single-member run was created with (`run.created`'s `role`) and the folder of their
 /// pictures (`data/roles/`) all change. A record already under the new kind is left alone, so it
 /// can run again.
-pub(crate) fn roles_become_employees(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn roles_become_employees(tx: &rusqlite::Transaction, home: Option<&Path>) -> Result<usize> {
     let mut changed = tx.execute(
         "UPDATE configs SET kind = 'employee' WHERE kind = 'role'
            AND NOT EXISTS (SELECT 1 FROM configs e WHERE e.kind = 'employee' AND e.id = configs.id)",
@@ -462,7 +465,7 @@ fn rename_in_each(list: Option<&mut Value>, pairs: &[(&str, &str)]) -> bool {
 /// employees a chat proposed carry the first two, in `employees.proposed` and in the arguments of
 /// the `propose_employees` calls that proposed them (`tool.started`, `tool.completed`). A key
 /// already under its new name stays, so it can run again.
-pub(crate) fn employee_fields_follow_the_screens(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn employee_fields_follow_the_screens(tx: &rusqlite::Transaction) -> Result<usize> {
     const PROPOSED: &[(&str, &str)] = &[("desc", "duty"), ("init", "initials")];
     const MEMBERS: &[(&str, &str)] = &[("desc", "duty"), ("init", "initials"), ("hires", "proposeEmployees")];
     let mut changed = super::super::edit_configs(tx, "employee", |_, e| {
@@ -510,7 +513,7 @@ pub(crate) fn employee_fields_follow_the_screens(tx: &rusqlite::Transaction) -> 
 /// saved it (`editor`, JSON: `{"kind": "user"}`, `{"kind": "proposal", "chat": …}`, …) and why.
 /// Each employee there is begins its history with what it is now, kept by the upgrade
 /// (`{"kind": "migration"}`), at the time it was last saved.
-pub(crate) const EMPLOYEE_REVISIONS: &str = "CREATE TABLE IF NOT EXISTS employee_revisions (
+pub const EMPLOYEE_REVISIONS: &str = "CREATE TABLE IF NOT EXISTS employee_revisions (
        employee_id TEXT NOT NULL,
        version INTEGER NOT NULL,
        data TEXT NOT NULL,
@@ -526,7 +529,7 @@ pub(crate) const EMPLOYEE_REVISIONS: &str = "CREATE TABLE IF NOT EXISTS employee
 /// Data version 120: each member of a run's or a Solo's snapshot records the version of its
 /// digital employee it was made from (`employeeVersion`); the ones already there were made before
 /// employees had versions: `null`. Members that have it are left alone, so it can run again.
-pub(crate) fn members_record_their_employee_version(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn members_record_their_employee_version(tx: &rusqlite::Transaction) -> Result<usize> {
     let mut changed = 0;
     for table in ["runs", "solos"] {
         let rows: Vec<(String, String)> = tx

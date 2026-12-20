@@ -1,14 +1,13 @@
 //! Upgrades of runs and Loops: worktrees, budgets, who a run is for, schedules, chats and notes.
 
 use super::*;
-use janus_store::ConfigKind;
 
 /// Version 30: a Loop's own session no longer names its Loop in `runs.loop_id`; a run the Loop
 /// dispatched still does.
 #[test]
 fn loop_id_names_only_the_loop_that_dispatched_a_run() {
     let path = temp_path("loop-id");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     for (id, kind) in [("r-session", "loop"), ("r-dispatched", "goal")] {
         super::before_solos(&conn);
@@ -21,7 +20,7 @@ fn loop_id_names_only_the_loop_that_dispatched_a_run() {
     }
     rewind(&conn, 29);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let loop_of = |id: &str| -> Option<String> {
         conn.query_row("SELECT loop_id FROM runs WHERE id = ?1", params![id], |r| r.get(0)).unwrap()
@@ -63,7 +62,7 @@ fn worktree_runs_record_where_accepting_merges_back() {
     run("in-place", &base, false);
     drop(conn);
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let worktree = |id: &str| {
         let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
@@ -96,7 +95,7 @@ fn runs_lose_their_budget_ceilings() {
     run("done", "delivered", json!({ "team": [] }));
     drop(conn);
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let row = |id: &str| {
         let (status, config): (String, String) = conn
@@ -133,7 +132,7 @@ fn runs_record_who_they_are_for() {
     )
     .unwrap();
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let (origin, loop_id): (String, Option<String>) = conn
         .query_row("SELECT origin, loop_id FROM runs WHERE id = 'old'", [], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -151,50 +150,12 @@ fn runs_record_who_they_are_for() {
     dispatch("c", "other").unwrap();
 }
 
-/// A Loop's rhythm becomes a schedule: an interval comes round on the clock, a self-paced Loop
-/// every 30 minutes, a manual one never by itself.
-#[test]
-fn loop_rhythms_become_schedules() {
-    let path = old_database("schedule");
-    let conn = Connection::open(&path).unwrap();
-    let rhythm = |id: &str, rhythm: Value| {
-        let data = json!({ "id": id, "workspace": "w", "name": "", "prompt": "p", "rhythm": rhythm, "state": "active", "run": "r" });
-        conn.execute(
-            "INSERT INTO configs (kind, id, data, updated_at) VALUES ('loop', ?1, ?2, 0)",
-            params![id, data.to_string()],
-        )
-        .unwrap();
-    };
-    rhythm("half", json!({ "kind": "interval", "minutes": 30 }));
-    rhythm("hours", json!({ "kind": "interval", "minutes": 120 }));
-    rhythm("day", json!({ "kind": "interval", "minutes": 1440 }));
-    rhythm("self", json!({ "kind": "self_paced" }));
-    rhythm("manual", json!({ "kind": "manual" }));
-    drop(conn);
-    open(&path).unwrap();
-    let conn = Connection::open(&path).unwrap();
-    for (id, cron) in
-        [("half", "*/30 * * * *"), ("hours", "0 */2 * * *"), ("day", "0 0 * * *"), ("self", "*/30 * * * *")]
-    {
-        let def = config(&conn, "loop", id);
-        // Version 20 wrote the service's zone with it; version 38 drops it for Janus's.
-        assert_eq!(def["schedule"], json!({ "cron": cron }), "{id}");
-        assert!(def.get("rhythm").is_none());
-        assert!(
-            crate::app::data_shape::check(ConfigKind::Loop, &def).is_empty(),
-            "{id}: {:?}",
-            crate::app::data_shape::check(ConfigKind::Loop, &def)
-        );
-    }
-    assert_eq!(config(&conn, "loop", "manual")["schedule"], Value::Null);
-}
-
 /// Version 50: every chat so far was with a digital employee, in a directory of its own; a goal
 /// run gets nothing, and a chat that already says where it is keeps it.
 #[test]
 fn earlier_chats_were_with_an_employee_in_their_own_directory() {
     let path = temp_path("chat-place");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     before_steward(&conn);
     let project = json!({ "team": [], "chat": { "with": "agent", "dir": "project" } });
@@ -210,7 +171,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
     }
     rewind(&conn, 49);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let chat = |id: &str| -> Value {
         let c: String = conn
@@ -232,7 +193,7 @@ fn earlier_chats_were_with_an_employee_in_their_own_directory() {
 #[test]
 fn notes_keep_their_sources_and_versions() {
     let path = temp_path("note-history");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 33);
     conn.execute(
@@ -242,7 +203,7 @@ fn notes_keep_their_sources_and_versions() {
     )
     .unwrap();
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let (refs, external): (String, bool) = conn
         .query_row("SELECT refs, external FROM memories WHERE id = 'm1'", [], |r| Ok((r.get(0)?, r.get(1)?)))
@@ -257,7 +218,7 @@ fn notes_keep_their_sources_and_versions() {
 #[test]
 fn run_failures_take_the_reason_their_text_says() {
     let path = temp_path("run-failure-reason");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     super::before_solos(&conn);
     conn.execute(
@@ -278,7 +239,7 @@ fn run_failures_take_the_reason_their_text_says() {
     failed(4, "The run failed: x", Some(r#"{"error":"x","reason":"session_ended"}"#));
     rewind(&conn, 75);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let data = |seq: i64| -> Value {
         let d: String = conn
@@ -298,7 +259,7 @@ fn run_failures_take_the_reason_their_text_says() {
 #[test]
 fn artifacts_of_attempts_become_outputs() {
     let path = temp_path("outputs");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let home = home_of(&path).to_path_buf();
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 76);
@@ -332,7 +293,7 @@ fn artifacts_of_attempts_become_outputs() {
     event(2, "user.message", "看看", json!({ "images": [image], "other": other }));
     drop(conn);
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     // Version 95 moves a goal run's folder from `runs/` to `goals/`, and its paths along.
     let goals = |p: &str| p.replace("/data/runs/", "/data/goals/");
@@ -358,7 +319,7 @@ fn artifacts_of_attempts_become_outputs() {
     before_subtasks(&conn);
     conn.pragma_update(None, "user_version", 76).unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     // Set back to version 76, the columns are named as they were then (`task`, `cwd` and
     // `config`): 91 renames them.
     assert_eq!(changed(&report), [(91, 4), (95, 2), (97, 1), (98, 4), (105, 1)]);
@@ -369,7 +330,7 @@ fn artifacts_of_attempts_become_outputs() {
 #[test]
 fn board_blockers_become_notes() {
     let path = temp_path("board-blockers");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     super::before_solos(&conn);
     conn.execute(
@@ -387,7 +348,7 @@ fn board_blockers_become_notes() {
     }
     rewind(&conn, 77);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let kind = |seq: i64| -> String {
         conn.query_row("SELECT json_extract(data, '$.kind') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
@@ -401,7 +362,7 @@ fn board_blockers_become_notes() {
 #[test]
 fn delivery_evidence_names_its_task_apart() {
     let path = temp_path("delivery-evidence");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     super::before_solos(&conn);
     conn.execute(
@@ -421,7 +382,7 @@ fn delivery_evidence_names_its_task_apart() {
     .unwrap();
     rewind(&conn, 78);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let data: String = conn.query_row("SELECT data FROM events WHERE seq = 1", [], |r| r.get(0)).unwrap();
     let e = serde_json::from_str::<serde_json::Value>(&data).unwrap()["evidence"].clone();
@@ -434,7 +395,7 @@ fn delivery_evidence_names_its_task_apart() {
 #[test]
 fn verifications_from_before_get_their_verdict() {
     let path = temp_path("verification-verdicts");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     super::before_solos(&conn);
     conn.execute(
@@ -468,7 +429,7 @@ fn verifications_from_before_get_their_verdict() {
     }
     rewind(&conn, 79);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let verdict = |seq: i64| -> Option<String> {
         conn.query_row("SELECT json_extract(data, '$.verdict') FROM events WHERE seq = ?1", params![seq], |r| r.get(0))
@@ -486,7 +447,7 @@ fn verifications_from_before_get_their_verdict() {
 #[test]
 fn a_snapshots_team_becomes_its_members() {
     let path = temp_path("snapshot-members");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     for (id, config) in [("old", r#"{"team":[{"id":"lead"}],"git":false}"#), ("new", r#"{"members":[{"id":"m"}]}"#)] {
         super::before_solos(&conn);
@@ -498,7 +459,7 @@ fn a_snapshots_team_becomes_its_members() {
     }
     rewind(&conn, 80);
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let config = |id: &str| -> serde_json::Value {
         let c: String = conn.query_row("SELECT snapshot FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap();
@@ -515,7 +476,7 @@ fn a_snapshots_team_becomes_its_members() {
 #[test]
 fn dreams_become_consolidations() {
     let path = temp_path("consolidations");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let home = home_of(&path).to_path_buf();
     let conn = Connection::open(&path).unwrap();
     let work = home.join("work/dreams/rd").to_string_lossy().into_owned();
@@ -549,7 +510,7 @@ fn dreams_become_consolidations() {
     rewind(&conn, 83);
     drop(conn);
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
     let new_work = home.join("work/consolidations/rd").to_string_lossy().into_owned();
@@ -583,7 +544,7 @@ fn dreams_become_consolidations() {
     before_run_records(&conn);
     conn.pragma_update(None, "user_version", 83).unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(95, 2), (97, 1), (98, 4), (105, 1)]);
     assert_eq!(std::fs::read_to_string(&new_log).unwrap(), "stderr");
 }
@@ -595,7 +556,7 @@ fn dreams_become_consolidations() {
 #[test]
 fn working_directories_become_workdirs() {
     let path = temp_path("workdirs");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 86);
     conn.execute_batch(
@@ -621,7 +582,7 @@ fn working_directories_become_workdirs() {
         .unwrap();
     }
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let workdir: String = conn.query_row("SELECT workdir FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
     assert_eq!(workdir, "/w");
@@ -647,7 +608,7 @@ fn working_directories_become_workdirs() {
 #[test]
 fn agents_of_a_run_become_members() {
     let path = temp_path("members");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 88);
     conn.execute_batch(
@@ -677,7 +638,7 @@ fn agents_of_a_run_become_members() {
         .unwrap();
     }
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let member: String = conn.query_row("SELECT member FROM attempts WHERE run_id = 'r'", [], |r| r.get(0)).unwrap();
     assert_eq!(member, "m1");
@@ -711,7 +672,7 @@ fn agents_of_a_run_become_members() {
 #[test]
 fn tasks_become_subtasks() {
     let path = temp_path("subtasks");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 90);
     conn.execute_batch(
@@ -755,7 +716,7 @@ fn tasks_become_subtasks() {
         .unwrap();
     }
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     for table in ["attempts", "outputs", "verifications"] {
         let subtask: String =
@@ -815,7 +776,7 @@ fn tasks_become_subtasks() {
 #[test]
 fn run_events_follow_the_screens() {
     let path = temp_path("events-follow-the-screens");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 93);
     conn.execute_batch(
@@ -864,7 +825,7 @@ fn run_events_follow_the_screens() {
         .unwrap();
     }
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let status =
         |id: &str| -> String { conn.query_row("SELECT status FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap() };
@@ -925,7 +886,7 @@ fn run_events_follow_the_screens() {
 #[test]
 fn solos_leave_runs() {
     let path = temp_path("solos");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 96);
     for (id, kind, goal) in [("g1", "goal", "上线支付页"), ("c1", "chat", "看看日志"), ("l1", "loop", "早报")]
@@ -948,7 +909,7 @@ fn solos_leave_runs() {
     conn.execute("INSERT INTO configs (kind, id, data, updated_at) VALUES ('loop', 'l', ?1, 0)", [l.to_string()])
         .unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(
         changed(&report),
         [(97, 3), (98, 4), (103, 2), (105, 1), (106, 1), (112, 2), (123, 4), (124, 2), (128, 1)],
@@ -979,7 +940,7 @@ fn solos_leave_runs() {
     // Again: nothing left to move.
     conn.pragma_update(None, "user_version", 96).unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), []);
 }
 
@@ -988,7 +949,7 @@ fn solos_leave_runs() {
 #[test]
 fn records_name_their_record() {
     let path = temp_path("record-ids");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 97);
     conn.execute_batch(
@@ -1002,7 +963,7 @@ fn records_name_their_record() {
     )
     .unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(98, 4), (103, 2), (106, 1), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1018,7 +979,7 @@ fn records_name_their_record() {
     // Again: nothing left to rename.
     conn.pragma_update(None, "user_version", 97).unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), []);
 }
 
@@ -1027,7 +988,7 @@ fn records_name_their_record() {
 #[test]
 fn memories_say_what_they_rest_on() {
     let path = temp_path("memory-basis");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 102);
     conn.execute_batch(
@@ -1039,7 +1000,7 @@ fn memories_say_what_they_rest_on() {
     )
     .unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(103, 2), (106, 1), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let one = |sql: &str| -> String { conn.query_row(sql, [], |r| r.get(0)).unwrap() };
@@ -1049,7 +1010,7 @@ fn memories_say_what_they_rest_on() {
     // Again: the columns are there.
     conn.pragma_update(None, "user_version", 102).unwrap();
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), []);
 }
 
@@ -1058,7 +1019,7 @@ fn memories_say_what_they_rest_on() {
 #[test]
 fn inbox_marks_name_their_run() {
     let path = temp_path("inbox-marks-run");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     super::before_inbox_runs(&conn);
     for (key, until, ignored) in
@@ -1073,7 +1034,7 @@ fn inbox_marks_name_their_run() {
     rewind(&conn, 106);
     drop(conn);
 
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let rows: Vec<(String, String, String, Option<i64>)> = conn
         .prepare("SELECT key, run, state, snoozed_until FROM inbox_marks ORDER BY key")
@@ -1098,7 +1059,7 @@ fn inbox_marks_name_their_run() {
 #[test]
 fn sources_keep_update_errors_apart() {
     let path = temp_path("source-update-errors");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     for (id, error) in [("s1", "自动更新失败：git clone：无法连接"), ("s2", "git ls-remote：超时"), ("s3", "")]
     {
@@ -1113,7 +1074,7 @@ fn sources_keep_update_errors_apart() {
     rewind(&conn, 107);
     drop(conn);
 
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(108, 3), (112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
     let errors = |id: &str| {
@@ -1130,12 +1091,12 @@ fn sources_keep_update_errors_apart() {
 #[test]
 fn dispatch_keys_are_unique_by_origin() {
     let path = temp_path("dispatch-keys-by-origin");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 109);
     drop(conn);
 
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(report.applied.first().map(|a| a.0), Some(110));
     assert_eq!(changed(&report), [(112, 2), (123, 4), (124, 2)]);
     let conn = Connection::open(&path).unwrap();
@@ -1151,38 +1112,12 @@ fn dispatch_keys_are_unique_by_origin() {
     assert!(insert("c", "steward").is_err(), "one key once for the steward");
 }
 
-/// Version 111: code mode and the library's settings move to the id every one-row setting has.
-#[test]
-fn app_settings_share_one_id() {
-    let path = temp_path("app-settings-one-id");
-    drop(open(&path).unwrap());
-    let conn = Connection::open(&path).unwrap();
-    for (kind, data) in
-        [("code_mode", json!({ "enabled": false })), ("library_settings", json!({ "autoUpdate": false }))]
-    {
-        conn.execute(
-            "INSERT INTO configs (kind, id, data, updated_at) VALUES (?1, 'app', ?2, 0)",
-            params![kind, data.to_string()],
-        )
-        .unwrap();
-    }
-    rewind(&conn, 110);
-    drop(conn);
-
-    let (_, report) = open(&path).unwrap();
-    assert_eq!(changed(&report), [(111, 2), (112, 2), (123, 4), (124, 2)]);
-    let conn = Connection::open(&path).unwrap();
-    assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
-    assert_eq!(config(&conn, "library_settings", "app")["autoUpdate"], false);
-    assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
-}
-
 /// Version 118: each merge-back with a result says where the run's commits on the branch start:
 /// where that merge-back started, the run's last result on the same branch or its start.
 #[test]
 fn merges_say_where_the_runs_commits_start() {
     let path = temp_path("merge-onto");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 117);
     conn.execute(
@@ -1205,7 +1140,7 @@ fn merges_say_where_the_runs_commits_start() {
         .unwrap();
     }
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(118, 3), (123, 4), (124, 2), (128, 1)]);
     let conn = Connection::open(&path).unwrap();
     let onto: Vec<Option<String>> = conn
@@ -1224,7 +1159,7 @@ fn merges_say_where_the_runs_commits_start() {
 #[test]
 fn messages_withdraw_no_questions() {
     let path = temp_path("messages-withdrew");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 118);
     conn.execute(
@@ -1245,7 +1180,7 @@ fn messages_withdraw_no_questions() {
         .unwrap();
     }
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(123, 4), (124, 2), (128, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<Value> = conn
@@ -1265,7 +1200,7 @@ fn messages_withdraw_no_questions() {
 #[test]
 fn trace_notes_leave_trace_gaps() {
     let path = temp_path("trace-notes");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 124);
     conn.execute(
@@ -1293,7 +1228,7 @@ fn trace_notes_leave_trace_gaps() {
         .unwrap();
     }
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(125, 3), (128, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
@@ -1315,7 +1250,7 @@ fn trace_notes_leave_trace_gaps() {
 #[test]
 fn merge_handbacks_say_where() {
     let path = temp_path("merge-at");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 126);
     conn.execute(
@@ -1335,7 +1270,7 @@ fn merge_handbacks_say_where() {
         .unwrap();
     }
     drop(conn);
-    let (_, report) = open(&path).unwrap();
+    let (_, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(127, 1), (128, 1)]);
     let conn = Connection::open(&path).unwrap();
     let data: Vec<serde_json::Value> = conn
@@ -1354,7 +1289,7 @@ fn merge_handbacks_say_where() {
 #[test]
 fn runs_keep_where_the_lead_read_the_board() {
     let path = temp_path("lead-read-to");
-    drop(open(&path).unwrap());
+    drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
     rewind(&conn, 127);
     conn.execute_batch(
@@ -1370,7 +1305,7 @@ fn runs_keep_where_the_lead_read_the_board() {
         .unwrap();
     }
     drop(conn);
-    open(&path).unwrap();
+    open_db(&path).unwrap();
     let conn = Connection::open(&path).unwrap();
     let read_to = |id: &str| -> i64 {
         conn.query_row("SELECT lead_read_to FROM runs WHERE id = ?1", [id], |r| r.get(0)).unwrap()

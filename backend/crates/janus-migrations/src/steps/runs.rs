@@ -15,13 +15,13 @@ use rusqlite::{Transaction, params};
 use std::path::{Path, PathBuf};
 
 /// Data version 3.
-pub(crate) const COMMANDS_KEEP_STATE: &str = "ALTER TABLE commands ADD COLUMN state TEXT NOT NULL DEFAULT 'done';";
+pub const COMMANDS_KEEP_STATE: &str = "ALTER TABLE commands ADD COLUMN state TEXT NOT NULL DEFAULT 'done';";
 /// Data version 4.
-pub(crate) const NO_LEASES: &str = "DROP TABLE IF EXISTS leases;";
+pub const NO_LEASES: &str = "DROP TABLE IF EXISTS leases;";
 /// Data version 12.
-pub(crate) const RUNS_HAVE_A_KIND: &str = "ALTER TABLE runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'goal';";
+pub const RUNS_HAVE_A_KIND: &str = "ALTER TABLE runs ADD COLUMN kind TEXT NOT NULL DEFAULT 'goal';";
 /// Data version 18.
-pub(crate) const NO_TIME_OR_COST_LIMITS: &str = "INSERT INTO events (run_id, seq, ts, type, actor, text)
+pub const NO_TIME_OR_COST_LIMITS: &str = "INSERT INTO events (run_id, seq, ts, type, actor, text)
                SELECT id, (SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE run_id = runs.id),
                       CAST(strftime('%s', 'now') AS INTEGER) * 1000, 'run.interrupted', 'janus',
                       '任务不再有时间和费用上限：等你追加预算的任务改为已中断，可以从中断处继续'
@@ -29,31 +29,31 @@ pub(crate) const NO_TIME_OR_COST_LIMITS: &str = "INSERT INTO events (run_id, seq
              UPDATE runs SET status = 'interrupted' WHERE status = 'waiting_input';
              UPDATE runs SET config = json_remove(config, '$.costLimitUsd') WHERE json_type(config, '$.costLimitUsd') IS NOT NULL;";
 /// Data version 30.
-pub(crate) const LOOP_SESSIONS_ARE_NOT_DISPATCHED: &str = "UPDATE runs SET loop_id = NULL WHERE kind = 'loop';";
+pub const LOOP_SESSIONS_ARE_NOT_DISPATCHED: &str = "UPDATE runs SET loop_id = NULL WHERE kind = 'loop';";
 /// Data version 110: a dispatch key is unique among the runs one kind of origin (the Loops, the
 /// steward) dispatched to a team, so a Loop's key and the steward's never take each other's place.
-pub(crate) const DISPATCH_KEYS_BY_ORIGIN: &str = "DROP INDEX IF EXISTS runs_dispatch_key;
+pub const DISPATCH_KEYS_BY_ORIGIN: &str = "DROP INDEX IF EXISTS runs_dispatch_key;
              CREATE UNIQUE INDEX runs_dispatch_key ON runs (json_extract(snapshot, '$.team.id'), origin, dispatch_key)
                WHERE dispatch_key IS NOT NULL;";
 /// Data version 119: the person's message to the lead carries the questions it handed them that are
 /// still open (`data.questions`, their keys), and the lead withdraws those it answers; it no
 /// longer withdraws them all when sent. The questions such a message withdrew (`data.withdrew`)
 /// are no longer read and go.
-pub(crate) const MESSAGES_WITHDRAW_NO_QUESTIONS: &str = "UPDATE events SET data = json_remove(data, '$.withdrew')
+pub const MESSAGES_WITHDRAW_NO_QUESTIONS: &str = "UPDATE events SET data = json_remove(data, '$.withdrew')
              WHERE type = 'user.message' AND json_valid(data) AND json_type(data, '$.withdrew') IS NOT NULL;";
 /// Data version 31.
-pub(crate) const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);";
+pub const INBOX_MARKS: &str = "CREATE TABLE IF NOT EXISTS inbox_marks (key TEXT PRIMARY KEY, snoozed_until INTEGER, ignored INTEGER NOT NULL DEFAULT 0);";
 /// Data version 35.
-pub(crate) const RUN_INDEXES: &str = "CREATE INDEX IF NOT EXISTS runs_listed ON runs (kind, created_at, id);
+pub const RUN_INDEXES: &str = "CREATE INDEX IF NOT EXISTS runs_listed ON runs (kind, created_at, id);
              CREATE INDEX IF NOT EXISTS runs_queue ON runs (status, created_at, id);";
 /// Data version 78: a collaborator's `board_post` is progress or a note; what it has to wait on the
 /// lead for is a question. Blockers from before read as notes.
-pub(crate) const BOARD_POSTS_HAVE_NO_BLOCKER: &str = "UPDATE events SET data = json_set(data, '$.kind', 'note')
+pub const BOARD_POSTS_HAVE_NO_BLOCKER: &str = "UPDATE events SET data = json_set(data, '$.kind', 'note')
              WHERE type = 'board.posted' AND json_extract(data, '$.kind') = 'blocker';";
 /// Data version 76: `run.failed` keeps its reason apart (`data.reason`, see `status::RecordFailure`)
 /// so each reader words it in their language. Events from before take the reason their text was
 /// written with, and an error taken from that text when they kept none.
-pub(crate) const RUN_FAILURES_HAVE_A_REASON: &str = "UPDATE events SET data = json_set(
+pub const RUN_FAILURES_HAVE_A_REASON: &str = "UPDATE events SET data = json_set(
                  CASE WHEN json_extract(COALESCE(data, '{}'), '$.error') IS NULL
                       THEN json_set(COALESCE(data, '{}'), '$.error',
                                     replace(substr(text, instr(text, '：') + 1), '。再发一条消息会重新打开会话', ''))
@@ -64,7 +64,7 @@ pub(crate) const RUN_FAILURES_HAVE_A_REASON: &str = "UPDATE events SET data = js
                       ELSE 'failed' END)
              WHERE type = 'run.failed' AND json_extract(COALESCE(data, '{}'), '$.reason') IS NULL;";
 /// Data version 50.
-pub(crate) const CHATS_SAY_WITH_WHOM_AND_WHERE: &str =
+pub const CHATS_SAY_WITH_WHOM_AND_WHERE: &str =
     "UPDATE runs SET config = json_set(config, '$.chat', json('{\"with\":\"role\",\"dir\":\"own\"}'))
              WHERE kind = 'chat' AND json_type(config, '$.chat') IS NULL;";
 
@@ -73,7 +73,7 @@ pub(crate) const CHATS_SAY_WITH_WHOM_AND_WHERE: &str =
 /// the checkout is on now when the run's start is in its history, so replaying the run's commits
 /// there replays only them; otherwise `null`, and accepting such a run leaves merging its commit
 /// to the person unless the checkout is detached where the run can fast-forward it.
-pub(crate) fn record_source_branch(tx: &rusqlite::Transaction) -> Result<usize> {
+pub fn record_source_branch(tx: &rusqlite::Transaction) -> Result<usize> {
     let rows: Vec<(String, String)> = tx
         .prepare("SELECT id, config FROM runs WHERE json_extract(config, '$.worktree.repo') IS NOT NULL")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -108,7 +108,7 @@ pub(crate) fn record_source_branch(tx: &rusqlite::Transaction) -> Result<usize> 
 /// Data version 19: `runs` records who a goal run is for (`origin`, `loop_id`) and a Loop's
 /// dispatch key and source, the key unique in its workspace. Columns already there are left alone,
 /// so it can run again.
-pub(crate) fn add_run_origin(tx: &Transaction) -> Result<usize> {
+pub fn add_run_origin(tx: &Transaction) -> Result<usize> {
     let added = super::add_columns(
         tx,
         "runs",
@@ -130,7 +130,7 @@ pub(crate) fn add_run_origin(tx: &Transaction) -> Result<usize> {
 /// Data version 23: a run member names its agent connection `connection` (it said `runtime`) and
 /// its name `connection_name` (`runtime_name`); `runtime` is what the connection runs, Codex or
 /// Claude Code (it said `kind`).
-pub(crate) fn rename_member_connection(tx: &Transaction) -> Result<usize> {
+pub fn rename_member_connection(tx: &Transaction) -> Result<usize> {
     super::super::edit(tx, super::super::Target::RunMember, |m| {
         if m.contains_key("connection") {
             return false;
@@ -147,7 +147,7 @@ pub(crate) fn rename_member_connection(tx: &Transaction) -> Result<usize> {
 
 /// Data version 24: a run records the language its sessions are told things in (`lang`); runs from
 /// before were told them in Chinese and English mixed, and go on in Chinese.
-pub(crate) fn add_run_lang(tx: &Transaction) -> Result<usize> {
+pub fn add_run_lang(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute(
         "UPDATE runs SET config = json_set(config, '$.lang', 'zh') WHERE json_extract(config, '$.lang') IS NULL",
         [],
@@ -161,7 +161,7 @@ pub(crate) fn add_run_lang(tx: &Transaction) -> Result<usize> {
 /// folders of then: `data/<runs|chats|loops|dreams>/<run>/`. Without a home (the dry run) no file
 /// moves; one already moved, or with something at its new place, is left alone, so it can run
 /// again.
-pub(crate) fn artifacts_become_outputs(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn artifacts_become_outputs(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
     let table: bool =
         tx.query_row("SELECT COUNT(*) > 0 FROM sqlite_master WHERE type = 'table' AND name = 'artifacts'", [], |r| {
             r.get(0)
@@ -211,7 +211,7 @@ pub(crate) fn artifacts_become_outputs(tx: &Transaction, home: Option<&Path>) ->
 /// Data version 79: each piece of a delivery's evidence names its task in a field (`task`), as its
 /// risks do. Deliveries from before wrote the task in front of the text (「T1：…」, in any
 /// language); the id is moved out of the text, and a piece with no id in front stays as it was.
-pub(crate) fn delivery_evidence_names_its_task(tx: &Transaction) -> Result<usize> {
+pub fn delivery_evidence_names_its_task(tx: &Transaction) -> Result<usize> {
     let rows: Vec<(i64, String)> = tx
         .prepare("SELECT rowid, data FROM events WHERE type = 'run.delivered' AND data IS NOT NULL")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -245,7 +245,7 @@ pub(crate) fn delivery_evidence_names_its_task(tx: &Transaction) -> Result<usize
 /// unmet check among the task's criteria, or fewer checks than criteria, rejects the work, and
 /// otherwise it is approved. A task's criteria are its last ones on the board before the
 /// conclusion: from `orchestration.accepted`, revised by a rework's `task.reopened`.
-pub(crate) fn verifications_record_their_verdict(tx: &Transaction) -> Result<usize> {
+pub fn verifications_record_their_verdict(tx: &Transaction) -> Result<usize> {
     use serde_json::Value;
     /// One event this step reads; `step` is what it is to the step: 0 a board's tasks, 1 a
     /// rework, 2 a conclusion.
@@ -308,7 +308,7 @@ pub(crate) fn verifications_record_their_verdict(tx: &Transaction) -> Result<usi
 /// Data version 81: a run's snapshot of its members is `members`, as the glossary and the code
 /// call them (成员); it was `team`, a word the screens use for a workspace. A config that has
 /// `members` already is left as it is.
-pub(crate) fn snapshot_members_are_members(tx: &Transaction) -> Result<usize> {
+pub fn snapshot_members_are_members(tx: &Transaction) -> Result<usize> {
     let rows: Vec<(String, String)> = tx
         .prepare("SELECT id, config FROM runs")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
@@ -337,7 +337,7 @@ pub(crate) fn snapshot_members_are_members(tx: &Transaction) -> Result<usize> {
 /// `consolidations/`, its session's log from `dream.log` to `consolidation.log`, and the paths the
 /// run recorded under them follow. Without a home (the dry run) no file moves; a folder already
 /// moved, or with something at its new place, is left alone, so it can run again.
-pub(crate) fn dreams_become_consolidations(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn dreams_become_consolidations(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
     let ids: Vec<String> = tx
         .prepare("SELECT id FROM runs WHERE kind = 'dream'")?
         .query_map([], |r| r.get(0))?
@@ -435,7 +435,7 @@ pub(super) fn move_folder(old: &Path, new: &Path) -> Result<usize> {
 /// (`data.workspace`, a text) go: `attempt.started`'s 「工作目录 …」 is its `path` in other words,
 /// a goal run's `run.created` note is its `worktree` and `baseRef` in other words, and the view
 /// writes both in the reader's language. The team a queued run is for (`run.queued`'s) stays.
-pub(crate) fn workdirs_are_workdirs(tx: &Transaction) -> Result<usize> {
+pub fn workdirs_are_workdirs(tx: &Transaction) -> Result<usize> {
     let mut changed = super::rename_column(tx, "attempts", "workspace", "workdir")?;
     changed += tx.execute(
         "UPDATE events SET data = json_remove(data, '$.workspace')
@@ -455,7 +455,7 @@ pub(crate) fn workdirs_are_workdirs(tx: &Transaction) -> Result<usize> {
 /// from (`approval.requested`'s and `input.requested`'s `agent`) are `member`; and the upstream
 /// member a handoff came from (`context.handoff`'s `fromAgent`) is `fromMember`. A key already
 /// renamed is left as it is.
-pub(crate) fn agents_become_members(tx: &Transaction) -> Result<usize> {
+pub fn agents_become_members(tx: &Transaction) -> Result<usize> {
     let mut changed = super::rename_column(tx, "attempts", "agent", "member")?;
     changed += super::rename_column(tx, "events", "to_agent", "to_member")?;
     changed += tx.execute("UPDATE events SET type = 'member.status' WHERE type = 'agent.status'", [])?;
@@ -509,7 +509,7 @@ pub(crate) fn agents_become_members(tx: &Transaction) -> Result<usize> {
 /// collaborators gave the board's tools, as their calls recorded them (`tool.started`'s and
 /// `tool.completed`'s `args`), name a subtask `subtask`, a list of them `subtasks`, and the member
 /// of each subtask orchestrated `member` (it was `assignee`). A key already renamed stays.
-pub(crate) fn tasks_become_subtasks(tx: &Transaction) -> Result<usize> {
+pub fn tasks_become_subtasks(tx: &Transaction) -> Result<usize> {
     use serde_json::Value;
     /// Rename key `from` of `v` to `to`, when it has `from` and not `to`.
     fn rename(v: &mut Value, from: &str, to: &str) -> bool {
@@ -585,7 +585,7 @@ pub(crate) fn tasks_become_subtasks(tx: &Transaction) -> Result<usize> {
 /// `attempts.runtime`, is `agent`; `attempt.started` names that Agent `agentName` and the working
 /// directory `workdir`, where they were `runtime` and `path`. What has the new names already is
 /// left alone, so it can run again.
-pub(crate) fn members_and_attempts_name_their_agent(tx: &Transaction) -> Result<usize> {
+pub fn members_and_attempts_name_their_agent(tx: &Transaction) -> Result<usize> {
     use serde_json::Value;
     let mut changed = super::rename_column(tx, "attempts", "runtime", "agent")?;
     let rows: Vec<(String, String)> = tx
@@ -642,7 +642,7 @@ pub(crate) fn members_and_attempts_name_their_agent(tx: &Transaction) -> Result<
 /// with new words (`subtask.reopened`), in an orchestration refused (`orchestration.rejected`'s
 /// `submitted`) and in the arguments `orchestrate` and `retry` were called with (`tool.started`'s
 /// and `tool.completed`'s `args`), where it was `instructions`. A key already renamed stays.
-pub(crate) fn events_follow_the_screens(tx: &Transaction) -> Result<usize> {
+pub fn events_follow_the_screens(tx: &Transaction) -> Result<usize> {
     use serde_json::Value;
     /// Rename key `from` of `v` to `to`, when it has `from` and not `to`.
     fn rename(v: &mut Value, from: &str, to: &str) -> bool {
@@ -750,7 +750,7 @@ pub(crate) fn events_follow_the_screens(tx: &Transaction) -> Result<usize> {
 /// learns where each worktree went, and Claude Code's projects follow their folders. A setting
 /// `run_token_budget` in `config.toml` is `run_token_reference`. A key already renamed is left
 /// alone; without a home (the dry run) no file moves and no path is rewritten.
-pub(crate) fn run_records_named_as_shown(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
+pub fn run_records_named_as_shown(tx: &Transaction, home: Option<&Path>) -> Result<usize> {
     use serde_json::Value;
     let mut changed = super::rename_column(tx, "runs", "cwd", "workdir")?;
     changed += super::rename_column(tx, "runs", "config", "snapshot")?;
@@ -886,7 +886,7 @@ fn names(dir: &Path) -> Vec<String> {
 /// keeps the goals alone and loses its `kind`. The two share `events`, which says whose log each
 /// event is in (`owner`: `run` or `solo`) and no longer points into `runs`; so does `commands`.
 /// A Loop names its session's Solo (`solo`, which was `run`). How many rows moved.
-pub(crate) fn solos_leave_runs(tx: &Transaction) -> Result<usize> {
+pub fn solos_leave_runs(tx: &Transaction) -> Result<usize> {
     let loops = super::super::edit_configs(tx, "loop", |_, o| match o.remove("run") {
         Some(id) => {
             o.insert("solo".into(), id);
@@ -959,7 +959,7 @@ pub(crate) fn solos_leave_runs(tx: &Transaction) -> Result<usize> {
 /// Data version 98: `events` and `commands` belong to a run or a Solo, so the column naming it is
 /// `record_id`, where it was `run_id`; the keys and indexes follow the column. How many columns
 /// were renamed; none when they already were.
-pub(crate) fn logs_name_their_record(tx: &Transaction) -> Result<usize> {
+pub fn logs_name_their_record(tx: &Transaction) -> Result<usize> {
     Ok(super::rename_column(tx, "events", "run_id", "record_id")?
         + super::rename_column(tx, "commands", "run_id", "record_id")?)
 }
@@ -968,7 +968,7 @@ pub(crate) fn logs_name_their_record(tx: &Transaction) -> Result<usize> {
 /// run its entry belongs to (`run`, the part of the key before its `/`, as keys were made then). A
 /// row that was both is ignored; one that was neither is no mark. A table already in this shape is
 /// left alone.
-pub(crate) fn inbox_marks_name_their_run(tx: &Transaction) -> Result<usize> {
+pub fn inbox_marks_name_their_run(tx: &Transaction) -> Result<usize> {
     let done: bool =
         tx.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('inbox_marks') WHERE name = 'run'", [], |r| r.get(0))?;
     if done {
@@ -1002,7 +1002,7 @@ pub(crate) fn inbox_marks_name_their_run(tx: &Transaction) -> Result<usize> {
 /// branch's tip they were brought onto; they take where that merge-back started from instead:
 /// the run's last result on the same branch, or the run's start (`snapshot.baseRef`). A result
 /// replayed onto commits the person made meanwhile counts those commits as the run's.
-pub(crate) fn merges_say_where_the_runs_commits_start(tx: &Transaction) -> Result<usize> {
+pub fn merges_say_where_the_runs_commits_start(tx: &Transaction) -> Result<usize> {
     use std::collections::HashMap;
     let rows: Vec<(i64, String, String, Option<String>)> = tx
         .prepare(
@@ -1034,7 +1034,7 @@ pub(crate) fn merges_say_where_the_runs_commits_start(tx: &Transaction) -> Resul
 /// (`traceGaps`), in its conclusion (`subtask.succeeded`) and in a delivery's acceptance records.
 /// Since data version 124 the files a subtask changed outside the working directory were one more
 /// line of `traceGaps`; that line moves. Every record that has `traceGaps` gets `traceNotes`.
-pub(crate) fn trace_notes_leave_trace_gaps(tx: &Transaction) -> Result<usize> {
+pub fn trace_notes_leave_trace_gaps(tx: &Transaction) -> Result<usize> {
     const OUTSIDE: [&str; 2] = ["改了工作目录之外的文件：", "Changed files outside the working directory: "];
     let split = |r: &mut serde_json::Value| {
         let Some(gaps) = r["traceGaps"].as_array().cloned() else { return };
@@ -1067,7 +1067,7 @@ pub(crate) fn trace_notes_leave_trace_gaps(tx: &Transaction) -> Result<usize> {
 
 /// Version 127: each `run.merge_handed_back` says where bringing the result back stopped
 /// (`data.at`); the ones before it are taken as stopped at a delivery, which holds as before.
-pub(crate) fn merge_handbacks_say_where(tx: &Transaction) -> Result<usize> {
+pub fn merge_handbacks_say_where(tx: &Transaction) -> Result<usize> {
     Ok(tx.execute(
         "UPDATE events SET data = json_set(data, '$.at', 'delivery')
          WHERE type = 'run.merge_handed_back' AND json_valid(data) AND json_extract(data, '$.at') IS NULL",
@@ -1078,7 +1078,7 @@ pub(crate) fn merge_handbacks_say_where(tx: &Transaction) -> Result<usize> {
 /// Data version 128: where the lead last read the board (`lead_read_to`, an event seq), so a lead
 /// that comes back after a restart gets what came in since then. A run already there reads from
 /// the upgrade on; a column already there is left alone, so it can run again.
-pub(crate) fn lead_reads_the_board_to(tx: &Transaction) -> Result<usize> {
+pub fn lead_reads_the_board_to(tx: &Transaction) -> Result<usize> {
     if super::add_columns(tx, "runs", &[("lead_read_to", "INTEGER NOT NULL DEFAULT 0")])? == 0 {
         return Ok(0);
     }

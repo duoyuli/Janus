@@ -57,7 +57,7 @@ SNOOZED_UNTIL = 4102444800000
 
 
 # Default digital employees whose id changed in data version 17 (`RENAMED`, in
-# backend/src/store/migrations/steps/employees.rs),
+# backend/crates/janus-migrations/src/steps/employees.rs),
 # the ids the product group took in data version 32 (`NAMED_AFTER_PEOPLE`) and the one that took
 # another person's name in data version 33 (`RENAMED_PEOPLE`).
 RENAMED = {"coordinator": "pmo", "researcher": "marketing", "implementer": "developer", "reviewer": "qa", "inner-grill": "friend"}

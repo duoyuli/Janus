@@ -8,7 +8,7 @@
 
 use anyhow::{Context, Result, bail};
 use janus_base::layout::Layout;
-pub(crate) use relocate::{adopt_db, current_db};
+pub use relocate::{adopt_db, current_db};
 use rusqlite::{Connection, Transaction, params};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
@@ -963,7 +963,9 @@ fn backup(conn: &Connection, layout: &Layout, version: u32) -> Result<PathBuf> {
     Ok(path)
 }
 
-fn apply(tx: &Transaction, step: &Step, home: Option<&Path>) -> Result<usize> {
+/// Run one step in `tx`, with the home it may move files in; how many objects it changed comes back.
+/// The tests run a step again this way to see it changes nothing the second time.
+pub fn apply(tx: &Transaction, step: &Step, home: Option<&Path>) -> Result<usize> {
     match step {
         Step::Sql(sql) => {
             tx.execute_batch(sql)?;
@@ -1109,12 +1111,11 @@ fn undone_by(version: u32) -> Option<u32> {
     })
 }
 
-#[cfg(test)]
-mod connection_kind;
 mod relocate;
-mod steps;
+pub mod steps;
 #[cfg(test)]
 mod steward_tests;
+pub mod testkit;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
