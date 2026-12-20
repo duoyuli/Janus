@@ -367,7 +367,8 @@ struct LoopMark: View {
 }
 
 /// What waits on the person in a team, one row per goal or Loop: a glyph and pill for what it
-/// waits on (「等你验收」「等你拍板」「2 件事」…), then what it is; a click opens it.
+/// waits on (「等你验收」「等你拍板」「2 件事」…), then what it is; a click opens it, and a goal's
+/// right click › 重命名 edits its title in place, as in the history.
 struct WaitingRows: View {
     let store: AppStore
     let rows: [WaitingRow]
@@ -375,33 +376,44 @@ struct WaitingRows: View {
     var body: some View {
         Card(padding: 4) {
             ForEach(rows) { w in
-                Button { store.open(.record(w.id, w.owner)) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: w.symbol).foregroundStyle(w.tone.color).frame(width: 18).accessibilityHidden(true)
-                        if w.loop != nil {
-                            Text(w.title).lineLimit(1)
-                            Text(L.text("值班")).font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text(w.title).lineLimit(1)
-                            LoopMark(store: store, run: w.run)
+                if w.loop == nil && store.renaming == w.id {
+                    RenameField(title: w.title,
+                                commit: { title in Task { await store.rename(w.id, owner: .run, to: title) } },
+                                cancel: { store.renaming = nil })
+                        .padding(.horizontal, 6).padding(.vertical, 4)
+                } else {
+                    Button { store.open(.record(w.id, w.owner)) } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: w.symbol).foregroundStyle(w.tone.color).frame(width: 18).accessibilityHidden(true)
+                            if w.loop != nil {
+                                Text(w.title).lineLimit(1)
+                                Text(L.text("值班")).font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Text(w.title).lineLimit(1)
+                                LoopMark(store: store, run: w.run)
+                            }
+                            Spacer(minLength: 12)
+                            Pill(w.label, w.tone)
                         }
-                        Spacer(minLength: 12)
-                        Pill(w.label, w.tone)
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                        .hoverable(Radius.control)
+                        .help(w.entries.map(\.title).joined(separator: "\n"))
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .contentShape(Rectangle())
-                    .hoverable(Radius.control)
-                    .help(w.entries.map(\.title).joined(separator: "\n"))
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        if w.loop == nil { Button(L.text("重命名")) { store.renaming = w.id } }
+                    }
                 }
-                .buttonStyle(.plain)
                 if w != rows.last { Divider() }
             }
         }
     }
 }
 
-/// Runs of a team in one card, one row each: the goal (marked when a Loop dispatched it), when
-/// it started (`dated`), how it stands, a click to open it and a right click to delete it.
+/// Runs of a team in one card, one row each: its title (marked when a Loop dispatched it), when
+/// it started (`dated`), how it stands, a click to open it and a right click to rename (in place)
+/// or delete it.
 struct RunRows: View {
     let store: AppStore
     let runs: [JSON]
@@ -419,24 +431,33 @@ struct RunRows: View {
         Card(padding: 4) {
             ForEach(runs, id: \.self) { r in
                 let (l, t) = Self.label(r, store: store)
-                Button { store.open(.run(r["id"].str)) } label: {
-                    HStack(spacing: 8) {
-                        Text(r["title"].str).lineLimit(1)
-                        LoopMark(store: store, run: r)
-                        Spacer(minLength: 12)
-                        if dated { Text(L.dateTime(r["createdAt"].double ?? 0)).font(.caption).foregroundStyle(.secondary) }
-                        Pill(l, t)
+                if store.renaming == r["id"].str {
+                    RenameField(title: r["title"].str,
+                                commit: { title in Task { await store.rename(r["id"].str, owner: .run, to: title) } },
+                                cancel: { store.renaming = nil })
+                        .padding(.horizontal, 6).padding(.vertical, 4)
+                } else {
+                    Button { store.open(.run(r["id"].str)) } label: {
+                        HStack(spacing: 8) {
+                            Text(r["title"].str).lineLimit(1)
+                            LoopMark(store: store, run: r)
+                            Spacer(minLength: 12)
+                            if dated { Text(L.dateTime(r["createdAt"].double ?? 0)).font(.caption).foregroundStyle(.secondary) }
+                            Pill(l, t)
+                        }
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .contentShape(Rectangle())
+                        .hoverable(Radius.control)
                     }
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .contentShape(Rectangle())
-                    .hoverable(Radius.control)
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button(L.text("重命名")) { store.renaming = r["id"].str }
+                        Divider()
+                        Button(L.text("删除任务…"), role: .destructive) { Task { await store.deleteRun(r["id"].str) } }
+                            .disabled(r["delete"]["ok"].bool != true)
+                    }
+                    .onAppear { if r == runs.last { atEnd?() } }
                 }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button(L.text("删除任务…"), role: .destructive) { Task { await store.deleteRun(r["id"].str) } }
-                        .disabled(r["delete"]["ok"].bool != true)
-                }
-                .onAppear { if r == runs.last { atEnd?() } }
                 if r != runs.last { Divider() }
             }
         }

@@ -10,7 +10,7 @@ from scenarios import scenario
 
 @scenario("chats", budget=90)
 def chats(ctx, c):
-    """单 Agent 对话：点一名数字员工就打开会话（只带数字员工的指令，等用户先说），在自己新建的工作目录里来回发消息，第一条消息作为标题；没有看板，不进任务列表，删除时目录一起删除"""
+    """单 Agent 对话：点一名数字员工就打开会话（只带数字员工的指令，等用户先说），在自己新建的工作目录里来回发消息，第一条消息作为标题，用户可以在侧栏改名；没有看板，不进任务列表，删除时目录一起删除"""
     t = ctx.team("chats", members=("m1",))
     employee = t.member("m1")
     code, _ = ctx.api_error("POST", "/api/chats", {"employee": "chats-nobody"})
@@ -239,6 +239,25 @@ def chats(ctx, c):
         wait(lambda: replied("第三条"), "按 ↩ 发出的消息得到回复", 60)
         st = ctx.app.do(f"open {ctx.owner(chat)}:{chat}")
         c(st["run"]["drafts"].get("member:lead", "") == "", "应用：按 ↩ 把第三条发给了数字员工，输入框清空")
+
+    # The person renames the chat: the server keeps the title trimmed and refuses an empty one with why.
+    code, err = ctx.api_error("POST", f"{ctx.at(chat)}/actions", {"type": "rename", "title": "  "})
+    c(code == 400 and "标题不能为空" in err, f"空标题被拒绝，写明原因（{code} {err}）")
+    title = "周末旅行计划"
+    if ctx.app:
+        st = ctx.app.do(f"open {ctx.owner(chat)}:{chat}", f"rename {chat}", f"shot {chat}-rename")
+        c(st["renaming"] == chat and drawn(ctx.app.picture(f"{chat}-rename")),
+          f"应用：右键「重命名」后侧栏的这一行变成输入框（{chat}-rename.png）")
+        st = ctx.app.until(lambda s: any(x["id"] == chat and x["title"] == title for x in s["chats"])
+                           and (s.get("run") or {}).get("title") == title and s["renaming"] is None,
+                           "侧栏和对话页都换成新标题", f"rename {chat}| {title} ", f"open {ctx.owner(chat)}:{chat}")
+        c(True, f"应用：在侧栏改名后，侧栏和对话页的标题都是「{title}」")
+    else:
+        ctx.api("POST", f"{ctx.at(chat)}/actions", {"type": "rename", "title": f" {title} "})
+    row = ctx.api("GET", ctx.at(chat))["run"]
+    c(row["goal"] == title, f"服务端记下去掉首尾空白的新标题（{row['goal']}）")
+    listed = next(r for r in ctx.api("GET", "/api/solos?kind=chat")["runs"] if r["id"] == chat)
+    c(listed["title"] == title, f"对话列表用新标题（{listed['title']}）")
 
     with open(os.path.join(cwd, "notes.md"), "w") as f:
         f.write("scratch\n")

@@ -21,6 +21,8 @@ extension Snapshots {
             var row = row
             row["waiting"] = JSON(store.inbox.waiting(run: r["id"].str))
             row["shown"] = JSON(RunRows.label(r, store: store).0)
+            // Its title as the row draws it: the person's, else its goal or first message.
+            row["title"] = r["title"]
             row["origin"] = r["origin"]
             // A chat in a project has the project's name at the row's end.
             row["project"] = r["project"]
@@ -79,6 +81,8 @@ extension Snapshots {
             // The open agent editor's environment text, as the person sees it.
             "agentEditorEnv": store.agentEditorEnv.map(JSON.init) ?? .null,
             "chats": runRows(store.chats),
+            // The run or chat whose title is being edited in place in a list (`RenameField`).
+            "renaming": JSON(store.renaming),
             // The new-chat page as shown: who with, its name and permission mode, the controls
             // it starts with as labelled, the project
             // and the server's line and warnings for it, and the recent projects.
@@ -258,7 +262,7 @@ extension Snapshots {
                 let knowledge = HomeView.knowledge(w, store: store)
                 let rows: [JSON] = waiting.map { w -> JSON in
                     let loop: JSON = w.loop?["id"] ?? .null
-                    return ["run": JSON(w.id), "loop": loop, "label": JSON(w.label), "items": JSON(w.entries.count)]
+                    return ["run": JSON(w.id), "loop": loop, "title": JSON(w.title), "label": JSON(w.label), "items": JSON(w.entries.count)]
                 }
                 let history: [JSON] = store.histories[id]?.runs ?? []
                 let records: [JSON] = history.filter { !hidden.contains($0["id"].str) }.map { $0["id"] }
@@ -329,6 +333,8 @@ extension Snapshots {
             })
             j["run"] = [
                 "id": JSON(r.id), "loaded": JSON(r.loaded), "live": JSON(r.live), "readOnly": .bool(r.readOnly), "page": JSON(String(describing: r.page)),
+                // The window's title over the record's page.
+                "title": JSON(r.state.page.title),
                 // What the run's menu and the workbench header offer, as the server allows at the shown position.
                 "allowed": .object(r.shown.allowed.answers.mapValues { .bool($0["ok"].bool ?? false) }),
                 // The cards waiting on the person, each with the answer its controls would send now,

@@ -2022,3 +2022,5 @@
 "取消配对失败" = "Couldn't Unpair the Device";
 "没拿到配对码" = "Couldn't Get a Pairing Code";
 "打不开浏览器里的 Web 版" = "Couldn't Open the Web Version in the Browser";
+"改名失败" = "Couldn't Rename";
+"新标题" = "New Title";

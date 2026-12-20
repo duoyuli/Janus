@@ -238,7 +238,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     let all: [RunAction] = [.served(["type": "answer"]), .served(["type": "approve"]),
                             .served(["type": "input"]), .message(lead, text: "hi", images: []),
                             .retract(lead, id: "m1"), .goal("只加除法"), .control(lead, id: "mode", value: "plan", via: "mode"), .interrupt(lead), .takeOver(lead), .handBack(lead), .finish(lead),
-                            .pause, .resume, .start, .cancel, .accept, .resumeRun, .open,
+                            .pause, .resume, .start, .cancel, .accept, .resumeRun, .open, .rename("周报"),
                             // Where the result goes: the body the server writes (`page.git`).
                             .served(["type": "mergeTarget", "branch": "janus/r1"])]
     #expect(Set(all.map(\.name)) == names)
@@ -247,6 +247,9 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(RunAction.retract(.subtask("T1"), id: "m1").body == ["type": "retract", "subtask": "T1", "member": "", "id": "m1"])
     #expect(RunAction.handBack(lead).body == ["type": "handBack", "subtask": "", "member": "lead"])
     #expect(RunAction.open.body == ["type": "open"])
+    // The title as typed: the server trims it and says why it refuses one.
+    #expect(RunAction.rename(" 周报 ").body == ["type": "rename", "title": " 周报 "])
+    #expect(!RunAction.rename("周报").reopens)
 }
 
 /// A card's answer is filled where the server's reply says and is ready only when every need is

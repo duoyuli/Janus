@@ -169,6 +169,8 @@ final class AppStore {
     /// Those controls at the values the chat would start with, as the server labels them
     /// (`POST /api/chats/draft`).
     var chatControls: [Served.Session.Control] = []
+    /// The goal run or chat whose title is edited in place in a list (right click › 重命名), by id.
+    var renaming: String?
     /// What the new-chat page has typed so far, and the images pasted with it.
     var chatDraft = ""
     var chatImages: [PastedImage] = []

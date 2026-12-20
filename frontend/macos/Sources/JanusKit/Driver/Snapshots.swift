@@ -351,6 +351,15 @@ final class Snapshots {
         case "group-rename":
             let p = arg.components(separatedBy: "|")
             if p.count == 2 { await store.renameEmployeeGroup(p[0], to: p[1]) }
+        // A run's or a chat's right click › 重命名, as the person edits the title in place: `rename <id>`
+        // opens the field, `rename <id>|<title>` keeps what was typed as ↩ does.
+        case "rename":
+            let p = arg.components(separatedBy: "|")
+            store.renaming = p[0]
+            if p.count == 2 {
+                let owner: Owner = store.chats.contains { $0["id"].str == p[0] } ? .solo : .run
+                await store.rename(p[0], owner: owner, to: p[1])
+            }
         // Settings › 数字员工 › 找招聘顾问….
         case "recruiter-chat": await store.chatWithRecruiter()
         case "close-sheet":

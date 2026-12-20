@@ -179,7 +179,7 @@ struct Sidebar: View {
 
     private func shown(_ id: String) -> Bool { store.shownRun == id }
 
-    /// The chats: who each one is with, its first message, the steward's name on one it started,
+    /// The chats: who each one is with, its title (the person's, else its first message), the steward's name on one it started,
     /// and a count when something waits on the person; not whether its session is open, which comes
     /// and goes (issue #12). Every one of them: scrolling to the last reads the next page.
     @ViewBuilder private func chatRows() -> some View {
@@ -193,24 +193,33 @@ struct Sidebar: View {
             let steward = RunOrigin(c["origin"].str) == .steward
             let by = steward ? " · " + L.text("\(store.stewardName) 开的") : ""
             let trailing = [project, steward ? store.stewardName : nil].compactMap { $0 }.joined(separator: " · ")
-            SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting, trailing: trailing.isEmpty ? nil : trailing,
-                        help: "\(member["name"].str)\(place)\(by) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
-                        accessibility: L.text("和 \(member["name"].str) 的对话\(place)，\(label)"),
-                        action: { store.open(.solo(c["id"].str)) }) {
-                if chat.with == .agent {
-                    AgentMark(selected: shown(c["id"].str))
-                } else {
-                    InitialMark(text: member["name"].str, selected: shown(c["id"].str))
+            if store.renaming == c["id"].str {
+                RenameField(title: c["title"].str,
+                            commit: { title in Task { await store.rename(c["id"].str, owner: .solo, to: title) } },
+                            cancel: { store.renaming = nil })
+                    .padding(.horizontal, 10).padding(.vertical, 2)
+            } else {
+                SidebarItem(title: c["title"].str, selected: shown(c["id"].str), waiting: waiting, trailing: trailing.isEmpty ? nil : trailing,
+                            help: "\(member["name"].str)\(place)\(by) · \(label) · \(L.dateTime(c["createdAt"].double ?? 0))",
+                            accessibility: L.text("和 \(member["name"].str) 的对话\(place)，\(label)"),
+                            action: { store.open(.solo(c["id"].str)) }) {
+                    if chat.with == .agent {
+                        AgentMark(selected: shown(c["id"].str))
+                    } else {
+                        InitialMark(text: member["name"].str, selected: shown(c["id"].str))
+                    }
                 }
-            }
-            .contextMenu {
-                if chat.dir == .project {
-                    Button(L.text("在这个项目里开新对话")) { store.chatIn(c["workdir"].str) }
+                .contextMenu {
+                    Button(L.text("重命名")) { store.renaming = c["id"].str }
                     Divider()
+                    if chat.dir == .project {
+                        Button(L.text("在这个项目里开新对话")) { store.chatIn(c["workdir"].str) }
+                        Divider()
+                    }
+                    Button(L.text("删除对话…"), role: .destructive) { Task { await store.deleteRun(c["id"].str) } }
                 }
-                Button(L.text("删除对话…"), role: .destructive) { Task { await store.deleteRun(c["id"].str) } }
+                .onAppear { if c == store.chats.last { Task { await store.chatList.loadMore() } } }
             }
-            .onAppear { if c == store.chats.last { Task { await store.chatList.loadMore() } } }
         }
         if let problem = store.chatList.problem {
             ProblemNote(problem: problem, store: store) { await store.chatList.retry() }.padding(.vertical, 6)

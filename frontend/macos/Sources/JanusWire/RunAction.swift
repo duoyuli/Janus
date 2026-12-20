@@ -18,6 +18,8 @@ package enum RunAction: Equatable {
     case pause, resume, start, cancel, accept, resumeRun
     /// The person opened a chat: its session opens if it is closed.
     case open
+    /// The title the person gives a goal run or a chat; its goal stays as it was.
+    case rename(String)
     /// A request body the server prepared (a quick answer, `QuickAction.body`, or a card's reply
     /// with the person's values in it, `ServedCard.Reply`), sent as it is.
     case served(JSON)
@@ -40,6 +42,7 @@ package enum RunAction: Equatable {
         case .accept: return "accept"
         case .resumeRun: return "resumeRun"
         case .open: return "open"
+        case .rename: return "rename"
         case .served(let b): return b["type"].str
         }
     }
@@ -64,6 +67,8 @@ package enum RunAction: Equatable {
             b["id"] = JSON(id)
         case .goal(let text):
             b = ["text": JSON(text)]
+        case .rename(let title):
+            b = ["title": JSON(title)]
         case let .control(to, id, value, via):
             b = to.body
             b["id"] = JSON(id); b["value"] = JSON(value); b["via"] = JSON(via)
