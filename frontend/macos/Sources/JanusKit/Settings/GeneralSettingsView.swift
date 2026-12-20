@@ -5,7 +5,7 @@ import SwiftUI
 struct GeneralSettingsView: View {
     let store: AppStore
     @Local private var appearance = Appearance.saved
-    private var sendKey: SendKey { SendKeySetting.shared.value }
+    private var sendKey: SendKey { store.services.sendKey.value }
 
     var body: some View {
         ScrollView {
@@ -41,7 +41,7 @@ struct GeneralSettingsView: View {
                 }
             }
             SettingRow(title: L.text("发送消息"), detail: L.text("输入框里发送消息的按键。\(sendKey.note)")) {
-                ChoiceBar(items: SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { SendKeySetting.shared.value = $0 }
+                ChoiceBar(items: SendKey.allCases, selected: sendKey, label: L.text("发送消息"), title: \.title) { store.services.sendKey.value = $0 }
             }
             LaunchAtLoginRow(store: store)
         }
@@ -57,7 +57,7 @@ struct GeneralSettingsView: View {
 // @project-doc docs/architecture/20261031-frontend.md#launch_at_login
 struct LaunchAtLoginRow: View {
     let store: AppStore
-    private var login: LaunchAtLogin { LaunchAtLogin.shared }
+    private var login: LaunchAtLogin { store.services.launchAtLogin }
 
     var body: some View {
         SettingRow(title: L.text("开机时打开"), detail: detail) {

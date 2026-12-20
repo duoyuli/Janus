@@ -185,6 +185,7 @@ struct Avatar: View {
     var employee = ""
     /// A picture to show instead, such as one chosen in the editor and not saved yet.
     var picture: NSImage?
+    @Environment(\.avatarImage) private var avatarImage
 
     /// The slate an employee gets when it has no color of its own.
     static let neutral: Set<String> = ["", "#64748b", "#94a3b8"]
@@ -196,7 +197,7 @@ struct Avatar: View {
     static func radius(_ size: CGFloat) -> CGFloat { size * 0.3 }
 
     var body: some View {
-        if let picture = picture ?? AvatarImages.shared.image(employee) {
+        if let picture = picture ?? (employee.isEmpty ? nil : avatarImage(employee)) {
             Image(nsImage: picture).resizable().interpolation(.high).scaledToFill()
                 .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: Self.radius(size)))
@@ -340,11 +341,6 @@ struct CodeBlock: View {
     }
 }
 
-func copyText(_ s: String) {
-    NSPasteboard.general.clearContents()
-    NSPasteboard.general.setString(s, forType: .string)
-}
-
 /// Pointer feedback for custom clickable surfaces (cards, rows, chips): a light tint while hovered.
 struct Hoverable: ViewModifier {
     var cornerRadius: CGFloat = Radius.control
@@ -478,4 +474,17 @@ struct HoverGround: ViewModifier {
 
 extension View {
     func hoverGround(_ radius: CGFloat = Radius.control) -> some View { modifier(HoverGround(radius: radius)) }
+}
+
+private struct AvatarImageKey: EnvironmentKey {
+    static let defaultValue: @MainActor (String) -> NSImage? = { _ in nil }
+}
+
+extension EnvironmentValues {
+    /// An employee's own picture by its id, as `Avatar` shows it; given by each window's root
+    /// (`AvatarImages`). Without it, avatars show initials.
+    var avatarImage: @MainActor (String) -> NSImage? {
+        get { self[AvatarImageKey.self] }
+        set { self[AvatarImageKey.self] = newValue }
+    }
 }

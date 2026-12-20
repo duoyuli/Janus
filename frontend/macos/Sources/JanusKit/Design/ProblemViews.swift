@@ -76,7 +76,7 @@ struct ProblemView: View {
                         Button(a.label) { act() }
                             .buttonStyle(BorderedProminentButtonStyle(), when: i == 0)
                             .controlSize(.small)
-                            .modifier(ClickProbe.Mark(label: a.label, id: problem.id, action: { _ = act() }))
+                            .probedButton(a.label, id: problem.id, action: { _ = act() })
                     }
                     if reportable && !problem.hasDetail {
                         Button(L.text("反馈这个问题")) { Task { await store.reportProblem(problem) } }.controlSize(.small)

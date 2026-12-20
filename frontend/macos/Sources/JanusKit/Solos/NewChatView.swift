@@ -10,7 +10,7 @@ import SwiftUI
 struct NewChatView: View {
     let store: AppStore
     @Local private var starting = false
-    private var sendKey: SendKey { SendKeySetting.shared.value }
+    @Environment(\.sendKey) private var sendKey
 
     var body: some View {
         let pick = store.chatPick

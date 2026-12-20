@@ -59,6 +59,8 @@ enum SettingsSection: String, Hashable {
 @Observable @MainActor
 final class AppStore {
     let api: API
+    /// The app's services and effects, shared by every store (`AppServices`).
+    let services: AppServices
     let permissions: MacPermissions
     var meta: JSON = .null
     var agents: [JSON] = []
@@ -196,11 +198,6 @@ final class AppStore {
     @ObservationIgnored var problemRetries: [UUID: @MainActor () async -> Void] = [:]
     /// The GitHub new-issue page the last feedback or reported problem opened.
     var feedbackLink: URL?
-    /// What of it did not fit the link and went on the clipboard (a test's app leaves the clipboard be).
-    var feedbackClipboard: String?
-    /// The pages an app a test drives would have opened in the browser, oldest first
-    /// (`openArtifact`).
-    var artifactsOpened: [URL] = []
     /// What of the person's home agents do not see, as the settings page last read it.
     var hostEnv: Loadable<JSON> = .idle
     /// The phone access switch and the paired devices, once the settings page showed them
@@ -252,8 +249,9 @@ final class AppStore {
         run?.close()
     }
 
-    init(api: API, permissions: MacPermissions? = nil) {
+    init(api: API, services: AppServices, permissions: MacPermissions? = nil) {
         self.api = api
+        self.services = services
         self.permissions = permissions ?? .unavailable()
         self.chatList = RecordPager(list: "/api/solos?kind=\(RecordKind.chat.rawValue)", api: api)
     }
@@ -377,7 +375,7 @@ final class AppStore {
             byAgent = s["byAgent"]
         } catch { if !readOrder.superseded("setup", n) { fail(error, context: L.text("读取设置失败")) } }
         // The pictures are shared by every store: the demonstration's would take the person's away.
-        if !touring { await AvatarImages.shared.sync(employees, api: api) }
+        if !touring { await services.avatars.sync(employees, api: api) }
         // How each employee's subtasks went in recent runs; the list works without it.
         employeeStats = (try? await api.get("/api/employees/stats")) ?? .null
     }
@@ -440,7 +438,7 @@ final class AppStore {
     /// Shows a page without touching the history.
     func present(_ s: Screen) {
         if let (id, owner) = s.record {
-            Notifier.shared.withdraw(run: id)
+            services.notifier.withdraw(run: id)
             // The sidebar follows: a run opened from the inbox, a notification or another
             // team's page shows its own team's runs around it.
             if let teamId = runs.first(where: { $0["id"].str == id })?["snapshot"]["team"]["id"].string, !teamId.isEmpty, teamId != currentTeamId {

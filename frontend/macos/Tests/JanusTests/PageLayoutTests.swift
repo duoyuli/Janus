@@ -61,7 +61,7 @@ private let smallestWindow = CGSize(width: 980, height: 640)
     NSHostingController(rootView: view).sizeThatFits(in: .zero)
 }
 
-@MainActor private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+@MainActor private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
 
 /// A window's root says its smallest size, whatever is in it: the main window's and those of
 /// `AppWindows` (documents, diffs under review).

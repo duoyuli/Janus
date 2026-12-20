@@ -32,7 +32,7 @@ package struct JanusApp: App {
         // menus show only while one of its windows is open (see `AppDelegate.followWindows`).
         // Settings are a panel over the main window (⌘,), not a window of their own.
         // Not while a test drives the app: each instance would add its own (`QuietWindows`).
-        MenuBarExtra(isInserted: .constant(!QuietWindows.on)) {
+        MenuBarExtra(isInserted: .constant(!(delegate.driver?.quiet ?? false))) {
             StatusMenu(model: delegate.model)
                 .environment(\.locale, L.locale)
         } label: {
@@ -41,16 +41,28 @@ package struct JanusApp: App {
     }
 }
 
+/// The composition root: it builds the app's services once and hands them to the model, with the
+/// end-to-end driver's effects, probes and tap when a test drives the app (`JANUS_SNAPSHOT_DIR`).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    let model = AppModel()
+    /// The end-to-end driver, when a test drives the app.
+    let driver: Snapshots?
+    let model: AppModel
+
+    override init() {
+        let driver = Snapshots(ProcessInfo.processInfo.environment)
+        self.driver = driver
+        let services = AppServices(effects: driver?.effects ?? LiveEffects(), probes: driver?.probes, tap: driver?.recorder)
+        model = AppModel(services: services)
+        super.init()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // The appearance chosen in settings outlives the session; the window opens at launch, so
         // start with the Dock icon and the menus.
         Appearance.saved.apply()
         // Driven by a test, it stays out of the person's way instead (`QuietWindows`).
-        if QuietWindows.on {
+        if driver?.quiet == true {
             QuietWindows.install()
         } else {
             NSApp.setActivationPolicy(.regular)
@@ -58,12 +70,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.activate(ignoringOtherApps: true)
         }
         Task { await model.start() }
-        Updater.shared.onQuit = { [weak model] in model?.backend.stop() }
+        let updater = model.services.updater
+        updater.onQuit = { [weak model] in model?.backend.stop() }
         // An automatic update waits until the server has no run at work. Not connected yet counts as busy.
-        Updater.shared.isBusy = { [weak model] in await model?.store?.runsAtWork() ?? true }
-        // A test drives the app through snapshot commands; it does not ask GitHub for releases.
-        if !Snapshots.active { Updater.shared.start() }
-        Snapshots.start(model)
+        updater.isBusy = { [weak model] in await model?.store?.runsAtWork() ?? true }
+        // An app a test drives does not ask GitHub for releases (`Updater.enabled`).
+        updater.start()
+        driver?.start(model)
         // Killed rather than quit (kill, Ctrl-C in a terminal): still stop the server it started.
         for sig in [SIGTERM, SIGINT] {
             signal(sig, SIG_IGN)
@@ -107,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Quitting stops the server the app started; its running runs become interrupted and can be
         // resumed later. A server the app found running (the launchd service) keeps going.
         // Installing an update: the person already agreed to quit.
-        guard !Updater.shared.quitting, model.backend.owned, let s = model.store else {
+        guard !model.services.updater.quitting, model.backend.owned, let s = model.store else {
             model.backend.stop()
             return .terminateNow
         }

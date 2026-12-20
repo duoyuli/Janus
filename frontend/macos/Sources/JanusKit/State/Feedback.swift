@@ -7,8 +7,6 @@ import Foundation
 /// sends nothing itself.
 // @project-doc docs/architecture/20261031-frontend.md#feedback
 enum Feedback {
-    /// Where issues go: the update source when the build has one, else the project's own repository.
-    @MainActor static var repo: String { Updater.shared.repo ?? "duoyuli/Janus" }
     /// GitHub turns away links much longer than this; past it the text goes on the clipboard.
     static let maxLink = 8000
     /// The issue's title: the first line written, cut short.
@@ -46,14 +44,13 @@ enum Feedback {
         return (page(repo, title: title, body: L.text("正文太长，放进了剪贴板：粘贴到这里")), whole)
     }
 
-    /// Opens the new-issue page `link` makes and puts what did not fit on the clipboard; an app a
-    /// test drives opens nothing. What to tell the person comes back.
-    @MainActor static func open(title: String, body: String, logs: String = "") -> (url: URL, clipboard: String?, said: String) {
-        let (url, clipboard) = link(repo: repo, title: title, body: body, logs: logs)
-        if !Snapshots.active {
-            if let clipboard { copyText(clipboard) }
-            NSWorkspace.shared.open(url)
-        }
+    /// Opens the new-issue page `link` makes and puts what did not fit on the clipboard. What to
+    /// tell the person comes back.
+    @MainActor static func open(title: String, body: String, logs: String = "", with services: AppServices) -> (url: URL, clipboard: String?, said: String) {
+        // Where issues go: the update source when the build has one, else the project's own repository.
+        let (url, clipboard) = link(repo: services.updater.repo ?? "duoyuli/Janus", title: title, body: body, logs: logs)
+        if let clipboard { services.effects.copy(clipboard) }
+        services.effects.open(url)
         let said = switch clipboard {
         case nil: L.text("已在浏览器打开 GitHub，点提交就好")
         case logs: L.text("已在浏览器打开 GitHub，日志在剪贴板里，粘贴进正文再提交")
@@ -75,8 +72,8 @@ enum Feedback {
 extension AppStore {
     /// Opens GitHub's new-issue page with what the person wrote, and clears what was written.
     func sendFeedback(_ text: String, withInfo: Bool) {
-        let body = Feedback.body(text, info: withInfo ? Feedback.info(version: Updater.shared.current) : nil)
-        opened(Feedback.open(title: Feedback.title(text), body: body))
+        let body = Feedback.body(text, info: withInfo ? Feedback.info(version: services.updater.current) : nil)
+        opened(Feedback.open(title: Feedback.title(text), body: body, with: services))
         feedbackText = ""
     }
 
@@ -85,13 +82,12 @@ extension AppStore {
     /// Without the service it goes without the logs.
     func reportProblem(_ problem: Problem) async {
         let logs = (try? await api.post("/api/feedback/logs", ["of": problem.logs]))?["text"].str ?? ""
-        let body = Feedback.body(problem.report, info: Feedback.info(version: Updater.shared.current))
-        opened(Feedback.open(title: Feedback.title(problem.report), body: body, logs: logs))
+        let body = Feedback.body(problem.report, info: Feedback.info(version: services.updater.current))
+        opened(Feedback.open(title: Feedback.title(problem.report), body: body, logs: logs, with: services))
     }
 
     private func opened(_ issue: (url: URL, clipboard: String?, said: String)) {
         feedbackLink = issue.url
-        feedbackClipboard = issue.clipboard
         show(issue.said)
     }
 }

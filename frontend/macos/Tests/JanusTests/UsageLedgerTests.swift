@@ -6,7 +6,7 @@ import Testing
 /// long as the app; a store made inside a test would be freed while a view could still reach it, so
 /// the tests share one that is never freed. Its API points at a closed port, so nothing leaves the
 /// machine.
-@MainActor let testStore = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+@MainActor let testStore = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests())
 
 /// A ledger shaped as `GET /api/runs/{id}/usage` returns it (`backend/crates/janus-agents/src/usage/mod.rs`): a partial run
 /// with one subtask, the lead, a cost and a reminder. The numbers are the server's; the app only reads

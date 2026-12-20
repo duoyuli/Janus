@@ -27,9 +27,28 @@ import SwiftUI
 ///     report-open (the first report on the open run's delivery card, as its 「打开」 opens it in the browser)
 ///     tour | tour-next | tour-click | tour-end [setup] | tour-mark | tour-seal | tour-save (the demonstration: Snapshots+Tour.swift)
 @MainActor
-enum Snapshots {
+final class Snapshots {
+    /// Where the commands come from and the pictures and states go (`JANUS_SNAPSHOT_DIR`).
+    let dir: String
+    /// Out of the person's way (`QuietWindows`): unless `JANUS_E2E_VISIBLE` is set.
+    let quiet: Bool
+    /// What the app would have done outside its windows (`SystemEffects`).
+    let effects: DriverEffects
+    /// What the views say of where things are and what a click runs (`Probes`).
+    let probes = DriverProbes()
+    /// What the app reads, for `just tour` (`ResponseTap`).
+    let recorder = TourRecorder()
+
+    /// The driver when a test drives the app (`JANUS_SNAPSHOT_DIR` set in `env`); nil otherwise.
+    init?(_ env: [String: String]) {
+        guard let dir = env["JANUS_SNAPSHOT_DIR"], !dir.isEmpty else { return nil }
+        self.dir = dir
+        quiet = env["JANUS_E2E_VISIBLE"].map(\.isEmpty) ?? true
+        effects = DriverEffects(quiet: quiet)
+    }
+
     /// The proposal whose card in run `r` is still open, as a click on that card names it.
-    @MainActor private static func openProposal(_ r: RecordModel) -> Int? {
+    private func openProposal(_ r: RecordModel) -> Int? {
         r.shown.lines.values.lazy.compactMap { line -> Int? in
             if case .proposal(let p) = line, p.state == .open { return p.proposal }
             return nil
@@ -37,17 +56,13 @@ enum Snapshots {
     }
 
     /// Windows with a sheet on them, as AppKit has it: a sheet still closing is counted.
-    static var sheets: Int { NSApp.windows.filter { $0.attachedSheet != nil }.count }
+    var sheets: Int { NSApp.windows.filter { $0.attachedSheet != nil }.count }
 
     /// The window `shot` pictures when set: the first visible one whose title starts with it.
-    private static var target: String?
+    private var target: String?
 
-    private static let dir = ProcessInfo.processInfo.environment["JANUS_SNAPSHOT_DIR"].flatMap { $0.isEmpty ? nil : $0 }
-    /// Driven by a test (`JANUS_SNAPSHOT_DIR` set).
-    static var active: Bool { dir != nil }
-
-    static func start(_ model: AppModel) {
-        guard let dir else { return }
+    /// Reads `<dir>/cmd` every tenth of a second and runs its lines, in order.
+    func start(_ model: AppModel) {
         let cmd = URL(fileURLWithPath: dir).appendingPathComponent("cmd")
         Task { @MainActor in
             while true {
@@ -66,13 +81,13 @@ enum Snapshots {
     /// How long the app settles between two commands of a batch: a picture waits for the page to
     /// draw what the commands before it opened; anything else only lets the views update. Writing
     /// the state ends a batch, so nothing waits after it.
-    static func settle(after line: String, before next: String?) -> UInt64 {
+    func settle(after line: String, before next: String?) -> UInt64 {
         guard let next, !line.hasPrefix("state") else { return 0 }
         return next.hasPrefix("shot") ? 900_000_000 : 200_000_000
     }
 
     /// Which start page the app shows, for a test.
-    private static func phaseName(_ p: Backend.Phase) -> String {
+    private func phaseName(_ p: Backend.Phase) -> String {
         switch p {
         case .starting: "starting"
         case .ready: "ready"
@@ -82,7 +97,7 @@ enum Snapshots {
         }
     }
 
-    private static func run(_ line: String, model: AppModel, dir: String) async {
+    private func run(_ line: String, model: AppModel, dir: String) async {
         let parts = line.split(separator: " ", maxSplits: 1).map(String.init)
         guard parts.count >= 1 else { return }
         guard let store = model.store else {
@@ -412,12 +427,12 @@ enum Snapshots {
             store.run?.sessionOpen = [:]
             store.run?.loadServed()
         // The send key, as Settings › 通用 saves it.
-        case "send-key": SendKeySetting.shared.value = SendKey(rawValue: arg) ?? .standard
+        case "send-key": model.services.sendKey.value = SendKey(rawValue: arg) ?? .standard
         // The login item switch, as Settings › 通用 sets it.
-        case "launch-at-login": try? LaunchAtLogin.shared.set(arg != "off")
+        case "launch-at-login": try? model.services.launchAtLogin.set(arg != "off")
         // The automatic update switch, as Settings › 关于 › 更新 saves it.
-        case "auto-update": Updater.shared.automatic = arg != "off"
-        case "update-channel": Updater.shared.channel = Updater.Channel(rawValue: arg) ?? .stable
+        case "auto-update": model.services.updater.automatic = arg != "off"
+        case "update-channel": model.services.updater.channel = Updater.Channel(rawValue: arg) ?? .stable
         // The MCP tab's code-mode switch, as the library saves it.
         case "code-mode": await store.setCodeMode(arg != "off")
         // The Skill tab's switch for updating GitHub sources on their own.
@@ -439,7 +454,7 @@ enum Snapshots {
             store.stewardImages.removeAll { $0.id.uuidString == arg }
         // A click on a button, by its accessibility label (`ClickProbe`): a thumbnail, to show its
         // picture large.
-        case "click": await ClickProbe.click(arg)
+        case "click": await probes.click(arg)
         // The picture shown large: `large-image close` as Esc closes it; `large-image double-click`
         // in the middle of what shows, and `large-image wheel <notches>` turns the mouse wheel there
         // with ⌘ held (away from the person when positive), as the person does.
@@ -531,7 +546,7 @@ enum Snapshots {
             // Without screen recording rights the window server may hand back a blank picture.
             // A quiet test's windows are transparent, and asking the window server could prompt
             // for screen recording: it draws them itself.
-            if !QuietWindows.on, let cg = windowImage(w.windowNumber), !blank(cg) {
+            if !quiet, let cg = windowImage(w.windowNumber), !blank(cg) {
                 try? NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:])?.write(to: url)
             } else if let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) {
                 v.cacheDisplay(in: v.bounds, to: rep)
@@ -551,14 +566,14 @@ enum Snapshots {
     /// The first composer of the key window, or of another visible window when the key one has
     /// none: scenarios share the app, and a sheet another one left open (a note, the shared
     /// material) is the key window then.
-    private static func composer() -> ComposerField.TextView? {
+    private func composer() -> ComposerField.TextView? {
         let wins = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
         func find(_ v: NSView) -> ComposerField.TextView? { (v as? ComposerField.TextView) ?? v.subviews.lazy.compactMap(find).first }
         return (wins.filter(\.isKeyWindow) + wins.filter { !$0.isKeyWindow }).lazy.compactMap { $0.contentView.flatMap(find) }.first
     }
 
     /// The main menu's item titled `title`, in whichever menu it is.
-    static func menuItem(_ title: String) -> NSMenuItem? {
+    func menuItem(_ title: String) -> NSMenuItem? {
         func find(_ menu: NSMenu) -> NSMenuItem? {
             menu.items.lazy.compactMap { $0.title == title ? $0 : $0.submenu.flatMap(find) }.first
         }
@@ -566,14 +581,14 @@ enum Snapshots {
     }
 
     /// What opening the menu that holds `title` does: SwiftUI brings its commands up to date.
-    static func openMenu(of title: String) {
+    func openMenu(of title: String) {
         guard let menu = menuItem(title)?.menu else { return }
         menu.delegate?.menuNeedsUpdate?(menu)
         menu.update()
     }
 
     /// The scroll view with the most to scroll through in the visible windows.
-    private static func longestScroll() -> NSScrollView? {
+    private func longestScroll() -> NSScrollView? {
         func all(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
         let views = NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(all)
         return views.max { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }
@@ -582,7 +597,7 @@ enum Snapshots {
     /// A view's own drawing laid on the window background of its appearance. A popover's (and a
     /// sidebar's) material is the window server's, so cacheDisplay leaves it transparent: the
     /// popover's text, white in dark mode, then shows on whatever the picture is viewed on.
-    private static func opaque(_ rep: NSBitmapImageRep, as appearance: NSAppearance) -> NSBitmapImageRep {
+    private func opaque(_ rep: NSBitmapImageRep, as appearance: NSAppearance) -> NSBitmapImageRep {
         guard let image = rep.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0,
                                   space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return rep }
@@ -596,7 +611,7 @@ enum Snapshots {
     }
 
     /// A picture of one flat colour: what the window server returns when it may not show the window.
-    private static func blank(_ cg: CGImage) -> Bool {
+    private func blank(_ cg: CGImage) -> Bool {
         let rep = NSBitmapImageRep(cgImage: cg)
         guard rep.pixelsWide > 0, rep.pixelsHigh > 0, let first = rep.colorAt(x: 0, y: 0) else { return true }
         for y in stride(from: 0, to: rep.pixelsHigh, by: max(1, rep.pixelsHigh / 40)) {
@@ -607,7 +622,7 @@ enum Snapshots {
 
     /// CGWindowListCreateImage, looked up at run time: it is deprecated, and this development aid
     /// should not tie the build to an SDK that still declares it.
-    private static func windowImage(_ number: Int) -> CGImage? {
+    private func windowImage(_ number: Int) -> CGImage? {
         typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
         // Window numbers are Ints but the API takes a UInt32; a menu bar or status window can be
         // outside that range, and the conversion must not trap the app.

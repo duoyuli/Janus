@@ -8,7 +8,7 @@ import Testing
 @MainActor
 struct SheetTests {
     @Test func aSheetOpenedFromAnotherReplacesIt() {
-        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests())
         s.editingMemory = ["id": "m1", "team": "t1"]
         #expect(s.sheet?.id == "memory:m1")
         s.editingSharedContext = ["id": "t1"]
@@ -23,7 +23,7 @@ struct SheetTests {
     /// next put up at once go out of order on a loaded Mac, and the old one's going cleared the new
     /// one's word for as long as it stayed open (the pi scenario waited 60 s for 「负责人判断」).
     @Test func anEmployeeEditorGoingAwayClearsOnlyItsOwnWord() {
-        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests())
         let (old, new) = (UUID(), UUID())
         s.employeeEditorJudged = (old, ["canLead": false])
         s.employeeEditorJudged = (new, ["canLead": true])
@@ -35,7 +35,7 @@ struct SheetTests {
 
     /// A change made in a sheet stays in it: the same sheet, changed in place.
     @Test func aChangeInASheetKeepsIt() {
-        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests())
         s.stewardSend = FollowUpSend(id: "f1", to: .team(id: "t1", name: "A"), goal: "x")
         s.stewardSend?.goal = "y"
         #expect(s.stewardSend?.goal == "y" && s.sheet?.id == "follow-up:f1")
@@ -44,7 +44,7 @@ struct SheetTests {
     /// Connecting an account is a sheet of the router like the rest: what the person types stays
     /// in it, another sheet replaces it, and closing it ends it.
     @Test func connectingAnAccountIsOneOfTheSheets() {
-        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests())
         s.openConnect(["preset": "github", "steps": [["key": "about"], ["key": "login"]]])
         #expect(s.sheet?.id == "connect:github")
         s.stewardConnect?.address = "a@b.c"
@@ -63,7 +63,7 @@ struct SheetTests {
             allowed: { _ in false }, requestScreen: { false }, openSettings: { _ in true }, revealApp: {}, relaunch: {}))
         permissions.prepareForLaunch()
         #expect(permissions.reviewPresented)
-        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), permissions: permissions)
+        let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests(), permissions: permissions)
         let seen = s.guide.seen
         defer { s.guide.seen = seen }
         s.show(.guide)

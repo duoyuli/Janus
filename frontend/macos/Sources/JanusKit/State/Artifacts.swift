@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 
 extension AppStore {
@@ -10,13 +9,12 @@ extension AppStore {
         return url
     }
 
-    /// Opens a version's page, in the frame where the person comments on it, in their browser. An
-    /// app a test drives keeps the address instead (`artifactsOpened`).
+    /// Opens a version's page, in the frame where the person comments on it, in their browser.
     // @project-doc docs/domains/20261209-artifacts.md#viewer
     func openArtifact(run: String, owner: Owner, artifact: String, version: Int) async {
         do {
             let url = try await artifactLink(run: run, owner: owner, artifact: artifact, version: version)
-            if Snapshots.active { artifactsOpened.append(url) } else { NSWorkspace.shared.open(url) }
+            services.effects.open(url)
         } catch { fail(error, context: L.text("打不开这个页面")) }
     }
 }

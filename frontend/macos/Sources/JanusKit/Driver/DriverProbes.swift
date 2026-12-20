@@ -1,0 +1,101 @@
+import AppKit
+import SwiftUI
+
+/// What the driver learns from the views (`Probes`), for `state` and `click`: where the
+/// conversation's rows are within its visible area, where the main window lays out its sidebar and
+/// its page, and the buttons on screen by their accessibility label.
+// @project-doc docs/operations/20261217-macos_tests.md#seams
+final class DriverProbes: Probes {
+    // MARK: The conversation
+
+    /// Where each built row is (0 to the visible height): a test checks that rows do not overlap
+    /// and that the newest one is in view. A lazy list keeps rows scrolled out of view, so a row
+    /// can still be where it was last.
+    private var rows: [Int: CGRect] = [:]
+    /// Each row's place in the conversation, top first.
+    private var order: [Int: Int] = [:]
+    private var visible: CGRect = .zero
+    private var content: CGFloat = 0
+    private var following = true
+    /// Where the view was each time it moved or the content changed size, oldest first, with the
+    /// time (ms), the content's height and whether it was following: a view that bounces while it
+    /// follows a reply that only grows shows here as an offset that goes back up.
+    private var trail: [(at: Double, offset: CGFloat, content: CGFloat, following: Bool)] = []
+
+    func sessionRow(_ id: Int, order: Int, at frame: CGRect?) {
+        rows[id] = frame
+        if frame != nil { self.order[id] = order }
+    }
+
+    func sessionScrolled(visible: CGRect, content: CGFloat) {
+        self.visible = visible
+        self.content = content
+        trail.append((L.nowMs(), visible.minY, content, following))
+        if trail.count > 600 { trail.removeFirst(trail.count - 600) }
+    }
+
+    func sessionFollowing(_ on: Bool) { following = on }
+
+    /// The conversation for `state` (`conversation`): rows in the conversation's order (a row's id is
+    /// its first event's sequence number, negative for a turn's own rows).
+    var conversation: JSON {
+        let built = rows.sorted { (order[$0.key] ?? 0) < (order[$1.key] ?? 0) }
+        let trail = JSON.array(trail.map { JSON.array([JSON(Int($0.at)), JSON(Int($0.offset.rounded())), JSON(Int($0.content.rounded())), .bool($0.following)]) })
+        return ["following": .bool(following), "content": JSON(Int(content.rounded())), "trail": trail,
+                "offset": JSON(Int(visible.minY.rounded())), "height": JSON(Int(visible.height.rounded())),
+                "rows": JSON.array(built.map { ["id": JSON($0.key), "top": JSON(Int($0.value.minY.rounded())), "bottom": JSON(Int($0.value.maxY.rounded()))] })]
+    }
+
+    // MARK: The main window
+
+    /// Where the main window's sidebar and the page in its detail column are laid out, in the
+    /// window's coordinates: a page whose minimum size became the window's laid both out taller
+    /// than the window.
+    private var frames: [PagePart: CGRect] = [:]
+
+    func page(_ part: PagePart, at frame: CGRect) { frames[part] = frame }
+
+    /// The main window's layout for `state` (`mainLayout`), with the window's content size.
+    var mainLayout: JSON {
+        func rect(_ r: CGRect?) -> JSON {
+            guard let r else { return .null }
+            return ["x": JSON(Int(r.minX.rounded())), "y": JSON(Int(r.minY.rounded())), "width": JSON(Int(r.width.rounded())), "height": JSON(Int(r.height.rounded()))]
+        }
+        let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.contentView?.bounds
+        return ["window": rect(window), "sidebar": rect(frames[.sidebar]), "page": rect(frames[.page])]
+    }
+
+    // MARK: Buttons
+
+    /// The buttons a scenario clicks, by label and then by button, for `click <label>` to run what a
+    /// click on one runs. Not a synthesized mouse click: SwiftUI builds no accessibility elements in
+    /// its own process until an assistive app asks, and the test's windows, out of the way and
+    /// never key (`QuietWindows`), take a click as the one that brings them forward. Two buttons
+    /// can share a label (a goal's picture in the run's header and in the lead's first line), and
+    /// one leaving the screen takes only its own out. A lazy list keeps rows it scrolled out of
+    /// view, so each says whether it is in view (one outside a scroll view always is).
+    private var buttons: [String: [UUID: (inView: Bool, action: () -> Void)]] = [:]
+
+    func button(_ label: String, id: UUID, action: (() -> Void)?) {
+        if let action {
+            buttons[label, default: [:]][id] = (true, action)
+        } else {
+            buttons[label]?[id] = nil
+            if buttons[label]?.isEmpty == true { buttons[label] = nil }
+        }
+    }
+
+    func button(_ label: String, id: UUID, inView: Bool) { buttons[label]?[id]?.inView = inView }
+
+    /// The labels of the buttons on screen, for `state` (`clickable`).
+    var clickable: [String] { buttons.keys.sorted() }
+
+    /// Runs the button labelled `label`, the one in view when there are two, once there is one
+    /// (up to two seconds).
+    func click(_ label: String) async {
+        for _ in 0..<20 {
+            if let all = buttons[label]?.values, let button = all.first(where: \.inView) ?? all.first { button.action(); return }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+    }
+}

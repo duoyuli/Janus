@@ -16,7 +16,7 @@ enum DiffWindow {
         reviews.removeAll { $0.output.path == output.path }
         reviews.append(review)
         let title = output.ofRun ? L.text("审阅整个任务的改动 · \(output.name)") : L.text("审阅 \(output.subtask) 的改动 · \(output.name)")
-        windows.show(output.path, title: title, DiffReviewView(run: run, output: output, review: review))
+        windows.show(output.path, title: title, DiffReviewView(run: run, output: output, review: review).appEnvironment(run.store.services))
     }
 }
 

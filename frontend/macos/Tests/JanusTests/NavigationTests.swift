@@ -6,7 +6,7 @@ import Testing
 /// a store of its own; its API points at a closed port, and the pages used open no run.
 @MainActor
 struct NavigationTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
 
     @Test func backAndForwardRetraceThePages() {
         let s = store()

@@ -5,6 +5,25 @@ enum HTTPMethod: String {
     case get = "GET", post = "POST", put = "PUT", delete = "DELETE"
 }
 
+/// Where what the service answers goes besides the caller: the end-to-end driver taps it to record
+/// the demonstration (`just tour`). The app has none.
+// @project-doc docs/operations/20261217-macos_tests.md#seams
+protocol ResponseTap: Sendable {
+    /// `answer` came back for `GET path`.
+    func note(_ path: String, _ answer: JSON)
+}
+
+/// What the app reads instead of a service: the demonstration's recording (`TourReplay`). Nothing
+/// is sent.
+protocol ServedReplay: AnyObject, Sendable {
+    /// The answer to `GET path`.
+    func answer(_ path: String) -> JSON
+    /// A request that would have changed something.
+    func wrote(_ method: String, _ path: String, _ body: JSON)
+    /// The event stream; `ready` for the global one.
+    func stream(ready: Bool) -> AsyncThrowingStream<API.StreamItem, Error>
+}
+
 /// The orchestrator's HTTP API. Every screen reads and writes through it.
 final class API: Sendable {
     let base: URL
@@ -14,14 +33,14 @@ final class API: Sendable {
     private let session: URLSession
     private let streams: URLSession
     /// The demonstration's recording, played back instead of a server (`Tour`): nothing is sent.
-    let replay: TourReplay?
-    /// Where what is read goes while `just tour` records the demonstration; nil otherwise.
-    let recorder: TourRecorder?
+    let replay: (any ServedReplay)?
+    /// Where what is read goes too while `just tour` records the demonstration; nil otherwise.
+    private let tap: (any ResponseTap)?
 
-    init(base: URL, home: JanusHome? = nil, recorder: TourRecorder? = nil) {
+    init(base: URL, home: JanusHome? = nil, tap: (any ResponseTap)? = nil) {
         self.base = base
         self.home = home
-        self.recorder = recorder
+        self.tap = tap
         replay = nil
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 60
@@ -34,10 +53,10 @@ final class API: Sendable {
     }
 
     /// The API of the demonstration: every answer comes from `replay`.
-    init(replay: TourReplay) {
+    init(replay: any ServedReplay) {
         base = URL(string: "http://tour.invalid")!
         home = nil
-        recorder = nil
+        tap = nil
         self.replay = replay
         session = URLSession(configuration: .ephemeral)
         streams = session
@@ -61,7 +80,7 @@ final class API: Sendable {
         var req = URLRequest(url: url(path))
         if let timeout { req.timeoutInterval = timeout }
         let answer = try await send(req)
-        recorder?.note(path, answer)
+        tap?.note(path, answer)
         return answer
     }
 

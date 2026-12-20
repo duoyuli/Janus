@@ -5,6 +5,13 @@ from lib import ApiError, http, wait
 from scenarios import scenario
 
 
+def opened(st):
+    """The Artifact pages the app opened in the browser, oldest first, out of every link it opened
+    (`opened`, kept by the driver's effects): an app goes from one scenario to the next, and links
+    another one opened (feedback, a problem's) are there too."""
+    return [u for u in st.get("opened", []) if "/artifact/" in u]
+
+
 @scenario("artifacts")
 def artifacts(ctx, c):
     """Artifacts：对话里的 Agent 用 janus.publish_artifact 发布一页 HTML，应用随即在浏览器里打开它，对话里在发布处有一张卡片，写着标题、版本、文件数；地址打开的是 Janus 的外壳，页面在外壳里的沙箱 iframe 中，带着 Janus 放进去的脚本；地址不带本机令牌也能打开，只开这一版；卡片只有「打开」，在浏览器里打开；在 v1 基础上再发布一次得到 v2，也自动打开，旧卡片和旧外壳都写着已有新版本；外壳发出的一批评论和表单作为一条消息发给发布它的 Agent，页面自己的脚本和别的网站发不了；团队任务的负责人把报告发布成 Artifact，交付卡片列出它、点「打开」在浏览器里打开（浏览器里的评论和表单见 Web 端到端测试的 artifact）"""
@@ -62,10 +69,10 @@ def artifacts(ctx, c):
     if ctx.app:
         ctx.ui(c, chat, lambda r, s: [(a["title"], a["meta"], a["status"]) for a in r["artifacts"]] == [(a["title"], a["meta"], "") for a in served],
                "对话里的卡片和服务端一致")
-        st = ctx.app.until(lambda s: any(u.endswith(link) for u in s.get("artifactsOpened", [])), "发布后应用在浏览器里打开 v1")
-        c(st["artifactsOpened"][0].endswith(link), f"应用：发布后自动在浏览器里打开 v1（{st['artifactsOpened']}）")
-        st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) == 2, "点「打开」再在浏览器里打开", f"open {ctx.owner(chat)}:{chat}", "artifact-open")
-        c(st["artifactsOpened"][1].endswith(link), "应用：卡片的「打开」在浏览器里打开这一版")
+        st = ctx.app.until(lambda s: any(u.endswith(link) for u in opened(s)), "发布后应用在浏览器里打开 v1")
+        c(opened(st)[0].endswith(link), f"应用：发布后自动在浏览器里打开 v1（{opened(st)}）")
+        st = ctx.app.until(lambda s: len(opened(s)) == 2, "点「打开」再在浏览器里打开", f"open {ctx.owner(chat)}:{chat}", "artifact-open")
+        c(opened(st)[1].endswith(link), "应用：卡片的「打开」在浏览器里打开这一版")
 
     h.act("message", member="lead", text="[artifact] 改一下")
     wait(lambda: len(published()) == 2, "Agent 发布 v2", 60)
@@ -73,8 +80,8 @@ def artifacts(ctx, c):
     c(second["artifact"] == artifact and second["version"] == 2, f"在 v1 上再发布得到同一个 Artifact 的 v2（{second['version']}）")
     c("已有新版本 v2" in http(ctx.addr, "GET", link, raw=True, local=False)[1].decode(), "v1 的外壳写着已有新版本 v2")
     if ctx.app:
-        st = ctx.app.until(lambda s: any("/2/" in u for u in s.get("artifactsOpened", [])), "发布 v2 后应用在浏览器里打开它")
-        c(st["artifactsOpened"][-1].endswith(ctx.api("GET", f"{base}/2/link")["path"]), "应用：v2 发布后也自动在浏览器里打开")
+        st = ctx.app.until(lambda s: any("/2/" in u for u in opened(s)), "发布 v2 后应用在浏览器里打开它")
+        c(opened(st)[-1].endswith(ctx.api("GET", f"{base}/2/link")["path"]), "应用：v2 发布后也自动在浏览器里打开")
     served = cards()
     c([a.get("status", "") for a in served] == ["已有新版本 v2", ""] and all(a["newest"] == 2 for a in served),
       f"服务端：v1 的卡片写着已有新版本（{[a.get('status') for a in served]}）")
@@ -115,11 +122,11 @@ def artifacts(ctx, c):
     if ctx.app:
         link = ctx.api("GET", f"{ctx.at(run.id)}/artifacts/{report['artifact']}/1/link")["path"]
         ctx.ui(c, run.id, lambda r, s: (r.get("review") or {}).get("reports") == served and r["review"].get("reportOnly"), "交付卡片用报告代替结论，列出的报告和服务端一致", pages=("page workbench",))
-        st = ctx.app.until(lambda s: any(u.endswith(link) for u in s.get("artifactsOpened", [])), "负责人发布报告后应用在浏览器里打开它")
+        st = ctx.app.until(lambda s: any(u.endswith(link) for u in opened(s)), "负责人发布报告后应用在浏览器里打开它")
         c(True, "应用：负责人发布的报告也自动在浏览器里打开")
-        before = len(st["artifactsOpened"])
+        before = len(opened(st))
         st = ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "report-open")
-        st = ctx.app.until(lambda s: len(s.get("artifactsOpened", [])) > before, "点交付卡片上报告的「打开」")
-        c(st["artifactsOpened"][-1].endswith(link), "应用：交付卡片上报告的「打开」在浏览器里打开它")
+        st = ctx.app.until(lambda s: len(opened(s)) > before, "点交付卡片上报告的「打开」")
+        c(opened(st)[-1].endswith(link), "应用：交付卡片上报告的「打开」在浏览器里打开它")
         ctx.app.do(f"open {ctx.owner(run.id)}:{run.id}", "page workbench", f"shot {run.id}-report")
         c(drawn(ctx.app.picture(f"{run.id}-report")), f"应用：带报告的交付卡片画出来了（{run.id}-report.png）")

@@ -6,10 +6,13 @@ import Observation
 final class AppModel {
     let backend: Backend
     let permissions: MacPermissions
+    /// The app's services and effects, built by the composition root (`AppServices`).
+    let services: AppServices
     /// Set when the server answers; the window shows `MainView` while there is one.
     private(set) var store: AppStore?
 
-    init() {
+    init(services: AppServices) {
+        self.services = services
         let backend = Backend()
         self.backend = backend
         permissions = .live(home: backend.home)
@@ -35,8 +38,7 @@ final class AppModel {
         await backend.start()
         if backend.phase == .ready {
             // A test that records the demonstration (`just tour`) keeps what the app reads.
-            let recorder = Snapshots.active ? TourRecorder() : nil
-            let s = AppStore(api: API(base: backend.base, home: backend.home, recorder: recorder), permissions: permissions)
+            let s = AppStore(api: API(base: backend.base, home: backend.home, tap: services.tap), services: services, permissions: permissions)
             s.serverNotice = backend.notice
             store = s
             await s.boot()
@@ -77,7 +79,7 @@ final class AppModel {
     /// GitHub's new-issue page filled in with a start-up problem and the app's version; the end of
     /// the log is already in its details, as the page shows it.
     func report(_ problem: Problem) {
-        let body = Feedback.body(problem.report, info: Feedback.info(version: Updater.shared.current))
-        _ = Feedback.open(title: Feedback.title(problem.report), body: body)
+        let body = Feedback.body(problem.report, info: Feedback.info(version: services.updater.current))
+        _ = Feedback.open(title: Feedback.title(problem.report), body: body, with: services)
     }
 }

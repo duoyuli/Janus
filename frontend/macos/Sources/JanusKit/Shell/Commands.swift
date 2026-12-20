@@ -17,7 +17,7 @@ struct JanusCommands: Commands {
         CommandGroup(after: .appInfo) {
             Button(L.text("检查更新…")) {
                 store?.openSettings(.updates)
-                Task { await Updater.shared.check() }
+                Task { await model.services.updater.check() }
             }.disabled(store == nil)
         }
         CommandGroup(replacing: .appSettings) {

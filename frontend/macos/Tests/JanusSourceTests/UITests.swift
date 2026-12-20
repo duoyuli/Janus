@@ -57,7 +57,7 @@ private let ui = ["Design", "Session", "Runs", "Solos", "Steward", "Settings", "
 /// Copying goes through `copyText`, and sizes through `L.bytes`, which writes them in the app's
 /// language rather than the system's.
 @Test func copyingAndSizesGoThroughTheirHelpers() throws {
-    #expect(try lines(containing: "NSPasteboard.general", except: ["Components.swift"]).isEmpty, "use copyText")
+    #expect(try lines(containing: "NSPasteboard.general", except: ["Clipboard.swift"]).isEmpty, "use copyText")
     #expect(try lines(containing: "ByteCountFormatter").isEmpty, "use L.bytes")
 }
 

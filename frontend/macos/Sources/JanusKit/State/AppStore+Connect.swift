@@ -163,17 +163,12 @@ extension AppStore {
         await connectSend(["allow": true], timeout: 11 * 60)
     }
 
-    /// Open the server's sign-in page in the browser; the global stream says when it came back. A
-    /// test driving the app goes to it as a browser would, following it back to the service.
+    /// Open the server's sign-in page in the browser; the global stream says when it came back.
     func connectLogin() async {
         guard let flow = stewardConnect?.flowId,
               let r = await connectDo({ try await api.post("/api/steward/connect/\(API.q(flow))/login") }),
               let url = URL(string: r["url"].str) else { return }
-        if Snapshots.active {
-            _ = try? await URLSession.shared.data(from: url)
-        } else {
-            NSWorkspace.shared.open(url)
-        }
+        await services.effects.signIn(at: url)
         await reloadConnect()
     }
 

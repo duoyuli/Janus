@@ -7,7 +7,7 @@ import Testing
 /// The store's API points at a closed port.
 @MainActor
 struct AppModelTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
 
     @Test func aReadyServerKeepsTheStore() {
         let s = store()

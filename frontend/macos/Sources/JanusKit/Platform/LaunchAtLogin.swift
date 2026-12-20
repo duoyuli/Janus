@@ -17,8 +17,6 @@ import ServiceManagement
         case unavailable
     }
 
-    static let shared = LaunchAtLogin(item: Snapshots.active ? MemoryLoginItem() : MainAppLoginItem())
-
     private let item: LoginItem
     private(set) var state: State
 
@@ -40,7 +38,8 @@ import ServiceManagement
     func openSystemSettings() { item.openSystemSettings() }
 }
 
-/// What registers Janus to open at login: macOS for Janus.app, memory for an app a test drives.
+/// What registers Janus to open at login: macOS for Janus.app (`MainAppLoginItem`), memory for an
+/// app a test drives.
 @MainActor protocol LoginItem {
     var state: LaunchAtLogin.State { get }
     func register() throws
@@ -61,13 +60,4 @@ import ServiceManagement
     func register() throws { try SMAppService.mainApp.register() }
     func unregister() throws { try SMAppService.mainApp.unregister() }
     func openSystemSettings() { SMAppService.openSystemSettingsLoginItems() }
-}
-
-/// The login item of an app a test drives: the switch works, and this Mac's login items stay as
-/// they are.
-@MainActor final class MemoryLoginItem: LoginItem {
-    private(set) var state: LaunchAtLogin.State = .off
-    func register() throws { state = .on }
-    func unregister() throws { state = .off }
-    func openSystemSettings() {}
 }

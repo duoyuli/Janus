@@ -3,7 +3,7 @@ import Foundation
 /// The `steward-` commands: the steward's pages, settings and connections driven as the person
 /// uses them.
 extension Snapshots {
-    static func steward(_ command: String, _ arg: String, store: AppStore) async {
+    func steward(_ command: String, _ arg: String, store: AppStore) async {
         switch command {
         // The steward's page as the person uses it: a page (`steward-page conversation|briefs`, or a part
         // of the backstage page `sources|activity|wiki`), a source card opened to its settings

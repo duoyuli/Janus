@@ -26,7 +26,7 @@ struct Composer<Footer: View>: View {
     var large: Bool
     var footer: Footer
     @Local private var height: CGFloat = 0
-    private var sendKey: SendKey { SendKeySetting.shared.value }
+    @Environment(\.sendKey) private var sendKey
 
     init(text: Binding<String>, images: Binding<[PastedImage]>? = nil, placeholder: String, disabled: Bool = false, minHeight: CGFloat = 60,
          focus: Int = 0, focusOnAppear: Bool = false, onNavigate: ((ComposerNav) -> Bool)? = nil, ghost: String? = nil,

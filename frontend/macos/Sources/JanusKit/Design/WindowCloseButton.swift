@@ -16,7 +16,7 @@ struct WindowCloseButton: View {
             .buttonStyle(CloseDotStyle())
             .help(help)
             .accessibilityLabel(label)
-            .modifier(ClickProbe.Mark(label: label, id: place, action: action))
+            .probedButton(label, id: place, action: action)
     }
 }
 

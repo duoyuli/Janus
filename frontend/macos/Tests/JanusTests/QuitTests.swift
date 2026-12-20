@@ -6,7 +6,7 @@ import Testing
 /// marked at work does not hold quitting up once the server says nothing is.
 @MainActor @Test func quittingAsksTheServerNotTheLists() async throws {
     let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
-    let s = AppStore(api: API(replay: TourReplay(tape)))
+    let s = AppStore(api: API(replay: TourReplay(tape)), services: .forTests())
     s.chatAttention = [["id": "c1", "atWork": true]]
     var asked = false
     #expect(await s.mayQuit { asked = true; return false })
@@ -16,7 +16,7 @@ import Testing
 /// A server that does not answer may still have work going: the person is asked, and their answer
 /// stands.
 @MainActor @Test func quittingWithoutAnAnswerAsksThePerson() async {
-    let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+    let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests())
     var asked = 0
     #expect(await !s.mayQuit { asked += 1; return false })
     #expect(await s.mayQuit { asked += 1; return true })

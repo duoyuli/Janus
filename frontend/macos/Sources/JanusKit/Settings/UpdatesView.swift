@@ -7,7 +7,7 @@ import SwiftUI
 // @project-doc docs/architecture/20261031-frontend.md#updates
 struct UpdatesView: View {
     var store: AppStore
-    @Bindable private var updater = Updater.shared
+    @Bindable var updater: Updater
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {

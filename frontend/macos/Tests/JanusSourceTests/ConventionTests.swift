@@ -97,3 +97,19 @@ private func calls(of name: String, in code: String) -> [String.Index] {
     }
     return found
 }
+
+/// The end-to-end driver reaches the app only through its seams (docs/operations/20261217-macos_tests.md#seams):
+/// `SystemEffects`, `Probes` and `ResponseTap`, handed in by the composition root (`App.swift`).
+/// A product file that names the driver had come to branch on it (`Snapshots.active`), eight of them.
+@Test func onlyTheCompositionRootNamesTheDriver() throws {
+    let driver = ["Snapshots", "QuietWindows", "DriverEffects", "DriverProbes", "TourRecorder", "MemoryLoginItem"]
+    var found: [String] = []
+    for file in try sources("JanusKit") where !file.path.hasPrefix("JanusKit/Driver/") && file.path != "JanusKit/App.swift" {
+        for (n, code) in file.code.enumerated() {
+            for name in driver where code.range(of: "\\b\(name)\\b", options: .regularExpression) != nil {
+                found.append("\(file.path):\(n + 1) \(name)")
+            }
+        }
+    }
+    #expect(found.isEmpty, "reach the driver through a seam: \(found)")
+}

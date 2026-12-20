@@ -10,7 +10,7 @@ import SwiftUI
 struct HomeView: View {
     let store: AppStore
     let team: Team
-    private var sendKey: SendKey { SendKeySetting.shared.value }
+    @Environment(\.sendKey) private var sendKey
 
     private let suggestions = [
         (L.text("新功能上线"), L.text("为这个产品规划并上线一个新功能：先确认目标用户和成功标准，写 PRD，实现并测试，准备发布说明")),

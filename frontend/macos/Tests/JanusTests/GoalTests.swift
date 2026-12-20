@@ -7,7 +7,7 @@ import Testing
 /// closed port, so a goal that does go out fails at once.
 @MainActor
 struct GoalTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
 
     @Test func aGoalSentAgainWhileTheFirstIsGoingOutStartsNothing() async {
         let s = store()

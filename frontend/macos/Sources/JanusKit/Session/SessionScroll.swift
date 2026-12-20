@@ -71,7 +71,7 @@ struct SessionScroll: View {
             // A margin of the scroll view, not padding around the rows, so that scrolling to the newest
             // row leaves the margin below it in view.
             .contentMargins(12, for: .scrollContent)
-            .modifier(SessionProbe.Scroll(following: follow.following))
+            .probedSessionScroll(following: follow.following)
             .scrollPosition($position)
             // Opens at the newest item. While following, content that grows or shrinks keeps the
             // bottom where it is, so a streaming reply needs no scroll of its own; scrolled up, the
@@ -226,7 +226,7 @@ struct SessionScroll: View {
     @ViewBuilder private func line(_ l: Line) -> some View {
         if let r = l.row {
             let gap: CGFloat = l.index == 0 ? 0 : Self.points(r.gap)
-            row(r).padding(.top, gap).modifier(SessionProbe.Row(id: r.id, order: l.index))
+            row(r).padding(.top, gap).probedSessionRow(r.id, order: l.index)
         } else {
             LiveRow(run: run, target: target, working: working)
         }

@@ -27,6 +27,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.permissions.refresh()
         }
+        .appEnvironment(model.services)
     }
 }
 

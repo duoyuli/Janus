@@ -20,7 +20,7 @@ struct FeedbackView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Toggle(L.text("附上版本和系统信息"), isOn: $withInfo)
-                Text(verbatim: Feedback.info(version: Updater.shared.current))
+                Text(verbatim: Feedback.info(version: store.services.updater.current))
                     .font(.caption).foregroundStyle(.secondary).padding(.leading, 20)
             }
             HStack {

@@ -30,7 +30,7 @@ extension AppStore {
                             await self.readAll()
                         case .lagged: await self.readAll()
                         case .named("run", let c):
-                            Updater.shared.runNews()
+                            services.updater.runNews()
                             self.note(lists: true)
                             // The open run's page reads its view again: it may have left the
                             // server's memory with no event of its own.
@@ -59,7 +59,7 @@ extension AppStore {
                         case .named("steward", _): if self.stewardRead.asked { await self.loadSteward() }
                         case .named("timeZone", _): await self.timeZoneChanged()
                         case .named("event", let n):
-                            Updater.shared.runNews()
+                            services.updater.runNews()
                             // A page an agent just published opens in the browser.
                             if EventKind(wire: n["type"].str) == .artifactPublished, let version = n["version"].int {
                                 await self.openArtifact(run: n["run"].str, owner: Owner(n["owner"].str), artifact: n["artifact"].str, version: version)

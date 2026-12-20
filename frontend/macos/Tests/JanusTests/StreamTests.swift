@@ -9,7 +9,7 @@ import Testing
 struct StreamTests {
     private func store() throws -> AppStore {
         let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
-        return AppStore(api: API(replay: TourReplay(tape)))
+        return AppStore(api: API(replay: TourReplay(tape)), services: .forTests())
     }
 
     @Test func readingAllCoversWhatTheNoticesWouldHaveRead() async throws {

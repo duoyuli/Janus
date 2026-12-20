@@ -19,13 +19,13 @@ struct MenuBarLabel: View {
         // The label lives as long as the app, so it is where a notification click finds a way
         // to open the window.
         .onAppear {
-            Notifier.shared.onOpen = { run, owner in
+            model.services.notifier.onOpen = { run, owner in
                 openWindow(id: "main")
-                QuietWindows.activate()
+                model.services.effects.activate()
                 model.store?.endTour()
                 model.store?.open(.record(run, owner))
             }
-            Notifier.shared.shown = { model.store?.shownRun }
+            model.services.notifier.shown = { model.store?.shownRun }
         }
     }
 }
@@ -86,7 +86,7 @@ struct StatusMenu: View {
         Button(L.text("新目标")) { show(); model.newGoal() }.disabled(store == nil)
         Button(L.text("新对话")) { show(); store?.open(.newChat) }.disabled(store == nil)
         Button(L.text("设置…")) { show(); store?.openSettings(store?.settingsTab ?? .general) }.disabled(store == nil)
-        Button(L.text("检查更新…")) { show(); store?.openSettings(.updates); Task { await Updater.shared.check() } }
+        Button(L.text("检查更新…")) { show(); store?.openSettings(.updates); Task { await model.services.updater.check() } }
         Button(L.text("打开日志")) { model.openLogs() }
         Divider()
         Button(L.text("退出 Janus")) { NSApp.terminate(nil) }.keyboardShortcut("q")
@@ -94,6 +94,6 @@ struct StatusMenu: View {
 
     private func show() {
         openWindow(id: "main")
-        QuietWindows.activate()
+        model.services.effects.activate()
     }
 }

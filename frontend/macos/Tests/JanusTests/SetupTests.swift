@@ -7,7 +7,7 @@ import Testing
 /// marks `memberChoice` can be taken in.
 @MainActor
 struct SetupTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
 
     @Test func theTeamEditorTakesItsLimitsAndChoicesFromTheServer() {
         let s = store()

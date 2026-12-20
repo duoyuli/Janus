@@ -6,7 +6,7 @@ import Testing
 /// points at a closed port, so every request fails as the service gone does.
 @MainActor
 struct LoadingTests {
-    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!)) }
+    private func store() -> AppStore { AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests()) }
 
     /// A refresh that fails keeps what was read and says so, with 「重试」, instead of nothing.
     @Test func aFailedRefreshKeepsWhatWasReadAndSaysSo() async throws {
@@ -106,7 +106,7 @@ struct LoadingTests {
     @Test func aChangeGoesOutWithItsMethod() async throws {
         let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
         let replay = TourReplay(tape)
-        let s = AppStore(api: API(replay: replay))
+        let s = AppStore(api: API(replay: replay), services: .forTests())
         var wrote: [String] = []
         replay.onWrite { m, p, b in wrote.append("\(m) \(p) \(b == [:] ? "" : "body")") }
         await s.mutate(.put, "/api/a", ["x": 1])

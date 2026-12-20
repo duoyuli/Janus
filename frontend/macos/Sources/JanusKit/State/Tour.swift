@@ -142,10 +142,10 @@ final class Tour {
         return ((inChapter.firstIndex { $0.id == step.id } ?? 0) + 1, inChapter.count)
     }
 
-    init(tape: TourTape) {
+    init(tape: TourTape, services: AppServices) {
         let replay = TourReplay(tape)
         self.replay = replay
-        let store = AppStore(api: API(replay: replay))
+        let store = AppStore(api: API(replay: replay), services: services)
         let stage = TourStage(tape)
         store.tourStage = stage
         self.store = store
@@ -155,9 +155,9 @@ final class Tour {
     }
 
     /// The recording of the app's language, or else of the other one.
-    static func make() -> Tour? {
+    static func make(services: AppServices) -> Tour? {
         guard let tape = TourTape.bundled(L.serverLanguage) ?? TourTape.bundled(L.serverLanguage == "en" ? "zh" : "en") else { return nil }
-        return Tour(tape: tape)
+        return Tour(tape: tape, services: services)
     }
 
     func start() async {
@@ -257,7 +257,7 @@ extension AppStore {
     @discardableResult
     func startTour() -> Bool {
         guard tour == nil else { return true }
-        guard let t = Tour.make() else {
+        guard let t = Tour.make(services: services) else {
             show(L.text("这个版本没有带演示"))
             return false
         }

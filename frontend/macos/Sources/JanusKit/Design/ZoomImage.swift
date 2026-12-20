@@ -143,7 +143,7 @@ private struct ShowsLarge: ViewModifier {
         Button(action: open) { content }
             .buttonStyle(.plain).disabled(shown == nil)
             .accessibilityLabel(label).help(L.text("看大图，可以双指缩放或按 ⌘+ ⌘-"))
-            .modifier(ClickProbe.Mark(label: label, id: place, action: open))
+            .probedButton(label, id: place, action: open)
             .popover(isPresented: Binding(get: { shown?.wrappedValue == key },
                                           set: { if !$0, shown?.wrappedValue == key { shown?.wrappedValue = nil } })) {
                 LargeImage(load: load, file: file)

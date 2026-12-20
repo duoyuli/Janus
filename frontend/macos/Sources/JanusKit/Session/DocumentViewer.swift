@@ -18,7 +18,7 @@ enum DocumentWindow {
 
     @MainActor
     static func open(_ store: AppStore, path: String, title: String? = nil, source: DocSource = .local) {
-        let view = LargeImages(store: store) { DocumentFileView(store: store, from: source, path: path) }
+        let view = LargeImages(store: store) { DocumentFileView(store: store, from: source, path: path) }.appEnvironment(store.services)
         windows.show(path, title: title ?? (path as NSString).lastPathComponent, view) { w in
             w.representedURL = URL(fileURLWithPath: path)
             w.tabbingMode = .preferred

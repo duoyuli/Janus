@@ -187,7 +187,7 @@ struct StewardConversation: View {
         return VStack(alignment: .leading, spacing: 10) {
             Composer(text: Binding(get: { store.stewardDraft }, set: { store.stewardDraft = $0 }),
                      images: Binding(get: { store.stewardImages }, set: { store.stewardImages = $0 }),
-                     placeholder: L.text("发消息给 \(store.stewardName) · ⌘V 贴截图 · \(SendKeySetting.shared.value.symbol) 发送"),
+                     placeholder: L.text("发消息给 \(store.stewardName) · ⌘V 贴截图 · \(store.services.sendKey.value.symbol) 发送"),
                      disabled: !talkable, minHeight: 44) { send() }
             HStack(spacing: 14) {
                 Text(L.text("你说的它会记进 Wiki，在「上下文」的「Wiki」里随时能改")).foregroundStyle(.secondary).lineLimit(1)

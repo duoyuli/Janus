@@ -12,7 +12,7 @@ struct AboutSettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     SectionTitle(title: L.text("更新")).id(SettingsSection.updates)
-                    UpdatesView(store: store)
+                    UpdatesView(store: store, updater: store.services.updater)
                     SettingRow(title: L.text("新手引导"), detail: L.text("复制一句话交给你电脑上的 Agent，由它配好 Janus")) {
                         Button(L.text("重新看一遍")) { store.replayGuide() }
                     }

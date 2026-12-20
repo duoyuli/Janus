@@ -45,7 +45,7 @@ struct MainView: View {
     private var split: some View {
         NavigationSplitView {
             Sidebar(store: store)
-                .modifier(PageProbe.Probe(part: .sidebar))
+                .probedPage(.sidebar)
                 .tourSpot(.sidebar, store.tourStage)
                 .tourLayer(store, card: false)
                 .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
@@ -56,7 +56,7 @@ struct MainView: View {
             ZStack {
                 detail
                     .detailPage()
-                    .modifier(PageProbe.Probe(part: .page))
+                    .probedPage(.page)
                     .background(Color.page)
             }
             .tourLayer(store, card: true)
@@ -157,7 +157,7 @@ struct Sidebar: View {
                         .buttonStyle(.borderless)
                         .help(L.text("设置（⌘,）"))
                 }
-                UpdateBadge(updater: Updater.shared) { store.openSettings(.updates) }
+                UpdateBadge(updater: store.services.updater) { store.openSettings(.updates) }
                 if !store.sourceUpdates.isEmpty {
                     Button { store.openLibrary(.skill) } label: {
                         Label(L.text("\(store.sourceUpdates.count) 个资源来源有更新"), systemImage: "arrow.down.circle")

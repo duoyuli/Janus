@@ -1,5 +1,4 @@
-import AppKit
-import SwiftUI
+import Foundation
 
 extension AppStore: ProblemHost {
     /// Shows what went wrong: a card at the top right that stays until it is closed, with what to do,
@@ -19,7 +18,7 @@ extension AppStore: ProblemHost {
         problems.append(problem)
         if let retry { problemRetries[problem.id] = retry }
         while problems.count > Self.problemsShown { dismissProblem(problems[0].id) }
-        if !Snapshots.active { AccessibilityNotification.Announcement(problem.title).post() }
+        services.effects.announce(problem.title)
     }
 
     static let problemsShown = 3
@@ -38,7 +37,7 @@ extension AppStore: ProblemHost {
             let again = retry ?? problemRetries[problem.id]
             dismissProblem(problem.id)
             await again?()
-        case .link(let url): if !Snapshots.active { NSWorkspace.shared.open(url) }
+        case .link(let url): services.effects.open(url)
         }
     }
 

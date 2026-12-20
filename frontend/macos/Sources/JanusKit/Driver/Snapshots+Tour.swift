@@ -7,7 +7,7 @@ import Foundation
 ///     for, done on its page) | tour-end [setup] (退出演示, or 「开始配置」)
 ///     tour-mark <frame> | tour-seal | tour-save <path> <follow-up> <run> (recording)
 extension Snapshots {
-    static func tour(_ command: String, _ arg: String, store: AppStore) async {
+    func tour(_ command: String, _ arg: String, store: AppStore) async {
         switch command {
         case "tour": store.startTour()
         case "tour-next": store.tour?.next()
@@ -15,7 +15,7 @@ extension Snapshots {
         case "tour-click": await click(store.tour)
         // A frame begins with everything the pages read read afresh, the open run too.
         case "tour-mark":
-            store.api.recorder?.mark(arg)
+            recorder.mark(arg)
             await store.loadMeta()
             await store.loadSetup()
             await store.loadRuns()
@@ -23,18 +23,18 @@ extension Snapshots {
             await store.inbox.refresh(store)
             await store.loadSteward()
             await store.run?.read()
-        case "tour-seal": store.api.recorder?.seal()
+        case "tour-seal": recorder.seal()
         case "tour-save":
             let p = arg.split(separator: " ").map(String.init)
-            guard p.count == 3, let tape = store.api.recorder?.tape(followUp: p[1], run: p[2]) else { return }
-            try? tape.data().write(to: URL(fileURLWithPath: p[0]))
+            guard p.count == 3 else { return }
+            try? recorder.tape(followUp: p[1], run: p[2]).data().write(to: URL(fileURLWithPath: p[0]))
         default: break
         }
     }
 
     /// The click the step asks for, as the person makes it on the page: 「派给」 then 「派出」, the
     /// question's first option then 「提交」, 「验收」, or the run's row in the inbox.
-    private static func click(_ tour: Tour?) async {
+    private func click(_ tour: Tour?) async {
         guard let tour, let action = tour.step.action, let stage = tour.store.tourStage else { return }
         let s = tour.store
         switch action {
@@ -57,7 +57,7 @@ extension Snapshots {
 
     /// The demonstration as the window shows it: the step, its page, and whether what it points at
     /// is on screen.
-    static func tourState(_ store: AppStore) -> JSON {
+    func tourState(_ store: AppStore) -> JSON {
         guard let t = store.tour else { return ["on": false] }
         let target = t.step.target
         return [

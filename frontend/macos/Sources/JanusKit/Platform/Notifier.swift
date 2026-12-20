@@ -28,8 +28,6 @@ struct InboxAlert: Equatable {
 // @project-doc docs/architecture/20261031-frontend.md#notifications
 @MainActor
 final class Notifier: NSObject, UNUserNotificationCenterDelegate {
-    static let shared = Notifier()
-
     /// Opens record `run`, whose it is, in the main window; set by the menu bar item, which can open
     /// windows.
     var onOpen: ((_ run: String, _ owner: Owner) -> Void)?
@@ -40,7 +38,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     /// What was posted and still stands: key → run.
     private var posted: [String: String] = [:]
 
-    override init() {
+    /// Whether it posts at all: a test's app would post (and ask leave to) on every new alert.
+    private let posts: Bool
+
+    init(posts: Bool) {
+        self.posts = posts
         super.init()
         NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.withdraw(run: self?.inFront) }
@@ -60,8 +62,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let (post, gone) = Self.plan(alerts, seen: seen, shown: inFront)
         seen = Set(alerts.map(\.key))
         take(back: gone)
-        // A test's app would post (and ask leave to) on every new alert.
-        guard !post.isEmpty, !Snapshots.active, let center else { return }
+        guard !post.isEmpty, posts, let center else { return }
         center.delegate = self
         for a in post { posted[a.key] = a.run }
         let requests = post.map { a in

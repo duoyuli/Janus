@@ -6,7 +6,7 @@ extension Snapshots {
     /// What the app shows, for checks that a picture cannot make: the inbox, the menu bar,
     /// the settings it loaded, and what it derived for the open run (the end-to-end test
     /// compares these with the server, docs/operations/20261206-e2e_tests.md#product_e2e).
-    static func state(_ name: String, store: AppStore, model: AppModel, dir: String) {
+    func state(_ name: String, store: AppStore, model: AppModel, dir: String) {
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
@@ -53,9 +53,9 @@ extension Snapshots {
             "composerInWindow": composerInWindow(),
             // Where the main window lays out its sidebar and the page beside it (`PageProbe`): both
             // fill the window's height whatever the page shows.
-            "mainLayout": PageProbe.json,
+            "mainLayout": probes.mainLayout,
             // The pages the app opened in the browser, oldest first: published ones and 「打开」.
-            "artifactsOpened": JSON.array(store.artifactsOpened.map { JSON($0.absoluteString) }),
+            "opened": JSON.array(effects.opened.map { JSON($0.absoluteString) }),
             // The newest review window: its list as headed, whether it can be searched, and each
             // listed file with the lines it shows (null while its hunks are not read).
             "review": DiffWindow.reviews.last.map { r -> JSON in
@@ -131,7 +131,7 @@ extension Snapshots {
             // 反馈: whether its pane is open, what is written in it and the GitHub page it last opened.
             "feedback": ["open": JSON(store.showingSettings && store.settingsTab == .about), "text": JSON(store.feedbackText),
                          "link": store.feedbackLink.map { JSON($0.absoluteString) } ?? .null,
-                         "clipboard": JSON(store.feedbackClipboard)],
+                         "clipboard": JSON(effects.copied)],
             "stewardDraft": JSON(store.stewardDraft), "stewardImages": JSON.array(store.stewardImages.map { ["id": JSON($0.id.uuidString), "name": JSON($0.name)] }),
             // What the conversation shows while the steward is at work: the line and how long so far.
             "stewardWorking": store.steward.flatMap { StewardConversation.workingLine($0, now: Date()) }.map { JSON($0) } ?? .null,
@@ -146,11 +146,11 @@ extension Snapshots {
             } ?? .null,
             // Whether the 「显示」 menu's zoom commands are on, as the menu shows them.
             "zoomMenu": .object(Dictionary(uniqueKeysWithValues: ["放大图片", "缩小图片", "显示整张图片"].map { title in
-                let item = Snapshots.menuItem(L.text(String.LocalizationValue(title)))
+                let item = menuItem(L.text(String.LocalizationValue(title)))
                 return (title, item.map { JSON($0.isEnabled) } ?? .null)
             })),
             // The buttons on screen that `click <label>` can click.
-            "clickable": JSON.array(ClickProbe.buttons.keys.sorted().map { JSON($0) }),
+            "clickable": JSON.array(probes.clickable.map { JSON($0) }),
             "largeImageOf": store.largeImage.map { key -> JSON in
                 switch key.of {
                 case .served(let url): ["served": JSON(url)]
@@ -162,14 +162,14 @@ extension Snapshots {
             "notificationApps": .object(store.notificationApps),
             // Settings › 通用 › 时区 as read from the server, and the zone the app writes its own dates in.
             "timeZone": store.timeZone ?? .null, "timeZoneMatches": store.timeZonePick.open ? JSON.array(TimeZoneSearch.matches(store.timeZone?["zones"].array ?? [], store.timeZonePick.query.trimmingCharacters(in: .whitespaces)).map { $0["id"] }) : .null, "appZone": JSON(NSTimeZone.default.identifier),
-            "sendKey": JSON(SendKeySetting.shared.value.rawValue),
+            "sendKey": JSON(model.services.sendKey.value.rawValue),
             // Settings › 通用 › 开机时打开: what the switch says of Janus as a login item.
-            "launchAtLogin": JSON(LaunchAtLogin.shared.state.rawValue),
+            "launchAtLogin": JSON(model.services.launchAtLogin.state.rawValue),
             // Settings › 关于 › 更新: whether updates install themselves.
-            "autoUpdate": JSON(Updater.shared.automatic),
-            "updateChannel": JSON(Updater.shared.channel.rawValue),
+            "autoUpdate": JSON(model.services.updater.automatic),
+            "updateChannel": JSON(model.services.updater.channel.rawValue),
             // Whether this app would update itself: never while a test drives it.
-            "updateEnabled": JSON(Updater.shared.enabled),
+            "updateEnabled": JSON(model.services.updater.enabled),
             // Settings › 数字员工 as listed: each group's title and its employees, in order.
             // The digital employee being edited, whether its editor offers 招聘顾问 (a new one), and
             // what it shows of leading: whether it may and the line under the switch.
@@ -200,7 +200,7 @@ extension Snapshots {
                  "groups": JSON.array(p.proposal.groups.map { g -> JSON in ["title": JSON(g.title), "employees": JSON.array(g.employees.map(JSON.init))] })]
             } ?? .null,
             // The digital employees whose own picture the app has loaded, with its size in pixels.
-            "avatars": .object(AvatarImages.shared.images.mapValues { img in
+            "avatars": .object(model.services.avatars.images.mapValues { img in
                 JSON(img.representations.first.map { $0.pixelsWide } ?? 0)
             }),
             // The memory popover where it is open: whether its window is on screen, the link that
@@ -359,9 +359,9 @@ extension Snapshots {
                 // composer's addressee (docs/architecture/20261206-macos_run_page.md#run_group).
                 "posts": JSON.array(SessionCard.rows(run: r, st: r.shown, info: r.shown.session(.member("lead")), target: .member("lead")).compactMap { row -> JSON? in
                     guard case .post(_, let p, _, _) = row else { return nil }
-                    return Self.post(p)
+                    return post(p)
                 }),
-                "topics": .object(r.shown.feed.topics.mapValues { JSON.array($0.map(Self.post)) }),
+                "topics": .object(r.shown.feed.topics.mapValues { JSON.array($0.map(post)) }),
                 "mentions": JSON(r.shown.feed.mentions.count),
                 "inspector": JSON(String(describing: r.inspector)),
                 "sessionTab": r.sessionTab.map(JSON.init) ?? .null,
@@ -406,7 +406,7 @@ extension Snapshots {
                     // What the server offered for this very draft (an answer for an earlier one is stale).
                     let offered = r.suggestions[target].flatMap { $0.draft == draft ? $0 : nil }
                     return (target.label, [
-                        "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map { Self.row($0, run: r, st: s) }),
+                        "rows": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).map { row($0, run: r, st: s) }),
                         // The line under the conversation that the agent is at it (`WorkingLine`).
                         "working": JSON(info.working),
                         // What the header says of a running turn gone quiet (`QuietNote`), now.
@@ -439,7 +439,7 @@ extension Snapshots {
                         // The calls and thoughts in the groups drawn, as their lines read.
                         "calls": JSON.array(SessionCard.rows(run: r, st: s, info: info, target: target).flatMap { row -> [JSON] in
                             guard case .activity(_, let es, _, _, _) = row else { return [] }
-                            return es.compactMap { Self.call(s.lines[$0.seq]) }
+                            return es.compactMap { call(s.lines[$0.seq]) }
                         }),
                         "preview": ["text": JSON(live?.text ?? ""), "tools": JSON(live?.tools.count ?? 0)],
                         // The context meter beside the session's controls, as drawn.
@@ -475,12 +475,12 @@ extension Snapshots {
                 // card, the audit page, a subtask's trace), each subtask page's rows and its independent
                 // verifications', and each delivery row's (docs/interfaces/20261206-http_api_run_views.md#run_view).
                 "checkLines": [
-                    "byEvent": .object(Dictionary(uniqueKeysWithValues: s.checks.map { (String($0.key), JSON.array($0.value.map(Self.check))) })),
+                    "byEvent": .object(Dictionary(uniqueKeysWithValues: s.checks.map { (String($0.key), JSON.array($0.value.map(check))) })),
                     "evidence": .object(s.evidence.mapValues { e in
-                        ["rows": JSON.array(e.rows.map { Self.check($0.line) }),
-                         "verifications": JSON.array(e.verifications.map { JSON.array($0.checks.map(Self.check)) })] as JSON
+                        ["rows": JSON.array(e.rows.map { check($0.line) }),
+                         "verifications": JSON.array(e.verifications.map { JSON.array($0.checks.map(check)) })] as JSON
                     }),
-                    "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.subtasks ?? []).map { ($0.subtask, JSON.array($0.checks.map(Self.check))) })),
+                    "delivery": .object(Dictionary(uniqueKeysWithValues: (s.delivery?.subtasks ?? []).map { ($0.subtask, JSON.array($0.checks.map(check))) })),
                 ],
                 "subtasks": JSON.array(s.orderedSubtasks.map { t in
                     ["id": JSON(t.id), "status": JSON(t.status.rawValue), "pill": JSON(t.pill.0), "member": JSON(t.member), "attempts": JSON(t.attempts.count),
@@ -504,7 +504,7 @@ extension Snapshots {
                 "worktree": JSON(s.run.repo.isEmpty ? nil : s.run.workdir), "branch": JSON(s.run.branch.isEmpty ? nil : s.run.branch), "merged": .bool(s.run.merged),
                 // The blocks the last agent message is drawn as (`MarkdownText`).
                 "lastReply": JSON.array(MD.blocks(s.events.last { $0.type == .memberMessage }?.data["text"].str ?? "").map { JSON(block($0)) }),
-                "conversation": SessionProbe.json,
+                "conversation": probes.conversation,
             ]
         }
         try? j.data(pretty: true).write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name.isEmpty ? "state" : name).json"))
@@ -512,7 +512,7 @@ extension Snapshots {
 
     /// Whether the main window's composers all lie inside its content, as the window shows them;
     /// null when it has none.
-    private static func composerInWindow() -> JSON {
+    private func composerInWindow() -> JSON {
         guard let window = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }), let content = window.contentView else { return .null }
         func composers(_ v: NSView) -> [NSView] { (v is ComposerField.TextView ? [v] : []) + v.subviews.flatMap(composers) }
         let found = composers(content)
@@ -521,19 +521,19 @@ extension Snapshots {
     }
 
     /// A post as the end-to-end test compares it with the server's.
-    static func post(_ p: Post) -> JSON {
+    func post(_ p: Post) -> JSON {
         ["seq": JSON(p.seq), "kind": JSON(p.kind.rawValue), "by": JSON(p.by), "subtask": JSON(p.subtask), "title": JSON(p.title),
          "text": JSON(p.text), "you": .bool(p.you), "settled": JSON(p.settled)]
     }
 
     /// A check line as the end-to-end test compares it with the server's.
-    static func check(_ c: CheckView) -> JSON {
+    func check(_ c: CheckView) -> JSON {
         ["mark": JSON(c.mark.rawValue), "method": JSON(c.method.text), "help": JSON(c.method.help), "criterion": JSON(c.criterion),
          "evidence": JSON(c.evidence), "voice": JSON(c.voice)]
     }
 
     /// One conversation row as the test reads it: its kind, and what it shows in words.
-    static func row(_ r: Served.Session.Row, run: RecordModel, st: Served.Record) -> JSON {
+    func row(_ r: Served.Session.Row, run: RecordModel, st: Served.Record) -> JSON {
         switch r {
         case .section(let e, let injected, _): return ["kind": "section", "type": JSON(e.type.rawValue), "injected": JSON.array(injected.map { JSON($0.data["channel"].string ?? $0.type.rawValue) })]
         case .item(let e, _): return ["kind": "item", "type": JSON(e.type.rawValue), "seq": JSON(e.seq)]
@@ -542,15 +542,15 @@ extension Snapshots {
                     "summary": JSON(t.summary), "step": JSON(TurnHead.step(run, st, t))]
         case .activity(let id, let es, let open, _, _): return ["kind": "activity", "id": JSON(id), "calls": JSON(es.count), "open": open.map { JSON.bool($0) } ?? .null]
         case .text(let id, let es, let reply, let folded, _):
-            return ["kind": reply ? "reply" : "text", "id": JSON(id), "text": JSON(es.map { $0.data["text"].str }.joined()), "folded": Self.folded(folded)]
+            return ["kind": reply ? "reply" : "text", "id": JSON(id), "text": JSON(es.map { $0.data["text"].str }.joined()), "folded": self.folded(folded)]
         case .edits(_, let files, _): return ["kind": "edits", "files": JSON.array(files.map { ["path": JSON($0.path), "added": JSON($0.added), "removed": JSON($0.removed)] })]
-        case .post(let id, let p, let folded, _): return ["kind": "post", "id": JSON(id), "post": post(p), "folded": Self.folded(folded)]
+        case .post(let id, let p, let folded, _): return ["kind": "post", "id": JSON(id), "post": post(p), "folded": self.folded(folded)]
         }
     }
 
     /// A call or a thought in a group as its line reads: a call's verb, object, badge, icon, time
     /// and description; a thought's label.
-    static func call(_ line: ServedLine?) -> JSON? {
+    func call(_ line: ServedLine?) -> JSON? {
         switch line {
         case .tool(let t)?:
             return ["verb": JSON(t.verb), "what": JSON(t.what), "badge": t.badge.map { JSON($0.text) } ?? .null, "icon": JSON(t.icon),
@@ -561,12 +561,12 @@ extension Snapshots {
     }
 
     /// How the summary shows a row in brief: its opening and whether it is open; null when whole.
-    static func folded(_ f: Served.Session.Folded?) -> JSON {
+    func folded(_ f: Served.Session.Folded?) -> JSON {
         f.map { ["summary": JSON($0.text), "open": .bool($0.open)] } ?? .null
     }
 
     /// A block as the state names it: its kind, and for a table its header, for code its language.
-    private static func block(_ n: MDDoc.Node) -> String {
+    private func block(_ n: MDDoc.Node) -> String {
         switch n {
         case .heading(let level, _): return "heading\(level)"
         case .para: return "para"
@@ -576,135 +576,6 @@ extension Snapshots {
         case .table(let header, _, _): return "table:" + header.joined(separator: ",")
         case .rule: return "rule"
         case .image: return "image"
-        }
-    }
-}
-
-/// Where a conversation's rows are within its visible area (0 to `height`), for `state`
-/// (`conversation`): a test checks
-/// that rows do not overlap and that the newest one is in view. Measured only while a test drives
-/// the app.
-@MainActor
-enum SessionProbe {
-    static var rows: [Int: CGRect] = [:]
-    static var visible: CGRect = .zero
-    static var content: CGFloat = 0
-    static var following = true
-    /// Where the view was each time it moved or the content changed size, oldest first, with the
-    /// time (ms), the content's height and whether it was following: a view that bounces while it
-    /// follows a reply that only grows shows here as an offset that goes back up.
-    static var trail: [(at: Double, offset: CGFloat, content: CGFloat, following: Bool)] = []
-
-    /// Rows in the conversation's order (`order`; a row's id is its first event's sequence number,
-    /// negative for a turn's own rows). Every row built reports where it is; rows taken out of the
-    /// conversation's window drop out.
-    static var json: JSON {
-        let built = rows.sorted { (order[$0.key] ?? 0) < (order[$1.key] ?? 0) }
-        let trail = JSON.array(trail.map { JSON.array([JSON(Int($0.at)), JSON(Int($0.offset.rounded())), JSON(Int($0.content.rounded())), .bool($0.following)]) })
-        return ["following": .bool(following), "content": JSON(Int(content.rounded())), "trail": trail,
-                "offset": JSON(Int(visible.minY.rounded())), "height": JSON(Int(visible.height.rounded())),
-                "rows": JSON.array(built.map { ["id": JSON($0.key), "top": JSON(Int($0.value.minY.rounded())), "bottom": JSON(Int($0.value.maxY.rounded()))] })]
-    }
-
-    /// Each row's place in the conversation, top first.
-    static var order: [Int: Int] = [:]
-
-    struct Row: ViewModifier {
-        let id: Int
-        /// Its place in the conversation: ids are not in order (a turn's own rows have negative ones).
-        let order: Int
-        func body(content: Content) -> some View {
-            if Snapshots.active {
-                content
-                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { SessionProbe.rows[id] = $0; SessionProbe.order[id] = order }
-                    .onDisappear { SessionProbe.rows[id] = nil }
-            } else {
-                content
-            }
-        }
-    }
-
-    struct Scroll: ViewModifier {
-        let following: Bool
-        func body(content: Content) -> some View {
-            if Snapshots.active {
-                content
-                    .onScrollGeometryChange(for: CGRect.self) { g in CGRect(x: 0, y: g.contentOffset.y, width: g.contentSize.height, height: g.visibleRect.height) } action: { _, r in
-                        SessionProbe.visible = CGRect(x: 0, y: r.minY, width: 0, height: r.height)
-                        SessionProbe.content = r.width
-                        SessionProbe.trail.append((L.nowMs(), r.minY, r.width, SessionProbe.following))
-                        if SessionProbe.trail.count > 600 { SessionProbe.trail.removeFirst(SessionProbe.trail.count - 600) }
-                    }
-                    .onChange(of: following, initial: true) { SessionProbe.following = following }
-            } else {
-                content
-            }
-        }
-    }
-}
-
-/// Where the main window's sidebar and the page in its detail column are laid out, in the
-/// window's coordinates, with the window's content size (`Snapshots.active` only): a page whose
-/// minimum size became the window's laid both out taller than the window.
-enum PageProbe {
-    enum Part: String { case sidebar, page }
-    static var frames: [Part: CGRect] = [:]
-
-    static var json: JSON {
-        func rect(_ r: CGRect?) -> JSON {
-            guard let r else { return .null }
-            return ["x": JSON(Int(r.minX.rounded())), "y": JSON(Int(r.minY.rounded())), "width": JSON(Int(r.width.rounded())), "height": JSON(Int(r.height.rounded()))]
-        }
-        let window = NSApp.windows.first { $0.isVisible && $0.canBecomeMain }?.contentView?.bounds
-        return ["window": rect(window), "sidebar": rect(frames[.sidebar]), "page": rect(frames[.page])]
-    }
-
-    struct Probe: ViewModifier {
-        let part: Part
-        func body(content: Content) -> some View {
-            if Snapshots.active {
-                content.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { PageProbe.frames[part] = $0 }
-            } else {
-                content
-            }
-        }
-    }
-}
-
-/// The buttons a scenario clicks, by their accessibility label, for `click <label>` to run what a
-/// click on one runs (`Snapshots.active` only). Not a synthesized mouse click: SwiftUI builds no
-/// accessibility elements in its own process until an assistive app asks, and the test's windows,
-/// out of the way and never key (`QuietWindows`), take a click as the one that brings them forward.
-enum ClickProbe {
-    /// The buttons on screen, by label and then by button: two buttons can share a label (a
-    /// goal's picture in the run's header and in the lead's first line), and one leaving the screen
-    /// takes only its own out. A lazy list keeps rows it scrolled out of view, so each says whether
-    /// it is in view (one outside a scroll view always is).
-    static var buttons: [String: [UUID: (inView: Bool, action: () -> Void)]] = [:]
-
-    /// Marks button `id`, labelled `label`, that runs `action`.
-    struct Mark: ViewModifier {
-        let label: String
-        let id: UUID
-        let action: () -> Void
-        func body(content: Content) -> some View {
-            if Snapshots.active {
-                content
-                    .onAppear { ClickProbe.buttons[label, default: [:]][id] = (true, action) }
-                    .onScrollVisibilityChange(threshold: 0.5) { ClickProbe.buttons[label]?[id]?.inView = $0 }
-                    .onDisappear { ClickProbe.buttons[label]?[id] = nil; if ClickProbe.buttons[label]?.isEmpty == true { ClickProbe.buttons[label] = nil } }
-            } else {
-                content
-            }
-        }
-    }
-
-    /// Runs the button labelled `label`, the one in view when there are two, once there is one
-    /// (up to two seconds).
-    static func click(_ label: String) async {
-        for _ in 0..<20 {
-            if let all = buttons[label]?.values, let button = all.first(where: \.inView) ?? all.first { button.action(); return }
-            try? await Task.sleep(nanoseconds: 100_000_000)
         }
     }
 }

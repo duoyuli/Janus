@@ -5,7 +5,7 @@ import Testing
 /// A proposal that could not be read is not said to be taken care of: the service gone shows as
 /// a problem with 「重试」, and no sheet opens. The store's API points at a closed port.
 @MainActor @Test func aProposalNotReadIsNotSaidToBeHandled() async throws {
-    let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!))
+    let s = AppStore(api: API(base: URL(string: "http://127.0.0.1:9")!), services: .forTests())
     s.present(.solo("c1"))
     let run = try #require(s.run)
     await s.openProposal(run, 3)

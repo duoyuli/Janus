@@ -74,7 +74,7 @@ struct ComposerArea: View {
     let chrome: Bool
     /// A message went out.
     let sent: () -> Void
-    private var sendKey: SendKey { SendKeySetting.shared.value }
+    @Environment(\.sendKey) private var sendKey
     /// The slash commands or files offered above the composer, and the one the keys are on.
     @Local private var picker = SuggestionPicker()
     /// The request shown above the composer, by key, when the person turned to another one than

@@ -1,5 +1,5 @@
 import AppKit
-import Observation
+import SwiftUI
 
 /// Which key sends what is typed in a composer (the goal box, a session, a chat): ⌘↩, with ↩
 /// starting a new line, or ↩, with ⇧↩ starting a new line. Saved per user in `janus.sendKey` (`SendKeySetting`)
@@ -33,19 +33,15 @@ enum SendKey: String, CaseIterable, Identifiable {
     }
 }
 
-/// The send key in use, one for the whole app: the settings pane writes it, and every composer
-/// and hint reads it here, so a change reaches the ones already open.
-@MainActor @Observable final class SendKeySetting {
-    static let shared = SendKeySetting(defaults: .janus)
-    private static let key = "janus.sendKey"
-    private let defaults: UserDefaults
+private struct SendKeyKey: EnvironmentKey {
+    static let defaultValue = SendKey.standard
+}
 
-    var value: SendKey {
-        didSet { defaults.set(value.rawValue, forKey: Self.key) }
-    }
-
-    init(defaults: UserDefaults) {
-        self.defaults = defaults
-        value = defaults.string(forKey: Self.key).flatMap(SendKey.init(rawValue:)) ?? .standard
+extension EnvironmentValues {
+    /// The send key in use (`SendKeySetting`), for composers and their hints; given by each window's
+    /// root.
+    var sendKey: SendKey {
+        get { self[SendKeyKey.self] }
+        set { self[SendKeyKey.self] = newValue }
     }
 }

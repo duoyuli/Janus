@@ -153,7 +153,7 @@ final class InboxModel {
                 await self.refresh(store)
             }
         }
-        if !store.touring { Notifier.shared.update(j["alerts"].array.map(InboxAlert.init)) }
+        if !store.touring { store.services.notifier.update(j["alerts"].array.map(InboxAlert.init)) }
     }
 
     /// Requests answered from the inbox, until the next refresh shows them gone.

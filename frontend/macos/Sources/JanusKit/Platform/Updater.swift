@@ -22,8 +22,6 @@ import Security
 // @project-doc docs/architecture/20261031-frontend.md#updates
 @Observable @MainActor
 final class Updater {
-    static let shared = Updater()
-
     /// The update's own progress, with each step a case instead of a string the UI parses.
     enum State: Equatable {
         case idle, checking, upToDate, available
@@ -139,8 +137,9 @@ final class Updater {
     /// work: a run that is only starting (created, not yet listed as working) has news in that time.
     static let quietWindow: UInt64 = 30
 
-    init(defaults: UserDefaults = .janus) {
+    init(defaults: UserDefaults = .janus, selfUpdates: Bool = true) {
         self.defaults = defaults
+        self.selfUpdates = selfUpdates
         automatic = defaults.object(forKey: Self.automaticKey) as? Bool ?? true
         channel = defaults.string(forKey: Self.channelKey).flatMap(Channel.init(rawValue:)) ?? .stable
         let info = Bundle.main.infoDictionary ?? [:]
@@ -162,8 +161,10 @@ final class Updater {
 
     /// Only a released Janus.app updates itself: `swift run` and `just mac` do not, a local build
     /// has no update source (`package.sh` without `--version`), and an app a test drives
-    /// (`JANUS_SNAPSHOT_DIR`) never asks GitHub, nor swaps itself out from under the test.
-    var enabled: Bool { repo != nil && bundle.pathExtension == "app" && !Snapshots.active }
+    /// (`SystemEffects.updates`) never asks GitHub, nor swaps itself out from under the test.
+    var enabled: Bool { repo != nil && bundle.pathExtension == "app" && selfUpdates }
+    /// Whether this app may update itself at all (`SystemEffects.updates`).
+    private let selfUpdates: Bool
 
     /// How much an update downloads, given what is installed.
     var downloadSize: Int { latest.map { Self.plan($0, installedNode: installedNode).reduce(0) { $0 + $1.size } } ?? 0 }
