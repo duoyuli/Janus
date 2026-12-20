@@ -4,6 +4,18 @@ Janus 的版本按日期命名，新版本写在最上面，每节列出这一�
 
 Janus versions are named by date, newest first. Each section lists the changes of that version: what people can see, and bug fixes, performance and stability improvements (internal ones included), in Chinese and then in English. Write the section for a version in `CHANGELOG.md` before releasing it: the `Release` workflow uses that section as the GitHub Release notes and fails when there is no `## <version>` section. A release candidate (RC) gets a section too, titled with its version (`## 2026.11.27-rc.1`); when its changes ship in a stable version, merge those RC sections into the stable one. See [CI and releases](docs/operations/20261101-ci_release.md#release) for the format and the release steps. This file keeps the current month; earlier versions are archived by month in [docs/changelog/](docs/changelog/): [November 2026](docs/changelog/CHANGELOG-2026-11.md).
 
+## 2026.12.20
+
+- 改进：设置面板的关闭按钮改成和 macOS 窗口一致的红色圆点，放在面板左上角；指针移上去时才显示 ×，浅色和深色下一样。按 Esc 或点面板外面仍然可以关闭。
+- 安全：Rust 依赖不再钉死在某个版本，版本由 `Cargo.lock` 锁定，有新版本时照常升级：rmcp 升到 3.16（管家用 MCP 接入的连接器，比如 Notion，OAuth 登录时会核对授权服务器的签发方，确认不了时丢掉保存的令牌；授权服务器没有写明签发方的连接器，升级后要在「上下文 › 信息源」里重新登录一次，GitHub 和 Notion 不受影响）、mail-parser 升到 1.0.6，agent-client-protocol、tokio、url、openssl、rustls 等升到最新的兼容版本；管家 sidecar 的 pi 升到 1.10，Web 客户端的 vite、@preact/signals 等也升了级。仓库打开了 GitHub 的依赖漏洞告警、恶意包告警和安全更新。
+- 开发：后端拆成约 20 个独立的包（Cargo workspace），改一处代码时只重新编译那个包和依赖它的包。改目标 Run 的一行代码后，`cargo test` 写盘从上一版的约 0.9 GiB 降到约 0.53 GiB（拆分前是 1.47 GiB），`cargo build` 从 0.57 GiB 降到 0.29 GiB，Clippy 从 0.30 GiB 降到 0.15 GiB。用户看到的功能不变。
+- 开发：架构测试禁止在 `Cargo.toml` 里用 `=` 把依赖钉死在一个版本。
+
+- Improved: the settings panel now closes with a red dot like a macOS window's close button, at the panel's top left; the × shows while the pointer is on it, the same in light and dark. Esc or a click outside the panel still closes it.
+- Security: Rust dependencies are no longer pinned to one version; `Cargo.lock` fixes the version each build uses, and new releases are taken as they come. rmcp goes to 3.16 (the steward's connectors that come in over MCP, such as Notion, check the issuer of the authorization server when they sign in with OAuth and drop stored tokens when it can't be confirmed; a connector whose authorization server names no issuer needs one more sign-in under Context › Sources after the update, while GitHub and Notion are not affected), mail-parser to 1.0.6, and agent-client-protocol, tokio, url, openssl, rustls and the rest to their latest compatible releases; the steward sidecar's pi goes to 1.10, and the web client's vite, @preact/signals and others are updated too. The repository now has GitHub's dependency alerts, malware alerts and security updates turned on.
+- Development: the backend is split into about 20 packages (a Cargo workspace), so an edit rebuilds only its package and the ones above it. After a one-line edit to goal runs, `cargo test` writes about 0.53 GiB instead of about 0.9 GiB in the last version (1.47 GiB before the split), `cargo build` 0.29 GiB instead of 0.57 GiB, and Clippy 0.15 GiB instead of 0.30 GiB. Nothing changes in what you see.
+- Development: an architecture test refuses a dependency pinned to one version with `=` in `Cargo.toml`.
+
 ## 2026.12.19.2
 
 - 改进：负责人等协作者时不再反复空转、不再消耗 token。以前负责人没事可做时每隔一会儿就调一次等待，醒来再等，一直占着模型；现在交给 Agent 自己的等待：Claude Code 负责人用 Monitor 盯着这个任务的事件，结束这一轮；Codex 负责人用它自带的睡眠。协作者交回结果时，负责人马上被叫醒；等的这段时间不会被当成「卡住了」报给你。目标一直有效，不会被暂停或清掉。
