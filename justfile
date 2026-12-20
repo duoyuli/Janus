@@ -25,7 +25,7 @@ dev:
     cd backend && cargo build && cargo run --bin janus
 
 # @project-doc docs/operations/20261031-testing.md#test_lock
-# 运行后端测试（参数交给 cargo test）；不按名字过滤的完整运行在这台 Mac 上同一时间只跑一份，别的在排队
+# 运行后端测试（参数交给 cargo test）：改代码的中途用 --changed 只跑改到的包，或 -p <包> 只跑指定的包；提交前跑不带它们的完整运行，它在这台 Mac 上同一时间只跑一份，别的在排队
 test *args:
     python3 -I backend/e2e/cargo_test.py {{args}}
 
