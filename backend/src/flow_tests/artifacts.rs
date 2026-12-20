@@ -3,7 +3,7 @@
 
 use super::chats::{replied, tool_chat};
 use super::*;
-use crate::artifact_tool::PageComment;
+use crate::engine::holding::artifact_tool::PageComment;
 use janus_kernel::records::RecordsDb;
 use janus_session::action::{By, RecordAction};
 

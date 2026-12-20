@@ -3,9 +3,9 @@
 //! (`janus_runs::board`, `team::loops`, `team::memory`, `chat`, `artifact_tool`). The server
 //! itself, and how a call is recorded, is the session layer's (`Sessions::serve_janus`).
 
+use super::artifact_tool::ArtifactTool;
 use super::{Holding, on_holding};
 use crate::app::App;
-use crate::artifact_tool::ArtifactTool;
 use crate::chat::ChatTool;
 use crate::team::loops::LoopTool;
 use crate::team::memory::MemoryTool;

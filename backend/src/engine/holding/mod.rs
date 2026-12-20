@@ -4,6 +4,7 @@
 //! meet is here too: where an action on either goes (`dispatch`) and the `janus` MCP server of
 //! their sessions (`janus`).
 
+pub(crate) mod artifact_tool;
 pub(crate) mod delete;
 pub(crate) mod dispatch;
 pub(crate) mod janus;

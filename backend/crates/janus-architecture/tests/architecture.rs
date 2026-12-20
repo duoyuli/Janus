@@ -710,7 +710,6 @@ const PARTS: &[&str] = &[
     "team::loops",
     "team::memory::consolidation",
     "team::memory",
-    "artifact_tool",
     "devices",
     "steward",
     "inbox",
@@ -915,7 +914,7 @@ fn the_parts_name_each_other_in_one_direction() {
 const LEVELS: &[&[&str]] = &[
     &["devices"],
     &["team::memory"],
-    &["artifact_tool", "engine::solo"],
+    &["engine::solo"],
     &["chat", "team::loops", "team::memory::consolidation"],
     &["engine::holding"],
     &["inbox"],

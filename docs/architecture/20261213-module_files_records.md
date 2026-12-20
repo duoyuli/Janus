@@ -87,6 +87,7 @@ ACP 客户端和会话层的文件分成两张表。
 | `backend/src/engine/holding/dispatch.rs` | 用户的操作请求经会话层检查后，按属主交给目标 Run（`act_on_run`）或 Solo（`act_on_solo`） |
 | `backend/crates/janus-model/src/tools.rs` | 一个会话在 `janus` 服务上有哪些工具（`Tools`）：自己的一组工具 `Toolset`（负责人、协作者、值班、提议数字员工）、对团队记忆的权限 `MemoryAccess`、能否发布 Artifact；由目标的席位（`janus_runs::tools`）或 Solo 的种类（`SoloKind::tools`）给出。还有各组工具共用的提示（`read_hints`、`act_hints`、`remove_hints`）和负责人与值班共用的 `ask_user` 参数；视图读的调用记录是哪个 `janus` 工具的（`CalledTool`、`JanusTool`，记录名是 `janus.<工具名>`） |
 | `backend/src/engine/holding/janus.rs` | 会话在 `janus` MCP 服务上的工具（`JanusTools`，服务本身在会话层的 `mcp.rs`）：按会话的 `Tools` 给出说明和工具列表，把调用分派给各组工具所在的模块，看板的交给 `Runs::board_tool` |
+| `backend/src/engine/holding/artifact_tool/mod.rs` | `janus` 服务上的 Artifact 工具（`ArtifactTool`：发布、改版、列出、读），目标 Run 和 Solo 的会话都有；用户在页面上留下的评论和表单合成一条消息交回发布它的会话（`artifact_comments`）。存储在 `janus-library` 的 `artifacts/`，页面的外壳在 `api/artifacts.rs` |
 | `backend/src/engine/holding/views.rs` | 一条记录的视图（`App::record_view`，回放时按事件前缀重算）、列表的行（`App::listed`，所属团队按 `janus_session::team_of`），以及一条 Run 现在等你处理什么（`App::run_asks`，收件箱和管家都读它） |
 | `backend/src/engine/holding/delete.rs` | 删除一条记录（`App::delete_record`）：按种类交给目标 Run（`delete_goal`：先离开队列、做事时拒绝、去掉 worktree）或 Solo（`delete_solo`）；值班的会话随值班一起删（`delete_run_or_loop`）；删除 Agent（`delete_agent`）：有 Run 或 Solo 还占着它时拒绝，否则交给 Agent 自己删（`remove_agent`） |
 | `backend/src/engine/holding/parking.rs` | 闲置的会话关掉 Agent 进程、还回座位（`session.parked`）：有人在等座位时，Run（`Runs::idlest`）和 Solo 里最闲的先关（`park_idlest`，会话层说一声 `Happened::SeatWanted`）。关掉时记下的话（`parked_text`）在会话层的 `steer.rs` |

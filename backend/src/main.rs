@@ -1,6 +1,5 @@
 mod api;
 mod app;
-mod artifact_tool;
 mod chat;
 mod cli;
 mod devices;
