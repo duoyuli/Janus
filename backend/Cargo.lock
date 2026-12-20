@@ -1281,6 +1281,7 @@ dependencies = [
  "janus-model",
  "janus-ports",
  "janus-session",
+ "janus-setup",
  "janus-store",
  "jiff 1.1.1",
  "mail-parser",
@@ -1453,6 +1454,19 @@ dependencies = [
  "sha2 0.11.3",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "janus-setup"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "janus-agents",
+ "janus-base",
+ "janus-kernel",
+ "janus-library",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

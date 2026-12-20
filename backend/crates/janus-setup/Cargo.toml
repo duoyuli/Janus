@@ -1,0 +1,22 @@
+[package]
+name = "janus-setup"
+description = "What the setup screens read: whether work can start, and the words each page shows of the agents, the digital employees and the teams."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+janus-agents.workspace = true
+janus-base.workspace = true
+janus-kernel.workspace = true
+janus-library.workspace = true
+serde.workspace = true
+serde_json.workspace = true

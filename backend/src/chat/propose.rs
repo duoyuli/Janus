@@ -39,7 +39,7 @@ pub struct Proposal {
 impl Proposal {
     /// Its employees in groups, listed as the settings list digital employees
     /// (`readiness::employee_groups`): each group with its employees' numbers.
-    pub fn groups(&self, lang: Lang) -> Vec<crate::setup::readiness::EmployeeGroup> {
+    pub fn groups(&self, lang: Lang) -> Vec<janus_setup::readiness::EmployeeGroup> {
         let numbered: Vec<janus_library::employee::Employee> = self
             .employees
             .iter()
@@ -49,7 +49,7 @@ impl Proposal {
                 ..Default::default()
             })
             .collect();
-        crate::setup::readiness::employee_groups(&numbered, lang)
+        janus_setup::readiness::employee_groups(&numbered, lang)
     }
 }
 

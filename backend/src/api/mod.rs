@@ -4,10 +4,11 @@
 //! be shown as it is.
 //!
 //! The parts that are packages of their own serve their routes over their service object
-//! (`janus_agents::api`, `janus_library::api`); `router` merges them with the routes of the parts
-//! still here: `setup` (saving agents, employees and teams, the setup pages), `records` (runs and
-//! Solos, their usage; chats), `steward`, `devices` and `streams` (event streams and MCP), and puts
-//! the device guard and the wording of refusals around them all.
+//! (`janus_kernel::api`, `janus_agents::api`, `janus_library::api`, `janus_session::api`,
+//! `janus_setup::api`); `router` merges them with the routes of the parts still here: `setup` (the
+//! service's meta, `janus status`, deleting an agent), `records` (runs and Solos, their usage;
+//! chats), `steward`, `devices` and `streams` (event streams and MCP), and puts the device guard and
+//! the wording of refusals around them all.
 
 use crate::app::App;
 use axum::Router;
@@ -165,10 +166,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
                 .merge(put(devices::save_phone_access).route_layer(from_fn_with_state("手机访问的开关", app_only))),
         )
         .route("/api/meta", get(setup::meta))
-        .route("/api/teams/inspect", get(setup::inspect))
-        .route("/api/employees/draft", post(setup::employee_draft))
         .route("/api/feedback/logs", post(feedback::logs).route_layer(from_fn_with_state("问题的日志", app_only)))
-        .route("/api/setup", get(setup::setup))
         .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
         .route("/api/setup/agents/{id}", delete(setup::delete_agent))
         .route("/api/runs", get(records::list).post(records::create))
@@ -212,6 +210,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .merge(janus_agents::api::routes().with_state(app.agents.clone()))
         .merge(janus_library::api::routes().with_state(app.library.clone()))
         .merge(janus_session::api::routes().with_state(app.sessions.clone()))
+        .merge(janus_setup::api::routes().with_state(app.library.clone()))
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state((app.clone(), via), devices::guard))
         .layer(from_fn_with_state(app.k.clone(), word))

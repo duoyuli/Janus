@@ -6,7 +6,6 @@ mod cli;
 mod devices;
 mod engine;
 mod inbox;
-mod setup;
 mod steward;
 mod team;
 

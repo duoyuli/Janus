@@ -82,7 +82,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(FieldType.allCases.map(\.rawValue)) == (try backendEnum("FieldType")))
     // A check step's states are the ones `check_steps` writes.
     let setup = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/setup/view/mod.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-setup/src/view/mod.rs").standardizedFileURL, encoding: .utf8)
     let fn = try #require(setup.firstMatch(of: try Regex(#"(?s)let state = match step.*?\};"#)))
     let states = Set(setup[fn.range].matches(of: try Regex(#"=> "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(CheckStepState.allCases.map(\.rawValue)) == states)

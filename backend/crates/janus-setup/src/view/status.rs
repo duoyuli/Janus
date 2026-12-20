@@ -5,7 +5,7 @@
 //! `agents::readiness`); this only picks them out and adds the list of what is left.
 
 use super::{catalog_label, dress_agent};
-use crate::setup::readiness;
+use crate::readiness;
 use janus_agents::kinds::AgentKind;
 use janus_agents::{AgentCheck, AgentPhase, AgentView};
 use janus_base::lang::Lang;

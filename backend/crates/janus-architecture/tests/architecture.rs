@@ -734,7 +734,6 @@ const PARTS: &[&str] = &[
     "team::memory",
     "artifact_tool",
     "devices",
-    "setup",
     "steward",
     "inbox",
 ];
@@ -938,7 +937,7 @@ fn the_parts_name_each_other_in_one_direction() {
 const LEVELS: &[&[&str]] = &[
     &["devices"],
     &["engine::view"],
-    &["setup", "team::memory"],
+    &["team::memory"],
     &["artifact_tool", "engine::solo", "team::run"],
     &["chat", "team::loops", "team::memory::consolidation"],
     &["engine::holding"],
@@ -1183,6 +1182,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-store",
         ],
     ),
+    ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library"]),
     ("janus-ports", &["janus-base", "janus-kernel", "janus-model", "janus-session"]),
     (
         "janus",
@@ -1197,6 +1197,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-model",
             "janus-ports",
             "janus-session",
+            "janus-setup",
             "janus-store",
         ],
     ),

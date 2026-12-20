@@ -142,7 +142,7 @@ enum ControlType: String, CaseIterable {
 }
 
 /// Where one step of an Agent's check is (`checks[].state`, from `check_steps` in
-/// `backend/src/setup/view/mod.rs`).
+/// `backend/crates/janus-setup/src/view/mod.rs`).
 enum CheckStepState: String, CaseIterable {
     case ok, failed, running, pending
 }

@@ -4,7 +4,7 @@
 //! permission line and the groups the lists show are `setup::readiness`'s). The Mac app and the web client draw these as they come
 //! (docs/decisions/20261126-backend_owns_derived_state.md).
 
-use crate::setup::readiness;
+use crate::readiness;
 use janus_agents::AgentView;
 use janus_base::lang::Lang;
 use janus_base::tr;

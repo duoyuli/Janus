@@ -17,7 +17,7 @@
 | --- | --- |
 | `backend/src/main.rs` | 命令行参数、启动顺序、按固定间隔运行的后台任务（`periodic`），以及交给 `cli/` 的配置命令 |
 | `backend/src/cli/mod.rs` | `janus guide`、`status`、`agent`、`employee`、`steward`：用户自己的 Agent 配置 Janus 的命令，带本机令牌请求正在运行的服务；给 Agent 的说明在 `backend/crates/janus-assets/cli/guide.*.md`，见[命令行](../interfaces/20261205-cli.md) |
-| `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：合并全部路由（`router`，`janus-agents` 和 `janus-library` 的 `routes()` 也在这里并进来）、`Refused` 到 `ApiError` 的状态码（404、409 或 400）、每个请求先过的鉴权（`devices::guard`，请求来自本机应用还是配对的设备：`Client`；从哪个监听进来：`Via`）和本机应用的判断（`from_local_app`）。处理函数只做 HTTP 和 `App` 之间的转换，按服务对象分在子模块：`steward`（管家，只回答本机应用）、`setup`（保存和删除 Agent、数字员工、团队，检查和登录 Agent，设置页）、`runs`（Run、对话、用量、文件）、`loops`（值班）、`memory`（团队记忆）、`views`（Run 的视图、输入框的建议和收件箱）、`files`（客户端读 Run 的文档、图片、diff 和运行组件日志）、`streams`（事件流和它的实时预览、MCP）、`devices`（配对、设备和手机访问的开关）、`lan`（局域网监听）、`web`（其余路径：编译时嵌进来的 [Web 客户端](20261126-web.md#serving)） |
+| `backend/src/api/mod.rs` | HTTP API 和会话的 MCP 端点：合并全部路由（`router`，各包的 `routes()` 也在这里并进来）、`Refused` 到 `ApiError` 的状态码（404、409 或 400）、每个请求先过的鉴权（`devices::guard`，请求来自本机应用还是配对的设备：`Client`；从哪个监听进来：`Via`）和本机应用的判断（`from_local_app`）。处理函数只做 HTTP 和 `App` 之间的转换，按服务对象分在子模块：`steward`（管家，只回答本机应用）、`setup`（保存和删除 Agent、数字员工、团队，检查和登录 Agent，设置页）、`runs`（Run、对话、用量、文件）、`loops`（值班）、`memory`（团队记忆）、`views`（Run 的视图、输入框的建议和收件箱）、`files`（客户端读 Run 的文档、图片、diff 和运行组件日志）、`streams`（事件流和它的实时预览、MCP）、`devices`（配对、设备和手机访问的开关）、`lan`（局域网监听）、`web`（其余路径：编译时嵌进来的 [Web 客户端](20261126-web.md#serving)） |
 | `backend/crates/janus-assets/src/lib.rs` | 编译进 `janus` 的非 Rust 文件：默认数字员工的文件和头像（`EMPLOYEE_FILES`）、Pi 的启动器和扩展（`PI_FILES`）、管家的 sidecar（`sidecar`）、Artifact 的外壳（`artifact_frame`）、`janus guide` 的说明（`cli`）；只有 `janus` 依赖它，改了这些文件只重编它和 `janus`。除了 Web 客户端和 `janus guide` 的说明，组合根把它们装进 `Kernel::assets`（`app/mod.rs` 的 `ASSETS`，默认数字员工在这里由 `EmployeeSeed::all` 解析一次） |
 | `backend/crates/janus-assets/build.rs` | 编译时把 `frontend/web/dist` 的文件嵌进 `janus-assets`（`api/web.rs` 读它生成的 `web::FILES`）；没有构建时什么也不嵌 |
 | `backend/src/app/data_shape.rs` | 每类存储对象登记的字段和检查（`problems`，`janus migrate --dry-run` 由 `main.rs` 把它传给 `dry_run`），以及 `testdata/data_shape.json` 的快照。登记表引用各领域的类型，所以放在组合根，`janus-store` 和 `janus-kernel` 不认领域 |
@@ -64,7 +64,7 @@
 | `backend/crates/janus-agents/src/runtimes/release.rs` | 从发布服务器下载的运行组件（Antigravity 的 `agy`）：读发布清单、下载、按 SHA-512 校验、从压缩包里取出程序，见[从发布服务器下载的运行组件](20261031-runtimes.md#release_runtimes) |
 | `backend/crates/janus-agents/src/runtimes/packed.rs` | npm 包里压缩的程序（Grok 的 `grok`）：用 Janus 的 Node 解压到版本目录，核对发布方的签名，见 [npm 里压缩的程序](20261031-runtimes.md#packed_programs) |
 | `backend/crates/janus-agents/src/runtimes/view.rs` | Agent 卡片上运行组件那一行的文字：版本后的状态、版本菜单、上次安装失败时 Janus 的说明和悬停提示（`GET /api/runtimes`） |
-| `backend/src/setup/mod.rs` | 设置页读到的东西（`GET /api/setup` 和它下面的各页）：能不能开工（`readiness.rs`）和各页的文字（`view/`）。设置对象本身归各自的模块：Agent、数字员工、团队、资源库；语言和时区在 `janus-kernel` 的 `prefs.rs` |
+| `backend/crates/janus-setup/src/lib.rs` | 包 `janus-setup`：设置页读到的东西（`GET /api/setup` 和它下面的各页）：能不能开工（`readiness.rs`）和各页的文字（`view/`），以及这几页的 HTTP 路由（`api.rs`：设置页、团队目录的检查、数字员工编辑器的草稿）。设置对象本身归各自的模块：Agent、数字员工、团队、资源库；语言和时区在 `janus-kernel` 的 `prefs.rs` |
 | `backend/crates/janus-agents/src/api.rs` | Agent 这部分的路由（`routes()`）：保存 Agent、运行组件和它的安装日志、本机环境和试命令（只给本机应用）、Agent 的环境变量和编辑器的模板、复制本机配置的预览、新 Agent 的 id、跨 Run 的用量和价格同步。检查和登录 Agent 是会话层的路由（`janus-session` 的 `api.rs`）；删除 Agent 要先问有没有 Run 或 Solo 占着它，在服务的 `api/setup.rs` |
 | `backend/crates/janus-agents/src/env_text.rs` | Agent 的环境变量在编辑器里的文本：一个变量一行（`env_text`，私有值只写名字），认证方式的模板只补上文本里还没有的变量（`with_template`） |
 | `backend/crates/janus-agents/src/catalog.rs` | Agent 类型和登录方式 |
@@ -75,10 +75,10 @@
 | `backend/crates/janus-agents/src/environment.rs` | Agent 私有凭据文件的读写、Claude 环境变量的公开和私有值及升级 |
 | `backend/crates/janus-session/src/checks.rs` | 配置检查（运行组件、启动命令、凭据、会话、试运行）和账号登录 |
 | `backend/crates/janus-session/src/api.rs` | 会话层的路由（`routes()`）：开始一个 Agent 的配置检查、账号登录 |
-| `backend/src/setup/readiness.rs` | 设置页读到的能不能开工：数字员工为什么不能运行、团队按原因归组的阻碍、新团队默认的成员 |
+| `backend/crates/janus-setup/src/readiness.rs` | 设置页读到的能不能开工：数字员工为什么不能运行、团队按原因归组的阻碍、新团队默认的成员 |
 | `backend/crates/janus-agents/src/session_options.rs` | 会话控制项的解析、数字员工保存的值、Plan 模式不运行的规则 |
 | `backend/crates/janus-agents/src/local_config.rs` | 「复制本机配置」的流程：按驱动给出的清单把本机 Agent 的设置（默认从 `Profile::home`）复制到隔离目录，读 shell 里的凭据变量，再由驱动删减 |
-| `backend/src/setup/view/mod.rs` | 设置页显示的文字，按客户端的语言写在设置对象上（`GET /api/setup`）：Agent 卡片的副标题、配置检查的步骤、登录输出、环境变量文本和「填入模板」、权限选项的图标，数字员工的头像文字、一行说明、模型一行、权限选择、列表分组和统计行；`status.rs` 是 `janus status` 看到的设置和还差的事、「让 Agent 来配置」复制的那段话，见 [macOS 应用：设置页的文字](20261217-macos_settings.md#setup_lines)。其余设置对象的文字放在各自的模块里：资源库条目和来源在 `library/view/`（`recommended.rs` 是推荐和一键加入），MCP 编辑器的草稿（拆命令行、读写 `.mcp.json`）在 `library/mcp/view.rs`，Agent 卡片上运行组件那一行在 `agents/runtimes/view.rs`，时间段用量的摘要在 `usage/view.rs` |
+| `backend/crates/janus-setup/src/view/mod.rs` | 设置页显示的文字，按客户端的语言写在设置对象上（`GET /api/setup`）：Agent 卡片的副标题、配置检查的步骤、登录输出、环境变量文本和「填入模板」、权限选项的图标，数字员工的头像文字、一行说明、模型一行、权限选择、列表分组和统计行；`status.rs` 是 `janus status` 看到的设置和还差的事、「让 Agent 来配置」复制的那段话，见 [macOS 应用：设置页的文字](20261217-macos_settings.md#setup_lines)。其余设置对象的文字放在各自的模块里：资源库条目和来源在 `library/view/`（`recommended.rs` 是推荐和一键加入），MCP 编辑器的草稿（拆命令行、读写 `.mcp.json`）在 `library/mcp/view.rs`，Agent 卡片上运行组件那一行在 `agents/runtimes/view.rs`，时间段用量的摘要在 `usage/view.rs` |
 | `backend/crates/janus-agents/src/agent_records.rs` | Agent 自己的会话记录（隔离配置目录里 Claude Code 的 `projects/`、Codex 的 `sessions/`；Pi 的不读，用量取运行组件报来的）：跟着会话的文件增量读，删除 Run 时删掉会话留下的东西（`forget`）。哪些文件属于会话、每行怎样累计成按模型的 token，由驱动的 `usage_records`（`UsageRecords`）回答 |
 
 <a id="files_resources"></a>

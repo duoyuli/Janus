@@ -48,7 +48,7 @@
 | 位置 | 内容 |
 | --- | --- |
 | `backend/crates/janus-agents/src/session_options.rs` 的 `session_option_tests` | 各 Agent 声明的会话控制项如何解析为权限模式 |
-| `backend/src/setup/view/tests.rs`、`setup_view/library.rs`、`mcp_draft.rs`、`recommended.rs`、`runtimes.rs`、`usage.rs` 的 `tests` | 设置页的文字按语言写好：Agent 卡片的副标题、配置检查的步骤（检查进行中列出还没到的）、环境变量文本和「填入模板」只加缺的变量、权限选项的图标、登录输出去掉颜色并取出链接、数字员工的一行说明和模型一行（不写的权限取默认值）、分组按名字（数字按大小）排、统计行；资源库条目的来源、地址、值设了几个、改进提示（英文的数字带千位分隔）和行尾警告，来源的名字和还没导入的 Skill；MCP 编辑器的表单和 JSON 来回是同一个服务器、命令行按输入拆开（没闭合的引号保留已输入的）、贴进来的 JSON（多个服务器、结尾逗号、VS Code 的 `servers`、命令写成数组）、读进 JSON 时保留表单的变量顺序；推荐每项各不相同、资源库已有的标出并排在后面、需要 key 的服务器交回编辑器草稿；运行组件一行的状态、菜单、失败弹层的最近日志只取 Janus 自己写的步骤；用量账单的金额写法、时间段按 Janus 时区的整天划分、账单先写估算再列出谁付的 |
+| `backend/crates/janus-setup/src/view/tests.rs`、`setup_view/library.rs`、`mcp_draft.rs`、`recommended.rs`、`runtimes.rs`、`usage.rs` 的 `tests` | 设置页的文字按语言写好：Agent 卡片的副标题、配置检查的步骤（检查进行中列出还没到的）、环境变量文本和「填入模板」只加缺的变量、权限选项的图标、登录输出去掉颜色并取出链接、数字员工的一行说明和模型一行（不写的权限取默认值）、分组按名字（数字按大小）排、统计行；资源库条目的来源、地址、值设了几个、改进提示（英文的数字带千位分隔）和行尾警告，来源的名字和还没导入的 Skill；MCP 编辑器的表单和 JSON 来回是同一个服务器、命令行按输入拆开（没闭合的引号保留已输入的）、贴进来的 JSON（多个服务器、结尾逗号、VS Code 的 `servers`、命令写成数组）、读进 JSON 时保留表单的变量顺序；推荐每项各不相同、资源库已有的标出并排在后面、需要 key 的服务器交回编辑器草稿；运行组件一行的状态、菜单、失败弹层的最近日志只取 Janus 自己写的步骤；用量账单的金额写法、时间段按 Janus 时区的整天划分、账单先写估算再列出谁付的 |
 | `backend/crates/janus-agents/src/lib.rs` 的 `tests` | 改成结构体之前写下的 Agent（`backend/testdata/agents.json`）经 `Agent` 读回再写出不变；设置接口返回的 Agent 带着原来的每个字段、`phase`、没检查过时 `options.controls` 为空；目录里每种登录方式的字段在编辑器的输入和 Agent 记录里都有位置 |
 | `backend/crates/janus-session/src/checks.rs` 的 `tests` | 重启后留下的检查和登录不再卡在进行中；检查进行中再次发起返回正在跑的这一次，不在跑的重新开始；被保存或新检查取代的旧检查不写结果 |
 | `backend/crates/janus-session/src/member.rs` 的 `members_for_tests` | 只有开启了「可以担任负责人」的数字员工能做团队的负责人；协作者的分身各自成为成员、id 不相撞；成员的 id 不用日志里指别人的词 |
@@ -61,7 +61,7 @@
 | `backend/crates/janus-agents/src/agent_records.rs` 的 `tests` | 读 Agent 自己的会话记录：Claude Code 一个响应只按最后一行计一次、只读新增的部分、文件变短时从头重读，Codex 的缓存从输入中分出并跟随模型，会话 id 只能是普通的名字 |
 | `backend/crates/janus-session/src/launch.rs` 的 `tests` | 保存的 Agent 怎样启动：Claude Code 导出的变量传到运行时、私有变量按名字来回不变；任何 Agent 都不能被指到它自己挑的配置目录；Pi 的自定义 API 作为一个变量交给启动器；Claude Code 的模型请求两分钟没有回应就放弃，除非 Agent 自己另有设置 |
 | `backend/crates/janus-agents/src/local_config.rs` 的 `tests` | 复制 Pi 的本机配置只带登录、自定义模型和默认模型，不带包、扩展和 Skill |
-| `backend/src/setup/readiness.rs` 的 `tests` | 首页的第一步、分组和团队一行按列表的样子写；数字员工的权限一行用它的 Agent 的说法；团队的问题按原因归在一起；新建团队预设负责人所在的分组 |
+| `backend/crates/janus-setup/src/readiness.rs` 的 `tests` | 首页的第一步、分组和团队一行按列表的样子写；数字员工的权限一行用它的 Agent 的说法；团队的问题按原因归在一起；新建团队预设负责人所在的分组 |
 | `backend/crates/janus-library/src/employee/employee_files.rs` 的 `tests` | 数字员工文件读回和写出的一样；整组改名并一起改用同一个 Agent |
 | `backend/crates/janus-agents/src/host_env.rs` 的 `tests` | 本机环境：路径不出用户目录；沙箱照用户目录摆放、挡住的除外，用户的被挡住时沙箱自己的那份回来，指向不存在或被挡住的链接收回；挡住的列表从默认值开始、整体保存、同时改变所有沙箱，Janus home 总被挡住，互相包含的路径被拒；试的命令以用户和 Agent 两种身份运行，各自给出输出 |
 

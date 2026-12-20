@@ -5,7 +5,6 @@
 //! and of Janus home, is refused (docs/operations/20261206-security_network.md#run_files).
 
 use super::records::stored_record;
-use super::setup::PathQuery;
 use crate::app::App;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::header;
@@ -16,6 +15,12 @@ use serde::Deserialize;
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+
+/// A file a route reads, by its path in the query (`?path=`).
+#[derive(Deserialize)]
+pub(super) struct PathQuery {
+    path: String,
+}
 
 /// `path` with links resolved, when it is a file.
 fn real_file(path: &Path) -> Result<PathBuf, ApiError> {
