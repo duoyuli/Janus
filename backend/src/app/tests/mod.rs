@@ -134,7 +134,7 @@ fn the_data_shape_matches_its_snapshot() {
     }
     if recorded["dataVersion"] == now["dataVersion"] {
         panic!(
-            "存储的数据结构变了，但没有新的迁移。在 backend/src/store/migrations/mod.rs 的 MIGRATIONS 末尾加一条迁移，让旧数据变成新的结构，再运行 just data-shape 更新 testdata/data_shape.json。"
+            "存储的数据结构变了，但没有新的迁移。在 backend/crates/janus-migrations/src/lib.rs 的 MIGRATIONS 末尾加一条迁移，让旧数据变成新的结构，再运行 just data-shape 更新 testdata/data_shape.json。"
         );
     }
     panic!("有新的迁移：运行 just data-shape 更新 testdata/data_shape.json。");
