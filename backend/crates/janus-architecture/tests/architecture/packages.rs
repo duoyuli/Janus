@@ -78,6 +78,19 @@ const PACKAGES: &[(&str, &[&str])] = &[
         ],
     ),
     (
+        "janus-steward",
+        &[
+            "janus-agents",
+            "janus-base",
+            "janus-kernel",
+            "janus-library",
+            "janus-model",
+            "janus-ports",
+            "janus-session",
+            "janus-store",
+        ],
+    ),
+    (
         "janus-view",
         &[
             "janus-agents",
@@ -108,6 +121,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-session",
             "janus-setup",
             "janus-solos",
+            "janus-steward",
             "janus-store",
             "janus-view",
         ],
@@ -159,8 +173,16 @@ fn packages_depend_only_on_the_packages_below_them() {
 /// alone; and no leaf depends on another (docs/architecture/20261116-modules.md#packages). A part
 /// another part asks reads it through a port (`janus_ports`), answered by the leaf where the
 /// service puts them together.
-const LEAVES: &[&str] =
-    &["janus-devices", "janus-holding", "janus-migrations", "janus-runs", "janus-setup", "janus-solos", "janus-view"];
+const LEAVES: &[&str] = &[
+    "janus-devices",
+    "janus-holding",
+    "janus-migrations",
+    "janus-runs",
+    "janus-setup",
+    "janus-solos",
+    "janus-steward",
+    "janus-view",
+];
 
 #[test]
 fn only_the_service_depends_on_a_leaf() {
@@ -240,19 +262,16 @@ const HOLDING_NAMED_BY: &[&str] = &["backend/src/main.rs", "backend/src/app/", "
 #[test]
 fn where_runs_and_solos_meet_is_asked_through_its_port() {
     let found = named_outside("janus_holding::", HOLDING_NAMED_BY);
-    let reached: Vec<String> = sources("backend/src/steward", &["rs"])
-        .into_iter()
-        .flat_map(|path| {
-            let text = fs::read_to_string(&path).unwrap();
-            let lines: Vec<String> = production(&path, &text)
-                .lines()
-                .enumerate()
-                .filter(|(_, l)| l.contains(".holding") && !l.trim_start().starts_with("//"))
-                .map(|(i, l)| format!("{}:{}: {}", rel(&path), i + 1, l.trim()))
-                .collect();
-            lines
-        })
-        .collect();
     assert!(found.is_empty(), "ask it through janus_ports::Records:\n{}", found.join("\n"));
-    assert!(reached.is_empty(), "the steward asks it through janus_ports::Records:\n{}", reached.join("\n"));
+}
+
+/// The steward asks the parts beside it through their ports (`GoalRuns`, `SoloStarts`, `Records`,
+/// `RecordViews`, `TeamMemory`, held in `StewardPorts`): its package depends on `janus-ports` and on
+/// no other feature, so it cannot name one (ADR 20261219-ports_between_packages).
+#[test]
+fn the_steward_asks_the_other_parts_through_ports() {
+    let deps = janus_dependencies(&root().join("backend/crates/janus-steward/Cargo.toml"));
+    let named: Vec<&String> = deps.iter().filter(|d| LEAVES.contains(&d.as_str())).collect();
+    assert!(deps.iter().any(|d| d == "janus-ports"), "the steward asks through janus-ports: {deps:?}");
+    assert!(named.is_empty(), "the steward asks these through janus_ports: {named:?}");
 }

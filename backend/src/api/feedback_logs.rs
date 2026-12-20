@@ -204,8 +204,8 @@ fn tokens(line: &str) -> String {
 mod tests {
     use super::*;
     use crate::app::test_app;
-    use crate::app::testkit::set_up_steward;
     use janus_base::testkit::{resolved_dir, write};
+    use janus_steward::testkit::set_up as set_up_steward;
 
     /// Tokens are taken out by their shape and by the word before them; ordinary words stay.
     #[test]
@@ -224,7 +224,7 @@ mod tests {
     #[test]
     fn reported_logs_leave_credentials_and_the_home_folder_behind() {
         let app = test_app(&resolved_dir("reported_logs_leave_credentials"));
-        set_up_steward(&app, serde_json::json!({}));
+        set_up_steward(&app.steward, serde_json::json!({}));
         let layout = &app.k.cfg.layout;
         let home = app.k.cfg.host_home.display().to_string();
         write(&layout.steward_log(), "wake failed: 401 for key sk-secret-key-123\n");

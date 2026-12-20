@@ -66,11 +66,11 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
     #expect(Set(RuntimeJob.Action.allCases.map(\.rawValue)) == (try backendEnum("JobAction")))
     // The WeChat view's states are written where the view is built.
     let wechat = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/steward/wechat/mod.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-steward/src/wechat/mod.rs").standardizedFileURL, encoding: .utf8)
     let states = Set(wechat.matches(of: try Regex(#"view\["state"\] = json!\("(\w+)"\)"#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(WechatState.allCases.map(\.rawValue)) == states)
     #expect(WechatState.of(["state": "lapsed"]).linked && WechatState.of(["state": "新的"]) == .off)
-    #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "src/steward/wechat/mod.rs")))
+    #expect(Set(WechatStep.allCases.map(\.rawValue)) == (try backendEnum("Step", in: "crates/janus-steward/src/wechat/mod.rs")))
 }
 
 /// The kinds the app tells apart by name: an agent's phase, sign-in method and check steps, a
@@ -129,13 +129,13 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 
 /// What a wiki page is about.
 @Test func wikiPageKindsMatchTheBackend() throws {
-    #expect(Set(WikiPageKind.allCases.map(\.rawValue)) == (try backendEnum("PageKind", in: "src/steward/wiki/page.rs")))
+    #expect(Set(WikiPageKind.allCases.map(\.rawValue)) == (try backendEnum("PageKind", in: "crates/janus-steward/src/wiki/page.rs")))
 }
 
 /// What a row of the steward's activity offers: the two actions its view writes.
 @Test func activityActionsMatchTheBackend() throws {
     let activity = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/steward/view/activity.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-steward/src/view/activity.rs").standardizedFileURL, encoding: .utf8)
     let brief = try #require(activity.firstMatch(of: try Regex(#""action": kept\.then_some\("(\w+)"\)"#)))
     let undo = try #require(activity.firstMatch(of: try Regex(#"None => \(Some\("(\w+)"\), Some\(e\.id"#)))
     #expect(Set(ActivityAction.allCases.map(\.rawValue)) == Set([brief.output[1].substring, undo.output[1].substring].compactMap { $0.map(String.init) }))
@@ -145,7 +145,7 @@ private func backendVariants(_ file: String, _ name: String) throws -> Set<Strin
 @Test func tidyingMatchesTheBackend() throws {
     #expect(Set(TidyEvery.allCases.map(\.rawValue)) == (try backendEnum("TidyEvery")))
     let tidy = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-        .appendingPathComponent("../../../../backend/src/steward/tidy/mod.rs").standardizedFileURL, encoding: .utf8)
+        .appendingPathComponent("../../../../backend/crates/janus-steward/src/tidy/mod.rs").standardizedFileURL, encoding: .utf8)
     let kinds = Set(tidy.matches(of: try Regex(#"TidyOp::\w+ \{ \.\. \} => "(\w+)""#)).compactMap { $0.output[1].substring.map(String.init) })
     #expect(Set(TidyChangeKind.allCases.map(\.rawValue)) == kinds)
 }

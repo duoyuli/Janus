@@ -1,8 +1,6 @@
-//! What tests build an `App` from: a fresh home with the stand-in runtimes installed, and its
-//! steward set up with the stand-in sidecar.
+//! What tests build an `App` from: a fresh home with the stand-in runtimes installed.
 
 use super::{App, Configs};
-use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -21,17 +19,7 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<A
         sessions: janus_session::testkit::config(),
         runs: janus_runs::testkit::config(),
         agents: janus_agents::testkit::agents_config(),
-        steward: crate::steward::StewardConfig {
-            tick: crate::steward::agent::work::TICK,
-            // Nothing listens there: a test that binds WeChat starts a stand-in and sets its address.
-            wechat_url: "http://127.0.0.1:9".into(),
-            connectors_url: String::new(),
-            mail_url: String::new(),
-            apple_helper: String::new(),
-            // Never the person's Trash.
-            trash_dir: dir.join("trash").to_string_lossy().into_owned(),
-            wiki_local_remotes: true,
-        },
+        steward: janus_steward::testkit::config(dir),
         // Phone access on the loopback: a test binary listening on the network waits on the macOS
         // firewall's question, asked again for every build.
         devices: janus_devices::DevicesConfig { lan_host: Some(std::net::Ipv6Addr::LOCALHOST.into()) },
@@ -44,21 +32,4 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<A
 /// written against the shapes the service registers (`app::data_shape::check`).
 pub(crate) fn db(layout: &janus_base::layout::Layout) -> janus_store::Db {
     janus_store::testkit::db(layout, crate::app::data_shape::check)
-}
-
-/// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `app`.
-pub(crate) fn stand_in_steward(app: &App) {
-    crate::steward::sidecar::stand_in(app, &Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/fake_pi.py"));
-}
-
-/// `app`'s steward set up as the app's setup sheet leaves it: a model and its key, and consent;
-/// the settings in `more` are saved with them.
-pub(crate) fn set_up_steward(app: &App, more: Value) {
-    let mut settings =
-        json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" });
-    for (k, v) in more.as_object().unwrap() {
-        settings[k] = v.clone();
-    }
-    app.save_steward_settings(crate::steward::tests::typed(settings)).unwrap();
-    app.steward_consent(crate::steward::tests::typed(json!({ "agree": true }))).unwrap();
 }

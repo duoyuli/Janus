@@ -1,9 +1,9 @@
 //! Upgrades of the steward's data from version 62 on, read with today's code.
 
 use super::*;
-use crate::steward::store::StewardDb;
-use crate::steward::store::teams::StewardTeamsDb;
-use crate::steward::store::wiki::WikiDb;
+use janus_steward::store::StewardDb;
+use janus_steward::store::teams::StewardTeamsDb;
+use janus_steward::store::wiki::WikiDb;
 
 /// Version 64: times of day become minutes; the empty brief time none, a text that names no
 /// minute the default. Run again, it changes nothing; what comes out reads as today's settings.
@@ -14,7 +14,7 @@ fn times_of_day_become_minutes() {
     let mut conn = Connection::open(&path).unwrap();
     conn.execute("DELETE FROM configs WHERE kind = 'steward'", []).unwrap();
     for (id, brief, from, to) in [("a", "07:05", "23:30", "06:00"), ("b", "", "25:00", "x")] {
-        let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+        let mut s = serde_json::to_value(janus_steward::Settings::default()).unwrap();
         s["briefAt"] = json!(brief);
         s["quietFrom"] = json!(from);
         s["quietTo"] = json!(to);
@@ -35,7 +35,7 @@ fn times_of_day_become_minutes() {
     };
     assert_eq!(times("a"), (json!(7 * 60 + 5), json!(23 * 60 + 30), json!(6 * 60)));
     assert_eq!(times("b"), (json!(null), json!(22 * 60), json!(8 * 60)));
-    let b: crate::steward::Settings =
+    let b: janus_steward::Settings =
         serde_json::from_value(janus_migrations::testkit::config(&conn, "steward", "b")).unwrap();
     assert_eq!(b.brief_at, None);
 }
@@ -51,7 +51,7 @@ fn a_key_saved_before_versions_gets_one() {
     let file = home.join("data/secrets/steward/key.json");
     janus_base::util::write_private(&file, br#"{"key":"sk-old"}"#).unwrap();
     let mut conn = Connection::open(&path).unwrap();
-    let s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+    let s = serde_json::to_value(janus_steward::Settings::default()).unwrap();
     conn.execute(
         "INSERT OR REPLACE INTO configs (kind, id, data, updated_at) VALUES ('steward', 'steward', ?1, 0)",
         params![s.to_string()],
@@ -105,7 +105,7 @@ fn steward_names_follow_the_screens() {
              ('i3', 's1', 'janus:chats:c1', 'Janus 对话 · 你好', 'Janus 对话 · /w', 0, 0, '');"#,
     )
     .unwrap();
-    let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+    let mut s = serde_json::to_value(janus_steward::Settings::default()).unwrap();
     let o = s.as_object_mut().unwrap();
     o.remove("briefWechat");
     o.insert("briefWeixin".into(), json!(true));
@@ -122,18 +122,18 @@ fn steward_names_follow_the_screens() {
     drop(conn);
 
     let (db, _) = janus_migrations::testkit::open_db(&path).unwrap();
-    assert_eq!(db.messages(0).unwrap()[0].via, crate::steward::store::Via::Wechat);
+    assert_eq!(db.messages(0).unwrap()[0].via, janus_steward::store::Via::Wechat);
     let d = db.dispatch("d1").unwrap().unwrap();
-    assert_eq!((d.asked.via(), d.run.as_deref()), (crate::steward::store::Via::Wechat, Some("r1")));
+    assert_eq!((d.asked.via(), d.run.as_deref()), (janus_steward::store::Via::Wechat, Some("r1")));
     assert_eq!(db.follow_up("f1").unwrap().unwrap().sent.map(|t| t.run).as_deref(), Some("r1"));
-    let kinds: Vec<(String, crate::steward::store::activity::ActivityKind)> = db
+    let kinds: Vec<(String, janus_steward::store::activity::ActivityKind)> = db
         .activity(10)
         .unwrap()
         .into_iter()
         .filter(|a| a.id.starts_with('l'))
         .map(|a| (a.id.clone(), a.kind()))
         .collect();
-    use crate::steward::store::activity::ActivityKind::{Dispatched, Drafted, Revisited};
+    use janus_steward::store::activity::ActivityKind::{Dispatched, Drafted, Revisited};
     assert_eq!(kinds, [("l3".into(), Revisited), ("l2".into(), Drafted), ("l1".into(), Dispatched)]);
     drop(db);
     assert!(home.join("data/secrets/steward/wechat.json").exists());

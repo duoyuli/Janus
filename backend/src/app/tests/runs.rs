@@ -75,7 +75,7 @@ fn app_settings_share_one_id() {
 fn settings_shorten_only_the_waits_they_name() {
     assert_eq!(RETRY_AFTER, Duration::from_secs(30));
     assert_eq!(janus_agents::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
-    assert_eq!(crate::steward::agent::work::TICK, Duration::from_secs(60));
+    assert_eq!(janus_steward::agent::work::TICK, Duration::from_secs(60));
     assert_eq!(janus_session::config::STALL_AFTER, Duration::from_secs(600));
 
     let short = Duration::from_millis(250);
@@ -83,7 +83,7 @@ fn settings_shorten_only_the_waits_they_name() {
         janus_base::config::Timers { retry_after: Some(short), steward_tick: Some(short), ..Default::default() };
     let dir = janus_base::testkit::scratch::dir("shortened-waits");
     let app = test_app_with(&dir, |c| c.shorten(&timers));
-    assert_eq!((app.runs.cfg.retry_after, app.steward_cfg.tick), (short, short));
+    assert_eq!((app.runs.cfg.retry_after, app.steward.cfg.tick), (short, short));
     assert_eq!(app.agents.cfg.runtime_check_after, janus_agents::runtimes::FIRST_CHECK_AFTER);
     assert_eq!(app.sessions.cfg.stall_after, janus_session::config::STALL_AFTER);
 }

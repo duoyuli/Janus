@@ -373,7 +373,7 @@ fn queries_name_stored_words_through_their_enum() {
     assert!(
         ["running", "chat", "memory.recalled", "user_deleted", "user"].iter().all(|w| words.contains(&w.to_string()))
     );
-    let not_janus = ["backend/src/api/artifacts.rs", "backend/src/steward/sources/notifications.rs"];
+    let not_janus = ["backend/src/api/artifacts.rs", "backend/crates/janus-steward/src/sources/notifications.rs"];
     let mut found = Vec::new();
     for path in service_sources() {
         if rel(&path).starts_with("backend/crates/janus-migrations/") || not_janus.contains(&rel(&path).as_str()) {
@@ -722,16 +722,6 @@ struct Layered {
     levels: &'static [&'static [&'static str]],
 }
 
-/// The service's parts: only the steward is left beside the composition root; the rest are
-/// packages.
-const SERVICE: Layered = Layered {
-    src: "backend/src",
-    owner: "App",
-    receivers: &["self.", "app.", "App::"],
-    parts: &["steward"],
-    levels: &[&["steward"]],
-};
-
 /// The Solos' parts: the team memory at the bottom (`Memories`, which holds no `Solos`), what every
 /// Solo shares above it, and the kinds above that.
 const SOLOS: Layered = Layered {
@@ -898,7 +888,7 @@ fn part_uses(l: &Layered) -> BTreeMap<&'static str, BTreeMap<&'static str, Strin
 #[test]
 fn a_call_of_an_app_method_is_told_from_its_receiver() {
     let code = "\nimpl App {\n    fn a(&self) { self.go(1); app.went::<u8>(); App::new(); conn.execute(x); myself.go(); self.field }\n}\nimpl Db {\n    fn b(&self) { self.go(); }\n}";
-    assert_eq!(owner_calls(code, SERVICE.owner, SERVICE.receivers), ["go", "went", "new"]);
+    assert_eq!(owner_calls(code, "App", &["self.", "app.", "App::"]), ["go", "went", "new"]);
     assert_eq!(fn_names("fn a() {}\npub(crate) fn b_c() {}\nlet fnx = 1;"), ["a", "b_c"]);
     let defined: Vec<String> = owner_impls(code, "App").into_iter().flat_map(|b| fn_names(&code[b])).collect();
     assert_eq!(defined, ["a"]);
@@ -911,9 +901,7 @@ fn a_call_of_an_app_method_is_told_from_its_receiver() {
 /// reaches back into what it stands on (ADR 20261210-solos_and_session_layer).
 #[test]
 fn the_parts_name_each_other_in_one_direction() {
-    for l in [SERVICE, SOLOS] {
-        no_cycles(&l);
-    }
+    no_cycles(&SOLOS);
 }
 
 fn no_cycles(l: &Layered) {
@@ -949,40 +937,10 @@ fn no_cycles(l: &Layered) {
     assert!(cycles.is_empty(), "parts that name each other round a cycle:\n  {}", cycles.join("\n\n  "));
 }
 
-/// The top-level modules that put the parts together and serve them, and the flows that drive the
-/// whole service: above every part, in no level.
-const COMPOSITION: &[&str] = &["app", "api", "cli", "flow_tests"];
-
-/// Every source file of the service is in a part or in the root, so a new module is placed on a
-/// level. A folder's `mod.rs` that only declares its modules (`engine/mod.rs`) needs no part.
-#[test]
-fn every_module_is_in_a_part() {
-    let mut missing = Vec::new();
-    for path in sources(SERVICE.src, &["rs"]) {
-        let module = SERVICE.module_of(&path);
-        let top = module.split("::").next().unwrap_or_default();
-        if module.is_empty() || top == "assets" || COMPOSITION.contains(&top) || SERVICE.part_of(&module).is_some() {
-            continue;
-        }
-        let text = fs::read_to_string(&path).unwrap();
-        let declares_only = path.ends_with("mod.rs")
-            && text.lines().map(str::trim).all(|l| {
-                l.is_empty()
-                    || l.starts_with("//")
-                    || (l.ends_with(';')
-                        && l.trim_start_matches("pub ").trim_start_matches("pub(crate) ").starts_with("mod "))
-            });
-        if !declares_only {
-            missing.push(rel(&path));
-        }
-    }
-    assert!(missing.is_empty(), "put each in a part of SERVICE, on one of its levels: {missing:?}");
-}
-
 #[test]
 fn each_part_names_only_parts_below_it() {
     let mut up = Vec::new();
-    for l in [SERVICE, SOLOS] {
+    for l in [SOLOS] {
         for part in l.parts {
             assert!(l.level(part).is_some(), "{part} is on no level of {}", l.src);
         }
@@ -995,16 +953,6 @@ fn each_part_names_only_parts_below_it() {
         }
     }
     assert!(up.is_empty(), "a part names one on its own level or above:\n{}", up.join("\n"));
-}
-
-/// The steward names no other part: it asks them through the ports (`GoalRuns`, `SoloStarts`,
-/// `Records`, `RecordViews`, `TeamMemory`), so it can be a package of its own.
-#[test]
-fn the_steward_asks_the_other_parts_through_ports() {
-    let uses = part_uses(&SERVICE);
-    let named: Vec<String> =
-        uses.get("steward").into_iter().flatten().map(|(to, how)| format!("{to}: {how}")).collect();
-    assert!(named.is_empty(), "the steward asks these through janus_ports:\n{}", named.join("\n"));
 }
 
 /// What a migration step may name through `crate::`, and why. Steps hold their own copy of the

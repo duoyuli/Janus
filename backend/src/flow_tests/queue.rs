@@ -189,7 +189,7 @@ async fn working_goals_go_on_by_themselves_after_a_restart() {
 /// long, or is at work, is not; once it starts, its entry goes.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_long_wait_on_the_queue_is_told_once() {
-    use crate::steward::store::teams::TeamMessageKind;
+    use janus_steward::store::teams::TeamMessageKind;
     let h = harness_with("queue-wait", &[("lead", false)], json!({}), |c| {
         c.runs.max_running_runs = 1;
         c.sessions.wait_notice_after = Duration::from_millis(800);

@@ -1,10 +1,8 @@
 //! The app: everything Janus holds while it runs (`App`): the kernel every part shares
-//! (`janus_kernel::Kernel`), the service objects of the parts that are packages of their own
-//! (`janus_agents::Agents`, `janus_library::Library`, `janus_session::Sessions`, `janus_view::Views`),
-//! of goal runs (`janus_runs::Runs`) and of the Solos (`janus_solos::Solos`), each other
-//! part's state and waits (`Configs`), the ports it hands each part (`janus_ports`), and the
-//! listeners it registers with the kernel at start. A part still in this package keeps its state
-//! in a type of its own and adds its own `impl App` in its own module.
+//! (`janus_kernel::Kernel`) and the service object of each part, every one a package of its own.
+//! `App::new` builds them from the bottom up with their waits and limits (`Configs`), hands each
+//! part the ports to the parts beside it (`janus_ports`), and registers the listeners with the
+//! kernel; `App` holds the `Arc`s and nothing else.
 
 pub(crate) mod data_shape;
 #[cfg(test)]
@@ -45,7 +43,7 @@ pub struct Configs {
     pub sessions: janus_session::SessionsConfig,
     pub runs: janus_runs::RunsConfig,
     pub agents: janus_agents::AgentsConfig,
-    pub steward: crate::steward::StewardConfig,
+    pub steward: janus_steward::StewardConfig,
     pub devices: janus_devices::DevicesConfig,
 }
 
@@ -64,16 +62,11 @@ impl Configs {
     }
 }
 
-/// What Janus holds while it runs. Each part's state is a type of that part, which alone reaches
-/// inside it (its maps, its locks); `App` only puts them together, and each part adds its own
-/// `impl App` for what it does across the others.
+/// What Janus holds while it runs: the service object of each part, which alone reaches inside
+/// its state (its maps, its locks); `App` only puts them together.
 pub struct App {
     /// What every part shares: the database, where Janus lives, the broadcasts, the listeners.
     pub k: Arc<Kernel>,
-    /// Each part's own waits and limits (`Configs`).
-    pub(crate) steward_cfg: crate::steward::StewardConfig,
-    /// The `Arc` this `App` lives in, for work a status change starts in the background.
-    pub(crate) me: std::sync::Weak<App>,
 
     // Runs.
     /// The session layer: agent sessions for whoever holds them (`janus_session`).
@@ -98,8 +91,8 @@ pub struct App {
     pub agents: Arc<janus_agents::Agents>,
 
     // The steward.
-    /// What the steward is doing and how its sources last went (`steward`).
-    pub steward: crate::steward::StewardState,
+    /// The person's own agent (`janus_steward`).
+    pub steward: Arc<janus_steward::Steward>,
 
     // The library, the employees and the teams.
     /// The resources, the employees and the teams (`janus_library`); it shares `agents`.
@@ -109,24 +102,6 @@ pub struct App {
     /// Who may ask Janus: the local token, the browsers and phones paired with it, and the
     /// network listener (`janus_devices`).
     pub devices: Arc<janus_devices::Devices>,
-    /// What a part asks of a part it does not name (`janus_ports`), wired here.
-    pub(crate) ports: Ports,
-}
-
-/// The ports the parts in this package ask through, each answered by the part that knows
-/// (docs/decisions/20261219-ports_between_packages.md).
-pub(crate) struct Ports {
-    /// Goal runs, for the steward.
-    pub(crate) runs: Arc<dyn janus_ports::GoalRuns>,
-    /// Chats and Loops, for the steward.
-    pub(crate) solos: Arc<dyn janus_ports::SoloStarts>,
-    /// What the records ask of the person, their states, the inbox and actions on them, for the
-    /// steward.
-    pub(crate) records: Arc<dyn janus_ports::Records>,
-    /// What a record's view shows, for the steward.
-    pub(crate) views: Arc<dyn janus_ports::RecordViews>,
-    /// What a consolidation kept of the person's corrections, for the steward.
-    pub(crate) memory: Arc<dyn janus_ports::TeamMemory>,
 }
 
 impl App {
@@ -140,71 +115,61 @@ impl App {
         // Working leads hold their seats while their collaborators need some: never all of them.
         sessions.max_agent_sessions = sessions.max_agent_sessions.max(runs.max_running_runs + 1);
         let worktree_writes = Arc::new(janus_model::worktrees::WorktreeWrites::default());
-        let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| {
-            let sessions = janus_session::Sessions::new(
-                k.clone(),
-                agents.clone(),
-                library.clone(),
-                sessions,
-                Arc::new(crate::steward::wiki::about_you::WikiAboutYou(me.clone())),
-                views.clone(),
-            );
-            let memories = janus_solos::memory::Memories::new(sessions.clone(), library.clone());
-            let runs = janus_runs::Runs::new(
-                sessions.clone(),
-                library.clone(),
-                runs,
-                views.clone(),
-                memories.clone(),
-                worktree_writes.clone(),
-            );
-            let solos =
-                janus_solos::Solos::new(memories.clone(), agents.clone(), runs.clone(), views.clone(), worktree_writes);
-            let holding = janus_holding::Holding::new(
-                k.clone(),
-                agents.clone(),
-                library.clone(),
-                sessions.clone(),
-                janus_holding::HoldingPorts {
-                    runs: runs.clone(),
-                    solos: solos.clone(),
-                    goals: runs.clone(),
-                    loops: solos.clone(),
-                    views: views.clone(),
-                },
-            );
-            let pages = janus_view::Pages::new(
-                views.clone(),
-                library.clone(),
-                sessions.clone(),
-                holding.clone(),
-                solos.clone(),
-            );
-            App {
-                k: k.clone(),
-                sessions,
-                steward_cfg: steward,
-                me: me.clone(),
+        let sessions = janus_session::Sessions::new(
+            k.clone(),
+            agents.clone(),
+            library.clone(),
+            sessions,
+            janus_steward::wiki::about_you::WikiAboutYou::new(k.clone()),
+            views.clone(),
+        );
+        let memories = janus_solos::memory::Memories::new(sessions.clone(), library.clone());
+        let runs = janus_runs::Runs::new(
+            sessions.clone(),
+            library.clone(),
+            runs,
+            views.clone(),
+            memories.clone(),
+            worktree_writes.clone(),
+        );
+        let solos =
+            janus_solos::Solos::new(memories.clone(), agents.clone(), runs.clone(), views.clone(), worktree_writes);
+        let holding = janus_holding::Holding::new(
+            k.clone(),
+            agents.clone(),
+            library.clone(),
+            sessions.clone(),
+            janus_holding::HoldingPorts {
                 runs: runs.clone(),
                 solos: solos.clone(),
-                holding: holding.clone(),
-                pages,
+                goals: runs.clone(),
+                loops: solos.clone(),
                 views: views.clone(),
-                agents,
-                steward: Default::default(),
-                library,
-                devices: {
-                    let me = me.clone();
-                    janus_devices::Devices::new(
-                        k.clone(),
-                        devices,
-                        Box::new(move || {
-                            me.upgrade().map(|app| crate::api::router(app, janus_devices::guard::Via::Lan))
-                        }),
-                    )
-                },
-                ports: Ports { runs, solos, records: holding.clone(), views, memory: memories },
-            }
+            },
+        );
+        let pages =
+            janus_view::Pages::new(views.clone(), library.clone(), sessions.clone(), holding.clone(), solos.clone());
+        let steward = janus_steward::Steward::new(
+            sessions.clone(),
+            agents.clone(),
+            library.clone(),
+            steward,
+            janus_steward::StewardPorts {
+                runs: runs.clone(),
+                solos: solos.clone(),
+                records: holding.clone(),
+                views: views.clone(),
+                memory: memories,
+            },
+        );
+        let app = Arc::new_cyclic(|me: &std::sync::Weak<App>| {
+            let me = me.clone();
+            let devices = janus_devices::Devices::new(
+                k.clone(),
+                devices,
+                Box::new(move || me.upgrade().map(|app| crate::api::router(app, janus_devices::guard::Via::Lan))),
+            );
+            App { k: k.clone(), sessions, runs, solos, holding, pages, views, agents, steward, library, devices }
         });
         k.listen(listeners(&app));
         app
@@ -225,17 +190,16 @@ impl App {
 
 /// Every listener of what happened (`janus_kernel::told`), in the order each hears: the lists,
 /// the inbox and the sessions first (`janus_holding`), then goal runs, the employees, the Solos (the
-/// Loops, team memory and its consolidation), the steward, and last the views, which forget a record that is
-/// gone once nothing before them reads it. Each acts through the `App` it was made for,
-/// or is a service object the kernel holds weakly (`told::weakly`).
-fn listeners(app: &Arc<App>) -> Vec<Arc<dyn Listener>> {
-    let me = Arc::downgrade(app);
+/// Loops, team memory and its consolidation), the steward, and last the views, which forget a
+/// record that is gone once nothing before them reads it. The kernel holds each weakly
+/// (`told::weakly`).
+fn listeners(app: &App) -> Vec<Arc<dyn Listener>> {
     vec![
         janus_kernel::told::weakly(&app.holding),
         janus_kernel::told::weakly(&app.runs),
         janus_kernel::told::weakly(&app.library),
         janus_kernel::told::weakly(&app.solos),
-        Arc::new(crate::steward::StewardListener(me)),
+        janus_kernel::told::weakly(&app.steward),
         janus_kernel::told::weakly(&app.views),
     ]
 }

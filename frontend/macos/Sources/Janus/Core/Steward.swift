@@ -29,7 +29,7 @@ final class StewardPanels {
     }
 }
 
-/// Where a follow-up is (`FollowUpState` in `backend/src/steward/store/wiki.rs`).
+/// Where a follow-up is (`FollowUpState` in `backend/crates/janus-steward/src/store/wiki.rs`).
 enum FollowUpState: String, CaseIterable {
     case open, done, dismissed, closed, deleted
 
@@ -37,7 +37,7 @@ enum FollowUpState: String, CaseIterable {
     static func of(_ f: JSON) -> FollowUpState? { FollowUpState(rawValue: f["state"].str) }
 }
 
-/// What a wiki page is about (`PageKind` in `backend/src/steward/wiki/page.rs`).
+/// What a wiki page is about (`PageKind` in `backend/crates/janus-steward/src/wiki/page.rs`).
 enum WikiPageKind: String, CaseIterable {
     case me, project, person, org, topic, journal, other
 
@@ -55,19 +55,19 @@ enum WikiPageKind: String, CaseIterable {
     }
 }
 
-/// What a row of the steward's activity offers (`action` of `backend/src/steward/view/activity.rs`):
+/// What a row of the steward's activity offers (`action` of `backend/crates/janus-steward/src/view/activity.rs`):
 /// undoing what it did, or looking at the brief it wrote.
 enum ActivityAction: String, CaseIterable {
     case undo, brief
 }
 
-/// How often the steward tidies a folder (`TidyEvery` in `backend/src/steward/mod.rs`).
+/// How often the steward tidies a folder (`TidyEvery` in `backend/crates/janus-steward/src/lib.rs`).
 enum TidyEvery: String, CaseIterable {
     case off, daily, weekly
 }
 
 /// What one change of a tidying plan does (`kind` of a plan's change, from `TidyOp` in
-/// `backend/src/steward/tidy/mod.rs`).
+/// `backend/crates/janus-steward/src/tidy/mod.rs`).
 enum TidyChangeKind: String, CaseIterable {
     case mkdir, move, trash
 
@@ -81,7 +81,7 @@ enum TidyChangeKind: String, CaseIterable {
     }
 }
 
-/// What a row of the steward's conversation is (`MessageKind` in `backend/src/steward/store/mod.rs`),
+/// What a row of the steward's conversation is (`MessageKind` in `backend/crates/janus-steward/src/store/mod.rs`),
 /// or the row where the older conversation was folded into a summary (`summary`, from the view).
 enum StewardMessageKind: String, CaseIterable {
     case user, reply, brief, team, due, summary

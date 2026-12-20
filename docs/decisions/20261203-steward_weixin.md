@@ -16,7 +16,7 @@
 
 ## 决策
 
-1. **Janus 自己实现 iLink 协议，不装 OpenClaw、不引入 Node 插件**：后端用已有的 HTTP 客户端（reqwest）直接调用 iLink 的 JSON 接口（`backend/src/steward/weixin/`）。没有新的下载来源，不执行第三方代码。
+1. **Janus 自己实现 iLink 协议，不装 OpenClaw、不引入 Node 插件**：后端用已有的 HTTP 客户端（reqwest）直接调用 iLink 的 JSON 接口（`backend/crates/janus-steward/src/weixin/`）。没有新的下载来源，不执行第三方代码。
 2. **锁定协议版本**：按 npm 上 `@tencent-weixin/openclaw-weixin` 当时的稳定版 **2.4.10**（`latest`，2026-10-11 发布）实现。`base_info.channel_version` 写成 `2.4.10/janus-<Janus 版本>`，`iLink-App-ClientVersion` 按 2.4.10 编码，`bot_agent` 写 `Janus/<Janus 版本>`。腾讯改了协议时再跟，测试用回环地址上的替身服务，不连真的 iLink。
 3. **用户扫码绑定自己的 ClawBot**：在「设置 › 管家」的「微信」页签上先读说明（经过谁的服务器、只认这个人、在微信里只能对话、24 小时的限制），点「我知道了，连接微信」才开始，记下同意的时刻。只做本人扫码这一条路径（包括手机上要求输入数字的确认），不做「他人绑定」和实名授权。
 4. **只认绑定时扫码的那个人**：绑定成功时记下扫码人的 `ilink_user_id`，之后只处理这个人发来的用户消息；别人的消息、Bot 自己的消息都丢掉，不唤醒模型，只计数进日志（不带内容）。
@@ -37,7 +37,7 @@
 
 ## 后果
 
-- 新增 `backend/src/steward/weixin/`（iLink 客户端、绑定、收发）和 `POST /api/steward/weixin/connect`、`/pin`、`/cancel`、`DELETE /api/steward/weixin`；视图新增 `weixin`。
+- 新增 `backend/crates/janus-steward/src/weixin/`（iLink 客户端、绑定、收发）和 `POST /api/steward/weixin/connect`、`/pin`、`/cancel`、`DELETE /api/steward/weixin`；视图新增 `weixin`。
 - 新增 `data/secrets/steward/weixin.json`；数据库新增微信连接一行（`steward_weixin`）、收过的微信消息（`steward_weixin_seen`）和每条微信消息的回答发回去没有（`steward_weixin_replies`），`steward_messages` 加来源 `via`。
 - Mac 应用「设置 › 管家」新增「微信」页签；对话里来自微信的消息标「微信」，回答标「已发回微信」或「没发回微信：原因」。
 - 以后要做窗口内的主动提醒、收发图片和文件、群聊或多个微信号，需要新的 ADR（跟进的到期提醒见 [ADR：管家的前台、后台和收集的 Agent](20261208-steward_lanes_and_collector.md)）。

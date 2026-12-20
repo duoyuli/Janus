@@ -88,7 +88,7 @@ enum MessageDelivery: String, CaseIterable {
     init?(_ raw: String) { self.init(rawValue: raw) }
 }
 
-/// What a steward source collects from (`backend/src/steward/mod.rs`, `SourceKind`).
+/// What a steward source collects from (`backend/crates/janus-steward/src/lib.rs`, `SourceKind`).
 enum SourceKind: String, CaseIterable {
     case folder, sessions, notifications, connector
 
@@ -96,7 +96,7 @@ enum SourceKind: String, CaseIterable {
     static func of(_ s: JSON) -> SourceKind? { SourceKind(rawValue: s["kind"].str) }
 }
 
-/// Which account or app a steward connector reaches (`backend/src/steward/connectors/mod.rs`,
+/// Which account or app a steward connector reaches (`backend/crates/janus-steward/src/connectors/mod.rs`,
 /// `Preset`): a service, an Apple app on this Mac, or an MCP server of the person's own.
 enum ConnectorPreset: String, CaseIterable {
     case github, gmail, notion, calendar, reminders, notes, custom
@@ -190,7 +190,7 @@ enum WechatState: String, CaseIterable {
     var linked: Bool { self == .connected || self == .lapsed }
 }
 
-/// Where binding WeChat is (`binding.step` of the view; `Step` in `backend/src/steward/wechat/mod.rs`).
+/// Where binding WeChat is (`binding.step` of the view; `Step` in `backend/crates/janus-steward/src/wechat/mod.rs`).
 enum WechatStep: String, CaseIterable {
     case starting, scan, scanned, code
 }

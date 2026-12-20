@@ -6,18 +6,19 @@
 
 use super::steward::{say, steward};
 use super::*;
-use crate::steward::DraftSend;
-use crate::steward::store::MessageKind;
-use crate::steward::store::StewardDb;
-use crate::steward::store::teams::StewardTeamsDb;
-use crate::steward::store::teams::TeamMessageKind;
-use crate::steward::store::wiki::WikiDb;
 use janus_kernel::records::RecordsDb;
 use janus_model::record::status::RunOrigin;
 use janus_model::record::{RecordKind, SoloKind};
+use janus_steward::DraftSend;
+use janus_steward::store::MessageKind;
+use janus_steward::store::StewardDb;
+use janus_steward::store::teams::StewardTeamsDb;
+use janus_steward::store::teams::TeamMessageKind;
+use janus_steward::store::wiki::WikiDb;
+use janus_steward::testkit::TestStewardDb;
 
 /// The steward's notes of what a chat it started said, oldest first.
-fn replies(app: &App) -> Vec<crate::steward::store::Message> {
+fn replies(app: &App) -> Vec<janus_steward::store::Message> {
     app.k
         .db
         .messages(0)
@@ -28,7 +29,7 @@ fn replies(app: &App) -> Vec<crate::steward::store::Message> {
         .collect()
 }
 
-async fn wait_replies(app: &App, n: usize) -> Vec<crate::steward::store::Message> {
+async fn wait_replies(app: &App, n: usize) -> Vec<janus_steward::store::Message> {
     for _ in 0..100 {
         let got = replies(app);
         if got.len() >= n {
@@ -56,7 +57,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let ask = json!({ "goal": "调研 Safari 白屏的成因", "employee": "m1", "context": "用户上周提过这个" });
     let answer = say(&h.app, &format!("查查白屏\ncall dispatch {ask}")).await;
     assert!(answer.contains("和 m1 开一个对话") && answer.contains("草稿 1"), "{answer}");
-    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let draft = &view["teams"]["drafts"][0];
     assert_eq!(draft["target"], "chat");
     assert_eq!(draft["to"], "和 m1 的对话");
@@ -76,7 +77,7 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
     let noted = wait_replies(&h.app, 1).await;
     assert!(noted[0].text.starts_with("和 m1 的对话 · 回复 · "), "{}", noted[0].text);
     assert!(noted[0].text.contains("回复：") && noted[0].text.contains("全文在 Mac 上的对话里"), "{}", noted[0].text);
-    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == noted[0].id.as_str()).unwrap();
     assert_eq!(card["parts"]["solo"], id.as_str(), "{card}");
     assert_eq!(card["parts"]["open"], "打开对话");
@@ -107,9 +108,9 @@ async fn a_chat_the_steward_starts_talks_back_until_the_person_takes_it_over() {
         .activity(50)
         .unwrap()
         .into_iter()
-        .find(|a| matches!(a.data, crate::steward::store::activity::ActivityData::Dispatched(_)))
+        .find(|a| matches!(a.data, janus_steward::store::activity::ActivityData::Dispatched(_)))
         .unwrap();
-    assert!(h.app.undo_steward(&sent.id).await.unwrap_err().to_string().contains("对话不能撤销"));
+    assert!(h.app.steward.undo_steward(&sent.id).await.unwrap_err().to_string().contains("对话不能撤销"));
     let _ = std::fs::remove_dir_all(&h.dir);
 }
 
@@ -132,7 +133,7 @@ async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
     let ask = json!({ "goal": "整理日志", "project": "ws" });
     let answer = say(&h.app, &format!("整理日志\ncall dispatch {ask}")).await;
     assert!(answer.contains("和 Fake 开一个对话，在「ws」里做"), "{answer}");
-    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let projects = view["teams"]["projects"].to_string();
     assert!(projects.contains("\"name\":\"ws\""), "{projects}");
     let team = h.app.library.team("ws").unwrap();
@@ -142,7 +143,7 @@ async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
     let drafts = h.app.k.db.drafts().unwrap();
     let (chat, team_draft) = (&drafts[0], &drafts[1]);
     let to_elsewhere = DraftSend { project: Some(elsewhere.display().to_string()), ..DraftSend::default() };
-    let refused = h.app.send_steward_draft(&team_draft.id, to_elsewhere).unwrap_err();
+    let refused = h.app.steward.send_steward_draft(&team_draft.id, to_elsewhere).unwrap_err();
     assert!(refused.to_string().contains("团队"), "{refused}");
 
     // The person picks another folder and an employee on the draft.
@@ -151,7 +152,7 @@ async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
         employee: Some("m1".into()),
         ..DraftSend::default()
     };
-    h.app.send_steward_draft(&chat.id, picked).unwrap();
+    h.app.steward.send_steward_draft(&chat.id, picked).unwrap();
     let row = chats(&h.app).into_iter().next().expect("a chat started");
     assert_eq!(row.workdir, elsewhere.canonicalize().unwrap().display().to_string(), "where the person picked");
     let snapshot = serde_json::to_value(&row).unwrap()["snapshot"].clone();
@@ -165,7 +166,7 @@ async fn a_chat_works_only_where_the_steward_may_name_or_the_person_picks() {
 /// that id and marks the draft sent, never starting a second.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_chat_started_for_a_draft_is_never_started_again() {
-    use crate::steward::store::teams::DispatchState;
+    use janus_steward::store::teams::DispatchState;
     let h = harness("steward-chat-once", &[("lead", false), ("m1", true)], json!({}));
     steward(&h, "off");
     let ask = json!({ "goal": "整理发布说明", "employee": "m1" });
@@ -180,19 +181,19 @@ async fn a_chat_started_for_a_draft_is_never_started_again() {
              BEGIN SELECT RAISE(ABORT, 'disk full'); END",
         )
         .unwrap();
-    assert!(h.app.send_steward_draft(&draft, DraftSend::default()).is_err(), "not written down as sent");
+    assert!(h.app.steward.send_steward_draft(&draft, DraftSend::default()).is_err(), "not written down as sent");
     let started = chats(&h.app);
     assert_eq!(started.len(), 1, "the chat started");
     let d = h.app.k.db.dispatch(&draft).unwrap().unwrap();
     assert_eq!((d.state, d.run.as_deref()), (DispatchState::Sending, Some(started[0].id.as_str())));
     assert!(h.app.k.db.drafts().unwrap().is_empty(), "not a draft to send again");
-    assert!(h.app.send_steward_draft(&draft, DraftSend::default()).is_err());
+    assert!(h.app.steward.send_steward_draft(&draft, DraftSend::default()).is_err());
     h.app.k.db.conn().execute_batch("DROP TRIGGER no_went").unwrap();
 
-    h.app.settle_sending_drafts().unwrap();
+    h.app.steward.settle_sending_drafts().unwrap();
     let d = h.app.k.db.dispatch(&draft).unwrap().unwrap();
     assert_eq!((d.state, d.run.as_deref()), (DispatchState::Dispatched, Some(started[0].id.as_str())));
-    assert!(h.app.send_steward_draft(&draft, DraftSend::default()).is_err());
+    assert!(h.app.steward.send_steward_draft(&draft, DraftSend::default()).is_err());
     assert_eq!(chats(&h.app).len(), 1, "one chat");
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -204,14 +205,14 @@ async fn a_chat_started_for_a_draft_is_never_started_again() {
 /// Agent that is not there, nor once it is done; a chat that cannot start takes it all back.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
-    use crate::steward::store::activity::{ActivityData, DispatchedFrom, PassedTo};
-    use crate::steward::store::wiki::FollowUpState;
+    use janus_steward::store::activity::{ActivityData, DispatchedFrom, PassedTo};
+    use janus_steward::store::wiki::FollowUpState;
     let h = harness("steward-follow-up-chat", &[("lead", false), ("m1", true)], json!({}));
     steward(&h, "off");
     let add = json!({ "text": "把发布说明整理好", "due": "2099-01-01" });
     say(&h.app, &format!("call add_follow_up {add}")).await;
     let id = h.app.k.db.follow_ups(0).unwrap()[0].id.clone();
-    let send = |to: Value| h.app.send_follow_up(&id, crate::steward::tests::typed(to));
+    let send = |to: Value| h.app.steward.send_follow_up(&id, janus_steward::testkit::typed(to));
     let refused = send(json!({ "to": "employee", "employee": "nope", "goal": "整理" })).unwrap_err();
     assert!(refused.to_string().contains("没有这名数字员工"), "{refused}");
     let refused = send(json!({ "to": "agent", "agent": "nope", "goal": "整理" })).unwrap_err();
@@ -229,7 +230,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     assert!(h.app.k.db.follow_up(&id).unwrap().unwrap().sent.is_none(), "put back");
     assert!(h.app.k.db.dispatches(0).unwrap().is_empty(), "no dispatch left");
 
-    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     assert_eq!(view["followUps"]["chat"]["ownFolder"], "新的空目录", "{}", view["followUps"]["chat"]);
     assert!(view["followUps"]["chat"]["with"]["agent"].is_string(), "{}", view["followUps"]["chat"]);
     let sent = send(json!({ "to": "employee", "employee": "m1", "goal": "整理发布说明" })).unwrap();
@@ -247,7 +248,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
 
     let noted = wait_replies(&h.app, 1).await;
     assert!(noted[0].text.starts_with("和 m1 的对话 · 回复 · "), "{}", noted[0].text);
-    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     let f = &view["followUps"]["open"][0];
     assert_eq!(
         (&f["sent"]["solo"], &f["sent"]["to"], &f["sent"]["open"]),
@@ -274,14 +275,14 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
     let again = send(to).unwrap()["run"].as_str().unwrap().to_string();
     let row = h.app.k.db.record(&again).unwrap().unwrap();
     assert_eq!(row.workdir, folder.canonicalize().unwrap().display().to_string());
-    let view = h.app.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
+    let view = h.app.steward.steward_view(janus_base::lang::Lang::Zh, None).unwrap();
     assert_eq!(
         view["followUps"]["open"][0]["sent"]["to"],
         format!("和 {} 的对话", h.app.agents.agent(&agent).unwrap().name)
     );
 
     // Done, it does not go.
-    h.app.mark_follow_up(&id, Some(FollowUpState::Done)).unwrap();
+    h.app.steward.mark_follow_up(&id, Some(FollowUpState::Done)).unwrap();
     h.app.holding.delete_record(&again).await.unwrap();
     let done = send(json!({ "to": "employee", "employee": "m1", "goal": "整理" })).unwrap_err();
     assert!(done.to_string().contains("已经处理过了"), "{done}");
@@ -293,7 +294,7 @@ async fn a_follow_up_goes_to_a_chat_with_an_employee_or_an_agent() {
 /// model. Its goal says Janus found it.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
-    use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
+    use janus_steward::store::wiki::{FollowUp, NotedBy, Standing};
     let h = harness("steward-off-follow-up", &[("lead", false), ("m1", true)], json!({}));
     let f = |id: &str| FollowUp {
         id: id.into(),
@@ -306,15 +307,17 @@ async fn a_follow_up_is_kept_and_sent_with_the_steward_off() {
         page: None,
         sent: None,
     };
-    h.app.note_follow_up(&f("t1")).unwrap();
-    let again = h.app.note_follow_up(&f("t2")).unwrap_err();
+    h.app.steward.note_follow_up(&f("t1")).unwrap();
+    let again = h.app.steward.note_follow_up(&f("t2")).unwrap_err();
     assert!(again.to_string().contains("已经记着这一条了"), "{again}");
     let kept = h.app.k.db.follow_up("t1").unwrap().unwrap();
     assert_eq!(kept.by, NotedBy::Consolidation { consolidation: "t1".into(), detail: "整理补上的".into() });
 
     let to = json!({ "to": "employee", "employee": "m1", "goal": "补上发布流程的记忆" });
-    let chat =
-        h.app.send_follow_up("t1", crate::steward::tests::typed(to)).unwrap()["run"].as_str().unwrap().to_string();
+    let chat = h.app.steward.send_follow_up("t1", janus_steward::testkit::typed(to)).unwrap()["run"]
+        .as_str()
+        .unwrap()
+        .to_string();
     wait_until(&h.app, &chat, "the chat's first reply", |e| replied(e, "补上发布流程的记忆")).await;
     let _ = std::fs::remove_dir_all(&h.dir);
 }

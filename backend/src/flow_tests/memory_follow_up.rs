@@ -3,15 +3,15 @@
 //! whom, and the runs they were said in; one that kept none, or was undone, leaves none.
 
 use super::*;
-use crate::steward::store::teams::DispatchTarget;
-use crate::steward::store::wiki::WikiDb;
-use crate::steward::store::wiki::{NotedBy, Sent};
 use janus_base::lang::Lang;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::solos::SolosDb;
 use janus_kernel::testkit::TestRecords;
 use janus_model::record::RecordKind;
 use janus_solos::testkit::{remember, write_memory};
+use janus_steward::store::teams::DispatchTarget;
+use janus_steward::store::wiki::WikiDb;
+use janus_steward::store::wiki::{NotedBy, Sent};
 
 /// A delivered goal run of team `ws` whose members are 李雷 (the lead, `lead`) and 张小龙 (`m1`),
 /// in which checks failed at length, then the person said things to both and turned down a
@@ -114,11 +114,11 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     );
 
     // It ends again: still one.
-    h.app.note_consolidation_follow_up(&first).unwrap();
+    h.app.steward.note_consolidation_follow_up(&first).unwrap();
     assert_eq!(h.app.k.db.follow_ups(0).unwrap().len(), 1);
 
     // On the follow-ups page: where it came from, suggested to the recruiter, its goal whole.
-    let view = h.app.steward_view(Lang::Zh, None).unwrap();
+    let view = h.app.steward.steward_view(Lang::Zh, None).unwrap();
     let row = &view["followUps"]["open"][0];
     assert_eq!((row["source"].as_str(), row["sourceLabel"].as_str()), (Some("consolidation"), Some("团队记忆整理")));
     assert_eq!(row["suggest"], json!({ "employee": "recruiter", "name": "招聘顾问", "label": "交给 招聘顾问" }));
@@ -127,15 +127,17 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     let mut idle = recruiter.clone();
     idle["agent"] = json!("");
     h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &idle, now_ms()).unwrap();
-    assert!(h.app.steward_view(Lang::Zh, None).unwrap()["followUps"]["open"][0]["suggest"].is_null());
+    assert!(h.app.steward.steward_view(Lang::Zh, None).unwrap()["followUps"]["open"][0]["suggest"].is_null());
     h.app.k.db.put_config(ConfigKind::Employee, "recruiter", &recruiter, now_ms()).unwrap();
     assert!(goal.starts_with(&f.text) && goal.contains(detail) && goal.ends_with("拿不准的地方问用户。"), "{goal}");
     assert!(goal.chars().count() <= 2000, "it can be sent as it is");
 
     // Passed to the recruiter: a chat whose first message is that goal, the memory in it.
     let to = json!({ "to": "employee", "employee": "recruiter", "goal": goal });
-    let chat =
-        h.app.send_follow_up(&f.id, crate::steward::tests::typed(to)).unwrap()["run"].as_str().unwrap().to_string();
+    let chat = h.app.steward.send_follow_up(&f.id, janus_steward::testkit::typed(to)).unwrap()["run"]
+        .as_str()
+        .unwrap()
+        .to_string();
     wait_until(&h.app, &chat, "its first message", |e| has(e, "user.message")).await;
     let first_said = events(&h.app, &chat).into_iter().find(|e| e.kind.as_str() == "user.message").unwrap();
     let first_said = first_said.data.and_then(|d| d["text"].as_str().map(str::to_owned)).unwrap_or(first_said.text);
@@ -145,7 +147,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     let mut fixed = remember("测试命令（改正）");
     (fixed["id"], fixed["kind"]) = (json!("m-a"), json!("fact"));
     let facts = consolidate(&h, &[fixed]).await;
-    h.app.note_consolidation_follow_up(&facts).unwrap();
+    h.app.steward.note_consolidation_follow_up(&facts).unwrap();
     assert!(of(&facts).is_none(), "a fact is no correction of how to work");
 
     // Undone: the follow-up it left goes, and it is not noted again.
@@ -170,7 +172,7 @@ async fn a_consolidation_that_kept_corrections_leaves_one_follow_up_for_the_recr
     assert!(h.app.k.db.follow_up_sent(&left, (Some("ws"), Some(&failed)), None).unwrap());
     h.app.solos.undo_consolidation(&undone).unwrap();
     assert!(of(&undone).is_none(), "it goes with the consolidation");
-    h.app.note_consolidation_follow_up(&undone).unwrap();
+    h.app.steward.note_consolidation_follow_up(&undone).unwrap();
     assert!(of(&undone).is_none(), "an undone consolidation leaves none");
     assert_eq!(h.app.k.db.follow_ups(0).unwrap().len(), 1, "the one passed on stays");
     let _ = std::fs::remove_dir_all(&h.dir);

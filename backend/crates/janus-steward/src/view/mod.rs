@@ -1,0 +1,753 @@
+//! What the app shows of the steward, written here in the person's language: where setting it up
+//! stands, today (the brief, follow-ups with the team each can go to, what it did), the conversation, the sources, the wiki
+//! and the activity. The app only lays it out.
+
+mod activity;
+mod wechat;
+
+pub(crate) use wechat::brief_delivery;
+
+use crate::Steward;
+use crate::agent::work::Job;
+use crate::sidecar::Install;
+use crate::store::StewardDb;
+use crate::store::activity::{Activity, ActivityData, ActivityKind};
+use crate::store::wechat::WechatDb;
+use crate::store::wechat::WechatDelivery;
+use crate::store::{MessageKind, Via};
+use crate::wiki::store::Author;
+use crate::{Reads, Source, SourceKind};
+use activity::{kept, kind_label};
+use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_base::problem::Problem;
+use janus_base::text::Clock;
+use janus_base::tr;
+use serde_json::{Value, json};
+use wechat::{delivery, unanswered_because};
+
+const DAY_MS: i64 = 24 * 3600 * 1000;
+/// How many activity rows and conversation messages the view carries.
+const ACTIVITY_MAX: usize = 100;
+const MESSAGES_DAYS: i64 = 7;
+
+/// A source's line on its card.
+fn source_line(s: &Source, count: i64, collected: Option<&crate::sources::Collected>, l: Lang, c: &Clock) -> String {
+    if !s.enabled {
+        return tr!(l, "已暂停", "Paused");
+    }
+    if let Some(e) = collected.and_then(|got| got.error()) {
+        return Problem::of_error(e, l).title;
+    }
+    match &s.reads {
+        Reads::Notifications { apps, .. } if apps.is_empty() => {
+            return tr!(l, "还没选读哪些应用的通知", "No apps picked yet");
+        }
+        Reads::Sessions { janus, records } if janus.is_empty() && records.is_empty() => {
+            return tr!(l, "还没有会话目录，加一个", "No session folders yet; add one");
+        }
+        _ => {}
+    }
+    match collected {
+        Some(got) => tr!(l, "{count} 条 · {}收集", "{count} items · collected {}", c.date_time(got.at, l)),
+        None => tr!(l, "{count} 条", "{count} items"),
+    }
+}
+
+/// Counts in words, the ones above zero joined: 「记了 2 条跟进、提了 1 个收拾方案」.
+pub(super) fn joined(parts: Vec<(usize, String)>, l: Lang) -> Option<String> {
+    let parts: Vec<String> = parts.into_iter().filter(|(n, _)| *n > 0).map(|(_, s)| s).collect();
+    (!parts.is_empty()).then(|| parts.join(&tr!(l, "、", ", ")))
+}
+
+/// The line under the page's title: how many sources it watches and when it last looked.
+fn glance(enabled: usize, last: Option<i64>, c: &Clock, l: Lang) -> String {
+    match (enabled, last) {
+        (0, _) => tr!(l, "还没有在读的信息源", "No source is read yet"),
+        (n, Some(at)) => {
+            tr!(l, "看着 {n} 个信息源 · {}看过一遍", "Watching {n} sources · looked {}", c.date_time(at, l))
+        }
+        (n, None) => tr!(l, "看着 {n} 个信息源", "Watching {n} sources"),
+    }
+}
+
+/// The cards at the head of the context page, one line each: how many sources it reads, how many
+/// pages the wiki has, and how many things it did today (collections not counted, as the
+/// operations log does not list them).
+fn backstage_lines(reading: usize, pages: usize, did_today: usize, l: Lang) -> Value {
+    json!({
+        "sources": match reading {
+            0 => tr!(l, "还没有在读的", "None read yet"),
+            n => tr!(l, "{n} 个在读", "{n} read"),
+        },
+        "wiki": match pages {
+            0 => tr!(l, "还没有", "None yet"),
+            n => tr!(l, "{n} 页", "{n} pages"),
+        },
+        "activity": match did_today {
+            0 => tr!(l, "今天还没有", "None today"),
+            n => tr!(l, "今天 {n} 次", "{n} today"),
+        },
+    })
+}
+
+impl Steward {
+    /// Everything the app's steward page shows; `brief` picks the brief it shows (the latest
+    /// when none or unknown).
+    // @project-doc docs/interfaces/20261206-http_api_steward.md#steward_view
+    pub fn steward_view(&self, l: Lang, brief: Option<&str>) -> Result<Value> {
+        let c = self.k.clock();
+        let now = c.now;
+        let s = self.steward_settings()?;
+        let key_set = self.steward_key_set();
+        let thinking = self.thinking_row(&s, l);
+        let sources = self.k.db.list::<Source>()?;
+        let presets = self.connector_presets(&s, l)?;
+        let step = if s.model.is_empty() || !key_set {
+            Some("model")
+        } else if s.consented_at.is_none() {
+            Some("consent")
+        } else if sources.is_empty() {
+            Some("sources")
+        } else {
+            None
+        };
+        let doing = *self.state.doing.lock().unwrap();
+        let install = self.sidecar_install();
+        // What the conversation's agent is at: what the person waits on. The background's work
+        // shows where it lands (the wiki's line, an account's card, a folder's tidying).
+        let working = match (&install, doing.front_job()) {
+            (Install::Installing, _) => Some(tr!(
+                l,
+                "第一次用，正在准备管家的运行组件（约 100 MB）…",
+                "First use: getting the steward ready (about 100 MB)…"
+            )),
+            (_, Some(Job::Brief)) => Some(tr!(l, "正在写今天的简报…", "Writing today's brief…")),
+            (_, Some(_)) => Some(tr!(l, "正在想…", "Thinking…")),
+            _ => None,
+        };
+        // Since when the agent has been at it, for the page to count the wait; none while the
+        // runtime installs.
+        let working_since = match install {
+            Install::Installing => None,
+            _ => doing.front.map(|b| b.at),
+        };
+        let failure = match &install {
+            Install::Failed { error: e, .. } => {
+                let title = l.pick("管家的运行组件没装好", "The steward's runtime did not install");
+                let log = janus_base::util::file_tail(&self.k.cfg.layout.steward_log(), 15);
+                let p = janus_base::problem::install::read(e, &log, l.pick("管家", "the steward"), title, l);
+                Some(
+                    Problem { title: title.into(), ..p }
+                        .action(l.pick("重试", "Try Again"), janus_base::problem::Target::Retry)
+                        .logs(janus_base::problem::Logs::Steward),
+                )
+            }
+            // The conversation's newest, saying which and when: a brief that failed in the morning
+            // is not taken for the answer just given. The background's are on the wiki's line and
+            // the accounts' cards.
+            _ => self.failed_problem(&[Job::Reply, Job::Brief], &c, l),
+        };
+
+        let names: std::collections::HashMap<&str, String> =
+            sources.iter().map(|s| (s.id.as_str(), s.label(l))).collect();
+        let (midnight, _) = c.today();
+        let entries = self.k.db.activity(ACTIVITY_MAX)?;
+
+        // The conversation: the person's messages and the replies, each reply with what its run
+        // kept; a brief as a line that opens it on its own page.
+        let since = now - MESSAGES_DAYS * DAY_MS;
+        let week = self.k.db.activity_between(since, i64::MAX)?;
+        let look = self.undo_look();
+        // What became of the person's WeChat messages: under the answer, or under the message
+        // when it got none.
+        let (mut sent, mut unanswered) = (std::collections::HashMap::new(), std::collections::HashMap::new());
+        for (said, reply, d) in self.k.db.wechat_outcomes(since)? {
+            match reply {
+                Some(r) => sent.insert(r, delivery(d, l)),
+                None => unanswered.insert(said, unanswered_because(d, l)),
+            };
+        }
+        // A brief from before the conversation was cleared stays on its own page only.
+        let begun = self.k.db.conversation()?.since;
+        let rows: Vec<crate::store::Message> =
+            self.k.db.messages(since)?.into_iter().filter(|m| m.kind != MessageKind::Brief || m.at >= begun).collect();
+        let parts = self.team_message_parts_of(&rows, l)?;
+        let mut messages: Vec<Value> = rows
+            .iter()
+            .map(|m| {
+                let by: Vec<&Activity> = week.iter().filter(|e| e.by.as_deref() == Some(m.id.as_str())).collect();
+                Ok(json!({
+                    "id": m.id,
+                    "kind": m.kind,
+                    "text": match m.kind {
+                        MessageKind::Brief => tr!(
+                            l,
+                            "写了{}",
+                            "Wrote {}",
+                            crate::briefs::title(m.at, &c, l).to_lowercase()
+                        ),
+                        _ => m.text.clone(),
+                    },
+                    "at": c.time(m.at),
+                    "day": c.day(m.at, l),
+                    "kept": kept(&by, |e| self.undo_blocked(e, &look).is_none(), l),
+                    "via": m.via,
+                    // The person's messages from WeChat are marked so.
+                    "viaLabel": (m.kind == MessageKind::User && m.via == Via::Wechat).then(|| tr!(l, "微信", "WeChat")),
+                    // How an answer to WeChat went back; none while it is being answered or sent.
+                    "delivery": sent.get(&m.id).or(unanswered.get(&m.id)).cloned().flatten(),
+                    // The pictures the person sent with it, for the app to fetch and show.
+                    "images": m.images.iter().enumerate().map(|(i, p)| json!({
+                        "url": format!("/api/steward/images/{}/{}", m.id, i + 1),
+                        "mimeType": p.mime_type,
+                        "size": p.size,
+                    })).collect::<Vec<_>>(),
+                    // A team's note's parts, or the brief a brief's line opens; null for the others.
+                    "parts": match m.kind {
+                        MessageKind::Team => self.team_message_parts(m, &parts, l),
+                        MessageKind::Brief => json!({ "brief": m.id, "open": tr!(l, "查看", "Open") }),
+                        _ => Value::Null,
+                    },
+                    // Which connected accounts an answer looked into: 「查了 GitHub 2 次」.
+                    "looked": self.looked_tags(&m.looked, &sources, l),
+                    // The wiki pages its run was given by the names the person said: 「参考了 张三」.
+                    "pages": self.given_pages(&m.pages, l),
+                }))
+            })
+            .collect::<Result<_>>()?;
+        // Where the older conversation was folded into a summary: a row after the last message
+        // it reaches, the summary under it for the person to open.
+        if let Some(sum) = self.k.db.conversation()?.summary {
+            let at = rows.iter().position(|m| (m.at, m.id.as_str()) > (sum.upto_at, sum.upto_id.as_str()));
+            let row = json!({
+                "id": "summary",
+                "kind": "summary",
+                "text": sum.text,
+                "at": c.time(sum.at),
+                "day": c.day(sum.upto_at, l),
+                "line": tr!(l, "之前的对话已写成摘要", "The conversation before was folded into a summary"),
+                "detail": tr!(
+                    l,
+                    "{} 写成。对话长了，管家把较早的部分写成这份摘要，之后回答时看它和下面的对话；清空对话时一起清掉。",
+                    "Folded at {}. The conversation grew long, so the steward folded its older part into this summary and answers from it and what follows; clearing the conversation clears it too.",
+                    c.date_time(sum.at, l)
+                ),
+                "kept": [], "images": [], "looked": [], "pages": null, "parts": null,
+            });
+            messages.insert(at.unwrap_or(messages.len()), row);
+        }
+
+        let plans = self.tidy_plans_view(&sources, &c, l)?;
+        let counts = self.k.db.item_counts(0, i64::MAX)?;
+        let today = self.k.db.item_counts(midnight, i64::MAX)?;
+        let collected = self.state.collected.lock().unwrap().clone();
+        let source_rows: Vec<Value> = sources
+            .iter()
+            .map(|s| {
+                let count = counts.get(&s.id).copied().unwrap_or(0);
+                // A connected account's card, its line the card's status.
+                let card = match s.connector() {
+                    Some(k) => Some(self.connector_card(
+                        s,
+                        k,
+                        collected.get(&s.id),
+                        (count, today.get(&s.id).copied().unwrap_or(0) as usize),
+                        &c,
+                        l,
+                    )?),
+                    None => None,
+                };
+                let line = match &card {
+                    Some(card) => card["status"]["line"].as_str().unwrap_or_default().to_string(),
+                    None => source_line(s, count, collected.get(&s.id), l, &c),
+                };
+                let (path, janus, records) = match &s.reads {
+                    Reads::Folder { path, .. } | Reads::Notifications { path, .. } => (path.as_str(), &[][..], &[][..]),
+                    Reads::Sessions { janus, records } => ("", janus.as_slice(), records.as_slice()),
+                    Reads::Connector(_) => ("", &[][..], &[][..]),
+                };
+                Ok(json!({
+                    "id": s.id,
+                    "kind": s.kind(),
+                    "name": s.label(l),
+                    "enabled": s.enabled,
+                    "path": path,
+                    "records": records.iter().map(|r| json!({ "of": r.of, "path": r.path, "agent": r.of.profile().name() })).collect::<Vec<_>>(),
+                    // Janus's own conversations, each read (`on`) or not, for a sessions source: not
+                    // folders, so marked as Janus's own database (`tag`, `path`), with what of them.
+                    "janus": if s.kind() == SourceKind::Sessions {
+                        crate::JanusRecords::ALL
+                            .iter()
+                            .map(|&r| json!({
+                                "of": r,
+                                "label": r.label(l),
+                                "tag": tr!(l, "Janus 数据库", "Janus database"),
+                                "reads": r.reads(l),
+                                "path": self.k.cfg.layout.db(),
+                                "on": janus.contains(&r),
+                            }))
+                            .collect::<Vec<_>>()
+                    } else {
+                        vec![]
+                    },
+                    "apps": s.collected_apps().collect::<Vec<_>>(),
+                    "count": count,
+                    "line": line,
+                    // Why a folder, sessions or notifications source was not read; a connected
+                    // account says it on its card.
+                    "problem": collected
+                        .get(&s.id)
+                        .and_then(|c| c.error())
+                        .filter(|_| s.connector().is_none())
+                        .map(|e| Problem::of_error(e, l)),
+                    "connector": card,
+                    // A folder's tidying: how often, the choices, how it stands; null for the rest.
+                    "tidy": self.tidy_card(s, &plans, &c, l)?,
+                }))
+            })
+            .collect::<Result<_>>()?;
+        let last_look = sources
+            .iter()
+            .filter(|s| s.enabled)
+            .filter_map(|s| collected.get(&s.id).filter(|c| c.error().is_none()).map(|c| c.at))
+            .max();
+        let briefs = self.k.db.briefs()?;
+        let brief_at = s.brief_at.map(crate::DayMinute::text);
+        let no_brief = match &brief_at {
+            None => tr!(l, "还没有简报", "No brief yet"),
+            Some(at) => tr!(l, "还没有简报，每天 {at} 写一份", "No brief yet; one is written daily at {at}"),
+        };
+        // Briefs in WeChat are turned on only while connected; off, always.
+        let brief_wechat_enabled = s.brief_wechat || self.k.db.wechat_link()?.is_some();
+        let (wiki, pages) = self.wiki_view(&c, l)?;
+        let did_today = entries.iter().filter(|e| e.at >= midnight && kind_label(e.kind(), l).is_some()).count();
+        let reading = sources.iter().filter(|s| s.enabled).count();
+        Ok(json!({
+            "name": s.name(),
+            "backstage": backstage_lines(reading, pages, did_today, l),
+            "look": look_button(self.state.collecting_now.is_up(), doing.back, l),
+            "setup": {
+                "name": s.name,
+                "step": step,
+                // The setup's steps in order, `step` among them.
+                "steps": [
+                    { "id": "model", "label": tr!(l, "选模型", "Pick a model") },
+                    { "id": "consent", "label": tr!(l, "同意读取", "Consent") },
+                    { "id": "sources", "label": tr!(l, "加信息源", "Add sources") },
+                ],
+                "api": s.api,
+                // The formats the settings offer, each with the path it requests and its defaults.
+                "apis": crate::ApiKind::ALL.iter().map(|&k| api_choice(k, l)).collect::<Vec<_>>(),
+                "apisNote": tr!(
+                    l,
+                    "管家用你自己的模型接口，支持三种格式：OpenAI Chat Completions（OpenAI、OpenRouter、DeepSeek 和本机的模型服务大多用它）、OpenAI Responses 和 Anthropic Messages。",
+                    "The steward uses your own model endpoint, in one of three formats: OpenAI Chat Completions (what OpenAI, OpenRouter, DeepSeek and most local model servers speak), OpenAI Responses, or Anthropic Messages."
+                ),
+                "baseUrl": s.base_url,
+                "model": s.model,
+                // How hard the model thinks before it answers, among the levels it takes.
+                "thinking": thinking.at,
+                "thinkings": thinking.levels.iter().map(|&t| json!({ "id": t, "label": t.label(l) })).collect::<Vec<_>>(),
+                "thinkingNote": thinking.note,
+                "keySet": key_set,
+                "consented": s.consented_at.map(|t| c.date_time(t, l)),
+                // `HH:MM`, empty for no brief.
+                "briefAt": brief_at.clone().unwrap_or_default(),
+                // The time the daily brief takes when it is turned back on.
+                "briefDefault": crate::Settings::default().brief_at.map(crate::DayMinute::text),
+                // The briefs page's button that opens the daily brief's settings.
+                "briefLine": match &brief_at {
+                    None => tr!(l, "每日简报已关闭", "Daily brief off"),
+                    Some(at) => tr!(l, "每天 {at}", "Daily at {at}"),
+                },
+                // Where else each brief goes, one row per channel, with the field that saves it.
+                "briefTo": [{
+                    "field": "briefWechat",
+                    "label": tr!(l, "微信", "WeChat"),
+                    "on": s.brief_wechat,
+                    "enabled": brief_wechat_enabled,
+                    "note": if brief_wechat_enabled {
+                        tr!(
+                            l,
+                            "简报全文会经过微信的服务器。微信只在你最后一条消息后的 24 小时内能发，超过时等你下次在微信里说话再发。",
+                            "The whole brief goes through WeChat's servers. WeChat takes it only within 24 hours of your last message there; after that it waits until you next write."
+                        )
+                    } else {
+                        tr!(l, "先在「设置 › 管家」的「微信」里连上微信。", "Connect WeChat first, under WeChat in Settings › Steward.")
+                    },
+                }],
+                "organizeMinutes": s.organize_minutes,
+                "revisitAt": s.revisit_at.text(),
+                // Whether the conversation's agent may use the library's skills and MCP servers.
+                "library": {
+                    "on": s.library,
+                    "label": tr!(l, "使用资源库的 Skill 和 MCP 服务器", "Use the library's skills and MCP servers"),
+                    "note": tr!(
+                        l,
+                        "回答你和写简报时，管家能查资源库的 Skill、调用资源库里 MCP 服务器的工具。工具一调用就执行，包括会写入或发送的；每次调用都记进操作记录，不能撤销。",
+                        "When answering you and writing the brief, the steward can read the library's skills and call the tools of its MCP servers. A tool runs as soon as it is called, including ones that write or send; each call goes in the activity and cannot be undone."
+                    ),
+                },
+                // Whether the conversation's agent may run commands as the person.
+                "shell": {
+                    "on": s.shell,
+                    "label": tr!(l, "让管家运行命令", "Let the steward run commands"),
+                    "note": tr!(
+                        l,
+                        "回答你和写简报时，管家能以你的账号在这台 Mac 上运行 shell 命令，环境和你新开的终端一样：能读写和删除你的文件，能用本机命令的登录态，也能联网和发送。命令一调用就执行；每条命令都记进操作记录，不能撤销。",
+                        "When answering you and writing the brief, the steward can run shell commands on this Mac as you, with the environment of a new terminal of yours: it can read, change and delete your files, use the sign-ins of the commands here, and reach the network and send. A command runs as soon as it is called; each goes in the activity and cannot be undone."
+                    ),
+                },
+                // Whether chats and teams get 「关于你」, and what they get now.
+                "aboutYou": {
+                    "on": s.about_you,
+                    "label": tr!(l, "把「关于你」带给对话和团队", "Give chats and teams 「About you」"),
+                    "note": tr!(
+                        l,
+                        "Wiki「我」页的「做事的方式」「偏好」两节，在每个对话、任务和值班的会话开始时带给 Agent，也就会发给这些 Agent 的服务商。管家只把你自己说过的话写进这两节；会话开始后的修改从下一个会话起生效。每个团队还能在团队页单独关掉。",
+                        "The Ways of working and Preferences sections of your wiki page go to the agent when each chat, run and Loop session starts, and so to those agents' providers. The steward writes only what you said yourself into these sections; a change made after a session starts applies from the next one. Each team can turn it off on its page too."
+                    ),
+                    "line": self.about_you_line(l),
+                },
+                "withdrawNote": tr!(l, "撤回从下一次请求开始生效，已经发出的那一次收不回。", "Withdrawing applies from the next request; one already sent cannot be taken back."),
+                // The choices of how often it looks over what came in, worded.
+                "organizeChoices": crate::Settings::ORGANIZE_CHOICES.iter().map(|&m| json!({ "minutes": m, "label": organize_label(m, l) })).collect::<Vec<_>>(),
+                // The times the nightly revisit can be at, worded.
+                "revisitChoices": crate::Settings::revisit_choices().map(|m| json!({ "at": m.text(), "label": tr!(l, "每天 {}", "Daily at {}", m.text()) })).collect::<Vec<_>>(),
+                // What the add menu connects, and who the person is.
+                "presets": presets,
+                "parts": crate::sources::parts(&sources, &presets, l),
+                "privacy": self.privacy_view(&s, l)?,
+            },
+            // The teams page (how passing work on goes, which teams may get it) and the goals
+            // waiting for the person's go.
+            "teams": self.teams_view(&s, &c, l)?,
+            "working": working,
+            "workingSince": working_since,
+            "failure": failure,
+            "glance": glance(sources.iter().filter(|s| s.enabled).count(), last_look, &c, l),
+            "today": {
+                // The plans to tidy a folder waiting for the person.
+                "tidyPlans": plans,
+            },
+            "followUps": self.follow_ups_view(&c, l)?,
+            "brief": self.brief_detail(&briefs, brief, &names, &c, l)?,
+            "noBrief": no_brief,
+            "briefs": crate::briefs::brief_list(&briefs, &c, l),
+            "messages": messages,
+            "sources": source_rows,
+            "sessions": crate::sources::sessions_words(l),
+            "wiki": wiki,
+            "activity": self.activity_page(&entries, &briefs, &c, l)?,
+            "talkable": step.is_none() || step == Some("sources"),
+            "wechat": self.wechat_view(&c, l)?,
+        }))
+    }
+}
+
+/// 「现在收一遍」 on the sources page: greyed with what holds it while a collection the person
+/// asked for, or the background's work, is under way; a look asked for then would only wait.
+fn look_button(collecting: bool, back: Option<Job>, l: Lang) -> Value {
+    let label = match back {
+        _ if collecting => Some(tr!(l, "正在收…", "Collecting…")),
+        Some(Job::Collect) => Some(tr!(l, "正在收…", "Collecting…")),
+        Some(Job::Organize | Job::Revisit | Job::Merge) => Some(tr!(l, "归纳中", "Organizing")),
+        Some(Job::Reply | Job::Brief) | None => None,
+    };
+    json!({
+        "busy": label.is_some(),
+        "label": label.unwrap_or_else(|| tr!(l, "现在收一遍", "Collect Now")),
+    })
+}
+
+impl Steward {
+    /// The newest failure of `jobs`, as the page says it: which work and when as the title, what
+    /// went wrong and what to do after it.
+    pub(super) fn failed_problem(&self, jobs: &[Job], c: &Clock, l: Lang) -> Option<Problem> {
+        let failure = self.state.failure.lock().unwrap();
+        let (job, f) = jobs.iter().filter_map(|&j| failure.get(&j).map(|f| (j, f))).max_by_key(|(_, f)| f.at)?;
+        let what = match job {
+            Job::Reply => tr!(l, "回你的消息", "Answering your message"),
+            Job::Brief => tr!(l, "写简报", "Writing the brief"),
+            Job::Organize => tr!(l, "归纳新内容", "Organizing what came in"),
+            Job::Revisit => tr!(l, "回看 Wiki", "Revisiting the wiki"),
+            Job::Collect => tr!(l, "收集连接的账号", "Collecting the connected accounts"),
+            Job::Merge => tr!(l, "合并 Wiki 的冲突", "Merging the wiki's conflicts"),
+        };
+        let when = c.date_time(f.at, l);
+        let p = Problem::of_error(&f.error, l);
+        let why = &p.title;
+        let title = tr!(l, "{when} {what}没做成：{why}", "{what} failed ({when}): {why}");
+        Some(Problem { title, ..p }.logs(janus_base::problem::Logs::Steward))
+    }
+}
+
+/// One format the model settings offer: its name with the path it requests, what the address
+/// field says, and the placeholders.
+fn api_choice(k: crate::ApiKind, l: Lang) -> Value {
+    let (label, path, url) = (k.label(), k.path(), k.default_url());
+    let detail = match k {
+        crate::ApiKind::Anthropic => {
+            tr!(l, "请求「地址{path}」；留空用 {url}", "Requests <address>{path}; empty uses {url}")
+        }
+        _ => tr!(
+            l,
+            "请求「地址{path}」，地址一般以 /v1 结尾；留空用 {url}",
+            "Requests <address>{path}; the address usually ends in /v1; empty uses {url}"
+        ),
+    };
+    json!({
+        "api": k,
+        "label": tr!(l, "{label}（{path}）", "{label} ({path})"),
+        "detail": detail,
+        "urlHint": url,
+        "modelHint": match k { crate::ApiKind::Anthropic => "claude-sonnet-5-5", _ => "gpt-5" },
+    })
+}
+
+pub(super) fn organize_label(minutes: u32, l: Lang) -> String {
+    match minutes {
+        1440 => tr!(l, "每天", "Daily"),
+        60 => tr!(l, "每小时", "Hourly"),
+        m if m % 60 == 0 => {
+            let h = m / 60;
+            tr!(l, "每 {h} 小时", "Every {h} hours")
+        }
+        m => tr!(l, "每 {m} 分钟", "Every {m} minutes"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::activity::{activity_line, kept};
+    use super::wechat::why_unsent;
+    use super::*;
+    use crate::store::wechat::WechatDelivery as D;
+
+    /// Something not sent and a message not answered give the same reasons, except a message
+    /// part of whose answer went (answered), and one Janus stopped on (never answered now).
+    #[test]
+    fn what_did_not_go_to_wechat_says_why() {
+        let unanswered = |d| unanswered_because(d, Lang::En).map(|v| v["text"].as_str().unwrap().to_string());
+        for d in [D::Pending, D::Sending, D::Sent] {
+            assert_eq!((why_unsent(d, Lang::En), unanswered(d)), (None, None), "{d:?}");
+        }
+        assert_eq!(why_unsent(D::Partial, Lang::En).as_deref(), Some("only its first part went"));
+        assert_eq!(unanswered(D::Partial), None);
+        assert_eq!(why_unsent(D::Interrupted, Lang::En).as_deref(), Some("Janus stopped meanwhile"));
+        assert_eq!(
+            unanswered(D::Interrupted).as_deref(),
+            Some("Not answered: Janus stopped meanwhile; it is not answered")
+        );
+        let reasons = [
+            (D::Expired, "more than 24 hours later"),
+            (D::Lapsed, "the WeChat connection lapsed"),
+            (D::Network, "WeChat could not be reached"),
+            (D::Refused, "WeChat did not take it"),
+            (D::Disconnected, "WeChat was disconnected"),
+            (D::Failed, "the steward failed"),
+        ];
+        for (d, why) in reasons {
+            assert_eq!(why_unsent(d, Lang::En).as_deref(), Some(why));
+            assert_eq!(unanswered(d), Some(format!("Not answered: {why}")));
+        }
+        assert_eq!(why_unsent(D::Network, Lang::Zh).as_deref(), Some("连不上微信"));
+        let v = unanswered_because(D::Failed, Lang::Zh).unwrap();
+        assert_eq!((v["ok"].as_bool(), v["text"].as_str()), (Some(false), Some("没回答：管家出错了")));
+    }
+
+    /// Each activity row says what the steward did, with the names and counts it did it with.
+    #[test]
+    fn each_log_row_says_what_was_done() {
+        use crate::store::activity::AnsweredLog;
+        use crate::store::activity::BriefLog;
+        use crate::store::activity::CollectedLog;
+        use crate::store::activity::DispatchedFrom;
+        use crate::store::activity::DispatchedLog;
+        use crate::store::activity::DraftedLog;
+        use crate::store::activity::FollowUpChangedLog;
+        use crate::store::activity::FollowUpClosedLog;
+        use crate::store::activity::FollowUpLog;
+        use crate::store::activity::FollowUpWas;
+        use crate::store::activity::OrganizedLog;
+        use crate::store::activity::PassedTo;
+        use crate::store::activity::RelayedLog;
+        use crate::store::activity::RevisitedLog;
+        use crate::store::activity::StoppedLog;
+        use crate::store::activity::SuggestedLog;
+        use crate::store::activity::TidiedLog;
+        use crate::store::activity::TidyLookedLog;
+        use crate::store::activity::WikiLog;
+        let row = |data: ActivityData| {
+            activity_line(&Activity { id: "l".into(), by: None, data, at: 0, undone_at: None }, Lang::En)
+        };
+        let s = |x: &str| x.to_string();
+        let team = || PassedTo::Team { team: s("Site") };
+        let chat = || PassedTo::Chat { with: s("Codex") };
+        let wiki = |author| {
+            ActivityData::Wiki(WikiLog { page: s("people/ada.md"), commit: s("c"), author, line: s("added her role") })
+        };
+        assert!(row(wiki(Author::Steward)).starts_with("Changed "), "{}", row(wiki(Author::Steward)));
+        assert!(row(wiki(Author::Person)).starts_with("You changed "));
+        assert!(row(wiki(Author::Sync)).ends_with(": added her role"));
+        let rows = [
+            (
+                ActivityData::Suggested(SuggestedLog { suggestion: s("g"), page: s("Ada"), text: s("fix the date") }),
+                "Suggested changing what you wrote in Ada: fix the date",
+            ),
+            (
+                ActivityData::FollowUp(FollowUpLog { follow_up: s("f"), text: s("call Bob") }),
+                "Noted a follow-up: call Bob",
+            ),
+            (
+                ActivityData::FollowUpChanged(FollowUpChangedLog {
+                    follow_up: s("f"),
+                    text: s("call Bob"),
+                    due: None,
+                    was: FollowUpWas { text: s("x"), due: None },
+                    why: s("moved"),
+                }),
+                "Changed the follow-up \"call Bob\": moved",
+            ),
+            (
+                ActivityData::FollowUpClosed(FollowUpClosedLog {
+                    follow_up: s("f"),
+                    text: s("call Bob"),
+                    why: s("done"),
+                }),
+                "Closed the follow-up \"call Bob\": done",
+            ),
+            (ActivityData::Organized(OrganizedLog { since: 0, until: 1, count: 4 }), "Organized 4 new items"),
+            (ActivityData::Revisited(RevisitedLog { changed: 0 }), "Revisited the wiki: nothing needed changing"),
+            (ActivityData::Revisited(RevisitedLog { changed: 2 }), "Revisited the wiki: 2 changes"),
+            (
+                ActivityData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 0 }),
+                "Collected Mail: kept 3",
+            ),
+            (
+                ActivityData::Collected(CollectedLog { source: s("s"), name: s("Mail"), kept: 3, skipped: 1 }),
+                "Collected Mail: kept 3, left 1",
+            ),
+            (ActivityData::Brief(BriefLog { brief: s("b"), collected: vec![] }), ""),
+            (
+                ActivityData::Dispatched(DispatchedLog {
+                    from: DispatchedFrom::FollowUp(s("f")),
+                    run: s("r"),
+                    to: team(),
+                    goal: s("ship"),
+                }),
+                "Dispatched to the Site team: ship",
+            ),
+            (
+                ActivityData::Dispatched(DispatchedLog {
+                    from: DispatchedFrom::Dispatch(s("d")),
+                    run: s("r"),
+                    to: chat(),
+                    goal: s("ship"),
+                }),
+                "Dispatched to the chat with Codex: ship",
+            ),
+            (
+                ActivityData::Drafted(DraftedLog { dispatch: s("d"), to: team(), goal: s("ship"), code: 3 }),
+                "Drafted draft 3 for the Site team: ship, for your go",
+            ),
+            (
+                ActivityData::Relayed(RelayedLog { run: s("r"), to: team(), text: s("hurry") }),
+                "Passed on to the Site team: hurry",
+            ),
+            (
+                ActivityData::Answered(AnsweredLog { run: s("r"), to: team(), n: 2, answer: s("yes") }),
+                "Replied to the Site team #2 for you: yes",
+            ),
+            (ActivityData::Stopped(StoppedLog { run: s("r"), to: team() }), "Stopped the run of the Site team"),
+            (ActivityData::Stopped(StoppedLog { run: s("r"), to: chat() }), "Stopped the turn of the chat with Codex"),
+            (
+                ActivityData::TidyLooked(TidyLookedLog {
+                    source: s("s"),
+                    name: s("Downloads"),
+                    plan: Some(s("p")),
+                    count: 5,
+                }),
+                "Looked at Downloads: proposed a plan of 5 changes, for your go",
+            ),
+            (
+                ActivityData::TidyLooked(TidyLookedLog { source: s("s"), name: s("Downloads"), plan: None, count: 0 }),
+                "Looked at Downloads: nothing to tidy",
+            ),
+            (
+                ActivityData::Tidied(TidiedLog {
+                    plan: s("p"),
+                    source: s("s"),
+                    path: s("/d"),
+                    title: s("Downloads"),
+                    done: vec![],
+                    skipped: vec![],
+                }),
+                "Tidied \"Downloads\" as you said: 0 changes",
+            ),
+            (
+                ActivityData::Tidied(TidiedLog {
+                    plan: s("p"),
+                    source: s("s"),
+                    path: s("/d"),
+                    title: s("Downloads"),
+                    done: vec![],
+                    skipped: vec![s("a")],
+                }),
+                "Tidied \"Downloads\" as you said: 0 changes, 1 left alone",
+            ),
+        ];
+        for (data, said) in rows {
+            assert_eq!(row(data), said);
+        }
+    }
+
+    /// A command shows as one line however long it is, the whole of it on hover (`detail`); the
+    /// commands of one reply are one chip under it, saying how many ran and how many went wrong,
+    /// and the other rows of the reply stay as they are.
+    #[test]
+    fn commands_show_as_one_line_and_a_replys_as_one_chip() {
+        use crate::store::activity::{FollowUpLog, RanEnd, RanLog};
+        let ran = |id: &str, command: &str, end, ms| Activity {
+            id: id.into(),
+            by: Some("m".into()),
+            data: ActivityData::Ran(RanLog { command: command.into(), end, ms }),
+            at: 0,
+            undone_at: None,
+        };
+        let script = "ego-browser nodejs <<'EOF'\nconst task = await taskSpace(3);\nEOF";
+        let long = format!("echo {}", "x".repeat(100));
+        let ok = RanEnd::Exited { code: 0 };
+        let rows = [
+            ran("a", script, ok.clone(), 1200),
+            Activity {
+                id: "f".into(),
+                by: Some("m".into()),
+                data: ActivityData::FollowUp(FollowUpLog { follow_up: "f".into(), text: "call Bob".into() }),
+                at: 0,
+                undone_at: None,
+            },
+            ran("b", &long, RanEnd::Exited { code: 1 }, 300),
+            ran("c", "ls", ok.clone(), 0),
+        ];
+        assert_eq!(activity_line(&rows[0], Lang::Zh), "运行了 ego-browser nodejs <<'EOF' …（1 秒）");
+        let clipped = activity_line(&rows[2], Lang::En);
+        assert_eq!(clipped, format!("Ran echo {} …: exit code 1 (0s)", "x".repeat(55)));
+        assert_eq!(activity_line(&rows[3], Lang::En), "Ran ls (0s)");
+
+        let chips = kept(&rows.iter().collect::<Vec<_>>(), |_| false, Lang::Zh);
+        let said: Vec<(&str, &str)> =
+            chips.iter().map(|c| (c["label"].as_str().unwrap(), c["text"].as_str().unwrap())).collect();
+        assert_eq!(said, [("Shell", "运行了 3 条命令，1 条没正常结束（共 2 秒）"), ("跟进", "call Bob")]);
+        let detail = chips[0]["detail"].as_str().unwrap();
+        assert_eq!(detail.lines().count(), 3, "{detail}");
+        assert!(detail.lines().nth(1).unwrap().contains("退出码 1"), "{detail}");
+
+        // One command is its own line, the whole of it in detail when the line shows part of it.
+        let one = |r: &Activity| kept(&[r], |_| false, Lang::Zh).remove(0);
+        assert_eq!(one(&rows[0])["text"], "运行了 ego-browser nodejs <<'EOF' …（1 秒）");
+        assert_eq!(one(&rows[0])["detail"], script);
+        assert_eq!(one(&rows[3])["detail"], serde_json::Value::Null);
+    }
+}

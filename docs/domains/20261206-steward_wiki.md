@@ -5,7 +5,7 @@
 <a id="wiki"></a>
 ## Wiki
 
-管家对用户的了解是一个 Wiki：`data/steward/wiki/` 下一页一个 Markdown 文件，文件就是它知道的全部。用户在应用里读和改，也可以把这个文件夹当作 Obsidian 的库直接改。文件夹是一个 Git 仓库，每次改动是一个提交，提交的作者说是谁改的；代码在 `backend/src/steward/wiki/`（`page.rs` 读写一页，`store.rs` 管文件和 Git，`edit.rs` 是管家改页的规则）。结构参照用户之前的 Linger 和 loom：人、组织、项目各一页，主题页写成概念页，每天一页日记，不另设分析层。
+管家对用户的了解是一个 Wiki：`data/steward/wiki/` 下一页一个 Markdown 文件，文件就是它知道的全部。用户在应用里读和改，也可以把这个文件夹当作 Obsidian 的库直接改。文件夹是一个 Git 仓库，每次改动是一个提交，提交的作者说是谁改的；代码在 `backend/crates/janus-steward/src/wiki/`（`page.rs` 读写一页，`store.rs` 管文件和 Git，`edit.rs` 是管家改页的规则）。结构参照用户之前的 Linger 和 loom：人、组织、项目各一页，主题页写成概念页，每天一页日记，不另设分析层。
 
 **Wiki 给别的能力用**：回答前先查 Wiki；写简报时请求里列出 Wiki 改过的页和最近两天的日记页，管家按需读；跟进的 `page` 存页名，那一页上列出相关的跟进（跟进本身只在数据库里，不写进文件）。
 
@@ -111,7 +111,7 @@ Janus 在最上层另写两个文件，都不算页：`index.md` 按种类列出
 <a id="remote"></a>
 ## 同步到 Git 仓库
 
-用户在 Wiki 页上填一个自己的 Git 仓库，Wiki 和它的历史就一直同步过去：备份，也是 Wiki 到别的 Mac 的路。决策见 [ADR：管家的 Wiki 同步到用户自己的 Git 仓库](../decisions/20261207-wiki_git_remote.md)，安全边界见[管家的 Wiki 同步](../operations/20261206-security_steward.md#steward_wiki_remote)。代码在 `backend/src/steward/wiki/remote.rs`（连接、拉取、推送）和 `merge.rs`（合并）。
+用户在 Wiki 页上填一个自己的 Git 仓库，Wiki 和它的历史就一直同步过去：备份，也是 Wiki 到别的 Mac 的路。决策见 [ADR：管家的 Wiki 同步到用户自己的 Git 仓库](../decisions/20261207-wiki_git_remote.md)，安全边界见[管家的 Wiki 同步](../operations/20261206-security_steward.md#steward_wiki_remote)。代码在 `backend/crates/janus-steward/src/wiki/remote.rs`（连接、拉取、推送）和 `merge.rs`（合并）。
 
 **连接**（`POST /api/steward/wiki/remote`）：先测五项，结果逐项返回给页面，有一项没过就不保存。
 

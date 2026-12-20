@@ -1,10 +1,10 @@
 //! Upgrades of the steward's data up to version 61, read with today's code.
 
 use super::*;
-use crate::steward::store::StewardDb;
-use crate::steward::store::teams::StewardTeamsDb;
-use crate::steward::store::wechat::WechatDb;
-use crate::steward::store::wiki::WikiDb;
+use janus_steward::store::StewardDb;
+use janus_steward::store::teams::StewardTeamsDb;
+use janus_steward::store::wechat::WechatDb;
+use janus_steward::store::wiki::WikiDb;
 
 /// Version 37: the assistant's settings get a name, empty (Janus) for the ones saved before it.
 #[test]
@@ -124,8 +124,8 @@ fn messages_say_they_were_said_in_the_app() {
     rewind(&conn, 43);
     drop(conn);
     let (db, _) = open_db(&path).unwrap();
-    let via: Vec<crate::steward::store::Via> = db.messages(0).unwrap().into_iter().map(|m| m.via).collect();
-    assert_eq!(via, [crate::steward::store::Via::App, crate::steward::store::Via::App]);
+    let via: Vec<janus_steward::store::Via> = db.messages(0).unwrap().into_iter().map(|m| m.via).collect();
+    assert_eq!(via, [janus_steward::store::Via::App, janus_steward::store::Via::App]);
     assert!(db.wechat_link().unwrap().is_none());
     drop(db);
     let conn = Connection::open(&path).unwrap();
@@ -211,7 +211,7 @@ fn messages_from_before_pictures_have_none() {
     drop(conn);
     let (db, _) = open_db(&path).unwrap();
     let m = db.messages(0).unwrap();
-    assert_eq!((m[0].text.as_str(), m[0].via, m[0].images.len()), ("你好", crate::steward::store::Via::Wechat, 0));
+    assert_eq!((m[0].text.as_str(), m[0].via, m[0].images.len()), ("你好", janus_steward::store::Via::Wechat, 0));
 }
 
 /// Version 48: the assistant's settings say briefs do not go to WeChat until the person chooses
@@ -271,8 +271,8 @@ fn todos_become_follow_ups_and_the_memory_goes() {
     let activity = db.activity(10).unwrap();
     assert_eq!(activity.len(), 1, "the memory's row is gone");
     assert_eq!(activity[0].by.as_deref(), Some("a1"));
-    let noted = crate::steward::store::activity::FollowUpLog { follow_up: "t1".into(), text: "回复王总".into() };
-    assert_eq!(activity[0].data, crate::steward::store::activity::ActivityData::FollowUp(noted));
+    let noted = janus_steward::store::activity::FollowUpLog { follow_up: "t1".into(), text: "回复王总".into() };
+    assert_eq!(activity[0].data, janus_steward::store::activity::ActivityData::FollowUp(noted));
     drop(db);
     let conn = Connection::open(&path).unwrap();
     let tables: i64 = conn
@@ -305,7 +305,7 @@ fn the_assistant_becomes_the_steward() {
     .unwrap();
     conn.execute(
         "INSERT INTO configs (kind, id, data, updated_at) VALUES ('assistant', 'assistant', ?1, 0)",
-        params![serde_json::to_string(&crate::steward::Settings::default()).unwrap()],
+        params![serde_json::to_string(&janus_steward::Settings::default()).unwrap()],
     )
     .unwrap();
     let source = json!({ "id": "s1", "kind": "folder", "name": "下载", "enabled": true, "path": "/d", "records": [], "janus": [],
@@ -366,8 +366,8 @@ fn the_assistant_becomes_the_steward() {
 /// changes nothing.
 #[test]
 fn wiki_pages_go_into_folders_for_their_kind() {
-    use crate::steward::wiki::store::{Author, Store};
     use janus_base::lang::Lang;
+    use janus_steward::wiki::store::{Author, Store};
     let path = temp_path("wiki-folders");
     let home = home_of(&path).to_path_buf();
     drop(open_db(&path).unwrap());
@@ -411,8 +411,8 @@ fn wiki_pages_go_into_folders_for_their_kind() {
 /// Running it again changes nothing.
 #[test]
 fn suggestions_name_their_page_by_its_path() {
-    use crate::steward::wiki::store::{Author, Store};
     use janus_base::lang::Lang;
+    use janus_steward::wiki::store::{Author, Store};
     let path = temp_path("suggestion-paths");
     let home = home_of(&path).to_path_buf();
     drop(open_db(&path).unwrap());
@@ -466,7 +466,7 @@ fn follow_ups_have_a_state() {
         let f = db.follow_up(id).unwrap().unwrap();
         (f.state(), f.standing.closed_at())
     };
-    use crate::steward::store::wiki::FollowUpState;
+    use janus_steward::store::wiki::FollowUpState;
     assert_eq!(state("open"), (FollowUpState::Open, None));
     assert_eq!(state("done"), (FollowUpState::Done, Some(5)));
     assert_eq!(state("closed"), (FollowUpState::Closed, Some(6)));
@@ -618,13 +618,13 @@ fn what_was_handed_off_went_to_teams() {
     drop(conn);
     let (db, _) = open_db(&path).unwrap();
     let d = db.dispatch_of_run("r1").unwrap().unwrap();
-    assert_eq!(d.to, crate::steward::store::teams::DispatchTo::Team("ws".into()));
+    assert_eq!(d.to, janus_steward::store::teams::DispatchTo::Team("ws".into()));
     assert_eq!(d.chat_sends, 0);
     drop(db);
     let mut conn = Connection::open(&path).unwrap();
     let sent: String = conn.query_row("SELECT data FROM steward_activity WHERE id = 'a1'", [], |r| r.get(0)).unwrap();
-    let log: crate::steward::store::activity::DispatchedLog = serde_json::from_str(&sent).unwrap();
-    assert_eq!(log.to, crate::steward::store::activity::PassedTo::Team { team: "ws".into() });
+    let log: janus_steward::store::activity::DispatchedLog = serde_json::from_str(&sent).unwrap();
+    assert_eq!(log.to, janus_steward::store::activity::PassedTo::Team { team: "ws".into() });
     let brief: String = conn.query_row("SELECT data FROM steward_activity WHERE id = 'a2'", [], |r| r.get(0)).unwrap();
     assert_eq!(brief, r#"{"id":"m1"}"#, "other rows are left as they were");
     let origin: i64 = conn
@@ -695,7 +695,7 @@ fn items_say_where_they_came_from() {
 /// back the same way it was before; a second run changes nothing.
 #[test]
 fn connectors_keep_only_their_own_way() {
-    use crate::steward::connectors::{McpLogin, Transport, Way};
+    use janus_steward::connectors::{McpLogin, Transport, Way};
     let path = temp_path("connector-ways");
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
@@ -735,7 +735,7 @@ fn connectors_keep_only_their_own_way() {
     assert_eq!(kept("c4"), (None, None, None));
     assert_eq!(kept("c5"), (Some(json!("sse")), Some(json!("token")), Some(json!("Authorization"))));
     assert_eq!(kept("c6"), (Some(json!("http")), Some(json!("none")), None));
-    let way = |id: &str| db.get::<crate::steward::Source>(id).unwrap().unwrap().connector().unwrap().way.clone();
+    let way = |id: &str| db.get::<janus_steward::Source>(id).unwrap().unwrap().connector().unwrap().way.clone();
     assert_eq!(way("c1"), Way::Mcp { transport: Transport::Http, login: McpLogin::Oauth });
     assert_eq!(way("c2"), Way::Mcp { transport: Transport::Http, login: McpLogin::Token { header: "X-Token".into() } });
     assert_eq!(way("c3"), Way::Mail);
@@ -759,7 +759,7 @@ fn steward_settings_share_the_app_id() {
     let path = temp_path("steward-settings-app-id");
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
-    let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+    let mut s = serde_json::to_value(janus_steward::Settings::default()).unwrap();
     s["name"] = json!("小管");
     conn.execute(
         "INSERT INTO configs (kind, id, data, updated_at) VALUES ('steward', 'app', ?1, 0)",
@@ -772,7 +772,7 @@ fn steward_settings_share_the_app_id() {
 
     let (db, report) = open_db(&path).unwrap();
     assert_eq!(changed(&report), [(114, 1), (123, 4), (124, 2)]);
-    assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().name, "小管");
+    assert_eq!(db.app_setting::<janus_steward::Settings>().unwrap().name, "小管");
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(config(&conn, "steward", "app")["name"], "小管");
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -786,11 +786,11 @@ fn steward_settings_share_the_app_id() {
 /// revisit is at 03:00, as it was.
 #[test]
 fn accounts_and_the_revisit_keep_the_times_they_had() {
-    use crate::steward::connectors::CollectEvery;
+    use janus_steward::connectors::CollectEvery;
     let path = temp_path("steward-intervals");
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
-    let mut s = serde_json::to_value(crate::steward::Settings::default()).unwrap();
+    let mut s = serde_json::to_value(janus_steward::Settings::default()).unwrap();
     s.as_object_mut().unwrap().remove("revisitAt");
     conn.execute("UPDATE configs SET data = ?1 WHERE kind = 'steward' AND id = 'app'", params![s.to_string()]).unwrap();
     conn.execute(
@@ -829,11 +829,11 @@ fn accounts_and_the_revisit_keep_the_times_they_had() {
         ["c1", "c2", "c3", "c4", "c5"].map(stored),
         [Some(json!("5m")), Some(json!("5m")), Some(json!("15m")), Some(json!("15m")), None]
     );
-    let every = |id: &str| db.get::<crate::steward::Source>(id).unwrap().unwrap().connector().unwrap().every;
+    let every = |id: &str| db.get::<janus_steward::Source>(id).unwrap().unwrap().connector().unwrap().every;
     assert_eq!(every("c3"), CollectEvery::Minutes15);
     assert_eq!(every("c5"), CollectEvery::Minutes15, "Notes at its preset's");
     assert_eq!(config(&conn, "steward", "app")["revisitAt"], 180);
-    assert_eq!(db.app_setting::<crate::steward::Settings>().unwrap().revisit_at.text(), "03:00");
+    assert_eq!(db.app_setting::<janus_steward::Settings>().unwrap().revisit_at.text(), "03:00");
     drop(conn);
     let mut conn = Connection::open(&path).unwrap();
     let tx = conn.transaction().unwrap();
@@ -846,8 +846,8 @@ fn accounts_and_the_revisit_keep_the_times_they_had() {
 /// changes nothing.
 #[test]
 fn follow_ups_there_were_the_stewards_and_went_to_teams() {
-    use crate::steward::store::teams::{Asked, DispatchTarget};
-    use crate::steward::store::wiki::NotedBy;
+    use janus_steward::store::teams::{Asked, DispatchTarget};
+    use janus_steward::store::wiki::NotedBy;
     let path = temp_path("follow-up-sources");
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();
@@ -871,7 +871,7 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
     assert_eq!((never.by, never.sent), (NotedBy::Steward, None));
     let d = db.dispatch("d1").unwrap().unwrap();
     let Asked::Message(said) = &d.asked else { panic!("a message's: {:?}", d.asked) };
-    assert_eq!((said.id.as_str(), said.via, said.words.as_str()), ("u1", crate::steward::store::Via::Wechat, "修白屏"));
+    assert_eq!((said.id.as_str(), said.via, said.words.as_str()), ("u1", janus_steward::store::Via::Wechat, "修白屏"));
     drop(db);
     let mut conn = Connection::open(&path).unwrap();
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
@@ -884,7 +884,7 @@ fn follow_ups_there_were_the_stewards_and_went_to_teams() {
 /// consolidation's is kept once, and a second run changes nothing.
 #[test]
 fn follow_ups_keep_the_consolidation_they_came_from() {
-    use crate::steward::store::wiki::{FollowUp, NotedBy, Standing};
+    use janus_steward::store::wiki::{FollowUp, NotedBy, Standing};
     let path = temp_path("follow-up-consolidations");
     drop(open_db(&path).unwrap());
     let conn = Connection::open(&path).unwrap();

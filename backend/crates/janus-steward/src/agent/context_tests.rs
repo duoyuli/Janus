@@ -1,0 +1,370 @@
+//! The conversation the steward answers from: one agent that stays, its context since the
+//! conversation was last cleared, across days, its older part folded into a summary the sidecar
+//! writes, kept by Janus and shown to the person; a message written while it answers goes into
+//! that run.
+
+use crate::Steward;
+use crate::agent::work::Job;
+use crate::store::StewardDb;
+use crate::store::{Message, MessageKind, Via};
+use crate::testkit::typed;
+use crate::tests::{ready, say, started};
+use janus_base::lang::Lang;
+use janus_base::util::now_ms;
+use serde_json::{Value, json};
+
+const DAY: i64 = 24 * 3600 * 1000;
+
+fn old(id: &str, kind: MessageKind, text: &str, at: i64) -> Message {
+    Message { id: id.into(), kind, text: text.into(), at, via: Via::App, images: vec![], looked: vec![], pages: vec![] }
+}
+
+fn texts(history: &Value) -> Vec<String> {
+    history.as_array().unwrap().iter().map(|m| m["text"].as_str().unwrap().to_string()).collect()
+}
+
+/// An answer sees the whole conversation since it was last cleared, not only today's, and not
+/// cut to its newest forty: what was said a week ago is still there, each message with its id.
+/// What came before the conversation began (an older brief) is not.
+#[tokio::test]
+async fn an_answer_goes_on_from_the_whole_conversation_across_days() {
+    let (app, _d) = ready("context-days");
+    let week = now_ms() - 7 * DAY;
+    app.k.db.add_message(&old("b-older", MessageKind::Brief, "更早的简报", week - DAY)).unwrap();
+    app.k.db.add_message(&old("u-old", MessageKind::User, "周五去上海", week)).unwrap();
+    app.k.db.add_message(&old("a-old", MessageKind::Reply, "记下了", week + 1)).unwrap();
+    for i in 0..50 {
+        app.k
+            .db
+            .add_message(&old(&format!("u{i:02}"), MessageKind::User, &format!("第 {i} 句"), now_ms() - DAY + i))
+            .unwrap();
+    }
+    // As an upgraded conversation: it began with its oldest message.
+    app.k.db.begin_conversation_at(week);
+    say(&app, "我周五去哪").await;
+    let s = started(&app);
+    let history = texts(&s["history"]);
+    assert_eq!(history.len(), 52, "every message since it began: {history:?}");
+    assert_eq!(history[0], "周五去上海");
+    assert_eq!(s["history"][0]["id"], "u-old", "each with its id, for a fold to say how far it reaches");
+    assert_eq!(s["summary"], Value::Null, "no summary yet");
+    assert!(!s["compaction"]["intro"].as_str().unwrap().is_empty(), "how to fold goes with every wake");
+}
+
+/// A clear begins the conversation anew: the messages go, the briefs stay on their page but out
+/// of the conversation, and so does the summary.
+#[tokio::test]
+async fn after_a_clear_nothing_from_before_goes_into_the_context() {
+    let (app, _d) = ready("context-clear");
+    say(&app, "第一句").await;
+    app.steward_brief().await.unwrap();
+    say(&app, "compact 第一句和简报的摘要").await;
+    assert!(app.k.db.conversation().unwrap().summary.is_some());
+    app.clear_steward_messages().unwrap();
+    assert_eq!(app.k.db.conversation().unwrap().summary, None, "the summary goes with the conversation");
+    assert_eq!(app.k.db.briefs().unwrap().len(), 1, "the brief stays on its page");
+    say(&app, "重新开始").await;
+    let s = started(&app);
+    assert_eq!(s["summary"], Value::Null);
+    assert!(texts(&s["history"]).is_empty(), "neither the brief nor anything before: {}", s["history"]);
+}
+
+/// The sidecar folds the older context into a summary: an answer keeps it, the next answer goes
+/// on from it and the messages after it, and the person sees it where the conversation was
+/// folded. A later fold reaches further, never back.
+#[tokio::test]
+async fn a_fold_is_kept_and_the_next_answer_goes_on_from_it() {
+    let (app, _d) = ready("context-fold");
+    say(&app, "第一句").await;
+    say(&app, "第二句").await;
+    say(&app, "compact 用户说了两句").await;
+    let sum = app.k.db.conversation().unwrap().summary.unwrap();
+    assert_eq!(sum.text, "用户说了两句");
+    let reply = app.k.db.messages(0).unwrap();
+    assert_eq!(sum.upto_id, reply[3].id, "it reaches the newest message of the history: the second answer");
+
+    say(&app, "第三句").await;
+    let s = started(&app);
+    assert_eq!(s["summary"], "用户说了两句");
+    assert_eq!(texts(&s["history"]), ["compact 用户说了两句", "收到"], "only what came after the summary");
+
+    let view = app.steward_view(Lang::Zh, None).unwrap();
+    let kinds: Vec<&str> = view["messages"].as_array().unwrap().iter().map(|m| m["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["user", "reply", "user", "reply", "summary", "user", "reply", "user", "reply"]);
+    let row = &view["messages"][4];
+    assert_eq!(row["text"], "用户说了两句");
+    assert_eq!(row["line"], "之前的对话已写成摘要");
+    assert!(row["detail"].as_str().unwrap().contains("清空对话时一起清掉"), "{}", row["detail"]);
+
+    // A fold that reached less far than the one before keeps the summary, not the boundary.
+    let earlier = reply[0].id.clone();
+    assert!(app.k.db.keep_summary("更新的摘要", Some(&earlier), now_ms()).unwrap());
+    let again = app.k.db.conversation().unwrap().summary.unwrap();
+    assert_eq!((again.text.as_str(), again.upto_id.as_str()), ("更新的摘要", sum.upto_id.as_str()));
+    // One without any of the history (only the wake's own words) replaces the summary in place.
+    assert!(app.k.db.keep_summary("只有这次的", None, now_ms()).unwrap());
+    assert_eq!(app.k.db.conversation().unwrap().summary.unwrap().upto_id, sum.upto_id);
+}
+
+/// What is not kept: one without any of the history and no summary before, one reaching a
+/// message the clear took, and any after the consent was withdrawn.
+#[tokio::test]
+async fn folds_that_are_not_kept() {
+    let (app, _d) = ready("context-not-kept");
+    say(&app, "第一句").await;
+    let first = app.k.db.messages(0).unwrap()[0].id.clone();
+    assert!(!app.k.db.keep_summary("没有历史", None, now_ms()).unwrap(), "nothing of the history, nothing before");
+    assert!(!app.k.db.keep_summary("清空前的", Some("u-gone"), now_ms()).unwrap(), "a message the clear took");
+    app.steward_consent(typed(json!({ "agree": false }))).unwrap();
+    app.keep_steward_summary("撤回后的", Some(&first));
+    assert_eq!(app.k.db.conversation().unwrap().summary, None, "nothing kept once the consent is withdrawn");
+}
+
+/// Deleting all the steward's data takes the summary too.
+#[tokio::test]
+async fn forgetting_the_steward_takes_the_summary() {
+    let (app, _d) = ready("context-forget");
+    say(&app, "第一句").await;
+    say(&app, "compact 摘要").await;
+    assert!(app.k.db.conversation().unwrap().summary.is_some());
+    app.forget_steward().unwrap();
+    let c = app.k.db.conversation().unwrap();
+    assert_eq!((c.since, c.summary), (0, None), "as if it began at the start, with nothing summarized");
+}
+
+/// The conversation's agent stays: the next message goes to the same process, its context going
+/// on, and what came into the conversation in between (Janus's ask for the brief, and the brief)
+/// goes in before it. A clear, or
+/// other model settings, start another.
+#[tokio::test]
+async fn the_agent_stays_from_one_message_to_the_next() {
+    let (app, _d) = ready("context-stays");
+    say(&app, "第一句").await;
+    let first = started(&app)["pid"].clone();
+    app.steward_brief().await.unwrap();
+    say(&app, "第二句").await;
+    let s = started(&app);
+    assert_eq!(s["pid"], first, "the same agent");
+    let history = texts(&s["history"]);
+    assert_eq!(history[..2], ["第一句", "收到"]);
+    assert!(
+        history.len() == 4 && history[2].contains("写今天的简报") && history[3].starts_with("今日简报"),
+        "the ask for the brief and the brief went in between: {history:?}"
+    );
+    say(&app, "第三句").await;
+    assert_eq!(texts(&started(&app)["history"]).len(), 6, "nothing twice");
+
+    app.clear_steward_messages().unwrap();
+    say(&app, "清空之后").await;
+    let s = started(&app);
+    assert_ne!(s["pid"], first, "a clear starts another");
+    assert!(texts(&s["history"]).is_empty());
+    let after = s["pid"].clone();
+    app.save_steward_settings(typed(json!({ "model": "another-model" }))).unwrap();
+    say(&app, "换了模型").await;
+    let s = started(&app);
+    assert_ne!(s["pid"], after, "another model, another agent");
+    assert_eq!(s["model"], "another-model");
+    assert_eq!(texts(&s["history"]), ["清空之后", "收到"], "going on from what was kept");
+}
+
+/// How hard the model thinks goes to the sidecar, high unless the person lowers it; lowered, the
+/// conversation's agent starts again with it, going on from the conversation. A level the
+/// settings do not know is refused before anything is saved.
+#[tokio::test]
+async fn the_agent_thinks_at_the_level_the_person_sets() {
+    let (app, _d) = ready("context-thinking");
+    say(&app, "第一句").await;
+    let s = started(&app);
+    assert_eq!(s["thinking"], "high");
+    let first = s["pid"].clone();
+    app.save_steward_settings(typed(json!({ "thinking": "low" }))).unwrap();
+    assert_eq!(app.steward_view(Lang::Zh, None).unwrap()["setup"]["thinking"], "low");
+    say(&app, "想少一点").await;
+    let s = started(&app);
+    assert_ne!(s["pid"], first, "another level, another agent");
+    assert_eq!(s["thinking"], "low");
+    assert_eq!(texts(&s["history"]), ["第一句", "收到"]);
+    assert!(serde_json::from_value::<crate::SettingsAsk>(json!({ "thinking": "ultra" })).is_err());
+    assert_eq!(app.steward_settings().unwrap().thinking, crate::ThinkingLevel::Low);
+}
+
+/// The levels to pick from are the model's own, as the sidecar reads them from pi's catalog
+/// once the model changes; a level the model does not take is neither offered nor saved, and
+/// one saved for another model shows as the nearest it takes.
+#[tokio::test]
+async fn the_levels_to_pick_are_the_models_own() {
+    let (app, _d) = ready("context-levels");
+    // Read once the model is known: one pi does not know takes the levels most servers take.
+    let setup = levels_of(&app, "关 低 中 高").await;
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("多数模型服务支持的级别"), "{setup}");
+    assert_eq!(setup["thinking"], "high");
+    let refused = app.save_steward_settings(typed(json!({ "thinking": "max" }))).unwrap_err();
+    assert_eq!(refused.to_string(), "这个模型不支持「最高」这一级思考");
+    app.save_steward_settings(typed(json!({ "thinking": "off" }))).unwrap();
+    // A model that cannot stop thinking: off shows as the lowest it takes, and max can be had.
+    app.save_steward_settings(typed(json!({ "model": "想得深" }))).unwrap();
+    let setup = levels_of(&app, "低 中 高 很高 最高").await;
+    assert_eq!(setup["thinking"], "low");
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("这个模型支持的级别"), "{setup}");
+    app.save_steward_settings(typed(json!({ "thinking": "max" }))).unwrap();
+    // One that cannot think: nothing to pick.
+    app.save_steward_settings(typed(json!({ "model": "不会思考" }))).unwrap();
+    let setup = until_setup(&app, |s| s["thinkingNote"].as_str().unwrap().contains("不会思考")).await;
+    assert_eq!((setup["thinking"].clone(), setup["thinkings"].clone()), (json!("off"), json!([])));
+}
+
+/// The model server's list of models comes first: the levels its entry for the model names are
+/// the ones to pick, asked with the key the way the API takes it, and the sidecar starts with
+/// them. An entry naming none leaves it to models.dev, then to pi's catalog.
+#[tokio::test]
+async fn the_levels_the_model_server_lists_come_first() {
+    let (app, _d) = ready("context-server-levels");
+    let model = "omlx/Qwen4-35B-A3B-oQ4";
+    let (url, asked) = model_server(json!({ "data": [
+        { "id": "other", "supported_reasoning_levels": [{ "effort": "max" }] },
+        { "id": model, "reasoning": true, "supported_reasoning_levels": [{ "effort": "none" }, { "effort": "low" }, { "effort": "high" }, { "effort": "xhigh" }] },
+        { "id": "silent-1", "reasoning": true }
+    ] }))
+    .await;
+    let set =
+        |m: &str| app.save_steward_settings(typed(json!({ "api": "anthropic", "baseUrl": url, "model": m }))).unwrap();
+    set(model);
+    let setup = levels_of(&app, "关 低 高 很高").await;
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("模型服务在模型列表里"), "{setup}");
+    let request = asked.lock().unwrap()[0].to_lowercase();
+    assert!(request.starts_with("get /v1/models "), "{request}");
+    assert!(request.contains("x-api-key: sk-secret-key-123") && request.contains("anthropic-version:"), "{request}");
+    // A level it lists that most servers do not take can be had; one it does not list cannot.
+    app.save_steward_settings(typed(json!({ "thinking": "xhigh" }))).unwrap();
+    assert!(app.save_steward_settings(typed(json!({ "thinking": "medium" }))).is_err());
+    say(&app, "你好").await;
+    assert_eq!(started(&app)["levels"], json!(["off", "low", "high", "xhigh"]), "the sidecar asks among them");
+    assert_eq!(started(&app)["thinking"], "xhigh");
+
+    // Named on models.dev: its levels, its word that a model cannot think taken.
+    let mut table = janus_agents::usage::prices::Table::default();
+    table.reasoning.insert(
+        "silent-1".into(),
+        json!({ "reasoning": true, "reasoning_options": [{ "type": "toggle" }, { "type": "effort", "values": ["low", "high", "max"] }] }),
+    );
+    table.reasoning.insert("plain-1".into(), json!({ "reasoning": false }));
+    janus_agents::testkit::use_prices(&app.agents, table);
+    set("silent-1");
+    let setup = levels_of(&app, "关 低 高 最高").await;
+    assert!(setup["thinkingNote"].as_str().unwrap().contains("models.dev"), "{setup}");
+    set("plain-1");
+    until_setup(&app, |s| s["thinkingNote"].as_str().unwrap().contains("不会思考")).await;
+    // Named nowhere: pi's catalog, or the levels most servers take.
+    set("想得深");
+    levels_of(&app, "低 中 高 很高 最高").await;
+}
+
+/// A model server on this machine answering every request with `list`, and what it was asked.
+async fn model_server(list: Value) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let asked = std::sync::Arc::new(std::sync::Mutex::new(vec![]));
+    let seen = asked.clone();
+    tokio::spawn(async move {
+        while let Ok((mut sock, _)) = listener.accept().await {
+            let mut buf = vec![0; 16384];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            seen.lock().unwrap().push(String::from_utf8_lossy(&buf[..n]).to_string());
+            let body = list.to_string();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = sock.write_all((head + &body).as_bytes()).await;
+        }
+    });
+    (url, asked)
+}
+
+/// The setup the steward's page shows once `done` holds for it.
+async fn until_setup(app: &Steward, done: impl Fn(&Value) -> bool) -> Value {
+    for _ in 0..500 {
+        let setup = app.steward_view(Lang::Zh, None).unwrap()["setup"].clone();
+        if done(&setup) {
+            return setup;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("{}", app.steward_view(Lang::Zh, None).unwrap()["setup"]);
+}
+
+/// The setup once the levels to pick are `labels`, space-separated.
+async fn levels_of(app: &Steward, labels: &str) -> Value {
+    let named = |s: &Value| {
+        s["thinkings"].as_array().unwrap().iter().map(|t| t["label"].as_str().unwrap()).collect::<Vec<_>>().join(" ")
+    };
+    until_setup(app, |s| named(s) == labels).await
+}
+
+/// A message written while the agent answers is put into that run: the run's answer answers
+/// both, once, and each of them gets it back.
+#[tokio::test]
+async fn a_message_written_while_it_answers_goes_into_the_same_run() {
+    let (app, d) = ready("context-steer");
+    let go = d.join("go");
+    let slow = format!("wait {}", go.display());
+    let first = {
+        let app = app.clone();
+        tokio::spawn(async move { app.steward_message(typed(json!({ "text": slow }))).await.unwrap() })
+    };
+    crate::tests::until_doing(&app, Job::Reply).await;
+    let second = {
+        let app = app.clone();
+        tokio::spawn(async move { app.steward_message(typed(json!({ "text": "再加一句" }))).await.unwrap() })
+    };
+    // Put in while the first waits: the first goes on once the stand-in has taken it in.
+    let steered = app.k.cfg.layout.steward_tmp().join("steered");
+    let taken = || {
+        let second = app.k.db.messages(0).unwrap().get(1).map(|m| m.id.clone());
+        second.is_some_and(|id| std::fs::read_to_string(&steered).unwrap_or_default().lines().any(|l| l == id))
+    };
+    for _ in 0..600 {
+        if taken() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(taken(), "the second message is taken in: {:?}", std::fs::read_to_string(&steered));
+    std::fs::write(&go, "").unwrap();
+    let (a, b) = (first.await.unwrap(), second.await.unwrap());
+    assert_eq!(a["id"], b["id"], "one answer for both");
+    crate::testkit::idle(&app).await;
+    let msgs = app.k.db.messages(0).unwrap();
+    let kinds: Vec<MessageKind> = msgs.iter().map(|m| m.kind).collect();
+    assert_eq!(kinds, [MessageKind::User, MessageKind::User, MessageKind::Reply], "{msgs:?}");
+    let s = started(&app);
+    assert_eq!(s["prompt"], "再加一句");
+    assert_eq!(texts(&s["history"]).len(), 1, "the first went in before it, in the same run");
+}
+
+/// Words to a draft written while the agent answers are not put into the run: Janus answers them
+/// once it ends, after the answer they may be about.
+#[tokio::test]
+async fn words_to_a_draft_wait_for_the_run_to_end() {
+    let (app, d) = ready("context-drafts");
+    let go = d.join("go");
+    let slow = format!("wait {}", go.display());
+    let first = {
+        let app = app.clone();
+        tokio::spawn(async move { app.steward_message(typed(json!({ "text": slow }))).await.unwrap() })
+    };
+    crate::tests::until_doing(&app, Job::Reply).await;
+    let second = {
+        let app = app.clone();
+        tokio::spawn(async move { app.steward_message(typed(json!({ "text": "不派1" }))).await.unwrap() })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    std::fs::write(&go, "").unwrap();
+    let (a, b) = (first.await.unwrap(), second.await.unwrap());
+    assert_ne!(a["id"], b["id"], "answered apart");
+    let texts: Vec<String> = app.k.db.messages(0).unwrap().into_iter().map(|m| m.text).collect();
+    assert_eq!(texts[2], "收到", "the run's answer first: {texts:?}");
+    assert!(texts[3].contains("没有编号 1 的草稿"), "then Janus's: {texts:?}");
+}

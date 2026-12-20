@@ -5,12 +5,11 @@
 //!
 //! The parts that are packages of their own serve their routes over their service object
 //! (`janus_kernel::api`, `janus_devices::api`, `janus_agents::api`, `janus_library::api`,
-//! `janus_session::api`, `janus_setup::api`, `janus_runs::api`, `janus_solos::api`, and the view's
-//! record pages, `janus_view::api`); `router` merges them with the routes of the parts still here:
-//! `setup` (the service's meta, `janus status`, deleting an agent), `records` (runs and Solos, a
-//! chat's draft), `views` (a record's page put together, the inbox), `steward` and `streams` (event
-//! streams), and puts the device guard (`janus_devices::guard`) and the wording of refusals around
-//! them all.
+//! `janus_session::api`, `janus_setup::api`, `janus_runs::api`, `janus_solos::api`,
+//! `janus_steward::api`, and the view's record pages, `janus_view::api`); `router` merges them with
+//! the routes of the parts still here: `setup` (the service's meta, `janus status`), `records` (a
+//! chat's draft), `files`, `artifacts`, `feedback` and `streams` (event streams), and puts
+//! the device guard (`janus_devices::guard`) and the wording of refusals around them all.
 
 use crate::app::App;
 use axum::Router;
@@ -31,7 +30,6 @@ pub(crate) mod feedback_logs;
 mod files;
 mod records;
 mod setup;
-mod steward;
 mod streams;
 use janus_kernel::records::RecordsDb;
 pub(crate) use streams::{AgentNotice, StreamEvent};
@@ -113,7 +111,7 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         // Every other path is the web client: its files, or its page.
         .fallback(web::serve)
         // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
-        .merge(steward::routes())
+        .merge(janus_steward::api::routes().with_state(app.steward.clone()))
         .merge(janus_kernel::api::routes().with_state(app.k.clone()))
         .merge(janus_devices::api::routes().with_state(app.devices.clone()))
         .merge(janus_agents::api::routes().with_state(app.agents.clone()))

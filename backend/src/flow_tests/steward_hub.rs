@@ -5,13 +5,13 @@
 
 use super::steward::{lead_ready, say, steward, wait_note};
 use super::*;
-use crate::steward::store::MessageKind;
-use crate::steward::store::StewardDb;
-use crate::steward::store::activity::ActivityKind;
-use crate::steward::store::teams::StewardTeamsDb;
-use crate::steward::store::teams::TeamMessageKind;
-use crate::steward::tests::typed;
 use janus_base::lang::Lang;
+use janus_steward::store::MessageKind;
+use janus_steward::store::StewardDb;
+use janus_steward::store::activity::ActivityKind;
+use janus_steward::store::teams::TeamMessageKind;
+use janus_steward::testkit::TestStewardDb;
+use janus_steward::testkit::typed;
 
 fn notes(app: &App) -> usize {
     app.k.db.messages(0).unwrap().iter().filter(|m| m.kind == MessageKind::Team).count()
@@ -53,7 +53,7 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     assert!(has(&events(&h.app, &run), "question.answered"));
 
     // Off: still told, but where to answer it; not answered for them.
-    h.app.save_steward_settings(typed(json!({ "teams": { "ws": "off" } }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "teams": { "ws": "off" } }))).unwrap();
     let (text, err) = ask("要不要发版？").await;
     assert!(!err, "{text}");
     let off = wait_for(&h.app, |n| n == 2).await;
@@ -67,7 +67,7 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     assert_eq!(events(&h.app, &run).iter().filter(|e| e.kind.as_str() == "question.answered").count(), 1);
 
     // The switch off: nothing new is written.
-    h.app.save_steward_settings(typed(json!({ "otherRuns": false, "teams": { "ws": "ask" } }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "otherRuns": false, "teams": { "ws": "ask" } }))).unwrap();
     let (text, err) = ask("还有一个问题").await;
     assert!(!err, "{text}");
     wait_until(&h.app, &run, "the third question", |e| {
@@ -78,7 +78,7 @@ async fn what_other_runs_wait_for_comes_to_the_steward() {
     assert_eq!(notes(&h.app), 2, "{:?}", h.app.k.db.messages(0).unwrap());
 
     // Back on: a delivery of the person's run is theirs to read, not written.
-    h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
     finish_lead(&h);
     wait_delivered(&h.app, &run).await;
     tokio::time::sleep(Duration::from_millis(800)).await;
@@ -126,7 +126,7 @@ async fn a_team_cannot_answer_for_the_person() {
 async fn what_the_listener_missed_is_caught_up_once() {
     let h = harness("steward-catch-up", &[("lead", false)], json!({}));
     steward(&h, "ask");
-    h.app.save_steward_settings(typed(json!({ "otherRuns": false }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "otherRuns": false }))).unwrap();
     let run =
         h.app.runs.create_run(NewRun { goal: "人自己提的".into(), team: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -138,11 +138,11 @@ async fn what_the_listener_missed_is_caught_up_once() {
     wait_until(&h.app, &run, "asked", |e| has(e, "question.escalated")).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(notes(&h.app), 0, "the switch was off");
-    h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
-    h.app.catch_up_team_messages(now_ms()).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
+    h.app.steward.catch_up_team_messages(now_ms()).unwrap();
     assert_eq!(notes(&h.app), 0, "asked before it listened");
-    h.app.catch_up_team_messages(before).unwrap();
-    h.app.catch_up_team_messages(before).unwrap();
+    h.app.steward.catch_up_team_messages(before).unwrap();
+    h.app.steward.catch_up_team_messages(before).unwrap();
     assert_eq!(notes(&h.app), 1, "{:?}", h.app.k.db.messages(0).unwrap());
     let _ = std::fs::remove_dir_all(&h.dir);
 }
@@ -167,7 +167,7 @@ async fn a_run_janus_paused_is_told() {
         c.runs.retry_after = Duration::from_millis(300)
     });
     steward(&h, "ask");
-    h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
     std::fs::write(h.dir.join("fake/lead-dies"), "").unwrap();
     let run = h.app.runs.create_run(NewRun { goal: "测试".into(), team: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -219,11 +219,11 @@ async fn it_has_a_failed_run_go_on_and_a_loop_wake() {
         .await
         .unwrap();
     let (id, solo) = (view["id"].as_str().unwrap().to_string(), view["solo"].as_str().unwrap().to_string());
-    h.app.save_steward_settings(typed(json!({ "teams": { "ws": "off" } }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "teams": { "ws": "off" } }))).unwrap();
     let refused = say(&h.app, &format!("call wake_loop {}", json!({ "loop": id }))).await;
     assert!(refused.contains("设成了「不能派」"), "{refused}");
     assert!(!has(&events(&h.app, &solo), "loop.woke"));
-    h.app.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "teams": { "ws": "ask" } }))).unwrap();
     let woke = say(&h.app, &format!("叫醒值班\ncall wake_loop {}", json!({ "loop": id }))).await;
     assert!(woke.contains("现在醒来"), "{woke}");
     wait_until(&h.app, &solo, "the Loop wakes", |e| has(e, "loop.woke")).await;
@@ -263,7 +263,7 @@ async fn a_quiet_lead_is_told_in_the_conversation() {
 
     // The switch off: another run's quiet lead is not told.
     std::fs::remove_file(h.dir.join("fake/lead-go")).unwrap();
-    h.app.save_steward_settings(typed(json!({ "otherRuns": false }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "otherRuns": false }))).unwrap();
     let other = h.app.runs.create_run(NewRun { goal: "又一个".into(), team: "ws".into(), ..Default::default() }).await;
     let other = other.unwrap();
     wait_until(&h.app, &other, "the lead stalls", |e| has(e, "lead.stalled")).await;

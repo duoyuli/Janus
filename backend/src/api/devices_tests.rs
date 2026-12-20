@@ -571,3 +571,24 @@ async fn unpairing_is_all_or_nothing() {
     assert_eq!(status(mac(&app).delete(format!("{base}/api/devices/{id}"))).await, StatusCode::OK);
     assert!(app.devices.list().is_empty());
 }
+
+/// The browser comes back from signing a steward's connector in to the loopback listener only,
+/// with no token: on the network listener the callback is not there; a state never given says
+/// only that it did not go.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_browser_comes_back_to_this_mac_only() {
+    let dir = janus_base::testkit::scratch::dir("devices-steward-callback");
+    let app = test_app(&dir);
+    app.devices.pretend_lan_listening();
+    let local = serve(&app, Via::Local).await;
+    let lan = serve(&app, Via::Lan).await;
+    let path = "/oauth/steward/callback?code=c&state=never-given";
+    let r = reqwest::get(format!("{lan}{path}")).await.unwrap();
+    assert_eq!(r.status(), reqwest::StatusCode::NOT_FOUND);
+    let r = reqwest::get(format!("{local}{path}")).await.unwrap();
+    assert_eq!(r.status(), reqwest::StatusCode::OK);
+    assert!(r.text().await.unwrap().contains("没有登录成功"));
+    // The connect routes are the app's alone.
+    let r = reqwest::Client::new().post(format!("{local}/api/steward/connect")).body("{}").send().await.unwrap();
+    assert!(r.status().is_client_error());
+}

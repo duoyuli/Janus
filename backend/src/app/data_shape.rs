@@ -21,8 +21,8 @@ pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
         ConfigKind::Loop => round_trip::<janus_solos::loops::LoopDef>(data),
         ConfigKind::Meta => vec![],
         // The steward (`steward`).
-        ConfigKind::Steward => round_trip::<crate::steward::Settings>(data),
-        ConfigKind::StewardSource => round_trip::<crate::steward::Source>(data),
+        ConfigKind::Steward => round_trip::<janus_steward::Settings>(data),
+        ConfigKind::StewardSource => round_trip::<janus_steward::Source>(data),
         ConfigKind::Resource
         | ConfigKind::LibrarySource
         | ConfigKind::Team
@@ -67,7 +67,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
     vec![
         (
             ConfigKind::Steward,
-            back::<crate::steward::Settings>,
+            back::<janus_steward::Settings>,
             vec![json!({
                 "name": "", "api": "openai", "baseUrl": "", "model": "m", "thinking": "high", "consentedAt": 1, "briefAt": 510,
                 "briefWechat": false, "organizeMinutes": 30, "revisitAt": 180, "keyVersion": "k", "teams": {}, "me": ["a@b.c"], "wikiRemote": "git@h:me/wiki.git",
@@ -76,7 +76,7 @@ fn typed_samples() -> Vec<(ConfigKind, RoundTrip, Vec<Value>)> {
         ),
         (
             ConfigKind::StewardSource,
-            back::<crate::steward::Source>,
+            back::<janus_steward::Source>,
             // One of each kind that has fields of its own: a source keeps only its kind's.
             vec![
                 json!({

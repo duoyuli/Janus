@@ -34,7 +34,7 @@ pub(super) async fn meta(State(app): State<Arc<App>>) -> ApiResult {
 /// names the steward's settings, so it is the app's and the command's on this Mac only.
 // @project-doc docs/interfaces/20261205-cli.md#status
 pub(super) async fn status(State(app): State<Arc<App>>, Wording(lang): Wording) -> ApiResult {
-    let steward = app.steward_view(lang, None)?;
+    let steward = app.steward.steward_view(lang, None)?;
     let teams = app.library.teams()?.len();
     reply(janus_setup::view::status::status(
         app.agents.agents()?,

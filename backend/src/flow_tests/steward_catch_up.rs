@@ -6,19 +6,20 @@
 
 use super::steward::{lead_ready, steward, wait_note};
 use super::*;
-use crate::steward::store::MessageKind;
-use crate::steward::store::StewardDb;
-use crate::steward::store::teams::StewardTeamsDb;
-use crate::steward::store::teams::TeamMessageKind;
-use crate::steward::tests::typed;
 use janus_base::lang::Lang;
+use janus_steward::store::MessageKind;
+use janus_steward::store::StewardDb;
+use janus_steward::store::teams::StewardTeamsDb;
+use janus_steward::store::teams::TeamMessageKind;
+use janus_steward::testkit::TestStewardDb;
+use janus_steward::testkit::typed;
 
-fn team_messages(app: &App) -> Vec<crate::steward::store::Message> {
+fn team_messages(app: &App) -> Vec<janus_steward::store::Message> {
     app.k.db.messages(0).unwrap().into_iter().filter(|m| m.kind == MessageKind::Team).collect()
 }
 
 /// Wait until the conversation has `n` team messages.
-async fn wait_team_messages(app: &App, n: usize) -> Vec<crate::steward::store::Message> {
+async fn wait_team_messages(app: &App, n: usize) -> Vec<janus_steward::store::Message> {
     for _ in 0..300 {
         let got = team_messages(app);
         if got.len() >= n {
@@ -36,8 +37,8 @@ async fn wait_team_messages(app: &App, n: usize) -> Vec<crate::steward::store::M
 async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let h = harness("steward-down", &[("lead", false)], json!({}));
     // Set up as `steward` does, without the listener: Janus is "down" for the conversation.
-    crate::app::testkit::stand_in_steward(&h.app);
-    crate::app::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": false }));
+    janus_steward::testkit::stand_in_sidecar(&h.app.steward);
+    janus_steward::testkit::set_up(&h.app.steward, json!({ "teams": { "ws": "ask" }, "otherRuns": false }));
     let before = now_ms();
     h.app.k.db.set_team_events_read_to(before).unwrap();
     let run =
@@ -54,17 +55,17 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     .await;
 
     // Started with the switch off: another run's asks are not caught up.
-    h.app.watch_team_messages();
+    h.app.steward.watch_team_messages();
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(team_messages(&h.app).is_empty(), "the switch was off: {:?}", team_messages(&h.app));
 
     // Started again, the switch on, from where it read before: one message for both.
-    h.app.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
+    h.app.steward.save_steward_settings(typed(json!({ "otherRuns": true }))).unwrap();
     h.app.k.db.set_team_events_read_to(before).unwrap();
     stop(&h.app).await;
     let app2 = served_app(&h.dir, |_| {});
-    crate::app::testkit::stand_in_steward(&app2);
-    app2.watch_team_messages();
+    janus_steward::testkit::stand_in_sidecar(&app2.steward);
+    app2.steward.watch_team_messages();
     let got = wait_team_messages(&app2, 1).await;
     assert_eq!(got.len(), 1, "{got:?}");
     let text = &got[0].text;
@@ -75,7 +76,7 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
     let numbered: Vec<i64> = app2.k.db.team_messages_of(&[got[0].id.as_str()]).unwrap().iter().map(|t| t.n).collect();
     assert_eq!(numbered, [1, 2]);
     // The conversation shows it as one card naming the team, with no one run to open.
-    let view = app2.steward_view(Lang::Zh, None).unwrap();
+    let view = app2.steward.steward_view(Lang::Zh, None).unwrap();
     let card = view["messages"].as_array().unwrap().iter().find(|m| m["id"] == got[0].id.as_str()).unwrap();
     assert_eq!(card["parts"]["head"], "◆ 「ws」团队", "{card}");
     assert_eq!(card["parts"]["src"], "期间有 2 件事", "{card}");
@@ -90,8 +91,8 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
         app.k.db.set_team_events_read_to(before).unwrap();
         stop(&app).await;
         app = served_app(&h.dir, |_| {});
-        crate::app::testkit::stand_in_steward(&app);
-        app.watch_team_messages();
+        janus_steward::testkit::stand_in_sidecar(&app.steward);
+        app.steward.watch_team_messages();
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(team_messages(&app).len(), 1, "{:?}", team_messages(&app));
         assert!(app.k.db.team_events_read_to().unwrap().unwrap() > before, "it read to where it started");
@@ -106,8 +107,8 @@ async fn what_went_by_while_janus_was_down_comes_as_one_message() {
 #[tokio::test(flavor = "multi_thread")]
 async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     let h = harness("steward-lagged", &[("lead", false)], json!({}));
-    crate::app::testkit::stand_in_steward(&h.app);
-    crate::app::testkit::set_up_steward(&h.app, json!({ "teams": { "ws": "ask" }, "otherRuns": true }));
+    janus_steward::testkit::stand_in_sidecar(&h.app.steward);
+    janus_steward::testkit::set_up(&h.app.steward, json!({ "teams": { "ws": "ask" }, "otherRuns": true }));
     let run =
         h.app.runs.create_run(NewRun { goal: "落后时补上".into(), team: "ws".into(), ..Default::default() }).await;
     let run = run.unwrap();
@@ -121,7 +122,7 @@ async fn falling_behind_catches_up_what_was_stamped_just_before_the_place() {
     // Started with its place past the ask (as if read to just after it): starting finds nothing,
     // and its first tick notes it has read to now, a moment after the ask was stamped.
     h.app.k.db.set_team_events_read_to(asked + 10_000).unwrap();
-    h.app.watch_team_messages();
+    h.app.steward.watch_team_messages();
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(team_messages(&h.app).is_empty(), "nothing on starting: {:?}", team_messages(&h.app));
     // Within the 5 seconds it looks back (`READ_TO_MARGIN`), or the test proves nothing.
@@ -174,7 +175,7 @@ async fn a_loop_waiting_for_a_seat_is_told_and_a_consolidation_is_not() {
     assert!(head.starts_with("「ws」团队 · 等空位 · "), "{}", told.text);
     assert!(body.contains("等 Agent 空位") && body.ends_with("详情在 Mac 上的值班页。"), "{body}");
     assert!(!told.text.contains("卡住"), "facts only: {}", told.text);
-    let card = h.app.steward_view(Lang::Zh, None).unwrap()["messages"]
+    let card = h.app.steward.steward_view(Lang::Zh, None).unwrap()["messages"]
         .as_array()
         .unwrap()
         .iter()

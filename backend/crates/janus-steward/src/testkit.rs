@@ -1,0 +1,310 @@
+//! What tests of the steward, and of the service above it, share: `Steward` over a fresh home with
+//! the stand-in runtimes, the ports to the parts beside it answering nothing; the settings a test
+//! runs it with (WeChat, the connectors and the Trash nowhere real); a test database that checks
+//! the steward's setup objects as well as the library's; the stand-in sidecar; and the steward set
+//! up as the app's setup sheet leaves it. Always compiled, used only by tests
+//! (`testkit_is_used_only_by_tests`).
+
+use crate::store::teams::{TEAM_MESSAGE, TeamMessage, team_message_of};
+use crate::wiki::about_you::WikiAboutYou;
+use crate::{Settings, Source, Steward, StewardConfig, StewardPorts};
+use anyhow::{Result, bail};
+use janus_agents::usage::Ledger;
+use janus_base::lang::Lang;
+use janus_base::layout::Layout;
+use janus_base::pill::{Pill, Tone};
+use janus_kernel::Config;
+use janus_kernel::records::RecordRow;
+use janus_model::chat::ChatOpening;
+use janus_model::inbox::{InboxLists, RecordEntries};
+use janus_model::loops::LoopGlance;
+use janus_model::memory::Corrections;
+use janus_model::pending::{LoggedPause, RecordAsks};
+use janus_model::record::facts::OpFacts;
+use janus_model::record::glance::RecordGlance;
+use janus_model::record::status::RunOrigin;
+use janus_model::run::glance::GoalGlance;
+use janus_model::run::merge::MergeBack;
+use janus_model::run::origin::Origin;
+use janus_model::session::SessionKey;
+use janus_model::session::message::LastSaid;
+use janus_model::tools::Tools;
+use janus_ports::Boxed;
+use janus_session::SessionsConfig;
+use janus_session::action::{ActionReply, ActionRequest, Refused};
+use janus_session::serve::Caller;
+use janus_store::shape::round_trip;
+use janus_store::{ConfigKind, Db};
+use rusqlite::{OptionalExtension, params};
+use serde_json::{Value, json};
+use std::collections::HashSet;
+use std::path::Path;
+use std::sync::Arc;
+
+/// What is wrong with a stored object of `kind`, as far as the steward and the parts below know its
+/// shape: the steward's settings and sources read back as their structs, the rest as the library
+/// checks them.
+pub fn check(kind: ConfigKind, data: &Value) -> Vec<String> {
+    match kind {
+        ConfigKind::Steward => round_trip::<Settings>(data),
+        ConfigKind::StewardSource => round_trip::<Source>(data),
+        _ => janus_library::shape::check(kind, data),
+    }
+}
+
+/// The database of `layout` for a test (`janus_store::testkit::db`), checking every setup object
+/// written (`check`).
+pub fn db(layout: &Layout) -> janus_store::Db {
+    janus_store::testkit::db(layout, check)
+}
+
+/// The steward's settings in a test over `dir`: its own clock, WeChat at an address nothing listens
+/// on (a test that binds WeChat starts a stand-in and sets its address), the connectors' makers
+/// and the Mac's helper nowhere, and a Trash of its own.
+pub fn config(dir: &Path) -> StewardConfig {
+    StewardConfig {
+        tick: crate::agent::work::TICK,
+        wechat_url: "http://127.0.0.1:9".into(),
+        connectors_url: String::new(),
+        mail_url: String::new(),
+        apple_helper: String::new(),
+        // Never the person's Trash.
+        trash_dir: dir.join("trash").to_string_lossy().into_owned(),
+        wiki_local_remotes: true,
+    }
+}
+
+/// What the steward is built with in a test: what every part reads, the session layer's waits and
+/// limits, and its own settings (the service's `Configs` has the same names).
+pub struct Setup {
+    pub shared: Config,
+    pub sessions: SessionsConfig,
+    pub steward: StewardConfig,
+}
+
+/// `Steward` over the database in `dir` (a copy of the test template when there is none yet), with
+/// the stand-in runtimes installed; no goal run, Solo or record view is beside it.
+pub fn steward(dir: &Path) -> Arc<Steward> {
+    steward_with(dir, |_| {})
+}
+
+/// `steward` with some of its settings changed by `set`.
+pub fn steward_with(dir: &Path, set: impl FnOnce(&mut Setup)) -> Arc<Steward> {
+    let mut setup = Setup {
+        shared: janus_agents::testkit::config(dir),
+        sessions: janus_session::testkit::config(),
+        steward: config(dir),
+    };
+    set(&mut setup);
+    let Setup { shared, sessions, steward } = setup;
+    let k = janus_agents::testkit::kernel_with(dir, check, janus_library::testkit::assets(), |c| *c = shared);
+    let agents = janus_agents::Agents::new(k.clone(), janus_agents::testkit::agents_config());
+    let library = janus_library::Library::new(k.clone(), agents.clone());
+    let sessions = janus_session::Sessions::new(
+        k.clone(),
+        agents.clone(),
+        library.clone(),
+        sessions,
+        WikiAboutYou::new(k.clone()),
+        Arc::new(Nothing),
+    );
+    let nothing = Arc::new(Nothing);
+    let ports = StewardPorts {
+        runs: nothing.clone(),
+        solos: nothing.clone(),
+        records: nothing.clone(),
+        views: nothing.clone(),
+        memory: nothing,
+    };
+    let steward = Steward::new(sessions, agents, library.clone(), steward, ports);
+    k.listen(vec![janus_kernel::told::weakly(&library), janus_kernel::told::weakly(&steward)]);
+    steward
+}
+
+/// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `steward`:
+/// put where its version would be installed, run by the test's `node` (which is Python).
+pub fn stand_in_sidecar(steward: &Steward) {
+    let dir = steward.k.cfg.layout.steward_sidecar().join(crate::sidecar::version(&steward.k.assets.sidecar));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::copy(janus_base::testkit::testdata("fake_pi.py"), dir.join("sidecar.mjs")).unwrap();
+    std::fs::write(dir.join(crate::sidecar::MARKER), "{}").unwrap();
+}
+
+/// `steward` set up as the app's setup sheet leaves it: a model and its key, and consent; the
+/// settings in `more` are saved with them.
+pub fn set_up(steward: &Steward, more: Value) {
+    let mut settings =
+        json!({ "api": "openai", "baseUrl": "https://example.test/v1", "model": "m-1", "key": "sk-secret-key-123" });
+    for (k, v) in more.as_object().unwrap() {
+        settings[k] = v.clone();
+    }
+    steward.save_steward_settings(typed(settings)).unwrap();
+    steward.steward_consent(typed(json!({ "agree": true }))).unwrap();
+}
+
+/// What only tests read of the steward's records.
+pub trait TestStewardDb {
+    /// The team message of message `message`, the first when it tells of several (the
+    /// conversation's view reads them all at once).
+    fn team_message(&self, message: &str) -> Result<Option<TeamMessage>>;
+}
+
+impl TestStewardDb for Db {
+    fn team_message(&self, message: &str) -> Result<Option<TeamMessage>> {
+        let conn = self.conn();
+        Ok(conn
+            .query_row(
+                &format!("{TEAM_MESSAGE} WHERE t.message = ?1 ORDER BY t.n LIMIT 1"),
+                params![message],
+                team_message_of,
+            )
+            .optional()?)
+    }
+}
+
+/// A request body as the route reads it: `v` as the typed body it stands for.
+pub fn typed<T: serde::de::DeserializeOwned>(v: Value) -> T {
+    serde_json::from_value(v).expect("a body the route reads")
+}
+
+/// Wait until `steward` is at nothing, in either lane.
+pub async fn idle(steward: &Steward) {
+    for _ in 0..500 {
+        if *steward.state.doing.lock().unwrap() == crate::agent::work::Doing::default() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the steward is at {:?}", steward.state.doing.lock().unwrap());
+}
+
+/// What the parts beside the steward answer, when nothing does: no goal run, no chat or Loop, no
+/// record to ask about or act on, no view, no team memory; and to the session layer, no record a
+/// retraction reads.
+struct Nothing;
+
+impl janus_ports::GoalRuns for Nothing {
+    fn enqueue<'a>(&'a self, _: &'a str, _: &'a str, _: Origin) -> Boxed<'a, Result<String>> {
+        Box::pin(async { bail!("no goal runs in this test") })
+    }
+
+    fn enqueue_now(&self, _: &str, _: &str, _: &str, _: &[Value], _: Origin) -> Result<()> {
+        bail!("no goal runs in this test")
+    }
+
+    fn last_delivery_text(&self, _: &str) -> Option<String> {
+        None
+    }
+
+    fn paused(&self, _: &str) -> bool {
+        false
+    }
+
+    fn merge_backs_since(&self, _: i64) -> Result<Vec<MergeBack>> {
+        Ok(vec![])
+    }
+
+    fn message_lead(&self, _: &str, _: &dyn Fn(Lang) -> String) -> Result<bool> {
+        Ok(false)
+    }
+}
+
+impl janus_ports::SoloStarts for Nothing {
+    fn start_chat(&self, _: ChatOpening, _: RunOrigin) -> Result<String> {
+        bail!("no chats in this test")
+    }
+
+    fn loops(&self) -> Result<Vec<LoopGlance>> {
+        Ok(vec![])
+    }
+
+    fn wake_loop_now(&self, _: &str) -> Result<()> {
+        bail!("no Loops in this test")
+    }
+
+    fn loop_of(&self, _: &str) -> Option<LoopGlance> {
+        None
+    }
+}
+
+impl janus_ports::Records for Nothing {
+    fn live(&self, _: &str) -> bool {
+        false
+    }
+
+    fn facts(&self, row: &RecordRow) -> OpFacts {
+        panic!("no action rule for {} in this test", row.id)
+    }
+
+    fn asks(&self, _: &RecordRow, _: Lang) -> Result<RecordAsks> {
+        Ok(Default::default())
+    }
+
+    fn row_label(&self, row: &RecordRow, _: Lang) -> Pill {
+        Pill { text: row.status.as_str().into(), tone: Tone::Gray }
+    }
+
+    fn listed(&self, _: Vec<RecordRow>, _: Lang) -> Result<Vec<RecordGlance>> {
+        Ok(vec![])
+    }
+
+    fn inbox(&self, _: Lang, _: i64) -> Result<InboxLists> {
+        Ok(Default::default())
+    }
+
+    fn request_action<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a ActionRequest,
+    ) -> Boxed<'a, std::result::Result<ActionReply, Refused>> {
+        Box::pin(async { Err(Refused::NotFound) })
+    }
+}
+
+impl janus_ports::RecordViews for Nothing {
+    fn goal_glance(&self, _: &str, _: Lang) -> Result<Option<GoalGlance>> {
+        Ok(None)
+    }
+
+    fn pause(&self, _: &str) -> Result<Option<LoggedPause>> {
+        Ok(None)
+    }
+
+    fn usage_ledger(&self, _: &str, _: Option<i64>) -> Result<Option<Ledger>> {
+        Ok(None)
+    }
+
+    fn asks(&self, _: &RecordRow, _: bool, _: Lang) -> Result<RecordAsks> {
+        Ok(Default::default())
+    }
+
+    fn inbox_entries(&self, _: &RecordRow, _: String, _: bool, _: Lang) -> Result<RecordEntries> {
+        Ok(Default::default())
+    }
+
+    fn keep_only(&self, _: &HashSet<String>) {}
+}
+
+impl janus_ports::TeamMemory for Nothing {
+    fn note(&self, _: &str, _: Lang) -> String {
+        String::new()
+    }
+
+    fn tool_definitions(&self, _: Tools, _: Lang) -> Vec<Value> {
+        vec![]
+    }
+
+    fn tool(&self, _: &dyn Caller, _: &SessionKey, _: Tools, _: &str, _: &Value) -> Option<Result<String, String>> {
+        None
+    }
+
+    fn corrections(&self, _: &str) -> Result<Option<Corrections>> {
+        Ok(None)
+    }
+}
+
+impl janus_session::SaidSource for Nothing {
+    fn last_said(&self, _: &str, _: Option<&str>, _: Option<&str>) -> Result<Option<LastSaid>> {
+        Ok(None)
+    }
+}

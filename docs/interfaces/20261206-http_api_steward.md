@@ -5,7 +5,7 @@
 <a id="steward"></a>
 ## 管家
 
-[管家](../domains/20261202-steward.md)的接口都在 `/api/steward` 下，**只回答本机的 Janus 应用**：配对的浏览器和手机得到 403，无论从局域网还是本机（`backend/src/api/steward.rs` 的 `routes` 整组挂上 `janus_kernel::http::app_only`）。请求和回复都是 JSON，错误照[通用约定](20261031-http_api.md#errors)返回 400 或 404，文字是中文。
+[管家](../domains/20261202-steward.md)的接口都在 `/api/steward` 下，**只回答本机的 Janus 应用**：配对的浏览器和手机得到 403，无论从局域网还是本机（`backend/crates/janus-steward/src/api.rs` 的 `routes` 整组挂上 `janus_kernel::http::app_only`）。请求和回复都是 JSON，错误照[通用约定](20261031-http_api.md#errors)返回 400 或 404，文字是中文。
 
 下面先是应用读的[视图](#steward_view)，再按接口组列出操作：[设置、同意和删除](#steward_settings_api)、[微信](#steward_wechat_api)、[对话、简报和收集](#steward_chat_api)、[信息源](#steward_sources_api)、[连接器](#steward_connect_api)、[收拾文件夹](#steward_tidy_api)、[撤销](#steward_undo_api)、[转交和跟进](#steward_dispatch_api)、[Wiki](#steward_wiki_api)。
 

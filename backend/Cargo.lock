@@ -1266,9 +1266,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 name = "janus"
 version = "0.1.0"
 dependencies = [
- "aes",
  "anyhow",
- "async-imap",
  "axum",
  "base64 0.23.1",
  "janus-agents",
@@ -1286,20 +1284,17 @@ dependencies = [
  "janus-session",
  "janus-setup",
  "janus-solos",
+ "janus-steward",
  "janus-store",
  "janus-view",
  "jiff 1.1.1",
- "mail-parser",
- "objc2-foundation",
  "reqwest",
- "rmcp",
  "rusqlite",
  "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "tokio",
- "tokio-native-tls",
  "tokio-stream",
  "tokio-util",
  "toml",
@@ -1553,6 +1548,38 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "janus-steward"
+version = "0.1.0"
+dependencies = [
+ "aes",
+ "anyhow",
+ "async-imap",
+ "axum",
+ "base64 0.23.1",
+ "janus-agents",
+ "janus-base",
+ "janus-kernel",
+ "janus-library",
+ "janus-model",
+ "janus-ports",
+ "janus-session",
+ "janus-store",
+ "jiff 1.1.1",
+ "mail-parser",
+ "objc2-foundation",
+ "reqwest",
+ "rmcp",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
+ "tokio-native-tls",
+ "tokio-stream",
+ "tokio-util",
 ]
 
 [[package]]

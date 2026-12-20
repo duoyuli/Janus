@@ -3,7 +3,6 @@ mod app;
 mod cli;
 #[cfg(test)]
 mod flow_tests;
-mod steward;
 
 use crate::app::{App, Configs};
 use anyhow::Result;
@@ -158,8 +157,8 @@ async fn main() -> Result<()> {
             run_token_reference: settings.run_token_reference,
         },
         agents: janus_agents::AgentsConfig { runtime_check_after: janus_agents::runtimes::FIRST_CHECK_AFTER },
-        steward: steward::StewardConfig {
-            tick: steward::agent::work::TICK,
+        steward: janus_steward::StewardConfig {
+            tick: janus_steward::agent::work::TICK,
             wechat_url: settings.wechat_url.clone(),
             connectors_url: settings.connectors_url.clone(),
             mail_url: settings.mail_url.clone(),
@@ -196,29 +195,31 @@ async fn main() -> Result<()> {
     // The steward: whether the daily brief is due, every minute; collecting its notifications,
     // every minute, and its other sources, every quarter hour. The three by the minute start one
     // after another, a quarter of a minute apart.
-    let minute = app.steward_cfg.tick;
-    periodic(
-        &app,
-        "steward brief not written",
-        minute.mul_f32(1.5),
-        minute,
-        |app| async move { app.steward_tick().await },
-    );
+    let minute = app.steward.cfg.tick;
+    periodic(&app, "steward brief not written", minute.mul_f32(1.5), minute, |app| async move {
+        app.steward.steward_tick().await
+    });
     // The wiki and the person's Git repository, when they gave one: what changed here pushed
     // within the minute, what changed there fetched every few minutes.
-    periodic(&app, "wiki not synced", minute.mul_f32(1.4), minute, |app| async move { app.wiki_sync(false).await });
+    periodic(
+        &app,
+        "wiki not synced",
+        minute.mul_f32(1.4),
+        minute,
+        |app| async move { app.steward.wiki_sync(false).await },
+    );
     periodic(&app, "steward notifications not collected", minute, minute, |app| async move {
-        app.steward_collect_tick(steward::agent::work::NOTIFICATION_SOURCES).await
+        app.steward.steward_collect_tick(janus_steward::agent::work::NOTIFICATION_SOURCES).await
     });
     periodic(&app, "steward connectors not collected", minute.mul_f32(1.1), minute, |app| async move {
-        app.steward_collect_tick(steward::agent::work::CONNECTOR_SOURCES).await
+        app.steward.steward_collect_tick(janus_steward::agent::work::CONNECTOR_SOURCES).await
     });
     periodic(
         &app,
         "steward sources not collected",
         Duration::from_secs(120),
-        steward::agent::work::COLLECT_EVERY,
-        |app| async move { app.steward_collect_tick(steward::agent::work::OTHER_SOURCES).await },
+        janus_steward::agent::work::COLLECT_EVERY,
+        |app| async move { app.steward.steward_collect_tick(janus_steward::agent::work::OTHER_SOURCES).await },
     );
     // Goal runs that have waited long on the queue: looked over every minute (more often when a
     // test shortens the wait), each told once.
@@ -227,11 +228,11 @@ async fn main() -> Result<()> {
         tokio::task::spawn_blocking(move || app.runs.watch_queue()).await?
     });
     // What the runs the steward dispatched ask and deliver, into its conversation.
-    app.watch_team_messages();
+    app.steward.watch_team_messages();
     // The inbox's marks of entries that are gone: forgotten as runs move on, never while reading.
     app.holding.watch_inbox_marks();
     // The steward's WeChat: receive again if it is connected.
-    janus_base::config::logged(app.wechat_resume(), "WeChat not resumed");
+    janus_base::config::logged(app.steward.wechat_resume(), "WeChat not resumed");
     // Model prices: check every hour, download models.dev's list again once a day.
     periodic(
         &app,
