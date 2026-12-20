@@ -4,8 +4,9 @@ import SwiftUI
 /// serve: the app (general preferences, permissions, phone access), chats and teams (the Agents with their ACP
 /// runtimes, the digital employees, the resource library, the usage), the steward (what is set about it as a
 /// whole), and 关于 at the foot (updates, the guide again, feedback). A setting that belongs to one feature stays on
-/// that feature's page. Clicking the dimmed area or pressing Esc closes it and shows the screen underneath unchanged;
-/// the last pane opened comes back next time. Language and appearance are local preferences.
+/// that feature's page. Its red close button at the top left, a click on the dimmed area or Esc closes it and shows
+/// the screen underneath unchanged; the last pane opened comes back next time. Language and appearance are local
+/// preferences.
 // @project-doc docs/architecture/20261217-macos_settings.md#screens_settings
 struct SettingsView: View {
     let store: AppStore
@@ -39,15 +40,13 @@ struct SettingsView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // The way out in sight beside the title, besides Esc and a click outside; never over a pane.
-            HStack(alignment: .center) {
-                Text(L.text("设置")).font(.display(.title2))
-                Spacer(minLength: 0)
-                IconButton(symbol: "xmark", label: L.text("关闭设置"), size: 12, help: L.text("关闭设置（Esc）")) {
-                    store.showingSettings = false
-                }
-            }
-            .padding(.leading, 16).padding(.trailing, 10).padding(.top, 18)
+            // The way out in sight, besides Esc and a click outside: a window's red close button where
+            // a window has it, at the top left, with the title under it in line with the items, as in
+            // macOS's own settings.
+            WindowCloseButton(label: L.text("关闭设置"), help: L.text("关闭设置（Esc）")) { store.showingSettings = false }
+                .padding(.leading, 18).padding(.top, 18)
+            Text(L.text("设置")).font(.display(.title2))
+                .padding(.leading, 18).padding(.top, 14)
             VStack(spacing: 2) {
                 group(L.text("应用"))
                 nav(.general, L.text("通用"), "gearshape")

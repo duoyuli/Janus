@@ -218,6 +218,14 @@ def setup_settings(ctx, c):
         shot = "settings-" + tab.replace(":", "-")
         ctx.app.do(f"open settings:{tab}", f"shot {shot}")
         c(_drawn(ctx, shot), f"应用：设置 › {tab} 画出来了")
+    # The way out: the red close button at the panel's top left, pictured with the window's own
+    # buttons in both appearances, and a click on it closes the panel.
+    for appearance in ("light", "dark"):
+        shot = f"settings-close-{appearance}"
+        st = ctx.app.do(f"appearance {appearance}", "open settings:general", f"shot-frame {shot}")
+        c("关闭设置" in st["clickable"] and _drawn(ctx, shot), f"应用：设置面板左上角有「关闭设置」按钮（{appearance}），画出来了")
+    st = ctx.app.do("appearance system", "click 关闭设置")
+    c(st["settings"] is False, "应用：点「关闭设置」关掉设置面板")
     # The servers setup added, a server a line, in the server's order (other scenarios add theirs meanwhile).
     st = ctx.app.do("size 1280x1600", "open settings:library:mcp", "shot settings-library-mcp-servers")
     ours = ("e2e-mcp", "e2e-route", "e2e-http")
