@@ -714,7 +714,6 @@ extension WaitingRow {
     /// What waits on the person in one team, one row per goal or Loop, newest first, as the
     /// server folds the inbox's entries (`byTeam` of `GET /api/inbox`): the same entries as the
     /// inbox, so the team's count in the sidebar, its page and the inbox agree.
-    // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
     @MainActor package static func rows(in team: Team, store: AppStore, loops: LoopsStore) -> [WaitingRow] {
         (store.inbox.byTeam[team.id]?.array ?? []).map { w in
             let run = w["run"].str

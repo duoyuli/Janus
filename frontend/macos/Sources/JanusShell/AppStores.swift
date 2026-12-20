@@ -48,7 +48,6 @@ package final class AppStores {
     /// each registered once with the root's global stream, and the ports between features plugged
     /// in. The app's, the demonstration's and the tests' alike; the composition root picks the
     /// services (`AppDelegate`).
-    // @project-doc docs/architecture/20261031-frontend.md#stores
     package static func assemble(_ services: AppServices) -> Assemble {
         func build(_ api: API, _ permissions: MacPermissions?) -> AppStores {
             let root = AppStore(api: api, services: services, permissions: permissions)
