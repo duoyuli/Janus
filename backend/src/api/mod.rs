@@ -86,34 +86,55 @@ fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
 /// `janus_devices::guard` and every refusal worded in the request's language (`janus_kernel::http::word`).
 // @project-doc docs/interfaces/20261213-http_api_routes.md#routes
 pub fn router(app: Arc<App>, via: Via) -> Router {
-    if via == Via::Local {
-        // The app and the `janus` command read it from Janus home before their first request.
-        janus_base::config::logged(app.devices.local_token().map(drop), "local token not made");
-    }
-    Router::new()
-        .route("/api/meta", get(setup::meta))
-        .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
+    let work = Router::new()
         .route("/api/chats/draft", post(chats::chat_draft))
         .merge(records(&app))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))
         // Every other path is the web client: its files, or its page.
         .fallback(web::serve)
-        // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
-        .merge(janus_steward::api::routes().with_state(app.steward.clone()))
-        .merge(janus_kernel::api::routes().with_state(app.k.clone()))
         .merge(janus_devices::api::routes().with_state(app.devices.clone()))
+        .merge(janus_runs::api::routes().with_state(app.runs.clone()))
+        .merge(janus_solos::api::routes().with_state(app.solos.clone()))
+        .merge(janus_holding::api::routes().with_state(app.holding.clone()));
+    guarded(app.clone(), via, setup(&app).merge(work))
+}
+
+/// The routes that set Janus up, all the `janus` command reaches: the service's meta and what
+/// `janus status` prints, the language and the global stream (the kernel's), agents, their
+/// checks and sign-ins, the library, the setup pages and the steward.
+fn setup(app: &Arc<App>) -> Router<Arc<App>> {
+    Router::new()
+        .route("/api/meta", get(setup::meta))
+        .route("/api/setup-status", get(setup::status).route_layer(from_fn_with_state("命令行看到的设置", app_only)))
+        .merge(janus_kernel::api::routes().with_state(app.k.clone()))
         .merge(janus_agents::api::routes().with_state(app.agents.clone()))
         .merge(janus_library::api::routes().with_state(app.library.clone()))
         .merge(janus_session::api::routes().with_state(app.sessions.clone()))
-        .merge(janus_runs::api::routes().with_state(app.runs.clone()))
-        .merge(janus_solos::api::routes().with_state(app.solos.clone()))
-        .merge(janus_holding::api::routes().with_state(app.holding.clone()))
         .merge(janus_setup::api::routes().with_state(app.library.clone()))
+        .merge(janus_steward::api::routes().with_state(app.steward.clone()))
+}
+
+/// `routes` as served on listener `via`: each request through `janus_devices::guard` and every
+/// refusal worded in the request's language (`janus_kernel::http::word`).
+fn guarded(app: Arc<App>, via: Via, routes: Router<Arc<App>>) -> Router {
+    if via == Via::Local {
+        // The app and the `janus` command read it from Janus home before their first request.
+        janus_base::config::logged(app.devices.local_token().map(drop), "local token not made");
+    }
+    routes
+        // Goals and messages carry pasted images as base64 (10 images of up to 10 MB each).
         .layer(axum::extract::DefaultBodyLimit::max(160 * 1024 * 1024))
         .layer(axum::middleware::from_fn_with_state((app.devices.clone(), via), janus_devices::guard::guard))
         .layer(from_fn_with_state(app.k.clone(), word))
         .with_state(app)
+}
+
+/// What the `janus` command's tests serve: the routes that set Janus up (`setup`), nothing of the
+/// runs, the Solos or their views.
+#[cfg(test)]
+pub(crate) fn setup_router(app: Arc<App>) -> Router {
+    guarded(app.clone(), Via::Local, setup(&app))
 }
 
 /// A client that asks as the app on this Mac asks: with the local token, read from Janus home.

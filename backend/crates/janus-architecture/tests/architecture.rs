@@ -1121,11 +1121,11 @@ fn the_built_in_files_reach_the_parts_through_the_kernel() {
 }
 
 /// Rule 5 of the merge checklist: a new network listener widens the trust boundary. The service
-/// listens in `main.rs` (its address) and `janus-devices`' `lan.rs` (phone access on the local
+/// listens in `start.rs` (its address) and `janus-devices`' `lan.rs` (phone access on the local
 /// network); a listener anywhere else comes with an ADR and is added here.
 #[test]
-fn only_main_and_lan_listen_on_the_network() {
-    let allowed = ["backend/src/main.rs", "backend/crates/janus-devices/src/lan.rs"];
+fn only_the_start_and_lan_listen_on_the_network() {
+    let allowed = ["backend/src/start.rs", "backend/crates/janus-devices/src/lan.rs"];
     let mut found = Vec::new();
     for path in service_sources() {
         if allowed.contains(&rel(&path).as_str()) {

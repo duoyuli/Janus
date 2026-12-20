@@ -235,7 +235,7 @@ fn named_outside(path: &str, allowed: &[&str]) -> Vec<String> {
 /// Where in `janus` goal runs (`janus_runs`) may be named, and why: the composition root, which
 /// builds them and serves their routes (ADR 20261219-ports_between_packages, decision 5). The
 /// steward asks them through `janus_ports::GoalRuns`.
-const RUNS_NAMED_BY: &[&str] = &["backend/src/main.rs", "backend/src/app/", "backend/src/api/"];
+const RUNS_NAMED_BY: &[&str] = &["backend/src/start.rs", "backend/src/app/", "backend/src/api/"];
 
 #[test]
 fn goal_runs_are_asked_through_their_port() {
@@ -255,9 +255,9 @@ fn the_solos_are_asked_through_their_ports() {
 }
 
 /// Where in `janus` where goal runs and Solos meet (`janus_holding`) may be named, and why: the
-/// composition root, which builds it and serves its routes, and `main.rs`, which starts its
+/// composition root, which builds it and serves its routes, and `start.rs`, which starts its
 /// sweep of the inbox's marks. The steward asks it through `janus_ports::Records`.
-const HOLDING_NAMED_BY: &[&str] = &["backend/src/main.rs", "backend/src/app/", "backend/src/api/"];
+const HOLDING_NAMED_BY: &[&str] = &["backend/src/start.rs", "backend/src/app/", "backend/src/api/"];
 
 #[test]
 fn where_runs_and_solos_meet_is_asked_through_its_port() {

@@ -46,7 +46,7 @@ Run 快照中的团队带着开始时的[共享资料](20261031-agents_and_emplo
 - **有名额时准备好才返回**：创建请求自己的 Run 在这个请求轮到补位之前不会被别的补位领走（`App.fresh`），所以有名额时请求返回时 Run 已经准备好、在运行；没轮上就立即再补位一次，不会空等。管家派的 Run 例外（`enqueue_now`）：进队就返回，补位在后台，管家的一轮不等 worktree。
 - **准备没完成的 Run**：领走后、写入快照前服务停了的 Run，重启时回到队列原来的位置（`run.requeued`），不记为中断；准备失败（团队不在、Agent 不能运行）的记为 `failed`，用户「从中断处继续」时重新排队。这类 Run 没有快照，不能直接恢复，也不能发消息。开始准备时如果发现上次留下的同名 worktree，先移走再重建。
 - **用户操作**：排队的 Run 只接受 `start`（立即开始，不等名额）和 `cancel`（取消，`run.cancelled` 和状态在同一个事务里），其余操作返回 409；已经被领走时这两个操作也返回 409。也可以删除。「从中断处继续」和给中断的任务发消息同「马上开工」一样，是用户直接要求开始，不等名额。暂停一个 Run 会让出名额，继续后它照常进行，这时同时在做的 Run 可能超过名额数，新的 Run 继续排队直到有名额。
-- **排队太久**：派发队列每分钟看一遍排队的 Run（`watch_queue`，`main.rs` 的周期任务），这一次进队（最后一条 `run.queued` 或 `run.requeued`）之后等满 `WAIT_NOTICE_AFTER`（30 分钟）、还没写过 `run.queue_waited` 的，写一条 `run.queue_waited`（`to` 为 `user`，`data` 带等了多久、在做的和最多同时做几个、排在它前面几个）。计时按事件的时间戳，不靠内存：服务重启不会重新计时，也不会再告诉一次；重新排队算新的一次。事件只在 Run 仍是 `queued` 时写，和读状态在同一个事务里（`Db::note_queued`）。开始准备（`run.starting`）后收件箱的条目自然消失，不另写 `resolved`。
+- **排队太久**：派发队列每分钟看一遍排队的 Run（`watch_queue`，`start.rs` 的周期任务），这一次进队（最后一条 `run.queued` 或 `run.requeued`）之后等满 `WAIT_NOTICE_AFTER`（30 分钟）、还没写过 `run.queue_waited` 的，写一条 `run.queue_waited`（`to` 为 `user`，`data` 带等了多久、在做的和最多同时做几个、排在它前面几个）。计时按事件的时间戳，不靠内存：服务重启不会重新计时，也不会再告诉一次；重新排队算新的一次。事件只在 Run 仍是 `queued` 时写，和读状态在同一个事务里（`Db::note_queued`）。开始准备（`run.starting`）后收件箱的条目自然消失，不另写 `resolved`。
 - **排位**：`GET /api/runs` 和 `GET /api/runs/{id}` 中排队的 Run 带 `queuePosition`（1 是下一个），和状态在同一条查询里算出，见 [HTTP API](../interfaces/20261206-http_api_runs.md#run_list)。删除 Run 也发全局事件流通知，排在后面的 Run 的排位随之更新。
 
 <a id="agent_seats"></a>

@@ -2,19 +2,19 @@
 //! Checks and sign-ins against stand-in agents are the end-to-end scenario's (`cli`).
 
 use super::*;
-use crate::api::router;
+use crate::api::setup_router;
 use crate::app::{App, test_app};
-use janus_devices::guard::Via;
 use std::sync::Arc;
 
-/// A served test app, and how the command reaches it.
+/// A test app serving the routes that set Janus up (`api::setup_router`), and how the command
+/// reaches it.
 async fn served(name: &str) -> (Arc<App>, impl Fn() -> Janus) {
     let app = test_app(&janus_base::testkit::scratch::dir(&format!("cli-{name}")));
     // The default digital employees, as a start writes them.
     app.library.sync_seeds().unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
-    let service = router(app.clone(), Via::Local).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let service = setup_router(app.clone()).into_make_service_with_connect_info::<std::net::SocketAddr>();
     tokio::spawn(async move {
         let _ = axum::serve(listener, service).await;
     });

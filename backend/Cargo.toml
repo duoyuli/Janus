@@ -73,6 +73,16 @@ description = "Janus control plane: schedules local coding agents over ACP and r
 [lints]
 workspace = true
 
+# The composition root is a library and carries the tests that cross several parts; the binary
+# is `main.rs` alone and compiles no tests.
+[lib]
+doctest = false
+
+[[bin]]
+name = "janus"
+path = "src/main.rs"
+test = false
+
 [dependencies]
 anyhow.workspace = true
 axum.workspace = true

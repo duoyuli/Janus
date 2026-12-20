@@ -16,7 +16,7 @@
 
 | 位置 | 内容 |
 | --- | --- |
-| `backend/src/main.rs` 的 `lock_tests` | 同一个 Janus home 的第二个实例被拒绝且不改写 `janus.pid`，锁随持有者释放 |
+| `backend/src/start.rs` 的 `lock_tests` | 同一个 Janus home 的第二个实例被拒绝且不改写 `janus.pid`，锁随持有者释放 |
 | `backend/crates/janus-base/src/wire.rs` 的 `tests` | 每个值的字符串在 `as_str`、`parse`、`Display` 和 serde 中一致，不认识的字符串解析不出值 |
 | `backend/crates/janus-base/src/util.rs` 的 `tests` | 同时生成的 id 互不相同；`write_whole`、`write_private` 写出的文件只有所有者能读写（`0600`，`write_private` 的目录是 `0700`） |
 | `backend/crates/janus-model/src/attachments/tests.rs` | 图片保存、在文字中点名，并且只从 Run 或对话的附件目录读取后发送 |

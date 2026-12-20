@@ -67,7 +67,7 @@ max_open_chats = 8
 | `STEER_TIMEOUT` | 15 秒 | 发送打断、插入消息等控制指令 |
 | `ACP_REQUEST_TIMEOUT`（`acp.rs`） | 30 分钟 | 单个 ACP 控制请求；`session/prompt` 不限时，见[时间限制](../domains/20261031-run_lifecycle.md#timeouts) |
 
-构建时的环境变量 `JANUS_VERSION` 是服务报告的发布版本（`main.rs` 的 `VERSION`，`GET /api/meta` 的 `version`），没有设置时用 crate 版本。
+构建时的环境变量 `JANUS_VERSION` 是服务报告的发布版本（`janus_base::config::VERSION`，`GET /api/meta` 的 `version`），没有设置时用 crate 版本。
 
 <a id="agent_env"></a>
 ## 传给 Agent 的变量
