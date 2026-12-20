@@ -7,6 +7,8 @@
 pub(crate) mod delete;
 pub(crate) mod dispatch;
 pub(crate) mod janus;
+#[cfg(test)]
+mod janus_tests;
 pub(crate) mod parking;
 pub(crate) mod router;
 pub(crate) mod store;
@@ -15,7 +17,6 @@ pub(crate) mod views;
 use crate::app::App;
 use crate::engine::solo::Solo;
 use crate::engine::solo::ops::SoloFacts;
-use crate::team::run::orchestrator::Run;
 use anyhow::{Context, Result, bail};
 use janus_kernel::Change;
 use janus_kernel::records::RecordRow;
@@ -29,6 +30,7 @@ use janus_model::record::status::RecordStatus;
 use janus_model::run::ops::GoalFacts;
 use janus_model::run::status::SubtaskStatus;
 use janus_model::session::SessionKey;
+use janus_runs::orchestrator::Run;
 use janus_session::mcp::session_token;
 use std::sync::Arc;
 

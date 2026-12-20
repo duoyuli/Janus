@@ -47,6 +47,7 @@ janus-library = { path = "crates/janus-library" }
 janus-migrations = { path = "crates/janus-migrations" }
 janus-model = { path = "crates/janus-model" }
 janus-ports = { path = "crates/janus-ports" }
+janus-runs = { path = "crates/janus-runs" }
 janus-session = { path = "crates/janus-session" }
 janus-setup = { path = "crates/janus-setup" }
 janus-store = { path = "crates/janus-store" }
@@ -81,6 +82,7 @@ janus-library.workspace = true
 janus-migrations.workspace = true
 janus-model.workspace = true
 janus-ports.workspace = true
+janus-runs.workspace = true
 janus-session.workspace = true
 janus-setup.workspace = true
 janus-store.workspace = true

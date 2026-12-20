@@ -2,7 +2,7 @@
 //! steward set up with the stand-in sidecar.
 
 use super::{App, Configs};
-use crate::team::run::RunsConfig;
+use janus_runs::RunsConfig;
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::Arc;
@@ -52,12 +52,6 @@ pub(crate) fn test_app_with(dir: &Path, set: impl FnOnce(&mut Configs)) -> Arc<A
 /// written against the shapes the service registers (`app::data_shape::check`).
 pub(crate) fn db(layout: &janus_base::layout::Layout) -> janus_store::Db {
     janus_store::testkit::db(layout, crate::app::data_shape::check)
-}
-
-/// A test's database of its own in a fresh home named after `name`, and the home.
-pub(crate) fn temp_db(name: &str) -> (janus_store::Db, std::path::PathBuf) {
-    let home = janus_base::testkit::scratch::dir(&format!("db-{name}"));
-    (db(&janus_base::layout::Layout::new(&home)), home)
 }
 
 /// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `app`.

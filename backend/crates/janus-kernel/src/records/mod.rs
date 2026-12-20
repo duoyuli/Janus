@@ -244,7 +244,7 @@ pub fn with_data(mut e: Event, data: Option<String>) -> Event {
 }
 
 /// The queries of the records: goal runs and Solos as every part reads them (a row, its status) and
-/// their events. Each part's own tables and columns are that part's (`team::run::store`, `chat::store`, …).
+/// their events. Each part's own tables and columns are that part's (`janus_runs::store`, `chat::store`, …).
 pub trait RecordsDb {
     /// A Solo that starts now, with who it was started by (the person, or the steward for a chat
     /// it handed work off to) in the same row.

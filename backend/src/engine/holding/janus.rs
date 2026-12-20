@@ -1,6 +1,6 @@
 //! The `janus` MCP server of every held session, a goal run's or a Solo's: which tools each session
 //! has (`Tools`), what the server tells it, and how a call is recorded and handed to the tool's
-//! own module (`team::run::board`, `team::loops`, `team::memory`, `chat`,
+//! own module (`janus_runs::board`, `team::loops`, `team::memory`, `chat`,
 //! `library::artifacts`).
 
 use super::{Holding, on_holding};
@@ -9,7 +9,6 @@ use crate::artifact_tool::ArtifactTool;
 use crate::chat::ChatTool;
 use crate::team::loops::LoopTool;
 use crate::team::memory::MemoryTool;
-use crate::team::run::board::tools::{LeadTool, MemberTool};
 use anyhow::Result;
 use janus_agents::kinds::BoardWait;
 use janus_base::lang::Lang;
@@ -23,6 +22,7 @@ use janus_model::record::events::EventKind;
 use janus_model::record::log::ev;
 use janus_model::session::SessionKey;
 use janus_model::tools::{MemoryAccess, Tools, Toolset};
+use janus_runs::board::tools::{LeadTool, MemberTool};
 use janus_session::calls::CallEnd;
 use janus_session::turn::summarize_input;
 use serde_json::{Value, json};
@@ -245,7 +245,7 @@ impl Holding {
     /// or what a Solo's kind gives its one session.
     pub(crate) fn tools(&self, seat: &SessionKey) -> Tools {
         match self {
-            Holding::Run(_) => crate::team::run::tools(seat),
+            Holding::Run(_) => janus_runs::tools(seat),
             Holding::Solo(solo) => solo.kind.tools(solo.hub.members[0].propose_employees),
         }
     }

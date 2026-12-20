@@ -5,6 +5,8 @@ mod chat;
 mod cli;
 mod devices;
 mod engine;
+#[cfg(test)]
+mod flow_tests;
 mod inbox;
 mod steward;
 mod team;
@@ -155,8 +157,8 @@ async fn main() -> Result<()> {
             max_open_chats: settings.max_open_chats,
             code_mode: std::env::current_exe()?.with_file_name(janus_code_mode::EXE),
         },
-        runs: crate::team::run::RunsConfig {
-            retry_after: crate::team::run::orchestrator::RETRY_AFTER,
+        runs: janus_runs::RunsConfig {
+            retry_after: janus_runs::orchestrator::RETRY_AFTER,
             max_concurrent_attempts: settings.max_concurrent_attempts,
             max_running_runs: settings.max_running_runs,
             run_token_reference: settings.run_token_reference,

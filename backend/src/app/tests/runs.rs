@@ -1,6 +1,9 @@
 //! Upgrades of runs, Loops and the app's settings, read with today's code.
 
 use super::*;
+use crate::app::test_app_with;
+use janus_runs::orchestrator::RETRY_AFTER;
+use std::time::Duration;
 
 /// A Loop's rhythm becomes a schedule: an interval comes round on the clock, a self-paced Loop
 /// every 30 minutes, a manual one never by itself.
@@ -64,4 +67,23 @@ fn app_settings_share_one_id() {
     assert_eq!(config(&conn, "code_mode", "app")["enabled"], false);
     assert_eq!(config(&conn, "library_settings", "app")["autoUpdate"], false);
     assert_eq!(problems(&conn).unwrap(), Vec::<String>::new());
+}
+
+/// The end-to-end tests run on shortened waits, so what they no longer sit through is held here:
+/// the built-in waits, and that settings shorten only the ones they name.
+#[test]
+fn settings_shorten_only_the_waits_they_name() {
+    assert_eq!(RETRY_AFTER, Duration::from_secs(30));
+    assert_eq!(janus_agents::runtimes::FIRST_CHECK_AFTER, Duration::from_secs(45));
+    assert_eq!(crate::steward::agent::work::TICK, Duration::from_secs(60));
+    assert_eq!(janus_session::config::STALL_AFTER, Duration::from_secs(600));
+
+    let short = Duration::from_millis(250);
+    let timers =
+        janus_base::config::Timers { retry_after: Some(short), steward_tick: Some(short), ..Default::default() };
+    let dir = janus_base::testkit::scratch::dir("shortened-waits");
+    let app = test_app_with(&dir, |c| c.shorten(&timers));
+    assert_eq!((app.runs.cfg.retry_after, app.steward_cfg.tick), (short, short));
+    assert_eq!(app.agents.cfg.runtime_check_after, janus_agents::runtimes::FIRST_CHECK_AFTER);
+    assert_eq!(app.sessions.cfg.stall_after, janus_session::config::STALL_AFTER);
 }

@@ -39,11 +39,17 @@ pub fn library(dir: &Path) -> Arc<Library> {
 
 /// `library` with what every part reads changed by `set`.
 pub fn library_with(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Library> {
+    let library = unheard(dir, set);
+    library.k.listen(vec![janus_kernel::told::weakly(&library)]);
+    library
+}
+
+/// `library_with`, its kernel's listeners not registered yet: for the tests of a part above, which
+/// registers the library with its own (`Kernel::listen` takes them once).
+pub fn unheard(dir: &Path, set: impl FnOnce(&mut Config)) -> Arc<Library> {
     let k = janus_agents::testkit::kernel_with(dir, crate::shape::check, assets(), set);
     let agents = janus_agents::Agents::new(k.clone(), janus_agents::testkit::agents_config());
-    let library = Library::new(k.clone(), agents);
-    k.listen(vec![janus_kernel::told::weakly(&library)]);
-    library
+    Library::new(k, agents)
 }
 
 /// A server's refusal with `status` and nothing else, as `mcp::client` reads it.

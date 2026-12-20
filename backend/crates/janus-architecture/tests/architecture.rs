@@ -667,12 +667,9 @@ fn every_place_names_one_node_floor() {
 /// what both use is below them (`janus_session`, `janus_model::record`, `janus_ports`), and
 /// where the two meet (an action's dispatch, the `janus` MCP server, the
 /// lists and the inbox, deleting, closing idle sessions) is `engine::holding`, above both
-/// (ADR 20261210-solos_and_session_layer).
-const APART: &[(&str, &[&str])] = &[
-    ("backend/src/team/run", &["engine::solo", "chat"]),
-    ("backend/src/engine/solo", &["team::run", "chat", "team"]),
-    ("backend/src/chat", &["team::run"]),
-];
+/// (ADR 20261210-solos_and_session_layer). Goal runs are a package (`janus-runs`), which cannot
+/// name the service; that the Solos do not name it is `goal_runs_are_asked_through_their_port`.
+const APART: &[(&str, &[&str])] = &[("backend/src/engine/solo", &["chat", "team"])];
 
 #[test]
 fn a_run_and_a_solo_do_not_name_each_other() {
@@ -707,7 +704,6 @@ fn a_run_and_a_solo_do_not_name_each_other() {
 /// from their parents. Each source file belongs to the longest part its path starts with. `App`
 /// holds every part's state, so every part names it; that is not counted.
 const PARTS: &[&str] = &[
-    "team::run",
     "engine::solo",
     "engine::holding",
     "chat",
@@ -720,12 +716,12 @@ const PARTS: &[&str] = &[
     "inbox",
 ];
 
-/// The part a module path (`team::run::lead`, without `crate::`) is in, if any.
+/// The part a module path (`team::loops::store`, without `crate::`) is in, if any.
 fn part_of(path: &str) -> Option<&'static str> {
     PARTS.iter().copied().filter(|p| path == *p || path.starts_with(&format!("{p}::"))).max_by_key(|p| p.len())
 }
 
-/// The module a source file under `backend/src` is (`team::run::queue`; a `mod.rs` is its
+/// The module a source file under `backend/src` is (`team::loops::store`; a `mod.rs` is its
 /// folder's, `main.rs` the crate's).
 fn module_of(path: &Path) -> String {
     let module = rel(path).trim_start_matches("backend/src/").trim_end_matches(".rs").replace('/', "::");
@@ -872,8 +868,8 @@ fn a_call_of_an_app_method_is_told_from_its_receiver() {
     assert_eq!(fn_names("fn a() {}\npub(crate) fn b_c() {}\nlet fnx = 1;"), ["a", "b_c"]);
     let defined: Vec<String> = app_impls(code).into_iter().flat_map(|b| fn_names(&code[b])).collect();
     assert_eq!(defined, ["a"]);
-    let paths = relative_paths("team::run::queue", "use super::{lead, model::ops};\nuse self::x;");
-    assert_eq!(paths, ["team::run::lead", "team::run::model::ops", "team::run::queue::x"]);
+    let paths = relative_paths("team::loops::queue", "use super::{lead, model::ops};\nuse self::x;");
+    assert_eq!(paths, ["team::loops::lead", "team::loops::model::ops", "team::loops::queue::x"]);
 }
 
 /// No part names another that names it back, however far round, by a path or through `App`
@@ -919,15 +915,16 @@ fn the_parts_name_each_other_in_one_direction() {
 const LEVELS: &[&[&str]] = &[
     &["devices"],
     &["team::memory"],
-    &["artifact_tool", "engine::solo", "team::run"],
+    &["artifact_tool", "engine::solo"],
     &["chat", "team::loops", "team::memory::consolidation"],
     &["engine::holding"],
     &["inbox"],
     &["steward"],
 ];
 
-/// The top-level modules that put the parts together and serve them: above every part, in no level.
-const COMPOSITION: &[&str] = &["app", "api", "cli"];
+/// The top-level modules that put the parts together and serve them, and the flows that drive the
+/// whole service: above every part, in no level.
+const COMPOSITION: &[&str] = &["app", "api", "cli", "flow_tests"];
 
 /// Every source file of the service is in a part or in the root, so a new module is placed on a
 /// level. A folder's `mod.rs` that only declares its modules (`engine/mod.rs`) needs no part.
@@ -972,15 +969,22 @@ fn each_part_names_only_parts_below_it() {
     assert!(up.is_empty(), "a part names one on its own level or above:\n{}", up.join("\n"));
 }
 
-/// The Solo kinds and the steward ask goal runs only through the `GoalRuns` port, never by name,
-/// so goal runs can be a package beside them (docs/decisions/20261219-ports_between_packages.md).
+/// Where in `janus` goal runs (`janus_runs`) may be named, and why: the composition root, which
+/// builds them and serves their routes, and where goal runs and Solos meet, which dispatches an
+/// action, a `janus` tool and a deletion to them (ADR 20261219-ports_between_packages, decision 5).
+/// The Solo kinds and the steward ask them through `janus_ports::GoalRuns`.
+const RUNS_NAMED_BY: &[&str] = &[
+    "backend/src/main.rs",
+    "backend/src/app/",
+    "backend/src/api/",
+    "backend/src/engine/holding/",
+    "backend/src/inbox/",
+];
+
 #[test]
 fn goal_runs_are_asked_through_their_port() {
-    let askers = ["engine::solo", "chat", "team::loops", "team::memory", "team::memory::consolidation", "steward"];
-    let uses = part_uses();
-    let named: Vec<String> =
-        askers.iter().filter_map(|from| uses.get(from)?.get("team::run").map(|how| format!("{from}: {how}"))).collect();
-    assert!(named.is_empty(), "ask goal runs through janus_ports::GoalRuns:\n{}", named.join("\n"));
+    let found = named_outside("janus_runs::", RUNS_NAMED_BY);
+    assert!(found.is_empty(), "ask goal runs through janus_ports::GoalRuns:\n{}", found.join("\n"));
 }
 
 /// What the steward names of the other parts, and why. The rest it asks through the ports
@@ -1166,6 +1170,19 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ("janus-setup", &["janus-agents", "janus-base", "janus-kernel", "janus-library"]),
     ("janus-ports", &["janus-agents", "janus-base", "janus-kernel", "janus-model", "janus-session"]),
     (
+        "janus-runs",
+        &[
+            "janus-agents",
+            "janus-base",
+            "janus-kernel",
+            "janus-library",
+            "janus-model",
+            "janus-ports",
+            "janus-session",
+            "janus-store",
+        ],
+    ),
+    (
         "janus-view",
         &["janus-agents", "janus-base", "janus-kernel", "janus-library", "janus-model", "janus-ports", "janus-session"],
     ),
@@ -1181,6 +1198,7 @@ const PACKAGES: &[(&str, &[&str])] = &[
             "janus-migrations",
             "janus-model",
             "janus-ports",
+            "janus-runs",
             "janus-session",
             "janus-setup",
             "janus-store",
@@ -1234,7 +1252,7 @@ fn packages_depend_only_on_the_packages_below_them() {
 /// alone; and no leaf depends on another (docs/architecture/20261116-modules.md#packages). A part
 /// another part asks reads it through a port (`janus_ports`), answered by the leaf where the
 /// service puts them together.
-const LEAVES: &[&str] = &["janus-migrations", "janus-setup", "janus-view"];
+const LEAVES: &[&str] = &["janus-migrations", "janus-runs", "janus-setup", "janus-view"];
 
 #[test]
 fn only_the_service_depends_on_a_leaf() {
@@ -1262,20 +1280,27 @@ const VIEW_NAMED_BY: &[&str] =
 
 #[test]
 fn the_view_is_asked_through_its_port() {
+    let found = named_outside("janus_view::", VIEW_NAMED_BY);
+    assert!(found.is_empty(), "ask the view through janus_ports::RecordViews:\n{}", found.join("\n"))
+}
+
+/// The lines of `janus`'s service code outside `allowed` (files, or folders ending in `/`) that
+/// name `path`.
+fn named_outside(path: &str, allowed: &[&str]) -> Vec<String> {
     let mut found = Vec::new();
-    for path in sources("backend/src", &["rs"]) {
-        let file = rel(&path);
-        if VIEW_NAMED_BY.iter().any(|dir| file.starts_with(dir)) {
+    for source in sources("backend/src", &["rs"]) {
+        let file = rel(&source);
+        if allowed.iter().any(|a| file == *a || (a.ends_with('/') && file.starts_with(a))) {
             continue;
         }
-        let text = fs::read_to_string(&path).unwrap();
-        for (i, line) in production(&path, &text).lines().enumerate() {
-            if line.contains("janus_view::") && !line.trim_start().starts_with("//") {
+        let text = fs::read_to_string(&source).unwrap();
+        for (i, line) in production(&source, &text).lines().enumerate() {
+            if line.contains(path) && !line.trim_start().starts_with("//") {
                 found.push(format!("{file}:{}: {}", i + 1, line.trim()));
             }
         }
     }
-    assert!(found.is_empty(), "ask the view through janus_ports::RecordViews:\n{}", found.join("\n"))
+    found
 }
 
 /// A package's `testkit` (a scratch folder, a test database, a test agent) is always compiled, so

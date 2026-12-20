@@ -1280,6 +1280,7 @@ dependencies = [
  "janus-migrations",
  "janus-model",
  "janus-ports",
+ "janus-runs",
  "janus-session",
  "janus-setup",
  "janus-store",
@@ -1434,6 +1435,26 @@ dependencies = [
  "janus-model",
  "janus-session",
  "serde_json",
+]
+
+[[package]]
+name = "janus-runs"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "janus-agents",
+ "janus-base",
+ "janus-kernel",
+ "janus-library",
+ "janus-model",
+ "janus-ports",
+ "janus-session",
+ "janus-store",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tokio",
 ]
 
 [[package]]

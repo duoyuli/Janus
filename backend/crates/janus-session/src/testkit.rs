@@ -25,8 +25,12 @@ pub fn config() -> SessionsConfig {
 /// A `Sessions` over the database in `dir` (a copy of the test template when there is none yet),
 /// with the stand-in runtimes installed; 「关于你」 and the record view answer nothing.
 pub fn sessions(dir: &Path) -> Arc<Sessions> {
-    let library = janus_library::testkit::library(dir);
-    Sessions::new(library.k.clone(), library.agents.clone(), library, config(), Arc::new(Nothing), Arc::new(Nothing))
+    over(janus_library::testkit::library(dir), config())
+}
+
+/// A `Sessions` over `library` with `cfg`; 「关于你」 and the record view answer nothing.
+pub fn over(library: Arc<janus_library::Library>, cfg: SessionsConfig) -> Arc<Sessions> {
+    Sessions::new(library.k.clone(), library.agents.clone(), library, cfg, Arc::new(Nothing), Arc::new(Nothing))
 }
 
 /// What the parts above answer, when nothing does: no 「关于你」, no record.

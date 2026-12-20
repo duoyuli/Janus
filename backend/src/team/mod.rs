@@ -3,4 +3,3 @@
 
 pub(crate) mod loops;
 pub(crate) mod memory;
-pub(crate) mod run;

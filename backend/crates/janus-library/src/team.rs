@@ -1,5 +1,5 @@
-//! Teams: a folder with its shared context and its members. What a team does is the service's
-//! (`team::run`, `team::loops`, `team::memory`), and so is the run team built from one
+//! Teams: a folder with its shared context and its members. What a team does is above it (goal
+//! runs in `janus-runs`, the service's `team::loops` and `team::memory`), and so is the run team built from one
 //! (`members_for`, at the session layer).
 
 use crate::Library;

@@ -1,7 +1,7 @@
 //! The app: everything Janus holds while it runs (`App`): the kernel every part shares
 //! (`janus_kernel::Kernel`), the service objects of the parts that are packages of their own
 //! (`janus_agents::Agents`, `janus_library::Library`, `janus_session::Sessions`, `janus_view::Views`)
-//! and of goal runs (`team::run::Runs`), each other
+//! and of goal runs (`janus_runs::Runs`), each other
 //! part's state and waits (`Configs`), the ports it hands each part (`janus_ports`), and the
 //! listeners it registers with the kernel at start. A part still in this package keeps its state
 //! in a type of its own and adds its own `impl App` in its own module.
@@ -44,7 +44,7 @@ pub(crate) static ASSETS: std::sync::LazyLock<Assets> = std::sync::LazyLock::new
 pub struct Configs {
     pub shared: Config,
     pub sessions: janus_session::SessionsConfig,
-    pub runs: crate::team::run::RunsConfig,
+    pub runs: janus_runs::RunsConfig,
     pub agents: janus_agents::AgentsConfig,
     pub steward: crate::steward::StewardConfig,
     pub devices: crate::devices::DevicesConfig,
@@ -81,8 +81,8 @@ pub struct App {
     // Runs.
     /// The session layer: agent sessions for whoever holds them (`janus_session`).
     pub sessions: Arc<janus_session::Sessions>,
-    /// Goal runs (`team::run::Runs`).
-    pub runs: Arc<crate::team::run::Runs>,
+    /// Goal runs (`janus_runs::Runs`).
+    pub runs: Arc<janus_runs::Runs>,
     /// The Solos in memory (chats, Loops' sessions, consolidations), the same way.
     pub(crate) solos: janus_session::registry::Registry<crate::engine::solo::Solo>,
     /// What each kind of Solo does that only its own module knows (`KindHooks`).
@@ -154,7 +154,7 @@ impl App {
                 Arc::new(crate::steward::wiki::about_you::WikiAboutYou(me.clone())),
                 views.clone(),
             );
-            let runs = crate::team::run::Runs::new(
+            let runs = janus_runs::Runs::new(
                 sessions.clone(),
                 library.clone(),
                 runs,

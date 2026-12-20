@@ -12,7 +12,7 @@
 
 - [模块与启动顺序](20261116-modules.md)：编排器的目录划分、各部分的分层、`App` 的方法分布、由架构测试守住的规则和进程的启动顺序。阅读时机：第一次修改编排器，调整模块职责、分层或启动流程，新加一条由架构测试检查的约定。
 - [源码文件：入口、基础机制与设置对象](20261213-module_files_setup.md)：`main.rs`、`cli/`、`api/`、`app/`、`setup/`、`janus-base`、`janus-agents`、`janus-library`、`janus-kernel`、`janus-store` 等目录下每个文件的职责。阅读时机：需要确定入口、基础机制、Agent、设置对象、资源库或存储的某项职责在哪个文件。
-- [源码文件：会话、记录与各功能](20261213-module_files_records.md)：`engine/`（ACP、会话层、记录、持有者、Solo、视图）、`team/run/`、`chat/`、`inbox/`、`team/memory/`、`team/loops/` 和 `steward/` 下每个文件的职责。阅读时机：需要确定会话、记录、视图、目标 Run 或各功能的某项职责在哪个文件。
+- [源码文件：会话、记录与各功能](20261213-module_files_records.md)：`engine/`（ACP、会话层、记录、持有者、Solo、视图）、`janus-runs`、`chat/`、`inbox/`、`team/memory/`、`team/loops/` 和 `steward/` 下每个文件的职责。阅读时机：需要确定会话、记录、视图、目标 Run 或各功能的某项职责在哪个文件。
 - [数据模型与存储](20261031-data_model.md)：Janus home 中的数据、SQLite 表、Run 快照和输出。阅读时机：修改 `backend/crates/janus-store/`、`backend/crates/janus-kernel/src/records/mod.rs`、数据目录结构、表结构、输出保存或快照内容。
 - [检索](20261214-search.md)：团队记忆、Wiki 和信息源条目共用的切词（NFKC、拉丁文字按词、汉字假名谚文切相邻两字）、BM25 排序，信息源条目的全文索引和评测集。阅读时机：修改 `backend/crates/janus-base/src/search.rs`、`recall`、`wiki_search` 或 `search_items` 的检索，或查某句话为什么找不到。
 - [数据升级](20261213-data_migrations.md)：数据版本的升级时机、备份、迁移的写法、登记的结构和快照，以及每个数据版本的迁移做了什么。阅读时机：改了存储的数据要加迁移，修改 `backend/crates/janus-migrations/src/` 或 `backend/src/app/data_shape.rs`，查某个数据版本改了什么。
@@ -36,7 +36,7 @@
 <a id="principles"></a>
 ## 设计原则
 
-`backend/src/team/run/orchestrator/mod.rs` 的模块注释定下了分工（它的子模块各管 `App` 的一部分，见[模块划分](20261116-modules.md#modules)）：
+`backend/crates/janus-runs/src/orchestrator/mod.rs` 的模块注释定下了分工（它的子模块各管 `Runs` 的一部分，见[模块划分](20261116-modules.md#modules)）：
 
 - **负责人 Agent 决定做什么**：目标模式下，负责人决定是否协作、怎么拆成子任务。
 - **编排器决定何时做、由谁做**：只有编排器改变子任务状态，并按依赖调度。
