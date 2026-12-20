@@ -216,20 +216,3 @@ struct WaitingRow: Identifiable, Equatable {
         return e.symbol
     }
 }
-
-extension AppStore {
-    /// What waits on the person in one team, one row per goal or Loop, newest first, as the
-    /// server folds the inbox's entries (`byTeam` of `GET /api/inbox`): the same entries as the
-    /// inbox, so the team's count in the sidebar, its page and the inbox agree.
-    // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
-    func waiting(in team: Team) -> [WaitingRow] {
-        (inbox.byTeam[team.id]?.array ?? []).map { w in
-            let run = w["run"].str
-            return WaitingRow(id: run, owner: Owner(w["owner"].str), run: attention.first { $0["id"].str == run } ?? .null,
-                              loop: w["loop"].string.flatMap { id in loops.first { $0["id"].str == id } },
-                              title: w["title"].str, label: w["label"].str, tone: w.tone(.amber),
-                              entries: w["entries"].strings.compactMap { k in inbox.pending.first { $0.key == k } })
-        }
-    }
-}
-

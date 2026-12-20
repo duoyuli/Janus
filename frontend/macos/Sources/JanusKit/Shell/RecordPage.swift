@@ -6,6 +6,8 @@ import SwiftUI
 /// memory, or a goal run (`RunView`); its title, its toolbar, and where links in it open.
 struct RecordPage: View {
     let run: RecordModel
+    let loops: LoopsStore
+    let memory: MemoryStore
 
     var body: some View {
         Group {
@@ -18,10 +20,10 @@ struct RecordPage: View {
                 ChatView(run: run)
             } else if run.isLoop {
                 // A Loop's session: the Loop's page.
-                LoopView(run: run)
+                LoopView(run: run, loops: loops)
             } else if run.isConsolidation {
                 // A consolidation of the team memory: one turn of the lead over the memories.
-                ConsolidationView(run: run)
+                ConsolidationView(run: run, memory: memory)
             } else {
                 RunView(run: run)
             }

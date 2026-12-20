@@ -9,23 +9,25 @@ import Testing
 /// recording that answers `{}` to every path, so what was read again shows as emptied.
 @MainActor
 struct StreamTests {
-    private func store() throws -> AppStore {
+    private func stores() throws -> AppStores {
         let tape = try #require(TourTape(["version": 1, "frames": [["name": "a", "at": 1.7e12, "paths": [:]]], "answers": [], "followUp": "f", "run": "r"]))
-        return AppStore(api: API(replay: TourReplay(tape)), services: .forTests())
+        return AppStores.forTests(API(replay: TourReplay(tape)))
     }
 
     @Test func readingAllCoversWhatTheNoticesWouldHaveRead() async throws {
-        let s = try store()
+        let stores = try stores()
+        let s = stores.root
+        let memory = stores.memory
         s.library = ["resources": [["id": "old"]]]
-        s.memories["t1"] = ["memories": [["id": "m1"]]]
-        s.consolidationChanges["c1"] = ["changes": [["id": "m1"]]]
+        memory.memories["t1"] = ["memories": [["id": "m1"]]]
+        memory.consolidationChanges["c1"] = ["changes": [["id": "m1"]]]
         s.phoneAccess = .loaded(["enabled": true])
         s.devices = [["id": "d1"]]
         s.employees = [Employee(["id": "e1"])]
         await s.readAll()
         #expect(s.library == [:], "the library shown")
-        #expect(s.memories["t1"] == [:], "a team memory shown")
-        #expect(s.consolidationChanges["c1"] == [:], "a consolidation's changes shown")
+        #expect(memory.memories["t1"] == [:], "a team memory shown")
+        #expect(memory.consolidationChanges["c1"] == [:], "a consolidation's changes shown")
         #expect(s.devices.isEmpty && s.phoneAccess == .loaded([:]), "the paired devices shown")
         #expect(s.employees.isEmpty, "the setup")
     }

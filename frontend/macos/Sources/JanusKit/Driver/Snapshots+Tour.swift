@@ -12,6 +12,8 @@ extension Snapshots {
         let store = stores.root
         let steward = stores.steward
         let chats = stores.chats
+        let loops = stores.loops
+        let memory = stores.memory
         switch command {
         case "tour": stores.startTour()
         case "tour-next": stores.tour?.next()
@@ -23,7 +25,7 @@ extension Snapshots {
             await store.loadMeta()
             await store.loadSetup()
             await store.loadRuns()
-            await store.loadLoops()
+            await loops.loadLoops()
             await store.inbox.refresh(store)
             await steward.loadSteward()
             await store.run?.read()

@@ -6,7 +6,25 @@ import JanusWire
 /// Team Loops: reading them, making and changing them, waking, pausing and deleting them
 /// (`/api/loops`). The Loop's session is a run of kind `loop`, opened like any run.
 // @project-doc docs/interfaces/20261216-http_api_solos.md#loops
-extension AppStore {
+@Observable @MainActor
+final class LoopsStore {
+    let root: AppStore
+    let api: API
+
+    /// Every team's Loops with what each is doing now (`GET /api/loops`), read again when the
+    /// global stream says one changed.
+    var loops: [JSON] = []
+    /// Loop made or edited in the sheet (empty id for a new one).
+    var editingLoop: JSON? {
+        get { root.sheet { if case .loop(let l) = $0 { l } else { nil } } }
+        set { root.setSheet(newValue, AppSheet.loop) { if case .loop(let l) = $0 { l } else { nil } } }
+    }
+
+    init(root: AppStore) {
+        self.root = root
+        api = root.api
+    }
+
     static func blankLoop(_ team: String) -> JSON {
         ["id": "", "team": JSON(team), "name": "", "prompt": "",
          "schedule": ["cron": JSON(LoopSchedule.daily(hour: 9, minute: 0).cron)],
@@ -30,7 +48,7 @@ extension AppStore {
     /// whenever the global stream names one: a change of what it is doing can move it in that
     /// order, and a Loop gone from the server goes here too.
     func loadLoops() async {
-        await refresh(self, \.loops, "/api/loops", context: L.text("读取值班失败")) { $0["loops"].array }
+        await root.refresh(self, \.loops, "/api/loops", context: L.text("读取值班失败")) { $0["loops"].array }
     }
 
     func loops(of team: String) -> [JSON] { loops.filter { $0["team"].str == team } }
@@ -44,22 +62,22 @@ extension AppStore {
             if original["id"].str.isEmpty {
                 let made = try await api.post("/api/teams/\(API.q(original["team"].str))/loops", body)
                 await loadLoops()
-                await loadRuns()
-                open(.solo(made["solo"].str))
+                await root.loadRuns()
+                root.open(.solo(made["solo"].str))
             } else {
                 _ = try await api.put("/api/loops/\(API.q(original["id"].str))", body)
                 await loadLoops()
             }
             return true
         } catch {
-            fail(error, context: L.text("保存值班失败"))
+            root.fail(error, context: L.text("保存值班失败"))
             return false
         }
     }
 
     /// Wake, pause or resume a Loop.
     func loopAction(_ loop: JSON, _ action: LoopAction) async {
-        await mutate(.post, "/api/loops/\(API.q(loop["id"].str))/\(action.rawValue)", then: loadLoops)
+        await root.mutate(.post, "/api/loops/\(API.q(loop["id"].str))/\(action.rawValue)", then: loadLoops)
     }
 
     /// Delete a Loop with its session; the runs it dispatched stay.
@@ -67,10 +85,10 @@ extension AppStore {
         guard confirm(L.text("删除值班「\(loop["title"].str)」？"), L.text("它的会话和记录一起删掉，找不回来；派出的任务保留。"), ok: L.text("删除")) else { return }
         do {
             try await api.delete("/api/loops/\(API.q(loop["id"].str))")
-            leave(.solo(loop["solo"].str))
+            root.leave(.solo(loop["solo"].str))
             await loadLoops()
-            await loadRuns()
-        } catch { fail(error) }
+            await root.loadRuns()
+        } catch { root.fail(error) }
     }
 
     /// A page of the runs a Loop dispatched, newest first, and where the next page starts; nil
@@ -82,9 +100,23 @@ extension AppStore {
             let r = try await api.get("/api/runs?loop=\(API.q(loop))&limit=100\(cursor)")
             return (r["runs"].array, r["next"].string)
         } catch {
-            if !Task.isCancelled { fail(error, context: L.text("读取派出的任务失败")) }
+            if !Task.isCancelled { root.fail(error, context: L.text("读取派出的任务失败")) }
             return nil
         }
+    }
+}
+
+extension LoopsStore: StreamListener {
+    /// A Loop changed, or a run one dispatched did: its counts and list did too.
+    func heard(_ notice: StreamNotice) async {
+        switch notice {
+        case .loop, .run(_, .some): await loadLoops()
+        default: break
+        }
+    }
+
+    func readAll() async {
+        await loadLoops()
     }
 }
 

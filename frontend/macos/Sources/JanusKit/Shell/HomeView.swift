@@ -12,6 +12,8 @@ import SwiftUI
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
 struct HomeView: View {
     let store: AppStore
+    let loops: LoopsStore
+    let memory: MemoryStore
     let chats: ChatsStore
     let steward: StewardStore
     let team: Team
@@ -29,7 +31,7 @@ struct HomeView: View {
         let runs = store.runs(of: team)
         // What waits on the person, the same as the inbox and the count in the sidebar; those runs
         // are listed there only, not again in the run records.
-        let waiting = store.waiting(in: team)
+        let waiting = WaitingRow.rows(in: team, store: store, loops: loops)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 // The team's own problems below say the same, more precisely.
@@ -58,15 +60,15 @@ struct HomeView: View {
                     HStack(alignment: .top, spacing: 24) {
                         VStack(alignment: .leading, spacing: 20) {
                             waitingBlock(waiting)
-                            TeamHistory(store: store, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
+                            TeamHistory(store: store, loops: loops, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
                         }
                         .frame(minWidth: 0, idealWidth: 480, maxWidth: .infinity, alignment: .leading)
-                        LoopSection(store: store, team: team).frame(width: 270)
+                        LoopSection(store: store, loops: loops, team: team).frame(width: 270)
                     }
                     VStack(alignment: .leading, spacing: 20) {
                         waitingBlock(waiting)
-                        LoopSection(store: store, team: team)
-                        TeamHistory(store: store, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
+                        LoopSection(store: store, loops: loops, team: team)
+                        TeamHistory(store: store, loops: loops, steward: steward, team: team.id, hiding: Set(waiting.map(\.id)))
                     }
                 }
             }
@@ -85,7 +87,7 @@ struct HomeView: View {
         if !waiting.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 SectionTitle(title: L.text("待处理"), waiting: store.inbox.waiting(team: team.id))
-                WaitingRows(store: store, steward: steward, rows: waiting)
+                WaitingRows(store: store, loops: loops, steward: steward, rows: waiting)
             }
         }
     }
@@ -122,26 +124,26 @@ struct HomeView: View {
     /// says whether there is anything and how it reaches the agents; a click shows it.
     private var knowledge: some View {
         let id = team.id
-        let status = Self.knowledge(team, store: store)
+        let status = Self.knowledge(team, memory: memory)
         return HStack(spacing: 10) {
             KnowledgeTile(symbol: "doc.text", tint: .accent, title: L.text("共享资料"), status: status.sharedContext, way: L.text("每个任务都带上")) { leave in
                 sharedContext(team.sharedContext.trimmingCharacters(in: .whitespacesAndNewlines), leave: leave)
             }
             // Open and filtered as the store has it (`memoryPanel`): closing it drops the filter.
-            let memoryOpen = Binding(get: { store.memoryPanel?.team == id },
-                                     set: { on in if on { store.memoryPanel = MemoryPanelPlace(team: id) } else if store.memoryPanel?.team == id { store.memoryPanel = nil } })
+            let memoryOpen = Binding(get: { memory.memoryPanel?.team == id },
+                                     set: { on in if on { memory.memoryPanel = MemoryPanelPlace(team: id) } else if memory.memoryPanel?.team == id { memory.memoryPanel = nil } })
             KnowledgeTile(symbol: "brain", tint: .memory, title: L.text("团队记忆"), status: status.memory, way: L.text("需要时检索"), open: memoryOpen) { leave in
-                MemoryPanel(store: store, team: team, leave: leave)
+                MemoryPanel(store: store, memory: memory, team: team, leave: leave)
             }
             KnowledgeTile(symbol: "person.crop.circle", tint: .secondary, title: L.text("关于你"), status: status.aboutYou, way: L.text("每个任务都带上")) { _ in
                 aboutYou
             }
         }
         .fixedSize()
-        .task(id: id) { await store.loadMemories(id) }
+        .task(id: id) { await memory.loadMemories(id) }
         // Leaving the page takes the popover with it without closing it through its binding: the
         // store forgets it, so coming back does not open it again by itself.
-        .onDisappear { if store.memoryPanel?.team == id { store.memoryPanel = nil } }
+        .onDisappear { if memory.memoryPanel?.team == id { memory.memoryPanel = nil } }
     }
 
     /// 「关于你」 in the popover of its tile: how it reaches the team's runs, and the team's own
@@ -165,8 +167,8 @@ struct HomeView: View {
 
     /// What the three tiles say there is: how long the shared context is, how many memories the
     /// team memory holds (or that it is being consolidated), whether the team's runs get 「关于你」.
-    static func knowledge(_ team: Team, store: AppStore) -> (sharedContext: String, memory: String, aboutYou: String) {
-        (team.json["sharedContextStatus"].str, store.memories[team.id]?["status"].str ?? "", team.json["aboutYouStatus"].str)
+    static func knowledge(_ team: Team, memory: MemoryStore) -> (sharedContext: String, memory: String, aboutYou: String) {
+        (team.json["sharedContextStatus"].str, memory.memories[team.id]?["status"].str ?? "", team.json["aboutYouStatus"].str)
     }
 
     /// The team's shared context, in the popover of its tile. It is edited in its own sheet
@@ -286,6 +288,7 @@ struct KnowledgeTile<Content: View>: View {
 /// team, whose runs stay.
 struct TeamHistory: View {
     let store: AppStore
+    let loops: LoopsStore
     let steward: StewardStore
     let team: String
     /// Runs listed elsewhere on the page (those waiting on the person), left out here.
@@ -297,7 +300,7 @@ struct TeamHistory: View {
                 let shown = history.runs.filter { !hiding.contains($0["id"].str) }
                 if !shown.isEmpty {
                     SectionTitle(title: L.text("任务记录"))
-                    RunRows(store: store, steward: steward, runs: shown, dated: true) { Task { await history.loadMore() } }
+                    RunRows(store: store, loops: loops, steward: steward, runs: shown, dated: true) { Task { await history.loadMore() } }
                 }
                 // Shown at the end while there is more: also reads on when every row of the page
                 // read so far is listed elsewhere.
@@ -319,6 +322,7 @@ struct TeamHistory: View {
 /// and every one of its run records, to open, review or delete.
 struct PastTeamView: View {
     let store: AppStore
+    let loops: LoopsStore
     let steward: StewardStore
     let team: JSON
 
@@ -327,7 +331,7 @@ struct PastTeamView: View {
             VStack(alignment: .leading, spacing: 20) {
                 PageHeader(title: team["name"].str.isEmpty ? L.text("已删除的团队") : team["name"].str, subtitle: L.tilde(team["path"].str))
                 Note(text: L.text("团队已删除。留下的任务记录还能查看、继续对话或删除；想在这里提新目标，新建一个团队。"))
-                TeamHistory(store: store, steward: steward, team: team["id"].str)
+                TeamHistory(store: store, loops: loops, steward: steward, team: team["id"].str)
             }
             .padding(24)
             .frame(maxWidth: 820, alignment: .leading)
@@ -341,7 +345,7 @@ struct PastTeamView: View {
 /// and source; or that the steward passed it on. The goal stays the row's subject; the
 /// tag only says where it came from.
 struct LoopMark: View {
-    let store: AppStore
+    let loops: LoopsStore
     let steward: StewardStore
     let run: JSON
 
@@ -357,7 +361,7 @@ struct LoopMark: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(L.text("来自管家"))
         } else if RunOrigin(run["origin"].str) == .loop {
-            let name = store.loops.first { $0["id"] == run["loopId"] }?["title"].string ?? L.text("已删除的值班")
+            let name = loops.loops.first { $0["id"] == run["loopId"] }?["title"].string ?? L.text("已删除的值班")
             HStack(spacing: 3) {
                 Image(systemName: "clock.arrow.circlepath").accessibilityHidden(true)
                 Text(name).lineLimit(1)
@@ -376,6 +380,7 @@ struct LoopMark: View {
 /// right click › 重命名 edits its title in place, as in the history.
 struct WaitingRows: View {
     let store: AppStore
+    let loops: LoopsStore
     let steward: StewardStore
     let rows: [WaitingRow]
 
@@ -396,7 +401,7 @@ struct WaitingRows: View {
                                 Text(L.text("值班")).font(.caption).foregroundStyle(.secondary)
                             } else {
                                 Text(w.title).lineLimit(1)
-                                LoopMark(store: store, steward: steward, run: w.run)
+                                LoopMark(loops: loops, steward: steward, run: w.run)
                             }
                             Spacer(minLength: 12)
                             Pill(w.label, w.tone)
@@ -423,6 +428,7 @@ struct WaitingRows: View {
 /// or delete it.
 struct RunRows: View {
     let store: AppStore
+    let loops: LoopsStore
     let steward: StewardStore
     let runs: [JSON]
     var dated = false
@@ -448,7 +454,7 @@ struct RunRows: View {
                     Button { store.open(.run(r["id"].str)) } label: {
                         HStack(spacing: 8) {
                             Text(r["title"].str).lineLimit(1)
-                            LoopMark(store: store, steward: steward, run: r)
+                            LoopMark(loops: loops, steward: steward, run: r)
                             Spacer(minLength: 12)
                             if dated { Text(L.dateTime(r["createdAt"].double ?? 0)).font(.caption).foregroundStyle(.secondary) }
                             Pill(l, t)
@@ -690,6 +696,22 @@ struct SharedContextEditor: View {
                 store.show(L.text("已保存共享资料"))
                 dismiss()
             } catch { store.fail(error) }
+        }
+    }
+}
+
+extension WaitingRow {
+    /// What waits on the person in one team, one row per goal or Loop, newest first, as the
+    /// server folds the inbox's entries (`byTeam` of `GET /api/inbox`): the same entries as the
+    /// inbox, so the team's count in the sidebar, its page and the inbox agree.
+    // @project-doc docs/architecture/20261206-macos_screens.md#screens_team_home
+    @MainActor static func rows(in team: Team, store: AppStore, loops: LoopsStore) -> [WaitingRow] {
+        (store.inbox.byTeam[team.id]?.array ?? []).map { w in
+            let run = w["run"].str
+            return WaitingRow(id: run, owner: Owner(w["owner"].str), run: store.attention.first { $0["id"].str == run } ?? .null,
+                              loop: w["loop"].string.flatMap { id in loops.loops.first { $0["id"].str == id } },
+                              title: w["title"].str, label: w["label"].str, tone: w.tone(.amber),
+                              entries: w["entries"].strings.compactMap { k in store.inbox.pending.first { $0.key == k } })
         }
     }
 }

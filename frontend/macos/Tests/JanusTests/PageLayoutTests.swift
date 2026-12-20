@@ -161,5 +161,5 @@ private func kind(_ sheet: AppSheet) -> SheetKind {
     let chats = stores.chats
     let steward = stores.steward
     s.teams = [Team(["id": "t1", "name": JSON(longSummary), "path": JSON("/" + longSummary)])]
-    #expect(smallest(Sidebar(store: s, chats: chats, steward: steward)).height <= smallestWindow.height)
+    #expect(smallest(Sidebar(store: s, loops: stores.loops, chats: chats, steward: steward)).height <= smallestWindow.height)
 }

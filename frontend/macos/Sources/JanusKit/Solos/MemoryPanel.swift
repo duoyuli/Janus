@@ -11,11 +11,12 @@ import SwiftUI
 /// kept for the runs after them. A memory is a row: its kind and title, how often it was found under
 /// them, and why it needs a look when it does (as the server words and colours it); hovering shows
 /// the line the index gives and who wrote it, clicking opens it. The memories that need a look can be
-/// listed alone (`AppStore.memoryPanel`, so a test can open it and read what it lists). `leave`
+/// listed alone (`MemoryStore.memoryPanel`, so a test can open it and read what it lists). `leave`
 /// closes the popover before a sheet or a page opens.
 // @project-doc docs/architecture/20261206-macos_screens.md#team_memory
 struct MemoryPanel: View {
     let store: AppStore
+    let memory: MemoryStore
     let team: Team
     var leave: () -> Void = {}
     @Local private var all = false
@@ -43,8 +44,8 @@ struct MemoryPanel: View {
 
     var body: some View {
         let id = team.id
-        let memories = store.memoryList(of: id)
-        let c = store.memories[id]?["consolidation"] ?? .null
+        let memories = memory.memoryList(of: id)
+        let c = memory.memories[id]?["consolidation"] ?? .null
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(L.text("团队记忆")).font(.headline)
@@ -64,7 +65,7 @@ struct MemoryPanel: View {
                     Button { leave(); store.open(.solo(running)) } label: { Pill(L.text("整理中"), .blue) }.buttonStyle(.plain).help(L.text("打开这次整理"))
                 } else if c["canStart"].bool == true {
                     IconButton(symbol: "arrow.triangle.2.circlepath", label: L.text("现在整理"),
-                               help: L.text("现在整理：由负责人从交付的任务里补上漏记的，合并重复的、改正过时的、删掉没用的记忆")) { Task { await store.consolidate(id) } }
+                               help: L.text("现在整理：由负责人从交付的任务里补上漏记的，合并重复的、改正过时的、删掉没用的记忆")) { Task { await memory.consolidate(id) } }
                 }
             }
             if c["repository"].bool == true {
@@ -75,13 +76,13 @@ struct MemoryPanel: View {
                 EmptyNote(L.text("还没有记忆。Agent 在任务里记下的、整理时从交付的任务和仓库的提交记录里补上的会出现在这里。"))
             } else {
                 let attention = memories.filter(MemoryText.needsAttention)
-                let onlyAttention = store.memoryPanel?.team == id && store.memoryPanel?.onlyAttention == true
+                let onlyAttention = memory.memoryPanel?.team == id && memory.memoryPanel?.onlyAttention == true
                 let listed = Self.listed(memories, onlyAttention: onlyAttention)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         let rows = all ? listed : Array(listed.prefix(Self.shown))
                         ForEach(rows, id: \.self) { m in
-                            Button { leave(); store.editingMemory = m } label: {
+                            Button { leave(); memory.editingMemory = m } label: {
                                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                                     Pill(m["kindLabel"].str, MemoryText.tone(m))
                                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { kindWidth = max(kindWidth, $0) }
@@ -111,19 +112,19 @@ struct MemoryPanel: View {
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(height: min(listHeight, Self.maxList))
-                if showTaken { TakenOutMemories(store: store, team: id) }
+                if showTaken { TakenOutMemories(memory: memory, team: id) }
                 HStack {
                     if listed.count > Self.shown {
                         Button(all ? L.text("收起") : L.text("展开全部（\(listed.count)）")) { all.toggle() }.buttonStyle(.link)
                     }
                     if !attention.isEmpty {
                         Button(Self.filterLabel(attention: attention.count, onlyAttention: onlyAttention)) {
-                            store.memoryPanel = MemoryPanelPlace(team: id, onlyAttention: !onlyAttention)
+                            memory.memoryPanel = MemoryPanelPlace(team: id, onlyAttention: !onlyAttention)
                         }
                         .buttonStyle(.link)
                             .help(L.text("依据的文件没了或变了、从没被用过或很久没被用的记忆，整理时负责人先核对它们"))
                     }
-                    let taken = store.memories[id]?["takenOut"].array.count ?? 0
+                    let taken = memory.memories[id]?["takenOut"].array.count ?? 0
                     if taken > 0 {
                         Button(showTaken ? L.text("收起整理删掉的") : L.text("整理删掉的（\(taken)）")) { showTaken.toggle() }.buttonStyle(.link)
                             .help(L.text("整理删掉的记忆，30 天内可以恢复"))
@@ -145,6 +146,7 @@ struct MemoryPanel: View {
 // @project-doc docs/domains/20261123-team_memory.md#memory_review
 struct MemoryEditor: View {
     let store: AppStore
+    let memory: MemoryStore
     let original: JSON
     @Environment(\.dismiss) private var dismiss
     @Local private var kind = "fact"
@@ -164,7 +166,7 @@ struct MemoryEditor: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Picker(L.text("类型"), selection: $kind) {
-                        ForEach(store.memories[original["team"].str]?["kinds"].array ?? [], id: \.self) { k in Text(k["label"].str).tag(k["id"].str) }
+                        ForEach(memory.memories[original["team"].str]?["kinds"].array ?? [], id: \.self) { k in Text(k["label"].str).tag(k["id"].str) }
                     }
                     .labelsHidden().fixedSize()
                     TextField(L.text("标题"), text: $title).textFieldStyle(.roundedBorder)
@@ -179,12 +181,12 @@ struct MemoryEditor: View {
             }
         } footer: {
             SheetDelete(title: L.text("删除…")) {
-                Task { if await store.deleteMemory(original) { dismiss() } }
+                Task { if await memory.deleteMemory(original) { dismiss() } }
             }
             Button(L.text("历史版本…")) { showHistory = true }
                 .help(L.text("这条记忆以前的版本，可以恢复其中一个"))
                 .popover(isPresented: $showHistory, width: Popover.wide, arrowEdge: .top) {
-                    MemoryHistory(store: store, memory: original) { showHistory = false; dismiss() }
+                    MemoryHistory(store: store, memory: memory, entry: original) { showHistory = false; dismiss() }
                 }
             Button(L.text("加入共享资料…")) { addToSharedContext() }
                 .help(L.text("把这条记忆作为一行加进共享资料，保存后每个任务都按它来"))
@@ -203,7 +205,7 @@ struct MemoryEditor: View {
     private func save() {
         let body: JSON = ["kind": JSON(kind), "title": JSON(title), "hook": JSON(hook), "body": JSON(text)]
         $saving.run {
-            if await store.saveMemory(original, body) { dismiss() }
+            if await memory.saveMemory(original, body) { dismiss() }
         }
     }
 
@@ -216,9 +218,9 @@ struct MemoryEditor: View {
             if dirty {
                 guard valid else { return }
                 let body: JSON = ["kind": JSON(kind), "title": JSON(title), "hook": JSON(hook), "body": JSON(text)]
-                guard await store.saveMemory(original, body) else { return }
+                guard await memory.saveMemory(original, body) else { return }
             }
-            let line = store.memoryList(of: teamId).first { $0["id"] == original["id"] }?["sharedContextLine"].str ?? original["sharedContextLine"].str
+            let line = memory.memoryList(of: teamId).first { $0["id"] == original["id"] }?["sharedContextLine"].str ?? original["sharedContextLine"].str
             await store.editSharedContext(team.json, adding: [line])
         }
     }
@@ -227,6 +229,7 @@ struct MemoryEditor: View {
 /// A consolidation's page: the team lead's one turn over the memories, with what it changed.
 struct ConsolidationView: View {
     let run: RecordModel
+    let memory: MemoryStore
 
     var body: some View {
         let st = run.shown
@@ -253,7 +256,7 @@ struct ConsolidationView: View {
                     if let p = st.run.problem { ProblemNote(problem: p.within(unfinished), store: run.store) } else { Note(text: unfinished, tone: .amber) }
                 }
             }
-            ConsolidationChanges(store: run.store, run: run.id)
+            ConsolidationChanges(memory: memory, run: run.id)
             SessionCard(run: run, st: st, title: me.name, info: info, target: .member("lead"))
                 .frame(maxHeight: .infinity)
         }
@@ -265,11 +268,11 @@ struct ConsolidationView: View {
 
 /// The memories a consolidation took out that can still be brought back, under the team's memories.
 struct TakenOutMemories: View {
-    let store: AppStore
+    let memory: MemoryStore
     let team: String
 
     var body: some View {
-        let rows = store.memories[team]?["takenOut"].array ?? []
+        let rows = memory.memories[team]?["takenOut"].array ?? []
         VStack(alignment: .leading, spacing: 0) {
             ForEach(rows, id: \.self) { m in
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -278,7 +281,7 @@ struct TakenOutMemories: View {
                         Text(m["takenOut"].str).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                     }
                     Spacer(minLength: 6)
-                    Button(L.text("恢复")) { Task { _ = await store.restoreMemory(m["id"].str, team: team) } }
+                    Button(L.text("恢复")) { Task { _ = await memory.restoreMemory(m["id"].str, team: team) } }
                         .help(m["keptUntil"].str)
                 }
                 .padding(.vertical, 5)
@@ -294,7 +297,8 @@ struct TakenOutMemories: View {
 /// a button that puts it back (`restored` then closes the sheet, whose fields hold the old text).
 struct MemoryHistory: View {
     let store: AppStore
-    let memory: JSON
+    let memory: MemoryStore
+    let entry: JSON
     var restored: () -> Void = {}
     @Local private var history: Loadable<JSON> = .loading
 
@@ -309,7 +313,7 @@ struct MemoryHistory: View {
     }
 
     private func load() async {
-        if let read = await Loadable.read(L.text("读取历史版本失败"), { try await store.memoryHistory(memory["id"].str) }) { history = read }
+        if let read = await Loadable.read(L.text("读取历史版本失败"), { try await memory.memoryHistory(entry["id"].str) }) { history = read }
     }
 
     @ViewBuilder private func versions(_ versions: [JSON]) -> some View {
@@ -325,7 +329,7 @@ struct MemoryHistory: View {
                                     Spacer(minLength: 8)
                                     Button(L.text("恢复这一版")) {
                                         Task {
-                                            if await store.restoreMemory(memory["id"].str, team: memory["team"].str, seq: v["seq"].int) { restored() }
+                                            if await memory.restoreMemory(entry["id"].str, team: entry["team"].str, seq: v["seq"].int) { restored() }
                                         }
                                     }
                                 }
@@ -346,11 +350,11 @@ struct MemoryHistory: View {
 /// What a consolidation changed, memory by memory, on its page: what it did and why, the memory before
 /// and after when opened, and undoing the whole consolidation.
 struct ConsolidationChanges: View {
-    let store: AppStore
+    let memory: MemoryStore
     let run: String
 
     var body: some View {
-        let view = store.consolidationChanges[run] ?? .null
+        let view = memory.consolidationChanges[run] ?? .null
         let changes = view["changes"].array
         VStack(alignment: .leading, spacing: 8) {
             if !changes.isEmpty {
@@ -359,7 +363,7 @@ struct ConsolidationChanges: View {
                     Text(verbatim: "\(changes.count)").font(.headline).foregroundStyle(.secondary)
                     Spacer()
                     if view["canUndo"].bool == true {
-                        Button(L.text("撤销这次整理…")) { Task { await store.undoConsolidation(run) } }
+                        Button(L.text("撤销这次整理…")) { Task { await memory.undoConsolidation(run) } }
                             .help(L.text("改写的记忆回到整理之前，删掉的恢复；之后又改过的不动"))
                     }
                 }
@@ -393,7 +397,7 @@ struct ConsolidationChanges: View {
                 }
             }
         }
-        .task { await store.loadConsolidationChanges(run) }
+        .task { await memory.loadConsolidationChanges(run) }
     }
 
     /// One side of a change: the memory's title and body, or that there was none.

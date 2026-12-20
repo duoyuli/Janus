@@ -106,16 +106,6 @@ extension AppStore {
         get { sheet { if case .sharedContext(let t) = $0 { t } else { nil } } }
         set { setSheet(newValue, AppSheet.sharedContext) { if case .sharedContext(let t) = $0 { t } else { nil } } }
     }
-    /// Loop made or edited in the sheet (empty id for a new one).
-    var editingLoop: JSON? {
-        get { sheet { if case .loop(let l) = $0 { l } else { nil } } }
-        set { setSheet(newValue, AppSheet.loop) { if case .loop(let l) = $0 { l } else { nil } } }
-    }
-    /// A team memory's entry read or changed in the sheet.
-    var editingMemory: JSON? {
-        get { sheet { if case .memory(let m) = $0 { m } else { nil } } }
-        set { setSheet(newValue, AppSheet.memory) { if case .memory(let m) = $0 { m } else { nil } } }
-    }
     /// Employee edited in the sheet (empty id for a new one). The sheet belongs to the settings
     /// panel, so it opens only through `editEmployee`, which opens the panel too.
     var editingEmployee: JSON? { sheet { if case .employee(let e) = $0 { e } else { nil } } }

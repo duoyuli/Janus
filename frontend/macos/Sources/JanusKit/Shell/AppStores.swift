@@ -16,15 +16,19 @@ final class AppStores {
     let root: AppStore
     let steward: StewardStore
     let chats: ChatsStore
+    let loops: LoopsStore
+    let memory: MemoryStore
     /// How stores are built, for the demonstration's.
     @ObservationIgnored let assemble: Assemble
     /// The demonstration shown over the window, on stores of its own (`startTour`).
     private(set) var tour: Tour?
 
-    init(root: AppStore, steward: StewardStore, chats: ChatsStore, assemble: @escaping Assemble) {
+    init(root: AppStore, steward: StewardStore, chats: ChatsStore, loops: LoopsStore, memory: MemoryStore, assemble: @escaping Assemble) {
         self.root = root
         self.steward = steward
         self.chats = chats
+        self.loops = loops
+        self.memory = memory
         self.assemble = assemble
     }
 

@@ -14,9 +14,10 @@ struct LoadingTests {
     @Test func aFailedRefreshKeepsWhatWasReadAndSaysSo() async throws {
         let stores = self.stores()
         let s = stores.root
-        s.loops = [["id": "l1"]]
-        await s.loadLoops()
-        #expect(s.loops == [["id": "l1"]])
+        let loops = stores.loops
+        loops.loops = [["id": "l1"]]
+        await loops.loadLoops()
+        #expect(loops.loops == [["id": "l1"]])
         let p = try #require(s.problems.last)
         #expect(p.context == L.text("读取值班失败") && p.kind == .unreachable)
         #expect(s.problemRetries[p.id] != nil)

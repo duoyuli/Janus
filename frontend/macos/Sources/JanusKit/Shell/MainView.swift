@@ -8,6 +8,8 @@ import SwiftUI
 /// The window: teams, their runs and the settings in the sidebar; the chosen screen on the right.
 struct MainView: View {
     let stores: AppStores
+    private var loops: LoopsStore { stores.loops }
+    private var memory: MemoryStore { stores.memory }
     private var chats: ChatsStore { stores.chats }
     private var steward: StewardStore { stores.steward }
     /// The demonstration these pages show, if they are its (`TourView`).
@@ -53,7 +55,7 @@ struct MainView: View {
 
     private var split: some View {
         NavigationSplitView {
-            Sidebar(store: store, chats: chats, steward: steward)
+            Sidebar(store: store, loops: loops, chats: chats, steward: steward)
                 .probedPage(.sidebar)
                 .tourSpot(.sidebar, store.tourStage)
                 .tourLayer(tour, card: false)
@@ -92,11 +94,11 @@ struct MainView: View {
         case .steward:
             StewardView(store: store, steward: steward)
         case .home(let id):
-            if let team = store.team(id) { HomeView(store: store, chats: chats, steward: steward, team: team).id(id) }
-            else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, steward: steward, team: past) }
+            if let team = store.team(id) { HomeView(store: store, loops: loops, memory: memory, chats: chats, steward: steward, team: team).id(id) }
+            else if let past = store.pastTeams.first(where: { $0["id"].str == id }) { PastTeamView(store: store, loops: loops, steward: steward, team: past) }
             else { NoTeamView(stores: stores) }
         case .run, .solo:
-            if let run = store.run { RecordPage(run: run) }
+            if let run = store.run { RecordPage(run: run, loops: loops, memory: memory) }
         case .newTeam:
             NoTeamView(stores: stores)
         case nil:
@@ -112,6 +114,7 @@ struct MainView: View {
 // @project-doc docs/architecture/20261206-macos_screens.md#screens_sidebar
 struct Sidebar: View {
     let store: AppStore
+    let loops: LoopsStore
     let chats: ChatsStore
     let steward: StewardStore
 
@@ -135,7 +138,7 @@ struct Sidebar: View {
                         store.editingTeam = AppStore.blankTeam
                     }
                     ForEach(store.teams, id: \.self) { team in
-                        TeamRow(store: store, chats: chats, team: team, current: team.id == current?.id)
+                        TeamRow(store: store, loops: loops, chats: chats, team: team, current: team.id == current?.id)
                     }
                     // Deleted teams whose runs stay, so those runs are still found.
                     ForEach(store.pastTeams, id: \.self) { team in
@@ -400,6 +403,7 @@ struct StewardButton: View {
 /// one of its runs is open; how many things its runs wait on the person for is counted.
 struct TeamRow: View {
     let store: AppStore
+    let loops: LoopsStore
     let chats: ChatsStore
     let team: Team
     let current: Bool
@@ -409,7 +413,7 @@ struct TeamRow: View {
         switch store.screen {
         case .home(let id): return id == team.id
         case .run(let id): return store.runs(of: team).contains { $0["id"].str == id }
-        case .solo(let id): return store.loops(of: team.id).contains { $0["solo"].str == id }
+        case .solo(let id): return loops.loops(of: team.id).contains { $0["solo"].str == id }
         default: return false
         }
     }

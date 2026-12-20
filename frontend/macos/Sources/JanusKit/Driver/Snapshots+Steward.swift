@@ -8,6 +8,8 @@ extension Snapshots {
         let store = stores.root
         let steward = stores.steward
         let chats = stores.chats
+        let loops = stores.loops
+        let memory = stores.memory
         switch command {
         // The steward's page as the person uses it: a page (`steward-page conversation|briefs`, or a part
         // of the backstage page `sources|activity|wiki`), a source card opened to its settings

@@ -57,13 +57,6 @@ extension AppStore {
             // The open run's page reads its view again: it may have left the server's memory with
             // no event of its own.
             if let r = run, r.id == id { r.relisted() }
-            // A run a Loop dispatched changed: that Loop's counts and list did too.
-            if case .run(_, .some) = notice { await loadLoops() }
-        case .loop: await loadLoops()
-        // A team memory changed: read it again if its page has shown.
-        case .memory(let team):
-            if memories[team] != nil { await loadMemories(team) }
-            for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
         // Read again if it has shown.
         case .library:
             libraryChanges += 1
@@ -83,7 +76,7 @@ extension AppStore {
             // What the lists show changes with a `run` notice of its own.
             note(lists: false)
         // What the features' stores read again.
-        case .steward: break
+        case .loop, .memory, .steward: break
         }
     }
 
@@ -138,12 +131,9 @@ extension AppStore {
     /// What only shows once its page has, only once it has.
     func readAll() async {
         await loadSetup()
-        await loadLoops()
         await loadRuns()
         await inbox.refresh(self)
         if library != nil { await loadLibrary() }
-        for team in memories.keys { await loadMemories(team) }
-        for run in consolidationChanges.keys { await loadConsolidationChanges(run) }
         if phoneAccess.asked { await loadDevices() }
         // A `runtimes` notice sent while the stream was away is gone: what the settings page
         // shows is read again, or a version installed just after a restart stays unseen.

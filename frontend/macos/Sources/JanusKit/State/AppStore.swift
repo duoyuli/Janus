@@ -82,17 +82,8 @@ final class AppStore {
     /// many newer ones there are: what the inbox and the quit check read (`GET /api/runs?attention=1`).
     var attention: [JSON] = []
     var chatAttention: [JSON] = []
-    /// Every team's Loops with what each is doing now (`GET /api/loops`), read again when the
-    /// global stream says one changed.
-    var loops: [JSON] = []
     /// Loop sessions that may ask the person something (`GET /api/solos?kind=loop&attention=1`).
     var loopAttention: [JSON] = []
-    /// Each team memory whose page has shown (`loadMemories`): its memories and its
-    /// consolidation, read again when the global stream says it changed.
-    var memories: [String: JSON] = [:]
-    /// What each consolidation whose page has shown changed, memory by memory (`loadConsolidationChanges`),
-    /// read again when the team memory changes.
-    var consolidationChanges: [String: JSON] = [:]
     /// The time zone Janus keeps time in, with the zones to choose from (`GET /api/time-zone`).
     var timeZone: JSON?
     /// The time zone panel of Settings › 通用: open or not, and what is typed in its search.
@@ -316,9 +307,6 @@ final class AppStore {
     var byAgent: JSON = .null
     /// Where the popover with that line is open, if anywhere.
     var agentSetupOpen: AgentSetupPlace?
-    /// The team page whose memory popover is open, if any, and whether it lists only the memories
-    /// that need a look.
-    var memoryPanel: MemoryPanelPlace?
     /// The thumbnail whose picture shows large in a popover, if any: one at a time, and only while
     /// that thumbnail is on screen (it clears this as it goes, with the page it was on).
     var largeImage: LargeImageKey?

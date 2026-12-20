@@ -13,6 +13,8 @@ extension Snapshots {
         let store = stores.root
         let steward = stores.steward
         let chats = stores.chats
+        let loops = stores.loops
+        let memory = stores.memory
         let entries = { (xs: [InboxEntry]) in
             JSON.array(xs.map { ["key": JSON($0.key), "run": JSON($0.run), "kind": JSON($0.kind?.rawValue), "title": JSON($0.title), "sub": JSON($0.sub),
                                  "canWait": JSON($0.canWait), "actions": JSON($0.actions.map(\.label))] })
@@ -100,7 +102,7 @@ extension Snapshots {
             // Each chat's title as the sidebar has it (its first message; empty before one).
             "chatTitles": .object(Dictionary(store.chats.map { ($0["id"].str, $0["goal"]) }, uniquingKeysWith: { a, _ in a })),
             // Every team's Loops as the app shows them: what each is doing and how it reads.
-            "loops": JSON.array(store.loops.map {
+            "loops": JSON.array(loops.loops.map {
                 ["id": $0["id"], "solo": $0["solo"], "team": $0["team"], "name": $0["name"], "phase": $0["status"]["phase"],
                  "wakes": $0["status"]["wakes"], "label": JSON(LoopText.phase($0).0),
                  "schedule": JSON(LoopText.schedule($0)), "asked": LoopText.asked($0).map(JSON.init) ?? .null]
@@ -215,8 +217,8 @@ extension Snapshots {
             }),
             // The memory popover where it is open: whether its window is on screen, the link that
             // filters it, and the memories it lists, each with what its row shows.
-            "memoryPanel": store.memoryPanel.map { p -> JSON in
-                let memories = store.memoryList(of: p.team)
+            "memoryPanel": memory.memoryPanel.map { p -> JSON in
+                let memories = memory.memoryList(of: p.team)
                 let attention = memories.filter(MemoryText.needsAttention).count
                 return ["team": JSON(p.team), "onlyAttention": JSON(p.onlyAttention),
                         "shown": JSON(NSApp.windows.contains { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }),
@@ -229,7 +231,7 @@ extension Snapshots {
             // Each team memory as its page shows it: the memories (kind, title, the
             // line under them, the lines beside them, how often found and why one needs a look), the memories a consolidation took out, and
             // the consolidation, by team.
-            "memories": .object(store.memories.mapValues { m in
+            "memories": .object(memory.memories.mapValues { m in
                 ["memories": JSON.array(m["memories"].array.map {
                     ["id": $0["id"], "kind": $0["kindLabel"], "tone": JSON(MemoryText.tone($0).rawValue), "title": $0["title"], "hook": $0["hook"], "source": JSON(MemoryText.source($0)),
                      "facts": JSON.array(MemoryText.facts($0).map(JSON.init)), "usage": $0["usage"],
@@ -243,11 +245,11 @@ extension Snapshots {
             }),
             // What each consolidation page shown lists: the memories it changed (what it did,
             // whether still so), whether it can be undone and what undoing it did.
-            "consolidationChanges": .object(store.consolidationChanges.mapValues { d in
+            "consolidationChanges": .object(memory.consolidationChanges.mapValues { d in
                 ["changes": JSON.array(d["changes"].array.map { ["id": $0["id"], "did": $0["did"], "tone": JSON(MemoryText.didTone($0).rawValue), "still": $0["still"]] }),
                  "canUndo": d["canUndo"], "undone": d["undone"]]
             }),
-            "editingMemory": store.editingMemory?["id"] ?? .null,
+            "editingMemory": memory.editingMemory?["id"] ?? .null,
             // Whether each team's consolidations read its repository's commits, as its switch shows.
             "readCommits": .object(Dictionary(uniqueKeysWithValues: store.teams.map { ($0.id, JSON($0.json["readCommits"].truthy)) })),
             // The run records each team page read, by team.
@@ -260,16 +262,16 @@ extension Snapshots {
             // Loop, and the run records listed below it (those waiting are not listed again).
             "home": {
                 guard case .home(let id) = store.screen, let w = store.team(id) else { return .null }
-                let waiting = store.waiting(in: w)
+                let waiting = WaitingRow.rows(in: w, store: store, loops: loops)
                 let hidden = Set(waiting.map(\.id))
-                let knowledge = HomeView.knowledge(w, store: store)
+                let knowledge = HomeView.knowledge(w, memory: memory)
                 let rows: [JSON] = waiting.map { w -> JSON in
                     let loop: JSON = w.loop?["id"] ?? .null
                     return ["run": JSON(w.id), "loop": loop, "title": JSON(w.title), "label": JSON(w.label), "items": JSON(w.entries.count)]
                 }
                 let history: [JSON] = store.histories[id]?.runs ?? []
                 let records: [JSON] = history.filter { !hidden.contains($0["id"].str) }.map { $0["id"] }
-                let loops: [JSON] = store.loops(of: id).map { $0["id"] }
+                let loops: [JSON] = loops.loops(of: id).map { $0["id"] }
                 let focused = NSApp.windows.contains { $0.firstResponder is ComposerField.TextView && $0.isVisible && $0.canBecomeMain }
                 var home: [String: JSON] = ["waiting": JSON.array(rows), "records": JSON.array(records)]
                 // What the three tiles beside the name say, the Loops in the order of their
@@ -392,7 +394,7 @@ extension Snapshots {
                 "consolidated": s.consolidated,
                 // A Loop's page as shown: its Loop, the count in its header and the dispatched runs listed.
                 "loop": r.isLoop ? {
-                    let l = store.loop(ofRun: r.id) ?? .null
+                    let l = loops.loop(ofRun: r.id) ?? .null
                     return ["id": l["id"], "title": l["title"], "phase": l["status"]["phase"], "state": l["state"],
                             "dispatchedCount": JSON(LoopText.dispatchedCount(l)),
                             "dispatched": JSON.array(r.loopDispatched.map { ["id": $0["id"], "key": $0["dispatchKey"], "status": $0["status"]] }),

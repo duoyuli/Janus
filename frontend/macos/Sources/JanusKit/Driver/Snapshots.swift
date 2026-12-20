@@ -118,6 +118,8 @@ final class Snapshots {
         let store = stores.root
         let steward = stores.steward
         let chats = stores.chats
+        let loops = stores.loops
+        let memory = stores.memory
         let arg = parts.count > 1 ? parts[1] : ""
         let kv = arg.split(separator: ":", maxSplits: 1).map(String.init)
         switch parts[0] {
@@ -243,7 +245,7 @@ final class Snapshots {
         // Read settings, the library and the run list again, as a fresh launch would: what a test
         // wrote through the API (instead of the app's own editors) shows up.
         case "reload":
-            await store.loadSetup(); await store.loadLibrary(); await store.loadLoops(); await store.loadRuns(); await store.loadRuntimes(quiet: true)
+            await store.loadSetup(); await store.loadLibrary(); await loops.loadLoops(); await store.loadRuns(); await store.loadRuntimes(quiet: true)
         // The editor is a sheet of the settings panel, as when a person opens it from there.
         case "employee":
             // Done once its sheet is on the window, so the next command finds it up. Asked for
@@ -277,16 +279,16 @@ final class Snapshots {
         // Team `arg`'s shared context, in its own sheet.
         case "shared-context": store.editingSharedContext = store.team(arg)?.json
         // The form for a new Loop in team `arg`.
-        case "loop-new": store.editingLoop = AppStore.blankLoop(arg)
+        case "loop-new": loops.editingLoop = LoopsStore.blankLoop(arg)
         // One memory of a team memory, in its sheet: `memory <id>` (its page must have shown).
-        case "memory": store.editingMemory = store.memories.values.flatMap { $0["memories"].array }.first { $0["id"].str == arg }
+        case "memory": memory.editingMemory = memory.memories.values.flatMap { $0["memories"].array }.first { $0["id"].str == arg }
         // The memory popover of team `team`'s page, as its tile opens it (`memory-panel <team>`), listing only the
         // memories that need a look as 「需要关注的（N）」 does (`memory-panel <team> attention`); `memory-panel` closes it.
         case "memory-panel":
             let p = arg.split(separator: " ").map(String.init)
-            store.memoryPanel = p.first.map { MemoryPanelPlace(team: $0, onlyAttention: p.dropFirst().first == "attention") }
+            memory.memoryPanel = p.first.map { MemoryPanelPlace(team: $0, onlyAttention: p.dropFirst().first == "attention") }
         // Consolidate a team memory now, as the button on its page does.
-        case "consolidate": await store.consolidate(arg)
+        case "consolidate": await memory.consolidate(arg)
         // A team's own switch, as the person flips it beside what it changes: `team-switch <team> <key> on|off`.
         case "team-switch":
             let p = arg.split(separator: " ").map(String.init)

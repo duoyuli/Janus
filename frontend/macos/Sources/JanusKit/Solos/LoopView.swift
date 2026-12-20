@@ -31,30 +31,31 @@ enum LoopText {
 // @project-doc docs/architecture/20261206-macos_screens.md#loops
 struct LoopSection: View {
     let store: AppStore
+    let loops: LoopsStore
     let team: Team
     @Local private var all = false
     static let shown = 4
 
     var body: some View {
-        let loops = store.loops(of: team.id)
+        let list = loops.loops(of: team.id)
         VStack(alignment: .leading, spacing: 6) {
             SectionTitle(title: L.text("值班")) {
-                IconButton(symbol: "plus", label: L.text("新建值班")) { store.editingLoop = AppStore.blankLoop(team.id) }
+                IconButton(symbol: "plus", label: L.text("新建值班")) { loops.editingLoop = LoopsStore.blankLoop(team.id) }
             }
             // What a Loop is, until there is one to show it.
-            if loops.isEmpty {
+            if list.isEmpty {
                 Text(L.text("按时间表开工：看一眼、做判断，要改的事派成任务")).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 Card(padding: 4) {
-                    let rows = all ? loops : Array(loops.prefix(Self.shown))
+                    let rows = all ? list : Array(list.prefix(Self.shown))
                     ForEach(rows, id: \.self) { l in
                         row(l)
                         if l != rows.last { Divider() }
                     }
-                    if loops.count > Self.shown {
+                    if list.count > Self.shown {
                         Divider()
-                        Button(all ? L.text("收起") : L.text("展开全部（\(loops.count)）")) { all.toggle() }
+                        Button(all ? L.text("收起") : L.text("展开全部（\(list.count)）")) { all.toggle() }
                             .buttonStyle(.link).font(.caption)
                             .padding(.horizontal, 10).padding(.vertical, 6)
                     }
@@ -99,6 +100,7 @@ struct LoopSection: View {
 /// called. Its name is optional: the first line of its prompt stands in for it.
 struct LoopEditor: View {
     let store: AppStore
+    let loops: LoopsStore
     let original: JSON
     @Environment(\.dismiss) private var dismiss
     @Local private var name = ""
@@ -297,7 +299,7 @@ struct LoopEditor: View {
         guard scheduled else { (upcoming, problem) = ("", nil); return }
         let cron = schedule.cron
         if cron.isEmpty { (upcoming, problem) = ("", L.text("写一条 5 段的 cron 表达式：分 时 日 月 星期")); return }
-        let (next, error) = await store.preview(cron: cron)
+        let (next, error) = await loops.preview(cron: cron)
         if Task.isCancelled { return }
         (upcoming, problem) = (next, error)
     }
@@ -326,7 +328,7 @@ struct LoopEditor: View {
         let when: JSON = scheduled ? ["cron": JSON(schedule.cron)] : .null
         let body: JSON = ["name": JSON(name), "prompt": JSON(prompt), "schedule": when, "wakeNow": JSON(wakeNow)]
         $saving.run {
-            if await store.saveLoop(original, body) { dismiss() }
+            if await loops.saveLoop(original, body) { dismiss() }
         }
     }
 }
@@ -336,10 +338,11 @@ struct LoopEditor: View {
 // @project-doc docs/architecture/20261206-macos_screens.md#loops_page
 struct LoopView: View {
     let run: RecordModel
+    let loops: LoopsStore
 
     var body: some View {
         let st = run.shown
-        let loop = run.store.loop(ofRun: run.id) ?? .null
+        let loop = loops.loop(ofRun: run.id) ?? .null
         let info = st.session(.member("lead"))
         let (phase, tone) = LoopText.phase(loop)
         VStack(alignment: .leading, spacing: 14) {
@@ -359,19 +362,19 @@ struct LoopView: View {
                     }
                 }
                 Spacer()
-                Button(L.text("现在开工")) { Task { await run.store.loopAction(loop, .wake) } }
+                Button(L.text("现在开工")) { Task { await loops.loopAction(loop, .wake) } }
                     .disabled(!loop["canWake"].truthy)
                     .help(L.text("不等时间表，叫它现在就干一次活"))
                 if LoopState.of(loop) == .paused {
-                    Button(L.text("继续")) { Task { await run.store.loopAction(loop, .resume) } }
+                    Button(L.text("继续")) { Task { await loops.loopAction(loop, .resume) } }
                 } else {
-                    Button(L.text("暂停")) { Task { await run.store.loopAction(loop, .pause) } }
+                    Button(L.text("暂停")) { Task { await loops.loopAction(loop, .pause) } }
                         .help(L.text("停下它的时间表；暂停时仍可以叫它开工"))
                 }
                 MoreMenu(label: L.text("值班操作")) {
-                    Button(L.text("编辑…")) { run.store.editingLoop = loop }
+                    Button(L.text("编辑…")) { loops.editingLoop = loop }
                     Divider()
-                    Button(L.text("删除值班…"), role: .destructive) { Task { await run.store.deleteLoop(loop) } }
+                    Button(L.text("删除值班…"), role: .destructive) { Task { await loops.deleteLoop(loop) } }
                 }
             }
             if loop["status"]["watchesFiles"] == .bool(false) {
@@ -413,7 +416,7 @@ struct LoopView: View {
                                 if let next = run.loopMore {
                                     Button(L.text("更早的任务…")) {
                                         Task {
-                                            guard let page = await run.store.dispatched(by: loop["id"].str, before: next) else { return }
+                                            guard let page = await loops.dispatched(by: loop["id"].str, before: next) else { return }
                                             run.loopDispatched += page.runs
                                             run.loopMore = page.next
                                         }
@@ -435,7 +438,7 @@ struct LoopView: View {
         .frame(maxWidth: .infinity)
         // Its counts change with every dispatch and every change of a dispatched run's status.
         .task(id: [loop["id"], loop["status"]["dispatched"]]) {
-            guard let page = await run.store.dispatched(by: loop["id"].str) else { return }
+            guard let page = await loops.dispatched(by: loop["id"].str) else { return }
             (run.loopDispatched, run.loopMore) = (page.runs, page.next)
         }
     }

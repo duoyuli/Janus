@@ -13,6 +13,7 @@ struct JanusCommands: Commands {
         // While the demonstration shows, the window's commands wait: they would act on pages out of sight.
         let store = model.stores?.tour == nil ? model.store : nil
         let run = store?.run
+        let loops = model.stores?.tour == nil ? model.stores?.loops : nil
         let onRun = store?.screen?.record != nil && run != nil
         // A chat's or a Loop's page has no workbench, audit or member views, and nothing to pause or
         // stop as a goal run: a Loop is paused on its own page.
@@ -78,8 +79,8 @@ struct JanusCommands: Commands {
                 .disabled(!(onRun && run?.dock?.deny != nil))
             Button(run?.isChat == true && onRun ? L.text("删除对话…") : run?.isLoop == true && onRun ? L.text("删除值班…") : L.text("删除任务…"), role: .destructive) {
                 if let run {
-                    if run.isLoop, let loop = run.store.loop(ofRun: run.id) {
-                        Task { await run.store.deleteLoop(loop) }
+                    if run.isLoop, let loops, let loop = loops.loop(ofRun: run.id) {
+                        Task { await loops.deleteLoop(loop) }
                     } else {
                         Task { await run.store.deleteRun(run.id) }
                     }
