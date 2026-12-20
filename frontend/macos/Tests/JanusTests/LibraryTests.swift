@@ -15,10 +15,6 @@ private let docs: JSON = [
 /// one nothing is imported from yet), then each folder they were copied out of, then the ones
 /// written in Janus. The group is a field of the origin, not read from the item's id.
 @Test func skillsGroupByWhereTheyCameFrom() {
-    let sources: [JSON] = [
-        ["id": "s1", "repo": "acme/kit", "path": "", "gitRef": ""],
-        ["id": "s2", "repo": "acme/more", "path": "skills", "gitRef": "v2"],
-    ]
     let skills: [JSON] = [
         ["id": "a", "origin": ["type": "created"]],
         ["id": "b", "origin": ["type": "folder", "path": "/u/skills/pdf"]],

@@ -29,9 +29,7 @@ struct SheetTests {
     /// next put up at once go out of order on a loaded Mac, and the old one's going cleared the new
     /// one's word for as long as it stayed open (the pi scenario waited 60 s for 「负责人判断」).
     @Test func anEmployeeEditorGoingAwayClearsOnlyItsOwnWord() {
-        let stores = AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!))
-        let s = stores.root
-        let agents = stores.agents
+        let agents = AppStores.forTests(API(base: URL(string: "http://127.0.0.1:9")!)).agents
         let (old, new) = (UUID(), UUID())
         agents.employeeEditorJudged = (old, ["canLead": false])
         agents.employeeEditorJudged = (new, ["canLead": true])
