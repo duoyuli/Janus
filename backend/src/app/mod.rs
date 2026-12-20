@@ -83,9 +83,12 @@ pub struct App {
     /// The Solos: chats, team Loops and their sessions, team memory and its consolidations
     /// (`janus_solos::Solos`).
     pub solos: Arc<janus_solos::Solos>,
-    /// Where goal runs and Solos meet for the person: the lists, the inbox, a record's page,
-    /// actions, deleting (`engine::holding`).
+    /// Where goal runs and Solos meet for the person: the lists, the inbox, actions, deleting
+    /// (`engine::holding`).
     pub holding: Arc<crate::engine::holding::Holding>,
+    /// A record's pages: its view at a position, the rows it draws, the composer's suggestions, a
+    /// session's resources (`janus_view::Pages`).
+    pub pages: Arc<janus_view::Pages>,
     /// What each record's log comes to for the person, kept at the newest event read
     /// (`janus_view`); goal runs, the Loops and the steward ask it through `ports.views`.
     pub views: Arc<janus_view::Views>,
@@ -170,6 +173,13 @@ impl App {
                     views: views.clone(),
                 },
             );
+            let pages = janus_view::Pages::new(
+                views.clone(),
+                library.clone(),
+                sessions.clone(),
+                holding.clone(),
+                solos.clone(),
+            );
             App {
                 k: k.clone(),
                 sessions,
@@ -178,6 +188,7 @@ impl App {
                 runs: runs.clone(),
                 solos: solos.clone(),
                 holding: holding.clone(),
+                pages,
                 views: views.clone(),
                 agents,
                 steward: Default::default(),

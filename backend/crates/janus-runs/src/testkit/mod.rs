@@ -100,6 +100,27 @@ impl janus_ports::RecordViews for Nothing {
     fn usage_ledger(&self, _: &str, _: Option<i64>) -> anyhow::Result<Option<Ledger>> {
         Ok(None)
     }
+
+    fn asks(
+        &self,
+        _: &janus_kernel::records::RecordRow,
+        _: bool,
+        _: Lang,
+    ) -> anyhow::Result<janus_model::pending::RecordAsks> {
+        Ok(Default::default())
+    }
+
+    fn inbox_entries(
+        &self,
+        _: &janus_kernel::records::RecordRow,
+        _: String,
+        _: bool,
+        _: Lang,
+    ) -> anyhow::Result<janus_model::inbox::RecordEntries> {
+        Ok(Default::default())
+    }
+
+    fn keep_only(&self, _: &std::collections::HashSet<String>) {}
 }
 
 impl janus_ports::TeamMemory for Nothing {

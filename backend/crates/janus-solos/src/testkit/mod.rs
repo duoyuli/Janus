@@ -118,6 +118,22 @@ impl janus_ports::RecordViews for Nothing {
     fn usage_ledger(&self, _: &str, _: Option<i64>) -> Result<Option<Ledger>> {
         Ok(None)
     }
+
+    fn asks(&self, _: &janus_kernel::records::RecordRow, _: bool, _: Lang) -> Result<janus_model::pending::RecordAsks> {
+        Ok(Default::default())
+    }
+
+    fn inbox_entries(
+        &self,
+        _: &janus_kernel::records::RecordRow,
+        _: String,
+        _: bool,
+        _: Lang,
+    ) -> Result<janus_model::inbox::RecordEntries> {
+        Ok(Default::default())
+    }
+
+    fn keep_only(&self, _: &std::collections::HashSet<String>) {}
 }
 
 /// `f` of whether Loop `id` is awake, run while its clock is held: what changes with a wake's end

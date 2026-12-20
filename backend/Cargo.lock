@@ -1558,7 +1558,9 @@ dependencies = [
  "janus-model",
  "janus-ports",
  "janus-session",
+ "janus-store",
  "jiff 1.1.1",
+ "rusqlite",
  "serde",
  "serde_json",
 ]

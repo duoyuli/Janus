@@ -12,7 +12,7 @@
 - [HTTP API：路由表](20261213-http_api_routes.md)：服务注册的全部 HTTP 路由，按对象分组，每条一行说明和去处。阅读时机：在 `backend/src/api/` 或功能包的 `api.rs` 新增、修改或删除路由（架构测试按它核对），或查有哪些接口。
 - [HTTP API：Run](20261206-http_api_runs.md)：Run 和 Solo 共用的创建、列表、全局事件流、创建前的提醒、图片、详情、删除、事件流和导出，以及 Run 操作。阅读时机：修改 `backend/src/api/` 的 `records.rs`、`streams.rs`，`Sessions::request_action`、`Holding::request_action`，或应用调用的 Run 接口。
 - [HTTP API：Solo](20261216-http_api_solos.md)：对话、值班和团队记忆各自的接口：新建对话和它的会话选项、值班的增删改和开工、团队记忆的读写、历史和整理。阅读时机：修改 `backend/src/api/` 的 `loops.rs`、`memory.rs` 或 `records.rs` 的对话处理函数，或应用调用的对话、值班和团队记忆接口。
-- [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)：服务端由事件推出、客户端只展示的 Run 的视图、输入框的建议、会话的资源和收件箱。阅读时机：修改 `backend/src/api/views.rs`、`backend/crates/janus-view/src/` 给出的字段或收件箱的接口。
+- [HTTP API：Run 的视图与收件箱](20261206-http_api_run_views.md)：服务端由事件推出、客户端只展示的 Run 的视图、输入框的建议、会话的资源和收件箱。阅读时机：修改 `backend/crates/janus-view/src/` 给出的字段和路由（`api.rs`），或收件箱的接口（`backend/src/api/inbox.rs`）。
 - [HTTP API：管家](20261206-http_api_steward.md)：`/api/steward` 下只回答本机应用的管家接口。阅读时机：修改 `backend/src/api/steward.rs` 或应用调用的管家接口。
 - [事件参考](20261031-events.md)：事件结构、`data.key` 约定和全部事件类型。阅读时机：新增、修改或依赖某个事件类型或 `data` 字段。
 - [用量](20261213-usage.md)：用量账本的口径（会话记录、费用、归集、完整性、时间和提醒）和读用量的接口（Run 的用量账本、时间段用量、模型价格）。阅读时机：修改 `backend/crates/janus-agents/src/usage/`、`session.usage` 的字段、Agent 会话记录的读取，或用量和价格的接口。

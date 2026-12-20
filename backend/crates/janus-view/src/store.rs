@@ -1,4 +1,4 @@
-//! What holding reads across every record: the commands an agent's sessions offered last.
+//! What the view reads across every record: the commands an agent's sessions offered last.
 
 use anyhow::Result;
 use janus_kernel::records::sql_kinds;
@@ -7,8 +7,8 @@ use janus_store::Db;
 use rusqlite::{OptionalExtension, params};
 use serde_json::Value;
 
-/// The queries of holding over every record.
-pub trait HoldingDb {
+/// The queries of the view over every record.
+pub trait ViewsDb {
     /// The newest command list (a `session.commands` event's data) that a session on Agent
     /// `agent` offered, in any run: what a conversation's composer offers before
     /// its own session has said. The member that recorded it is found among its run's members.
@@ -16,7 +16,7 @@ pub trait HoldingDb {
     fn last_commands(&self, agent: &str) -> Result<Option<Value>>;
 }
 
-impl HoldingDb for Db {
+impl ViewsDb for Db {
     fn last_commands(&self, agent: &str) -> Result<Option<Value>> {
         let said = sql_kinds(&[EventKind::SessionCommands]);
         let data: Option<Option<String>> = self.conn()

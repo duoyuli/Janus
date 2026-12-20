@@ -105,7 +105,7 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     );
     let view = json!(
         h.app
-            .holding
+            .pages
             .record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default())
             .unwrap()
             .unwrap()
@@ -130,7 +130,7 @@ async fn edits_outside_the_working_directory_stay_out_of_the_diff() {
     // On the delivery it is listed and marks nothing: no mismatch count, nothing unfinished.
     let view = json!(
         h.app
-            .holding
+            .pages
             .record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default())
             .unwrap()
             .unwrap()

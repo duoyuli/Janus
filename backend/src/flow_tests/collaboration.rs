@@ -157,7 +157,7 @@ async fn token_reference_keeps_usage_visible_and_downstream_work_running() {
     );
     // The page says the reference in the reader's words; a run without one says nothing.
     let note =
-        |lang| h.app.holding.record_view(&run, None, lang, janus_view::Layout::default()).unwrap().unwrap().token_note;
+        |lang| h.app.pages.record_view(&run, None, lang, janus_view::Layout::default()).unwrap().unwrap().token_note;
     assert_eq!(note(janus_base::lang::Lang::Zh).as_deref(), Some("Token 用量参考值：1,000"));
     assert_eq!(note(janus_base::lang::Lang::En).as_deref(), Some("Token usage reference: 1,000"));
     finish_lead(&h);

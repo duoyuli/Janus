@@ -13,7 +13,7 @@ use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::RecordRow;
 use janus_model::chat::ChatOpening;
-use janus_model::inbox::InboxLists;
+use janus_model::inbox::{InboxLists, RecordEntries};
 use janus_model::loops::LoopGlance;
 use janus_model::memory::Corrections;
 use janus_model::pending::{LoggedPause, RecordAsks};
@@ -29,6 +29,7 @@ use janus_session::Deleted;
 use janus_session::action::{ActionReply, ActionRequest, RecordAction, Refused};
 use janus_session::serve::Caller;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
 
@@ -142,10 +143,17 @@ pub trait Holds: Send + Sync {
     fn holds_agent(&self, agent: &str) -> bool;
 }
 
-/// What the steward asks of the records the person works with: what one asks of the person now,
-/// its state in a word or two, how the lists show it, the inbox, and an action on it as a button on its page takes it.
-/// The inbox answers it, over what holds the records.
+/// What the steward and a record's pages ask of the records the person works with: whether one
+/// is in memory and what can be done to it, what it asks of the person now, its state in a word or
+/// two, how the lists show it, the inbox, and an action on it as a button on its page takes it.
+/// Where goal runs and Solos meet (`Holding`) answers it.
 pub trait Records: Send + Sync {
+    /// Whether record `id` is in memory now, a goal run or a Solo: its page offers to work it.
+    fn live(&self, id: &str) -> bool;
+
+    /// What the action rule of its kind reads about the record `row` records.
+    fn facts(&self, row: &RecordRow) -> OpFacts;
+
     /// What record `row` asks of the person now, worded in `l`, as the inbox reads it.
     fn asks(&self, row: &RecordRow, l: Lang) -> Result<RecordAsks>;
 
@@ -167,8 +175,8 @@ pub trait Records: Send + Sync {
 }
 
 /// What the other parts read off a record's view: where a goal run is (the steward), who has a
-/// record paused (goal runs at a restart, a Loop over the runs it dispatched), and what a run used
-/// (goal runs, for the lead). The view answers it, from the fold it keeps of each record's log.
+/// record paused (goal runs at a restart, a Loop over the runs it dispatched), what a run used
+/// (goal runs, for the lead), and what a record asks of the person (the inbox). The view answers it, from the fold it keeps of each record's log.
 pub trait RecordViews: Send + Sync {
     /// Goal run `id` at a glance, in `l`; `None` when there is no such run.
     fn goal_glance(&self, id: &str, l: Lang) -> Result<Option<GoalGlance>>;
@@ -179,4 +187,15 @@ pub trait RecordViews: Send + Sync {
     /// Run `id`'s usage ledger up to and including seq `until` (all of it without); `None` when
     /// there is no such run.
     fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<Ledger>>;
+
+    /// What record `row` asks of the person now, worded in `l`; `live` when it is in memory.
+    fn asks(&self, row: &RecordRow, live: bool, l: Lang) -> Result<RecordAsks>;
+
+    /// Record `row`'s part of the inbox in `l`, under its team's name `team_name`; `live` when
+    /// it is in memory.
+    fn inbox_entries(&self, row: &RecordRow, team_name: String, live: bool, l: Lang) -> Result<RecordEntries>;
+
+    /// Forget the folds of the records `keep` does not name, but for the few last asked about:
+    /// the inbox keeps the ones it reads.
+    fn keep_only(&self, keep: &HashSet<String>);
 }

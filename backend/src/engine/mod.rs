@@ -1,5 +1,4 @@
-//! What makes an Agent work for the person in this package, above the session layer
-//! (`janus_session`) and the view (`janus_view`): Solos (`solo`), and where goal runs and Solos
-//! meet (`holding`). What a team, a chat or the steward does with them is theirs.
+//! Where goal runs and Solos meet for the person (`holding`), above the session layer
+//! (`janus_session`); it asks goal runs, the Solos and the view through `janus_ports`.
 
 pub(crate) mod holding;

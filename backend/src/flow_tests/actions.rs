@@ -210,7 +210,7 @@ async fn a_new_goal_stops_the_leads_turn_and_goes_in_as_its_goal_command() {
     assert!(evs.iter().any(|e| e.kind.as_str() == "message.delivered" && e.text.contains("新目标")));
     let view = h
         .app
-        .holding
+        .pages
         .record_view(&run, None, janus_base::lang::Lang::Zh, janus_view::Layout::default())
         .unwrap()
         .unwrap();

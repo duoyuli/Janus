@@ -12,7 +12,7 @@ use janus_view::Layout;
 
 /// What the conversation `key` offers to take back, as the app reads it.
 fn offered(h: &Harness, run: &str, key: &str) -> Value {
-    let view = h.app.holding.record_view(run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = h.app.pages.record_view(run, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     serde_json::to_value(&view).unwrap()["sessions"][key]["retract"].clone()
 }
 
@@ -73,9 +73,8 @@ async fn taking_back_the_message_at_work_stops_the_turn() {
     assert_eq!(h.app.k.db.record(&id).unwrap().unwrap().goal, "", "the chat's title went with its first message");
     // The message's bubble in the conversation, wherever it falls: the session may have opened
     // before the message was sent, with a line of its own first.
-    let view =
-        serde_json::to_value(h.app.holding.record_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap())
-            .unwrap();
+    let view = serde_json::to_value(h.app.pages.record_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap())
+        .unwrap();
     let bubbles: Vec<&Value> = view["sessions"]["member:lead"]["rows"]
         .as_array()
         .unwrap()
@@ -127,7 +126,7 @@ async fn taking_back_a_queued_message_leaves_the_turn_alone() {
     let taken = retraction(&events(&h.app, &id), &second).unwrap();
     assert_eq!((taken["read"].as_bool(), taken["stopped"].as_bool()), (Some(false), Some(false)));
     assert!(!has(&events(&h.app, &id), "session.interrupted"), "the turn goes on");
-    let view = h.app.holding.record_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = h.app.pages.record_view(&id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     assert!(view.sessions["member:lead"].pending.is_empty(), "nothing waits any more");
     assert_eq!(
         h.app.k.db.record(&id).unwrap().unwrap().goal,

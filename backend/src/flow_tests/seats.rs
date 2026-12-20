@@ -143,7 +143,7 @@ async fn only_a_chat_that_can_go_on_opens() {
 /// What chat `id`'s page reads: whether its conversation takes a message, and whether it can be
 /// continued.
 fn page(h: &Harness, id: &str) -> (bool, bool) {
-    let view = h.app.holding.record_view(id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
+    let view = h.app.pages.record_view(id, None, Lang::Zh, Layout::default()).unwrap().unwrap();
     let view = serde_json::to_value(view).unwrap();
     (view["sessions"]["member:lead"]["mode"]["enabled"] == true, view["actions"]["resumeRun"]["ok"] == true)
 }

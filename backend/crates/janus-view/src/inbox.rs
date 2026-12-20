@@ -1,53 +1,59 @@
 //! One record's entries in the inbox: what a goal run or a Solo waits on the person for, read from
 //! its record view's facts (`Asks`), and what its own record asks of them (a run that stopped, a
-//! consolidation to look at).
+//! consolidation to look at). The inbox gathers them through `janus_ports::RecordViews`.
 
+use crate::{Asks, ReviewStage, Views, Words};
+use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Tone;
 use janus_base::tr;
-use janus_kernel::records::RecordRow;
-use janus_model::inbox::{InboxEntry, InboxKind};
+use janus_kernel::records::{RecordRow, RecordsDb};
+use janus_model::inbox::{Alert, InboxEntry, InboxKind, RecordEntries};
 use janus_model::pending::PendingKind;
+use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
-use janus_model::record::{LogOwner, RecordKind, SoloKind};
-use janus_view::{Asks, ReviewStage, Words};
-use serde::Serialize;
+use janus_model::record::{RecordKind, SoloKind};
 
-/// What a system notification says of something new that waits on the person
-/// (`GET /api/inbox`, `alerts`): an open entry, or a chat's reply waiting for an answer. The app
-/// posts one for each key it has not seen and takes it back once the key is gone.
-// @project-doc docs/architecture/20261031-frontend.md#notifications
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct Alert {
-    pub key: String,
-    pub run: String,
-    /// Whose it is: where the app opens it.
-    pub owner: LogOwner,
-    pub title: String,
-    pub body: String,
+/// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
+pub fn reply(row: &RecordRow, asks: &Asks, lang: Lang) -> Option<Alert> {
+    let reply = asks.reply.as_ref().filter(|_| row.kind == RecordKind::Solo(SoloKind::Chat))?;
+    let name = janus_model::json::text(&row.snapshot["members"][0]["name"]);
+    let said = janus_base::text::first_line(&janus_base::text::plain(&reply.text));
+    Some(Alert {
+        key: format!("{}/reply-{}", row.id, reply.seq),
+        run: row.id.clone(),
+        owner: row.kind.owner(),
+        title: tr!(lang, "{name} 回复了", "{name} replied"),
+        body: format!("{} · {said}", janus_session::row_title(row, lang)),
+    })
 }
 
-impl Alert {
-    /// Inbox entry `e`, which the person has not put off or ignored.
-    pub fn of(e: &InboxEntry) -> Alert {
-        let body = [e.run_title.as_str(), e.text.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>();
-        Alert {
-            key: e.key.clone(), run: e.run.clone(), owner: e.owner, title: e.title.clone(), body: body.join(" · ")
-        }
+impl Views {
+    /// What record `row` asks of the person now, worded in `lang`, as the inbox reads it
+    /// (`Fold::asks`); `live` when it is in memory.
+    pub fn asks_of(&self, row: &RecordRow, live: bool, lang: Lang) -> Result<Asks> {
+        let words = Words::of(lang, &row.snapshot, self.k.time_zone());
+        self.current(&row.id, |f| f.asks(live, &words))
     }
 
-    /// Chat `row`'s reply waiting for the person to answer (`Asks::reply`); `None` for any other run.
-    pub fn reply(row: &RecordRow, asks: &Asks, lang: Lang) -> Option<Alert> {
-        let reply = asks.reply.as_ref().filter(|_| row.kind == RecordKind::Solo(SoloKind::Chat))?;
-        let name = janus_model::json::text(&row.snapshot["members"][0]["name"]);
-        let said = janus_base::text::first_line(&janus_base::text::plain(&reply.text));
-        Some(Alert {
-            key: format!("{}/reply-{}", row.id, reply.seq),
-            run: row.id.clone(),
-            owner: row.kind.owner(),
-            title: tr!(lang, "{name} 回复了", "{name} replied"),
-            body: format!("{} · {said}", janus_session::row_title(row, lang)),
-        })
+    /// Record `row`'s entries in the inbox under its team's name `team_name`, the reply of a chat
+    /// waiting for the person, and whether its events were read for them.
+    pub fn record_entries(&self, row: &RecordRow, team_name: String, live: bool, lang: Lang) -> Result<RecordEntries> {
+        let why = match (row.kind, row.status) {
+            (RecordKind::Goal, RecordStatus::Failed | RecordStatus::Interrupted) => self
+                .k
+                .db
+                .last_event_of(&row.id, &[EventKind::RunFailed, EventKind::RunInterrupted])?
+                .map(|e| janus_model::record::said::said(&e, lang))
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        let c = Candidate { row, team_name, why };
+        let words = Words::of(lang, &row.snapshot, self.k.time_zone());
+        let read = reads_events(row);
+        let asks = if read { Some(self.asks_of(row, live, lang)?) } else { None };
+        let reply = asks.as_ref().and_then(|a| reply(row, a, lang));
+        Ok(RecordEntries { entries: inbox_entries(&c, asks.as_ref(), &words), reply, read })
     }
 }
 

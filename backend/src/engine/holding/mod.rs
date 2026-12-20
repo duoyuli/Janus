@@ -1,13 +1,11 @@
-//! Where goal runs and Solos meet for the person (`Holding`): the lists and a record's page
-//! (`views`), the inbox, where an action on either goes (`dispatch`), deleting one or an agent
+//! Where goal runs and Solos meet for the person (`Holding`): the lists (`lists`), the inbox, where an action on either goes (`dispatch`), deleting one or an agent
 //! (`delete`), and closing the idlest session when someone waits for a seat. Each kind answers
 //! for its own records through `janus_ports::Holds`, and serves its own sessions' MCP servers
 //! (`janus_session::serve::SessionServers`).
 
 pub(crate) mod delete;
 pub(crate) mod dispatch;
-pub(crate) mod store;
-pub(crate) mod views;
+pub(crate) mod lists;
 
 use janus_agents::Agents;
 use janus_base::lang::Lang;
@@ -21,12 +19,12 @@ use janus_model::record::LogOwner;
 use janus_model::record::events::EventKind;
 use janus_model::record::facts::OpFacts;
 use janus_model::record::status::RecordStatus;
-use janus_ports::{GoalRuns, Holds, SoloStarts};
+use janus_ports::{GoalRuns, Holds, RecordViews, SoloStarts};
 use janus_session::Sessions;
 use std::sync::Arc;
 
-/// Where goal runs and Solos meet for the person: the lists, the inbox, a record's page put
-/// together, an action on a record, deleting one or an agent, closing the idlest session. It
+/// Where goal runs and Solos meet for the person: the lists, the inbox, whether a record is in
+/// memory and what can be done to it (a record's page asks through `Records`), an action on a record, deleting one or an agent, closing the idlest session. It
 /// names neither kind: each answers for its own records through `Holds`, picked by the record's
 /// owner (`LogOwner`).
 pub struct Holding {
@@ -42,7 +40,8 @@ pub struct Holding {
     pub(crate) goals: Arc<dyn GoalRuns>,
     /// The Loops, for their sessions' titles and teams.
     pub(crate) loops: Arc<dyn SoloStarts>,
-    pub(crate) views: Arc<janus_view::Views>,
+    /// The records' views, for what each asks of the person.
+    pub(crate) views: Arc<dyn RecordViews>,
 }
 
 /// What `Holding` asks through, handed to it by the composition root.
@@ -51,7 +50,7 @@ pub struct HoldingPorts {
     pub solos: Arc<dyn Holds>,
     pub goals: Arc<dyn GoalRuns>,
     pub loops: Arc<dyn SoloStarts>,
-    pub views: Arc<janus_view::Views>,
+    pub views: Arc<dyn RecordViews>,
 }
 
 impl Holding {

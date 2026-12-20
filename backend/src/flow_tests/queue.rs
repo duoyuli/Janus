@@ -35,12 +35,12 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // A queued run can only start now or be cancelled, and the clients read the same rule from
     // its view; the run at work is paused or stopped, not deleted.
     let ok = |run: &str| -> Vec<&'static str> {
-        let view = app.holding.record_view(run, None, Lang::En, Layout::default()).unwrap().unwrap();
+        let view = app.pages.record_view(run, None, Lang::En, Layout::default()).unwrap().unwrap();
         view.actions.iter().filter(|(_, a)| a.ok).map(|(op, _)| *op).collect()
     };
     assert_eq!(ok(&second), ["cancel", "delete", "start"]);
     assert_eq!(ok(&first), ["cancel", "pause"], "it is not paused, so it does not resume");
-    let view = app.holding.record_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
+    let view = app.pages.record_view(&first, None, Lang::En, Layout::default()).unwrap().unwrap();
     assert_eq!(view.actions["delete"].why.as_deref(), Some("This run is still at work; stop it before deleting it"));
     let listed = app.holding.listed(vec![app.k.db.record(&first).unwrap().unwrap()], Lang::Zh).unwrap();
     assert!(!listed[0].delete.ok, "the run list says the same");
@@ -67,7 +67,7 @@ async fn goal_runs_wait_for_a_free_slot_in_order() {
     // At work is the running one, not the one still waiting for a slot: lists and views agree.
     assert!(listed[0].at_work && !queued[0].at_work);
     assert!(
-        view.at_work && !app.holding.record_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work
+        view.at_work && !app.pages.record_view(&second, None, Lang::En, Layout::default()).unwrap().unwrap().at_work
     );
     let talk = app.holding.request_action(&second, &req(json!({ "type": "message", "text": "你好" }))).await;
     assert!(matches!(talk, Err(Refused::Conflict(_))), "a queued run has no one to talk to");

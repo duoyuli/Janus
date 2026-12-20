@@ -8,9 +8,10 @@ use anyhow::Result;
 use janus_agents::usage::{Ledger, Running};
 use janus_base::lang::Lang;
 use janus_kernel::Kernel;
-use janus_kernel::records::RecordsDb;
+use janus_kernel::records::{RecordRow, RecordsDb};
 use janus_kernel::told::{Happened, Listener};
-use janus_model::pending::LoggedPause;
+use janus_model::inbox::RecordEntries;
+use janus_model::pending::{LoggedPause, RecordAsks};
 use janus_model::record::Actor;
 use janus_model::run::glance::{GoalGlance, SubtaskGlance};
 use janus_model::session::message::LastSaid;
@@ -129,6 +130,19 @@ impl janus_ports::RecordViews for Views {
 
     fn usage_ledger(&self, id: &str, until: Option<i64>) -> Result<Option<Ledger>> {
         Views::usage_ledger(self, id, until)
+    }
+
+    fn asks(&self, row: &RecordRow, live: bool, l: Lang) -> Result<RecordAsks> {
+        let asks = self.asks_of(row, live, l)?;
+        Ok(RecordAsks { pending: asks.pending, delivered: asks.result.map(|r| r.d) })
+    }
+
+    fn inbox_entries(&self, row: &RecordRow, team_name: String, live: bool, l: Lang) -> Result<RecordEntries> {
+        self.record_entries(row, team_name, live, l)
+    }
+
+    fn keep_only(&self, keep: &HashSet<String>) {
+        Views::keep_only(self, keep);
     }
 }
 

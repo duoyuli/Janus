@@ -1,16 +1,14 @@
 //! The inbox: everything that waits on the person, across every goal run and Solo, from the same
-//! facts the run page shows (`janus_view`), so the two never disagree. Each record's entries are
-//! `entries`; here they are gathered, folded by team and by run for the lists and the sidebar, and
+//! facts the run page shows, so the two never disagree. Each record's entries are its view's
+//! (`janus_ports::RecordViews::inbox_entries`); here they are gathered, folded by team and by run for the lists and the sidebar, and
 //! put off or let go as the person marked them (`inbox_marks`).
 
-pub(crate) mod entries;
 pub(crate) mod marks;
 pub(crate) mod ports;
 #[cfg(test)]
 mod tests;
 
-pub use entries::{Alert, Candidate, inbox_entries, reads_events};
-use janus_model::inbox::InboxEntry;
+use janus_model::inbox::{Alert, InboxEntry, RecordEntries};
 
 use crate::engine::holding::Holding;
 use crate::inbox::marks::InboxMark;
@@ -20,12 +18,10 @@ use janus_base::lang::Lang;
 use janus_base::pill::Pill;
 use janus_kernel::records::RecordsDb;
 use janus_kernel::records::{RecordRow, RecordsPage};
-use janus_model::record::events::EventKind;
 use janus_model::record::status::RecordStatus;
 use janus_model::record::{LogOwner, RecordKind, SoloKind};
 use janus_session::label::pending;
 use janus_session::team_of;
-use janus_view::Words;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -123,13 +119,13 @@ impl Holding {
         let mut replies = vec![];
         let mut read = HashSet::new();
         for row in &candidates {
-            if reads_events(row) {
-                read.insert(row.id.clone());
-            }
             match self.record_entries(row, &names, lang) {
-                Ok((entries, reply)) => {
-                    all.extend(entries);
-                    replies.extend(reply);
+                Ok(e) => {
+                    if e.read {
+                        read.insert(row.id.clone());
+                    }
+                    all.extend(e.entries);
+                    replies.extend(e.reply);
                 }
                 Err(err) => janus_base::config::log(format!("inbox: {} left out: {err:#}", row.id)),
             }
@@ -158,21 +154,16 @@ impl Holding {
         Ok(Inbox { pending, later, next_wake, by_team, team_counts, by_run, alerts })
     }
 
-    /// Record `row`'s entries in the inbox, and the reply of a chat waiting for the person; nothing
-    /// for a record the inbox does not read (a status that asks nothing, a chat with no open
-    /// session: the next message reopens it). `names` are the teams' names by id.
-    fn record_entries(
-        &self,
-        row: &RecordRow,
-        names: &HashMap<String, String>,
-        lang: Lang,
-    ) -> Result<(Vec<InboxEntry>, Option<Alert>)> {
+    /// Record `row`'s part of the inbox, from its view; nothing for a record the inbox does not
+    /// read (a status that asks nothing, a chat with no open session: the next message reopens it).
+    /// `names` are the teams' names by id.
+    fn record_entries(&self, row: &RecordRow, names: &HashMap<String, String>, lang: Lang) -> Result<RecordEntries> {
         let chat = row.kind == RecordKind::Solo(SoloKind::Chat);
         if !KINDS.contains(&row.kind)
             || !RecordStatus::ASKING.contains(&row.status)
             || (chat && !row.status.is_active())
         {
-            return Ok((vec![], None));
+            return Ok(RecordEntries::default());
         }
         let team_id = janus_model::json::text(&row.snapshot["team"]["id"]);
         let team_name = if chat {
@@ -180,20 +171,7 @@ impl Holding {
         } else {
             names.get(&team_id).cloned().unwrap_or_else(|| janus_model::json::text(&row.snapshot["team"]["name"]))
         };
-        let why = match (row.kind, row.status) {
-            (RecordKind::Goal, RecordStatus::Failed | RecordStatus::Interrupted) => self
-                .k
-                .db
-                .last_event_of(&row.id, &[EventKind::RunFailed, EventKind::RunInterrupted])?
-                .map(|e| janus_model::record::said::said(&e, lang))
-                .unwrap_or_default(),
-            _ => String::new(),
-        };
-        let c = Candidate { row, team_name, why };
-        let words = Words::of(lang, &row.snapshot, self.k.time_zone());
-        let asks = if reads_events(row) { Some(self.run_asks(row, lang)?) } else { None };
-        let reply = asks.as_ref().and_then(|a| Alert::reply(row, a, lang));
-        Ok((inbox_entries(&c, asks.as_ref(), &words), reply))
+        self.views.inbox_entries(row, team_name, self.live(&row.id), lang)
     }
 
     /// Forget the marks whose entries are gone (answered elsewhere, a run that moved on), so an
@@ -204,7 +182,7 @@ impl Holding {
         let names: HashMap<String, String> = self.library.teams()?.into_iter().map(|t| (t.id, t.name)).collect();
         for (run, keys) in self.k.db.inbox_marks_by_run(run)? {
             let present: HashSet<String> = match self.k.db.record(&run)? {
-                Some(row) => self.record_entries(&row, &names, Lang::Zh)?.0.into_iter().map(|e| e.key).collect(),
+                Some(row) => self.record_entries(&row, &names, Lang::Zh)?.entries.into_iter().map(|e| e.key).collect(),
                 None => HashSet::new(),
             };
             let gone: Vec<String> = keys.into_iter().filter(|k| !present.contains(k)).collect();

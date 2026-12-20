@@ -111,3 +111,37 @@ pub struct InboxLists {
     pub pending: Vec<InboxEntry>,
     pub later: Vec<InboxEntry>,
 }
+
+/// What a system notification says of something new that waits on the person
+/// (`GET /api/inbox`, `alerts`): an open entry, or a chat's reply waiting for an answer. The app
+/// posts one for each key it has not seen and takes it back once the key is gone.
+// @project-doc docs/architecture/20261031-frontend.md#notifications
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Alert {
+    pub key: String,
+    pub run: String,
+    /// Whose it is: where the app opens it.
+    pub owner: LogOwner,
+    pub title: String,
+    pub body: String,
+}
+
+impl Alert {
+    /// Inbox entry `e`, which the person has not put off or ignored.
+    pub fn of(e: &InboxEntry) -> Alert {
+        let body = [e.run_title.as_str(), e.text.as_str()].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>();
+        Alert {
+            key: e.key.clone(), run: e.run.clone(), owner: e.owner, title: e.title.clone(), body: body.join(" · ")
+        }
+    }
+}
+
+/// One record's part of the inbox, as the record's view works it out: its entries, the reply of a
+/// chat waiting for the person, and whether its events were read for them (the view keeps the
+/// folds of those).
+#[derive(Clone, Debug, Default)]
+pub struct RecordEntries {
+    pub entries: Vec<InboxEntry>,
+    pub reply: Option<Alert>,
+    pub read: bool,
+}

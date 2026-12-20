@@ -1,0 +1,144 @@
+//! A record's pages as the person's clients read them (`Pages`): its view at a position of its
+//! log, the rows a newly opened one draws, what the composer suggests and what reaches a session
+//! from the resource library. Whether the record is in memory and what can be done to it are asked
+//! where goal runs and Solos meet (`janus_ports::Records`); a Loop's title of the Loops
+//! (`janus_ports::SoloStarts`).
+
+use crate::store::ViewsDb;
+use crate::{Drawn, Fold, Layout, RecordView, Views, Words, resources, suggest};
+use anyhow::Result;
+use janus_base::lang::Lang;
+use janus_kernel::Kernel;
+use janus_kernel::records::RecordsDb;
+use janus_library::Library;
+use janus_model::record::events::EventKind;
+use janus_model::record::log::Event;
+use janus_model::record::ops;
+use janus_model::record::{RecordKind, SoloKind};
+use janus_ports::{Records, SoloStarts};
+use janus_session::{RecordSnapshot, Sessions, row_title};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+/// A record's pages, put together from its fold (`Views`) and what the parts beside it answer.
+/// The service holds it (`app.pages`) and serves its routes (`api::record_pages`).
+pub struct Pages {
+    pub(crate) k: Arc<Kernel>,
+    pub(crate) views: Arc<Views>,
+    library: Arc<Library>,
+    sessions: Arc<Sessions>,
+    records: Arc<dyn Records>,
+    loops: Arc<dyn SoloStarts>,
+}
+
+impl Pages {
+    pub fn new(
+        views: Arc<Views>,
+        library: Arc<Library>,
+        sessions: Arc<Sessions>,
+        records: Arc<dyn Records>,
+        loops: Arc<dyn SoloStarts>,
+    ) -> Arc<Pages> {
+        let k = views.k.clone();
+        Arc::new(Pages { k, views, library, sessions, records, loops })
+    }
+
+    /// Run `id`'s view written in `lang`, up to and including seq `until` (all of it without),
+    /// laid out as `layout` asks. `None` when there is no such run.
+    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_view
+    pub fn record_view(&self, id: &str, until: Option<i64>, lang: Lang, layout: Layout) -> Result<Option<RecordView>> {
+        let Some(row) = self.k.db.record(id)? else { return Ok(None) };
+        let mut words = Words::of(lang, &row.snapshot, self.k.time_zone());
+        let token_reference =
+            janus_base::config::logged(RecordSnapshot::of(&row.snapshot), &format!("reading run {id}"))
+                .and_then(|s| s.token_reference);
+        words.title = row_title(&row, lang);
+        if row.kind == RecordKind::Solo(SoloKind::Loop) {
+            words.loop_title = self.loops.loop_of(id).map(|l| l.title);
+        }
+        // A replayed position has no live session to work or to be held.
+        let live = until.is_none() && self.records.live(id);
+        let facts = self.records.facts(&row);
+        let work = row.kind.dirs(&self.k.cfg.layout, id).work;
+        let show = |f: &Fold, replaying: bool| {
+            let mut view = f.view(live, replaying, &words, layout.clone());
+            view.state.report_problems_with_logs(id);
+            view.docs = f.docs(&work, &self.k.cfg.host_home);
+            view.title = words.title.clone();
+            view.token_note = words.token_note(token_reference);
+            view.page = f.page(&view, &words, layout.session.as_deref());
+            view
+        };
+        let mut view = match until {
+            Some(until) => show(&self.views.fold_until(id, until)?, true),
+            None => self.views.current(id, |f| show(f, false))?,
+        };
+        view.actions = ops::answers(|op| facts.allowed(op), until.is_some(), lang);
+        Ok(Some(view))
+    }
+
+    /// What opening the rows `layout.open` of the shown session brings besides the rows `had`
+    /// open before: their events and lines (`Drawn`); `None` when there is no such run.
+    pub fn drawn(
+        &self,
+        id: &str,
+        until: Option<i64>,
+        lang: Lang,
+        layout: Layout,
+        had: &[i64],
+    ) -> Result<Option<Drawn>> {
+        let key = layout.session.clone().unwrap_or_default();
+        Ok(self.record_view(id, until, lang, layout)?.map(|view| Drawn::of(view, &key, had)))
+    }
+
+    /// What the composer of conversation `key` in run `id` offers for `draft`
+    /// (`suggest::suggestions`): the commands its session offered, or, before it offered any, the
+    /// newest its Agent offered in any run; and the working directory's files. `None` for a run or a
+    /// conversation that is not there.
+    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_suggest
+    pub fn suggest(&self, id: &str, key: &str, draft: &str, lang: Lang) -> Result<Option<suggest::Suggestions>> {
+        let Some(row) = self.k.db.record(id)? else { return Ok(None) };
+        let live = self.records.live(id);
+        // The run's fold only for the agent's commands: a working directory listed after `@` does not
+        // hold up the run's view.
+        let Some((mut menu, member)) = self.views.with_fold(id, None, |f| f.menu(key, live))? else { return Ok(None) };
+        if menu.commands.is_empty()
+            && let Some(member) = member
+        {
+            let snapshot = RecordSnapshot::of(&row.snapshot)?;
+            let agent = snapshot.members().iter().find(|m| m.id == member).map(|m| m.agent.as_str());
+            if let Some(d) = agent.map(|c| self.k.db.last_commands(c)).transpose()?.flatten() {
+                menu = suggest::Menu { commands: crate::commands_in(&d), said: suggest::Said::Elsewhere };
+            }
+        }
+        let cwd = Path::new(&row.workdir);
+        Ok(Some(suggest::suggestions(&menu, draft, lang, |q| self.sessions.files.search(cwd, q, 20))))
+    }
+
+    /// What reaches conversation `key` of run `id` from the resource library, for `/janus:mcp` and
+    /// `/janus:skills`: what its session's opening recorded it was given, its own calls and reads,
+    /// and each item as the library has it now. `None` for a run or a conversation that is not there.
+    // @project-doc docs/interfaces/20261206-http_api_run_views.md#run_resources
+    pub fn session_resources(&self, id: &str, key: &str, lang: Lang) -> Result<Option<resources::Resources>> {
+        let Some(Some((whose, agent_mcp))) = self.views.with_fold(id, None, |f| f.whose(key))? else { return Ok(None) };
+        use EventKind::{AttemptStarted, McpRouted, MemberStatus, SkillUsed};
+        let evs = self.k.db.events_of_kinds(id, &[AttemptStarted, MemberStatus, McpRouted, SkillUsed])?;
+        let own: Vec<&Event> = evs.iter().filter(|e| whose.holds(e)).collect();
+        // The newest opening of this session says what it was given.
+        let delivered = own
+            .iter()
+            .rev()
+            .filter(|e| matches!(e.kind(), AttemptStarted | MemberStatus))
+            .find_map(|e| e.data.as_ref().map(|d| &d["config"]["resources"]).filter(|r| r.is_array()));
+        let library: HashMap<String, Value> = match self.library.library_view()?["resources"].take() {
+            Value::Array(items) => {
+                items.into_iter().map(|i| (i["id"].as_str().unwrap_or_default().to_string(), i)).collect()
+            }
+            _ => HashMap::new(),
+        };
+        let warm = |id: &str, revision: &str| self.library.warm_at(id, revision);
+        Ok(Some(resources::resources(delivered, &own, &library, &warm, agent_mcp, lang)))
+    }
+}

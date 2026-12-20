@@ -37,7 +37,7 @@ use janus_kernel::records::RecordsDb;
 pub(crate) use streams::{AgentNotice, StreamEvent};
 #[cfg(test)]
 mod devices_tests;
-mod views;
+mod inbox;
 mod web;
 
 impl HasKernel for App {
@@ -86,8 +86,6 @@ fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
     Router::new()
         .route("/{id}", get(records::get).delete(records::remove))
         .route("/{id}/stream", get(streams::record))
-        .route("/{id}/suggest", get(views::suggest))
-        .route("/{id}/resources", get(views::resources))
         .route("/{id}/doc", get(files::doc))
         .route("/{id}/doc/asset", get(files::doc_asset))
         .route("/{id}/image", get(files::image))
@@ -95,9 +93,7 @@ fn record_pages(app: &Arc<App>) -> Router<Arc<App>> {
         .route("/{id}/diff/message", post(files::review_message))
         .route("/{id}/actions", post(records::action))
         .route("/{id}/export", get(records::export))
-        .route("/{id}/view", get(views::view))
-        .route("/{id}/drawn", get(views::drawn))
-        .merge(janus_view::api::record_pages().with_state(app.views.clone()))
+        .merge(janus_view::api::record_pages().with_state(app.pages.clone()))
 }
 
 /// Every route Janus serves on listener `via`, the packages' own merged in, each request through
@@ -118,8 +114,8 @@ pub fn router(app: Arc<App>, via: Via) -> Router {
         .route("/api/chats/draft", post(records::chat_draft))
         .route("/api/runs/teams", get(records::teams))
         .route("/api/stream", get(streams::all))
-        .route("/api/inbox", get(views::inbox))
-        .route("/api/inbox/marks", post(views::mark))
+        .route("/api/inbox", get(inbox::inbox))
+        .route("/api/inbox/marks", post(inbox::mark))
         .merge(records(&app))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/", get(artifacts::shell).post(artifacts::comments))
         .route("/artifact/{owner}/{id}/{artifact}/{version}/{token}/{*path}", get(artifacts::page))

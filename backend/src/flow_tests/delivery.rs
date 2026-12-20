@@ -122,7 +122,7 @@ async fn questions_left_at_delivery_wait_for_the_person() {
         Ok(ActionReply::Settled(janus_session::action::Settled::Withdrawn))
     ));
     // The service no longer holds the run, and the lead's question can still be answered there.
-    let view = restarted.holding.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
+    let view = restarted.pages.record_view(&run, None, Lang::Zh, janus_view::Layout::default()).unwrap().unwrap();
     assert!(!view.live);
     let card = view.cards.iter().find(|c| c.key == left).expect("the lead's question's card");
     assert!(card.answerable, "answering it reopens the run");
@@ -190,7 +190,7 @@ async fn a_run_that_leaves_once_its_scheduler_is_done_is_told_again() {
     told(&h.app, &mut notices, &run, 2, "the run out of memory").await;
     assert_eq!(status(&h.app, &run), "delivered");
     assert!(h.app.runs.run(&run).is_none(), "told once it left");
-    let view = h.app.holding.record_view(&run, None, janus_base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
+    let view = h.app.pages.record_view(&run, None, janus_base::lang::Lang::Zh, Default::default()).unwrap().unwrap();
     assert!(!serde_json::to_value(view).unwrap()["live"].as_bool().unwrap_or(true), "read as no longer live");
     std::fs::write(h.dir.join("fake/round-go"), "").unwrap();
     let _ = std::fs::remove_dir_all(&h.dir);

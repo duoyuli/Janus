@@ -9,6 +9,7 @@ mod board;
 mod card;
 mod evidence;
 mod feed;
+mod inbox;
 mod lines;
 mod page;
 mod resources;

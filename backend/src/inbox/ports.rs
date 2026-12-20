@@ -1,5 +1,6 @@
-//! The records as the steward asks them (`janus_ports::Records`): what one asks of the person, its
-//! state, the lists, the inbox, and an action on it, each read where the app reads it for its own pages.
+//! The records as the steward and a record's pages ask them (`janus_ports::Records`): whether one
+//! is in memory and what can be done to it, what it asks of the person, its state, the lists, the
+//! inbox, and an action on it, each read where the app reads it for its own pages.
 
 use crate::engine::holding::Holding;
 use anyhow::Result;
@@ -8,14 +9,22 @@ use janus_base::pill::Pill;
 use janus_kernel::records::RecordRow;
 use janus_model::inbox::InboxLists;
 use janus_model::pending::RecordAsks;
+use janus_model::record::facts::OpFacts;
 use janus_model::record::glance::RecordGlance;
 use janus_ports::{Boxed, Records};
 use janus_session::action::{ActionReply, ActionRequest, Refused};
 
 impl Records for Holding {
+    fn live(&self, id: &str) -> bool {
+        Holding::live(self, id)
+    }
+
+    fn facts(&self, row: &RecordRow) -> OpFacts {
+        Holding::facts(self, row)
+    }
+
     fn asks(&self, row: &RecordRow, l: Lang) -> Result<RecordAsks> {
-        let asks = self.run_asks(row, l)?;
-        Ok(RecordAsks { pending: asks.pending, delivered: asks.result.map(|r| r.d) })
+        self.views.asks(row, self.live(&row.id), l)
     }
 
     fn row_label(&self, row: &RecordRow, l: Lang) -> Pill {

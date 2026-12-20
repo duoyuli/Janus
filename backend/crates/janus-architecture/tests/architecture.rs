@@ -1207,7 +1207,16 @@ const PACKAGES: &[(&str, &[&str])] = &[
     ),
     (
         "janus-view",
-        &["janus-agents", "janus-base", "janus-kernel", "janus-library", "janus-model", "janus-ports", "janus-session"],
+        &[
+            "janus-agents",
+            "janus-base",
+            "janus-kernel",
+            "janus-library",
+            "janus-model",
+            "janus-ports",
+            "janus-session",
+            "janus-store",
+        ],
     ),
     (
         "janus",
@@ -1298,11 +1307,10 @@ fn only_the_service_depends_on_a_leaf() {
 }
 
 /// Where in `janus` the view (`janus_view`) may be named, and why: the composition root, which
-/// builds it and serves its pages, and where goal runs and Solos meet, which puts a record's page
-/// together from it (ADR 20261219-ports_between_packages, decision 5). Goal runs, the Solos and the
-/// steward ask it through `janus_ports::RecordViews`, so it can stay a leaf when they are packages.
-const VIEW_NAMED_BY: &[&str] =
-    &["backend/src/app/", "backend/src/api/", "backend/src/engine/holding/", "backend/src/inbox/"];
+/// builds it and serves its pages (ADR 20261219-ports_between_packages). Goal runs, the Solos,
+/// where they meet (the lists and the inbox) and the steward ask it through
+/// `janus_ports::RecordViews`, so it can stay a leaf when they are packages.
+const VIEW_NAMED_BY: &[&str] = &["backend/src/app/", "backend/src/api/"];
 
 #[test]
 fn the_view_is_asked_through_its_port() {
