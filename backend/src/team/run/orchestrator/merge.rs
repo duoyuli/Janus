@@ -53,7 +53,7 @@ use super::lifecycle::round_subtasks;
 use crate::engine::session::SendTo;
 use crate::engine::view::Unfinished;
 use crate::store::db::RecordsDb;
-use crate::store::db::merge_backs::MergeBacksDb;
+use crate::team::run::store::merge_backs::MergeBacksDb;
 use janus_base::tr;
 use janus_model::run::status::MergeState;
 use janus_model::worktrees::own_branch;

@@ -3,6 +3,7 @@
 //! of the person now (`run_asks`, which the inbox and the steward read).
 
 use crate::app::App;
+use crate::engine::holding::store::HoldingDb;
 use crate::engine::session::RecordSnapshot;
 use crate::engine::view::{Asks, Drawn, Fold, Layout, RecordView, Words, row_title};
 use crate::engine::view::{resources, suggest};

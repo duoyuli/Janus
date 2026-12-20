@@ -6,12 +6,14 @@
 //! (`Member::resources`) and copies the skills into per-member bundles (`deliver`), which
 //! sessions get at launch; nothing is ever written into an agent's own configuration.
 
+use crate::library::store::LibraryDb;
 pub(crate) mod artifacts;
 mod deliver;
 pub(crate) mod mcp;
 mod offers;
 pub(crate) mod skill;
 mod sources;
+pub(crate) mod store;
 pub mod view;
 
 pub use deliver::{Delivery, MCP_ROUTER, SKILL_ROUTER, bundle, launch};
@@ -20,7 +22,6 @@ pub use sources::{CHECK_EVERY, Source};
 
 use crate::app::App;
 use crate::app::told::Happened;
-use crate::store::db::RecordsDb;
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::util::new_id;
 use janus_base::util::str_of;

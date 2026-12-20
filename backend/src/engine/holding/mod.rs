@@ -9,6 +9,7 @@ pub(crate) mod dispatch;
 pub(crate) mod janus;
 pub(crate) mod parking;
 pub(crate) mod router;
+pub(crate) mod store;
 pub(crate) mod views;
 
 use crate::app::App;

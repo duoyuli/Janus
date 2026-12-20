@@ -6,6 +6,7 @@
 
 pub(crate) mod retract;
 pub(crate) mod session;
+pub(crate) mod store;
 pub(crate) use session::Said;
 
 use crate::engine::session::{ControlVia, InputAction};

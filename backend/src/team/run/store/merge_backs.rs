@@ -2,7 +2,7 @@
 //! delivery, `run.accepted` when the person accepted): read for one run (where its next merge-back
 //! starts) and for every run since a time (which commits of a repository Janus's runs made).
 
-use super::sql_kinds;
+use crate::store::db::sql_kinds;
 
 use anyhow::Result;
 use janus_model::record::events::EventKind;

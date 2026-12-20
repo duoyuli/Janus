@@ -3,6 +3,7 @@
 //! (`App::act_on_solo`) does it.
 
 use crate::app::App;
+use crate::engine::action::store::CommandsDb;
 use crate::engine::action::{ActionReply, ActionRequest, Refused, Settled};
 use crate::store::db::RecordRow;
 use crate::store::db::RecordsDb;

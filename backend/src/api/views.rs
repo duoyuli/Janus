@@ -5,7 +5,7 @@ use super::Wording;
 use super::{ApiError, ApiResult, Body, Params, ok, reply};
 use crate::app::App;
 use crate::engine::view::Layout;
-use crate::store::db::InboxMark;
+use crate::inbox::marks::InboxMark;
 use axum::extract::{Path as UrlPath, State};
 use serde::Deserialize;
 use serde_json::json;

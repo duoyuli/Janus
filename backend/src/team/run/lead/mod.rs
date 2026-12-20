@@ -1,6 +1,7 @@
 //! The lead: its goal session, its collaboration text, the board pushed into it, how a round after delivery
 //! ends, and recording what goes into a session.
 
+use crate::team::run::store::RunsDb;
 pub(crate) mod report;
 pub(crate) mod resume;
 

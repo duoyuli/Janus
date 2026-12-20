@@ -11,6 +11,7 @@ use crate::engine::session::RecordSnapshot;
 use crate::store::db::RecordsDb;
 use crate::team::Team;
 use crate::team::run::orchestrator::*;
+use crate::team::run::store::RunsDb;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;
@@ -87,20 +88,23 @@ pub(crate) enum Origin {
 }
 
 impl Origin {
-    fn row(&self) -> crate::store::db::OriginRow<'_> {
+    fn row(&self) -> crate::team::run::store::OriginRow<'_> {
         match self {
             Origin::User => {
-                crate::store::db::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None }
+                crate::team::run::store::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None }
             }
-            Origin::Loop { id, key, source } => crate::store::db::OriginRow {
+            Origin::Loop { id, key, source } => crate::team::run::store::OriginRow {
                 origin: RunOrigin::Loop,
                 loop_id: Some(id),
                 key: Some(key),
                 source: source.as_deref(),
             },
-            Origin::Steward { key } => {
-                crate::store::db::OriginRow { origin: RunOrigin::Steward, loop_id: None, key: Some(key), source: None }
-            }
+            Origin::Steward { key } => crate::team::run::store::OriginRow {
+                origin: RunOrigin::Steward,
+                loop_id: None,
+                key: Some(key),
+                source: None,
+            },
         }
     }
 

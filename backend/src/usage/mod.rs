@@ -1281,6 +1281,7 @@ pub fn event_from_json(run: &str, v: &Value) -> Event {
 
 pub(crate) mod period_usage;
 pub(crate) mod prices;
+pub(crate) mod store;
 #[cfg(test)]
 mod tests;
 pub mod view;

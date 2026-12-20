@@ -11,6 +11,7 @@ pub(crate) mod config;
 pub(crate) mod lead;
 pub(crate) mod orchestrator;
 pub(crate) mod queue;
+pub(crate) mod store;
 
 pub use config::RunsConfig;
 

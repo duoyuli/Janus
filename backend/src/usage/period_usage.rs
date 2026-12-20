@@ -9,6 +9,7 @@
 
 use crate::store::db::RecordsDb;
 use crate::usage::prices::{Estimate, Table};
+use crate::usage::store::UsageDb;
 use crate::usage::{self, Cost, Tokens, UsageGroup};
 use anyhow::Result;
 use janus_store::Db;

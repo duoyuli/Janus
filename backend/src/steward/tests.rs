@@ -6,6 +6,7 @@ use crate::steward::store::wiki::FollowUpState;
 use crate::steward::store::wiki::WikiDb;
 use crate::steward::*;
 use crate::store::db::RecordsDb;
+use crate::team::run::store::RunsDb;
 use janus_base::lang::Lang;
 use janus_model::record::{RecordKind, SoloKind};
 use std::path::{Path, PathBuf};
@@ -1615,7 +1616,7 @@ async fn the_runs_it_dispatched_change_its_view() {
     for (id, origin) in [("sent", RunOrigin::Steward), ("own", RunOrigin::User)] {
         let mut first = crate::engine::view::testkit::ev("run.queued").0;
         (first.record_id, first.seq) = (id.into(), 1);
-        let origin = crate::store::db::OriginRow { origin, loop_id: None, key: None, source: None };
+        let origin = crate::team::run::store::OriginRow { origin, loop_id: None, key: None, source: None };
         app.db.insert_queued_run("修 A", "/tmp/x", &serde_json::json!({}), &origin, &first).unwrap();
     }
     let mut rx = app.changes.subscribe();

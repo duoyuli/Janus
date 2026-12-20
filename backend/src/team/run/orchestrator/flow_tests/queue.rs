@@ -4,6 +4,7 @@
 use super::*;
 use crate::engine::view::Layout;
 use crate::store::db::RecordsDb;
+use crate::team::run::store::RunsDb;
 use janus_base::lang::Lang;
 
 async fn new_run(app: &Arc<App>, goal: &str) -> String {
@@ -378,7 +379,7 @@ fn a_wait_on_the_queue_is_timed_by_its_events() {
         Duration::from_secs(30 * 60),
         "half an hour unless a test shortens it"
     );
-    let origin = crate::store::db::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None };
+    let origin = crate::team::run::store::OriginRow { origin: RunOrigin::User, loop_id: None, key: None, source: None };
     let queue = |id: &str, minutes_ago: i64| {
         let mut e =
             ev(EventKind::RunQueued, Actor::User, "排队").data(json!({ "goal": id })).into_event(id, LogOwner::Run);

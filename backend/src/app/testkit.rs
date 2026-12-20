@@ -105,6 +105,12 @@ pub(crate) fn db(layout: &janus_base::layout::Layout) -> janus_store::Db {
     janus_store::testkit::db(layout, crate::app::data_shape::check)
 }
 
+/// A test's database of its own in a fresh home named after `name`, and the home.
+pub(crate) fn temp_db(name: &str) -> (janus_store::Db, std::path::PathBuf) {
+    let home = janus_base::testkit::scratch::dir(&format!("db-{name}"));
+    (db(&janus_base::layout::Layout::new(&home)), home)
+}
+
 /// The stand-in steward sidecar (`testdata/fake_pi.py`) in place of the pi SDK, for `app`.
 pub(crate) fn stand_in_steward(app: &App) {
     crate::steward::sidecar::stand_in(

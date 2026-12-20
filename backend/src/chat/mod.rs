@@ -5,8 +5,10 @@
 //! restart) is the same as in the lead's conversation; only takeover is not: stopping a chat's turn
 //! leaves it waiting for the next message.
 
+use crate::chat::store::ChatsDb;
 mod projects;
 mod propose;
+pub(crate) mod store;
 
 pub(crate) use projects::project_name;
 pub use propose::*;
@@ -18,7 +20,6 @@ use crate::engine::action::RecordAction;
 use crate::engine::action::SessionTarget;
 use crate::engine::solo::Solo;
 use crate::engine::solo::create::created_data;
-use crate::store::db::RecordsDb;
 use anyhow::Result;
 use anyhow::anyhow;
 use anyhow::bail;

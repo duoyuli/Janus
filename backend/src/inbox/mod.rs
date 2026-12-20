@@ -4,6 +4,7 @@
 //! put off or let go as the person marked them (`inbox_marks`).
 
 pub(crate) mod entries;
+pub(crate) mod marks;
 #[cfg(test)]
 mod tests;
 
@@ -12,9 +13,10 @@ pub use entries::{Alert, Candidate, InboxEntry, inbox_entries, reads_events};
 use crate::app::App;
 use crate::engine::holding::views::team_of;
 use crate::engine::view::{Words, pending};
+use crate::inbox::marks::InboxMark;
+use crate::inbox::marks::InboxMarksDb;
 use crate::store::db::RecordsDb;
-use crate::store::db::inbox_marks::InboxMarksDb;
-use crate::store::db::{InboxMark, RecordRow, RecordsPage};
+use crate::store::db::{RecordRow, RecordsPage};
 use anyhow::Result;
 use janus_base::lang::Lang;
 use janus_base::pill::Pill;

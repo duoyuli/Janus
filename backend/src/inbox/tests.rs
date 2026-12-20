@@ -3,7 +3,7 @@
 use super::*;
 use crate::engine::view::fold;
 use crate::engine::view::testkit::*;
-use crate::store::db::InboxMark;
+use crate::inbox::marks::InboxMark;
 use crate::store::db::RecordsDb;
 use janus_base::pill::Tone;
 use janus_model::record::log::Event;

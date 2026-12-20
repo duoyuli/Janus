@@ -21,6 +21,7 @@ use crate::store::db::RecordsDb;
 use crate::store::db::solos::SolosDb;
 use crate::team::run::lead::*;
 use crate::team::run::queue::Origin;
+use crate::team::run::store::RunsDb;
 use anyhow::Context;
 use anyhow::Result;
 use anyhow::bail;

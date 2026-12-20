@@ -17,7 +17,8 @@ use crate::app::told::Happened;
 #[cfg(test)]
 use crate::app::{test_app, test_app_with};
 use crate::engine::acp::client::AcpConn;
-use crate::store::db::{AttemptUpdate, OutputRow, RecordRow};
+use crate::store::db::RecordRow;
+use crate::team::run::store::{AttemptUpdate, OutputRow};
 use anyhow::{Context, Result, anyhow, bail};
 use janus_base::text::{clip, short_sha};
 use janus_base::util::now_ms;

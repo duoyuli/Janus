@@ -2,7 +2,7 @@
 //! next delivery brings back, and the output store itself.
 
 use super::*;
-use crate::store::db::RecordsDb;
+use crate::team::run::store::RunsDb;
 
 /// The most paths a subtask's diff names on git's command line; past it the diff covers the whole
 /// tree, so a subtask that wrote thousands of files still keeps one.

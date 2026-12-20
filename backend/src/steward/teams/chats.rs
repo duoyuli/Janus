@@ -6,6 +6,7 @@
 use super::*;
 use crate::agents::Agent;
 use crate::chat::ChatStart;
+use crate::chat::store::ChatsDb;
 use crate::employee::Employee;
 use crate::store::db::RecordsDb;
 use janus_model::chat::ChatWith;

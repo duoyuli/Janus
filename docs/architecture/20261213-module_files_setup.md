@@ -85,19 +85,21 @@
 | `backend/src/employee/employee_files.rs` | 由数字员工写出文件（`EmployeeFile::of`）、导出（`employee_file`），按核对过的内容新建和修改数字员工，全部写入或一个也不写（`new_employees`、`changed_employee`、`put_employees`，对话的提议用），以及整组改名和改用 Agent（`rename_employee_group`、`bind_employee_group`），见[分组](../domains/20261031-agents_and_employees.md#employee_groups) |
 | `backend/src/team/mod.rs` | 团队（`Team`，编辑器送来的是 `TeamInput`）和由它展开的 Run 成员，删除团队连同它的值班和团队记忆；团队里还有某个数字员工时不能删它（`delete_employee`，数字员工这边只管删掉自己的数据：`remove_employee`）；数字员工到成员快照的转换在会话层（`engine/session/member.rs`） |
 | `backend/src/library/mod.rs` | `App` 的资源库部分：资源（Skill、MCP 服务器）的类型、新建、编辑、导入、删除和应用读到的列表。子模块 `offers` 扫描本机目录和 Git 来源可导入的资源，`store` 和 `skill` 管理 Skill 内容，`mcp` 管理服务器定义和值，`sources` 管理 Git 来源，`skill_list` 决定 Skill 页签的顺序和按来源的分组，`deliver` 生成资源包和会话参数，`skill_router` 生成唯一交给 Agent 的 `janus-skills` 和它的目录，`quality` 给出 Skill 描述好不好找的提示。见[资源库](../domains/20261116-resource_library.md) |
+| `backend/src/library/store.rs` | 资源库在记录上的查询（`LibraryDb`）：每个 Skill 被多少个会话读过、最近一次是什么时候（`skill_uses`） |
 | `backend/src/library/mcp/rpc.rs` | Janus 的 MCP 服务（`janus` 服务和资源库路由）共用的 JSON-RPC 外壳：`initialize` 的回答、结果和错误 |
 | `backend/src/library/mcp/client.rs` | 连到一个 MCP 服务器的连接（资源库路由和管家的连接器都用），不管传输方式（stdio 命令、Streamable HTTP、旧的 SSE）：回答服务器自己的请求，停止等待的请求在服务器上取消 |
 | `backend/src/library/mcp/cards.rs` | 不经 Run 就知道的 MCP 服务器情况：它说的自己和列出的工具（名片 `Card`），按版本存在磁盘上；预先准备（`App::warm_mcp`）写下第一张名片，资源库列出工具（`App::mcp_tools_listed`）读它，各 Run 的路由读和更新同一张 |
 | `backend/src/employee/stats.rs` | 数字员工统计（`employee_stats`）：最近的 Run 里每个数字员工的子任务完成、一次通过、验证没通过的次数和用时 |
 | `backend/crates/janus-model/src/attachments/mod.rs` | 用户随目标或消息粘贴的图片：按文件头识别类型并保存到 Run 或对话的 `attachments/`（`RecordDirs::attachments`），在文字中用 `[Image N] <路径>` 点名，发出提示时在 Agent 支持图片的情况下附上 ACP 图片块，见[图片附件](../domains/20261031-run_lifecycle.md#attachments) |
 | `backend/src/usage/mod.rs` | Run 级用量账本：从事件日志实时派生的只读汇总，覆盖 Run、子任务、成员、尝试和单个会话；有会话记录的会话按读数的增量计 token，其余每轮的 token 相加，都按模型归集，上下文快照不计入，缺失如实标注，不改调度和交付；`usage/words.rs` 写出任务页读到的用量文字，和看板给 Agent 的一个子任务的用量（`subtask_lines`） |
+| `backend/src/usage/store.rs` | 用量在记录上的查询（`UsageDb`）：一段时间里在干活的 Run 和 Solo（`runs_with_usage`） |
 | `backend/src/usage/period_usage.rs` | 按时间段的用量：跨 Run 按 Agent 和模型汇总区间里的 token 和上报的费用 |
 | `backend/src/usage/prices.rs` | 模型价格：每天从 models.dev 同步，每个模型取厂商的 API 价格，给时间段用量估算花费。正在用的价格表（`PriceBook`）由 `App` 持有 |
 | `backend/crates/janus-store/src/lib.rs` | 不认识行的含义的数据库（`Db`）：用调用方给的升级打开（`open_with`，服务给的是迁移）、连接（`conn`，事务也从它开）、读行（`rows`）、存下的词（`sql_status`、`wire`），以及 `configs` 里的设置对象：按结构体存的设置实现 `Setting`，只有一行的实现 `AppSetting`，种类是 `ConfigKind`。测试的库带一个检查函数（`Check`），写设置对象时按它检查 |
 | `backend/crates/janus-store/src/shape.rs` | 按普通 JSON 存的设置对象登记的字段（`SHAPES`）；按结构体存的种类和 Agent 种类多出的字段由 `app/data_shape.rs` 检查 |
 | `backend/crates/janus-store/src/dump.rs` | 把一个数据库写成重建它的 SQL（`dump`）：`testdata/schema.sql` 就是这样写出的 |
 | `backend/crates/janus-store/src/testkit.rs` | 一直编译、只有测试用：测试的数据库（`db`，从 `schema.sql` 建的模板复制，见[测试数据库](../operations/20261031-testing.md#test_db_template)），让一个库失效（`detach`） |
-| `backend/src/store/db/mod.rs` | 记录的查询（`RecordsDb`）：`runs`、`solos` 的一行是 `RecordRow`，事件、尝试、输出、验证和命令；子模块 `inbox_marks.rs` 是收件箱的推迟和忽略（`inbox_marks` 表）、`merge_backs.rs` 是合并回分支的记录、`solos.rs` 是 Solo 自己的列。各领域自己的表跟着领域放：团队记忆的 `memories` 表和记忆的类型（`MemoryKind`）在 `team/memory/store.rs`，管家的表在 `steward/store/`。`Db` 在 `janus-store`，Rust 不让别的包给它加方法，所以每处的查询是一个 trait（`RecordsDb`、`MemoryDb`、`StewardDb` 这类），用的地方 `use` 它 |
+| `backend/src/store/db/mod.rs` | 每部分都读的记录（`RecordsDb`）：`runs`、`solos` 的一行是 `RecordRow`，记录的状态、事件日志和请求、删除一条记录连同它的索引；子模块 `solos.rs` 是 Solo 自己的列。各部分自己的表和只有它问的查询跟着它放：目标 Run 的派发队列、尝试、输出和验证（`team/run/store/`，合并回分支的记录在 `merge_backs.rs`），命令（`engine/action/store.rs`），对话（`chat/store.rs`），收件箱的推迟和忽略（`inbox/marks.rs`），用量（`usage/store.rs`），Skill 被读的次数（`library/store.rs`），Agent 最近给的命令（`engine/holding/store.rs`），团队记忆的 `memories` 表和记忆的类型（`MemoryKind`）在 `team/memory/store.rs`，管家的表在 `steward/store/`。`Db` 在 `janus-store`，Rust 不让别的包给它加方法，所以每处的查询是一个 trait（`RecordsDb`、`MemoryDb`、`StewardDb` 这类），用的地方 `use` 它 |
 
 <a id="files_tests_app"></a>
 ## 测试替身与 macOS 应用
